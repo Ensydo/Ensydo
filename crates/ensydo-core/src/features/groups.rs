@@ -2,7 +2,8 @@
 //! and on a group's page its people (inviting by address or by email, removing someone or
 //! withdrawing their invitation, handing the group over), its name, and ending or leaving it.
 //! Mirrors the web's `groups.svelte.ts` and `GroupPage.svelte` (`add`, `userFor`, `invite`,
-//! `done`, `leave`), `packages/client`'s `groupsApi` for the server calls, on the kernel's
+//! `done`, `leave`) and `GroupInvitations.svelte` (an invitation to a group, or a request to join
+//! one, answered), `packages/client`'s `groupsApi` for the server calls, on the kernel's
 //! `groups.rs`, which does the work (DR-2): [`create_group`], [`rename_group`],
 //! [`invite_to_group`], [`invite_pending_to_group`], [`withdraw_pending_from_group`],
 //! [`owned_in_group`], [`leave_group`] and [`complete_pending_group_invites`].
@@ -15,18 +16,24 @@
 //! The Groups screen ([`crate::screens::groups`]) asks [`Event::Load`] itself while it's shown,
 //! and again after each change and sync.
 //!
+//! The invitations and requests waiting for this user ([`Waiting`]) come with sharing's
+//! `ReceiveShares` for the invitations screen ([`receive`]). One the user said yes to already (a
+//! request) is joined without asking, there and in the housekeeping ([`keep_in_step`]), only where
+//! the kernel's `expectedGroupInvitation` says so.
+//!
 //! Not yet as the web: without user discovery the web suggests the user's contacts under the
 //! address field; here the address is typed (a contact's is still found, as the web's `userFor`).
 
 use std::cell::RefCell;
 
 use ensydo_kernel::groups::{
-    GroupsApi, complete_pending_group_invites, create_group, invite_pending_to_group,
-    invite_to_group, keep_groups_in_step, leave_group, open_group_name, owned_in_group,
-    read_groups, rename_group, share_with_group, withdraw_pending_from_group,
+    GroupsApi, accept_group_invitation, complete_pending_group_invites, create_group,
+    expected_group_invitation, invite_pending_to_group, invite_to_group, join_expected_group,
+    keep_groups_in_step, leave_group, open_group_name, owned_in_group, read_groups, rename_group,
+    share_with_group, withdraw_pending_from_group,
 };
 use ensydo_kernel::protocol_groups::{
-    GroupInfo, GroupInvited, GroupPerson, GroupSpace, GroupsResponse, PendingInvite,
+    GroupInfo, GroupInvite, GroupInvited, GroupPerson, GroupSpace, GroupsResponse, PendingInvite,
 };
 use ensydo_kernel::sharing::{KeyStatus, check_key, trust_contact};
 use ensydo_kernel::sync::engine::EngineError;
@@ -36,9 +43,12 @@ use serde_json::{Value, json};
 
 use crate::boundary::Effect;
 use crate::feature::Effects;
-use crate::features::account::api::{Api, Failure, user_of};
+use crate::features::account::api::{Api, Failure, requests_from, shares_from, user_of};
 use crate::features::sharing::sharer::CoreSharer;
-use crate::features::sharing::{self, fingerprint_of, lists_of, sharing_failure, user_for};
+use crate::features::sharing::{
+    self, KeyState, Request, Sender, ShownRequest, account_failure, fingerprint_of, lists_of,
+    sharing_failure, user_for,
+};
 use crate::features::sync::{Engine, Host};
 
 /// What the shell asks of groups. Each carries the time (ms).
@@ -178,6 +188,60 @@ pub enum Event {
         /// The list or area.
         list: String,
     },
+    /// Says yes to an invitation to a group ([`Waiting::invitations`]): joins the group and every
+    /// list the invitation carries at once (`acceptGroupInvitation`); syncs after. The invitation
+    /// as the server has it now must still be the one shown: for the same group, else
+    /// [`Outcome::Gone`]; from keys of exactly `expected_fingerprint`, and a changed key only when
+    /// the user was warned (`key_changed`), else it fails with `key_changed`. Nothing is taken,
+    /// trusted or joined then.
+    AcceptInvitation {
+        /// The time.
+        now: i64,
+        /// The invitation ([`Invitation::id`]).
+        invite: String,
+        /// The group it was shown for.
+        group: String,
+        /// The fingerprint shown ([`Invitation::from`]'s).
+        expected_fingerprint: String,
+        /// The changed-key warning was shown.
+        #[serde(default)]
+        key_changed: bool,
+    },
+    /// Says no to an invitation to a group.
+    DeclineInvitation {
+        /// The time.
+        now: i64,
+        /// The invitation.
+        invite: String,
+    },
+    /// Says yes to a request to join someone's group (a server without user discovery,
+    /// `acceptGroupRequest`), with the checks of sharing's `AcceptRequest`: the group is joined
+    /// without asking again once that person's invitation comes.
+    AcceptRequest {
+        /// The time.
+        now: i64,
+        /// The request.
+        request: String,
+        /// The group it was shown for.
+        group: String,
+        /// Whom the request shown was from (their id).
+        from: String,
+        /// Their address as shown.
+        #[serde(default)]
+        email: Option<String>,
+        /// The fingerprint shown.
+        expected_fingerprint: String,
+        /// The changed-key warning was shown.
+        #[serde(default)]
+        key_changed: bool,
+    },
+    /// Says no to a request to join someone's group.
+    DeclineRequest {
+        /// The time.
+        now: i64,
+        /// The request.
+        request: String,
+    },
 }
 
 impl Event {
@@ -195,7 +259,11 @@ impl Event {
             | Self::Owned { now, .. }
             | Self::Leave { now, .. }
             | Self::Share { now, .. }
-            | Self::Unshare { now, .. } => *now,
+            | Self::Unshare { now, .. }
+            | Self::AcceptInvitation { now, .. }
+            | Self::DeclineInvitation { now, .. }
+            | Self::AcceptRequest { now, .. }
+            | Self::DeclineRequest { now, .. } => *now,
         }
     }
 
@@ -214,6 +282,10 @@ impl Event {
             Self::Leave { group, .. } => (CallKind::Leave, Some(group)),
             Self::Share { group, .. } => (CallKind::Share, Some(group)),
             Self::Unshare { group, .. } => (CallKind::Unshare, Some(group)),
+            Self::AcceptInvitation { group, .. } => (CallKind::AcceptInvitation, Some(group)),
+            Self::DeclineInvitation { .. } => (CallKind::DeclineInvitation, None),
+            Self::AcceptRequest { group, .. } => (CallKind::AcceptRequest, Some(group)),
+            Self::DeclineRequest { .. } => (CallKind::DeclineRequest, None),
         };
         Call {
             call,
@@ -224,6 +296,13 @@ impl Event {
             },
             list: match self {
                 Self::Share { list, .. } | Self::Unshare { list, .. } => Some(list.clone()),
+                _ => None,
+            },
+            invite: match self {
+                Self::AcceptInvitation { invite: id, .. }
+                | Self::DeclineInvitation { invite: id, .. }
+                | Self::AcceptRequest { request: id, .. }
+                | Self::DeclineRequest { request: id, .. } => Some(id.clone()),
                 _ => None,
             },
         }
@@ -260,6 +339,14 @@ pub enum CallKind {
     Share,
     /// [`Event::Unshare`]
     Unshare,
+    /// [`Event::AcceptInvitation`]
+    AcceptInvitation,
+    /// [`Event::DeclineInvitation`]
+    DeclineInvitation,
+    /// [`Event::AcceptRequest`]
+    AcceptRequest,
+    /// [`Event::DeclineRequest`]
+    DeclineRequest,
 }
 
 impl CallKind {
@@ -268,6 +355,18 @@ impl CallKind {
     #[must_use]
     pub const fn changes(self) -> bool {
         !matches!(self, Self::Load | Self::Owned)
+    }
+
+    /// Whether this call answers an invitation or a request of [`Waiting`].
+    #[must_use]
+    pub const fn answers(self) -> bool {
+        matches!(
+            self,
+            Self::AcceptInvitation
+                | Self::DeclineInvitation
+                | Self::AcceptRequest
+                | Self::DeclineRequest
+        )
     }
 }
 
@@ -286,6 +385,40 @@ pub struct Call {
     /// The list or area it was about ([`Event::Share`], [`Event::Unshare`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list: Option<String>,
+    /// The invitation or request it answered ([`CallKind::answers`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invite: Option<String>,
+}
+
+/// An invitation to a group that waits for the user's answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Invitation {
+    /// Its id ([`Event::AcceptInvitation`], [`Event::DeclineInvitation`]).
+    pub id: String,
+    /// The group.
+    pub group: String,
+    /// The group's name; none when it can't be opened here (it can only be declined then).
+    pub name: Option<String>,
+    /// Who sent it.
+    pub from: Sender,
+    /// Their key against the contact this user's devices keep (read only).
+    pub key_status: KeyState,
+    /// How many areas and lists come with it.
+    pub lists: usize,
+}
+
+/// What waits for this user's answer about groups.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Waiting {
+    /// The invitations, in the server's order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub invitations: Vec<Invitation>,
+    /// The requests to join someone's group (a server without user discovery), each one's
+    /// `space_id` the group's id: those waiting, and those accepted whose invitation hasn't come.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requests: Vec<Request>,
 }
 
 /// Someone in a group, or invited to it, as the server lists them (without their keys).
@@ -418,8 +551,12 @@ pub enum Outcome {
     },
     /// Any other change went through.
     Done,
+    /// The invitation or request answered is gone (withdrawn, expired, answered on another
+    /// device), or the invitation is for another group now: nothing was joined.
+    Gone,
     /// It failed. Codes of its own: `not_open`, `no_such_group`, `empty_name`, `already_member`,
-    /// `group_full`, `no_such_list` ([`Event::Share`]), plus the server's (`email_unconfirmed`,
+    /// `group_full`, `no_such_list` ([`Event::Share`]), `unreadable` and `key_changed` (the
+    /// answers: the invitation doesn't open here; its key isn't the one shown), plus the server's (`email_unconfirmed`,
     /// `too_many_attempts`, …).
     Failed(Failure),
 }
@@ -449,7 +586,17 @@ pub fn update(sharing: &sharing::State, host: &mut Host, event: Event, fx: &mut 
             None => Outcome::Failed(Failure::code("not_open")),
             Some(engine) => {
                 let s = flows.sharer(engine, &bridge);
-                let result = run(&s, event).await.unwrap_or_else(Outcome::Failed);
+                let result = if call.call.answers() {
+                    // Not alongside the housekeeping or an ask, which join and read them too.
+                    let _held = flows.hold().await;
+                    let result = answer(&s, event).await;
+                    // Whatever came of it: the invitations screen's next ask goes to the server.
+                    flows.forget_shares();
+                    result
+                } else {
+                    run(&s, event).await
+                }
+                .unwrap_or_else(Outcome::Failed);
                 for message in s.api.warnings.take() {
                     bridge.tell(Effect::Sharing(sharing::SharingOp::Warn { message }));
                 }
@@ -637,6 +784,229 @@ fn group_of(json: &Value) -> (GroupInfo, Vec<Option<String>>) {
             .collect(),
     };
     (info, pending.iter().map(|p| text(p, "via")).collect())
+}
+
+/// An invitation to a group of `GET /groups`, as the kernel reads it.
+fn invite_of(json: &Value) -> GroupInvite {
+    GroupInvite {
+        id: text(json, "id").unwrap_or_default(),
+        group_id: text(json, "groupId").unwrap_or_default(),
+        from: user_of(json.get("from").unwrap_or(&Value::Null)),
+        sealed: text(json, "sealed").unwrap_or_default(),
+        shares: shares_from(items(json, "shares")),
+    }
+}
+
+/// What `GET /groups` has for this user to answer: the invitations and the requests (a server
+/// without groups has none).
+async fn fetch_waiting(api: &Api) -> Result<GroupsResponse, Failure> {
+    let (status, json) = api.fetch(Method::Get, "/groups", None).await?;
+    match status {
+        200..300 => Ok(waiting_of(&json)),
+        404 => Ok(GroupsResponse::default()),
+        _ => Err(Failure::of(status, &json)),
+    }
+}
+
+fn waiting_of(json: &Value) -> GroupsResponse {
+    GroupsResponse {
+        groups: Vec::new(),
+        invites: items(json, "invites").iter().map(invite_of).collect(),
+        requests: requests_from(items(json, "requests"), "groupId"),
+    }
+}
+
+/// What joining the invitations the user said yes to already came to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Joined {
+    /// Groups joined.
+    joined: u32,
+    /// At least one is gone or was joined: what the server lists changed.
+    changed: bool,
+    /// At least one couldn't be joined now: tried again after the next sync.
+    failed: bool,
+}
+
+/// Joins the invitations the user said yes to already (a request they accepted), as the web's
+/// `syncGroups`: only those the kernel's `expectedGroupInvitation` says so of. One that fails
+/// keeps none of the others back.
+async fn join_expected(s: &CoreSharer, invites: &[GroupInvite], now: i64) -> Joined {
+    let server = Server(&s.api);
+    let mut out = Joined::default();
+    for inv in invites {
+        let name = open_group_name(&s.engine, &inv.sealed, &inv.from.public_key, &inv.group_id);
+        match expected_group_invitation(&s.engine, inv, name.as_deref(), now).await {
+            Ok(true) => {}
+            Ok(false) => continue,
+            Err(_) => {
+                out.failed = true;
+                continue;
+            }
+        }
+        match join_expected_group(&s.engine, &server, inv).await {
+            Ok(joined) => {
+                out.joined += u32::from(joined);
+                out.changed = true;
+            }
+            Err(_) => out.failed = true,
+        }
+    }
+    out
+}
+
+/// What an ask of the invitations screen found out about groups ([`receive`]).
+pub(crate) struct Received {
+    /// What waits for an answer.
+    pub(crate) waiting: Waiting,
+    /// Groups joined without asking: their lists come with a sync.
+    pub(crate) joined: u32,
+    /// Everything was tried: nothing left to do before the shares change.
+    pub(crate) whole: bool,
+}
+
+/// The invitations and requests about groups that wait for this user, for the invitations screen
+/// (the web's `syncGroups`, up to its keeping in step): those they said yes to already are joined
+/// first, the rest is read again and shown; one that couldn't be joined is among them.
+///
+/// # Errors
+/// The server's (`GET /groups`), the engine's: what waits isn't known then.
+pub(crate) async fn receive(s: &CoreSharer, now: i64) -> Result<Received, Failure> {
+    let mut res = fetch_waiting(&s.api).await?;
+    let done = join_expected(s, &res.invites, now).await;
+    if done.changed {
+        res = fetch_waiting(&s.api).await?;
+    }
+    let names = read_groups(&s.engine, &res).invitations;
+    let mut invitations = Vec::with_capacity(res.invites.len());
+    let mut whole = !done.failed;
+    let epoch = sharing::identity_epoch(s).await?;
+    for (inv, name) in res.invites.iter().zip(names) {
+        // Not checked: left out (no Accept that would trust a key unseen), asked again.
+        let Some(key_status) = sharing::shown_key(s, &inv.from, epoch).await else {
+            whole = false;
+            continue;
+        };
+        invitations.push(Invitation {
+            id: inv.id.clone(),
+            group: inv.group_id.clone(),
+            name,
+            from: sharing::sender_of(&inv.from),
+            key_status,
+            lists: inv.shares.len(),
+        });
+    }
+    Ok(Received {
+        waiting: Waiting {
+            invitations,
+            requests: sharing::requests_of(s, &res.requests).await?,
+        },
+        joined: done.joined,
+        whole,
+    })
+}
+
+/// The answers to an invitation to a group or a request to join one ([`CallKind::answers`]).
+async fn answer(s: &CoreSharer, event: Event) -> Result<Outcome, Failure> {
+    match event {
+        Event::AcceptInvitation {
+            invite,
+            group,
+            expected_fingerprint,
+            key_changed,
+            ..
+        } => accept_invitation(s, &invite, &group, &expected_fingerprint, key_changed).await,
+        Event::DeclineInvitation { invite, .. } => {
+            let path = format!("/groups/invites/{}", enc(&invite));
+            let (status, json) = s.api.fetch(Method::Delete, &path, None).await?;
+            match status {
+                // Gone already (declined on another device, withdrawn): what the user wanted.
+                200..300 | 404 => Ok(Outcome::Done),
+                _ => Err(Failure::of(status, &json)),
+            }
+        }
+        Event::AcceptRequest {
+            now,
+            request,
+            group,
+            from,
+            email,
+            expected_fingerprint,
+            key_changed,
+        } => {
+            let shown = ShownRequest {
+                id: &request,
+                fingerprint: &expected_fingerprint,
+                from: &from,
+                email: email.as_deref(),
+                space_id: &group,
+                key_changed,
+            };
+            let found = open_request(s, &request).await?;
+            Ok(
+                match sharing::accept_found_request(s, now, found, &shown).await? {
+                    sharing::Outcome::RequestGone => Outcome::Gone,
+                    _ => Outcome::Done,
+                },
+            )
+        }
+        Event::DeclineRequest { request, .. } => {
+            let found = open_request(s, &request).await?;
+            // (Gone already: what the user wanted.)
+            sharing::decline_found_request(s, found).await?;
+            Ok(Outcome::Done)
+        }
+        _ => Err(Failure::code("not_an_answer")),
+    }
+}
+
+/// The request to join a group `id` as the server has it now, not answered yet.
+async fn open_request(
+    s: &CoreSharer,
+    id: &str,
+) -> Result<Option<ensydo_kernel::share_requests::ShareRequest>, Failure> {
+    let waiting = fetch_waiting(&s.api).await?;
+    Ok(waiting
+        .requests
+        .into_iter()
+        .find(|r| r.id == id && !r.accepted))
+}
+
+/// [`Event::AcceptInvitation`]'s flow: the invitation the server has now, checked against what the
+/// user saw (the server can't swap its group or its keys between the row and the yes), then the
+/// kernel's `acceptGroupInvitation`. Nothing is vouched for: the user compared no code. A changed
+/// key is taken only by the code the user was warned about.
+async fn accept_invitation(
+    s: &CoreSharer,
+    invite: &str,
+    group: &str,
+    expected_fingerprint: &str,
+    key_changed: bool,
+) -> Result<Outcome, Failure> {
+    let invites = fetch_waiting(&s.api).await?.invites;
+    let Some(inv) = invites
+        .iter()
+        .find(|i| i.id == invite && i.group_id == group)
+    else {
+        return Ok(Outcome::Gone);
+    };
+    let from = &inv.from;
+    let fingerprint = fingerprint_of(&from.public_key, from.kem_public_key.as_deref());
+    if fingerprint.is_empty() || fingerprint != expected_fingerprint {
+        return Err(Failure::code("key_changed"));
+    }
+    if open_group_name(&s.engine, &inv.sealed, &from.public_key, &inv.group_id).is_none() {
+        return Err(Failure::code("unreadable"));
+    }
+    let trusted = key_changed.then_some(expected_fingerprint);
+    if !accept_group_invitation(&s.engine, &Server(&s.api), inv, false, trusted)
+        .await
+        .map_err(account_failure)?
+    {
+        return Ok(Outcome::Gone);
+    }
+    // The group's lists come with this sync.
+    sync_after(s).await;
+    Ok(Outcome::Done)
 }
 
 /// The groups this user is in (`GET /groups`), with how each one's invitations by email go out.
@@ -925,6 +1295,10 @@ async fn run(s: &CoreSharer, event: Event) -> Result<Outcome, Failure> {
             sync_after(s).await;
             Ok(Outcome::Done)
         }
+        event @ (Event::AcceptInvitation { .. }
+        | Event::DeclineInvitation { .. }
+        | Event::AcceptRequest { .. }
+        | Event::DeclineRequest { .. }) => answer(s, event).await,
     }
 }
 
@@ -951,7 +1325,8 @@ fn due(seen: Option<&Seen>, me: &str, key: Option<&str>, now: i64) -> bool {
 }
 
 /// [`keep_in_step`] when it's [`due`]; a run that worked is noted in `seen`, a failed one is
-/// tried again after the next sync. Returns how many invitations went out.
+/// tried again after the next sync, and so is one that couldn't join a group the user said yes
+/// to. Returns how many invitations went out and groups were joined.
 pub(crate) async fn keep_in_step_when_changed(
     s: &CoreSharer,
     seen: &RefCell<Option<Seen>>,
@@ -969,30 +1344,41 @@ pub(crate) async fn keep_in_step_when_changed(
         return 0;
     }
     match keep_in_step(s, now).await {
-        Ok(sent) => {
-            *seen.borrow_mut() = Some(Seen {
-                me: s.me.clone(),
-                key,
-                at: now,
-            });
+        Ok((sent, whole)) => {
+            if whole {
+                *seen.borrow_mut() = Some(Seen {
+                    me: s.me.clone(),
+                    key,
+                    at: now,
+                });
+            }
             sent
         }
         Err(_) => 0,
     }
 }
 
-/// The groups' part of the sharing housekeeping after a sync (the web's `syncGroups`): the
+/// The groups' part of the sharing housekeeping after a sync (the web's `syncGroups`): the groups
+/// joined whose invitation the user said yes to already ([`join_expected`]), the
 /// invitations by email that can go out now (`completePendingGroupInvites`), and the lists
 /// shared with a group kept in step with its people (`keepGroupsInStep`: someone who joined the
 /// group later is invited, by the list's owner, whoever shared it with the group or the group's
-/// owner). Returns how many invitations went out.
+/// owner). Returns how many invitations went out and groups were joined, and whether every group
+/// to join was.
 ///
 /// # Errors
 /// The server's (`GET /groups`), the engine's.
-pub(crate) async fn keep_in_step(s: &CoreSharer, now: i64) -> Result<u32, Failure> {
-    let groups = fetch(&s.api).await?;
+pub(crate) async fn keep_in_step(s: &CoreSharer, now: i64) -> Result<(u32, bool), Failure> {
+    let json = s.api.ok(Method::Get, "/groups", None).await?;
+    // Before the groups are looked at: this may be the user's first one.
+    let done = join_expected(s, &waiting_of(&json).invites, now).await;
+    let groups = if done.changed {
+        fetch(&s.api).await?
+    } else {
+        items(&json, "groups").iter().map(group_of).collect()
+    };
     if groups.is_empty() {
-        return Ok(0);
+        return Ok((done.joined, !done.failed));
     }
     let server = Server(&s.api);
     let lists = lists_of(s).await?;
@@ -1000,16 +1386,16 @@ pub(crate) async fn keep_in_step(s: &CoreSharer, now: i64) -> Result<u32, Failur
         .iter()
         .map(|(g, _)| (g.clone(), name_of(&s.engine, g)))
         .collect();
-    let mut sent = complete_pending_group_invites(s, &server, &lists, &named, ms(now)).await;
-    let groups = if sent > 0 {
+    let completed = complete_pending_group_invites(s, &server, &lists, &named, ms(now)).await;
+    let groups = if completed > 0 {
         fetch(&s.api).await?.into_iter().map(|(g, _)| g).collect()
     } else {
         named.into_iter().map(|(g, _)| g).collect::<Vec<_>>()
     };
-    sent += keep_groups_in_step(s, &server, &lists, &groups)
+    let sent = keep_groups_in_step(s, &server, &lists, &groups)
         .await
         .map_err(|e| engine_failure(&e))?;
-    Ok(sent)
+    Ok((done.joined + completed + sent, !done.failed))
 }
 
 /// `GroupPage.svelte`'s `add` and `invite`, with `inviteToGroup`.

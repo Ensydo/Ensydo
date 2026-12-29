@@ -11,6 +11,10 @@
 //! again. The answers are sharing's [`sharing::Event::Accept`] and [`sharing::Event::Decline`],
 //! which the shell sends; the shell syncs after a [`sharing::Outcome::Joined`].
 //!
+//! The invitations to groups and the requests to join one (`GroupInvitations.svelte`, feature
+//! `share.groups`) come with the same ask; their answers are the groups feature's events, which
+//! sync themselves.
+//!
 //! The user's own profile is the one in their profile space (a `profile` space they own, of the
 //! stored spaces), as Settings › Profile shows it ([`own_profile`]).
 //!
@@ -28,6 +32,7 @@ use super::Screens;
 use super::members::{self, Avatar};
 use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
+use crate::features::groups::{self, CallKind, GroupsOp};
 use crate::features::sharing::{self, Invitation};
 use crate::features::sync::Call as SyncCall;
 
@@ -111,6 +116,37 @@ pub struct RequestRow {
     pub accepted: bool,
 }
 
+/// An invitation to a group as `GroupInvitations.svelte` draws it (feature `share.groups`): "<name>
+/// invites you to the group …", with how many lists come with it; one Accept joins them all.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupInvitationRow {
+    /// The invitation ([`groups::Event::AcceptInvitation`], [`groups::Event::DeclineInvitation`]).
+    pub invite_id: String,
+    /// The group: Accept sends it back (`group`), so the group joined is the one shown.
+    pub group_id: String,
+    /// The group's name; none when it can't be opened.
+    pub group: Option<String>,
+    /// How many areas and lists come with it.
+    pub lists: usize,
+    /// Who sent it, by name (`nameOf`).
+    pub name: String,
+    /// Their address.
+    pub email: Option<String>,
+    /// Their address, when it isn't their name.
+    pub shown_email: Option<String>,
+    /// Their circle.
+    pub avatar: Avatar,
+    /// Their keys' security code: Accept sends it back (`expectedFingerprint`), so the keys joined
+    /// with are the ones shown.
+    pub fingerprint: String,
+    /// Their key isn't the one this user's devices remembered: warn, show the security code, and
+    /// Accept is the destructive kind and sends `keyChanged`.
+    pub key_changed: bool,
+    /// Accept can work: the invitation opened.
+    pub can_accept: bool,
+}
+
 /// The invitations screen.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -120,6 +156,14 @@ pub struct InvitationsScreen {
     /// Share requests (a server without user discovery), in the server's order: those waiting
     /// for an answer and those accepted whose invitation hasn't come yet.
     pub requests: Vec<RequestRow>,
+    /// Invitations to groups, in the server's order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<GroupInvitationRow>,
+    /// Requests to join someone's group (a server without user discovery): as `requests`, each
+    /// one's `space_id` the group, answered with [`groups::Event::AcceptRequest`] and
+    /// [`groups::Event::DeclineRequest`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub group_requests: Vec<RequestRow>,
     /// Ask for a name before answering (`NamePrompt.svelte`): there are invitations and the
     /// user's profile has no name.
     pub ask_name: bool,
@@ -148,6 +192,8 @@ pub(super) struct InvitesSlot {
     pub(super) data: Option<Vec<Invitation>>,
     /// The share requests that came with them.
     pub(super) requests: Vec<sharing::Request>,
+    /// What waits about groups, as last known.
+    pub(super) groups: groups::Waiting,
     /// To be asked: shown for the first time, a sync reached the server, or one was answered.
     pub(super) stale: bool,
     /// An ask is on its way.
@@ -155,6 +201,34 @@ pub(super) struct InvitesSlot {
     /// The account's ask generation, sent with each ask: a new account takes the next one, so
     /// an answer still on its way for the last account is dropped, never shown to this one.
     pub(super) generation: u32,
+}
+
+impl InvitesSlot {
+    /// Takes an answer about a group ([`CallKind::answers`]): the invitation answered goes at
+    /// once, a request said yes to waits as accepted, and the server is asked again. Whether the
+    /// screen changed.
+    fn answered(&mut self, call: &groups::Call, result: &groups::Outcome) -> bool {
+        if !call.call.answers() {
+            return false;
+        }
+        // Also when it failed (another key now): what the server has now.
+        self.stale = true;
+        let id = call.invite.as_deref();
+        let there = |other: &str| Some(other) == id;
+        match (call.call, result) {
+            (CallKind::AcceptRequest, groups::Outcome::Done) => {
+                for r in self.groups.requests.iter_mut().filter(|r| there(&r.id)) {
+                    r.accepted = true;
+                }
+            }
+            (_, groups::Outcome::Done | groups::Outcome::Gone) => {
+                self.groups.invitations.retain(|i| !there(&i.id));
+                self.groups.requests.retain(|r| !there(&r.id));
+            }
+            _ => return false,
+        }
+        true
+    }
 }
 
 /// `ask-name.svelte.ts` `guessName`: a first name from an address to start from:
@@ -229,16 +303,9 @@ pub(super) fn own_person(
     )
 }
 
-/// The screen from the kept invitations.
-#[must_use]
-pub fn build(
-    view: &ViewData,
-    invitations: &[Invitation],
-    requests: &[sharing::Request],
-    own: Option<&OwnProfile>,
-    email: Option<&str>,
-) -> InvitationsScreen {
-    let requests = requests
+/// Share requests, or requests to join a group, as rows.
+fn request_rows(view: &ViewData, requests: &[sharing::Request]) -> Vec<RequestRow> {
+    requests
         .iter()
         .map(|r| {
             let (name, _, avatar) =
@@ -255,7 +322,42 @@ pub fn build(
                 accepted: r.accepted,
             }
         })
-        .collect();
+        .collect()
+}
+
+fn group_rows(view: &ViewData, invitations: &[groups::Invitation]) -> Vec<GroupInvitationRow> {
+    invitations
+        .iter()
+        .map(|i| {
+            let (name, shown_email, avatar) =
+                members::person_named(view, &i.from.id, i.from.email.as_deref());
+            GroupInvitationRow {
+                invite_id: i.id.clone(),
+                group_id: i.group.clone(),
+                group: i.name.clone(),
+                lists: i.lists,
+                name,
+                email: i.from.email.clone(),
+                shown_email,
+                avatar,
+                fingerprint: i.from.fingerprint.clone(),
+                key_changed: i.key_status == sharing::KeyState::Changed,
+                can_accept: i.name.is_some(),
+            }
+        })
+        .collect()
+}
+
+/// The screen from the kept invitations.
+#[must_use]
+pub fn build(
+    view: &ViewData,
+    invitations: &[Invitation],
+    requests: &[sharing::Request],
+    waiting: &groups::Waiting,
+    own: Option<&OwnProfile>,
+    email: Option<&str>,
+) -> InvitationsScreen {
     let rows: Vec<InvitationRow> = invitations
         .iter()
         .map(|i| {
@@ -284,10 +386,14 @@ pub fn build(
             }
         })
         .collect();
+    let groups = group_rows(view, &waiting.invitations);
     InvitationsScreen {
-        ask_name: !rows.is_empty() && own.is_some_and(|p| p.name.trim().is_empty()),
+        ask_name: !(rows.is_empty() && groups.is_empty())
+            && own.is_some_and(|p| p.name.trim().is_empty()),
         invitations: rows,
-        requests,
+        requests: request_rows(view, requests),
+        groups,
+        group_requests: request_rows(view, &waiting.requests),
         name_guess: guess_name(email),
     }
 }
@@ -318,6 +424,10 @@ pub(crate) fn invitations(
                 s.invites.stale = true;
                 continue;
             }
+            if let Effect::Groups(GroupsOp::Done { call, result }) = &r.effect {
+                changed |= s.invites.answered(call, result);
+                continue;
+            }
             let Effect::Sharing(sharing::SharingOp::Done { call, result }) = &r.effect else {
                 continue;
             };
@@ -331,12 +441,17 @@ pub(crate) fn invitations(
                         invitations,
                         got_keys,
                         requests,
+                        groups,
                         ..
                     },
                 ) => {
                     s.invites.asking = false;
                     s.invites.data = Some(invitations.clone());
                     s.invites.requests.clone_from(requests);
+                    // (Not known: what was there stays.)
+                    if let Some(groups) = groups {
+                        s.invites.groups.clone_from(groups);
+                    }
                     changed = true;
                     // @feature:share.live
                     // New keys (a list's next version, a list inside a shared one joined, a
@@ -426,6 +541,7 @@ mod tests {
     use super::{InvitesSlot, invitations};
     use crate::boundary::{Effect, SyncOp};
     use crate::feature::Effects;
+    use crate::features::groups::Waiting;
     use crate::features::sharing::{Call, Invitation, KeyState, Outcome, Sender, SharingOp};
     use crate::screens::cx::fallback_cx;
     use crate::screens::{Screen, ScreenKey, Screens};
@@ -457,6 +573,7 @@ mod tests {
             invites: InvitesSlot {
                 data: Some(vec![invite("s1", "l1"), invite("s2", "l2")]),
                 requests: Vec::new(),
+                groups: Waiting::default(),
                 stale: false,
                 asking: false,
                 generation: 0,
@@ -496,6 +613,7 @@ mod tests {
             invites: InvitesSlot {
                 data: None,
                 requests: Vec::new(),
+                groups: Waiting::default(),
                 stale: false,
                 asking: true,
                 generation: 0,
@@ -512,6 +630,7 @@ mod tests {
                 got_keys,
                 invitations: vec![],
                 requests: vec![],
+                groups: None,
             },
         }));
         invitations(&mut s, &mut fx, |_, _| panic!("not asked again"));
