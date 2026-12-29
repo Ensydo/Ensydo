@@ -25,12 +25,15 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.runtime.Composable
@@ -239,8 +242,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     val motion = LocalMotion.current
     val c = LocalColors.current
     val density = LocalDensity.current
-    val shape = LocalBarShape.current
-    val trial = shape.five
+    val trial = LocalBarShape.current.five
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val ui = remember { Chrome().apply { pullHints = vm.pullHints } }
@@ -508,18 +510,16 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     PullHintsKept(ui.pullHints, remember { PullHintStore.prefs(appContext) })
     // (The Inbox before the core has named it is only a frame; its page comes in its place.)
     SideEffect { ui.pullHints.page = route.takeIf { peeksPull(it) && !(it == Route.Inbox && state.inboxId == null) } }
-    BoxWithConstraints(Modifier.fillMaxSize().endsPlusDemo(ui)) {
+    WindowColumns(ui, Modifier.fillMaxSize().endsPlusDemo(ui)) { columns ->
+        val shape = LocalBarShape.current
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         val px = density.density
         val barBottom = Bar.bottom()
-        // @feature:tasks.open-details
-        val columns = columnsOf(maxWidth, maxHeight, density.fontScale, taskOpen = ui.openTask != null)
-        if (ui.columns != columns.count) ui.columns = columns.count
         BesideLeaves(ui, route)
         // (The list's own column has the page's ground, which its header and sheet are drawn on.)
-        if (columns.count > 1) Box(Modifier.fillMaxSize().background(windowGround())) { Box(Modifier.width(columns.list).fillMaxHeight().background(LocalColors.current.background)) }
-        val listEnd = with(density) { columns.list.toPx() }
+        if (columns.count > 1) Box(Modifier.fillMaxSize().background(windowGround())) { ListColumn(columns) { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) } }
+        val listEnd = with(density) { (columns.browse + columns.list).toPx() }
         val plusCenter = Offset(
             listEnd - (Bar.edge(shape).value + Bar.plus.value / 2f) * px,
             h - (barBottom + Bar.plusRise(shape) + Bar.plus / 2).value * px,
@@ -595,7 +595,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // (The pages see their column's width as the screen's.)
         val screen = LocalConfiguration.current
         val pageScreen = if (columns.count == 1) screen else remember(screen, columns.list) { android.content.res.Configuration(screen).apply { screenWidthDp = columns.list.value.toInt() } }
-        CompositionLocalProvider(LocalConfiguration provides pageScreen, LocalColumns provides columns) { ListColumn(columns) { Box(Modifier.fillMaxSize().glassSource(pages)) {
+        CompositionLocalProvider(LocalConfiguration provides pageScreen) { ListColumn(columns) { Box(Modifier.fillMaxSize().glassSource(pages)) {
             LeaveBack(leave, enabled = ready && stack.size == 1, byEsc = { ui.escaping })
             PageStack(stack, ui, onBack = { vm.nav.back() }, onLeaving = vm.nav::leaving, onLeft = vm.nav::left) { r, pageUi, below ->
                 CompositionLocalProvider(
@@ -668,6 +668,89 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             val page = movePage(lists, bulk?.listId, null, pinned = false, many = true) { to, _ -> selection.move(to) }
             PageSheet(moving, { bulkMove = false }, body = rememberHeld(moving, page))
         }
+        // The lit place: the card's button, else the view's on screen
+        // (Upcoming: Today's place when it came from there, else an Upcoming place; the new navigation's: [BarTrial.placeOf]).
+        // @feature:views.phone-bar
+        val lit = if (shown == Route.Upcoming && cycledToUpcoming) "today" else (if (trial) BarTrial.placeOf(shown) else null) ?: shownPlace(shown, state.inboxId)
+        // Browse: the bar's sheet, or in a wide window a [column] of its own on the ground.
+        val browseCard: @Composable (column: Boolean) -> Unit = { column ->
+            // @feature:views.browse-favourites
+            // (Remembered: Browse's rows are, on what they draw with.)
+            val favourites = remember(bar.favourites, bar.choices, lit, barPlaces) {
+                BrowseFavourites(bar.favourites, bar.choices, lit, open = { goTo(it) }, set = barPlaces::favourite)
+            }
+            BrowseCard(
+                state = state,
+                ui = ui,
+                cards = cards,
+                place = place,
+                onOpenInbox = { openPlace(Place.Inbox) },
+                calendar = shown == Route.Calendar,
+                onOpenCalendar = {
+                    ui.barCard = null
+                    ui.headerMenu = null
+                    show(Route.Calendar)
+                },
+                // The bell: the Updates tool (For you first, its missed reminders on top).
+                reminders = shown == Route.Reminders || shown == Route.Updates,
+                onOpenReminders = {
+                    ui.barCard = null
+                    ui.headerMenu = null
+                    show(Route.Updates)
+                },
+                onOpenSettings = {
+                    ui.barCard = null
+                    ui.headerMenu = null
+                    vm.nav.go(Route.Settings)
+                },
+                areas = areaMenus,
+                onOpenList = { id -> openList(id) },
+                view = shown as? Route.View,
+                onOpenPlace = { openPlace(it) },
+                onOpenView = { v ->
+                    ui.barCard = null
+                    ui.headerMenu = null
+                    show(v)
+                },
+                openFilter = (shown as? Route.Filter)?.id,
+                progress = listProgress.value,
+                tiles = tiles.value,
+                drafts = keptDrafts.value.isNullOrEmpty().not(),
+                favourites = favourites.takeIf { trial },
+                onOpenFilter = { id ->
+                    ui.barCard = null
+                    ui.headerMenu = null
+                    show(Route.Filter(id))
+                },
+                column = column,
+                onOpenSearch = {
+                    if (trial) {
+                        startSearch()
+                    } else {
+                        ui.barCard = null
+                        ui.searchLifted = true
+                    }
+                },
+                bin = shown as? Route.History,
+                onOpenBin = { bin ->
+                    ui.barCard = null
+                    ui.headerMenu = null
+                    show(bin)
+                },
+                openArea = (shown as? Route.Area)?.id,
+                onOpenArea = { id ->
+                    ui.barCard = null
+                    ui.headerMenu = null
+                    show(Route.Area(id))
+                },
+            )
+        }
+        SideEffect { ui.listDrop.columnEnd = with(density) { columns.browse.toPx() } }
+        if (ready && columns.browse > 0.dp) {
+            LaunchedEffect(Unit) { if (ui.barCard == BarCard.Browse) ui.barCard = null }
+            val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 10.dp
+            Box(Modifier.width(columns.browse).fillMaxHeight().padding(start = 2.dp, top = top).testTag("browse-column")) { browseCard(true) }
+        }
         if (ready && !route.fullScreen && bulk != null) {
             ListColumn(columns) { BulkBar(
                 selection = bulk,
@@ -727,10 +810,6 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 label = "barAlpha",
             )
             val barSink by animateFloatAsState(if (ui.cardStands) 1f else 0f, motion.tween(EnsydoTokens.duration.sink, easing = LinearEasing), label = "barSink")
-            // The lit place: the card's button, else the view's on screen
-            // (Upcoming: Today's place when it came from there, else an Upcoming place; the new navigation's: [BarTrial.placeOf]).
-            // @feature:views.phone-bar
-            val lit = if (shown == Route.Upcoming && cycledToUpcoming) "today" else (if (trial) BarTrial.placeOf(shown) else null) ?: shownPlace(shown, state.inboxId)
             // (Today's place, cycled, is drawn as Upcoming but still Today's.)
             val root = places.indexOfFirst { it.isPlace(lit) }.takeIf { it >= 0 }
             // (A page opened on top of the view isn't the place: a tap there goes back to it.)
@@ -783,77 +862,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             k.startsWith("add:") -> newTask()
                         }
                     },
-                    browse = {
-                        // @feature:views.browse-favourites
-                        // (Remembered: Browse's rows are, on what they draw with.)
-                        val favourites = remember(bar.favourites, bar.choices, lit, barPlaces) {
-                            BrowseFavourites(bar.favourites, bar.choices, lit, open = { goTo(it) }, set = barPlaces::favourite)
-                        }
-                        BrowseCard(
-                            state = state,
-                            ui = ui,
-                            cards = cards,
-                            place = place,
-                            onOpenInbox = { openPlace(Place.Inbox) },
-                            calendar = shown == Route.Calendar,
-                            onOpenCalendar = {
-                                ui.barCard = null
-                                ui.headerMenu = null
-                                show(Route.Calendar)
-                            },
-                            // The bell: the Updates tool (For you first, its missed reminders on top).
-                            reminders = shown == Route.Reminders || shown == Route.Updates,
-                            onOpenReminders = {
-                                ui.barCard = null
-                                ui.headerMenu = null
-                                show(Route.Updates)
-                            },
-                            onOpenSettings = {
-                                ui.barCard = null
-                                ui.headerMenu = null
-                                vm.nav.go(Route.Settings)
-                            },
-                            areas = areaMenus,
-                            onOpenList = { id -> openList(id) },
-                            view = shown as? Route.View,
-                            onOpenPlace = { openPlace(it) },
-                            onOpenView = { v ->
-                                ui.barCard = null
-                                ui.headerMenu = null
-                                show(v)
-                            },
-                            openFilter = (shown as? Route.Filter)?.id,
-                            progress = listProgress.value,
-                            tiles = tiles.value,
-                            drafts = keptDrafts.value.isNullOrEmpty().not(),
-                            favourites = favourites.takeIf { trial },
-                            onOpenFilter = { id ->
-                                ui.barCard = null
-                                ui.headerMenu = null
-                                show(Route.Filter(id))
-                            },
-                            onOpenSearch = {
-                                if (trial) {
-                                    startSearch()
-                                } else {
-                                    ui.barCard = null
-                                    ui.searchLifted = true
-                                }
-                            },
-                            bin = shown as? Route.History,
-                            onOpenBin = { bin ->
-                                ui.barCard = null
-                                ui.headerMenu = null
-                                show(bin)
-                            },
-                            openArea = (shown as? Route.Area)?.id,
-                            onOpenArea = { id ->
-                                ui.barCard = null
-                                ui.headerMenu = null
-                                show(Route.Area(id))
-                            },
-                        )
-                    },
+                    browse = { browseCard(false) },
                     search = {
                         SearchCard(
                             search = search,
@@ -1353,7 +1362,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             vm.screens, guideReady,
             GuideFacts(
                 card = guideCard ?: ui.card?.let { if (it.note) "" else null },
-                browse = ui.barCard == BarCard.Browse,
+                browse = ui.barCard == BarCard.Browse || columns.browse > 0.dp,
                 covered = ui.sheet != null || ui.headerMenu != null || ui.holdMenu || sheetsUp.intValue > 0 || pickingRows || inSettings(shown) ||
                     ui.plusDemo.playing || (ui.barCard != null && ui.barCard != BarCard.Browse),
                 list = when (shown) { Route.Inbox -> GuideTask.INBOX; is Route.List -> if (shown.id == state.inboxId) GuideTask.INBOX else shown.id; else -> null },
