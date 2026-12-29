@@ -122,10 +122,14 @@ export const settingsPath = (section: string) => (section ? `/settings/${section
  * What a path shows: the view ('' for "/", the Inbox) and the open task; view null for a path
  * that isn't one of ours, or (`unknown`) one with a task or list this device doesn't have.
  * Settings: `settings` is the section ('' for none), the view null (it stays as it was).
+ *
+ * `deleted`: whether a list is in this user's trash. It can't be shown, so its task's own link
+ * opens over the Inbox, where the task can be restored from (wSQVjkhz).
  */
 export function parsePath(
   pathname: string,
   links: LinkIndex,
+  deleted: (listId: string) => boolean = () => false,
 ): { view: string | null; task: string | null; unknown?: true; settings?: string } {
   const parts = pathname.split('/').filter(Boolean).map(decodeURIComponent);
   if (parts[0] === 'settings' && parts.length <= 2)
@@ -138,7 +142,8 @@ export function parsePath(
     // The task's own link: in its list.
     if (parts.length === 0) {
       const list = links.listOf(task);
-      return list ? { view: list, task } : { view: null, task: null, unknown: true };
+      if (!list) return { view: null, task: null, unknown: true };
+      return { view: deleted(list) ? '' : list, task };
     }
   }
   if (parts.length === 0) return { view: '', task };

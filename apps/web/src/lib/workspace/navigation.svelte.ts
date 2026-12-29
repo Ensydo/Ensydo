@@ -335,7 +335,7 @@ export class Navigation {
     // Not to a task or sheet entry in the same view.
     onNavigate((n) => {
       if (n.type !== 'popstate' || !n.delta || !n.to) return;
-      const { view, settings } = parsePath(n.to.url.pathname, this.#links);
+      const { view, settings } = this.#read(n.to.url.pathname);
       // Back or Forward away from Settings closes them.
       if (settings === undefined && ui.settings) ui.settings = false;
       if (view === null) return;
@@ -374,7 +374,7 @@ export class Navigation {
         if (leavingEntry() || backPending() || this.#writing !== null || this.#landing) return;
         if (this.#leavingSheet) return;
         if (path === this.#shown || path === this.#superseded || path === this.#here()) return;
-        const { view, task, unknown, settings } = parsePath(path, this.#links);
+        const { view, task, unknown, settings } = this.#read(path);
         if (unknown || settings !== undefined || view === null || (!task && !open)) return;
         if ((view === '' ? (this.#view.inbox?.id ?? '') : view) !== this.chosen) return;
         this.#land();
@@ -398,15 +398,7 @@ export class Navigation {
       if (path !== this.#start) this.#start = null;
       // Ours (`followLink`); not read again once it's done: what was opened or closed meanwhile wins.
       if (untrack(() => this.#linking)) return;
-      const {
-        view: v,
-        task,
-        unknown,
-        settings,
-      } = parsePath(
-        path,
-        untrack(() => this.#links),
-      );
+      const { view: v, task, unknown, settings } = untrack(() => this.#read(path));
       // Settings (a link, or Back/Forward to them): open on that section, over the view.
       if (settings !== undefined) {
         untrack(() => {
@@ -552,6 +544,12 @@ export class Navigation {
     $effect(() => {
       if (!ws.data.loaded || !app.syncedOnce || !this.chosen || this.urlView !== null) return;
       untrack(() => {
+        // A task's link, its list's deletion synced only now: the task stays open.
+        if (this.#chosenFromUrl && ws.sel.selectedId && this.#deleted(this.chosen)) {
+          this.#chosenFromUrl = false;
+          this.chosen = this.#view.inbox?.id ?? '';
+          return;
+        }
         // From a link; a remembered list that's gone (deleted on another device) just goes.
         if (this.#chosenFromUrl) feedback.warn({ key: 'link', message: m.link_no_access() });
         this.#chosenFromUrl = false;
@@ -609,7 +607,7 @@ export class Navigation {
           this.#started = true;
           return;
         }
-        const from = parsePath(here, this.#links);
+        const from = this.#read(here);
         // Settings opening or closing: in place, with the entry's sheets and dialogs.
         if (settingsOpen || from.settings !== undefined) {
           this.#wroteUrl = true;
@@ -815,9 +813,17 @@ export class Navigation {
   /** Whether both paths are the same view with nothing open (the Inbox is `/` too) */
   #samePlace(a: string, b: string) {
     if (a === b) return true;
-    const [x, y] = [a, b].map((path) => parsePath(path, this.#links));
+    const [x, y] = [a, b].map((path) => this.#read(path));
     const view = (v: string | null) => (v === '' ? this.#view.inbox?.id : v);
     return !x!.task && !y!.task && x!.view !== null && view(x!.view) === view(y!.view);
+  }
+
+  /** Whether a list is in the trash: it can't be shown, a task of it opens over the Inbox. */
+  #deleted = (listId: string) => this.#view.trashedLists.some((l) => l.id === listId);
+
+  /** Where a path leads (`parsePath`) in the data now */
+  #read(path: string) {
+    return parsePath(path, this.#links, this.#deleted);
   }
 
   /** The path of what's shown now */
@@ -1054,13 +1060,16 @@ export class Navigation {
     this.#linking = false;
   }
 
-  /** A search result chosen: its list is shown with the task open, as if clicked there. */
+  /**
+   * A search result chosen: its list is shown with the task open, as if clicked there (the Inbox
+   * for a list in the trash, which can't be shown: the task closed again, wSQVjkhz).
+   */
   openFound = (task: Task) => {
     const { shell, sel } = this.#ws;
     // Found while a task was enlarged into the side panel: this one opens there too (showing
     // the list closes the one open first).
     const enlarged = !!shell.expandedId && shell.expandedId === sel.selectedId;
-    this.show(task.listId);
+    this.show(this.#deleted(task.listId) ? (this.#view.inbox?.id ?? '') : task.listId);
     this.unfoldFor(task.id);
     // (Before it's opened: its card opens over its row, in the middle of the screen.)
     if (!enlarged && shell.floatCard) rowToMiddle(task.id);

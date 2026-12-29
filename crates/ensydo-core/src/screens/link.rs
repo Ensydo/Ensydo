@@ -229,9 +229,15 @@ pub fn place(pathname: &str, links: &mut LinkIndex, v: &ViewData) -> LinkPlace {
             return LinkPlace::unknown();
         };
         parts.truncate(n - 2);
-        // The task's own link: in its list.
+        // The task's own link: in its list; over the Inbox when that's in the trash, as it can't
+        // be shown (wSQVjkhz).
         if parts.is_empty() {
             return match links.list_of(&found, v) {
+                Some(list) if v.trashed_lists.contains(&list) => LinkPlace {
+                    id: v.inbox.clone(),
+                    ..LinkPlace::view("inbox")
+                }
+                .with_task(Some(found)),
                 Some(list) => list_place(list, v).with_task(Some(found)),
                 None => LinkPlace::unknown(),
             };
