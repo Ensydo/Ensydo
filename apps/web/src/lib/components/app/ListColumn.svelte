@@ -10,6 +10,7 @@
     type SheetEdges,
   } from '#lib/chrome-motion.svelte.js';
   import { listSwitching } from '#lib/list-switch.js';
+  import { app } from '#lib/app.svelte.js';
   import { EASE, markViewLeaving, MOTION, reducedMotion } from '#lib/motion.svelte.js';
   import { LIST_WIDTHS } from '#lib/appearance.js';
   import { isTab } from '#lib/routes.js';
@@ -166,14 +167,18 @@
   let shown: string | undefined;
   let playSwitch: (() => void) | undefined;
   $effect.pre(() => {
-    const v = data.loaded ? nav.current : undefined;
+    // (Nor during a new device's first sync: its status stands in for the view, MainPane.)
+    const v = data.loaded && !(app.firstSync && !app.syncedOnce) ? nav.current : undefined;
     untrack(() => {
       const was = shown;
       shown = v;
       playSwitch = undefined;
       if (column && v !== was) markViewLeaving(column);
       // Its rows come in two goes, the first screen first (data.firstRows).
-      if (was !== undefined && v !== was) data.opened();
+      // Also the first view after a first sync: the batches began with the first paint and ended,
+      // no list there yet, and its rows came all in one frame (xDzlhfj8). At a start with data the
+      // batches are still to come, and this does nothing.
+      if (v !== undefined && v !== was) data.opened();
       if (column && v !== was && switches(was) && switches(v) && !nav.historyMove)
         playSwitch = listSwitching(column);
     });
