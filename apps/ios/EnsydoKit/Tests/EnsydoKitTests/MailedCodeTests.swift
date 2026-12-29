@@ -137,6 +137,80 @@ struct MailedCodeTests {
     try await wait("the task on the new device") { card.shown.model?.row.title == "Before the move" }
   }
 
+  /// The screen once it meets `is`, both syncing meanwhile as their apps do.
+  private func screen<M: Decodable & Sendable>(
+    _ s: Session, _ key: ScreenKey, with other: Session, as _: M.Type = M.self, _ is: (M) -> Bool
+  ) async throws -> M {
+    let model = ScreenModel<M>(key, s.hub)
+    let running = Task { await model.run() }
+    defer { running.cancel() }
+    for round in 0..<750 {
+      if let m = model.shown.model, `is`(m) { return m }
+      if round % 25 == 24 {
+        await other.sync()
+        await s.sync()
+      }
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    Issue.record("\(M.self) never got there: \(String(describing: model.shown.model))")
+    return try #require(model.shown.model)
+  }
+
+  // @feature:share.invite-by-email
+  // @feature:account.sign-up-invite-only
+  // @feature:share.invitations
+  @Test func anInvitationsLinkLeadsToTheSharedList() async throws {
+    let server = try #require(server)
+    let ann = try await signedUp(Device())
+    let list = try #require(await ann.createList("Summer at the lake"))
+    try #require(await ann.add("Book the cabin", from: .list(list)) != nil)
+    #expect(await ann.sync())
+
+    // Ben has no account: asked first, then he's mailed the link.
+    let friend = "ben-\(email)"
+    let inviting = Inviting(list, ann.sharing, language: "en")
+    await inviting.invite(friend, viewer: false)
+    #expect(inviting.question != nil, "\(String(describing: inviting.problem))")
+    #expect(await inviting.answer(true))
+    let mailed = try await mail(to: friend)
+    // The app takes such a link over https only. This server has none: its join page's own link to
+    // the app, which may name this machine, stands in its place.
+    let link = "http://localhost:8082/join#token="
+    #expect(mailed.contains(link), "no link in: \(mailed)")
+    let text = mailed.replacingOccurrences(
+      of: link, with: "com.ensydo.app://join?server=http://localhost:8082&token=")
+
+    // The whole mail is pasted.
+    let ben = await Device().session()
+    let invitation = try await ben.invitation(text).get()
+    #expect(invitation.email == friend)
+    #expect(invitation.server.port == server.port)
+    // The link came by email, so that proves the address: no code.
+    #expect(
+      await ben.signUp(
+        server: invitation.server, email: invitation.email, password: password, invitation: invitation)
+        == .signedIn)
+    #expect(ben.newRecoveryKey != nil)
+
+    // This server doesn't tell Ann that he has an account until he says so, having seen who asks.
+    let asked = try await screen(ben, .page(.invitations), with: ann, as: Invitations.self) {
+      $0.requests.first?.fingerprint.isEmpty == false
+    }
+    let request = try #require(asked.requests.first)
+    #expect(request.email == email && !request.accepted && !request.keyChanged)
+    #expect(asked.invitations.isEmpty)
+    await ben.answering.accept(request)
+    #expect(ben.answering.failed == nil && ben.answering.changed == nil)
+    // Ann's app sends him the list by itself then, and he isn't asked a second time.
+    let shared = try await screen(ben, .list(list), with: ann, as: ListScreen.self) {
+      !$0.parts.flatMap(\.rows).isEmpty
+    }
+    #expect(shared.parts.flatMap(\.rows).map(\.task.title) == ["Book the cabin"])
+    // The link worked once.
+    let late = await Device().session()
+    #expect(await late.invitation(text) == .failure(AccountError("invalid_invite")))
+  }
+
   // @feature:account.forgot-password
   @Test func aForgottenPasswordGetsALink() async throws {
     let server = try #require(server)
