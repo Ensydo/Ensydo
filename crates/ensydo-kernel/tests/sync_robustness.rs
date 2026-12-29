@@ -236,6 +236,8 @@ struct Srv {
     always_more: bool,
     /// Every purge finds a version newer than the one it names.
     always_newer: bool,
+    /// What another member writes (list, ID, key, record) just before the next purge comes in.
+    before_purge: Option<(String, String, Vec<u8>, Obj)>,
     /// Copies no files.
     copies_none: bool,
     /// Copies this many more, then none.
@@ -378,6 +380,12 @@ impl Transport for Net {
         s.pushes += 1;
         if s.pushes > 5_000 {
             return Err(TransportError::Other("5000 pushes in one test".into()));
+        }
+        if !q.purges.is_empty()
+            && let Some((space, id, key, p)) = s.before_purge.take()
+        {
+            let data = seal(&space, &id, &key, &p);
+            s.put(&space, &id, &key_id(&space), Some(data));
         }
         let mut out = PushResponse {
             accepted: vec![],
@@ -1698,6 +1706,40 @@ fn a_change_to_a_task_moved_here_is_kept_though_the_sync_ends_while_keeping_it()
     sync(&a);
     assert_eq!(value(&a, &copy, "title"), "v2");
     settle_first(&srv, &a);
+}
+
+/// The comment is one written here that the move left on the old task, which another tab had back
+/// until its deletion came: what the comment was on is kept too, beside the change (Kw8dzUlF).
+#[test]
+fn a_change_to_a_task_moved_here_gets_to_the_copy_though_a_comment_stayed_on_the_old_one() {
+    for sent in [false, true] {
+        let (srv, a) = setup();
+        let (l, k, t) = one_task(&srv, &a);
+        let (l2, _) = list(&a, "L2");
+        sync(&a);
+        let was = local(&a, &t);
+        let copy = run(move_item(&a, &t, &l2, None)).unwrap();
+        a.storage.r.borrow_mut().insert(t.clone(), was.clone());
+        let c = comment(&a, &t, "stayed");
+        if sent {
+            let p = payload(&a, &c).unwrap();
+            put(&srv, &l, &c, &k, &p);
+            let mut there = local(&a, &c);
+            (there.dirty, there.synced) = (false, Some(p));
+            there.seq = srv.borrow().rows[&(l.clone(), c.clone())].seq;
+            a.storage.r.borrow_mut().insert(c.clone(), there);
+        }
+        // Another member writes a line before the move is on the server, after this one's pull.
+        let mut p = was.payload.unwrap();
+        change(&a, &mut p, "body", "their line");
+        srv.borrow_mut().before_purge = Some((l, t, k, p));
+        sync(&a);
+        assert_eq!(value(&a, &copy, "body"), "their line", "sent: {sent}");
+        let brought = moved_record_id(&c, &copy).unwrap();
+        assert_eq!(value(&a, &brought, "body"), "stayed", "sent: {sent}");
+        assert!(shown(&a).is_empty(), "sent: {sent}");
+        settle_first(&srv, &a);
+    }
 }
 
 #[test]
