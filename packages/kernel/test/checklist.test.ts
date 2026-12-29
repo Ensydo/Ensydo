@@ -55,6 +55,31 @@ describe('changeChecklist', () => {
     expect((await lines()).map((l) => l.id).at(-1)).toBe('b1');
   });
 
+  // The card still shows the checklist for a moment, and writes the line typed as it goes.
+  it('puts a line typed as the checklist became text into the notes (wfgdxuBA)', async () => {
+    const { e, task, texts } = await setUp();
+    const body = async () => {
+      const p = (await e.storage.get(task))!.payload!;
+      return p.type === 'item' ? p.fields.body : null;
+    };
+    await updateItem(e, task, { checklistMode: false, body: 'For Sunday' });
+    await changeChecklist(e, task, { op: 'add', text: 'milk', line: 'm1' });
+    expect(await body()).toBe('For Sunday\n\n- [ ] milk');
+    expect(await texts()).toEqual([]);
+    // The same again (after a reload), and typing on in it.
+    expect(await changeChecklist(e, task, { op: 'add', text: 'milk', line: 'm1' })).toBeNull();
+    await changeChecklist(e, task, { op: 'add', text: '', line: 'n1' });
+    expect(await body()).toBe('For Sunday\n\n- [ ] milk');
+    await changeChecklist(e, task, { op: 'edit', line: 'n1', text: 'eg' });
+    await changeChecklist(e, task, { op: 'edit', line: 'n1', text: 'eggs' });
+    await changeChecklist(e, task, { op: 'edit', line: 'm1', text: 'oat milk' });
+    expect(await body()).toBe('For Sunday\n\n- [ ] oat milk\n- [ ] eggs');
+    // A note keeps its checklist, for when it's a task again.
+    await updateItem(e, task, { checklistMode: true, kind: 'note' });
+    await changeChecklist(e, task, { op: 'add', text: 'bread' });
+    expect(await texts()).toEqual(['bread']);
+  });
+
   it('does nothing to a task that is gone, or a line that is not there', async () => {
     const { e, task } = await setUp();
     expect(await changeChecklist(e, 'nope', { op: 'add', text: 'x' })).toBeNull();
