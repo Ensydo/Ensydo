@@ -5,7 +5,7 @@ struct TodayView: View {
   @State private var model: Listing<Today>
   @State private var picking = Picking()
   @State private var finding = false
-  @State private var filtering = Launch.filter
+  @State private var filtering: FilterBy? = Launch.filter ? .tags : nil
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var card
   @Environment(OpenRoutine.self) private var routine
@@ -41,8 +41,8 @@ struct TodayView: View {
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
-    .sheet(isPresented: $filtering) {
-      TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
+    .sheet(item: $filtering) {
+      FilterSheet(by: $0, offers: model.shown.model?.filters, filter: $model.filter)
     }
     .onChange(of: model.shown.model) { was, today in
       if let name = Launch.routine, routine.routine == nil,
