@@ -922,9 +922,9 @@ impl SqliteStore {
         tx.commit().map_err(failed)
     }
 
-    /// The core's `modify` (`StorageOp::PutIfUnchanged`): writes every row whose stored `rev`,
-    /// `seq` (0 when missing) and pending copy's `seq` (none when missing) are still its base,
-    /// all or none, in one transaction. Returns the ids that had moved; none was written then.
+    /// The core's `modify` (`StorageOp::PutIfUnchanged`): writes every row whose stored record is
+    /// still the one it was made from ([`PutRow::unmoved`]), all or none, in one transaction.
+    /// Returns the ids that had moved; none was written then.
     ///
     /// # Errors
     /// SQLite failed.
@@ -932,10 +932,7 @@ impl SqliteStore {
         let tx = self.write()?;
         let mut conflicts = Vec::new();
         for row in rows {
-            let stored = self.reads.get(&row.record.id)?.map_or((0, 0, None), |s| {
-                (s.rev, s.seq, s.pending.as_ref().map(|p| p.seq))
-            });
-            if stored != (row.base_rev, row.base_seq, row.base_pending_seq) {
+            if !row.unmoved(self.reads.get(&row.record.id)?.as_ref()) {
                 conflicts.push(row.record.id.clone());
             }
         }

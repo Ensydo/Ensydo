@@ -486,3 +486,18 @@ fn typing_together_for_long_loses_no_line() {
         of("answers lost"),
     );
 }
+
+/// [`typing_together_keeps_every_line_once`] with apps closed and started again in between, a push
+/// without an answer included.
+#[test]
+fn typing_together_cut_off_keeps_every_line_once() {
+    if let Some(seed) = env_number("ENSYDO_E2E_SEED") {
+        let steps = env_number("ENSYDO_E2E_STEPS").map_or(20, |n| usize::try_from(n).unwrap());
+        run_apps!(typing::Run::closing, seed, steps);
+        return;
+    }
+    // 293: a line sent before the app closed was there twice, as typed on and as sent (Zyx6h8Tk).
+    for seed in [1, 2, 293] {
+        run_apps!(typing::Run::closing, seed, 20);
+    }
+}

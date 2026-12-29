@@ -152,6 +152,7 @@ fn inbox() -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 
@@ -356,11 +357,7 @@ impl Shell {
             StorageOp::PutIfUnchanged { rows } => {
                 let conflicts: Vec<String> = rows
                     .iter()
-                    .filter(|row| {
-                        self.records.get(&row.record.id).map_or((0, 0, None), |s| {
-                            (s.rev, s.seq, s.pending.as_ref().map(|p| p.seq))
-                        }) != (row.base_rev, row.base_seq, row.base_pending_seq)
-                    })
+                    .filter(|row| !row.unmoved(self.records.get(&row.record.id)))
                     .map(|row| row.record.id.clone())
                     .collect();
                 if conflicts.is_empty() {
@@ -643,6 +640,7 @@ fn stored(id: &str, payload: Value) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 

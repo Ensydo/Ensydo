@@ -355,6 +355,7 @@ fn a_note_added_isnt_the_task_it_asks_for() {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     };
     w.records.insert("n1".into(), note);
     assert_eq!(beat(w.step(Step::Added { id: "n1".into() }).0), Beat::Add);

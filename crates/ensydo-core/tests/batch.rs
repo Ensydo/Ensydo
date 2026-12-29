@@ -71,6 +71,7 @@ impl World {
             rev: 1,
             synced: None,
             pending: None,
+            sent: Vec::new(),
         };
         for r in records {
             let is_list = r.payload.as_ref().is_some_and(|p| p["type"] == "list");
@@ -318,6 +319,7 @@ fn item(id: &str, list: &str, fields: &Value) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 
@@ -335,6 +337,7 @@ fn list(id: &str) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 
@@ -352,6 +355,7 @@ fn section(id: &str, list: &str) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 
@@ -1301,6 +1305,7 @@ fn moved_into_a_list_picked_as_a_notebook_elsewhere_tasks_become_notes() {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     };
     let mut w = world(
         &[list("l1"), list("l2"), item("a", "l1", &json!({})), picked],

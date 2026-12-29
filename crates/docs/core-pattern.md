@@ -226,7 +226,7 @@ pub enum StorageOp {
     // GetMeta { key }, SetMeta { key, value }, SetMetaIf { key, expected, value }, // → Meta, Done, Put
     // Clear,                             // → Done
 }
-pub struct PutRow { pub base_rev: u64, pub base_seq: u64, pub base_pending_seq: Option<u64>, pub record: LocalRecord } // as read; 0 / none when missing
+pub struct PutRow { pub base_rev: u64, pub base_seq: u64, pub base_pending_seq: Option<u64>, pub base_sent: Vec<String>, pub record: LocalRecord } // as read; 0 / none when missing
 ```
 
 Answers are one flat enum (`Records`, `Many`, `Put`, `Failed`, more with new effects): a shell

@@ -2272,6 +2272,7 @@ mod comment_files {
                 rev: 1,
                 synced: None,
                 pending: None,
+                sent: Vec::new(),
             },
         );
     }

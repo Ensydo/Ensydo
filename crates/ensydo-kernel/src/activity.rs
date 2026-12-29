@@ -549,6 +549,7 @@ mod tests {
             rev: 0,
             synced: None,
             pending: None,
+            sent: Vec::new(),
         }];
         let out = recent_activity(&records, &view(), ME, prefs(), 0.0).unwrap();
         assert_eq!(

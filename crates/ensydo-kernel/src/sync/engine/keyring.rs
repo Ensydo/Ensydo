@@ -130,6 +130,7 @@ pub(super) fn restore_one(
             rev: 1,
             synced: None,
             pending: None,
+            sent: Vec::new(),
         }));
     };
     let Some(here) = &cur.payload else {
@@ -144,6 +145,7 @@ pub(super) fn restore_one(
             rev: rev.saturating_add(1),
             synced: cur.synced,
             pending: cur.pending,
+            sent: Vec::new(),
         }));
     };
     if type_of(here) != type_of(payload) {
@@ -161,6 +163,8 @@ pub(super) fn restore_one(
         payload: Some(merged),
         dirty: true,
         rev: cur.rev.saturating_add(1),
+        // Not written on what was sent.
+        sent: Vec::new(),
         ..cur
     }))
 }

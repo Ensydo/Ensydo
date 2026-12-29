@@ -21,7 +21,7 @@ use ensydo_kernel::sync::engine::{self as eng, EngineError, Options, RecordRef, 
 use ensydo_kernel::sync::open::{OpenJob, OpenResult, results_from_json};
 use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
 use ensydo_kernel::sync::storage::{
-    Abort, LocalRecord, Modify, Steps, StorageAdapter, StorageError,
+    Abort, LocalRecord, Modify, Sent, Steps, StorageAdapter, StorageError,
 };
 use ensydo_kernel::sync::transport::{FileRef, FileTransport, Progress, Transport, TransportError};
 use ensydo_types::protocol::{
@@ -168,6 +168,30 @@ fn opt_obj(value: &JsValue) -> Result<Option<Obj>, JsValue> {
     })
 }
 
+/// `LocalRecord.sent`: what isn't a list of versions counts as none, as in a stored row.
+pub(super) fn sent_in(v: &JsValue) -> Result<Vec<Sent>, JsValue> {
+    if !js_sys::Array::is_array(v) {
+        return Ok(Vec::new());
+    }
+    let mut all = Vec::new();
+    for s in js_sys::Array::from(v).iter().filter(JsValue::is_object) {
+        let (push, version) = (get(&s, "push")?.as_string(), opt_obj(&get(&s, "version")?)?);
+        if let (Some(push), Some(version)) = (push, version) {
+            all.push(Sent { push, version });
+        }
+    }
+    Ok(all)
+}
+
+pub(super) fn sent_out(sent: &[Sent]) -> Result<JsValue, JsValue> {
+    let one = |s: &Sent| {
+        let version = obj_out(&s.version)?;
+        object(&[("push", s.push.as_str().into()), ("version", version)])
+    };
+    let all: Vec<JsValue> = sent.iter().map(one).collect::<Result<_, JsValue>>()?;
+    Ok(js_sys::Array::from_iter(all).into())
+}
+
 fn obj_out(o: &Obj) -> Result<JsValue, JsValue> {
     json_out(&Value::Object(o.clone()))
 }
@@ -229,6 +253,7 @@ pub(super) fn record_in(v: &JsValue) -> Result<LocalRecord, JsValue> {
         } else {
             None
         },
+        sent: sent_in(&get(v, "sent")?)?,
     })
 }
 
@@ -253,7 +278,7 @@ fn records_in(v: &JsValue) -> Result<Vec<LocalRecord>, JsValue> {
 
 /// A `LocalRecord` as JS, its keys in TS's order.
 fn record_out(r: &LocalRecord) -> Result<JsValue, JsValue> {
-    object(&[
+    let mut entries = vec![
         ("id", r.id.as_str().into()),
         ("spaceId", r.space_id.as_str().into()),
         ("keyId", r.key_id.as_str().into()),
@@ -269,7 +294,12 @@ fn record_out(r: &LocalRecord) -> Result<JsValue, JsValue> {
                 None => JsValue::NULL,
             },
         ),
-    ])
+    ];
+    // Left out where there's none, as in what's stored.
+    if !r.sent.is_empty() {
+        entries.push(("sent", sent_out(&r.sent)?));
+    }
+    object(&entries)
 }
 
 /// `SealableRecord`: a record to store that stays here until the storage seals it.

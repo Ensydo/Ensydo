@@ -20,6 +20,7 @@ fn record(id: &str, space: &str, payload: Value) -> LocalRecord {
         rev: 0,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 

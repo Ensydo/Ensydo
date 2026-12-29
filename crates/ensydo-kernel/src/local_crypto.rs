@@ -19,7 +19,7 @@ use crate::js;
 use crate::merge::{Obj, merge_base};
 use crate::random::Random;
 use crate::sodium::{self, Key};
-use crate::sync::storage::{LocalRecord, comment_task_of, completed_at_of, parent_of};
+use crate::sync::storage::{LocalRecord, Sent, comment_task_of, completed_at_of, parent_of};
 
 /// `LOCAL_KEY_BYTES`
 const KEY_BYTES: usize = 32;
@@ -301,7 +301,7 @@ impl LocalKey {
         })
     }
 
-    /// A stored record's content as it was sealed: JSON of `{ payload, synced, pending }`.
+    /// A stored record's content as it was sealed: JSON of `{ payload, synced, pending, sent? }`.
     fn open_content(&self, row: &SealedRow) -> Result<Zeroizing<Vec<u8>>, LocalError> {
         sodium::aead_decrypt(
             &row.ct,
@@ -394,6 +394,15 @@ impl LocalKey {
             Some(Value::Object(p)) => Some(pending_of(&p).ok_or_else(malformed)?),
             Some(_) => return Err(malformed()),
         };
+        // Only makes a merge better: one that doesn't read costs nothing but that.
+        let sent = match body.remove("sent") {
+            Some(Value::Array(sent)) => sent
+                .into_iter()
+                .map(sent_of)
+                .collect::<Option<Vec<Sent>>>()
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        };
         Ok(LocalRecord {
             id: row.id.clone(),
             space_id: row.space_id.clone(),
@@ -404,6 +413,7 @@ impl LocalKey {
             rev: row.rev,
             synced,
             pending,
+            sent,
         })
     }
 }
@@ -440,7 +450,7 @@ pub struct SealedRow {
     pub h: Option<String>,
     /// The nonce.
     pub n: [u8; NONCE_BYTES],
-    /// XChaCha20-Poly1305 of `{ payload, synced, pending }` as JSON.
+    /// XChaCha20-Poly1305 of `{ payload, synced, pending, sent? }` as JSON.
     pub ct: Vec<u8>,
 }
 
@@ -520,7 +530,7 @@ fn same(a: Option<&Obj>, b: Option<&Obj>) -> bool {
     }
 }
 
-/// A record's content as sealed: `{ payload, synced, pending }` as `JSON.stringify` writes it,
+/// A record's content as sealed: `{ payload, synced, pending, sent? }` as `JSON.stringify` writes it,
 /// straight from the record (a page of a first sync seals 2,000).
 fn content_json(r: &LocalRecord) -> Zeroizing<String> {
     let mut out = Zeroizing::new(String::from("{\"payload\":"));
@@ -544,8 +554,30 @@ fn content_json(r: &LocalRecord) -> Zeroizing<String> {
     out.push_str(&js::stringify(
         &r.pending.as_ref().map_or(Value::Null, pending_json),
     ));
+    // Last, and only when there is one: `open_record_json` reads only rows that end with `pending`.
+    if !r.sent.is_empty() {
+        out.push_str(",\"sent\":[");
+        for (i, s) in r.sent.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"push\":");
+            out.push_str(&js::stringify(&Value::from(s.push.as_str())));
+            out.push_str(",\"version\":");
+            js::write_fields(&s.version, &mut out);
+            out.push('}');
+        }
+        out.push(']');
+    }
     out.push('}');
     out
+}
+
+fn sent_of(v: Value) -> Option<Sent> {
+    let mut sent = object_or_none(Some(v))??;
+    let push = sent.get("push")?.as_str()?.to_owned();
+    let version = object_or_none(sent.remove("version"))??;
+    Some(Sent { push, version })
 }
 
 /// `Some(None)` for null, `Some(Some(o))` for an object, `None` for anything else.
