@@ -1602,6 +1602,16 @@ impl Run {
     /// What has to hold once settled; each failure as a line.
     pub fn check(&mut self) -> Vec<String> {
         let mut problems = Vec::new();
+        // Its first sync puts a device on its person's list of devices: the fresh ones' own entries,
+        // which the others, settled before, haven't heard of.
+        let listed = |d: &Device| -> BTreeSet<String> {
+            let all = d.records().into_iter();
+            all.filter(|(_, r)| r.payload.as_ref().is_some_and(|p| is(p, "device")))
+                .map(|(id, _)| id)
+                .collect()
+        };
+        let before: BTreeSet<String> = self.devices.iter().flat_map(listed).collect();
+        let mut newly_listed = BTreeSet::new();
         for (person, account) in self.accounts.iter().enumerate() {
             let name = format!("fresh-{person}");
             let mut fresh = sign_in(&self.server, account, person, &name, &self.clock);
@@ -1609,6 +1619,9 @@ impl Run {
                 let error = fresh.phone.sync(&self.server);
                 assert_eq!(error, None, "{name}: sync failed");
             }
+            let own: Vec<_> = listed(&fresh).difference(&before).cloned().collect();
+            assert_eq!(own.len(), 1, "{name} lists itself: {own:?}");
+            newly_listed.extend(own);
             self.devices.push(fresh);
         }
         let held: Vec<_> = self.devices.iter().map(Device::records).collect();
@@ -1665,6 +1678,7 @@ impl Run {
                 .filter(|(_, r)| space.map_or(!away(i, &r.space_id), |s| r.space_id == s))
                 .filter_map(|(id, r)| Some((id, r.payload.as_ref()?)))
                 .filter(|(id, p)| !is(p, "log") && !stuck.contains(*id))
+                .filter(|(id, _)| !newly_listed.contains(*id))
                 .collect()
         };
         for (i, records) in held.iter().enumerate() {
