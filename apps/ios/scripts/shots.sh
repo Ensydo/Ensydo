@@ -155,6 +155,7 @@ calendar-rings testRoutineRings
 detail-actions testDetailActions
 routine-new testNewRoutine
 routine-move testMoveRoutine
+routine-category testRoutineCategory
 list-new testNewList
 dragging testDragging
 selecting testSelecting

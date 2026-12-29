@@ -8,8 +8,10 @@ public struct ListLook: Hashable, Sendable, Codable {
   var view: JSON?
   /// This device's for lists that chose none.
   var defaultView: JSON?
-  /// Finished tasks in a section of their own at the end; nil and false: not shown.
+  /// Finished tasks show; nil and false: they don't.
   var done: Bool?
+  /// They stay where they were, instead of a section of their own at the end.
+  var donePlaced: Bool?
   /// A page of tasks from every list is shown as a board; a list says so itself.
   public internal(set) var board: Bool?
   /// `view` was chosen while the list was a notebook, which has view options of its own: the core
@@ -20,7 +22,7 @@ public struct ListLook: Hashable, Sendable, Codable {
   /// For as long as the page is open.
   var filter = ListFilter()
 
-  private enum CodingKeys: CodingKey { case view, defaultView, done, board, notebook }
+  private enum CodingKeys: CodingKey { case view, defaultView, done, donePlaced, board, notebook }
 
   public init() {}
 
@@ -34,7 +36,7 @@ public struct ListLook: Hashable, Sendable, Codable {
     look["defaultView"] = defaultView
     if done == true {
       look["showDone"] = true
-      look["doneSection"] = true
+      look["doneSection"] = .bool(donePlaced != true)
     }
     if notebook == true { look["notebook"] = true }
     look["filter"] = filter.json
@@ -152,6 +154,12 @@ public final class Listing<Model: Viewed> {
   public var showsDone: Bool {
     get { look.done == true }
     set { change { $0.done = newValue } }
+  }
+
+  /// Finished tasks stay in their places.
+  public var placesDone: Bool {
+    get { look.donePlaced == true }
+    set { change { $0.donePlaced = newValue ? true : nil } }
   }
 
   /// One of the view options (`sort`, `group`, `dir`, `lines`, `notes`, `overdue`), the others as

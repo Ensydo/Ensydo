@@ -120,6 +120,13 @@ struct ListTools: View {
         Button { sharing = true } label: { label("Share", .share) }
           .accessibilityIdentifier("share list")
       }
+      if session.server != nil {
+        Button {
+          Task { if let url = await session.link(toList: list.id) { UIPasteboard.general.url = url } }
+        } label: {
+          label("Copy link", .link)
+        }
+      }
     }
     // @feature:lists.notifications
     if let level = list.notify {
@@ -347,6 +354,12 @@ private struct ViewCard<Model: Viewed>: View {
         if (page.shown.model as? Gathered)?.offersDone != false, !areaBoard {
           Toggle("Show completed", isOn: Bindable(page).showsDone).type(Typography.row)
             .padding(.horizontal, 2)
+          // @feature:views.completed-toggle
+          if page.showsDone {
+            Toggle("Leave them in their places", isOn: Bindable(page).placesDone)
+              .type(Typography.row)
+              .padding(.horizontal, 2)
+          }
         }
       }
       if page.isList {

@@ -434,6 +434,10 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(back.wait(for: \.isEnabled, toEqual: true, timeout: 10), "the next days")
     back.tap()
     XCTAssert(back.wait(for: \.isEnabled, toEqual: false, timeout: 10), "not today")
+    app.segment("Day").tap()
+    XCTAssert(days.element(boundBy: 1).waitForNonExistence(timeout: 10), "one day")
+    XCTAssertEqual(days.count, 1)
+    look(1)
     app.segment("Week").tap()
     see(days.element(boundBy: 6), "a week")
     look(1.5)
@@ -1761,6 +1765,32 @@ nonisolated final class TourTests: XCTestCase {
     move.tap()
     let said = NSPredicate(format: "label CONTAINS 'moved to'")
     see(app.staticTexts.matching(said).firstMatch, "what was done")
+    look(1)
+  }
+
+  // @feature:habits.categories
+  @MainActor func testRoutineCategory() {
+    let app = launch("-demo", "YES", "-routines", "YES", "-tab", "routines")
+    app.segment("Compact").tap()
+    see(app.buttons["add category"], "Add category after the routines")
+    look(1)
+    app.buttons["add category"].tap()
+    let field = app.alerts.textFields.firstMatch
+    see(field, "its name")
+    field.typeText("Evening")
+    app.alerts.buttons["Add"].tap()
+    let menu = app.buttons["category Evening"]
+    see(menu, "the category")
+    look(1)
+    menu.tap()
+    see(app.buttons["Delete category"], "its menu")
+    look(1)
+    app.buttons["Delete category"].tap()
+    see(app.buttons["undo"], "the toast")
+    XCTAssert(menu.waitForNonExistence(timeout: 10), "it's still there")
+    look(1)
+    app.buttons["undo"].tap()
+    see(menu, "it's back")
     look(1)
   }
 

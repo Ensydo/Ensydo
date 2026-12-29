@@ -11,6 +11,7 @@ struct SmartBoardView<Model: Viewed>: View {
   @Environment(Session.self) private var session
   /// The card a dragged one would land above; a column's name: at its end.
   @State private var over: String?
+  @State private var at: String?
   @State private var room: CGFloat = 0
   @State private var tall: CGFloat = 0
 
@@ -64,6 +65,18 @@ struct SmartBoardView<Model: Viewed>: View {
     .scrollIndicators(.hidden)
     .contentMargins(.horizontal, 12, for: .scrollContent)
     .scrollTargetBehavior(.viewAligned)
+    .scrollPosition(id: $at)
+    .jumps(columns: board.columns.map(Self.jump), to: $at)
+  }
+
+  private static func jump(_ column: SmartBoard.Column) -> Jump {
+    let title =
+      if let key = column.group {
+        GroupHeading(key, list: column.listName).title ?? String(localized: "Others")
+      } else {
+        String(localized: "This Evening")
+      }
+    return Jump(id: name(column), name: title, count: column.cards.flatMap(\.rows).count)
   }
 
   private static func name(_ column: SmartBoard.Column) -> String {

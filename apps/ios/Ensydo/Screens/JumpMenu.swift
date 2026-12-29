@@ -50,6 +50,30 @@ extension View {
   }
 }
 
+extension View {
+  /// The same over a board: its columns, once there's another one to go to.
+  func jumps(columns all: [Jump], to at: Binding<String?>) -> some View {
+    modifier(ColumnJumping(all: all, at: at))
+  }
+}
+
+private struct ColumnJumping: ViewModifier {
+  let all: [Jump]
+  @Binding var at: String?
+  @Environment(Session.self) private var session
+
+  func body(content: Content) -> some View {
+    content.overlay(alignment: .bottomTrailing) {
+      ZStack {
+        if all.count > 1, session.undoable == nil {
+          JumpMenu(all: all, ends: false) { place, _ in withAnimation { at = place } }
+            .transition(.opacity)
+        }
+      }
+    }
+  }
+}
+
 private struct Jumping: ViewModifier {
   let all: [Jump]?
   let finding: Bool
@@ -83,7 +107,7 @@ private struct Jumping: ViewModifier {
           ZStack {
             // What was just done is said in its place.
             if let all, long, session.undoable == nil, picking?.on != true {
-              menu(all) { place, anchor in
+              JumpMenu(all: all) { place, anchor in
                 withAnimation { reader.scrollTo(place, anchor: anchor) }
               }
               .transition(.opacity)
@@ -97,7 +121,15 @@ private struct Jumping: ViewModifier {
     }
   }
 
-  private func menu(_ all: [Jump], go: @escaping (String, UnitPoint) -> Void) -> some View {
+}
+
+private struct JumpMenu: View {
+  let all: [Jump]
+  /// The page has a top and a bottom to go to.
+  var ends = true
+  let go: (String, UnitPoint) -> Void
+
+  var body: some View {
     Menu {
       if !all.isEmpty {
         Section {
@@ -107,10 +139,12 @@ private struct Jumping: ViewModifier {
           }
         }
       }
-      Button { go(Jump.top, .top) } label: { label("Scroll to the top", .toTop) }
-        .accessibilityIdentifier("jump top")
-      Button { go(Jump.bottom, .bottom) } label: { label("Scroll to the bottom", .toBottom) }
-        .accessibilityIdentifier("jump bottom")
+      if ends {
+        Button { go(Jump.top, .top) } label: { label("Scroll to the top", .toTop) }
+          .accessibilityIdentifier("jump top")
+        Button { go(Jump.bottom, .bottom) } label: { label("Scroll to the bottom", .toBottom) }
+          .accessibilityIdentifier("jump bottom")
+      }
     } label: {
       Glyph(.jump, 18).foregroundStyle(Tone.mutedForeground)
         .frame(width: 40, height: 40)
