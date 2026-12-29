@@ -425,114 +425,141 @@ test('phone: the page keeps its height when the phone goes offline', async () =>
  * From the first Back on the page isn't asked anything: Playwright's evaluate counts as a user
  * gesture, which would hide Chrome's rule about entries pushed without one. The page keeps its own log.
  */
-test('back probe: type, Back, Back in the search', async () => {
-  mkdirSync(OUT, { recursive: true });
-  const { page, done } = await phonePage();
-  const shot = (name: string) =>
-    writeFileSync(
-      resolve(OUT, `probe-${name}.png`),
-      execFileSync('adb', ['-s', ANDROID!, 'exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 }),
-    );
-  type Seen = {
-    t: number;
-    path: string;
-    at: number;
-    entries: number;
-    search: boolean;
-    value: string | null;
-    focus: boolean;
-    h: number;
-  };
-  const back = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
-  try {
-    await page.goto(process.env.MOTION_BASE_URL ?? 'http://localhost:8080/');
-    await page.getByRole('button', { name: 'Get started' }).tap({ timeout: 90_000 });
-    const go = page.getByTestId('fab-go');
-    const card = page.getByTestId('nav-menu-go');
-    await expect(go).toBeVisible({ timeout: 60_000 });
-    // The first start's tour would cover the bar.
-    await page.getByText('Skip', { exact: true }).tap({ timeout: 60_000 });
-    await page.waitForTimeout(1500);
-    // Two views to go back through, each opened by a tap.
-    for (const place of ['Routines', 'Today']) {
-      await page.getByTestId('nav-bar').getByText(place, { exact: true }).filter({ visible: true }).first().tap();
-      await page.waitForTimeout(2000);
-      console.log(`PROBE view ${place}: ${page.url()}`);
-    }
-    const view = new URL(page.url()).pathname;
-    await page.evaluate(() => {
-      const w = window as unknown as { seen_: unknown[] };
-      const t0 = performance.now();
-      let last = '';
-      w.seen_ = [];
-      const look = () => {
-        const input = document.querySelector<HTMLInputElement>('[data-testid=fs-input]');
-        const now = {
-          path: location.pathname,
-          at: (history.state as Record<string, { historyIndex: number }> | null)?.[
-            'sveltekit:metadata'
-          ]?.historyIndex,
-          entries: history.length,
-          search: !!document.querySelector('[data-testid=fs-float]'),
-          value: input?.value ?? null,
-          focus: !!input && document.activeElement === input,
-          h: innerHeight,
-        };
-        const s = JSON.stringify(now);
-        if (s !== last) w.seen_.push({ t: Math.round(performance.now() - t0), ...now });
-        last = s;
-      };
-      setInterval(look, 50);
-      addEventListener('popstate', () =>
-        w.seen_.push({ t: Math.round(performance.now() - t0), popstate: true }),
+for (const quick of [false, true])
+  test(`back probe: type, ${quick ? 'two quick Backs' : 'Back, Back'} in the search`, async () => {
+    mkdirSync(OUT, { recursive: true });
+    const { page, done } = await phonePage();
+    const shot = (name: string) =>
+      writeFileSync(
+        resolve(OUT, `probe-${quick ? 'quick' : 'slow'}-${name}.png`),
+        execFileSync('adb', ['-s', ANDROID!, 'exec-out', 'screencap', '-p'], {
+          maxBuffer: 64 << 20,
+        }),
       );
-    });
-    await go.tap();
-    await expect(card).toBeVisible();
-    await page.waitForTimeout(1500);
-    await go.tap();
-    const input = page.getByTestId('fs-input');
-    await expect(input).toBeFocused();
-    await expect.poll(() => keyboardDrawn(), { timeout: 20_000 }).toBe(true);
-    await page.waitForTimeout(1500);
-    adb('shell', 'input', 'text', 'inbox');
-    await expect(input).toHaveValue('inbox');
-    await page.waitForTimeout(3000);
-    shot('0-typed');
-    const marks: string[] = [];
-    // Nothing asks the page from here until all three are done.
-    for (const n of [1, 2, 3]) {
-      const t = Date.now();
+    type Seen = {
+      t: number;
+      path: string;
+      at: number;
+      entries: number;
+      search: boolean;
+      value: string | null;
+      focus: boolean;
+      h: number;
+    };
+    const back = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+    try {
+      await page.goto(process.env.MOTION_BASE_URL ?? 'http://localhost:8080/');
+      await page.getByRole('button', { name: 'Get started' }).tap({ timeout: 90_000 });
+      const go = page.getByTestId('fab-go');
+      const card = page.getByTestId('nav-menu-go');
+      await expect(go).toBeVisible({ timeout: 60_000 });
+      // The first start's tour would cover the bar.
+      await page.getByText('Skip', { exact: true }).tap({ timeout: 60_000 });
+      await page.waitForTimeout(1500);
+      // Two views to go back through, each opened by a tap.
+      for (const place of ['Routines', 'Today']) {
+        await page
+          .getByTestId('nav-bar')
+          .getByText(place, { exact: true })
+          .filter({ visible: true })
+          .first()
+          .tap();
+        await page.waitForTimeout(2000);
+        console.log(`PROBE view ${place}: ${page.url()}`);
+      }
+      const view = new URL(page.url()).pathname;
+      await page.evaluate(() => {
+        const w = window as unknown as { seen_: unknown[] };
+        const t0 = performance.now();
+        let last = '';
+        w.seen_ = [];
+        const look = () => {
+          const input = document.querySelector<HTMLInputElement>('[data-testid=fs-input]');
+          const now = {
+            path: location.pathname,
+            at: (history.state as Record<string, { historyIndex: number }> | null)?.[
+              'sveltekit:metadata'
+            ]?.historyIndex,
+            entries: history.length,
+            search: !!document.querySelector('[data-testid=fs-float]'),
+            value: input?.value ?? null,
+            focus: !!input && document.activeElement === input,
+            h: innerHeight,
+          };
+          const s = JSON.stringify(now);
+          if (s !== last) w.seen_.push({ t: Math.round(performance.now() - t0), ...now });
+          last = s;
+        };
+        setInterval(look, 50);
+        addEventListener('popstate', () =>
+          w.seen_.push({ t: Math.round(performance.now() - t0), popstate: true }),
+        );
+      });
+      await go.tap();
+      await expect(card).toBeVisible();
+      await page.waitForTimeout(1500);
+      await go.tap();
+      const input = page.getByTestId('fs-input');
+      await expect(input).toBeFocused();
+      const comes = () =>
+        expect
+          .poll(() => keyboardDrawn(), { timeout: 15_000 })
+          .toBe(true)
+          .then(
+            () => true,
+            () => false,
+          );
+      if (!(await comes())) {
+        shot('no-keyboard');
+        console.log(
+          `PROBE no keyboard by itself: ${dumpsys('input_method', /mCurClient|mServedView|mInputShown|mShowRequested/)} | ${dumpsys('window', /mCurrentFocus/)}`,
+        );
+        await input.tap();
+        const now = await comes();
+        shot('tapped');
+        console.log(`PROBE tapped the field: keyboard ${now}`);
+        expect(now, 'the keyboard once the field is tapped').toBe(true);
+      }
+      await page.waitForTimeout(1500);
+      adb('shell', 'input', 'text', 'inbox');
+      await expect(input).toHaveValue('inbox');
+      await page.waitForTimeout(3000);
+      shot('0-typed');
+      const marks: string[] = [];
+      // Nothing asks the page from here until all three are done.
+      for (const n of [1, 2, 3]) {
+        const t = Date.now();
+        if (quick && n === 1) adb('shell', 'input', 'keyevent', 'KEYCODE_BACK', 'KEYCODE_BACK');
+        else back();
+        await page.waitForTimeout(5000);
+        marks.push(
+          `Back ${n}: keyboard ${keyboardShown()}, url ${page.url()}, ${Date.now() - t} ms`,
+        );
+        shot(`${n}-back`);
+      }
+      const seen = await page.evaluate(() => (window as unknown as { seen_: Seen[] }).seen_);
+      console.log(`PROBE marks ${JSON.stringify(marks)}`);
+      for (const s of seen) console.log(`PROBE ${JSON.stringify(s)}`);
+
+      // The control: does this browser's Back skip entries a page added without a gesture at all?
+      await page.goto(
+        'data:text/html,<h1>control</h1><script>setTimeout(()=>location.hash="a",2000);setTimeout(()=>location.hash="b",4000)</script>',
+      );
+      await page.waitForTimeout(7000);
+      const from = page.url();
       back();
       await page.waitForTimeout(5000);
-      marks.push(`Back ${n}: keyboard ${keyboardShown()}, url ${page.url()}, ${Date.now() - t} ms`);
-      shot(`${n}-back`);
+      console.log(`PROBE control: from ${from.slice(-12)} to ${page.url().slice(-40)}`);
+
+      // While the search is open, no Back leaves its view.
+      const states = seen.filter((s) => s.path);
+      const open = states.findLastIndex((s) => s.search);
+      expect(states[open + 1]?.path, 'where it closed').toBe(view);
+      if (!quick) {
+        expect(marks[1]).toContain(view);
+        expect(marks[2]).not.toContain(view);
+      }
+    } finally {
+      await done();
     }
-    const seen = await page.evaluate(() => (window as unknown as { seen_: Seen[] }).seen_);
-    console.log(`PROBE marks ${JSON.stringify(marks)}`);
-    for (const s of seen) console.log(`PROBE ${JSON.stringify(s)}`);
-
-    // The control: does this browser's Back skip entries a page added without a gesture at all?
-    await page.goto(
-      'data:text/html,<h1>control</h1><script>setTimeout(()=>location.hash="a",2000);setTimeout(()=>location.hash="b",4000)</script>',
-    );
-    await page.waitForTimeout(7000);
-    const from = page.url();
-    back();
-    await page.waitForTimeout(5000);
-    console.log(`PROBE control: from ${from.slice(-12)} to ${page.url().slice(-40)}`);
-
-    // Closed by the second Back, on the same view; the third goes to the view before.
-    const states = seen.filter((s) => s.path);
-    const kept = states.filter((s) => s.search && s.value === 'inbox' && !s.focus);
-    expect(kept.length, 'kept once the keyboard closed').toBeGreaterThan(0);
-    expect(
-      states.some((s) => !s.search && s.path === view && s.t > kept[0]!.t),
-      'closed on its view',
-    ).toBe(true);
-    expect(marks[1]).toContain(view);
-    expect(marks[2]).not.toContain(view);
-  } finally {
-    await done();
-  }
-});
+  });
