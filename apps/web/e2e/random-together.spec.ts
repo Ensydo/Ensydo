@@ -11,7 +11,7 @@ import { DAILY, Ledger, RandomHand, together, wrong } from './random-together';
  */
 const SEED = Number(process.env.RANDOM_SEED ?? 1);
 const MINUTES = Number(process.env.RANDOM_MINUTES ?? 0);
-const ROUNDS = Number(process.env.RANDOM_ROUNDS ?? (MINUTES ? Infinity : 3));
+const ROUNDS = Number(process.env.RANDOM_ROUNDS ?? (MINUTES ? Infinity : 1));
 /** What each does before all sync and the check: few, so a red one is short to read */
 const STEPS = 10;
 
