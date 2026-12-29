@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Browser } from '@playwright/test';
 import { Cli } from './cli';
@@ -45,6 +45,8 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
   const from = Date.now();
   const say = (what: string) => {
     log.push(`${((Date.now() - from) / 1000).toFixed(2).padStart(7)} ${what}`);
+    // (As it goes: a run that hangs ends without the rest of this.)
+    appendFileSync(join(o.dir, 'log.txt'), `${log.at(-1)}\n`);
     if (process.env.LOUD) console.log(log.at(-1));
   };
   const server = await Server.start(o.dir, `ensydo_real_${process.pid}_${o.seed}`);
@@ -247,7 +249,15 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
             ? { do: 'check', item, text: word }
             : { do: 'line', item, line: word };
           say(`${d.name}: ${told(act)}`);
-          await d.act(act);
+          try {
+            await d.act(act);
+          } catch (e) {
+            // (A button in the browser under something else, a message say.)
+            if (!(e instanceof Missed)) throw e;
+            say(`${d.name}: … missed: ${e.message.slice(0, 200)}`);
+            count('last words missed');
+            continue;
+          }
           d.startSync?.();
           const has = (await look(d)).records.find((r) => r.id === id);
           if (!JSON.stringify(has ?? null).includes(word))
@@ -265,6 +275,20 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
     );
     for (const l of lines) l.late = 0;
     await settle(devices, look, say, problems);
+
+    // --- and one is taken out of a list for good (in the work before, they're often invited again
+    // or the server is away just then), while something more is written in it
+    const closed = await shares(bob, ann);
+    for (const d of devices) await d.sync();
+    const { email, user } = ann.person;
+    const remove = { do: 'remove', list: closed, email, user } as const;
+    say(`${bob.name}: ${told(remove)}`);
+    before(remove, bob, oracle);
+    await bob.act(remove);
+    await bob.act({ do: 'add', list: closed, title: `T${token()} #${token()} ${PLAIN}` });
+    for (const { device, view } of await settle(devices, look, say, problems))
+      if (device.person === ann.person && view.spaces.some((x) => x.id === closed))
+        problems.push(`${device.name} still has the list ${closed}, after everybody synced`);
     const fresh = await Promise.all(
       people.map(async (p) => {
         const d = await make('phone', p, `${p.name}-fresh`, 0);
@@ -358,7 +382,11 @@ async function settle(
     errors = [];
     // One after the other, so each hears of the ones before.
     for (const d of devices) {
+      const from = Date.now();
       const error = await d.sync();
+      const took = Math.round((Date.now() - from) / 1000);
+      if (took > 5) say(`${d.name}'s sync took ${took} s`);
+      if (error) say(`${d.name} can't sync: ${error}`);
       if (error) errors.push(`${d.name} can't sync: ${error}`);
     }
     all = await Promise.all(devices.map(async (device) => ({ device, view: await look(device) })));
