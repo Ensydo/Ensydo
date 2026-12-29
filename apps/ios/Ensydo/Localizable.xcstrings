@@ -8635,6 +8635,16 @@
         }
       }
     },
+    "Keep “%@” as text": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ als Text behalten"
+          }
+        }
+      }
+    },
     "Keep both": {
       "localizations": {
         "de": {
