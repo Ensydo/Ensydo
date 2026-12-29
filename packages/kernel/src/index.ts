@@ -1458,6 +1458,10 @@ export const taggedWithin: typeof types.taggedWithin = /* @__PURE__ */ port(
   'tasks.ts',
   'taggedWithin',
 );
+export const takeBackCopy: typeof types.takeBackCopy = /* @__PURE__ */ port(
+  'repo/trash.ts',
+  'takeBackCopy',
+);
 export const takeInvitation: typeof types.takeInvitation = /* @__PURE__ */ port(
   'account.ts',
   'takeInvitation',

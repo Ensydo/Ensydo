@@ -29,9 +29,9 @@ import {
   moveTree,
   orderAtEnd,
   orderBetween,
-  purgeItems,
   skipChanges,
   skipItem,
+  takeBackCopy,
   trashTree,
   undoComplete,
   updateChecklist,
@@ -1162,7 +1162,7 @@ export class TaskActions {
 
   /**
    * Duplicates a task with its subtasks right below it, and shows the copy. Undo deletes the
-   * copies (they were never anything else); `undo: false` gives that to the caller
+   * copies (one written in since goes to the trash); `undo: false` gives that to the caller
    * (`duplicateAll`).
    */
   duplicate = async (
@@ -1183,7 +1183,7 @@ export class TaskActions {
     const made = await this.#edit(async () => {
       const made = await duplicateItem(engine(), task.id, { next });
       markMoving(made.id, QUICK_MARK_MS);
-      return made;
+      return { ...made, all: [made.id, ...(await descendantIds(engine(), made.id))] };
     });
     if (!made) return;
     revealTask(made.id, MOTION.move);
@@ -1191,7 +1191,7 @@ export class TaskActions {
     const drop = () =>
       this.#edit(async () => {
         markLeaving(made.id);
-        await purgeItems(engine(), [made.id, ...(await descendantIds(engine(), made.id))]);
+        await takeBackCopy(engine(), made.all);
       });
     if (undo) undoable(m.toast_task_duplicated(), drop);
     return drop;

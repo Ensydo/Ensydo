@@ -529,6 +529,7 @@ export const KERNEL_WRITES: Record<string, KernelWrite> = {
   setNotifyLevel: { core: ['lists::Notify'] },
   setPlacement: { pending: 'fYlVvK8D', feature: 'import.ticktick' },
   skipItem: { pending: 'cF33YnGC', feature: 'tasks.repeat' },
+  takeBackCopy: { pending: 'cF33YnGC', feature: 'tasks.duplicate' },
   trashTree: { pending: 'cF33YnGC', feature: 'tasks.delete' },
   trustContact: { pending: 'm6z6i52m', feature: 'share.trust-new-key' },
   undoComplete: { pending: 'cF33YnGC', feature: 'tasks.complete' },
