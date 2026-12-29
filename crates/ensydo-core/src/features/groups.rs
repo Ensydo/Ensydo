@@ -1309,16 +1309,29 @@ pub(crate) struct Seen {
     me: String,
     key: Option<String>,
     at: i64,
+    /// How often in a row a group the user said yes to couldn't be joined (0: all is done).
+    failed: u32,
 }
+
+/// Joins that failed this often in a row wait [`JOIN_PAUSE_MS`] before the next try.
+const JOIN_TRIES: u32 = 3;
+const JOIN_PAUSE_MS: i64 = 5 * 60_000;
 
 /// Whether the groups step is due (the web's `syncGroups(sharesChanged)`, which runs when
 /// `receiveChangedShares` fetched the shares again, or before the groups were first fetched):
 /// never run for this user, no shares tag, another tag or other spaces, or an hour since
-/// (`SHARES_RECHECK_MS`).
+/// (`SHARES_RECHECK_MS`). One that couldn't join a group is due after the next sync, and once that
+/// failed [`JOIN_TRIES`] times every few minutes: a join that never works mustn't ask the server
+/// after every sync.
 fn due(seen: Option<&Seen>, me: &str, key: Option<&str>, now: i64) -> bool {
     match seen {
         Some(seen) if seen.me == me && key.is_some() && seen.key.as_deref() == key => {
-            now.saturating_sub(seen.at) >= ensydo_kernel::account::SHARES_RECHECK_MS
+            let pause = match seen.failed {
+                0 => ensydo_kernel::account::SHARES_RECHECK_MS,
+                1..JOIN_TRIES => 0,
+                _ => JOIN_PAUSE_MS,
+            };
+            now.saturating_sub(seen.at) >= pause
         }
         _ => true,
     }
@@ -1326,7 +1339,7 @@ fn due(seen: Option<&Seen>, me: &str, key: Option<&str>, now: i64) -> bool {
 
 /// [`keep_in_step`] when it's [`due`]; a run that worked is noted in `seen`, a failed one is
 /// tried again after the next sync, and so is one that couldn't join a group the user said yes
-/// to. Returns how many invitations went out and groups were joined.
+/// to (with a pause when it keeps failing). Returns how many invitations went out and groups were joined.
 pub(crate) async fn keep_in_step_when_changed(
     s: &CoreSharer,
     seen: &RefCell<Option<Seen>>,
@@ -1345,13 +1358,22 @@ pub(crate) async fn keep_in_step_when_changed(
     }
     match keep_in_step(s, now).await {
         Ok((sent, whole)) => {
-            if whole {
-                *seen.borrow_mut() = Some(Seen {
-                    me: s.me.clone(),
-                    key,
-                    at: now,
-                });
-            }
+            let before = seen
+                .borrow()
+                .as_ref()
+                .filter(|b| b.me == s.me)
+                .map(|b| b.failed);
+            let failed = if whole {
+                0
+            } else {
+                before.unwrap_or(0).saturating_add(1)
+            };
+            *seen.borrow_mut() = Some(Seen {
+                me: s.me.clone(),
+                key,
+                at: now,
+                failed,
+            });
             sent
         }
         Err(_) => 0,
@@ -1478,6 +1500,7 @@ mod tests {
             me: "u1".into(),
             key: Some("t1|a,b".into()),
             at: 1_000,
+            failed: 0,
         };
         assert!(due(None, "u1", Some("t1|a,b"), 1_000), "never run");
         assert!(
@@ -1499,6 +1522,24 @@ mod tests {
         assert!(due(Some(&seen), "u1", None, 2_000), "no tag yet");
         let hour = ensydo_kernel::account::SHARES_RECHECK_MS;
         assert!(due(Some(&seen), "u1", Some("t1|a,b"), 1_000 + hour));
+    }
+
+    #[test]
+    fn a_group_that_cant_be_joined_is_tried_after_every_sync_then_every_few_minutes() {
+        let after = |failed, ms, key| {
+            let seen = Seen {
+                me: "u1".into(),
+                key: Some("t1|a".into()),
+                at: 1_000,
+                failed,
+            };
+            due(Some(&seen), "u1", Some(key), 1_000 + ms)
+        };
+        assert!(after(1, 0, "t1|a"));
+        assert!(after(JOIN_TRIES - 1, 0, "t1|a"));
+        assert!(!after(JOIN_TRIES, JOIN_PAUSE_MS - 1, "t1|a"));
+        assert!(after(JOIN_TRIES, JOIN_PAUSE_MS, "t1|a"));
+        assert!(after(JOIN_TRIES, 0, "t2|a"), "the shares changed");
     }
 
     #[test]
