@@ -313,6 +313,18 @@ pub fn purge_items(engine: &SyncEngineJs, ids: &JsValue) -> js_sys::Promise {
     })
 }
 
+/// `takeBackCopy(engine, made)`
+#[wasm_bindgen(js_name = "repo_trash__takeBackCopy")]
+pub fn take_back_copy(engine: &SyncEngineJs, made: &JsValue) -> js_sys::Promise {
+    let made = opt_strings(made).unwrap_or_default();
+    run(engine, |e| async move {
+        repo::trash::take_back_copy(&e, &made)
+            .await
+            .map_err(on(&e))?;
+        Ok(JsValue::UNDEFINED)
+    })
+}
+
 // ---- order.ts
 
 /// `orderBetween(before, after)`

@@ -9,10 +9,11 @@ use serde_json::Value;
 
 use super::comments::comments_of;
 use super::habits::habit_records_of;
+use super::items::{descendant_ids, trash_tree};
 use super::write::TRASH_DAYS;
 use super::{DAY_MS, Result, fields_of, parse_date, type_of};
 use crate::js::{num_value, stringify, to_number};
-use crate::merge::Obj;
+use crate::merge::{Obj, max_t, t_of};
 use crate::sync::engine::{QueuedPurge, SyncEngine, meta};
 use crate::sync::shell::Shell;
 use crate::sync::storage::{LocalRecord, StorageAdapter};
@@ -51,6 +52,37 @@ pub async fn purge_items<St: StorageAdapter, T: Transport, Sh: Shell>(
             .map(|c| c.id),
     );
     engine.purge(&all, &[], &[]).await
+}
+
+/// `takeBackCopy`: Undo of a copy the app made (a Duplicate, a repeating task's done one), `made`
+/// its records' IDs, the copy's own first. Deleted for good, it takes along what anyone wrote in
+/// it since (wfgdxuBA): so only one that's as it was made is, any other goes to the trash.
+///
+/// # Errors
+/// The engine's.
+pub async fn take_back_copy<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    made: &[String],
+) -> Result<()> {
+    let Some(copy) = made.first() else {
+        return Ok(());
+    };
+    let mut ids = vec![copy.clone()];
+    ids.extend(descendant_ids(engine, copy).await?);
+    let mut as_made =
+        ids.iter().all(|id| made.contains(id)) && comments_of(engine, &ids, None).await?.is_empty();
+    for id in &ids {
+        if let Some(p) = engine.storage.get(id).await?.and_then(|r| r.payload) {
+            as_made &= max_t(&p)? == t_of(&p);
+        }
+    }
+    if as_made {
+        return purge_items(engine, &ids).await;
+    }
+    #[expect(clippy::cast_precision_loss, reason = "ms since 1970: below 2^53")]
+    let now = engine.shell.wall() as f64;
+    trash_tree(engine, copy, now).await?;
+    Ok(())
 }
 
 /// `purgeList`: deletes a list, its items and its keys for good.

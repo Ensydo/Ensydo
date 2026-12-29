@@ -36,7 +36,7 @@ use ensydo_kernel::repo::items::{
 use ensydo_kernel::repo::settings::{
     default_reminder, settings_fields, settings_record_id, update_settings, with_default_reminder,
 };
-use ensydo_kernel::repo::trash::purge_items;
+use ensydo_kernel::repo::trash::take_back_copy;
 use ensydo_kernel::repo::{iso_string, parse_date};
 use ensydo_kernel::sync::shell::Shell as _;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
@@ -688,8 +688,9 @@ enum Back {
     /// Date (and the When picker's), Pin, Priority, Turn into, a Move within the list: the
     /// fields as they were.
     Fields(Vec<(String, Obj)>),
-    /// Duplicate: the copies made, each to purge with its subtasks (`purgeItems`).
-    Created(Vec<String>),
+    /// Duplicate: the copies made, each its records' ids, the copy's own first
+    /// (`take_back_copy`).
+    Created(Vec<Vec<String>>),
     /// A Move to another list: each tree moved, as the copies to move back.
     Moved(Vec<Tree>),
     /// A Move of some within their list and some from others.
@@ -773,7 +774,10 @@ impl UndoKeeper {
         let n = self.last.get() + 1;
         self.last.set(n);
         let mut undos = self.undos.borrow_mut();
-        undos.push((n, Back::Created(made)));
+        undos.push((
+            n,
+            Back::Created(made.into_iter().map(|id| vec![id]).collect()),
+        ));
         let over = undos.len().saturating_sub(KEPT);
         undos.drain(..over);
         Undoable { undo: n, toast }
@@ -2303,13 +2307,14 @@ async fn run(
                     Err(_) => break,
                 };
                 files_left |= left;
-                wrote.extend(
+                let mut all = vec![copy.clone()];
+                all.extend(
                     descendant_ids(engine, &copy)
                         .await
                         .map_err(|e| e.to_string())?,
                 );
-                wrote.push(copy.clone());
-                made.push(copy);
+                wrote.extend(all.clone());
+                made.push(all);
             }
             let count = made.len();
             (count > 0).then_some((Back::Created(made), Toast::Duplicated { count, files_left }))
@@ -3174,17 +3179,12 @@ async fn undo(
         }
         Back::Fields(fields) => put_back(engine, fields, wrote).await,
         Back::Created(copies) => {
-            let mut all = Vec::new();
-            for copy in copies {
-                all.extend(
-                    descendant_ids(engine, &copy)
-                        .await
-                        .map_err(|e| e.to_string())?,
-                );
-                all.push(copy);
+            for made in copies {
+                take_back_copy(engine, &made)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                wrote.extend(made);
             }
-            purge_items(engine, &all).await.map_err(|e| e.to_string())?;
-            wrote.extend(all);
             Ok(())
         }
         Back::Tags(fields, colors) => {

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::gone::item_here;
 use super::items::{authored_by, split_end, update_item};
-use super::trash::purge_items;
+use super::trash::take_back_copy;
 use super::write::{changed_by, fresh, key_id_for};
 use super::{DAY_MS, Result, fail, fields_of, iso_string, parse_date, strict_ne, truthy, type_of};
 use crate::keys::occurrence_record_id;
@@ -341,7 +341,7 @@ pub fn skip_changes(fields: &Obj, now: f64, zone: &impl Zone) -> Result<Option<O
 
 /// `undoComplete`: undo of completeItem's move to the next occurrence: puts back what the move
 /// changed as `before` (the task's fields read before it was completed) had them, and drops the
-/// completed `copy`.
+/// completed `copy` ([`take_back_copy`]).
 ///
 /// # Errors
 /// `No item …`; the engine's.
@@ -410,7 +410,7 @@ pub async fn undo_complete<St: StorageAdapter, T: Transport, Sh: Shell>(
             )?)
         })
         .await?;
-    purge_items(engine, &[copy.to_owned()]).await
+    take_back_copy(engine, &[copy.to_owned()]).await
 }
 
 /// `skipItem`: skips this occurrence of a repeating task: the due date moves to the next one

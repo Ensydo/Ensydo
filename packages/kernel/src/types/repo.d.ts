@@ -112,7 +112,7 @@ export {
   ownAvatar,
   settingsFields,
 } from './repo/settings';
-export { purgeItems, purgeList, purgeExpired } from './repo/trash';
+export { purgeItems, purgeList, purgeExpired, takeBackCopy } from './repo/trash';
 export { alignSubtaskSections, SUBTASK_SECTIONS_SINCE } from './repo/subtask-sections';
 export {
   type Draft,

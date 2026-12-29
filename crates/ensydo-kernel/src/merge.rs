@@ -388,7 +388,7 @@ fn is_whole(p: &Obj) -> bool {
     matches!(type_of(p), "key" | "log")
 }
 
-fn t_of(s: &Obj) -> &str {
+pub(crate) fn t_of(s: &Obj) -> &str {
     s.get("t").and_then(Value::as_str).unwrap_or("")
 }
 
