@@ -26,7 +26,6 @@
     <string name="agents_remove_title">%1$s entfernen?</string>
     <string name="agents_remove_desc">Er verlässt alle deine Listen (sie bekommen neue Schlüssel) und kann sich nicht wieder verbinden. Seine Aufgaben und Kommentare bleiben.</string>
     <string name="agents_sign_out_all">Überall abmelden</string>
-    <string name="agents_connection_sign_out">%1$s abmelden</string>
     <string name="api_keys_title">API-Schlüssel</string>
     <string name="api_keys_desc">Ein API-Schlüssel meldet sich als du an und öffnet alle deine Listen: Wer ihn hat, kann alles lesen und ändern. Für einen Assistenten nimm lieber einen Agenten (nur die Listen, zu denen du ihn hinzufügst). Widerrufen meldet den Schlüssel sofort ab, aber was er schon heruntergeladen hat, bleibt bei dem, der ihn hatte.</string>
     <string name="api_keys_none">Keine API-Schlüssel.</string>

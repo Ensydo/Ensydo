@@ -16,8 +16,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.OutlinedButton as M3OutlinedButton
 import androidx.compose.material3.OutlinedIconButton as M3OutlinedIconButton
 import androidx.compose.material3.Shapes
@@ -153,19 +151,6 @@ internal fun EnsydoMaterial(dark: Boolean, page: String? = null, content: @Compo
             content = content,
         )
     }
-}
-
-/**
- * A stock menu item's colours from the tokens: the text in the foreground, its Lucide icon muted;
- * a [destructive] one (Delete) both in the destructive red, as the web's menu.
- */
-@Composable
-internal fun menuItemColors(destructive: Boolean = false): MenuItemColors {
-    val c = LocalColors.current
-    return MenuDefaults.itemColors(
-        textColor = if (destructive) c.destructive else c.foreground,
-        leadingIconColor = if (destructive) c.destructive else c.mutedForeground,
-    )
 }
 
 /**
