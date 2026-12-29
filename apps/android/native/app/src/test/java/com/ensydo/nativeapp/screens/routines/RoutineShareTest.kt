@@ -87,9 +87,10 @@ class RoutineShareTest {
 
     @Test
     fun sharedSaysWhatTheCoreToastsAndAsks() {
-        val end = ShareEnd.parse(sample.getJSONArray("calls").getJSONObject(0).toString())!!
+        val call = sample.getJSONArray("calls").getJSONObject(0)
+        val end = ShareEnd.parse(call.toString())!!
         assertEquals("h", end.id)
-        assertEquals("eb1e7aa8-6bd2-4d79-84cd-62464855c2bb", end.moved)
+        assertEquals(call.getString("moved"), end.moved)
         assertEquals(ShareToast.Invited(listOf("sam", "kim", "new@example.com"), "Read"), end.toast)
         assertEquals(emptyList<ShareAsk>(), end.asks)
         // Its check-in toast has nothing to say: the routine's own Share does.
