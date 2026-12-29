@@ -741,7 +741,9 @@ pub fn update(
         .and_then(|f| f.get("order"))
         .and_then(Value::as_str)
         .map(str::to_owned);
-    host.run_task(now, fx, move |engine| async move {
+    // A Delete forever asked for after it reads what's still in the trash (history.rs).
+    let restores = matches!(event, Event::Restore { .. });
+    let write = move |engine: Option<Rc<Engine>>| async move {
         let mut made = None;
         let mut added = None;
         let mut exported = None;
@@ -846,7 +848,12 @@ pub fn update(
             out.push(Effect::Sync(SyncOp::PushSoon));
         }
         out
-    });
+    };
+    if restores {
+        host.run_edit(now, fx, write);
+    } else {
+        host.run_task(now, fx, write);
+    }
 }
 
 /// A field that's there, `null` too: `Some(None)` for `null`, apart from a missing one (`None`).
