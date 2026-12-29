@@ -495,7 +495,8 @@ class OpenCardTest : NotesComposeTest() {
         await { typedIn("checklist-add").isNotEmpty() }
         rule.onNode(hasTestTag("checklist-toggle") and inSight).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("t1:Add(text=Butt)", "t1:Mode(on=false, body=)"), taps)
+        // (No `was`: this card is given no notes.)
+        assertEquals(listOf("t1:Add(text=Butt)", "t1:Mode(on=false, body=, was=null)"), taps)
     }
 
     /** ✓ on a new task's card right after: the line goes with it. */
