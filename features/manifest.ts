@@ -131,7 +131,7 @@ export const FEATURES: Feature[] = [
   { id: 'board.column-width', title: 'Set the board column width', web: 'done', android: 'done' },
   { id: 'board.columns', title: 'Board layout: sections become columns; add, rename, move and delete columns', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'board.completed-column', title: 'Show completed tasks as a last column or hide them', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
-  { id: 'board.habits-column', title: 'Routines of a list appear as a column on its board', web: 'done', android: 'done' },
+  { id: 'board.habits-column', title: 'Routines of a list appear as a column on its board', web: 'done', android: 'done', ios: 'done' },
   { id: 'board.open-card', title: 'Open a card in a floating card, side panel or inside the column', web: 'done', android: 'done' },
   { id: 'board.phone-swipe-columns', title: 'On a phone, board columns snap and a sideways swipe moves to the next one', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'calendar.add-task', title: 'Click an hour or day to add a task there; drag to set duration', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
