@@ -1740,7 +1740,7 @@ describe('SyncEngine', () => {
       masterKey: await generateKey(),
     });
     const list = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
-    // Five of these are more than one request takes.
+    // Fourteen of these are more than one request takes.
     const noise = () =>
       Array.from({ length: 100 }, () =>
         btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(3072)))),
