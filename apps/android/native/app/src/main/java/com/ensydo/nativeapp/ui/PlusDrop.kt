@@ -271,7 +271,9 @@ internal fun Chrome.plusAim() {
         else -> null
     }
     // (On its way along the bar to the Inbox, the rows stay put.)
-    if (home || d.over != null || !d.inList) {
+    // (Beside its list, over the open task or Browse's column, it adds nothing.)
+    val beside = columns > 1 && (p.x < d.left || p.x > d.left + d.width)
+    if (home || d.over != null || !d.inList || beside) {
         d.drop = null
         plusSlot(null)
         return
