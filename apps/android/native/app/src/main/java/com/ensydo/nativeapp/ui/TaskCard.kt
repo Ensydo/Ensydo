@@ -1382,7 +1382,7 @@ fun TaskCardOverlay(
     // A new task's card closes into its row once added ([geo.back]): from then on it rides as one opened from it.
     val rowOrigin = (req.origin as? CardOrigin.Row) ?: geo.back?.takeIf { isNew }?.let { CardOrigin.Row(it) }
         // (As wide as the list's plain rows; where it is moves it as it's laid out.)
-        ?: place?.let { CardOrigin.Row(Rect(it.from + SPOT_X * px, 0f, max(it.to, it.from + 100f * px) - SPOT_X * px, 44f * px)) }
+        ?: place?.let { CardOrigin.Row(Rect(it.rowsFrom + SPOT_X * px, 0f, max(it.rowsTo, it.rowsFrom + 100f * px) - SPOT_X * px, 44f * px)) }
     // (Where its place starts, in a wide window.)
     val areaLeft = if (beside) 0f else room?.left ?: 0f
     val titleDx = rowOrigin?.let { (it.rect.left + 38f * px) - (areaLeft + edge + TITLE_X * px) } ?: 0f
@@ -1711,7 +1711,7 @@ fun TaskCardOverlay(
                     alpha = if (req.origin == CardOrigin.None) ride else 1f
                 }
                 content.placeWithLayer(contentX, (contentTop + ty).roundToInt()) {
-                    val rideDx = if (place != null && origin != null) (origin.left - place.from - SPOT_X * px) * geo.rowed else 0f
+                    val rideDx = if (place != null && origin != null) (origin.left - place.rowsFrom - SPOT_X * px) * geo.rowed else 0f
                     translationX = rideDx
                     translationY = rideDy
                     clip = true
