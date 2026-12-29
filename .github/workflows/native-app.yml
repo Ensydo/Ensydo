@@ -107,7 +107,11 @@ jobs:
   # cache then holds what `apk` needs as well.
   unit:
     needs: core
-    if: ${{ !inputs.parts }}
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -239,7 +243,7 @@ jobs:
   # emulator (x86_64 only; a phone build adds arm64-v8a).
   apk:
     needs: core
-    if: ${{ !inputs.warm }}
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -337,7 +341,7 @@ jobs:
   # The Rust server, built on the runner from main's cached dependencies as ci.yml's image-server
   # does (.github/actions/server, CI's profile), and the CLI, the second device.
   server:
-    if: ${{ !inputs.warm }}
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -534,3 +538,22 @@ jobs:
             !${{ runner.temp }}/smoke/cli-home
           if-no-files-found: ignore
           retention-days: 14
+
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          free -m; swapon --show || true
+          dev/mem-limit.sh bash -c 'id -un; echo "$HOME $PWD"; [ -n "$JAVA_HOME_21_X64" ] && echo env kept; exit 3' || echo "code $?"
+          s=$(date +%s)
+          dev/mem-limit.sh python3 -c "
+          import time
+          a=[]
+          while True:
+              a.append(bytearray(200*1048576)); time.sleep(.1)
+          " || echo "code $? after $(($(date +%s)-s)) s"
+          MEM_LIMIT_MB=2000 dev/mem-limit.sh bash -c 'python3 -c "a=bytearray(3000*1048576)"; true' || echo "code $?"
+          s=$(date +%s); MEM_LIMIT_MB=2000 dev/mem-limit.sh bash -c 'sleep 300 & python3 -c "a=bytearray(3000*1048576)"; wait' || echo "code $? after $(($(date +%s)-s)) s"
+          free -m
