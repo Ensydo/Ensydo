@@ -290,6 +290,12 @@ fun GroupContent(state: ScreenState<GroupsModel>, id: String, ui: GroupsUi, acti
                 Group(stringResource(R.string.groups_name), modifier = Modifier.padding(bottom = 24.dp)) {
                     var name by rememberSaveable(group.id) { mutableStateOf(group.name.orEmpty()) }
                     LaunchedEffect(ui.renamed) { if (ui.renamed > 0) name = name.trim() }
+                    // Left as it was, the field follows a new name from another device.
+                    var seen by rememberSaveable(group.id) { mutableStateOf(group.name.orEmpty()) }
+                    LaunchedEffect(group.name) {
+                        if (name == seen) name = group.name.orEmpty()
+                        seen = group.name.orEmpty()
+                    }
                     FieldRow(
                         name,
                         { name = it.take(MAX_NAME) },

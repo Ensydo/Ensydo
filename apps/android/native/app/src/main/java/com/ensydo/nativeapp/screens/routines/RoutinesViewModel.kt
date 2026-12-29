@@ -441,7 +441,7 @@ class RoutineLayerViewModel(internal val screens: ScreenSource, shareAsks: Share
 
     /** Its description, typed in place in the details: the core makes it one line. */
     // @feature:habits.description
-    fun describe(id: String, description: String) = screens.describeRoutine(id, description)
+    fun describe(id: String, description: String, was: String) = screens.describeRoutine(id, description, was)
 
     /** Stop watching or Leave routine. */
     fun leave(id: String) = screens.leaveRoutine(id)

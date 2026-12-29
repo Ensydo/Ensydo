@@ -162,7 +162,8 @@ fun AccessSettingsSection(state: AccessState, actions: AccessActions, modifier: 
             NameAsk.Agent -> actions.addAgent(name)
             NameAsk.ApiKey -> actions.addApiKey(name)
             is NameAsk.AgentKey -> actions.addAgentKey(a.agent, name)
-            is NameAsk.Rename -> actions.renameAgent(a.agent, name)
+            // (Left as it was: another device's new name stays.)
+            is NameAsk.Rename -> if (name.trim() != a.name.trim()) actions.renameAgent(a.agent, name)
         }
     }, onCancel = { ask = null })
     confirm?.let { what ->

@@ -1,9 +1,13 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -19,7 +23,7 @@ import org.junit.Test
 
 /** New list and Edit list's sheet: what Create and Save hand on. */
 class ListEditComposeTest : NotesComposeTest() {
-    private val saved = mutableListOf<Pair<String, String>>()
+    private val saved = mutableListOf<Pair<String?, String>>()
     private val looks = mutableListOf<Pair<String?, String?>>()
     private val changed = mutableListOf<Pair<Boolean, Boolean>>()
     private val templated = mutableListOf<String?>()
@@ -206,6 +210,35 @@ class ListEditComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("list-name").performTextInput("Home ")
         rule.onNodeWithTag("list-save").performClick()
         assertEquals(listOf(false to false), changed)
+    }
+
+    /** Another device's new name and looks, come while the sheet is open, stay: Save hands on only what was changed here (zrVb0iBW). */
+    // @feature:lists.edit @feature:lists.color-on-tasks
+    @Test
+    fun whatChangedElsewhereWhileTheSheetIsOpenIsNotSentBack() {
+        var there by mutableStateOf(false)
+        val again = StateRestorationTester(rule)
+        again.setContent {
+            EnsydoTheme {
+                ListEditBody(if (there) "Office" else "Work", if (there) "teal" else "red", if (there) "lucide:plane" else "lucide:house", FakeColorPicker, marked = there) { n, kind, c, i, _, _, mark ->
+                    saved += n to kind
+                    changed += (c != null) to (i != null)
+                    marks += mark
+                }
+            }
+        }
+        there = true
+        rule.waitForIdle()
+        rule.onNodeWithTag("list-save").performClick()
+        // Nor after Android ended the app meanwhile.
+        again.emulateSavedInstanceStateRestore()
+        rule.onNodeWithTag("list-save").performClick()
+        assertEquals(listOf<Pair<String?, String>>(null to "list", null to "list"), saved)
+        assertEquals(listOf(false to false, false to false), changed)
+        assertEquals(listOf<Boolean?>(null, null), marks)
+        rule.onNodeWithTag("list-name").performTextInput("Home ")
+        rule.onNodeWithTag("list-save").performClick()
+        assertEquals("Home Work" to "list", saved.last())
     }
 
     // @feature:lists.edit

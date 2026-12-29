@@ -96,7 +96,8 @@ fun TemplateSettingsSection(templates: List<TemplateRow>, actions: TemplateActio
     }
     RenameSheet(renaming, onDone = { t, name ->
         renaming = null
-        actions.rename(t.id, name)
+        // (Left as it was: another device's new name stays.)
+        if (name != t.name.trim()) actions.rename(t.id, name)
     }, onCancel = { renaming = null })
 }
 

@@ -98,7 +98,7 @@ class CardCommentsTest {
         val actions = CommentActions(
             onDraft = { heard += "draft:$it" },
             onSend = { heard += "send:$it" },
-            onEdit = { id, body -> heard += "edit:$id:$body" },
+            onEdit = { id, body, _ -> heard += "edit:$id:$body" },
             onDelete = { heard += "delete:$it" },
             onRead = { heard += "read:$it" },
             onCopyLink = { heard += "link:$it" },
@@ -279,7 +279,7 @@ class CardCommentsTest {
     private fun aimedBelow(scrolledTo: Int): androidx.compose.foundation.ScrollState {
         val scroll = androidx.compose.foundation.ScrollState(0)
         var shown by mutableStateOf(false)
-        val actions = CommentActions({}, {}, { _, _ -> }, {}, {}, onAimed = { heard += "aimed" })
+        val actions = CommentActions({}, {}, { _, _, _ -> }, {}, {}, onAimed = { heard += "aimed" })
         compose.setContent {
             EnsydoTheme {
                 androidx.compose.runtime.CompositionLocalProvider(LocalCommentsJump provides CommentsJump(at = { scroll.value }, shown = { shown })) {
@@ -324,7 +324,7 @@ class CardCommentsTest {
     fun aCardClosedBeforeItShowedTheCommentLetsGoOfIt() {
         var open by mutableStateOf(true)
         val comments = CardModel.parse(json).comments
-        val actions = CommentActions({}, {}, { _, _ -> }, {}, {}, onAimed = { heard += "aimed" })
+        val actions = CommentActions({}, {}, { _, _, _ -> }, {}, {}, onAimed = { heard += "aimed" })
         compose.setContent {
             EnsydoTheme {
                 if (open) CardCommentsSection("t1", comments, "", actions, core, aim = com.ensydo.nativeapp.links.CommentAim("t1", "gone1"))
@@ -368,7 +368,7 @@ class CardCommentsTest {
     @Test
     fun aFieldTypedInBeforeTheCardIsInStaysUnderTheFingers() {
         var comments by mutableStateOf(CardComments())
-        val actions = CommentActions({ heard += "draft:$it" }, {}, { _, _ -> }, {}, {})
+        val actions = CommentActions({ heard += "draft:$it" }, {}, { _, _, _ -> }, {}, {})
         val typing = FakeNotesCore()
         compose.setContent {
             EnsydoTheme { CardCommentsSection("t1", comments, "", actions, typing) }
@@ -441,11 +441,12 @@ class CardCommentsTest {
     @Test
     fun anEditNotSavedIsOpenAgainWithItsCardUntilItsCancelled() {
         var open by mutableStateOf(true)
-        var edits by mutableStateOf(emptyMap<String, String>())
-        val comments = CardModel.parse(json).comments
+        var edits by mutableStateOf(emptyMap<String, CommentEdit>())
+        var comments by mutableStateOf(CardModel.parse(json).comments)
+        val saved = mutableListOf<Triple<String, String, String>>()
         val actions = CommentActions(
-            {}, {}, { _, _ -> }, {}, {},
-            onEditing = { id, body -> edits = if (body == null) edits - id else edits + (id to body) },
+            {}, {}, { id, body, was -> saved += Triple(id, body, was) }, {}, {},
+            onEditing = { id, edit -> edits = if (edit == null) edits - id else edits + (id to edit) },
         )
         val typing = FakeNotesCore()
         compose.setContent {
@@ -455,10 +456,13 @@ class CardCommentsTest {
         compose.onNodeWithTag("comment-edit-c2").performClick()
         compose.waitForIdle()
         // Begun, nothing typed: nothing to keep.
-        assertEquals(emptyMap<String, String>(), edits)
+        assertEquals(emptyMap<String, CommentEdit>(), edits)
         compose.await { compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(isFocused()).performTextInput("!")
-        compose.await { edits == mapOf("c2" to "md1") }
+        compose.await { edits == mapOf("c2" to CommentEdit("md1", "Booked them.")) }
+
+        // Another device changes it meanwhile: the edit still says what it was typed over (zrVb0iBW).
+        comments = comments.copy(comments = comments.comments.map { if (it.id == "c2") it.copy(body = "Booked both.") else it })
 
         open = false
         compose.waitForIdle()
@@ -466,9 +470,17 @@ class CardCommentsTest {
         // The core opens the note on its own thread: the editor is there once it has.
         compose.await { compose.onAllNodesWithTag("comment-editor-c2").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("comment-editor-c1").assertDoesNotExist()
+        compose.onNodeWithTag("comment-save-c2").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(Triple("c2", "md1", "Booked them.")), saved)
+        edits = mapOf("c2" to CommentEdit("md2", "Booked them."))
+        open = false
+        compose.waitForIdle()
+        open = true
+        compose.await { compose.onAllNodesWithTag("comment-editor-c2").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("comment-cancel-c2").performClick()
         compose.waitForIdle()
-        assertEquals(emptyMap<String, String>(), edits)
+        assertEquals(emptyMap<String, CommentEdit>(), edits)
         compose.onNodeWithTag("comment-editor-c2").assertDoesNotExist()
     }
 }

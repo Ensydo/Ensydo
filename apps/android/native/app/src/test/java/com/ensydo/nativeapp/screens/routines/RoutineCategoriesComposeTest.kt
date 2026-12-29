@@ -72,6 +72,19 @@ class RoutineCategoriesComposeTest : NotesComposeTest() {
         assertEquals(listOf<CategoryAct>(CategoryAct.Rename("health", "Body")), sent)
     }
 
+    /** A name left as its field opened isn't sent: one from another device meanwhile stays (zrVb0iBW). */
+    // @feature:habits.categories
+    @Test
+    fun a_name_left_as_it_was_is_not_sent() {
+        val sent = mutableListOf<CategoryAct>()
+        page(sent)
+        rule.onNodeWithTag("category-menu-health").performClick()
+        rule.onNodeWithTag("category-rename").performClick()
+        rule.onNodeWithTag("category-name-field").performImeAction()
+        rule.onNodeWithTag("category-name-field").assertDoesNotExist()
+        assertEquals(emptyList<CategoryAct>(), sent)
+    }
+
     // @feature:habits.categories
     @Test
     fun add_category_sends_its_name_and_the_new_heading_opens_to_type_it() {

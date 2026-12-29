@@ -123,6 +123,35 @@ class FilterEditorComposeTest : NotesComposeTest() {
         assertNull(host.open.value)
     }
 
+    /** The core's draft goes back whole, what the editor opened with too: the core saves only what differs from it (zrVb0iBW). */
+    // @feature:views.saved-filters
+    @Test
+    fun theDraftGoesBackWithWhatTheEditorOpenedWith() {
+        val asked = CopyOnWriteArrayList<JSONObject>()
+        val sent = CopyOnWriteArrayList<JSONObject>()
+        val editor = JSONObject(sample.getJSONObject("edit").toString())
+        val opened = JSONObject(editor.getJSONObject("draft").toString()).apply { remove("opened") }.put("name", "Before").put("later", 1)
+        editor.getJSONObject("draft").put("opened", opened)
+        val host = FilterEditorHost(object : ScreenSource {
+            override fun watch(key: String, onChange: () -> Unit) = AutoCloseable { }
+            override fun read(key: String): String? = null
+            override fun send(event: () -> JSONObject) { sent += event() }
+            override fun filterEditor(input: String): String {
+                asked += JSONObject(input)
+                return editor.toString()
+            }
+        })
+        rule.setContent { EnsydoTheme { FilterEditorSheet(host) } }
+        rule.runOnUiThread { host.open("f1") }
+        rule.await { rule.onAllNodesWithTag("filter-name").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("filter-list-l1").performScrollTo().performClick()
+        rule.onNodeWithTag("filter-save").performClick()
+        rule.await { sent.isNotEmpty() }
+        for (draft in listOf(asked[1], sent.single()).map { it.getJSONObject("draft") }) {
+            assertEquals(opened.toString(), draft.getJSONObject("opened").toString())
+        }
+    }
+
     // The core still busy with a chip's tap: Save tapped twice makes one filter, and the sheet dismissed right after doesn't lose it.
     // @feature:views.saved-filters
     @Test

@@ -273,6 +273,37 @@ class RoutineEditorModelTest {
         assertEquals(canon(want), canon(got))
     }
 
+    /** The core's draft goes back whole, what the editor opened with too: the core saves only what differs from it (zrVb0iBW). */
+    @Test
+    fun theDraftGoesBackWithWhatTheEditorOpenedWith() = runBlocking {
+        val asked = mutableListOf<JSONObject>()
+        val sent = mutableListOf<JSONObject>()
+        val editor = JSONObject(editors.getJSONObject(0).toString())
+        val opened = JSONObject(editor.getJSONObject("draft").toString()).apply { remove("opened") }.put("description", "Before").put("later", 1)
+        editor.getJSONObject("draft").put("opened", opened)
+        val screens = object : ScreenSource {
+            override fun watch(key: String, onChange: () -> Unit) = AutoCloseable {}
+            override fun read(key: String): String? = null
+            override fun send(event: () -> JSONObject) {
+                synchronized(sent) { sent += event() }
+            }
+            override fun routineEditor(input: String): String {
+                synchronized(asked) { asked += JSONObject(input) }
+                return editor.toString()
+            }
+        }
+        val vm = RoutineEditorViewModel(screens, RoutineEditing.Edit("p"))
+        withTimeout(5000) { vm.state.first { it != null } }
+        vm.change("Notes", "Typed", EditorChanges.kind("chore"))
+        val saved = kotlinx.coroutines.CompletableDeferred<Unit>()
+        vm.save("Notes", "Typed") { saved.complete(Unit) }
+        awaitOnMain(saved)
+        for (draft in listOf(synchronized(asked) { asked[1] }, synchronized(sent) { sent.single() }).map { it.getJSONObject("draft") }) {
+            assertEquals("Typed", draft.getString("description"))
+            assertEquals(canon(opened), canon(draft.getJSONObject("opened")))
+        }
+    }
+
     @Test
     fun aTapRightBeforeSaveIsSaved() = runBlocking {
         val sent = mutableListOf<JSONObject>()
