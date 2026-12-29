@@ -196,21 +196,23 @@ test('the parts of the iOS run take every picture and run every test, each once'
   const all = shots('all');
   expect(all.pictures.length).toBeGreaterThan(100);
   expect(all.tests.length).toBeGreaterThan(30);
-  const parts = ['pictures', 'tests-1', 'tests-2'].map(shots);
-  expect(parts.map((p) => p.pictures.length)).toEqual([all.pictures.length, 0, 0]);
+  const parts = ['pictures', 'tests-1', 'tests-2', 'tests-3'].map(shots);
+  expect(parts.map((p) => p.pictures.length)).toEqual([all.pictures.length, 0, 0, 0]);
   expect(parts[0]!.tests).toEqual([]);
   expect(parts.flatMap((p) => p.tests).sort()).toEqual(all.tests.sort());
 
-  // The halves take about as long as each other, by the seconds in the list (40 where it has none).
+  // The thirds take about as long as each other, by the seconds in the list (40 where it has none).
   const script = readFileSync(join(root, 'apps/ios/scripts/shots.sh'), 'utf8');
   const slow = new Map(
     [...script.matchAll(/ (test\w+) (\d+)\b/g)].map((m) => [m[1], Number(m[2])]),
   );
-  const [one, two] = parts
-    .slice(1)
-    .map((p) => p.tests.reduce((n, t) => n + (slow.get(t) ?? 40), 0));
+  const took = parts.slice(1).map((p) => p.tests.reduce((n, t) => n + (slow.get(t) ?? 40), 0));
   expect(slow.size).toBeGreaterThan(5);
-  expect(Math.abs(one! - two!)).toBeLessThan(60);
+  expect(Math.max(...took) - Math.min(...took)).toBeLessThan(60);
+  // A slow machine takes half as long again: still well within the job's 45 minutes.
+  expect(Math.max(...took)).toBeLessThan(25 * 60);
+  const ios = readFileSync(join(root, '.github/workflows/ios.yml'), 'utf8');
+  expect(ios).toContain('part: [pictures, tests-1, tests-2, tests-3]');
 }, 60_000);
 
 // ios.yml builds once and hands the app to its other jobs.

@@ -2,16 +2,16 @@
 # Runs the built app in the booted simulator and records it (K5EMCfye): screenshots of each screen
 # in light and dark, and an MP4 of each UI test (EnsydoUITests), into <out>. Needs build.sh first.
 #
-#   apps/ios/scripts/shots.sh <out> [pictures|tests|tests-1|tests-2]
+#   apps/ios/scripts/shots.sh <out> [pictures|tests|tests-1|tests-2|tests-3]
 #
-# tests-1 and tests-2 are each half of the tests, for two machines.
+# tests-1, tests-2 and tests-3 are each a third of the tests, for three machines.
 set -euo pipefail
-out=${1:?usage: shots.sh <out> [pictures|tests|tests-1|tests-2]}
+out=${1:?usage: shots.sh <out> [pictures|tests|tests-1|tests-2|tests-3]}
 part=${2:-all}
 case $part in
-all | pictures | tests | tests-1 | tests-2) ;;
+all | pictures | tests | tests-[123]) ;;
 *)
-  echo "no part \"$part\": pictures, tests, tests-1 or tests-2" >&2
+  echo "no part \"$part\": pictures, tests, tests-1, tests-2 or tests-3" >&2
   exit 1
   ;;
 esac
@@ -180,13 +180,14 @@ notes testNotes
 upcoming-calendar testUpcomingAsCalendar
 tip testTipFromHelp
 crash testCrashReport"
-# The longest first, each to the half that has less to do so far: a new test joins one by itself.
-half() {
-  sort -k3,3nr -k2,2 <<<"$tests" | awk -v half="$1" '
-    { to = took[1] <= took[2] ? 1 : 2; took[to] += $3 ? $3 : 40; if (to == half) print }'
+# The longest first, each to the third that has least to do so far: a new test joins one by itself.
+third() {
+  sort -k3,3nr -k2,2 <<<"$tests" | awk -v third="$1" '
+    { to = 1; for (i = 2; i <= 3; i++) if (took[i] < took[to]) to = i
+      took[to] += $3 ? $3 : 40; if (to == third) print }'
 }
 case $part in
-tests-1 | tests-2) tests=$(half "${part#tests-}") ;;
+tests-[123]) tests=$(third "${part#tests-}") ;;
 esac
 
 recorder=
