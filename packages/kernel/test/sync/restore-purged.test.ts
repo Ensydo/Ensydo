@@ -204,6 +204,26 @@ describe('a backup restored after its tasks were deleted for good', () => {
     expect(ids.size).toBe(4);
   });
 
+  it('is there once when a new phone restores the same backup again', async () => {
+    const { server, devices, list, newDevice } = await setup(1);
+    const [a] = devices as [SyncEngine];
+    const task = await createItem(a, list, { title: 'one', order: 'a0' });
+    await createComment(a, task, { body: 'hello', author: userId });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    for (let round = 0; round < 3; round++) {
+      await purgeAll(a);
+      await a.restoreBackup(backup, manifest);
+      await settle(server, devices);
+      // (It knows only from the records what came back as what.)
+      const phone = await newDevice();
+      await phone.sync();
+      await phone.restoreBackup(backup, manifest);
+      await settle(server, [phone, a]);
+      expect(await count(a)).toEqual({ item: 1, comment: 1 });
+    }
+  });
+
   it.each([
     ['at once', true],
     ['one after the other', false],
@@ -455,6 +475,24 @@ describe('a backup restored after its tasks were deleted for good', () => {
       await e.sync();
       expect(await titled(e, 'one')).toHaveLength(1);
     }
+  });
+
+  it('stays gone when it is deleted for good elsewhere, also when the server is set back between', async () => {
+    const { server, devices, list } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    server.epoch = '11111111-1111-4111-8111-111111111111';
+    await createItem(a, list, { title: 'one', order: 'a0' });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await purgeAll(a);
+    await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    expect(await titled(b, 'one')).toHaveLength(1);
+    server.epoch = '22222222-2222-4222-8222-222222222222';
+    await b.sync();
+    await purgeAll(b);
+    await settle(server, devices);
+    for (const e of devices) expect(await count(e)).toEqual({});
   });
 
   it('is one task again, with what others changed, when its move had not gone out yet', async () => {
@@ -759,6 +797,27 @@ describe('a backup restored after its tasks were deleted for good', () => {
       cleanUp();
       expect(await read()).toEqual(data);
       expect(await a.filesToCheck()).toHaveLength(1);
+    });
+
+    it('asks for the file as long as the server has trouble, and uploads it if it is gone by then', async () => {
+      for (const lost of [false, true]) {
+        const { server, a, data, stored, hooks, cleanUp, read } = await withFile();
+        const own = [...stored.values()][0]!.data;
+        const backup = await backupOf(a);
+        await purgeAll(a);
+        await a.restoreBackup(backup, manifest);
+        hooks.copy = async () => {
+          throw new HttpError(503, 'busy');
+        };
+        for (let i = 0; i < 6; i++) await a.sync().catch(() => {});
+        if (lost) stored.clear();
+        delete hooks.copy;
+        await settle(server, [a]);
+        cleanUp();
+        await restoreFiles(a, async () => (lost ? own : undefined));
+        expect([lost, stored.size]).toEqual([lost, 1]);
+        expect(await read()).toEqual(data);
+      }
     });
 
     it('keeps the file when it was being looked for as the trouble began', async () => {
