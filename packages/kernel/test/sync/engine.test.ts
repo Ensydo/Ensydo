@@ -1069,6 +1069,29 @@ describe('SyncEngine', () => {
     expect(await engine.storage.get(await keyRecordId(engine, kept, 1))).toBeTruthy();
   });
 
+  it("a list the server won't delete comes back readable, also when it was deleted while starting over", async () => {
+    const server = new FakeServer();
+    const engine = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: await generateKey(),
+    });
+    const list = await createList(engine, { name: 'L', order: 'a0' });
+    const item = await createItem(engine, list, { title: 't', order: 'a0' });
+    await engine.sync();
+    // Handed over on another device, and the server came back from a dump: this one pulls from
+    // the start again (its cursors are gone), and hasn't got far yet.
+    server.roles.set(list, 'editor');
+    await engine.storage.setMeta('cursors', '{}');
+    await engine.deleteSpace(list);
+    await engine.sync();
+    await engine.sync();
+    expect((await engine.storage.get(item))?.payload).toMatchObject({ fields: { title: 't' } });
+    const key = await keyRecordId(engine, list, 1);
+    expect(server.records.get(`${userId}/${key}`)?.ciphertext).toBeTruthy();
+  });
+
   it('counts deletions for good and list deletions waiting to go out as unsynced', async () => {
     const server = new FakeServer();
     const storage = new MemoryStorage();
