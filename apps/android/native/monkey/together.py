@@ -279,11 +279,11 @@ class Together(Cases):
         self.ends_as("- [ ] milk two big cold\n- [ ] flour\n- [x] eggs")
 
     def checklist_on(self):
-        """The notes made into a checklist, and back, with the other device's line waiting."""
-        self.begin("milk\n\nflour")
+        """Boxes written in the notes made into the checklist, and back, with the other device's among them."""
+        self.begin("- [ ] milk\n- [ ] flour")
         self.focus("milk")
         self.type(" two")
-        self.edit("milk two\n\nflour\n\neggs")
+        self.edit("- [ ] milk two\n- [ ] flour\n- [ ] eggs")
         self.type(" big")
         self.phone.edit("card-title")
         self.phone.tap("checklist-toggle")
