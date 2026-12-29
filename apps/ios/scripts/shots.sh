@@ -184,6 +184,7 @@ calendar-layers testCalendarLayers
 comments testComments
 sharing-to-it testSharingToIt 120
 tile testTileByTheApp
+words-in-files testWordsInFiles 90
 favourites testFavourites
 holding testHoldingATask 400
 holding-add testHoldingAdd
