@@ -9399,6 +9399,37 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       expect([...server.records.values()].filter((r) => r.id === late && r.ciphertext)).toEqual([]);
     });
 
+    it("a task's comments are deleted for good before it, for a device that gets only part of that (Kw8dzUlF)", async () => {
+      const { server, engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'Call the vet', order: 'a0' });
+      const seen = await createComment(a, x, { body: 'seen', author: userId });
+      for (const e of [a, b]) await e.sync();
+      await purgeItems(a, [x]);
+      await a.sync();
+      const at = (id: string) => server.records.get(`${from}/${id}`)!;
+      expect([at(seen).ciphertext, at(x).ciphertext]).toEqual([null, null]);
+      expect(at(seen).seq).toBeLessThan(at(x).seq);
+    });
+
+    it('a task kept for a comment goes with it, also when it was moved to a list only viewed here (Kw8dzUlF)', async () => {
+      const { server, engines, from, to } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'Call the vet', order: 'a0' });
+      for (const e of [a, b]) await e.sync();
+      const written = await createComment(b, x, { body: 'ask about the shots', author: userId });
+      await moveTree(a, x, to);
+      await a.sync();
+      server.roles.set(to, 'viewer');
+      await b.sync();
+      expect((await b.rescued()).map((r) => r.id)).toContain(x);
+      await a.sync();
+      await a.purge([written]);
+      for (const e of [a, b, b]) await e.sync();
+      expect(await b.storage.get(written)).toBeUndefined();
+      expect(await b.rescued()).toEqual([]);
+    });
+
     it('a comment already sent on a task that was in the trash here makes no draft when the trash is emptied (Kw8dzUlF)', async () => {
       const { engines, from } = await devices();
       const [a, b] = engines as [SyncEngine, SyncEngine];
