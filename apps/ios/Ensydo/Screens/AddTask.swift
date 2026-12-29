@@ -218,7 +218,7 @@ struct AddSheet: View {
       if blank, let kept = session.takeUnadded() {
         text = kept.title
         draft = kept.rest
-        new.restore(kept.rest.picks)
+        new.restore(kept.rest)
       }
       new.retitle(text)
       focus = .title
@@ -257,6 +257,7 @@ struct AddSheet: View {
           // Before the marks, or their text goes by this name too.
           .accessibilityIdentifier("new task")
           .background(alignment: .topLeading) { marks }
+          .overlay(alignment: .topLeading) { markTaps }
           .onChange(of: text) {
             // A title is one line: Return adds it.
             guard text.contains(where: \.isNewline) else { return }
@@ -404,22 +405,63 @@ struct AddSheet: View {
     return browse?.inbox
   }
 
-  /// The words read as a date, marked behind the field: the same text, only its marks seen.
-  private var marks: some View {
-    var shown = AttributedString(text)
+  /// The title in pieces: `read` for the words read as a date or a deadline.
+  private var pieces: [(text: String, read: Bool)] {
+    let units = Array(text.utf16)
+    var all: [(text: String, read: Bool)] = []
+    var at = 0
+    func piece(to end: Int, read: Bool) {
+      if at < end { all.append((String(decoding: units[at..<end], as: UTF16.self), read)) }
+      at = end
+    }
     if let read = new.read, read.text == text {
-      for span in read.what.spans {
-        let units = text.utf16
-        guard span.start < span.end, span.end <= units.count,
-          let range = Range(
-            NSRange(location: span.start, length: span.end - span.start), in: shown)
-        else { continue }
-        shown[range].backgroundColor = Tone.info.opacity(0.14)
+      for span in read.what.spans where span.start >= at && span.start < span.end {
+        guard span.end <= units.count else { break }
+        piece(to: span.start, read: false)
+        piece(to: span.end, read: true)
       }
+    }
+    piece(to: units.count, read: false)
+    return all
+  }
+
+  /// Those words marked behind the field: the same text, only its marks seen.
+  private var marks: some View {
+    let shown = pieces.reduce(into: AttributedString()) { all, piece in
+      var text = AttributedString(piece.text)
+      if piece.read { text.backgroundColor = Tone.info.opacity(0.14) }
+      all += text
     }
     return Text(shown).type(Typography.cardTitle).foregroundStyle(.clear)
       .accessibilityHidden(true)
       .allowsHitTesting(false)
+  }
+
+  // @feature:tasks.quick-add-keep-text
+  /// Over the field, where the marks are: a tap on one keeps its words as text.
+  private var markTaps: some View {
+    pieces.reduce(Text(verbatim: "")) { all, piece in
+      let text = Text(verbatim: piece.text)
+      return all + (piece.read ? text.customAttribute(ReadWords(words: piece.text)) : text)
+    }
+    .type(Typography.cardTitle).foregroundStyle(.clear)
+    .accessibilityHidden(true)
+    .allowsHitTesting(false)
+    .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+      GeometryReader { page in
+        ForEach(MarkArea.all(in: layouts, page)) { area in
+          Button {
+            new.keep(asText: area.words)
+          } label: {
+            Color.clear.contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .frame(width: area.frame.width, height: area.frame.height)
+          .offset(x: area.frame.minX, y: area.frame.minY)
+          .accessibilityLabel("Keep “\(area.words)” as text")
+        }
+      }
+    }
   }
 
   // @feature:tasks.add-again
@@ -433,7 +475,7 @@ struct AddSheet: View {
     if again { empty() } else { closing = true }
     let store = session.openStore
     Task {
-      rest.picks = await new.take()
+      rest = await new.take(rest)
       if let id = await session.add(title, from: from, draft: rest) {
         onAdd(id)
         added += 1
@@ -447,7 +489,7 @@ struct AddSheet: View {
       if closing {
         // It's all still there but for the picks.
         closing = false
-        new.restore(rest.picks)
+        new.restore(rest)
         failed = true
         return
       }
@@ -455,7 +497,7 @@ struct AddSheet: View {
       draft.notes = [rest.notes, draft.notes].filter { !$0.isEmpty }.joined(separator: "\n")
       draft.lines = rest.lines + draft.lines
       draft.checklist = rest.checklist || draft.checklist
-      new.restore(rest.picks)
+      new.restore(rest)
       await Task.yield()
       failed = true
     }
@@ -476,8 +518,35 @@ struct AddSheet: View {
     var rest = written
     let store = session.openStore
     Task {
-      rest.picks = await new.take()
+      rest = await new.take(rest)
       session.leave(title, rest, in: store)
     }
+  }
+}
+
+/// The words a mark in a new task's title stands for.
+private struct ReadWords: TextAttribute {
+  let words: String
+}
+
+/// Where a mark is on the title: one a line for words that wrap.
+private struct MarkArea: Identifiable {
+  let id: Int
+  let words: String
+  let frame: CGRect
+
+  static func all(in layouts: Text.LayoutKey.Value, _ page: GeometryProxy) -> [MarkArea] {
+    var areas: [MarkArea] = []
+    for one in layouts {
+      let origin = page[one.origin]
+      for line in one.layout {
+        for run in line {
+          guard let read = run[ReadWords.self] else { continue }
+          let frame = run.typographicBounds.rect.offsetBy(dx: origin.x, dy: origin.y)
+          areas.append(.init(id: areas.count, words: read.words, frame: frame))
+        }
+      }
+    }
+    return areas
   }
 }

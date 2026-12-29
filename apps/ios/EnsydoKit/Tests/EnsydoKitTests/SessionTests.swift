@@ -948,7 +948,7 @@ struct SessionTests {
     draft.checklist = true
     draft.lines = [.init("Dates"), .init(" "), .init("Price")]
     draft.lines[2].done = true
-    draft.picks = await new.take()
+    draft = await new.take(draft)
     // What's picked is gone from the card, what the title says stays.
     #expect(new.card?.row.priority == 0)
     #expect(new.card?.row.tags == ["work"])
@@ -963,13 +963,13 @@ struct SessionTests {
     #expect(card.checklist.map(\.text) + card.checklistDone.map(\.text) == ["Dates", "Price"])
 
     // A failed add gives the picks back.
-    new.restore(draft.picks)
-    #expect(await new.take() == draft.picks)
+    new.restore(draft)
+    #expect(await new.take(.init()).picks == draft.picks)
 
     // Picked anew meanwhile: that counts, the rest comes back too.
     new.pick(.priority(1))
-    new.restore(draft.picks)
-    let both = await new.take()
+    new.restore(draft)
+    let both = await new.take(.init()).picks
     #expect(both["priority"] == 1)
     #expect(both["start"]?.present != nil)
     #expect(both["start"] == draft.picks["start"])
@@ -977,8 +977,8 @@ struct SessionTests {
     // A tag picked meanwhile joins those that come back.
     new.pick(.tag("Phone", add: true))
     new.pick(.tag("garden", add: true))
-    new.restore(draft.picks)
-    let joined = await new.take()["tags"]?.array?.compactMap(\.string)
+    new.restore(draft)
+    let joined = await new.take(.init()).picks["tags"]?.array?.compactMap(\.string)
     #expect(joined == (draft.picks["tags"]?.array?.compactMap(\.string) ?? []) + ["garden"])
 
     // Only a note: it gets a title.
@@ -994,6 +994,32 @@ struct SessionTests {
       _ in true
     }
     #expect(tags.rows.filter(\.on).map(\.tag) == ["phone"])
+  }
+
+  // @feature:tasks.quick-add-keep-text
+  @Test func wordsKeptAsTextMeanNothingInThatTask() async throws {
+    let s = try await started()
+    let new = NewTask(from: .anytime, s)
+    let title = "Listen to Tomorrow #work"
+    new.retitle(title)
+    await until { new.read?.what.spans.count == 1 }
+    new.keep(asText: "Tomorrow")
+    await until { new.read?.what.spans.isEmpty == true }
+    #expect(new.card?.when.chip?.start == nil)
+    let kept = await new.take(.init())
+    #expect(kept.asText == ["tomorrow"])
+    let id = try #require(await s.add(title, from: .anytime, draft: kept))
+    let card = try await screen(s, .task(id), as: TaskCard.self) { _ in true }
+    #expect(card.row.title == "Listen to Tomorrow")
+    #expect(card.row.tags == ["work"])
+    #expect(card.when.chip?.start == nil)
+
+    // The next task reads them again, unless the add failed.
+    new.retitle(title)
+    #expect(await new.take(.init()).asText.isEmpty)
+    #expect(new.read?.what.spans.count == 1)
+    new.restore(kept)
+    #expect(await new.take(.init()).asText == ["tomorrow"])
   }
 
   @Test func aNewTasksChecklistButtonLosesNothing() async throws {
