@@ -33,12 +33,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
@@ -498,6 +500,31 @@ class CardFollowRealCoreTest {
             // Undo: into the trash again, the Inbox's.
             vm.undo(toast)
             until("in the trash again") { vm.screens.read(Route.Trash.coreKey)?.contains(toast.task) == true }
+        }
+    }
+
+    /** Its list is deleted: the task's link opens its card over the Inbox, as the list can't be shown (wSQVjkhz). */
+    // @feature:views.url-links
+    // @feature:history.trash-note
+    @Test
+    fun aLinkToATaskOfADeletedListOpensItOverTheInbox() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val (vm, _) = started()
+        val list = errands(vm)!!
+        vm.open(list)
+        val before = vm.addEnds.newest
+        vm.addTask("Eggs")
+        until("the list's task") { vm.addEnds.newest != before }
+        val id = vm.addEnds.newest!!
+        val open = { assertTrue(runBlocking { vm.links.open("https://app.ensydo.com/t/$id", fresh = false) }) }
+        vm.screens.watch(Route.Trash.coreKey) {}.use {
+            open()
+            assertEquals("its list, while it's there", Route.List(list), vm.nav.current)
+            deleted(vm, id) { vm.trash(id) }
+            deleted(vm, list) { vm.trashList(list) }
+            open()
+            assertEquals(Route.Inbox, vm.nav.current)
+            assertEquals("its card", id to list, vm.links.arrival.value?.task?.let { it.id to it.listId })
         }
     }
 

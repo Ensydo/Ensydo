@@ -122,17 +122,21 @@ test('a task restored while its Delete forever waits for the Undo to go stays', 
 });
 
 /**
- * A deleted list Trip with a deleted task Pack; gives back Pack's link over a view, Today or the
- * Inbox (over none, its own list isn't there to show, and the details close again).
+ * A deleted list Trip with a deleted task Pack; gives back Pack's link over Today or the Inbox, or
+ * its own (`link`), which a task in the Inbox has in its title too.
  */
-async function packInDeletedTrip(a: Page, name: string, over: 'today' | 'inbox') {
+async function packInDeletedTrip(a: Page, name: string, over: 'today' | 'inbox' | 'link') {
   let link = '';
   await setUp(a, `${name}-${Date.now()}`, async (s) => {
     const deletedAt = new Date().toISOString();
     const trip = await s.list('Trip', { tasks: [{ title: 'Pack', deletedAt }] });
     await updateList(s.engine, trip.id, { deletedAt });
-    const view = over === 'today' ? '/today' : `/l/${linkCode(s.inbox.id)}`;
+    const view = { today: '/today', inbox: `/l/${linkCode(s.inbox.id)}`, link: '' }[over];
     link = `${view}/t/${linkCode(trip.tasks['Pack']!)}`;
+    if (over === 'link') {
+      const { origin } = new URL(test.info().project.use.baseURL!);
+      await s.tasks(s.inbox, [`Ask about ${origin}${link}`]);
+    }
   });
   return link;
 }
@@ -205,3 +209,51 @@ test('on a phone, a restore to the Inbox is said at once over the open task (Y4P
   await packInInbox(a);
   await ctx.close();
 });
+
+for (const phone of [false, true]) {
+  // The list can't be shown: the task opened, and closed again once the app had synced.
+  // @feature:views.url-links @feature:history.trash-note @feature:history.trash
+  test(`a link to a task of a deleted list opens it over the Inbox, where it's restored, ${phone ? 'phone' : 'desktop'} (wSQVjkhz)`, async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext(
+      phone
+        ? { ...withMotion, hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }
+        : withMotion,
+    );
+    const a = await ctx.newPage();
+    const link = await packInDeletedTrip(a, `e2e-deleted-list-link-${phone}`, 'link');
+    const banner = a.getByTestId('trash-banner').filter({ visible: true });
+    const title = a
+      .getByTestId('task-detail')
+      .filter({ visible: true })
+      .getByLabel('Title', { exact: true });
+    const staysOpen = async () => {
+      await expect(title).toHaveValue('Pack');
+      await expect(banner).toBeVisible();
+      // (Up to date with the server is when it closed.)
+      await saved(a);
+      await a.waitForTimeout(1500);
+      await expect(title).toHaveValue('Pack');
+      await expect(a).toHaveURL(new RegExp(`${link}$`));
+      await expect(toast(a, "isn't shared with you")).toHaveCount(0);
+    };
+
+    await a.locator('.task-link').click();
+    await staysOpen();
+    await a.goto('/today');
+    await a.goto(link);
+    await staysOpen();
+    await reload(a);
+    await staysOpen();
+
+    await banner.getByRole('button', { name: 'Restore' }).click();
+    await expect(toast(a, restoredToInbox)).toBeVisible();
+    await expect(banner).toHaveCount(0);
+    await expect(title).toHaveValue('Pack');
+    await saved(a);
+    await a.goto('/');
+    await expect(tasks(a).filter({ hasText: 'Pack', hasNotText: 'Ask about' })).toHaveCount(1);
+    await ctx.close();
+  });
+}
