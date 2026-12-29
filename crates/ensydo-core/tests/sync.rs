@@ -372,6 +372,7 @@ impl World {
                 assert_eq!(request.protocol, Some(SYNC_PROTOCOL));
                 self.pulls.push(request);
                 ok(&PullResponse {
+                    pushed: Vec::new(),
                     // The personal space, as every server lists it.
                     spaces: std::iter::once(
                         json!({"id": USER, "kind": "personal", "role": "owner", "members": 1}),

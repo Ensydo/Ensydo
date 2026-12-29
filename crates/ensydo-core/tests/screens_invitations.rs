@@ -312,6 +312,7 @@ impl Shell {
         }
         if path == "/sync/pull" {
             let response = PullResponse {
+                pushed: Vec::new(),
                 spaces: serde_json::from_value(
                     json!([{ "id": ME, "kind": "personal", "role": "owner", "members": 1 }]),
                 )

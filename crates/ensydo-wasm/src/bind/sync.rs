@@ -767,13 +767,20 @@ impl Transport for JsTransport {
         &self,
         cursors: &[(String, u64)],
         epoch: Option<&str>,
+        pushed: &[String],
     ) -> Result<PullResponse, TransportError> {
         let map = js_sys::Object::new();
         for (space, seq) in cursors {
             let _ = js_sys::Reflect::set(&map, &space.as_str().into(), &num(*seq));
         }
         let epoch = epoch.map_or(JsValue::UNDEFINED, JsValue::from);
-        let v = ask_transport(&self.thrown, &self.obj(), "pull", &[&map, &epoch]).await?;
+        let pushed = if pushed.is_empty() {
+            JsValue::UNDEFINED
+        } else {
+            js_sys::Array::from_iter(pushed.iter().map(JsValue::from)).into()
+        };
+        let args = [&map, &epoch, &pushed];
+        let v = ask_transport(&self.thrown, &self.obj(), "pull", &args).await?;
         answer_in(&self.thrown, v)
     }
 

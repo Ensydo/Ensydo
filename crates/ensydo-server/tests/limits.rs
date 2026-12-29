@@ -180,6 +180,7 @@ impl Pusher<'_> {
 
     async fn push(&self, records: Vec<PushRecord>, purges: Vec<Purge>) -> (StatusCode, Vec<u8>) {
         let body = encode_wire(&PushRequest {
+            push_id: None,
             protocol: Some(SYNC_PROTOCOL),
             records,
             purges,

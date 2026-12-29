@@ -8,8 +8,11 @@ import {
   type PushResponse,
 } from '../protocol';
 export interface Transport {
-  /** `epoch`: the sync epoch the cursors belong to, once the server told one. */
-  pull(cursors: Record<string, number>, epoch?: string): Promise<PullResponse>;
+  /**
+   * `epoch`: the sync epoch the cursors belong to, once the server told one. `pushed`: pushes
+   * whose answer never came, asked about (PullResponse.pushed).
+   */
+  pull(cursors: Record<string, number>, epoch?: string, pushed?: string[]): Promise<PullResponse>;
   push(request: PushRequest): Promise<PushResponse>;
   /** Deletes records under legacy derived IDs for good (POST /api/sync/forget; rekey.ts). */
   forget?(request: ForgetRequest): Promise<ForgetResponse>;

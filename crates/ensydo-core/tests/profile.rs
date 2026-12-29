@@ -287,6 +287,7 @@ impl Shell {
             }
             ("post", ["sync", "pull"]) => {
                 let page = PullResponse {
+                    pushed: Vec::new(),
                     spaces: serde_json::from_value(self.pull_spaces.clone()).unwrap(),
                     records: vec![],
                     purged: vec![],

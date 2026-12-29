@@ -265,6 +265,7 @@ impl World {
         let mut ciphertext = vec![ensydo_kernel::record_crypto::RECORD_FORMAT_VERSION];
         ciphertext.extend_from_slice(&[7; 40]);
         let body = encode_wire(&PushRequest {
+            push_id: None,
             protocol: Some(SYNC_PROTOCOL),
             records: vec![PushRecord {
                 space_id: space.to_string(),
@@ -610,6 +611,7 @@ with_db!(deletions_have_a_limit_of_their_own, async |url: String| {
     let purge = async |token: &str, n: usize| {
         let space = Uuid::from_u128(0x5ace).to_string();
         let body = encode_wire(&PushRequest {
+            push_id: None,
             protocol: Some(SYNC_PROTOCOL),
             records: vec![],
             purges: (0..n)

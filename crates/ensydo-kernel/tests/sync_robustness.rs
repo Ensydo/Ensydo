@@ -313,6 +313,7 @@ impl Transport for Net {
         &self,
         cur: &[(String, u64)],
         _: Option<&str>,
+        _: &[String],
     ) -> Result<PullResponse, TransportError> {
         let mut s = self.srv.borrow_mut();
         s.pulls += 1;
@@ -345,6 +346,7 @@ impl Transport for Net {
             }
         }
         Ok(PullResponse {
+            pushed: Vec::new(),
             cursors: Record(spaces.iter().map(|x| (x.0.clone(), s.seq)).collect()),
             spaces: spaces
                 .into_iter()

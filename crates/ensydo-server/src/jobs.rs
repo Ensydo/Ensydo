@@ -72,6 +72,16 @@ pub fn start(state: &Arc<AppState>) {
             Ok(None)
         },
     );
+    every(
+        pool,
+        "last push sweep",
+        locks::LAST_PUSH_SWEEP,
+        HOUR,
+        |pool| async move {
+            crate::sync::sweep_last_pushes(&**pool.get().await?).await?;
+            Ok(None)
+        },
+    );
     if state.config.usage_stats {
         every(
             pool,

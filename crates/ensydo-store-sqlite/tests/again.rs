@@ -764,6 +764,7 @@ impl Transport for Server {
         &self,
         _: &[(String, u64)],
         _: Option<&str>,
+        _: &[String],
     ) -> Result<PullResponse, TransportError> {
         Ok(self.answer.clone())
     }
@@ -837,6 +838,7 @@ fn what_was_deleted_on_the_server_goes_and_isnt_sent_again() {
     assert_eq!((done, ids(&store).len()), (NOTHING, 4));
 
     let answer = PullResponse {
+        pushed: Vec::new(),
         cursors: Record([("u1".to_owned(), 9)].into_iter().collect()),
         spaces: vec![SpaceInfo {
             id: "u1".into(),

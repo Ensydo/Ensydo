@@ -839,6 +839,7 @@ mod tests {
             &self,
             _: &[(String, u64)],
             _: Option<&str>,
+            _: &[String],
         ) -> Result<PullResponse, TransportError> {
             Err(TransportError::Other("offline".into()))
         }
