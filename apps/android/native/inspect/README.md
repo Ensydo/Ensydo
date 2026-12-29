@@ -72,7 +72,7 @@ together: a target with a space needs them. The list is checked before the emula
 | `theme light\|dark`, `font <scale>`, `language <xx>` | changes them while the app runs                                               |
 | `screen <width>x<height>`, `screen phone`            | another screen, in dp (`915x411` on its side, `1280x800` a tablet); back      |
 | `turn side\|upright`                                 | the phone turned; a camera hole and three buttons at its sides from then on   |
-| `keys none`                                          | a phone without a hardware keyboard, from its start on (the emulator has one) |
+| `keys none`                                          | takes away the hardware keyboard the emulator has, for the rest of the run    |
 | `app start\|stop\|home`                              | opens it, kills it (the next start is cold), goes to the home screen          |
 | `app kill`                                           | ends it in the background, as Android does: `app start` brings back its place |
 | `app compile`                                        | compiles its baseline profile's code, as after a night on a phone             |

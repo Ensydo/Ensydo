@@ -343,6 +343,21 @@ status_bar() {
   done
 }
 
+# Takes the emulator's hardware keyboard away (hw.keyboard=no in the AVD doesn't): Android drops a
+# device whose file goes. Done once Android itself says there's none. `input keyevent` works without.
+no_keys() {
+  # shellcheck disable=SC2016 # the device's shell expands it
+  device 'for d in /dev/input/event*; do getevent -pl $d | grep -qw KEY_Q && echo "gone: $d" && rm $d; done; true'
+  for _ in $(seq 1 20); do
+    device am get-config > "$OUT/config.txt"
+    ! grep -e -nokeys "$OUT/config.txt" || return 0
+    sleep 0.5
+  done
+  cat "$OUT/config.txt"
+  device getevent -pl
+  return 1
+}
+
 # Runs one step, its words checked by words.py.
 step() {
   local verb=$1
@@ -404,8 +419,7 @@ step() {
     language) set_language "$1" ;;
     screen) set_screen "$1" ;;
     turn) turn "$1" ;;
-    keys) # none: how it booted (below); here only that Android sees none either
-      grep -- -nokeys "$OUT/config.txt" ;;
+    keys) no_keys ;;
     app)
       case $1 in
         start) open_app ;;
@@ -496,7 +510,6 @@ trap finish EXIT
 new_account
 seed > "$OUT/seed.log" 2>&1 &
 seeding=$!
-if grep -qx 'keys none' "$steps"; then export SMOKE_KEYS=none; fi
 boot_emulator
 # Once, before anything runs over adb: it restarts adb's side of the device, which would end a recording.
 as_root
