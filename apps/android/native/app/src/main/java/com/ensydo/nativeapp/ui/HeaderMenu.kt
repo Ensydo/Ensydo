@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
     val c = LocalColors.current
-    HeaderCard(open = ui.headerMenu == HeaderMenu.More, onDismiss = { ui.headerMenu = null }) {
+    HeaderCard(open = ui.headerMenu == HeaderMenu.More, onDismiss = { ui.headerMenu = null }, side = ui.headSide) {
         // The list's own entries in the web's groups (`ListMenuItems.svelte`): Edit and the
         // description; Share, Copy link, Notifications; Move to area, Copy & export; Archive and
         // Delete (the owner's). Copy link and Copy & export for the Inbox too.

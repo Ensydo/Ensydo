@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -94,6 +95,9 @@ class Chrome {
 
     /** How many columns the window has (Columns.kt). */
     var columns by mutableIntStateOf(1)
+
+    /** How far the shown page's header buttons stand in from its column's side: their cards open under them. */
+    var headSide by mutableStateOf(0.dp)
     private var front by mutableStateOf<CardRequest?>(null)
 
     /** The task that stays open beside the list while a new task's card is out over the list. */

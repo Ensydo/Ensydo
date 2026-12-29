@@ -246,6 +246,7 @@ fun Page(
     val columns = LocalColumns.current
     val sides = remember(columns, bottom == null) { if (bottom == null) PageSides(columns.side, columns.headSide) else PageSides() }
     val side = (if (margin) listMargin() else 0.dp) + sides.list
+    SideEffect { ui.headSide = sides.head }
     FingerScrolls(listState) { ui.listDragging = it }
     // The bar's place tapped again: back to the top (a place with more to it has its own).
     if (LocalTapAgain.current == null) BackToTop(rememberPlaceAgain(ui), listState)
