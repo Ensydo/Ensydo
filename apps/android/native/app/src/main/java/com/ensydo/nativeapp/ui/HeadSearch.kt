@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -30,6 +32,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -37,6 +40,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -49,10 +54,15 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.X
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * A page's own search in its header (nlwTtpgs): the header's search button turns into the field,
- * in the title's place; × or Back turns it back into the button and clears what's typed. A page
+ * in the title's place; × or Back turns it back into the button and clears what's typed, and so does
+ * closing the keyboard with nothing typed. A page
  * under [LocalHeadSearch] has it ([SunkHeader]), in place of the app's search ([LocalPageSearch]).
  * [placeholder] names what it searches, the button too; [tag] is the field's. Made by [rememberHeadSearch].
  */
@@ -121,6 +131,11 @@ private fun Field(search: HeadSearch, t: HeaderTones, modifier: Modifier, grown:
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    var writing by remember { mutableStateOf(false) }
+    var pen by remember { mutableStateOf(false) }
+    // Nothing typed: the keyboard closed closes the search with it, so one Back does (tC557qOX), as the app's search does.
+    // (Search on the keyboard leaves the field first, and a pen that writes takes the keyboard away.)
+    OnKeyboardClosed({ search.open && writing && !pen && search.text.isBlank() }) { search.close() }
     // (Header buttons set to have no ground are only their icons; the field needs one.)
     val fill = if (t.action.alpha == 0f) t.chosen else t.action
     Box(
@@ -132,6 +147,26 @@ private fun Field(search: HeadSearch, t: HeaderTones, modifier: Modifier, grown:
                 val pill = Size(size.width - at.x, size.height)
                 drawLift(c.shadowIsland, at, pill, t.lift)
                 drawRoundRect(fill, at, pill, CornerRadius(size.height / 2f))
+            }
+            .pointerInput(Unit) {
+                coroutineScope {
+                    var gone: Job? = null
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        gone?.cancel()
+                        pen = down.type == PointerType.Stylus
+                        try {
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                            } while (event.changes.any { it.pressed })
+                        } finally {
+                            if (pen) gone = launch {
+                                delay(KEYBOARD_CALM_MS)
+                                pen = false
+                            }
+                        }
+                    }
+                }
             }
             // Anywhere on it is the field, and nothing under it is touched.
             .pointerInput(search) { detectTapGestures { if (search.open) focus.requestFocus() } },
@@ -156,7 +191,7 @@ private fun Field(search: HeadSearch, t: HeaderTones, modifier: Modifier, grown:
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search),
                     // The keyboard goes, what's found stays.
                     keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(search.tag),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { writing = it.isFocused }.testTag(search.tag),
                     decorationBox = { typed ->
                         Box(contentAlignment = Alignment.CenterStart) {
                             // What it searches is part of the field, unseen once something is typed: TalkBack says

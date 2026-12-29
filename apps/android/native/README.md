@@ -217,7 +217,8 @@ The Android app Ensydo releases, as `com.ensydo.app`: the update in place of the
   search from anywhere its content is at the top (`ui/SwipeDown.kt`). With nothing typed and no
   filter, closing the keyboard closes it too (`ui/KeyboardClosed.kt`). Android only says that the
   keyboard is gone, never why, so what else takes it away is ruled out: the window's size or focus
-  changing, the app leaving, another keyboard app, keys of its own.
+  changing, the app leaving, another keyboard app, keys of its own. Settings' search in the header
+  (`ui/HeadSearch.kt`) closes by the same rule.
 - The navigation and look of the spike (`spike/rust-android`).
 
 ## How it looks
