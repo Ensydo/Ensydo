@@ -10,6 +10,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithTag
@@ -67,6 +69,8 @@ class OpenCardTest : NotesComposeTest() {
     private val io = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val file = File.createTempFile("card", "lines").also { it.delete() }
     private var lines = CardLines({ file }, CoroutineScope(Dispatchers.Default), io)
+    private var room by mutableStateOf<CardRoom?>(null)
+    private var backOff by mutableStateOf(false)
     private var core: CardModel? by mutableStateOf(CardModel("Write the report", ""))
     private val ticked = mutableListOf<String>()
 
@@ -103,7 +107,7 @@ class OpenCardTest : NotesComposeTest() {
                         key(req.nonce) {
                             if (namedAgain(chrome, req, core))
                             TaskCardOverlay(
-                                req = req, listName = "Inbox", inInbox = true, rowRect = { null }, onSave = {}, onSaveNew = { _, _, draft -> sent.add(draft.checklist.map { it.text }) },
+                                req = req, room = room, backOff = backOff, listName = "Inbox", inInbox = true, rowRect = { null }, onSave = {}, onSaveNew = { _, _, draft -> sent.add(draft.checklist.map { it.text }) },
                                 kept = remember { if (req.task == null) KeptDraftCard(drafts, "inbox", null) else null },
                                 onRename = { t, title -> kept.renamed(t.id, title); renamed += title },
                                 notesCore = FakeNotesCore(), facts = facts, checklist = checklist, onChecklist = { t, tap -> taps += "${t.id}:$tap" }, onDone = { chrome.card = null }, onCheckOff = { ticked += it }, onUncheck = {},
@@ -192,6 +196,79 @@ class OpenCardTest : NotesComposeTest() {
         assertEquals("Write the summary", title())
         // Never closed on the way, so nothing was saved by it.
         assertEquals(emptyList<String>(), renamed)
+    }
+
+    private val beside = CardRoom(beside = true, left = 120f, right = 300f, column = 110f)
+
+    /** Unfolded, folded, split and turned while the title and a subtask are being written: the same card, over the list or beside it, with every letter. */
+    // @feature:tasks.open-details
+    @Test
+    fun movingBetweenOverAndBesideTheListKeepsEveryLetter() {
+        show()
+        open(CardRequest(task, CardOrigin.None))
+        rule.onNodeWithTag("card-title").performTextReplacement("Write")
+        val nonce = ui.card?.nonce
+        var text = "Write"
+        for ((i, at) in listOf(beside, null, CardRoom(true, 150f, 320f, 140f), beside, null, beside).withIndex()) {
+            rule.runOnIdle {
+                room = at
+                window = IntSize(1000 + i, 2000)
+            }
+            rule.waitForIdle()
+            assertEquals(text, title())
+            rule.onNodeWithTag("card-title").performTextInput("$i")
+            text += "$i"
+            assertEquals(text, title())
+            rule.onNodeWithTag("card-title").assertIsFocused()
+        }
+        assertEquals(nonce, ui.card?.nonce)
+        rule.onNodeWithTag("card-close").performClick()
+        rule.waitForIdle()
+        assertNull(ui.card)
+        assertEquals(text, renamed.last())
+    }
+
+    @Test
+    fun besideTheListItStandsInItsColumnAndNothingLiesOverTheList() {
+        room = beside
+        show()
+        open(CardRequest(task, CardOrigin.Row(Rect(0f, 420f, 360f, 464f))))
+        rule.onNodeWithTag("card-veil").assertDoesNotExist()
+        val at = rule.onNodeWithTag("card-surface").fetchSemanticsNode().boundsInRoot
+        assertEquals(beside.left, at.left, 1f)
+        assertEquals(beside.right, at.right, 1f)
+        // Over the list again: closed by the × no more.
+        rule.runOnIdle { room = null }
+        rule.waitForIdle()
+        rule.onNodeWithTag("card-veil").assertExists()
+        rule.onNodeWithTag("card-close").assertDoesNotExist()
+    }
+
+    /** Ticked beside the list it stays open, and shows it before the core has answered. */
+    // @feature:tasks.complete
+    @Test
+    fun tickedBesideTheListItStaysOpen() {
+        room = beside
+        show()
+        open(CardRequest(task, CardOrigin.None))
+        rule.onNodeWithTag("card-check").performClick()
+        rule.onNodeWithTag("card-check").assertIsOn()
+        assertEquals(listOf("t1"), ticked)
+        assertEquals("t1", ui.card?.task?.id)
+    }
+
+    /** Another task tapped in the list while this one's title is being written. */
+    // @feature:tasks.open-details
+    @Test
+    fun anotherTaskTakesItsPlaceAndTheTitleIsSaved() {
+        room = beside
+        show()
+        ui.columns = 2
+        open(CardRequest(task, CardOrigin.None))
+        rule.onNodeWithTag("card-title").performTextReplacement("Write the summary")
+        open(CardRequest(TaskRow("t2", "Another", done = false, listId = "list"), CardOrigin.None))
+        assertEquals(listOf("Write the summary"), renamed)
+        assertEquals("Another", title())
     }
 
     /** Renamed, turned, then another text size: the card came back with the name it was opened with. */
