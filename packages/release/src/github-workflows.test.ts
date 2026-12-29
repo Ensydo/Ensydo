@@ -255,8 +255,10 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     const native = read('native-app.yml');
     const host = '"$RUNNER_TEMP/rust-core/host';
     expect(native).toContain(`strip --strip-debug -o ${host}/libensydo_core_uniffi.so"`);
-    const units = native.split('\n').filter((l) => /^\s*g=\(\.\/gradlew /.test(l));
+    const units = native.split('\n').filter((l) => /^\s*g=\(.*\.\/gradlew /.test(l));
     expect(units).toHaveLength(1);
+    // Out of memory it ends with an error instead of hanging the machine (dev/mem-limit.sh).
+    expect(units[0]).toContain('g=("$GITHUB_WORKSPACE/dev/mem-limit.sh" ./gradlew ');
     expect(units[0]).toContain(`-PrustLib=${host}"`);
   });
 
