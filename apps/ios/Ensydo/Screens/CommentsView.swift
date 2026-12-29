@@ -5,6 +5,8 @@ import SwiftUI
 // @feature:comments.add
 struct CommentsView: View {
   let card: TaskCard
+  /// Counts up: the next one is to be typed.
+  var writing = 0
   @Environment(Session.self) private var session
   @Environment(\.scenePhase) private var scene
   /// Those new when the card opened keep their dot after they're marked read.
@@ -24,7 +26,7 @@ struct CommentsView: View {
           comment: comment, task: card.code, linked: card.linked,
           new: comment.unread || fresh.contains(comment.id))
       }
-      Composer(card: card)
+      Composer(card: card, writing: writing)
     }
     // @feature:comments.unread
     .task(id: Read(upTo: card.readUpTo, active: scene == .active)) {
@@ -157,6 +159,7 @@ private struct CommentRow: View {
 // @feature:comments.draft
 private struct Composer: View {
   let card: TaskCard
+  let writing: Int
   @Environment(Session.self) private var session
   @Environment(\.scenePhase) private var scene
   @State private var text: String
@@ -166,8 +169,9 @@ private struct Composer: View {
   @State private var copying = false
   @FocusState private var typing: Bool
 
-  init(card: TaskCard) {
+  init(card: TaskCard, writing: Int) {
     self.card = card
+    self.writing = writing
     _text = State(initialValue: card.draft ?? "")
     _kept = State(initialValue: card.draft ?? "")
   }
@@ -215,6 +219,7 @@ private struct Composer: View {
       try? await Task.sleep(for: .milliseconds(300))
       if !Task.isCancelled { keep() }
     }
+    .onChange(of: writing) { typing = true }
     .onChange(of: scene) { if scene != .active { keep() } }
     .onDisappear(perform: keep)
     // Written on another card of this app, or read late from the store.

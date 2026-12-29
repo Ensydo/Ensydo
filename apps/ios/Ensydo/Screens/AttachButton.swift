@@ -4,6 +4,9 @@ import PhotosUI
 import SwiftUI
 import VisionKit
 
+/// Where a file to attach comes from.
+enum AttachWay { case camera, photos, files, scan }
+
 /// The paperclip: a photo, pictures and videos, files or a scan, copied into the app at once.
 // @feature:attachments.add
 struct AttachButton<Label: View>: View {
@@ -13,30 +16,13 @@ struct AttachButton<Label: View>: View {
   var copying: Binding<Bool> = .constant(false)
   let take: ([Picked]) -> Void
   @ViewBuilder let label: Label
-  @Environment(Session.self) private var session
-  @State private var photos = false
-  @State private var picked: [PhotosPickerItem] = []
-  @State private var files = false
-  @State private var camera: Camera?
+  @State private var way: AttachWay?
   /// Copying takes a moment for a video.
   @State private var busy = false
-  @State private var failed = false
-
-  private enum Camera: String, Identifiable {
-    case photo, scan
-    var id: Self { self }
-  }
 
   var body: some View {
     Menu {
-      if UIImagePickerController.isSourceTypeAvailable(.camera) {
-        item("Take a photo", .camera) { camera = .photo }
-      }
-      item("Choose photos or videos", .pictures) { photos = true }
-      item("Files", .folder) { files = true }
-      if VNDocumentCameraViewController.isSupported {
-        item("Scan a document", .scan) { camera = .scan }
-      }
+      AttachWays { way = $0 }
     } label: {
       label.opacity(busy ? 0 : 1).overlay { if busy { ProgressView() } }
     }
@@ -44,42 +30,101 @@ struct AttachButton<Label: View>: View {
     .disabled(busy)
     .onChange(of: busy) { copying.wrappedValue = busy }
     .accessibilityLabel("Attach a file")
-    .photosPicker(
-      isPresented: $photos, selection: $picked, selectionBehavior: .ordered,
-      preferredItemEncoding: .compatible)
-    .onChange(of: picked) {
-      guard !picked.isEmpty else { return }
-      let items = picked
-      picked = []
-      let purpose = purpose
-      copy(items) { item, files in
-        guard let at = try? await item.loadTransferable(type: Copied.self) else { return nil }
-        defer { try? FileManager.default.removeItem(at: at.url.deletingLastPathComponent()) }
-        return await files.take(at.url, for: purpose)
-      }
+    .attaching($way, for: purpose, copying: $busy, take: take)
+  }
+}
+
+/// A menu's entries for them: those this device has.
+struct AttachWays: View {
+  let pick: (AttachWay) -> Void
+
+  var body: some View {
+    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+      item("Take a photo", .camera, .camera)
     }
-    .fileImporter(isPresented: $files, allowedContentTypes: [.item], allowsMultipleSelection: true) {
-      switch $0 {
-      case .success(let urls):
-        let purpose = purpose
-        copy(urls) { await $1.take($0, for: purpose) }
-      case .failure: failed = true
-      }
+    item("Choose photos or videos", .pictures, .photos)
+    item("Files", .folder, .files)
+    if VNDocumentCameraViewController.isSupported {
+      item("Scan a document", .scan, .scan)
     }
-    .fullScreenCover(item: $camera) { which in
-      Group {
-        switch which {
-        case .photo: PhotoCamera { taken($0, .photo) }
-        case .scan: Scanner { taken($0, .scan) }
-        }
-      }
-      .ignoresSafeArea()
-    }
-    .alert("This file couldn’t be loaded.", isPresented: $failed) {}
   }
 
-  private func item(_ name: LocalizedStringKey, _ icon: Icon, _ action: @escaping () -> Void) -> some View {
-    Button(action: action) { SwiftUI.Label { Text(name) } icon: { icon.image() } }
+  private func item(_ name: LocalizedStringKey, _ icon: Icon, _ way: AttachWay) -> some View {
+    Button { pick(way) } label: { Label { Text(name) } icon: { icon.image() } }
+  }
+}
+
+extension View {
+  /// Opens the picker for `way` once it's set, and copies what's picked into the app.
+  func attaching(
+    _ way: Binding<AttachWay?>, for purpose: Files.Purpose, copying: Binding<Bool>,
+    take: @escaping ([Picked]) -> Void
+  ) -> some View {
+    modifier(Attaching(way: way, purpose: purpose, busy: copying, take: take))
+  }
+}
+
+private struct Attaching: ViewModifier {
+  @Binding var way: AttachWay?
+  let purpose: Files.Purpose
+  @Binding var busy: Bool
+  let take: ([Picked]) -> Void
+  @Environment(Session.self) private var session
+  @State private var photos = false
+  @State private var picked: [PhotosPickerItem] = []
+  @State private var files = false
+  @State private var camera: Camera?
+  @State private var failed = false
+
+  private enum Camera: String, Identifiable {
+    case photo, scan
+    var id: Self { self }
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .onChange(of: way) {
+        switch way {
+        case .camera: camera = .photo
+        case .photos: photos = true
+        case .files: files = true
+        case .scan: camera = .scan
+        case nil: return
+        }
+        way = nil
+      }
+      .photosPicker(
+        isPresented: $photos, selection: $picked, selectionBehavior: .ordered,
+        preferredItemEncoding: .compatible)
+      .onChange(of: picked) {
+        guard !picked.isEmpty else { return }
+        let items = picked
+        picked = []
+        let purpose = purpose
+        copy(items) { item, files in
+          guard let at = try? await item.loadTransferable(type: Copied.self) else { return nil }
+          defer { try? FileManager.default.removeItem(at: at.url.deletingLastPathComponent()) }
+          return await files.take(at.url, for: purpose)
+        }
+      }
+      .fileImporter(isPresented: $files, allowedContentTypes: [.item], allowsMultipleSelection: true) {
+        switch $0 {
+        case .success(let urls):
+          let purpose = purpose
+          copy(urls) { await $1.take($0, for: purpose) }
+        case .failure: failed = true
+        }
+      }
+      .fullScreenCover(item: $camera) { which in
+        Group {
+          switch which {
+          case .photo: PhotoCamera { taken($0, .photo) }
+          case .scan: Scanner { taken($0, .scan) }
+          }
+        }
+        .ignoresSafeArea()
+      }
+      .alert("This file couldn’t be loaded.", isPresented: $failed) {}
   }
 
   private func copy<Source: Sendable>(

@@ -347,20 +347,18 @@ struct AddSheet: View {
       if let place { PlaceLabel(name: place.name, icon: place.icon) }
     } tools: {
       if let card = new.card {
-        if card.when.chip == nil {
-          Button { plan(.main) } label: { BandIcon(icon: .calendar) }
-            .accessibilityLabel("When")
-            .accessibilityIdentifier("when")
-        }
-        Button {
-          switchChecklist()
-        } label: {
-          BandIcon(
-            icon: .checklist, color: draft.checklist ? Tone.primaryText : Tone.mutedForeground)
-        }
-        .accessibilityLabel(draft.checklist ? "Back to notes" : "Make a checklist")
-        .accessibilityIdentifier("new checklist")
+        // Beside Add and start another there's room for two.
+        let shown = Array(session.detailActions.filter { Self.quick.contains($0) }.prefix(2))
+        ForEach(shown, id: \.self) { quick($0, card) }
         Menu {
+          if !shown.contains(.due) {
+            Button("When", systemImage: "calendar") { plan(.main) }
+          }
+          if !shown.contains(.checklist) {
+            Button(draft.checklist ? "Back to notes" : "Make a checklist", systemImage: "checklist") {
+              switchChecklist()
+            }
+          }
           Button("Tags", systemImage: "tag") { tagging = true }
           if !others.people.isEmpty {
             Button("Assign", systemImage: "person") { assigning = true }
@@ -378,6 +376,46 @@ struct AddSheet: View {
       }
     }
     .buttonStyle(.plain)
+  }
+
+  // @feature:tasks.detail-actions
+  /// Those of the chosen buttons that a new task can have.
+  private static let quick: Set<DetailAction> = [
+    .due, .deadline, .priority, .assign, .tags, .checklist,
+  ]
+
+  @ViewBuilder private func quick(_ action: DetailAction, _ card: TaskCard) -> some View {
+    switch action {
+    case .due:
+      if card.when.chip == nil {
+        press(action, id: "when") { plan(.main) }
+      }
+    case .checklist:
+      press(
+        action, name: draft.checklist ? "Back to notes" : "Make a checklist", id: "new checklist",
+        color: draft.checklist ? Tone.primaryText : Tone.mutedForeground
+      ) { switchChecklist() }
+    case .priority:
+      Menu {
+        Priorities(on: card.row.priority) { new.pick(.priority($0)) }
+      } label: {
+        BandIcon(icon: .flag)
+      }
+      .accessibilityLabel(action.name)
+    case .assign: if !others.people.isEmpty { press(action) { assigning = true } }
+    case .deadline: press(action) { plan(.deadline) }
+    case .tags: press(action) { tagging = true }
+    default: EmptyView()
+    }
+  }
+
+  private func press(
+    _ action: DetailAction, name: LocalizedStringKey? = nil, id: String? = nil,
+    color: Color = Tone.mutedForeground, act: @escaping () -> Void
+  ) -> some View {
+    Button(action: act) { BandIcon(icon: action.icon, color: color) }
+      .accessibilityLabel(name ?? action.name)
+      .accessibilityIdentifier(id ?? "quick \(action.rawValue)")
   }
 
   private func plan(_ page: WhenPage) { dating = page }

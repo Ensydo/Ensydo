@@ -152,6 +152,7 @@ routines testRoutines
 add-to-calendar testAddToCalendar
 calendar-pinch testCalendarPinch
 calendar-rings testRoutineRings
+detail-actions testDetailActions
 routine-new testNewRoutine
 routine-move testMoveRoutine
 list-new testNewList
