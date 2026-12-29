@@ -58,7 +58,13 @@ struct ListPage: View {
     // Not a Group: the header is the same one for both, so its view options stay open over a change
     // of the layout.
     ZStack {
-      if let board { BoardView(list: board, page: model, hub: hub, section: $section) } else { rows }
+      if let board, board.area == true {
+        AreaBoardView(area: board.id, page: model, hub: hub)
+      } else if let board {
+        BoardView(list: board, page: model, hub: hub, section: $section)
+      } else {
+        rows
+      }
     }
     .header(
       name, about: model.shown.model?.description, root: root,
@@ -70,8 +76,11 @@ struct ListPage: View {
           ways.open(.list($0))
         }
       },
-      below: PageFilter.below(
-        model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
+      // An area's board has all its lists' tasks.
+      below: board?.area == true
+        ? nil
+        : PageFilter.below(
+          model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
     ) {
       let list = model.shown.model
       if list?.area == true {
