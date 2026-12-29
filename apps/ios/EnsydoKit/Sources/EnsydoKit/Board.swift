@@ -17,15 +17,7 @@ public struct Board: Hashable, Sendable, Decodable, Identifiable {
 
     public var id: Key { key }
 
-    public var cards: [Card] {
-      rows.reduce(into: []) { cards, row in
-        if row.depth == 0 || cards.isEmpty {
-          cards.append(Card(rows: [row]))
-        } else {
-          cards[cards.count - 1].rows.append(row)
-        }
-      }
-    }
+    public var cards: [Card] { Board.cards(rows) }
 
     /// Where a card let go in it goes; nil: nowhere, its column says something about the task.
     var part: String? {
@@ -41,6 +33,16 @@ public struct Board: Hashable, Sendable, Decodable, Identifiable {
   public struct Card: Hashable, Sendable, Identifiable {
     public internal(set) var rows: [ListScreen.Row]
     public var id: String { rows[0].id }
+  }
+
+  static func cards(_ rows: [ListScreen.Row]) -> [Card] {
+    rows.reduce(into: []) { cards, row in
+      if row.depth == 0 || cards.isEmpty {
+        cards.append(Card(rows: [row]))
+      } else {
+        cards[cards.count - 1].rows.append(row)
+      }
+    }
   }
 
   struct Section: Hashable, Sendable, Decodable {
