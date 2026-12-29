@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.toSize
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
@@ -30,6 +32,7 @@ import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.lucide.Kanban
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -107,6 +110,63 @@ class BoardRoomComposeTest : NotesComposeTest() {
         fold()
         assertEquals("the board ends with the page", at("tasks").bottom, at("board").bottom, 1.5f)
         assertEquals("and so do its columns", at("tasks").bottom, at("area-column-site").bottom, 1.5f)
+    }
+
+    /** A finger on [tag] going [by] (dp, down: > 0), held at its end: no fling. */
+    private fun drag(tag: String, by: Float) {
+        rule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(width / 2f, height * if (by < 0) 0.6f else 0.2f))
+            repeat(20) { moveBy(Offset(0f, by * density / 20), delayMillis = 16) }
+            repeat(10) { moveBy(Offset.Zero, delayMillis = 40) }
+            up()
+        }
+        rule.waitForIdle()
+    }
+
+    private fun top(column: String) = cardsOf(column).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+    // The owner's: up, the header goes first and then the cards, in one drag; down, the cards first.
+    // @feature:board.cards
+    @Test
+    fun theHeaderFoldsBeforeTheCardsScroll() {
+        rule.setContent { Board(long) }
+        rule.waitForIdle()
+        val open = at("board").top
+        drag("board", -30f)
+        assertTrue("the header folds", at("board").top < open - 1f)
+        assertEquals("the cards wait", 0f, top("column-none"), 0f)
+        drag("board", -400f)
+        assertFalse("it's folded", page.canScrollForward)
+        assertTrue("and the cards went on", top("column-none") > 0f)
+        val folded = at("board").top
+        drag("board", 60f)
+        assertEquals("back down the header waits", folded, at("board").top, 1f)
+        drag("board", 600f)
+        assertEquals("then it's back", open, at("board").top, 1f)
+    }
+
+    // A flick from the top ends among the cards, the header folded.
+    // @feature:board.cards
+    @Test
+    fun aFlickFoldsTheHeaderAndGoesOnThroughTheCards() {
+        rule.setContent { Board(long) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("board").performTouchInput {
+            swipe(Offset(width / 2f, height * 0.6f), Offset(width / 2f, height * 0.6f - 40 * density), 30)
+        }
+        rule.waitForIdle()
+        assertFalse(page.canScrollForward)
+        assertTrue(top("column-none") > 0f)
+    }
+
+    // Columns with nothing to scroll: the header folds under a drag on them all the same.
+    // @feature:areas.board
+    @Test
+    fun aShortColumnFoldsTheHeaderToo() {
+        rule.setContent { Area() }
+        rule.waitForIdle()
+        drag("board", -400f)
+        assertFalse(page.canScrollForward)
     }
 
     // Held just over the bar, a card scrolls its column, the page's header folded or not.

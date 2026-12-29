@@ -630,7 +630,7 @@ fun ListContent(
                                 // @feature:board.habits-column
                                 routineTaps = routineTaps,
                                 state = boardState,
-                                modifier = underHeader(linePx),
+                                modifier = underHeader(linePx, listState),
                             )
                         }
                     } else {
