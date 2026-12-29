@@ -494,6 +494,8 @@ extension Tone {
   fileprivate static let stateLink = Color(light: 0xFF77B5FB, dark: 0xFF0A66D6)
 }
 
+@MainActor private enum Trial { static var back = false }
+
 private struct Touched: ViewModifier {
   let on: Bool
   func body(content: Content) -> some View { content.allowsHitTesting(on) }
@@ -582,10 +584,11 @@ private struct UndoToast: View {
         // On its way out it passes over what lies below it: a tap there is meant for that.
         .transition(
           .move(edge: .bottom).combined(with: .opacity)
-            .combined(with: .modifier(active: Touched(on: false), identity: Touched(on: true)))
+            .combined(with: .modifier(active: Touched(on: UserDefaults.standard.bool(forKey: "oldtoast")), identity: Touched(on: true)))
         )
         .id(done)
         .task(id: done) {
+          Trial.back = words.contains("back from")
           let undo = String(localized: "Undo")
           AccessibilityNotification.Announcement(done.canUndo ? "\(words). \(undo)" : words).post()
           // A picture of a made-up crash takes its time.
@@ -595,6 +598,8 @@ private struct UndoToast: View {
         }
       }
     }
-    .animation(.snappy, value: session.undoable)
+    .animation(
+      session.undoable == nil && Trial.back && UserDefaults.standard.bool(forKey: "slowtoast") ? .linear(duration: 12) : .snappy,
+      value: session.undoable)
   }
 }

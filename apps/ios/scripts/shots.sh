@@ -198,6 +198,10 @@ case $part in
 tests-[123]) tests=$(third "${part#tests-}") ;;
 esac
 
+# This trial only.
+tests="old-leaving testTrialOldToastLeaving
+new-leaving testTrialNewToastLeaving
+old-gone testTrialOldToastGone"
 recorder=
 recorder_says=$(mktemp)
 # until_so <command>: waits up to a minute for it to succeed.
@@ -214,7 +218,9 @@ stop_recording() {
   [ -n "$recorder" ] || return 0
   # recordVideo writes the file's end on Ctrl-C only, and bash starts what's in the background deaf
   # to it: one sent before the recording began is lost, and the wait for its end would never end.
+  echo "TRIAL stop asked $(date +%T); says: $(tr '\n' ' ' <"$recorder_says")"
   until_so recorder_ready || true
+  echo "TRIAL ready $(date +%T); says: $(tr '\n' ' ' <"$recorder_says")"
   kill -INT "$recorder" 2>/dev/null || true
   if ! until_so recorder_ended; then
     echo "the recorder didn't stop: this test's video is lost" >&2
@@ -235,7 +241,8 @@ record_each() {
       name=$(awk -v test="$test" '$2 == test { print $1 }' <<<"$tests")
       # Emptied here, not by the job: it would still hold the last one's words for a moment.
       : >"$recorder_says"
-      xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$name.mp4" </dev/null 2>"$recorder_says" &
+      round=$((${round:-0} + 1))
+      xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$name-$round.mp4" </dev/null 2>"$recorder_says" &
       recorder=$!
       ;;
     *"Test Case "*" passed ("* | *"Test Case "*" failed ("*)
@@ -254,7 +261,7 @@ if [ "$part" != pictures ]; then
   # All in one xcodebuild: starting it takes about 20 s, as long as many a test.
   if ! xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
-    "${only[@]}" -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
+    "${only[@]}" -test-iterations 3 -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
     status=1
     grep -E "error:|failed" "$out/tests.log" | sort -u | head -40 || true
   fi

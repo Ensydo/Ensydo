@@ -795,6 +795,90 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  @MainActor func testTrialOldToastLeaving() { history(["-slowtoast", "YES", "-oldtoast", "YES"], wait: 13) }
+  @MainActor func testTrialNewToastLeaving() { history(["-slowtoast", "YES"], wait: 13) }
+  @MainActor func testTrialOldToastGone() { history(["-slowtoast", "YES", "-oldtoast", "YES"], wait: 24) }
+
+  @MainActor func history(_ more: [String], wait: Double) {
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES", "-list", "Groceries"] + more
+    app.launch()
+    func past(_ name: String) -> XCUIElement {
+      app.descendants(matching: .any)["past \(name)"].firstMatch
+    }
+    /// From the end of Browse.
+    func go(_ place: String) {
+      let row = app.buttons["place \(place)"]
+      for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+      row.tap()
+    }
+    func back() { app.goBack() }
+
+    // One done, one deleted; later the list is put away.
+    see(app.buttons["check Basil"], "the list")
+    app.buttons["check Basil"].tap()
+    XCTAssert(app.buttons["check Basil"].waitForNonExistence(timeout: 15), "still open")
+    let milk = app.descendants(matching: .any)["open Oat milk"].firstMatch
+    milk.swipeLeft()
+    app.buttons["Delete"].tap()
+    XCTAssert(milk.waitForNonExistence(timeout: 15), "still there")
+    back()
+
+    // @feature:history.activity
+    go("activity")
+    see(app.descendants(matching: .any)["open Basil"].firstMatch, "what happened")
+    look(1)
+    app.field("activity search").tap()
+    app.field("activity search").enter("Nothing like it")
+    see(app.staticTexts["Nothing matches these filters."], "what it's narrowed to")
+    app.buttons["clear filters"].tap()
+    see(app.descendants(matching: .any)["open Basil"].firstMatch, "all of it again")
+    back()
+
+    // Before its list is archived: Completed has only the tasks of lists still in use.
+    go("completed")
+    see(app.descendants(matching: .any)["open Basil"].firstMatch, "what was done")
+    look(1)
+    app.descendants(matching: .any)["day 0"].firstMatch.tap()
+    XCTAssert(
+      app.descendants(matching: .any)["open Basil"].firstMatch.waitForNonExistence(timeout: 15),
+      "the day doesn't fold")
+    look(0.8)
+    back()
+
+    let list = app.buttons["list Groceries"]
+    for _ in 0..<6 where !(list.exists && list.isHittable) { app.swipeDown() }
+    list.tap()
+    see(app.buttons["list menu"], "the list again")
+    app.buttons["list menu"].tap()
+    app.buttons["Archive"].tap()
+    see(app.buttons["new list"], "Browse, scrolled as it was")
+    go("archive")
+    see(past("Groceries"), "the archived list")
+    look(1)
+    app.buttons["restore Groceries"].tap()
+    let restored = Date()
+    XCTAssert(past("Groceries").waitForNonExistence(timeout: 15), "still archived")
+    look(0.8)
+    back()
+
+    look(max(0, wait - Date().timeIntervalSince(restored)))
+    let row = app.buttons["place trash"]
+    print("TRIAL | row \(row.frame) tabs \(app.tabBars.firstMatch.frame) hittable \(row.isHittable) after \(Date().timeIntervalSince(restored)) s")
+    go("trash")
+    print("TRIAL | tapped after \(Date().timeIntervalSince(restored)) s")
+    see(past("Oat milk"), "the deleted task")
+    look(1)
+    app.buttons["purge Oat milk"].tap()
+    XCTAssert(past("Oat milk").waitForNonExistence(timeout: 15), "still shown")
+    look(0.8)
+    app.buttons["undo"].tap()
+    see(past("Oat milk"), "Undo")
+    app.buttons["restore Oat milk"].tap()
+    XCTAssert(past("Oat milk").waitForNonExistence(timeout: 15), "still in the trash")
+    look(1)
+  }
+
   // @feature:history.completed
   // @feature:history.archive
   // @feature:history.trash
