@@ -21,6 +21,7 @@ vi.mock('@ensydo/kernel', async (original) => ({
     asked.duplicated.push({ id, next: opts?.next });
     return Promise.resolve({ id: 'copy', filesLeft: false });
   },
+  descendantIds: () => Promise.resolve([]),
   updateItem: (_engine: unknown, id: string) => void asked.writes.push([id]),
   updateItems: (_engine: unknown, updates: { id: string }[]) =>
     void asked.writes.push(updates.map((u) => u.id)),

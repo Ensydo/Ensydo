@@ -52,6 +52,7 @@ import {
   PAYLOAD_SCHEMA,
   movedRecordId,
   changeItem,
+  takeBackCopy,
   trashTree,
   purgeExpired,
   purgeItems,
@@ -3788,6 +3789,71 @@ describe('SyncEngine', () => {
       for (const e of [b, a, b]) await e.sync();
       for (const e of [a, b])
         expect(await state(e)).toEqual({ start: '2026-10-12', copy: 'water plants' });
+    });
+
+    it('undoing a tick keeps what someone wrote in the done copy in the trash (wfgdxuBA)', async () => {
+      const { a, b, list } = await twoDevices();
+      const fields = async (e: SyncEngine, i: string) => {
+        const p = (await e.storage.get(i))?.payload;
+        return p?.type === 'item' ? p.fields : undefined;
+      };
+      const id = await createItem(a, list, {
+        title: 'water',
+        order: 'a0',
+        start: { date: '2026-10-11', time: null },
+        repeat: { freq: 'daily', interval: 1 },
+      });
+      const before = (await fields(a, id))!;
+      const noon = new Date(2026, 9, 11, 12, 0);
+      const copy = (await completeItem(a, id, noon))!;
+      await a.sync();
+      await b.sync();
+      await updateChecklist(b, copy, { l1: { text: 'the cactus too', order: 'a0' } });
+      await b.sync();
+      await a.sync();
+      await undoComplete(a, id, before, copy);
+      const kept = await fields(a, copy);
+      expect(kept?.deletedAt).toBeTruthy();
+      expect(kept?.checklist?.l1?.fields.text).toBe('the cactus too');
+      expect((await fields(a, id))?.start?.date).toBe('2026-10-11');
+
+      // Ticked again, it leaves a done copy as ever.
+      const again = await fields(a, (await completeItem(a, id, noon))!);
+      expect(again).toMatchObject({ title: 'water', completedAt: noon.toISOString() });
+      expect(again?.deletedAt ?? null).toBeNull();
+    });
+
+    it('a duplicate taken back is gone; one written in since is in the trash (wfgdxuBA)', async () => {
+      const { a, list } = await twoDevices();
+      const id = await createItem(a, list, { title: 'trip', order: 'a0' });
+      await createItem(a, list, { title: 'pack', order: 'a0', parent: id });
+      await updateChecklist(a, id, { l1: { text: 'passport', order: 'a0' } });
+      const duplicate = async () => {
+        const { id: copy } = await duplicateItem(a, id);
+        return [copy, ...(await descendantIds(a, copy))] as [string, string];
+      };
+      const trashed = async (i: string) => {
+        const p = (await a.storage.get(i))?.payload;
+        return p?.type === 'item' ? !!p.fields.deletedAt : 'gone';
+      };
+      const plain = await duplicate();
+      await takeBackCopy(a, plain);
+      expect(await Promise.all(plain.map(trashed))).toEqual(['gone', 'gone']);
+
+      const wrote: ((copy: string, kid: string) => Promise<unknown>)[] = [
+        (copy) => updateChecklist(a, copy, { l2: { text: 'visa', order: 'a1' } }),
+        (_, kid) => updateItem(a, kid, { body: 'two shirts' }),
+        (copy) => createItem(a, list, { title: 'book', order: 'a1', parent: copy }),
+        (_, kid) =>
+          createComment(a, kid, { body: 'hi', author: userId, createdAt: '2026-10-19T00:00:00Z' }),
+      ];
+      for (const write of wrote) {
+        const made = await duplicate();
+        await write(...made);
+        await takeBackCopy(a, made);
+        expect(await Promise.all(made.map(trashed))).toEqual([true, true]);
+      }
+      expect(await trashed(id)).toBe(false);
     });
 
     it("won't do: closed but not done; a repeating task leaves a won't-do copy; reopening clears it", async () => {

@@ -6,9 +6,9 @@ use std::cell::Cell;
 
 use serde_json::{Value, json};
 
-use super::comments::comments_of;
 use super::gone::item_here;
 use super::items::{authored_by, split_end, update_item};
+use super::trash::take_back;
 use super::write::{changed_by, fresh, key_id_for};
 use super::{DAY_MS, Result, fail, fields_of, iso_string, parse_date, strict_ne, truthy, type_of};
 use crate::keys::occurrence_record_id;
@@ -187,7 +187,8 @@ fn to_next(me: &str, cur: &Obj, on: &On, next: &mut dyn FnMut(&str) -> String) -
 }
 
 /// What a completed copy has as the task had it, so with the time it was written there.
-const FROM_THE_TASK: [&str; 11] = [
+/// (Not `createdBy`: its time says when the copy was made, `take_back_copy`.)
+const FROM_THE_TASK: [&str; 10] = [
     "title",
     "body",
     "order",
@@ -196,7 +197,6 @@ const FROM_THE_TASK: [&str; 11] = [
     "tags",
     "section",
     "assignee",
-    "createdBy",
     "assignedBy",
     "checklistMode",
 ];
@@ -309,6 +309,10 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
                     {
                         fields.insert("body".into(), body.clone());
                     }
+                    // And who made it, unknown too: its time says when the copy was made (`take_back`).
+                    if let Some(Value::Object(fields)) = out.get_mut("fields") {
+                        fields.entry("createdBy").or_insert(Value::Null);
+                    }
                     let mut ts = Obj::new();
                     for (k, time) in &written {
                         if *time != t && fields_of(&out).contains_key(*k) {
@@ -366,7 +370,7 @@ pub fn skip_changes(fields: &Obj, now: f64, zone: &impl Zone) -> Result<Option<O
 
 /// `undoComplete`: undo of completeItem's move to the next occurrence: puts back what the move
 /// changed as `before` (the task's fields read before it was completed) had them, and drops the
-/// completed `copy`.
+/// completed `copy` ([`take_back_copy`]).
 ///
 /// # Errors
 /// `No item …`; the engine's.
@@ -437,10 +441,7 @@ pub async fn undo_complete<St: StorageAdapter, T: Transport, Sh: Shell>(
             )?)
         })
         .await?;
-    let comments = comments_of(engine, &[copy.to_owned()], None).await?;
-    let comments: Vec<String> = comments.into_iter().map(|c| c.id).collect();
-    engine.purge(&comments, &[], &[]).await?;
-    engine.purge_undone(copy, &undone).await
+    take_back(engine, &[copy.to_owned()], Some(&undone)).await
 }
 
 /// `skipItem`: skips this occurrence of a repeating task: the due date moves to the next one
