@@ -145,6 +145,6 @@ export function gitTree(ctx: { git: Git }, sha: string, seen: (p: string) => boo
  */
 export const ANDROID_SEES = [
   /^apps\/web\/src\/lib\/motion\/runtime\/(?!.*\.test\.ts$)/,
-  /^apps\/web\/e2e-motion\/(card-frames\.spec|keyboard-card\.spec|card-layers|perform|stage)\.ts$/,
+  /^apps\/web\/e2e-motion\/(card-frames\.spec|keyboard-card\.spec|card-layers|perform|phone-browser|stage)\.ts$/,
   /^dev\/(android-smoke\.sh|android-emu\.Dockerfile|compose\.e2e\.yaml)$/,
 ];

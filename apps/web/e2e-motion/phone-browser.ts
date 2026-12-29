@@ -5,6 +5,14 @@
  * what was waited for (Et2q7WQj).
  */
 
+/**
+ * Switches for the browser on the emulator. Without this one it lays a bar of its own over the
+ * page's top while it takes the phone for offline ("No internet connection", Chromium's
+ * StatusIndicator), and the page is 21 px shorter until it goes: a machine whose network hiccuped
+ * moved the card on the keyboard (AGvzrtMO).
+ */
+export const PHONE_ARGS = ['--force-online-connection-state-for-indicator'];
+
 /** No answer before the deadline */
 class Late extends Error {}
 
