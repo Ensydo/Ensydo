@@ -392,6 +392,10 @@ pub struct TaskCard {
     /// its tools (`TaskAttachments.svelte`'s `viewer()`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub view_only: bool,
+    /// It's in the trash (opened again from Activity, a reminder or its link), and the card says so
+    /// (`TaskDetail.svelte`'s `trash-banner`, wfgdxuBA).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trashed: bool,
     /// Who it's assigned to (`TaskDetailFooter.svelte`'s assignee chip): their name and avatar
     /// from the profile they share; `None` when nobody is, it's a note, or they're
     /// known not to be in the list any more ([`super::Screens::gone_from`]).
@@ -1247,6 +1251,7 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
             .as_deref()
             .is_some_and(|me| ensydo_kernel::activity::follows(&Activity(view), t, me)),
         view_only: false,
+        trashed: truthy(t.get("deletedAt")),
         next_change_at: (choices.tonight && !choices.chips.is_empty()).then(|| {
             #[expect(clippy::cast_possible_truncation, reason = "ms, < 2^53")]
             let at = cx.tz.next_hour(cx.now) as i64;
