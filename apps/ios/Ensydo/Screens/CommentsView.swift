@@ -167,6 +167,7 @@ private struct Composer: View {
   @State private var kept: String
   /// Files picked for it are still being copied: it waits for them.
   @State private var copying = false
+  @State private var attaching: AttachWay?
   @FocusState private var typing: Bool
 
   init(card: TaskCard, writing: Int) {
@@ -195,7 +196,9 @@ private struct Composer: View {
           .disabled(held.sending)
           .accessibilityIdentifier("add comment")
           if !held.sending {
-            AttachButton(purpose: .init(task: card.id, comment: true), copying: $copying) { files in
+            AttachButton(
+              purpose: .init(task: card.id, comment: true), way: $attaching, copying: $copying
+            ) { files in
               session.files.add(files, toCommentOn: card.id)
             } label: {
               Glyph(.attachment, 16).foregroundStyle(Tone.mutedForeground)
@@ -213,6 +216,7 @@ private struct Composer: View {
       .padding(.leading, 10)
       .padding(4)
       .background(Tone.muted, in: .rect(cornerRadius: Corner.tile, style: .continuous))
+      .takesFiles($attaching, off: held.sending || copying, corner: Corner.tile)
       if let problem = held.problem { Problem(verbatim: Words.file(problem: problem)) }
     }
     .task(id: text) {
