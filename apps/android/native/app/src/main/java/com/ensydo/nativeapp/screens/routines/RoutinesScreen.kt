@@ -81,6 +81,7 @@ import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.listMargin
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.screens.list.EndsOnly
 import com.ensydo.nativeapp.ui.Page
@@ -355,11 +356,12 @@ fun RoutinesContent(
         },
     ) {
         val model = (state as? ScreenState.Ready)?.model
+        val room = maxWidth - 16.dp - listMargin() * 2
         // (a phone by the window's width, as the web's viewport: beside a tablet's panel the page is narrower)
-        val grid = cardGrid(model?.view ?: RoutinesView.Table, maxWidth - 16.dp, fontScale, LocalConfiguration.current.screenWidthDp.dp)
+        val grid = cardGrid(model?.view ?: RoutinesView.Table, room, fontScale, LocalConfiguration.current.screenWidthDp.dp)
         // @feature:habits.table-swipe-days
         // Table: its days and how many fit; the rest pan, header and rows together (another choice starts at today).
-        val table = model?.takeIf { it.view == RoutinesView.Table }?.let { tableDays(it.daysChoice, it.days.size, maxWidth - 16.dp) }
+        val table = model?.takeIf { it.view == RoutinesView.Table }?.let { tableDays(it.daysChoice, it.days.size, room) }
         val column = with(LocalDensity.current) { COLUMN.toPx() }
         val pan = rememberDaysPan(model?.daysChoice?.core, table?.let { column * (it.days - it.shown) })
         val look = headerLook()

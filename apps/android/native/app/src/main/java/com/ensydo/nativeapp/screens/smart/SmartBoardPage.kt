@@ -81,6 +81,7 @@ fun SmartBoardPage(
     val filters: (@Composable () -> Unit)? = (state as? ScreenState.Ready)?.model?.takeIf { it.chips.any }?.let { m ->
         { FilterBar(m.chips, ChipTaps(chips.filter, { onShowDone(m.board.options.doneMode == DoneMode.Off) }, chips.onReset, chips.onFilter)) }
     }
+    val columns = (state as? ScreenState.Ready)?.model?.board?.let { it.columns.isNotEmpty() || it.routines.isNotEmpty() } == true
     Box(Modifier.fillMaxSize()) {
         Page(
             head,
@@ -92,7 +93,8 @@ fun SmartBoardPage(
             onView = onView,
             underHead = pageFilter.underHead(),
             // Its columns keep the room under them themselves (6zRmgfRH).
-            bottom = 0.dp.takeIf { (state as? ScreenState.Ready)?.model?.board?.let { it.columns.isNotEmpty() || it.routines.isNotEmpty() } == true },
+            bottom = 0.dp.takeIf { columns },
+            margin = !columns,
         ) {
             when (state) {
                 // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).

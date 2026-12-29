@@ -232,6 +232,8 @@ fun Page(
     jump: PageJump? = null,
     /** The room under the content; null: the list's, for its last row to scroll above the bar. (A board's columns keep their own: 0.) */
     bottom: Dp? = null,
+    /** Its rows stand as far from the screen's edges as set ([listMargin]); false: not a list (a board, Settings). */
+    margin: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
     val motion = LocalMotion.current
@@ -240,6 +242,7 @@ fun Page(
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    val side = if (margin) listMargin() else 0.dp
     FingerScrolls(listState) { ui.listDragging = it }
     // The bar's place tapped again: back to the top (a place with more to it has its own).
     if (LocalTapAgain.current == null) BackToTop(rememberPlaceAgain(ui), listState)
@@ -365,17 +368,18 @@ fun Page(
     }
     // @feature:tasks.add-drag-plus
     val plusRoom = rememberPlusRoom(ui, listState)
+    val plusSide = with(density) { side.toPx() }
     val plusInset = if (pinned == null) with(density) { pageInset(flat).toPx() } else 0f
     LaunchedEffect(plusRoom, stuck) { if (stuck == null) plusRoom.covered(ui, 0f) else snapshotFlow { stuck.cover }.collect { plusRoom.covered(ui, it.toFloat()) } }
     // @feature:search.open-shortcut
-    val list: @Composable () -> Unit = { CompositionLocalProvider(LocalStuckHead provides stuck) {
+    val list: @Composable () -> Unit = { CompositionLocalProvider(LocalStuckHead provides stuck, LocalListMargin provides side) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().glassSource(behind).onGloballyPositioned { plusRoom.placed(ui, it.boundsInRoot(), plusInset) }.then(plusRoom.taps(ui)).then(plusRoom.parts(ui, listState)).testTag("tasks"),
-            contentPadding = PaddingValues(bottom = bottom ?: (180.dp + barGrown() + nav)),
+            modifier = Modifier.fillMaxSize().glassSource(behind).onGloballyPositioned { plusRoom.placed(ui, it.boundsInRoot(), plusInset, plusSide) }.then(plusRoom.taps(ui)).then(plusRoom.parts(ui, listState)).testTag("tasks"),
+            contentPadding = PaddingValues(start = side, end = side, bottom = bottom ?: (180.dp + barGrown() + nav)),
         ) {
             // (Over the item after it: the page's round corners end below this one, and a heading there has a ground of its own.)
-            item(key = "header") { Column(if (tones == null) Modifier else Modifier.zIndex(1f)) {
+            item(key = "header") { CompositionLocalProvider(LocalListMargin provides 0.dp) { Column((if (tones == null) Modifier else Modifier.zIndex(1f)).toEdges(side)) {
                 when {
                     // (A stand-in for the pinned one, so the rows' indices stay; an empty item would never be the first visible.)
                     pinned != null -> Spacer(Modifier.height(1.dp))
@@ -415,19 +419,20 @@ fun Page(
                     restoreOffer != null -> RestoreSyncOffer(restoreOffer, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp))
                     else -> usageOffer?.let { u -> UsageOffer(u, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }
                 }
-            } }
+            } } }
 
             // A new device's first sync stands in for the rows until it's through (sync.first-sync).
             if (first == null) content() else item(key = "first-sync") { FirstSync(first, retry, Modifier.fillParentMaxHeight(0.7f)) }
         }
     } }
+    val rowsOver: @Composable BoxScope.() -> Unit = { CompositionLocalProvider(LocalListMargin provides side) { overlay() } }
     val search = LocalHeadSearch.current
     val rows: @Composable () -> Unit = { PullSearch(listState, ui) {
         if (morph != null && tones != null) {
             UnderMorph({
                 list()
-                PlusOutline(ui, plusRoom)
-                overlay()
+                PlusOutline(ui, plusRoom, side)
+                rowsOver()
             }) {
                 val row: (@Composable () -> Unit)? = rowSection?.let { s -> { IslandSectionRow(s, said.value.takeIf { grown }, { rowFade.value }, onSection.takeIf { grown }, sectionMenu) } }
                 MorphHeader(morph, Modifier.scrolls(listState), head, tones, buttons, bar, row, pillHeight, back, behind = behind)
@@ -440,7 +445,7 @@ fun Page(
         if (tones != null && flat == SUNK_STAYS) {
             val through = throughLook(tones)
             // (Their ground starts where the header's ends, or begins to fade.)
-            if (stuck != null && first == null) StuckTitles(stuck, above = if (through?.faded == true) BELOW + SUNK_CORNER - TUCK - TIGHT else SUNK_CORNER - TUCK - TIGHT)
+            if (stuck != null && first == null) StuckTitles(stuck, side, above = if (through?.faded == true) BELOW + SUNK_CORNER - TUCK - TIGHT else SUNK_CORNER - TUCK - TIGHT)
             Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }) {
                 // (As far as its ground goes: what the page is lies right under the title, and can be tapped.)
                 Spacer(
@@ -464,8 +469,8 @@ fun Page(
         if (pinned == null) {
             rows()
             if (morph == null) {
-                PlusOutline(ui, plusRoom)
-                overlay()
+                PlusOutline(ui, plusRoom, side)
+                rowsOver()
             }
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -473,8 +478,8 @@ fun Page(
                 pinned.under()
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     rows()
-                    PlusOutline(ui, plusRoom)
-                    overlay()
+                    PlusOutline(ui, plusRoom, side)
+                    rowsOver()
                 }
             }
         }

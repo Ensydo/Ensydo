@@ -66,6 +66,25 @@ class SettingsDeveloperTest : NotesComposeTest() {
         assertEquals(DevState(shown = true, on = setOf("look")), next.state.value)
     }
 
+    /** The lists' side margin and the header's button shadow (nmQasenk): as they were until set, and kept when the app starts again. */
+    @Test
+    fun theMarginAndTheButtonShadowAreKept() {
+        val margin = DevSwitches.ListMargin
+        val shadow = DevSwitches.HeaderButtonShadow
+        assertEquals(16, DevState().value(margin) ?: margin.usual)
+        assertTrue(DevState().isOn(shadow))
+        val store = DevStore { prefs }
+        store.load()
+        await { store.state.value != null }
+        store.update { it.withValue(margin, 28).with(shadow, false) }
+        await { prefs.getStringSet(DevStore.ON, null) == setOf("list-margin=28", "list-header-button-shadow=off") }
+        val next = DevStore { prefs }
+        next.load()
+        await { next.state.value != null }
+        assertEquals(28, next.state.value!!.value(margin))
+        assertFalse(next.state.value!!.isOn(shadow))
+    }
+
     // On for everyone (sN06fpU9): on where it was never touched, and where it was turned on
     // while it was off by default; off only once turned off here, and kept so.
     @Test
@@ -246,8 +265,8 @@ class SettingsDeveloperTest : NotesComposeTest() {
     @Test
     fun aSliderIsListedOnlyWhereItDoesSomething() {
         fun listed(vararg on: String) = DevState(on = on.toSet()).let { d -> DevSwitches.looks.filter(d::lists).map { it.name }.toSet() }
-        val always = setOf("list-header", "list-groups", "islands", "islands-solid", "glass-islands", "glass-sheets")
-        val header = setOf("list-header-dark-light", "list-header-dark-dark", "list-header-tint", "list-header-button-light", "list-header-button-dark", "list-header-title", "list-header-through")
+        val always = setOf("list-header", "list-margin", "list-groups", "islands", "islands-solid", "glass-islands", "glass-sheets")
+        val header = setOf("list-header-dark-light", "list-header-dark-dark", "list-header-tint", "list-header-button-light", "list-header-button-dark", "list-header-button-shadow", "list-header-title", "list-header-through")
         assertEquals("the usual header F", always + header, listed())
         val off = "list-header=off"
         assertEquals(always, listed(off))

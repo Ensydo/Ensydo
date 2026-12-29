@@ -88,6 +88,7 @@ internal class PlusRoom {
     private var width = 0f
 
     private var inset = 0f
+    private var side = 0f
 
     /** What a section's title that stays under the header ([StuckHead]) covers besides, px. */
     private var cover = 0f
@@ -97,14 +98,16 @@ internal class PlusRoom {
         ui.plus.top = top + inset + cover
     }
 
-    /** The list is at [bounds] (the root's px), its first [inset] px under the header. */
-    fun placed(ui: Chrome, bounds: Rect, inset: Float) {
+    /** The list is at [bounds] (the root's px), its first [inset] px under the header, its rows [side] px further in than usual. */
+    fun placed(ui: Chrome, bounds: Rect, inset: Float, side: Float) {
         top = bounds.top
         left = bounds.left
         width = bounds.width
         this.inset = inset
         ui.plus.top = bounds.top + inset + cover
         ui.plus.width = bounds.width
+        this.side = side
+        ui.plus.side = side
     }
 
     val open by derivedStateOf { gaps.isNotEmpty() }
@@ -209,7 +212,7 @@ internal class PlusRoom {
         }
         val own = place.row()
         if (y == null) return own
-        val gap = Rect(left + 8f * px, top + y + 4f * px, left + width - 8f * px, top + y + (PLUS_ROOM_DP - 4f) * px)
+        val gap = Rect(left + side + 8f * px, top + y + 4f * px, left + width - side - 8f * px, top + y + (PLUS_ROOM_DP - 4f) * px)
         return if (own == null) gap else lerpRect(own.translate(0f, shift), gap, share)
     }
 
@@ -335,10 +338,10 @@ private const val SCROLL_DP = 960f
 /** The spot or target letting go would take, clearly stronger than the quiet ones. */
 internal val EnsydoColors.plusLit get() = state.copy(alpha = if (dark) 0.28f else 0.16f)
 
-/** The outline of the task or note + would add, in the room the rows made: two spots side by side, New task's and New note's, the one under the finger lit. */
+/** The outline of the task or note + would add, in the room the rows made: two spots side by side, New task's and New note's, the one under the finger lit. [margin]: the rows' ([LocalListMargin]). */
 // @feature:tasks.add-drag-plus
 @Composable
-internal fun PlusOutline(ui: Chrome, room: PlusRoom) {
+internal fun PlusOutline(ui: Chrome, room: PlusRoom, margin: Dp = 0.dp) {
     PlaceRows(ui, room)
     if (!room.open) return
     // (Closing, it stays as it was let go.)
@@ -358,7 +361,7 @@ internal fun PlusOutline(ui: Chrome, room: PlusRoom) {
                 alpha = shown
             }
             .testTag("plus-drop")
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp + margin, vertical = 4.dp),
     )
 }
 

@@ -115,10 +115,12 @@ internal fun rememberSunkTones(head: PageHead): HeaderTones {
     val tint = devValue(DevSwitches.HeaderTint)
     val strength = devValue(if (c.dark) DevSwitches.HeaderButtonNight else DevSwitches.HeaderButtonDay)
     val straight = headerLook() == SUNK_STAYS && devPick(DevSwitches.HeaderThrough) == THROUGH_STRAIGHT
-    return remember(head.color, c, darker, tint, strength, straight) { sunkTones(head.color, c, darker, tint, strength, straight) }
+    val shadow = devOn(DevSwitches.HeaderButtonShadow)
+    return remember(head.color, c, darker, tint, strength, straight, shadow) { sunkTones(head.color, c, darker, tint, strength, straight, shadow) }
 }
 
-internal fun sunkTones(color: Color, c: EnsydoColors, darker: Int, tint: Int, strength: Int, straight: Boolean): HeaderTones {
+/** [shadow]: false for none round anything on it, however little its ground shows ([DevSwitches.HeaderButtonShadow]). */
+internal fun sunkTones(color: Color, c: EnsydoColors, darker: Int, tint: Int, strength: Int, straight: Boolean, shadow: Boolean = true): HeaderTones {
     val surface = sunkSurface(color, c, darker, tint)
     return HeaderTones(
         surface = surface,
@@ -127,9 +129,9 @@ internal fun sunkTones(color: Color, c: EnsydoColors, darker: Int, tint: Int, st
         // The page's own colour, as the page below.
         button = c.background,
         action = sunkButton(color, c, darker, tint, strength),
-        lift = sunkLift(color, c, darker, tint, strength),
+        lift = if (shadow) sunkLift(color, c, darker, tint, strength) else 0f,
         chosen = sunkButton(color, c, darker, tint, maxOf(strength, SHOWN)),
-        chosenLift = sunkLift(color, c, darker, tint, maxOf(strength, SHOWN)),
+        chosenLift = if (shadow) sunkLift(color, c, darker, tint, maxOf(strength, SHOWN)) else 0f,
         straight = straight,
     )
 }

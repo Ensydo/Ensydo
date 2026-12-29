@@ -656,6 +656,7 @@ fun ListContent(
                 stuck = stuck,
                 // A board's columns keep the room under them themselves (6zRmgfRH).
                 bottom = 0.dp.takeIf { model?.board == true },
+                margin = model?.board != true,
             ) {
                 if (model != null) {
                     // Always an item (an empty one without a description), so the rows' indices stay put.
