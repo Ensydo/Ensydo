@@ -68,6 +68,7 @@ import org.robolectric.annotation.GraphicsMode
 class PlusDragComposeTest : NotesComposeTest() {
     private val ui = Chrome()
     private lateinit var state: LazyListState
+    private var dev by mutableStateOf(DevState())
     private var taps = 0
     private var opened = 0
 
@@ -94,7 +95,7 @@ class PlusDragComposeTest : NotesComposeTest() {
         ui.plusDropsOn(route)
         rule.setContent {
             EnsydoTheme {
-                CompositionLocalProvider(LocalBarShape provides shape) {
+                CompositionLocalProvider(LocalBarShape provides shape, LocalDev provides dev) {
                     Box(Modifier.fillMaxSize().endsPlusDemo(ui).background(LocalColors.current.background)) {
                         val scope = rememberCoroutineScope()
                         state = rememberLazyListState()
@@ -175,6 +176,26 @@ class PlusDragComposeTest : NotesComposeTest() {
         assertEquals(Beside("a3", before = false), ui.card?.beside)
         assertEquals(true, ui.card?.note)
         assertEquals(0, taps)
+    }
+
+    /** With the rows further in (nmQasenk) the outline is as wide as they are, and New note's share ends with them. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun with_a_side_margin_the_outline_is_as_wide_as_the_rows() {
+        dev = dev.withValue(DevSwitches.ListMargin, 32)
+        page()
+        val a3 = bounds("task-a3")
+        assertEquals(24.dpx, a3.left, 1.5f)
+        val split = 16.dpx + (bounds("tasks").width - 32.dpx) * TASK_SHARE
+        drag(Offset(split - 4.dpx, a3.top + 2f))
+        rule.onNodeWithTag("add-drop-task").assertIsSelected()
+        // (The tags are on what's inside the outline's 8 dp.)
+        assertEquals(a3.left + 8.dpx, bounds("add-drop-task").left, 1.5f)
+        assertEquals(a3.right - 8.dpx, bounds("add-drop-note").right, 1.5f)
+        drag2(Offset(split + 4.dpx, a3.top + 2f))
+        rule.onNodeWithTag("add-drop-note").assertIsSelected()
+        drop()
+        assertEquals(true, ui.card?.note)
     }
 
     /** The rows move while + stays at the same spot between them (the list's last bit of scrolling at an edge): the outline goes with its gap. */

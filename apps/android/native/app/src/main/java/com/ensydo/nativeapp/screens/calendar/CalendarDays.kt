@@ -115,6 +115,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import com.ensydo.nativeapp.ui.is24Hour
 import com.ensydo.nativeapp.ui.timeLabel
+import com.ensydo.nativeapp.ui.listMargin
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -946,7 +947,8 @@ internal fun Schedule(model: CalendarDaysModel, bottom: Dp, modifier: Modifier =
     // The time column once anything in the run is timed, on every day: the checkboxes line up.
     val timed = model.days.any { it.blocks.isNotEmpty() }
     val plan = LocalPlan.current
-    LazyColumn(modifier.fillMaxSize().testTag("calendar-schedule"), contentPadding = PaddingValues(bottom = bottom)) {
+    val margin = listMargin()
+    LazyColumn(modifier.fillMaxSize().testTag("calendar-schedule"), contentPadding = PaddingValues(start = margin, end = margin, bottom = bottom)) {
         for (day in model.days) {
             item(key = day.date) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = if (timed) 8.dp else 4.dp, vertical = 8.dp)) {
