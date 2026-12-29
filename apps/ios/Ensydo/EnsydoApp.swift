@@ -4,6 +4,7 @@ import SwiftUI
 
 @main
 struct EnsydoApp: App {
+  @UIApplicationDelegateAdaptor private var app: AppDelegate
   @State private var session = Launch.session()
   @Environment(\.scenePhase) private var scene
 

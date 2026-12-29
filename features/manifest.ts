@@ -154,7 +154,7 @@ export const FEATURES: Feature[] = [
   { id: 'capture.desktop-background', title: 'Desktop app keeps running in the tray, starts at login', web: 'done', android: 'n/a:desktop app only' },
   { id: 'capture.desktop-quick-add', title: 'Quick add window from any app', web: 'done', android: 'n/a:desktop app only' },
   { id: 'capture.extension', title: 'Browser extension saves the current page as a task', web: 'done', android: 'n/a:browser extension' },
-  { id: 'capture.launcher-shortcuts', title: 'Launcher shortcuts: New task, Speak a task, Add to Inbox, Today (Android)', web: 'done', android: 'done' },
+  { id: 'capture.launcher-shortcuts', title: 'Launcher shortcuts: New task, Speak a task, Add to Inbox, Today (Android)', web: 'done', android: 'done', ios: 'done' }, // iOS: New task (into the Inbox, there's no overlay) and Today; one is spoken with the keyboard's microphone
   { id: 'capture.quick-add-notification', title: 'Silent notification to add a task without opening the app (Android)', web: 'done', android: 'done' },
   { id: 'capture.quick-add-over-apps', title: 'Quick add over other apps, typed or spoken, also from selected text and the lock screen (Android)', web: 'done', android: 'done' },
   { id: 'capture.quick-settings-tile', title: 'Quick Settings tile that opens quick add (Android)', web: 'done', android: 'done' },

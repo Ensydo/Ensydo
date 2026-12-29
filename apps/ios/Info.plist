@@ -5,6 +5,27 @@
 	<!-- Its Settings page has Language, which Language & region opens. -->
 	<key>UIPrefersShowingLanguageSettings</key>
 	<true/>
+	<!-- What holding the app's icon offers (Ensydo/HomeActions.swift); iOS shows it from the install
+	     on. The titles are translated in InfoPlist.xcstrings, by what they say here. -->
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>new-task</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>New task</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>plus</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>today</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Today</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>calendar</string>
+		</dict>
+	</array>
 	<!-- Where its keys are kept: its own group, never the one it shares with the share extension. -->
 	<key>keychainGroup</key>
 	<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
