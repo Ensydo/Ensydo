@@ -6637,6 +6637,34 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
         expect((await itemsIn(e, to)).map((i) => i.id).sort()).toEqual([goes, stays].sort());
     });
 
+    it('has a subtask once that follows its task to a list another device is just moving it to', async () => {
+      const { engines, from, to } = await devices(3);
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await settle(engines);
+      const moved = await moveTree(a, x, to);
+      // B, which hasn't heard of that, adds a subtask and moves it there by itself.
+      const kid = await createItem(b, from, { title: 'kid', order: 'a0', parent: x });
+      await b.sync();
+      await moveTree(b, kid, to);
+      // Its copy gets there, but its deletion of the old one doesn't yet.
+      const own = (b as unknown as { transport: Transport }).transport;
+      (b as unknown as { transport: Transport }).transport = {
+        ...own,
+        push: (req) => (req.purges?.length ? Promise.reject(new Error('offline')) : own.push(req)),
+      };
+      await b.sync().catch(() => {});
+      await a.sync();
+      (b as unknown as { transport: Transport }).transport = own;
+      await settle(engines);
+      for (const e of engines) {
+        expect(await itemsIn(e, from)).toEqual([]);
+        const items = await itemsIn(e, to);
+        expect(items.map((i) => i.title).sort()).toEqual(['kid', 'x']);
+        expect(items.find((i) => i.title === 'x')!.id).toBe(moved);
+      }
+    });
+
     it('loses nothing of the copy that went when the other one is changed or moved on meanwhile', async () => {
       const { server, engines, from, to } = await devices(3);
       const [joins, moves, edits] = engines as [SyncEngine, SyncEngine, SyncEngine];
