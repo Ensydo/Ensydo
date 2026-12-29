@@ -44,6 +44,15 @@ class CardFactsTest {
         assertFalse(f.isEmpty)
     }
 
+    // @feature:history.trash
+    @Test
+    fun oneInTheTrashSaysSo() {
+        val nothing = """{"day":null,"tone":null,"chip":null}"""
+        assertTrue(CardFacts.parse(card(""""x":0""", nothing, ""","trashed":true""")).trashed)
+        // Left out by the core for any other.
+        assertFalse(CardFacts.parse(card(""""x":0""", nothing)).trashed)
+    }
+
     // @feature:tasks.subtasks
     @Test
     fun aSubtaskKnowsItsParent() {

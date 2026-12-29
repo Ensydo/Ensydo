@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -168,6 +169,7 @@ import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.Undo2
 import com.ensydo.nativeapp.ui.lucide.User
+import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -654,6 +656,8 @@ fun TaskCardOverlay(
     onPin: (task: Task, pinned: Boolean) -> Unit = { _, _ -> },
     /** Deletes it (⋯ → Delete task), once the card has closed. */
     onDelete: (task: Task) -> Unit = {},
+    /** Takes it out of the trash: the note a card of one in there has ([CardFacts.trashed]); null: only to look at, no button. */
+    onRestore: ((task: Task) -> Unit)? = null,
     /** Won't do (its ⋯), for the series when the sheet asked and that was picked. */
     onWontDo: (task: Task, series: Boolean) -> Unit = { _, _ -> },
     onSkip: ((task: Task) -> Unit)? = null,
@@ -1408,6 +1412,7 @@ fun TaskCardOverlay(
                         onNotesSettle = { notesSettled[0] = it },
                         links = cardLinks,
                         facts = if (isNew) facts else facts.copy(unread = facts.unread || hadUnread),
+                        onRestore = onRestore?.let { r -> task?.let { { r(it) } } },
                         done = task?.done == true,
                         rowRide = rowOrigin != null,
                         row = geo.back ?: rowOrigin?.rect,
@@ -1657,6 +1662,7 @@ private fun CardContent(
     notesRevision: Int,
     links: NoteLinkContext,
     facts: CardFacts,
+    onRestore: (() -> Unit)?,
     done: Boolean,
     rowRide: Boolean,
     /** The row it rides from or back to, while there is one. */
@@ -1790,6 +1796,15 @@ private fun CardContent(
                     .sides(geo),
             )
         }
+        // (One in the trash has no row to ride from or to: the title's place under this isn't in `titleMid`.)
+        if (facts.trashed) TrashNote(
+            isNote,
+            onRestore,
+            Modifier
+                .draggable(dragState, Orientation.Vertical, onDragStopped = { v -> onDragStopped(v) })
+                .graphicsLayer { alpha = geo.body * if (rowRide) offRow(geo) else 1f }
+                .sides(geo),
+        )
         CompositionLocalProvider(LocalBringIntoViewSpec provides intoView) {
             Column(
                 Modifier
@@ -2134,6 +2149,38 @@ private fun ParentLine(title: String, onOpen: () -> Unit, modifier: Modifier) {
         ) {
             Ico(LucidePaths.CornerLeftUp, c.mutedForeground, 14.dp)
             Txt(title.ifBlank { stringResource(R.string.untitled) }, Type.xs, c.mutedForeground)
+        }
+    }
+}
+
+/** Above the title of one in the trash: that it's there, and the way back ([onRestore]; null: none) (`TaskDetail.svelte`'s `trash-banner`). */
+// @feature:history.trash
+@Composable
+private fun TrashNote(isNote: Boolean, onRestore: (() -> Unit)?, modifier: Modifier) {
+    val c = LocalColors.current
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+            .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
+            .heightIn(min = ControlsTouch.control)
+            .padding(start = 12.dp, end = 4.dp)
+            .testTag("trash-note"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Ico(LucidePaths.Trash2, c.mutedForeground, 16.dp)
+        val words = @Composable { Txt(stringResource(if (isNote) R.string.note_in_trash else R.string.task_in_trash), Type.body, c.mutedForeground, Modifier.padding(vertical = 6.dp), maxLines = 3) }
+        if (onRestore == null) {
+            Box(Modifier.weight(1f)) { words() }
+        } else {
+            WordsAndEnd(gap = 8.dp, words = words) {
+                TextButton(onRestore, Modifier.testTag("trash-restore"), contentPadding = PaddingValues(horizontal = 10.dp)) {
+                    Ico(LucidePaths.Undo2, c.foreground, 16.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Txt(stringResource(R.string.restore), Type.bodyMedium, c.foreground)
+                }
+            }
         }
     }
 }

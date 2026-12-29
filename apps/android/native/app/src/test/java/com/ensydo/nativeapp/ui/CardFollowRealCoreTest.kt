@@ -12,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.CardComments
+import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.PickedFile
 import com.ensydo.nativeapp.TaskRow
@@ -289,5 +290,29 @@ class CardFollowRealCoreTest {
         assertEquals(there, had.first())
         had.forEach { vm.commentFiles.moved(it, back) }
         assertEquals(mapOf(back to listOf(file)), vm.commentFiles.pending.value.mapValues { it.value.files })
+    }
+
+    /** A deleted task's link opens it again: its card says it's in the trash until it's restored. */
+    // @feature:history.trash
+    @Test
+    fun aDeletedTaskOpenedByItsLinkSaysItIsInTheTrashUntilRestored() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val (vm, id) = started()
+        val route = Route.Card(id)
+        val key = route.coreKey
+        vm.screens.watch(key) {}.use {
+            fun trashed(): Boolean? = vm.screens.read(key)?.let { CardFacts.parse(JSONObject(it)).trashed }
+            until("the card") { trashed() == false }
+            var link: String? = null
+            val copied = scope.launch { link = vm.links.share(vm.states.value.inboxId!!, id, null) }
+            until("the link") { copied.isCompleted }
+            vm.trash(id)
+            until("the note") { trashed() == true }
+            vm.openLink(link!!)
+            until("the link's task") { vm.links.arrival.value?.task?.id == id }
+            vm.restoreTask(id)
+            until("the note gone") { trashed() == false }
+            assertEquals(id, onlyTaskIn(vm, vm.states.value.inboxId!!))
+        }
     }
 }

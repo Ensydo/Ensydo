@@ -201,7 +201,7 @@ export const FEATURES: Feature[] = [
   { id: 'history.archive', title: 'Archived lists and areas', web: 'done', android: 'done', ios: 'done' },
   { id: 'history.completed', title: 'Completed tasks archive with Won\'t do', web: 'done', android: 'done', ios: 'done' },
   { id: 'history.drafts', title: 'Drafts of changes kept after a task was deleted or moved elsewhere', web: 'done', android: 'done', ios: 'done' },
-  { id: 'history.trash', title: 'Trash of deleted tasks, lists and areas with restore and delete forever', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'history.trash', title: 'Trash of deleted tasks, lists and areas with restore and delete forever', web: 'done', android: 'done', ios: 'partial:K5EMCfye' }, // a deleted task opened again (its link, the activity) says it's in the trash, with Restore: web and Android, missing on iOS
   { id: 'import.google-tasks', title: 'Import a Google Takeout of Google Tasks', web: 'done', android: 'done', ios: 'done' },
   { id: 'import.ics', title: 'Import iCalendar task files, one list per file', web: 'done', android: 'done', ios: 'done' },
   { id: 'import.merge-choice', title: 'Choose Add to mine, Keep both, Omit or Archive for imported lists with existing names', web: 'done', android: 'done', ios: 'done' },

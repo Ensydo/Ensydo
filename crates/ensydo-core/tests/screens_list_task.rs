@@ -516,6 +516,23 @@ fn card_repeat_next_dates_as_the_web_steps_them() {
     assert_eq!(c.repeat.unwrap()["freq"], "weekly");
 }
 
+// @feature:history.trash
+#[test]
+fn card_of_a_deleted_task_says_it_is_in_the_trash() {
+    let v = card_view(&json!({ "title": "Old idea", "deletedAt": null }), vec![]);
+    let c = card(&v);
+    assert!(!c.trashed);
+    // (Left out while it isn't: a card in the trash is the rare one.)
+    assert!(serde_json::to_value(&c).unwrap().get("trashed").is_none());
+    let v = card_view(
+        &json!({ "title": "Old idea", "deletedAt": "2026-12-14T10:00:00.000Z" }),
+        vec![],
+    );
+    let c = card(&v);
+    assert_eq!(c.row.title, "Old idea");
+    assert_eq!(serde_json::to_value(&c).unwrap()["trashed"], true);
+}
+
 // @feature:tasks.repeat-wont-do
 #[test]
 fn card_wont_do_is_offered_and_asks_for_an_open_repeating_one() {

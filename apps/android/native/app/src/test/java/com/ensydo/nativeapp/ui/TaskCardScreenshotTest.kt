@@ -96,6 +96,7 @@ class TaskCardScreenshotTest {
                         notesCore = core,
                         links = com.ensydo.nativeapp.notes.sampleLinks,
                         facts = facts,
+                        onRestore = {},
                         onDone = {},
                         onCheckOff = {},
                         onUncheck = {},
@@ -138,6 +139,19 @@ class TaskCardScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun parentLight() = capture("task-card-parent-light", short, body = null, facts = shortFacts.copy(parent = com.ensydo.nativeapp.CardParent("p", "Close the books")))
+
+    /** One in the trash, opened again by its link: the note over its title. */
+    private fun trashed(name: String) = capture(name, short, body = null, facts = shortFacts.copy(trashed = true))
+
+    // @feature:history.trash
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun trashedLight() = trashed("task-card-trashed-light")
+
+    // @feature:history.trash
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun trashedDark() = trashed("task-card-trashed-dark")
 
     /** Where it is: its list with a calm ⌄, its section small under it (docs/design.md, "An open task's place and band"). */
     // @feature:tasks.move

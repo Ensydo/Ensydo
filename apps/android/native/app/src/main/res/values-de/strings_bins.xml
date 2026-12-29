@@ -9,6 +9,8 @@
     <string name="trash_empty">Der Papierkorb ist leer.</string>
     <string name="restore_list">Liste wiederherstellen</string>
     <string name="restore_task">Aufgabe wiederherstellen</string>
+    <string name="task_in_trash">Diese Aufgabe ist im Papierkorb</string>
+    <string name="note_in_trash">Diese Notiz ist im Papierkorb</string>
     <string name="trash_in_list">In %1$s</string>
     <string name="trash_a_list">einer Liste</string>
     <string name="trash_purge_day">letzter Tag</string>
