@@ -5671,6 +5671,47 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     expect(cuts).toBeGreaterThan(6);
   });
 
+  it('a task renamed in another tab after its move was cut off keeps the new name in the list it moved to', async () => {
+    let bothThere = 0;
+    for (let writes = 0, cut = true; cut; writes++) {
+      const server = new FakeServer();
+      const masterKey = await generateKey();
+      const storage = new Cut();
+      const start = (on: MemoryStorage) =>
+        SyncEngine.create({
+          storage: on,
+          transport: server.transport(),
+          userId,
+          masterKey,
+          historyHoldMs: 0,
+        });
+      const a = await start(storage);
+      const from = await createList(a, { name: 'From', order: 'a0' });
+      const to = await createList(a, { name: 'To', order: 'a1' });
+      await a.sync();
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      const tab = await start(storage);
+      cut = await closedAfter(storage, writes, () => moveTree(a, x, to));
+      if (!(await storage.get(x))) continue;
+      const copied = (await storage.all()).some(
+        (r) => r.spaceId === to && r.payload?.type === 'item',
+      );
+      if (copied) bothThere++;
+      await updateItem(tab, x, { title: 'renamed' });
+      await tab.sync();
+      const [again, other] = [await start(storage), await start(new MemoryStorage())];
+      for (const e of [again, other, again, other]) await e.sync();
+      for (const e of [again, other]) {
+        const tasks = (await e.storage.all()).filter((r) => r.payload?.type === 'item');
+        expect(
+          tasks.map((r) => [r.spaceId, (r.payload as ItemPayload).fields.title]),
+          `cut after ${writes} writes`,
+        ).toEqual([[copied ? to : from, 'renamed']]);
+      }
+    }
+    expect(bothThere).toBeGreaterThan(0);
+  });
+
   describe('a move cut off once its copies were written (mpSMH99I)', () => {
     /** A task with a comment and a subtask, in both lists: the app closed before the purge */
     async function cutOff(synced = true, seq = 0) {
