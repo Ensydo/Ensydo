@@ -2797,6 +2797,16 @@
         }
       }
     },
+    "Add %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hinzufügen"
+          }
+        }
+      }
+    },
     "All activity": {
       "localizations": {
         "de": {
@@ -7423,6 +7433,16 @@
         }
       }
     },
+    "Everyone in %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle in %@"
+          }
+        }
+      }
+    },
     "Everyone in %@ will see “%@” and its tasks.": {
       "localizations": {
         "de": {
@@ -9287,6 +9307,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ verlassen?"
+          }
+        }
+      }
+    },
+    "Leave area": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich verlassen"
+          }
+        }
+      }
+    },
+    "Leave area…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich verlassen…"
           }
         }
       }
@@ -12251,6 +12291,16 @@
         }
       }
     },
+    "People you add can see and edit its lists and their tasks.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wen du hinzufügst, kann seine Listen und ihre Aufgaben sehen und bearbeiten."
+          }
+        }
+      }
+    },
     "People you add can see and edit its tasks.": {
       "localizations": {
         "de": {
@@ -14721,6 +14771,16 @@
         }
       }
     },
+    "Stop sharing “%@” with %@?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ nicht mehr mit %2$@ teilen?"
+          }
+        }
+      }
+    },
     "Stop sharing “%@”?": {
       "localizations": {
         "de": {
@@ -16121,6 +16181,16 @@
         }
       }
     },
+    "They can remove people and delete “%@”. You stay in it and can still edit, but you can no longer remove anyone or delete the area. Its lists you own go along.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er oder sie kann dann Leute entfernen und „%@“ löschen. Du bleibst im Bereich und kannst weiter bearbeiten, aber niemanden mehr entfernen und den Bereich nicht löschen. Seine Listen, die dir gehören, gehen mit."
+          }
+        }
+      }
+    },
     "They can remove people and delete “%@”. You stay in it and can still edit, but you can no longer remove anyone or delete the list.": {
       "localizations": {
         "de": {
@@ -16161,6 +16231,16 @@
         }
       }
     },
+    "They lose its lists and their tasks. You can invite them again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Person verliert die Listen des Bereichs und ihre Aufgaben. Du kannst sie wieder einladen."
+          }
+        }
+      }
+    },
     "They lose its tasks. You can invite them again.": {
       "localizations": {
         "de": {
@@ -16177,6 +16257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Person bekommt eine Einladung. Sobald sie annimmt, siehst du sie hier."
+          }
+        }
+      }
+    },
+    "They’re already in this area.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Person ist schon in dem Bereich."
           }
         }
       }
@@ -17937,6 +18027,16 @@
         }
       }
     },
+    "Who has it only through %@ leaves it; it gets a new key.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer sie nur über %@ hat, verliert sie; sie bekommt einen neuen Schlüssel."
+          }
+        }
+      }
+    },
     "Who is in which list and group now, and their roles": {
       "localizations": {
         "de": {
@@ -18253,6 +18353,16 @@
         }
       }
     },
+    "Your agents": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Agenten"
+          }
+        }
+      }
+    },
     "Your agents couldn’t be loaded. Are you offline?": {
       "localizations": {
         "de": {
@@ -18439,6 +18549,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine kostenlose Testphase wartet"
+          }
+        }
+      }
+    },
+    "Your groups": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Gruppen"
           }
         }
       }

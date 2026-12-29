@@ -43,6 +43,30 @@ public struct Groups: Hashable, Sendable, Decodable {
   public let groups: [Group]
 }
 
+/// The groups in a list's or an area's share sheet.
+// @feature:share.groups
+public struct ShareGroups: Hashable, Sendable, Decodable {
+  /// One it's shared with.
+  public struct Linked: Hashable, Sendable, Decodable, Identifiable {
+    public let id: String
+    /// Nil when it can't be read here.
+    public let name: String?
+    /// Its members' names; empty for the user's own.
+    public let people: [String]
+    /// Two of the others.
+    public let faces: [Avatar]
+  }
+  /// One of the user's that it isn't shared with.
+  public struct Addable: Hashable, Sendable, Decodable, Identifiable {
+    public let id: String
+    public let name: String?
+  }
+  /// The user owns the list: only its owner may take a group out.
+  public let owner: Bool
+  public let linked: [Linked]
+  public let addable: [Addable]
+}
+
 /// Every change ends with what went wrong, nil once it's done: the groups screen shows it by itself.
 extension Sharing {
   /// A list of the user's that the group has.
@@ -86,6 +110,18 @@ extension Sharing {
 
   public func leaveGroup(_ id: String, handing lists: [String]) async -> Inviting.Problem? {
     await group("leave", id, ["handOver": .array(lists.map(JSON.string))])
+  }
+
+  /// Everyone in the group gets the list or the area.
+  public func share(_ list: String, withGroup id: String) async -> Bool {
+    await ask("share", ["group": .string(id), "list": .string(list)], of: "groups")["outcome"]
+      != "failed"
+  }
+
+  /// Who has it only through the group loses it.
+  public func unshare(_ list: String, withGroup id: String) async -> Bool {
+    await ask("unshare", ["group": .string(id), "list": .string(list)], of: "groups")["outcome"]
+      != "failed"
   }
 
   private func group(_ event: String, _ id: String?, _ rest: [String: JSON]) async
