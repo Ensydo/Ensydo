@@ -3582,7 +3582,11 @@ describe('SyncEngine', () => {
     });
 
     /** A ticks a daily task and undoes it, B ticks the same date: `later` is whose word is the last. */
-    async function undoneAndTicked(later: 'tick' | 'undo', how: 'offline' | 'lost' | 'synced') {
+    async function undoneAndTicked(
+      later: 'tick' | 'undo',
+      how: 'offline' | 'lost' | 'synced',
+      newKey = false,
+    ) {
       const { server, a, b, list } = await twoDevices();
       const tick = () => new Promise((r) => setTimeout(r, 5));
       const id = await createItem(a, list, {
@@ -3599,6 +3603,7 @@ describe('SyncEngine', () => {
       if (how === 'synced') await a.sync();
       const ticked = async () => {
         await tick();
+        if (newKey) expect(await rotateSpaceKey(b, list)).toBe(2);
         expect(await completeItem(b, id, now)).toBe(copy);
         await tick();
       };
@@ -3639,6 +3644,37 @@ describe('SyncEngine', () => {
         expect(await a.hasChangesToPush()).toBe(false);
       },
     );
+
+    it("another device's later tick stays when it's pulled before its list's new key (DKxzZ0jS)", async () => {
+      const { server, a, b, state } = await undoneAndTicked('tick', 'offline', true);
+      await b.sync();
+      // The key's record isn't in a's first pull; the copy is, and that pull goes past it.
+      const at = a as unknown as { transport: Transport };
+      const net = at.transport;
+      const real = server.transport();
+      let held = 0;
+      at.transport = {
+        ...real,
+        pull: async (...args: Parameters<Transport['pull']>) => {
+          const res = await real.pull(...args);
+          const personal = res.records.filter((r) => r.space_id === userId);
+          held += personal.length;
+          return {
+            ...res,
+            records: res.records.filter((r) => r.space_id !== userId),
+            cursors: { ...res.cursors, [userId]: args[0][userId] ?? 0 },
+          };
+        },
+      };
+      await a.sync();
+      at.transport = net;
+      expect(held).toBeGreaterThan(0);
+      expect((await state(a)).copy).toBeUndefined();
+      expect(await a.hasChangesToPush()).toBe(true);
+      for (const e of [a, b, a]) await e.sync();
+      for (const e of [a, b])
+        expect(await state(e)).toEqual({ start: '2026-10-12', copy: 'water plants' });
+    });
 
     // Not solved, but not lost without a word: the record's ID is used up on the server by then.
     it("a later tick whose finished copy's ID was deleted on the server already is kept aside (DKxzZ0jS)", async () => {

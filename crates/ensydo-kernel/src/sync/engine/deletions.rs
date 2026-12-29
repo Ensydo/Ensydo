@@ -1203,7 +1203,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             // the copy, and the purge goes again, of the version now known. One whose newer version
             // this device can't read yet waits for the next sync, of the version it copied.
             let mut unread = self.keep_for_moved(&res.conflicts).await?;
-            unread.extend(self.leave_ticked(&res.conflicts).await?);
+            let ticked = self.leave_ticked(&res.conflicts).await?;
+            unread.extend(ticked.unread);
+            // From here, not with a pull: one may have passed them already, before their list's key.
+            self.receive(&ticked.stay).await?;
             {
                 let mut st = self.st();
                 for id in &unread {
