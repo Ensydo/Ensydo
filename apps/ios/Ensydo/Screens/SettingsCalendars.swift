@@ -39,8 +39,9 @@ struct CalendarSettings: View {
               .accessibilityIdentifier("refresh calendars")
           }
         }
+        // With them, not before: they'd push the hours down under a finger.
+        if let settings { PlanningHours(settings: settings) }
       }
-      if let settings { PlanningHours(settings: settings) }
     }
     .settingsList()
     .task { await model.run() }

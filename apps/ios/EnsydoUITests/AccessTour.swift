@@ -48,6 +48,7 @@ nonisolated extension TourTests {
       app.launch()
       let title = app.descendants(matching: .any)[screen.title].firstMatch
       XCTAssert(title.waitForExistence(timeout: 20), "\(screen.name) isn't there")
+      if screen.name == "settings calendars" { try hoursStay(app) }
       Thread.sleep(forTimeInterval: 1)
       found += audit(app, screen.name)
       for _ in 0..<screen.further {
@@ -57,6 +58,24 @@ nonisolated extension TourTests {
       }
     }
     XCTAssert(found.isEmpty, "\(found.count) found:\n\(found.joined(separator: "\n"))")
+  }
+
+  /// The calendars came in above the planning hours once those were there, and pushed them down.
+  /// Main's audit was at it just then, and named a row that was gone (29 Dec).
+  @MainActor private func hoursStay(_ app: XCUIApplication) throws {
+    var ids: Set<String> = []
+    func collect(_ element: any XCUIElementSnapshot) {
+      ids.insert(element.identifier)
+      element.children.forEach(collect)
+    }
+    for _ in 0..<40 {
+      ids = []
+      collect(try app.snapshot())
+      if ids.contains("add calendar") { return }
+      XCTAssertFalse(ids.contains("plan 1"), "the planning hours are there before the calendars")
+      Thread.sleep(forTimeInterval: 0.25)
+    }
+    XCTFail("the calendars didn't come")
   }
 
   @MainActor private func audit(_ app: XCUIApplication, _ name: String) -> [String] {
