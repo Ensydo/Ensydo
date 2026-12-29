@@ -53,6 +53,8 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -179,7 +181,7 @@ internal suspend fun PointerInputScope.holdToJump(hold: JumpHold, haptics: Hapti
 }
 
 /**
- * What the jump button opens, on a list as on a board: always on the button's left, its bottom level
+ * What the jump button opens, on a list as on a board: always on the button's left (right to left: its right), its bottom level
  * with the button's, as wide on every page. So its two ends are at the same spot wherever it opens,
  * however many [entries] stand above them: those that don't fit scroll, from the one you're in ([here]).
  * [button] is where the button is in the window; [entries] and [here] are asked as it opens.
@@ -200,17 +202,19 @@ internal fun JumpPanel(
     if (!seen.currentState && !seen.targetState) return
     val density = LocalDensity.current
     val motion = LocalMotion.current
-    val place = remember(density) { with(density) { LeftOfButton(GAP.roundToPx(), INSET.roundToPx(), SHADOW.roundToPx()) } }
+    val place = remember(density) { with(density) { BesideButton(GAP.roundToPx(), INSET.roundToPx(), SHADOW.roundToPx()) } }
     // What the button leaves beside it on a narrow phone, and under the status bar on a low one.
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val at = button()
-    val width = with(density) { min(WIDTH, at.left.toDp() - GAP - EDGE) }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val room = if (rtl) LocalWindowInfo.current.containerSize.width - at.right else at.left
+    val width = with(density) { min(WIDTH, room.toDp() - GAP - EDGE) }
     val height = with(density) { min(TALLEST, at.bottom.toDp() - INSET - status - EDGE) }
     Popup(place, hold::close, PopupProperties(focusable = true)) {
         AnimatedVisibility(
             seen,
             enter = fadeIn(motion.tween(MotionDurations.pop, easing = MotionEasings.easeOut)) +
-                scaleIn(motion.tween(MotionDurations.pop, easing = MotionEasings.easeOut), initialScale = 0.96f, transformOrigin = TransformOrigin(1f, 1f)),
+                scaleIn(motion.tween(MotionDurations.pop, easing = MotionEasings.easeOut), initialScale = 0.96f, transformOrigin = TransformOrigin(if (rtl) 0f else 1f, 1f)),
             exit = fadeOut(motion.tween(MotionDurations.popOut, easing = MotionEasings.easeOut)),
         ) {
             // Room for its shadow: the popup's window ends there. A tap on it is one beside the panel.
@@ -318,10 +322,13 @@ private fun RowScope.End(end: JumpEnd, picks: PickRegistry?) {
     ) { Ico(end.icon, if (lit) c.stateForeground else if (enabled) c.foreground else c.foreground.copy(alpha = 0.38f), 20.dp) }
 }
 
-/** On the button's left, [gap] from it, the panel's bottom [inset] above the button's (its circle's); [shadow] is the room around the panel. */
-internal class LeftOfButton(private val gap: Int, private val inset: Int, private val shadow: Int) : PopupPositionProvider {
+/** On the button's left (right to left: its right), [gap] from it, the panel's bottom [inset] above the button's (its circle's); [shadow] is the room around the panel. */
+internal class BesideButton(private val gap: Int, private val inset: Int, private val shadow: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
-        IntOffset(anchorBounds.left - gap - popupContentSize.width + shadow, anchorBounds.bottom - inset - popupContentSize.height + shadow)
+        IntOffset(
+            if (layoutDirection == LayoutDirection.Rtl) anchorBounds.right + gap - shadow else anchorBounds.left - gap - popupContentSize.width + shadow,
+            anchorBounds.bottom - inset - popupContentSize.height + shadow,
+        )
 }
 
 /** As wide on every page: the ends' place goes by it. */
@@ -334,7 +341,7 @@ private val PAD = 8.dp
 private val ROUND = 24.dp
 
 /** The button's circle (40) in its tap area (44). */
-private val INSET = 2.dp
+internal val INSET = 2.dp
 private val EDGE = 12.dp
 private val SHADOW = 12.dp
 
