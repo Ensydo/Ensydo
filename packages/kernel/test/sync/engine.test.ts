@@ -5890,6 +5890,29 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       });
   });
 
+  // What the copy took over became part of the rename made right before: the own title was in no
+  // entry (LJ3R4UAp).
+  it("keeps a title given where it went in the history when another's, given where it was, wins", async () => {
+    const { engines, from, to } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'Paint', order: 'a0' });
+    await a.sync();
+    await b.sync();
+    const copy = await moveTree(a, x, to);
+    await updateItem(a, copy, { title: 'Paint the door' });
+    await updateItem(b, x, { title: 'Paint the wall' });
+    await b.sync();
+    await a.sync();
+    await a.historyWritten();
+    expect((await fieldsOf(a, copy)).title).toBe('Paint the wall');
+    const titles = (await a.storage.all()).flatMap((r) =>
+      r.payload?.type === 'log'
+        ? r.payload.entries.flatMap((e) => (e.item === copy && e.f === 'title' ? [e.old] : []))
+        : [],
+    );
+    expect(titles).toEqual(['Paint', 'Paint the door']);
+  });
+
   /** Storage whose writes stop for good after `left` more: the app closed */
   class Cut extends MemoryStorage {
     left = Infinity;
