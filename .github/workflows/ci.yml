@@ -1795,7 +1795,7 @@ jobs:
   # Brave on the emulator). GitHub's Linux runners have /dev/kvm;
   # the emulator takes ~7 GB of the 16. Its images are built with the plain Docker builder: the
   # test image builds FROM the local emulator image, which buildx's container driver can't see.
-  # In 8 shards, a runner each (2 of the 16 tests): in one job the three shards took ~27 min after
+  # In 8 shards, a runner each (2 or 3 of the 17 tests): in one job the three shards took ~27 min after
   # ~7 of setup, past the step's limit once; in 4 a shard's tests took ~7 min. Every shard builds
   # the emulator images itself: built once and handed on as an artifact, the download and load
   # took ~3 min a shard, after ~5 min of building in series before them. They don't need the app,
