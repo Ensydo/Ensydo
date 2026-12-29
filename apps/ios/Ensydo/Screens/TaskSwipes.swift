@@ -86,7 +86,9 @@ struct TaskSwipes: ViewModifier {
   private func button(_ swipe: TaskSwipe) -> some View {
     let undoes = swipe == .complete && done
     let name = undoes ? String(localized: "Reopen") : swipe == .complete ? String(localized: "Complete") : swipe.name
-    return Button(role: swipe == .delete ? .destructive : nil) { act(swipe) } label: {
+    // Delete without the role of one: with it the List takes the row away by itself, before the core
+    // has, and ends the app when the two don't agree.
+    return Button { act(swipe) } label: {
       Label { Text(verbatim: name) } icon: {
         Image(systemName: undoes ? "arrow.uturn.left" : swipe.symbol)
       }
