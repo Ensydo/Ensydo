@@ -705,6 +705,52 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertLessThan(Self.blueness(grey.screenshot().image), 0.03, "a TIFF was read in the app")
   }
 
+  /// The words in a picture, on a PDF's page and on a scanned one.
+  // @feature:attachments.text-search
+  @MainActor func testWordsInFiles() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let sheet = CGRect(x: 0, y: 0, width: 595, height: 842)
+    func sign(_ words: String) -> UIImage {
+      UIGraphicsImageRenderer(size: CGSize(width: 480, height: 160)).image { room in
+        UIColor.white.setFill()
+        room.fill(CGRect(x: 0, y: 0, width: 480, height: 160))
+        (words as NSString).draw(
+          at: CGPoint(x: 24, y: 50), withAttributes: [.font: UIFont.systemFont(ofSize: 44)])
+      }
+    }
+    let picture = folder.appendingPathComponent("sign.png")
+    try XCTUnwrap(sign("Kingfisher Street").pngData()).write(to: picture)
+    let pdf = folder.appendingPathComponent("letter.pdf")
+    try UIGraphicsPDFRenderer(bounds: sheet).writePDF(to: pdf) { pages in
+      pages.beginPage()
+      ("Dear neighbour, the marmalade is ready." as NSString).draw(
+        at: CGPoint(x: 60, y: 60), withAttributes: [.font: UIFont.systemFont(ofSize: 18)])
+      pages.beginPage()
+      sign("Cinnamon Bakery").draw(at: CGPoint(x: 50, y: 80))
+    }
+    for (file, words) in [(picture, ["kingfisher"]), (pdf, ["marmalade", "cinnamon"])] {
+      let app = launch("-demo", "YES", "-card", "Water the plants", "-attach", file.path)
+      see(app.descendants(matching: .any)["file \(file.lastPathComponent)"].firstMatch, "the file on its task")
+      app.buttons["close card"].tap()
+      app.tabBars.buttons["Browse"].firstMatch.tap()
+      let search = app.buttons["search"].firstMatch
+      see(search, "Browse")
+      search.tap()
+      let field = app.searchFields.firstMatch
+      see(field, "the search field")
+      for word in words {
+        field.enter(word)
+        let found = app.descendants(matching: .any)["found Water the plants"].firstMatch
+        XCTAssert(found.waitForExistence(timeout: 40), "\(word) isn't found in \(file.lastPathComponent)")
+        look(1)
+        field.buttons.firstMatch.tap()
+        XCTAssert(found.waitForNonExistence(timeout: 10), "still there: \(word)")
+      }
+    }
+  }
+
   @MainActor private func tile(of file: URL) -> XCUIElement {
     let app = launch(
       "-demo", "YES", "-card", "Water the plants", "-attach", file.path, "-owntiles", "YES")
