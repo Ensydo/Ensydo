@@ -20,7 +20,9 @@ struct CommentsView: View {
       Text("Comments").type(Typography.label).foregroundStyle(Tone.mutedForeground)
         .accessibilityAddTraits(.isHeader)
       ForEach(card.comments) { comment in
-        CommentRow(comment: comment, task: card.code, new: comment.unread || fresh.contains(comment.id))
+        CommentRow(
+          comment: comment, task: card.code, linked: card.linked,
+          new: comment.unread || fresh.contains(comment.id))
       }
       Composer(card: card)
     }
@@ -37,6 +39,7 @@ private struct CommentRow: View {
   let comment: TaskCard.Comment
   /// The task's code, for a link to it.
   let task: String
+  let linked: [LinkedTask]
   let new: Bool
   @Environment(Session.self) private var session
   /// Its text while it's being edited.
@@ -74,7 +77,8 @@ private struct CommentRow: View {
         if edited != nil {
           editor
         } else if !comment.body.isEmpty {
-          Text(Words.marked(comment.body)).type(Typography.body).foregroundStyle(Tone.foreground)
+          Text(Words.marked(comment.body, linking: linked, session.ownLinks))
+            .type(Typography.body).foregroundStyle(Tone.foreground)
             .tint(Tone.link).textSelection(.enabled)
         }
         if !comment.files.isEmpty {

@@ -90,6 +90,7 @@ public final class Driver: @unchecked Sendable {
   func quickAdd(_ input: JSON) -> String? { try? core.quickAdd(input: input.text) }
   func draftCard(_ input: JSON) -> String? { try? core.draftCard(input: input.text) }
   func draftChecklist(_ input: JSON) -> String? { try? core.draftChecklist(input: input.text) }
+  func link(_ input: JSON) -> String? { try? core.link(input: input.text) }
   func taskCalendar(_ input: JSON) -> String? { try? core.taskCalendar(input: input.text) }
   func routineEditor(_ input: JSON) -> String? { try? core.routineEditor(input: input.text) }
   func whenText(_ input: JSON) -> String? { try? core.whenText(input: input.text) }

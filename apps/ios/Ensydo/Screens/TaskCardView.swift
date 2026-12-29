@@ -485,7 +485,7 @@ struct TaskCardView: View {
   @ViewBuilder private func notes(_ card: TaskCard) -> some View {
     if focus != .notes, !notes.text.isEmpty {
       // Read as text; a tap edits its Markdown. Links stay links.
-      Text(Words.marked(notes.text))
+      Text(Words.marked(notes.text, linking: card.linked, session.ownLinks))
         .type(Typography.body)
         .foregroundStyle(Tone.foreground)
         .tint(Tone.link)
