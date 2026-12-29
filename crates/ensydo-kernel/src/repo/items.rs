@@ -587,10 +587,18 @@ impl Copies {
         engine
             .purge(&self.originals, &self.copied, &self.made())
             .await?;
-        // A comment written since they were copied (its files took a while, another tab): it goes
-        // along now. One written after this finds its task gone itself (`create_comment`).
-        if !comments_of(engine, &self.originals, None).await?.is_empty() {
-            engine.look_at_moves(&self.originals).await?;
+        // A comment or subtask that came since they were copied (another device's, with a sync;
+        // another tab's; its files took a while): it goes along now. One stored after this finds
+        // its task gone itself (`create_comment`, `SyncEngine::check_moves`). Subtasks in the trash
+        // stay behind on purpose (`descendant_ids`).
+        // The move is through: nothing here may fail it.
+        let left = engine.storage.children_of(&self.originals).await;
+        if !left.is_ok_and(|left| left.iter().all(trashed_item)) {
+            if let Err(e) = engine.look_at_moves(&self.originals).await {
+                engine
+                    .shell
+                    .warn(&format!("a moved task isn't noted for a restart: {e}"));
+            }
             engine.rejoin_moved().await;
         }
         CutMove::forget(engine, &self.made()).await?;
@@ -964,6 +972,13 @@ impl CutMove {
         }
         Ok(true)
     }
+}
+
+/// Whether a record is a task that is itself in the trash.
+fn trashed_item(r: &LocalRecord) -> bool {
+    r.payload
+        .as_ref()
+        .is_some_and(|p| type_of(p) == "item" && truthy(fields_of(p).get("deletedAt")))
 }
 
 /// Whether a list is in the trash, or in one that is.
