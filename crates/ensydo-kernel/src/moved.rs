@@ -1202,6 +1202,11 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             continue;
         }
         match to {
+            // Only what a comment was on: nothing of it was changed here, and the comment follows
+            // below.
+            Some(to) if writable(&to.space_id) && kept.context == Some(true) => {
+                done.push(kept.clone());
+            }
             Some(to) if writable(&to.space_id) && type_of(p) == "habitLog" => {
                 match bring_days(engine, p, &kept.space_id, to).await {
                     Ok(_) => done.push(kept.clone()),
