@@ -404,6 +404,8 @@ step() {
     language) set_language "$1" ;;
     screen) set_screen "$1" ;;
     turn) turn "$1" ;;
+    keys) # none: how it booted (below); here only that Android sees none either
+      grep -- -nokeys "$OUT/config.txt" ;;
     app)
       case $1 in
         start) open_app ;;
@@ -494,6 +496,7 @@ trap finish EXIT
 new_account
 seed > "$OUT/seed.log" 2>&1 &
 seeding=$!
+if grep -qx 'keys none' "$steps"; then export SMOKE_KEYS=none; fi
 boot_emulator
 # Once, before anything runs over adb: it restarts adb's side of the device, which would end a recording.
 as_root
@@ -510,6 +513,7 @@ install_app "$APK"
 set_font "$font"
 [ "$language" = en ] || set_language "$language"
 measure
+device am get-config > "$OUT/config.txt" || true
 dpi=$(device wm density | tail -1 | grep -oE '[0-9]+')
 wait "$seeding" || { echo "the seed failed:" >&2; tail -20 "$OUT/seed.log" >&2; exit 1; }
 open_app

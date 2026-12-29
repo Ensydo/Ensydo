@@ -36,7 +36,7 @@ changes steps needs no build.
   without those where nothing moved.
 - `log.txt`: each step, whether it worked and how long it took. A missed step leaves
   `failed-N.png` and the run goes on; the third ends it. The run is red if any step failed.
-- `logcat.txt`, `seed.log`, `emulator.log`.
+- `logcat.txt`, `seed.log`, `emulator.log`, `config.txt` (the phone as Android describes it: size, keys, …).
 
 **The emulator draws on a shared runner's CPU:** its video shows where things are and in what order
 they move, not how smooth it is. Don't judge frame rates, jank or durations from it.
@@ -72,6 +72,7 @@ together: a target with a space needs them. The list is checked before the emula
 | `theme light\|dark`, `font <scale>`, `language <xx>` | changes them while the app runs                                               |
 | `screen <width>x<height>`, `screen phone`            | another screen, in dp (`915x411` on its side, `1280x800` a tablet); back      |
 | `turn side\|upright`                                 | the phone turned; a camera hole and three buttons at its sides from then on   |
+| `keys none`                                          | a phone without a hardware keyboard, from its start on (the emulator has one) |
 | `app start\|stop\|home`                              | opens it, kills it (the next start is cold), goes to the home screen          |
 | `app kill`                                           | ends it in the background, as Android does: `app start` brings back its place |
 | `app compile`                                        | compiles its baseline profile's code, as after a night on a phone             |
