@@ -26,8 +26,19 @@ swipe 50%,80% 50%,20%
 wait 700
 tap settings-section-developer
 wait 1200
-# (In two goes: the switch is further down than one `reach` scrolls.)
-reach dev-list-header-button-shadow
+# (Some of the way first: the switch is further down than `reach` scrolls.)
+swipe 50%,75% 50%,45%
+wait 600
+swipe 50%,75% 50%,45%
+wait 600
+swipe 50%,75% 50%,45%
+wait 600
+swipe 50%,75% 50%,45%
+wait 600
+swipe 50%,75% 50%,45%
+wait 600
+swipe 50%,75% 50%,45%
+wait 600
 reach dev-list-margin
 swipe 50%,75% 50%,55%
 wait 700
@@ -58,6 +69,11 @@ wait 700
 shot on-plus-dragged
 finger move 50%,94% 700
 finger up
+wait 1500
+# (Let go on Inbox it opened the new task's card: the keyboard, then the card.)
+back
+wait 900
+back
 wait 1500
 shot on-after
 theme dark
