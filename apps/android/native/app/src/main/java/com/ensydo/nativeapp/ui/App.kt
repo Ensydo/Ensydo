@@ -1093,8 +1093,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 CommentActions(
                                     onDraft = { vm.keepCommentDraft(task.id, it) },
                                     onSend = { vm.addComment(task.id, it) },
-                                    onEdit = vm::editComment,
-                                    onDelete = vm::deleteComment,
+                                    onEdit = { comment, body, was -> vm.editComment(task.id, comment, body, was) },
+                                    onDelete = { vm.deleteComment(task.id, it) },
                                     onRead = { vm.markCommentsRead(task.id, it) },
                                     onCopyLink = { code -> vm.copyCommentLink(cardList.orEmpty(), task.id, code) },
                                     onAimed = vm.links::aimed,

@@ -50,6 +50,9 @@ data class UndoToast(
     val call: String = "batch",
     /** A deleted comment's or removed calendar's id, or a deleted checklist line's task: its Undo restores it ([call]'s `restore`), the shell's own toast. */
     val restore: String = "",
+    /** The task the deleted comment was on (`commentDeleted`) and when it was written: the Undo finds it there once the task was moved. */
+    val on: String = "",
+    val at: String? = null,
     /** A deleted checklist line (`checklistDeleted`, of task [restore]): its Undo is the core's `checklist.restore`. */
     val line: String = "",
     /** What a Duplicate left in the original (`listDuplicated`), in order: `done`, `comments`, `files`, `assignees`. */
