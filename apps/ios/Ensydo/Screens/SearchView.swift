@@ -68,9 +68,10 @@ struct SearchView: View {
         tags(found)
         lists(found)
         tasks(found.tasks)
+        events(found.events)
       }
       if !found.recent, found.tasks.isEmpty, found.lists.isEmpty, found.tags.isEmpty,
-        found.options.isEmpty
+        found.events.isEmpty, found.options.isEmpty
       {
         nothing
       }
@@ -229,6 +230,24 @@ struct SearchView: View {
           ways.open(.list(.init(list)))
         }
       }
+    }
+  }
+
+  // @feature:search.events
+  private func events(_ hits: [SearchResults.EventHit]) -> some View {
+    ForEach(hits) { event in
+      row {
+        Circle().fill(Tints.color(event.color)).frame(width: 8, height: 8)
+      } text: {
+        Text(event.title.isEmpty ? String(localized: "Untitled") : event.title)
+          .type(Typography.row).foregroundStyle(Tone.foreground).lineLimit(1)
+        Spacer(minLength: 0)
+        Text(Words.time(event)).type(Typography.xs).monospacedDigit()
+          .foregroundStyle(Tone.mutedForeground).lineLimit(1).layoutPriority(1)
+      } action: {
+        card.event = .init(id: event.key)
+      }
+      .accessibilityIdentifier("found \(event.title)")
     }
   }
 
