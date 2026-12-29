@@ -273,6 +273,11 @@ diagnose() {
   echo "--- the phone's log (adbd, low memory, crashes):"
   timeout 20 adb -s $SERIAL logcat -d -b main,system,crash 2>/dev/null |
     grep -iE 'adbd|lowmemorykiller|lmkd|fatal|crash|has died|anr in' | tail -25
+  echo "--- the phone's networks (a change drops the browser's open requests):"
+  timeout 20 adb -s $SERIAL shell dumpsys connectivity 2>/dev/null | tr -d '\r' |
+    grep -E 'Active default network|(dis)?connected|CONNECTED|lost|validat' | cut -c1-240 | tail -40
+  timeout 20 adb -s $SERIAL logcat -d -b main,system 2>/dev/null |
+    grep -E 'ConnectivityService|NetworkMonitor|WifiClientModeImpl|cr_NetworkChange' | cut -c1-240 | tail -40
 }
 # One pass of Playwright on the phone: watched into $1, its output (tee'd by the caller) in $2.
 run() {

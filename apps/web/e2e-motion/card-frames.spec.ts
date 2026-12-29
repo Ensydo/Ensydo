@@ -133,8 +133,14 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
   test(`frames ${id}`, async ({ browser }) => {
     test.setTimeout(6 * 60_000);
     const errors: string[] = [];
+    /** Requests that failed, when and why */
+    const lost: string[] = [];
     const { done, page, stage } = await onPhone(browser, async (page) => {
       page.on('pageerror', (e) => errors.push(e.message));
+      // (Told with a red test only: a chunk the page couldn't load doesn't say why itself.)
+      page.on('requestfailed', (r) =>
+        lost.push(`${new Date().toISOString().slice(11, 23)} ${r.url()} ${r.failure()?.errorText}`),
+      );
       // (Touch only, as a phone: without it the page took the first pointer for a mouse, and +
       // dragged into the list opened no card.)
       return openStage(page, id, {
@@ -236,7 +242,7 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
     }
     await decoderContext.close();
     await done();
-    expect(errors, 'errors on the page').toEqual([]);
+    expect(errors, `errors on the page; requests lost: ${lost.join(', ') || 'none'}`).toEqual([]);
     // (A card that's no longer what CARD finds: nothing checked, and it passed, D2q51B1W.)
     expect(
       measured,
