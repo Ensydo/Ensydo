@@ -259,7 +259,7 @@ private fun HueAndStrength(custom: CustomHue, onPick: (ColorPick) -> Unit) {
             Box(Modifier.fillMaxWidth().height(24.dp).background(Brush.horizontalGradient(rainbow(c, custom.soft)), CircleShape))
         },
     )
-    Choice(listOf("vivid", "soft"), if (custom.soft) "soft" else "vivid", "color-strength", label = {
+    Choice(listOf("vivid", "soft"), if (custom.soft) "soft" else "vivid", "color-strength", name = stringResource(R.string.colour_strength), label = {
         stringResource(if (it == "soft") R.string.colour_soft else R.string.colour_vivid)
     }) { onPick(ColorPick.Soft(it == "soft")) }
 }

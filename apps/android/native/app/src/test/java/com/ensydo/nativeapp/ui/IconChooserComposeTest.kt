@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
@@ -38,9 +39,12 @@ class IconChooserComposeTest : NotesComposeTest() {
                 }
             }
         }
+        // TalkBack has a name for both choices, which nothing on the screen says.
+        rule.onNodeWithTag("icon-type").assertContentDescriptionEquals("Icon type")
         rule.onNodeWithTag("icon-reset").performClick()
         // Lucide's icons come from the assets, off the main thread.
         rule.await { rule.onAllNodesWithTag("icon-grid").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("icon-categories").assertContentDescriptionEquals("Icon category")
         // It opened on the group of the icon it had; hearts are in the first one.
         rule.onNodeWithTag("icon-dumbbell").assertExists()
         rule.onNodeWithTag("icon-categories").performScrollToNode(hasTestTag("icon-categories-general"))
