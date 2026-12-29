@@ -412,6 +412,26 @@ struct BackupTests {
     s.close()
   }
 
+  // @feature:lists.export
+  @Test func aListIsExportedAsJSONAndCSV() async throws {
+    let s = await Device().session()
+    await s.startLocal()
+    let garden = try #require(await s.createList("Garden"))
+    await s.add("Prune the roses", from: .list(garden))
+    await s.add("Call the plumber", from: .anytime)
+    for kind in ["json", "csv"] {
+      let export = try #require(await s.exportList(garden, as: kind))
+      #expect(export.url.lastPathComponent.hasPrefix("Garden-"))
+      #expect(export.url.pathExtension == kind)
+      let text = try String(contentsOf: export.url, encoding: .utf8)
+      #expect(text.contains("Prune the roses") && !text.contains("Call the plumber"))
+      s.drop(export)
+      #expect(!FileManager.default.fileExists(atPath: export.url.path))
+    }
+    #expect(await s.exportList("gone", as: "csv") == nil)
+    s.close()
+  }
+
   // MARK: The zip
 
   private static let space = "0192a7b0-0000-7000-8000-000000000001"

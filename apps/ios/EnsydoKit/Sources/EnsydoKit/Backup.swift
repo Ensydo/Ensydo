@@ -270,9 +270,19 @@ extension Session {
   /// Everything as a JSON file, unencrypted, made on this device.
   // @feature:backup.export-json
   public func exportAll() async -> Export? {
+    await export(["event": "exportAll"], as: "json")
+  }
+
+  /// One list, with every task and what's finished in it, as "json" or "csv".
+  // @feature:lists.export
+  public func exportList(_ id: String, as kind: String) async -> Export? {
+    await export(["event": "export", "id": .string(id), "kind": .string(kind)], as: kind)
+  }
+
+  private func export(_ event: [String: JSON], as kind: String) async -> Export? {
     let end = await run(
-      ["feature": "lists", "event": "exportAll", "now": now], call: "lists",
-      fits: { $0["export"]?.present != nil })
+      .object(event.merging(["feature": "lists", "now": now]) { mine, _ in mine }), call: "lists",
+      fits: { $0["export"]?.string == kind })
     guard case .done(let call, nil) = end, let file = call["exported"]?.present,
       let name = file["name"]?.string, let text = file["text"]?.string
     else { return nil }
