@@ -473,7 +473,7 @@
   },
   "apps/web/src/lib/components/app/SidebarHead.svelte": {
     "ensydo-style/arbitrary-values": {
-      "count": 5
+      "count": 4
     }
   },
   "apps/web/src/lib/components/app/SyncPerks.svelte": {

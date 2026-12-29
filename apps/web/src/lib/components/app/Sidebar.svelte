@@ -22,6 +22,7 @@
   import SidebarColumn from './SidebarColumn.svelte';
   import SidebarSupport from './SidebarSupport.svelte';
   import { sidebarHeld } from '#lib/sidebar-held.js';
+  import { STRIP } from '#lib/redesign-shell.svelte.js';
 
   let {
     view,
@@ -98,8 +99,9 @@
    * opened from it (a list's ⋯, the account's) hold it out.
    */
   let peek = $state(false);
+  // (Search too, over the page: a tap on its icon in the strip left the sidebar out behind it)
   $effect(() => {
-    if (sidebar.open) peek = false;
+    if (sidebar.open || nav.searching) peek = false;
   });
   $effect(() => {
     if (!peek) return;
@@ -131,6 +133,24 @@
       document.removeEventListener('keydown', key);
     };
   });
+
+  /**
+   * The pointer over the strip brings the sidebar out. (On the sidebar itself, not a zone over it: a
+   * tap on one of the strip's icons brings it out and is that icon's all the same. Only over the
+   * strip: as it folds, the rest of it is still there for a moment.)
+   */
+  const toStrip = (e: PointerEvent) => {
+    if (!sidebar.open && !peek && !nav.searching && e.clientX <= STRIP) peek = true;
+  };
+
+  /** Brought out by the keyboard, it goes back once the focus has left it (not into its menus) */
+  const focusLeft = (e: FocusEvent & { currentTarget: HTMLElement }) => {
+    const to = e.relatedTarget;
+    if (!peek || !(to instanceof Element) || e.currentTarget.contains(to)) return;
+    if (e.currentTarget.hasAttribute('data-hover')) return;
+    if (to.closest('[data-slot=dropdown-menu-content], [data-slot=context-menu-content]')) return;
+    peek = false;
+  };
 
   function select(id: string) {
     actionLabel('sidebar-list');
@@ -165,6 +185,9 @@
   data-peek={peek || undefined}
   data-probe="sidebar"
   {@attach sidebarHeld}
+  onpointerenter={toStrip}
+  onpointermove={toStrip}
+  onfocusout={focusLeft}
 >
   {#if built}
     <!-- Phones: the drawer takes the whole width, so nothing beside it to tap away; × closes it
@@ -198,7 +221,10 @@
       {ondeletefilter}
       {calendar}
     >
-      {#snippet head()}{#if desktop}<SidebarHead />{/if}{/snippet}
+      {#snippet head()}{#if desktop}<SidebarHead
+            folded={!sidebar.open && !peek}
+            onout={() => (peek = !sidebar.open)}
+          />{/if}{/snippet}
       {#snippet foot()}
         {#if desktop}
           <!-- The sidebar folds from its foot (Ctrl/⌘+\\ too); folded, the way back is
@@ -257,10 +283,11 @@
   {/if}
 </Sidebar.Root>
 
-<!-- Folded away: the strip at the window's left edge brings the sidebar out. -->
+<!-- Folded away: the strip at the window's left edge brings the sidebar out (under its icons, which
+     do so themselves: toStrip). -->
 {#if !sidebar.open && !peek}
   <div
-    class="fixed inset-y-0 left-0 z-20 hidden w-2 md:block"
+    class="fixed inset-y-0 left-0 z-5 hidden w-2 md:block"
     aria-hidden="true"
     data-testid="sidebar-peek-zone"
     onpointerenter={() => (peek = true)}
