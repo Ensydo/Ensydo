@@ -317,7 +317,7 @@ describe('shares gone meanwhile', () => {
 });
 
 describe('a verified contact stays verified when their invitation is accepted', () => {
-  async function setup() {
+  async function setup(verified = true) {
     const owner = await engineFor(OWNER);
     const { masterKey, publicKey, kemPublicKey } = await newAgentKeys();
     const me = await engineFor(AGENT, masterKey);
@@ -342,7 +342,7 @@ describe('a verified contact stays verified when their invitation is accepted', 
       declineShare: async () => {},
     } as unknown as AccountApi;
     // Security codes compared (or the owner pinned at pairing).
-    await trustContact(me, ownerInfo, true);
+    await trustContact(me, ownerInfo, verified);
     return { me, ownerInfo, share, api };
   }
 
@@ -350,6 +350,12 @@ describe('a verified contact stays verified when their invitation is accepted', 
     const { me, ownerInfo, share, api } = await setup();
     await joinList(api, me, share, false);
     expect(await checkKey(me, ownerInfo)).toEqual({ status: 'known', verified: true });
+  });
+
+  it('one whose codes were never compared stays that way', async () => {
+    const { me, ownerInfo, share, api } = await setup(false);
+    await joinList(api, me, share, false);
+    expect(await checkKey(me, ownerInfo)).toEqual({ status: 'known', verified: false });
   });
 
   it("joined by itself (an agent's owner pinned at pairing)", async () => {
