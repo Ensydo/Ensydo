@@ -112,7 +112,17 @@ public final class Hand {
     }
 
     private static boolean finger(long down, int action, float[] at) {
-        MotionEvent e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, at[0], at[1], 0);
+        // (Said to be a finger: the phone's Files takes no tap from an unknown tool.)
+        MotionEvent.PointerProperties who = new MotionEvent.PointerProperties();
+        who.id = 0;
+        who.toolType = MotionEvent.TOOL_TYPE_FINGER;
+        MotionEvent.PointerCoords where = new MotionEvent.PointerCoords();
+        where.x = at[0];
+        where.y = at[1];
+        where.pressure = 1;
+        where.size = 1;
+        MotionEvent e = MotionEvent.obtain(
+            down, SystemClock.uptimeMillis(), action, 1, new MotionEvent.PointerProperties[] {who}, new MotionEvent.PointerCoords[] {where}, 0, 0, 1, 1, 0, 0, 0, 0);
         e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         boolean done = ui.injectInputEvent(e, true);
         e.recycle();

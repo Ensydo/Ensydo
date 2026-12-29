@@ -139,6 +139,7 @@ class Phone:
         self.size = int(size[0]), int(size[1])
         self.sideways = False
         self.offline = False
+        self.stuck = None
         self.app_server = os.environ["MONKEY_APP_SERVER"]
         self.host_server = os.environ["MONKEY_HOST_SERVER"]
         self.log = subprocess.Popen(["adb", "logcat", "-b", "main,system,crash,events", "-T", "1", "-v", "brief"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace")
@@ -340,10 +341,19 @@ class Phone:
     def network(self, on):
         # Airplane mode leaves adb's tunnel to the server (sign_in in smoke/lib.sh), so that goes too.
         self.offline = not on
+        if on and self.stuck:
+            shell(f"iptables -D {self.stuck}", check=True)
+            self.stuck = None
         shell(f"cmd connectivity airplane-mode {'disable' if on else 'enable'}")
         if self.app_server.startswith("http://127.0.0.1:"):
             port, host = self.app_server.rsplit(":", 1)[1], self.host_server.rsplit(":", 1)[1]
             adb("reverse", *([f"tcp:{port}", f"tcp:{host}"] if on else ["--remove-all"]))
+
+    def stuck_server(self):
+        """Nothing the app sends reaches the server any more, and nothing says so: an upload that doesn't end. Needs root."""
+        # On the phone, for the connections that are open too (adb's tunnel, moved elsewhere, would keep those).
+        self.stuck = f"OUTPUT -p tcp --dport {self.app_server.rsplit(':', 1)[1]} -j DROP"
+        shell(f"iptables -I {self.stuck}", check=True)
 
     def sound(self):
         """What must be true whenever the phone is asked: no crash, no hang, the same process."""
