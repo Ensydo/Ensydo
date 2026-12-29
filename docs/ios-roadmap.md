@@ -1,8 +1,8 @@
 # iOS: from the first version to a release
 
-What's between the app in `apps/ios` and one people can install, in the order to build it. How it works today: [architecture/ios.md](architecture/ios.md). How to build it: [apps/ios/README.md](../apps/ios/README.md). The state of every single feature is the `ios` column of [features/manifest.ts](../features/manifest.ts); this file has only the order and the reasons. As of 28 December 2026.
+What's between the app in `apps/ios` and one people can install, in the order to build it. How it works today: [architecture/ios.md](architecture/ios.md). How to build it: [apps/ios/README.md](../apps/ios/README.md). The state of every single feature is the `ios` column of [features/manifest.ts](../features/manifest.ts); this file has only the order and the reasons. As of 29 December 2026.
 
-**Today:** it runs in the simulator only, unsigned. Tasks, lists, areas, tags, routines, search and reminders work, without an account or logged in to one, with sync. It can't make an account, open attachments or share, and it has no backup.
+**Today:** it runs in the simulator only, unsigned. Steps 1 to 3 below are built, apart from what each of them lists as missing: an account can be made, lost and got back, lists shared, files attached, everything backed up, and all of it works without an account too.
 
 **The look** follows the native Android app, except where iOS has its own way: glass, sheets, menus, back swipe ([DESIGN.md](../apps/ios/DESIGN.md)).
 
@@ -22,39 +22,25 @@ Nothing in steps 1 to 3 waits for any of these.
 
 ## The steps
 
-### 1. Finish what was left half done
+### 1. The everyday screens (built)
 
-On the branch `cloud/K5EMCfye-ios`, not on `next` yet:
+Tasks, lists, areas, tags, saved filters, routines, search, reminders. New work on Android's look or features comes to iOS in the same change from now on, unless there's a good reason against it.
 
-- Folding sections, the pages for an area, a tag, a saved filter and "Assigned to me", and the Reminders page: written, to be compiled and looked at on a Mac.
-- Two bugs: a task dropped below the last row jumps back, and a list's page stays open after the list is archived.
-- **Android's look has moved on since 24 December:** by-date Today, the bar's five places, the list header, task tags as chips, folded subtasks, one look for sheets and menus, the calmer search. New pictures side by side, then the shared parts first.
+### 2. Safe for real data (built)
 
-_Done when_ all UI tests pass and each screen has been compared with today's Android.
+Backups (download, restore, the recovery key, daily ones into a folder), making an account and moving local tasks into it, the ways back in, deleting the account and everything on the device.
 
-### 2. Safe for real data
+_Missing:_ passkeys, which need the paid account (associated domains, step 4).
 
-Before anyone keeps real tasks in it. Without an account, losing the Keychain entry loses everything.
+### 3. What people do every day (built, but for Plan)
 
-1. **Backups:** download, restore and the recovery key. The core makes and reads them already; the app adds the zip and the Files sheet. Daily backups into a folder later, since iOS decides when an app runs in the background.
-2. **Making an account**, with the recovery key and the emailed code, and moving local tasks into it.
-3. **Every way back in:** password, recovery key, another device, a session the server ended, a store that doesn't open. Passkeys follow in step 4: they need the paid account (associated domains).
-4. **Deleting the account and everything on the device.** Apple requires account deletion in the app wherever an account can be made ([guideline 5.1.1(v)](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage)).
+Comments, attachments, sharing, groups, Updates, the calendar, boards, notebooks, import, templates, first steps and tips.
 
-The account's calls and most settings pages are begun on `cloud/K5EMCfye-ios-settings`. _Done when_ a UI test makes an account, loses the app and gets its tasks back, and the security review has passed.
+_Missing_, in this order:
 
-### 3. What people do every day
-
-In this order, by how often it's used:
-
-1. Comments: reply, edit, delete, unread, drafts.
-2. Attachments: pictures, camera, files, viewer.
-3. Sharing: invite, accept, members, assign, leave. With a security review.
-4. Updates: "For you" beside Reminders.
-5. The calendar, then boards and notebooks.
-6. The remaining settings, import, templates, first steps and tips.
-
-Files, sharing, Updates and the calendar are begun below the app on `cloud/K5EMCfye-ios-sharing-2`; their views were never compiled. _Done when_ a list shared between Android and iOS works both ways.
+1. The calendar's Plan mode.
+2. Editing a picture before it's attached, and drawings.
+3. What the manifest calls `partial` or has no `ios` entry for, by how often it's used.
 
 ### 4. On a phone: TestFlight
 
@@ -78,7 +64,7 @@ _Done when_ the owner has used it as their own app for two weeks without losing 
 
 ### 6. After that
 
-A widget, the share sheet, Siri and Shortcuts, lock screen actions, Ask, search by meaning, an Apple Watch app. The share sheet is the first one to pull forward: it's how tasks get in from other apps.
+A widget, Siri and Shortcuts, lock screen actions, Ask, search by meaning, an Apple Watch app. The share sheet was pulled forward and is there: it's how tasks get in from other apps.
 
 ## Open decisions
 
