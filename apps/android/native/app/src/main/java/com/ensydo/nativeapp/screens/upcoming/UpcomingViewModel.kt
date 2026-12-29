@@ -73,6 +73,13 @@ class UpcomingViewModel(
     // @feature:views.smart-board
     val showsBoard: StateFlow<Boolean> = screen.showsBoard
 
+    /** The core's today, of the list or the board, whichever is shown; null before it's there. */
+    val today: String?
+        get() = if (showsBoard.value) {
+            (board.value as? ScreenState.Ready)?.model?.today?.ifEmpty { null }
+        } else {
+            (state.value as? ScreenState.Ready)?.model?.today
+        }
 
     /** View options' Layout: `list` or `board`, kept on this device. */
     // @feature:views.smart-board

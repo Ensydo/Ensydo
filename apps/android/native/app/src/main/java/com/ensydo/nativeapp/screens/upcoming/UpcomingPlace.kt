@@ -116,7 +116,7 @@ fun UpcomingPlace(
         null -> Box(Modifier.fillMaxSize().testTag(Route.Upcoming.tag))
         UpcomingPart.Tasks -> {
             val title = stringResource(R.string.view_upcoming)
-            SideEffect { kept.show(title) { (vm.state.value as? ScreenState.Ready)?.model?.today } }
+            SideEffect { kept.show(title) { vm.today } }
             UpcomingScreen(vm, ui, onOpenTask, onCheck, onDropDay, listState, switcher = { Unfolding(fold) { ViewSwitch(null, glide) { if (it != null) open(it) } } }, strip = strip, onDropColumn = onDropColumn, again = again)
         }
         UpcomingPart.Calendar -> Box(Modifier.fillMaxSize().testTag(Route.Upcoming.tag)) {
