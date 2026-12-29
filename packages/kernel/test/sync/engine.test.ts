@@ -3900,8 +3900,11 @@ describe('SyncEngine', () => {
 
     it('makes a template from a list and lists from it, with the dates moved along', async () => {
       const { a, list } = await twoDevices();
-      await updateList(a, list, { color: 'red', layout: 'board', description: 'About' });
+      const view = { group: 'none', sort: 'date' } as const;
+      await updateList(a, list, { color: 'red', layout: 'board', description: 'About', view });
       const section = await createSection(a, list, { name: 'Packing', order: 'a0' });
+      await createSection(a, list, { name: 'Afterwards', order: 'a2' });
+      await createSection(a, list, { name: 'On the way', order: 'a1' });
       const parent = await createItem(a, list, {
         title: 'bag',
         order: 'a0',
@@ -3935,13 +3938,17 @@ describe('SyncEngine', () => {
         color: 'red',
         layout: 'board',
         description: 'About',
+        view,
       });
-      const newSection = records.find((r) => r.payload?.type === 'section');
+      const sections = records
+        .flatMap((r) => (r.payload?.type === 'section' ? [{ id: r.id, ...r.payload.fields }] : []))
+        .sort((x, y) => ((x.order ?? '') < (y.order ?? '') ? -1 : 1));
+      expect(sections.map((s) => s.name)).toEqual(['Packing', 'On the way', 'Afterwards']);
       const items = records.flatMap((r) =>
         r.payload?.type === 'item' ? [{ id: r.id, ...r.payload.fields }] : [],
       );
       const bag = items.find((i) => i.title === 'bag')!;
-      expect(bag.section).toBe(newSection?.id);
+      expect(bag.section).toBe(sections[0]?.id);
       expect(bag.start).toEqual({ date: '2026-11-01', time: '08:00' });
       expect(bag.deadline).toEqual({ date: '2026-11-03', time: null });
       expect(bag.assignee ?? null).toBeNull();
