@@ -236,8 +236,8 @@ class PlusPlace internal constructor(private val ui: Chrome, val drop: PlusDrop,
     }
 
     /** Where the page's rows start and end (px in the root). */
-    internal val from get() = ui.plus.left + ui.plus.side
-    internal val to get() = ui.plus.left + ui.plus.width - ui.plus.side
+    internal val rowsFrom get() = ui.plus.left + ui.plus.side
+    internal val rowsTo get() = ui.plus.left + ui.plus.width - ui.plus.side
 
     /** The card is through: the + [grows] in its corner, or is just there again, where the card went. */
     internal fun back(grows: Boolean) {
