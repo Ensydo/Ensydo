@@ -730,6 +730,30 @@ describe('files of records the server took late (hlkvLLvN)', () => {
     expect(store.files.has(`${list}/${a}`)).toBe(true);
     expect(await engine.filesToCheck()).toEqual([]);
   });
+
+  it('keeps every file to do while the list doesn’t sync (402), and sends them once it does', async () => {
+    const { store, state, engine, list } = await online();
+    state.refusing = true;
+    const item = await createItem(engine, list, { title: 'Passport', order: 'a0' });
+    const files: string[] = [];
+    for (const name of ['a', 'b', 'c'])
+      files.push(
+        await addAttachment(engine, item, { name, type: '', data: bytes(name) }, state.now),
+      );
+    const copies = new Map(files.map((id) => [id, store.files.get(`${list}/${id}`)!]));
+    const read = async (id: string) => copies.get(id)!;
+    await sync(engine);
+    state.now += 25 * HOUR;
+    store.files.clear();
+    state.refusing = false;
+    await engine.sync();
+
+    for (const id of files) store.refuse.set(id, 402);
+    expect(await restoreFiles(engine, read)).toEqual({ uploaded: 0, failed: 0 });
+    store.refuse.clear();
+    expect(await restoreFiles(engine, read)).toEqual({ uploaded: 3, failed: 0 });
+    expect([...store.files.keys()].sort()).toEqual(files.map((id) => `${list}/${id}`).sort());
+  });
 });
 
 describe('saved filters and calendars', () => {
@@ -971,9 +995,14 @@ describe('deleteRemovedFiles (aFGY0hzv)', () => {
     expect(store.files.has(`${list}/${a}`)).toBe(false);
   });
 
-  it('waits for the stamp too: a removing device whose clock ran late leaves its Undo time', () => {
+  it.each([
+    // Its deletedAt says two hours ago, but it was stamped (HLC) a minute ago.
+    ['the entry’s own stamp', 60_000, undefined],
+    ['the stamp of its removal, however long ago it was added', 40 * 24 * HOUR, 60_000],
+  ])('waits for %s: a removing device whose clock ran late leaves its Undo time', (_, t, ts) => {
     const space = 'space-1';
     const now = Date.parse('2026-12-02T08:00:00Z');
+    const hlc = (ago: number) => formatHlc({ wall: now - ago, counter: 0, device: 'd' });
     const record = {
       id: 'a',
       spaceId: space,
@@ -982,8 +1011,8 @@ describe('deleteRemovedFiles (aFGY0hzv)', () => {
         fields: {
           attachments: {
             f1: {
-              // Its deletedAt says two hours ago, but it was stamped (HLC) a minute ago.
-              t: formatHlc({ wall: now - 60_000, counter: 0, device: 'd' }),
+              t: hlc(t),
+              ...(ts === undefined ? {} : { ts: { deletedAt: hlc(ts) } }),
               fields: {
                 name: 'a',
                 type: '',
