@@ -884,7 +884,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 
     /// Those of `records` (tasks about to go) with a comment written or edited here that the
     /// server doesn't have yet. It didn't go with its task, as whoever deleted that hadn't seen
-    /// it, and without the task it would show nowhere (Kw8dzUlF).
+    /// it, and without the task it would show nowhere (Kw8dzUlF). Not one only sent again as it
+    /// was (`touch`), nor one deleted here.
     async fn commented_here(&self, records: &[LocalRecord]) -> Result<Vec<String>> {
         let is =
             |r: &LocalRecord, kind: &str| r.payload.as_ref().is_some_and(|p| type_of(p) == kind);
@@ -900,12 +901,16 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let item = r.payload.as_ref()?.get("fields")?.get("item")?;
             item.as_str().map(str::to_owned)
         };
+        let written = |r: &LocalRecord| {
+            let Some(p) = r.payload.as_ref().filter(|_| r.dirty && is(r, "comment")) else {
+                return false;
+            };
+            let deleted = p.get("fields").and_then(|f| f.get("deletedAt"));
+            deleted.is_none_or(Value::is_null)
+                && !r.synced.as_ref().is_some_and(|was| as_base(p, was))
+        };
         let below = self.storage.children_of(&tasks).await?;
-        Ok(below
-            .into_iter()
-            .filter(|r| r.dirty && is(r, "comment"))
-            .filter_map(on)
-            .collect())
+        Ok(below.into_iter().filter(written).filter_map(on).collect())
     }
 
     /// `forgetRescued`: lets kept records go (rescued): brought over, or let go of by the user.

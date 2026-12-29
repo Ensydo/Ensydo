@@ -899,7 +899,8 @@ async fn restore_once<St: StorageAdapter, T: Transport, Sh: Shell>(
 }
 
 /// `letGoDraft`: lets a draft go, with what was kept along with it: gone from this device for
-/// good. Comments left on it are deleted for good everywhere.
+/// good. The user's own comments left on it are deleted for good everywhere; somebody else's are
+/// theirs to let go of.
 ///
 /// # Errors
 /// The engine's.
@@ -913,8 +914,20 @@ pub async fn let_go_draft<St: StorageAdapter, T: Transport, Sh: Shell>(
         forget.extend(d.with.iter().cloned());
     }
     engine.forget_rescued(&forget).await?;
-    if let Some(d) = draft.filter(|d| !d.left.is_empty()) {
-        engine.purge(&d.left, &[], &[]).await?;
+    let left = draft.map(|d| d.left).unwrap_or_default();
+    let me = engine.personal_space();
+    let own: Vec<String> = (engine.storage.get_many(&left).await?.into_iter().flatten())
+        .filter(|r| {
+            let author = r
+                .payload
+                .as_ref()
+                .and_then(|p| str_field(fields_of(p), "author"));
+            author.is_none_or(|a| a == me)
+        })
+        .map(|r| r.id)
+        .collect();
+    if !own.is_empty() {
+        engine.purge(&own, &[], &[]).await?;
     }
     Ok(())
 }

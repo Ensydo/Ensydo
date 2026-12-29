@@ -9223,6 +9223,39 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       }
     });
 
+    it("Let go leaves another member's comment, which they have a draft of themselves (Kw8dzUlF)", async () => {
+      const { engines, from } = await devices(3);
+      const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'Call the vet', order: 'a0' });
+      for (const e of [a, b, c]) await e.sync();
+      await createComment(b, x, { body: 'mine', author: userId });
+      await createComment(c, x, { body: 'theirs', author: await newId() });
+      await purgeItems(a, [x]);
+      for (let i = 0; i < 2; i++) for (const e of [a, b, c]) await e.sync();
+      await letGoDraft(b, x);
+      for (let i = 0; i < 2; i++) for (const e of [b, a, c]) await e.sync();
+      for (const e of [a, b, c]) expect(await commentsOn(e, x)).toEqual(['theirs']);
+      expect(await b.rescued()).toEqual([]);
+      expect(drafts(await c.rescued(), await c.storage.all()).map((d) => d.id)).toEqual([x]);
+    });
+
+    it('a comment only deleted here, or sent again as it was, makes no draft of its deleted task (Kw8dzUlF)', async () => {
+      const { engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'Call the vet', order: 'a0' });
+      for (const e of [a, b]) await e.sync();
+      // Deleted by a device that hadn't seen the comments: they stay.
+      const gone = await createComment(b, x, { body: 'take back', author: userId });
+      const same = await createComment(b, x, { body: 'as it was', author: userId });
+      await purgeItems(a, [x]);
+      await b.sync();
+      await deleteComment(b, gone, new Date().toISOString());
+      await b.storage.modify([same], (r) => (r ? { ...r, dirty: true, rev: r.rev + 1 } : r));
+      for (const e of [a, b]) await e.sync();
+      expect(await b.storage.get(x)).toBeUndefined();
+      expect(await b.rescued()).toEqual([]);
+    });
+
     it('a comment deleted for good elsewhere, its task still there: Restore puts it back on the task', async () => {
       const { engines, from } = await devices();
       const [a, b] = engines as [SyncEngine, SyncEngine];
