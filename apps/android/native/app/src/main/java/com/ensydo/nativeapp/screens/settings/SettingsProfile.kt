@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -119,8 +121,8 @@ data class OwnProfile(
 fun ProfileSettings(profile: OwnProfile?, onChange: (ProfileChange) -> Unit, modifier: Modifier = Modifier, hint: String? = null) {
     val focus = LocalFocusManager.current
     val c = LocalColors.current
-    var name by remember(profile?.name) { mutableStateOf(profile?.name.orEmpty()) }
-    var letters by remember(profile?.initials) { mutableStateOf(profile?.initials.orEmpty()) }
+    var name by rememberTyped(profile?.name.orEmpty())
+    var letters by rememberTyped(profile?.initials.orEmpty())
     // Picture without one only shows the upload until one is picked (the web's `chosen`).
     var chosen by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -210,6 +212,19 @@ fun ProfileSettings(profile: OwnProfile?, onChange: (ProfileChange) -> Unit, mod
             LettersColour(profile, onChange)
         }
     }
+}
+
+/** A field's text: [stored], and what another device makes of it, unless it's being typed over. */
+@Composable
+private fun rememberTyped(stored: String): MutableState<String> {
+    val typed = remember { mutableStateOf(stored) }
+    var was by remember { mutableStateOf(stored) }
+    LaunchedEffect(stored) {
+        // (What was just saved comes back trimmed, the letters in capitals.)
+        if (typed.value == was || typed.value.trim().equals(stored, ignoreCase = true)) typed.value = stored
+        was = stored
+    }
+    return typed
 }
 
 /** The letters' colour: Default, then the palette. */
