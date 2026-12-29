@@ -293,12 +293,32 @@ describe('lists from before areas', () => {
     const { ann } = await people(world, ['ann']);
     await createList(ann.engine, { name: 'Elsewhere', order: 'a0' });
     const area = await createArea(ann.engine, { name: 'Home', order: 'a1' });
+    // (The one whose ID comes last is the first in the area.)
     const chores = await createList(ann.engine, { name: 'Chores', order: 'a5' });
-    const garden = await createList(ann.engine, { name: 'Garden', order: 'a4' });
+    const garden = await createList(ann.engine, { name: 'Garden', order: 'a5' });
+    const first = [chores, garden].sort()[1]!;
+    await updateList(ann.engine, first, { order: 'a4' });
     for (const id of [chores, garden]) await setPlacement(ann.engine, id, area);
     await createItem(ann.engine, area, { title: 'Call plumber', order: 'a0' });
     expect(await foldAreas(ann.s, { local: true })).toBe(true);
-    expect(await ann.titles(garden)).toEqual(['Call plumber']);
+    expect(await ann.titles(first)).toEqual(['Call plumber']);
+  });
+
+  it('tasks in an area someone may only read stay there, also when they filed a list of theirs in it', async () => {
+    const world = new World();
+    const { ann, bob } = await people(world, ['ann', 'bob']);
+    const area = await createArea(ann.engine, { name: 'Home', order: 'a0' });
+    await ann.engine.sync();
+    await invite(ann, area, bob, 'viewer');
+    await bob.accept();
+    await createArea(bob.engine, { name: 'Mine', order: 'a1' });
+    const own = await createList(bob.engine, { name: 'Notes', order: 'a2' });
+    await filed(bob, own, area);
+    await createItem(ann.engine, area, { title: 'Call plumber', order: 'a0' });
+    await ann.engine.sync();
+    await bob.engine.sync();
+    await foldAreas(bob.s);
+    expect(await bob.titles(own)).toEqual([]);
   });
 
   it('tasks in someone else’s list with lists inside stay where they are', async () => {
@@ -449,7 +469,7 @@ describe('what the apps do by themselves after a sync says how much it did, and 
     expect([await confirmKeyVersions(bob.s), await confirmKeyVersions(bob.s)]).toEqual([1, 0]);
     await bob.engine.sync();
     await ann.engine.sync();
-    expect(await reencryptLists(ann.s)).toBeGreaterThan(0);
+    expect(await reencryptLists(ann.s)).toBe(3);
     await ann.engine.sync();
     expect(await reencryptLists(ann.s)).toBe(0);
   });
@@ -468,6 +488,21 @@ describe('what the apps do by themselves after a sync says how much it did, and 
     await ann.engine.sync();
     expect(await resendInvites(ann.s)).toBe(0);
   });
+});
+
+it('a new device doesn’t ask again for keys that another one took after the identity reset', async () => {
+  const world = new World();
+  const { ann, bob } = await people(world, ['ann', 'bob'], { old: true });
+  await shared(ann, 'Home', [bob]);
+  world.reset();
+  await ann.restart();
+  await bob.restart();
+  await ann.engine.sync();
+  expect(await takeNewKeys(ann.s)).toBe(1);
+  await ann.engine.sync();
+  const next = { ...ann.s, engine: await ann.device() };
+  await next.engine.sync();
+  expect(await takeNewKeys(next)).toBe(0);
 });
 
 describe('a new device that finds no word on who owns a list', () => {
