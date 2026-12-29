@@ -2,7 +2,7 @@
 
 Tests of the real native app on an emulator, with a server and the CLI as the account's other device (8nq2R9Xq):
 
-- **`user.py`**: a random user. It does what a person can (opens lists, adds, edits, drags, ticks, undoes, searches, opens sheets, goes back, turns the phone, switches theme and font size, leaves and returns, loses the network) and after every step looks: no crash, no hang, nothing stuck, no empty screen. It keeps its own account of the tasks and compares it with what the CLI reads. The CLI also changes the same tasks meanwhile, as another device would: titles, ticks, comments, subtasks, and the notes the user is typing in.
+- **`user.py`**: a random user. It does what a person can (opens lists, adds, edits, drags, ticks, undoes, searches, opens sheets, goes back, turns the phone, switches theme and font size, leaves and returns, loses the network) and after every step looks: no crash, no hang, nothing stuck, no empty screen. It keeps its own account of the tasks and compares it with what the CLI reads. The CLI also changes the same tasks meanwhile, as another device would: titles, ticks, comments, subtasks, deleting one, and the notes the user is typing in.
 - **`killed.py`**: types or changes something, ends the app right after and opens it again. The page, the open task, the typed text and the unsent changes must be there. `ended` is Android ending a background app (`am kill`, its saved state stays); `died` is the process gone with the app in front (`kill -9`, nothing but what was written stays).
 - **`together.py`**: another device changes a task's notes while they're being typed in here (xPVCgqqw). Nobody's words may go or come twice, and typing goes on where it was.
 
@@ -19,7 +19,7 @@ By hand: the workflow `native-inspect.yml` with `what` = `monkey`, and `monkey` 
 
 `run` takes an earlier run's APK and server, so a round takes minutes. What it saw (the log, and where it broke a screenshot, the tree of the screen and the phone's log) is the artifact `native-inspect`.
 
-Every night `nightly.yml` runs the cases and two users with new seeds.
+Every night `nightly.yml` runs all the cases (`killed`, `together`) and two users with new seeds.
 
 ## When it's red
 
