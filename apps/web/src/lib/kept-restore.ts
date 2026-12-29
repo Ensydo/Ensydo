@@ -173,9 +173,10 @@ async function redo(
     if (own.some(([f, ...v]) => f === field && (!v.length || same(v[0], value)))) return true;
     return !act.since || stampsOf(payload, [field])[field] === act.since[field];
   };
-  // In the trash: only an Undo that brings it back.
-  if (now.deletedAt && !(act.op === 'set' && 'deletedAt' in act.to))
-    return act.op === 'trash' ? leaves(act) : [];
+  // In the trash: an Undo that brings it back, and what was typed in its checklist, which stays
+  // with it as its title and notes do.
+  const kept = act.op === 'set' ? 'deletedAt' in act.to : act.op === 'new' || act.op === 'line';
+  if (now.deletedAt && !kept) return act.op === 'trash' ? leaves(act) : [];
   if (act.op === 'new') {
     // Added, but not all of its checklist yet: that's a write of its own.
     const missing = Object.entries(act.checklist ?? {}).filter(([l]) => !now.checklist?.[l]);
