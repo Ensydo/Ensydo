@@ -8,6 +8,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.RealCore
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.shared.Vault
@@ -94,6 +95,24 @@ class AskRealCoreTest {
         }
     }
 
+    /**
+     * Task [title], once the core's screens have it: its id. An add ends when the task is stored, a
+     * moment before the core has read it back, and Ask knows only the tasks read (a later one is gone to it).
+     */
+    private fun added(vm: AppViewModel, title: String): String {
+        val before = vm.addEnds.newest
+        vm.addTask(title, inbox = true)
+        until("$title stored") { vm.addEnds.newest != before }
+        val id = vm.addEnds.newest!!
+        val key = Route.Card(id).coreKey
+        vm.screens.watch(key) {}.use {
+            until("$title in the core's screens") {
+                vm.screens.read(key)?.let { JSONObject(it).optJSONObject("row")?.optString("id") } == id
+            }
+        }
+        return id
+    }
+
     // @feature:ask.ask @feature:ask.make-tasks
     @Test
     fun aQuestionMakesTheTickedTasks() {
@@ -146,9 +165,7 @@ class AskRealCoreTest {
         Ask.form.model = "fake"
         Ask.save()
         until("saved") { Ask.setup?.choice != null }
-        val before = vm.addEnds.newest
-        vm.addTask("Pack", inbox = true)
-        until("the task") { vm.addEnds.newest != before }
+        added(vm, "Pack")
 
         Ask.talk.draft = "Rename it and do it today"
         Ask.talk.send()
@@ -184,10 +201,7 @@ class AskRealCoreTest {
         vm.getStarted()
         until("ready") { vm.states.value.phase == Phase.Ready && vm.states.value.browse?.inbox != null }
         until("Ask's setup") { Ask.setup != null }
-        val before = vm.addEnds.newest
-        vm.addTask("Trip to Rome", inbox = true)
-        until("the task") { vm.addEnds.newest != before }
-        val task = vm.addEnds.newest!!
+        val task = added(vm, "Trip to Rome")
 
         // No model: the setup, nothing sent.
         Ask.suggest(task)
