@@ -5,6 +5,7 @@ import {
   readFileSync,
   writeFileSync,
   mkdirSync,
+  rmSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,14 +19,21 @@ const payloadOf = (marker: string) =>
 describe('the unpacked kernel cache', () => {
   let cache: string;
   let before: string | undefined;
+  const made: string[] = [];
+  const newCache = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ensydo-cache-'));
+    made.push(dir);
+    return dir;
+  };
   beforeEach(() => {
-    cache = mkdtempSync(join(tmpdir(), 'ensydo-cache-'));
+    cache = newCache();
     before = process.env.XDG_CACHE_HOME;
     process.env.XDG_CACHE_HOME = cache;
   });
   afterEach(() => {
     if (before === undefined) delete process.env.XDG_CACHE_HOME;
     else process.env.XDG_CACHE_HOME = before;
+    for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
   const dirs = () => readdirSync(join(cache, 'ensydo')).filter((n) => n.startsWith('kernel-'));
 
@@ -55,7 +63,7 @@ describe('the unpacked kernel cache', () => {
     await kernelFromPayload(payload);
     const [dir] = dirs();
     // In another cache, as a new process finds it: Node keeps a module it loaded, by its path.
-    cache = process.env.XDG_CACHE_HOME = mkdtempSync(join(tmpdir(), 'ensydo-cache-'));
+    cache = process.env.XDG_CACHE_HOME = newCache();
     mkdirSync(join(cache, 'ensydo', dir!), { recursive: true });
     writeFileSync(join(cache, 'ensydo', dir!, 'kernel.wasm'), wasm);
     const planted = join(cache, 'ensydo', dir!, 'glue.mjs');
