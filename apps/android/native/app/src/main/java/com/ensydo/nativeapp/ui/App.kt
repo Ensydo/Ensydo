@@ -26,14 +26,9 @@ import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.runtime.Composable
@@ -220,10 +215,6 @@ fun EnsydoApp(vm: AppViewModel) {
 
 /** The M key's presses ([AppViewModel.moveKey]): what offers Move to opens it on one. */
 val LocalMoveKey = staticCompositionLocalOf<Flow<Unit>> { emptyFlow() }
-
-/** The ground the columns stand on: the header's own shade. */
-@Composable
-private fun windowGround(): androidx.compose.ui.graphics.Color = rememberSunkTones(PageHead("", emptyList(), LocalColors.current.foreground)).surface
 
 /** Another page opened: the task open beside the page before it closes, saved (not one that came with the new page: a link's, a new note's). */
 @Composable
@@ -517,8 +508,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val px = density.density
         val barBottom = Bar.bottom()
         BesideLeaves(ui, route)
-        // (The list's own column has the page's ground, which its header and sheet are drawn on.)
-        if (columns.count > 1) Box(Modifier.fillMaxSize().background(windowGround())) { ListColumn(columns) { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) } }
+        if (columns.count > 1) ColumnsGround(columns)
         val listEnd = with(density) { (columns.browse + columns.list).toPx() }
         val plusCenter = Offset(
             listEnd - (Bar.edge(shape).value + Bar.plus.value / 2f) * px,
@@ -748,8 +738,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         SideEffect { ui.listDrop.columnEnd = with(density) { columns.browse.toPx() } }
         if (ready && columns.browse > 0.dp) {
             LaunchedEffect(Unit) { if (ui.barCard == BarCard.Browse) ui.barCard = null }
-            val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 10.dp
-            Box(Modifier.width(columns.browse).fillMaxHeight().padding(start = 2.dp, top = top).testTag("browse-column")) { browseCard(true) }
+            BrowseColumn(columns) { browseCard(true) }
         }
         if (ready && !route.fullScreen && bulk != null) {
             ListColumn(columns) { BulkBar(
