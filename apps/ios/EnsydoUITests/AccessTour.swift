@@ -45,10 +45,17 @@ nonisolated extension TourTests {
     for screen in screens {
       let app = XCUIApplication()
       app.launchArguments = screen.arguments
+      let filled = XCTDarwinNotificationExpectation(notificationName: "com.ensydo.ios.demo-filled")
       app.launch()
       let title = app.descendants(matching: .any)[screen.title].firstMatch
       XCTAssert(title.waitForExistence(timeout: 20), "\(screen.name) isn't there")
       Thread.sleep(forTimeInterval: 1)
+      // The demo's tasks come in for some seconds, on the page and on Browse behind it. The audit
+      // was at it meanwhile, and could name something that was gone by then (29 Dec).
+      if screen.arguments.contains("-demo") {
+        wait(for: [filled], timeout: 60)
+        Thread.sleep(forTimeInterval: 1)
+      }
       found += audit(app, screen.name)
       for _ in 0..<screen.further {
         app.swipeUp()
