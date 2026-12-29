@@ -23,12 +23,6 @@ pub fn routine_of(fields: &JsValue, stamps: &JsValue) -> Result<JsValue, JsValue
     json_out(&Value::Object(routines::routine_of(&f, stamps.as_ref())))
 }
 
-/// `routines.ts` `oftenOfGoal`
-#[wasm_bindgen(js_name = "routines__oftenOfGoal")]
-pub fn often_of_goal(goal: &JsValue) -> Result<JsValue, JsValue> {
-    json_out(&routines::often_of_goal(Some(&json_in(goal)?)))
-}
-
 /// `routines.ts` `defaultStep`
 #[wasm_bindgen(js_name = "routines__defaultStep")]
 #[must_use]
@@ -182,15 +176,6 @@ pub fn period_progress(
         ("met", Value::Bool(p.met)),
     ]);
     json_out(&object_json(entries))
-}
-
-/// `routines.ts` `lastDone`
-#[wasm_bindgen(js_name = "routines__lastDone")]
-pub fn last_done(t: &JsValue, before: Option<String>) -> Result<JsValue, JsValue> {
-    Ok(opt_string(routines::last_done(
-        &track(t)?,
-        opt_date(before).as_deref(),
-    )))
 }
 
 /// `routines.ts` `nextDueDate`

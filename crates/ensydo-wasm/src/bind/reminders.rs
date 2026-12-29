@@ -367,12 +367,6 @@ pub fn item_reminds(f: &JsValue) -> Result<bool, JsValue> {
     Ok(kernel::item_reminds(&obj(f)?))
 }
 
-/// `reminders.ts` `remindsEveryOccurrence`
-#[wasm_bindgen(js_name = "reminders__remindsEveryOccurrence")]
-pub fn reminds_every_occurrence(f: &JsValue) -> Result<bool, JsValue> {
-    Ok(kernel::reminds_every_occurrence(&obj(f)?))
-}
-
 /// `reminders.ts` `occurrences`
 #[wasm_bindgen(js_name = "reminders__occurrences")]
 pub fn occurrences(

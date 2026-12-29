@@ -117,12 +117,6 @@ export declare function moveHabit(
   listId: string | null,
   mode?: HabitMode,
 ): Promise<string>;
-/** The records that go with these habits: their logs and this user's habitPrefs. */
-export declare function habitRecordsOf(
-  engine: SyncEngine,
-  ids: string[],
-  records?: LocalRecord[],
-): Promise<string[]>;
 export type HabitCategoryValues = Required<HabitCategoryFields>;
 /** Adds a habit category (a heading on the Habits page), in the personal space. Returns its ID. */
 export declare function createHabitCategory(

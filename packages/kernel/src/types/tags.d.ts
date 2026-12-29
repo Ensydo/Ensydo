@@ -4,8 +4,6 @@
  */
 /** "work/meeting/a" → "work/meeting"; a top-level tag has none. */
 export declare function parentTag(tag: string): string | null;
-/** The last part: "work/meeting" → "meeting" */
-export declare const tagLabel: (tag: string) => string;
 /** The tag is `parent` or inside it (any depth), in any spelling. */
 export declare function tagWithin(tag: string, parent: string): boolean;
 /** The task's tags include `tag` or one inside it. */
