@@ -866,6 +866,24 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         .await
     }
 
+    /// As [`Self::forget_rescued`], for what was brought over: only as it was then. What a sync (also
+    /// of another tab) kept of the same record meanwhile stays, and is looked at next: its version
+    /// counts as seen, so it wouldn't be kept again.
+    pub(crate) async fn forget_brought(&self, brought: &[Rescued]) -> Result<()> {
+        let mut newer: Vec<Rescued> = Vec::new();
+        self.update_queue::<Rescued>(meta::RESCUED, |mut list| {
+            list.retain(|k| !brought.contains(k));
+            newer = list
+                .iter()
+                .filter(|k| brought.iter().any(|b| b.id == k.id && b.local == k.local))
+                .cloned()
+                .collect();
+            list
+        })
+        .await?;
+        self.look_at_moves(&rescued_ids(&newer)).await
+    }
+
     /// `rejoinMoved`: brings over what moves left behind, if a sync step found something to look
     /// at (`moves_to_check`): [`crate::moved::rejoin_moved`]. Its failure is only warned about,
     /// as in TS. Whether it went through (or had nothing to do).
@@ -967,12 +985,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         .await
     }
 
-    /// Takes the moves looked at out of storage again.
+    /// Takes the moves looked at out of storage again, but for those to look at once more.
     async fn moves_checked(&self, ids: &[String]) -> Result<()> {
         if self.queue::<String>(meta::MOVES_TO_CHECK).await?.is_empty() {
             return Ok(());
         }
-        let ids: BTreeSet<&str> = ids.iter().map(String::as_str).collect_set();
+        let again = self.st().moves_to_check.clone();
+        let ids: BTreeSet<&str> = ids
+            .iter()
+            .filter(|id| !again.contains(*id))
+            .map(String::as_str)
+            .collect_set();
         self.update_queue::<String>(meta::MOVES_TO_CHECK, |mut list| {
             list.retain(|id| !ids.contains(id.as_str()));
             list

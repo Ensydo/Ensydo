@@ -1139,7 +1139,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             .warn(&format!("changes kept of {id} are too large for {}", to.id));
     };
     let mut waits: Option<TransportError> = None;
-    let mut done: Vec<String> = Vec::new();
+    let mut done: Vec<Rescued> = Vec::new();
     for kept in rescued {
         let p = &kept.payload;
         // Of several copies, one that can be written.
@@ -1174,14 +1174,14 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         match to {
             Some(to) if writable(&to.space_id) && type_of(p) == "habitLog" => {
                 match bring_days(engine, p, &kept.space_id, to).await {
-                    Ok(_) => done.push(kept.id.clone()),
+                    Ok(_) => done.push(kept.clone()),
                     // As for a task below.
                     Err(EngineError::RecordTooLarge { .. }) => too_large(&kept.id, to),
                     Err(e) => return Err(e),
                 }
             }
             Some(to) if writable(&to.space_id) => match merge_kept(engine, &kept, to).await {
-                Ok(()) => done.push(kept.id.clone()),
+                Ok(()) => done.push(kept.clone()),
                 // Too large together: it stays kept, and the others go on.
                 Err(EngineError::RecordTooLarge { .. }) => too_large(&kept.id, to),
                 // Kept until attachments are on again; what has no files goes on.
@@ -1199,13 +1199,13 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
                 // was moved to is still to come.
                 let old = type_of(p) == "habitLog" && now - kept.at > TRASH_DAYS * DAY_MS;
                 if kept.partial == Some(true) || old {
-                    done.push(kept.id.clone());
+                    done.push(kept.clone());
                 }
             }
         }
     }
     if !done.is_empty() {
-        engine.forget_rescued(&done).await?;
+        engine.forget_brought(&done).await?;
     }
 
     // Check-ins of a routine that was moved on, which the move didn't know: the first of a year on
