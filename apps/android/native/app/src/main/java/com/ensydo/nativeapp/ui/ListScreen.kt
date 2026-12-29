@@ -151,6 +151,14 @@ fun ListScreen(
 }
 
 /**
+ * The room under a page's last row, or a board's column's last card: scrolled to the end it stands clear
+ * above the bar and its +, and above the jump button where that's over the + ([jumpAbove]).
+ */
+@Composable
+internal fun endRoom(jumpAbove: Boolean): Dp =
+    (if (jumpAbove) 216.dp else 180.dp) + barGrown() + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+/**
  * A page: its header, which stays (ui/SunkHeader.kt), over [content] (44 dp task rows with no lines), which
  * scrolls under it. Every top-level screen is one.
  */
@@ -194,7 +202,6 @@ fun Page(
 ) {
     val density = LocalDensity.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // The last row ends above the jump button there too.
     val jumpAbove = jump != null && isPhone() && devOn(DevSwitches.JumpAbovePlus)
 
@@ -236,7 +243,7 @@ fun Page(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().onGloballyPositioned { plusRoom.placed(ui, it.boundsInRoot(), plusInset, plusSide) }.then(plusRoom.taps(ui)).then(plusRoom.parts(ui, listState)).testTag("tasks"),
-            contentPadding = PaddingValues(start = side, end = side, bottom = bottom ?: ((if (jumpAbove) 216.dp else 180.dp) + barGrown() + nav)),
+            contentPadding = PaddingValues(start = side, end = side, bottom = bottom ?: endRoom(jumpAbove)),
         ) {
             // (Over the item after it: the page's round corners end below this one, and a heading there has a ground of its own.)
             item(key = "header") { CompositionLocalProvider(LocalListMargin provides 0.dp) { Column(Modifier.zIndex(1f).toEdges(side)) {
