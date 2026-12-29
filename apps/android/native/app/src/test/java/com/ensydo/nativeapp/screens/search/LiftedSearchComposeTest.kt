@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.search
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,8 +25,11 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
+import com.ensydo.nativeapp.ui.DevState
+import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.FloatSearchContent
+import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.SearchPick
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -59,8 +63,10 @@ class LiftedSearchComposeTest : NotesComposeTest() {
     private var model by mutableStateOf(recent)
     private var chips by mutableStateOf(emptyList<FilterOption>())
 
+    private var dev by mutableStateOf(DevState())
+
     private fun show(searches: List<RecentSearch>?, recentPlaces: List<BarChoice> = emptyList(), lastOpen: String? = null) = rule.setContent {
-        EnsydoTheme {
+        CompositionLocalProvider(LocalDev provides dev) { EnsydoTheme {
             FloatSearchContent(
                 "",
                 model,
@@ -86,7 +92,32 @@ class LiftedSearchComposeTest : NotesComposeTest() {
                 places = recentPlaces,
                 lastOpen = lastOpen,
             )
+        } }
+    }
+
+    /** The lists' side margin (Settings › Developer, nmQasenk) is on every page of the results; the field stays. */
+    @Test
+    fun theSideMarginIsOnTheRecentOnesTheResultsAndTheFilters() {
+        show(emptyList())
+        fun left(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left
+        fun follows(name: String, at: () -> Float) {
+            val field = rule.onNodeWithTag("search-input").fetchSemanticsNode().boundsInRoot
+            val usual = at()
+            rule.runOnIdle { dev = DevState().withValue(DevSwitches.ListMargin, 32) }
+            rule.waitForIdle()
+            assertEquals(name, usual + 16 * rule.density.density, at(), 1.5f)
+            assertEquals("$name, the field", field, rule.onNodeWithTag("search-input").fetchSemanticsNode().boundsInRoot)
+            rule.runOnIdle { dev = DevState() }
+            rule.waitForIdle()
         }
+        follows("recent") { left("Water the plants") }
+        rule.onNodeWithTag("search-filter-button").performClick()
+        follows("filters") { rule.onNodeWithTag("search-filter-back").fetchSemanticsNode().boundsInRoot.left }
+        rule.onNodeWithTag("search-filter-button").performClick()
+        rule.onNodeWithTag("search-input").performTextInput("dentist")
+        model = found
+        rule.waitForIdle()
+        follows("results") { left("Dentist's number") }
     }
 
     // @feature:search.recent
