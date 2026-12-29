@@ -625,7 +625,11 @@ mod tests {
     const T0: f64 = 1_793_491_200_000.0; // 2026-11-01
     /// An HLC stamp at `ms`.
     fn hlc(ms: f64) -> String {
-        format!("{:012x}0000", ms as u64)
+        crate::hlc::format_hlc(&crate::hlc::HlcParts {
+            wall: ms as u64,
+            counter: 0,
+            device: "aa".into(),
+        })
     }
     fn iso(ms: f64) -> String {
         crate::repo::iso_string(ms).unwrap()
@@ -737,6 +741,109 @@ mod tests {
         // Unshared list: what the task says about itself is this user's.
         assert_eq!(events[0].get("by"), Some(&json!("me")));
         assert_eq!(events[4].get("on"), Some(&json!("list")));
+    }
+
+    #[test]
+    fn every_kind_of_entry_shows_under_its_name() {
+        let said = [
+            ("created", "created"),
+            ("completed", "completed"),
+            ("cancelled", "cancelled"),
+            ("reopened", "reopened"),
+            ("deleted", "deleted"),
+            ("restored", "restored"),
+            ("archived", "archived"),
+            ("unarchived", "unarchived"),
+            ("moved", "moved"),
+            ("movedOut", "moved"),
+        ];
+        for (k, shown) in said {
+            let entries = json!([{ "at": T0, "item": "t1", "k": k }]);
+            let events = history_events([chunk("log1", "L2", entries)], opts());
+            assert_eq!(kinds(&events), [format!("t1:{shown}")]);
+        }
+    }
+
+    #[test]
+    fn a_task_from_before_the_history_tells_who_did_what_when() {
+        let fields = json!({
+            "createdBy": "ann", "assignee": "me", "assignedBy": "bob",
+            "completedAt": iso(T0 + 5000.0), "completedBy": "ann",
+            "deletedAt": iso(T0 + 9000.0),
+        });
+        let event = |kind: &str, at: f64, by: Value, list: &str| {
+            json!({
+                "key": format!("t1:~{kind}"), "at": at, "by": by, "list": list, "item": "t1",
+                "kind": kind,
+            })
+        };
+        let told = |list: &str, fields: Value| -> Vec<Value> {
+            history_events([item("t1", list, fields, T0)], opts())
+                .into_iter()
+                .map(Value::Object)
+                .collect()
+        };
+        let mut assigned = event("assigned", T0, "bob".into(), "L2");
+        assigned["field"] = "assignee".into();
+        assigned["new"] = "me".into();
+        let events = told("L2", fields);
+        assert_eq!(events.len(), 4, "{events:?}");
+        for want in [
+            // In a shared list nobody knows who trashed it.
+            event("deleted", T0 + 9000.0, Value::Null, "L2"),
+            event("completed", T0 + 5000.0, "ann".into(), "L2"),
+            assigned,
+            event("created", T0, "ann".into(), "L2"),
+        ] {
+            assert!(events.contains(&want), "{want} in {events:?}");
+        }
+        // Assigned by nobody known: nothing to tell. In a list of one's own it was oneself.
+        assert_eq!(
+            told(
+                "L1",
+                json!({ "assignee": "me", "createdBy": null, "deletedAt": iso(T0 + 1.0) })
+            ),
+            [
+                event("deleted", T0 + 1.0, "me".into(), "L1"),
+                event("created", T0, "me".into(), "L1"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_list_tells_when_it_was_made_and_put_away_and_a_move_from_where_to_where() {
+        let put_away = json!({ "archivedAt": iso(T0 + 1.0), "deletedAt": iso(T0 + 2.0) });
+        let moved = json!([
+            { "at": T0 + 3.0, "item": "t1", "k": "moved", "from": "L2", "to": "L1", "via": "mcp" },
+            { "at": T0 + 4.0, "item": "L1", "on": "list", "k": "unarchived" },
+        ]);
+        let events: Vec<Value> =
+            history_events([list("L1", put_away), chunk("log1", "L1", moved)], opts())
+                .into_iter()
+                .map(Value::Object)
+                .collect();
+        let own = |kind: &str, at: f64| {
+            json!({
+                "key": format!("L1:~{kind}"), "at": at, "by": "me", "list": "L1", "item": "L1",
+                "on": "list", "kind": kind, "title": "L1",
+            })
+        };
+        assert_eq!(
+            events,
+            [
+                json!({
+                    "key": "log1:1", "at": T0 + 4.0, "by": "bob", "list": "L1", "item": "L1",
+                    "on": "list", "kind": "unarchived",
+                }),
+                json!({
+                    "key": "log1:0", "at": T0 + 3.0, "by": "bob", "list": "L1", "item": "t1",
+                    "kind": "moved", "from": "L2", "to": "L1", "via": "mcp",
+                }),
+                own("deleted", T0 + 2.0),
+                own("archived", T0 + 1.0),
+                own("created", T0),
+            ]
+        );
     }
 
     #[test]
