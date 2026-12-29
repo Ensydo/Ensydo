@@ -10,6 +10,8 @@ public struct ListLook: Hashable, Sendable, Codable {
   var defaultView: JSON?
   /// Finished tasks in a section of their own at the end; nil and false: not shown.
   var done: Bool?
+  /// A page of tasks from every list is shown as a board; a list says so itself.
+  public internal(set) var board: Bool?
   /// The tasks whose subtasks are folded on this device, in every list; the core leaves them out.
   var foldedSubtasks: [String] = []
   /// For as long as the page is open.
@@ -17,7 +19,7 @@ public struct ListLook: Hashable, Sendable, Codable {
   /// An area laid out as a board elsewhere, whose lists the core would leave out.
   var asRows = false
 
-  private enum CodingKeys: CodingKey { case view, defaultView, done }
+  private enum CodingKeys: CodingKey { case view, defaultView, done, board }
 
   public init() {}
 
@@ -60,6 +62,10 @@ public protocol Viewed: Decodable, Sendable {
 public final class Listing<Model: Viewed> {
   public private(set) var shown: Shown<Model> = .loading
   public private(set) var look: ListLook
+  /// A page of tasks from every list as a board, while it's shown as one; nil until it's there.
+  public private(set) var board: SmartBoard?
+  /// Which board it can be; nil: none, or a list's.
+  public let boards: SmartOf?
   /// Its filter left tasks out of what's shown.
   public private(set) var narrowed = false
   /// The parts folded on this device, by their keys.
@@ -77,11 +83,12 @@ public final class Listing<Model: Viewed> {
   private static var foldedSubtasks: String { "folded subtasks" }
 
   private init(
-    _ name: String, isList: Bool, _ hub: ScreenHub, _ kept: UserDefaults,
+    _ name: String, isList: Bool, boards: SmartOf? = nil, _ hub: ScreenHub, _ kept: UserDefaults,
     key: @escaping (ListLook) -> ScreenKey
   ) {
     self.name = name
     self.isList = isList
+    self.boards = boards
     self.key = key
     self.hub = hub
     self.kept = kept
@@ -118,7 +125,26 @@ public final class Listing<Model: Viewed> {
       }
     }
     screen.onMissing = { [weak self] in self?.shown = .missing }
+    guard let boards, look.board == true else {
+      board = nil
+      return await screen.run()
+    }
+    let columns = ScreenModel<SmartBoard>(.smartBoard(boards, look), hub)
+    columns.onModel = { [weak self] in self?.board = $0 }
+    async let laid: Void = columns.run()
     await screen.run()
+    await laid
+  }
+
+  /// Shown as a board on this device.
+  public var isBoard: Bool {
+    get { boards != nil && look.board == true }
+    set { change { $0.board = newValue ? true : nil } }
+  }
+
+  /// Those that apply to what's shown: a board has others to choose from.
+  public var options: ListOptions? {
+    isBoard ? board?.options ?? shown.model?.options : shown.model?.options
   }
 
   public var filter: ListFilter {
@@ -135,7 +161,7 @@ public final class Listing<Model: Viewed> {
   /// they apply; nil: not chosen.
   public func choose(_ option: String, _ value: JSON?) {
     // What was chosen a moment ago may not be on the page yet.
-    guard case .object(var view)? = look.view ?? shown.model?.options.view else { return }
+    guard case .object(var view)? = look.view ?? options?.view else { return }
     view[option] = value
     change { $0.view = .object(view) }
   }
@@ -155,7 +181,7 @@ public final class Listing<Model: Viewed> {
 
   /// As this device's defaults have it.
   public func reset() {
-    let back = shown.model?.options.reset
+    let back = options?.reset
     change { $0.view = back }
   }
 
@@ -210,18 +236,20 @@ extension Listing where Model == ListScreen {
 
 extension Listing where Model == Today {
   public convenience init(today hub: ScreenHub, kept: UserDefaults = .standard) {
-    self.init("today", isList: false, hub, kept) { .view("today", $0) }
+    self.init("today", isList: false, boards: .today, hub, kept) { .view("today", $0) }
   }
 }
 
 extension Listing where Model == Gathered {
   public convenience init(_ what: Gathering, _ hub: ScreenHub, kept: UserDefaults = .standard) {
-    self.init(what.name, isList: false, hub, kept) { .gathered(what, $0) }
+    self.init(
+      what.name, isList: false, boards: what == .notes ? nil : .gathered(what), hub, kept
+    ) { .gathered(what, $0) }
   }
 }
 
 extension Listing where Model == Upcoming {
   public convenience init(upcoming hub: ScreenHub, kept: UserDefaults = .standard) {
-    self.init("upcoming", isList: false, hub, kept) { .view("upcoming", $0) }
+    self.init("upcoming", isList: false, boards: .upcoming, hub, kept) { .view("upcoming", $0) }
   }
 }
