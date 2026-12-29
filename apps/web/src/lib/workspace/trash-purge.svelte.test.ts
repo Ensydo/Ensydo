@@ -6,6 +6,10 @@ const toast = vi.hoisted(() => ({
   undo: undefined as (() => unknown) | undefined,
   /** What was said with an Undo: where Show leads, and the Undo */
   said: [] as { message: string; undo: () => unknown; to?: object }[],
+  /** What was said without one */
+  noted: [] as { message: string; to?: object }[],
+  /** A phone's: whether the task sheet has the screen */
+  phoneNav: { sheet: false, away: false },
 }));
 // (The real ones reach SvelteKit's runtime.)
 vi.mock('#lib/undo.js', () => ({
@@ -16,7 +20,13 @@ vi.mock('#lib/undo.js', () => ({
     toast.undo = cancel;
   },
 }));
-vi.mock('#lib/feedback.svelte.js', () => ({ feedback: { note: () => {}, warn: () => {} } }));
+vi.mock('#lib/feedback.svelte.js', () => ({
+  feedback: {
+    note: (message: string, to?: object) => toast.noted.push({ message, to }),
+    warn: () => {},
+    phoneNav: toast.phoneNav,
+  },
+}));
 vi.mock('#lib/app.svelte.js', () => ({
   app: { tagColors: {}, spaces: [], setTagColors: () => {} },
 }));
@@ -74,6 +84,7 @@ async function setUp() {
   const sel = { alongMove: (_id: string, move: () => Promise<string | undefined>) => move() };
   const act = new ListActions({ data, sel } as unknown as Workspace);
   toast.said.length = 0;
+  toast.noted.length = 0;
   act.purge('', tasks, lists);
   const here = async () =>
     (await storage.getMany([...tasks, ...lists])).flatMap((r) => (r ? [r.id] : []));
@@ -164,6 +175,28 @@ it('restores a task whose list is deleted to the Inbox, says so, and Undo trashe
   await toast.said[0]!.undo();
   expect(await stored(storage, inbox)).toEqual([{ ...there, trashed: true }]);
 });
+
+// @feature:history.trash
+it.each(['sheet', 'away'] as const)(
+  'says it at once over a card open on a phone (%s), where an Undo would wait',
+  async (covers) => {
+    const { storage, act, inbox, task } = await withListsTask();
+    toast.phoneNav[covers] = true;
+    try {
+      await act.restoreTask(task);
+    } finally {
+      toast.phoneNav[covers] = false;
+    }
+    const [there] = await stored(storage, inbox);
+    expect(toast.said).toEqual([]);
+    expect(toast.noted).toEqual([
+      {
+        message: 'Restored to your Inbox, because its list is deleted',
+        to: { listId: inbox, taskId: there!.id },
+      },
+    ]);
+  },
+);
 
 // @feature:history.trash
 it('restores a task in place without a word when its list is there', async () => {
