@@ -60,8 +60,8 @@ struct NewsTests {
     , "own": {"round": \(round), "device": {"kind": "browser", "browser": "Chrome", "os": "Windows"},
       "icon": "computer", "count": 1, "listId": "l", "taskId": "t", "others": [],
       "lines": [{"taskId": "t", "subject": "Buy stamps", "changes": [
-        {"said": "completed", "count": 1, "dateOnly": false},
-        {"said": "setPriority", "count": 1, "dateOnly": true,
+        {"said": "completed", "dateOnly": false},
+        {"said": "setPriority", "dateOnly": true,
          "detail": {"detail": "priorities", "old": 0, "new": 2}}]}]}
     """
   }
