@@ -1,0 +1,54 @@
+# Settings' search in the header: one Back closes it with nothing typed; words typed, the phone
+# turned and the app left keep it. Closing the keyboard counts only without a hardware one.
+keys none
+wait 2000
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+tap page-search
+wait 1500
+shot search-empty
+record start back-empty
+back
+wait 1500
+record stop
+shot back-empty-closed
+aim page-search
+tap page-search
+wait 1500
+fill settings-search "time"
+wait 1200
+shot search-typed
+record start back-typed
+back
+wait 1500
+shot back-typed-stays
+aim settings-search
+back
+wait 1500
+record stop
+shot back-typed-closed
+aim page-search
+tap page-search
+wait 1500
+swipe 50%,45% 50%,25%
+wait 900
+aim settings-search
+shot scrolled
+app home
+wait 1500
+app start
+wait 2500
+aim settings-search
+shot left-and-back
+turn side
+wait 2500
+aim settings-search
+shot turned
+turn upright
+wait 2500
+aim settings-search
+shot upright-again
