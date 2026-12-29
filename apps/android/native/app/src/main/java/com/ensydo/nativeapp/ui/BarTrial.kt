@@ -34,14 +34,19 @@ object BarTrial {
 /** Opens search from a page's header; null: the header has no search button (the bar has Search). */
 val LocalPageSearch = staticCompositionLocalOf<(() -> Unit)?> { null }
 
-/** The bar as this device's Developer has it: the new navigation's, its height, its labels. */
+/** The bar as this device's Developer has it ([dev]): the new navigation's, its height, its labels, the gap round the current place. */
 @Composable
-fun barShape(): BarShape {
-    val five = devOn(DevSwitches.BarTrial)
-    val labels = !devOn(DevSwitches.BarLabels)
-    val set = LocalDev.current.value(DevSwitches.BarHeight) ?: return BarShape(five, labels = labels)
-    return BarShape(five, maxOf(set.dp, lowestBar(five, labels)), labels)
+fun barShape(dev: DevState = LocalDev.current): BarShape {
+    val five = dev.isOn(DevSwitches.BarTrial)
+    val labels = !dev.isOn(DevSwitches.BarLabels)
+    val height = dev.value(DevSwitches.BarHeight)?.let { maxOf(it.dp, lowestBar(five, labels)) } ?: BarShape.usual(five)
+    val gap = dev.value(DevSwitches.BarGap)?.let { minOf(it.dp, widestGap(height, labels)) } ?: Bar.usualGap(height)
+    return BarShape(five, height, labels, gap = gap)
 }
+
+/** The widest gap round the current place's capsule here: with [labels], as wide as the names fit in it at the phone's text size. */
+@Composable
+fun widestGap(height: Dp, labels: Boolean): Dp = Bar.widestGap(height, if (labels) barNameHeight() else null)
 
 /** The lowest the bar can be here, in whole dp: with [labels], as low as they fit at the phone's text size. */
 @Composable
