@@ -1182,7 +1182,7 @@ public final class Session {
   static let leaving = "leaving"
   private static let sessionGone: Set = ["unauthenticated", "http_401"]
   private static let quiet: Set = ["sync", "import", "feedback", "feedbackThreads", "guide", "tips", "usage",
-    "report", "plan",
+    "report", "plan", "remindersUploaded",
   ]
   private static let codeAgain: Set = ["wrong_code", "unreachable"]
 
@@ -2387,6 +2387,7 @@ public final class Session {
           filesAgain()
           usageSynced()
           planSynced()
+          remindersSynced()
         }
       }
       if let error, let list = call["unshare"]?.string {

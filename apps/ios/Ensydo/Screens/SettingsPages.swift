@@ -137,6 +137,8 @@ struct NotificationsPage: View {
   let settings: Settings
   @Environment(Session.self) private var session
   @State private var testFailed = false
+  @State private var emails: ReminderEmails?
+  @State private var emailsFailed = false
 
   var body: some View {
     SettingsGroup(hint: "The server learns when a reminder is due, never what it says.") {
@@ -175,6 +177,8 @@ struct NotificationsPage: View {
         ForEach(streaks, id: \.self) { Text($0.map(Words.time) ?? String(localized: "Off")).tag($0) }
       }
     }
+    .task { emails = await session.reminderEmails() }
+    if let emails { byEmail(emails) }
     SettingsGroup {
       Button("Send test notification") {
         Task {
@@ -195,6 +199,36 @@ struct NotificationsPage: View {
         }
       }
       .foregroundStyle(Tone.foreground)
+    }
+  }
+
+  private func byEmail(_ emails: ReminderEmails) -> some View {
+    SettingsGroup {
+      Toggle(isOn: Binding { emails.confirmed && emails.on } set: { email($0, emails) }) {
+        SettingsWithHint(
+          "Email me when a reminder is due",
+          emails.confirmed
+            ? "To \(emails.address). The email only says that a reminder is due: the server can’t read your tasks. At most 50 a day."
+            : "To \(emails.address), once you confirm it with the link we emailed you. The email only says that a reminder is due: the server can’t read your tasks. At most 50 a day."
+        )
+      }
+      .disabled(!emails.confirmed)
+      .accessibilityIdentifier("reminder emails")
+      if emailsFailed {
+        FormError(words: String(localized: "That didn’t work. Check your connection and try again."))
+      }
+    }
+  }
+
+  /// Switched at once, and back if the server didn't take it.
+  private func email(_ on: Bool, _ was: ReminderEmails) {
+    emails = .init(address: was.address, confirmed: was.confirmed, on: on)
+    Task {
+      let done = await session.setReminderEmails(on)
+      withAnimation(.snappy) {
+        emailsFailed = !done
+        if !done { emails = was }
+      }
     }
   }
 
