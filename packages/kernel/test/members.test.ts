@@ -1432,6 +1432,30 @@ describe('a key from a profile share never serves a list (tD53bfvE)', () => {
     expect(await phone.currentKeyId(space)).toBeUndefined();
   });
 
+  it('a device that took such a key for a list’s stops writing with it once the contact comes', async () => {
+    const world = new World();
+    const bob = await world.user('bob');
+    const mal = await world.madeUp('mal');
+    await trustContact(bob.engine, mal.info, false);
+    await bob.engine.sync();
+    const [old, phone] = [await bob.device(), await bob.device()];
+    await old.sync();
+    // The old app sends the profile's key first, and only then whose profile it is.
+    const space = await newId();
+    await storeSpaceKey(old, {
+      spaceId: space,
+      version: 1,
+      key: await toBase64(await generateKey()),
+    });
+    await old.sync();
+    await phone.sync();
+    expect(await phone.currentKeyId(space)).toBe(spaceKeyId(space, 1));
+    await oldContactProfile(old, mal.id, space);
+    await old.sync();
+    await phone.sync();
+    expect(await phone.currentKeyId(space)).toBeUndefined();
+  });
+
   it('a list the server calls a profile names no one a list inside it comes along from', async () => {
     const world = new World();
     const [ann, bob, cy] = [
@@ -1563,6 +1587,11 @@ describe('profiles still open, but a profile key opens nothing else (tD53bfvE)',
     await bob.engine.sync();
     expect(await bob.engine.spaceKey(p2.space, 1)).toBeUndefined();
     expect((await names(bob)).sort()).toEqual(['Ann', 'Ann']);
+    // A new name still arrives, with the space long known as a profile.
+    await updateProfile(other.engine, p2.space, { name: 'Cy' });
+    await other.engine.sync();
+    await bob.engine.sync();
+    expect((await names(bob)).sort()).toEqual(['Ann', 'Cy']);
   });
 
   it('a list record under a profile key, or a profile key stored the old way for a list, shows nothing', async () => {

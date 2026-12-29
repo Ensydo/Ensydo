@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
 use ensydo_kernel::encoding::to_base64;
-use ensydo_kernel::keys::moved_record_id;
+use ensydo_kernel::keys::{moved_record_id, record_ids};
 use ensydo_kernel::record_crypto::{RecordAddress, decrypt_json, encrypt_json};
 use ensydo_kernel::repo::comments::{CommentValues, create_comment};
 use ensydo_kernel::repo::drafts::{self, let_go_draft, restore_draft};
@@ -20,6 +20,7 @@ use ensydo_kernel::repo::items::{create_item, move_item, update_item};
 use ensydo_kernel::repo::lists::create_list;
 use ensydo_kernel::repo::typed_edits::{TYPED_EDITS, restore};
 use ensydo_kernel::repo::write::update_fields;
+use ensydo_kernel::sharing::store_space_key;
 use ensydo_kernel::sync::engine::{Options, RecordRef, Rescued, SyncEngine, space_key_id};
 use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
 use ensydo_kernel::sync::storage::{
@@ -854,6 +855,8 @@ fn a_record_that_comes_back_as_another_type_keeps_the_one_here() {
     edit(&a, &t, json!({"body": "written offline"}));
     let p = record(&a, "section", json!({"name": "x", "order": "a0"}));
     put(&srv, &l, &t, &k, &p);
+    // A list too, which only takes the place of what is under its own ID.
+    let p = record(&a, "list", json!({"name": "x", "order": "a0"}));
     put(&srv, &l, &still, &k, &p);
     sync(&a);
     assert_eq!(value(&a, &t, "body"), "written offline");
@@ -933,6 +936,140 @@ fn a_list_replaces_what_is_none_under_its_own_id() {
     assert_eq!(value(&a, &l, "name"), "Groceries");
     assert_eq!(drafts(&a)[0].payload["fields"]["title"], "x");
     settled(&srv, &[&a]);
+}
+
+/// Another member who has no newer key yet edits a task this device has an unsent edit of, written
+/// under the newer one: both edits stay.
+#[test]
+fn an_unsent_edit_under_a_newer_key_takes_in_anothers_under_the_older_one() {
+    let (srv, a) = setup();
+    let (l, k, t) = one_task(&srv, &a);
+    let mut theirs = payload(&a, &t).unwrap();
+    run(store_space_key(&a, &l, 2, &to_base64(&[9; 32]), &[])).unwrap();
+    edit(&a, &t, json!({"title": "edited here"}));
+    assert_eq!(local(&a, &t).key_id, space_key_id(&l, 2));
+    change(&a, &mut theirs, "body", "from someone else");
+    put(&srv, &l, &t, &k, &theirs);
+    sync(&a);
+    let b = device(&srv);
+    sync(&b);
+    for e in [&a, &b] {
+        assert_eq!(value(e, &t, "title"), "edited here");
+        assert_eq!(value(e, &t, "body"), "from someone else");
+    }
+    settled(&srv, &[&a, &b]);
+}
+
+/// A tab with a build from before keyed IDs, left open next to this one, changes something: the
+/// server refuses it under the ID it has there, so it goes out under the one it belongs to
+/// (DWeeKF6U).
+#[test]
+fn what_an_old_build_wrote_in_another_tab_still_gets_to_the_server() {
+    let (srv, a) = setup();
+    let (l, _) = list(&a, "L");
+    let t = task(&a, &l, json!({"title": "v1", "order": "a0"}));
+    sync(&a);
+    let old = "0000abcd-0000-8000-8000-000000000001".to_owned();
+    let written = LocalRecord {
+        id: old.clone(),
+        space_id: me(),
+        key_id: "master".into(),
+        payload: Some(record(&a, "follow", json!({"item": t, "on": true}))),
+        seq: 0,
+        dirty: true,
+        rev: 1,
+        synced: None,
+        pending: None,
+    };
+    a.storage.r.borrow_mut().insert(old.clone(), written);
+    // Another change of the user's isn't held up by it either.
+    edit(&a, &t, json!({"title": "v2"}));
+    sync(&a);
+    let id = record_ids::follow(run(a.id_key()).unwrap().as_slice(), &t).unwrap();
+    let b = device(&srv);
+    sync(&b);
+    assert_eq!(value(&b, &id, "item"), json!(t));
+    assert_eq!(value(&b, &t, "title"), "v2");
+    assert_eq!(payload(&a, &old), None);
+    settled(&srv, &[&a, &b]);
+}
+
+/// Someone else's device gave the list another ID key. Who is in the list and the check-ins move
+/// to where it puts them, or each would be there twice, once per key.
+#[test]
+fn who_is_in_a_list_and_its_check_ins_move_with_a_new_id_key() {
+    let (srv, a) = setup();
+    let (l, k) = list(&a, "L");
+    sync(&a);
+    let (user, habit) = (uuid(5), uuid(6));
+    let ids = |key: &[u8]| {
+        [
+            record_ids::member(key, &user).unwrap(),
+            record_ids::habit_log(key, &habit, &user, 2025).unwrap(),
+        ]
+    };
+    let was = ids(&run(a.list_id_key(&l, false)).unwrap().unwrap());
+    let now = ids(&[3; 32]);
+    let days = json!({"2025-12-23": {"t": a.now(), "fields": {"count": 1}}});
+    let held = [
+        record(&a, "member", json!({"user": user, "publicKey": "AA=="})),
+        record(
+            &a,
+            "habitLog",
+            json!({"habit": habit, "user": user, "year": 2025, "days": days}),
+        ),
+    ];
+    for (id, p) in was.iter().zip(&held) {
+        put(&srv, &l, id, &k, p);
+    }
+    let viewer = device(&srv);
+    sync(&a);
+    sync(&viewer);
+    let mut p = payload(&a, &l).unwrap();
+    change(&a, &mut p, "idKey", &to_base64(&[3; 32]));
+    put(&srv, &l, &l, &k, &p);
+
+    // Who may only view the list keeps what there is until it came from someone who may write.
+    let here = |e: &Eng| {
+        let there = |id: &&String| payload(e, id).is_some();
+        let ids = was.iter().chain(&now).filter(there);
+        ids.cloned().collect::<Vec<_>>()
+    };
+    set_role(&srv, &l, SpaceRole::Viewer);
+    sync(&viewer);
+    assert_eq!(here(&viewer), was);
+    assert!(run(viewer.storage.dirty()).unwrap().is_empty());
+    let (id, p) = (&now[1], &held[1]);
+    put(&srv, &l, id, &k, p);
+    sync(&viewer);
+    assert_eq!(here(&viewer), [was[0].clone(), now[1].clone()]);
+
+    set_role(&srv, &l, SpaceRole::Owner);
+    sync(&a);
+    assert_eq!(here(&a), now);
+    assert_eq!(value(&a, &now[0], "user"), json!(user));
+    assert_eq!(value(&a, &now[1], "days"), days);
+    // On the server too: a new device has each of them once.
+    for id in &was {
+        assert!(srv.borrow().rows[&(l.clone(), id.clone())].data.is_none());
+    }
+    let b = device(&srv);
+    sync(&b);
+    assert_eq!(here(&b), now);
+    sync(&viewer);
+    assert_eq!(here(&viewer), now);
+    settled(&srv, &[&a, &b, &viewer]);
+
+    // Another key, with nothing under it yet: the list's record alone is enough.
+    let next = ids(&[4; 32]);
+    let mut p = payload(&a, &l).unwrap();
+    change(&a, &mut p, "idKey", &to_base64(&[4; 32]));
+    put(&srv, &l, &l, &k, &p);
+    sync(&a);
+    assert!(next.iter().all(|id| payload(&a, id).is_some()));
+    for id in &now {
+        assert!(srv.borrow().rows[&(l.clone(), id.clone())].data.is_none());
+    }
 }
 
 // ---- records too large together ----
