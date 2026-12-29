@@ -7,7 +7,10 @@ import { fakeFetch } from './fake-fetch.ts';
 import {
   find,
   findFull,
+  findIos,
   findPush,
+  IOS,
+  IOS_JOBS,
   main,
   notReusable,
   PENDING,
@@ -373,6 +376,88 @@ describe('next’s push: a commit whose own full run was green', () => {
     expect(readFileSync(out, 'utf8')).toBe('pr_run=31\n');
     expect(said).toMatch(/Same commit as the full run https:\S+\/runs\/11, green in every job/);
     expect(existsSync(none)).toBe(false);
+  });
+});
+
+// xDzlhfj8: the Macs are few, and the iOS lanes run the app by hand before they push to next.
+describe('next’s push of the iOS app: a commit whose own run by hand was green', () => {
+  const SHA = 'e'.repeat(40);
+  const LIST = `GET /repos/Ensydo/Ensydo/actions/workflows/ios.yml/runs?head_sha=${SHA}&event=workflow_dispatch&per_page=30`;
+  const ios = (over: Partial<Run> = {}) =>
+    run({ path: IOS, event: 'workflow_dispatch', head_sha: SHA, run_attempt: 1, ...over });
+  const jobs = (over: Record<string, string> = {}) =>
+    ['reuse', ...IOS_JOBS, 'cli', 'inspection'].map((name) => ({
+      name,
+      conclusion: over[name] ?? (/cli|insp/.test(name) ? 'skipped' : 'success'),
+    }));
+  const api = (r: Run, j = jobs()) => ({
+    [LIST]: [200, { workflow_runs: [r] }] as [number, unknown],
+    [`GET /repos/Ensydo/Ensydo/actions/runs/${r.id}/jobs?per_page=100&page=1`]: [
+      200,
+      { total_count: j.length, jobs: j },
+    ] as [number, unknown],
+  });
+  const look = (routes: Parameters<typeof fakeFetch>[0]) =>
+    findIos(fakeFetch(routes).f, 't', { repo: REPO, sha: SHA });
+
+  it('the app built, its pictures and all its tests green: counts', async () => {
+    expect((await look(api(ios()))).run?.id).toBe(11);
+  });
+
+  it('only the inspection, a red part, another commit or a second attempt: no', async () => {
+    const none = Object.fromEntries(IOS_JOBS.slice(1).map((n) => [n, 'skipped']));
+    for (const [routes, why] of [
+      [api(ios(), jobs(none)), /didn't run pictures, tests-1, tests-2, tests-3/],
+      [api(ios(), jobs({ 'tests-2': 'skipped' })), /didn't run tests-2/],
+      [api(ios(), jobs({ 'tests-2': 'failure' })), /tests-2 failure/],
+      [api(ios(), jobs({ inspection: 'failure' })), /inspection failure/],
+      [api(ios({ head_sha: HEAD })), /another commit/],
+      [api(ios({ run_attempt: 2 })), /attempt 2/],
+      [api(ios({ status: 'in_progress', conclusion: null })), /in_progress/],
+      [{ [LIST]: [200, { workflow_runs: [] }] as [number, unknown] }, /no run by hand/],
+    ] as [Parameters<typeof fakeFetch>[0], RegExp][]) {
+      const got = await look(routes);
+      expect(got.run, String(why)).toBeNull();
+      expect(got.why.join()).toMatch(why);
+    }
+  });
+
+  it('only on next: main’s push saves the core’s cache, an iOS branch’s was asked for', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'same-tree-ios-'));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const wrote: Record<string, string | null> = {};
+    for (const ref of ['next', 'main', 'cloud/K5EMCfye-x']) {
+      const out = join(dir, ref.replace('/', '-'));
+      const env = {
+        GITHUB_OUTPUT: out,
+        GITHUB_REPOSITORY: REPO,
+        GITHUB_EVENT_NAME: 'push',
+        GITHUB_REF: `refs/heads/${ref}`,
+        GITHUB_SHA: SHA,
+        GH_TOKEN: 't',
+        SAME_WORKFLOW: IOS,
+      };
+      expect(await main(env, fakeFetch(api(ios())).f)).toBe(0);
+      wrote[ref] = existsSync(out) ? readFileSync(out, 'utf8') : null;
+    }
+    const said = log.mock.calls.flat().join('\n');
+    log.mockRestore();
+    expect(wrote).toEqual({ next: 'pr_run=11\n', main: null, 'cloud/K5EMCfye-x': null });
+    expect(said).toMatch(/Same commit as the full run https:\S+\/runs\/11/);
+  });
+
+  it('asks for every job a push runs, by the names ios.yml gives them', () => {
+    const yml = readFileSync(
+      new URL('../../../.github/workflows/ios.yml', import.meta.url),
+      'utf8',
+    );
+    const parts = /^ {8}part: \[(.*)\]$/m.exec(yml)![1]!.split(', ');
+    expect(IOS_JOBS).toEqual(['build', ...parts]);
+    const all = [...yml.slice(yml.indexOf('\njobs:\n')).matchAll(/^ {2}([\w-]+):$/gm)].map(
+      (m) => m[1],
+    );
+    // A new job: into IOS_JOBS when a push runs it, else here.
+    expect(all).toEqual(['reuse', 'build', 'simulator', 'cli', 'inspection']);
   });
 });
 

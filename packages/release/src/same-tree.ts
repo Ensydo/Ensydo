@@ -28,6 +28,9 @@
  *   it: the very commit, a run of everything (`gate` leaves `ci-full-pass-<sha>` only then), its
  *   first attempt, and every one of its jobs green or skipped by the plan. The marker is kept one
  *   day: what the run looked up outside the repo (the advisories) may have changed since.
+ * - next's push of the iOS app (ios.yml, xDzlhfj8): the very commit, whose run by hand built the app
+ *   and passed its pictures and every third of the UI tests, each of them (`IOS_JOBS`: a run of only
+ *   the inspection is green too), at its first attempt. It needs no marker: the run's jobs say it.
  *
  * Never for the nightly or Run workflow: they run what nothing ran on this commit yet, or what
  * someone asked to run again.
@@ -49,6 +52,9 @@ interface Kind {
   mark: string;
 }
 const CI: Kind = { workflow: WORKFLOW, mark: 'ci-pass' };
+export const IOS = '.github/workflows/ios.yml';
+/** What ios.yml's push runs, by its jobs' names: a run counts only with each of them green. */
+export const IOS_JOBS = ['build', 'pictures', 'tests-1', 'tests-2', 'tests-3'];
 
 export interface Run {
   id: number;
@@ -167,12 +173,13 @@ export async function findPush(
   }
 }
 
-/** Why not every job of `run` is green or skipped, or null when they are. */
+/** Why not every job of `run` is green or skipped (those in `must` green), or null when they are. */
 async function notAllGreen(
   f: Fetch,
   token: string,
   repo: string,
   run: Run,
+  must: readonly string[] = [],
 ): Promise<string | null> {
   const jobs: { name: string; conclusion: string | null }[] = [];
   for (let page = 1; ; page++) {
@@ -188,8 +195,25 @@ async function notAllGreen(
   }
   const bad = jobs.filter((j) => j.conclusion !== 'success' && j.conclusion !== 'skipped');
   if (bad.length) return `run ${run.id}: ${bad.map((j) => `${j.name} ${j.conclusion}`).join(', ')}`;
-  return jobs.some((j) => j.conclusion === 'success') ? null : `run ${run.id} ran nothing`;
+  const green = new Set(jobs.filter((j) => j.conclusion === 'success').map((j) => j.name));
+  const not = must.filter((name) => !green.has(name));
+  if (not.length) return `run ${run.id} didn't run ${not.join(', ')}`;
+  return green.size ? null : `run ${run.id} ran nothing`;
 }
+
+/** Why `run` isn't one of this commit by hand, green in every job at its first attempt, or null. */
+const notFull = async (
+  f: Fetch,
+  token: string,
+  { repo, sha }: { repo: string; sha: string },
+  run: Run,
+  workflow = WORKFLOW,
+  must: readonly string[] = [],
+) =>
+  notReusable(run, repo, sha, ['workflow_dispatch'], workflow) ??
+  (run.run_attempt !== 1
+    ? `run ${run.id} was run again (attempt ${run.run_attempt})`
+    : notAllGreen(f, token, repo, run, must));
 
 /** next's push: a full run of this very commit, green in every job at its first attempt. */
 export async function findFull(
@@ -197,12 +221,30 @@ export async function findFull(
   token: string,
   { repo, sha }: { repo: string; sha: string },
 ): Promise<{ run: Run | null; why: string[] }> {
-  const no = (run: Run) =>
-    notReusable(run, repo, sha, ['workflow_dispatch']) ??
-    (run.run_attempt !== 1
-      ? `run ${run.id} was run again (attempt ${run.run_attempt})`
-      : notAllGreen(f, token, repo, run));
+  const no = (run: Run) => notFull(f, token, { repo, sha }, run);
   return marked(f, token, repo, `${FULL_MARK}-${sha}`, no, []);
+}
+
+/** next's push of the iOS app: ios.yml's run by hand of this very commit, green in all of `IOS_JOBS`. */
+export async function findIos(
+  f: Fetch,
+  token: string,
+  { repo, sha }: { repo: string; sha: string },
+): Promise<{ run: Run | null; why: string[] }> {
+  const why: string[] = [];
+  const { workflow_runs: runs } = await rest<{ workflow_runs: Run[] }>(
+    f,
+    token,
+    'GET',
+    `/repos/${repo}/actions/workflows/ios.yml/runs?head_sha=${sha}&event=workflow_dispatch&per_page=30`,
+  );
+  for (const run of runs) {
+    const not = await notFull(f, token, { repo, sha }, run, IOS, IOS_JOBS);
+    if (!not) return { run, why };
+    why.push(not);
+  }
+  if (!runs.length) why.push(`no run by hand of ${sha.slice(0, 12)}`);
+  return { run: null, why };
 }
 
 /** Another workflow's push (android-unit.yml): a pull request's passed run that left `<mark>-<tree>`. */
@@ -231,10 +273,12 @@ export async function main(
   const headRef = env.HEAD_REF ?? '';
   const ref = env.GITHUB_REF ?? MAIN;
   const workflow = env.SAME_WORKFLOW || CI.workflow;
-  const next = env.GITHUB_EVENT_NAME === 'push' && ref === NEXT && workflow === WORKFLOW;
+  const ios = workflow === IOS;
+  const next = env.GITHUB_EVENT_NAME === 'push' && ref === NEXT && (ios || workflow === WORKFLOW);
   // A push to any other branch than main and next always runs. (Only main's skipped push may write
   // caches: ci.yml `warm`.)
-  if (env.GITHUB_EVENT_NAME === 'push' && ref !== MAIN && !next) {
+  // The iOS app's push to main saves its core's cache as well.
+  if (env.GITHUB_EVENT_NAME === 'push' && !next && (ref !== MAIN || ios)) {
     console.log(`a push to ${env.GITHUB_REF}: the whole run`);
     return 0;
   }
@@ -249,7 +293,7 @@ export async function main(
     const token = env.GH_TOKEN ?? '';
     const push = env.GITHUB_EVENT_NAME === 'push';
     const { run, why } = next
-      ? await findFull(f, token, { repo, sha: env.GITHUB_SHA ?? '' })
+      ? await (ios ? findIos : findFull)(f, token, { repo, sha: env.GITHUB_SHA ?? '' })
       : push && kind.workflow === CI.workflow
         ? await findPush(f, token, { repo, sha: env.GITHUB_SHA ?? '' }, wait)
         : push

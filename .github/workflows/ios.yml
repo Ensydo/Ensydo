@@ -44,7 +44,40 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # A push to next of a commit that passed all of this by hand, in every job at the first attempt:
+  # nothing to run again on the few Macs (packages/release src/same-tree.ts). The job itself always
+  # runs: one that's skipped would take the jobs behind `build` with it.
+  reuse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      pr_run: ${{ steps.same.outputs.pr_run }}
+    steps:
+      - name: Checkout code
+        if: github.event_name == 'push' && github.ref == 'refs/heads/next'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        if: github.event_name == 'push' && github.ref == 'refs/heads/next'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Same commit as a passed run?
+        id: same
+        if: github.event_name == 'push' && github.ref == 'refs/heads/next'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAME_WORKFLOW: .github/workflows/ios.yml
+        run: node packages/release/src/cli.ts same-tree
+
   build:
+    needs: reuse
+    # Without an answer (`reuse` failed), everything runs.
+    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' }}
     runs-on: macos-26
     timeout-minutes: 60
     outputs:
@@ -144,7 +177,8 @@ jobs:
   simulator:
     name: ${{ matrix.part }}
     needs: build
-    if: inputs.what != 'inspection'
+    # (Not success(), which also asks for the jobs before `build`: `reuse` failed.)
+    if: ${{ !cancelled() && needs.build.result == 'success' && inputs.what != 'inspection' }}
     strategy:
       fail-fast: false
       matrix:
@@ -265,6 +299,7 @@ jobs:
   inspection:
     needs: [build, cli]
     # Skipped with `cli` when it isn't asked for.
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.cli.result == 'success' }}
     runs-on: macos-26
     timeout-minutes: 60
     defaults:
