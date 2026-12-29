@@ -396,7 +396,7 @@ fun SwipeRow(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     // Touch only; not on the checkbox, or the pick mark in its place while selecting; not while a card is open (the finger is for the card).
-                    if (down.type != PointerType.Touch || ui.card != null || down.position.x < checkZone) return@awaitEachGesture
+                    if (down.type != PointerType.Touch || ui.cardOver || down.position.x < checkZone) return@awaitEachGesture
                     val tracker = SwipeTracker(SwipeTracker.trigger(size.width.toFloat(), maxTrigger), slop) { latest.value.on(it) != null }
                     var followed = false
                     var acted: SwipeSide? = null
@@ -484,7 +484,7 @@ fun SwipeRow(
                             }
                             continue
                         }
-                        if (ui.card != null) break
+                        if (ui.cardOver) break
                         val consumedBefore = change.isConsumed
                         d += change.positionChangeIgnoreConsumed()
                         if (still && (d.getDistance() > slop || consumedBefore)) still = false

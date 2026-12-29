@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -170,6 +171,7 @@ import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.Undo2
 import com.ensydo.nativeapp.ui.lucide.User
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
+import com.ensydo.nativeapp.ui.lucide.X
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -268,6 +270,12 @@ private const val DROPPED_WAIT_MS = 1000L
 /** How far the + has turned into its row when the card starts to grow out of it. */
 private const val DROPPED_ENOUGH = 0.95f
 
+/** What the title and the line over it leave free for the × of a card beside the list (more than their own edge). */
+private val CLOSE_ROOM = 34.dp
+
+/** How long its box shows the tap before the core has said what the task is now. */
+private const val TICKED_MS = 1500L
+
 /** A frame at 60 Hz. */
 private const val FRAME_MS = 16f
 
@@ -297,6 +305,10 @@ class CardGeo(private val scope: CoroutineScope) {
     var dropped by mutableFloatStateOf(1f)
     var turned by mutableFloatStateOf(0f)
     internal var spot = false
+    /** It stands beside the list (Columns.kt), the whole of its column: nothing drags it. [slide]: how far it has come in. */
+    var beside by mutableStateOf(false)
+        private set
+    var slide by mutableFloatStateOf(1f)
     /** The + is its row now: the card leaves it. */
     internal var onRow: () -> Unit = {}
     /** How much of its row the card's insides still have. */
@@ -387,6 +399,19 @@ class CardGeo(private val scope: CoroutineScope) {
         active = false
     }
 
+    /** The window got room for it beside the list, or lost it: it stands there at once, open as it was. */
+    internal fun stand(besideList: Boolean) {
+        beside = besideList
+        slide = 1f
+        if (phase == CardPhase.Closing) return
+        stop()
+        held = null
+        pose = CardPose.rest(full = besideList)
+        dropped = 1f
+        heldIme = 0f
+        phase = if (besideList) CardPhase.Full else CardPhase.Rest
+    }
+
     private fun predicted(): Landing = when {
         m >= 0.5f -> Landing.Full
         ty > restH * 0.5f -> Landing.Closed
@@ -395,7 +420,7 @@ class CardGeo(private val scope: CoroutineScope) {
 
     /** A finger's vertical move (px, + down) on the card; returns what the card used. */
     fun drag(dy: Float): Float {
-        if (phase == CardPhase.Closing) return 0f
+        if (phase == CardPhase.Closing || beside) return 0f
         var left = dy
         var m1 = m
         var ty1 = ty
@@ -525,7 +550,7 @@ class CardGeo(private val scope: CoroutineScope) {
      * which goes on when the card has come as far as the gesture takes it.
      */
     internal fun pull(k: Float, faded: Float, home: Rect?, now: Long, finger: Float = k) {
-        if (phase == CardPhase.Closing) return
+        if (phase == CardPhase.Closing || beside) return
         val h = held ?: run {
             stop()
             if (home != null) back = home
@@ -597,6 +622,12 @@ class CardGeo(private val scope: CoroutineScope) {
 @Composable
 fun TaskCardOverlay(
     req: CardRequest,
+    /** Its place in a window with several columns; null: over all of the one there is. */
+    room: CardRoom? = null,
+    /** Beside the list it comes in from the side: not when it takes another one's place there. */
+    slides: Boolean = true,
+    /** Beside the list: something over the list is open, which Back closes first. */
+    backOff: Boolean = false,
     /** The list it's in (or goes to), as Browse names it, and whether that's the Inbox. */
     listName: String,
     inInbox: Boolean,
@@ -748,6 +779,12 @@ fun TaskCardOverlay(
             place.raised = { min(it.ride, stays.floatValue) }
         }
     }
+    // @feature:tasks.open-details
+    val beside = room?.beside == true
+    if (geo.beside != beside) {
+        geo.stand(beside)
+        if (beside && geo.phase != CardPhase.Closing && remember { arrayOf(true) }.let { first -> first[0].also { first[0] = false } } && slides && !req.still && !startFull) geo.slide = 0f
+    }
     DisposableEffect(place) { onDispose { place?.gone() } }
     geo.density = density.density
     geo.motion = motion
@@ -757,7 +794,15 @@ fun TaskCardOverlay(
     geo.onTick = { haptics.tick() }
     geo.onDragStart = { focus.clearFocus() }
 
-    val task = req.task
+    // (Beside the list it stays open as it's ticked: it shows what the task is now.)
+    var ticked by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(ticked, facts.done) {
+        if (ticked == null) return@LaunchedEffect
+        // (One that repeats is open again, on its next day.)
+        if (ticked != facts.done) delay(TICKED_MS)
+        ticked = null
+    }
+    val task = req.task?.let { t -> if (!beside) t else t.copy(done = ticked ?: facts.done ?: t.done, cancelled = if (facts.done != null) facts.cancelled else t.cancelled) }
     val isNew = task == null
     // Unread comments are marked read once the card opens, so their chip keeps the tint it had
     // then, and takes it from new ones that arrive while it's open (the web's `hadUnread`).
@@ -792,6 +837,7 @@ fun TaskCardOverlay(
 
     val ime = WindowInsets.ime
     val statusInsets = WindowInsets.statusBars
+    val navInsets = WindowInsets.navigationBars
     val px = density.density
     // The same card for a new task as for an open one (Xy5okTUc).
     val edge = 6f * px
@@ -841,6 +887,16 @@ fun TaskCardOverlay(
     val cardLines = LocalCardLines.current
     val addLines = remember { AddLines(cardLines) { lineTask } }
 
+    // Another task takes its place beside the list, or its page is left: what's typed is saved first.
+    SideEffect {
+        req.hand.left = {
+            if (geo.beside && geo.phase != CardPhase.Closing) {
+                addLines.add()
+                commit()
+            }
+        }
+    }
+
     // Without a title, but with something else on it, it's added as "Unnamed task" (the web's `submit`).
     val unnamed = if (isNew) stringResource(if (req.note) R.string.unnamed_note else R.string.unnamed_task) else ""
     fun draftNow() = NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone, files = draftFiles, unnamed = unnamed)
@@ -881,6 +937,17 @@ fun TaskCardOverlay(
     fun close(leaving: Boolean = false, add: Boolean = false, byBack: Boolean = false, then: (() -> Unit)? = null) {
         if (geo.phase == CardPhase.Closing) return
         addLines.add()
+        if (geo.beside) {
+            // Its place is the list's again at once.
+            geo.stop()
+            req.hand.leaving = true
+            focus.clearFocus()
+            commit()
+            geo.phase = CardPhase.Closing
+            onDone(null)
+            then?.invoke()
+            return
+        }
         // Being added already (Add and start another): it only closes, onto that task's place.
         val sent = again.fired
         val late = req.hand.late()
@@ -1129,7 +1196,8 @@ fun TaskCardOverlay(
     val fullMenu = if (task == null) draftMenu else buildList {
         // (A note has no Done, as on the web.)
         if (task.kind != "note" || task.done) add(
-            CardMenuEntry("done", stringResource(if (!task.done) R.string.tile_done else if (task.cancelled) R.string.wontdo_reopen else R.string.tile_undone), if (task.done) LucidePaths.Undo2 else LucidePaths.Check, closesCard = true) {
+            CardMenuEntry("done", stringResource(if (!task.done) R.string.tile_done else if (task.cancelled) R.string.wontdo_reopen else R.string.tile_undone), if (task.done) LucidePaths.Undo2 else LucidePaths.Check, closesCard = !beside) {
+                if (beside) ticked = !task.done
                 if (!task.done) onCheckOff(task.id) else onUncheck(task.id)
             },
         )
@@ -1159,7 +1227,7 @@ fun TaskCardOverlay(
                 },
             )
         }
-        if (onDuplicate != null) add(CardMenuEntry("duplicate", stringResource(R.string.duplicate), LucidePaths.Copy, closesCard = true) { onDuplicate(task) })
+        if (onDuplicate != null) add(CardMenuEntry("duplicate", stringResource(R.string.duplicate), LucidePaths.Copy, closesCard = !beside) { onDuplicate(task) })
         if (onUnnest != null && task.parent != null) {
             add(CardMenuEntry("unnest", stringResource(R.string.unnest_task), LucidePaths.ListIndentDecrease) { onUnnest(task) })
         }
@@ -1220,6 +1288,10 @@ fun TaskCardOverlay(
     }
 
     LaunchedEffect(Unit) {
+        if (geo.beside) {
+            if (geo.slide < 1f) animate(geo.slide, 1f, animationSpec = motion.tween(PANEL_MS, easing = Ease.Menu)) { v, _ -> geo.slide = v }
+            return@LaunchedEffect
+        }
         if (startFull) {
             geo.ride = 1f
             geo.veil = 1f
@@ -1243,7 +1315,9 @@ fun TaskCardOverlay(
 
     // @feature:tasks.open-details
     // Under the back gesture the card shrinks with the finger; let go, it closes from there.
-    if (backStyle?.pick == BackLayers.RIDE) {
+    if (beside) {
+        BackHandler(enabled = !backOff && geo.phase != CardPhase.Closing) { close() }
+    } else if (backStyle?.pick == BackLayers.RIDE) {
         FollowBack(
             enabled = geo.phase != CardPhase.Closing,
             follow = { e ->
@@ -1313,8 +1387,10 @@ fun TaskCardOverlay(
     val rowOrigin = (req.origin as? CardOrigin.Row) ?: geo.back?.takeIf { isNew }?.let { CardOrigin.Row(it) }
         // (As wide as the list's plain rows; where it is moves it as it's laid out.)
         ?: place?.let { CardOrigin.Row(Rect(it.side + SPOT_X * px, 0f, max(it.width, 100f * px) - it.side - SPOT_X * px, 44f * px)) }
-    val titleDx = rowOrigin?.let { (it.rect.left + 38f * px) - (edge + TITLE_X * px) } ?: 0f
-    val boxDx = rowOrigin?.let { (it.rect.left + 8f * px) - (edge + BOX_X * px) } ?: 0f
+    // (Where its place starts, in a wide window.)
+    val areaLeft = if (beside) 0f else room?.left ?: 0f
+    val titleDx = rowOrigin?.let { (it.rect.left + 38f * px) - (areaLeft + edge + TITLE_X * px) } ?: 0f
+    val boxDx = rowOrigin?.let { (it.rect.left + 8f * px) - (areaLeft + edge + BOX_X * px) } ?: 0f
     val intoRow = rowOrigin != null
     // The title line's middle from the card's top: lower under a parent's line, so it still rides from and to its row's.
     val titleMid = TITLE_MID * px + if (facts.parent != null) with(density) { parentHeight().toPx() } else 0f
@@ -1327,7 +1403,7 @@ fun TaskCardOverlay(
     val paneName = remember(req) { if (task == null) newName else task.title.ifBlank { untitled } }
     Box(Modifier.fillMaxSize()) {
         // The veil; a tap on it closes the card.
-        Box(
+        if (!beside) Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = geo.veil * peek.veil }
@@ -1424,7 +1500,11 @@ fun TaskCardOverlay(
                         onDragStopped = { v -> geo.release(v / 1000f, { close() }, { flingOff(it) }) },
                         onCheck = {
                             // The caller waits 420 ms after the close, then checks the row off.
-                            if (task != null) closeWith { if (!task.done) onCheckOff(task.id) else onUncheck(task.id) }
+                            if (task != null && geo.beside) {
+                                haptics.tick()
+                                ticked = !task.done
+                                if (!task.done) onCheckOff(task.id) else onUncheck(task.id)
+                            } else if (task != null) closeWith { if (!task.done) onCheckOff(task.id) else onUncheck(task.id) }
                         },
                         onSave = { close(add = true) },
                         onSaveAgain = { addAgain() },
@@ -1504,6 +1584,10 @@ fun TaskCardOverlay(
                         },
                     )
                 }
+                // 2: beside the list, its ×.
+                if (beside) Box(Modifier.size(PANEL_CLOSE).tap(label = closeLabel, onClick = { close() }).testTag("card-close"), Alignment.Center) {
+                    Ico(LucidePaths.X, c.mutedForeground, 20.dp)
+                }
             },
         ) { ms, cons ->
             val w = cons.maxWidth.toFloat()
@@ -1512,9 +1596,39 @@ fun TaskCardOverlay(
             val imeB = ime.getBottom(this).toFloat()
             val st = statusInsets.getTop(this).toFloat()
             geo.ime = imeB
+            if (beside && room != null) {
+                val left = room.left.roundToInt()
+                val at = (st + PANEL_TOP.toPx()).roundToInt()
+                val foot = max(max(PANEL_BOTTOM.toPx(), navInsets.getBottom(this).toFloat()), if (imeB > 0f) imeB + PANEL_TOP.toPx() else 0f)
+                val size = Constraints.fixed((room.right.roundToInt() - left).coerceAtLeast(1), (h - foot).roundToInt().minus(at).coerceAtLeast(1))
+                geo.innerW = size.maxWidth
+                geo.cardTop = at.toFloat()
+                geo.radius = PANEL_RADIUS.toPx()
+                geo.middle = TransformOrigin((left + size.maxWidth / 2f) / w, (at + size.maxHeight / 2f) / h)
+                val island = ms[0].measure(size)
+                val inside = ms[1].measure(size)
+                val x = ms[2].measure(Constraints())
+                val round = RoundedCornerShape(PANEL_RADIUS)
+                return@Layout layout(cons.maxWidth, cons.maxHeight) {
+                    val comes: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = {
+                        translationX = PANEL_SLIDE.toPx() * (1f - geo.slide)
+                        alpha = geo.slide
+                    }
+                    island.placeWithLayer(left, at, layerBlock = comes)
+                    inside.placeWithLayer(left, at) {
+                        comes()
+                        clip = true
+                        shape = round
+                    }
+                    val inset = PANEL_CLOSE_EDGE.roundToPx()
+                    x.placeWithLayer(left + size.maxWidth - x.width - inset, at + inset, layerBlock = comes)
+                }
+            }
+            val areaW = if (room != null) room.right - room.left else w
+            val colW = room?.column ?: w
             val bottomLimit = cardBottomLimit(h, max(imeB, geo.heldIme), px)
             val minTop = st + 6f * px
-            val cw = (w - 2 * edge).roundToInt()
+            val cw = (areaW - 2 * edge).roundToInt()
             geo.innerW = cw
             val maxCard = max(1f, min(0.6f * h, bottomLimit - minTop)).roundToInt()
             val m = geo.m
@@ -1541,10 +1655,10 @@ fun TaskCardOverlay(
             val contentTop = if (m > 0f) lerpF(top, st + 10f * px, m) else top
             // Growing to full screen the content (and its band) goes out to the screen's sides; its
             // insides keep the card's width and place (CardContent pads them, `sides`).
-            val contentW = (w - 2 * edge * (1f - m)).roundToInt()
-            val contentX = half(cons.maxWidth - cw) - half(contentW - cw)
-            val cardRect = Rect(edge, top, w - edge, top + restH)
-            val fullRect = Rect(0f, 0f, w, fullBottom)
+            val contentW = (areaW + (colW - areaW) * m - 2 * edge * (1f - m)).roundToInt()
+            val contentX = areaLeft.roundToInt() + half(areaW.roundToInt() - cw) - half(contentW - cw)
+            val cardRect = Rect(areaLeft + edge, top, areaLeft + areaW - edge, top + restH)
+            val fullRect = Rect(0f, 0f, colW, fullBottom)
             // The content ends where the card's box ends at every step of the growth, so the band
             // (the content's last row) stays on the card's bottom edge both ways (dZMelzwY); the
             // body above it takes the rest. Lerping the content's height on its own left the band
@@ -1611,7 +1725,7 @@ fun TaskCardOverlay(
                 }
             }
         }
-        place?.after?.let { FlyingTitle(it, place, from = { Offset(edge + TITLE_X * px, geo.cardTop + TITLE_TOP * px) }) }
+        place?.after?.let { FlyingTitle(it, place, from = { Offset(areaLeft + edge + TITLE_X * px, geo.cardTop + TITLE_TOP * px) }) }
     }
 }
 
@@ -1775,15 +1889,15 @@ private fun CardContent(
             Modifier
                 .fillMaxWidth()
                 .height(GRIP_H.dp)
-                .draggable(dragState, Orientation.Vertical, onDragStopped = { v -> onDragStopped(v) })
+                .draggable(dragState, Orientation.Vertical, enabled = !geo.beside, onDragStopped = { v -> onDragStopped(v) })
                 // (The whole strip: the pill alone lies under the title's touch area, where TalkBack doesn't see it.)
-                .gripActions(stringResource(R.string.sheet_grip), full) { if (it) geo.toFull() else geo.toCard() }
+                .then(if (geo.beside) Modifier else Modifier.gripActions(stringResource(R.string.sheet_grip), full) { if (it) geo.toFull() else geo.toCard() })
                 .testTag("card-grip"),
             contentAlignment = Alignment.Center,
         ) {
             // A row has no grip: it comes as the card leaves the row, and goes before it lands.
             Box(Modifier.graphicsLayer { alpha = if (rowRide) offRow(geo) else 1f }) {
-                Grip(width = 36.dp, color = c.mutedForeground.copy(alpha = 0.35f))
+                if (!geo.beside) Grip(width = 36.dp, color = c.mutedForeground.copy(alpha = 0.35f))
             }
         }
         facts.parent?.let { parent ->
@@ -1793,7 +1907,8 @@ private fun CardContent(
                 Modifier
                     .draggable(dragState, Orientation.Vertical, onDragStopped = { v -> onDragStopped(v) })
                     .graphicsLayer { alpha = geo.body * if (rowRide) offRow(geo) else 1f }
-                    .sides(geo),
+                    .sides(geo)
+                    .padding(end = if (geo.beside) CLOSE_ROOM else 0.dp),
             )
         }
         // (One in the trash has no row to ride from or to: the title's place under this isn't in `titleMid`.)
@@ -1825,7 +1940,7 @@ private fun CardContent(
                         Modifier
                             .stuckTitle(sticky, c.taskCard, start = 12.dp, end = 16.dp, ride = { geo.ride }, alpha = { geo.body * geo.alpha }, write = { focus.requestFocus() })
                             .onFocusChanged { sticky.writing = it.hasFocus }
-                            .padding(top = (TITLE_TOP - GRIP_H).dp),
+                            .padding(top = (TITLE_TOP - GRIP_H).dp, end = if (geo.beside) CLOSE_ROOM else 0.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Box(
@@ -1966,7 +2081,7 @@ private fun CardContent(
                 .background(c.band)
                 .draggable(dragState, Orientation.Vertical, onDragStopped = { v -> onDragStopped(v) })
                 // Only what the keyboard doesn't cover already (the card ends above it).
-                .growBottom { (navBottom.getBottom(this) - imeBottom.getBottom(this)).coerceAtLeast(0) * geo.m }
+                .growBottom { (navBottom.getBottom(this) - imeBottom.getBottom(this)).coerceAtLeast(0) * if (geo.beside) 0f else geo.m }
                 .sides(geo)
                 .height(60.dp)
                 .padding(start = 13.dp, end = 11.dp),

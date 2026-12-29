@@ -159,6 +159,9 @@ internal class CardHand {
     /** How high it was as it opened (px), if it fills the screen now; else 0. */
     var full: () -> Float = { 0f }
 
+    /** It goes without closing (another task opens in its place beside the list): what's typed in it is saved now. */
+    var left: () -> Unit = {}
+
     /** What was typed into its title after it was sent. */
     var late: () -> String = { "" }
 }
