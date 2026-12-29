@@ -1830,8 +1830,45 @@ fn what_a_moved_task_left_behind_stays_where_one_of_the_lists_can_only_be_viewed
             let r = local(&a, id);
             assert_eq!((&r.space_id, r.dirty), (&l, false), "{viewed}");
         }
-        assert!(drafts(&a).is_empty(), "{viewed}");
+        assert!(shown(&a).is_empty(), "{viewed}");
+        // What's kept is only what the comment was on, for when the moved task goes too.
+        assert!(
+            drafts(&a).iter().all(|k| k.context == Some(true)),
+            "{viewed}"
+        );
     }
+}
+
+/// Not before: the task is there, in the other list (Kw8dzUlF).
+#[test]
+fn a_comment_left_behind_by_a_move_is_a_draft_once_the_moved_task_is_deleted() {
+    let (srv, a) = setup();
+    let (l, _, t) = one_task(&srv, &a);
+    let (l2, k2) = list(&a, "L2");
+    comment(&a, &t, "first");
+    sync(&a);
+    set_role(&srv, &l2, SpaceRole::Viewer);
+    let there = json!({"title": "v1", "order": "a0", "formerIds": [t]});
+    put(&srv, &l2, &uuid(0xc1), &k2, &record(&a, "item", there));
+    srv.borrow_mut().put(&l, &t, "", None);
+    sync(&a);
+    assert!(shown(&a).is_empty());
+    srv.borrow_mut().put(&l2, &uuid(0xc1), "", None);
+    sync(&a);
+    assert_eq!(shown(&a), [t]);
+
+    // Both deleted before this device heard of the move: likewise.
+    let (srv, a) = setup();
+    let (l, _, t) = one_task(&srv, &a);
+    let (l2, k2) = list(&a, "L2");
+    comment(&a, &t, "first");
+    let there = json!({"title": "v1", "order": "a0", "formerIds": [t]});
+    put(&srv, &l2, &uuid(0xc1), &k2, &record(&a, "item", there));
+    sync(&a);
+    srv.borrow_mut().put(&l, &t, "", None);
+    srv.borrow_mut().put(&l2, &uuid(0xc1), "", None);
+    sync(&a);
+    assert_eq!(shown(&a), [t]);
 }
 
 #[test]

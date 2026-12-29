@@ -845,30 +845,31 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 lost.join(", ")
             ));
         }
+        let before = if going.is_empty() {
+            Vec::new()
+        } else {
+            self.rescued().await?
+        };
+        // (One kept before too: its deletion came first, and its task's goes now.)
         let mut comments: Vec<String> = kept
             .iter()
-            .filter(|k| k.payload.get("type").and_then(Value::as_str) == Some("comment"))
-            .filter_map(|k| {
-                k.payload
-                    .get("fields")
-                    .and_then(|f| f.get("item"))
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            })
+            .chain(&before)
+            .map(|k| &k.payload)
+            .filter(|p| type_of(p) == "comment")
+            .filter_map(|p| str_field(fields_of(p), "item").map(str::to_owned))
             .collect();
         if deleted {
             comments.extend(self.commented_here(records, going).await?);
         }
         // A draft of the task from before (its changes were too large for it) shows the comment, and
         // keeps its ID, by which it follows the task (`add_rescued`).
-        let before: BTreeSet<String> = if comments.is_empty() {
-            BTreeSet::new()
-        } else {
-            let list = self.rescued().await?.into_iter();
-            list.filter(changed_here).map(|k| k.id).collect_set()
-        };
+        let drafts: BTreeSet<&str> = before
+            .iter()
+            .filter(|k| changed_here(k))
+            .map(|k| k.id.as_str())
+            .collect_set();
         for item in comments {
-            if kept.iter().any(|o| o.id == item) || before.contains(&item) {
+            if kept.iter().any(|o| o.id == item) || drafts.contains(item.as_str()) {
                 continue;
             }
             let Some(task) = self.storage.get(&item).await? else {
@@ -908,8 +909,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// would show nowhere (Kw8dzUlF). Not one deleted here.
     ///
     /// One the server has already (its text's time tells the device that wrote it) only counts
-    /// while the task was out of the trash here: emptying the trash brings up no old comments. Nor
-    /// where the task was only moved: its copy is here, maybe in a list this user may only view.
+    /// while the task was out of the trash here: emptying the trash brings up no old comments.
     async fn commented_here(
         &self,
         records: &[LocalRecord],
@@ -931,37 +931,21 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             |p: &Obj| crate::hlc::parse_hlc(&time_of(p, "body")).is_ok_and(|t| t.device == device);
         let ids: Vec<String> = tasks.keys().map(|id| (*id).to_owned()).collect();
         let below = self.storage.children_of(&ids).await?;
-        let mut unsent: Vec<String> = Vec::new();
-        let mut sent: BTreeSet<String> = BTreeSet::new();
-        for r in below.iter().filter(|r| !going.contains(&r.id)) {
-            let Some(p) = r.payload.as_ref() else {
-                continue;
-            };
-            if type_of(p) != "comment" || set(p, "deletedAt") {
-                continue;
-            }
-            let Some(on) = str_field(fields_of(p), "item") else {
-                continue;
-            };
-            let Some(trashed) = tasks.get(on) else {
-                continue;
-            };
-            // (Not one only sent again as it was, `touch`.)
-            if r.dirty && !r.synced.as_ref().is_some_and(|was| as_base(p, was)) {
-                unsent.push(on.to_owned());
-            } else if !trashed && sent_from_here(p) {
-                sent.insert(on.to_owned());
-            }
-        }
-        if !sent.is_empty() {
-            for p in (self.storage.all().await?.iter()).filter_map(|r| r.payload.as_ref()) {
-                for former in former_ids_in(p) {
-                    sent.remove(former);
+        Ok(below
+            .iter()
+            .filter(|r| !going.contains(&r.id))
+            .filter_map(|r| {
+                let p = r.payload.as_ref()?;
+                if type_of(p) != "comment" || set(p, "deletedAt") {
+                    return None;
                 }
-            }
-        }
-        unsent.extend(sent);
-        Ok(unsent)
+                let on = str_field(fields_of(p), "item")?;
+                let trashed = *tasks.get(on)?;
+                // (Not one only sent again as it was, `touch`.)
+                let unsent = r.dirty && !r.synced.as_ref().is_some_and(|was| as_base(p, was));
+                (unsent || !trashed && sent_from_here(p)).then(|| on.to_owned())
+            })
+            .collect())
     }
 
     /// `forgetRescued`: lets kept records go (rescued): brought over, or let go of by the user.
