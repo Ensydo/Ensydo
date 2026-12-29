@@ -65,6 +65,41 @@ test('desktop: a long list gets the rows past its first screen in batches, at st
   await ctx.close();
 });
 
+// A new device's first sync stands in for the view until it's through. The batches ended with the
+// first paint, before any list was there, so the list shown after it came with all its rows in one
+// frame, as did one opened by a link meanwhile (xDzlhfj8).
+test('desktop: the first list a new device shows, once its first sync is through, comes in batches too', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript((rows) => {
+    const w = window as unknown as { __rows: number[] };
+    w.__rows = [];
+    const sample = () => {
+      const n = document.querySelectorAll(rows).length;
+      if (n > 0 && n !== w.__rows.at(-1)) w.__rows.push(n);
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }, `main ${TASK_ROWS}`);
+  await setUp(
+    page,
+    `e2e-rest-first-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    async (s) => {
+      await s.tasks(
+        s.inbox,
+        Array.from({ length: N }, (_, i) => `Task ${i + 1}`),
+      );
+    },
+  );
+  await expect(tasks(page)).toHaveCount(N);
+  const counts = () => page.evaluate(() => (window as unknown as { __rows: number[] }).__rows);
+  await expect.poll(async () => (await counts()).at(-1)).toBe(N);
+  const seen = await counts();
+  expect(seen.length, `row counts per frame: ${seen.join(' ')}`).toBeGreaterThanOrEqual(3);
+});
+
 // The batches came a frame each right while the new list faded in (list-switch.ts, 300 ms):
 // each batch's build took that motion's frames (desktop lists dropped 36–43 % of their frames in
 // telemetry, vfiGcwN6). Now the rows past the first screen wait for it.
