@@ -32,16 +32,16 @@ import {
 /** The app is wrong. Anything else a step throws is a `Missed`, or the test's own fault. */
 export class Broken extends Error {}
 /** The screen had nothing for this step (no row to tick); not an error, another step is taken */
-class Missed extends Error {}
+export class Missed extends Error {}
 
 /** Why a press found nothing: what it waited for and what it last met, on one line */
-function missedBy(message: string) {
+export function missedBy(message: string) {
   const lines = message.split('\n').map((l) => l.trim().slice(0, 160));
   return [...lines.slice(0, 3), ...lines.slice(3).slice(-6)].join(' | ');
 }
 
 /** mulberry32: the same seed makes the same choices while the screens are the same */
-function seeded(seed: number) {
+export function seeded(seed: number) {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) | 0;

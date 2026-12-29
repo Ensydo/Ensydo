@@ -694,6 +694,47 @@ export async function localRecords(page: Page): Promise<LocalRecord[]> {
 }
 
 /**
+ * Everything the page's local database holds that a person wrote: its records, and as text the
+ * edits kept of what's gone (`rescued`, History's Drafts) and what's begun and not sent (`drafts`).
+ */
+export async function localWritten(page: Page) {
+  const raw = await page.evaluate(async () => {
+    const name = (await indexedDB.databases()).find((d) =>
+      /^ensydo-(?!.*-(meaning|ai)$)/.test(d.name ?? ''),
+    )!.name!;
+    const db = await new Promise<IDBDatabase>((ok, fail) => {
+      const r = indexedDB.open(name);
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => fail(r.error);
+    });
+    const tx = db.transaction(['meta', 'drafts'], 'readonly');
+    const rescued = tx.objectStore('meta').get('rescued');
+    const key = tx.objectStore('meta').get('localKey');
+    const drafts = tx.objectStore('drafts').getAll();
+    await new Promise((ok) => (tx.oncomplete = ok));
+    db.close();
+    return {
+      key: (key.result as { value: string }).value,
+      rescued: (rescued.result as { value: string } | undefined)?.value ?? '',
+      drafts: (drafts.result as { key: string; s?: Uint8Array }[]).flatMap((d) =>
+        d.s ? [{ key: d.key, s: [...d.s] }] : [],
+      ),
+    };
+  });
+  const c = await localCrypto();
+  const key = c.key(raw.key);
+  return {
+    records: await localRecords(page),
+    rescued: c.isSealedString(raw.rescued)
+      ? c.openString(key, 'meta', 'rescued', raw.rescued)
+      : raw.rescued,
+    drafts: raw.drafts.map(
+      (d) => `${d.key} ${JSON.stringify(c.openJson(key, 'drafts', d.key, new Uint8Array(d.s)))}`,
+    ),
+  };
+}
+
+/**
  * A row of one of the local database's sealed tables (drafts, previews, calendars:
  * lib/sealed-store.ts), opened with the local key; its files' bytes as they are. Undefined when
  * there's none.
