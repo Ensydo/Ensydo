@@ -53,8 +53,7 @@ struct BoardView: View {
     }
     .scrollIndicators(.hidden)
     .contentMargins(.horizontal, 12, for: .scrollContent)
-    // One column a swipe, however fast (XGaGiSrD).
-    .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
+    .scrollTargetBehavior(.viewAligned)
     .scrollPosition(id: $at)
     .background(Tone.background)
     .animation(.snappy, value: model.shown)
