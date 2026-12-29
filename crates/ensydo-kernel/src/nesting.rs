@@ -651,7 +651,8 @@ impl Drop for Going<'_> {
 /// Finishes the invitations to a list with others inside it that were cut off on the way
 /// ([`INVITING`]): whoever is in the list, or invited to it, gets the lists inside it too. Not
 /// one who isn't any more, nor a list they were taken out of since. One that fails is tried
-/// again after the next sync. Returns how many it finished.
+/// again after the next sync, and so is one just noted whose person isn't in the list yet: another
+/// tab may be sending it right now. Returns how many it finished.
 async fn finish_invites<S: Sharer>(s: &S) -> Result<u32> {
     let engine = s.engine();
     let saved = engine
@@ -672,7 +673,9 @@ async fn finish_invites<S: Sharer>(s: &S) -> Result<u32> {
             continue;
         }
         match finish_invite(s, &lists, value).await {
-            Ok(finished) => done += u32::from(finished),
+            Ok(Finish::Done) => done += 1,
+            Ok(Finish::NotSent(age)) if age.abs() < SENDING_MS => continue,
+            Ok(Finish::NotSent(_) | Finish::Moot) => {}
             // Next time.
             Err(e) if !s.refused(&e) => continue,
             Err(_) => {}
@@ -682,27 +685,42 @@ async fn finish_invites<S: Sharer>(s: &S) -> Result<u32> {
     Ok(done)
 }
 
-/// One of [`finish_invites`]'s: false when there's nothing to finish any more.
-async fn finish_invite<S: Sharer>(s: &S, lists: &[NestedList], note: &Value) -> Result<bool> {
+/// How long an invitation that isn't on the server may still be on its way from another tab.
+const SENDING_MS: f64 = 60_000.0;
+
+/// What [`finish_invite`] found.
+enum Finish {
+    /// It's finished.
+    Done,
+    /// The person isn't in the list, noted this many ms ago: not sent yet, or gone again.
+    NotSent(f64),
+    /// There's nothing to finish any more.
+    Moot,
+}
+
+/// One of [`finish_invites`]'s.
+async fn finish_invite<S: Sharer>(s: &S, lists: &[NestedList], note: &Value) -> Result<Finish> {
     let engine = s.engine();
     let text = |name: &str| note.get(name).and_then(Value::as_str).unwrap_or_default();
     let (list, at) = (text("list"), note.get("at").and_then(Value::as_f64));
     let (Some(at), true) = (at, lists.iter().any(|l| l.id == list)) else {
-        return Ok(false);
+        return Ok(Finish::Moot);
     };
     let res = s.members(list).await?;
     let Some(p) = res.everyone().find(|p| p.user.id == text("user")) else {
-        return Ok(false);
+        return Ok(Finish::NotSent(clock_ms(engine)? - at));
     };
     // Only to the key the user invited.
     if p.user.public_key != text("publicKey") || out_since(engine, list, &p.user, at).await? {
-        return Ok(false);
+        return Ok(Finish::Moot);
     }
-    // Cut off before the list named them.
+    // Cut off before the list named them, and maybe this user, without whom they'd be asked about
+    // each list inside it.
     if !vouched(engine, list, &p.user).await? {
         if check_key(engine, &p.user).await?.status == KeyStatus::Changed {
-            return Ok(false);
+            return Ok(Finish::Moot);
         }
+        vouch_for_self(engine, list).await?;
         if owns(engine, list).await? {
             note_invited_now(engine, list, &p.user).await?;
         }
@@ -710,7 +728,7 @@ async fn finish_invite<S: Sharer>(s: &S, lists: &[NestedList], note: &Value) -> 
     }
     let people = std::slice::from_ref(&p.user);
     share_inside(s, lists, list, people, p.role, Some(at)).await?;
-    Ok(true)
+    Ok(Finish::Done)
 }
 
 /// `setRole`: (6p0xZrPZ) the owner makes someone in a list an editor or a viewer, and in the lists
