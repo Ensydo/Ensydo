@@ -35,7 +35,8 @@ struct ListTools: View {
           .accessibilityIdentifier("list menu")
           .viewCard(of: page, open: $viewing)
       } else {
-        PageMenu(page: page, finding: $finding, selects: false, viewing: Launch.view)
+        PageMenu(
+          page: page, finding: $finding, selects: false, finds: !list.isBoard, viewing: Launch.view)
       }
     }
     .sheet(isPresented: $editing) { ListForm(list).says() }
@@ -244,10 +245,9 @@ private struct ViewCard<Model: Viewed>: View {
   @State private var more = false
   @Environment(Session.self) private var session
 
-  /// A list, which can be a board; an area can't here.
-  private var list: ListScreen? {
-    (page.shown.model as? ListScreen).flatMap { $0.area == true ? nil : $0 }
-  }
+  private var list: ListScreen? { page.shown.model as? ListScreen }
+  /// Its columns are the lists, without what's done.
+  private var areaBoard: Bool { list?.area == true && list?.isBoard == true }
 
   var body: some View {
     if let o = page.options {
@@ -292,7 +292,7 @@ private struct ViewCard<Model: Viewed>: View {
           VStack(spacing: 6) { sorting(o) }
         }
       }
-      if !o.groupings.isEmpty {
+      if !o.groupings.isEmpty, !areaBoard {
         field("Group") {
           choice("Group", o.groupings, o.group, Self.grouping, id: "group") {
             page.choose("group", .string($0))
@@ -341,7 +341,7 @@ private struct ViewCard<Model: Viewed>: View {
           .padding(.horizontal, 2)
         }
         // A saved filter can choose finished tasks itself.
-        if (page.shown.model as? Gathered)?.offersDone != false {
+        if (page.shown.model as? Gathered)?.offersDone != false, !areaBoard {
           Toggle("Show completed", isOn: Bindable(page).showsDone).type(Typography.row)
             .padding(.horizontal, 2)
         }

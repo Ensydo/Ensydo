@@ -9,7 +9,7 @@ struct BoardView: View {
   /// The section in view: + adds to it.
   @Binding var section: String?
   @Environment(Session.self) private var session
-  @State private var model: BoardModel
+  @State private var model: BoardModel<Board>
   @State private var at: String?
   /// The card a dragged one would land above; a column's name: at its end.
   @State private var over: String?
@@ -20,7 +20,7 @@ struct BoardView: View {
     self.list = list
     self.page = page
     _section = section
-    _model = State(initialValue: BoardModel(list.id, hub))
+    _model = State(initialValue: BoardModel(list: list.id, hub))
   }
 
   var body: some View {
@@ -198,6 +198,29 @@ struct BoardCard<Rows: View>: View {
   }
 }
 
+/// A task on its card, with its subtasks under it.
+struct BoardTask: View {
+  let card: Board.Card
+  let options: ListOptions
+  var showList = false
+  var fold: (String) -> Void = { _ in }
+
+  var body: some View {
+    BoardCard(framed: options.cards) {
+      VStack(spacing: 0) {
+        ForEach(card.rows) { row in
+          TaskRowView(
+            task: row.task, showList: showList && row.depth == 0, depth: row.depth,
+            description: row.description, lines: options.lines, fold: row.fold,
+            // Its own, not the card's: that's about the task it's under.
+            menu: row.depth > 0
+          ) { fold(row.task.id) }
+        }
+      }
+    }
+  }
+}
+
 /// A column's tasks, each with its subtasks, and the room under them.
 struct BoardCards: View {
   let cards: [Board.Card]
@@ -216,27 +239,16 @@ struct BoardCards: View {
 
   var body: some View {
     ForEach(cards) { card in
-      BoardCard(framed: options.cards) {
-        VStack(spacing: 0) {
-          ForEach(card.rows) { row in
-            TaskRowView(
-              task: row.task, showList: showList && row.depth == 0, depth: row.depth,
-              description: row.description, lines: options.lines, fold: row.fold,
-              // Its own, not the card's: that's about the task it's under.
-              menu: row.depth > 0
-            ) { fold(row.task.id) }
-          }
+      BoardTask(card: card, options: options, showList: showList, fold: fold)
+        .overlay(alignment: .top) { if over == card.id { Self.mark } }
+        .contentShape(.dragPreview, .rect(cornerRadius: 8, style: .continuous))
+        .modifier(Holding(task: picking?.on == true ? nil : card.rows.first?.task))
+        .modifier(Dragged(id: picking?.on == true || !drags ? nil : card.id))
+        .dropDestination(for: String.self) { ids, _ in
+          letGo(ids, before: card.id)
+        } isTargeted: {
+          target(card.id, $0)
         }
-      }
-      .overlay(alignment: .top) { if over == card.id { Self.mark } }
-      .contentShape(.dragPreview, .rect(cornerRadius: 8, style: .continuous))
-      .modifier(Holding(task: picking?.on == true ? nil : card.rows.first?.task))
-      .modifier(Dragged(id: picking?.on == true || !drags ? nil : card.id))
-      .dropDestination(for: String.self) { ids, _ in
-        letGo(ids, before: card.id)
-      } isTargeted: {
-        target(card.id, $0)
-      }
     }
     // The room under the last card, also of a column without any.
     Color.clear.frame(minHeight: 240)

@@ -13851,6 +13851,16 @@
         }
       }
     },
+    "Show %lld more": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld weitere zeigen"
+          }
+        }
+      }
+    },
     "Show more": {
       "localizations": {
         "de": {
