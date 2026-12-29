@@ -27,7 +27,10 @@ reach dev-list-header-F
 reach dev-list-header-dark-light
 swipe 50%,75% 50%,55%
 wait 700
-tap dev-list-header-dark-light@1%,50%
+# (Dragged there: its start is too near the edge to tap.)
+finger down dev-list-header-dark-light@13%,50%
+finger move -12%,+0% 500
+finger up
 wait 700
 shot shadow-on
 reach dev-list-header-button-shadow
@@ -75,16 +78,16 @@ wait 1500
 shot card
 back
 wait 1500
-tap nav-today
+tap nav-slot-1
 wait 2500
 shot today
-tap nav-upcoming
+tap nav-slot-2
 wait 2500
 shot upcoming
 theme dark
 wait 2500
 shot dark-upcoming
-tap nav-today
+tap nav-slot-1
 wait 2500
 shot dark-today
 theme light
