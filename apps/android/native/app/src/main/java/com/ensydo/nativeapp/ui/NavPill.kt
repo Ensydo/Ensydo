@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -268,10 +269,20 @@ object Bar {
     fun bottom(): Dp = max(22.dp, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp)
 }
 
-/** The bar's buttons side by side: the first at [start], each [width] wide and [step] after the one before ([Bar.cells]). */
+/** The bar's places side by side: the first at [start], each [width] wide and [step] after the one before ([Bar.cells]). */
 @Immutable
 data class BarCells(val start: Dp, val width: Dp, val step: Dp) {
     fun left(i: Int): Dp = start + step * i
+
+    /**
+     * A button's width: its cell's, but never over a neighbour's by more than 8 dp, however wide a
+     * tall pill's capsule is. So its icon stays in the middle of what a finger has of it, and long
+     * names stay apart.
+     */
+    val button: Dp get() = min(width, step + 8.dp)
+
+    /** Where button [i] begins: in the middle of its cell. */
+    fun buttonLeft(i: Int): Dp = left(i) + (width - button) / 2
 }
 
 /**
@@ -758,8 +769,12 @@ private fun BarButtons(
         val bw = cells.width
         val browseLabel = stringResource(R.string.nav_browse)
         val names = places.map { placeLabel(it) } + browseLabel
-        val labelStyle = barLabelStyle(names, cells.step + 8.dp - LABEL_ROOM * 2, least = if (fixed) LEAST_LABEL else 1f, tall = capsuleH - Bar.icon - Bar.nameGap)
-        val iconBox = (capsuleH - Bar.nameGap - barNameHeight(labelStyle)).coerceIn(Bar.icon, Bar.iconBox)
+        // A strip's names always show, so its cells keep the room for them where a bar without names has a wider gap.
+        val named = barShape.copy(gap = min(barShape.gap, widestGap(barShape.height, labels = true)))
+        val stripCells = Bar.cells(named, pillW, buttons)
+        val namedH = Bar.capsule(named)
+        val labelStyle = barLabelStyle(names, min(cells.button, stripCells.button) - LABEL_ROOM * 2, least = if (fixed) LEAST_LABEL else 1f, tall = namedH - Bar.icon - Bar.nameGap)
+        val iconBox = (namedH - Bar.nameGap - barNameHeight(labelStyle)).coerceIn(Bar.icon, Bar.iconBox)
         // The capsule's ends, counted in buttons: a bar set to another size takes it along at once.
         val capL = remember { Animatable(0f) }
         val capR = remember { Animatable(0f) }
@@ -850,8 +865,8 @@ private fun BarButtons(
                 holds = place == null || !fixed,
                 dotRing = syncDot.takeIf { place == null },
                 modifier = Modifier
-                    .offset(x = cells.left(i), y = buttonY)
-                    .width(bw)
+                    .offset(x = cells.buttonLeft(i), y = buttonY)
+                    .width(cells.button)
                     .height(buttonH)
                     .graphicsLayer { alpha = dim }
                     .then(
@@ -925,12 +940,13 @@ private fun BarButtons(
                 StripCell(
                     choice = choice,
                     labelStyle = labelStyle,
+                    room = stripCells.button - LABEL_ROOM * 2,
                     iconBox = iconBox,
                     lit = lit == key,
                     modifier = Modifier
-                        .offset(x = cells.left(st.slots[k]), y = Bar.inset(barShape))
-                        .width(bw)
-                        .height(capsuleH)
+                        .offset(x = stripCells.left(st.slots[k]), y = Bar.inset(named))
+                        .width(stripCells.width)
+                        .height(namedH)
                         .pickable(ui.picks, key),
                 )
             }
@@ -967,9 +983,9 @@ private data class BarStrip(val from: Int, val right: Boolean, val items: List<B
 /** How long the finger rests on a strip's end before the next item scrolls in. */
 private const val STRIP_REST_MS = 450L
 
-/** A strip's place in the bar: drawn as a bar button, the one under the finger on the capsule. Its name always shows: sections share one icon. */
+/** A strip's place in the bar: drawn as a bar button, the one under the finger on the capsule. Its name always shows, up to [room] wide: sections share one icon. */
 @Composable
-private fun StripCell(choice: BarChoice, labelStyle: TextStyle, iconBox: Dp, lit: Boolean, modifier: Modifier) {
+private fun StripCell(choice: BarChoice, labelStyle: TextStyle, room: Dp, iconBox: Dp, lit: Boolean, modifier: Modifier) {
     val motion = LocalMotion.current
     val c = LocalColors.current
     val shown = remember { Animatable(0f) }
@@ -991,7 +1007,7 @@ private fun StripCell(choice: BarChoice, labelStyle: TextStyle, iconBox: Dp, lit
             GlyphMark(placeGlyph(choice), if (lit) c.foreground else c.idleInk, Bar.icon)
         }
         Spacer(Modifier.height(Bar.nameGap))
-        Txt(label, labelStyle, if (lit) c.foreground else c.idleInk, Modifier.padding(horizontal = LABEL_ROOM))
+        Txt(label, labelStyle, if (lit) c.foreground else c.idleInk, Modifier.widthIn(max = room))
     }
 }
 
