@@ -84,8 +84,7 @@ object Notices {
     @Synchronized
     fun settle(c: Context, now: Long = System.currentTimeMillis()) {
         OffMain.check("Notices.settle")
-        val nm = c.getSystemService(NotificationManager::class.java)
-        if (nm.activeNotifications.none { it.notification.extras.containsKey(EXTRA_IDS) }) return
+        if (NoticeGroup.shown(c).none { it.notification.extras.containsKey(EXTRA_IDS) }) return
         // (Unreadable isn't "none left".)
         val kept = AlarmBook.kept(c) ?: return
         val list = kept.alarms
