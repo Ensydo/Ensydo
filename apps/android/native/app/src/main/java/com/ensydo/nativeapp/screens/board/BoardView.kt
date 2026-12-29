@@ -412,7 +412,6 @@ private class ColumnSnap(
  * it once it scrolled up), the board at its top. (A height under the item's own, `fillParentMaxHeight`'s,
  * was centred in it: room above and below the columns, 6zRmgfRH.)
  */
-@Composable
 internal fun LazyItemScope.underHeader(insetPx: Int): Modifier = Modifier
     .layout { m, k ->
         val p = m.measure(k)
