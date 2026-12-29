@@ -9138,6 +9138,68 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       expect(await commentsOn(b, task)).toEqual(['ask about the shots']);
     });
 
+    it('a comment written offline on a task deleted for good meanwhile: a draft here, and Restore brings both back (Kw8dzUlF)', async () => {
+      const { engines, from } = await devices(3);
+      const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+      const inbox = await createList(a, { name: 'Inbox', order: 'a', inbox: true });
+      const x = await createItem(a, from, { title: 'Call the vet', order: 'a0' });
+      await createComment(a, x, { body: 'seen by all', author: userId });
+      const sync = async () => {
+        for (let i = 0; i < 2; i++) for (const e of [a, b, c]) await e.sync();
+      };
+      await sync();
+      const written = await createComment(b, x, { body: 'ask about the shots', author: userId });
+      await purgeItems(a, [x]);
+      await sync();
+      const [d, ...more] = drafts(await b.rescued(), await b.storage.all());
+      expect(more).toEqual([]);
+      expect(d).toMatchObject({ id: x, title: 'Call the vet', with: [], left: [written] });
+      expect(d!.changes).toEqual([{ what: 'comments', count: 1 }]);
+      // Only where it was written: restored on two devices, the task would be there twice.
+      for (const e of [a, c]) expect(drafts(await e.rescued(), await e.storage.all())).toEqual([]);
+      const task = await restoreDraft(b, x, inbox);
+      await sync();
+      for (const e of [a, b, c]) {
+        expect((await itemsIn(e, from)).map((i) => [i.id, i.title])).toEqual([
+          [task, 'Call the vet'],
+        ]);
+        expect(await commentsOn(e, task)).toEqual(['ask about the shots']);
+        expect(drafts(await e.rescued(), await e.storage.all())).toEqual([]);
+      }
+    });
+
+    it('a comment written offline on a task moved meanwhile goes to its copy, and is no draft (Kw8dzUlF)', async () => {
+      const { engines, from, to } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'Call the vet', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      await createComment(b, x, { body: 'ask about the shots', author: userId });
+      const copy = await moveTree(a, x, to);
+      await a.sync();
+      await b.sync();
+      expect(await commentsOn(b, copy)).toEqual(['ask about the shots']);
+      expect(await b.rescued()).toEqual([]);
+    });
+
+    it('Let go of a task kept for a comment deletes the comment everywhere (Kw8dzUlF)', async () => {
+      const { engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'Call the vet', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      await createComment(b, x, { body: 'ask about the shots', author: userId });
+      await purgeItems(a, [x]);
+      for (const e of [a, b, a]) await e.sync();
+      expect(await commentsOn(a, x)).toEqual(['ask about the shots']);
+      await letGoDraft(b, x);
+      expect(await b.rescued()).toEqual([]);
+      for (const e of [b, a]) {
+        await e.sync();
+        expect(await commentsOn(e, x)).toEqual([]);
+      }
+    });
+
     it('a comment deleted for good elsewhere, its task still there: Restore puts it back on the task', async () => {
       const { engines, from } = await devices();
       const [a, b] = engines as [SyncEngine, SyncEngine];

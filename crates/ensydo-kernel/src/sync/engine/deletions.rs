@@ -782,7 +782,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 
     /// `keepChanged`: keeps (Rescued) what was changed here in these records, about to be
     /// dropped, and the task of a kept comment if it goes too (`going`) and wasn't changed here:
-    /// what the comment was on. `deleted`: the server says they were deleted, so it had them,
+    /// what the comment was on. So is the task of a comment written here that stays
+    /// ([`Self::commented_here`]). `deleted`: the server says they were deleted, so it had them,
     /// and one whose first push got no answer has what that sent as its synced version.
     pub(crate) async fn keep_changed(
         &self,
@@ -831,7 +832,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 lost.join(", ")
             ));
         }
-        let comments: Vec<String> = kept
+        let mut comments: Vec<String> = kept
             .iter()
             .filter(|k| k.payload.get("type").and_then(Value::as_str) == Some("comment"))
             .filter_map(|k| {
@@ -842,6 +843,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     .map(str::to_owned)
             })
             .collect();
+        if deleted {
+            comments.extend(self.commented_here(records).await?);
+        }
         for item in comments {
             if kept.iter().any(|o| o.id == item) {
                 continue;
@@ -876,6 +880,32 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             self.add_rescued(kept).await?;
         }
         Ok(())
+    }
+
+    /// Those of `records` (tasks about to go) with a comment written or edited here that the
+    /// server doesn't have yet. It didn't go with its task, as whoever deleted that hadn't seen
+    /// it, and without the task it would show nowhere (Kw8dzUlF).
+    async fn commented_here(&self, records: &[LocalRecord]) -> Result<Vec<String>> {
+        let is =
+            |r: &LocalRecord, kind: &str| r.payload.as_ref().is_some_and(|p| type_of(p) == kind);
+        let tasks: Vec<String> = records
+            .iter()
+            .filter(|r| is(r, "item"))
+            .map(|r| r.id.clone())
+            .collect();
+        if tasks.is_empty() {
+            return Ok(Vec::new());
+        }
+        let on = |r: LocalRecord| {
+            let item = r.payload.as_ref()?.get("fields")?.get("item")?;
+            item.as_str().map(str::to_owned)
+        };
+        let below = self.storage.children_of(&tasks).await?;
+        Ok(below
+            .into_iter()
+            .filter(|r| r.dirty && is(r, "comment"))
+            .filter_map(on)
+            .collect())
     }
 
     /// `forgetRescued`: lets kept records go (rescued): brought over, or let go of by the user.
