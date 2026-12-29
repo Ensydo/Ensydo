@@ -90,6 +90,7 @@ class User:
         self.apart = 0.0  # when the devices last had something the other can't have known yet
         # The tasks (their `made`) one device moved or undid a tick of since both knew the same: see `stray`.
         self.strayed_here, self.strayed_there = set(), set()
+        self.dragged = set()  # the tasks (their `made`) a drag may have put under another, until the other device surely knows
         self.told_at = 0.0  # when the other device last changed something a row shows
         self.pluses = 0  # taps of +: after the third, it shows once that it can be dragged
 
@@ -707,8 +708,9 @@ class User:
         self.told("drag", what, "to", where)
         self.phone.drag(a, (a[0], (a[1] + b[1]) / 2), b, (b[0], b[1] + self.random.choice([-8, 8])), held=700, ms=900)
         self.before = None
-        # Where it's let go may make it a subtask: that's read from the core, the rest must stay as it was.
-        self.moved = True
+        # Where it's let go may make it a subtask, or a task of its own: that's read from the core, the rest must stay as it was.
+        self.dragged.add(self.tasks[what].made)
+        self.apart = time.monotonic()
 
     def search(self):
         p = self.phone
@@ -854,7 +856,12 @@ class User:
             return there(s) and (card_of(s) == card or self.hides_title(s)) and (
                 not was.has("search-input") or s.has("search-input")) and (
                 not typed or any(typed == n.text for n in s.nodes))
-        if not self.phone.wait(same, 25) or card_of(self.show_title()) != card:
+        # (Both looks until then: while Android still draws the app opening, the one after a good one can be empty.)
+        end = time.monotonic() + 25
+        while not (self.phone.wait(same, end - time.monotonic()) and card_of(self.show_title()) == card):
+            if time.monotonic() < end:
+                time.sleep(0.2)
+                continue
             now = self.phone.last
             with open(f"{OUT}/before.txt", "w", encoding="utf-8") as f:
                 f.write(before.tree())
@@ -921,14 +928,12 @@ class User:
         while True:
             wrong = self.differs(tasks_there())
             if not wrong:
-                self.unchecked, self.moved = 0, False
+                self.unchecked = 0
                 self.agreed()
                 return
             if time.monotonic() > end:
                 raise Broken("the core has something else than what was done:\n  " + "\n  ".join(wrong[:12]))
             time.sleep(1)
-
-    moved = False
 
     def agreed(self):
         """After some time each device knows what was done on the other."""
@@ -936,7 +941,7 @@ class User:
             return
         for task in self.tasks.values():
             task.finished, task.here, task.there = task.ticks, 0, 0
-        self.strayed_here, self.strayed_there = set(), set()
+        self.strayed_here, self.strayed_there, self.dragged = set(), set(), set()
 
     def differs(self, there):
         by_id = {id: t["title"] for t in there for id in [*t["formerIds"], t["id"]]}
@@ -959,7 +964,7 @@ class User:
             if t["done"] != task.done:
                 wrong.append(f"{title!r} is {'done' if t['done'] else 'open'}")
             parent = by_id.get(t["parent"])
-            if self.moved:
+            if task.made in self.dragged:
                 task.parent = parent
             elif parent != task.parent:
                 wrong.append(f"{title!r} is under {parent!r}, not {task.parent!r}")
