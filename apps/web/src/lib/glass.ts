@@ -89,10 +89,11 @@ export const PLUS_ROOM_GAP = 12;
  * at least up to + (floating above the pill's right end, eL4NR16K) and `PLUS_ROOM_GAP` more, so
  * the last row's right end comes out from under it. The nav's own box, not the pill's: the pill
  * sinks (a transform) while a card is open in place, and the room stays as it was (+'s lift is its
- * layout offset, which no transform moves).
+ * layout offset, which no transform moves). Without `undo`: the Undo card left out.
  */
-export function navRoom(nav: HTMLElement, windowHeight: number): number {
-  const shelf = nav.querySelector<HTMLElement>('[data-testid=undo-dock]')?.offsetHeight ?? 0;
+export function navRoom(nav: HTMLElement, windowHeight: number, undo = true): number {
+  const shelf =
+    (undo && nav.querySelector<HTMLElement>('[data-testid=undo-dock]')?.offsetHeight) || 0;
   const plus = nav.querySelector<HTMLElement>('.pill-fab-slot');
   // (Hidden with the batch bar: no room for it)
   const lift = plus?.offsetHeight ? Math.max(0, -plus.offsetTop) : 0;
