@@ -735,10 +735,18 @@ export async function expectNewer(
     .union(others?.twice ?? new Set());
   const having = (rs: LocalRecord[], t: string) =>
     rs.filter((r) => ['item', 'comment'].includes(typeOf(r)) && texts([r]).has(t));
+  // (One moved to a list that was deleted for good went with it, and comes back.)
+  const stayed = new Set(end.map((r) => r.id));
+  const still = new Set(
+    before
+      .filter((r) => stayed.has(r.id))
+      .flatMap((r) => (fieldsOf(r).formerIds as string[]) ?? []),
+  );
+  const went = (id: string) => !former.has(id) || !still.has(id);
   for (const t of texts(duplicates)) {
     // Those here, and those only the backup has
     const were = new Set(having(before, t).map((r) => r.id));
-    for (const r of having(b.records, t)) if (!former.has(r.id)) were.add(as(r.id));
+    for (const r of having(b.records, t)) if (went(r.id)) were.add(as(r.id));
     if (having(end, t).length <= were.size) twice.add(t);
   }
   expect([...doubles(end)].filter((t) => !twice.has(t))).toEqual([]);
@@ -759,4 +767,5 @@ export async function expectNewer(
   const again = listsTwice((await all(into.engine)).filter((r) => !others?.lists?.(r)));
   expect(again.filter((n) => !already.includes(n))).toEqual([]);
   await expectFiles(into, await all(into.engine), others?.mayLack);
+  return { twice };
 }
