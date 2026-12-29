@@ -159,6 +159,8 @@ describe('Undo after a repeating task moved on', () => {
 describe('a check-off that fails', () => {
   it("doesn't leave the row marked as being checked off", async () => {
     const { engine, task, actions, ws } = await setUp();
+    // (The history of what setUp did is stored behind it: that mustn't be what fails.)
+    await engine.historyWritten();
     vi.spyOn(engine.storage, 'get').mockRejectedValueOnce(new Error('storage closed'));
     await expect(actions.toggle(task, true, { undo: false })).rejects.toThrow('storage closed');
     await vi.waitFor(() => expect(checking.has(task.id)).toBe(false));
