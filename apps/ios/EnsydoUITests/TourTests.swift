@@ -226,8 +226,13 @@ nonisolated final class TourTests: XCTestCase {
     icon.press(forDuration: 1.5)
     let offered = home.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", action)).firstMatch
     see(offered, "what the icon offers")
-    look(1)
-    offered.tap()
+    // A slow simulator can miss a tap while what it offers still opens.
+    for _ in 0..<3 where offered.exists {
+      look(1)
+      if offered.exists { offered.tap() }
+      _ = offered.waitForNonExistence(timeout: 5)
+    }
+    XCTAssertFalse(offered.exists, "\(action) isn't taken")
   }
 
   // @feature:reminders.notifications
@@ -515,7 +520,7 @@ nonisolated final class TourTests: XCTestCase {
 
   // @feature:calendar.pinch-zoom
   @MainActor func testCalendarPinch() {
-    let app = launch("-demo", "YES", "-tab", "upcoming")
+    let app = launch("-demo", "YES", "-tab", "upcoming", "-pinch", "YES")
     see(app.segment("3 days"), "the views")
     app.segment("3 days").tap()
     let task = app.buttons["Update the client on the timeline"].firstMatch
@@ -525,7 +530,8 @@ nonisolated final class TourTests: XCTestCase {
     see(later, "the task at half past five")
     func between() -> CGFloat { later.frame.minY - task.frame.minY }
     let before = between()
-    let hours = app.scrollViews["hours"]
+    // They go on below the tabs, where a finger coming in would open one.
+    let hours = app.descendants(matching: .any)["hours in view"].firstMatch
     hours.pinch(withScale: 1.8, velocity: 1)
     look(1)
     let taller = between()
@@ -751,7 +757,12 @@ nonisolated final class TourTests: XCTestCase {
       see(field, "the search field")
       for word in words {
         field.enter(word)
-        let found = app.descendants(matching: .any)["found Water the plants"].firstMatch
+        // The row says the words it was found by. Without a search the task may still be listed, as
+        // the one opened last: then without them.
+        let found = app.descendants(matching: .any).matching(
+          NSPredicate(
+            format: "identifier == 'found Water the plants' AND label CONTAINS[c] %@", word)
+        ).firstMatch
         XCTAssert(found.waitForExistence(timeout: 40), "\(word) isn't found in \(file.lastPathComponent)")
         look(1)
         field.buttons.firstMatch.tap()
@@ -1030,13 +1041,7 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["only note"], "the kinds")
     app.buttons["only note"].tap()
     look(1)
-    // A slow simulator can take the swipe for less than it was.
-    let title = app.staticTexts["sheet title"].firstMatch
-    for _ in 0..<3 where title.exists {
-      title.swipeDown(velocity: .fast)
-      _ = title.waitForNonExistence(timeout: 5)
-    }
-    XCTAssertFalse(title.exists, "the kinds stay open")
+    closeSheet(app, "Types")
     let milk = app.descendants(matching: .any)["open Oat milk"].firstMatch
     XCTAssertTrue(milk.waitForNonExistence(timeout: 15), "a task still shows")
     XCTAssertEqual(kinds.label, "Notes only")
@@ -1538,7 +1543,7 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:tasks.selection
   // @feature:tasks.batch-actions
   @MainActor func testSelecting() {
-    let app = launch("-demo", "YES", "-list", "Groceries")
+    let app = launch("-demo", "YES", "-list", "Groceries", "-toast", "30")
     func row(_ title: String) -> XCUIElement {
       app.descendants(matching: .any)["open \(title)"].firstMatch
     }
@@ -1570,6 +1575,7 @@ nonisolated final class TourTests: XCTestCase {
     app.buttons["selection done"].tap()
     XCTAssert(row("Basil").waitForNonExistence(timeout: 15), "still open")
     XCTAssertFalse(count.exists, "still selecting")
+    see(app.buttons["undo"], "the toast")
     look(1)
     app.buttons["undo"].tap()
     see(app.buttons["check Basil"], "Undo")
