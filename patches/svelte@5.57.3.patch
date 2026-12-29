@@ -49,3 +49,24 @@ index f6d36d86de06838a5ed5404492b7ff1a9f33c0b8..90d3c90fcaeeb613a8d76315593d47a6
  				return;
  			}
  
+diff --git a/src/internal/client/reactivity/batch.js b/src/internal/client/reactivity/batch.js
+index 5e6fffa18cfe230f43896515891c4d581e15f00c..53649a6c171a7a1791a5273e680507bdc5b64f0a 100644
+--- a/src/internal/client/reactivity/batch.js
++++ b/src/internal/client/reactivity/batch.js
+@@ -1119,7 +1119,15 @@ function flush_queued_effects(effects) {
+ 						const e = ordered_effects[j];
+ 						// Skip eager effects that have already been unmounted
+ 						if ((e.f & (DESTROYED | INERT)) !== 0) continue;
+-						update_effect(e);
++						// Patched: like everywhere else, only when something it reads did change, not when a
++						// derived in between came out the same; else an {#await} throws its content away and
++						// makes it anew for the same promise. (A derived that throws: the update throws it
++						// again, inside the block's own error boundary, as in flush_eager_effects.)
++						let dirty = true;
++						try {
++							dirty = is_dirty(e);
++						} catch {}
++						if (dirty) update_effect(e);
+ 					}
+ 				}
+ 

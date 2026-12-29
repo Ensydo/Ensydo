@@ -342,6 +342,11 @@ updated, pnpm stops on the patch: drop it if the new version has the fix, else m
   time and others do (`pause_effects` in `each.js`; upstream issue
   https://github.com/sveltejs/svelte/issues/19041, fix PR
   https://github.com/sveltejs/svelte/pull/19042; we hit it with Completed rows).
+  It also lets an outro that comes after one cut short by an intro take fresh options
+  (`transitions.js`), and keeps the content of an `{#await}` when an `$effect`
+  writes something it reads only through a derived that comes out the same
+  (`flush_queued_effects` in `batch.js`; unpatched it's thrown away and made anew: the menu of a
+  held + jumped onto the button; `lib/svelte-patch.svelte.client.test.ts`). 5.63.0 still has the bug.
 - **`@dnd-kit/abstract@0.5.3`** keeps the draggables and droppables in one map changed in place,
   with a signal beside it that says so. Unpatched, every one registered or unregistered copies the
   whole map: a row is both, so building or dropping n rows cost n² (TvcCSzE8;
