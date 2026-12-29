@@ -147,6 +147,8 @@ public final class NewsDesk {
   @ObservationIgnored private var missed = 0
   /// One notification after the other, and none after signing out.
   @ObservationIgnored private var posting: Task<Void, Never>?
+  /// Counts the sign-outs: what was on its way at one is dropped.
+  @ObservationIgnored private var closed = 0
 
   init(
     _ hub: ScreenHub, center: (any NoticeCenter)?, inView: @escaping () -> Bool,
@@ -196,7 +198,7 @@ public final class NewsDesk {
 
   /// Signed out: nothing of it stays on screen.
   func close() {
-    posting?.cancel()
+    closed += 1
     posting = nil
     (others, own, goal, gone) = (nil, nil, nil, nil)
     told = []
@@ -206,21 +208,29 @@ public final class NewsDesk {
   private func post(_ items: [News.Item]) {
     guard let center else { return }
     let before = posting
+    let round = closed
     posting = Task { [weak self] in
       await before?.value
       // Never asked for here: nobody's looking.
-      guard await center.allowed(asking: false), !Task.isCancelled else { return }
+      guard await center.allowed(asking: false), let self else { return }
       for item in items where item.live {
-        await center.tell(NewsRequest(id: NewsRequest.id(item.taskId), items: [item], missed: nil))
+        await tell(NewsRequest(id: NewsRequest.id(item.taskId), items: [item], missed: nil), round)
       }
       let late = items.filter { !$0.live }
       guard !late.isEmpty else { return }
       // The one on screen is replaced by one that counts its news too.
       let shown = await center.delivered()[NewsRequest.missedId] != nil
-      guard let self, !Task.isCancelled else { return }
+      guard closed == round else { return }
       missed = (shown ? missed : 0) + late.count
-      await center.tell(NewsRequest(id: NewsRequest.missedId, items: late, missed: missed))
+      await tell(NewsRequest(id: NewsRequest.missedId, items: late, missed: missed), round)
     }
+  }
+
+  private func tell(_ news: NewsRequest, _ round: Int) async {
+    guard closed == round else { return }
+    await center?.tell(news)
+    // Signed out while iOS took it.
+    if closed != round { center?.removeDelivered([news.id]) }
   }
 
   /// All that was to be shown is with iOS.
