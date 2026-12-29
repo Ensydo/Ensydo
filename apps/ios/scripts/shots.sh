@@ -198,6 +198,10 @@ case $part in
 tests-[123]) tests=$(third "${part#tests-}") ;;
 esac
 
+# This trial only: one test, without the others, on a Mac kept busy.
+tests="access testAccessibleSettings"
+for _ in {1..4}; do yes >/dev/null & done
+trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
 recorder=
 recorder_says=$(mktemp)
 # until_so <command>: waits up to a minute for it to succeed.

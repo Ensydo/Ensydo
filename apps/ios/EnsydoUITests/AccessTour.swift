@@ -41,27 +41,38 @@ nonisolated extension TourTests {
       screens.append(
         Screen(name: "settings \(page)", title: title, arguments: arguments, further: further))
     }
-    var found: [String] = []
-    for screen in screens {
+    // The trial: the same pages in turn, once looked at right away, once with the demo filled.
+    let tried = screens.filter {
+      ["settings import", "settings tags", "settings templates", "settings data"].contains($0.name)
+    }
+    let end = Date().addingTimeInterval(37 * 60)
+    var turn = 0
+    while Date() < end {
+      let screen = tried[(turn / 2) % tried.count]
+      let waits = turn % 2 == 1
+      turn += 1
       let app = XCUIApplication()
       app.launchArguments = screen.arguments
       let filled = XCTDarwinNotificationExpectation(notificationName: "com.ensydo.ios.demo-filled")
+      let late = XCTDarwinNotificationExpectation(notificationName: "com.ensydo.ios.demo-filled")
       app.launch()
       let title = app.descendants(matching: .any)[screen.title].firstMatch
-      XCTAssert(title.waitForExistence(timeout: 20), "\(screen.name) isn't there")
-      if screen.name == "settings calendars" { try hoursStay(app) }
-      // The demo's tasks come in for some seconds, on the page and on Browse behind it. The audit
-      // was at it meanwhile, and could name something that was gone by then (29 Dec).
-      if screen.arguments.contains("-demo") { wait(for: [filled], timeout: 60) }
-      Thread.sleep(forTimeInterval: 1)
-      found += audit(app, screen.name)
-      for _ in 0..<screen.further {
-        app.swipeUp()
-        Thread.sleep(forTimeInterval: 1)
-        found += audit(app, "\(screen.name), further down")
+      guard title.waitForExistence(timeout: 20) else {
+        print("TRIAL \(turn) \(screen.name) not there")
+        continue
       }
+      var came = "-"
+      if waits { came = "\(XCTWaiter().wait(for: [filled], timeout: 60) == .completed)" }
+      Thread.sleep(forTimeInterval: 1)
+      let before = waits ? came : "\(XCTWaiter().wait(for: [filled], timeout: 0.01) == .completed)"
+      let start = Date()
+      let (named, unnamed) = look(app, screen.name)
+      let took = Date().timeIntervalSince(start)
+      let after = XCTWaiter().wait(for: [late], timeout: 0.01) == .completed
+      print(
+        "TRIAL \(turn) \(screen.name) waits=\(waits) filledBefore=\(before) filledAfter=\(after)",
+        "took=\(took) named=\(named) unnamed=\(unnamed)")
     }
-    XCTAssert(found.isEmpty, "\(found.count) found:\n\(found.joined(separator: "\n"))")
   }
 
   /// The calendars came in above the planning hours once those were there, and pushed them down.
