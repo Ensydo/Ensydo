@@ -7,6 +7,7 @@ import {
   generateRecoveryKey,
   HttpError,
   MemoryStorage,
+  moveTree,
   project,
   purgeItems,
   readAttachment,
@@ -196,6 +197,19 @@ describe('a backup', () => {
     await purgeItems(engine, [item]);
     await sync();
     const out = await restoreFrom(file, engine, null, sync);
+    expect(out).toMatchObject({ files: 1, failedFiles: 0 });
+    await expectFileOf(engine, store, item);
+  });
+
+  it('puts a file with its task where that went meanwhile: another list', async () => {
+    const { file, masterKey, item } = await backedUp();
+    const store = fileStore();
+    const engine = await engineWith(masterKey, store);
+    const out = await restoreFrom(file, engine, null, async () => {
+      // What a sync may do to a subtask whose parent is in another list.
+      const other = await createList(engine, { name: 'Home', order: 'a1' });
+      await moveTree(engine, item, other);
+    });
     expect(out).toMatchObject({ files: 1, failedFiles: 0 });
     await expectFileOf(engine, store, item);
   });
