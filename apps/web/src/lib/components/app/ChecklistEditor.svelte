@@ -147,7 +147,11 @@
     const [task, last] = [taskId, open.at(-1)?.order ?? null];
     // Another task in the same details: what was typed is the one's it was typed for. (The same
     // one moved to another list, here or on another device, is typed on.)
-    if (task !== at.task && !untrack(() => formerIds.includes(at.task))) untrack(addTyped);
+    if (task !== at.task && !untrack(() => formerIds.includes(at.task))) {
+      untrack(addTyped);
+      // Its lines the view didn't have yet aren't this task's.
+      added = [];
+    }
     Object.assign(at, { task, last });
   });
 
@@ -162,7 +166,7 @@
     const next = after ? (open[i + 1]?.order ?? null) : null;
     const order = orderBetween(before, next && next > (before ?? '') ? next : null);
     if (!next) at.last = order;
-    added = [...added, { id, text, done: null, order }];
+    if (task === at.task) added = [...added, { id, text, done: null, order }];
     onchange(
       task,
       { op: 'add', text, after: after?.id ?? null, line: id },
