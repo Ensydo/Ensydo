@@ -7471,6 +7471,32 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     }
   });
 
+  it('a subtask from another device that arrives while its task is moved here goes along (e3pu0yTM)', async () => {
+    const { engines, from, to } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    for (const e of engines) await e.sync();
+    const kid = await createItem(b, from, { title: 'kid', order: 'a0', parent: x });
+    await createItem(b, from, { title: 'its own', order: 'a0', parent: kid });
+    await b.sync();
+    // The move has read the task's subtasks by then, and the task is still there for the sync.
+    const copy = await moveTree(a, x, to, null, async () => {
+      await a.sync();
+    });
+    const tree = (await contents(a)).map(([, space, title]) => [space, title]);
+    expect(tree).toEqual([
+      [to, 'its own'],
+      [to, 'kid'],
+      [to, 'x'],
+    ]);
+    for (let i = 0; i < 2; i++) for (const e of engines) await e.sync();
+    for (const e of engines) {
+      const found = await contents(e);
+      expect(found).toHaveLength(3);
+      expect(found).toContainEqual(['item', to, 'kid', copy]);
+    }
+  });
+
   describe('an edit here that lands while a sync drops the task (w8xUO174)', () => {
     /** A device whose storage lets `edit` run right before the first removal of `id` */
     async function racy(server: FakeServer, like: SyncEngine) {
