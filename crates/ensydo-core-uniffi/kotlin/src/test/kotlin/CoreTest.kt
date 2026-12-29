@@ -157,7 +157,8 @@ class CoreTest {
     fun showsTodayInTheZoneItWasGivenAndReadsQuickAdd() {
         val core = Core()
         val store = Store(listOf(listRecord, dated("a", "Today's", "2026-12-15"), dated("b", "Tomorrow's", "2026-12-16")))
-        assertEquals(listOf("storage:getMeta", "storage:all"), store.run(core, startScreens))
+        // The kept screens, then the spaces and every record.
+        assertEquals(listOf("storage:getMeta", "storage:getMeta", "storage:all"), store.run(core, startScreens))
         val today = JSONObject().put("screen", "today")
         assertEquals(null, core.screen(today.toString()))
         assertEquals(listOf("screens"), store.run(core, JSONObject().put("feature", "screens").put("event", "show").put("key", today)))
