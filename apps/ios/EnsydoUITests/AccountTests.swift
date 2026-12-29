@@ -15,7 +15,7 @@ nonisolated final class AccountTests: XCTestCase {
     else { throw XCTSkip("no server") }
 
     var app = XCUIApplication()
-    app.launchArguments = ["-server", server]
+    app.launchArguments = ["-server", server, "-toast", "30"]
     app.launch()
     let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     XCTAssert(app.buttons["sign in"].waitForExistence(timeout: 30), "no welcome page")
@@ -67,10 +67,10 @@ nonisolated final class AccountTests: XCTestCase {
     let news = app.buttons["own news"]
     XCTAssert(news.waitForExistence(timeout: 120), "nothing said what the other device changed")
     news.tap()
-    // It goes by itself after a while: one look says both, that it opened and what it says.
+    // One look says both, that it opened and what it says.
     let said = app.buttons.matching(identifier: "news")
       .matching(NSPredicate(format: "label CONTAINS 'Added on the other device'")).firstMatch
-    XCTAssert(said.waitForExistence(timeout: 7), "the news didn't open, or says something else")
+    XCTAssert(said.waitForExistence(timeout: 15), "the news didn't open, or says something else")
     XCTAssert(scrolled(app, to: "check Added on the other device", 120), "nothing came from the other device")
 
     // Still logged in after a restart.
