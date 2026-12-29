@@ -8,6 +8,7 @@ import {
   createList,
   generateKey,
   MemoryStorage,
+  setChecklistMode,
   SyncEngine,
   updateChecklist,
   updateItem,
@@ -183,5 +184,49 @@ describe('changeChecklist', () => {
     expect(await changeChecklist(e, 'nope', { op: 'add', text: 'x' })).toBeNull();
     expect(await changeChecklist(e, task, { op: 'edit', line: 'nope', text: 'x' })).toBeNull();
     expect(await changeChecklist(e, task, { op: 'restore', line: 'nope' })).toBeNull();
+  });
+});
+
+describe('setChecklistMode', () => {
+  const fieldsOf = async (e: SyncEngine, task: string) => {
+    const p = (await e.storage.get(task))!.payload!;
+    if (p.type !== 'item') throw new Error('no task');
+    return p.fields;
+  };
+
+  // Another device adds a line and rewords one a moment before "Checklist off" here: neither is on
+  // the screen yet, and the notes made from the screen were without them.
+  it('puts the lines that are stored into the notes (eSh4AABt)', async () => {
+    const { e, task, texts } = await setUp();
+    await updateItem(e, task, { body: 'For Sunday' });
+    const milk = await changeChecklist(e, task, { op: 'add', text: 'milk' });
+    await changeChecklist(e, task, { op: 'add', text: 'eggs' });
+    await changeChecklist(e, task, { op: 'edit', line: milk!, text: 'oat milk' });
+    const off = { on: false, body: 'For Sunday', was: 'For Sunday' };
+    expect(await setChecklistMode(e, task, off)).toBe(true);
+    const { body, checklistMode } = await fieldsOf(e, task);
+    expect(body).toBe('For Sunday\n\n- [ ] oat milk\n- [ ] eggs');
+    expect(checklistMode).toBe(false);
+    expect(await texts()).toEqual([]);
+    // Off already: they aren't put there again.
+    expect(await setChecklistMode(e, task, off)).toBe(false);
+    expect((await fieldsOf(e, task)).body).toBe(body);
+  });
+
+  it('makes lines of the notes with the IDs picked, and of a box that came in since (eSh4AABt)', async () => {
+    const { e, task, lines, texts } = await setUp();
+    const body = 'For Sunday\n- [ ] milk\n- [x] eggs';
+    await updateItem(e, task, { checklistMode: false, body: `${body}\n- [ ] bread` });
+    const picked = [
+      { id: 'l1', text: 'milk' },
+      { id: 'l2', text: 'eggs' },
+    ];
+    const on = { on: true, body, was: body, lines: picked };
+    expect(await setChecklistMode(e, task, on)).toBe(true);
+    expect((await fieldsOf(e, task)).body).toBe('For Sunday');
+    expect(await texts()).toEqual(['milk', 'bread', 'eggs']);
+    expect((await lines()).map((l) => l.id).filter((l) => l.startsWith('l'))).toEqual(['l1', 'l2']);
+    expect(await setChecklistMode(e, task, on)).toBe(false);
+    expect(await setChecklistMode(e, 'nope', on)).toBe(false);
   });
 });

@@ -10,7 +10,7 @@ vi.mock('@ensydo/kernel', () => ({
 vi.mock('#lib/undo.js', () => ({ undoable: () => {} }));
 import { checklistMode } from './checklist.svelte.js';
 
-function setUp(checklist: unknown[], body = '') {
+function setUp(checklist: unknown[], body = '', saved: object = {}) {
   const task = $state({ id: 't', checklistMode: true, checklist: checklist as never[] });
   const wrote = vi.fn();
   const p = {
@@ -20,6 +20,7 @@ function setUp(checklist: unknown[], body = '') {
     onchange: wrote,
     onchecklist: vi.fn(),
     onchecklistchange: vi.fn(),
+    ...saved,
   };
   const edit = { settle() {}, body, wrote() {} };
   let c!: ReturnType<typeof checklistMode>;
@@ -104,4 +105,16 @@ it('says what the description was made from, so lines that came in since stay (x
     [{ body: 'shop\n\n- [ ] milk', checklistMode: false }, 'shop'],
     [{ body: 'shop', checklistMode: true }, 'shop'],
   ]);
+});
+
+it('leaves making the notes from the lines to the core, which has those not shown yet (eSh4AABt)', async () => {
+  const onchecklistmode = vi.fn();
+  const milk = { id: 'm', text: 'milk', done: null, order: 'a0' };
+  const { c, wrote, stop } = setUp([milk], 'shop', { onchecklistmode });
+  await c.toggleChecklist();
+  stop();
+  expect(onchecklistmode.mock.calls).toEqual([
+    ['t', { on: false, body: 'shop', was: 'shop' }, 'shop\n\n- [ ] milk'],
+  ]);
+  expect(wrote).not.toHaveBeenCalled();
 });

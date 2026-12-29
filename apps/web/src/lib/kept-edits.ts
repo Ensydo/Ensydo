@@ -2,6 +2,7 @@ import {
   randomUuid,
   timeOf,
   type ChecklistChange,
+  type ChecklistMode,
   type Due,
   type ItemValues,
   type SyncEngine,
@@ -66,6 +67,8 @@ type Doing =
       drafted?: Drafted;
       files?: boolean;
     }
+  /** Its notes made a checklist, or its checklist notes */
+  | { id: string; op: 'mode'; mode: ChecklistMode }
   /** Fields but the text ones */
   | { id: string; op: 'set'; to: Fields }
   /** Put in the trash, with its subtasks */
@@ -131,6 +134,7 @@ export function leaves(act: Act): Left[] {
   if (act.op === 'new') return Object.entries(act.values);
   if (act.op === 'done') return TICKED;
   if (act.op === 'trash') return [['deletedAt']];
+  if (act.op === 'mode') return [['checklistMode', act.mode.on], ['checklist']];
   if (act.op === 'comment' || act.op === 'comment-edit') return [];
   const { change } = act;
   return change.op === 'tick'
