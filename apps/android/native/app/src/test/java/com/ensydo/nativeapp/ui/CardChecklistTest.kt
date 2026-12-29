@@ -216,6 +216,24 @@ class CardChecklistTest {
         assertEquals(listOf("t1:Edit(line=c1, text=Soy milk)"), heard)
     }
 
+    // Another device moves or deletes the task: its card goes with the line in focus, right after a key.
+    // @feature:tasks.checklist
+    @Test
+    fun aLineBeingEditedIsKeptAsTheCardGoes() {
+        var there by mutableStateOf(true)
+        show { content -> compose.setContent { if (there) content() } }
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("checklist-text-c1").performTextReplacement("Oat milk, two")
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals(emptyList<String>(), heard)
+        compose.runOnIdle { there = false }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithTag("checklist").assertDoesNotExist()
+        assertEquals(listOf("t1:Edit(line=c1, text=Oat milk, two)"), heard)
+    }
+
     // Saved as the app was left, another device's edit since isn't written over as the field is (8nq2R9Xq).
     // @feature:tasks.checklist
     @Test
