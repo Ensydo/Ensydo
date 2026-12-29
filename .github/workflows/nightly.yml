@@ -282,6 +282,11 @@ jobs:
     needs: kernel
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # One person's devices one after another, and three devices at once in the same tasks.
+        user: [random-user, random-together]
     services:
       postgres:
         image: ghcr.io/ensydo/mirror/docker.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
@@ -345,10 +350,11 @@ jobs:
         timeout-minutes: 40
         env:
           RANDOM_MINUTES: '25'
+          RANDOM_USER: ${{ matrix.user }}
         run: |
           RANDOM_SEED=$(date +%s)
           export RANDOM_SEED
-          pnpm test:e2e random-user --retries=0 --trace off
+          pnpm test:e2e "$RANDOM_USER" --retries=0 --trace off
 
       # The account is a throwaway one: nothing private in its screens.
       - name: Upload what it saw
@@ -356,7 +362,7 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: web-user
+          name: web-${{ matrix.user }}
           path: apps/web/test-results
           retention-days: 14
 
