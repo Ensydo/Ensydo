@@ -93,7 +93,9 @@ private class Store(records: List<JSONObject>) {
                 val cur = rows[r.getJSONObject("record").getString("id")]
                 val pending = cur?.optJSONObject("pending")?.getLong("seq")
                 (cur?.getLong("rev") ?: 0L) != r.getLong("baseRev") || (cur?.getLong("seq") ?: 0L) != r.getLong("baseSeq") ||
-                    pending != (if (r.has("basePendingSeq")) r.getLong("basePendingSeq") else null)
+                    pending != (if (r.has("basePendingSeq")) r.getLong("basePendingSeq") else null) ||
+                    (cur?.optJSONArray("sent")?.map { (it as JSONObject).getString("push") } ?: emptyList<String>()) !=
+                    (r.optJSONArray("baseSent")?.map { it as String } ?: emptyList<String>())
             }.map { it.getJSONObject("record").getString("id") }
             if (conflicts.isEmpty()) put.forEach { r -> r.getJSONObject("record").let { rows[it.getString("id")] = it } }
             JSONObject().put("answer", "put").put("conflicts", JSONArray(conflicts))

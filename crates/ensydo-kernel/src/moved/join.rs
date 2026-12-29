@@ -433,6 +433,7 @@ mod tests {
             rev: 1,
             synced: None,
             pending: None,
+            sent: Vec::new(),
         };
         let task = |id: &str, parent: Option<&str>| {
             record(

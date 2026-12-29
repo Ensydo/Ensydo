@@ -33,6 +33,10 @@ pub struct Run {
     lenient: bool,
     /// Whether the answer to a push that got there was lost.
     lost: bool,
+    /// Says when an app is closed and started again, if any is: apart from `rng`, so a seed types
+    /// the same with it and without.
+    closing: Option<Rng>,
+    email: String,
     n: u64,
     pub log: Vec<String>,
     pub counts: BTreeMap<String, usize>,
@@ -74,6 +78,8 @@ impl Run {
             answered: false,
             lenient: false,
             lost: false,
+            closing: None,
+            email: account.email.clone(),
             n: 0,
             log: Vec::new(),
             counts: BTreeMap::new(),
@@ -87,6 +93,13 @@ impl Run {
         let mut run = Self::new(seed)?;
         run.answered = (seed / 2).is_multiple_of(2);
         run.lenient = true;
+        Some(run)
+    }
+
+    /// The same with apps that are closed now and then, and started again.
+    pub fn closing(seed: u64) -> Option<Self> {
+        let mut run = Self::new(seed)?;
+        run.closing = Some(Rng(seed ^ 0xc1_05ed));
         Some(run)
     }
 
@@ -166,24 +179,39 @@ impl Run {
         })
     }
 
-    /// The pushes still to come whose answer gets lost.
-    fn to_lose(&self) -> usize {
-        let faults = self.devices.iter().flat_map(|d| &d.phone.faults);
-        faults.filter(|(_, f)| *f == Fault::LoseAnswer).count()
+    /// The pushes of each device still to come whose answer gets lost.
+    fn to_lose(&self) -> Vec<usize> {
+        let faults = self.devices.iter().map(|d| &d.phone.faults);
+        faults
+            .map(|f| f.iter().filter(|(_, f)| *f == Fault::LoseAnswer).count())
+            .collect()
     }
 
     pub fn step(&mut self, _: usize) {
         let before = self.to_lose();
         self.act();
-        if self.to_lose() < before {
-            self.lost = true;
-            *self.counts.entry("answers lost".into()).or_default() += 1;
+        for (d, (now, before)) in self.to_lose().into_iter().zip(before).enumerate() {
+            if now < before {
+                self.lost = true;
+                self.say(d, "got no answer to a push that arrived");
+                *self.counts.entry("answers lost".into()).or_default() += 1;
+            }
         }
     }
 
     fn act(&mut self) {
         self.clock
             .advance(1 + i64::try_from(self.rng.below(3000)).unwrap());
+        if let Some(closing) = &mut self.closing
+            && closing.below(100) < 15
+        {
+            let d = closing.below(self.devices.len());
+            let device = &mut self.devices[d];
+            device.phone.reopen(device.master.clone());
+            device.start(&self.server, &self.email);
+            self.shown[d] = self.body(d);
+            self.say(d, "is closed and started again");
+        }
         let d = self.rng.below(self.devices.len());
         match self.rng.below(100) {
             0..45 => {

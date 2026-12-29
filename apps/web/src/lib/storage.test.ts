@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto';
 import {
   coldCutoff,
+  createItem,
+  createList,
   fromBase64,
   generateKey,
   isCold,
@@ -8,9 +10,13 @@ import {
   LocalCrypto,
   readHot,
   startKey,
+  SyncEngine,
   toBase64,
+  updateItem,
+  type ItemPayload,
   type LocalRecord,
 } from '@ensydo/kernel';
+import { FakeServer, FAKE_USER_ID } from '@ensydo/test-support/fake-server';
 import {
   checkColdCutoffDay,
   checkChildrenOf,
@@ -92,6 +98,68 @@ describe('keysOf', () => {
 });
 
 describe('DexieStorage', () => {
+  it('keeps what was sent without an answer with its record, sealed, for the next start (Zyx6h8Tk)', async () => {
+    const name = `sent-${Math.random()}`;
+    const [record] = laterShaped(Date.now());
+    const version = (body: string) =>
+      ({ type: 'item', t: '1', fields: { body } }) as unknown as NonNullable<
+        LocalRecord['payload']
+      >;
+    let db = new EnsydoDb(name);
+    const sent = [{ push: 'p1', version: version('typed on the train') }];
+    await new DexieStorage(db).modify([record!.id], () => ({ ...record!, sent }));
+    expect(JSON.stringify(await db.table('records').toArray())).not.toContain('train');
+    db.close();
+    db = new EnsydoDb(name);
+    const storage = new DexieStorage(db);
+    expect((await storage.get(record!.id))?.sent).toEqual(sent);
+    // Carried along by a change, gone when it's emptied: as a row without any.
+    await storage.modify([record!.id], (cur) => ({ ...cur!, rev: cur!.rev + 1 }));
+    expect((await storage.get(record!.id))?.sent).toEqual(sent);
+    await storage.modify([record!.id], (cur) => ({ ...cur!, sent: [] }));
+    expect(await storage.get(record!.id)).not.toHaveProperty('sent');
+    db.close();
+  });
+
+  it('a line sent without an answer before the app closed is there once when it was typed on (Zyx6h8Tk)', async () => {
+    const server = new FakeServer();
+    const masterKey = await generateKey();
+    const name = `typed-on-${Math.random()}`;
+    const start = async (db: EnsydoDb, transport = server.transport()) =>
+      SyncEngine.create({
+        storage: new DexieStorage(db),
+        transport,
+        userId: FAKE_USER_ID,
+        masterKey,
+      });
+    const transport = server.transport();
+    const { push } = transport;
+    let db = new EnsydoDb(name);
+    const a = await start(db, transport);
+    const list = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+    const id = await createItem(a, list, { title: 'x', order: 'a0', body: 'one' });
+    await a.sync();
+    await updateItem(a, id, { body: 'one\nso' });
+    // The server takes it; the app is closed before it hears.
+    transport.push = async (req) => {
+      await push(req);
+      throw new Error('closed');
+    };
+    await a.sync().catch(() => undefined);
+    db.close();
+    db = new EnsydoDb(name);
+    const again = await start(db);
+    const noted = (await again.storage.get(id))?.sent?.map((s) => s.version as ItemPayload);
+    expect(noted?.map((v) => v.fields.body)).toEqual(['one\nso']);
+    await updateItem(again, id, { body: 'one\nsoil' });
+    await again.sync();
+    const b = await start(new EnsydoDb(`${name}-b`));
+    await b.sync();
+    for (const e of [again, b]) {
+      expect(((await e.storage.get(id))?.payload as ItemPayload).fields.body).toBe('one\nsoil');
+    }
+    expect(await again.storage.get(id)).not.toHaveProperty('sent');
+  });
   it('reads cold records apart, by its indexes', async () => {
     const db = new EnsydoDb(`cold-${Math.random()}`);
     await checkColdReads(new DexieStorage(db));

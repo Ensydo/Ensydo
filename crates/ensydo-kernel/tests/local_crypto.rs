@@ -8,7 +8,7 @@ use ensydo_kernel::local_crypto::{LocalError, LocalKey, OpenedJson, SealedRow, i
 use ensydo_kernel::merge::merge_base;
 use ensydo_kernel::random::Random;
 use ensydo_kernel::sodium;
-use ensydo_kernel::sync::storage::LocalRecord;
+use ensydo_kernel::sync::storage::{LocalRecord, Sent};
 use serde_json::{Value, json};
 
 fn fixtures() -> Value {
@@ -280,4 +280,51 @@ fn a_seen_digest_tells_contents_ids_and_keys_apart_and_stays_the_same() {
     assert_ne!(k.seen_digest("b", "Grüße").unwrap(), seen);
     let other = LocalKey::from_stored(&to_base64(&[9; 32])).unwrap();
     assert_ne!(other.seen_digest("a", "Grüße").unwrap(), seen);
+}
+
+#[test]
+fn what_was_sent_is_sealed_with_the_record() {
+    let f = fixtures();
+    let k = key();
+    let mut r: LocalRecord = serde_json::from_value(f["records"][0]["record"].clone()).unwrap();
+    let sent = |body: &str| {
+        let v = json!({ "type": "item", "t": "1", "fields": { "body": body } });
+        Sent {
+            push: format!("push of {body}"),
+            version: v.as_object().unwrap().clone(),
+        }
+    };
+    r.sent = vec![sent("first words"), sent("second words")];
+    let row = k.seal_record(&mut Fixed(vec![7; 24]), &r).unwrap();
+    assert!(!as_json(&row).to_string().contains("words"));
+    assert!(!row.ct.windows(5).any(|w| w == b"words"));
+    assert_eq!(k.open_record(&row).unwrap(), r);
+    // The quick way reads only rows without it.
+    let mut out = String::new();
+    assert_eq!(k.open_record_json(&row, &mut out).unwrap(), OpenedJson::Not);
+}
+
+#[test]
+fn a_row_whose_sent_doesnt_read_opens_without_it() {
+    let k = key();
+    let payload = json!({ "type": "item", "schema": 4, "t": "1", "fields": { "title": "t" } });
+    for sent in [
+        "null",
+        "3",
+        r#""x""#,
+        "{}",
+        "[1]",
+        r#"[{"type":"item"}]"#,
+        r#"[{"push":"p","version":{}},null]"#,
+        r#"[{"push":"p","version":null}]"#,
+        r#"[{"push":3,"version":{}}]"#,
+    ] {
+        let row = sealed_as(
+            &k,
+            &format!(r#"{{"payload":{payload},"synced":null,"pending":null,"sent":{sent}}}"#),
+        );
+        let opened = k.open_record(&row).unwrap();
+        assert_eq!(opened.sent, Vec::new(), "{sent}");
+        assert_eq!(opened.payload.map(Value::Object), Some(payload.clone()));
+    }
 }

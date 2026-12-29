@@ -257,6 +257,7 @@ fn history_and_a_record_as_it_was_work_no_screen_out_again() {
             rev: 1,
             synced: None,
             pending: None,
+            sent: Vec::new(),
         };
         (id.to_owned(), Some(r))
     };
@@ -321,6 +322,7 @@ fn the_calendars_picks_are_kept_while_its_tab_is_closed() {
             rev: 1,
             synced: None,
             pending: None,
+            sent: Vec::new(),
         };
         (id.to_owned(), Some(r))
     };

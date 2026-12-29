@@ -66,6 +66,7 @@ fn account(tasks: usize) -> Vec<LocalRecord> {
             rev: 1,
             synced: None,
             pending: None,
+            sent: Vec::new(),
         }
     };
     let mut out: Vec<LocalRecord> = (0..LISTS)

@@ -47,6 +47,7 @@ fn calendar(id: &str, url: &str, extra: serde_json::Value) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 
@@ -849,6 +850,7 @@ fn record(id: &str, space: &str, kind: &str, fields: serde_json::Value) -> Local
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 

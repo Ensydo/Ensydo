@@ -27,6 +27,7 @@ fn bare(id: &str, space_id: &str, payload: &crate::merge::Obj) -> LocalRecord {
         rev: 0,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 

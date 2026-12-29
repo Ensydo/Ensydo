@@ -15,6 +15,7 @@ use serde::Serialize;
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
+use super::sync::{sent_in, sent_out};
 use crate::convert::{bytes, error, from_js, get, json_in, json_out, object, plain, settled, uint};
 use crate::host::HostRandom;
 
@@ -322,12 +323,13 @@ fn record_in(v: &JsValue) -> Result<LocalRecord, JsValue> {
         } else {
             None
         },
+        sent: sent_in(&get(v, "sent")?)?,
     })
 }
 
 /// A `LocalRecord` as JS, its keys in TS's order.
 fn record_out(r: &LocalRecord) -> Result<JsValue, JsValue> {
-    object(&[
+    let mut entries = vec![
         ("id", r.id.as_str().into()),
         ("spaceId", r.space_id.as_str().into()),
         ("keyId", r.key_id.as_str().into()),
@@ -343,7 +345,12 @@ fn record_out(r: &LocalRecord) -> Result<JsValue, JsValue> {
                 None => JsValue::NULL,
             },
         ),
-    ])
+    ];
+    // Left out where there's none, as in what's stored.
+    if !r.sent.is_empty() {
+        entries.push(("sent", sent_out(&r.sent)?));
+    }
+    object(&entries)
 }
 
 /// A `SealedRow` as JS, its keys in `sealRecord`'s order, the absent ones left out.
