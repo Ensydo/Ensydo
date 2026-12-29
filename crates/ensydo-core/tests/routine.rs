@@ -2976,6 +2976,7 @@ impl Server {
                     spaces.push(json!({ "id": id, "kind": "list", "role": role, "members": n }));
                 }
                 let response = PullResponse {
+                    pushed: Vec::new(),
                     spaces: serde_json::from_value(json!(spaces)).unwrap(),
                     records: vec![],
                     purged: vec![],

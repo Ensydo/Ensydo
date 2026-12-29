@@ -322,7 +322,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         loop {
             let mut page = match ahead.take() {
                 Some(page) => page,
-                None => self.transport().pull(&cursors.0, epoch.as_deref()).await?,
+                None => {
+                    // With the first page, before anything is merged: also after starting over,
+                    // when there's nothing left to ask about.
+                    let unheard = self.unheard_pushes().await?;
+                    self.transport()
+                        .pull(&cursors.0, epoch.as_deref(), &unheard)
+                        .await?
+                }
             };
             if page.trash == Some(true) {
                 self.st().server_marks = true;
@@ -365,6 +372,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     continue;
                 }
             }
+            for pushed in &std::mem::take(&mut page.pushed) {
+                self.take_pushed(pushed, &page.records).await?;
+            }
             spaces = page.spaces.iter().map(|s| s.id.clone()).collect();
             // Its cursor stays till then, so one that breaks off before finds it gone again.
             let waiting = if page.more {
@@ -395,7 +405,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 // The next page comes in while this one is applied: a new device has dozens, each
                 // a round trip. It's looked at once this one is stored, its cursors too; until
                 // then it's nothing but an answer (one that broke off: asked for again next time).
-                let mut after = Ahead::new(self.transport().pull(&next.0, epoch.as_deref()));
+                let mut after = Ahead::new(self.transport().pull(&next.0, epoch.as_deref(), &[]));
                 let mut apply = pin!(apply);
                 poll_fn(|cx| {
                     // First, so it's under way before the work here begins.

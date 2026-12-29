@@ -254,6 +254,7 @@ impl World {
                 }
             }
             ensydo_types::wire::encode_wire(&PullResponse {
+                pushed: Vec::new(),
                 spaces: serde_json::from_value(Value::Array(spaces)).unwrap(),
                 records: vec![],
                 purged: vec![],

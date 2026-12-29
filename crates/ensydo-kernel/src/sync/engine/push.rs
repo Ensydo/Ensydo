@@ -5,10 +5,11 @@ use crate::sorted::{CollectSorted as _, sort_shared};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_types::protocol::{
-    ForgetRecord, ForgetRequest, MAX_CIPHERTEXT_BYTES, MAX_PAYLOAD_BYTES, MAX_PUSH_BYTES,
-    MAX_PUSH_RECORDS, PushRecord, PushRequest, ServerRecord, SpaceRole,
+    Accepted, ForgetRecord, ForgetRequest, MAX_CIPHERTEXT_BYTES, MAX_PAYLOAD_BYTES,
+    MAX_PULL_PUSHED, MAX_PUSH_BYTES, MAX_PUSH_RECORDS, PushRecord, PushRequest, Pushed,
+    ServerRecord, SpaceRole,
 };
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 
 use super::deletions::older_than;
@@ -103,7 +104,7 @@ fn texts_changed(base: &Obj, synced: Option<&Obj>) -> bool {
 
 /// What a push noted of the records it sends ([`SyncEngine::keep_sent`]).
 struct Noted {
-    /// Its ID, made here and only for the note.
+    /// Its ID (`PushRequest.push_id`).
     push: String,
     /// The records it's noted with.
     ids: BTreeSet<String>,
@@ -627,6 +628,66 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         Ok((!added.is_empty()).then_some(Noted { push, ids: added }))
     }
 
+    /// The pushes noted with records that still wait here (`LocalRecord::sent`), newest first: the
+    /// next pull asks which of them arrived. Read from the store, so those of the app's last run
+    /// and of another tab are among them.
+    pub(super) async fn unheard_pushes(&self) -> Result<Vec<String>> {
+        let dirty = self.storage.dirty().await?;
+        let noted: Vec<&[Sent]> = dirty.iter().map(|r| r.sent.as_slice()).collect();
+        // Each record's last one first, then the ones before: the server knows only a session's
+        // last push into a space, so of more than a pull may ask about (a server that keeps
+        // failing) the older ones are left out, and their texts are merged as before.
+        let most = noted.iter().map(|s| s.len()).max().unwrap_or(0);
+        let mut pushes: IndexSet<&str> = IndexSet::new();
+        for back in 0..most {
+            pushes.extend(
+                noted
+                    .iter()
+                    .filter_map(|s| Some(s.iter().nth_back(back)?.push.as_str())),
+            );
+        }
+        Ok(pushes
+            .into_iter()
+            .take(MAX_PULL_PUSHED)
+            .map(str::to_owned)
+            .collect())
+    }
+
+    /// Takes in that the server took a push whose answer never came (`PullResponse.pushed`),
+    /// before the pull's records are merged: what it sent is the version the text here was
+    /// written on, and any newer version of the server's was too. Without it, one that another
+    /// device wrote on top of that push is merged against the version before it, and what the push
+    /// brought is there twice (Zyx6h8Tk). `seq` and `dirty` stay: the page brings the rest.
+    pub(super) async fn take_pushed(&self, pushed: &Pushed, page: &[ServerRecord]) -> Result<()> {
+        let older = |a: &Accepted| page.iter().any(|r| r.id == a.id && r.seq < a.seq);
+        let took: BTreeMap<&str, &Accepted> = (pushed.accepted.iter())
+            // Written while the page was read: what's in there isn't built on it.
+            .filter(|a| !older(a))
+            .map(|a| (a.id.as_str(), a))
+            .collect_map();
+        let ids: Vec<String> = took.keys().map(|id| (*id).to_owned()).collect();
+        self.storage
+            .modify(&ids, &mut |cur: Option<LocalRecord>, id: &str| {
+                Ok(cur.and_then(|cur| {
+                    let a = took.get(id)?;
+                    if cur.space_id != a.space_id || cur.seq >= a.seq {
+                        return None;
+                    }
+                    let at = cur.sent.iter().rposition(|s| s.push == pushed.push_id)?;
+                    let (hit, later) = cur.sent.get(at..)?.split_first()?;
+                    Some(LocalRecord {
+                        synced: Some(hit.version.clone()),
+                        // Those before it are older than what the server has. Also what tells a
+                        // write that began before this that the record moved (`PutRow::base_sent`).
+                        sent: later.to_vec(),
+                        ..cur
+                    })
+                }))
+            })
+            .await?;
+        Ok(())
+    }
+
     /// Takes out what a push the server refused had added ([`Self::keep_sent`]): it never had it.
     /// Where that fails they stay, which does no harm: no version of the server's is one of them.
     async fn forget_sent(&self, noted: &Noted) {
@@ -691,14 +752,16 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             records: batch.iter().map(|(record, _)| record.clone()).collect(),
             purges: Vec::new(),
             delete_spaces: Vec::new(),
+            push_id: noted.as_ref().map(|n| n.push.clone()),
         };
         let res = match self.transport().push(&request).await {
             Ok(res) => res,
             Err(err) => {
+                // 408: something on the way gave up waiting, the server may have taken it.
                 let refused = matches!(
                     err,
                     TransportError::Http {
-                        status: 400..=499,
+                        status: 400..=407 | 409..=499,
                         ..
                     }
                 );

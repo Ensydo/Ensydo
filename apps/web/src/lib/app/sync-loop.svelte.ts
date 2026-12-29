@@ -980,8 +980,8 @@ export function countingPulls(
 ): Transport {
   return {
     ...transport,
-    pull: async (cursors, epoch) => {
-      const page = await transport.pull(cursors, epoch);
+    pull: async (cursors, epoch, pushed) => {
+      const page = await transport.pull(cursors, epoch, pushed);
       await onPage(page.records.length, !!page.more);
       return page;
     },
