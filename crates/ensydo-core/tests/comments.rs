@@ -11,6 +11,7 @@
 
 use std::collections::BTreeMap;
 
+use ensydo_core::features::batch::Event as BatchEvent;
 use ensydo_core::features::comments::Event as CommentsEvent;
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::search::AgoUnit;
@@ -183,10 +184,13 @@ impl World {
             }
             StorageOp::ChildrenOf { parents } => records(&|r| {
                 r.payload.as_ref().is_some_and(|p| {
-                    p.get("fields")
-                        .and_then(|f| f.get("parent"))
-                        .and_then(Value::as_str)
-                        .is_some_and(|parent| parents.iter().any(|x| x == parent))
+                    // A subtask's task, a comment's task.
+                    ["parent", "item"].iter().any(|of| {
+                        p.get("fields")
+                            .and_then(|f| f.get(of))
+                            .and_then(Value::as_str)
+                            .is_some_and(|of| parents.iter().any(|x| x == of))
+                    })
                 })
             }),
             StorageOp::Dirty => records(&|r| r.dirty && r.payload.is_some()),
@@ -259,6 +263,16 @@ impl World {
         self.event(Event::Comments(e));
         self.settle();
         std::mem::take(&mut self.notes)
+    }
+
+    /// The IDs of the records of `kind`.
+    fn ids(&self, kind: &str) -> Vec<String> {
+        let is = |r: &&LocalRecord| r.payload.as_ref().is_some_and(|p| p["type"] == kind);
+        self.records
+            .values()
+            .filter(is)
+            .map(|r| r.id.clone())
+            .collect()
     }
 
     /// Record `id`'s stored fields.
@@ -619,4 +633,79 @@ fn an_edit_keeps_what_came_into_the_comment_since_it_began() {
     assert_eq!(w.fields("c1")["body"], "Oat milk\nBread");
     w.comments(edit("Soy milk"));
     assert_eq!(w.fields("c1")["body"], "Soy milk\nBread");
+}
+
+/// A task moved to another list shows its comments there at once, its subtask's too, and in its
+/// own list again after the Undo: they looked lost until the app was opened again (8nq2R9Xq).
+// @feature:tasks.move
+#[test]
+fn a_moved_task_shows_its_comments_at_once() {
+    let at = "2026-12-16T10:00:00.000Z";
+    let mut under = comment("c2", "u2", at);
+    under.payload.as_mut().unwrap()["fields"]["item"] = json!("t2");
+    let mut w = world(&[
+        comment("c1", "u1", at),
+        under,
+        record(
+            "t2",
+            "l1",
+            "item",
+            &json!({ "title": "Milk", "list": "l1", "order": "a0", "parent": "t1" }),
+        ),
+        record(
+            "l2",
+            "l2",
+            "list",
+            &json!({ "name": "Work", "order": "a1" }),
+        ),
+    ]);
+    // Each task's comments, on the cards of the tasks there are.
+    let shown = |w: &mut World| {
+        let mut said: Vec<(String, Vec<String>)> = Vec::new();
+        for id in w.ids("item") {
+            let title = w.fields(&id)["title"].as_str().unwrap().to_owned();
+            let key = ScreenKey::Task { id };
+            w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+            w.settle();
+            let Some(Screen::Task(card)) = w.core.screen(&key) else {
+                panic!("no card")
+            };
+            said.push((
+                title,
+                card.comments.iter().map(|c| c.body.clone()).collect(),
+            ));
+        }
+        said.sort();
+        said
+    };
+    let right = [
+        ("Milk".to_owned(), vec!["from u2".to_owned()]),
+        ("Shop".to_owned(), vec!["from u1".to_owned()]),
+    ];
+    assert_eq!(shown(&mut w), right);
+    w.notes.clear();
+    w.event(Event::Batch(BatchEvent::Move {
+        now: NOON,
+        ids: vec!["t1".into()],
+        list_id: "l2".into(),
+        section: None,
+        notebook: false,
+        members: None,
+    }));
+    w.settle();
+    assert!(!w.records.contains_key("t1"));
+    assert_eq!(shown(&mut w), right);
+    let undo = w.notes.iter().find_map(|n| match n {
+        SyncOp::Done {
+            call: Call::Batch { undo: Some(u), .. },
+            ..
+        } => Some(u.undo),
+        _ => None,
+    });
+    w.event(Event::Batch(BatchEvent::Undo {
+        now: NOON,
+        undo: undo.unwrap(),
+    }));
+    w.settle();
+    assert_eq!(shown(&mut w), right);
 }
