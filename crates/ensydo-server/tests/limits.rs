@@ -453,6 +453,34 @@ async fn only_reset_mails_that_go_out_count() {
     w.done().await;
 }
 
+/// Else anyone could have the server mail strangers without end, until its address is taken for
+/// spam and nobody's codes arrive any more.
+#[tokio::test]
+async fn sign_up_codes_run_out_for_one_address_and_for_the_whole_server() {
+    let Some(w) = world().await else { return };
+    let ask = async |i: usize, email: &str| {
+        let ip = format!("198.18.2.{i}");
+        let body = json!({ "email": email });
+        w.post(&ip, "/api/auth/signup/code", body).await.0
+    };
+    for i in 0..5 {
+        assert_eq!(ask(i, "new@example.com").await, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(
+        ask(5, "new@example.com").await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    // Those five count for the whole server; one more is left of its 300 an hour.
+    let cap = SharedLimiter::new(w.state.counter.clone(), "auth-mail", 300, 60 * 60_000);
+    assert!(cap.take("all", 294).await.unwrap());
+    assert_eq!(ask(6, "ann@example.com").await, StatusCode::NO_CONTENT);
+    assert_eq!(
+        ask(7, "bob@example.com").await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    w.done().await;
+}
+
 #[tokio::test]
 async fn an_ipv6_network_shares_a_limit() {
     let Some(w) = world().await else { return };
