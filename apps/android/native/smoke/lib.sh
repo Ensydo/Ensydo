@@ -121,11 +121,6 @@ boot_emulator() {
   mkdir -p "$ANDROID_AVD_HOME"
   install_emulator
   echo no | avdmanager create avd -n smoke -k "$IMAGE" -d "${SMOKE_DEVICE:-pixel_6}" --force > /dev/null
-  # SMOKE_KEYS=none: a phone without keys of its own; the AVD has a hardware keyboard otherwise.
-  if [ "${SMOKE_KEYS:-}" = none ]; then
-    sed -i '/^hw\.keyboard *=/d' "$ANDROID_AVD_HOME/smoke.avd/config.ini"
-    echo hw.keyboard=no >> "$ANDROID_AVD_HOME/smoke.avd/config.ini"
-  fi
   # SMOKE_RAM: the phone's RAM in MB (meaning-measure.sh's 2 GB phone), else the AVD's own.
   nohup emulator -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$GPU" \
     ${SMOKE_RAM:+-memory "$SMOKE_RAM"} > "$OUT/emulator.log" 2>&1 &
