@@ -26,6 +26,12 @@ class Purges {
     /** The Undo of [ids]: they stay in the Trash. */
     fun keep(ids: Collection<String>) = _hidden.update { it - ids.toSet() }
 
+    /** [id] is restored: it's no longer deleted or left once its toast goes, unless that's on its way already. */
+    @Synchronized
+    fun restored(id: String) {
+        if (id !in sent) _hidden.update { it - id }
+    }
+
     /** The store closes: what a toast still held back was never sent, and shows again at the next log-in. */
     @Synchronized
     fun clear() {

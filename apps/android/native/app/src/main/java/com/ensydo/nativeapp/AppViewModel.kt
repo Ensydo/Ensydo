@@ -6497,18 +6497,36 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun restoreList(from: Route.Bin, id: String) {
         if (unlockedAs == null) return
         val at = now()
+        if (from == Route.Trash) takeBackPurge(id)
         driver?.send { restoreEvent(from, id, at) }
     }
 
-    /** Takes a task out of the Trash: the core's batch `restore`. */
-    fun restoreTask(id: String) {
+    /** Takes a task out of the Trash: the core's batch `restore`. [list] is its list, whose own Delete forever would take it along. */
+    fun restoreTask(id: String, list: String? = null) {
         if (unlockedAs == null) return
         val at = now()
+        takeBackPurge(id)
+        list?.let(::takeBackPurge)
         driver?.send { event("batch", "restore").put("now", at).put("ids", JSONArray().put(id)) }
+    }
+
+    /**
+     * [id] is restored while the toast of its Delete forever still has its Undo (its card offers Restore): it isn't deleted when
+     * the toast goes, as after the Undo. The toast goes at once when nothing else is in it. (Restored on another device: the core
+     * deletes only what's still in the trash.)
+     */
+    // @feature:history.trash
+    private fun takeBackPurge(id: String) {
+        purges.restored(id)
+        val t = _undo.value?.takeIf { it.call == "purge" && id in purgedBy(it) } ?: return
+        if (purgedBy(t).none { it in purges.hidden.value }) _undo.compareAndSet(t, null)
     }
 
     /** The Trash's purges and leaves on their way (a toast that goes twice sends once). */
     private val purges = Purges()
+
+    /** The purge toasts that went, themselves and not their likes: one that's gone sends nothing of what a later one holds. */
+    private val purgesGone = java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(java.util.IdentityHashMap<UndoToast, Boolean>()))
 
     /** What the Trash deletes for good or leaves once its toast goes: hidden there meanwhile, and until its write ends. */
     // @feature:history.trash
@@ -6562,7 +6580,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** A purge's toast went: unless its Undo took it back, the core deletes it for good (the history feature) or leaves it (sharing). */
     private fun commitPurge(t: UndoToast) {
-        if (t.call != "purge") return
+        if (t.call != "purge" || !purgesGone.add(t)) return
         val ids = purges.send(purgedBy(t)).toSet()
         if (ids.isEmpty()) return
         val at = now()
