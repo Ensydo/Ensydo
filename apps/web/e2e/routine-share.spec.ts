@@ -10,6 +10,7 @@ import {
   habitCards,
   clippedEdges,
   emailOf,
+  invitationSent,
   routinesByList,
 } from './helpers';
 
@@ -358,9 +359,12 @@ test('share a routine with people: its own list, all of a list instead, only som
     await a.getByTestId('habit-detail').getByTestId('habit-share').click();
     await expect(sheet).toBeVisible();
   };
+  let sent = Promise.resolve<unknown>(undefined);
   /** Share's invitations went out (they go after the sheet has closed) */
-  const invited = (who: string, list: string) =>
-    expect(a.getByText(new RegExp(`Invited ${who}.* to “${list}”`)).first()).toBeVisible();
+  const invited = async (who: string, list: string) => {
+    await sent;
+    await expect(a.getByText(new RegExp(`Invited ${who}.* to “${list}”`)).first()).toBeVisible();
+  };
   /** Under Shared with people: in a list of its own, which isn't a list in the sidebar */
   const withPeople = (name: string) =>
     a.getByTestId('habits-group-people').getByTestId('habit').filter({ hasText: name });
@@ -391,6 +395,7 @@ test('share a routine with people: its own list, all of a list instead, only som
   await person(bobName).click();
   await expect(sheet.getByTestId('habit-share-note')).toContainText(`${bobName}`);
   await expect(go).toHaveText(new RegExp(`Share with ${bobName}`));
+  sent = invitationSent(a);
   await go.click();
   await expect(sheet).toHaveCount(0);
   await expect(withPeople('Stretch')).toBeVisible();
@@ -411,6 +416,7 @@ test('share a routine with people: its own list, all of a list instead, only som
   await expect(go).toHaveText('Share with 2 people');
   const widen = sheet.getByTestId('habit-share-widen');
   await expect(widen).toHaveText(`Add ${catName} to all of Flat instead`);
+  sent = invitationSent(a);
   await widen.click();
   await expect(sheet).toHaveCount(0);
   await expect(
@@ -429,6 +435,7 @@ test('share a routine with people: its own list, all of a list instead, only som
     `${bobName} won't see “Sweep” any more.`,
   );
   await expect(sheet.getByTestId('habit-share-widen')).toHaveCount(0);
+  sent = invitationSent(a);
   await go.click();
   await expect(sheet).toHaveCount(0);
   await expect(withPeople('Sweep')).toBeVisible();
@@ -440,6 +447,7 @@ test('share a routine with people: its own list, all of a list instead, only som
   await shareOf('Stretch');
   await expect(person(bobName)).toHaveAttribute('aria-checked', 'true');
   await person(catName).click();
+  sent = invitationSent(a);
   await go.click();
   await expect(sheet).toHaveCount(0);
   await expect(withPeople('Stretch')).toHaveCount(1);
@@ -480,8 +488,10 @@ test('the routine shared with you: its invitation, no list in your sidebar, Leav
     await expect(detail.getByTestId('habit-title')).toHaveText(name);
     await detail.getByTestId('habit-share').click();
     await sheet.getByTestId('habit-share-person').filter({ hasText: bobName }).click();
+    const sent = invitationSent(a);
     await sheet.getByTestId('habit-move-go').click();
     await expect(sheet).toHaveCount(0);
+    await sent;
     await expect(
       a.getByText(new RegExp(`Invited ${bobName}.* to “${name}”`)).first(),
     ).toBeVisible();
