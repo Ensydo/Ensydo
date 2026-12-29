@@ -1,4 +1,5 @@
 import type { HabitChanges } from './habits';
+import { oneLine } from './routine-description.js';
 
 /**
  * What a form writes when it's saved: only what was changed in it since it opened, so another
@@ -41,9 +42,12 @@ export function tintChange(
   return color && (recolored || !now.tint) ? color : now.tint;
 }
 
-/** What the routine editor changed. A routine that's no chore any more has no Who. */
+/**
+ * What the routine editor changed (`was.description`: as stored; the field makes it one line). A
+ * routine that's no chore any more has no Who.
+ */
 export const routineChanges = (now: HabitChanges, was: HabitChanges): Partial<HabitChanges> => ({
-  ...changed(now, was),
+  ...changed(now, { ...was, description: oneLine(was.description) }),
   ...(now.kind !== was.kind && now.kind !== 'chore' ? { who: null } : {}),
 });
 

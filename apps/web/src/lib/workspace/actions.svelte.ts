@@ -78,7 +78,7 @@ import { keptDrafts } from '#lib/kept-draft.svelte.js';
 import { keptEdits } from '#lib/kept-edits.js';
 import { reportAddLoss } from '#lib/add-trail.js';
 import type { NewTask } from '#lib/new-task.js';
-import { completeBack, putBack } from './put-back.js';
+import { completeBack, putBack, undoItems } from './put-back.js';
 import { NOTE_PREFIX } from './views.js';
 import type { Workspace } from './workspace.svelte.js';
 
@@ -861,11 +861,10 @@ export class TaskActions {
     const back = await putBack(engine(), [
       { id: task.id, changes: { start: due, deadline, repeat } },
     ]);
-    undoable(
-      m.toast_skipped_next({ next: label }),
-      async () => this.#ws.data.updateItems(await back()),
-      { short: m.undo_skipped(), line: m.undo_next({ next: label }) },
-    );
+    undoable(m.toast_skipped_next({ next: label }), () => undoItems(this.#ws.data, back), {
+      short: m.undo_skipped(),
+      line: m.undo_next({ next: label }),
+    });
   };
 
   change = (id: string, changes: Partial<ItemValues>, was?: string) => {
@@ -1237,7 +1236,7 @@ export class TaskActions {
     );
     undoable(
       m.toast_rescheduled({ count: tasks.length, day }),
-      async () => this.#ws.data.updateItems(await back()),
+      () => undoItems(this.#ws.data, back),
       {
         short: tasks.length === 1 ? m.undo_moved() : m.undo_n_moved({ count: tasks.length }),
         line: day,

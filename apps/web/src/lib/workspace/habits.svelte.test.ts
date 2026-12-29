@@ -814,6 +814,18 @@ describe("a routine's edit", () => {
   });
 
   // @feature:habits.description
+  it('a stored description of two lines goes along as it is, not as the field shows it', async () => {
+    const ui = ready();
+    const was = { ...opened, description: 'Before bed\nTen pages ' };
+    ui.save('h1', { ...opened, description: 'Before bed Ten pages' }, was);
+    ui.save('h1', { ...opened, description: 'Before bed Ten pages or so' }, was);
+    await vi.waitFor(() => expect(updateHabit).toHaveBeenCalled());
+    expect(updateHabit.mock.calls).toEqual([
+      ['engine', 'h1', { description: 'Before bed Ten pages or so' }, was.description],
+    ]);
+  });
+
+  // @feature:habits.description
   it('its description typed in the details goes with the text it was typed over', async () => {
     ready().describe('h1', 'Before bed, 20 pages', 'Before bed');
     await vi.waitFor(() => expect(updateHabit).toHaveBeenCalled());

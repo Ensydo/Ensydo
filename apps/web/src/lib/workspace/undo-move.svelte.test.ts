@@ -13,6 +13,7 @@ const people = vi.hoisted(() => new Map<string, string[]>());
 vi.mock('#lib/app.svelte.js', () => ({
   app: {
     tagColors: {},
+    synced: { defaultReminder: { current: null } },
     setTagColors: () => {},
     membersOf: (id: string) => (people.get(id) ?? []).map((id) => ({ id })),
   },
@@ -40,6 +41,7 @@ import {
   SyncEngine,
   type Task,
   updateItem,
+  updateItems,
 } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../../../../packages/test-support/src/fake-server';
 import { TaskActions } from './actions.svelte.js';
@@ -233,4 +235,36 @@ describe('Undo of a move to another list', () => {
     expect(back).toMatchObject({ listId: shared, parent: null });
     expect(await at(a, 'y')).toMatchObject({ listId: shared, parent: back.id, section: 's1' });
   });
+});
+
+// @feature:tasks.batch-actions @feature:tasks.due-date
+it('a selection’s date and its Undo leave the dates a note had as a task', async () => {
+  const { a, shared } = await devices();
+  const day = (date: string) => ({ date, time: null });
+  const had = { start: day('2030-01-07'), reminders: [540], deadline: day('2030-01-09') };
+  const note = await createItem(a, shared, { title: 'note', order: 'a0', ...had });
+  await updateItem(a, note, { kind: 'note' });
+  const task = await createItem(a, shared, { title: 'task', order: 'a1' });
+  const fields = async (id: string) => {
+    const r = await a.storage.get(id);
+    if (r?.payload?.type !== 'item') throw new Error('no item');
+    return r.payload.fields;
+  };
+  const { ws, batch } = await screen(a);
+  // As the screen has them: a note without its dates.
+  const none = { start: null, reminders: [], repeat: null, someday: false, evening: false };
+  const more = { deadline: null, deadlineReminders: [] };
+  ws.sel.pickedTasks = [
+    { id: note, kind: 'note', ...none, ...more },
+    { id: task, kind: 'task', ...none, ...more },
+  ] as unknown as Task[];
+  const data = ws.data as unknown as Record<string, unknown>;
+  data.updateItems = (updates: Parameters<typeof updateItems>[1]) => updateItems(a, updates);
+  offered.undo = undefined;
+  await batch.actions.ondue({ start: day('2030-01-08') });
+  expect(await fields(note)).toMatchObject(had);
+  expect((await fields(task)).start).toEqual(day('2030-01-08'));
+  await offered.undo!();
+  expect(await fields(note)).toMatchObject(had);
+  expect((await fields(task)).start ?? null).toBeNull();
 });

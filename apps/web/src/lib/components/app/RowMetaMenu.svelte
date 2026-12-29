@@ -54,7 +54,7 @@
         deadline={task.deadline}
         deadlineReminders={task.deadlineReminders}
         onchange={(c) =>
-          act.change(task.id, {
+          void act.change(task.id, {
             ...c,
             // A new schedule replaces a snooze.
             ...(c.start !== undefined ? { snoozedUntil: null } : {}),

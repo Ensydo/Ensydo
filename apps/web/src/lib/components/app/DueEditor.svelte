@@ -57,6 +57,7 @@
   import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
   import { cn, menuRow } from '#lib/utils.js';
   import { lastTime } from '#lib/last-time.js';
+  import { undoEach, type Undos } from '#lib/workspace/put-back.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import DueCalendar from './DueCalendar.svelte';
   import ReminderPanel from './ReminderPanel.svelte';
@@ -108,7 +109,8 @@
     /** When it must be done by (red once missed) */
     deadline?: Due | null;
     deadlineReminders?: number[];
-    onchange: (changes: Changes) => void;
+    /** For several tasks: gives back what undoes it (Cancel runs that) */
+    onchange: (changes: Changes) => void | Undos;
     /** Clear takes every date away its own way (the selection's: as one step to undo) */
     onclear?: () => void;
     /**
@@ -201,8 +203,9 @@
     // (Kept once stored: `given` wins over it. Only taking the start away drops it.)
     if (c.start === null || c.someday) draft = null;
     const before = edits && dates();
-    emit(c);
-    if (edits && before) noteEdit(edits, c, before, dates());
+    const done = emit(c);
+    if (edits && many && done) undos.push(done);
+    else if (edits && before) noteEdit(edits, c, before, dates());
   }
 
   // Each time it opens: the main page, or the deadline's when opened for it.
@@ -478,6 +481,8 @@
   /** Desktops: what was changed since a chip's dropdown opened, which its Cancel puts back
    * (2026-12-03) */
   let edits: MenuEdits<Changes> | null = null;
+  /** For several tasks, whose dates it doesn't know: the Undo of each change since */
+  let undos: Undos[] = [];
   const dates = (): Changes => ({
     start: given,
     reminders: [...reminders],
@@ -490,7 +495,8 @@
   });
   /** Cancel in a chip's dropdown: what it changed undone, and it closes */
   function cancelPage() {
-    if (edits) {
+    if (many) void undoEach(undos);
+    else if (edits) {
       const now = dates();
       const back = editsBack(edits, now);
       // (Someday and This Evening go with the start: it was set elsewhere since.)
@@ -538,7 +544,10 @@
       }
       // A dropdown of its own under the chip (a second click on the chip closes it); it moves the
       // focus. From here on its changes are noted, for its Cancel.
-      if (from === 'main' && next !== 'main') edits = { set: {}, back: {} };
+      if (from === 'main' && next !== 'main') {
+        edits = { set: {}, back: {} };
+        undos = [];
+      }
       anchor =
         next === 'main'
           ? anchor
