@@ -148,9 +148,27 @@ enum class CalendarRange(val count: Int, val label: Int, val tag: String) {
 /**
  * A host's own switch between views, under the header in place of the view menu's: the [views] it
  * offers, and [content] drawing it for the one shown (Day too: a day opened from the month); with a
- * [fold] it can be put away in Month.
+ * [fold] it can be put away in Month. [kept]: what the header of the host's page before had.
  */
-class ViewSwitcher(val views: List<CalendarRange>, val fold: ViewsFold? = null, val content: @Composable (shown: CalendarRange, onPick: (CalendarRange) -> Unit) -> Unit)
+class ViewSwitcher(val views: List<CalendarRange>, val fold: ViewsFold? = null, val kept: HeadKept = HeadKept(), val content: @Composable (shown: CalendarRange, onPick: (CalendarRange) -> Unit) -> Unit)
+
+/**
+ * What the header showed last, its title and today (Today's button): it stays until the core has the
+ * next view's days, so nothing in it goes and comes back between two views (MILDK3Fo). Held by the
+ * place, where a view change draws another page.
+ */
+class HeadKept {
+    var title = ""
+        private set
+    private var day: () -> String? = { null }
+    val today get() = day()
+
+    /** A header shows [title]; [today] is asked for only when the next one needs it. */
+    fun show(title: String, today: () -> String?) {
+        this.title = title
+        day = today
+    }
+}
 
 /** The calendar from its view model: a page per month or run of days, swiped sideways, today's in the middle. */
 // @feature:calendar.views
@@ -495,12 +513,22 @@ private fun CalendarPages(
         keys.putIfAbsent(page - 1, prev)
         keys.putIfAbsent(page + 1, next)
     }
-    val today = centre?.today ?: centreDays?.today
+    // The header stays as it was until these days are there.
+    val own = remember { HeadKept() }
+    val kept = switcher?.kept ?: own
+    val today = centre?.today ?: centreDays?.today ?: kept.today
     var picking by remember { mutableStateOf(false) }
     PlusOnto(PlusNowhere)
     val jump = stringResource(R.string.calendar_jump)
     val first = keyAt(pager.currentPage) ?: centre?.month ?: centreDays?.from
     val look = headerLook()
+    val title = when {
+        first == null -> kept.title
+        // (The plain header names the month for days too.)
+        month || look == null -> monthName(first.take(7))
+        else -> daysName(first, range.count)
+    }
+    SideEffect { kept.show(title) { today } }
     val whole = headBack()
     val showHead = { scope.launch { scroll.whole(whole) }; Unit }
     val goToday = {
@@ -564,7 +592,6 @@ private fun CalendarPages(
             if (shownRange[0] != range) showHead()
             shownRange[0] = range
         }
-        val title = if (first == null) "" else if (month) monthName(first.take(7)) else daysName(first, range.count)
         val head = PageHead(title, LucidePaths.CalendarRange, c.red500)
         HeadPage(
             look,
@@ -596,7 +623,7 @@ private fun CalendarPages(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Txt(
-                    first?.let { monthName(it.take(7)) }.orEmpty(),
+                    title,
                     Type.title,
                     c.foreground,
                     Modifier
