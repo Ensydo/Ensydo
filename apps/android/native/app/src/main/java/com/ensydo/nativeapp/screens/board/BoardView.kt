@@ -440,7 +440,8 @@ private fun TasksColumn(
     val head = column.head ?: PartHead.Section("", if (board.hasSections) stringResource(R.string.no_section) else board.name)
     // The column's grey runs to its last card, one rounded box (the web's), the bottom bar's room under it.
     Column(modifier.fillMaxHeight().padding(bottom = bottomRoom()).testTag("column-${column.key}")) {
-        Column(if (cards) Modifier.clip(RoundedCornerShape(CARDS_RADIUS)).background(c.cardsColumn) else Modifier) {
+        val room = jumpRoom()
+        Column(if (cards) Modifier.columnGround(list, c.cardsColumn, room) else Modifier) {
             // A section's column: its ⋯ (rename, move, delete) and its name edited in place, as a list's section heading.
             // @feature:board.columns
             val section = (column.head as? PartHead.Section)?.takeIf { menus != null }
@@ -454,7 +455,7 @@ private fun TasksColumn(
             LazyColumn(
                 Modifier.fillMaxWidth().weight(1f, fill = false).onGloballyPositioned { drag.bounds[column.key] = Rect(it.positionInRoot(), it.size.toSize()) },
                 state = list,
-                contentPadding = PaddingValues(start = if (cards) CARDS_PAD else 0.dp, end = if (cards) CARDS_PAD else 0.dp, bottom = if (cards) CARDS_PAD else 0.dp),
+                contentPadding = PaddingValues(start = if (cards) CARDS_PAD else 0.dp, end = if (cards) CARDS_PAD else 0.dp, bottom = (if (cards) CARDS_PAD else 0.dp) + room),
                 verticalArrangement = Arrangement.spacedBy(if (cards) CARD_GAP else 0.dp),
             ) {
                 items(column.cards, key = { it.id }, contentType = { "card" }) { card ->
@@ -496,7 +497,7 @@ internal fun RoutinesColumn(routines: List<ListRoutine>, addLabel: String, taps:
                 iconColor = c.mutedForeground,
                 end = add?.let { a -> { HeadingIconButton(LucidePaths.Plus, addLabel, "list-habits-add", c.mutedForeground, a) } },
             )
-            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = jumpRoom())) {
                 items(routines, key = { it.id }, contentType = { "routine" }) { r ->
                     ListRoutineRow(r, taps, faces[r.listId].orEmpty())
                 }
@@ -584,7 +585,7 @@ private fun DoneColumn(tasks: List<TaskRow>, ui: Chrome, onOpenTask: (TaskRow) -
     val c = LocalColors.current
     Column(modifier.fillMaxHeight().testTag("column-done")) {
         PartHeadingRow(PartHead.Completed, folded = false, onTap = null, background = c.background)
-        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = bottomRoom())) {
+        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = bottomRoom() + jumpRoom())) {
             items(tasks, key = { it.id }, contentType = { "done" }) { t ->
                 TaskRowView(task = t, ui = ui, onOpen = { onOpenTask(t) }, onCheck = onCheck)
             }
