@@ -793,9 +793,9 @@ fn follow_share_links(
     });
 }
 
-/// After a sync that reached the server, on a signed-in user's screens: their profile space made
-/// and shared, as the web's `#sync` runs `profiles.sync` (sharing's
-/// [`sharing::Event::SyncProfile`]).
+/// After a sync that reached the server, on a signed-in user's screens: this device put on the
+/// list of their devices ([`sync::Host::list_device`]), and their profile space made and shared,
+/// as the web's `#sync` runs `profiles.sync` (sharing's [`sharing::Event::SyncProfile`]).
 #[cfg(feature = "screens")]
 fn follow_profile(
     screens: &Screens,
@@ -830,6 +830,7 @@ fn follow_profile(
         fx.tell(Effect::Sync(SyncOp::PushSoon));
     }
     if synced {
+        sync.list_device();
         let now = sync.now();
         sharing::update(sharing, sync, sharing::Event::SyncProfile { now }, fx);
     }

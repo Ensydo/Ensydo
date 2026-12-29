@@ -851,6 +851,29 @@ fn own_edits_on_another_device_make_a_card() {
     assert_eq!(notices(&s.core).own, None);
 }
 
+/// Another device of the user's putting itself on the list of their devices (its first sync) is
+/// nothing they changed: no card, no notice.
+#[test]
+fn another_device_on_the_list_makes_no_card() {
+    let mut s = Shell::with(vec![other_device()]);
+    s.past_first_sync();
+    let at = T0 + 60_000;
+    let fields = [
+        ("device".to_owned(), Some(json!("remote0002"))),
+        ("ua".to_owned(), Some(json!("Android app"))),
+    ];
+    let new = incoming_record(
+        "dev2",
+        "device",
+        &stamp_at("remote0002", at),
+        &fields,
+        2_000,
+    );
+    s.pull(at, vec![new]);
+    assert_eq!(notices(&s.core).own, None);
+    assert_eq!(notices(&s.core).events, []);
+}
+
 /// "Changes from my other devices" off: no card.
 #[test]
 fn no_own_card_when_turned_off() {

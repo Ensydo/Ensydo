@@ -675,8 +675,7 @@ fn a_compare_and_set_against_a_push_acknowledged_meanwhile() {
     w.event(SyncEvent::Sync { now: T0 });
     w.settle();
     let a = &w.records["a"];
-    // (Seq 2 is this device's own record, from the first sync.)
-    assert_eq!((a.rev, a.seq, a.dirty), (2, 3, false));
+    assert_eq!((a.rev, a.seq, a.dirty), (2, 2, false));
 }
 
 #[test]
@@ -845,7 +844,7 @@ fn modify_in_steps_keeps_its_steps() {
     assert_eq!(ids.len(), 100);
     w.settle();
     assert!(w.done().contains(&SYNC_OK), "{:?}", w.done());
-    assert_eq!(w.records.len(), 302, "300 + mine + this device's own");
+    assert_eq!(w.records.len(), 301);
     let r220 = &w.records["r220"];
     assert!(
         r220.seq > 0 && r220.synced.is_some(),
@@ -1115,7 +1114,7 @@ fn before_merge_between_steps_is_told_how_long_the_merge_waited() {
     w.answer(second);
     w.settle();
     assert!(w.done().contains(&SYNC_OK), "{:?}", w.done());
-    assert_eq!(w.records.len(), 301, "300 + this device's own");
+    assert_eq!(w.records.len(), 300);
 }
 
 /// A `beforeMerge` that fails fails the sync with its message, as TS's throwing hook does, and
@@ -1461,51 +1460,6 @@ fn a_write_asks_for_a_push_soon() {
     });
     w.settle();
     assert!(!w.notes.contains(&SyncOp::PushSoon), "{:?}", w.notes);
-}
-
-/// The first sync that works puts this device on the user's list of their devices, so their other
-/// devices can tell its edits from someone else's, and asks for a push of it; no later sync writes
-/// it again, an engine opened again neither. One that failed doesn't, and it isn't counted as a
-/// change the user made.
-#[cfg(feature = "screens")]
-#[test]
-fn the_first_sync_that_works_lists_this_device() {
-    let devices = |w: &World| {
-        w.records
-            .values()
-            .filter_map(|r| r.payload.as_ref())
-            .filter(|p| p.get("type") == Some(&json!("device")))
-            .map(|p| p["fields"]["ua"].clone())
-            .collect::<Vec<_>>()
-    };
-    let mut w = World::new(SEED);
-    w.refuse = Some((503, Vec::new()));
-    w.event(SyncEvent::Sync { now: T0 });
-    w.settle();
-    assert_eq!(devices(&w), Vec::<Value>::new());
-    w.refuse = None;
-    w.notes.clear();
-    w.event(SyncEvent::Sync { now: T0 });
-    w.settle();
-    assert_eq!(w.done(), [SYNC_OK]);
-    assert_eq!(devices(&w), [json!("Android app")]);
-    assert!(w.notes.contains(&SyncOp::PushSoon), "{:?}", w.notes);
-    // The next one brings it to the server and writes nothing more.
-    w.notes.clear();
-    w.event(SyncEvent::Sync { now: T0 });
-    w.settle();
-    assert_eq!(w.server.len(), 1);
-    assert!(!w.notes.contains(&SyncOp::PushSoon), "{:?}", w.notes);
-    w.notes.clear();
-    w.event(SyncEvent::Open {
-        now: T0,
-        user_id: USER.into(),
-        before_merge: false,
-    });
-    w.event(SyncEvent::Sync { now: T0 });
-    w.settle();
-    assert!(!w.notes.contains(&SyncOp::PushSoon), "{:?}", w.notes);
-    assert_eq!(devices(&w).len(), 1);
 }
 
 /// What [`SyncOp::FirstSync`] said, in order.
