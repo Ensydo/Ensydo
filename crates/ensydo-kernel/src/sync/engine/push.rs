@@ -633,7 +633,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// and of another tab are among them.
     pub(super) async fn unheard_pushes(&self) -> Result<Vec<String>> {
         let dirty = self.storage.dirty().await?;
-        let noted: Vec<&[Sent]> = dirty.iter().map(|r| r.sent.as_slice()).collect();
+        // Those of records a move here copied since, too: they're gone, and the server's version
+        // of them is still to be merged into the copy.
+        let moved = self.queue::<MoveBase>(meta::MOVE_BASES).await?;
+        let noted: Vec<&[Sent]> = (dirty.iter().map(|r| r.sent.as_slice()))
+            .chain(moved.iter().map(|b| b.sent.as_slice()))
+            .collect();
         // Each record's last one first, then the ones before: the server knows only a session's
         // last push into a space, so of more than a pull may ask about (a server that keeps
         // failing) the older ones are left out, and their texts are merged as before.
@@ -685,7 +690,21 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 }))
             })
             .await?;
-        Ok(())
+        // One a move here copied: the same for what comes back to the copy (`keep_for_moved`).
+        self.update_queue::<MoveBase>(meta::MOVE_BASES, |mut list| {
+            for b in &mut list {
+                let hit = (took.get(b.id.as_str()))
+                    .filter(|a| b.space_id == a.space_id && b.seq < a.seq)
+                    .and_then(|_| b.sent.iter().rposition(|s| s.push == pushed.push_id));
+                if let Some(at) = hit {
+                    let later = b.sent.split_off(at.saturating_add(1));
+                    b.synced = b.sent.pop().map(|s| s.version);
+                    b.sent = later;
+                }
+            }
+            list
+        })
+        .await
     }
 
     /// Takes out what a push the server refused had added ([`Self::keep_sent`]): it never had it.
@@ -704,19 +723,18 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// The version a push without an answer sent that the server has now, if it does: what the
-    /// one here (`cur`) was written on, so it's the merge base. Against the older one a line typed
+    /// one here (or the one a move copied, with what's `stored` of it) was written on, so it's the merge base. Against the older one a line typed
     /// on since would be there twice, half and whole. The very same write, so its times too: the
     /// same text written by somebody else, where the push never arrived, is theirs to keep.
     pub(crate) fn sent_base(
         &self,
         id: &str,
-        cur: Option<&LocalRecord>,
+        stored: &[Sent],
         payload: &Obj,
     ) -> Result<Option<Obj>> {
         let st = self.st();
-        let stored = cur.into_iter().flat_map(|c| &c.sent).map(|s| &s.version);
         let sent = st.unanswered.get(id).map_or(&[][..], Vec::as_slice);
-        if sent.is_empty() && cur.is_none_or(|c| c.sent.is_empty()) {
+        if sent.is_empty() && stored.is_empty() {
             return Ok(None);
         }
         let now = merge_base(payload)?;
@@ -726,7 +744,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 && s.get("fields") == now.get("fields")
                 && fields.is_none_or(|f| f.keys().all(|k| time_of(s, k) == time_of(&now, k)))
         };
-        Ok(sent.iter().chain(stored).find(same_write).cloned())
+        Ok(sent
+            .iter()
+            .chain(stored.iter().map(|s| &s.version))
+            .find(same_write)
+            .cloned())
     }
 
     /// What the only push without an answer sent of a record the server turned out to have, where
