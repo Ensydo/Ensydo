@@ -24,6 +24,7 @@
 //! | [`Event::Members`] | `api.ts` `getMembers` |
 //! | [`Event::SetRole`], [`Event::Remove`], [`Event::MakeOwner`], [`Event::Leave`] | `nesting.ts` `setRole`, `removeFromList`, `makeOwner`, `leaveList` |
 //! | [`Event::ReceiveShares`] | `receiveShares` (`account.ts`) |
+//! | [`Event::TakeKeys`] | none: the native app's background sync |
 //! | [`Event::Accept`], [`Event::Decline`] | `SharingState.accept` and `decline` |
 //! | [`Event::Refresh`] | `SharingState.#sync`, the parts the kernel has |
 //! | [`Event::UpdateProfile`] | `ProfileSettings.svelte` `save`, `show`, `picked`, `ask-name.svelte.ts` `saveName`, with `updateProfile` in the stored profile space (a native app's makes it first when there's none) |
@@ -50,8 +51,8 @@
 //! sender's keys only when their fingerprint is the `expected_fingerprint` the user compared (the
 //! invitation's [`Sender::fingerprint`]); else it fails with `key_changed`.
 //!
-//! **One housekeeping flow at a time:** [`Event::Refresh`], [`Event::ReceiveShares`] and
-//! [`Event::Accept`] each hold one lock for the whole flow, so they run one after the other, as
+//! **One housekeeping flow at a time:** [`Event::Refresh`], [`Event::ReceiveShares`],
+//! [`Event::TakeKeys`] and [`Event::Accept`] each hold one lock for the whole flow, so they run one after the other, as
 //! the web chains `#sync` (770coNuj). The others (invitations, roles, members) don't wait.
 //!
 //! **The members cache:** [`State::members`] keeps the last [`Outcome::Members`] of each list for
@@ -87,7 +88,7 @@ use ensydo_kernel::nesting::{
     NestedList, NestingState, RemoveError, Sharer as _, complete_pending_invites,
     confirm_key_versions, ensure_owners, every_nested_list_of, invite_to_list, invited_done,
     leave_list, make_owner, nested_lists_of, note_invited, reencrypt_lists, rekey_lists,
-    remove_from_list, resend_invites, set_role, still_in_lists, take_new_keys,
+    remove_from_list, resend_invites, set_role, still_in_lists, take_list_keys, take_new_keys,
 };
 use ensydo_kernel::sharing::{
     KeyStatus, SharingError, check_key, list_contacts, peek_key, trust_contact, update_profile,
@@ -233,6 +234,13 @@ pub enum Event {
         /// The time.
         now: i64,
     },
+    /// After a sync with the app closed: stores the new key versions of this user's lists, brings
+    /// in what's written under them and says so in the lists ([`take_list_keys`]). Nothing else of
+    /// [`Event::ReceiveShares`], which the open app sends.
+    TakeKeys {
+        /// The time.
+        now: i64,
+    },
     /// After a sync: stores new key versions and profiles, joins what needs no answer, and
     /// returns the invitations that wait for one.
     ReceiveShares {
@@ -369,6 +377,7 @@ impl Event {
             | Self::Accept { now, .. }
             | Self::Decline { now, .. }
             | Self::Refresh { now }
+            | Self::TakeKeys { now }
             | Self::UpdateProfile { now, .. } => *now,
             Self::InviteAgent { now, .. }
             | Self::AcceptRequest { now, .. }
@@ -409,6 +418,7 @@ impl Event {
                 share_id: share_id.clone(),
             },
             Self::Refresh { .. } => Call::Refresh,
+            Self::TakeKeys { .. } => Call::TakeKeys,
             Self::UpdateProfile { .. } => Call::UpdateProfile,
             Self::InviteAgent { list, agent, .. } => Call::InviteAgent {
                 list: list.clone(),
@@ -506,6 +516,8 @@ pub enum Call {
     },
     /// [`Event::Refresh`]
     Refresh,
+    /// [`Event::TakeKeys`]
+    TakeKeys,
     /// [`Event::UpdateProfile`]
     UpdateProfile,
     /// `Event::InviteAgent`
@@ -810,6 +822,11 @@ pub enum Outcome {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         requests: Vec<Request>,
     },
+    /// [`Event::TakeKeys`] is done.
+    KeysTaken {
+        /// How many lists got a new key version.
+        lists: u32,
+    },
     /// The list is joined; sync to bring it.
     Joined {
         /// The list.
@@ -896,7 +913,8 @@ pub struct State {
     /// The last [`Outcome::Members`] of each list ([`Event::Members`]), for the members screen;
     /// a list drops out when a flow changed its people (see the module doc) or the user left it.
     members: Rc<RefCell<BTreeMap<String, Outcome>>>,
-    /// Held by [`Event::Refresh`], [`Event::ReceiveShares`] and [`Event::Accept`] while they run.
+    /// Held by [`Event::Refresh`], [`Event::ReceiveShares`], [`Event::TakeKeys`] and
+    /// [`Event::Accept`] while they run.
     housekeeping: Rc<Lock>,
     /// The shares as the invitations screen's last ask fetched them ([`ChangedShares`]).
     shares_seen: Rc<RefCell<Option<ChangedShares>>>,
@@ -1456,6 +1474,13 @@ async fn run(
                 .await
                 .map_err(|e| Failure::from_engine(&e))?;
             Ok(Outcome::Declined)
+        }
+        Event::TakeKeys { .. } => {
+            let _held = gate.lock().await;
+            let lists = take_list_keys(s).await.map_err(|e| sharing_failure(&e))?;
+            Ok(Outcome::KeysTaken {
+                lists: u32::try_from(lists).unwrap_or(u32::MAX),
+            })
         }
         Event::Refresh { now } => {
             let _held = gate.lock().await;

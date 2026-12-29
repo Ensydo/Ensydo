@@ -59,6 +59,27 @@ fn done_notification_shape() {
     assert_eq!(back, op);
 }
 
+/// The Android app's background sync sends the one and reads the other (`BackgroundSync.kt`,
+/// `BackgroundSyncTest`).
+#[test]
+fn the_end_of_taking_keys_as_the_apps_read_it() {
+    let event: Event =
+        serde_json::from_str(r#"{"feature":"sharing","event":"takeKeys","now":5}"#).unwrap();
+    assert!(matches!(
+        event,
+        Event::Sharing(SharingEvent::TakeKeys { now: 5 })
+    ));
+    let effect = Effect::Sharing(SharingOp::Done {
+        call: Call::TakeKeys,
+        result: Outcome::KeysTaken { lists: 1 },
+    });
+    assert_eq!(
+        serde_json::to_value(&effect).unwrap(),
+        json!({"effect":"sharing","op":"done","call":{"call":"takeKeys"},
+               "result":{"outcome":"keysTaken","lists":1}})
+    );
+}
+
 #[test]
 fn sharing_before_the_engine_is_open_fails() {
     let mut core = Core::with_secrets(Secrets {
