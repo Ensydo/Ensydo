@@ -57,6 +57,18 @@ async function setUp() {
   return { engine, list, other, root, kid, grandkid, kid2, after, wholeReads, titles };
 }
 
+/** A task as it's stored: its list and fields (what's empty isn't written) */
+async function item(engine: SyncEngine, id: string) {
+  const r = (await engine.storage.get(id))!;
+  return {
+    list: r.spaceId,
+    deletedAt: null,
+    assignee: null,
+    assignedBy: null,
+    ...(r.payload as { fields: Record<string, unknown> }).fields,
+  };
+}
+
 describe("a task's tree is read by index, not its list's whole space", () => {
   it('walks its subtasks', async () => {
     const { engine, root, kid, grandkid, kid2, wholeReads } = await setUp();
@@ -143,5 +155,24 @@ describe("a task's tree is read by index, not its list's whole space", () => {
     await updateItem(engine, after, { parent: grandkid });
     expect(await descendantIds(engine, root)).toEqual([kid, grandkid, after, kid2]);
     expect(wholeReads()).toBe(0);
+  });
+
+  it("leaves a subtask's trash and another list's tasks out of what goes along", async () => {
+    const { engine, list, other, root, kid, grandkid, kid2 } = await setUp();
+    // Two devices at once: one moved the root's subtask away, one put a task under it there.
+    const elsewhere = await createItem(engine, other, {
+      title: 'theirs',
+      order: 'a0',
+      parent: root,
+    });
+    await updateItem(engine, kid2, { deletedAt: '2026-12-01T08:00:00Z' });
+    expect(await descendantIds(engine, root)).toEqual([kid, grandkid]);
+    await trashTree(engine, root);
+    expect(await item(engine, elsewhere)).toMatchObject({ list: other, deletedAt: null });
+    // Put there on its own: still from then, not with the root's.
+    expect(await item(engine, kid2)).toMatchObject({
+      list,
+      deletedAt: '2026-12-01T08:00:00Z',
+    });
   });
 });
