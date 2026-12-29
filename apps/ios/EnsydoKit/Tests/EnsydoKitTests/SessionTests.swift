@@ -391,6 +391,18 @@ struct SessionTests {
     #expect(try await screen(s, .task(id), as: TaskCard.self).trashed != true)
   }
 
+  // @feature:reminders.default
+  @Test func aTaskWithATimeGetsTheDefaultReminder() async throws {
+    let s = try await started()
+    for (minutes, bell) in [(JSON.int(10), true), (JSON.null, false)] {
+      s.set(["defaultReminder": minutes])
+      try await Task.sleep(for: .milliseconds(200))
+      let id = try #require(await s.add("Call the vet tomorrow 15:00", from: .other))
+      let card = try await screen(s, .task(id), as: TaskCard.self) { $0.row.title == "Call the vet" }
+      #expect(card.when.chip?.bell == bell)
+    }
+  }
+
   /// Its list's "Delete forever" would take it along.
   // @feature:history.trash
   // @feature:history.trash-note

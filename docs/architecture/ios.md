@@ -34,6 +34,8 @@ Later starts unlock with what's on the device and open the app; the sync runs be
 
 What's typed in a card's "Add item" and "Add a subtask" and not added yet (`CardLines`) is kept in the store, sealed as all in it, a second after the last key and when the app leaves the screen. It's there again when the app was ended, the task was moved to another list or it came back from the trash. Closing the card adds it.
 
+A start opens the view that was open last (`LastView`: its word in the user defaults, only ids and names of the app's own views, never a tag). A list or a filter waits for the core's Browse page, which has its name and icon; one that's gone gives Today. The welcome page forgets it.
+
 ## Reminders
 
 The core works out what there is to tell and when, 35 days ahead (`screens/alarms.rs`), and the session keeps that screen on show. `Reminders.swift` hands it to iOS, which fires it with the app closed and offline: a task's times, routines (those of one minute as one notification), the morning's overdue summary and calendars' events. Dates go by the clock on the wall, so they hold after a flight; a snooze and a timed event are at an instant.
