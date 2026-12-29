@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Git } from './git.ts';
 import {
+  ANDROID_SEES,
   gitTree,
   forPush,
   pickMotion,
@@ -126,6 +127,10 @@ describe('pickMotion', () => {
     // The emulator's specs (ANDROID_SEES), the push set and the ones named above.
     for (const spec of ['card-frames', 'keyboard-card', 'title-glide'])
       expect(existsSync(join(root, `apps/web/e2e-motion/${spec}.spec.ts`)), spec).toBe(true);
+    // And how they start the phone's browser (its switches, AGvzrtMO).
+    const browser = 'apps/web/e2e-motion/phone-browser.ts';
+    expect(existsSync(join(root, browser))).toBe(true);
+    expect(ANDROID_SEES.some((re) => re.test(browser))).toBe(true);
     for (const spec of PUSH_SPECS) expect(existsSync(join(root, spec)), spec).toBe(true);
   });
 });
