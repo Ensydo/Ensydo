@@ -1,6 +1,27 @@
 # The lists' side margin and the header without its buttons' shadow (nmQasenk), set in Settings › Developer: a list
 # at the top and scrolled, + dragged into it, a swipe and a card from a row, Today, Upcoming, the search, in the dark.
-include looks-setup x
+tap nav-browse
+wait 900
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
 reach dev-list-header-button-shadow
 swipe 50%,75% 50%,55%
 wait 700
