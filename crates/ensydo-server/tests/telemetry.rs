@@ -393,3 +393,101 @@ with_db!(
         assert_eq!(res.body, "Payload Too Large");
     }
 );
+
+/// The server's log, as this test's thread writes it.
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, line: &[u8]) -> std::io::Result<usize> {
+        let mut log = self.0.lock().map_err(|_| std::io::ErrorKind::Other)?;
+        log.extend_from_slice(line);
+        Ok(line.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Log {
+    /// What was logged since the last call.
+    fn take(&self) -> String {
+        String::from_utf8(std::mem::take(&mut *self.0.lock().unwrap())).unwrap()
+    }
+}
+
+with_db!(
+    an_error_report_leaves_no_task_or_address_in_the_log,
+    async |url: String| {
+        let log = Log::default();
+        let to = log.clone();
+        let _logging = tracing::subscriber::set_default(
+            tracing_subscriber::fmt()
+                .with_ansi(false)
+                .with_writer(move || to.clone())
+                .finish(),
+        );
+        let (_, base) = collector(StatusCode::OK).await;
+        let w = world_with(&url, &with_collector(&base, "on"));
+        let (id, token) = w.person("reports@example.com").await;
+        let post = async |path: &str, token: &str, body: Value| {
+            let res = w
+                .request("POST", path, token, "application/json", body.to_string())
+                .await;
+            assert_eq!(res.status, StatusCode::NO_CONTENT, "{path}");
+            log.take()
+        };
+        // What an error can carry along: a task's title, somebody's address.
+        let message = "can't save \"Call the clinic about the test results\"";
+        let stack = "at mail (anna@private.example)";
+        let clean = |logged: &str| {
+            assert!(!logged.contains("clinic"), "{logged}");
+            assert!(!logged.contains("anna@"), "{logged}");
+        };
+
+        for (level, prefix) in [
+            ("info", "client info: "),
+            ("warn", "client warn: "),
+            ("error", "client error: "),
+        ] {
+            let error = json!({ "at": 0, "where": "app", "level": level, "message": message, "stack": stack });
+            let logged = post("/api/client-errors", &token, json!({ "errors": [error] })).await;
+            assert!(logged.contains(prefix), "{logged}");
+            assert!(logged.contains("can't save"), "{logged}");
+            assert!(logged.contains("at mail (<email>)"), "{logged}");
+            clean(&logged);
+            // Whose it is only stands in development diagnostics.
+            assert_eq!(
+                logged.contains(&id.to_string()),
+                level == "info",
+                "{logged}"
+            );
+        }
+
+        let report = json!({
+            "kind": "crash", "source": "crash", "at": 0, "where": "app", "message": message,
+            "stack": [stack], "version": "1", "platform": "web", "screen": "/",
+            "uptime": 0,
+        });
+        let logged = post(
+            "/api/problem-reports",
+            &token,
+            json!({ "reports": [report] }),
+        )
+        .await;
+        assert!(logged.contains("client report: "), "{logged}");
+        assert!(logged.contains("at mail (<email>)"), "{logged}");
+        clean(&logged);
+        assert!(!logged.contains(&id.to_string()), "{logged}");
+
+        // With Send diagnostics off nothing is logged, and neither from someone signed out.
+        w.turn(&token, false).await;
+        log.take();
+        for token in [token.as_str(), ""] {
+            let error = json!({ "at": 0, "where": "app", "message": "gone wrong" });
+            let logged = post("/api/client-errors", token, json!({ "errors": [error] })).await;
+            assert!(!logged.contains("gone wrong"), "{logged}");
+        }
+    }
+);
