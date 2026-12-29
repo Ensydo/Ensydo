@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.screens.board
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
@@ -121,11 +123,12 @@ internal fun jumpAside(ui: Chrome?): Boolean {
 
 /**
  * The card a move's toast shows where it went ([Chrome.reveal]) on a board, once it's there: its
- * column comes to the middle, scrolls to it, and it flashes (the web's `revealTask`).
+ * column comes to the middle, scrolls to it, and it flashes (the web's `revealTask`). [below]: how
+ * much of the board is off the screen (px), its [page]'s header not folded.
  */
 // @feature:tasks.undo
 @Composable
-internal fun RevealCard(ui: Chrome, board: BoardModel, state: LazyListState, drag: BoardDrag) {
+internal fun RevealCard(ui: Chrome, board: BoardModel, state: LazyListState, drag: BoardDrag, page: LazyListState?, below: () -> Float) {
     val id = ui.reveal
     val now by rememberUpdatedState(board)
     val motion = LocalMotion.current
@@ -144,8 +147,12 @@ internal fun RevealCard(ui: Chrome, board: BoardModel, state: LazyListState, dra
             // The column's own list is made as it comes into sight. (A card under the bar isn't seen.)
             val list = now.columns.getOrNull(place.first)?.let { drag.lists[it.key] }
             val shown = list?.layoutInfo
-            val seen = shown?.visibleItemsInfo?.any { it.index == place.second && it.offset >= shown.viewportStartOffset && it.offset + it.size <= shown.viewportEndOffset - under } == true
-            if (list != null && !seen) if (motion.reduced) list.scrollToItem(place.second) else list.animateScrollToItem(place.second)
+            val seen = shown?.visibleItemsInfo?.any { it.index == place.second && it.offset >= shown.viewportStartOffset && it.offset + it.size <= shown.viewportEndOffset - under - below() } == true
+            if (list != null && !seen) {
+                // The header first, as under a finger: else a column's last cards stay behind the bar.
+                if (motion.reduced) page?.scrollBy(below()) else page?.animateScrollBy(below())
+                if (motion.reduced) list.scrollToItem(place.second) else list.animateScrollToItem(place.second)
+            }
             ui.flash = id to System.nanoTime()
         }
         ui.reveal = null
