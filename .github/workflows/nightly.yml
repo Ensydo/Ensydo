@@ -364,7 +364,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [killed, user, user-too]
+        part: [killed, together, user, user-too]
     steps:
       - name: Checkout code
         timeout-minutes: 5
@@ -387,7 +387,7 @@ jobs:
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
           SMOKE_HOST_SERVER: http://127.0.0.1:8080
           SMOKE_APP_SERVER: http://10.0.2.2:8080
-          MONKEY: ${{ matrix.part == 'killed' && 'killed' || 'user' }}
+          MONKEY: ${{ startsWith(matrix.part, 'user') && 'user' || matrix.part }}
         run: apps/android/native/monkey/run.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/monkey"
 
       # The account is a throwaway one: nothing private in its screens.
