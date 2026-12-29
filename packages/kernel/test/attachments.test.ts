@@ -239,6 +239,30 @@ describe('attachments', () => {
     expect(await Promise.all(read)).toEqual(['one', 'two']);
   });
 
+  it('leaves behind what a file removed before the move was called and is opened with', async () => {
+    const { engine, item } = await setUp();
+    // Its new list can have members the old one hadn't.
+    const second = await createList(engine, { name: 'Shared', order: 'a1' });
+    const file = (name: string) => ({ name, type: 'text/plain', data: bytes(name) });
+    const comment = await createComment(engine, item, {
+      body: 'Look',
+      author: userId,
+      files: [file('salary.txt'), file('plan.txt')],
+    });
+    const onTask = await addAttachment(engine, item, file('diagnosis.txt'));
+    const [salary] = (await taskOf(engine, item)).comments[0]!.attachments;
+    const [diagnosis] = (await taskOf(engine, item)).attachments;
+    const deletedAt = new Date().toISOString();
+    await setAttachmentDeleted(engine, comment, salary!.id, deletedAt);
+    await setAttachmentDeleted(engine, item, onTask, deletedAt);
+
+    const moved = await taskOf(engine, await moveItem(engine, item, second));
+    expect(moved.comments[0]!.attachments.map((a) => a.name)).toEqual(['plan.txt']);
+    const there = JSON.stringify(await engine.storage.bySpace(second));
+    for (const secret of ['salary.txt', salary!.key, 'diagnosis.txt', diagnosis!.key])
+      expect(there).not.toContain(secret);
+  });
+
   it('takes a comment along that is written while its task moves, before the old one goes or just after', async () => {
     for (const when of ['before', 'after']) {
       const store = fileStore();
