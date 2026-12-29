@@ -14,6 +14,7 @@ use std::task::{Context, Poll, Waker};
 use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::keys::{moved_record_id, record_ids};
 use ensydo_kernel::record_crypto::{RecordAddress, decrypt_json, encrypt_json};
+use ensydo_kernel::rekey::is_old_derived_id;
 use ensydo_kernel::repo::comments::{CommentValues, create_comment};
 use ensydo_kernel::repo::drafts::{self, let_go_draft, restore_draft};
 use ensydo_kernel::repo::items::{create_item, move_item, update_item};
@@ -387,6 +388,16 @@ impl Transport for Net {
             full: None,
             paused: None,
         };
+        // As the real server: one such record fails the whole push, before anything is done.
+        if q.records
+            .iter()
+            .any(|r| r.space_id == self.me && is_old_derived_id(&r.id))
+        {
+            return Err(TransportError::Http {
+                status: 400,
+                code: Some("legacy_id".into()),
+            });
+        }
         for r in &q.records {
             if r.space_id != self.me {
                 let me = self.me.clone();
@@ -1056,6 +1067,7 @@ fn who_is_in_a_list_and_its_check_ins_move_with_a_new_id_key() {
     let b = device(&srv);
     sync(&b);
     assert_eq!(here(&b), now);
+    // (An owner by now too, as every device here.)
     sync(&viewer);
     assert_eq!(here(&viewer), now);
     settled(&srv, &[&a, &b, &viewer]);
