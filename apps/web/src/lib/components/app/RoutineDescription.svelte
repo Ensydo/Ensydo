@@ -20,18 +20,21 @@
     text: string;
     /** Being typed (the details' ⋯ Add description starts it too) */
     editing?: boolean;
-    /** The details: where it's edited */
-    onsave?: (text: string) => void;
+    /** The details: where it's edited (`was`: the text it was typed over) */
+    onsave?: (text: string, was: string) => void;
     class?: string;
   } = $props();
 
   let input = $state<HTMLInputElement | null>(null);
   let draft = $state('');
+  let opened = '';
 
+  // (Derived: the details' binding is read again with every synced change of the routine.)
+  const typing = $derived(editing);
   $effect(() => {
-    if (!editing) return;
+    if (!typing) return;
     // As it was when typing started: a synced change doesn't replace what's being typed
-    draft = untrack(() => text);
+    draft = opened = untrack(() => text);
     void tick().then(() => input?.focus());
   });
 
@@ -39,7 +42,7 @@
     if (!editing) return;
     editing = false;
     const next = oneLine(draft);
-    if (keep && next !== text) onsave?.(next);
+    if (keep && next !== oneLine(opened) && next !== text) onsave?.(next, opened);
   }
 
   function click(e: MouseEvent) {

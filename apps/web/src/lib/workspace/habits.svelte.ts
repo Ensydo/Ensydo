@@ -24,6 +24,7 @@ import {
 import { afterClose } from '#lib/back.svelte.js';
 import { habitMoved } from '#lib/calendar-layers.svelte.js';
 import { feedback } from '#lib/feedback.svelte.js';
+import { routineChanges } from '#lib/form-changes.js';
 import { tapped, withTaps } from '#lib/habit-taps.svelte.js';
 import { listPeople, tapPlan } from '#lib/routine-view.js';
 import { sharedWith } from '#lib/shared-with.js';
@@ -619,13 +620,16 @@ export class HabitUi {
   restyle = (id: string, c: { icon?: string | null; color?: string | null }) =>
     void this.#run((e) => updateHabit(e, id, c));
 
-  /** Its description, typed in its details */
-  describe = (id: string, description: string) =>
-    void this.#run((e) => updateHabit(e, id, { description }));
+  /** Its description, typed in its details over `was`: what came into it since stays */
+  describe = (id: string, description: string, was?: string) =>
+    void this.#run((e) => updateHabit(e, id, { description }, was));
 
-  save = (id: string | null, c: HabitChanges) => {
+  /** `was`: the routine as its editor opened; only what differs from it is written */
+  save = (id: string | null, c: HabitChanges, was?: HabitChanges) => {
     if (id) {
-      void this.#run((e) => updateHabit(e, id, c));
+      const changes = was ? routineChanges(c, was) : c;
+      if (Object.keys(changes).length)
+        void this.#run((e) => updateHabit(e, id, changes, was?.description));
       return;
     }
     const { listId = null, ...values } = c;

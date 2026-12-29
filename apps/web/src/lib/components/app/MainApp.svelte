@@ -644,6 +644,7 @@
   {#snippet children(ListEditor)}
     <ListEditor
       list={lists.editing}
+      now={data.view.lists.find((l) => l.id === lists.editing?.id)}
       creating={lists.creating}
       area={lists.creatingArea || lists.editing?.kind === 'area'}
       phone={shell.phone}
