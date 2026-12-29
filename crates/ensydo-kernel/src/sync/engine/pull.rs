@@ -194,6 +194,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             self.st().again = false;
             self.settle_reviving().await?;
             self.pull(&mut restarts).await?;
+            self.drop_pushed_away().await?;
             // Key records moved to their keyed IDs: once more, so what waited for them is read
             // (a first pull stores them under the old IDs, where keyFor doesn't look).
             let lists_moved = self.rekey_lists().await?;
@@ -598,6 +599,18 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// them, else dropped (their owner pushes them again). Returns the spaces that a pull may
     /// drop as gone (none).
     async fn restart(&self, listed: &[SpaceInfo], new_epoch: bool) -> Result<Vec<String>> {
+        // Deleted for good, by the log, and still here: `keep_until_pulled` left them, here or in
+        // another tab. Queued again below, so they go now; what was changed in them is kept.
+        let logged = self.deletion_log::<Purge>(meta::PURGE_LOG).await?;
+        let logged: Vec<PurgedRecord> = logged
+            .into_iter()
+            .map(|p| PurgedRecord {
+                space_id: p.space_id,
+                id: p.id,
+                seq: 0,
+            })
+            .collect();
+        self.drop_purged(&logged).await?;
         let before = self.spaces().await?;
         let now: BTreeSet<&str> = listed.iter().map(|s| s.id.as_str()).collect_set();
         // What was changed in them here and never synced is kept (Rescued), as with any drop the
