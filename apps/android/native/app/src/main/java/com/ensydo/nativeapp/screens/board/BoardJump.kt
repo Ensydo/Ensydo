@@ -1,15 +1,15 @@
 package com.ensydo.nativeapp.screens.board
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,13 +17,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.screens.list.INSET
 import com.ensydo.nativeapp.screens.list.JumpButton
 import com.ensydo.nativeapp.screens.list.JumpEnd
@@ -33,12 +44,10 @@ import com.ensydo.nativeapp.screens.list.JumpPanel
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.REVEAL_MS
 import com.ensydo.nativeapp.screens.list.headingText
-import com.ensydo.nativeapp.screens.bar.BarChoice
-import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.ui.Bar
 import com.ensydo.nativeapp.ui.BarSections
-import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.BarShape
+import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EnsydoTokens
@@ -69,6 +78,39 @@ fun jumpSpot(): Modifier {
         end = Bar.edge(shape) + Bar.plus + 12.dp,
         bottom = Bar.bottom() + Bar.plusRise(shape),
     )
+}
+
+/**
+ * The room a board's column scrolls on under its last card, so that one can be scrolled clear of the
+ * button above the + ([DevSwitches.JumpAbovePlus]); else none. [columnGround] keeps it off the cards' grey.
+ */
+@Composable
+internal fun jumpRoom(): Dp {
+    if (!isPhone() || !devOn(DevSwitches.JumpAbovePlus)) return 0.dp
+    return max(0.dp, Bar.bottom() + Bar.top(LocalBarShape.current) + 12.dp + BUTTON + 8.dp - bottomRoom())
+}
+
+/** The button's circle. */
+private val BUTTON = 40.dp
+
+/**
+ * The grey box round a column with cards, whose last child is [list]. It ends with the last card: with
+ * [room] under that ([jumpRoom]) it's drawn only so far, read as it's drawn.
+ */
+internal fun Modifier.columnGround(list: LazyListState, color: Color, room: Dp): Modifier {
+    val shape = RoundedCornerShape(CARDS_RADIUS)
+    if (room == 0.dp) return clip(shape).background(color)
+    return clip(shape).drawBehind {
+        val info = list.layoutInfo
+        val last = info.visibleItemsInfo.lastOrNull()
+        val top = size.height - info.viewportSize.height
+        val end = when {
+            info.totalItemsCount == 0 -> top + CARDS_PAD.toPx()
+            last == null || last.index < info.totalItemsCount - 1 -> size.height
+            else -> top + last.offset + last.size + CARDS_PAD.toPx()
+        }
+        drawRoundRect(color, size = Size(size.width, end.coerceIn(0f, size.height)), cornerRadius = CornerRadius(CARDS_RADIUS.toPx()))
+    }
 }
 
 /**

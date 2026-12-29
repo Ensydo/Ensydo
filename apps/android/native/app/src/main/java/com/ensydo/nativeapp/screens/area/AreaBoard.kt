@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.area
 
 import android.content.res.Configuration
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,26 +18,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import com.ensydo.nativeapp.screens.board.ColumnsJump
-import com.ensydo.nativeapp.screens.list.JumpEntry
-import com.ensydo.nativeapp.ui.LocalMotion
-import com.ensydo.nativeapp.ui.turnTo
-import kotlinx.coroutines.launch
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -48,14 +42,17 @@ import com.ensydo.nativeapp.screens.board.BoardCard
 import com.ensydo.nativeapp.screens.board.BoardCardView
 import com.ensydo.nativeapp.screens.board.BoardColumn
 import com.ensydo.nativeapp.screens.board.CARDS_PAD
-import com.ensydo.nativeapp.screens.board.CARDS_RADIUS
 import com.ensydo.nativeapp.screens.board.CARD_GAP
+import com.ensydo.nativeapp.screens.board.ColumnsJump
 import com.ensydo.nativeapp.screens.board.RoutinesColumn
-import com.ensydo.nativeapp.screens.board.routineAddLabel
 import com.ensydo.nativeapp.screens.board.bottomRoom
+import com.ensydo.nativeapp.screens.board.columnGround
 import com.ensydo.nativeapp.screens.board.columnWidth as boardColumnWidth
 import com.ensydo.nativeapp.screens.board.isPhone
+import com.ensydo.nativeapp.screens.board.jumpRoom
+import com.ensydo.nativeapp.screens.board.routineAddLabel
 import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.JumpEntry
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
@@ -72,12 +69,15 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.ListMark
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
+import com.ensydo.nativeapp.ui.turnTo
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * An area as a board (the web's `AreaBoardView.svelte`, owXoeCwF): a column per list, in the
@@ -216,7 +216,9 @@ private fun ListColumn(
     val noSection = stringResource(R.string.no_section)
     val tone = sectionTone(column.color)
     Column(modifier.fillMaxHeight().padding(bottom = bottomRoom()).testTag("area-column-${column.id}")) {
-        Column(if (cards) Modifier.clip(RoundedCornerShape(CARDS_RADIUS)).background(ground) else Modifier) {
+        val list = rememberLazyListState()
+        val room = jumpRoom()
+        Column(if (cards) Modifier.columnGround(list, ground, room) else Modifier) {
             PartHeadingRow(
                 PartHead.Section(column.id, name),
                 folded = false,
@@ -234,7 +236,8 @@ private fun ListColumn(
             )
             LazyColumn(
                 Modifier.fillMaxWidth().weight(1f, fill = false),
-                contentPadding = PaddingValues(start = if (cards) CARDS_PAD else 0.dp, end = if (cards) CARDS_PAD else 0.dp, bottom = if (cards) CARDS_PAD else 0.dp),
+                state = list,
+                contentPadding = PaddingValues(start = if (cards) CARDS_PAD else 0.dp, end = if (cards) CARDS_PAD else 0.dp, bottom = (if (cards) CARDS_PAD else 0.dp) + room),
                 verticalArrangement = Arrangement.spacedBy(if (cards) CARD_GAP else 0.dp),
             ) {
                 for (part in column.parts) {
