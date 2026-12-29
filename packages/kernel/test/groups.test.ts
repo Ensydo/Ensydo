@@ -19,7 +19,7 @@ import {
   withdrawPendingFromGroup,
 } from '@ensydo/kernel/groups';
 import type { Group, GroupsApi } from '../src/types/groups';
-import { createArea, nestList } from '@ensydo/kernel';
+import { createArea, inviteToList, nestList } from '@ensydo/kernel';
 import type { PendingInvite } from '../src/types/protocol';
 import type {
   GroupInfo,
@@ -505,6 +505,51 @@ describe('sharing with a group', () => {
     // The group's owner has nothing to hand over.
     expect(await ownedInGroup(ann.s, await groupOf(ann, group))).toEqual([]);
   });
+
+  it('a list belongs to its owner, whoever shared it with the group: they invite its new people, only they can hand it over', async () => {
+    const { people } = await setUp(['ann', 'bob', 'cy', 'dee']);
+    const [ann, bob, cy, dee] = people as [
+      (typeof people)[0],
+      (typeof people)[0],
+      (typeof people)[0],
+      (typeof people)[0],
+    ];
+    const group = await createGroup(ann.s, ann.groups, 'Family');
+    const join = async (p: (typeof people)[0]) => {
+      await inviteToGroup(ann.s, ann.groups, await ann.lists(), await groupOf(ann, group), p.info);
+      const [i] = (await readGroups(p.s, await p.groups.list())).invitations;
+      await acceptGroupInvitation(p.s, p.groups, i!, false);
+    };
+    for (const p of [bob, cy]) await join(p);
+    // Bob's list; Cy, an editor in it, shares it with Ann's group.
+    const trip = await createList(bob.engine, { name: 'Trip', order: 'a0' });
+    await bob.engine.sync();
+    const tripOf = async (p: (typeof people)[0]) => (await p.lists()).find((l) => l.id === trip)!;
+    await inviteToList(bob.s, await bob.lists(), await tripOf(bob), cy.info);
+    expect(await cy.accept()).toBe(1);
+    await shareWithGroup(
+      cy.s,
+      cy.groups,
+      await cy.lists(),
+      await tripOf(cy),
+      await groupOf(cy, group),
+    );
+    // Ann isn't in it yet, so Dee joins the group without it.
+    await join(dee);
+    expect((await groupOf(bob, group)).spaces[0]).toMatchObject({
+      addedBy: cy.id,
+      missing: [dee.id],
+    });
+    expect(
+      await keepGroupsInStep(bob.s, bob.groups, await bob.lists(), [await groupOf(bob, group)]),
+    ).toBe(1);
+    expect(await dee.accept()).toBe(1);
+
+    // Everyone is in it now, the group's owner too: only Bob is offered to hand it over.
+    expect(await ann.accept()).toBe(1);
+    expect(await ownedInGroup(bob.s, await groupOf(bob, group))).toEqual([trip]);
+    for (const p of [cy, dee]) expect(await ownedInGroup(p.s, await groupOf(p, group))).toEqual([]);
+  });
 });
 
 describe('a group invitation from someone whose key changed', () => {
@@ -626,7 +671,6 @@ describe('a list put into an area shared with a group', () => {
       await shareWithGroup(ann.s, ann.groups, await ann.lists(), area, await groupOf(ann, group)),
     ).toBe(1);
     expect(await bob.accept()).toBe(1);
-    const { inviteToList } = await import('@ensydo/kernel');
     await inviteToList(ann.s, await ann.lists(), area, cy.info);
     expect(await cy.accept()).toBe(1);
 
@@ -671,7 +715,6 @@ describe('a list put into an area shared with a group', () => {
     await bob.accept();
     // Trip is shared with Bob already, then goes into Home.
     const trip = await createList(ann.engine, { name: 'Trip', order: 'a1' });
-    const { inviteToList } = await import('@ensydo/kernel');
     await inviteToList(
       ann.s,
       await ann.lists(),
@@ -699,7 +742,6 @@ describe('a list put into an area shared with a group', () => {
     const area = (await ann.lists()).find((l) => l.id === home)!;
     await shareWithGroup(ann.s, ann.groups, await ann.lists(), area, await groupOf(ann, group));
     expect(await bob.accept()).toBe(1);
-    const { inviteToList } = await import('@ensydo/kernel');
     await inviteToList(ann.s, await ann.lists(), area, cy.info);
     expect(await cy.accept()).toBe(1);
     await cy.engine.sync();
