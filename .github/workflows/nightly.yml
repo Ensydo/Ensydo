@@ -124,8 +124,12 @@ jobs:
       - name: Web
         timeout-minutes: 20
         if: ${{ !cancelled() }}
-        # (The backups' accounts take a second each: they have their own job.)
-        run: pnpm --filter @ensydo/web exec vitest run --project node property --exclude '**/backup-*' --testTimeout=1200000
+        # The backups' accounts take a second each, so they have their own job. They're left out here
+        # by naming the others: Vitest ignores --exclude for a project with an `exclude` of its own.
+        working-directory: apps/web
+        run: |
+          find src dev -name '*.property.test.ts' ! -name 'backup-*' |
+            xargs pnpm exec vitest run --project node --testTimeout=1200000
 
   # On the runner itself: the phone's program is built here, for its glibc.
   backups:
