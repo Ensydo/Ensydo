@@ -106,6 +106,23 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         copied: &[LocalRecord],
         copies: &[String],
     ) -> Result<()> {
+        self.purge_as(ids, copied, copies, None).await
+    }
+
+    /// Deletes the finished `copy` of a tick undone at `at`, here now, elsewhere with the next
+    /// sync. Unless another device ticked the same date after that: its copy has the same ID, and
+    /// the task is on its next date by that tick, so the copy stays (DKxzZ0jS).
+    pub(crate) async fn purge_undone(&self, copy: &str, at: &str) -> Result<()> {
+        self.purge_as(&[copy.to_owned()], &[], &[], Some(at)).await
+    }
+
+    async fn purge_as(
+        &self,
+        ids: &[String],
+        copied: &[LocalRecord],
+        copies: &[String],
+        undone: Option<&str>,
+    ) -> Result<()> {
         // A move's history looks up the record it was moved from.
         self.history_written().await?;
         // Deleted by the user now: not to come back.
@@ -196,11 +213,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                             space_id: r.space_id.clone(),
                             id: r.id.clone(),
                             // A move's purge: only of the version it copied (newer ones come back to it).
-                            base_seq: base_seq.get(&r.id).copied().filter(|s| *s != 0),
+                            // An undone tick's: only of the version known here, or of none.
+                            base_seq: match undone {
+                                Some(_) if r.seq == 0 => Some(older_than(0)),
+                                Some(_) => Some(r.seq),
+                                None => base_seq.get(&r.id).copied().filter(|s| *s != 0),
+                            },
                         },
                         copies: (!copies.is_empty()).then(|| copies.to_vec()),
                         joined: Vec::new(),
                         restored: false,
+                        undone: undone.map(str::to_owned),
                     });
                 }
             }
@@ -1084,6 +1107,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             if self.stay_with_draft(&queued).await? {
                 continue;
             }
+            let undone: BTreeSet<String> = queued
+                .iter()
+                .filter(|p| p.undone.is_some())
+                .map(|p| p.purge.id.clone())
+                .collect_set();
             let purges: Vec<Purge> = {
                 let st = self.st();
                 queued
@@ -1174,7 +1202,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             // A move's purge of a record written since the version it copied: what changed goes to
             // the copy, and the purge goes again, of the version now known. One whose newer version
             // this device can't read yet waits for the next sync, of the version it copied.
-            let unread = self.keep_for_moved(&res.conflicts).await?;
+            let mut unread = self.keep_for_moved(&res.conflicts).await?;
+            unread.extend(self.leave_ticked(&res.conflicts).await?);
             {
                 let mut st = self.st();
                 for id in &unread {
@@ -1253,6 +1282,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .filter(|p| {
                     sent_purges.contains(p.id.as_str()) && !refused.contains(p.space_id.as_str())
                 })
+                // An undone copy that wasn't there: another device may still make one, and a
+                // restored server isn't to lose that.
+                .filter(|p| !undone.contains(&p.id) || res.purged.iter().any(|r| r.id == p.id))
                 .cloned()
                 .collect();
             self.log_purges(&logged).await?;

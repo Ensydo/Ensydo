@@ -20,9 +20,9 @@ use super::{
     CrowdedOut, EngineError, MERGE_IN_STEPS, MoveBase, OPEN_BATCH, QueuedPurge, RESCUED_TYPES,
     RecordRef, Rescued, Result, SyncEngine, meta, parse_key_id, space_key_id,
 };
-use crate::js::stringify_fields;
+use crate::js::{cmp_utf16, stringify_fields};
 use crate::merge::{
-    Obj, keep_moved_on, max_t, merge_base, merge_payloads, payloads_equal, set_fields,
+    Obj, keep_moved_on, max_t, merge_base, merge_payloads, payloads_equal, set_fields, time_of,
 };
 use crate::record_crypto::DecryptionError;
 use crate::repo::items::MAX_FORMER_IDS;
@@ -499,6 +499,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let (mut ordered, others): (Vec<&ServerRecord>, Vec<&ServerRecord>) =
             records.iter().partition(|r| r.key_id == "master");
         ordered.extend(others);
+        self.leave_ticked(records).await?;
         let purging: BTreeSet<String> = self
             .queue::<QueuedPurge>(meta::PURGES)
             .await?
@@ -584,6 +585,67 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let back: Vec<(String, u64)> = back.into_iter().map(|c| (c.id, c.rev)).collect();
         self.storage.remove_unchanged(&back).await?;
         Ok(())
+    }
+
+    /// Newer versions of finished copies whose tick was undone here, the purge still queued
+    /// (`QueuedPurge.undone`): one another device ticked after the undo stays: its purge
+    /// is dropped, as the task is on its next date by that later tick too, and the pull brings
+    /// it. Of the others the purge goes for the version now known. Returns those not readable
+    /// here yet: their purge waits.
+    pub(crate) async fn leave_ticked(&self, records: &[ServerRecord]) -> Result<IndexSet<String>> {
+        let mut unread: IndexSet<String> = IndexSet::new();
+        if records.is_empty() {
+            return Ok(unread);
+        }
+        let undone: BTreeMap<String, (String, String)> = self
+            .queue::<QueuedPurge>(meta::PURGES)
+            .await?
+            .into_iter()
+            .filter_map(|p| Some((p.purge.id, (p.purge.space_id, p.undone?))))
+            .collect_map();
+        let there: Vec<&ServerRecord> = records
+            .iter()
+            .filter(|r| undone.get(&r.id).is_some_and(|(s, _)| *s == r.space_id))
+            .collect();
+        if there.is_empty() {
+            return Ok(unread);
+        }
+        let payloads = self.decrypt_all(&there).await?;
+        let mut stay: BTreeSet<String> = BTreeSet::new();
+        let mut known: BTreeMap<String, u64> = BTreeMap::new();
+        for (r, payload) in there.into_iter().zip(payloads) {
+            let Some(payload) = payload else {
+                unread.insert(r.id.clone());
+                known.insert(r.id.clone(), older_than(r.seq));
+                continue;
+            };
+            let ticked = time_of(&payload, "completedAt");
+            if undone
+                .get(&r.id)
+                .is_some_and(|(_, at)| cmp_utf16(&ticked, at).is_gt())
+            {
+                stay.insert(r.id.clone());
+            } else {
+                known.insert(r.id.clone(), r.seq);
+            }
+        }
+        self.st().purged_here.retain(|id| !stay.contains(id));
+        self.update_queue::<QueuedPurge>(meta::PURGES, |queue| {
+            queue
+                .into_iter()
+                .filter(|p| p.undone.is_none() || !stay.contains(&p.purge.id))
+                .map(|mut p| {
+                    if p.undone.is_some()
+                        && let Some(&seq) = known.get(&p.purge.id)
+                    {
+                        p.purge.base_seq = Some(seq);
+                    }
+                    p
+                })
+                .collect()
+        })
+        .await?;
+        Ok(unread)
     }
 
     /// `keepForMoved`: newer versions of records a move here purged, which the server still has:
