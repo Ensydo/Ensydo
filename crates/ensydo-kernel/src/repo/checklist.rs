@@ -91,8 +91,10 @@ impl Change {
     }
 }
 
-/// The task's stored fields, unless it's gone, in the trash or no task. Of a task moved
-/// meanwhile, those where it is now, which is where the write goes too.
+/// The task's stored fields, unless it's gone or no task. Of a task moved meanwhile, those where
+/// it is now, which is where the write goes too. One in the trash has them too: another device may
+/// delete it while its card is open here, and what's typed then stays with it, as its title and
+/// notes do.
 async fn task_fields<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
@@ -100,8 +102,7 @@ async fn task_fields<St: StorageAdapter, T: Transport, Sh: Shell>(
     Ok(find_item(engine, id)
         .await?
         .and_then(|r| r.payload)
-        .map(|p| fields_of(&p).clone())
-        .filter(|f| !truthy(f.get("deletedAt"))))
+        .map(|p| fields_of(&p).clone()))
 }
 
 fn text_of(line: &Obj) -> &str {

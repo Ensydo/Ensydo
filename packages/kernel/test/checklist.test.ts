@@ -123,6 +123,24 @@ describe('changeChecklist', () => {
     expect(await body()).toBe('- [ ] hams\n- [x] two ham');
   });
 
+  // Another device deletes the task while its card is open here: what's typed next stays with it,
+  // as the title and the notes do, for when it's taken back out of the trash.
+  it('changes the lines of a task in the trash too (wfgdxuBA)', async () => {
+    const { e, task, lines, texts } = await setUp();
+    const a = await changeChecklist(e, task, { op: 'add', text: 'milk' });
+    await updateItem(e, task, { deletedAt: new Date().toISOString() });
+    const b = await changeChecklist(e, task, { op: 'add', text: 'eggs' });
+    expect(b).not.toBeNull();
+    await changeChecklist(e, task, { op: 'edit', line: a!, text: 'oat milk' });
+    await changeChecklist(e, task, { op: 'tick', line: b!, done: true });
+    await updateItem(e, task, { deletedAt: null });
+    expect(await texts()).toEqual(['oat milk', 'eggs']);
+    expect((await lines()).map((l) => !!(l as { done?: string | null }).done)).toEqual([
+      false,
+      true,
+    ]);
+  });
+
   it('does nothing to a task that is gone, or a line that is not there', async () => {
     const { e, task } = await setUp();
     expect(await changeChecklist(e, 'nope', { op: 'add', text: 'x' })).toBeNull();
