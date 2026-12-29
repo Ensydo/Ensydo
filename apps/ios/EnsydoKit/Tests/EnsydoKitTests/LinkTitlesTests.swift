@@ -172,13 +172,14 @@ import Testing
 
   // @feature:tasks.link-titles
   @Test func aNameNobodyAnswersForIsGivenUp() async {
-    let from = Date()
+    // Its answer comes only once it was given up: waited for, it would say yes.
+    let givenUp = DispatchSemaphore(value: 0)
     #expect(
       await !WebPage.isOnTheInternet("a.org", within: 0.2) { _ in
-        Thread.sleep(forTimeInterval: 3)
+        _ = givenUp.wait(timeout: .now() + 60)
         return true
       })
-    #expect(Date().timeIntervalSince(from) < 2)
+    givenUp.signal()
   }
 
   private func bytes(_ address: String) -> [UInt8] {
