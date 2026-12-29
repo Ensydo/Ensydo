@@ -15,11 +15,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -59,11 +60,13 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -234,8 +237,8 @@ fun SearchCardContent(
 
 /**
  * With nothing typed: the few tasks opened or added last here (the recently changed ones fill up;
- * [lastOpen] marked), the places opened last ([places]) and the tags on one line; "Show more" has
- * the rest of them and the searches run last.
+ * [lastOpen] marked), the places opened last ([places]) and the tags on one line, each under its
+ * heading, so nobody takes them for results; "Show more" has the rest of them and the searches run last.
  */
 // @feature:views.jump-to-recent
 @Composable
@@ -252,12 +255,13 @@ private fun RecentContent(
     if (model == null) return
     var more by remember { mutableStateOf(false) }
     val few = if (more) Int.MAX_VALUE else RecentTasks.SHOWN
+    if (model.tasks.isNotEmpty()) GroupHeading(stringResource(R.string.nav_recent_tasks))
     for (hit in model.tasks.take(few)) {
         val last = stringResource(R.string.search_last_open).takeIf { lastOpen == hit.task.id }
         TaskLine(hit, side = last ?: hit.task.listName.orEmpty(), onOpen = { onOpenTask(hit.task) })
     }
     if (places.isNotEmpty()) {
-        if (model.tasks.isNotEmpty()) Spacer(Modifier.height(GroupGap))
+        GroupHeading(stringResource(R.string.nav_recent_lists))
         for (place in places.take(few)) {
             SearchRow("search-place", onClick = { onOpenPlace(place) }) {
                 Lead { PlaceMark(place, null) }
@@ -266,11 +270,11 @@ private fun RecentContent(
         }
     }
     if (more && searches.isNotEmpty()) {
-        Spacer(Modifier.height(GroupGap))
+        GroupHeading(stringResource(R.string.search_recent_searches))
         for (s in searches) RecentSearchRow(s, onSearch)
     }
     if (model.tags.isNotEmpty()) {
-        Spacer(Modifier.height(GroupGap))
+        GroupHeading(stringResource(R.string.tags))
         TagChips(model.tags, model.tagColors, all = more, onTag)
     }
     if (!more && (model.tasks.size > few || places.size > few || searches.isNotEmpty() || model.tags.size > TAGS_ON_LINE)) {
@@ -280,9 +284,6 @@ private fun RecentContent(
         }
     }
 }
-
-/** Between the kinds of things in the search's card: they have no headings and no lines. */
-private val GroupGap = 8.dp
 
 /** More tags than this and "Show more" shows them all at once (the line scrolls to them too). */
 private const val TAGS_ON_LINE = 6
@@ -362,8 +363,8 @@ internal fun KeepSearchOpen(ui: Chrome, search: SearchViewModel, signedOut: Bool
 
 /**
  * The lifted search: one card just above the keyboard (the bar is gone) with the field at its
- * foot and what's found above it, following what's typed. Back, a tap outside or picking a result
- * closes it. [recents]: with nothing typed it shows what the bar's card does (the bar trial has no
+ * foot and what's found above it, following what's typed. Back, a tap outside, a swipe down or
+ * picking a result closes it, and with nothing typed so does closing the keyboard. [recents]: with nothing typed it shows what the bar's card does (the bar trial has no
  * Search place, so no card).
  */
 // @feature:search.search
@@ -452,6 +453,8 @@ fun FloatSearchContent(
     val lift = remember { Animatable(if (animate) 0f else 1f) }
     var closing by remember { mutableStateOf(false) }
     val peek = rememberBackPeek(cardBackStyle())
+    val swipe = rememberSwipeDown()
+    var writing by remember { mutableStateOf(false) }
 
     fun close(then: () -> Unit = {}) {
         if (closing) return
@@ -491,12 +494,18 @@ fun FloatSearchContent(
     FollowBack(enabled = true, follow = { if (!closing) peek.follow(it) }, cancel = { if (!closing) peek.settle() }, follows = devOn(DevSwitches.PredictiveBack) || peek.style != null) { close() }
     // A page of filters goes back to the one before it first.
     BackHandler(enabled = page != null && !closing) { turn(page?.up) }
+    // Nothing typed and no filter: the keyboard closed closes the search with it, so one Back does.
+    // (Search on the keyboard leaves the field first: that one looks at what's there.)
+    // @feature:search.recent
+    OnKeyboardClosed({ writing && !swipe.pen && !closing && page == null && field.text.isBlank() && chips.isEmpty() }) { close() }
 
+    // Under the card, down to the screen's edge.
+    val below = with(LocalDensity.current) { 8.dp.toPx() + WindowInsets.navigationBars.getBottom(this) }
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = lift.value * peek.veil }
+                .graphicsLayer { alpha = lift.value * peek.veil * swipe.veil }
                 .background(c.barScrim)
                 // A way to close for a finger; a keyboard has Esc and the X, TalkBack the X and Back.
                 .focusProperties { canFocus = false }
@@ -511,10 +520,20 @@ fun FloatSearchContent(
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
+                .onSizeChanged { swipe.way = it.height + below }
+                .swipeDown(
+                    swipe,
+                    enabled = !closing,
+                    leave = {
+                        closing = true
+                        focusManager.clearFocus()
+                    },
+                    gone = onClose,
+                )
                 .peekBack(peek) { TransformOrigin(0.5f, 1f) }
                 .graphicsLayer {
                     alpha = lift.value
-                    translationY = (1f - lift.value) * 80.dp.toPx()
+                    translationY = (1f - lift.value) * 80.dp.toPx() + swipe.y
                 }
                 .drawShadowBehind(c, 26.dp)
                 .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.island))
@@ -651,7 +670,7 @@ fun FloatSearchContent(
                         // A keyboard goes on to what's found; on the screen's own, only that one goes.
                         if (!focusManager.moveFocus(FocusDirection.Down)) focusManager.clearFocus()
                     }),
-                    modifier = Modifier.weight(1f).focusRequester(focus).testTag("search-input"),
+                    modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { writing = it.isFocused }.testTag("search-input"),
                     decorationBox = { inner ->
                         Box {
                             if (field.text.isEmpty()) Txt(placeholder, Type.input, c.mutedForeground)
@@ -740,7 +759,7 @@ fun SearchResultList(
             items(taskActions, key = { "command:" + it.id }) { cmd -> CommandRow(cmd, onRun = { onCommand(cmd) }) }
         }
         if (recents != null) {
-            item(key = "recents") { Column(Modifier.padding(top = GroupGap).testTag("search-recents")) { recents() } }
+            item(key = "recents") { Column(Modifier.testTag("search-recents")) { recents() } }
         }
         if (tag != null) {
             item(key = "tag") {
