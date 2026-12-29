@@ -2247,6 +2247,14 @@ struct SessionTests {
       $0.checklistDone.count == 1 && $0.checklist.first?.text == "Charge it"
     }
     #expect(ticked.checklistDone.map(\.text) == ["Buy flowers"])
+    // @feature:tasks.checklist-swipe
+    s.checklist(id, .delete(line: card.checklist[1].id))
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.checklist.isEmpty }
+    let gone = try #require(s.undoable)
+    #expect(gone.kind == "lineDeleted" && gone.canUndo)
+    s.undo(gone)
+    let back = try await screen(s, .task(id), as: TaskCard.self) { !$0.checklist.isEmpty }
+    #expect(back.checklist.map(\.text) == ["Charge it"])
     s.checklist(id, .delete(line: card.checklist[1].id))
     s.when(id, .noStart)
     _ = try await screen(s, .task(id), as: TaskCard.self) {
