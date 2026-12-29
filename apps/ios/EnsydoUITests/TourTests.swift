@@ -1397,11 +1397,22 @@ nonisolated final class TourTests: XCTestCase {
 
   // @feature:tasks.templates
   // @feature:settings.templates
+  // @feature:lists.export
   @MainActor func testListFromATemplate() {
     let app = launch("-demo", "YES", "-tab", "lists")
     see(app.buttons["list Groceries"], "the demo's lists")
     app.buttons["list Groceries"].tap()
     see(app.buttons["list menu"], "the list")
+    // As a file: the system asks where it goes, by the list's name.
+    app.buttons["list menu"].tap()
+    app.buttons["Export"].tap()
+    app.buttons["Export as CSV"].tap()
+    let file = app.descendants(matching: .any).matching(
+      NSPredicate(format: "label CONTAINS 'Groceries-'"))
+    see(file.firstMatch, "the file about to be saved")
+    look(1)
+    app.buttons["Cancel"].firstMatch.tap()
+    XCTAssertTrue(file.firstMatch.waitForNonExistence(timeout: 15), "it still asks")
     app.buttons["list menu"].tap()
     app.buttons["Save as template"].tap()
     let saved = app.staticTexts["Saved Groceries as a template"]
