@@ -210,7 +210,7 @@ public enum Shown<Model: Sendable>: Sendable {
 /// screen again when the core says it changed. What a screen holds is the core's business.
 @MainActor
 public final class ScreenHub {
-  private var driver: Driver?
+  private(set) var driver: Driver?
   private var watchers: [String: [UUID: () -> Void]] = [:]
   /// Changes aren't shown before then (`hold`).
   private var held = ContinuousClock.now
