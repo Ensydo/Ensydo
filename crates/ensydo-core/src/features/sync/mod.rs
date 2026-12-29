@@ -689,6 +689,8 @@ impl Host {
                         let message = "text typed before the update couldn't all be stored".into();
                         bridge.tell(Effect::Sync(SyncOp::Warn { message }));
                     }
+                    // Of what was finished as it opened, too: closed again right away, it was gone.
+                    let _ = engine.history_written().await;
                     *slot.borrow_mut() = Some(Rc::new(engine));
                     None
                 }
