@@ -167,6 +167,7 @@ export const NATIVE_FIXED = [
   'apps/android/native/app/src/play/google-services.json',
   'apps/android/scripts/check-firebase.ts',
   '.github/workflows/native-app.yml',
+  'dev/mem-limit.sh',
   '.github/actions/native-server/',
   '.github/actions/upload/',
 ];
