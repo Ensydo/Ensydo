@@ -234,6 +234,8 @@ fun Page(
     bottom: Dp? = null,
     /** Its rows stand as far from the screen's edges as set ([listMargin]); false: not a list (a board, Settings). */
     margin: Boolean = true,
+    /** It takes all of a wide window's column (a board), instead of standing in its middle. */
+    wide: Boolean = bottom != null,
     content: LazyListScope.() -> Unit,
 ) {
     val motion = LocalMotion.current
@@ -244,7 +246,7 @@ fun Page(
 
     // (In a wide window the rows stand in the middle of their column; a board's columns take all of it.)
     val columns = LocalColumns.current
-    val sides = remember(columns, bottom == null) { if (bottom == null) PageSides(columns.side, columns.headSide) else PageSides() }
+    val sides = remember(columns, wide) { if (wide) PageSides() else PageSides(columns.side, columns.headSide) }
     val side = (if (margin) listMargin() else 0.dp) + sides.list
     SideEffect { ui.headSide = sides.head }
     FingerScrolls(listState) { ui.listDragging = it }
