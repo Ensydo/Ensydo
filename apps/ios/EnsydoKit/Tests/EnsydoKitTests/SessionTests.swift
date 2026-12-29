@@ -2032,7 +2032,7 @@ struct SessionTests {
   @Test func aNewListIsMadeAsItsFormSays() async throws {
     let s = try await started()
     let area = try #require(await s.createArea("Family", icon: nil, color: nil, personal: "Mine"))
-    let trips = try #require(await s.createList("Trips", color: "teal", board: true, into: area))
+    let trips = try #require(await s.createList("Trips", color: "teal", layout: "board", into: area))
     s.editList(trips, [.marked(true)])
     let browse = try await screen(s, .browse, as: Browse.self) {
       $0.areas.flatMap(\.lists).first { $0.id == trips }?.marked == true
@@ -2106,6 +2106,57 @@ struct SessionTests {
     let gone = try #require(s.undoable)
     s.undo(gone)
     _ = try await screen(s, .templates, as: Templates.self) { $0.templates.count == 1 }
+  }
+
+  // @feature:notes.notebook
+  @Test func aNotebookHoldsNotesTheLastChangedFirst() async throws {
+    // Notes sort by when they were changed, so the time goes on.
+    let from = Date.now
+    let s = session(clock: { Self.now.addingTimeInterval(Date.now.timeIntervalSince(from)) })
+    await s.start()
+    await s.startLocal()
+    let ideas = try #require(await s.createList("Ideas", layout: "notebook"))
+    let first = try #require(await s.add("Garden", from: .list(ideas)))
+    let page = Listing<ListScreen>(ideas, s.hub, kept: .init(suiteName: UUID().uuidString)!)
+    var run = Task { await page.run() }
+    defer { run.cancel() }
+    func choose(_ option: String, _ value: JSON) {
+      page.choose(option, value)
+      run.cancel()
+      run = Task { await page.run() }
+    }
+    func rows() -> [ListScreen.Row] { page.shown.model?.parts.flatMap(\.rows) ?? [] }
+    await until { rows().count == 1 }
+    // Written into a notebook it's a note.
+    #expect(page.shown.model?.isNotebook == true && page.shown.model?.shape == "notebook")
+    #expect(rows().map(\.task.isNote) == [true])
+
+    s.note(rows()[0].task, "Beans\n\nPeas\nCorn\nKale")
+    await until { rows().first?.description != nil }
+    #expect(rows().first?.description == "Beans\nPeas\nCorn")
+    await s.add("Attic", from: .list(ideas))
+    await until { rows().count == 2 }
+    #expect(rows().map(\.task.title) == ["Attic", "Garden"])
+
+    // Its own view options, which it loses again as a list.
+    choose("sort", "title")
+    choose("dir", "desc")
+    await until { rows().map(\.task.title) == ["Garden", "Attic"] }
+    #expect(rows().map(\.task.title) == ["Garden", "Attic"])
+    #expect(page.options?.sort == "title" && page.options?.dir == "desc")
+    s.setLayout(ideas, to: "list")
+    await until { page.shown.model?.isNotebook == false }
+    #expect(page.options?.sort != "title" && page.shown.model?.shape == "list")
+    s.convert([first], toNote: false)
+    await until { rows().contains { !$0.task.isNote } }
+
+    // Chosen as a list, they aren't the notebook's either.
+    choose("sort", "title")
+    await until { page.options?.sort == "title" }
+    s.setLayout(ideas, to: "notebook")
+    await until { page.shown.model?.isNotebook == true }
+    #expect(page.options?.sort == "changed")
+    #expect(s.problem == nil)
   }
 
   // @feature:board.columns

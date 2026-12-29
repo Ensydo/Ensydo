@@ -223,7 +223,7 @@ export const FEATURES: Feature[] = [
   { id: 'keys.title-fields', title: 'Enter confirms title, Tab goes to description, Ctrl+Enter saves, Alt+Enter keeps text', web: 'done', android: 'done' },
   { id: 'lists.archive', title: 'Archive a list and take it out of the archive', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'lists.color-on-tasks', title: 'Show the list colour on its tasks in mixed views (per list option)', web: 'done', android: 'done', ios: 'done' },
-  { id: 'lists.create', title: 'Create a list with a name, colour and icon; choose list, board or notebook', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'lists.create', title: 'Create a list with a name, colour and icon; choose list, board or notebook', web: 'done', android: 'done', ios: 'done' },
   { id: 'lists.delete', title: 'Delete a list to the trash, and restore it', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'lists.duplicate', title: 'Duplicate a list', web: 'done', android: 'done', ios: 'done' },
   { id: 'lists.edit', title: 'Rename a list and change its icon, colour and description', web: 'done', android: 'done', ios: 'done' },
@@ -236,7 +236,7 @@ export const FEATURES: Feature[] = [
   { id: 'lists.reorder', title: 'Reorder lists in the sidebar by dragging', web: 'done', android: 'done', ios: 'done' },
   { id: 'notes.add', title: 'Add a note (an item without checkbox or dates) with N or note:', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'notes.list-description', title: 'Write a description for a list or saved filter', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
-  { id: 'notes.notebook', title: 'Notebook layout: each note is a page with its own tasks', web: 'done', android: 'done' },
+  { id: 'notes.notebook', title: 'Notebook layout: each note is a page with its own tasks', web: 'done', android: 'done', ios: 'done' },
   { id: 'notes.view', title: 'Notes view collecting all notes, group by list', web: 'done', android: 'done', ios: 'done' },
   { id: 'offline.queue', title: 'Edits made offline sync later without loss', web: 'done', android: 'done' },
   { id: 'offline.sealed-data', title: 'Local data is sealed at rest on the device', web: 'done', android: 'done' },
@@ -429,8 +429,8 @@ export const FEATURES: Feature[] = [
   { id: 'views.jump-menu', title: 'Jump menu: scroll to top, bottom, a section or a board column', web: 'done', android: 'done', ios: 'partial:EWmyD8lm' },
   { id: 'views.jump-to-recent', title: 'Recent lists and tasks in Go to', web: 'done', android: 'done', ios: 'partial:EWmyD8lm' }, // iOS: since the app started
   { id: 'views.kind-filter', title: 'Filter a view by type: tasks, notes, routines', web: 'done', android: 'done', ios: 'done' },
-  { id: 'views.layout-switch', title: 'Switch a list between list, board and notebook layouts (keys L and B)', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
-  { id: 'views.layout-sync', title: 'A list\'s view type (list, board or notebook) follows you to your other devices; each member of a shared list keeps their own', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'views.layout-switch', title: 'Switch a list between list, board and notebook layouts (keys L and B)', web: 'done', android: 'done', ios: 'done' },
+  { id: 'views.layout-sync', title: 'A list\'s view type (list, board or notebook) follows you to your other devices; each member of a shared list keeps their own', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.options', title: 'View options: sort, order, group, widths, title lines, description, completed, overdue placement, reset or use for new lists', web: 'done', android: 'done', ios: 'partial:K5EMCfye' }, // Android: widths, alignment and a board's details placement are the web's desktop ones; a task opens as the card that grows from its row (Android's own), so there's no phone "Tasks open" choice
   { id: 'views.page-filter', title: 'Filter the tasks shown by typing (F)', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.phone-arrange', title: 'Arrange lists and areas on a phone and create new ones', web: 'done', android: 'done', ios: 'done' },

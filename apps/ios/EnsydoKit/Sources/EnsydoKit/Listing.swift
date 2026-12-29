@@ -12,12 +12,15 @@ public struct ListLook: Hashable, Sendable, Codable {
   var done: Bool?
   /// A page of tasks from every list is shown as a board; a list says so itself.
   public internal(set) var board: Bool?
+  /// `view` was chosen while the list was a notebook, which has view options of its own: the core
+  /// leaves them out once it's a list or a board again, and the other way round.
+  var notebook: Bool?
   /// The tasks whose subtasks are folded on this device, in every list; the core leaves them out.
   var foldedSubtasks: [String] = []
   /// For as long as the page is open.
   var filter = ListFilter()
 
-  private enum CodingKeys: CodingKey { case view, defaultView, done, board }
+  private enum CodingKeys: CodingKey { case view, defaultView, done, board, notebook }
 
   public init() {}
 
@@ -33,6 +36,7 @@ public struct ListLook: Hashable, Sendable, Codable {
       look["showDone"] = true
       look["doneSection"] = true
     }
+    if notebook == true { look["notebook"] = true }
     look["filter"] = filter.json
     return look.isEmpty ? nil : .object(look)
   }
@@ -154,9 +158,14 @@ public final class Listing<Model: Viewed> {
   /// they apply; nil: not chosen.
   public func choose(_ option: String, _ value: JSON?) {
     // What was chosen a moment ago may not be on the page yet.
-    guard case .object(var view)? = look.view ?? options?.view else { return }
+    let notebook = (shown.model as? ListScreen)?.isNotebook == true
+    let own = (look.notebook == true) == notebook ? look.view : nil
+    guard case .object(var view)? = own ?? options?.view else { return }
     view[option] = value
-    change { $0.view = .object(view) }
+    change {
+      $0.view = .object(view)
+      $0.notebook = notebook ? true : nil
+    }
   }
 
   public func fold(_ part: String) {
@@ -175,7 +184,10 @@ public final class Listing<Model: Viewed> {
   /// As this device's defaults have it.
   public func reset() {
     let back = options?.reset
-    change { $0.view = back }
+    change {
+      $0.view = back
+      $0.notebook = nil
+    }
   }
 
   /// This list's options from now on for every list that chose none.

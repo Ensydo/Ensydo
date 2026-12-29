@@ -134,11 +134,13 @@ struct ListTools: View {
       .pickerStyle(.menu)
     }
     if list.canAddSection {
-      Button {
-        section = ""
-        adding = true
-      } label: {
-        label("Add section", .section)
+      if !list.isNotebook {
+        Button {
+          section = ""
+          adding = true
+        } label: {
+          label("Add section", .section)
+        }
       }
       Button { routine = true } label: { label("New routine", .routines) }
     }
@@ -263,10 +265,11 @@ private struct ViewCard<Model: Viewed>: View {
           Picker(
             "Layout",
             selection: .init(
-              get: { list.layout ?? "list" }, set: { session.setLayout(list.id, to: $0) })
+              get: { list.shape }, set: { session.setLayout(list.id, to: $0) })
           ) {
             Text("List").tag("list")
             Text("Board").tag("board")
+            if list.area != true { Text("Notebook").tag("notebook") }
           }
           .pickerStyle(.segmented)
         }
