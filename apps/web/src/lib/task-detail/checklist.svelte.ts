@@ -118,9 +118,11 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
   } = { id: '', changes: {}, orders: {} };
   function note(id: string, changes: Record<string, Partial<ChecklistValues>>) {
     if (unseen.id !== id) unseen = { id, changes: {}, orders: {} };
+    // (A line is also written as the details close; the task may be gone from the props by then.)
+    const shown = (p.task as DetailProps['task'] | undefined)?.checklist ?? [];
     for (const [line, c] of Object.entries(changes)) {
       unseen.changes[line] = { ...unseen.changes[line], ...c };
-      unseen.orders[line] = p.task.checklist.find((i) => i.id === line)?.order;
+      unseen.orders[line] = shown.find((i) => i.id === line)?.order;
     }
   }
   /**

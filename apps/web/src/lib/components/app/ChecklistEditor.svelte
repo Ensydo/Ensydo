@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { m } from '#lib/i18n.js';
   import { dragLabel } from '#lib/telemetry-span.js';
@@ -133,16 +134,30 @@
   const refill = () => void newId().then((id) => (spare = id));
   refill();
 
+  /**
+   * The task shown and its last open line's place, as last seen. The field below is also left as
+   * the details take it off the page, and the task may be gone from the props by then: what was
+   * typed was lost with it (wfgdxuBA).
+   */
+  const at = untrack(() => ({ task: taskId, last: open.at(-1)?.order ?? null }));
+  $effect(() => {
+    const [task, last] = [taskId, open.at(-1)?.order ?? null];
+    // Another task in the same details: what was typed is the one's it was typed for.
+    if (task !== at.task) untrack(addTyped);
+    Object.assign(at, { task, last });
+  });
+
   /** Adds a line after `after` (null: at the end of the open lines) and returns its ID. */
   async function add(text: string, after: ChecklistItem | null): Promise<string> {
-    const task = taskId;
+    const { task, last } = at;
     const id = spare ?? newIdNow() ?? (await newId());
     spare = null;
     refill();
-    const i = after ? open.findIndex((x) => x.id === after.id) : open.length - 1;
-    const before = open[i]?.order ?? null;
-    const next = open[i + 1]?.order ?? null;
+    const i = after ? open.findIndex((x) => x.id === after.id) : -1;
+    const before = after ? (open[i]?.order ?? null) : last;
+    const next = after ? (open[i + 1]?.order ?? null) : null;
     const order = orderBetween(before, next && next > (before ?? '') ? next : null);
+    if (!next) at.last = order;
     added = [...added, { id, text, done: null, order }];
     onchange(
       task,
@@ -175,7 +190,7 @@
 
   function removeLine(item: ChecklistItem) {
     onchange(
-      taskId,
+      at.task,
       { op: 'delete', line: item.id },
       { [item.id]: { deletedAt: new Date().toISOString() } },
     );
