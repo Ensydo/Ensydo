@@ -342,6 +342,27 @@ struct SessionTests {
     #expect(browse.areas.contains { $0.lists.contains { $0.id == id } })
   }
 
+  // @feature:history.trash-note
+  /// Opened again from Activity, say: its card is there and says where the task is.
+  @Test func aTrashedTasksCardSaysSoUntilItsRestored() async throws {
+    let s = try await started()
+    let inbox = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
+    await s.add("Call the vet", from: .other)
+    let id = try #require(
+      try await screen(s, .list(inbox.id), as: ListScreen.self) { !$0.parts.flatMap(\.rows).isEmpty }
+        .parts.flatMap(\.rows).first?.task.id)
+    #expect(try await screen(s, .task(id), as: TaskCard.self).trashed != true)
+    s.trash([id])
+    let gone = try await screen(s, .task(id), as: TaskCard.self) { $0.trashed == true }
+    #expect(gone.row.title == "Call the vet")
+    s.restore(task: id)
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.trashed != true }
+    let back = try await screen(s, .list(inbox.id), as: ListScreen.self) {
+      !$0.parts.flatMap(\.rows).isEmpty
+    }
+    #expect(back.parts.flatMap(\.rows).map(\.task.id) == [id])
+  }
+
   // @feature:history.trash
   // @feature:lists.delete
   @Test func theTrashGivesBackAndDeletesForGood() async throws {

@@ -464,6 +464,29 @@ fn card_notes_checklist_subtasks_comments_attachments() {
 }
 
 #[test]
+fn the_card_of_a_trashed_task_says_so_and_another_is_as_it_was() {
+    let card_of = |deleted: Value| {
+        let mut fields = json!({ "title": "Call the vet" });
+        fields["deletedAt"] = deleted;
+        card(&card_view(&fields, vec![]))
+    };
+    let gone = card_of(json!("2026-12-14T10:00:00.000Z"));
+    assert!(gone.trashed);
+    assert_eq!(gone.row.title, "Call the vet");
+    assert_eq!(serde_json::to_value(&gone).unwrap()["trashed"], true);
+    let there = card_of(json!(null));
+    assert!(!there.trashed);
+    // (Said only when it is: a card kept from before this reads as one that isn't.)
+    let said = serde_json::to_value(&there).unwrap();
+    assert!(said.get("trashed").is_none());
+    assert!(
+        !serde_json::from_value::<task::TaskCard>(said)
+            .unwrap()
+            .trashed
+    );
+}
+
+#[test]
 fn card_attachments_carry_added_at_oldest_first_as_view_ts_sorts_them() {
     // `view.ts` `attachmentsOf`: `cmpText` on `addedAt` (strings by code units, a missing one
     // after every string), a stable sort (ties keep the entries' order); removed ones left out.

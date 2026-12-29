@@ -154,7 +154,7 @@ list-new testNewList
 dragging testDragging
 selecting testSelecting
 finding testFindingAndJumping 70
-history testHistory 85
+history testHistory 100
 settings-search testSettingsSearch
 settings-search-early testSettingsSearchFromTheStart
 areas testAreas 90
