@@ -13,6 +13,13 @@
     <string name="invite_banner_watch">%1$s invites you to watch “%2$s”</string>
     <string name="invite_banner_routine">%1$s shared the routine “%2$s”</string>
     <string name="invite_banner_many">%1$d invitations to shared lists</string>
+    <!-- Groups among them. -->
+    <string name="invite_banner_many_any">%1$d invitations</string>
+    <string name="groups_invitation">%1$s invited you to the group “%2$s”</string>
+    <plurals name="groups_invitation_lists">
+        <item quantity="one">%1$s invited you to the group “%2$s” and %3$d list</item>
+        <item quantity="other">%1$s invited you to the group “%2$s” and %3$d lists</item>
+    </plurals>
     <string name="invite_banner_show">Show</string>
     <string name="name_label">Your name</string>
     <string name="name_prompt">Add your name so %1$s knows it\'s you</string>

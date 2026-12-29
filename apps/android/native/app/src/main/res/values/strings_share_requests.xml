@@ -2,6 +2,8 @@
 <!-- Share requests (ShareRequests.svelte): words from apps/web/messages. -->
 <resources>
     <string name="share_request_title">%1$s wants to share a list with you</string>
+    <string name="groups_request_title">%1$s wants to add you to a group</string>
+    <string name="groups_request_joining">Joining %1$s\'s group…</string>
     <string name="share_request_joining">Joining %1$s\'s list…</string>
     <string name="share_request_joining_desc">It arrives once one of %1$s\'s devices is online.</string>
     <!-- No web wording: the web accepts the request it showed, so it is never refused. -->

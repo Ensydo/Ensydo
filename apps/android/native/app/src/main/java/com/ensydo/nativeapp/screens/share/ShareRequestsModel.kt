@@ -26,6 +26,8 @@ data class ShareRequestRow(
     val keyChanged: Boolean,
     /** Said yes: "Joining <name>'s list…" until the invitation comes. */
     val accepted: Boolean,
+    /** To join their group ([spaceId] is the group), not to share a list. */
+    val toGroup: Boolean = false,
 )
 
 /** The share requests of the core's `{"screen":"invitations"}` (screens/invitations.rs). */
@@ -33,11 +35,14 @@ data class ShareRequestRow(
 data class ShareRequestsModel(val requests: List<ShareRequestRow> = emptyList()) {
     companion object {
         fun parse(json: JSONObject): ShareRequestsModel {
-            val rows = json.optJSONArray("requests") ?: return ShareRequestsModel()
-            return ShareRequestsModel(List(rows.length()) { row(rows.getJSONObject(it)) })
+            fun rows(key: String, toGroup: Boolean): List<ShareRequestRow> {
+                val rows = json.optJSONArray(key) ?: return emptyList()
+                return List(rows.length()) { row(rows.getJSONObject(it), toGroup) }
+            }
+            return ShareRequestsModel(rows("requests", toGroup = false) + rows("groupRequests", toGroup = true))
         }
 
-        private fun row(r: JSONObject): ShareRequestRow {
+        private fun row(r: JSONObject, toGroup: Boolean): ShareRequestRow {
             val name = r.optString("name")
             return ShareRequestRow(
                 requestId = r.getString("requestId"),
@@ -49,12 +54,13 @@ data class ShareRequestsModel(val requests: List<ShareRequestRow> = emptyList())
                 fingerprint = r.optString("fingerprint"),
                 keyChanged = r.optBoolean("keyChanged"),
                 accepted = r.optBoolean("accepted"),
+                toGroup = toGroup,
             )
         }
     }
 }
 
-/** How the core's `acceptRequest` or `declineRequest` ended (`{"effect":"sharing","op":"done",…}`). */
+/** How the core's `acceptRequest` or `declineRequest` ended (`{"effect":"sharing","op":"done",…}`, a group's `"groups"`). */
 @Immutable
 data class ShareRequestDone(val requestId: String, val ok: Boolean, val keyChanged: Boolean = false) {
     companion object {
@@ -64,7 +70,8 @@ data class ShareRequestDone(val requestId: String, val ok: Boolean, val keyChang
             val call = e.optJSONObject("call")
             val result = e.optJSONObject("result")
             val which = call?.optString("call")
-            if (e.optString("effect") != "sharing" || e.optString("op") != "done" || result == null ||
+            val group = e.optString("effect") == "groups"
+            if ((!group && e.optString("effect") != "sharing") || e.optString("op") != "done" || result == null ||
                 (which != "acceptRequest" && which != "declineRequest")
             ) {
                 null
@@ -72,7 +79,7 @@ data class ShareRequestDone(val requestId: String, val ok: Boolean, val keyChang
                 // Gone (answered elsewhere, withdrawn, expired) is an answer too: it's off the screen.
                 val failed = result.optString("outcome") == "failed"
                 // Refused: the request isn't from whom, or with the key, it showed (the core asks again).
-                ShareRequestDone(call.optString("requestId"), !failed, failed && result.optString("code") == "key_changed")
+                ShareRequestDone(call.optString(if (group) "invite" else "requestId"), !failed, failed && result.optString("code") == "key_changed")
             }
         } catch (e: JSONException) {
             null
