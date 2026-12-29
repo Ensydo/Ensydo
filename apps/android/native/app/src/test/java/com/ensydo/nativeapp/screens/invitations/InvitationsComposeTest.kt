@@ -53,6 +53,9 @@ class InvitationsComposeTest : NotesComposeTest() {
         private val watchers = CopyOnWriteArrayList<() -> Unit>()
 
         override val checkins: Flow<String> = ends
+        val groupEnds = MutableSharedFlow<String>(extraBufferCapacity = 16)
+
+        override val groupsDone: Flow<String> = groupEnds
 
         override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
             watchers += onChange
@@ -67,6 +70,12 @@ class InvitationsComposeTest : NotesComposeTest() {
             events += e
             val result = answer(e) ?: return
             val call = JSONObject().put("call", e.getString("event"))
+            // The core's groups events end with the invitation in `invite`.
+            if (e.optString("feature") == "groups") {
+                call.put("invite", e.getString("invite"))
+                groupEnds.tryEmit(JSONObject().put("effect", "groups").put("op", "done").put("call", call).put("result", result).toString())
+                return
+            }
             if (e.has("shareId")) call.put("shareId", e.getString("shareId"))
             ends.tryEmit(JSONObject().put("effect", "sharing").put("op", "done").put("call", call).put("result", result).toString())
         }
@@ -300,6 +309,80 @@ class InvitationsComposeTest : NotesComposeTest() {
         await { count("invitation-banner-show") == 1 }
         rule.onNodeWithTag("invitation-banner-show").performClick()
         await { count("invitation") == 2 }
+    }
+
+    /** The core's sample of an invitation to a group (invitations-groups.json), openable, with [lists] lists. */
+    private fun groupSample(lists: Int = 2, keyChanged: Boolean = false): String {
+        val j = JSONObject(javaClass.getResource("/invitations-groups.json")!!.readText())
+        j.getJSONArray("groups").getJSONObject(0).put("canAccept", true).put("group", "Family").put("lists", lists).put("keyChanged", keyChanged)
+        return j.put("askName", false).toString()
+    }
+
+    // @feature:share.groups
+    @Test
+    fun the_cores_sample_reads_as_an_invitation_to_a_group() {
+        val m = InvitationsModel.parse(JSONObject(javaClass.getResource("/invitations-groups.json")!!.readText()))
+        val bob = m.invitations.single()
+        assertEquals(InviteKind.Group, bob.kind)
+        assertEquals(listOf("i1", "g1", "Bob Builder"), listOf(bob.shareId, bob.spaceId, bob.name))
+        assertEquals(2, bob.lists)
+        assertEquals("it can't be opened", null, bob.list)
+        assertEquals(false, bob.canAccept)
+    }
+
+    // @feature:share.groups
+    @Test
+    fun a_group_is_joined_with_the_group_and_the_keys_shown() {
+        val screens = Fake(groupSample()) { JSONObject().put("outcome", "done") }
+        val vm = open(screens)
+        await { count("invitation-banner") == 1 }
+        rule.onNode(hasText("Bob Builder invited you to the group “Family” and 2 lists") and inSight, useUnmergedTree = true).assertExists()
+        assertEquals("no code to compare", 0, count("group-invitation-code"))
+        rule.onNodeWithTag("invitation-banner-accept").performClick()
+        await { screens.events("acceptInvitation").size == 1 && vm.state.value.answering == null }
+        val accept = screens.events("acceptInvitation").single()
+        assertEquals("groups", accept.getString("feature"))
+        assertEquals("i1", accept.getString("invite"))
+        assertEquals("g1", accept.getString("group"))
+        assertEquals("9234 2a00 b7b7 38e5 542e f9c6 06eb 586d", accept.getString("expectedFingerprint"))
+        assertEquals(false, accept.getBoolean("keyChanged"))
+        assertEquals("no list to open", null, vm.opened.value)
+    }
+
+    // @feature:share.groups
+    @Test
+    fun a_groups_changed_key_is_warned_of_with_its_code() {
+        val screens = Fake(groupSample(keyChanged = true)) { JSONObject().put("outcome", "done") }
+        open(screens)
+        await { count("group-invitation-code") > 0 }
+        rule.onNodeWithTag("invitation-banner-accept").performClick()
+        await { screens.events("acceptInvitation").size == 1 }
+        assertEquals(true, screens.events("acceptInvitation").single().getBoolean("keyChanged"))
+    }
+
+    // @feature:share.groups
+    @Test
+    fun a_group_whose_key_changed_since_shown_says_so() {
+        val screens = Fake(groupSample()) { JSONObject().put("outcome", "failed").put("code", "key_changed") }
+        val vm = open(screens)
+        await { count("invitation-banner") == 1 }
+        rule.onNodeWithTag("invitation-banner-accept").performClick()
+        await { vm.state.value.keyChanged }
+        assertEquals("not the offline words", false, vm.state.value.failed)
+        assertEquals(null, vm.state.value.answering)
+    }
+
+    // @feature:share.groups
+    @Test
+    fun a_group_is_declined() {
+        val screens = Fake(groupSample(lists = 0)) { JSONObject().put("outcome", "gone") }
+        val vm = open(screens)
+        await { count("invitation-banner") == 1 }
+        rule.onNode(hasText("Bob Builder invited you to the group “Family”") and inSight, useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("invitation-banner-decline").performClick()
+        await { screens.events("declineInvitation").size == 1 && vm.state.value.answering == null }
+        assertEquals("i1", screens.events("declineInvitation").single().getString("invite"))
+        assertEquals("gone is no failure", false, vm.state.value.failed)
     }
 
     // @feature:share.invitations
