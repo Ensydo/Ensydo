@@ -79,6 +79,22 @@ it('a line moved just now is where it was moved to when the checklist becomes te
   expect(wrote.mock.calls[0]![1].body).toBe('- [ ] b\n- [ ] a');
 });
 
+it('a line typed as another device made the checklist text isn’t added to it again (wfgdxuBA)', async () => {
+  const { task, c, wrote, stop } = setUp([]);
+  c.changeLine(
+    't',
+    { op: 'add', text: 'eggs', after: null, line: 'e' },
+    { e: { text: 'eggs', order: 'a0' } },
+  );
+  task.checklistMode = false;
+  flushSync();
+  task.checklistMode = true;
+  flushSync();
+  await c.toggleChecklist();
+  stop();
+  expect(wrote.mock.calls[0]![1].body).toBe('');
+});
+
 it('says what the description was made from, so lines that came in since stay (xPVCgqqw)', async () => {
   const { c, wrote, stop } = setUp([{ id: 'm', text: 'milk', done: null, order: 'a0' }], 'shop');
   await c.toggleChecklist();

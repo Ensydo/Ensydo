@@ -10,8 +10,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::gone::find_item;
-use super::items::update_checklist;
+use super::items::{update_checklist, update_checklist_over};
 use super::{Result, fail, fields_of, iso_string, truthy};
+use crate::diff3::checkbox;
 use crate::ids::new_id;
 use crate::merge::Obj;
 use crate::order::{order_between, orders_between};
@@ -111,6 +112,26 @@ fn order_of(line: &Obj) -> Option<&str> {
     line.get("order").and_then(Value::as_str)
 }
 
+/// The notes with a line of a checklist that was turned into text meanwhile: `text`, instead of
+/// the box saying `was` if there's one, else after everything.
+fn in_notes(notes: &str, was: &str, text: &str) -> String {
+    let mut lines: Vec<String> = notes.split('\n').map(str::to_owned).collect();
+    let boxed = |l: &String| checkbox(l).is_some_and(|(_, t)| !was.is_empty() && t.trim() == was);
+    if let Some(line) = lines.iter_mut().find(|l| boxed(l)) {
+        let kept = line.len() - checkbox(line).map_or(0, |(_, t)| t.len());
+        line.truncate(kept);
+        line.push_str(text);
+        return lines.join("\n");
+    }
+    let notes = notes.trim_end();
+    let apart = match notes.rsplit('\n').next() {
+        None | Some("") => "",
+        Some(last) if checkbox(last).is_some() => "\n",
+        Some(_) => "\n\n",
+    };
+    format!("{notes}{apart}- [ ] {text}")
+}
+
 fn id_of(line: &Obj) -> Option<&str> {
     line.get("id").and_then(Value::as_str)
 }
@@ -142,6 +163,11 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
         .collect();
     let find = |line: &str| lines.iter().find(|l| id_of(l) == Some(line));
     let order_err = |e: crate::order::OrderError| fail(e.0);
+    // Turned into text meanwhile, by another device or just now: what was typed in a line goes to
+    // the notes, where the others went. The line is kept as they are, deleted, so typing on in it
+    // and doing the same again after a reload find it (wfgdxuBA).
+    let as_text = !truthy(stored.get("checklistMode"));
+    let mut noted: Option<(String, String)> = None;
     let mut changes: IndexMap<String, Obj> = IndexMap::new();
     let one = |changes: &mut IndexMap<String, Obj>, line: &str, k: &str, v: Value| {
         let mut c = Obj::new();
@@ -151,8 +177,7 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
     let written = match change {
         Change::Add { text, after, line } => {
             let text = text.trim();
-            let note = stored.get("kind").and_then(Value::as_str) == Some("note");
-            if (text.is_empty() && line.is_none()) || note || !truthy(stored.get("checklistMode")) {
+            if text.is_empty() && line.is_none() {
                 return Ok(None);
             }
             let open: Vec<&Obj> = lines.iter().filter(|l| !truthy(l.get("done"))).collect();
@@ -180,6 +205,10 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
             c.insert("text".into(), json!(text));
             c.insert("done".into(), Value::Null);
             c.insert("order".into(), json!(order));
+            if as_text {
+                c.insert("deletedAt".into(), json!(iso_string(now)?));
+                noted = Some((String::new(), text.replace(['\r', '\n'], " ")));
+            }
             changes.insert(line.clone(), c);
             line
         }
@@ -197,10 +226,16 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
             line.clone()
         }
         Change::Edit { line, text } => {
-            let Some(l) = find(line) else { return Ok(None) };
+            let gone = || map?.get(line)?.get("fields")?.as_object();
+            let Some(l) = find(line).or_else(|| gone().filter(|_| as_text)) else {
+                return Ok(None);
+            };
             let text = text.replace(['\r', '\n'], " ");
             if text_of(l) == text {
                 return Ok(None);
+            }
+            if as_text && truthy(l.get("deletedAt")) {
+                noted = Some((text_of(l).trim().to_owned(), text.trim().to_owned()));
             }
             one(&mut changes, line, "text", json!(text));
             line.clone()
@@ -244,6 +279,12 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
             line.clone()
         }
     };
-    update_checklist(engine, id, &changes, now).await?;
+    match noted.filter(|(was, text)| was != text) {
+        Some((was, text)) if !text.is_empty() => {
+            let body = |notes: &str| in_notes(notes, &was, &text);
+            update_checklist_over(engine, id, &changes, &Obj::new(), &body, now).await?;
+        }
+        _ => update_checklist(engine, id, &changes, now).await?,
+    }
     Ok(Some(written))
 }

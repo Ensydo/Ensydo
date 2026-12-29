@@ -158,8 +158,15 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
   $effect(() => {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read once, not state
     const lines = new Map(p.task.checklist.map((i) => [i.id, i]));
+    const on = p.task.checklistMode;
     if (unseen.id !== p.task.id) return;
     for (const [line, c] of Object.entries(unseen.changes)) {
+      // Turned into text on another device: a line typed since went into the notes (the kernel's
+      // changeChecklist), so it's not added to them again by turning this off later.
+      if (!on && !askedMode && !c.deletedAt) {
+        delete unseen.changes[line];
+        continue;
+      }
       const now = lines.get(line);
       if (c.deletedAt ? !now : now && has(now, line, c)) delete unseen.changes[line];
     }
