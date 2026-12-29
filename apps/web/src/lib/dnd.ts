@@ -28,13 +28,61 @@ export function wasTap(down: Event | null, up: PointerEvent): boolean {
   );
 }
 
+/** How long after the lift its click may still come, in ms (as mobile-nav/tap-click.ts) */
+const CLICK_MS = 1500;
+
+/**
+ * The click of a tap that had begun a drag goes to what was pressed (`down`'s target). The browser
+ * gives it to what's under the finger as it lifts, and the drag may have moved the page by then
+ * (its empty groups shown): on Upcoming it folded the day away, or opened the task above. A click
+ * the app swallowed (the tap closed a new task's card, WindowShortcuts) stays swallowed.
+ */
+export function clickWhatWasPressed(down: PointerEvent) {
+  const pressed = down.target;
+  const controller = new AbortController();
+  const options = { capture: true, signal: controller.signal };
+  addEventListener(
+    'click',
+    (e) => {
+      controller.abort();
+      if (e.defaultPrevented || e.target === pressed) return;
+      if (!(pressed instanceof Element) || !pressed.isConnected) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      pressed.dispatchEvent(
+        new PointerEvent('click', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          view: window,
+          detail: e.detail,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          pointerId: down.pointerId,
+          pointerType: down.pointerType,
+          ctrlKey: e.ctrlKey,
+          metaKey: e.metaKey,
+          shiftKey: e.shiftKey,
+          altKey: e.altKey,
+        }),
+      );
+    },
+    options,
+  );
+  // No click came (Android's WebView sends none at times): the next press is another tap, and a
+  // click without one (a key's) its own.
+  addEventListener('pointerdown', () => controller.abort(), options);
+  setTimeout(() => controller.abort(), CLICK_MS);
+}
+
 /**
  * dnd-kit's pointer sensor, but a right-button press during a drag cancels it like Escape
  * (yGThorZq), and the context menu that press brings (on mouse down or, on Windows, on mouse
  * up) doesn't open. With the left button held, Chrome reports the right one as a chorded
  * `pointermove` with `button` 2, not a `pointerdown`; `contextmenu` is the fallback.
  *
- * And a drag that a tap began (`wasTap`) is dropped as the finger lifts, its click let through.
+ * And a drag that a tap began (`wasTap`) is dropped as the finger lifts, and its click goes to what
+ * was pressed.
  */
 class PointerSensorRightCancels extends PointerSensor {
   // The inherited `configure` would hand dnd-kit the plain PointerSensor.
@@ -57,6 +105,7 @@ class PointerSensorRightCancels extends PointerSensor {
       if (!wasTap(event, e)) return;
       this.manager.actions.stop({ event: e, canceled: true });
       this.cleanup();
+      clickWhatWasPressed(event);
     };
     this.#unbind = this.listeners.bind(window, [
       { type: 'pointerup', listener: up, options: { capture: true } },

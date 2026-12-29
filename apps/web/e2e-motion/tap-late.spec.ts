@@ -25,3 +25,24 @@ test('a tap whose lift is sent late still opens the task', async ({ page }) => {
   expect(up! - down!, 'and was made in time').toBeCloseTo(50, -1);
   expect(down!, 'on the page’s own clock').toBeLessThanOrEqual(heardDown!);
 });
+
+/**
+ * On Upcoming the hold's drag shows the empty days, and they fold away again as it's dropped: the
+ * page stands lower for that moment, and the tap's click landed on the day's heading, which folded
+ * the day (AGvzrtMO). Here, not in e2e, which runs without motion.
+ */
+test('a tap whose lift is sent late opens the task it pressed, though the page moved', async ({
+  page,
+}) => {
+  const stage = await openStage(page, 'phone-upcoming-up', { init: touchOnlyPhone });
+  // (Near the row's top: what's above it comes under the finger.)
+  const row = page.locator('main [data-testid=task]', { hasText: 'Send the invoice' });
+  const box = (await row.boundingBox())!;
+  await tap(page, { x: box.x + 60, y: box.y + 6 }, 700);
+  await expect(page.locator('[data-float-card]:not([data-closing])')).toHaveCount(1);
+  await stage.settled();
+  await expect(page.locator('[data-float-card] [data-detail-title]')).toHaveValue(
+    'Send the invoice',
+  );
+  await expect(row).toHaveCount(1);
+});
