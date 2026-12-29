@@ -447,6 +447,38 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertNotEqual(ring.label, before, "the ring counts it")
   }
 
+  // @feature:tasks.detail-actions
+  @MainActor func testDetailActions() {
+    let app = launch("-demo", "YES", "-settings", "appearance")
+    let choose = app.descendants(matching: .any)["choose buttons"].firstMatch
+    for _ in 0..<6 where !(choose.exists && choose.isHittable) { app.swipeUp() }
+    see(choose, "the buttons' group")
+    choose.tap()
+    for id in ["priority", "comment", "pin"] {
+      let toggle = app.switches["detail \(id)"].firstMatch
+      for _ in 0..<4 where !(toggle.exists && toggle.isHittable) { app.swipeUp(velocity: .slow) }
+      see(toggle, "the \(id) button's switch")
+      toggle.switches.firstMatch.tap()
+      expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: toggle)
+      waitForExpectations(timeout: 10)
+    }
+    look(1.5)
+    app.buttons["Done"].firstMatch.tap()
+
+    app.tabBars.buttons["Today"].tap()
+    app.descendants(matching: .any)["open Water the plants"].firstMatch.tap()
+    see(app.buttons["quick priority"], "priority on the card")
+    look(1.5)
+    let pin = app.buttons["quick pin"]
+    let before = pin.label
+    pin.tap()
+    expectation(for: NSPredicate(format: "label != %@", before), evaluatedWith: pin)
+    waitForExpectations(timeout: 10)
+    app.buttons["quick comment"].tap()
+    see(app.keyboards.firstMatch, "a comment can be typed")
+    look(1.5)
+  }
+
   // @feature:calendar.pinch-zoom
   @MainActor func testCalendarPinch() {
     let app = launch("-demo", "YES", "-tab", "upcoming")
