@@ -153,6 +153,7 @@ impl Db {
         anew: Option<bool>,
     ) -> PushResponse {
         let req = PushRequest {
+            push_id: None,
             protocol: None,
             records: vec![PushRecord {
                 space_id: space.to_string(),
@@ -168,7 +169,7 @@ impl Db {
             delete_spaces: vec![],
         };
         let mut db = self.pool.get().await.unwrap();
-        push(&mut db, user, &req, &RecordQuota::default(), 100)
+        push(&mut db, user, None, &req, &RecordQuota::default(), 100)
             .await
             .unwrap_or_else(|_| panic!("push"))
     }
@@ -546,6 +547,26 @@ async fn usage_sweep_keeps_30_days() {
     let pool = db.pool.get().await.unwrap();
     assert_eq!(jobs::sweep_usage(&**pool).await.unwrap(), 2);
     assert_eq!(db.int("select count(*) from usage_events", &[]).await, 3);
+    drop(pool);
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn what_a_session_pushed_last_goes_after_the_next_month() {
+    let Some(db) = Db::new().await else { return };
+    for months in [0_i32, 1, 2, 5] {
+        db.exec(
+            "insert into last_pushes (slot, push, record_ids, seqs, month)
+             values (sha256($1::text::bytea), sha256($1::text::bytea), '{}', '{}',
+               date_trunc('month', current_date) - $2::int * interval '1 month')",
+            &[&months.to_string(), &months],
+        )
+        .await;
+    }
+    let pool = db.pool.get().await.unwrap();
+    let went = ensydo_server::sync::sweep_last_pushes(&**pool).await;
+    assert_eq!(went.unwrap(), 2);
+    assert_eq!(db.int("select count(*) from last_pushes", &[]).await, 2);
     drop(pool);
     db.finish().await;
 }

@@ -372,6 +372,7 @@ impl Device {
             "/sync/pull" => Answer::Response {
                 status: 200,
                 body: encode_wire(&PullResponse {
+                    pushed: Vec::new(),
                     spaces: std::iter::once((&self.user, "personal"))
                         .chain(
                             self.server

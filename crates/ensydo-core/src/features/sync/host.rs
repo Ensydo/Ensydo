@@ -619,8 +619,9 @@ impl Transport for HostTransport {
         &self,
         cursors: &[(String, u64)],
         epoch: Option<&str>,
+        pushed: &[String],
     ) -> Result<PullResponse, TransportError> {
-        let page: PullResponse = self.sync(pull_request(cursors, epoch)).await?;
+        let page: PullResponse = self.sync(pull_request(cursors, epoch, pushed)).await?;
         // The first sync's count, page by page (the web's `countingPulls`).
         if let Some(pulled) = self.bridge.first_sync.get() {
             let pulled = pulled + page.records.len() as u64;

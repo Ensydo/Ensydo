@@ -482,6 +482,7 @@ impl Shell {
                 let mut spaces = vec![space(USER, "personal")];
                 spaces.extend(self.lists.iter().map(|l| space(l, "list")));
                 encode_wire(&PullResponse {
+                    pushed: Vec::new(),
                     spaces,
                     records: vec![],
                     purged: vec![],

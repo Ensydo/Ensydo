@@ -210,6 +210,7 @@ impl Shell {
         };
         let body = match path.as_str() {
             "/sync/pull" => encode_wire(&PullResponse {
+                pushed: Vec::new(),
                 spaces: vec![
                     serde_json::from_value(
                         json!({"id": USER, "kind": "personal", "role": "owner", "members": 1}),

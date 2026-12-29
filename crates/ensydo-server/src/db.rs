@@ -79,6 +79,8 @@ pub mod locks {
     pub const USAGE_RECONCILE: i64 = 4_242_012;
     /// The ended rate limit windows' sweep (jobs.rs).
     pub const RATE_LIMIT_SWEEP: i64 = 4_242_013;
+    /// The sweep of what sessions pushed last (jobs.rs).
+    pub const LAST_PUSH_SWEEP: i64 = 4_242_014;
 }
 
 /// How long a request waits for a pooled connection, or for a new one to connect.

@@ -8,8 +8,8 @@ use std::time::Duration;
 use ensydo_types::js::{Record, True};
 use ensydo_types::protocol::{
     Accepted, ForgetRequest, ForgetResponse, Forgotten, MAX_PULL_BYTES, PULL_PAGE_SIZE,
-    PullResponse, PurgedRecord, PushRecord, PushRequest, PushResponse, ServerRecord, SpaceInfo,
-    SpaceKind, SpaceRole,
+    PullResponse, PurgedRecord, PushRecord, PushRequest, PushResponse, Pushed, ServerRecord,
+    SpaceInfo, SpaceKind, SpaceRole,
 };
 use http::StatusCode;
 use tokio::time::Instant;
@@ -778,6 +778,7 @@ async fn pull_page(
             );
         }
         return Ok(PullResponse {
+            pushed: Vec::new(),
             spaces,
             records: vec![],
             purged: vec![],
@@ -792,6 +793,7 @@ async fn pull_page(
     }
     if spaces.is_empty() {
         return Ok(PullResponse {
+            pushed: Vec::new(),
             spaces,
             records: vec![],
             purged: vec![],
@@ -886,6 +888,7 @@ async fn pull_page(
     let more = cut || total > limit || (page.len() == limit && last_ord < spaces_count);
     at_marks(&mut cursors, &counted);
     Ok(PullResponse {
+        pushed: Vec::new(),
         spaces,
         records,
         purged,
@@ -1168,14 +1171,136 @@ async fn lock_spaces(tx: &impl GenericClient, ids: &[Uuid]) -> Result<(), ApiErr
 pub async fn push(
     db: &mut deadpool_postgres::Object,
     user: Uuid,
+    token: Option<&str>,
     req: &PushRequest,
     quota: &RecordQuota,
     max_lists: u64,
 ) -> Result<PushResponse, SyncError> {
     let tx = db.transaction().await?;
     let res = push_in(&tx, user, req, quota, max_lists).await?;
+    if let (Some(token), Some(push_id)) = (token, &req.push_id) {
+        note_push(&*tx, token, push_id, &res.accepted).await?;
+    }
     tx.commit().await?;
     Ok(res)
+}
+
+/// A session's place in `last_pushes` for a space: not the session's ID nor the hash its row has,
+/// so nobody but the app (which has the token) can say whose the row is, or which rows are one
+/// session's.
+fn last_push_slot(token: &str, space: &str) -> Vec<u8> {
+    crate::auth::hash_token(&format!("ensydo last push v1\0{token}\0{space}"))
+}
+
+/// A push's name as `last_pushes` has it: another one in each space it wrote to.
+fn last_push_name(token: &str, space: &str, push_id: &str) -> Vec<u8> {
+    crate::auth::hash_token(&format!("ensydo push name v1\0{token}\0{space}\0{push_id}"))
+}
+
+/// Deletes what was noted of pushes before the last month: of sessions that are gone, or that have
+/// pushed nothing there since. Returns how many rows went.
+///
+/// # Errors
+/// The database fails.
+pub async fn sweep_last_pushes(db: &impl GenericClient) -> Result<u64, ApiError> {
+    Ok(db
+        .execute(
+            // Rows a push is writing to are left for the next time: waiting for them in another
+            // order than it takes them could be a deadlock.
+            "delete from last_pushes where slot in (
+               select slot from last_pushes
+               where month < date_trunc('month', current_date) - interval '1 month'
+               for update skip locked)",
+            &[],
+        )
+        .await?)
+}
+
+/// Notes what was taken of a push that names itself, with what it wrote: its app may never hear
+/// the answer, and asks with its next pull ([`pushed`]). An app pulls before it pushes again, so
+/// the last one of a session in a space is enough. Where one wrote nothing it isn't noted, nor the
+/// same push again (sent twice, it finds its own version there): it would take the first one's
+/// place.
+async fn note_push(
+    tx: &impl GenericClient,
+    token: &str,
+    push_id: &str,
+    accepted: &[Accepted],
+) -> Result<(), SyncError> {
+    let mut by_space: BTreeMap<&str, Vec<&Accepted>> = BTreeMap::new();
+    for a in accepted {
+        by_space.entry(&a.space_id).or_default().push(a);
+    }
+    for (space, took) in by_space {
+        let ids = uuids(took.iter().map(|a| &a.id))?;
+        let seqs: Vec<i64> = took.iter().map(|a| pg_seq(a.seq)).collect();
+        tx.execute(
+            "insert into last_pushes (slot, push, record_ids, seqs) values ($1, $2, $3, $4)
+             on conflict (slot) do update
+               set push = excluded.push, record_ids = excluded.record_ids, seqs = excluded.seqs,
+                 month = excluded.month
+               where last_pushes.push <> excluded.push",
+            &[
+                &last_push_slot(token, space),
+                &last_push_name(token, space, push_id),
+                &ids,
+                &seqs,
+            ],
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// What was taken of the session's last push into each of `spaces`, where it's one of those
+/// `asked` about. Read after the pull's page: a version in there written on top of that push's
+/// means the push was noted.
+///
+/// # Errors
+/// The database fails.
+pub async fn pushed(
+    db: &impl GenericClient,
+    token: &str,
+    spaces: &[SpaceInfo],
+    asked: &[String],
+) -> Result<Vec<Pushed>, ApiError> {
+    if asked.is_empty() {
+        return Ok(Vec::new());
+    }
+    let slots: BTreeMap<Vec<u8>, &str> = spaces
+        .iter()
+        .map(|s| (last_push_slot(token, &s.id), s.id.as_str()))
+        .collect();
+    let rows = db
+        .query(
+            "select slot, push, record_ids, seqs from last_pushes where slot = any($1)",
+            &[&slots.keys().collect::<Vec<_>>()],
+        )
+        .await?;
+    let mut took: BTreeMap<&str, Vec<Accepted>> = BTreeMap::new();
+    for row in rows {
+        let (slot, push): (Vec<u8>, Vec<u8>) = (row.try_get("slot")?, row.try_get("push")?);
+        let Some(space) = slots.get(&slot) else {
+            continue;
+        };
+        let named = |id: &&String| last_push_name(token, space, id) == push;
+        let Some(push_id) = asked.iter().find(named) else {
+            continue;
+        };
+        let ids: Vec<Uuid> = row.try_get("record_ids")?;
+        let seqs: Vec<i64> = row.try_get("seqs")?;
+        let there = ids.iter().zip(&seqs).map(|(id, n)| Accepted {
+            space_id: (*space).to_owned(),
+            id: id.to_string(),
+            seq: seq(*n),
+        });
+        took.entry(push_id).or_default().extend(there);
+    }
+    let pushed = took.into_iter().map(|(push_id, accepted)| Pushed {
+        push_id: push_id.to_owned(),
+        accepted,
+    });
+    Ok(pushed.collect())
 }
 
 #[expect(clippy::too_many_lines, reason = "one transaction, as sync.ts `push`")]

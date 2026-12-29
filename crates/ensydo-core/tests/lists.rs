@@ -237,6 +237,7 @@ impl World {
                 .unwrap_or_default();
             spaces.push(json!({ "id": "u1", "kind": "personal", "role": "owner", "members": 1 }));
             encode_wire(&PullResponse {
+                pushed: Vec::new(),
                 spaces: serde_json::from_value(json!(spaces)).unwrap(),
                 records: vec![],
                 purged: vec![],

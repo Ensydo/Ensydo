@@ -247,6 +247,8 @@ export const PullRequestSchema = v.object({
   ),
   /** The sync epoch the cursors belong to (PullResponse.epoch); clients from before don't send it. */
   epoch: v.optional(UuidSchema),
+  /** Pushes of this session whose answer never came (PushRequest.push_id): PullResponse.pushed. */
+  pushed: v.optional(v.pipe(v.array(UuidSchema), v.maxLength(8))),
 });
 
 export const PushRecordSchema = v.object({
@@ -298,6 +300,8 @@ export const PushRequestSchema = v.object({
   purges: v.optional(v.pipe(v.array(PurgeSchema), v.maxLength(MAX_PUSH_RECORDS)), []),
   /** List spaces to delete with all their records (owner only). */
   delete_spaces: v.optional(v.pipe(v.array(UuidSchema), v.maxLength(MAX_PUSH_SPACE_DELETES)), []),
+  /** The app's name for a push it may have to ask about (PullRequest.pushed). */
+  push_id: v.optional(UuidSchema),
 });
 
 /** A record under a legacy derived ID (isLegacyDerivedId) to delete for good: at the seq seen. */

@@ -59,11 +59,12 @@ pub struct FileRef {
     reason = "the kernel names no executor; the shell's futures stay local"
 )]
 pub trait Transport {
-    /// `pull`
+    /// `pull`. `pushed`: pushes whose answer never came, asked about (`PullResponse.pushed`).
     async fn pull(
         &self,
         cursors: &[(String, u64)],
         epoch: Option<&str>,
+        pushed: &[String],
     ) -> Result<PullResponse, TransportError>;
     /// `push`
     async fn push(&self, request: &PushRequest) -> Result<PushResponse, TransportError>;
@@ -228,7 +229,7 @@ fn sync_request(path: &str, body: Vec<u8>) -> HttpRequest {
     }
 }
 
-/// `pull(cursors, epoch)`: `{ protocol, cursors, epoch? }` to `/sync/pull` (an empty epoch is
+/// `pull(cursors, epoch, pushed)`: `{ protocol, cursors, epoch?, pushed? }` to `/sync/pull` (an empty epoch is
 /// none, as TS's `epoch ? …`).
 ///
 /// # Errors
@@ -236,11 +237,13 @@ fn sync_request(path: &str, body: Vec<u8>) -> HttpRequest {
 pub fn pull_request(
     cursors: &[(String, u64)],
     epoch: Option<&str>,
+    pushed: &[String],
 ) -> Result<HttpRequest, WireError> {
     let body = PullRequest {
         protocol: Some(SYNC_PROTOCOL),
         cursors: Record(cursors.to_vec()),
         epoch: epoch.filter(|e| !e.is_empty()).map(str::to_owned),
+        pushed: pushed.to_vec(),
     };
     Ok(sync_request("/sync/pull", encode_wire(&body)?))
 }
@@ -253,6 +256,8 @@ struct PushBody<'r> {
     purges: Option<&'r [Purge]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     delete_spaces: Option<&'r [String]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    push_id: Option<&'r str>,
     protocol: u32,
 }
 
@@ -270,6 +275,7 @@ pub fn push_request(request: &PushRequest) -> Result<HttpRequest, WireError> {
         records: &request.records,
         purges: deletions.then_some(request.purges.as_slice()),
         delete_spaces: deletions.then_some(request.delete_spaces.as_slice()),
+        push_id: request.push_id.as_deref(),
         protocol: SYNC_PROTOCOL,
     };
     Ok(sync_request("/sync/push", encode_wire(&body)?))
