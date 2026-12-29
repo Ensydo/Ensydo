@@ -16,8 +16,6 @@ public struct ListLook: Hashable, Sendable, Codable {
   var foldedSubtasks: [String] = []
   /// For as long as the page is open.
   var filter = ListFilter()
-  /// An area laid out as a board elsewhere, whose lists the core would leave out.
-  var asRows = false
 
   private enum CodingKeys: CodingKey { case view, defaultView, done, board }
 
@@ -42,7 +40,6 @@ public struct ListLook: Hashable, Sendable, Codable {
   /// A list's: as rows or as a board as the list itself says, or the user on any of their devices.
   var listed: JSON? {
     var look: [String: JSON] = if case .object(let look) = json { look } else { [:] }
-    if asRows { look["layout"] = "list" }
     if !foldedSubtasks.isEmpty {
       look["foldedSubtasks"] = .array(foldedSubtasks.map { .string($0) })
     }
@@ -117,12 +114,8 @@ public final class Listing<Model: Viewed> {
     let narrowed = look.filter.on
     screen.onModel = { [weak self] in
       guard let self else { return }
-      if !look.asRows, let list = $0 as? ListScreen, list.area == true, list.layout == "board" {
-        look.asRows = true
-      } else {
-        shown = .model($0)
-        if self.narrowed != narrowed { self.narrowed = narrowed }
-      }
+      shown = .model($0)
+      if self.narrowed != narrowed { self.narrowed = narrowed }
     }
     screen.onMissing = { [weak self] in self?.shown = .missing }
     guard let boards, look.board == true else {
@@ -207,24 +200,37 @@ public final class Listing<Model: Viewed> {
   }
 }
 
-/// A list's board, in the look its page has. A new look keeps the old board until it's there.
+/// A list's or an area's board, in the look its page has. A new look keeps the old board until it's
+/// there.
 @MainActor
 @Observable
-public final class BoardModel {
-  public private(set) var shown: Board?
-  @ObservationIgnored private let id: String
+public final class BoardModel<Shown: Decodable & Sendable> {
+  public private(set) var shown: Shown?
+  @ObservationIgnored private let key: (ListLook) -> ScreenKey
   @ObservationIgnored private let hub: ScreenHub
 
-  public init(_ list: String, _ hub: ScreenHub) {
-    id = list
+  private init(_ hub: ScreenHub, key: @escaping (ListLook) -> ScreenKey) {
+    self.key = key
     self.hub = hub
   }
 
   /// Until it's cancelled: in a `.task(id:)` of the look.
   public func run(_ look: ListLook) async {
-    let screen = ScreenModel<Board>(.board(id, look), hub)
+    let screen = ScreenModel<Shown>(key(look), hub)
     screen.onModel = { [weak self] in self?.shown = $0 }
     await screen.run()
+  }
+}
+
+extension BoardModel where Shown == Board {
+  public convenience init(list id: String, _ hub: ScreenHub) {
+    self.init(hub) { .board(id, $0) }
+  }
+}
+
+extension BoardModel where Shown == AreaBoard {
+  public convenience init(area id: String, _ hub: ScreenHub) {
+    self.init(hub) { .areaBoard(id, $0) }
   }
 }
 
