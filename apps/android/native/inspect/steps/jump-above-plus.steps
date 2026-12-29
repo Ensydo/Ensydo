@@ -26,7 +26,8 @@ swipe 50%,80% 50%,20%
 wait 700
 tap settings-section-developer
 wait 1200
-reach dev-jump-above-plus
+# (By the slider before it: the switch is further down than `reach` scrolls.)
+reach dev-list-margin
 swipe 50%,75% 50%,55%
 wait 700
 tap dev-jump-above-plus
@@ -42,7 +43,8 @@ shot on
 tap jump-menu-button
 wait 900
 shot on-menu
-tap jump-bottom
+# (Its way to the bottom: the menu is a window of its own, whose names the steps don't see.)
+tap 68%,77%
 wait 2000
 shot on-end
 tap "check:Set up redirects"
