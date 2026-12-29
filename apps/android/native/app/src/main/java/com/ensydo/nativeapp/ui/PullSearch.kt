@@ -118,7 +118,7 @@ class PullTravel(private val arm: Float) {
 fun PullSearch(listState: LazyListState, ui: Chrome, content: @Composable () -> Unit) {
     val open = LocalPullSearch.current
     // A phone's (the web's): a tablet has its search in reach.
-    if (open == null || LocalConfiguration.current.screenWidthDp >= 600) return content()
+    if (open == null || LocalColumns.current.count > 1 || LocalConfiguration.current.screenWidthDp >= 600) return content()
     val opens by rememberUpdatedState(open)
     val c = LocalColors.current
     val motion = LocalMotion.current
