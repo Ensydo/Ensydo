@@ -42,6 +42,7 @@ import {
   restore,
   swap,
   texts,
+  titled,
   typeOf,
   values,
   whole,
@@ -76,6 +77,8 @@ interface Device {
   ids: Set<string>;
   /** Every list key it ever had */
   keys: Set<string>;
+  /** Every name a task ever had there (`titled`) */
+  titles: Set<string>;
 }
 
 /** How many more writes or calls go through; unset: all */
@@ -151,6 +154,7 @@ async function household(seed: number) {
     had: new Set(),
     ids: new Set(),
     keys: new Set(),
+    titles: new Set(),
   });
   const as = (engine: SyncEngine): Person => ({
     ...me,
@@ -180,6 +184,7 @@ async function household(seed: number) {
     for (const t of texts(now)) d.had.add(t);
     for (const r of now) {
       d.ids.add(r.id);
+      d.titles.add(titled(r.id, r));
       if (keyOf(r)) d.keys.add((r.payload as unknown as { key: string }).key);
     }
   };
@@ -490,6 +495,10 @@ async function expectRestored(
     gone: heard ? new Set<string>() : await h.takenOut(),
     twice,
     mayLack: h.mayLack,
+    called: (r: LocalRecord) =>
+      ((fieldsOf(r).formerIds as string[]) ?? []).some((id) =>
+        h.everyone.some((d) => d.titles.has(titled(id, r))),
+      ),
     // (Another device's copy: not taken for one's own once it's shared, or before it's heard of.)
     lists: (r: LocalRecord) =>
       apart || unheard.has(r.id) || !!h.world.roleOf(r.spaceId, h.friend.id),
