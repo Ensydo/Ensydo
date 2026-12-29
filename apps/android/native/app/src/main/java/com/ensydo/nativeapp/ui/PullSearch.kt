@@ -3,7 +3,6 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -128,22 +127,16 @@ fun PullSearch(listState: LazyListState, ui: Chrome, content: @Composable () -> 
     val pull = remember(arm) { PullTravel(arm) }
     // What's drawn (the travel while the finger pulls, then the spring back): read in drawing only.
     val shown = remember { Animatable(0f) }
-    // Whether this drag started at the top (a drag that scrolled up to it doesn't pull).
+    // Whether this drag started at the top (a drag that scrolled up to it doesn't pull), as the finger came
+    // down: on the page's list or on one in it (a board's column), whose scrolling only [up] sees.
     val fromTop = remember { booleanArrayOf(false) }
+    // How far this drag has scrolled things back up, on balance (px).
+    val up = remember { floatArrayOf(0f) }
     val done = remember { booleanArrayOf(false) }
     // A finger is on the page (holding or swiping a row scrolls nothing).
     val touched = remember { booleanArrayOf(false) }
     // The hint's peek while it plays.
     val peek = remember { arrayOfNulls<Job>(1) }
-
-    LaunchedEffect(listState) {
-        listState.interactionSource.interactions.collect { i ->
-            if (i is DragInteraction.Start) {
-                fromTop[0] = !listState.canScrollBackward
-                done[0] = false
-            }
-        }
-    }
 
     // @feature:search.pull-hint
     val hints = ui.pullHints
@@ -186,7 +179,10 @@ fun PullSearch(listState: LazyListState, ui: Chrome, content: @Composable () -> 
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || available.y <= 0f || !fromTop[0] || done[0]) return Offset.Zero
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                up[0] += consumed.y
+                // (A pixel's rounding aside.)
+                if (available.y <= 0f || !fromTop[0] || done[0] || up[0] > 1f) return Offset.Zero
                 // A peek still showing: the finger takes over.
                 peek[0]?.cancel()
                 val (took, armed) = pull.pull(available.y)
@@ -211,10 +207,18 @@ fun PullSearch(listState: LazyListState, ui: Chrome, content: @Composable () -> 
         }
     }
 
-    val touches = Modifier.pointerInput(touched) {
+    val touches = Modifier.pointerInput(touched, listState) {
         awaitPointerEventScope {
             try {
-                while (true) touched[0] = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+                while (true) {
+                    val down = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+                    if (down && !touched[0]) {
+                        fromTop[0] = !listState.canScrollBackward
+                        done[0] = false
+                        up[0] = 0f
+                    }
+                    touched[0] = down
+                }
             } finally {
                 touched[0] = false
             }

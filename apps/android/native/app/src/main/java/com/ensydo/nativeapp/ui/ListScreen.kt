@@ -184,6 +184,14 @@ fun ListScreen(
 class PagePin(val under: @Composable () -> Unit)
 
 /**
+ * The room under a page's last row, or a board's column's last card: scrolled to the end it stands clear
+ * above the bar and its +, and above the jump button where that's over the + ([jumpAbove]).
+ */
+@Composable
+internal fun endRoom(jumpAbove: Boolean): Dp =
+    (if (jumpAbove) 216.dp else 180.dp) + barGrown() + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+/**
  * A page ([flat]: with one of ListHeader.kt's headers instead): the large title (24/650) with ⋮ over [content] (44 dp task rows with no lines); past
  * 10 dp of scroll the title moves into a 52 dp header pill. Every top-level screen is one.
  * What's behind the status bar is always the page itself: its header, or the rows scrolling under it.
@@ -240,7 +248,6 @@ fun Page(
     val c = LocalColors.current
     val density = LocalDensity.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // The last row ends above the jump button there too.
     val jumpAbove = jump != null && isPhone() && devOn(DevSwitches.JumpAbovePlus)
 
@@ -378,7 +385,7 @@ fun Page(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().glassSource(behind).onGloballyPositioned { plusRoom.placed(ui, it.boundsInRoot(), plusInset, plusSide) }.then(plusRoom.taps(ui)).then(plusRoom.parts(ui, listState)).testTag("tasks"),
-            contentPadding = PaddingValues(start = side, end = side, bottom = bottom ?: ((if (jumpAbove) 216.dp else 180.dp) + barGrown() + nav)),
+            contentPadding = PaddingValues(start = side, end = side, bottom = bottom ?: endRoom(jumpAbove)),
         ) {
             // (Over the item after it: the page's round corners end below this one, and a heading there has a ground of its own.)
             item(key = "header") { CompositionLocalProvider(LocalListMargin provides 0.dp) { Column((if (tones == null) Modifier else Modifier.zIndex(1f)).toEdges(side)) {

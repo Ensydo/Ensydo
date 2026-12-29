@@ -115,6 +115,57 @@ class PullSearchTest : NotesComposeTest() {
         assertEquals(0, opened)
     }
 
+    private lateinit var column: LazyListState
+
+    /** A board's page: its list holds one tall item, a column whose cards scroll on their own. */
+    private fun column() {
+        rule.setContent {
+            EnsydoTheme {
+                PhoneTouch {
+                    CompositionLocalProvider(LocalPullSearch provides { opened++ }) {
+                        state = rememberLazyListState()
+                        column = rememberLazyListState()
+                        PullSearch(state, ui) {
+                            LazyColumn(Modifier.fillMaxSize(), state) {
+                                item {
+                                    LazyColumn(Modifier.fillParentMaxSize().testTag("cards"), column) {
+                                        items(60) { Box(Modifier.height(44.dp)) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun pullTheColumn() {
+        rule.onNodeWithTag("cards").performTouchInput { swipeDown(startY = top + 10f, endY = bottom - 10f, durationMillis = 400) }
+        rule.waitForIdle()
+    }
+
+    // @feature:search.open-shortcut
+    @Test
+    fun aBoardsColumnAtItsTopPullsToo() {
+        column()
+        pullTheColumn()
+        assertEquals(1, opened)
+    }
+
+    // A pull before it, at the top, doesn't count for this drag.
+    // @feature:search.open-shortcut
+    @Test
+    fun aBoardsColumnScrolledBackToItsTopDoesntPull() {
+        column()
+        pullTheColumn()
+        rule.runOnIdle { runBlocking { column.scrollToItem(3) } }
+        pullTheColumn()
+        assertEquals(0, column.firstVisibleItemIndex)
+        assertEquals("only the first", 1, opened)
+    }
+
     private var saved = -1
 
     /** Changes state with the clock stopped: the composition hears of it at the next frame. */
