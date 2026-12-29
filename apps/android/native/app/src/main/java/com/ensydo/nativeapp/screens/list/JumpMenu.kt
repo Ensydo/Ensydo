@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.screens.board.jumpAside
 import com.ensydo.nativeapp.ui.BarSections
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
@@ -117,7 +118,7 @@ fun JumpMenu(jump: PageJump, listState: LazyListState, ui: Chrome, modifier: Mod
     val hold = remember { JumpHold() }
     val motion = LocalMotion.current
     // Fades and grows in and out as the web's does (at once with Animations off).
-    val seen = animateFloatAsState(if ((shows && !ui.messageUp) || hold.open) 1f else 0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "jump")
+    val seen = animateFloatAsState(if ((shows && !jumpAside(ui)) || hold.open) 1f else 0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "jump")
     val scope = rememberCoroutineScope()
     WatchLongScroll(listState, jump.count)
     fun go(index: Int, offset: Int = 0) {
