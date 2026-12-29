@@ -848,6 +848,21 @@ struct SessionTests {
     #expect(SyncLimit.next(.writes, status: "idle", code: nil) == .writes)
   }
 
+  // @feature:sync.limits
+  @Test func aClosedLimitShowsAgainOnlyForAnotherOne() async throws {
+    let s = try await started()
+    s.noted(.leftOut("storage_full"))
+    #expect(s.syncNotice == .storage)
+    s.closeSyncNotice()
+    #expect(s.syncNotice == nil)
+    // The next sync runs into it too; Settings goes on saying so.
+    s.noted(.leftOut("storage_full"))
+    #expect(s.syncNotice == nil)
+    #expect(s.syncLimit == .storage)
+    s.noted(.leftOut("too_many_lists"))
+    #expect(s.syncNotice == .lists)
+  }
+
   /// Over the internet, anyone on the way could read a login.
   @Test func plainHttpOnlyReachesTheOwnNetwork() throws {
     for own in [
