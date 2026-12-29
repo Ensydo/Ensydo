@@ -13,8 +13,9 @@ import {
   updateTemplate,
   type SyncEngine,
 } from '@ensydo/kernel';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import {
+  dayHeading,
   localDay,
   localRecords,
   openSettings,
@@ -24,6 +25,7 @@ import {
   settingsTab,
   tasks,
   test,
+  toast,
   workerMasterKey,
 } from './helpers';
 import { nodeDevice, type Seeder } from './seed';
@@ -310,4 +312,52 @@ test("the date menu's Cancel puts back each selected task's own dates", async ({
   await expect(page.getByTestId('undo')).toHaveCount(0);
   await saved(page);
   expect(await dates()).toEqual(before);
+});
+
+// @feature:tasks.drag-reorder @feature:tasks.batch-actions
+test('selected tasks dropped on another day all go there; Undo keeps a day set elsewhere since', async ({
+  page,
+}) => {
+  const day = (n: number) => ({ date: localDay(n), time: null });
+  const t = await twoDevices(page, 'drag', async (s) => {
+    const { tasks: ids } = await s.list('Home', {
+      tasks: [
+        { title: 'Rent', start: day(1) },
+        { title: 'Tax', start: day(1) },
+        { title: 'Later', start: day(3) },
+      ],
+    });
+    s.open('/upcoming');
+    return ids['Rent']!;
+  });
+  const [rent, tax, later] = ['Rent', 'Tax', 'Later'].map((title) =>
+    tasks(page).filter({ hasText: title }),
+  ) as [Locator, Locator, Locator];
+  const before = await dayHeading(tax);
+  for (const row of [rent, tax])
+    await row.getByTestId('task-title').click({ modifiers: ['ControlOrMeta'] });
+  const groups = page.getByTestId('group');
+  await expect(groups).toHaveCount(2);
+
+  const from = (await rent.getByTestId('task-title').boundingBox())!;
+  await page.mouse.move(from.x + 10, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 10, from.y + from.height / 2 + 10, { steps: 3 });
+  await expect(groups).toHaveCount(9);
+  const to = (await later.boundingBox())!;
+  await page.mouse.move(from.x + 10, to.y + to.height - 4, { steps: 10 });
+  await page.mouse.up();
+  // All of them, not only the one held.
+  for (const row of [rent, tax])
+    await expect.poll(() => dayHeading(row)).toBe(await dayHeading(later));
+  await expect(groups).toHaveCount(1);
+
+  // (Under the pointer it stays.)
+  const undo = toast(page, 'Moved to').getByRole('button', { name: 'Undo' });
+  await undo.hover();
+  await t.elsewhere((e) => updateItem(e, t.id, { start: day(5) }), { start: day(5) });
+  await undo.click();
+  await expect(groups).toHaveCount(3);
+  expect(await dayHeading(tax)).toBe(before);
+  await t.ends({ start: day(5) });
 });
