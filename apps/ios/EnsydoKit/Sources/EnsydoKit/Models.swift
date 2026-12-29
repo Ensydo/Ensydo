@@ -885,6 +885,19 @@ public struct SearchResults: Hashable, Sendable, Decodable {
     public let color: String?
     public let inbox: Bool
   }
+  public struct EventHit: Hashable, Sendable, Decodable, Identifiable {
+    /// As `EventRow.key`.
+    public let key: String
+    public let title: String
+    public let color: String
+    public let date: String
+    /// From today.
+    public let days: Int
+    public let thisYear: Bool
+    /// In minutes from midnight; nil: it's over the whole day.
+    public let start: Int?
+    public var id: String { key }
+  }
   public enum FilterKind: String, Sendable, Decodable, CaseIterable {
     case tag, list, person, status
 
@@ -921,6 +934,8 @@ public struct SearchResults: Hashable, Sendable, Decodable {
   public let tasks: [TaskHit]
   public let lists: [ListHit]
   public let tags: [String]
+  /// Those of the calendars shown.
+  public let events: [EventHit]
   /// Nothing typed: `tasks` are the recent ones.
   public let recent: Bool
   /// The kind being typed at the end, and what can follow it.

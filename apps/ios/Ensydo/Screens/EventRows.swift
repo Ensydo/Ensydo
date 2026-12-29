@@ -101,6 +101,12 @@ extension Words {
     }
   }
 
+  /// A found one's day and when it starts: "Tomorrow 09:00", "Friday", "3 Dec".
+  static func time(_ event: SearchResults.EventHit) -> String {
+    let day = routineDay(event.date, days: event.days, thisYear: event.thisYear)
+    return event.start.map { "\(day) \(minute($0))" } ?? day
+  }
+
   private static func last(_ day: String, days: Int, thisYear: Bool) -> String {
     if days < 7 { return dayName(day, days: days) }
     let form = Date.FormatStyle.dateTime.day().month(.abbreviated)
