@@ -484,6 +484,87 @@ test("a comment's files still uploading while another task is opened leave that 
   await expect(input).toHaveText('Half a thought');
 });
 
+// wfgdxuBA: the field had its text again, once sent, and nothing emptied it: it could be sent twice.
+// @feature:comments.draft @feature:attachments.upload-progress
+test("a comment whose files are up only once its task was closed and opened again isn't in the field any more (wfgdxuBA)", async ({
+  page: a,
+}) => {
+  await setUp(a, `e2e-comment-files-reopen-${Date.now()}`, (s) => s.tasks(s.inbox, ['Sent here']));
+  const detail = a.getByTestId('task-detail');
+  const input = detail.getByRole('textbox', { name: 'Add a comment' });
+  // The upload held until let go.
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await a.route('**/api/spaces/*/files/*', async (route) => {
+    if (route.request().method() === 'PUT') await held;
+    await route.fallback();
+  });
+
+  await tasks(a).getByTestId('task-title').click();
+  await fromMore(a, 'add-comment');
+  await detail.getByTestId('comment-attach-input').setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('notes'),
+  });
+  await input.fill('With a file');
+  await detail.getByRole('button', { name: 'Send comment' }).click();
+  await expect(detail.getByRole('progressbar', { name: 'Uploading files' })).toBeVisible();
+  await detail.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(detail).toHaveCount(0);
+
+  // Not up yet: its text is still there, as the upload can fail.
+  await tasks(a).getByTestId('task-title').click();
+  await expect(input).toHaveText('With a file');
+  release();
+  await expect(detail.getByTestId('comment').getByTestId('attachment')).toHaveCount(1);
+  await expect(input).toHaveCount(0);
+});
+
+// wfgdxuBA: emptying the field deleted whatever draft was kept, also a longer one from another tab.
+// @feature:comments.draft @feature:attachments.upload-progress
+test('a comment sent with files leaves what another tab added to its text meanwhile (wfgdxuBA)', async ({
+  page: a,
+}) => {
+  await setUp(a, `e2e-comment-files-tabs-${Date.now()}`, (s) => s.tasks(s.inbox, ['Sent here']));
+  const field = (page: Page) =>
+    page.getByTestId('task-detail').getByRole('textbox', { name: 'Add a comment' });
+  // The upload held until let go.
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await a.route('**/api/spaces/*/files/*', async (route) => {
+    if (route.request().method() === 'PUT') await held;
+    await route.fallback();
+  });
+
+  await tasks(a).getByTestId('task-title').click();
+  const detail = a.getByTestId('task-detail');
+  await fromMore(a, 'add-comment');
+  await detail.getByTestId('comment-attach-input').setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('notes'),
+  });
+  await field(a).fill('With a file');
+  await detail.getByRole('button', { name: 'Send comment' }).click();
+  await expect(detail.getByRole('progressbar', { name: 'Uploading files' })).toBeVisible();
+
+  const b = await a.context().newPage();
+  await b.goto(a.url());
+  await expect(field(b)).toHaveText('With a file');
+  await field(b).fill('With a file, and more');
+  // Kept once it's there after a reload.
+  await b.reload();
+  await expect(field(b)).toHaveText('With a file, and more');
+
+  release();
+  await expect(detail.getByTestId('comment').getByTestId('attachment')).toHaveCount(1);
+  await expect(field(a)).toHaveText('');
+  await b.reload();
+  await expect(b.getByTestId('task-detail').getByTestId('comment')).toHaveCount(1);
+  await expect(field(b)).toHaveText('With a file, and more');
+});
+
 // @feature:comments.draft @feature:attachments.upload-progress
 test("what's added to a comment field while files sent from it upload stays (wfgdxuBA)", async ({
   page: a,

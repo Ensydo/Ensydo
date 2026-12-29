@@ -22,15 +22,21 @@ export async function commentDraft(
 ): Promise<string> {
   if (!db) return '';
   const keys = [taskId, ...formerIds].map(key);
-  // (Not from before the last letters, whose write is on its way.)
-  await Promise.allSettled(keys.map((k) => writing.get(rowOf(db, k))));
-  const rows = await Promise.all(
-    keys.map((k) =>
-      sealed(db)
-        .drafts.get(k)
-        .catch(() => undefined),
-    ),
-  );
+  let rows: ({ draft: unknown; at: number } | undefined)[];
+  let since: number;
+  do {
+    // (Not from before the last letters, whose write is on its way, nor from before it was sent
+    // while this was read.)
+    since = writes;
+    await Promise.allSettled(keys.map((k) => writing.get(rowOf(db, k))));
+    rows = await Promise.all(
+      keys.map((k) =>
+        sealed(db)
+          .drafts.get(k)
+          .catch(() => undefined),
+      ),
+    );
+  } while (since !== writes);
   const newest = rows.reduce((a, b) => (b && (!a || b.at > a.at) ? b : a), undefined);
   return typeof newest?.draft === 'string' ? newest.draft : '';
 }
@@ -50,6 +56,33 @@ export async function keepCommentDraft(
   await Promise.all([taskId, ...formerIds].map((id) => store(db, key(id), null)));
 }
 
+/** Told of a comment sent from a field that may be closed by now, its draft gone */
+type Sent = (taskIds: readonly string[], body: string) => void;
+const sentListeners = new Set<Sent>();
+export function onCommentSent(listener: Sent): () => void {
+  sentListeners.add(listener);
+  return () => sentListeners.delete(listener);
+}
+
+/**
+ * The comment written for a task was sent, its files uploaded: its draft goes, unless something
+ * else was written since. Also from a field that opened with it meanwhile (`onCommentSent`): the
+ * sent text stayed there, to be sent twice.
+ */
+export async function dropSentDraft(
+  db: EnsydoDb | null,
+  taskId: string,
+  body: string,
+  otherIds: readonly string[] = [],
+): Promise<void> {
+  if (!body) return; // (Files alone: no draft is kept of them.)
+  if ((await commentDraft(db, taskId, otherIds)).trim() === body)
+    await keepCommentDraft(db, taskId, '', otherIds);
+  for (const tell of sentListeners) tell([taskId, ...otherIds], body);
+}
+
+/** How many writes were begun: whether one was while something was read */
+let writes = 0;
 /** When each row was last written here (`dropSavedEdit`) */
 const written = new Map<string, number>();
 /** Each row's last write, until it's done: the next one waits for it */
@@ -62,6 +95,7 @@ function store(db: EnsydoDb | null, k: string, draft: unknown): Promise<void> {
   if (!db || db.hasBeenClosed()) return Promise.resolve();
   const at = Date.now();
   written.set(k, at);
+  writes++;
   // (A put seals first: a delete right behind it was done before it, and the row stayed.)
   const row = rowOf(db, k);
   const run = (): Promise<unknown> =>
