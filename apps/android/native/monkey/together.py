@@ -131,9 +131,10 @@ class Together(Cases):
         if not same(body := self.body()):
             raise Broken(f"the other device had it right, then {body!r}, not the paragraphs {list(wanted)}")
         self.tap_row(self.title)
-        if len(wanted) < 6:
-            for words in (line.split("] ")[-1] for p in wanted for line in p.split("\n")):
-                self.there(f"{words!r}, on the phone,", lambda s, w=words: s.shows(w), 10)
+        # (Of long notes only those at the top show.)
+        for words in (line.split("] ")[-1] for p in (wanted if len(wanted) < 10 else wanted[:3]) for line in p.split("\n")):
+            self.there(f"{words!r}, on the phone,", lambda s, w=words: s.shows(w), 10)
+        self.phone.sound()
 
     # --- the cases
 
@@ -232,7 +233,7 @@ class Together(Cases):
         shell("input keycombination 113 54", check=True)
         time.sleep(PAUSE)
         now = says(self.phone.look().focused)
-        if not now or not "milk two big".startswith(now) or now == "milk two big":
+        if not now or not now.startswith("milk") or not "milk two big".startswith(now) or now == "milk two big":
             raise Broken(f"undo left {now!r}")
         self.ends_as(now, "flour", "eggs")
 
@@ -288,17 +289,20 @@ class Together(Cases):
         self.phone.tap("checklist-toggle")
         words = ("milk two big", "flour", "eggs")
 
-        def everywhere(t):
-            text = t["body"] + "\n" + "\n".join(c["text"] for c in t["checklist"])
-            return all(text.count(w) == 1 for w in words)
-
-        def has():
+        def has(turn):
+            """Whether each of the words is there once, all of them where they belong."""
             t = next(t for t in tasks_there() if t["id"] == self.id)
-            return everywhere(t), t["body"], t["checklist"]
+            body, lines = t["body"], [c["text"] for c in t["checklist"]]
+            here, empty = ("\n".join(lines), body.strip()) if turn == "on" else (body, lines)
+            return not empty and all(here.count(w) == 1 for w in words), body, lines
         for turn in ("on", "off"):
-            time.sleep(6)
-            good, body, lines = has()
-            print(f"        (checklist {turn}: notes {body!r}, lines {[c['text'] for c in lines]})", flush=True)
+            end = time.monotonic() + 30
+            while not has(turn)[0] and time.monotonic() < end:
+                time.sleep(1)
+            # A save that came late would still change it.
+            time.sleep(3)
+            good, body, lines = has(turn)
+            print(f"        (checklist {turn}: notes {body!r}, lines {lines})", flush=True)
             if not good:
                 raise Broken(f"with the checklist {turn}, the notes are {body!r} and the lines {lines}, not each of {words} once")
             if turn == "on":
@@ -333,7 +337,7 @@ def main():
         try:
             getattr(cases, case)()
             print(f"ok      {case} ({time.monotonic() - start:.0f} s)", flush=True)
-        except (Broken, Missed, RuntimeError, OSError, AttributeError) as e:
+        except Exception as e:  # (also what the CLI or the test itself breaks on: the other cases still run)
             print(f"BROKEN  {case}: {e if isinstance(e, Broken) else traceback.format_exc()}", flush=True)
             broken.append(case)
             phone.keep(f"together-{case}")
