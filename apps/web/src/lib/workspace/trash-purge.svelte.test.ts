@@ -177,6 +177,20 @@ it('restores a task whose list is deleted to the Inbox, says so, and Undo trashe
 });
 
 // @feature:history.trash
+it('Undo of a restore to the Inbox leaves no subtask loose there', async () => {
+  const { engine, storage, lists, act, inbox, task } = await withListsTask();
+  // One out of the trash (restored on its own before the list was deleted): hidden with the list.
+  await createItem(engine, lists[0]!, { title: 'Socks', order: 'a0', parent: task });
+  await act.restoreTask(task);
+  const trashed = async () =>
+    Object.fromEntries((await stored(storage, inbox)).map((t) => [t.title, t.trashed]));
+  expect(await trashed()).toEqual({ Pack: false, Socks: false });
+
+  await toast.said[0]!.undo();
+  expect(await trashed()).toEqual({ Pack: true, Socks: true });
+});
+
+// @feature:history.trash
 it.each(['sheet', 'away'] as const)(
   'says it at once over a card open on a phone (%s), where an Undo would wait',
   async (covers) => {
