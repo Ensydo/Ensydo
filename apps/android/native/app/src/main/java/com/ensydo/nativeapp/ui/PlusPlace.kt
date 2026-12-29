@@ -283,7 +283,7 @@ internal fun Chrome.plusLift(): Float = max((place ?: landing)?.lift() ?: 0f, si
 internal val Chrome.plusAway: Boolean get() = card?.origin is CardOrigin.Spot
 
 /** The card on screen, but for one already on its way out to its place in the list: the bar comes back under that one. */
-internal val Chrome.cardStands: Boolean get() = card != null && (card?.origin as? CardOrigin.Spot)?.place?.leaving != true
+internal val Chrome.cardStands: Boolean get() = cardOver && (card?.origin as? CardOrigin.Spot)?.place?.leaving != true
 
 /** The places of the tasks being added ([Chrome.landings]) go over to their own rows: the gap closes onto it, it takes over lit, and the light fades. */
 @Composable

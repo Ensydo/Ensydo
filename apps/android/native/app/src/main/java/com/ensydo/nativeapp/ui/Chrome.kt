@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import com.ensydo.nativeapp.AddEnds
+import com.ensydo.nativeapp.TaskRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -90,13 +91,66 @@ class Chrome {
     var askOpen by mutableStateOf(false)
     var searchLifted by mutableStateOf(false)
     var sheet by mutableStateOf<SheetKind?>(null)
-    var card by mutableStateOf<CardRequest?>(null)
+
+    /** How many columns the window has (Columns.kt). */
+    var columns by mutableIntStateOf(1)
+    private var front by mutableStateOf<CardRequest?>(null)
+
+    /** The task that stays open beside the list while a new task's card is out over the list. */
+    // @feature:tasks.open-details
+    var under by mutableStateOf<CardRequest?>(null)
+        private set
+
+    /** The open card. Beside the list a task's stays under a new one's and is the open one again after it; another task's takes its place. */
+    var card: CardRequest?
+        get() = front
+        set(next) {
+            val was = front
+            val same = was?.nonce == next?.nonce
+            when {
+                same -> {}
+                next == null && under != null -> {
+                    front = under
+                    under = null
+                    was?.hand?.left?.invoke()
+                    return
+                }
+                next != null && next.task == null && was?.task != null && columns > 1 -> under = was
+                else -> {
+                    was?.hand?.left?.invoke()
+                    if (next?.task != null) {
+                        under?.hand?.left?.invoke()
+                        under = null
+                    }
+                }
+            }
+            front = next
+        }
+
+    /** The open task, also under a new one's card. */
+    val openTask: TaskRow? get() = (under ?: front)?.task
+
+    /** The open card is a task's beside the list, which stays as it is; [cardOver]: it's over the list. */
+    val cardBeside: Boolean get() = columns > 1 && front?.task != null
+    val cardOver: Boolean get() = front != null && !cardBeside
+
+    /** The card [nonce] is gone. */
+    fun cardGone(nonce: Long) {
+        if (front?.nonce == nonce) {
+            card = null
+            cardTaskId = null
+        } else if (under?.nonce == nonce) {
+            under = null
+        }
+    }
 
     /** The task whose row is hidden while its card is out (the card stands in for it). */
     var cardTaskId by mutableStateOf<String?>(null)
 
     /** The card goes at once, with no ride home: its task's row shows again. */
     fun dropCard() {
+        under?.hand?.left?.invoke()
+        under = null
         card = null
         cardTaskId = null
     }
@@ -242,7 +296,7 @@ class Chrome {
 /** Tells the core which task the card shows (null: it closed), which it keeps in the smart views until then (dZMelzwY). */
 @Composable
 internal fun TellCardTask(ui: Chrome, tell: (String?) -> Unit) {
-    val id = ui.card?.task?.id
+    val id = ui.openTask?.id
     LaunchedEffect(id) { tell(id) }
 }
 
