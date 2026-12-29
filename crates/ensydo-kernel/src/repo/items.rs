@@ -747,10 +747,11 @@ impl CutMove {
     }
 
     /// Whether purging the originals now loses nothing and is still what the user wants: every copy
-    /// is here, both lists are and may be written to, no task or comment was put into the trash or
-    /// taken out of it since on either side (one of the two, seen twice, may have been deleted as
-    /// the one too many), and no original was given to someone else, which a move doesn't bring
-    /// along.
+    /// is here, both lists are and may be written to, the copies' isn't in the trash, no task or
+    /// comment was put into the trash or taken out of it since on either side (one of the two, seen
+    /// twice, may have been deleted as the one too many), and no original was given to someone
+    /// else, which a move doesn't bring along. The old list may be in the trash: the copies are
+    /// what stays, and with the originals left there, restoring it would bring them back too.
     async fn can_finish<St: StorageAdapter, T: Transport, Sh: Shell>(
         &self,
         engine: &SyncEngine<St, T, Sh>,
@@ -764,6 +765,7 @@ impl CutMove {
         }
         let copies = engine.storage.get_many(&self.copies).await?;
         let mut spaces: BTreeSet<&str> = BTreeSet::new();
+        let mut to: BTreeSet<&str> = BTreeSet::new();
         for ((was, now), copy) in self.copied.iter().zip(originals).zip(&copies) {
             let Some(copy) = copy else {
                 return Ok(false);
@@ -786,9 +788,10 @@ impl CutMove {
                 return Ok(false);
             }
             spaces.extend([was.space_id.as_str(), copy.space_id.as_str()]);
+            to.insert(copy.space_id.as_str());
         }
         let viewed = engine.spaces().await?;
-        for space in &spaces {
+        for space in to {
             if in_trash(engine, space).await? {
                 return Ok(false);
             }
