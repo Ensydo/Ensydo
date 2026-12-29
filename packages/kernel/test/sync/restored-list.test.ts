@@ -660,6 +660,18 @@ describe('a deleted list that nobody restored here stays gone', () => {
     expect(await trips(b)).toEqual([]);
   });
 
+  it('trashed here offline, and deleted for good on another device meanwhile', async () => {
+    const { server, devices, list } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    await updateList(a, list, { deletedAt: null });
+    await settle(server, devices);
+    await updateList(b, list, { deletedAt: '2026-11-02T10:00:00.000Z' });
+    await a.deleteSpace(list);
+    await a.sync();
+    await settle(server, [b, a]);
+    for (const e of [a, b]) expect(await trips(e)).toEqual([]);
+  });
+
   it("someone else's, or one the user left", async () => {
     const { server, devices, list } = await setup(1);
     const [a] = devices as [SyncEngine];
