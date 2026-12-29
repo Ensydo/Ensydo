@@ -11,7 +11,7 @@ use ensydo_types::protocol::{
     ForgetRecord, ForgetRequest, ForgetResponse, PullRequest, PullResponse, Purge, PushRecord,
     PushRequest, PushResponse, SYNC_PROTOCOL,
 };
-use ensydo_types::wire::{WIRE_TYPE, WireError, decode_wire, encode_wire};
+use ensydo_types::wire::{WIRE_TYPE, WireError, decode_answer, encode_wire};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -321,7 +321,7 @@ pub fn sync_answer<T: DeserializeOwned>(status: u16, body: &[u8]) -> Result<T, T
     if !ok(status) {
         return Err(failure(status, body));
     }
-    decode_wire(body).map_err(|e| TransportError::Other(e.to_string()))
+    decode_answer(body).map_err(|e| TransportError::Other(e.to_string()))
 }
 
 /// A plain request's answer (`send`): `Ok` for 2xx, else the [`failure`].
