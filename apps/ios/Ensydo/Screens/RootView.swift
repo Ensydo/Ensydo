@@ -171,8 +171,7 @@ final class Ways {
     let place: Place? =
       switch last {
       case .list(let id):
-        (browse.place(id) ?? browse.areas.lazy.compactMap(\.place).first { $0.id == id })
-          .map(Place.list)
+        browse.anyPlace(id).map(Place.list)
       case .filter(let id): browse.filters.first { $0.id == id }.map(Place.filter)
       case .inbox, .page: nil
       }
@@ -312,12 +311,20 @@ private struct TabStack<Root: View>: View {
   }
 }
 
+extension Browse {
+  /// The list or area with this id.
+  func anyPlace(_ id: String) -> Place? {
+    place(id) ?? areas.lazy.compactMap(\.place).first { $0.id == id }
+  }
+}
+
 extension Updates.List {
   var place: Browse.Place { .init(id: id, name: name, icon: mark.icon, color: mark.color) }
 }
 
 private struct Tabs: View {
   @Environment(Session.self) private var session
+  @Environment(\.openURL) private var openURL
   @State private var ways = Ways()
   /// `Launch.list` was opened.
   @State private var placed = false
@@ -412,6 +419,7 @@ private struct Tabs: View {
     }
     .says(above: 72, besidePlus: true, ways: ways)
     .environment(stack)
+    .environment(\.openURL, OpenURLAction { opened($0) })
     // @feature:feedback.crash-report
     .task(id: tellsCrash) {
       guard tellsCrash, let prefs = session.settings.shown.model?.prefs else { return }
@@ -453,6 +461,26 @@ private struct Tabs: View {
       ways.tab = .browse
       ways.pages[.browse] = [place]
     }
+  }
+
+  /// A link to one of the account's tasks or lists opens here, any other where iOS opens it.
+  // @feature:tasks.task-links
+  private func opened(_ url: URL) -> OpenURLAction.Result {
+    // Another sheet than a card has to go first: then it's the browser's.
+    guard session.ownLinks.has(url), card.day == nil, card.event == nil, card.held == nil,
+      routine.routine == nil, ways.start == nil
+    else { return .systemAction }
+    Task {
+      switch await session.target(of: url) {
+      case .task(let id): card.task = .init(id: id)
+      case .list(let id):
+        guard let list = session.browse.shown.model?.anyPlace(id) else { return openURL(url) }
+        card.task = nil
+        ways.open(.list(list))
+      case nil: openURL(url)
+      }
+    }
+    return .handled
   }
 
   /// There's a crash to say, and nothing else is being said.
