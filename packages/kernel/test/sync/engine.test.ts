@@ -6216,6 +6216,59 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       },
     );
 
+    describe.each(['open', 'closed'])(
+      'moved to another list before it was heard of (%s)',
+      (app) => {
+        /** A sends `sent` without an answer, `theirs` is B's on top of it; A writes `now` and moves */
+        async function moved(synced: string | null, sent: string, now: string, theirs?: string) {
+          const { a, b, list, id: task } = await sessions('one');
+          const other = await createList(a.e, { name: 'Other', order: 'a1' });
+          let id = task;
+          if (synced !== null) await updateItem(a.e, id, { body: synced });
+          await a.e.sync();
+          await b.sync();
+          if (synced === null)
+            id = await createItem(a.e, list, { title: 'new', body: sent, order: 'a1' });
+          else await updateItem(a.e, id, { body: sent });
+          await unanswered(a);
+          if (theirs !== undefined) {
+            await b.sync();
+            await updateItem(b, id, { body: theirs });
+            await b.sync();
+          }
+          const e = app === 'open' ? a.e : await a.start();
+          await updateItem(e, id, { body: now });
+          const copy = await moveItem(e, id, other);
+          for (const x of [e, b, e, b]) await x.sync();
+          const got = [await bodyOf(e, copy), await bodyOf(b, copy)];
+          expect(got[1]).toBe(got[0]);
+          return got[0];
+        }
+
+        it('a new task keeps what was typed on', async () => {
+          expect(await moved(null, 'so', 'soil')).toBe('soil');
+        });
+
+        it('a line taken out again stays out', async () => {
+          expect(await moved('one', 'one\ntwo', 'one')).toBe('one');
+        });
+
+        it('a line typed on is there once', async () => {
+          expect(await moved('one', 'one\nso', 'one\nsoil')).toBe('one\nsoil');
+        });
+
+        it('and once with what another device wrote on top of it', async () => {
+          expect(await moved('one', 'one\nso', 'one\nsoil', 'zero\none\nso')).toBe(
+            'zero\none\nsoil',
+          );
+        });
+
+        it('a new one another device wrote on, too', async () => {
+          expect(await moved(null, 'so', 'soil', 'zero\nso')).toBe('zero\nsoil');
+        });
+      },
+    );
+
     it('a line of it another device took out stays out', async () => {
       const { a, b, id } = await sessions('one');
       await updateItem(a.e, id, { body: 'one\ntwo\nthree' });
