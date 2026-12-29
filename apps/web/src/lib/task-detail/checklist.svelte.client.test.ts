@@ -10,7 +10,7 @@ vi.mock('@ensydo/kernel', () => ({
 vi.mock('#lib/undo.js', () => ({ undoable: () => {} }));
 import { checklistMode } from './checklist.svelte.js';
 
-function setUp(checklist: unknown[]) {
+function setUp(checklist: unknown[], body = '') {
   const task = $state({ id: 't', checklistMode: true, checklist: checklist as never[] });
   const wrote = vi.fn();
   const p = {
@@ -21,10 +21,10 @@ function setUp(checklist: unknown[]) {
     onchecklist: vi.fn(),
     onchecklistchange: vi.fn(),
   };
-  const edit = { flush() {}, body: '', wrote() {} };
+  const edit = { settle() {}, body, wrote() {} };
   let c!: ReturnType<typeof checklistMode>;
   const stop = $effect.root(() => {
-    c = checklistMode(p as never, { root: null } as never, edit as never);
+    c = checklistMode(p as never, { root: null, explain() {} } as never, edit as never);
   });
   flushSync();
   return { task, c, wrote, stop };
@@ -77,4 +77,15 @@ it('a line moved just now is where it was moved to when the checklist becomes te
   await c.toggleChecklist();
   stop();
   expect(wrote.mock.calls[0]![1].body).toBe('- [ ] b\n- [ ] a');
+});
+
+it('says what the description was made from, so lines that came in since stay (xPVCgqqw)', async () => {
+  const { c, wrote, stop } = setUp([{ id: 'm', text: 'milk', done: null, order: 'a0' }], 'shop');
+  await c.toggleChecklist();
+  await c.toggleChecklist();
+  stop();
+  expect(wrote.mock.calls.map((call) => call.slice(1))).toEqual([
+    [{ body: 'shop\n\n- [ ] milk', checklistMode: false }, 'shop'],
+    [{ body: 'shop', checklistMode: true }, 'shop'],
+  ]);
 });

@@ -234,7 +234,7 @@ class TaskCardNotesTest : NotesComposeTest() {
         assertTrue("it waits for the keystroke: $taps", taps.isEmpty())
         answer.countDown()
         await { taps.isNotEmpty() }
-        assertEquals(listOf<ChecklistTap>(ChecklistTap.Mode(on = false, body = "md1")), taps)
+        assertEquals(listOf<ChecklistTap>(ChecklistTap.Mode(on = false, body = "md1", was = "hello")), taps)
         on = false
         stored = "md1 with its lines"
         await { rule.mainClock.advanceTimeByFrame(); shows("md1 with its lines") }

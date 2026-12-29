@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 use super::comments::comments_of;
 use super::gone::{changes_here, find_item, id_here, item_here};
 use super::write::{
-    fresh, key_id_for, list_there, pruned, update_entries_and, update_fields, update_fields_many,
-    update_fields_typed,
+    fresh, key_id_for, list_there, pruned, update_entries, update_entries_with, update_fields,
+    update_fields_many, update_fields_typed,
 };
 use super::{Result, fail, field_defaults, fields_of, iso_string, str_field, truthy, type_of};
 use crate::calendar::hash_of;
@@ -341,24 +341,33 @@ pub async fn update_checklist<St: StorageAdapter, T: Transport, Sh: Shell>(
     changes: &IndexMap<String, Obj>,
     now: f64,
 ) -> Result<()> {
-    update_checklist_and(engine, id, changes, &Obj::new(), now).await
+    let create = |c: &Obj| c.contains_key("order").then(|| new_line(c));
+    update_entries(engine, id, "checklist", changes, &create, now).await
 }
 
-/// [`update_checklist`] with the task's own fields `also` set in the same write: turning a
-/// checklist on or off moves its lines between the notes and the checklist, and half of that
-/// loses or doubles them.
+/// [`update_checklist`] with the task's own fields `also` and its description set in the same write:
+/// turning a checklist on or off moves its lines between the notes and the checklist, and half of
+/// that loses or doubles them. `body` makes the description from the one that's stored as the write
+/// finds it, so what came into it since stays; it's asked again when another write came first.
 ///
 /// # Errors
 /// As [`update_checklist`].
-pub async fn update_checklist_and<St: StorageAdapter, T: Transport, Sh: Shell>(
+pub async fn update_checklist_over<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
     changes: &IndexMap<String, Obj>,
     also: &Obj,
+    body: &dyn Fn(&str) -> String,
     now: f64,
 ) -> Result<()> {
     let create = |c: &Obj| c.contains_key("order").then(|| new_line(c));
-    update_entries_and(engine, id, "checklist", changes, &create, also, now).await
+    let mut also = |fields: &Obj| {
+        let stored = fields.get("body").and_then(Value::as_str).unwrap_or("");
+        let mut also = also.clone();
+        also.insert("body".into(), Value::String(body(stored)));
+        also
+    };
+    update_entries_with(engine, id, "checklist", changes, &create, &mut also, now).await
 }
 
 /// A new checklist line's values: `given` over an empty, open one's.
