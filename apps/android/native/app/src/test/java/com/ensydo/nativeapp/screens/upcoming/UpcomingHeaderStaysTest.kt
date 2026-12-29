@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
@@ -33,6 +34,7 @@ import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.LocalPageSearch
 import java.util.concurrent.CountDownLatch
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -88,6 +90,15 @@ class UpcomingHeaderStaysTest : NotesComposeTest() {
     private val core = SlowCore()
     private val ui = Chrome()
     private lateinit var root: View
+
+    /** What a frame is drawn into, one for the whole test: 12 MB outside the heap, and a test has hundreds of frames. */
+    private val picture = lazy { Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888) }
+
+    @After
+    fun freesThePicture() {
+        if (picture.isInitialized()) picture.value.recycle()
+    }
+
     private val prefs = ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("upcoming-header-test", Context.MODE_PRIVATE)
 
     private fun place(look: String, board: Boolean = false) {
@@ -111,7 +122,9 @@ class UpcomingHeaderStaysTest : NotesComposeTest() {
 
     /** The header's parts by their tags, those that are there. */
     private fun shown(): Map<String, Part> {
-        val all = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        val all = picture.value
+        assertEquals("the screen's size", root.width to root.height, all.width to all.height)
+        all.eraseColor(Color.TRANSPARENT)
         rule.runOnUiThread { root.draw(Canvas(all)) }
         fun part(at: Rect, text: String = ""): Part {
             val pixels = IntArray(at.width.toInt() * at.height.toInt())
