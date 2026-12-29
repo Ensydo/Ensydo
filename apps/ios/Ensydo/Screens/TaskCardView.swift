@@ -47,8 +47,8 @@ struct TaskCardView: View {
   @Environment(\.scenePhase) private var scene
   @State private var title = Typed()
   @State private var notes = Typed()
-  @State private var newLine = ""
-  @State private var subtask = ""
+  /// What's typed in "Add item" and "Add a subtask".
+  @State private var lines: CardLines
   /// A first subtask is being added.
   @State private var splitting = false
   @State private var dating: WhenPage?
@@ -86,6 +86,7 @@ struct TaskCardView: View {
     self.id = id
     _model = State(initialValue: ScreenModel(.task(id), hub))
     _others = State(initialValue: Assignees(hub))
+    _lines = State(initialValue: CardLines(id, hub))
   }
 
   /// It's the one the guide is about.
@@ -170,12 +171,22 @@ struct TaskCardView: View {
       save(focus)
       link(focus)
       session.tips.explained(false)
-      addLine()
-      addSubtask()
+      // Gone or in the trash, there's nothing to add them to: they're there again where it is, once
+      // it was moved, or when it's restored.
+      if away { lines.keep() } else { addLines() }
     }
-    .unsaved(!(newLine + subtask).allSatisfy(\.isWhitespace))
+    .unsaved(lines.some)
     // The app may be ended any time after it left the screen, or while someone's typing.
-    .onChange(of: scene) { if scene != .active { save(focus) } }
+    .onChange(of: scene) {
+      guard scene != .active else { return }
+      save(focus)
+      lines.keep()
+    }
+    .task(id: lines.item + lines.subtask) {
+      try? await Task.sleep(for: .seconds(1))
+      if !Task.isCancelled { lines.keep() }
+    }
+    .task(id: takes) { await bring() }
     .task(id: title.text + notes.text) {
       try? await Task.sleep(for: .seconds(1))
       if !Task.isCancelled { save(focus) }
@@ -231,24 +242,40 @@ struct TaskCardView: View {
     if case .missing = model.shown { true } else { false }
   }
 
-  /// What's typed in "Add item", also when the card closes over it.
-  private func addLine() {
-    let text = newLine
-    newLine = ""
-    if !gone, !text.allSatisfy(\.isWhitespace) { session.checklist(id, .add(text)) }
+  /// Deleted here or elsewhere, or on in another list.
+  private var away: Bool { gone || leaving || model.shown.model?.trashed == true }
+
+  /// The fields it has, for a line typed before to be put back in.
+  private var takes: Set<CardLines.Field> {
+    guard let card = model.shown.model, card.trashed != true, card.viewOnly != true else { return [] }
+    var fields: Set<CardLines.Field> = []
+    if card.checklistMode { fields.insert(.item) }
+    if !card.row.isNote { fields.insert(.subtask) }
+    return fields
   }
 
+  private func bring() async {
+    let former = model.shown.model?.former ?? []
+    for field in takes { await lines.bring(field, former: former) }
+    if !lines.subtask.isEmpty { splitting = true }
+  }
+
+  /// What's typed in "Add item", also when the card closes over it.
+  private func addLine() { lines.take(.item) { session.checklist(id, .add($0)) } }
+
   private func addSubtask() {
-    let text = subtask.trimmingCharacters(in: .whitespaces)
-    subtask = ""
-    if !gone, !text.isEmpty { session.addSubtask(of: id, text) }
+    lines.take(.subtask) { session.addSubtask(of: id, $0.trimmingCharacters(in: .whitespaces)) }
+  }
+
+  private func addLines() {
+    addLine()
+    addSubtask()
   }
 
   /// What's still being typed, written first: `then` leaves nothing here to write it to.
   private func settled(_ then: @escaping () async -> Void) {
     save(focus)
-    addLine()
-    addSubtask()
+    addLines()
     focus = nil
     // A line being edited saves itself as it's left, which has to come first.
     UIApplication.shared.sendAction(
@@ -375,8 +402,7 @@ struct TaskCardView: View {
   /// What's typed is kept, then this, and the card closes.
   private func leave(_ act: () -> Void) {
     save(focus)
-    addLine()
-    addSubtask()
+    addLines()
     act()
     dismiss()
   }
@@ -484,13 +510,13 @@ struct TaskCardView: View {
       }
       HStack(spacing: 12) {
         Glyph(.add, 16).foregroundStyle(Tone.primaryText).frame(width: 19)
-        TextField("Add item", text: $newLine, prompt: .quiet("Add item"))
+        TextField("Add item", text: $lines.item, prompt: .quiet("Add item"))
           .type(Typography.body)
           .focused($focus, equals: .newLine)
           .submitLabel(.next)
           .onSubmit {
             // Stays for the next one.
-            if !newLine.allSatisfy(\.isWhitespace) { focus = .newLine }
+            if !lines.item.allSatisfy(\.isWhitespace) { focus = .newLine }
             addLine()
           }
           .accessibilityIdentifier("add item")
@@ -546,13 +572,13 @@ struct TaskCardView: View {
         }
         HStack(spacing: 0) {
           Glyph(.add, 16).foregroundStyle(Tone.primaryText).frame(width: 34)
-          TextField("Add a subtask", text: $subtask, prompt: .quiet("Add a subtask"))
+          TextField("Add a subtask", text: $lines.subtask, prompt: .quiet("Add a subtask"))
             .type(Typography.body)
             .focused($focus, equals: .subtask)
             .submitLabel(.next)
             .onSubmit {
               // Stays for the next one.
-              if !subtask.allSatisfy(\.isWhitespace) { focus = .subtask }
+              if !lines.subtask.allSatisfy(\.isWhitespace) { focus = .subtask }
               addSubtask()
             }
             .accessibilityIdentifier("add subtask")
@@ -710,8 +736,7 @@ struct TaskCardView: View {
       }
     }
     Button("Delete", systemImage: "trash", role: .destructive) {
-      newLine = ""
-      subtask = ""
+      save(focus)
       leaving = true
       session.trash([card.id])
       dismiss()
