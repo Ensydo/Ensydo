@@ -243,6 +243,18 @@ fn oldest(p: &Obj) -> String {
         .unwrap_or_default()
 }
 
+/// How many moves (and joins) a copy says it went through.
+fn moves(copy: &Obj) -> usize {
+    let former = fields_of(copy).get("formerIds").and_then(Value::as_array);
+    former.map_or(0, Vec::len)
+}
+
+/// Whether the times of its values say when they were written. An app from before iTyjV347 stamped
+/// them all anew when it moved a task: which of two such values is the user's can't be told.
+fn has_own_times(p: &Obj) -> bool {
+    oldest(p) != time_of(p, "formerIds")
+}
+
 /// `mergeIntoMoved`: a copy made by a move (`copy`) with the changes in `kept` that weren't
 /// synced, a version of the record it was copied from: what's newer there than its last synced
 /// version (`synced`, whose `t` is the newest time it had). `None` when there's nothing to bring (TS
@@ -260,7 +272,8 @@ fn oldest(p: &Obj) -> String {
 /// `synced.t` is (a pull may have brought newer values of other fields since, BN754RI5). Where the
 /// copy's time doesn't say when its value was written, a change from `kept` newer than `synced.t`
 /// wins too: a value as old as the copy gets (`oldest`: stamped with all the others, by a move of
-/// an app from before iTyjV347, maybe not the last move), and one the copy doesn't have (a copy
+/// an app from before iTyjV347, maybe not the last move; not the done one of a repeating task, made
+/// all at once on two devices: there the later one stays, AfgZ1ESQ), and one the copy doesn't have (a copy
 /// made as a new record leaves out what's at its default, so a value cleared before would come
 /// back). One the copy doesn't have though it has older values was never set in what the move
 /// copied (a value cleared before is there, empty), so it comes over whatever `synced.t` is
@@ -286,6 +299,10 @@ pub fn merge_into_moved(
         .and_then(Value::as_str)
         .unwrap_or_default();
     let stamped = oldest(copy);
+    // Whether `stamped` may be a move's. Not where this device never had a synced version: it made
+    // the record itself, as another device did (the done one of a repeating task). Nor where the
+    // copy's only move left the values their times: it stamped `formerIds` alone.
+    let by_a_move = base.is_some() && (moves(copy) != 1 || !has_own_times(copy));
     let empty = Obj::new();
     let fields = |p: &'_ Obj| -> Obj {
         p.get("fields")
@@ -352,7 +369,7 @@ pub fn merge_into_moved(
         let since_synced = cmp_utf16(&time, since).is_gt();
         let unsynced = match theirs {
             None => since_synced || cmp_utf16(&time, &stamped).is_gt(),
-            Some(_) => there.is_none() && since_synced && their_time == stamped,
+            Some(_) => by_a_move && there.is_none() && since_synced && their_time == stamped,
         };
         if !newer && !unsynced && !merges {
             continue;
@@ -1735,6 +1752,46 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(field(&merged, "title"), Some(&json!("mine")));
+    }
+
+    #[test]
+    fn what_was_written_later_in_a_copy_made_all_at_once_stays() {
+        // Two devices ticked the same repeating task offline: each made the done one, all of it at
+        // once. The later one was renamed and moved, the older one wasn't synced (AfgZ1ESQ).
+        let kept = payload(
+            json!({ "title": "old", "completedAt": "x" }),
+            "t2",
+            json!({}),
+        );
+        let copy = |former: Value| {
+            payload(
+                json!({ "title": "new", "completedAt": "y", "formerIds": former }),
+                "t4",
+                json!({ "formerIds": "t6" }),
+            )
+        };
+        let one = copy(json!(["old"]));
+        assert_eq!(
+            merge_into_moved(&one, &kept, None, &mut clock()).unwrap(),
+            None
+        );
+        // Moved again since.
+        let two = copy(json!(["old", "older"]));
+        assert_eq!(
+            merge_into_moved(&two, &kept, None, &mut clock()).unwrap(),
+            None
+        );
+        // The older one was synced, then changed here, before the copy was made.
+        let synced = payload(json!({ "title": "a", "completedAt": "x" }), "t1", json!({}));
+        let kept = payload(
+            json!({ "title": "old", "completedAt": "x" }),
+            "t1",
+            json!({ "title": "t2" }),
+        );
+        assert_eq!(
+            merge_into_moved(&one, &kept, Some(&synced), &mut clock()).unwrap(),
+            None
+        );
     }
 
     #[test]

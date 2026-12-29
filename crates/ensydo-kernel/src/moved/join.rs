@@ -4,7 +4,7 @@
 
 use super::{
     LocalRecord, Obj, RecordRef, SpaceRole, StorageAdapter, SyncEngine, Transport, attachments_of,
-    brought_at, former_ids, merge_into_moved, oldest, ref_of,
+    brought_at, former_ids, has_own_times, merge_into_moved, ref_of,
 };
 use crate::diff3::common_lines;
 use crate::js::cmp_utf16;
@@ -26,12 +26,6 @@ fn moved_from(p: &Obj) -> Option<&str> {
         return None;
     }
     fields_of(p).get("formerIds")?.as_array()?.last()?.as_str()
-}
-
-/// Whether the times of its values say when they were written. An app from before iTyjV347 stamped
-/// them all anew when it moved a task: which of two such values is the user's can't be told.
-fn has_own_times(p: &Obj) -> bool {
-    oldest(p) != time_of(p, "formerIds")
 }
 
 /// What `stays` is once it has taken over what `goes`, the other copy of the same task (or of the
