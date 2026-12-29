@@ -237,6 +237,33 @@ describe('honest changes around a new key all arrive', () => {
     }
   });
 
+  it('a task that arrives under the old key long after goes under the new one too', async () => {
+    const world = new World();
+    const [ann, bob, cy, dan] = await people(world);
+    const list = await sharedList(ann, [bob, cy, dan]);
+    const tablet = await bob.device();
+    await bob.housekeeping(tablet);
+    await remove(ann, list, cy);
+    for (let i = 0; i < 3; i++) for (const p of [ann, bob, dan]) await p.housekeeping();
+    // Bob's tablet was offline all along; an older app, it sends what it wrote as it is.
+    const eggs = await createItem(tablet, list, { title: 'Eggs', order: 'a1' });
+    const { payload, keyId } = (await tablet.storage.get(eggs))!;
+    expect(parseKeyId(keyId)!.version).toBe(1);
+    const key = (await tablet.spaceKey(list, 1))!;
+    plant(world, {
+      space_id: list,
+      id: eggs,
+      key_id: keyId,
+      seq: 0,
+      ciphertext: await encryptJson({ spaceId: list, id: eggs, keyId }, key, payload!),
+    });
+    // Whoever was taken out holds the old key: nothing stays readable with it.
+    await ann.housekeeping();
+    expect(versionAt(world, list, eggs)).toBe(2);
+    await dan.housekeeping();
+    expect((await dan.titles(list)).sort()).toEqual(['Eggs', 'Milk']);
+  });
+
   it('someone whose invitation is from before it still joins, says who they are and gets it', async () => {
     const world = new World();
     const [ann, bob, cy, dan] = await people(world);
