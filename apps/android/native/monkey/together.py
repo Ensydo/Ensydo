@@ -1,5 +1,5 @@
 """Another device changes a task's notes while they're being typed in here: nobody's words may go, none may come twice,
-and typing goes on where it was. The other device is the CLI. run.sh starts it.
+and typing goes on where it was. Nor may a checklist line go when that device moves its task. The other device is the CLI. run.sh starts it.
 
     together.py [<case> ...]
 
@@ -46,7 +46,8 @@ class Together(Cases):
         self.go_home()
         self.phone.tap("nav-slot-0")
         self.tap_row(self.title)
-        self.there("the notes made on the other device", lambda s: self.row_of(s, body.split("\n")[0].removeprefix("- [ ] ")))
+        if body:
+            self.there("the notes made on the other device", lambda s: self.row_of(s, body.split("\n")[0].removeprefix("- [ ] ")))
 
     def edit(self, body, seen=True):
         """The other device changes the notes. The new title in the same change says on the screen that it's here."""
@@ -310,6 +311,64 @@ class Together(Cases):
                 self.phone.tap("checklist-toggle")
         self.leave_field()
 
+    def moved_away(self, line, typing=False):
+        """The other device takes the open task to another list, where it's a new one: the half-typed [line] is in it.
+
+        With [typing], words are added to it until the card goes: the last of them aren't saved by then.
+        """
+        to, p, last = "Quiet corner", self.phone, ""
+        with ThreadPoolExecutor(1) as other:
+            moving = other.submit(cli, "edit", self.id, "--list", to)
+            end = time.monotonic() + 40
+            while typing and time.monotonic() < end:
+                word = " " + self.word()
+                p.type(word)
+                if not p.wait(lambda s, w=line + word: says(s.focused) == w, 3):
+                    last = word
+                    break
+                line += word
+            moving.result()
+        if typing and not last:
+            raise Broken("the other device's move never came")
+
+        def lines():
+            return [(t["list"], [c["text"] for c in t["checklist"]]) for t in tasks_there() if t["title"] == self.title]
+        # The phone has the move, or the line would only be typed on.
+        time.sleep(10)
+        self.phone.sound()
+        self.phone.keep(f"moved-{line.split()[0]}")
+        self.leave_field()
+        end = time.monotonic() + 30
+        # (Of the last word as much as was typed before the card went.)
+        right = [[(to, [line + last[:n]])] for n in range(len(last) + 1)]
+        while (now := lines()) not in right:
+            if time.monotonic() > end:
+                raise Broken(f"moved while {line!r} was being typed, the other device has {now!r}, not that line in {to}")
+            time.sleep(1)
+        # A save that came late would still change it.
+        time.sleep(3)
+        if (now := lines()) not in right:
+            raise Broken(f"the other device had it right, then {now!r}")
+
+    def moved_with_a_line_added(self):
+        self.begin("")
+        self.phone.edit("card-title")
+        self.phone.tap("checklist-toggle")
+        line = self.word()
+        self.typed("checklist-add", line)
+        self.moved_away(line)
+
+    def moved_with_a_line_edited(self):
+        self.begin("")
+        self.phone.edit("card-title")
+        self.phone.tap("checklist-toggle")
+        line, more = self.word(), self.word()
+        self.typed("checklist-add", line)
+        self.phone.key(ENTER)
+        text = self.phone.wait(lambda s: next((n for n in s.every("checklist-text-") if line in n.words()), None))
+        self.typed(text, " " + more)
+        self.moved_away(f"{line} {more}", typing=True)
+
     def long_text(self):
         lines = [f"line {n} of many" for n in range(100)]
         self.begin("\n\n".join(lines))
@@ -324,7 +383,7 @@ class Together(Cases):
         self.ends_as(*theirs)
 
 
-CASES = ("another_line", "new_line_above", "same_line", "both_at_the_end", "words_halved", "line_deleted", "undo_after", "letter_taken_back", "word_taken_back", "checkboxes", "checklist_on", "long_text")
+CASES = ("another_line", "new_line_above", "same_line", "both_at_the_end", "words_halved", "line_deleted", "undo_after", "letter_taken_back", "word_taken_back", "checkboxes", "checklist_on", "moved_with_a_line_added", "moved_with_a_line_edited", "long_text")
 
 
 def main():

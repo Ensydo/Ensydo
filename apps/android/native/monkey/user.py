@@ -9,6 +9,8 @@ meanwhile, also while the user types."""
 
 import argparse
 import copy
+import datetime
+import itertools
 import json
 import random
 import re
@@ -25,11 +27,25 @@ NEVER = re.compile(r"logout|log-out|delete-account|account-delete|signin|sign-ou
                    r"recovery|device-link|agent|feedback|import|offer|usage|plan-|language|leave|share|invite|group|reset|dev-|attach|viewer|privacy|about|email|password|start-go|showcase")
 
 
+MADE = itertools.count()
+
+
 class Task:
     def __init__(self, title, parent=None):
         self.title, self.parent = title, parent
         self.done = False
         self.notes, self.comments, self.lines = [], [], {}
+        # Its list; None: read there.
+        self.list = None
+        self.made = next(MADE)  # (what it stays known by through a rename and an undo)
+        # A repeating one: the date it's on, and how often each device ticked it since both knew the same.
+        self.start, self.here, self.there, self.ticked = None, 0, 0, 0.0
+        self.finished = 0
+
+    @property
+    def ticks(self):
+        """How many of its dates are finished. The same one, ticked on both devices, is one."""
+        return self.finished + max(self.here, self.there)
 
 
 def typing_into(focused, tag):
@@ -69,6 +85,12 @@ class User:
         self.draft = ""  # the one the next new task's card has
         self.unchecked = 0
         self.theirs = set()  # words the other device wrote in notes
+        self.places = {}  # the lists' ids, by name
+        self.alone = 0.0  # when the phone last lost its network
+        self.apart = 0.0  # when the devices last had something the other can't have known yet
+        # The tasks (their `made`) one device moved or undid a tick of since both knew the same: see `stray`.
+        self.strayed_here, self.strayed_there = set(), set()
+        self.told_at = 0.0  # when the other device last changed something a row shows
         self.pluses = 0  # taps of +: after the third, it shows once that it can be dragged
 
     # --- words
@@ -143,7 +165,9 @@ class User:
             if row.window != s.window or row.middle[1] > bottom - 10 or row.top < top:
                 continue
             title = next((t for t in self.tasks if t in row.words()), None)
-            if title and s.find("check-" + row.tag[5:]):
+            box = s.find("check-" + row.tag[5:])
+            # (A repeating task's finished dates have rows of their own, with its title.)
+            if title and box and not (self.tasks[title].start and "x" in box):
                 found[title] = row
         return found
 
@@ -164,6 +188,7 @@ class User:
 
     def add(self):
         p = self.phone
+        page = p.last.text("list-title")
         self.plus(p.need("new-task", 1))
         p.need("new-task-input")
         kept = self.left_there()
@@ -177,7 +202,8 @@ class User:
             again = more == 0 and self.random.random() < 0.3 and p.last.has("new-task-again")
             self.told("add", title, "and another" if again else "")
             p.tap("new-task-again" if again else "new-task-save")
-            self.tasks[title] = Task(title)
+            self.tasks[title] = task = Task(title)
+            task.list = page if page in self.places else None
             self.before = None
             if not again:
                 break
@@ -240,8 +266,8 @@ class User:
             if not self.phone.wait(self.rows, 5):
                 raise Missed("a task in the Inbox")
             self.open_task()
-        self.opened()
-        for name in self.random.sample(["rename", "write_notes", "write_together", "comment", "comment", "subtask", "checklist", "tick_line"], self.random.choice([2, 3, 4])):
+        self.opened(repeating=True)
+        for name in self.random.sample(["move", "rename", "write_notes", "write_together", "comment", "comment", "subtask", "checklist", "tick_line"], self.random.choice([2, 3, 4])):
             told = len(self.did)
             try:
                 getattr(self, name)()
@@ -250,9 +276,10 @@ class User:
             self.phone.look()
             self.phone.sound()
 
-    def opened(self):
+    def opened(self, repeating=False):
+        """The open task. A repeating one is only moved and ticked: what else is on it, its finished dates have too."""
         title = self.card()
-        if title is None or title not in self.tasks:
+        if title is None or title not in self.tasks or self.tasks[title].start and not repeating:
             raise Missed("an open task")
         return self.tasks[title]
 
@@ -329,6 +356,41 @@ class User:
                 self.told("(the keyboard made", was, "into", made + ")")
                 task.notes[task.notes.index(was)] = made
 
+    def move(self):
+        """The open task to another list. It gets a new id there; the card stays open on it."""
+        task = self.opened(repeating=True)
+        if task.parent:
+            raise Missed("a task that isn't under another")
+        if task.made in self.strayed_there:
+            raise Missed("a task the other device didn't just move")
+        p = self.phone
+        p.hide_keyboard()
+        self.menu("menu-move")
+        p.need("move-page")
+        p.settle()
+        to = {n.tag: next((w for w in n.words() if w in self.places), None) for n in p.last.every("move-to-")}
+        free = [tag for tag, name in to.items() if name and name != task.list]
+        if not free:
+            p.key(BACK)
+            raise Missed("another list")
+        tag = self.random.choice(sorted(free))
+        self.told("move", task.title, "to", to[tag])
+        before = copy.deepcopy(self.tasks)
+        p.tap(tag)
+        task.list = to[tag]
+        self.stray(task, here=True)
+        # (A pick goes one level up: the menu is still open, over the card.)
+        menu = p.wait(lambda s: not s.has("move-page") and s.text("more-menu") == task.title, 10)
+        if not menu:
+            raise Broken(f"moved {task.title!r} to {to[tag]}: the menu has {p.last.text('more-menu')!r}")
+        p.key(BACK)
+        p.wait(lambda s: not s.has("more-menu"), 5)
+        if not p.wait(lambda s: self.card(s) == task.title or self.hides_title(s)):
+            raise Broken(f"moved {task.title!r} to {to[tag]}: the card has {self.card()!r}")
+        self.before = before
+        if self.random.random() < 0.4:
+            self.undo()
+
     # --- what the account's other device does meanwhile
 
     def write_together(self):
@@ -380,8 +442,38 @@ class User:
         """What the open card's notes say, as far as they show."""
         return "\n".join(n.text for n in (s or self.phone.last).every("notes-row-") if n.text)
 
+    def finished_date(self, t):
+        """A date of a repeating task that's done: a task of its own with the same title."""
+        return t["done"] and not t["repeat"] and t["title"] in self.tasks and bool(self.tasks[t["title"]].start)
+
+    def once_more(self, task, here):
+        """Whether this device may tick the repeating [task]: once, until both know of it. After the other's tick only if
+        that came while the phone had no network, so that it's surely the same date."""
+        mine, other = (task.here, task.there) if here else (task.there, task.here)
+        # (Else its date could be finished twice, or not at all: see `stray`.)
+        if task.made in self.strayed_here | self.strayed_there and (other or not here):
+            return False
+        return bool(task.start) and not mine and (not other or self.phone.offline and task.ticked > self.alone)
+
+    def stray(self, task, here):
+        """One device moved it, or undid its tick, and the other can't know yet: that one leaves it alone.
+
+        Moved to two lists at once it stays in both, on purpose. A date ticked on both is finished once only while the
+        task is the same one on both and neither takes its tick back (DKxzZ0jS). An undo doesn't unmake this.
+        """
+        (self.strayed_here if here else self.strayed_there).add(task.made)
+        self.apart = time.monotonic()
+
+    def may(self, what, task):
+        """Whether the other device may do that to [task]."""
+        if what == "tick again":
+            return self.once_more(task, here=False)
+        if what == "move":
+            return task.parent is None and task.made not in self.strayed_here
+        return not task.start
+
     def id_of(self, task):
-        found = next((t["id"] for t in tasks_there() if t["title"] == task.title), None)
+        found = next((t["id"] for t in tasks_there() if t["title"] == task.title and not self.finished_date(t)), None)
         if found is None:
             raise Missed("that task on the other device")
         return found
@@ -393,20 +485,24 @@ class User:
         if p.last.has("card-surface") and card not in self.tasks:
             raise Missed("a task the other device may change")
         # What the newer change wins (a title, a tick) only when both have the same: else the clocks would decide.
-        what = self.random.choice(["comment", "notes", "subtask"] if card or p.offline else ["comment", "notes", "subtask", "rename", "rename", "tick", "delete"])
+        free = ["comment", "notes", "subtask", "move", "move"]
+        if card is None:
+            free += ["tick again"] * 2 + ([] if p.offline else ["rename", "rename", "tick", "delete"])
+        what = self.random.choice(free)
         if not p.offline:
             self.compare()
         parents = {t.parent for t in self.tasks.values()}
-        there = {t["title"]: t["id"] for t in tasks_there()}
+        there = {t["title"]: t["id"] for t in tasks_there() if not self.finished_date(t)}
         free = [card] if card else sorted(self.tasks)
-        free = [t for t in free if t in there and (what not in ("tick", "delete") or t not in parents)]
+        free = [t for t in free if t in there and (what not in ("tick", "delete") or t not in parents) and self.may(what, self.tasks[t])]
         # (Mostly one that shows.)
         shown = [t for t in free if t in self.rows()]
         if not free:
             raise Missed("a task on the other device")
         title = self.random.choice(shown or free)
         task, number, word = self.tasks[title], there[title], self.word()
-        self.told("the other device:", what, title, word if what in ("comment", "notes", "subtask", "rename") else "")
+        to = self.random.choice(sorted(set(self.places) - {task.list})) if what == "move" else None
+        self.told("the other device:", what, title, to or (word if what in ("comment", "notes", "subtask", "rename") else ""))
         self.before = None
         if what == "comment":
             cli("comment", number, word)
@@ -418,6 +514,17 @@ class User:
         elif what == "subtask":
             cli("add", word, "--parent", number)
             self.tasks[word] = Task(word, title)
+        elif what == "move":
+            here = p.last.text("list-title")
+            cli("edit", number, "--list", self.places[to])
+            task.list = to
+            self.stray(task, here=False)
+            if title in shown and not p.offline and here in self.places and here != to and not p.wait(lambda s: s.text("list-title") != here or title not in self.rows(s), 30):
+                raise Broken(f"the other device's move of {title!r} never came: its row is still in {here} after 30 s")
+        elif what == "tick again":
+            cli("done", number)
+            task.there += 1
+            self.apart = task.ticked = time.monotonic()
         elif what == "tick":
             row = shown and self.rows()[title]
             box = row and p.last.find("check-" + row.tag[5:])
@@ -433,6 +540,8 @@ class User:
             now = f"{title} {word}"
             cli("edit", number, "--title", now)
             self.renamed(title, now)
+        if what in ("rename", "tick", "delete"):
+            self.told_at = time.monotonic()
         if what in ("rename", "delete") and not p.wait(lambda s: not any(title in row.words() for row in s.every("task-")), 30):
             raise Broken(f"the other device's change ({what} {title!r}) never came: its row is still there after 30 s")
 
@@ -532,10 +641,12 @@ class User:
         rows = self.rows(self.phone.settle())
         # Ticking one with subtasks or an open checklist may ask first: not this user's business.
         parents = {t.parent for t in self.tasks.values()}
-        free = [t for t in sorted(rows) if t not in parents]
+        free = [t for t in sorted(rows) if t not in parents and (not self.tasks[t].start or self.once_more(self.tasks[t], here=True))]
         if not free:
             raise Missed("a row to tick")
         title = self.random.choice(free)
+        if self.tasks[title].start:
+            return self.tick_again(self.tasks[title], rows[title])
         self.told("untick" if self.tasks[title].done else "tick", title)
         before = copy.deepcopy(self.tasks)
         self.phone.tap("check-" + rows[title].tag[5:])
@@ -544,8 +655,23 @@ class User:
         if self.random.random() < 0.35:
             self.undo()
 
+    def tick_again(self, task, row):
+        """A repeating task: it goes on to its next date, and the finished one stays as a task of its own."""
+        self.told("tick the repeating", task.title)
+        before = copy.deepcopy(self.tasks)
+        self.phone.tap("check-" + row.tag[5:])
+        task.here += 1
+        self.before = before
+        self.apart = task.ticked = time.monotonic()
+        # (Ticked on the other device too, an undo here would be about both.)
+        if not task.there and self.random.random() < 0.35:
+            self.stray(task, here=True)
+            self.undo()
+
     def delete(self):
         task = self.opened()
+        if any(t.start and t.parent for t in self.tasks.values()):
+            raise Missed("a task with nothing repeating under it")
         p = self.phone
         p.hide_keyboard()
         self.menu("menu-delete")
@@ -575,6 +701,8 @@ class User:
         if len(rows) < 2:
             raise Missed("two rows")
         what, where = self.random.sample(sorted(rows), 2)
+        if self.tasks[what].start:
+            raise Missed("a row without a date to drag")
         a, b = rows[what].middle, rows[where].middle
         self.told("drag", what, "to", where)
         self.phone.drag(a, (a[0], (a[1] + b[1]) / 2), b, (b[0], b[1] + self.random.choice([-8, 8])), held=700, ms=900)
@@ -674,8 +802,15 @@ class User:
         time.sleep(1)
 
     def network(self):
+        if not self.phone.offline:
+            # (Else a row it hasn't heard about yet stays wrong for as long as there's no network.)
+            time.sleep(max(0, self.told_at + 30 - time.monotonic()))
         self.told("the network is back" if self.phone.offline else "no network")
+        self.apart = time.monotonic()
         self.phone.network(self.phone.offline)
+        if self.phone.offline:
+            time.sleep(1)
+            self.alone = time.monotonic()
 
     def away(self):
         self.told("leave the app and come back")
@@ -787,6 +922,7 @@ class User:
             wrong = self.differs(tasks_there())
             if not wrong:
                 self.unchecked, self.moved = 0, False
+                self.agreed()
                 return
             if time.monotonic() > end:
                 raise Broken("the core has something else than what was done:\n  " + "\n  ".join(wrong[:12]))
@@ -794,10 +930,22 @@ class User:
 
     moved = False
 
+    def agreed(self):
+        """After some time each device knows what was done on the other."""
+        if time.monotonic() - self.apart < 20:
+            return
+        for task in self.tasks.values():
+            task.finished, task.here, task.there = task.ticks, 0, 0
+        self.strayed_here, self.strayed_there = set(), set()
+
     def differs(self, there):
-        by_id = {t["id"]: t["title"] for t in there}
-        seen, wrong = {}, []
+        by_id = {id: t["title"] for t in there for id in [*t["formerIds"], t["id"]]}
+        lists = {t["title"]: t["list"] for t in there if not self.finished_date(t)}
+        seen, wrong, finished = {}, [], {}
         for t in there:
+            if self.finished_date(t):
+                finished.setdefault(t["title"], []).append(t["start"]["date"])
+                continue
             if t["title"] in seen:
                 wrong.append(f"{t['title']!r} is there twice")
             seen[t["title"]] = t
@@ -815,6 +963,19 @@ class User:
                 task.parent = parent
             elif parent != task.parent:
                 wrong.append(f"{title!r} is under {parent!r}, not {task.parent!r}")
+            # Under another task it's where that is; else where it was moved to.
+            if parent is not None:
+                task.list = None
+                if t["list"] != lists[parent]:
+                    wrong.append(f"{title!r} is in {t['list']}, the task it's under in {lists[parent]}")
+            elif task.list is None:
+                task.list = t["list"]
+            elif t["list"] != task.list:
+                wrong.append(f"{title!r} is in {t['list']}, not {task.list}")
+            if task.start:
+                dates = [str(task.start + datetime.timedelta(days=n)) for n in range(task.ticks + 1)]
+                if sorted(finished.get(title, [])) != dates[:-1] or not t["repeat"] or t["start"]["date"] != dates[-1]:
+                    wrong.append(f"the repeating {title!r} is on {t['start']} with {sorted(finished.get(title, []))} finished, not on {dates[-1]} with {dates[:-1]}")
             # (Twice only what the keyboard made of two words.)
             wrong += [f"{title!r} has {w!r} {t['body'].count(w)} times in its notes, not {task.notes.count(w)}: {t['body']!r}" for w in sorted(set(task.notes)) if t["body"].count(w) != task.notes.count(w)]
             comments = json.dumps(t["comments"])
@@ -830,6 +991,7 @@ class User:
         ("add", 10), ("open_task", 12), ("work", 10), ("rename", 6), ("write_notes", 6), ("comment", 5), ("subtask", 4), ("checklist", 5), ("tick_line", 4),
         ("tick", 9), ("delete", 2), ("drag", 5), ("search", 3), ("go", 12), ("scroll", 6), ("back", 9), ("anything", 9), ("abandon", 1),
         ("turn", 2), ("theme", 1), ("font", 1), ("network", 2), ("away", 3), ("killed", 3), ("other_device", 7), ("write_together", 4),
+        ("move", 7),
     ]
 
     def step(self):
@@ -874,12 +1036,19 @@ class User:
     def run(self, until, steps):
         n = 0
         self.begin()
-        there = self.there_before()
+        self.there_before()
         self.taken += self.draft
+        self.places = {place["name"]: place["id"] for place in json.loads(cli("lists", "--json")) if place["name"] in ("Inbox", "Quiet corner", "Loud corner")}
+        # From tomorrow on: each tick is one day further, whatever the time is.
+        for name in self.random.sample(sorted(self.places), 2):
+            cli("add", self.word(), "--list", self.places[name], "--start", "tomorrow", "--repeat", "daily")
+        there = tasks_there()
         titles = {t["id"]: t["title"] for t in there}
         for t in there:
             self.tasks[t["title"]] = task = Task(t["title"], titles.get(t["parent"]))
             task.done = t["done"]
+            task.list = None if t["parent"] else t["list"]
+            task.start = datetime.date.fromisoformat(t["start"]["date"]) if t["repeat"] else None
             task.lines = {line["text"]: line["done"] for line in t["checklist"]}
         while time.monotonic() < until and n < steps:
             n += 1
