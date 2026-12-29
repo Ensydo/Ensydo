@@ -61,6 +61,7 @@ const SEEDS: number[] = [
   592861755, // A task duplicated, then moved to a list deleted for good: it's back beside its copy
   1147467746, // A task renamed, then deleted for good: it's back with its newer name
   2147483622, // A subtask went to its parent's list in the restore's sync: its file goes along
+  373357663, // A file taken out of a task offline that another deleted for good: it stays out
   1285077342, // A file taken out of a task on one device, and out of its duplicate on another
 ];
 
@@ -297,6 +298,40 @@ async function household(seed: number) {
   };
 
   /**
+   * What someone took out of a task of `b` (a file, a line) after the backup, and hadn't sent when
+   * the task was deleted for good: their device keeps that change, and the task that comes back gets
+   * it, as it gets a newer name. Only what they took out: not if it's anywhere else, and only what
+   * was put in before they did.
+   */
+  const takenOutSince = async (b: Backup) => {
+    const words = (x: string) => x.match(/\b[a-z]+-[a-z]\d+\b/g) ?? [];
+    const [out, left] = [new Set<string>(), new Set<string>()];
+    const removed = new Map<string, string>();
+    for (const d of everyone)
+      for (const k of await d.person.engine.rescued())
+        for (const [at, v] of values(k.payload))
+          if (at.endsWith('/deletedAt') && v.value !== 'null') {
+            const entry = `${k.id} ${at.slice(0, at.lastIndexOf('/') + 1)}`;
+            if (v.time > (removed.get(entry) ?? '')) removed.set(entry, v.time);
+          }
+    const live = (r: LocalRecord) => {
+      const has = values(r.payload);
+      return [...has].filter(([k]) => {
+        const end = has.get(`${k.slice(0, k.lastIndexOf('/') + 1)}deletedAt`);
+        return !k.includes('/') || !end || end.value === 'null';
+      });
+    };
+    for (const r of b.records)
+      for (const [k, v] of live(r)) {
+        const at = k.includes('/') && removed.get(`${r.id} ${k.slice(0, k.lastIndexOf('/') + 1)}`);
+        for (const t of words(v.value)) (at && at > v.time ? out : left).add(t);
+      }
+    for (const r of (await everything()).records)
+      for (const [, v] of live(r)) for (const t of words(v.value)) left.add(t);
+    return out.difference(left);
+  };
+
+  /**
    * What may be there twice after `b` is restored on `to`: what two of them made two of (a copy,
    * the same task moved to two lists); what someone moved that `to` can't know of yet, or to a list
    * I may only view (a restore leaves out only what's where I may write); and what was
@@ -439,6 +474,7 @@ async function household(seed: number) {
     say,
     see,
     takenOut,
+    takenOutSince,
     twice,
     mayLack,
     lacks,
@@ -477,8 +513,14 @@ async function expectPrivate(h: Household) {
  * shows a task in the one it got first (docs/decisions/the-server-keeps-record-ids-unique-…), but
  * all of them on every device.
  */
-async function expectSettled(h: Household, restored: LocalRecord[], apart = false, heard = false) {
-  const taken = heard ? new Set<string>() : await h.takenOut();
+async function expectSettled(
+  h: Household,
+  restored: LocalRecord[],
+  apart = false,
+  /** What may go; unset: what anyone took out themselves */
+  may?: Set<string>,
+) {
+  const taken = may ?? (await h.takenOut());
   await settle(h);
   const [first, ...rest] = h.devices.map((d) => d.person);
   const end = await all(first!.engine);
@@ -512,7 +554,8 @@ async function later(h: Household) {
 
 /**
  * Restored on `to`: what it says there right away, and what it comes to everywhere. `heard`:
- * everyone has everything, so nothing that comes back may go again.
+ * everyone has everything, so nothing that comes back may go again but what someone took out since
+ * (`takenOutSince`).
  */
 async function expectRestored(
   h: Household,
@@ -528,8 +571,9 @@ async function expectRestored(
   for (const d of h.devices)
     for (const r of await all(d.person.engine)) if (!here.has(r.id)) unheard.add(r.id);
   h.cuts.delete(to);
+  const since = heard ? await h.takenOutSince(b) : undefined;
   const others = {
-    gone: heard ? new Set<string>() : await h.takenOut(),
+    gone: since ?? (await h.takenOut()),
     twice,
     mayLack: h.mayLack,
     called: (r: LocalRecord) =>
@@ -564,7 +608,7 @@ async function expectRestored(
     }
   }
   await h.see(to);
-  const end = await expectSettled(h, await all(to.person.engine), apart, heard);
+  const end = await expectSettled(h, await all(to.person.engine), apart, since);
   if (!apart) expect([...doubles(end)].filter((t) => !known.twice.has(t))).toEqual([]);
 }
 
