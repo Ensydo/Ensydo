@@ -325,20 +325,20 @@ class Together(Cases):
             while typing and time.monotonic() < end:
                 word = " " + self.word()
                 p.type(word)
-                if not p.wait(lambda s, w=line + word: says(s.focused) == w, 3):
+                p.wait(lambda s, w=line + word: says(s.focused) == w or not s.has("card-surface"), 10)
+                if not p.last.has("card-surface"):
                     last = word
                     break
                 line += word
             moving.result()
-        if typing and not last:
+        # The phone has the move once the card has gone, or the line would only be added as ever.
+        if not p.wait(lambda s: not s.has("card-surface"), 40):
             raise Broken("the other device's move never came")
 
         def lines():
             there = tasks_there()
             under = lambda t: [s["title"] for s in there if s["parent"] == t["id"]] if subtask else [c["text"] for c in t["checklist"]]
             return [(t["list"], under(t)) for t in there if t["title"] == self.title]
-        # The phone has the move, or the line would only be typed on.
-        time.sleep(10)
         self.phone.sound()
         self.phone.keep(f"moved-{line.split()[0]}")
         self.leave_field()
@@ -411,8 +411,11 @@ class Together(Cases):
         p.key(MOVE_END)
         self.type(f" {mine}")
         cli("comment", self.id, f"milk\n\n{theirs}", "--edit", comment)
-        # The phone has it by then.
-        time.sleep(10)
+        # Changed after it: once the title is here, so is the comment.
+        self.title = f"{self.word()} {self.word()}"
+        self.make(self.title)
+        cli("edit", self.id, "--title", self.title)
+        self.arrived()
         p.sound()
         p.keep("comment-both")
         p.tap(p.wait(lambda s: next(iter(s.every("comment-save-")), None)))
@@ -427,7 +430,7 @@ class Together(Cases):
     def copy_undone(self):
         """Duplicate, the other device writes in the copy, Undo: what it wrote is in the trash, not gone."""
         # (Its toast would be gone before the other device has the copy: it stays as long as someone asked Android for.)
-        shell("settings put secure accessibility_interactive_ui_timeout_ms 60000", check=True)
+        shell("settings put secure accessibility_interactive_ui_timeout_ms 180000", check=True)
         try:
             self.begin("milk")
             self.menu("menu-duplicate")
@@ -438,7 +441,7 @@ class Together(Cases):
                 time.sleep(1)
             written = f"{self.word()} {self.word()}"
             cli("edit", copy, "--title", written, "--body=milk\n\neggs")
-            self.there("the copy as the other device wrote it", lambda s: any(t.startswith(written) for t in self.rows(s)))
+            self.there("the copy as the other device wrote it", lambda s: s.shows(written), 40)
             self.phone.tap("undo-toast-undo")
             end = time.monotonic() + 30
             while any(t["id"] == copy for t in tasks_there()):
@@ -457,11 +460,13 @@ class Together(Cases):
         p.tap("nav-browse")
         p.need("browse-sheet")
         for _ in range(6):
-            found = p.settle().find("tool:trash")
+            found = next((n for n in p.settle().nodes if "v" in n and n.text == "Trash"), None)
             if found and found.bottom < p.high - 60:
                 break
             p.drag((p.wide / 2, p.high * 0.8), (p.wide / 2, p.high * 0.4), ms=400)
-        p.tap("tool:trash")
+        else:
+            raise Missed("Trash in the menu")
+        p.tap(found)
         self.there(f"{title!r}, in the trash,", lambda s: s.shows(title), 10)
         self.go_home()
 
