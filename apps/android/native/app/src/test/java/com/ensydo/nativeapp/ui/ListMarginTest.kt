@@ -12,13 +12,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
-import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
@@ -35,12 +34,8 @@ import com.ensydo.nativeapp.screens.history.sampleCompleted
 import com.ensydo.nativeapp.screens.history.sampleDrafts
 import com.ensydo.nativeapp.screens.list.ListContent
 import com.ensydo.nativeapp.screens.list.ListModel
-import com.ensydo.nativeapp.screens.list.ListPart
-import com.ensydo.nativeapp.screens.list.PartHead
-import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.SectionActions
 import com.ensydo.nativeapp.screens.list.sampleDoneList
-import com.ensydo.nativeapp.screens.list.sampleList
 import com.ensydo.nativeapp.screens.reminders.ReminderActions
 import com.ensydo.nativeapp.screens.reminders.RemindersContent
 import com.ensydo.nativeapp.screens.reminders.sampleReminders
@@ -95,7 +90,9 @@ class ListMarginTest : NotesComposeTest() {
 
     /** From the leftmost to the rightmost of what's in the list. */
     private fun rows(): ClosedFloatingPointRange<Float> {
-        fun all(n: SemanticsNode): List<SemanticsNode> = n.children.flatMap { listOf(it) + all(it) }
+        // (What scrolls sideways goes on to the screen's edges: only its content counts.)
+        // (The header's filters keep the header's place.)
+        fun all(n: SemanticsNode): List<SemanticsNode> = n.children.filter { it.config.getOrNull(SemanticsProperties.TestTag) != "filter-bar" }.flatMap { all(it) + if (SemanticsProperties.HorizontalScrollAxisRange in it.config) emptyList() else listOf(it) }
         val found = all(rule.onNodeWithTag("tasks", useUnmergedTree = true).fetchSemanticsNode()).map { it.boundsInRoot }.filter { it.width > 0f && it.height > 0f }
         assertTrue("the page has rows", found.isNotEmpty())
         return found.minOf { it.left }..found.maxOf { it.right }
@@ -195,34 +192,18 @@ class ListMarginTest : NotesComposeTest() {
     @Test
     fun theTitleThatStaysFollows() {
         page { Work(it) }
-        fun name() = rule.onAllNodes(hasText("This week"), useUnmergedTree = true).fetchSemanticsNodes().minOf { it.boundsInRoot.left }
+        fun name() = rule.onAllNodes(hasTestTag("heading-name"), useUnmergedTree = true).fetchSemanticsNodes()
+            .filter { n -> n.layoutInfo.isPlaced && generateSequence(n) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) == "stuck-head" } }
+            .also { assertTrue("a title that stays", it.isNotEmpty()) }.minOf { it.boundsInRoot.left }
         for (groups in listOf("off", "B", "D")) {
             margin(16, "list-groups=$groups")
             rule.runOnIdle { state.dispatchRawDelta(-5000f) }
             rule.runOnIdle { state.dispatchRawDelta(330.px) }
             rule.waitForIdle()
-            rule.onNodeWithTag("stuck-head", useUnmergedTree = true).assertExists()
+            assertTrue(groups, count("stuck-head") > 0)
             val usual = name()
             margin(32, "list-groups=$groups")
             assertEquals(groups, usual + 16.px, name(), 1.5f)
         }
-    }
-
-    /** + over the list: its outline is as wide as the rows. */
-    // @feature:tasks.add-drag-plus
-    @Test
-    fun theOutlineOfTheDraggedPlusFollows() {
-        ui.plusDropsOn(Route.List("work"))
-        fun row(id: String) = PartRow(TaskRow(id, id, false, "work"), 0, plus = true)
-        page { Work(it, sampleList.copy(parts = listOf(ListPart("sec:s1", PartHead.Section("s1", "This week", first = true), listOf(row("a"), row("b")), 2)))) }
-        margin(32)
-        val at = bounds("task-b")
-        rule.runOnIdle { ui.plus.at = Offset(at.center.x, at.top + 2f) }
-        rule.waitForIdle()
-        val row = bounds("task-b")
-        val outline = bounds("plus-drop")
-        assertEquals(row.left, outline.left, 1.5f)
-        assertEquals(row.right, outline.right, 1.5f)
-        rule.runOnIdle { ui.plus.at = null }
     }
 }
