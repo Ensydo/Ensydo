@@ -18,6 +18,7 @@ import {
   generateKey,
   habitPrefsRecordId,
   HttpError,
+  markRead,
   MemoryStorage,
   moveHabit,
   moveItem,
@@ -27,6 +28,7 @@ import {
   readAttachment,
   restoreFiles,
   setCheckin,
+  setFollow,
   SyncEngine,
   updateHabit,
   updateItem,
@@ -454,6 +456,26 @@ describe('a backup restored after its tasks were deleted for good', () => {
         ],
         habitsHidden: [`cat:${await id('habitCategory')}`],
       });
+    }
+  });
+
+  it('is still followed, and what was read of it stays read', async () => {
+    const { server, devices, list } = await setup(2);
+    const [a] = devices as [SyncEngine];
+    const task = await createItem(a, list, { title: 'one', order: 'a0' });
+    await setFollow(a, task, true);
+    await markRead(a, task);
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await purgeItems(a, [task]);
+    await a.sync();
+    await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    for (const e of devices) {
+      const [back] = await titled(e, 'one');
+      expect(back!.id).not.toBe(task);
+      for (const kind of ['follow', 'read'])
+        expect((await ofTypes(e, kind)).map((r) => fields(r).item)).toContain(back!.id);
     }
   });
 
