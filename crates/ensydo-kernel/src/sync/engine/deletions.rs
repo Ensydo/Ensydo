@@ -657,6 +657,30 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         .await
     }
 
+    /// Notes (`moves_to_check`) check-ins that stay when their routine goes (one of `going`), by their
+    /// own ID: they came while it was here, and its copy may have been here even longer, so nothing
+    /// else says to look at them (`checkins_left_behind`, AfgZ1ESQ).
+    pub(super) async fn note_checkins_of(
+        &self,
+        going: &[LocalRecord],
+        goes_too: impl Fn(&str) -> bool,
+    ) -> Result<()> {
+        let habit = |r: &&LocalRecord| r.payload.as_ref().is_some_and(|p| type_of(p) == "habit");
+        for routine in going.iter().filter(habit) {
+            let logs = self.storage.habit_logs(&routine.space_id, &routine.id);
+            for log in logs.await? {
+                let of_it = log.payload.as_ref().is_some_and(|p| {
+                    type_of(p) == "habitLog"
+                        && str_field(fields_of(p), "habit") == Some(&routine.id)
+                });
+                if of_it && !goes_too(&log.id) {
+                    self.st().moves_to_check.insert(log.id);
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// `dropPurged`: drops local copies of records purged on the server; returns the ones it had.
     /// Changes made here that the server didn't have are kept (Rescued), not dropped with them.
     pub(crate) async fn drop_purged(&self, purged: &[PurgedRecord]) -> Result<Vec<Purge>> {
@@ -665,7 +689,6 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         }
         let mut had = Vec::new();
         let mut records = Vec::new();
-        let mut gone_routines: Vec<(String, String)> = Vec::new();
         // Moved here too, and gone where it was: another device moved it, maybe to the same list
         // (`moved/join.rs`).
         let queue = self.queue::<QueuedPurge>(meta::PURGES).await?;
@@ -701,24 +724,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             {
                 self.st().moves_to_check.insert(cur.id.clone());
             }
-            if cur.payload.as_ref().is_some_and(|p| type_of(p) == "habit") {
-                gone_routines.push((cur.space_id.clone(), cur.id.clone()));
-            }
             records.push(cur);
         }
-        // Check-ins that stay when their routine goes, by their own ID: they came while it was here,
-        // and its copy may have been here even longer, so nothing else says to look at them
-        // (`checkins_left_behind`, AfgZ1ESQ).
-        for (space, habit) in &gone_routines {
-            for log in self.storage.habit_logs(space, habit).await? {
-                let of_it = log.payload.as_ref().is_some_and(|p| {
-                    type_of(p) == "habitLog" && str_field(fields_of(p), "habit") == Some(habit)
-                });
-                if of_it && !purged.iter().any(|p| p.id == log.id) {
-                    self.st().moves_to_check.insert(log.id);
-                }
-            }
-        }
+        self.note_checkins_of(&records, |id| purged.iter().any(|p| p.id == id))
+            .await?;
         // A list made here that the server never had, and whose key was deleted for good: it's one
         // another device brought back and deleted since (`bring_back_restored`), gone too. (Only
         // a copy has a base before the server had it: one restored from a backup stays.)
