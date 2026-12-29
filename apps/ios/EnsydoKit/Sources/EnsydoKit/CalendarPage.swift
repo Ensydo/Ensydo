@@ -114,6 +114,8 @@ public struct CalendarDays: Hashable, Sendable, Decodable {
     public let untimed: [CalendarMonth.Item]
     /// By start.
     public let blocks: [Block]
+    /// Nil after today, and when no routine shows.
+    public let ring: DayRing?
     public var id: String { date }
     public var empty: Bool { spans.isEmpty && untimed.isEmpty && blocks.isEmpty }
   }
@@ -126,4 +128,12 @@ public struct CalendarDays: Hashable, Sendable, Decodable {
   /// Those over several days, on the lines above the untimed ones.
   public let bars: [CalendarMonth.Bar]
   public let days: [Day]
+  /// Those the days' rings count, in their order.
+  public var routines: [DayRing.Routine] { counted ?? [] }
+  private let counted: [DayRing.Routine]?
+
+  private enum CodingKeys: String, CodingKey {
+    case from, prev, next, today, nextDayAt, bars, days
+    case counted = "routines"
+  }
 }

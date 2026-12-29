@@ -44,6 +44,29 @@ extension SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:calendar.routine-rings
+  @Test func aDaysRoutinesAreARing() async throws {
+    let s = try await started()
+    _ = try await made(s, "Read", [.icon(.lucide("book-open")), .color("orange")])
+    _ = try await made(s, "Stretch")
+    let page = try await screen(
+      s, .page(.calendarDays(from: "2026-11-10", count: 2)), as: CalendarDays.self
+    ) { $0.routines.count == 2 }
+    let today = page.days[0]
+    #expect(today.ring?.done == 0 && today.ring?.count == 2)
+    #expect(page.days[1].ring == nil)
+    let read = try #require(page.routines.first { $0.name == "Read" })
+    #expect(read.color == "orange" && !read.chore)
+
+    s.tap(read, on: today)
+    let done = try await screen(
+      s, .page(.calendarDays(from: "2026-11-10", count: 2)), as: CalendarDays.self
+    ) { $0.days[0].ring?.done == 1 }
+    let at = try #require(done.routines.firstIndex(of: read))
+    #expect(done.days[0].ring?.states[at] == "done")
+    #expect(s.problem == nil)
+  }
+
   // @feature:habits.in-list
   @Test func aListsRoutinesComeWithIt() async throws {
     let s = try await started()
