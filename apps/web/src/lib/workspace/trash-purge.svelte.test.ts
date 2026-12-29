@@ -25,6 +25,7 @@ import {
   createItem,
   createList,
   generateKey,
+  type LocalRecord,
   MemoryStorage,
   SyncEngine,
   updateItem,
@@ -131,11 +132,14 @@ async function withListsTask() {
   return { ...world, inbox, task };
 }
 
+type Fields = { title: string; deletedAt?: string | null };
+const fieldsOf = (r: LocalRecord | undefined) => (r?.payload as { fields: Fields } | null)?.fields;
+
 /** The tasks of a list as stored: their titles and whether they're in the trash */
 async function stored(storage: MemoryStorage, list: string) {
   const items = (await storage.bySpace(list)).filter((r) => r.payload?.type === 'item');
   return items.map((r) => {
-    const { title, deletedAt } = r.payload!.fields as { title: string; deletedAt?: string | null };
+    const { title, deletedAt } = fieldsOf(r)!;
     return { id: r.id, title, trashed: !!deletedAt };
   });
 }
@@ -149,10 +153,7 @@ it('restores a task whose list is deleted to the Inbox, says so, and Undo trashe
   expect(there).toMatchObject({ title: 'Pack', trashed: false });
   expect(there!.id).not.toBe(task);
   expect(await stored(storage, lists[0]!)).toEqual([]);
-  expect((await storage.get(lists[0]!))?.payload?.fields).toHaveProperty(
-    'deletedAt',
-    expect.any(String),
-  );
+  expect(fieldsOf(await storage.get(lists[0]!))).toHaveProperty('deletedAt', expect.any(String));
   expect(toast.said).toMatchObject([
     {
       message: 'Restored to your Inbox, because its list is deleted',
@@ -168,7 +169,7 @@ it('restores a task whose list is deleted to the Inbox, says so, and Undo trashe
 it('restores a task in place without a word when its list is there', async () => {
   const { storage, tasks, act } = await setUp();
   await act.restoreTask(tasks[0]!);
-  expect((await storage.get(tasks[0]!))?.payload?.fields).toMatchObject({ deletedAt: null });
+  expect(fieldsOf(await storage.get(tasks[0]!))).toMatchObject({ deletedAt: null });
   expect(toast.said).toEqual([]);
 });
 
