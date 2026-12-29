@@ -273,7 +273,28 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
             if !deleted {
                 return Ok(None);
             }
-            one(&mut changes, line, "deletedAt", Value::Null);
+            // Undone after the checklist became text: back in the notes, where the others are, unless
+            // it's there already. As a line, nobody would see it.
+            if as_text {
+                let text = map
+                    .and_then(|m| m.get(line))
+                    .and_then(|e| e.get("fields"))
+                    .and_then(Value::as_object);
+                let words = text
+                    .map(|l| text_of(l).trim().to_owned())
+                    .unwrap_or_default();
+                if words.is_empty() || box_of(&stored, line).is_some() {
+                    return Ok(None);
+                }
+                noted = Some(Noted {
+                    was: None,
+                    text: boxed(&words),
+                    done: text.is_some_and(|l| truthy(l.get("done"))),
+                });
+                one(&mut changes, line, "deletedAt", json!(iso_string(now)?));
+            } else {
+                one(&mut changes, line, "deletedAt", Value::Null);
+            }
             line.clone()
         }
     };

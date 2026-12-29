@@ -620,6 +620,16 @@ test('checklist mode: from the description, add, edit, reorder, check, delete wi
     await expect(detail.getByLabel('Description')).toHaveText('');
     await toggle.click();
     await expect(boxes).toHaveText(['milk and honey', 'eggs']);
+
+    // A line deleted, and Undo only once it's text: the line is back among the others (kzi5E7I1).
+    await toggle.click();
+    await items.last().hover();
+    await items.last().getByTestId('checklist-delete').click();
+    await expect.poll(texts).toEqual(['milk and honey']);
+    await toggle.click();
+    await expect(boxes).toHaveText(['milk and honey']);
+    await toast(a, 'Checklist item deleted').getByRole('button', { name: 'Undo' }).click();
+    await expect(boxes).toHaveText(['milk and honey', 'eggs']);
   });
   await ctx.close();
 });
