@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::attachments::file_entry;
 use super::gone::{find_item, item_here};
 use super::items::CopyIds;
-use super::write::{fresh, key_id_for, update_fields};
+use super::write::{fresh, key_id_for, update_fields, update_fields_typed};
 use super::{Result, fail, fields_of, iso_string, parse_date, str_field, type_of};
 use crate::files::encrypt_file;
 use crate::ids::new_id;
@@ -253,7 +253,8 @@ pub fn comment_payload(values: &Obj, t: &str) -> Obj {
     p
 }
 
-/// `editComment`: changes a comment's text, `edited_at` its ISO time.
+/// `editComment`: changes a comment's text, `edited_at` its ISO time. `was`: the text it was typed
+/// over; what came into it since stays.
 ///
 /// # Errors
 /// `No comment …`; the engine's.
@@ -262,11 +263,15 @@ pub async fn edit_comment<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: &str,
     body: Value,
     edited_at: Value,
+    was: Option<&str>,
 ) -> Result<()> {
     let mut changes = Obj::new();
     changes.insert("body".into(), body);
     changes.insert("editedAt".into(), edited_at);
-    update_fields(engine, "comment", id, changes).await
+    match was {
+        Some(was) => update_fields_typed(engine, "comment", id, "body", changes, was).await,
+        None => update_fields(engine, "comment", id, changes).await,
+    }
 }
 
 /// `deleteComment`: deletes a comment (restorable by setting `deletedAt` back to null).

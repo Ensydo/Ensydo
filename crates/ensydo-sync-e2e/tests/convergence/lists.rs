@@ -1153,11 +1153,13 @@ impl Run {
                 let e = Event::Comments(Comments::Delete { now, id });
                 self.act(d, e, &format!("deletes comment {body}"), true);
             } else {
+                let was = Some(body.clone());
                 let body = format!("{} #{}", comment_key(&body), self.token());
                 let e = Event::Comments(Comments::Edit {
                     now,
                     id,
                     body: body.clone(),
+                    was,
                 });
                 self.act(d, e, &format!("edits comment to {body}"), true);
             }

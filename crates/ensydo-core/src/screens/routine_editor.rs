@@ -541,6 +541,10 @@ pub struct Draft {
     /// A new Do routine in a list shared with others: Together or Each of us.
     #[serde(default)]
     pub mode: Mode,
+    /// An edit's draft as the editor opened (the shell sends it back as it came): only what
+    /// changed since is saved, so another device's change meanwhile stays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened: Option<Box<Draft>>,
 }
 
 /// What the shell asks.
@@ -1197,7 +1201,7 @@ fn start(view: &ViewData, id: &str) -> Option<Draft> {
     let text = |k: &str| h.get(k).and_then(Value::as_str).map(str::to_owned);
     let r = h.get("routine");
     let kind = Kind::of(r.and_then(|r| r.get("kind")).and_then(Value::as_str));
-    Some(Draft {
+    let draft = Draft {
         id: Some(id.to_owned()),
         name: text("name").unwrap_or_default(),
         description: text("description").unwrap_or_default(),
@@ -1220,6 +1224,11 @@ fn start(view: &ViewData, id: &str) -> Option<Draft> {
         shape: None,
         list: text("listId").filter(|l| !l.is_empty()),
         mode: Mode::Together,
+        opened: None,
+    };
+    Some(Draft {
+        opened: Some(Box::new(draft.clone())),
+        ..draft
     })
 }
 
@@ -1250,6 +1259,7 @@ fn new_draft(view: &ViewData, now: i64) -> Draft {
         shape: None,
         list: None,
         mode: Mode::Together,
+        opened: None,
     }
 }
 
@@ -1681,11 +1691,21 @@ pub(crate) fn one_line(s: &str) -> String {
     out.trim().to_owned()
 }
 
-/// What saving `d` writes (`HabitEditor.svelte` `save`): the record's changes; none without a
-/// name. `at`: where it goes ([`setting`]). A new routine's list isn't among them: it's
-/// `create_habit`'s (`d.list` when `at.in_list`).
+/// What saving `d` writes (`HabitEditor.svelte` `save`): the record's changes, an edit's only
+/// what differs from the draft it opened with; none without a name. `at`: where it goes
+/// ([`setting`]). A new routine's list isn't among them: it's `create_habit`'s (`d.list` when
+/// `at.in_list`).
 #[must_use]
 pub fn changes(d: &Draft, at: &Setting) -> Option<Obj> {
+    let mut c = values(d, at)?;
+    if let Some(was) = d.opened.as_deref().and_then(|o| values(o, at)) {
+        c.retain(|k, v| was.get(k) != Some(v));
+    }
+    Some(c)
+}
+
+/// All that `d` holds, as it's stored.
+fn values(d: &Draft, at: &Setting) -> Option<Obj> {
     let name = d.name.trim();
     if name.is_empty() {
         return None;

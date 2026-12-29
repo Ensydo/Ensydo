@@ -868,6 +868,7 @@ fn describe_filter_sets_a_saved_filters_description_and_its_view_shows_it() {
         now: NOON,
         id: "f1".into(),
         description: String::new(),
+        was: None,
     });
     assert_eq!(w.fields("f1")["description"], "");
     assert!(w.screen(&key).get("description").is_none());
@@ -877,6 +878,7 @@ fn describe_filter_sets_a_saved_filters_description_and_its_view_shows_it() {
         now: NOON,
         id: "nope".into(),
         description: "x".into(),
+        was: None,
     }));
     assert!(ids.is_empty());
     assert!(error.is_some());
@@ -3947,5 +3949,53 @@ fn the_view_type_events_read_as_json() {
             json!({ "event": "setListLayout", "now": 1, "id": "l1" })
         )
         .is_err()
+    );
+}
+
+// @feature:views.saved-filters @feature:views.filter-description
+#[test]
+fn a_filters_save_writes_only_what_was_changed_in_it() {
+    let mut w = world(&[
+        list("inbox", &json!({ "inbox": true })),
+        list("l1", &json!({})),
+        filter(
+            "f1",
+            &json!({ "icon": "lucide:star", "description": "First",
+                     "rules": { "tags": ["home"], "priorities": [3] } }),
+        ),
+    ]);
+    let came = |w: &mut World, fields: Value| {
+        let f = w.records.get_mut("f1").unwrap().payload.as_mut().unwrap();
+        for (k, v) in fields.as_object().unwrap() {
+            f["fields"][k] = v.clone();
+        }
+    };
+    let e = filter_editor(&w, &json!({ "op": "start", "id": "f1" })).unwrap();
+    let e = tap(&w, &e["draft"], &json!({ "change": "list", "id": "l1" }));
+    // Renamed, and another tag asked for, on another device while the editor is open.
+    came(
+        &mut w,
+        json!({ "name": "Weekend", "rules": { "tags": ["home", "garden"], "priorities": [3] } }),
+    );
+    save_filter(&mut w, &e["draft"]);
+    let f = w.fields("f1");
+    assert_eq!(f["name"], "Weekend");
+    assert_eq!(
+        f["rules"],
+        json!({ "tags": ["home", "garden"], "priorities": [3], "lists": ["l1"] })
+    );
+
+    // The description, typed over what the screen had.
+    came(&mut w, json!({ "description": "First\nfrom the phone" }));
+    w.lists(ListsEvent::DescribeFilter {
+        now: NOON,
+        id: "f1".into(),
+        description: "At first".into(),
+        was: Some("First".into()),
+    });
+    let text = w.fields("f1")["description"].as_str().unwrap().to_owned();
+    assert!(
+        text.contains("At first") && text.contains("from the phone"),
+        "{text}"
     );
 }

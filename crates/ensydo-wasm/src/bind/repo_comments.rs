@@ -93,13 +93,14 @@ pub fn comment_payload(values: &JsValue, t: &str) -> Result<JsValue, JsValue> {
     obj_out(comments::comment_payload(&obj_in(values)?, t))
 }
 
-/// `editComment(engine, id, body, editedAt?)`
+/// `editComment(engine, id, body, editedAt?, was?)`
 #[wasm_bindgen(js_name = "repo_comments__editComment")]
 pub fn edit_comment(
     engine: &SyncEngineJs,
     id: String,
     body: &JsValue,
     edited_at: &JsValue,
+    was: Option<String>,
 ) -> Result<js_sys::Promise, JsValue> {
     let body = defined(body, "body")?;
     let edited_at = match opt_json(edited_at)? {
@@ -107,7 +108,7 @@ pub fn edit_comment(
         None => Value::String(now_iso()?),
     };
     Ok(run(engine, |e| async move {
-        comments::edit_comment(&e, &id, body, edited_at)
+        comments::edit_comment(&e, &id, body, edited_at, was.as_deref())
             .await
             .map_err(on(&e))?;
         Ok(JsValue::UNDEFINED)
