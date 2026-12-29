@@ -119,7 +119,8 @@ fun ListEditBody(
         onSave(
             text.takeIf { creating || it.trim() != openedName.trim() },
             if (creating && !area) kind else "list",
-            Picked(colour).takeIf { colour != openedColour },
+            // (A new list left with its colour gets the next free one, so the one shown when that has moved on.)
+            Picked(colour).takeIf { colour != if (creating) color else openedColour },
             Picked(glyph).takeIf { glyph != openedGlyph },
             template,
             if (areas.size > 1) into else startArea,

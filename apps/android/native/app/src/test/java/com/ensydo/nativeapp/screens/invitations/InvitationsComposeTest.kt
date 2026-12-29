@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -363,6 +364,24 @@ class InvitationsComposeTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { ProfileSettings(OwnProfile(name = "Alice"), { saved += it }) } }
         rule.onNodeWithTag("profile-name").performTextClearance()
         rule.onNodeWithTag("profile-name").performTextInput("Alice Liddell")
+        rule.onNodeWithTag("profile-name").performImeAction()
+        await { saved.isNotEmpty() }
+        assertEquals(listOf(ProfileChange("name", "Alice Liddell")), saved.toList())
+    }
+
+    /** Another device's change comes in while it's typed: that isn't wiped; untouched, it shows. */
+    // @feature:account.profile
+    @Test
+    fun settings_profile_keeps_what_is_being_typed() {
+        val saved = CopyOnWriteArrayList<ProfileChange>()
+        var profile by mutableStateOf(OwnProfile(name = "Alice"))
+        rule.setContent { EnsydoTheme { ProfileSettings(profile, { saved += it }) } }
+        profile = OwnProfile(name = "Ada")
+        rule.onNodeWithTag("profile-name").assertTextContains("Ada")
+        rule.onNodeWithTag("profile-name").performTextClearance()
+        rule.onNodeWithTag("profile-name").performTextInput("Alice Liddell")
+        profile = OwnProfile(name = "Bob")
+        rule.waitForIdle()
         rule.onNodeWithTag("profile-name").performImeAction()
         await { saved.isNotEmpty() }
         assertEquals(listOf(ProfileChange("name", "Alice Liddell")), saved.toList())
