@@ -695,6 +695,38 @@ fn a_ciphertext_under_another_id_or_list_changes_nothing() {
     assert_eq!(value(&a, &v, "title"), "three");
 }
 
+/// Someone who shares one list with the user knows that list's key. With the server's help they
+/// could write a task under it into any other place of the user's: it must not appear there.
+#[test]
+fn the_key_of_one_list_writes_nothing_into_another_or_the_personal_space() {
+    let (srv, a) = setup();
+    let (shared, k) = list(&a, "Shared");
+    let (private, _) = list(&a, "Private");
+    let kept = task(&a, &private, json!({"title": "mine", "order": "a0"}));
+    sync(&a);
+    let kid = key_id(&shared);
+    let planted = record(&a, "item", json!({"title": "planted", "order": "a0"}));
+    let plant = |space: &str, id: &str| {
+        let at = RecordAddress {
+            space_id: space,
+            id,
+            key_id: &kid,
+        };
+        let data = encrypt_json(&mut Rnd, &at, &k, &Value::Object(planted.clone())).unwrap();
+        srv.borrow_mut().put(space, id, &kid, Some(data));
+    };
+    // Into the list it belongs to it comes: what is planted is a record that opens.
+    plant(&shared, &uuid(1));
+    plant(&private, &uuid(2));
+    plant(&private, &kept);
+    plant(&me(), &uuid(3));
+    sync(&a);
+    assert_eq!(value(&a, &uuid(1), "title"), "planted");
+    assert_eq!(payload(&a, &uuid(2)), None);
+    assert_eq!(value(&a, &kept, "title"), "mine");
+    assert_eq!(payload(&a, &uuid(3)), None);
+}
+
 #[test]
 fn a_backup_has_what_a_newer_app_wrote_though_this_one_cannot_read_it() {
     let (srv, a) = setup();
