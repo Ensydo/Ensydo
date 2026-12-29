@@ -77,14 +77,20 @@ class SectionMenus(val actions: SectionActions) {
     /** The name being typed: here, so the field keeps it as its heading sticks or scrolls by. */
     var draft by mutableStateOf(TextFieldValue())
 
+    /** The name as its field opened. */
+    private var from = ""
+
+    private fun rename(id: String, name: String) {
+        from = name
+        draft = TextFieldValue(name, TextRange(0, name.length))
+        renaming = id
+    }
+
     /** The sheet's pick for section [s]. */
     fun pick(s: PartHead.Section, p: SectionPick) {
         open = null
         when (p) {
-            SectionPick.Rename -> {
-                draft = TextFieldValue(s.name, TextRange(0, s.name.length))
-                renaming = s.id
-            }
+            SectionPick.Rename -> rename(s.id, s.name)
             is SectionPick.Move -> actions.move(s.id, p.up)
             is SectionPick.Add -> {
                 adding = p.name
@@ -111,16 +117,14 @@ class SectionMenus(val actions: SectionActions) {
     fun added(id: String?) {
         val name = adding ?: return
         adding = null
-        if (id == null) return
-        draft = TextFieldValue(name, TextRange(0, name.length))
-        renaming = id
+        if (id != null) rename(id, name)
     }
 
-    /** The heading's field is done: [name] to the core (it keeps an empty or unchanged one); null: dropped. */
+    /** The heading's field is done: [name] to the core when it was changed (it keeps an empty one); null: dropped. */
     fun renamed(s: PartHead.Section, name: String?) {
         if (renaming != s.id) return
         renaming = null
-        if (name != null) actions.rename(s.id, name)
+        if (name != null && name.trim() != from.trim()) actions.rename(s.id, name)
     }
 }
 

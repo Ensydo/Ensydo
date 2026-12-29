@@ -123,6 +123,24 @@ class AccessComposeTest : NotesComposeTest() {
         assertEquals("a1", screens.sent.last { it.getString("event") == "removeAgent" }.getString("agent"))
     }
 
+    /** A name left as the sheet opened isn't sent: one from another device meanwhile stays (zrVb0iBW). */
+    // @feature:settings.agents
+    @Test
+    fun an_agents_name_left_as_it_was_is_not_sent() {
+        val screens = open()
+        tap("agent-rename")
+        await { shown("access-name") }
+        tap("access-name-submit")
+        await { !shown("access-name") }
+        assertFalse(screens.sent.any { it.getString("event") == "renameAgent" })
+        tap("agent-rename")
+        await { shown("access-name") }
+        rule.onNodeWithTag("access-name", useUnmergedTree = true).performTextInput("My ")
+        tap("access-name-submit")
+        await { screens.sent.any { it.getString("event") == "renameAgent" } }
+        assertEquals("My Build bot", screens.sent.single { it.getString("event") == "renameAgent" }.getString("name"))
+    }
+
     // @feature:settings.agent-keys
     @Test
     fun an_agents_keys_open_below_and_a_key_is_named() {

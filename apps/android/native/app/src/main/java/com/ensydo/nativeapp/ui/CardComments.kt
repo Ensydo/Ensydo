@@ -83,11 +83,16 @@ import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.delay
 
+/** An edit of a comment under way: its text so far ([body]), and what the comment said as it began ([was]). */
+@Immutable
+data class CommentEdit(val body: String, val was: String)
+
 /** What a comment's controls do: the core's `comments` events, the draft kept (the screens' `commentDraft`), a comment's link copied. */
 class CommentActions(
     val onDraft: (String) -> Unit,
     val onSend: (String) -> Unit,
-    val onEdit: (id: String, body: String) -> Unit,
+    /** The edit's text, and the one it was typed over. */
+    val onEdit: (id: String, body: String, was: String) -> Unit,
     val onDelete: (id: String) -> Unit,
     /** The comments were shown: read up to the card's `readUpTo`. */
     val onRead: (String) -> Unit,
@@ -96,7 +101,7 @@ class CommentActions(
     /** The comment a link asked for was shown, or won't come: it's not asked for again. */
     val onAimed: () -> Unit = {},
     /** The edit of a comment as typed so far, kept until it's saved or cancelled (null). */
-    val onEditing: (id: String, body: String?) -> Unit = { _, _ -> },
+    val onEditing: (id: String, edit: CommentEdit?) -> Unit = { _, _ -> },
     /** Files with comments: picking them, and opening a comment's; null: none (no picker here). */
     val files: CommentFileActions? = null,
 )
@@ -138,7 +143,7 @@ fun CardCommentsSection(
     /** The attachments being opened (their ids): a spinner where their badge is. */
     opening: Set<String> = emptySet(),
     /** The edits begun and not saved, by comment: they're open again with the card. */
-    edits: Map<String, String> = emptyMap(),
+    edits: Map<String, CommentEdit> = emptyMap(),
 ) {
     val c = LocalColors.current
     // The ones new when the card opened keep their dot while it's open, after they're marked read
@@ -245,14 +250,16 @@ val LocalCommentsJump = staticCompositionLocalOf { CommentsJump() }
 
 // @feature:comments.reply-edit-delete
 @Composable
-private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActions, notesCore: NotesCore, lit: Int = 0, opening: Set<String> = emptySet(), kept: String? = null) {
+private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActions, notesCore: NotesCore, lit: Int = 0, opening: Set<String> = emptySet(), kept: CommentEdit? = null) {
     val c = LocalColors.current
-    var editing by rememberSaveable(comment.id) { mutableStateOf(kept?.takeIf { comment.own }) }
+    var editing by rememberSaveable(comment.id) { mutableStateOf(kept?.body?.takeIf { comment.own }) }
+    // What it said as the edit began: another device may change it meanwhile.
+    var was by rememberSaveable(comment.id) { mutableStateOf(kept?.was ?: comment.body) }
     // Only where the user began it now: one open again with its card doesn't bring up the keyboard.
     var begun by remember(comment.id) { mutableStateOf(false) }
     val edited = { text: String? ->
         editing = text
-        actions.onEditing(comment.id, text?.takeIf { it != comment.body })
+        actions.onEditing(comment.id, text?.takeIf { it != was }?.let { CommentEdit(it, was) })
     }
     var menu by remember { mutableStateOf(false) }
     // @feature:comments.links
@@ -318,7 +325,7 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
                     TextButton({ edited(null) }, Modifier.testTag("comment-cancel-${comment.id}")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
                     TextButton(
                         {
-                            actions.onEdit(comment.id, edit)
+                            actions.onEdit(comment.id, edit, was)
                             edited(null)
                         },
                         Modifier.testTag("comment-save-${comment.id}"),
@@ -368,6 +375,7 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
                 EnsydoMenu(menu, { menu = false }) {
                     EnsydoMenuItem(stringResource(R.string.comment_edit), "comment-edit-${comment.id}", icon = LucidePaths.Pencil) {
                         begun = true
+                        was = comment.body
                         editing = comment.body
                     }
                     MenuLine()

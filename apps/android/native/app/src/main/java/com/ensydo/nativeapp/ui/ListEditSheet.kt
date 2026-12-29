@@ -72,8 +72,9 @@ fun ListEditBody(
      * [template]: the template a new list is made from, null for an empty one. [into]: the area it
      * goes in (the Area row's, else [startArea]), null for none (the web's `newList` `into`).
      * [mark]: the switch as saved (the core's Edit `marked`), null where there's none or it wasn't changed.
+     * [name]: null for an edit that didn't change it.
      */
-    onSave: (name: String, kind: String, color: Picked?, icon: Picked?, template: String?, into: String?, mark: Boolean?) -> Unit,
+    onSave: (name: String?, kind: String, color: Picked?, icon: Picked?, template: String?, into: String?, mark: Boolean?) -> Unit,
 ) {
     val creating = name == null
     var text by rememberSaveable { mutableStateOf(name.orEmpty()) }
@@ -85,6 +86,11 @@ fun ListEditBody(
     // (The first area: where a list without one shows)
     var into by rememberSaveable { mutableStateOf(areas.firstOrNull { it.id == startArea }?.id ?: areas.firstOrNull()?.id) }
     var picking by rememberSaveable { mutableStateOf(false) }
+    // As the sheet opened: what's shown may change on another device meanwhile.
+    val openedName by rememberSaveable { mutableStateOf(name.orEmpty()) }
+    val openedColour by rememberSaveable { mutableStateOf(color) }
+    val openedGlyph by rememberSaveable { mutableStateOf(icon) }
+    val openedMark by rememberSaveable { mutableStateOf(marked) }
     // The core's swatches for the colour held, asked for when the sheet opens (off the main thread,
     // as the picker does), so the second page has them; a pick's answer brings the next colour's.
     var choice by remember { mutableStateOf<ColorChoice?>(null) }
@@ -110,7 +116,15 @@ fun ListEditBody(
     // Only what was changed: a list the sheet couldn't read the looks of keeps them, and
     // another device's switch stays as it set it.
     val done = {
-        onSave(text, if (creating && !area) kind else "list", Picked(colour).takeIf { colour != color }, Picked(glyph).takeIf { glyph != icon }, template, if (areas.size > 1) into else startArea, mark.takeIf { it != marked })
+        onSave(
+            text.takeIf { creating || it.trim() != openedName.trim() },
+            if (creating && !area) kind else "list",
+            Picked(colour).takeIf { colour != openedColour },
+            Picked(glyph).takeIf { glyph != openedGlyph },
+            template,
+            if (areas.size > 1) into else startArea,
+            mark.takeIf { it != openedMark },
+        )
     }
     Column(Modifier.testTag((if (area) "area-" else "list-") + if (creating) "new" else "edit")) {
         val title = when {
@@ -140,7 +154,7 @@ fun ListEditBody(
                     val before = templates.firstOrNull { it.id == template }
                     val next = templates.firstOrNull { it.id == id }
                     if (glyph == startIcon(kind, before, icon)) glyph = startIcon(kind, next, icon)
-                    if (colour == (before?.color ?: color)) colour = next?.color ?: color
+                    if (colour == (before?.color ?: openedColour)) colour = next?.color ?: openedColour
                     template = id
                 }
             }

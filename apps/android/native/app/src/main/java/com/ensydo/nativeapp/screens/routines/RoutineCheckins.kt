@@ -111,10 +111,10 @@ sealed interface RoutineSet {
     }
 }
 
-/** Sends routine [id]'s [description] to the core, timed now: it's written after the check-ins before it. */
-fun ScreenSource.describeRoutine(id: String, description: String) {
+/** Sends routine [id]'s [description], typed over [was], to the core, timed now: it's written after the check-ins before it. */
+fun ScreenSource.describeRoutine(id: String, description: String, was: String) {
     val now = System.currentTimeMillis()
-    send { JSONObject().put("feature", "routine").put("event", "describe").put("id", id).put("description", description).put("now", now) }
+    send { JSONObject().put("feature", "routine").put("event", "describe").put("id", id).put("description", description).put("was", was).put("now", now) }
 }
 
 /** Sends routine [id]'s [set] to the core, timed now: it's written after the check-ins before it. */

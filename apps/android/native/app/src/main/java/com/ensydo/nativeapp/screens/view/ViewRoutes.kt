@@ -84,7 +84,7 @@ fun RouteScope.viewRoutes() {
             onOpenTask = onOpenTask,
             onCheck = onCheck,
             onDropColumn = vm::dropColumn,
-            onDescribe = { md, _ -> vm.describeFilter(route.id, md) },
+            onDescribe = { md, was -> vm.describeFilter(route.id, md, was) },
             notesCore = remember(server) { UniffiNotesCore(server.orEmpty()) },
             // Deleted elsewhere while open: the view before shows, as after an area's.
             below = below,
