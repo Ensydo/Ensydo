@@ -2241,6 +2241,12 @@ struct SessionTests {
     #expect(card.when.chip?.deadline?.date == "2026-11-20")
     #expect(card.row.priority == 3)
 
+    s.checklist(id, .move(line: card.checklist[0].id, to: 1))
+    let turned = try await screen(s, .task(id), as: TaskCard.self) {
+      $0.checklist.first?.text == "Charge the phone"
+    }
+    #expect(turned.checklist.map(\.text) == ["Charge the phone", "Buy flowers"])
+    s.checklist(id, .move(line: card.checklist[0].id, to: 0))
     s.checklist(id, .tick(line: card.checklist[0].id, done: true))
     s.checklist(id, .edit(line: card.checklist[1].id, text: "Charge it"))
     let ticked = try await screen(s, .task(id), as: TaskCard.self) {
