@@ -157,7 +157,7 @@ struct RoutineEditorSheet: View {
               page.categories.first(where: \.on).map { Words.name($0.name) } ?? String(localized: "None"))
           }
         }
-        if page.showMode { 
+        if page.showMode {
           ModeChoice(mode: draft.mode ?? .together) { editor.change(.mode($0)) }
         }
       }
