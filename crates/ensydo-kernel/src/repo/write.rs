@@ -12,7 +12,7 @@ use crate::js::{canonical_json, cmp_utf16};
 use crate::merge::{Obj, set_entry, set_fields};
 use crate::sync::engine::{EngineError, RecordRef, SyncEngine};
 use crate::sync::shell::Shell;
-use crate::sync::storage::StorageAdapter;
+use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
 
 /// `TRASH_DAYS`: items and lists stay in the trash this long before they're purged.
@@ -142,6 +142,21 @@ pub async fn update_fields_many<St: StorageAdapter, T: Transport, Sh: Shell>(
     }
     let ids: Vec<String> = changes_of.keys().cloned().collect();
     update_each(engine, kind, &ids, &mut |id, _| {
+        changes_of.get(id).cloned().unwrap_or_default()
+    })
+    .await
+}
+
+/// [`update_fields_many`], failing with [`EngineError::Went`] when one of them went before the
+/// write: for changes that depend on where the task is.
+pub(super) async fn update_many_once<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    kind: &str,
+    updates: Vec<(String, Obj)>,
+) -> Result<()> {
+    let changes_of: IndexMap<String, Obj> = updates.into_iter().collect();
+    let ids: Vec<String> = changes_of.keys().cloned().collect();
+    update_each_once(engine, kind, &ids, &mut |id, _| {
         changes_of.get(id).cloned().unwrap_or_default()
     })
     .await
@@ -431,37 +446,59 @@ pub async fn update_entries_with<St: StorageAdapter, T: Transport, Sh: Shell>(
 ) -> Result<()> {
     let mut looks = 0;
     loop {
-        let done = update_entries_once(engine, id, field, changes, create, also, now).await;
+        let record = with_entries(engine, id, field).await?;
+        let done = update_entries_once(engine, id, record, field, changes, create, also, now).await;
         if !went(&done, &mut looks) {
             return done;
         }
     }
 }
 
-/// [`update_entries_with`], failing with [`EngineError::Went`] when the record went before the
-/// write.
-async fn update_entries_once<St: StorageAdapter, T: Transport, Sh: Shell>(
+/// The types of record that have the entries `field`.
+fn types_with(field: &str) -> &'static [&'static str] {
+    match field {
+        "checkins" | "joined" => &["habit"],
+        "attachments" => &["item", "comment"],
+        _ => &["item"],
+    }
+}
+
+/// The record `id` with the entries `field`, a task where it is now.
+async fn with_entries<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
+    field: &str,
+) -> Result<LocalRecord> {
+    let types = types_with(field);
+    let kind = types.first().copied().unwrap_or("item");
+    let fits = |p: &Obj| types.contains(&type_of(p));
+    let record = engine.storage.get(id).await?;
+    match record.filter(|r| r.payload.as_ref().is_some_and(fits)) {
+        Some(record) => Ok(record),
+        None if kind == "item" => item_here(engine, id).await,
+        None => Err(fail(format!("No {kind} {id}"))),
+    }
+}
+
+/// [`update_entries_with`] in `record`, where `id` was found, failing with [`EngineError::Went`]
+/// when it went before the write.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "update_entries_with's own values, and the record it found"
+)]
+pub(super) async fn update_entries_once<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    record: LocalRecord,
     field: &str,
     changes: &IndexMap<String, Obj>,
     create: CreateEntry<'_>,
     also: &mut dyn FnMut(&Obj) -> Result<Obj>,
     now: f64,
 ) -> Result<()> {
-    let types: &[&str] = match field {
-        "checkins" | "joined" => &["habit"],
-        "attachments" => &["item", "comment"],
-        _ => &["item"],
-    };
+    let types = types_with(field);
     let kind = types.first().copied().unwrap_or("item");
     let fits = |p: &Obj| types.contains(&type_of(p));
-    let record = engine.storage.get(id).await?;
-    let record = match record.filter(|r| r.payload.as_ref().is_some_and(fits)) {
-        Some(record) => record,
-        None if kind == "item" => item_here(engine, id).await?,
-        None => return Err(fail(format!("No {kind} {id}"))),
-    };
     let key_id = engine
         .current_key_id(&record.space_id)
         .await?
