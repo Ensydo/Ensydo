@@ -26,7 +26,6 @@
     <string name="agents_remove_title">Remove %1$s?</string>
     <string name="agents_remove_desc">It leaves all your lists (they get new keys) and can\'t connect again. Its tasks and comments stay.</string>
     <string name="agents_sign_out_all">Sign out everywhere</string>
-    <string name="agents_connection_sign_out">Sign out %1$s</string>
     <string name="api_keys_title">API keys</string>
     <string name="api_keys_desc">An API key signs in as you and opens all your lists: whoever has it can read and change everything. For an assistant, use an agent instead (only the lists you add it to). Revoking a key signs it out at once, but what it already downloaded stays with whoever had it.</string>
     <string name="api_keys_none">No API keys.</string>
