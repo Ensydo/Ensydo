@@ -17,6 +17,7 @@ struct FirstStepsTests {
     func removePending(_ ids: [String]) {}
     func delivered() async -> [String: [String]] { [:] }
     func removeDelivered(_ ids: [String]) {}
+    func tell(_ news: NewsRequest) async {}
     func words(_ notice: Notice) -> NoticeWords { .init(title: "", body: "") }
     var told: Set<String> = []
   }

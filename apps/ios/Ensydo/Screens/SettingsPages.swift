@@ -201,6 +201,44 @@ struct NotificationsPage: View {
       }
       .foregroundStyle(Tone.foreground)
     }
+    if session.server != nil {
+      activity
+      ownDevices
+    }
+  }
+
+  // @feature:updates.shared-notices
+  private var activity: some View {
+    SettingsGroup(
+      "Activity in shared lists",
+      hint: "Shown while the app is open. It’s worked out on this device, so the server never learns who it concerns."
+    ) {
+      Toggle("A task is assigned to me", isOn: told(\.notifyAssigned, "notifyAssigned"))
+      Toggle(isOn: told(\.notifyComments, "notifyComments")) {
+        SettingsWithHint(
+          "Comments on tasks I follow",
+          "Tasks assigned to you or by you, made by you, or that you commented on")
+      }
+      Toggle("A task I follow is done", isOn: told(\.notifyCompleted, "notifyCompleted"))
+      Toggle(isOn: told(\.notifyAll, "notifyAll")) {
+        SettingsWithHint("All activity", "Every new task, comment and completion by others")
+      }
+    }
+  }
+
+  // @feature:updates.own-devices
+  private var ownDevices: some View {
+    SettingsGroup("Your other devices") {
+      Toggle(isOn: told(\.notifyOwnDevices, "notifyOwnDevices")) {
+        SettingsWithHint(
+          "Changes from my other devices",
+          "When you change a task on another device, a card here says what changed")
+      }
+    }
+  }
+
+  private func told(_ now: KeyPath<Settings.Prefs, Bool>, _ name: String) -> Binding<Bool> {
+    Binding { settings.prefs[keyPath: now] } set: { session.set([name: .bool($0)]) }
   }
 
   private func byEmail(_ emails: ReminderEmails) -> some View {
