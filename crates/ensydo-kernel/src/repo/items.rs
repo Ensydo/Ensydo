@@ -1877,6 +1877,21 @@ mod tests {
     }
 
     #[test]
+    fn editing_a_task_neither_reopens_it_nor_ends_the_evening() {
+        let task =
+            obj(json!({ "completedAt": "x", "evening": true, "start": { "date": "2024-01-01" } }));
+        for changes in [
+            // Another name for a completed task
+            json!({ "title": "y" }),
+            // "Tomorrow evening", picked in one go
+            json!({ "start": { "date": "2024-01-02" }, "evening": true }),
+        ] {
+            let changes = obj(changes);
+            assert_eq!(item_changes(&task, &changes), changes);
+        }
+    }
+
+    #[test]
     fn a_copy_leaves_its_life_behind() {
         let f = obj(json!({
             "title": "t", "completedAt": "x", "formerIds": ["a"],

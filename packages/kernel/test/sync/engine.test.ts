@@ -1855,6 +1855,28 @@ describe('SyncEngine', () => {
     }
     const ids = async (e: SyncEngine) => (await e.storage.all()).map((r) => r.id).sort();
 
+    it('a task moved to another list still says who added it', async () => {
+      const { a, list } = await twoDevices();
+      const work = await createList(a, { name: 'Work', order: 'a1' });
+      const id = await createItem(a, list, { title: 'x', order: 'a0', createdBy: 'ben' });
+      const p = (await a.storage.get(await moveItem(a, id, work)))?.payload;
+      expect(p?.type === 'item' && p.fields).toMatchObject({ title: 'x', createdBy: 'ben' });
+    });
+
+    it('a task for this evening stays there when it gets a time, not when it moves a day', async () => {
+      const { a, list } = await twoDevices();
+      const start = { date: '2026-10-29', time: null };
+      const id = await createItem(a, list, { title: 'x', order: 'a0', start, evening: true });
+      const evening = async () => {
+        const p = (await a.storage.get(id))?.payload;
+        return p?.type === 'item' && !!p.fields.evening;
+      };
+      await changeItem(a, id, { start: { ...start, time: '19:00' } });
+      expect(await evening()).toBe(true);
+      await changeItem(a, id, { start: { ...start, date: '2026-10-30' } });
+      expect(await evening()).toBe(false);
+    });
+
     it('a new item leaves out fields at their default, and they still merge', async () => {
       const { a, b, list } = await twoDevices();
       const id = await createItem(a, list, { title: 'x', order: 'a0', priority: 2 });
