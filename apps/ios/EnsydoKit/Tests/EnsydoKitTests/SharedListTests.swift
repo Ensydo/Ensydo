@@ -355,6 +355,50 @@ struct SharedListTests {
     _ = await ann.signOut(force: true)
   }
 
+  // @feature:share.groups
+  // @feature:share.invitations
+  @Test func aGroupIsJoinedWithItsList() async throws {
+    let (ann, annsEmail) = try await person("ann")
+    let (ben, bensEmail) = try await person("ben")
+    let list = try #require(await ann.createList("Garden"))
+    _ = try #require(await ann.add("Water the beans", from: .list(list)))
+    #expect(await ann.sync())
+    #expect(await ann.sharing.createGroup("Family") == nil)
+    let group = try #require(
+      try await screen(ann, .page(.groups), as: Groups.self) { !$0.groups.isEmpty }.groups.first)
+    #expect(await ann.sharing.share(list, withGroup: group.id))
+    let inviting = Inviting(.group(group.id), ann.sharing, language: "en")
+    var invited = false
+    for _ in 0..<50 where !invited {
+      invited = await inviting.invite(bensEmail, viewer: false)
+      if !invited {
+        await inviting.answer(false)
+        try await Task.sleep(for: .milliseconds(200))
+      }
+    }
+    #expect(invited)
+
+    let offered = try await screen(ben, .page(.invitations), as: Invitations.self) {
+      !$0.toGroups.isEmpty
+    }
+    let one = try #require(offered.toGroups.first)
+    #expect(one.group == "Family" && one.lists == 1 && one.email == annsEmail)
+    #expect(one.canAccept && !one.keyChanged && !one.fingerprint.isEmpty)
+    // The lists of a group aren't offered again one by one.
+    #expect(offered.invitations.isEmpty)
+    await ben.answering.accept(one, name: "Ben")
+    #expect(ben.answering.failed == nil && ben.answering.changed == nil)
+    let garden = try await screen(ben, .list(list), as: ListScreen.self) {
+      !$0.parts.flatMap(\.rows).isEmpty
+    }
+    #expect(garden.parts.flatMap(\.rows).map(\.task.title) == ["Water the beans"])
+    _ = try await screen(ben, .page(.invitations), as: Invitations.self) { $0.toGroups.isEmpty }
+    let his = try await screen(ben, .page(.groups), as: Groups.self) { !$0.groups.isEmpty }
+    #expect(his.groups.first?.name == "Family" && his.groups.first?.mine == false)
+    _ = await ann.signOut(force: true)
+    _ = await ben.signOut(force: true)
+  }
+
   // @feature:groups.manage
   @Test func aGroupIsMadeAndRun() async throws {
     let (ann, _) = try await person("ann")
