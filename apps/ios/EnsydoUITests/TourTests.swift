@@ -880,16 +880,6 @@ nonisolated final class TourTests: XCTestCase {
       testArrangingScrollsAlong()
       print("TRIAL far \(n)")
     }
-    for n in 1...50 {
-      let app = launch("-demo", "YES", "-tab", "upcoming")
-      see(app.segment("3 days"), "the views")
-      app.segment("3 days").tap()
-      let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'all day '"))
-      let there = days.element(boundBy: 2).waitForExistence(timeout: 5)
-      print("TRIAL tap \(n): switched \(there)")
-      app.segment("List").tap()
-      look(0.5)
-    }
   }
 
   // @feature:lists.reorder

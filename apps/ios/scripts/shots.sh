@@ -144,7 +144,11 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
 fi
 
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`.
-tests="trial testTrial"
+tests="access testAccessibleSettings
+template testListFromATemplate
+title testTitleMoves
+upcoming-stays testUpcomingStays
+trial testTrial"
 # Every third line, so a new test joins a part by itself. The three slowest (backup-folder, access,
 # holding) are in a part each.
 case $part in
