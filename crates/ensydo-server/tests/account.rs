@@ -1242,6 +1242,37 @@ with_db!(push_subscriptions_and_reminders, async |url: String| {
         (StatusCode::BAD_REQUEST, r#"{"error":"no fcm"}"#)
     );
 
+    // Subscribed again with a new address, the old one is dropped: nothing rings twice.
+    let mut newer = sub.clone();
+    newer["endpoint"] = json!("https://push.example.test/newer");
+    w.call("PUT", "/api/push/subscription", Some(newer), &token)
+        .await;
+    let endpoints = async |table: &str| -> Vec<String> {
+        db.query(
+            &format!("select endpoint from {table} where user_id = $1"),
+            &[&ann],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect()
+    };
+    assert_eq!(
+        endpoints("push_subscriptions").await,
+        ["https://push.example.test/newer"]
+    );
+    // Turned off on this device, for this device only (the bystanders keep theirs).
+    for (path, table) in [
+        ("/api/push/subscription", "push_subscriptions"),
+        ("/api/push/wake", "wake_subscriptions"),
+    ] {
+        assert_eq!(endpoints(table).await.len(), 1);
+        let a = w.call("DELETE", path, None, &token).await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+        assert_eq!(endpoints(table).await, Vec::<String>::new());
+    }
+
     let token_a = "0".repeat(32);
     let upload = json!({
         "protocol": SYNC_PROTOCOL,
@@ -1307,6 +1338,34 @@ with_db!(push_subscriptions_and_reminders, async |url: String| {
         .map(|r| r["token"].as_str().unwrap())
         .collect();
     assert_eq!(waiting, [due.as_str(), "e".repeat(32).as_str()]);
+    // A task moved to another day: the reminder rings then, and no longer on the old one.
+    for day in ["2099-02-01T00:00:00Z", "2099-02-02T00:00:00Z"] {
+        let upload = json!({
+            "protocol": SYNC_PROTOCOL,
+            "reminders": [{ "token": token_a, "fire_at": day }],
+        });
+        let a = w.call("PUT", "/api/reminders", Some(upload), &token).await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    }
+    let listed = w.call("GET", "/api/reminders", None, &token).await.json();
+    let moved: Vec<&Value> = listed["reminders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["token"] == json!(token_a))
+        .map(|r| &r["fire_at"])
+        .collect();
+    assert_eq!(moved, [&json!("2099-02-02T00:00:00.000Z")]);
+    // Ticked, it doesn't ring, also when another one is due at the same time.
+    let token_b = "b".repeat(32);
+    let upload = json!({
+        "protocol": SYNC_PROTOCOL,
+        "reminders": [{ "token": token_b, "fire_at": "2099-02-02T00:00:00Z" }],
+    });
+    w.call("PUT", "/api/reminders", Some(upload), &token).await;
+    let listed = w.call("GET", "/api/reminders", None, &token).await;
+    assert!(listed.body.contains(&token_b), "{}", listed.body);
+    assert!(!listed.body.contains(&token_a), "{}", listed.body);
     let old = w
         .call(
             "PUT",
