@@ -243,7 +243,14 @@ struct CalendarDaysView: View {
 
   private func top(_ shown: CalendarDays) -> some View {
     VStack(spacing: 0) {
-      HStack(spacing: 0) { ForEach(shown.days) { head($0) } }
+      HStack(alignment: .top, spacing: 0) {
+        ForEach(shown.days) { day in
+          VStack(spacing: 0) {
+            head(day)
+            DayRingView(day: day, routines: shown.routines)
+          }
+        }
+      }
       untimed(shown)
     }
   }

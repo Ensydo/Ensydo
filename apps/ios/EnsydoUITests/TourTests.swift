@@ -423,6 +423,30 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["check Dentist"], "the list")
   }
 
+  // @feature:calendar.routine-rings
+  @MainActor func testRoutineRings() {
+    let app = launch("-demo", "YES", "-tab", "upcoming")
+    see(app.segment("3 days"), "the views")
+    app.segment("3 days").tap()
+    let ring = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'routines '")).firstMatch
+    see(ring, "today's ring")
+    let before = ring.label
+    ring.tap()
+    let stretch = app.buttons["routine Stretch"]
+    see(stretch, "the day's routines")
+    stretch.tap()
+    XCTAssert(stretch.wait(for: \.isSelected, toEqual: true, timeout: 10), "it isn't checked off")
+    look(1.5)
+    // Its pages are asked for, in a sheet.
+    app.buttons["routine Read"].tap()
+    XCTAssert(stretch.waitForNonExistence(timeout: 10), "the list is still there")
+    see(app.staticTexts["routine amount"], "how many pages")
+    look(1.5)
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+    see(ring, "the ring again")
+    XCTAssertNotEqual(ring.label, before, "the ring counts it")
+  }
+
   // @feature:calendar.pinch-zoom
   @MainActor func testCalendarPinch() {
     let app = launch("-demo", "YES", "-tab", "upcoming")
