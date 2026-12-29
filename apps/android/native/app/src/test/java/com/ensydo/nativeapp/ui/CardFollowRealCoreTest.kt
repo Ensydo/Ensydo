@@ -11,6 +11,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.CardComment
 import com.ensydo.nativeapp.CardComments
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.PickedFile
@@ -243,6 +244,40 @@ class CardFollowRealCoreTest {
         // Sent: it doesn't come back from under an earlier ID, moved again neither.
         vm.addComment(back, "Oat or cow?")
         assertNull(kept(vm, moved(back, errands(vm)!!)))
+    }
+
+    /** Task [id]'s one comment, once it is as [right] says; null: until there's none. */
+    private fun comment(vm: AppViewModel, id: String, right: ((CardComment) -> Boolean)?): CardComment? {
+        val key = Route.Card(id).coreKey
+        val card = { vm.screens.read(key)?.let { JSONObject(it) }?.takeIf { it.optJSONObject("row")?.optString("id") == id } }
+        val now = { card()?.let { CardComments.parse(it).comments } }
+        return vm.screens.watch(key) {}.use {
+            until("the comment") { now()?.let { if (right == null) it.isEmpty() else it.singleOrNull()?.let(right) == true } == true }
+            now()!!.singleOrNull()
+        }
+    }
+
+    // @feature:comments.reply-edit-delete
+    // @feature:tasks.move
+    @Test
+    fun aCommentSavedOrDeletedAsItsTaskMovesIsTheOneOnTheMovedTask() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val (vm, id) = started()
+        vm.addComment(id, "milk")
+        val shown = comment(vm, id) { it.body == "milk" }!!
+        // Moved elsewhere, not from its card: what's still on the screen is the comment as it was.
+        vm.moveTask(id, errands(vm)!!)
+        until("the move") { vm.undoToast.value?.task.orEmpty().isNotEmpty() }
+        val there = vm.undoToast.value!!.task
+        assertNotEquals(id, there)
+        assertNotEquals(shown.id, comment(vm, there) { it.body == "milk" }!!.id)
+
+        vm.editComment(id, shown, "oat milk", "milk")
+        comment(vm, there) { it.body == "oat milk" }
+        vm.deleteComment(id, shown)
+        comment(vm, there, null)
+        vm.undo(vm.undoToast.value!!)
+        comment(vm, there) { it.body == "oat milk" }
     }
 
     /** The id of the one task in [list], once it's there. */

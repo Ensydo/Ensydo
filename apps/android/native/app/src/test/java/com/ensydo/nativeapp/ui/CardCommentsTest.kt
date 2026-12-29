@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ensydo.nativeapp.notes.FakeNotesCore
+import com.ensydo.nativeapp.CardComment
 import com.ensydo.nativeapp.CardComments
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.CardModel
@@ -98,8 +99,8 @@ class CardCommentsTest {
         val actions = CommentActions(
             onDraft = { heard += "draft:$it" },
             onSend = { heard += "send:$it" },
-            onEdit = { id, body, _ -> heard += "edit:$id:$body" },
-            onDelete = { heard += "delete:$it" },
+            onEdit = { comment, body, _ -> heard += "edit:${comment.id}:$body" },
+            onDelete = { heard += "delete:${it.id}" },
             onRead = { heard += "read:$it" },
             onCopyLink = { heard += "link:$it" },
             onAimed = { heard += "aimed" },
@@ -445,7 +446,7 @@ class CardCommentsTest {
         var comments by mutableStateOf(CardModel.parse(json).comments)
         val saved = mutableListOf<Triple<String, String, String>>()
         val actions = CommentActions(
-            {}, {}, { id, body, was -> saved += Triple(id, body, was) }, {}, {},
+            {}, {}, { id, body, was -> saved += Triple(id.id, body, was) }, {}, {},
             onEditing = { id, edit -> edits = if (edit == null) edits - id else edits + (id to edit) },
         )
         val typing = FakeNotesCore()
@@ -459,7 +460,7 @@ class CardCommentsTest {
         assertEquals(emptyMap<String, CommentEdit>(), edits)
         compose.await { compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(isFocused()).performTextInput("!")
-        compose.await { edits == mapOf("c2" to CommentEdit("md1", "Booked them.")) }
+        compose.await { edits == mapOf("c2" to CommentEdit("md1", "Booked them.", "t1", "2026-12-16T11:00:00.000Z")) }
 
         // Another device changes it meanwhile: the edit still says what it was typed over (zrVb0iBW).
         comments = comments.copy(comments = comments.comments.map { if (it.id == "c2") it.copy(body = "Booked both.") else it })
@@ -482,5 +483,49 @@ class CardCommentsTest {
         compose.waitForIdle()
         assertEquals(emptyMap<String, CommentEdit>(), edits)
         compose.onNodeWithTag("comment-editor-c2").assertDoesNotExist()
+    }
+
+    // Another device moves the task: its card closes, and it's a new task there with new comments (8nq2R9Xq).
+    // @feature:comments.reply-edit-delete
+    // @feature:tasks.move
+    @Test
+    fun anEditNotSavedIsOpenAgainOnceItsTaskWasMoved() {
+        val before = CardModel.parse(json).comments
+        val edit = CommentEdit("Booked all.", "Booked them.", "t1", "2026-12-16T11:00:00.000Z")
+        var edits by mutableStateOf(mapOf("c2" to edit))
+        val saved = mutableListOf<Triple<String, String, String>>()
+        val actions = CommentActions(
+            {}, {}, { id, body, was -> saved += Triple(id.id, body, was) }, {}, {},
+            onEditing = { id, it -> edits = if (it == null) edits - id else edits + (id to it) },
+        )
+        val there = before.copy(comments = before.comments.map { it.copy(id = "${it.id}-there") }, former = listOf("t1"))
+        compose.setContent {
+            EnsydoTheme { CardCommentsSection("t2", there, "", actions, FakeNotesCore(), edits = edits) }
+        }
+        compose.await { compose.onAllNodesWithTag("comment-editor-c2-there").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        assertEquals(mapOf("c2-there" to edit.copy(task = "t2")), edits)
+        compose.onNodeWithTag("comment-save-c2-there").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(Triple("c2-there", "Booked all.", "Booked them.")), saved)
+        assertEquals(emptyMap<String, CommentEdit>(), edits)
+    }
+
+    // @feature:comments.reply-edit-delete
+    @Test
+    fun anEditGoesOnlyToTheCommentItWasOf() {
+        val at = "2026-12-16T11:00:00.000Z"
+        val mine = CardModel.parse(json).comments.comments[1]
+        val edits = mapOf("c2" to CommentEdit("New", "Booked them.", "t1", at))
+        fun found(vararg comments: CardComment, former: List<String> = listOf("t1")) =
+            movedEdits(edits, CardComments(comments.toList(), former = former))
+        val twin = mine.copy(id = "n1", body = "Imported")
+        assertEquals(mapOf("n2" to "c2"), found(twin, mine.copy(id = "n2")))
+        assertEquals(mapOf("n2" to "c2"), found(mine.copy(id = "n2", body = "Changed since")))
+        val none = emptyMap<String, String>()
+        assertEquals(none, found(twin, twin.copy(id = "n3")))
+        assertEquals(none, found(mine.copy(id = "n2"), former = emptyList()))
+        assertEquals(none, found(mine.copy(id = "n2", at = "2026-12-16T11:00:00.001Z")))
+        assertEquals(none, found(mine.copy(id = "n2", own = false)))
     }
 }

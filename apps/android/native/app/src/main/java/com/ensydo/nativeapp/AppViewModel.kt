@@ -627,7 +627,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // A deleted comment's or a removed calendar's Undo restores it (comments.rs, the
         // calendar feature: the shell's toast).
         if (t.restore.isNotEmpty()) {
-            d.send { event(t.call, "restore").put("now", at).put("id", t.restore).apply { if (t.line.isNotEmpty()) put("line", t.line) } }
+            d.send { event(t.call, "restore").put("now", at).put("id", t.restore).apply { if (t.line.isNotEmpty()) put("line", t.line) }.putWritten(t.on, t.at) }
             return
         }
         undoing = t
@@ -6269,21 +6269,21 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         _commentEdits.update { if (edit == null) it - id else it + (id to edit) }
     }
 
-    /** Saves the user's own comment [id] as [body] (`comments.edit`); [was]: what it said as the edit began, so what came into it since stays. */
+    /** Saves the user's own [comment] on task [taskId] as [body] (`comments.edit`); [was]: what it said as the edit began, so what came into it since stays. */
     // @feature:comments.reply-edit-delete
-    fun editComment(id: String, body: String, was: String) {
+    fun editComment(taskId: String, comment: CardComment, body: String, was: String) {
         if (unlockedAs == null) return
         val at = now()
-        driver?.send { event("comments", "edit").put("now", at).put("id", id).put("body", body).put("was", was) }
+        driver?.send { event("comments", "edit").put("now", at).put("id", comment.id).put("body", body).put("was", was).putWritten(taskId, comment.at) }
     }
 
-    /** Deletes the user's own comment [id] (`comments.delete`), with the web's toast; its Undo restores it. */
+    /** Deletes the user's own [comment] on task [taskId] (`comments.delete`), with the web's toast; its Undo restores it. */
     // @feature:comments.reply-edit-delete
-    fun deleteComment(id: String) {
+    fun deleteComment(taskId: String, comment: CardComment) {
         if (unlockedAs == null) return
         val at = now()
-        driver?.send { event("comments", "delete").put("now", at).put("id", id) }
-        _undo.value = UndoToast(undo = 0, kind = "commentDeleted", count = 1, call = "comments", restore = id)
+        driver?.send { event("comments", "delete").put("now", at).put("id", comment.id).putWritten(taskId, comment.at) }
+        _undo.value = UndoToast(undo = 0, kind = "commentDeleted", count = 1, call = "comments", restore = comment.id, on = taskId, at = comment.at)
     }
 
     /** Removes external calendar [id] (the calendar feature's `remove`), with the web's toast; its Undo puts it back. */

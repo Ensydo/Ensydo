@@ -17,7 +17,9 @@ use std::rc::Rc;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
-use ensydo_kernel::repo::comments::{CommentValues, create_comment, delete_comment, edit_comment};
+use ensydo_kernel::repo::comments::{
+    CommentValues, comment_here, create_comment, delete_comment, edit_comment,
+};
 use ensydo_kernel::repo::gone::id_here;
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::marks::{mark_read, set_follow};
@@ -28,6 +30,17 @@ use serde_json::{Value, json};
 use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
 use crate::features::sync::{self, Call, Engine};
+
+/// The task a comment was on as shown, and when it was written. Moved to another list (by another
+/// device, say), a task and its comments get new IDs: these find the comment there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Written {
+    /// The task.
+    pub task_id: String,
+    /// Its `createdAt` (ISO time), as the card gives it.
+    pub created_at: String,
+}
 
 /// What the shell asks of this feature.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +73,9 @@ pub enum Event {
         /// nothing. Missing, `body` replaces what's stored.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         was: Option<String>,
+        /// Where it was: finds it when its task has just been moved.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<Written>,
     },
     /// Delete comment `id` (the user's own). The shell shows the web's toast
     /// (`toast_comment_deleted`), whose Undo sends [`Event::Restore`].
@@ -68,6 +84,9 @@ pub enum Event {
         now: i64,
         /// The comment.
         id: String,
+        /// Where it was: finds it when its task has just been moved.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<Written>,
     },
     /// The delete's Undo: comment `id` is back (`deleteComment(id, null)`).
     Restore {
@@ -75,6 +94,9 @@ pub enum Event {
         now: i64,
         /// The comment.
         id: String,
+        /// Where it was: finds it when its task has just been moved.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<Written>,
     },
     /// Follow task `task_id` (`on`) or stop following it, on purpose whatever the defaults
     /// say (`state.svelte.ts` `toggleFollow`, the kernel's `setFollow`): others' comments on it
@@ -146,11 +168,28 @@ async fn fields(engine: &Engine, id: &str, kind: &str) -> Result<Option<Obj>, St
         .and_then(|p| p.get("fields").and_then(Value::as_object).cloned()))
 }
 
-/// Comment `id` when it's the user's own (only its author edits it, `schema.ts`).
-async fn own(engine: &Engine, id: &str) -> Result<Option<Obj>, String> {
-    Ok(fields(engine, id, "comment")
+/// Comment `id`, where it is now, when it's the user's own (only its author edits it, `schema.ts`):
+/// its ID and fields. `was`: what it said, to tell it from others written at the same moment.
+async fn own(
+    engine: &Engine,
+    id: &str,
+    on: Option<&Written>,
+    was: Option<&str>,
+) -> Result<Option<(String, Obj)>, String> {
+    let me = engine.personal_space();
+    let id = match on {
+        Some(on) => comment_here(engine, id, &on.task_id, me, &on.created_at, was)
+            .await
+            .map_err(|e| e.to_string())?,
+        None => Some(id.to_owned()),
+    };
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    Ok(fields(engine, &id, "comment")
         .await?
-        .filter(|c| c.get("author").and_then(Value::as_str) == Some(engine.personal_space())))
+        .filter(|c| c.get("author").and_then(Value::as_str) == Some(me))
+        .map(|c| (id, c)))
 }
 
 /// The engine task: the records it wrote.
@@ -184,24 +223,36 @@ async fn run(engine: &Rc<Engine>, event: &Event) -> Result<Vec<String>, String> 
                 .map_err(err)?;
             Ok(vec![id])
         }
-        Event::Edit { now, id, body, was } => {
+        Event::Edit {
+            now,
+            id,
+            body,
+            was,
+            on,
+        } => {
             let body = body.trim();
             if was.as_deref().is_some_and(|w| w.trim() == body) {
                 return Ok(Vec::new());
             }
-            let Some(old) = own(engine, id).await? else {
+            let Some((id, old)) = own(engine, id, on.as_ref(), was.as_deref()).await? else {
                 return Ok(Vec::new());
             };
             if body.is_empty() || old.get("body").and_then(Value::as_str) == Some(body) {
                 return Ok(Vec::new());
             }
-            edit_comment(engine, id, json!(body), json!(stamp(*now)?), was.as_deref())
-                .await
-                .map_err(err)?;
-            Ok(vec![id.clone()])
+            edit_comment(
+                engine,
+                &id,
+                json!(body),
+                json!(stamp(*now)?),
+                was.as_deref(),
+            )
+            .await
+            .map_err(err)?;
+            Ok(vec![id])
         }
-        Event::Delete { now, id } | Event::Restore { now, id } => {
-            let Some(old) = own(engine, id).await? else {
+        Event::Delete { now, id, on } | Event::Restore { now, id, on } => {
+            let Some((id, old)) = own(engine, id, on.as_ref(), None).await? else {
                 return Ok(Vec::new());
             };
             let deleting = matches!(event, Event::Delete { .. });
@@ -213,8 +264,8 @@ async fn run(engine: &Rc<Engine>, event: &Event) -> Result<Vec<String>, String> 
             } else {
                 Value::Null
             };
-            delete_comment(engine, id, at).await.map_err(err)?;
-            Ok(vec![id.clone()])
+            delete_comment(engine, &id, at).await.map_err(err)?;
+            Ok(vec![id])
         }
         Event::Follow { task_id, on, .. } => {
             set_follow(engine, task_id, &json!(on)).await.map_err(err)?;
