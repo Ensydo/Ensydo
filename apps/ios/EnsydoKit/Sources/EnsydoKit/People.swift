@@ -141,8 +141,33 @@ public struct Invitations: Hashable, Sendable, Decodable {
     public let accepted: Bool
     public var id: String { requestId }
   }
+  /// To a group, with what's shared with it: one yes joins them all.
+  public struct GroupInvitation: Hashable, Sendable, Decodable, Identifiable {
+    public let inviteId: String
+    public let groupId: String
+    /// The group's name; nil when it can't be read.
+    public let group: String?
+    /// How many areas and lists come with it.
+    public let lists: Int
+    public let name: String
+    public let email: String?
+    /// Said beside the name.
+    public let shownEmail: String?
+    public let avatar: Avatar
+    public let fingerprint: String
+    public let keyChanged: Bool
+    public let canAccept: Bool
+    public var id: String { inviteId }
+  }
   public let invitations: [Invitation]
   public let requests: [Request]
+  /// The core leaves these two out when there are none.
+  private let groups: [GroupInvitation]?
+  private let groupRequests: [Request]?
+  public var toGroups: [GroupInvitation] { groups ?? [] }
+  /// Somebody wants to add the user to a group, on a server that doesn't look people up: each one's
+  /// `spaceId` is the group.
+  public var requestsToGroups: [Request] { groupRequests ?? [] }
   /// The profile has no name yet: Accept asks for one first, starting from `nameGuess`.
   public let askName: Bool
   public let nameGuess: String
@@ -523,20 +548,62 @@ public struct Invitations: Hashable, Sendable, Decodable {
       "spaceId": .string(one.spaceId), "keyChanged": .bool(one.keyChanged),
     ]
     if let email = one.email { shown["email"] = .string(email) }
-    await answer("acceptRequest", one, shown)
+    await answer("acceptRequest", one.id, ["requestId": .string(one.requestId)], shown)
   }
 
-  public func decline(_ one: Invitations.Request) async { await answer("declineRequest", one, [:]) }
+  public func decline(_ one: Invitations.Request) async {
+    await answer("declineRequest", one.id, ["requestId": .string(one.requestId)])
+  }
 
-  private func answer(_ event: String, _ one: Invitations.Request, _ shown: [String: JSON]) async {
+  /// Joins the group and what's shared with it. The person, the group and the key are the ones
+  /// shown; `keyChanged` says that the warning and its code were on screen.
+  public func accept(_ one: Invitations.GroupInvitation, name: String? = nil) async {
+    guard under == nil, one.canAccept else { return }
+    if let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+      under = one.id
+      _ = await sharing.ask("updateProfile", [:], ["changes": ["name": .string(name)]])
+      under = nil
+    }
+    await answer(
+      "acceptInvitation", one.id, ["invite": .string(one.inviteId)],
+      [
+        "group": .string(one.groupId), "expectedFingerprint": .string(one.fingerprint),
+        "keyChanged": .bool(one.keyChanged),
+      ], of: "groups")
+  }
+
+  public func decline(_ one: Invitations.GroupInvitation) async {
+    await answer("declineInvitation", one.id, ["invite": .string(one.inviteId)], of: "groups")
+  }
+
+  /// A yes to joining someone's group: its invitation comes and joins by itself.
+  public func accept(toGroup one: Invitations.Request) async {
+    guard !one.fingerprint.isEmpty else { return }
+    var shown: [String: JSON] = [
+      "expectedFingerprint": .string(one.fingerprint), "from": .string(one.fromId),
+      "group": .string(one.spaceId), "keyChanged": .bool(one.keyChanged),
+    ]
+    if let email = one.email { shown["email"] = .string(email) }
+    shown["request"] = .string(one.requestId)
+    await answer("acceptRequest", one.id, [:], shown, of: "groups")
+  }
+
+  public func decline(toGroup one: Invitations.Request) async {
+    await answer("declineRequest", one.id, [:], ["request": .string(one.requestId)], of: "groups")
+  }
+
+  private func answer(
+    _ event: String, _ id: String, _ call: [String: JSON], _ shown: [String: JSON] = [:],
+    of feature: String = "sharing"
+  ) async {
     guard under == nil else { return }
-    under = one.id
+    under = id
     (failed, changed) = (nil, nil)
     defer { under = nil }
-    let end = await sharing.ask(event, ["requestId": .string(one.requestId)], shown)
+    let end = await sharing.ask(event, call, shown, of: feature)
     // One that's gone (answered elsewhere, withdrawn) is off the screen: that's an end too.
     guard end["outcome"] == "failed", end["code"] != "cancelled" else { return }
-    if end["code"] == "key_changed" { changed = one.id } else { failed = one.id }
+    if end["code"] == "key_changed" { changed = id } else { failed = id }
   }
 
   public func dismiss() { (failed, changed) = (nil, nil) }
