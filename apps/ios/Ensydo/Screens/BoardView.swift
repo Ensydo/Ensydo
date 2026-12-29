@@ -27,6 +27,10 @@ struct BoardView: View {
     ScrollView(.horizontal) {
       HStack(alignment: .top, spacing: 12) {
         if let board = model.shown {
+          if !board.routines.isEmpty {
+            BoardRoutines(
+              routines: board.routines, today: list.today, framed: board.options.cards)
+          }
           ForEach(board.columns) { column in
             BoardColumn(id: Self.name(column.key), framed: board.options.cards) {
               heading(column, board)
@@ -158,6 +162,24 @@ struct BoardColumn<Head: View, Cards: View>: View {
     .id(id)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("column \(id)")
+  }
+}
+
+// @feature:board.habits-column
+/// The routines' column, before the tasks'.
+struct BoardRoutines: View {
+  let routines: [RoutineRow]
+  let today: String
+  let framed: Bool
+
+  var body: some View {
+    BoardColumn(id: "routines", framed: framed) {
+      Heading(String(localized: "Routines"), hint: "\(routines.count)")
+    } cards: {
+      ForEach(routines) { routine in
+        BoardCard(framed: framed) { ListRoutineRow(routine: routine, today: today) }
+      }
+    }
   }
 }
 
