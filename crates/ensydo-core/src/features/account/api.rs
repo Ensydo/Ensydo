@@ -533,17 +533,26 @@ fn shares_of(json: &Value) -> SharesResponse {
             .map(Vec::as_slice)
             .unwrap_or_default()
     };
-    let text = |v: &Value, key: &str| {
-        v.get(key)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned()
-    };
-    let shares = list("shares")
+    SharesResponse {
+        shares: shares_from(list("shares")),
+        requests: requests_from(list("requests"), "spaceId"),
+    }
+}
+
+fn text_of(v: &Value, key: &str) -> String {
+    v.get(key)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Shares as the server lists them (`GET /shares`, a group invitation's).
+pub(crate) fn shares_from(shares: &[Value]) -> Vec<IncomingShare> {
+    shares
         .iter()
         .map(|s| IncomingShare {
-            id: text(s, "id"),
-            space_id: text(s, "spaceId"),
+            id: text_of(s, "id"),
+            space_id: text_of(s, "spaceId"),
             kind: match s.get("kind").and_then(Value::as_str) {
                 Some("invite") => ShareKind::Invite,
                 Some("key") => ShareKind::Key,
@@ -551,19 +560,23 @@ fn shares_of(json: &Value) -> SharesResponse {
                 _ => ShareKind::Other,
             },
             from: user_of(s.get("from").unwrap_or(&Value::Null)),
-            sealed: text(s, "sealed"),
+            sealed: text_of(s, "sealed"),
             viewer: s.get("role").and_then(Value::as_str) == Some("viewer"),
         })
-        .collect();
-    let requests = list("requests")
+        .collect()
+}
+
+/// Requests as the server lists them, `space` naming what each is for (`spaceId`; `groupId` in
+/// `GET /groups`).
+pub(crate) fn requests_from(requests: &[Value], space: &str) -> Vec<ShareRequest> {
+    requests
         .iter()
         .map(|r| ShareRequest {
-            id: text(r, "id"),
-            space_id: text(r, "spaceId"),
+            id: text_of(r, "id"),
+            space_id: text_of(r, space),
             from: user_of(r.get("from").unwrap_or(&Value::Null)),
-            expires_at: text(r, "expiresAt"),
+            expires_at: text_of(r, "expiresAt"),
             accepted: r.get("accepted").and_then(Value::as_bool) == Some(true),
         })
-        .collect();
-    SharesResponse { shares, requests }
+        .collect()
 }

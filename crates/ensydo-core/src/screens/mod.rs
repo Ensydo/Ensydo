@@ -1492,6 +1492,7 @@ impl Screens {
                     v,
                     kept,
                     &self.invites.requests,
+                    &self.invites.groups,
                     own.as_ref(),
                     cx.email.as_deref(),
                 )))
