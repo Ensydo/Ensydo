@@ -128,7 +128,7 @@ TEST_RUNNER_ENSYDO_SERVER=$url TEST_RUNNER_ENSYDO_EMAIL=$email TEST_RUNNER_ENSYD
   TEST_RUNNER_ENSYDO_ENDED_EMAIL=$ended \
   TEST_RUNNER_ENSYDO_DRAFTS_EMAIL=$drafts TEST_RUNNER_ENSYDO_SIGNALS=$signals \
   TEST_RUNNER_ENSYDO_MAIL_SERVER=http://127.0.0.1:8082 TEST_RUNNER_ENSYDO_MAILS=$server/mails \
-  xcodebuild test-without-building -project Ensydo.xcodeproj -scheme Ensydo \
+  xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
   -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO \
   -collect-test-diagnostics never -only-testing:EnsydoUITests/AccountTests \
   -only-testing:EnsydoUITests/DraftsTests -only-testing:EnsydoUITests/LockTests \
