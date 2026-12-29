@@ -1637,6 +1637,10 @@ pub async fn duplicate_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: &str,
     next_top: Option<Option<String>>,
 ) -> Result<(String, bool)> {
+    // Moved meanwhile: where it is now, whose next task the caller can't know.
+    let here = id_here(engine, id).await?;
+    let next_top = next_top.filter(|_| here == id);
+    let id = here.as_str();
     let Tree { tasks, kids, task } = tree_of(engine, id).await?;
     let record = engine.storage.get(id).await?;
     let (Some(record), Some(task)) = (

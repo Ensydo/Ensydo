@@ -3499,6 +3499,17 @@ describe('SyncEngine', () => {
       expect(await trashed(id)).toBe(false);
     });
 
+    it('duplicates a task by the ID it had before it was moved (wfgdxuBA)', async () => {
+      const { a, list } = await twoDevices();
+      const other = await createList(a, { name: 'Other' });
+      const id = await createItem(a, list, { title: 'trip', order: 'a0' });
+      const moved = await moveItem(a, id, other);
+      const { id: copy } = await duplicateItem(a, id, { next: null });
+      const [there, made] = await Promise.all([moved, copy].map((i) => a.storage.get(i)));
+      expect(made?.spaceId).toBe(there?.spaceId);
+      expect(made?.payload).toMatchObject({ fields: { title: 'trip' } });
+    });
+
     it('a checklist turned into notes on two devices at once is there once (wfgdxuBA)', async () => {
       const { a, b, list } = await twoDevices();
       const line = (text: string, order: string) => ({ text, order });
