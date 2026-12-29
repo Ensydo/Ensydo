@@ -1,0 +1,71 @@
+# The jump menu's button beside the +, then above it (Krb6GrPs), switched on in Settings › Developer: a list with its
+# menu open, its end, a message, + dragged, Today, Upcoming, and in the dark.
+include looks-setup x
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+# (The pull-to-search hint goes first.)
+wait 4000
+shot off
+tap jump-menu-button
+wait 900
+shot off-menu
+back
+wait 900
+tap nav-browse
+wait 900
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+reach dev-jump-above-plus
+swipe 50%,75% 50%,55%
+wait 700
+tap dev-jump-above-plus
+wait 700
+shot developer
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 4000
+shot on
+tap jump-menu-button
+wait 900
+shot on-menu
+tap jump-bottom
+wait 2000
+shot on-end
+tap "check:Set up redirects"
+wait 1200
+shot on-message
+wait 7000
+finger down new-task
+finger move 40%,55% 900
+wait 700
+shot on-plus-dragged
+finger move 50%,94% 700
+finger up
+wait 1500
+shot on-after
+theme dark
+wait 2500
+tap nav-slot-1
+wait 2500
+shot dark-today
+tap nav-slot-2
+wait 2500
+shot dark-upcoming
+tap jump-menu-button
+wait 900
+shot dark-upcoming-menu
+back

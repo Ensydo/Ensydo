@@ -243,6 +243,8 @@ fun Page(
     val density = LocalDensity.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // The last row ends above the jump button there too.
+    val jumpAbove = jump != null && isPhone() && devOn(DevSwitches.JumpAbovePlus)
 
     // (In a wide window the rows stand in the middle of their column; a board's columns take all of it.)
     val columns = LocalColumns.current
@@ -382,7 +384,7 @@ fun Page(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().glassSource(behind).onGloballyPositioned { plusRoom.placed(ui, it.boundsInRoot(), plusInset, plusSide) }.then(plusRoom.taps(ui)).then(plusRoom.parts(ui, listState)).testTag("tasks"),
-            contentPadding = PaddingValues(start = side, end = side, bottom = bottom ?: (180.dp + barGrown() + nav)),
+            contentPadding = PaddingValues(start = side, end = side, bottom = bottom ?: ((if (jumpAbove) 216.dp else 180.dp) + barGrown() + nav)),
         ) {
             // (Over the item after it: the page's round corners end below this one, and a heading there has a ground of its own.)
             item(key = "header") { CompositionLocalProvider(LocalListMargin provides 0.dp) { Column((if (tones == null) Modifier else Modifier.zIndex(1f)).toEdges(side)) {
