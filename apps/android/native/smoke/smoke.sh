@@ -264,8 +264,13 @@ done
 [ -n "$fired" ] || { echo "the reminder the background sync brought never showed" >&2; exit 1; }
 # And the task is in the store: the app opened without a network shows it.
 adb shell cmd connectivity airplane-mode enable
+probe() { echo "$1: $(adb shell 'date +%H:%M:%S; dumpsys notification --noredact' | tr -d '\r' | grep -E '^[0-9:]{8}$|NotificationRecord.*com.ensydo.app|android.title=String .Synced' | cut -c1-200 | tr '\n' '|')" >> "$OUT/probe.txt"; }
+probe before
 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+for i in $(seq 1 12); do probe "open $i"; done
 see "Synced in the background" 60
+probe after
+adb logcat -d -b events -v threadtime | grep -aE "notification_" | grep -a "ensydo" > "$OUT/probe-events.txt" || true
 shot 06b-background-synced
 adb shell cmd connectivity airplane-mode disable
 network_back
