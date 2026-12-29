@@ -9,6 +9,8 @@
     <string name="trash_empty">The trash is empty.</string>
     <string name="restore_list">Restore list</string>
     <string name="restore_task">Restore task</string>
+    <string name="task_in_trash">This task is in the trash</string>
+    <string name="note_in_trash">This note is in the trash</string>
     <string name="trash_in_list">In %1$s</string>
     <string name="trash_a_list">a list</string>
     <string name="trash_purge_day">Last day</string>
