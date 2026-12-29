@@ -237,6 +237,9 @@ class OpenCardTest : NotesComposeTest() {
         val at = rule.onNodeWithTag("card-surface").fetchSemanticsNode().boundsInRoot
         assertEquals(beside.left, at.left, 1f)
         assertEquals(beside.right, at.right, 1f)
+        // Its pane is the panel's alone: one over the whole window hides the list from TalkBack.
+        val pane = rule.onNode(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.PaneTitle)).fetchSemanticsNode().boundsInRoot
+        assertEquals(at, pane)
         // Over the list again: closed by the × no more.
         rule.runOnIdle { room = null }
         rule.waitForIdle()
