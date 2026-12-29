@@ -244,6 +244,8 @@ extension SessionTests {
       let card = try #require(shown.groups.flatMap(\.routines).first { $0.name == "Stretch" })
       #expect(shown.view == look)
       #expect((card.recent != nil) == (look == .table))
+      // @feature:habits.table-swipe-days
+      #expect(look != .table || shown.days.count == 30 && card.recent?.count == 30)
       #expect((card.week?.count == 7) == (look == .week))
       #expect((card.month != nil && shown.month?.weekdays.count == 7) == (look == .month))
       #expect((card.year.map { $0.count % 7 } == 0) == (look == .year))

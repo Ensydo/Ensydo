@@ -163,7 +163,8 @@ public enum ScreenKey: Hashable, Sendable {
           .merging(limit.map { ["limit": .int(Int64($0))] } ?? [:]) { $1 })
     case .routines(let look):
       look == .table
-        ? ["screen": "routines"]
+        // All the days there are: those that don't fit are moved into view.
+        ? ["screen": "routines", "look": ["days": "30"]]
         : ["screen": "routines", "look": ["view": .string(look.rawValue)]]
     case .routine(let id): ["screen": "routine", "id": .string(id)]
     case .routineDay(let id, let date):
