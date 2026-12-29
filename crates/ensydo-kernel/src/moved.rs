@@ -7,6 +7,7 @@
 mod join;
 
 use crate::sorted::CollectSorted as _;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::{Value, json};
@@ -152,6 +153,13 @@ pub fn changed_since(
         _ => merge_base(copied)?,
     };
     base.insert("t".to_owned(), Value::String(String::new()));
+    // Whether its changed lines are a checklist's there, though that isn't what changed: the copy
+    // may have made it text (`with_mode`).
+    if let (Some(Value::Object(base)), Some(on)) =
+        (base.get_mut("fields"), fields_of(next).get("checklistMode"))
+    {
+        base.insert("checklistMode".to_owned(), on.clone());
+    }
     Ok(Some(Changed {
         payload,
         synced: base,
@@ -605,6 +613,22 @@ async fn own_files<St: StorageAdapter, T: Transport, Sh: Shell>(
     Ok(out)
 }
 
+/// A kept record with whether its lines are a checklist's, which one with only what changed
+/// ([`changed_since`]) has in its synced version.
+fn with_mode<'a>(kept: &'a Obj, synced: Option<&Obj>) -> Cow<'a, Obj> {
+    let on = synced.and_then(|s| fields_of(s).get("checklistMode"));
+    match (on, fields_of(kept).get("checklistMode")) {
+        (Some(on), None) => {
+            let mut out = kept.clone();
+            if let Some(Value::Object(fields)) = out.get_mut("fields") {
+                fields.insert("checklistMode".to_owned(), on.clone());
+            }
+            Cow::Owned(out)
+        }
+        _ => Cow::Borrowed(kept),
+    }
+}
+
 /// `mergeKept`: merges a kept record into its moved copy `to` (`mergeIntoMoved`), as an edit
 /// made here.
 async fn merge_kept<St: StorageAdapter, T: Transport, Sh: Shell>(
@@ -634,6 +658,8 @@ async fn merge_kept<St: StorageAdapter, T: Transport, Sh: Shell>(
                 };
                 let merged = merge_into_moved(cur, &ready, kept.synced.as_ref(), &mut next)?
                     .unwrap_or_else(|| cur.clone());
+                let theirs = with_mode(&ready, kept.synced.as_ref());
+                let merged = engine.late_lines(merged, cur, &theirs)?;
                 // The time computed for it may be ahead of the clock here (`brought_at`): an edit
                 // made next would get one older than the copy's, and be taken for synced.
                 engine.hlc_receive(&max_t(&merged)?)?;

@@ -4298,7 +4298,7 @@ describe('SyncEngine', () => {
           await updateChecklist(b, id, {
             l2: { text: 'eggs', order: 'a1' },
             l3: { text: 'ham', order: 'a2', done: '2026-12-29T08:00:00.000Z' },
-            });
+          });
           await settle(...(who === 'turned' ? [a, b] : [b, a]));
           for (const e of [a, b]) {
             expect((await fields(e, id)).body).toBe('- [ ] milk\n- [ ] eggs\n- [x] ham');
@@ -4340,6 +4340,97 @@ describe('SyncEngine', () => {
           expect(bodies[0]!.split(text)).toHaveLength(2);
         expect(await live(a, id)).toEqual([]);
       });
+
+      // Enter makes an empty line, which syncs before its words are typed.
+      it.each([true, false])(
+        'has the words typed into an empty line, which the one that turned it had: %s',
+        async (had) => {
+          const { a, b, id } = await start();
+          await updateChecklist(b, id, { l2: { text: '', order: 'a1' } });
+          await b.sync();
+          if (had) await a.sync();
+          await toText(a, id, '- [ ] milk', had ? ['l1', 'l2'] : ['l1']);
+          await updateChecklist(b, id, { l2: { text: 'eggs' } });
+          await settle(a, b);
+          for (const e of [a, b]) {
+            expect((await fields(e, id)).body).toBe('- [ ] milk\n- [ ] eggs');
+            expect(await live(e, id)).toEqual([]);
+          }
+        },
+      );
+
+      it.each(['turned', 'wrote'])(
+        'has the words changed in a line in its box, the one that %s syncs first',
+        async (who) => {
+          const { a, b, id } = await start();
+          await toText(a, id, 'Shop\n\n- [ ] milk\n- [ ] eggs', ['l1']);
+          await updateChecklist(b, id, { l1: { text: 'milk, 2 l' } });
+          await settle(...(who === 'turned' ? [a, b] : [b, a]));
+          for (const e of [a, b]) {
+            expect((await fields(e, id)).body).toBe('Shop\n\n- [ ] milk, 2 l\n- [ ] eggs');
+            expect(await live(e, id)).toEqual([]);
+          }
+        },
+      );
+
+      // Moved by the one that made it text, or by the one that wrote on in the line.
+      it.each([
+        ['turned', true],
+        ['turned', false],
+        ['wrote', true],
+        ['wrote', false],
+      ])(
+        'has the words changed in a line of a task that the one that %s moved, the other syncing first: %s',
+        async (who, first) => {
+          const { a, b, id } = await start();
+          const other = await createList(a, { name: 'Other', order: 'a5' });
+          await settle(a, b);
+          const [mover, stayer] = who === 'turned' ? [a, b] : [b, a];
+          const change = async (e: Engine) =>
+            e === a
+              ? toText(a, id, '- [ ] milk', ['l1'])
+              : updateChecklist(b, id, { l1: { text: 'milk, 2 l' } });
+          await change(mover);
+          const copy = await moveItem(mover, id, other);
+          await change(stayer);
+          if (first) await stayer.sync();
+          await settle(mover, stayer);
+          for (const e of [a, b]) {
+            expect((await fields(e, copy)).body).toBe('- [ ] milk, 2 l');
+            expect(await live(e, copy)).toEqual([]);
+          }
+        },
+      );
+
+      it('has a line whose deletion was undone', async () => {
+        const { a, b, id } = await start();
+        await updateChecklist(b, id, { l1: { deletedAt } });
+        await settle(b, a);
+        await toText(a, id, '', []);
+        await updateChecklist(b, id, { l1: { deletedAt: null } });
+        await settle(a, b);
+        for (const e of [a, b]) {
+          expect((await fields(e, id)).body).toBe('- [ ] milk');
+          expect(await live(e, id)).toEqual([]);
+        }
+      });
+
+      it.each([true, false])(
+        'has a line of a task that moved to another list as well, known to the one that moved it: %s',
+        async (first) => {
+          const { a, b, id } = await start();
+          const other = await createList(a, { name: 'Other', order: 'a5' });
+          await toText(a, id, '- [ ] milk', ['l1']);
+          const copy = await moveItem(a, id, other);
+          await updateChecklist(b, id, { l2: { text: 'eggs', order: 'a1' } });
+          if (first) await b.sync();
+          await settle(a, b);
+          for (const e of [a, b]) {
+            expect((await fields(e, copy)).body).toBe('- [ ] milk\n- [ ] eggs');
+            expect(await live(e, copy)).toEqual([]);
+          }
+        },
+      );
 
       it('leaves a line deleted on purpose, and a checklist turned on again', async () => {
         const { a, b, id } = await start();

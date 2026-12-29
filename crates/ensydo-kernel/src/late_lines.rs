@@ -4,6 +4,11 @@ use serde_json::{Map, Value, json};
 
 use crate::diff3::checkbox;
 use crate::merge::{MergeError, Obj, set_entry, set_fields};
+use crate::repo::{iso_string, truthy};
+use crate::sync::engine::{EngineError, SyncEngine};
+use crate::sync::shell::Shell;
+use crate::sync::storage::StorageAdapter;
+use crate::sync::transport::Transport;
 use crate::view::checklist_items;
 
 /// A checklist's line that goes into the notes of a task whose checklist was turned into text.
@@ -57,24 +62,75 @@ fn is_checklist(fields: &Obj) -> bool {
     fields.get("checklistMode").and_then(Value::as_bool) == Some(true)
 }
 
-/// After merging two versions of a task, `a` and `b`: a line one of them has, that the other hadn't
-/// heard of when its checklist was turned into text, goes into the notes as a box and is deleted
-/// like the others; else nobody sees it until the checklist is turned on again (kzi5E7I1). Only the
-/// device that receives the other's version merges, and what it sends has the line deleted, so it's
-/// there once. A line the text's version has as well stays as it is: several devices have that one,
-/// and each would write it. So does one of a task that was no checklist on either.
-/// `now`: an ISO time and the clock, asked only when there is such a line.
+/// What a version of a task has of a checklist's line.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Has {
+    /// Nothing, or a line with nothing in it
+    NoText,
+    Deleted,
+    Live,
+}
+
+fn line_of<'f>(fields: &'f Obj, id: &str) -> Option<&'f Value> {
+    fields.get("checklist")?.get(id)?.get("fields")
+}
+
+fn words(line: Option<&Value>) -> String {
+    boxed(line.and_then(|l| l.get("text")?.as_str()).unwrap_or(""))
+}
+
+fn has(fields: &Obj, id: &str) -> Has {
+    let line = line_of(fields, id);
+    if words(line).is_empty() {
+        Has::NoText
+    } else if truthy(line.and_then(|l| l.get("deletedAt"))) {
+        Has::Deleted
+    } else {
+        Has::Live
+    }
+}
+
+/// What the box of a line says that turning the checklist into text deleted, `side` being the
+/// version that did; `None`: it has no box that is surely its own. A line somebody deleted before
+/// has none, but the same words can be in another's.
+fn box_of(side: &Obj, id: &str) -> Option<String> {
+    let was = words(line_of(side, id));
+    let same = |other: &str| has(side, other) == Has::Deleted && words(line_of(side, other)) == was;
+    let deleted = side.get("checklist")?.as_object()?.keys();
+    let notes = side.get("body").and_then(Value::as_str).unwrap_or("");
+    let boxes = notes.split('\n').filter_map(checkbox);
+    let boxes = boxes.filter(|(_, text)| text.trim() == was).count();
+    (boxes >= deleted.filter(|other| same(other)).count()).then_some(was)
+}
+
+/// After merging two versions of a task, `a` and `b`, one of which had its checklist turned into
+/// text: a line of the other's that didn't go into the notes then goes there now, as a box, and is
+/// deleted like the others; else nobody sees it until the checklist is turned on again
+/// (kzi5E7I1). That's one the text's version didn't have, had with nothing in it yet (Enter makes
+/// the line, its words come later), or had deleted, when the other brought it back since.
+///
+/// Only the device that receives the other's version merges, and what it sends has the line, with
+/// its words, deleted: it's there once. A line the text's version has with the same words stays as
+/// it is: several devices have that one, and each would write it. One whose words the other changed
+/// since gets them in its box, as when it's edited here after the checklist became text
+/// (repo/checklist.rs), or in one of its own when its box isn't surely found. Nothing changes in a
+/// task that was no checklist on either. `now`: an ISO time and the clock, asked only when there is such a line.
 ///
 /// # Errors
-/// A malformed payload.
-pub(crate) fn late_lines<N: FnMut(&str) -> String>(
+/// A malformed payload; what `now` fails with.
+pub fn late_lines<N: FnMut(&str) -> String, E: From<MergeError>>(
     merged: Obj,
     a: &Obj,
     b: &Obj,
-    now: impl FnOnce() -> (String, N),
-) -> Result<Obj, MergeError> {
+    now: impl FnOnce() -> Result<(String, N), E>,
+) -> Result<Obj, E> {
     let (Some(m), Some(a), Some(b)) = (values(&merged), values(a), values(b)) else {
         return Ok(merged);
+    };
+    let (text_side, list_side) = match (is_checklist(a), is_checklist(b)) {
+        (false, true) => (a, b),
+        (true, false) => (b, a),
+        _ => return Ok(merged),
     };
     if is_checklist(m) {
         return Ok(merged);
@@ -82,46 +138,50 @@ pub(crate) fn late_lines<N: FnMut(&str) -> String>(
     let Some(entries) = m.get("checklist").and_then(Value::as_object) else {
         return Ok(merged);
     };
-    // One was text without the line, the other still a checklist with it.
-    let has = |p: &Obj, id: &str| {
-        p.get("checklist")
-            .and_then(Value::as_object)
-            .is_some_and(|lines| lines.contains_key(id))
-    };
-    let (text_side, list_side) = match (is_checklist(a), is_checklist(b)) {
-        (false, true) => (a, b),
-        (true, false) => (b, a),
-        _ => return Ok(merged),
-    };
+    // In their order, the deleted ones too: turning it into text deleted an empty line as well.
+    let shown: Map<String, Value> = entries
+        .iter()
+        .map(|(id, entry)| {
+            let mut entry = entry.clone();
+            if let Some(Value::Object(fields)) = entry.get_mut("fields") {
+                fields.shift_remove("deletedAt");
+            }
+            (id.clone(), entry)
+        })
+        .collect();
     let mut body = m
         .get("body")
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_owned();
     let mut late: Vec<String> = Vec::new();
-    for line in checklist_items(Some(entries)) {
+    for line in checklist_items(Some(&shown)) {
         let Some(id) = line.get("id").and_then(Value::as_str) else {
             continue;
         };
-        let text = boxed(line.get("text").and_then(Value::as_str).unwrap_or(""));
-        if text.is_empty() || has(text_side, id) || !has(list_side, id) {
+        let text = words(Some(&line));
+        if text.is_empty() || has(list_side, id) != Has::Live {
             continue;
         }
-        let done = line.get("done").is_some_and(|d| !d.is_null());
-        body = in_notes(
-            &body,
-            &Noted {
-                was: None,
-                text,
-                done,
-            },
-        );
+        let was = match (has(text_side, id), has(m, id)) {
+            (Has::NoText, _) | (Has::Deleted, Has::Live) => None,
+            // The merge took the other's words: they're the newer ones.
+            (Has::Deleted, _)
+                if text == words(line_of(list_side, id))
+                    && text != words(line_of(text_side, id)) =>
+            {
+                box_of(text_side, id)
+            }
+            _ => continue,
+        };
+        let done = truthy(line.get("done"));
+        body = in_notes(&body, &Noted { was, text, done });
         late.push(id.to_owned());
     }
     if late.is_empty() {
         return Ok(merged);
     }
-    let (at, mut next) = now();
+    let (at, mut next) = now()?;
     let mut entries = entries.clone();
     for id in late {
         if let Some(Value::Object(entry)) = entries.get_mut(&id) {
@@ -136,5 +196,170 @@ pub(crate) fn late_lines<N: FnMut(&str) -> String>(
         ("checklist".to_owned(), Some(Value::Object(entries))),
         ("body".to_owned(), Some(json!(body))),
     ];
-    set_fields(&merged, &changes, &mut next)
+    Ok(set_fields(&merged, &changes, &mut next)?)
+}
+
+impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
+    /// [`late_lines`], as an edit made here now.
+    pub(crate) fn late_lines(&self, merged: Obj, a: &Obj, b: &Obj) -> Result<Obj, EngineError> {
+        late_lines(merged, a, b, || {
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "ms since 1970 fit an f64 exactly"
+            )]
+            let at = iso_string(self.wall() as f64)?;
+            Ok((at, self.edit_clock()))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A task's payload: its notes, whether it's a checklist, and its lines, each with its text,
+    /// when it was ticked and whether it's deleted.
+    fn task(body: &str, on: Option<bool>, lines: &[(&str, &str, Value, bool)]) -> Obj {
+        let t = "00000000100aadev1";
+        let checklist: Map<String, Value> = lines
+            .iter()
+            .map(|(id, text, done, deleted)| {
+                let deleted = deleted.then_some("2026-12-29T10:00:00.000Z");
+                let fields =
+                    json!({ "text": text, "order": id, "done": done, "deletedAt": deleted });
+                ((*id).to_owned(), json!({ "t": t, "fields": fields }))
+            })
+            .collect();
+        let mut fields = json!({ "title": "Shop", "body": body, "checklist": checklist });
+        if let Some(on) = on {
+            fields["checklistMode"] = json!(on);
+        }
+        let p = json!({ "type": "item", "schema": 1, "t": t, "fields": fields });
+        p.as_object().cloned().unwrap()
+    }
+
+    /// The notes after it and the lines still there; `None`: nothing changed, and no time was asked.
+    fn after(merged: &Obj, a: &Obj, b: &Obj) -> Option<(String, Vec<String>)> {
+        let mut asked = false;
+        let next = late_lines::<_, MergeError>(merged.clone(), a, b, || {
+            asked = true;
+            let clock = |_: &str| "00000000200aadev1".to_owned();
+            Ok(("2026-12-29T11:00:00.000Z".to_owned(), clock))
+        })
+        .unwrap();
+        assert_eq!(asked, &next != merged);
+        asked.then(|| {
+            let f = values(&next).unwrap();
+            let left = checklist_items(f.get("checklist").and_then(Value::as_object));
+            let id = |l: &Value| l.get("id").and_then(Value::as_str).unwrap().to_owned();
+            (
+                f["body"].as_str().unwrap().to_owned(),
+                left.iter().map(id).collect(),
+            )
+        })
+    }
+
+    #[test]
+    fn a_line_the_texts_version_did_not_have_goes_into_the_notes_whichever_side_it_came_from() {
+        let no = Value::Null;
+        let text = task(
+            "- [ ] milk",
+            Some(false),
+            &[("1", "milk", no.clone(), true)],
+        );
+        let done = json!("2026-12-29T09:00:00.000Z");
+        let list = task(
+            "",
+            Some(true),
+            &[
+                ("1", "milk", no.clone(), false),
+                ("3", "two\nlines", no.clone(), false),
+                ("2", "eggs", done.clone(), false),
+            ],
+        );
+        let merged = task(
+            "- [ ] milk",
+            Some(false),
+            &[
+                ("1", "milk", no.clone(), true),
+                ("3", "two\nlines", no, false),
+                ("2", "eggs", done, false),
+            ],
+        );
+        let notes = "- [ ] milk\n- [ ] two lines\n- [x] eggs";
+        for (a, b) in [(&text, &list), (&list, &text)] {
+            assert_eq!(after(&merged, a, b), Some((notes.to_owned(), vec![])));
+        }
+    }
+
+    #[test]
+    fn words_typed_into_an_empty_line_and_a_line_brought_back_are_late_too() {
+        let no = Value::Null;
+        for (text, deleted) in [("", false), ("", true), ("milk", true)] {
+            let here = task("", Some(false), &[("1", text, no.clone(), deleted)]);
+            let there = task("", Some(true), &[("1", "milk", no.clone(), false)]);
+            let merged = task("", Some(false), &[("1", "milk", no.clone(), false)]);
+            let notes = Some(("- [ ] milk".to_owned(), vec![]));
+            assert_eq!(after(&merged, &here, &there), notes, "{text:?} {deleted}");
+        }
+    }
+
+    #[test]
+    fn words_changed_in_a_line_that_became_text_go_into_its_box() {
+        let no = Value::Null;
+        let there = |text| task("", Some(true), &[("1", text, no.clone(), false)]);
+        let here = |body, more: &[(&str, &str, Value, bool)]| {
+            let mut lines = vec![("1", "milk", no.clone(), true)];
+            lines.extend_from_slice(more);
+            task(body, Some(false), &lines)
+        };
+        let merged = |body, more: &[(&str, &str, Value, bool)]| {
+            let mut lines = vec![("1", "milk 2 l", no.clone(), true)];
+            lines.extend_from_slice(more);
+            task(body, Some(false), &lines)
+        };
+        let to = |notes: &str| Some((notes.to_owned(), Vec::new()));
+        let body = "Shop\n\n- [ ] milk\n- [ ] eggs";
+        assert_eq!(
+            after(&merged(body, &[]), &here(body, &[]), &there("milk 2 l")),
+            to("Shop\n\n- [ ] milk 2 l\n- [ ] eggs")
+        );
+        // Taken out of the notes since: they're not lost.
+        assert_eq!(
+            after(&merged("", &[]), &here("", &[]), &there("milk 2 l")),
+            to("- [ ] milk 2 l")
+        );
+        // Two said the same, and one was deleted before: whose box it is can't be told.
+        let other = [("2", "milk", no.clone(), true)];
+        assert_eq!(
+            after(
+                &merged("- [ ] milk", &other),
+                &here("- [ ] milk", &other),
+                &there("milk 2 l")
+            ),
+            to("- [ ] milk\n- [ ] milk 2 l")
+        );
+        // The one that made it text had the newer words: they're in the notes already.
+        assert_eq!(
+            after(&here(body, &[]), &here(body, &[]), &there("mil")),
+            None
+        );
+    }
+
+    #[test]
+    fn nothing_changes_for_a_line_both_have_an_empty_one_or_where_no_checklist_became_text() {
+        let no = Value::Null;
+        let live = |on| task("", on, &[("1", "milk", no.clone(), false)]);
+        let none = |on| task("", on, &[]);
+        let (on, off) = (Some(true), Some(false));
+        assert_eq!(after(&live(off), &live(off), &live(on)), None);
+        assert_eq!(after(&live(off), &none(off), &live(off)), None);
+        assert_eq!(after(&live(None), &none(None), &live(None)), None);
+        assert_eq!(after(&live(on), &none(off), &live(on)), None);
+        let empty = |on| task("", on, &[("1", " ", no.clone(), false)]);
+        assert_eq!(after(&empty(off), &none(off), &empty(on)), None);
+        // Deleted since by the one that made it text: it stays deleted.
+        let gone = task("", off, &[("1", "milk", no.clone(), true)]);
+        assert_eq!(after(&gone, &gone, &live(on)), None);
+    }
 }
