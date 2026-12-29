@@ -61,7 +61,7 @@ function setUp(title: string, body: string, { later = false } = {}) {
     buf.editing = null;
     flushSync();
   };
-  return { p, buf, saves, over, stop, remote, type, leave };
+  return { p, buf, saves, over, stored, stop, remote, type, leave };
 }
 
 describe('createEditBuffer, with what comes in from elsewhere', () => {
@@ -203,6 +203,25 @@ describe('createEditBuffer, with what comes in from elsewhere', () => {
     type('body', 'two!');
     buf.flush();
     expect(saves.at(-1)).toEqual({ body: 'two!' });
+    stop();
+  });
+
+  it('goes on with what is typed when the task is moved meanwhile, nobody’s line lost (wfgdxuBA)', async () => {
+    const { p, buf, saves, over, stored, remote, type, leave, stop } = setUp('T', 'one');
+    type('body', 'one\nmine');
+    remote({ body: 'one\ntheirs' });
+    // Moved to another list: the same task under a new ID, with a line the field doesn't show.
+    p.task = { ...p.task, id: 'b', formerIds: ['a'], body: (stored.b = 'one\ntheirs\nlater') };
+    flushSync();
+    expect(buf.body).toBe('one\nmine');
+    type('body', 'one\nmine!');
+    vi.advanceTimersByTime(300);
+    expect(over.at(-1)).toBe('one');
+    for (const line of ['one', 'mine!', 'theirs', 'later'])
+      expect(saves.at(-1)?.body?.split('\n')).toContain(line);
+    await leave();
+    expect(p.task.body).toBe(buf.body);
+    expect(buf.body.split('\n').sort()).toEqual(['later', 'mine!', 'one', 'theirs']);
     stop();
   });
 
