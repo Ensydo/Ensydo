@@ -1401,6 +1401,8 @@ fun TaskCardOverlay(
     val untitled = stringResource(R.string.untitled)
     val newName = stringResource(if (req.note) R.string.new_note else R.string.new_task)
     val paneName = remember(req) { if (task == null) newName else task.title.ifBlank { untitled } }
+    // (Beside the list it's the panel's alone: over the whole window it'd hide the list from TalkBack.)
+    val pane = Modifier.semantics { paneTitle = paneName }
     Box(Modifier.fillMaxSize()) {
         // The veil; a tap on it closes the card.
         if (!beside) Box(
@@ -1414,11 +1416,11 @@ fun TaskCardOverlay(
         )
 
         Layout(
-            modifier = Modifier.fillMaxSize().peekBack(peek) { geo.middle }.keyFocus(take = !isNew && !req.selectTitle).semantics { paneTitle = paneName },
+            modifier = Modifier.fillMaxSize().peekBack(peek) { geo.middle }.keyFocus(take = !isNew && !req.selectTitle).then(if (beside) Modifier else pane),
             content = {
                 // 0: the surface (fill and shadow), sized to the moving box.
                 Box(
-                    Modifier.testTag("card-surface").drawBehind {
+                    Modifier.then(if (beside) pane else Modifier).testTag("card-surface").drawBehind {
                         val r = geo.radius
                         val shadow = when (req.origin) {
                             CardOrigin.None -> 1f - geo.m
