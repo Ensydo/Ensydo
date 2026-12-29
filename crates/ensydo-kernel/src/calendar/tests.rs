@@ -200,6 +200,42 @@ fn floating_times_are_the_hosts() {
 }
 
 #[test]
+fn a_repeat_still_under_way_when_the_window_starts_is_there() {
+    // Two weeks each quarter; the window opens on the twelfth day of the second time
+    let (from, to) = (utc(2026, 4, 12, 0, 0), utc(2026, 4, 20, 0, 0));
+    for (start, end, want) in [
+        (
+            "DTSTART;VALUE=DATE:20260101",
+            "DTEND;VALUE=DATE:20260115",
+            When::Date("2026-04-01".into()),
+        ),
+        (
+            "DTSTART:20260101T090000Z",
+            "DTEND:20260115T090000Z",
+            When::Ms(utc(2026, 4, 1, 9, 0)),
+        ),
+    ] {
+        let rule = "RRULE:FREQ=MONTHLY;INTERVAL=3";
+        let text = ics(&["BEGIN:VEVENT", "UID:q", start, end, rule, "END:VEVENT"]);
+        let parsed = parse_calendar(&text, from, to, 5000, &BERLIN).unwrap();
+        let found: Vec<_> = parsed.occurrences.iter().map(|o| &o.start).collect();
+        assert_eq!(found, [&want]);
+    }
+}
+
+#[test]
+fn events_that_share_a_uid_each_get_a_key() {
+    // Some calendars write one UID for all their events; the app's lists need a key for each
+    let start = "DTSTART:20260101T090000Z";
+    let events = ["UID:u#2", "UID:u", "UID:u", "UID:u"]
+        .map(|uid| ["BEGIN:VEVENT", uid, start, "END:VEVENT"]);
+    let parsed = parse_calendar(&ics(&events.concat()), WIDE.0, WIDE.1, 5000, &BERLIN).unwrap();
+    let mut keys: Vec<_> = parsed.occurrences.iter().map(|o| &o.key).collect();
+    keys.sort();
+    assert_eq!(keys, ["u", "u#2", "u#3", "u#4"]);
+}
+
+#[test]
 fn a_weekly_repeat_keeps_its_wall_time_over_the_change() {
     // 10:00 the Sunday before and the Sunday of each zone's spring change
     for (host, zone, day, before, after) in [
