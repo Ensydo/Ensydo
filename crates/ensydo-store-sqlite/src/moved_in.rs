@@ -643,7 +643,12 @@ impl MoveIn {
         } else {
             plain_row(row)?
         };
-        with_start(r).ok()
+        // Nothing the old app sent is looked for here: the texts get joined first.
+        with_start(LocalRecord {
+            sent: Vec::new(),
+            ..r
+        })
+        .ok()
     }
 }
 
@@ -848,6 +853,7 @@ fn plain_row(row: &Map<String, Value>) -> Option<LocalRecord> {
         rev: c.rev,
         synced: object(row.get("synced"))?,
         pending,
+        sent: Vec::new(),
     })
 }
 

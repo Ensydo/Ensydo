@@ -635,6 +635,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 Ok(cur.map(|cur| LocalRecord {
                     seq: 0,
                     synced: None,
+                    sent: Vec::new(),
                     dirty: cur.payload.is_some() || cur.dirty,
                     rev: cur.rev + 1,
                     ..cur

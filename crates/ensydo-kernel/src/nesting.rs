@@ -3295,6 +3295,7 @@ mod tests {
             rev: 0,
             synced: None,
             pending: None,
+            sent: Vec::new(),
         }
     }
 

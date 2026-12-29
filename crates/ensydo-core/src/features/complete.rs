@@ -117,12 +117,7 @@ pub fn resolve(
             let Some(record) = records::complete(&current, &task.now, &task.stamp) else {
                 return Ok(());
             };
-            let rows = vec![PutRow {
-                base_rev: current.rev,
-                base_seq: current.seq,
-                base_pending_seq: current.pending.as_ref().map(|p| p.seq),
-                record: record.clone(),
-            }];
+            let rows = vec![PutRow::over(Some(&current))(record.clone())];
             let then = Waiting::Write {
                 task,
                 attempt,
