@@ -60,6 +60,7 @@ const SEEDS: number[] = [
 /** …those about one that was cut off */
 const CUT: number[] = [
   1726424509, // The app ended between a list's copy and its key: it never synced
+  822554115, // Another device had deleted a list for good when the backup was made: no files of it
 ];
 
 interface Device {
@@ -282,9 +283,12 @@ async function household(seed: number) {
   /**
    * The files of a restore that was cut off are sent when it's done again. But not once its copy of
    * a list has been shared: another device then makes a copy of its own, and the task stays in the
-   * first (`copied_elsewhere`).
+   * first (`copied_elsewhere`). Nor what the backup said it lacks (`Backup.lacks`).
    */
+  const lacks = new Map<string, string | null>();
   const mayLack = async (r: LocalRecord, file: string) => {
+    // (The list that still had it is to keep it.)
+    if (lacks.has(file) && lacks.get(file) !== r.spaceId) return true;
     if (cuts.size > 0 && world.roleOf(r.spaceId, friend.id)) return true;
     // Deleted on another device, which has told the server about the file but not yet the task.
     return (await everything()).records.some((o) => {
@@ -380,7 +384,21 @@ async function household(seed: number) {
       }
     }
   };
-  return { ...a, devices, everyone, cutOff, mix, purge, say, see, takenOut, twice, mayLack, cuts };
+  return {
+    ...a,
+    devices,
+    everyone,
+    cutOff,
+    mix,
+    purge,
+    say,
+    see,
+    takenOut,
+    twice,
+    mayLack,
+    lacks,
+    cuts,
+  };
 }
 type Household = Awaited<ReturnType<typeof household>>;
 
@@ -440,6 +458,7 @@ async function later(h: Household) {
   const from = rand.pick(h.devices)!;
   say(`BACKUP on ${from.name}`);
   const b = await backup(h, from.person);
+  for (const [file, list] of b.lacks) h.lacks.set(file, list);
   await mix(12);
   if (rand.chance(0.5)) await purge();
   await mix(12);

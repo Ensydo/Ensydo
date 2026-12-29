@@ -66,6 +66,9 @@ const SEEDS: number[] = [
   692690240, // A list deleted for good whose deletion hadn't gone out: it stayed away
   600242597, // A list deleted for good in the account it's restored into
   1539858410, // A note moved and then renamed: the new name stays
+  5, // A comment changed, trashed and then deleted for good, which hadn't gone out: it stayed away
+  1267242848, // A task duplicated, and the first deleted for good: it comes back beside it
+  1915674098, // A routine each of us does, moved to one's own list: who joined came back into it
 ];
 
 /** …those of them about a backup that nothing was changed after */
@@ -147,7 +150,7 @@ describe('a backup restored', () => {
       await player.start(10);
       const { c } = await restore(b, a, other, { join: true });
       await player.play(30);
-      await expectNewer(b, a, () => other.engine.sync(), other, c);
+      await expectNewer(b, a, () => other.engine.sync(), other, c, undefined, [player]);
       await expectSame(b, a, other, { join: true, played: true });
     }));
 
@@ -163,10 +166,11 @@ describe('a backup restored', () => {
       await a.sync(1);
       await a.mine.play(12);
       // (It hears of the backup's lists while it still has what they stand for.)
-      await expectNewer(b, a, async () => {
+      const synced = async () => {
         await a.me.engine.sync();
         await old.sync();
-      });
+      };
+      await expectNewer(b, a, synced, a.me, undefined, undefined, [a.mine, a.theirs]);
       await old.sync();
       expectEqual((await all(old)).map(whole), (await all(a.me.engine)).map(whole));
     }));
@@ -175,9 +179,8 @@ describe('a backup restored', () => {
     each(4, SEEDS, alone, async (a) => {
       const b = await backup(a);
       await a.mine.play(35);
-      await expectNewer(b, a, async () => {
-        throw new Error('no server');
-      });
+      const synced = () => Promise.reject(new Error('no server'));
+      await expectNewer(b, a, synced, a.me, undefined, undefined, [a.mine]);
     }));
 });
 
@@ -242,6 +245,7 @@ async function phone(b: Backup, a: Alone, later?: Backup) {
       recoveryKey: b.recoveryKey,
       masterKey: await backupKey(manifest, b.recoveryKey),
       records,
+      lacks: new Map(),
     };
     return { c: restoredTo(later ?? b, userId, ids), own };
   } finally {
