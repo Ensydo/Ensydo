@@ -35,6 +35,7 @@ mod restored;
 mod revived;
 mod trash;
 mod typing;
+pub use typing::Save;
 mod write;
 
 use std::cell::{Cell, RefCell, RefMut};

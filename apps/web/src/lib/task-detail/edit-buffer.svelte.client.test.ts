@@ -216,4 +216,14 @@ describe('createEditBuffer, with what comes in from elsewhere', () => {
     expect(buf.body).toBe('notes!');
     stop();
   });
+
+  it('settled, it has what came in while the description was typed in (xPVCgqqw)', () => {
+    const { buf, type, remote, stop } = setUp('Shop', 'one');
+    type('body', 'one, typed');
+    remote({ body: 'one\ntwo' });
+    expect(buf.body).toBe('one, typed');
+    buf.settle();
+    expect(buf.body).toBe('one, typed\ntwo');
+    stop();
+  });
 });
