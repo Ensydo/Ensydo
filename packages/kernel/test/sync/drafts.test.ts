@@ -6,12 +6,15 @@ import {
   drafts,
   editComment,
   generateKey,
+  HttpError,
   MemoryStorage,
   purgeItems,
+  purgeList,
   restoreDraft,
   SyncEngine,
   updateItem,
 } from '@ensydo/kernel';
+import type { Transport } from '../../src/types/sync/transport';
 import { FAKE_USER_ID as userId, FakeServer } from '../../../test-support/src/fake-server';
 
 /**
@@ -63,6 +66,28 @@ async function tasks(e: SyncEngine, space: string) {
         : [],
     ),
   );
+}
+
+/** The files a list's tasks and comments show: file → record */
+async function files(e: SyncEngine, space: string) {
+  const all = (await e.storage.bySpace(space)).map((r) => {
+    const f = r.payload?.fields as { attachments?: object } | undefined;
+    return Object.keys(f?.attachments ?? {}).map((file) => [file, r.id]);
+  });
+  const shown = Object.fromEntries(all.flat()) as Record<string, string>;
+  expect(all.flat(), 'each file on one record').toHaveLength(Object.keys(shown).length);
+  return shown;
+}
+
+/** The files the server is asked to copy from now on: file → the record each copy is stored for */
+function fileCopies(e: SyncEngine, server: FakeServer) {
+  const storedFor: Record<string, string> = {};
+  const copy = async (f: { id: string }, to: { item: string }) => void (storedFor[f.id] = to.item);
+  (e as unknown as { transport: Transport }).transport = {
+    ...server.transport(),
+    files: { copy } as unknown as NonNullable<Transport['files']>,
+  };
+  return storedFor;
 }
 
 describe('restoring drafts', () => {
@@ -135,6 +160,56 @@ describe('restoring drafts', () => {
     await both();
     await both();
     for (const e of [a, b]) expect(await tasks(e, inbox)).toEqual({ Pack: ['socks'] });
+  });
+
+  it('restored in another list, each file belongs to the task or comment that shows it', async () => {
+    const { server, a, b, inbox, list, both } = await setup();
+    const pack = await createItem(a, list, { title: 'Pack', order: 'a0' });
+    const socks = await createItem(a, list, { title: 'Socks', order: 'a0', parent: pack });
+    const other = await createItem(a, list, { title: 'Other', order: 'a1' });
+    const file = { type: 'image/jpeg', size: 1, key: 'k', addedAt: 'x' };
+    const add = (id: string) => ({ [id]: { t: a.now(), fields: { ...file, name: id } } });
+    const attachments = add('of-comment');
+    const comment = await createComment(a, socks, { body: 'these', author: userId, attachments });
+    await both();
+    await updateItem(b, pack, { attachments: add('of-pack') });
+    await updateItem(b, socks, { attachments: add('of-socks') });
+    await editComment(b, comment, 'these two');
+    // A draft of its own, whose file stays where it is.
+    await updateItem(b, other, { attachments: add('of-other') });
+    await purgeItems(a, [socks, pack, other]);
+    await both();
+    server.roles.set(list, 'viewer');
+    await both();
+    // The server deletes a file with the record it was stored for.
+    const storedFor = fileCopies(b, server);
+    await restoreDraft(b, pack, inbox);
+    const shownOn = await files(b, inbox);
+    expect(Object.keys(shownOn).sort()).toEqual(['of-comment', 'of-pack', 'of-socks']);
+    expect(shownOn).toEqual(storedFor);
+  });
+
+  it('a comment written offline comes back with its photo when its list was deleted meanwhile', async () => {
+    const { server, a, b, inbox, list, both } = await setup();
+    const pack = await createItem(a, list, { title: 'Pack', order: 'a0' });
+    await both();
+    const photo = { name: 'bag', type: 'image/jpeg', size: 1, key: 'k', addedAt: 'x' };
+    const attachments = { photo: { t: b.now(), fields: photo } };
+    await createComment(b, pack, { body: 'this one', author: userId, attachments });
+    await purgeList(a, list);
+    await both();
+    // The server has no files of a deleted list: the photo comes from this device.
+    const copy = () => Promise.reject(new HttpError(404));
+    (b as unknown as { transport: Transport }).transport = {
+      ...server.transport(),
+      files: { copy } as unknown as NonNullable<Transport['files']>,
+    };
+    const [draft] = await open(b);
+    await restoreDraft(b, draft!.id, inbox);
+    expect(Object.values(await tasks(b, inbox))).toEqual([['this one']]);
+    const { photo: comment } = await files(b, inbox);
+    expect(comment).toBeDefined();
+    expect(await b.filesToCheck()).toMatchObject([{ space: inbox, id: 'photo', item: comment }]);
   });
 
   it('wait for as long as it takes, not only as long as the trash', async () => {
