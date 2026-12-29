@@ -93,6 +93,8 @@ public struct Undoable: Hashable, Sendable {
     case comment(String)
     case file(String, item: String)
     case calendar(String)
+    /// A line of a task's checklist.
+    case line(String, task: String)
   }
 
   init(lost: Lost) {
@@ -101,6 +103,7 @@ public struct Undoable: Hashable, Sendable {
       case .comment: "commentDeleted"
       case .file: "fileRemoved"
       case .calendar: "calendarRemoved"
+      case .line: "lineDeleted"
       }
     self.init(kind: kind)
     self.lost = lost
@@ -1840,6 +1843,7 @@ public final class Session {
 
   public func checklist(_ id: String, _ edit: ChecklistEdit) {
     send("checklist", edit.event, edit.fields.merging(["id": .string(id)]) { $1 })
+    if case .delete(let line) = edit { say(Undoable(lost: .line(line, task: id))) }
   }
 
   /// A notification's button, which may be what started the app: opens the profile first. Returns
@@ -1906,6 +1910,8 @@ public final class Session {
     if let left = done.guide { return guide.resume(left) }
     switch done.lost {
     case .comment(let id): return restoreComment(id)
+    case .line(let line, let task):
+      return send("checklist", "restore", ["id": .string(task), "line": .string(line)])
     case .file(let id, let item): return files.restore(id, to: item)
     case .calendar(let id): return restoreCalendar(id)
     case nil: break
