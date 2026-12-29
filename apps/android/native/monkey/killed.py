@@ -192,7 +192,10 @@ class Cases(User):
         self.go_home()
         self.phone.tap("page-search")
         word = self.word()
-        self.typed("search-input", word)
+        # It has the focus as it opens. A tap while the keyboard still pushes it up would land beside it and close it.
+        self.phone.need("search-input")
+        self.phone.keyboard_up()
+        self.phone.type(word)
         end()
         self.there("the search", lambda s: s.text("search-input") == word)
 
