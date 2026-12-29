@@ -271,3 +271,31 @@ for (const phone of [false, true])
     expect(errors).toEqual([]);
     await ctx.close();
   });
+
+// (wfgdxuBA) The line went to the task it was typed for, but showed in the next one's checklist.
+// @feature:tasks.checklist
+test("a checklist line typed as another task opens isn't shown in that one", async ({ page }) => {
+  await setUp(page, `e2e-check-other-${Date.now()}`, async (s) => {
+    await s.tasks(s.inbox, ['Trip', 'Shopping']);
+  });
+  const detail = page.getByTestId('task-detail').filter({ visible: true });
+  const row = (title: string) => tasks(page).filter({ hasText: title }).getByTestId('task-title');
+  const lines = detail.getByTestId('checklist-item').getByRole('textbox');
+  const add = detail.getByTestId('checklist-add');
+  await row('Shopping').click();
+  await detail.getByTestId('checklist-toggle').click();
+  await add.fill('Milk');
+  await add.press('Enter');
+  await expect(lines).toHaveCount(1);
+  await row('Trip').click();
+  await expect(lines).toHaveCount(0);
+  await detail.getByTestId('checklist-toggle').click();
+  await add.fill('Hotel');
+  // Without the field being left first, as with a key or a link.
+  await row('Shopping').dispatchEvent('click');
+  await expect(lines.first()).toHaveValue('Milk');
+  await expect(lines).toHaveCount(1);
+  await row('Trip').click();
+  await expect(lines).toHaveCount(1);
+  await expect(lines.first()).toHaveValue('Hotel');
+});
