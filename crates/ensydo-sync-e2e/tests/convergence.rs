@@ -382,6 +382,13 @@ fn many_devices_long_offline_lose_nothing() {
     }
 }
 
+/// A run of [`many_devices_long_offline_lose_nothing`] that once lost the title of a finished
+/// occurrence: ticked on three devices, renamed on one and moved to another list on another.
+#[test]
+fn a_seed_that_lost_a_finished_tasks_title_once_loses_nothing() {
+    run_wide(189, 100);
+}
+
 /// The same with devices that are full now and then ([`lists::Run::full`]).
 #[test]
 fn full_devices_lose_nothing_saved() {
