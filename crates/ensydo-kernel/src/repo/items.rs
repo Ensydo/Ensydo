@@ -1376,6 +1376,72 @@ impl Moved for NoMoved {
     }
 }
 
+/// How often a user's move looks again for a task that goes while it's copied.
+const MOVE_TRIES: u32 = 3;
+
+/// Where a task a user moves to `list_id` is now, and the parent it goes under there: another
+/// device may have moved either (an Undo puts a parent back first).
+async fn moved_to<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    list_id: &str,
+    parent: Option<&str>,
+) -> Result<(String, Option<String>)> {
+    let here = id_here(engine, id).await?;
+    let mut parent = parent.map(str::to_owned);
+    if let Some(under) = parent.as_ref().filter(|p| !p.is_empty())
+        && let Some(there) = find_item(engine, under).await?
+    {
+        if there.id == here {
+            // Two moves that were joined may have made both one task: never under itself.
+            parent = None;
+        } else if there.space_id == list_id {
+            parent = Some(there.id);
+        }
+    }
+    Ok((here, parent))
+}
+
+/// The copies of a task and its subtasks for a move to `list_id`, nothing written yet, and each
+/// one's ID before and after, the task's own first. `Ok(Err(…))`: what failed as one of them went
+/// meanwhile.
+async fn copy_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    list_id: &str,
+    parent: Option<String>,
+    members: Option<&[String]>,
+    ids: &mut impl CopyIds,
+) -> Result<Result<(Copies, Vec<(String, String)>)>> {
+    let kids = tree_of(engine, id).await?.kids;
+    let mut copies = Copies {
+        noted: noted(ids),
+        ..Copies::default()
+    };
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    // `move`, depth first as TS recurses: a task, then each of its subtasks with theirs.
+    let mut stack: Vec<(String, Option<String>)> = vec![(id.to_owned(), parent)];
+    while let Some((from, under)) = stack.pop() {
+        let copy = ids
+            .copy_id(&from, under.as_deref().unwrap_or(list_id))
+            .await?;
+        let to = Target {
+            list_id,
+            under: under.as_deref(),
+            members,
+        };
+        let copy = match copy_item(engine, &from, &to, copy, ids, &mut copies).await {
+            Err(e) if engine.storage.get(&from).await?.is_none() => return Ok(Err(e)),
+            copy => copy?,
+        };
+        for k in kids.get(&from).into_iter().flatten().rev() {
+            stack.push((k.clone(), Some(copy.clone())));
+        }
+        pairs.push((from, copy));
+    }
+    Ok(Ok((copies, pairs)))
+}
+
 /// `moveTree`: moves a task with its subtasks to another list (under `parent` there, or at
 /// the top). The copies are written in one go once all are worked out and their files copied, then
 /// `moved` is told of each and the old records are purged; if the write or `moved` fails, the
@@ -1396,43 +1462,21 @@ pub async fn move_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     members: Option<&[String]>,
     ids: &mut impl CopyIds,
 ) -> Result<String> {
-    let mut here = id.to_owned();
-    let mut parent = parent.map(str::to_owned);
-    if noted(ids) {
-        here = id_here(engine, id).await?;
-        // The parent may have moved too (an Undo puts it back first): the one in this list now.
-        if let Some(under) = parent.as_mut().filter(|p| !p.is_empty())
-            && let Some(there) = find_item(engine, under).await?
-            && there.space_id == list_id
-        {
-            *under = there.id;
-        }
-    }
-    let id = here.as_str();
-    let kids = tree_of(engine, id).await?.kids;
-    let mut copies = Copies {
-        noted: noted(ids),
-        ..Copies::default()
-    };
-    // Each task's ID before and after, the task's own first.
-    let mut pairs: Vec<(String, String)> = Vec::new();
-    // `move`, depth first as TS recurses: a task, then each of its subtasks with theirs.
-    let mut stack: Vec<(String, Option<String>)> = vec![(id.to_owned(), parent)];
-    while let Some((from, under)) = stack.pop() {
-        let copy = ids
-            .copy_id(&from, under.as_deref().unwrap_or(list_id))
-            .await?;
-        let to = Target {
-            list_id,
-            under: under.as_deref(),
-            members,
+    let mut tries = if noted(ids) { MOVE_TRIES } else { 1 };
+    let (mut copies, pairs) = loop {
+        let (id, under) = if noted(ids) {
+            moved_to(engine, id, list_id, parent).await?
+        } else {
+            (id.to_owned(), parent.map(str::to_owned))
         };
-        let copy = copy_item(engine, &from, &to, copy, ids, &mut copies).await?;
-        for k in kids.get(&from).into_iter().flatten().rev() {
-            stack.push((k.clone(), Some(copy.clone())));
+        tries -= 1;
+        match copy_tree(engine, &id, list_id, under, members, ids).await? {
+            Ok(copied) => break copied,
+            // Another device's move of it came with a sync since it was found: on to where it is.
+            Err(_) if tries > 0 => {}
+            Err(e) => return Err(e),
         }
-        pairs.push((from, copy));
-    }
+    };
     // Copying files may have taken a while: a sync may have dropped the list meanwhile.
     key_id_for(engine, list_id).await?;
     list_there(engine, list_id).await?;
