@@ -201,6 +201,10 @@ pub struct QueuedPurge {
     /// date since keeps the copy, as both have it under the same ID (`leave_ticked`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undone: Option<String>,
+    /// The times of the values it had here when it was deleted (`merge::times_in`): what a restore
+    /// brings back goes over those (`merge::set_over`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub times: Option<Obj>,
 }
 
 /// The server has records in `space` that this device leaves out, as `held` here has their IDs: a

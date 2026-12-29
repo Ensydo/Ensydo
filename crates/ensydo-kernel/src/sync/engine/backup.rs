@@ -3,6 +3,8 @@
 //! backup's records into this device's data, another user's included) and what it moves
 //! (`renameRecord`, `moveRecord`, `ownCopy`, `ownLists`, `backupOwnLists`).
 
+use std::collections::BTreeMap;
+
 use ensydo_types::payload::PAYLOAD_SCHEMA;
 use ensydo_types::protocol::{SpaceKind, SpaceRole};
 use indexmap::{IndexMap, IndexSet};
@@ -17,7 +19,7 @@ use crate::encoding::{from_base64, to_base64};
 use crate::js::truthy;
 use crate::keys::{derive_id_key, generate_key, list_id_key_for, record_ids};
 use crate::legacy_labels::{derive_old_id_key, old_personal_area_ids};
-use crate::merge::{Obj, max_t, normalize};
+use crate::merge::{Obj, max_t, normalize, set_over};
 use crate::record_crypto::{RecordAddress, encrypt_json};
 use crate::schema::is_personal_only;
 use crate::sorted::CollectSorted as _;
@@ -25,6 +27,7 @@ use crate::sync::open::{OpenJob, OpenResult};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{Abort, LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
+use crate::sync::trash_mark::in_trash;
 use crate::view::{ListOwners, inbox};
 
 use super::SyncEngine;
@@ -763,8 +766,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         // the purge went out (`revived.rs`); what they moved to another list doesn't, as long as
         // it's there.
         let mut purging: IndexSet<String> = IndexSet::new();
+        // The times of the values deleted with it, of what can be in the trash.
+        let mut deleted: BTreeMap<String, Obj> = BTreeMap::new();
         let mut moves_out: IndexMap<String, Vec<String>> = IndexMap::new();
         for p in self.queue::<super::QueuedPurge>(meta::PURGES).await? {
+            if let Some(times) = p.times {
+                deleted.insert(p.purge.id.clone(), times);
+            }
             if let Some(copies) = p.copies {
                 moves_out.insert(p.purge.id.clone(), copies);
             }
@@ -952,6 +960,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let ids: Vec<String> = ready_ids.iter().chain(owned.keys()).cloned().collect();
             self.mark_reviving(ready.iter().map(|(id, r)| (id, &r.payload)))
                 .await?;
+            let device = self.hlc.borrow().device().to_owned();
             // A merge that fails aborts the transaction (TS throws inside it): its error is
             // returned rather than the abort's.
             let done = self
@@ -986,8 +995,20 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         return Ok(None);
                     }
                     match restore_one(cur, &next.space_id, &next.key_id, &next.payload, id) {
-                        Ok(Some(next)) => {
+                        Ok(Some(mut next)) => {
                             changed.insert(id.to_owned());
+                            // Over what the user deleted, which the server may still have in the
+                            // trash, or as it was changed since the backup: merged with that, it
+                            // would be gone again. In this write, so whatever comes next (an edit,
+                            // another purge, a sync that's on) finds it so. What another device
+                            // changed that wasn't known here still wins.
+                            if next.seq == 0
+                                && let (Some(known), Some(p)) = (deleted.get(id), &next.payload)
+                                && !in_trash(id, &next.space_id, Some(p))
+                                && let Ok(over) = set_over(p, known, &device)
+                            {
+                                next.payload = Some(over);
+                            }
                             Ok(Some(next))
                         }
                         Ok(None) => {

@@ -20,12 +20,13 @@ use super::{
 };
 use crate::ids::new_id;
 use crate::keys::record_ids;
-use crate::merge::{merge_base, payloads_equal};
+use crate::merge::{merge_base, payloads_equal, times_in};
 use crate::moved::{changed_since, former_ids_in, rescued_ids};
 use crate::repo::{fields_of, str_field, type_of};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{Transport, TransportError};
+use crate::sync::trash_mark::has_own_trash;
 
 /// A deletion log entry: what `T` says and when this device logged it (`T & { at: number }`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -224,6 +225,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         joined: Vec::new(),
                         restored: false,
                         undone: undone.map(str::to_owned),
+                        times: r
+                            .payload
+                            .as_ref()
+                            .filter(|p| has_own_trash(p))
+                            .map(times_in),
                     });
                 }
             }

@@ -23,7 +23,9 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use crate::diff3::{apply_change, common_lines};
+use crate::hlc::just_after;
 use crate::js::{ByValue, canonical_ge, canonical_json, cmp_utf16, distinct, js_order, truthy};
+use crate::repo::field_defaults;
 
 /// JSON object.
 pub type Obj = Map<String, Value>;
@@ -1157,6 +1159,88 @@ fn set_stamped(
     Ok(with_stamped(s, stamp(fields, &times, t_of(s))))
 }
 
+/// The times of a record's values by name, without the values; of entries, those of each by ID.
+pub(crate) fn times_in(p: &Obj) -> Obj {
+    times_of(p, strategies_of(type_of(p)).unwrap_or(NONE))
+}
+
+fn times_of(s: &Obj, strategies: Strategies) -> Obj {
+    let fields = s.get("fields").and_then(Value::as_object);
+    fields
+        .into_iter()
+        .flatten()
+        .map(|(name, value)| {
+            let times = match value.as_object().filter(|_| is_entries(strategies, name)) {
+                Some(entries) => Value::Object(
+                    entries
+                        .iter()
+                        .filter_map(|(id, e)| {
+                            Some((id.clone(), Value::Object(times_of(e.as_object()?, NONE))))
+                        })
+                        .collect(),
+                ),
+                None => Value::String(time_of(s, name)),
+            };
+            (name.clone(), times)
+        })
+        .collect()
+}
+
+/// What [`set_over`] leaves to the merge: who made it, which nobody edits (its time says when,
+/// `take_back_copy`), and the IDs it had, where the later version knows of more.
+const NOT_SET_OVER: [&str; 2] = ["createdBy", "formerIds"];
+
+/// A record over a version of it whose values had the times `known` ([`times_in`]): its values that
+/// are older than those win over them, just so, what was set later than that version still wins. A
+/// value only that version had is set to what a missing one reads as. (An entry only it had stays.)
+///
+/// # Errors
+/// An unknown record type, a payload without fields or a time that isn't one.
+pub(crate) fn set_over(p: &Obj, known: &Obj, device: &str) -> Result<Obj, MergeError> {
+    let kind = type_of(p);
+    let over = over(p, known, strategies_of(kind)?, kind, device)?;
+    normalize(&with_stamped(p, over))
+}
+
+/// [`set_over`]'s stamped form, of a record or an entry (`kind` as in `field_defaults`).
+fn over(
+    s: &Obj,
+    known: &Obj,
+    strategies: Strategies,
+    kind: &str,
+    device: &str,
+) -> Result<Obj, MergeError> {
+    let mut fields = fields_of(s)?.clone();
+    for (name, default) in field_defaults(kind).unwrap_or_default() {
+        let only_there = known.contains_key(&name) && !fields.contains_key(&name);
+        if only_there && !is_entries(strategies, &name) && !NOT_SET_OVER.contains(&name.as_str()) {
+            fields.insert(name, default);
+        }
+    }
+    let mut times = Times::new();
+    for (name, value) in &mut fields {
+        if is_entries(strategies, name) {
+            for (id, e) in value.as_object_mut().into_iter().flatten() {
+                let known = known.get(name).and_then(|of| of.get(id.as_str()));
+                if let (Some(entry), Some(Value::Object(known))) = (e.as_object(), known) {
+                    let set = over(entry, known, NONE, name, device)?;
+                    *e = Value::Object(with_stamped(entry, set));
+                }
+            }
+            continue;
+        }
+        let mine = time_of(s, name);
+        let theirs = known.get(name).and_then(Value::as_str).unwrap_or("");
+        let time = if gt(theirs, &mine) && !NOT_SET_OVER.contains(&name.as_str()) {
+            just_after(theirs, device).map_err(|_| MergeError::Malformed("not a time"))?
+        } else {
+            mine
+        };
+        times.insert(name.clone(), time);
+    }
+    Ok(stamp(fields, &times, t_of(s)))
+}
+
 /// `setFields`: sets values of a record with fresh times from `next` (given the value's previous
 /// time, '' if none); unchanged values are skipped, `None` removes one.
 ///
@@ -1228,4 +1312,57 @@ pub fn merge_base(p: &Obj) -> Result<Obj, MergeError> {
 #[must_use]
 pub fn payloads_equal(a: &Obj, b: &Obj) -> bool {
     canonical_json(&Value::Object(a.clone())) == canonical_json(&Value::Object(b.clone()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const T1: &str = "0000000rs000aa";
+    const T2: &str = "0000000rt000aa";
+    const T3: &str = "0000000ru000bb";
+
+    fn obj(v: &Value) -> Obj {
+        v.as_object().cloned().unwrap()
+    }
+
+    #[test]
+    fn set_over_wins_over_the_version_known_and_loses_to_later_changes() {
+        let file = |t: &str, deleted: Value| json!({ "f": { "t": t, "fields": { "name": "a", "deletedAt": deleted } } });
+        let backup = obj(&json!({
+            "type": "item", "schema": 4, "t": T1,
+            "fields": { "title": "old", "priority": 1, "attachments": file(T1, Value::Null) },
+        }));
+        let deleted = obj(&json!({
+            "type": "item", "schema": 4, "t": T1, "ts": { "title": T2, "deletedAt": T2 },
+            "fields": {
+                "title": "secret", "priority": 1, "deletedAt": "x",
+                "completedAt": "x", "createdBy": "me", "formerIds": ["a"],
+                "attachments": file(T2, json!("x")),
+            },
+        }));
+        let known = times_in(&deleted);
+        assert!(!Value::Object(known.clone()).to_string().contains("secret"));
+        let back = set_over(&backup, &known, "cc").unwrap();
+        let merged = merge_payloads(&back, &deleted, None).unwrap();
+        assert_eq!(merged["fields"]["title"], json!("old"));
+        assert_eq!(merged["fields"]["deletedAt"], Value::Null);
+        assert_eq!(
+            merged["fields"]["attachments"]["f"]["fields"]["deletedAt"],
+            Value::Null
+        );
+        assert_eq!(merged["fields"]["completedAt"], Value::Null);
+        assert_eq!(merged["fields"]["createdBy"], json!("me"));
+        assert_eq!(merged["fields"]["formerIds"], json!(["a"]));
+        // What hadn't changed keeps its time.
+        assert_eq!(time_of(&back, "priority"), T1);
+        // Another device's change of the title, which wasn't known here
+        let mut theirs = deleted.clone();
+        theirs["ts"]["title"] = json!(T3);
+        theirs["fields"]["title"] = json!("theirs");
+        let merged = merge_payloads(&back, &theirs, None).unwrap();
+        assert_eq!(merged["fields"]["title"], json!("theirs"));
+        assert_eq!(merged["fields"]["deletedAt"], Value::Null);
+    }
 }

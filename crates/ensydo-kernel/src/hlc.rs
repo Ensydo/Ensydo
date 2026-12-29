@@ -125,6 +125,19 @@ pub fn parse_hlc(ts: &str) -> Result<HlcParts, HlcError> {
     })
 }
 
+/// The first timestamp of `device` past `ts`, whatever the time is now.
+///
+/// # Errors
+/// [`HlcError::Invalid`] when `ts` isn't a timestamp.
+pub(crate) fn just_after(ts: &str, device: &str) -> Result<String, HlcError> {
+    let mut p = parse_hlc(ts)?;
+    if p.wall < MAX_WALL || p.counter < MAX_COUNTER {
+        p.tick();
+    }
+    device.clone_into(&mut p.device);
+    Ok(format_hlc(&p))
+}
+
 /// `hlc.ts` `isHlc`: well-formed and not too far ahead of `now` (ms).
 #[must_use]
 pub fn is_hlc(ts: &str, now: i64) -> bool {
