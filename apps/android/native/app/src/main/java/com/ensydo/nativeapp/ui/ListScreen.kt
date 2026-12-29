@@ -242,7 +242,10 @@ fun Page(
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    val side = if (margin) listMargin() else 0.dp
+    // (In a wide window the rows stand in the middle of their column; a board's columns take all of it.)
+    val columns = LocalColumns.current
+    val sides = remember(columns, bottom == null) { if (bottom == null) PageSides(columns.side, columns.headSide) else PageSides() }
+    val side = (if (margin) listMargin() else 0.dp) + sides.list
     FingerScrolls(listState) { ui.listDragging = it }
     // The bar's place tapped again: back to the top (a place with more to it has its own).
     if (LocalTapAgain.current == null) BackToTop(rememberPlaceAgain(ui), listState)
@@ -363,8 +366,8 @@ fun Page(
     }
     // Under a header of ListHeader.kt's or SunkHeader.kt's.
     val banners: @Composable () -> Unit = {
-        LocalInvitations.current?.let { InvitationBanner(it, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) }
-        LocalShareRequests.current?.let { JoiningBanners(it, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) }
+        LocalInvitations.current?.let { InvitationBanner(it, Modifier.padding(start = 16.dp + sides.list, end = 16.dp + sides.list, bottom = 8.dp)) }
+        LocalShareRequests.current?.let { JoiningBanners(it, Modifier.padding(start = 16.dp + sides.list, end = 16.dp + sides.list, bottom = 8.dp)) }
     }
     // @feature:tasks.add-drag-plus
     val plusRoom = rememberPlusRoom(ui, listState)
@@ -407,6 +410,7 @@ fun Page(
                         banners()
                     }
                 }
+                Column(Modifier.padding(horizontal = sides.list)) {
                 underHead?.invoke()
                 // A sync a limit held back says so under the title, until it's closed or a sync gets through
                 // (in the header's item: an item of its own moved every row's index, and a jump landed one early).
@@ -419,6 +423,7 @@ fun Page(
                     restoreOffer != null -> RestoreSyncOffer(restoreOffer, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp))
                     else -> usageOffer?.let { u -> UsageOffer(u, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }
                 }
+                }
             } } }
 
             // A new device's first sync stands in for the rows until it's through (sync.first-sync).
@@ -427,7 +432,7 @@ fun Page(
     } }
     val rowsOver: @Composable BoxScope.() -> Unit = { CompositionLocalProvider(LocalListMargin provides side) { overlay() } }
     val search = LocalHeadSearch.current
-    val rows: @Composable () -> Unit = { PullSearch(listState, ui) {
+    val rows: @Composable () -> Unit = { CompositionLocalProvider(LocalPageSides provides sides) { PullSearch(listState, ui) {
         if (morph != null && tones != null) {
             UnderMorph({
                 list()
@@ -463,7 +468,7 @@ fun Page(
                 }
             }
         }
-    } }
+    } } }
 
     Box(modifier.fillMaxSize().onGloballyPositioned { move.page = it }) {
         if (pinned == null) {

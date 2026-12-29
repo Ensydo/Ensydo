@@ -486,6 +486,9 @@ fun BarLayer(
         val h = constraints.maxHeight.toFloat()
         val px = density.density
         val edge = Bar.edge(barShape).value * px
+        // (On a wide window the pill is as wide as a phone's, in the middle.)
+        val pillSide = pillEdge(maxWidth, Bar.edge(barShape), ui.columns)
+        val pillX = pillSide.value * px
         val pillH = Bar.height(barShape).value * px
         val bottomPx = barBottom.value * px
         val pillTop = h - bottomPx - pillH
@@ -541,7 +544,7 @@ fun BarLayer(
             Canvas(Modifier.fillMaxSize().then(gone).pane(pane)) {
                 // (Browse is a sheet of its own, below: the pill stays a pill under it.)
                 val m = if (sheet) 0f else cards.e
-                val r = morphRect(cards, w, edge, pillTop, pillBottom, px)
+                val r = morphRect(cards, w, pillX, pillTop, pillBottom, px)
                 val radius = lerpF(pillH / 2f, 26f * px, m)
                 if (look.veil) drawVeil(ui.ground.value ?: c.background, h, pillTop + pillH / 2f, pillTop - VEIL.toPx(), 1f - m)
                 // (Solid as it grows into a card: that has rows of its own to read.)
@@ -555,7 +558,7 @@ fun BarLayer(
                         .fillMaxSize()
                         .graphicsLayer {
                             clip = true
-                            shape = RectShape(morphRect(cards, w, edge, pillTop, pillBottom, px), lerpF(pillH / 2f, 26f * px, cards.e))
+                            shape = RectShape(morphRect(cards, w, pillX, pillTop, pillBottom, px), lerpF(pillH / 2f, 26f * px, cards.e))
                         },
                 ) {
                     Box(
@@ -594,7 +597,7 @@ fun BarLayer(
                     places = places,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = Bar.edge(barShape), end = Bar.edge(barShape), bottom = barBottom)
+                        .padding(start = pillSide, end = pillSide, bottom = barBottom)
                         .fillMaxWidth()
                         .height(Bar.height(barShape))
                         .then(gone),
@@ -1255,7 +1258,7 @@ private fun PlusButton(
             ui.plusGrows = false
         }
     }
-    PlusDemoPlays(ui, calm && !ui.holdMenu && ui.card == null && ui.sheet == null && ui.headerMenu == null && !ui.searchLifted, LocalDensity.current.density) { coords[0]?.takeIf { it.isAttached }?.boundsInRoot() }
+    PlusDemoPlays(ui, calm && !ui.holdMenu && !ui.cardOver && ui.sheet == null && ui.headerMenu == null && !ui.searchLifted, LocalDensity.current.density) { coords[0]?.takeIf { it.isAttached }?.boundsInRoot() }
     Box(
         modifier
             .size(Bar.plus)

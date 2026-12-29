@@ -272,9 +272,12 @@ fun TaskRow(
             .guideAnchor(Guide.ROW, task.id)
             .fillMaxWidth()
             .then(if (ground != null) Modifier.padding(horizontal = GROUP_MARGIN) else Modifier.padding(start = 8.dp + 24.dp * depth, end = 8.dp).then(bounds))
-            .graphicsLayer { alpha = if (ui.cardTaskId == task.id || ui.landings.any { it.hides(task.id) }) 0f else 1f }
+            .graphicsLayer { alpha = if ((ui.cardTaskId == task.id && !ui.cardBeside && ui.under == null) || ui.landings.any { it.hides(task.id) }) 0f else 1f }
             .then(if (ground != null) Modifier.clipTo(ground) else Modifier.clip(RoundedCornerShape(EnsydoTokens.radius.row)))
             .drawBehind {
+                // Open beside the list: which row it is.
+                // @feature:tasks.open-details
+                if (ui.columns > 1 && ui.openTask?.id == task.id) drawRect(c.fillQuiet)
                 if (wash.value > 0f) {
                     drawCircle(
                         color = Ok.mix(c.state, under, 0.16f),
