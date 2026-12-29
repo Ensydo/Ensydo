@@ -12,6 +12,31 @@ nonisolated extension TourTests {
     ]
     app.launch()
 
+    importTakeout(in: app)
+  }
+
+  // @feature:import.google-tasks
+  /// The same file chosen in iOS's own picker, which only lends it to the app.
+  @MainActor func testGoogleTakeoutFromFiles() throws {
+    let file = try XCTUnwrap(Bundle(for: Self.self).path(forResource: "takeout", ofType: "zip"))
+    let name = "Ensydo import"
+    let folder = try onMyIPhone().appendingPathComponent(name)
+    try? FileManager.default.removeItem(at: folder)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try FileManager.default.copyItem(
+      atPath: file, toPath: folder.appendingPathComponent("takeout.zip").path)
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES", "-tab", "lists", "-settings", "google"]
+    app.launch()
+    let choose = app.buttons["import file"]
+    seePastQuestions(choose, "Choose…", in: app)
+    choose.tap()
+    pick(["takeout", name, "On My iPhone"], in: app)
+    importTakeout(in: app)
+  }
+
+  /// What's found in it, imported, and there.
+  @MainActor private func importTakeout(in app: XCUIApplication) {
     let found = app.staticTexts["import found"]
     XCTAssert(found.waitForExistence(timeout: 20), "nothing found in the zip")
     XCTAssertEqual(found.label, "Found 2 lists with 6 tasks.")

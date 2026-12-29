@@ -132,7 +132,7 @@ TEST_RUNNER_ENSYDO_SERVER=$url TEST_RUNNER_ENSYDO_EMAIL=$email TEST_RUNNER_ENSYD
   -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO \
   -collect-test-diagnostics never -only-testing:EnsydoUITests/AccountTests \
   -only-testing:EnsydoUITests/DraftsTests -only-testing:EnsydoUITests/LockTests \
-  -only-testing:EnsydoUITests/MailedCodeTests \
+  -only-testing:EnsydoUITests/MailedCodeTests -only-testing:EnsydoUITests/StartSyncTests \
   -resultBundlePath "$out/login.xcresult" >"$out/login.log" 2>&1 || {
   status=1
   grep -E "error:|failed" "$out/login.log" | sort -u | head -20 || true

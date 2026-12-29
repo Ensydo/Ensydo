@@ -321,7 +321,7 @@ export const FEATURES: Feature[] = [
   { id: 'share.invitations', title: 'See invitations as a banner and in the sidebar, accept or decline', web: 'done', android: 'done', ios: 'done' },
   // Android (m6z6i52m): accepting and declining is share.invitations.
   { id: 'share.invite', title: 'Share a list or area by email; invited people accept or decline', web: 'done', android: 'done', ios: 'done' },
-  { id: 'share.invite-by-email', title: 'Email an invitation link to someone without an account', web: 'done', android: 'done' },
+  { id: 'share.invite-by-email', title: 'Email an invitation link to someone without an account', web: 'done', android: 'done', ios: 'done' },
   { id: 'share.leave', title: 'Leave a shared list', web: 'done', android: 'done', ios: 'done' },
   { id: 'share.live', title: 'Changes by others appear live', web: 'done', android: 'done', ios: 'done' },
   { id: 'share.members', title: 'Owner removes members or hands over ownership; members leave a list', web: 'done', android: 'done', ios: 'done' },
