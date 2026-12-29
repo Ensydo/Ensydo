@@ -149,6 +149,11 @@
 
   /** The keyboard has been up since `lift` (its going away re-attaches this) */
   let kbSeen = false;
+  /** The keyboard went and this stayed, for what's typed: it stands above the bar's place */
+  let resting = $state(false);
+  let restedAt = 0;
+  /** The shade was tapped: this goes with the keyboard, whatever is typed */
+  let dismissed = false;
   /** Gliding back onto the bar, the card opening under it */
   let docking = $state(false);
   let release: (() => void) | null = null;
@@ -300,7 +305,7 @@
   function engage() {
     clearTimeout(dockTimer);
     docking = false;
-    kbSeen = false;
+    kbSeen = resting = dismissed = false;
     engaged = true;
     liftedAt = performance.now();
     flushSync();
@@ -325,6 +330,12 @@
 
   // (Gone, a lock or a sign-out: what search kept of the tasks goes too)
   $effect(() => forgetSearch);
+  // (Gone while open, the phone turned: its history entry and its hold on the keyboard go too)
+  $effect(() => () => {
+    clearTimeout(dockTimer);
+    release?.();
+    leave?.();
+  });
   function close(byBack = false) {
     if (!open) return;
     gone = false;
@@ -346,12 +357,21 @@
   /**
    * Back. With the keyboard up (or just gone), it was the keyboard's: Android hides it and also
    * sends the page a Back, in either order (the search vanished at
-   * once, the keyboard still up). It goes down into the bar with the keyboard then.
+   * once, the keyboard still up). It goes down into the bar with the keyboard then, or stays for
+   * what's typed (tC557qOX), with an entry for the next Back. Only while the field is written in:
+   * a window made shorter (split screen) reads as a keyboard too. `outside`: something else opened
+   * (a notification), and this goes whatever is typed.
    */
-  function onBack() {
+  function onBack(outside: boolean) {
     leave = null;
     if (docking) return;
-    if (kbUp) {
+    if (outside) dismissed = true;
+    const writing = kbUp && document.activeElement === input;
+    const justGone = resting && performance.now() - restedAt < 400;
+    if (!outside && holds() && (writing || justGone)) {
+      if (writing) input?.blur();
+      leave = backEntry(onBack);
+    } else if (kbUp) {
       // (The keyboard is going: this follows it, `collapse` from the effect below; if no word of
       // it comes, it goes anyway.)
       input?.blur();
@@ -363,9 +383,13 @@
   /** A tap on the shade: the keyboard goes, and this with it into the bar */
   function dismiss() {
     if (docking) return;
+    dismissed = true;
     if (kbUp) input?.blur();
     else collapse();
   }
+
+  /** Something is typed or filtered by: the keyboard going leaves the search and its results */
+  const holds = () => query.trim() !== '' || filters.length > 0;
 
   /**
    * The keyboard went away (option B): the search glides down into the
@@ -428,9 +452,15 @@
   const kbUp = $derived(ime ? ime.top !== null : resized);
   $effect(() => {
     if (!open || docking || !engaged || gone) return;
-    if (kbUp) kbSeen = true;
-    else if (kbSeen) {
-      collapse();
+    if (kbUp) {
+      kbSeen = true;
+      resting = false;
+    } else if (kbSeen) {
+      if (dismissed || !holds()) return collapse();
+      kbSeen = false;
+      guessTop = null;
+      resting = true;
+      restedAt = performance.now();
     }
   });
   /** Joined to the bar: at the card's place, its look */
@@ -450,12 +480,12 @@
     const h = innerHeight.current ?? 0;
     return ime ? ime.top : resized ? h : guessTop;
   });
-  const top = $derived(
-    kbTop === null
-      ? `${at.edge || (innerHeight.current ?? 0) - at.bottom}px`
-      : `calc(${kbTop}px - var(--fs-lift, 0.5rem))`,
+  /** Its bottom edge without a keyboard (resting: by the window's bottom, as the bar is) */
+  const edge = $derived(
+    (!resting && at.edge) || Math.round((innerHeight.current ?? 0) - at.bottom),
   );
-  const roomTop = $derived(kbTop ?? at.edge + 8);
+  const top = $derived(kbTop === null ? `${edge}px` : `calc(${kbTop}px - var(--fs-lift, 0.5rem))`);
+  const roomTop = $derived(kbTop ?? edge + 8);
 
   /**
    * It moves by one transform animation from where it was drawn to its new place whenever `top`
