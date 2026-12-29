@@ -120,6 +120,55 @@ struct SessionTests {
     #expect(try TitleLink.Tasks(text, Data(text.utf8)) == nil)
   }
 
+  // @feature:tasks.task-links
+  @Test func aLinkToATaskIsReadByItsTitleAndLeadsToIt() async throws {
+    let s = try await started()
+    let milk = try #require(await s.add("Buy milk", from: .other))
+    let code = try await screen(s, .task(milk), as: TaskCard.self).code
+    let url = try #require(URL(string: "https://x.org/t/\(code)"))
+    let id = try #require(await s.add("Cook", from: .other))
+    let cook = try await screen(s, .task(id), as: TaskCard.self)
+    #expect(cook.linked.isEmpty)
+    s.note(cook.row, "First <\(url.absoluteString)>", over: "")
+    let card = try await screen(s, .task(id), as: TaskCard.self) { !$0.linked.isEmpty }
+    #expect(card.linked.map(\.title) == ["Buy milk"])
+
+    let own = OwnLinks(URL(string: "https://x.org"))
+    #expect(own.task(url, words: url.absoluteString, in: card.linked)?.title == "Buy milk")
+    #expect(own.task(url, words: "x.org/t/\(code)/", in: card.linked) != nil)
+    #expect(own.task(url, words: code, in: card.linked) != nil)
+    // Its own words stay.
+    #expect(own.task(url, words: "the shopping", in: card.linked) == nil)
+    #expect(await s.target(of: url) == .task(milk))
+    let list = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
+    // The core's code: the last 8 digits of the id in Base62.
+    var bits = try #require(UInt128(list.id.replacing("-", with: ""), radix: 16))
+    var short = ""
+    for _ in 0..<8 {
+      short = "\(Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")[Int(bits % 62)])\(short)"
+      bits /= 62
+    }
+    let there = try #require(URL(string: "https://x.org/l/\(short)"))
+    #expect(await s.target(of: there) == .list(list.id))
+    #expect(await s.target(of: try #require(URL(string: "https://x.org/t/00000000"))) == nil)
+  }
+
+  @Test func onlyTheAccountsServerHasOwnLinks() throws {
+    func has(_ server: String?, _ url: String) throws -> Bool {
+      OwnLinks(server.flatMap { URL(string: $0) }).has(try #require(URL(string: url)))
+    }
+    #expect(try has("https://x.org", "https://X.org/t/AbCd1234"))
+    #expect(try has("https://x.org/", "https://x.org:443/l/AbCd1234/#c-ab"))
+    #expect(try has("https://x.org", "https://x.org/today/t/AbCd1234"))
+    #expect(try !has("https://x.org", "https://x.org/today"))
+    #expect(try !has("https://x.org", "https://x.org/t/a-b"))
+    #expect(try !has("https://x.org", "http://x.org/t/AbCd1234"))
+    #expect(try !has("https://x.org", "https://x.org:8443/t/AbCd1234"))
+    #expect(try !has("https://x.org", "https://evil.org/t/AbCd1234"))
+    #expect(try !has("https://x.org", "https://x.org@evil.org/t/AbCd1234"))
+    #expect(try !has(nil, "https://x.org/t/AbCd1234"))
+  }
+
   @Test func aTaskIsTaggedSkippedAndGivenUp() async throws {
     let s = try await started()
     let inbox = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)

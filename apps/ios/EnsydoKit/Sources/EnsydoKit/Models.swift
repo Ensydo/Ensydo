@@ -495,6 +495,8 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
   public let skip: Bool
   /// The notes, as Markdown.
   public let body: String
+  /// The tasks its title, notes and comments link to.
+  public let linked: [LinkedTask]
   public let checklist: [CheckItem]
   public let checklistDone: [CheckItem]
   /// The checklist is the task's body.
