@@ -132,8 +132,9 @@ class PlusDrag {
     internal var home = Rect.Zero
     internal var inbox: Rect? = null
 
-    /** Where the rows are clear of the header (px in the root), the page's width, and how much further in than usual its rows stand ([listMargin]). */
+    /** Where the rows are clear of the header (px in the root), the page's left edge and width, and how much further in than usual its rows stand ([listMargin]). */
     internal var top = 0f
+    internal var left = 0f
     internal var width = 0f
     internal var side = 0f
 
@@ -296,7 +297,7 @@ internal fun Chrome.plusAim() {
         val notes = plusNotes && (it as? PlusSpot.Next)?.let { n -> plusGroups[n.beside.id]?.dated } != true
         // A notebook holds notes alone too (notes.notebook).
         val tasks = plusTasks && listShown?.notebook != true
-        PlusDrop(it, note = notes && (!tasks || p.x - d.side > (d.width - 2 * d.side) * TASK_SHARE), notes = notes, tasks = tasks)
+        PlusDrop(it, note = notes && (!tasks || p.x - d.left - d.side > (d.width - 2 * d.side) * TASK_SHARE), notes = notes, tasks = tasks)
     }
 }
 

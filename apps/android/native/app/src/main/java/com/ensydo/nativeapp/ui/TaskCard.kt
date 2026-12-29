@@ -1386,7 +1386,7 @@ fun TaskCardOverlay(
     // A new task's card closes into its row once added ([geo.back]): from then on it rides as one opened from it.
     val rowOrigin = (req.origin as? CardOrigin.Row) ?: geo.back?.takeIf { isNew }?.let { CardOrigin.Row(it) }
         // (As wide as the list's plain rows; where it is moves it as it's laid out.)
-        ?: place?.let { CardOrigin.Row(Rect(it.side + SPOT_X * px, 0f, max(it.width, 100f * px) - it.side - SPOT_X * px, 44f * px)) }
+        ?: place?.let { CardOrigin.Row(Rect(it.from + SPOT_X * px, 0f, max(it.to, it.from + 100f * px) - SPOT_X * px, 44f * px)) }
     // (Where its place starts, in a wide window.)
     val areaLeft = if (beside) 0f else room?.left ?: 0f
     val titleDx = rowOrigin?.let { (it.rect.left + 38f * px) - (areaLeft + edge + TITLE_X * px) } ?: 0f
@@ -1660,7 +1660,8 @@ fun TaskCardOverlay(
             val contentW = (areaW + (colW - areaW) * m - 2 * edge * (1f - m)).roundToInt()
             val contentX = areaLeft.roundToInt() + half(areaW.roundToInt() - cw) - half(contentW - cw)
             val cardRect = Rect(areaLeft + edge, top, areaLeft + areaW - edge, top + restH)
-            val fullRect = Rect(0f, 0f, colW, fullBottom)
+            val colX = room?.start ?: 0f
+            val fullRect = Rect(colX, 0f, colX + colW, fullBottom)
             // The content ends where the card's box ends at every step of the growth, so the band
             // (the content's last row) stays on the card's bottom edge both ways (dZMelzwY); the
             // body above it takes the rest. Lerping the content's height on its own left the band
@@ -1715,7 +1716,7 @@ fun TaskCardOverlay(
                     alpha = if (req.origin == CardOrigin.None) ride else 1f
                 }
                 content.placeWithLayer(contentX, (contentTop + ty).roundToInt()) {
-                    val rideDx = if (place != null && origin != null) (origin.left - place.side - SPOT_X * px) * geo.rowed else 0f
+                    val rideDx = if (place != null && origin != null) (origin.left - place.from - SPOT_X * px) * geo.rowed else 0f
                     translationX = rideDx
                     translationY = rideDy
                     clip = true

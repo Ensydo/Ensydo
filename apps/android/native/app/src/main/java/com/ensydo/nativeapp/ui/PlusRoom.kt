@@ -105,6 +105,7 @@ internal class PlusRoom {
         width = bounds.width
         this.inset = inset
         ui.plus.top = bounds.top + inset + cover
+        ui.plus.left = bounds.left
         ui.plus.width = bounds.width
         this.side = side
         ui.plus.side = side
