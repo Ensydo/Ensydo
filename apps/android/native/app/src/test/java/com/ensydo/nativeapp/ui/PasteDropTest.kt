@@ -159,14 +159,24 @@ class PasteDropTest {
     }
 
     @Test
-    fun theCopyGoesOnceItsAttachEndsAttachedOrNot() {
+    fun theCopyGoesOnceItsAttachedOrWontBe() {
         val hub = FilesHub()
-        actions(hub).pasted("t1", listOf(other("a.png"), other("b.pdf")), 1_000)
+        val actions = actions(hub)
+        actions.pasted("t1", listOf(other("a.png"), other("b.pdf")), 1_000)
         val (a, b) = attached(2).map { it.getString("transfer") }
         assertEquals(2, left())
         hub.note(FilesNote.Done("attach", "t1", a, "f1", "attached", null, null, null, null, null))
         assertEquals(1, left())
+        // Offline: its card offers it again, which reads the copy.
         hub.note(FilesNote.Done("attach", "t1", b, null, "failed", "unreachable", null, null, null, null))
+        assertEquals(1, left())
+        actions.discard(hub.kept.value.single().path)
+        assertEquals(0, left())
+        // Refused: not offered, and gone.
+        actions.pasted("t1", listOf(other("c.pdf")), 1_000)
+        val c = attached(3).last().getString("transfer")
+        assertEquals(1, left())
+        hub.note(FilesNote.Done("attach", "t1", c, null, "failed", "too_large", null, null, null, null))
         assertEquals(0, left())
     }
 
