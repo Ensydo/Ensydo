@@ -1414,6 +1414,13 @@ struct SessionTests {
     #expect(event.location == "Room 2" && event.organizer?.name == "Mira")
     #expect(event.guests.map(\.name) == ["Ben"] && event.answers.yes == 1)
     #expect(event.description.compactMap(\.href) == ["https://notes.example/1"])
+    // @feature:search.events
+    let found = try await screen(s, .search("design rev"), as: SearchResults.self) {
+      !$0.events.isEmpty
+    }
+    let hit = try #require(found.events.first)
+    #expect(hit.title == "Design review" && hit.color == "teal" && hit.start == 10 * 60)
+    #expect(try await screen(s, .page(.calendarEvent(hit.key)), as: CalendarEvent.self).title == hit.title)
 
     s.makeTask(ofEvent: item.key, untitled: "Untitled")
     let inbox = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
