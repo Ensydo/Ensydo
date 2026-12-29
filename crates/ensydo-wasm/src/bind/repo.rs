@@ -787,6 +787,25 @@ pub fn move_tree(
     })
 }
 
+/// `restoreItem(engine, id, moved?)`: `{ id, inbox }`, or `null` when it isn't in the trash.
+#[wasm_bindgen(js_name = "repo_items__restoreItem")]
+pub fn restore_item(engine: &SyncEngineJs, id: String, moved: JsValue) -> js_sys::Promise {
+    let moved = moved.dyn_into::<js_sys::Function>().ok();
+    run(engine, |e| async move {
+        let mut moved = JsMoved {
+            f: moved,
+            engine: e.clone(),
+        };
+        let done = items::restore_item(&e, &id, &mut moved)
+            .await
+            .map_err(on(&e))?;
+        Ok(done.map_or(JsValue::NULL, |d| {
+            let inbox = d.inbox.map_or(JsValue::NULL, JsValue::from);
+            object(&[("id", d.id.into()), ("inbox", inbox)]).unwrap_or(JsValue::NULL)
+        }))
+    })
+}
+
 /// `itemChanges(task, changes)`
 #[wasm_bindgen(js_name = "repo_items__itemChanges")]
 pub fn item_changes(task: &JsValue, changes: &JsValue) -> Result<JsValue, JsValue> {

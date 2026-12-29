@@ -75,6 +75,8 @@ fun undoText(t: UndoToast): String? {
             val list = placeName(t)
             if (one) stringResource(R.string.toast_moved_to, list) else pluralStringResource(R.plurals.toast_batch_moved, t.count, t.count, list)
         }
+        // @feature:history.trash
+        "restoredToInbox" -> pluralStringResource(R.plurals.toast_restored_to_inbox, t.count, t.count)
         "pinned" -> stringResource(if (t.unpinned) R.string.batch_unpin else R.string.batch_pin)
         "prioritized" -> stringResource(R.string.batch_priority)
         // @feature:onboarding.guide
@@ -220,7 +222,7 @@ fun undoText(t: UndoToast): String? {
 @Composable
 private fun placeName(t: UndoToast): String = when {
     t.within != null -> t.within.name?.ifEmpty { stringResource(R.string.untitled) } ?: stringResource(R.string.no_section)
-    t.inbox -> stringResource(R.string.list_inbox)
+    t.inbox || t.kind == "restoredToInbox" -> stringResource(R.string.list_inbox)
     t.list.isEmpty() -> stringResource(R.string.toast_another_list)
     else -> t.list
 }
@@ -303,7 +305,7 @@ fun BoxScope.UndoHost(
                 val into = stringResource(R.string.undo_show_in, placeName(t))
                 PillButton(
                     stringResource(R.string.calendar_event_task_show),
-                    Modifier.testTag("undo-toast-show").then(if (t.kind == "moved") Modifier.semantics { contentDescription = into } else Modifier),
+                    Modifier.testTag("undo-toast-show").then(if (t.kind == "moved" || t.kind == "restoredToInbox") Modifier.semantics { contentDescription = into } else Modifier),
                 ) {
                     onShow(t)
                     // (A move's Undo stays offered there.)

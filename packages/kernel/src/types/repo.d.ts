@@ -37,6 +37,7 @@ export {
   descendantIds,
   trashTree,
   moveTree,
+  restoreItem,
   itemChanges,
   changeItem,
   copiedFields,

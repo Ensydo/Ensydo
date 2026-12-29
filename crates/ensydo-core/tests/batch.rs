@@ -835,6 +835,205 @@ fn the_trash_shows_trashed_tasks_and_restore_takes_each_out() {
     );
 }
 
+/// A list like [`list`], with these fields set.
+fn list_with(id: &str, fields: &Value) -> LocalRecord {
+    let mut l = list(id);
+    let f = l.payload.as_mut().unwrap()["fields"].as_object_mut();
+    f.unwrap().extend(fields.as_object().unwrap().clone());
+    l
+}
+
+const GONE: &str = "2026-12-15T09:00:00.000Z";
+
+/// The Inbox `in`, the deleted list `l1` with the tasks, and `l2`, which isn't deleted.
+fn list_in_the_trash(tasks: &[LocalRecord]) -> World {
+    let mut all = vec![
+        list_with("in", &json!({ "inbox": true })),
+        list_with("l1", &json!({ "deletedAt": GONE })),
+        list("l2"),
+    ];
+    all.extend(tasks.iter().cloned());
+    world(&all, &json!("unset"))
+}
+
+fn restore(ids: &[&str]) -> BatchEvent {
+    BatchEvent::Restore {
+        now: NOON,
+        ids: ids.iter().map(|&s| s.to_owned()).collect(),
+    }
+}
+
+/// The task titled `title` in `list`.
+fn titled(w: &World, list: &str, title: &str) -> Value {
+    let all = in_list(w, list);
+    let mut found = all.iter().filter(|f| f["title"] == title);
+    let one = found
+        .next()
+        .unwrap_or_else(|| panic!("no {title}: {all:?}"));
+    assert!(found.next().is_none(), "two of {title}: {all:?}");
+    one.clone()
+}
+
+#[test]
+fn a_task_restored_from_a_deleted_list_goes_to_the_inbox_and_says_so() {
+    let mut w = list_in_the_trash(&[
+        item("a", "l1", &json!({ "deletedAt": GONE, "section": "s1" })),
+        item("a1", "l1", &json!({ "parent": "a" })),
+        item("a2", "l1", &json!({ "parent": "a", "deletedAt": GONE })),
+        item("b", "l1", &json!({ "deletedAt": GONE })),
+    ]);
+    let u = undoable(&w.batch(restore(&["a"])));
+    let Toast::RestoredToInbox {
+        count: 1,
+        ref to,
+        task: Some(ref there),
+        from: Some(ref from),
+    } = u.toast
+    else {
+        panic!("{:?}", u.toast);
+    };
+    assert_eq!((to.as_str(), from.as_str()), ("in", "a"));
+    assert_eq!(field(&w, there, "title"), json!("a"));
+    // Out of the trash, at the top of the Inbox; its subtasks came along, each in the trash or
+    // not as it was.
+    let a = titled(&w, "in", "a");
+    for gone in ["deletedAt", "section", "parent"] {
+        assert_eq!(a[gone], Value::Null, "{gone}");
+    }
+    assert_eq!(titled(&w, "in", "a1")["parent"], json!(there));
+    assert_eq!(titled(&w, "in", "a1")["deletedAt"], Value::Null);
+    assert_eq!(titled(&w, "in", "a2")["parent"], json!(there));
+    assert_eq!(titled(&w, "in", "a2")["deletedAt"], json!(GONE));
+    // The list stays deleted, with only what wasn't restored.
+    assert_eq!(field(&w, "l1", "deletedAt"), json!(GONE));
+    assert_eq!(in_list(&w, "l1").len(), 1);
+    assert_eq!(titled(&w, "l1", "b")["deletedAt"], json!(GONE));
+
+    // Undo: into the trash again, but the Inbox's.
+    let there = there.clone();
+    done_well(&undo(&mut w, &u));
+    assert!(field(&w, &there, "deletedAt").is_string());
+    assert_eq!(titled(&w, "in", "a1")["deletedAt"], Value::Null);
+    assert_eq!(in_list(&w, "l1").len(), 1);
+}
+
+#[test]
+fn restored_together_a_parent_takes_its_subtasks_along_once() {
+    let mut w = list_in_the_trash(&[
+        item("a", "l1", &json!({ "deletedAt": GONE })),
+        item("a1", "l1", &json!({ "parent": "a", "deletedAt": GONE })),
+        item("c", "l2", &json!({ "deletedAt": GONE })),
+    ]);
+    // The subtask named first, and one whose list is still there.
+    let u = undoable(&w.batch(restore(&["a1", "c", "a"])));
+    assert!(
+        matches!(u.toast, Toast::RestoredToInbox { count: 2, .. }),
+        "{:?}",
+        u.toast
+    );
+    assert_eq!(in_list(&w, "in").len(), 2);
+    let a1 = titled(&w, "in", "a1");
+    assert_eq!(a1["deletedAt"], Value::Null);
+    let parent = a1["parent"].as_str().unwrap();
+    assert_eq!(field(&w, parent, "title"), json!("a"));
+    assert_eq!(field(&w, parent, "deletedAt"), Value::Null);
+    assert_eq!(field(&w, "c", "deletedAt"), Value::Null);
+    assert_eq!(in_list(&w, "l2").len(), 1);
+}
+
+#[test]
+fn a_subtask_restored_alone_from_a_deleted_list_is_a_task_of_the_inbox() {
+    let mut w = list_in_the_trash(&[
+        item("a", "l1", &json!({ "deletedAt": GONE })),
+        item("a1", "l1", &json!({ "parent": "a", "deletedAt": GONE })),
+    ]);
+    undoable(&w.batch(restore(&["a1"])));
+    assert_eq!(titled(&w, "in", "a1")["parent"], Value::Null);
+    assert_eq!(titled(&w, "l1", "a")["deletedAt"], json!(GONE));
+}
+
+#[test]
+fn without_an_inbox_a_task_of_a_deleted_list_stays_in_the_trash() {
+    for inbox in [None, Some(json!({ "inbox": true, "deletedAt": GONE }))] {
+        let mut all = vec![
+            list_with("l1", &json!({ "deletedAt": GONE })),
+            item("a", "l1", &json!({ "deletedAt": GONE })),
+        ];
+        all.extend(inbox.map(|f| list_with("in", &f)));
+        let mut w = world(&all, &json!("unset"));
+        let before = w.records.clone();
+        let (undo, error) = ended(&w.batch(restore(&["a"])));
+        assert_eq!(undo, None);
+        assert!(error.is_some_and(|e| e.contains("No Inbox")));
+        assert_eq!(in_list(&w, "l1").len(), 1);
+        assert_eq!(field(&w, "a", "deletedAt"), json!(GONE));
+        assert_eq!(w.records.len(), before.len());
+    }
+}
+
+#[test]
+fn a_restore_that_fails_after_one_in_its_own_list_says_so() {
+    let mut w = list_in_the_trash(&[
+        item("c", "l2", &json!({ "deletedAt": GONE })),
+        item("b", "l1", &json!({ "deletedAt": GONE })),
+    ]);
+    w.broken = Some("b");
+    let (undo, error) = ended(&w.batch(restore(&["c", "b"])));
+    assert_eq!(undo, None);
+    assert!(error.is_some());
+    assert_eq!(field(&w, "c", "deletedAt"), Value::Null);
+}
+
+#[test]
+fn the_toast_names_the_id_the_restore_was_asked_for_by() {
+    // Another device moved it since the card was opened.
+    let mut w = list_in_the_trash(&[item(
+        "a",
+        "l1",
+        &json!({ "deletedAt": GONE, "formerIds": ["old"] }),
+    )]);
+    let u = undoable(&w.batch(restore(&["old"])));
+    let Toast::RestoredToInbox { from, task, .. } = u.toast else {
+        panic!("{:?}", u.toast);
+    };
+    assert_eq!(from.as_deref(), Some("old"));
+    assert_eq!(field(&w, &task.unwrap(), "title"), json!("a"));
+}
+
+#[test]
+fn a_restore_to_the_inbox_that_fails_midway_keeps_what_it_did() {
+    let mut w = list_in_the_trash(&[
+        item("a", "l1", &json!({ "deletedAt": GONE })),
+        item("b", "l1", &json!({ "deletedAt": GONE })),
+        item("c", "l1", &json!({ "deletedAt": GONE })),
+    ]);
+    w.broken = Some("b");
+    let (undo, error) = ended(&w.batch(restore(&["a", "b", "c"])));
+    assert_eq!(error, None);
+    assert!(matches!(
+        undo.unwrap().toast,
+        Toast::RestoredToInbox { count: 1, .. }
+    ));
+    assert_eq!(titled(&w, "in", "a")["deletedAt"], Value::Null);
+    // Nothing doubled: the others are where they were, and only there.
+    assert_eq!(in_list(&w, "in").len(), 1);
+    assert_eq!(in_list(&w, "l1").len(), 2);
+}
+
+#[test]
+fn the_restored_to_inbox_toast_as_json() {
+    let toast = Toast::RestoredToInbox {
+        count: 1,
+        to: "in".into(),
+        task: Some("a".into()),
+        from: Some("b".into()),
+    };
+    assert_eq!(
+        serde_json::to_value(toast).unwrap(),
+        json!({ "kind": "restoredToInbox", "count": 1, "to": "in", "task": "a", "from": "b" })
+    );
+}
+
 #[test]
 fn date_sets_the_start_keeping_each_ones_time_and_a_new_time_gets_the_automatic_reminder() {
     let mut w = world(
