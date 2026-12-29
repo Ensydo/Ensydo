@@ -4598,3 +4598,82 @@ fn a_task_another_device_has_just_moved_is_not_moved_again() {
     assert_eq!(w.records["b"].space_id, "l2");
     assert!(!w.records.contains_key("a"));
 }
+
+/// Another device's change of record `id`, come by sync.
+fn came(w: &mut World, id: &str, fields: &Value) {
+    let f = w.records.get_mut(id).unwrap().payload.as_mut().unwrap();
+    for (k, v) in fields.as_object().unwrap() {
+        f["fields"][k] = v.clone();
+    }
+}
+
+// @feature:tasks.reschedule
+#[test]
+fn undo_leaves_alone_what_was_changed_again_since() {
+    let day = |date: &str| json!({ "date": date, "time": null });
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({ "priority": 1 })),
+            item("b", "l1", &json!({ "priority": 1 })),
+            item(
+                "r",
+                "l1",
+                &json!({ "start": day("2026-12-16"), "deadline": day("2026-12-18"),
+                         "repeat": { "freq": "daily", "interval": 1 } }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(BatchEvent::Priority {
+        now: NOON,
+        ids: vec!["a".into(), "b".into()],
+        priority: 3,
+    });
+    came(&mut w, "a", &json!({ "priority": 2 }));
+    done_well(&undo(&mut w, &undoable(&notes)));
+    assert_eq!(w.fields("a")["priority"], json!(2));
+    assert_eq!(w.fields("b")["priority"], json!(1));
+
+    let notes = w.batch(BatchEvent::Complete {
+        now: NOON,
+        ids: vec!["r".into()],
+    });
+    assert_eq!(w.fields("r")["start"], day("2026-12-17"));
+    came(&mut w, "r", &json!({ "deadline": day("2027-01-20") }));
+    done_well(&undo(&mut w, &undoable(&notes)));
+    assert_eq!(w.fields("r")["start"], day("2026-12-16"));
+    assert_eq!(w.fields("r")["deadline"], day("2027-01-20"));
+}
+
+// @feature:tags.settings
+#[test]
+fn undo_of_a_tags_rename_keeps_the_tags_and_colours_that_came_since() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({ "tags": ["work", "home"] })),
+        ],
+        &json!(null),
+    );
+    let sid = settings_id(&w);
+    came(&mut w, &sid, &json!({ "tagColors": { "work": "red" } }));
+    let notes = w.batch(BatchEvent::RenameTag {
+        now: NOON,
+        from: "work".into(),
+        to: "job".into(),
+    });
+    // "home" taken off and "urgent" put on elsewhere, "urgent" with a colour.
+    came(&mut w, "a", &json!({ "tags": ["job", "urgent"] }));
+    came(
+        &mut w,
+        &sid,
+        &json!({ "tagColors": { "job": "red", "urgent": "blue" } }),
+    );
+    done_well(&undo(&mut w, &undoable(&notes)));
+    assert_eq!(w.fields("a")["tags"], json!(["urgent", "work"]));
+    assert_eq!(
+        w.fields(&sid)["tagColors"],
+        json!({ "work": "red", "urgent": "blue" })
+    );
+}
