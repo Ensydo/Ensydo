@@ -505,6 +505,8 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
   public let comments: [Comment]
   /// The comment written and not sent, kept on this device; nil: none.
   public let draft: String?
+  /// The ids it had before it was moved to another list, newest first; nil: none.
+  public let former: [String]?
   /// Up to when its comments are read once they're shown; nil: nothing is new.
   public let readUpTo: String?
   /// Oldest first.
