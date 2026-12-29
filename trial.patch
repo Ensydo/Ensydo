@@ -1,0 +1,15 @@
+diff --git a/apps/ios/Ensydo/Screens/SettingsCalendars.swift b/apps/ios/Ensydo/Screens/SettingsCalendars.swift
+index 07c681327..9224b137a 100644
+--- a/apps/ios/Ensydo/Screens/SettingsCalendars.swift
++++ b/apps/ios/Ensydo/Screens/SettingsCalendars.swift
+@@ -39,8 +39,9 @@ struct CalendarSettings: View {
+               .accessibilityIdentifier("refresh calendars")
+           }
+         }
++        // With them, not before: they'd push the hours down under a finger.
++        if let settings { PlanningHours(settings: settings) }
+       }
+-      if let settings { PlanningHours(settings: settings) }
+     }
+     .settingsList()
+     .task { await model.run() }

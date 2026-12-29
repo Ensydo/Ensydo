@@ -42,7 +42,7 @@ nonisolated extension TourTests {
         Screen(name: "settings \(page)", title: title, arguments: arguments, further: further))
     }
     var found: [String] = []
-    for screen in screens {
+    for screen in screens where screen.name == "settings calendars" {
       let app = XCUIApplication()
       app.launchArguments = screen.arguments
       app.launch()

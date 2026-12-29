@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [pictures, tests]
+        part: [before, after]
     runs-on: macos-26
     timeout-minutes: 85
     defaults:
@@ -94,14 +94,18 @@ jobs:
 
       - name: Build the app
         timeout-minutes: 15
-        run: apps/ios/scripts/build.sh
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          if [ "$PART" = before ]; then patch -R -p1 <trial.patch; fi
+          apps/ios/scripts/build.sh
 
       # Pictures take about 16 minutes, tests about 30.
       - name: Run it
         timeout-minutes: 60
         env:
           PART: ${{ matrix.part }}
-        run: apps/ios/scripts/shots.sh "$RUNNER_TEMP/ios" "$PART"
+        run: apps/ios/scripts/shots.sh "$RUNNER_TEMP/ios" tests
 
       - name: Upload the screenshots or the videos
         if: always()
