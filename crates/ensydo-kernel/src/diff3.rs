@@ -801,9 +801,15 @@ type Places = VecDeque<(usize, usize)>;
 
 /// What both sides wrote in one place, a checkbox line that both have once, where it comes first
 /// and ticked when either has it ticked: a checklist turned into text on two devices at once is the
-/// same lines, though one of them had a line more or ticked (wfgdxuBA). Other lines stay as they are,
-/// and so does a line that one side has twice.
+/// same lines, though one of them had a line more or ticked (wfgdxuBA). A line that one side has
+/// twice stays so. Only where both wrote nothing but such a list: below a heading or another line,
+/// the same words can be another thing to do ("run" on Monday and on Tuesday), so all of it stays.
 fn boxes_once<'s>(blocks: Vec<(Side, &[&'s str])>) -> Vec<Vec<&'s str>> {
+    let only_boxes =
+        |l: &&str| blank(l) || (checkbox(l).is_some() && !l.starts_with(char::is_whitespace));
+    if !blocks.iter().all(|(_, lines)| lines.iter().all(only_boxes)) {
+        return blocks.into_iter().map(|(_, l)| l.to_vec()).collect();
+    }
     let mut out: Vec<Vec<&'s str>> = Vec::with_capacity(blocks.len());
     // By text, the lines of each side that the other hasn't said yet: where they are in `out`.
     let mut unpaired: BTreeMap<&str, (Side, Places)> = BTreeMap::new();
@@ -1051,19 +1057,31 @@ mod tests {
             // Ticked on one of them, whichever
             ("- [x] A|- [ ] B", "", "- [ ] A|- [ ] B", "- [x] A|- [ ] B"),
             ("- [ ] A|- [ ] B", "", "- [x] A|- [ ] B", "- [x] A|- [ ] B"),
-            // Below what each wrote in the notes
+            // Twice on purpose stays twice
             (
-                "N||X||- [ ] A|- [ ] B",
-                "N",
-                "N||Y||- [ ] A|- [ ] C",
-                "N||X||- [ ] A|- [ ] B||Y||- [ ] C",
-            ),
-            // Twice on purpose stays twice, and other lines aren't touched
-            (
-                "- [ ] A|- [ ] A|T|P",
+                "- [ ] A|- [ ] A|- [ ] B",
                 "",
-                "- [ ] A|T|Q",
-                "- [ ] A|- [ ] A|T|P|T|Q",
+                "- [ ] A|- [ ] C",
+                "- [ ] A|- [ ] A|- [ ] B|- [ ] C",
+            ),
+            // Below what each wrote, the same words are another thing to do
+            (
+                "Mon|- [ ] run",
+                "",
+                "Tue|- [ ] run",
+                "Mon|- [ ] run|Tue|- [ ] run",
+            ),
+            (
+                "- [ ] Paris|  - [ ] tickets",
+                "",
+                "- [ ] Rome|  - [ ] tickets",
+                "- [ ] Paris|  - [ ] tickets|- [ ] Rome|  - [ ] tickets",
+            ),
+            (
+                "N||X||- [ ] A",
+                "N",
+                "N||Y||- [ ] A",
+                "N||X||- [ ] A||Y||- [ ] A",
             ),
             // Empty boxes are nobody's line
             ("- [ ] |P", "", "- [ ] |Q", "- [ ] |P|- [ ] |Q"),
