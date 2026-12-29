@@ -27,9 +27,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -515,7 +517,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val columns = columnsOf(maxWidth, maxHeight, density.fontScale, taskOpen = ui.openTask != null)
         if (ui.columns != columns.count) ui.columns = columns.count
         BesideLeaves(ui, route)
-        if (columns.count > 1) Box(Modifier.fillMaxSize().background(windowGround()))
+        // (The list's own column has the page's ground, which its header and sheet are drawn on.)
+        if (columns.count > 1) Box(Modifier.fillMaxSize().background(windowGround())) { Box(Modifier.width(columns.list).fillMaxHeight().background(LocalColors.current.background)) }
         val listEnd = with(density) { columns.list.toPx() }
         val plusCenter = Offset(
             listEnd - (Bar.edge(shape).value + Bar.plus.value / 2f) * px,
