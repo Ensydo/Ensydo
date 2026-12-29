@@ -320,6 +320,12 @@ pub fn append_entries(entries: &[Value], add: &[Value]) -> Vec<Value> {
             }
             let found = last_index(&out, |x| {
                 str_of(x, "k") == Some("set") && str_of(x, "f") == f && recent(x, e, COALESCE_MS)
+            })
+            // Another device changed it in between: what this one had written lost to that, and is
+            // only here. Two entries, or it would be nowhere (wfgdxuBA).
+            .filter(|&i| {
+                let last = out.get(i).and_then(|x| x.get("new"));
+                last.is_none() || e.get("old").is_none() || [e.get("old"), e.get("new")].contains(&last)
             });
             if let Some(i) = found {
                 let mut merged = out
@@ -466,6 +472,25 @@ mod tests {
         assert_eq!(
             olds(&append_entries(&[], &ai)),
             vec![(Some("A".into()), Some("C".into()), Some("mcp".into()))]
+        );
+    }
+
+    #[test]
+    fn a_title_that_lost_to_another_devices_stays_in_the_history() {
+        // Written here, then another device's won, then a third one written over that here.
+        let out = append_entries(
+            &[title("Milk", "Oat milk", 0)],
+            &[
+                title("Rice milk", "Soy milk", 60_000),
+                title("Soy milk", "Nut milk", 61_000),
+            ],
+        );
+        assert_eq!(
+            olds(&out),
+            vec![
+                (Some("Milk".into()), Some("Oat milk".into()), None),
+                (Some("Rice milk".into()), Some("Nut milk".into()), None),
+            ]
         );
     }
 
