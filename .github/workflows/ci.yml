@@ -1800,10 +1800,13 @@ jobs:
   # ~7 of setup, past the step's limit once; in 4 a shard's tests took ~7 min. Every shard builds
   # the emulator images itself: built once and handed on as an artifact, the download and load
   # took ~3 min a shard, after ~5 min of building in series before them. They don't need the app,
-  # so a shard starts after `plan` and builds them (~4 min) while `image` builds the app, then
-  # waits for `image` (zmX0we10: was ~4 min after it on the critical path). actions: read for that.
+  # so a shard builds them (~4 min) beside `image`, then waits for it (zmX0we10: was ~4 min after it
+  # on the critical path; actions: read for that). It starts once the two slow parts of the app's
+  # image are built, not with `plan`: that held eight machines for 2.6 min each on average, 44
+  # machine hours in two days, while other runs' jobs queued. Replayed on 119 runs: a quarter less
+  # machine time before the tests, which start 1.2 min later (after `image` itself: 3.7) (xDzlhfj8).
   android:
-    needs: plan
+    needs: [plan, image-server, image-web]
     # Asked for by hand (a test to pick or to repeat): whatever the diff reaches.
     if: needs.plan.outputs.android == 'true' || github.event_name == 'workflow_dispatch' && (inputs.only == 'android' || inputs.android_grep != '' || inputs.android_repeat != '1')
     runs-on: ubuntu-latest
