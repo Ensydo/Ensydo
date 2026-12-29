@@ -31,6 +31,7 @@ import {
   setCheckin,
   SyncEngine,
   takeBackCopy,
+  updateChecklist,
   updateHabit,
   updateItem,
   updateList,
@@ -605,6 +606,95 @@ describe('a backup restored after its tasks were deleted for good', () => {
         expect(said).toMatchObject({ item: task, body: 'hello' });
         expect(said!.deletedAt ?? null).toBeNull();
       }
+    });
+
+    describe('from the wrong backup, and then from the right one', () => {
+      /** 'a' in one backup, 'b' in the next, then 'c', and deleted for good here only */
+      async function twoBackups() {
+        const s = await setup(2);
+        const [a] = s.devices as [SyncEngine];
+        const task = await createItem(a, s.list, { title: 'a', body: 'x', order: 'a0' });
+        const other = await createItem(a, s.list, { title: 'other', order: 'a1' });
+        const comment = await createComment(a, other, { body: 'said a', author: userId });
+        await updateChecklist(a, task, { l: { text: 'line a', order: 'a0' } });
+        await settle(s.server, s.devices);
+        const wrong = await backupOf(a);
+        await updateItem(a, task, { title: 'b', priority: 2 });
+        await updateChecklist(a, task, { l: { text: 'line b' } });
+        await editComment(a, comment, 'said b');
+        await settle(s.server, s.devices);
+        const right = await backupOf(a);
+        await updateItem(a, task, { title: 'c', priority: 3 });
+        await updateChecklist(a, task, { l: { text: 'line c' } });
+        await editComment(a, comment, 'said c');
+        await updateItem(a, task, { deletedAt: '2026-11-01T10:00:00.000Z' });
+        await settle(s.server, s.devices);
+        await purgeItems(a, [task, comment]);
+        return { ...s, a, task, wrong, right };
+      }
+
+      async function expectRight(devices: SyncEngine[]) {
+        for (const e of devices) {
+          for (const gone of ['a', 'c']) expect(await titled(e, gone)).toEqual([]);
+          const all = await titled(e, 'b');
+          expect(all).toHaveLength(1);
+          expect(fields(all[0])).toMatchObject({ body: 'x', priority: 2 });
+          expect(fields(all[0]).deletedAt ?? null).toBeNull();
+          const lines = fields(all[0]).checklist as Record<string, { fields: { text: string } }>;
+          expect(Object.values(lines).map((l) => l.fields.text)).toEqual(['line b']);
+          expect((await ofTypes(e, 'comment')).map((r) => fields(r).body)).toEqual(['said b']);
+          expect(await e.rescued()).toEqual([]);
+        }
+      }
+
+      it.each([
+        ['before the sync', false],
+        ['after it', true],
+      ])('is as the right one has it (%s)', async (_, synced) => {
+        const { server, devices, a, wrong, right } = await twoBackups();
+        await a.restoreBackup(wrong, manifest);
+        expect(await titled(a, 'a')).toHaveLength(1);
+        if (synced) await settle(server, devices);
+        const { restored } = await a.restoreBackup(right, manifest);
+        expect(restored).toBeGreaterThan(0);
+        await expectRight([a]);
+        await settle(server, devices);
+        await expectRight(devices);
+        // Neither changes it any more: the wrong one is older.
+        for (const backup of [wrong, right]) await a.restoreBackup(backup, manifest);
+        await settle(server, devices);
+        await expectRight(devices);
+      });
+
+      it('is as the right one has it when the server had deleted it for good meanwhile', async () => {
+        const { server, devices, a, task, wrong, right } = await twoBackups();
+        const b = devices[1]!;
+        const comments = (await ofTypes(b, 'comment')).map((r) => r.id);
+        await purgeItems(b, [task, ...comments]);
+        await b.sync();
+        await a.restoreBackup(wrong, manifest);
+        await settle(server, devices);
+        for (const e of devices) expect(await titled(e, 'a')).toHaveLength(1);
+        await a.restoreBackup(right, manifest);
+        await settle(server, devices);
+        await expectRight(devices);
+      });
+
+      it('keeps what was changed between the two, here and elsewhere', async () => {
+        const { server, devices, a, task, wrong, right } = await twoBackups();
+        await a.restoreBackup(wrong, manifest);
+        await updateItem(a, task, { title: 'mine' });
+        await settle(server, devices);
+        await updateItem(devices[1]!, task, { priority: 1 });
+        await settle(server, devices);
+        await a.restoreBackup(right, manifest);
+        await settle(server, devices);
+        for (const e of devices) {
+          const all = await titled(e, 'mine');
+          expect(all).toHaveLength(1);
+          expect(fields(all[0])).toMatchObject({ priority: 1 });
+        }
+      });
     });
 
     it.each(['pull', 'push'] as const)(

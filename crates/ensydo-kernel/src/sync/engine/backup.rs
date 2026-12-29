@@ -19,7 +19,7 @@ use crate::encoding::{from_base64, to_base64};
 use crate::js::truthy;
 use crate::keys::{derive_id_key, generate_key, list_id_key_for, record_ids};
 use crate::legacy_labels::{derive_old_id_key, old_personal_area_ids};
-use crate::merge::{Obj, max_t, normalize, set_over};
+use crate::merge::{Obj, max_t, normalize, set_over, times_back, times_changed, times_in};
 use crate::record_crypto::{RecordAddress, encrypt_json};
 use crate::schema::is_personal_only;
 use crate::sorted::CollectSorted as _;
@@ -30,9 +30,9 @@ use crate::sync::transport::Transport;
 use crate::sync::trash_mark::in_trash;
 use crate::view::{ListOwners, inbox};
 
-use super::SyncEngine;
 use super::keyring::restore_one;
 use super::revived::{former_ids, may_revive};
+use super::{SetOver, SyncEngine};
 
 /// `BackupRecord` (`backup.ts`): a record in a backup, as the server stores it, without its seq.
 /// Field names are TS's own (`space_id`, `key_id`).
@@ -966,6 +966,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             self.mark_reviving(ready.iter().map(|(id, r)| (id, &r.payload)))
                 .await?;
             let device = self.hlc.borrow().device().to_owned();
+            // What an earlier restore set over a deletion is as old as it was in that backup: this
+            // one's may be newer (the wrong backup first, then the right one).
+            let was_over = self.set_over_before().await?;
+            let mut now_over: BTreeMap<String, Obj> = BTreeMap::new();
             // A merge that fails aborts the transaction (TS throws inside it): its error is
             // returned rather than the abort's.
             let done = self
@@ -999,6 +1003,19 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         taken.insert(id.to_owned());
                         return Ok(None);
                     }
+                    now_over.remove(id);
+                    let mut known = (deleted.get(id).cloned()).filter(|_| {
+                        cur.as_ref().is_none_or(|c| c.seq == 0)
+                            && !in_trash(id, &next.space_id, Some(&next.payload))
+                    });
+                    let mut cur = cur;
+                    if let Some(p) = cur.as_mut().and_then(|c| c.payload.as_mut())
+                        && let Some(times) = was_over.get(id)
+                        && let Ok(back) = times_back(p, times)
+                    {
+                        known = Some(times_in(p));
+                        *p = back;
+                    }
                     match restore_one(cur, &next.space_id, &next.key_id, &next.payload, id) {
                         Ok(Some(mut next)) => {
                             changed.insert(id.to_owned());
@@ -1007,11 +1024,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                             // would be gone again. In this write, so whatever comes next (an edit,
                             // another purge, a sync that's on) finds it so. What another device
                             // changed that wasn't known here still wins.
-                            if next.seq == 0
-                                && let (Some(known), Some(p)) = (deleted.get(id), &next.payload)
-                                && !in_trash(id, &next.space_id, Some(p))
+                            if let (Some(known), Some(p)) = (&known, &next.payload)
                                 && let Ok(over) = set_over(p, known, &device)
                             {
+                                now_over.insert(id.to_owned(), times_changed(p, &over));
                                 next.payload = Some(over);
                             }
                             Ok(Some(next))
@@ -1034,6 +1050,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             if !owned.is_empty() {
                 self.keys_changed();
             }
+            // Before the purges are taken back: closed in between, those still say what to go over.
+            self.note_set_over(now_over).await?;
             let back = changed.iter().filter(|id| purging.contains(*id));
             let back = back.cloned().collect_set();
             self.take_back_moves(&back).await?;
@@ -1081,6 +1099,35 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             spaces,
             items,
         })
+    }
+
+    /// What earlier restores set over a deletion ([`meta::SET_OVER`]), by ID.
+    pub(super) async fn set_over_before(&self) -> Result<BTreeMap<String, Obj>> {
+        let noted = self.queue::<SetOver>(meta::SET_OVER).await?;
+        Ok(noted.into_iter().map(|o| (o.id, o.times)).collect_map())
+    }
+
+    /// Notes what this restore set over a deletion, and forgets what isn't here any more.
+    async fn note_set_over(&self, now: BTreeMap<String, Obj>) -> Result<()> {
+        if now.is_empty() {
+            return Ok(());
+        }
+        let ids: Vec<String> = self.set_over_before().await?.into_keys().collect();
+        let here = self.storage.get_many(&ids).await?;
+        let gone: IndexSet<String> = ids
+            .into_iter()
+            .zip(here)
+            .filter_map(|(id, r)| r.is_none().then_some(id))
+            .collect();
+        self.update_queue::<SetOver>(meta::SET_OVER, |mut all| {
+            all.retain(|o| !gone.contains(&o.id) && !now.contains_key(&o.id));
+            all.extend(now.iter().map(|(id, times)| SetOver {
+                id: id.clone(),
+                times: times.clone(),
+            }));
+            all
+        })
+        .await
     }
 
     /// The IDs a restore of `from`'s backup gave its lists and records here

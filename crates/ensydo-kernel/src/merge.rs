@@ -20,7 +20,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use indexmap::IndexMap;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::diff3::{apply_change, common_lines};
 use crate::hlc::just_after;
@@ -1241,6 +1241,71 @@ fn over(
     Ok(stamp(fields, &times, t_of(s)))
 }
 
+/// Which times [`set_over`] changed (`now`, of `was`): by name, the new one and the one before,
+/// '' for a value that wasn't there; of entries, those of each by ID. For [`times_back`].
+pub(crate) fn times_changed(was: &Obj, now: &Obj) -> Obj {
+    changed_times(&times_in(was), &times_in(now))
+}
+
+fn changed_times(was: &Obj, now: &Obj) -> Obj {
+    let mut out = Obj::new();
+    for (name, time) in now {
+        let before = was.get(name);
+        let changed = match time {
+            Value::Object(of) => {
+                let none = Obj::new();
+                let before = before.and_then(Value::as_object).unwrap_or(&none);
+                Value::Object(changed_times(before, of))
+            }
+            _ if before == Some(time) => continue,
+            _ => json!([time, before.and_then(Value::as_str).unwrap_or("")]),
+        };
+        if changed.as_object().is_none_or(|of| !of.is_empty()) {
+            out.insert(name.clone(), changed);
+        }
+    }
+    out
+}
+
+/// A record as it was before [`set_over`], with what was set in it since: a value that still has
+/// the time from there gets its own back (`changed`, from [`times_changed`]).
+///
+/// # Errors
+/// An unknown record type or a payload without fields.
+pub(crate) fn times_back(p: &Obj, changed: &Obj) -> Result<Obj, MergeError> {
+    let back = back(p, changed, strategies_of(type_of(p))?)?;
+    normalize(&with_stamped(p, back))
+}
+
+fn back(s: &Obj, changed: &Obj, strategies: Strategies) -> Result<Obj, MergeError> {
+    let mut fields = Obj::new();
+    let mut times = Times::new();
+    for (name, value) in fields_of(s)? {
+        let mut value = value.clone();
+        if is_entries(strategies, name) {
+            for (id, e) in value.as_object_mut().into_iter().flatten() {
+                let changed = changed.get(name).and_then(|of| of.get(id.as_str()));
+                if let (Some(entry), Some(Value::Object(changed))) = (e.as_object(), changed) {
+                    *e = Value::Object(with_stamped(entry, back(entry, changed, NONE)?));
+                }
+            }
+        } else {
+            let mut time = time_of(s, name);
+            let of = |i: usize| changed.get(name)?.get(i)?.as_str();
+            if of(0) == Some(time.as_str()) {
+                match of(1) {
+                    Some("") => continue,
+                    Some(was) => was.clone_into(&mut time),
+                    None => {}
+                }
+            }
+            times.insert(name.clone(), time);
+        }
+        fields.insert(name.clone(), value);
+    }
+    Ok(stamp(fields, &times, t_of(s)))
+}
+
 /// `setFields`: sets values of a record with fresh times from `next` (given the value's previous
 /// time, '' if none); unchanged values are skipped, `None` removes one.
 ///
@@ -1364,5 +1429,35 @@ mod tests {
         let merged = merge_payloads(&back, &theirs, None).unwrap();
         assert_eq!(merged["fields"]["title"], json!("theirs"));
         assert_eq!(merged["fields"]["deletedAt"], Value::Null);
+    }
+
+    #[test]
+    fn times_back_undoes_set_over_apart_from_what_was_set_since() {
+        let line = |t: &str, text: &str| json!({ "l": { "t": t, "fields": { "text": text } } });
+        let backup = obj(&json!({
+            "type": "item", "schema": 4, "t": T1,
+            "fields": { "title": "old", "body": "x", "checklist": line(T1, "a") },
+        }));
+        let deleted = obj(&json!({
+            "type": "item", "schema": 4, "t": T2,
+            "fields": { "title": "new", "body": "y", "priority": 2, "checklist": line(T2, "b") },
+        }));
+        let over = set_over(&backup, &times_in(&deleted), "cc").unwrap();
+        assert_eq!(over["fields"]["priority"], json!(0));
+        let changed = times_changed(&backup, &over);
+        assert_eq!(
+            times_back(&over, &changed).unwrap(),
+            normalize(&backup).unwrap()
+        );
+        let edited = set_fields(&over, &[("body".to_owned(), Some(json!("z")))], &mut |_| {
+            T3.to_owned()
+        })
+        .unwrap();
+        let back = times_back(&edited, &changed).unwrap();
+        assert_eq!(time_of(&back, "title"), T1);
+        assert_eq!(
+            (time_of(&back, "body"), &back["fields"]["body"]),
+            (T3.to_owned(), &json!("z"))
+        );
     }
 }

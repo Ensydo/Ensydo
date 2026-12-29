@@ -17,7 +17,7 @@ use super::restored::{
 };
 use super::{EngineError, FileCheck, MoveBase, QueuedPurge, Result, SyncEngine, meta};
 use crate::keys::{record_ids, revived_id};
-use crate::merge::{Obj, merge_restored};
+use crate::merge::{Obj, merge_restored, times_back};
 use crate::moved::live_files;
 use crate::sorted::CollectSorted as _;
 use crate::sync::shell::Shell;
@@ -605,8 +605,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// backup restored before, here or on another device).
     async fn copy_revived(&self, records: &[LocalRecord], plan: &Plan) -> Result<()> {
         let mut copies: IndexMap<&String, (&LocalRecord, Obj)> = IndexMap::new();
+        // The server has nothing of a copy that its values would have to go over: they're as old
+        // as in the backup.
+        let over = self.set_over_before().await?;
         for r in records {
             if let (Some(to), Some(p)) = (plan.ids.get(&r.id), &r.payload) {
+                let back = over.get(&r.id).map(|times| times_back(p, times));
+                let back = back.transpose()?;
+                let p = back.as_ref().unwrap_or(p);
                 let mut p = renamed(p, &plan.refs);
                 // Two that go on as one (the original and what it came back as before, both
                 // restored): what each has counts.

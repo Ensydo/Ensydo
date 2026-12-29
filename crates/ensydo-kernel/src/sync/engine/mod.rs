@@ -207,6 +207,14 @@ pub struct QueuedPurge {
     pub times: Option<Obj>,
 }
 
+/// A record a restore brought back over what was deleted here (`merge::set_over`), and which of its
+/// times that changed (`merge::times_changed`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct SetOver {
+    pub id: String,
+    pub times: Obj,
+}
+
 /// The server has records in `space` that this device leaves out, as `held` here has their IDs: a
 /// list restored under a new ID while the old one is still here. Pulled again once that one goes.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -481,6 +489,9 @@ pub mod meta {
     /// The records a restore wrote that weren't here, by ID, until the server has them: one it
     /// says it deleted for good comes back under a new ID (`revived.rs`).
     pub const REVIVING: &str = "reviving";
+    /// Which times a restore put later in what it brought back over a queued purge (`SetOver`),
+    /// so that a later restore knows how old those values are.
+    pub const SET_OVER: &str = "setOver";
     /// Spaces with records left out because another space here has their IDs (`CrowdedOut`).
     pub const CROWDED_OUT: &str = "crowdedOut";
     /// `META_CLOCK`
