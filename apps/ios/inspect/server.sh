@@ -20,7 +20,15 @@ dir=$(cd "$dir" && pwd)
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 if [ -z "${DATABASE_URL:-}" ]; then
   export LC_ALL=en_US.UTF-8 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
-  brew list postgresql@17 >/dev/null 2>&1 || brew install --quiet postgresql@17 >"$dir/brew.log" 2>&1
+  # Homebrew fails now and then on a fresh runner (its own sandbox, a download).
+  for try in 1 2 3; do
+    brew list postgresql@17 >/dev/null 2>&1 && break
+    brew install --quiet postgresql@17 >"$dir/brew.log" 2>&1 && break
+    echo "brew install, try $try:" >&2
+    tail -20 "$dir/brew.log" >&2
+    [ "$try" -lt 3 ] || exit 1
+    sleep 20
+  done
   pg=$(brew --prefix postgresql@17)/bin
   "$pg/initdb" -D "$dir/pg" -U ensydo --auth=trust >"$dir/initdb.log"
   "$pg/pg_ctl" -D "$dir/pg" -l "$dir/pg.log" -o "-p 5433 -c listen_addresses=127.0.0.1 -k ''" -w start >/dev/null
