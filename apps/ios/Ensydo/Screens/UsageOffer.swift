@@ -53,8 +53,8 @@ struct NoticeCard: View {
   }
 }
 
-/// The cards under a tab's name: how the account's plan stands, else the question about usage
-/// statistics. Of the offers there's one at a time, the plan's first.
+/// The cards under a tab's name: what keeps changes from the server, how the account's plan stands,
+/// else the question about usage statistics. Of the offers there's one at a time, the plan's first.
 struct TopNotices: View {
   @Environment(Session.self) private var session
 
@@ -62,10 +62,37 @@ struct TopNotices: View {
 
   var body: some View {
     VStack(spacing: 0) {
+      LimitNotice()
       PlanNotices(notices: plan)
       if !plan.contains(where: \.offer) { UsageOffer() }
     }
     .animation(.snappy, value: plan)
+  }
+}
+
+/// Syncing leaves something out, or this version is too old for the server: until it's closed or a
+/// sync gets through.
+// @feature:sync.limits
+// @feature:sync.update-required
+private struct LimitNotice: View {
+  @Environment(Session.self) private var session
+  @State private var shown = Launch.syncLimit
+
+  private var limit: SyncLimit? { session.syncNotice ?? shown }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      if let limit {
+        let words = Words.limit(limit)
+        NoticeCard(
+          icon: .alert, name: words.what, words: words.helps, id: "sync-limit",
+          close: {
+            shown = nil
+            session.closeSyncNotice()
+          })
+      }
+    }
+    .animation(.snappy, value: limit)
   }
 }
 

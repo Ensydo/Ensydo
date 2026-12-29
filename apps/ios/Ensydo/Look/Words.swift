@@ -235,43 +235,79 @@ enum Words {
       from: DateComponents(year: p[0], month: p[1], day: p[2])) ?? .now
   }
 
-  /// The core's codes in words; what isn't one is a sentence already.
   /// What keeps changes from the server, and what helps.
-  static func limit(_ limit: SyncLimit) -> String {
+  static func limit(_ limit: SyncLimit) -> (what: String, helps: String) {
     switch limit {
     case .storage:
-      String(
-        localized:
-          "Your changes can’t sync: your account has reached this server’s storage limit. They stay on this device. Delete tasks or lists you no longer need to make room, or ask the server’s admin."
+      (
+        String(
+          localized:
+            "Your changes can’t sync: your account has reached this server’s storage limit."
+        ),
+        String(
+          localized:
+            "They stay on this device. Delete tasks or lists you no longer need to make room, or ask the server’s admin."
+        )
       )
     case .sharedStorage:
-      String(
-        localized:
-          "A shared list isn’t syncing: its owner’s account has reached this server’s storage limit. Your changes stay on this device until there’s room again."
+      (
+        String(
+          localized:
+            "A shared list isn’t syncing: its owner’s account has reached this server’s storage limit."
+        ),
+        String(
+          localized:
+            "Your changes stay on this device until there’s room again."
+        )
       )
     case .lists:
-      String(
-        localized:
-          "Your new list can’t sync: you’ve reached this server’s limit for lists. It stays on this device. Delete lists you no longer need to make room, or ask the server’s admin."
+      (
+        String(
+          localized:
+            "Your new list can’t sync: you’ve reached this server’s limit for lists."
+        ),
+        String(
+          localized:
+            "It stays on this device. Delete lists you no longer need to make room, or ask the server’s admin."
+        )
       )
     case .writes:
-      String(
-        localized:
-          "Sync is paused for a few minutes: there were a lot of changes at once. Your changes are kept on this device and sync once the pause is over."
+      (
+        String(
+          localized:
+            "Sync is paused for a few minutes: there were a lot of changes at once."
+        ),
+        String(
+          localized:
+            "Your changes are kept on this device and sync once the pause is over."
+        )
       )
     case .refused:
-      String(
-        localized:
-          "Some of your changes can’t sync: the server doesn’t accept them. They stay on this device and are tried again every hour. Everything else syncs."
+      (
+        String(
+          localized:
+            "Some of your changes can’t sync: the server doesn’t accept them."
+        ),
+        String(
+          localized:
+            "They stay on this device and are tried again every hour. Everything else syncs."
+        )
       )
     case .update:
-      String(
-        localized:
-          "Update the app to keep syncing. Your changes are kept on this device and sync once the app is updated."
+      (
+        String(
+          localized:
+            "Update the app to keep syncing."
+        ),
+        String(
+          localized:
+            "Your changes are kept on this device and sync once the app is updated."
+        )
       )
     }
   }
 
+  /// The core's codes in words; what isn't one is a sentence already.
   static func problem(_ code: String) -> String {
     switch code {
     case "not_known": String(localized: "Can’t save this right now. Try again in a moment.")
