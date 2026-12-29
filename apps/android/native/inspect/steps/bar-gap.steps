@@ -81,14 +81,18 @@ include bar-gap-value 99
 # The lowest and the tallest bar.
 tap 89%,59%
 wait 1500
-tap dev-bar-height@1%,50%
+finger down dev-bar-height@42%,50%
+finger move 1%,29% 600
+finger up
 wait 900
 tap 89%,59%
 wait 1800
 include bar-gap-value 99
 tap 89%,59%
 wait 1500
-tap dev-bar-height@99%,50%
+finger down dev-bar-height@42%,50%
+finger move 99%,29% 600
+finger up
 wait 900
 tap 89%,59%
 wait 1800
