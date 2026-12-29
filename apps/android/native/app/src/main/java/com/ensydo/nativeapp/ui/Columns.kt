@@ -1,11 +1,16 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,6 +19,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceIn
@@ -96,6 +102,19 @@ internal val LocalPageSides = compositionLocalOf { PageSides() }
 /** What's in the list's column: at the window's start, or after Browse's. */
 @Composable
 internal fun ListColumn(columns: Columns, content: @Composable BoxScope.() -> Unit) = Box(Modifier.padding(start = columns.browse).width(columns.list).fillMaxHeight(), Alignment.TopStart, content = content)
+
+/** What the columns stand on: the header's own shade, and in the list's the page's ground, which its header and sheet are drawn on. */
+@Composable
+internal fun ColumnsGround(columns: Columns) = Box(Modifier.fillMaxSize().background(rememberSunkTones(PageHead("", emptyList(), LocalColors.current.foreground)).surface)) {
+    ListColumn(columns) { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) }
+}
+
+/** Browse's own column in a very wide window, on that ground. */
+@Composable
+internal fun BrowseColumn(columns: Columns, browse: @Composable () -> Unit) {
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + PANEL_TOP
+    Box(Modifier.width(columns.browse).fillMaxHeight().padding(start = 2.dp, top = top).testTag("browse-column")) { browse() }
+}
 
 /** The pill's sides in a column [width] wide, at least [edge]. */
 internal fun pillEdge(width: Dp, edge: Dp, columns: Int): Dp = if (columns == 1) edge else ((width - min(PILL_MAX, width)) / 2).coerceAtLeast(edge)
