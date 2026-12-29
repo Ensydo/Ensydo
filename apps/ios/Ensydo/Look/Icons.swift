@@ -120,6 +120,7 @@ enum Icon: String, CaseIterable {
   case imports = "download"
   case code = "code"
   case licenses = "scale"
+  case kinds = "shapes"
   case devices = "monitor-smartphone"
   case shield = "shield"
   case safe = "shield-check"
