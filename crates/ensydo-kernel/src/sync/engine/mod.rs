@@ -288,6 +288,9 @@ pub struct HistoryChange {
     pub entries: Vec<serde_json::Value>,
     /// The ID a moved task had.
     pub moved_from: Option<String>,
+    /// What others changed, put here ([`SyncEngine::write_brought`]): entries of their own, or a
+    /// title written here just before would be lost in them.
+    pub brought: bool,
 }
 
 /// `SyncEngineOptions`, minus what the shell and storage are. Its `Debug` shows no key.
