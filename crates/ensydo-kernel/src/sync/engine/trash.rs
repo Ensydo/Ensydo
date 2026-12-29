@@ -186,11 +186,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// task or habit restored elsewhere (an app without the mark doesn't push its comments
     /// again) takes its comments, log and prefs out of the trash here; and a record that came
     /// marked differently from what it is here (a conflict that kept the server's copy, a record
-    /// pushed before the mark) goes out again with the right one. `received`: each record as
-    /// merged, with the server's mark on the version that came (`PushRecord.trashed`).
+    /// pushed before the mark) goes out again with the right one. A task or habit out of the trash
+    /// here that the server still has in it (a backup brought it back) takes its own along too: they
+    /// may be here as synced, and nothing else would send them. `received`: each record as merged,
+    /// with the server's mark on the version that came (`PushRecord.trashed`).
     pub(crate) async fn heal_trash_marks(&self, received: &[(Received, bool)]) -> Result<()> {
+        let roles = self.markable().await?;
         let mut restored: IndexMap<String, (String, String)> = IndexMap::new();
-        for (x, _) in received {
+        for (x, trashed) in received {
             let kind = x.after.get("type").and_then(serde_json::Value::as_str);
             let before_kind = x
                 .before
@@ -199,7 +202,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .and_then(serde_json::Value::as_str);
             if matches!(kind, Some("item" | "habit"))
                 && before_kind == kind
-                && in_trash(&x.id, &x.space_id, x.before.as_ref())
+                && (in_trash(&x.id, &x.space_id, x.before.as_ref())
+                    || (*trashed && self.may(&roles, &x.id, &x.space_id)))
                 && !in_trash(&x.id, &x.space_id, Some(&x.after))
             {
                 restored.insert(
@@ -211,7 +215,6 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if !restored.is_empty() {
             self.trash_follow(&restored).await?;
         }
-        let roles = self.markable().await?;
         let came: BTreeMap<&str, &(Received, bool)> =
             received.iter().map(|x| (x.0.id.as_str(), x)).collect_map();
         let mut wrong: Vec<String> = Vec::new();
