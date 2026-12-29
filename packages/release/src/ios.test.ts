@@ -155,19 +155,23 @@ function built(dir: string) {
   return app;
 }
 
-/** What a part of shots.sh does, on stand-ins for the Mac's commands: its pictures and its tests. */
-function shots(part: string) {
+/** What a part of shots.sh does, on stand-ins for the Mac's commands: its pictures and its tests.
+ * `recorder` is what records a test, in JavaScript, with the video's path as its argument; `nap` is
+ * what the script's short waits take, in seconds. */
+function shots(part: string, recorder = '', nap = 0) {
   const dir = mkdtempSync(join(tmpdir(), 'ensydo-shots-'));
   built(dir);
   const command = (name: string, body: string) =>
     writeFileSync(join(dir, name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
-  command('sleep', '');
+  command('sleep', nap ? `exec /bin/sleep ${nap}` : '');
+  writeFileSync(join(dir, 'recorder.cjs'), recorder);
   command(
     'xcrun',
     `case "$*" in
       *"list devices"*) echo "    iPhone 17 Pro (00000000-0000-0000-0000-000000000000) (Booted)" ;;
       *"launchctl list"*) echo com.ensydo.ios ;;
       *screenshot*) echo $RANDOM$RANDOM$RANDOM >"\${@: -1}" ;;
+      *recordVideo*) exec '${process.execPath}' '${join(dir, 'recorder.cjs')}' "\${@: -1}" ;;
     esac`,
   );
   command(
@@ -184,6 +188,9 @@ function shots(part: string) {
       env: { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH}` },
     });
     return {
+      videos: readdirSync(out).filter(
+        (name) => name.endsWith('.mp4') && readFileSync(join(out, name), 'utf8') === 'whole',
+      ),
       pictures: readdirSync(out).filter((name) => name.endsWith('.png')),
       tests: [...printed.matchAll(/TourTests (test\w+)\]' passed/g)].map((m) => m[1]),
     };
@@ -192,11 +199,33 @@ function shots(part: string) {
   }
 }
 
+test('a recorder that is slow to start still gets its videos, and one that never stops holds nobody up', () => {
+  const all = shots('tests-2').tests;
+  const slow = shots(
+    'tests-2',
+    `setInterval(() => {}, 1000);
+    setTimeout(() => {
+      process.on('SIGINT', () => {
+        require('node:fs').writeFileSync(process.argv[2], 'whole');
+        process.exit();
+      });
+      console.error('Recording started');
+    }, 200);`,
+    0.05,
+  );
+  expect(slow.tests).toEqual(all);
+  expect(slow.videos).toHaveLength(all.length);
+
+  const stuck = shots('tests-2', `process.on('SIGINT', () => {}); setInterval(() => {}, 1000);`);
+  expect(stuck.tests).toEqual(all);
+  expect(stuck.videos).toEqual([]);
+}, 120_000);
+
 test('the parts of the iOS run take every picture and run every test, each once', () => {
   const all = shots('all');
   expect(all.pictures.length).toBeGreaterThan(100);
   expect(all.tests.length).toBeGreaterThan(30);
-  const parts = ['pictures', 'tests-1', 'tests-2', 'tests-3'].map(shots);
+  const parts = ['pictures', 'tests-1', 'tests-2', 'tests-3'].map((part) => shots(part));
   expect(parts.map((p) => p.pictures)).toEqual([all.pictures, [], [], []]);
   expect(parts[0]!.tests).toEqual([]);
   expect(parts.flatMap((p) => p.tests).sort()).toEqual(all.tests.sort());
