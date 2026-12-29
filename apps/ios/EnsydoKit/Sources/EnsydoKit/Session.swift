@@ -493,6 +493,12 @@ public final class Session {
   /// it, and the keys of its lists).
   public let invitations: ScreenModel<Invitations>
   @ObservationIgnored private var inviting: Task<Void, Never>?
+  /// Others' changes in shared lists, and the user's own from other devices, as they come in.
+  @ObservationIgnored public private(set) lazy var news = NewsDesk(
+    hub, center: newsCenter, inView: { [weak self] in self?.onScreen ?? false },
+    send: { [weak self] in self?.send("screens", $0, $1) })
+  @ObservationIgnored private let newsCenter: (any NoticeCenter)?
+  @ObservationIgnored private var newsing: Task<Void, Never>?
   /// The reminders to come, on show for as long as the session too.
   @ObservationIgnored private let alarms: ScreenModel<Alarms>
   @ObservationIgnored private var alarming: Task<Void, Never>?
@@ -633,6 +639,7 @@ public final class Session {
     drafts = ScreenModel(.drafts, hub)
     invitations = ScreenModel(.page(.invitations), hub)
     alarms = ScreenModel(.alarms, hub)
+    newsCenter = notices
     reminders = notices.map { 
       Reminders(
         center: $0, clock: clock, zone: { TimeZone(identifier: locality().zone) ?? .current })
@@ -1479,6 +1486,7 @@ public final class Session {
     setting = Task { [settings] in await settings.run() }
     drafting = Task { [drafts] in await drafts.run() }
     if profile.server != nil { inviting = Task { [invitations] in await invitations.run() } }
+    newsing = Task { [screen = news.screen] in await screen.run() }
     if reminders != nil { alarming = Task { [alarms] in await alarms.run() } }
     if profile.server != nil {
       // Shown while signed in, whatever page is open: by it the core knows the app itself is in
@@ -1654,6 +1662,8 @@ public final class Session {
     drafting?.cancel()
     draftWatch.end()
     inviting?.cancel()
+    newsing?.cancel()
+    news.close()
     alarming?.cancel()
     fronting?.cancel()
     // One on its way out for good stays: its Undo can't be pressed any more.
@@ -1856,6 +1866,19 @@ public final class Session {
   public func checklist(_ id: String, _ edit: ChecklistEdit) {
     send("checklist", edit.event, edit.fields.merging(["id": .string(id)]) { $1 })
     if case .delete(let line) = edit { say(Undoable(lost: .line(line, task: id))) }
+  }
+
+  /// A notification of news was tapped (`open`) or swiped away: its news is seen, on every device.
+  // @feature:updates.shared-notices
+  public func saw(_ target: NewsRequest.Target, open: Bool) async {
+    await start()
+    guard phase == .open else { return }
+    if open, let task = target.task { news.goal = .task(task) }
+    guard !target.told.isEmpty else { return }
+    let told = target.told.map { JSON.object(["space": .string($0.space), "seq": .int($0.seq)]) }
+    // Written once this returns: iOS may stop the app right after.
+    _ = await run(
+      ["feature": "updates", "event": "seen", "now": now, "told": .array(told)], call: "batch")
   }
 
   /// A notification's button, which may be what started the app: opens the profile first. Returns
