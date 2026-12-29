@@ -360,8 +360,7 @@ class User:
             word = self.word()
             had = self.written()
             if not p.wait(lambda s: typing_into(s.focused, "notes-row-0"), 3):
-                self.told("(the notes lost the focus)")
-                break
+                raise Broken("the notes lost the focus while the other device wrote in them")
             if self.random.random() < 0.6:
                 p.key(ENTER)
                 p.type(word)
@@ -420,8 +419,13 @@ class User:
             cli("add", word, "--parent", number)
             self.tasks[word] = Task(word, title)
         elif what == "tick":
+            row = shown and self.rows()[title]
+            box = row and p.last.find("check-" + row.tag[5:])
             cli("reopen" if task.done else "done", number)
             task.done = not task.done
+            # (Before that a tap of the user's would change it back.)
+            if box and not p.wait(lambda s: (now := s.find(box.tag)) is None or ("x" in now) != ("x" in box), 30):
+                raise Broken(f"the other device's tick of {title!r} never came: its box is the same after 30 s")
         elif what == "delete":
             cli("rm", number)
             del self.tasks[title]
@@ -811,7 +815,8 @@ class User:
                 task.parent = parent
             elif parent != task.parent:
                 wrong.append(f"{title!r} is under {parent!r}, not {task.parent!r}")
-            wrong += [f"{title!r} hasn't got {w!r} in its notes: {t['body']!r}" for w in task.notes if w not in t["body"]]
+            # (Twice only what the keyboard made of two words.)
+            wrong += [f"{title!r} has {w!r} {t['body'].count(w)} times in its notes, not {task.notes.count(w)}: {t['body']!r}" for w in sorted(set(task.notes)) if t["body"].count(w) != task.notes.count(w)]
             comments = json.dumps(t["comments"])
             wrong += [f"{title!r} has the comment {w!r} {comments.count(w)} times" for w in task.comments if comments.count(w) != 1]
             lines = {line["text"]: line["done"] for line in t["checklist"]}
