@@ -163,7 +163,8 @@ private fun Chrome.plusDemoEnds() {
 
 /**
  * While the demo plays, any touch ends it before anything else sees the touch, which then does
- * what it does; one on + itself, away from its place, only ends it (not what's under it).
+ * what it does; one on + itself, away from its place, only ends it (not what's under it), and so
+ * does a tap on a row the room moved ([PlusRoom.taps]).
  */
 internal fun Modifier.endsPlusDemo(ui: Chrome): Modifier = pointerInput(ui) {
     awaitPointerEventScope {

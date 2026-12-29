@@ -67,10 +67,14 @@ class Cases(User):
 
     # --- where it types
 
+    def tap_plus(self):
+        self.pluses += 1
+        self.phone.tap("new-task")
+
     def new_task_here(self):
         title = f"{self.word()} {self.word()}"
         self.go_home()
-        self.phone.tap("new-task")
+        self.tap_plus()
         self.phone.need("new-task-input")
         self.phone.type(title)
         self.phone.tap("new-task-save")
@@ -85,6 +89,11 @@ class Cases(User):
         return title
 
     def tap_row(self, title):
+        # Once, after its third tap, + shows that it can be dragged (0.7 s after the page is calm, for 2 s): the rows
+        # part for it, and a tap on one that moved only ends it.
+        if self.pluses >= 3:
+            self.pluses = float("-inf")
+            time.sleep(4)
         self.phone.tap(self.row(title), 0.5, 0.35)
         self.phone.need("card-title")
 
@@ -142,13 +151,13 @@ class Cases(User):
     def new_task(self, end):
         word = self.word()
         self.go_home()
-        self.phone.tap("new-task")
+        self.tap_plus()
         self.phone.need("new-task-input")
         self.phone.type(word)
         end()
         # The card itself; with the app in front it's the draft the next new task starts from.
         if end == self.died:
-            self.phone.tap("new-task")
+            self.tap_plus()
         self.there("the new task being typed", lambda s: word in (s.text("new-task-input") or ""))
         # Added, so that it isn't the next case's draft.
         self.phone.tap("new-task-save")
