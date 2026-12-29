@@ -329,6 +329,11 @@ pub struct TaskCard {
     /// field opens with it. Empty: none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub draft: String,
+    /// The IDs it had before it was moved to another list, newest first (the ones its comment
+    /// draft is looked for under): what the shell itself keeps for its next comment, the files
+    /// picked for it, is still its own under those.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub former: Vec<String>,
     /// The newest unread comment's `createdAt`; none when nothing is unread. While there is one,
     /// the shell marks the comments read (`comments` `markRead` with it as `at`) once the card
     /// has opened.
@@ -1304,6 +1309,7 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
             })
             .collect(),
         draft: String::new(),
+        former: Vec::new(),
         attachments: objects(t, "attachments").filter_map(attachment).collect(),
         repeat,
         next,
