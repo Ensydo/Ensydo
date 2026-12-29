@@ -1750,73 +1750,95 @@ mod tests {
 
     #[test]
     fn large_inputs_parse_in_linear_time() {
-        let inputs = [
-            format!("http://a{}", ")".repeat(30_000)),
-            "<a>".repeat(30_000),
-            ">".repeat(30_000),
-            "> ".repeat(15_000),
-            "> a\n".repeat(10_000),
-            "- [ ] a\n- b\n".repeat(5000),
-            "- [ ] a\n\n".repeat(5000),
-            "1. a\n".repeat(10_000),
-            format!("1. a\n{}2. c", "> b\n".repeat(30_000)),
-            "- a\n\n\n".repeat(5000),
-            "*a ".repeat(10_000),
-            "[a](b".repeat(10_000),
-            "_".repeat(60_000),
-            "a_.".repeat(20_000),
-            // A block that is cut again and again: by a list of Tiptap's that ends in it, by a
-            // table, by a marker with nothing after it.
-            "1. **a**\n$$\nx\n$$\n\n".repeat(5000),
-            "    - [ ] a **b**\n\n".repeat(5000),
-            "\n\n\t- [ ] a\n   1. b\n- [ ] \n".repeat(3000),
-            "|-\n1. - [ ] a\n$$\n".repeat(5000),
-            "| a | b |\n|---|---|\n| 1 | 2 |\n> c\n".repeat(3000),
-            format!("a\n{}", "|-|-|\n|-|-|-|\n".repeat(5000)),
-            format!("- a\n{}", "  |-|-|\n  |-|-|-|\n".repeat(4000)),
-            "* \na. |\n".repeat(8000),
-            "* \n".repeat(60_000),
-            // Containers that every line below has to look at.
-            format!("{}{}", "- ".repeat(50_000), "|-\n".repeat(30_000)),
-            format!("{}{}", "1. ".repeat(30_000), "a\\\n".repeat(30_000)),
-            format!(
-                "{}\u{a0}\n{}",
-                "- ".repeat(50_000),
-                "\u{a0}\n".repeat(30_000)
-            ),
-            // Lists right below a line of text in a quote, a bullet and a checkbox.
-            "> a. x\n".repeat(10_000),
-            "> x\n> a. x\n".repeat(10_000),
-            "- x\n  a. y\n".repeat(10_000),
-            format!("- x\n{}", "  a. y\n".repeat(20_000)),
-            format!("- x\n{}", "  a. y\n\n  z\n".repeat(5000)),
-            format!("- x\n{}", "  z\n  7. y\n  > q\n".repeat(5000)),
-            format!("- [ ] x\n{}", "  z\n  a. y\n\n".repeat(5000)),
-            format!("{}x\n{}", "- ".repeat(50_000), "a. y\n".repeat(20_000)),
-            format!("{}x\n{}", "> ".repeat(15_000), "a. y\n".repeat(20_000)),
-            // Words with many places an address can start at.
-            "\\_".repeat(100_000),
-            "a_".repeat(100_000),
-            format!("{}@", "_".repeat(100_000)),
-            "http://a.b(".repeat(20_000),
-            "\n\u{a0}\n".repeat(20_000),
-            // An address given once for many links, in parts of the text each.
-            format!(
-                "{}\n[a]: http://{}",
-                "1. x\n$$ [a]\n".repeat(5000),
-                "x".repeat(50_000)
-            ),
-            // Rows filled up to their table's columns.
-            format!(
-                "{}\n{}\n{}\n",
-                "a|".repeat(300),
-                "-|".repeat(300),
-                "|b\n".repeat(300)
-            )
-            .repeat(50),
-        ];
-        for input in inputs {
-            crate::ahead::assert_quick(input, |text| assert!(!parse(text).content.is_empty()));
+        let inputs = |part: usize| {
+            [
+                format!("http://a{}", ")".repeat(30_000 / part)),
+                "<a>".repeat(30_000 / part),
+                ">".repeat(30_000 / part),
+                "> ".repeat(15_000 / part),
+                "> a\n".repeat(10_000 / part),
+                "- [ ] a\n- b\n".repeat(5000 / part),
+                "- [ ] a\n\n".repeat(5000 / part),
+                "1. a\n".repeat(10_000 / part),
+                format!("1. a\n{}2. c", "> b\n".repeat(30_000 / part)),
+                "- a\n\n\n".repeat(5000 / part),
+                "*a ".repeat(10_000 / part),
+                "[a](b".repeat(10_000 / part),
+                "_".repeat(60_000 / part),
+                "a_.".repeat(20_000 / part),
+                // A block that is cut again and again: by a list of Tiptap's that ends in it, by a
+                // table, by a marker with nothing after it.
+                "1. **a**\n$$\nx\n$$\n\n".repeat(5000 / part),
+                "    - [ ] a **b**\n\n".repeat(5000 / part),
+                "\n\n\t- [ ] a\n   1. b\n- [ ] \n".repeat(3000 / part),
+                "|-\n1. - [ ] a\n$$\n".repeat(5000 / part),
+                "| a | b |\n|---|---|\n| 1 | 2 |\n> c\n".repeat(3000 / part),
+                format!("a\n{}", "|-|-|\n|-|-|-|\n".repeat(5000 / part)),
+                format!("- a\n{}", "  |-|-|\n  |-|-|-|\n".repeat(4000 / part)),
+                "* \na. |\n".repeat(8000 / part),
+                "* \n".repeat(60_000 / part),
+                // Containers that every line below has to look at.
+                format!(
+                    "{}{}",
+                    "- ".repeat(50_000 / part),
+                    "|-\n".repeat(30_000 / part)
+                ),
+                format!(
+                    "{}{}",
+                    "1. ".repeat(30_000 / part),
+                    "a\\\n".repeat(30_000 / part)
+                ),
+                format!(
+                    "{}\u{a0}\n{}",
+                    "- ".repeat(50_000 / part),
+                    "\u{a0}\n".repeat(30_000 / part)
+                ),
+                // Lists right below a line of text in a quote, a bullet and a checkbox.
+                "> a. x\n".repeat(10_000 / part),
+                "> x\n> a. x\n".repeat(10_000 / part),
+                "- x\n  a. y\n".repeat(10_000 / part),
+                format!("- x\n{}", "  a. y\n".repeat(20_000 / part)),
+                format!("- x\n{}", "  a. y\n\n  z\n".repeat(5000 / part)),
+                format!("- x\n{}", "  z\n  7. y\n  > q\n".repeat(5000 / part)),
+                format!("- [ ] x\n{}", "  z\n  a. y\n\n".repeat(5000 / part)),
+                format!(
+                    "{}x\n{}",
+                    "- ".repeat(50_000 / part),
+                    "a. y\n".repeat(20_000 / part)
+                ),
+                format!(
+                    "{}x\n{}",
+                    "> ".repeat(15_000 / part),
+                    "a. y\n".repeat(20_000 / part)
+                ),
+                // Words with many places an address can start at.
+                "\\_".repeat(100_000 / part),
+                "a_".repeat(100_000 / part),
+                format!("{}@", "_".repeat(100_000 / part)),
+                "http://a.b(".repeat(20_000 / part),
+                "\n\u{a0}\n".repeat(20_000 / part),
+                // An address given once for many links, in parts of the text each.
+                format!(
+                    "{}\n[a]: http://{}",
+                    "1. x\n$$ [a]\n".repeat(5000 / part),
+                    "x".repeat(50_000 / part)
+                ),
+                // Rows filled up to their table's columns. (As many tables as make one filled in
+                // the part and four in the whole: the rest is over `MAX_FILLED` and stays text.)
+                format!(
+                    "{}\n{}\n{}\n",
+                    "a|".repeat(300),
+                    "-|".repeat(300),
+                    "|b\n".repeat(300)
+                )
+                .repeat(176 / part),
+            ]
+        };
+        for i in 0..inputs(1).len() {
+            crate::ahead::assert_linear(
+                |part| inputs(part).into_iter().nth(i).unwrap_or_default(),
+                |text| assert!(!parse(text).content.is_empty()),
+            );
         }
     }
 

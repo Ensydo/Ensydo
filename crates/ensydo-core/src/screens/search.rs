@@ -1501,9 +1501,12 @@ mod tests {
     #[test]
     fn long_texts_are_read_in_linear_time() {
         for mark in ["[", "![", "[a](", "*a "] {
-            crate::ahead::assert_quick(mark.repeat(40_000), |md| {
-                let _ = plain_markdown(md);
-            });
+            crate::ahead::assert_linear(
+                |part| mark.repeat(40_000 / part),
+                |md| {
+                    let _ = plain_markdown(md);
+                },
+            );
         }
     }
 }
