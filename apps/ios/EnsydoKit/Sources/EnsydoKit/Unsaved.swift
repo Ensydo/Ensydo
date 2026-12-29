@@ -18,6 +18,9 @@ extension Session {
     let pasted: String
   }
 
+  /// Something that's open would be lost by closing it.
+  public var hasUnsaved: Bool { !unsavedForms.isEmpty }
+
   /// A form has text in it that's nowhere else, or has none any more.
   public func unsaved(_ form: UUID, _ has: Bool) {
     if has { unsavedForms.insert(form) } else { unsavedForms.remove(form) }
