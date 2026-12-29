@@ -84,6 +84,7 @@ fn item(id: &str, tags: &[&str]) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 

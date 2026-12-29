@@ -99,12 +99,14 @@ pub enum StorageOp {
         /// The record ids.
         ids: Vec<String>,
     },
-    /// Writes every row whose stored `rev`, `seq` (0 when missing) and pending copy's `seq` (none
-    /// when missing) are still its `base_rev`, `base_seq` and `base_pending_seq`, all rows or
-    /// none, in one transaction: `modify` as a compare-and-set. All three, because the sync engine
-    /// changes a record without bumping `rev` (a push acknowledged, a server version merged into a
-    /// clean record: `seq` moves) and keeps a server version it can't read yet as `pending`
-    /// without touching either (only the pending copy moves). Answer: [`Answer::Put`].
+    /// Writes every row whose stored `rev`, `seq` (0 when missing), pending copy's `seq` (none
+    /// when missing) and noted pushes are still its `base_rev`, `base_seq`, `base_pending_seq` and
+    /// `base_sent` ([`PutRow::unmoved`]), all rows or none, in one transaction: `modify` as a
+    /// compare-and-set. All four, because the sync engine changes a record without bumping `rev`
+    /// (a push acknowledged, a server version merged into a clean record: `seq` moves), keeps a
+    /// server version it can't read yet as `pending` without touching either (only the pending
+    /// copy moves), and notes what a push sends, or takes in that it arrived, touching none of
+    /// them (`LocalRecord::sent`). Answer: [`Answer::Put`].
     PutIfUnchanged {
         /// The rows.
         rows: Vec<PutRow>,
@@ -704,8 +706,39 @@ pub struct PutRow {
     /// likewise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_pending_seq: Option<u64>,
+    /// The pushes noted with the record the core read (`LocalRecord::sent`; left out when there
+    /// are none); likewise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub base_sent: Vec<String>,
     /// What to write.
     pub record: LocalRecord,
+}
+
+impl PutRow {
+    /// Makes the row that writes a record over `read`, what the core read (`None`: nothing there).
+    pub fn over(read: Option<&LocalRecord>) -> impl FnOnce(LocalRecord) -> Self + use<> {
+        let base_rev = read.map_or(0, |r| r.rev);
+        let base_seq = read.map_or(0, |r| r.seq);
+        let base_pending_seq = read.and_then(|r| r.pending.as_ref()).map(|p| p.seq);
+        let sent = read.into_iter().flat_map(|r| &r.sent);
+        let base_sent = sent.map(|s| s.push.clone()).collect();
+        move |record| Self {
+            base_rev,
+            base_seq,
+            base_pending_seq,
+            base_sent,
+            record,
+        }
+    }
+
+    /// Whether `stored`, what's there now, is still what the core read.
+    pub fn unmoved(&self, stored: Option<&LocalRecord>) -> bool {
+        let sent = stored.into_iter().flat_map(|s| &s.sent).map(|s| &s.push);
+        stored.map_or(0, |s| s.rev) == self.base_rev
+            && stored.map_or(0, |s| s.seq) == self.base_seq
+            && stored.and_then(|s| s.pending.as_ref()).map(|p| p.seq) == self.base_pending_seq
+            && sent.eq(&self.base_sent)
+    }
 }
 
 /// Sync-loop notifications, and the engine's `beforeMerge`, which the shell answers.

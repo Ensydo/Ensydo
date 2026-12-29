@@ -118,6 +118,7 @@ fn record_in(r: &JsValue) -> Result<LocalRecord, JsValue> {
         rev: 0,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     })
 }
 

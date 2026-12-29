@@ -71,6 +71,7 @@ impl World {
             rev: 1,
             synced: None,
             pending: None,
+            sent: Vec::new(),
         };
         for r in records {
             let is_list = r.payload.as_ref().is_some_and(|p| p["type"] == "list");
@@ -385,6 +386,7 @@ fn list(id: &str, fields: &Value) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 
@@ -405,6 +407,7 @@ fn item(id: &str, list: &str, fields: &Value) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 
@@ -828,6 +831,7 @@ fn filter(id: &str, fields: &Value) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 
@@ -1398,6 +1402,7 @@ fn own(id: &str, kind: &str, fields: &Value) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 
@@ -1558,6 +1563,7 @@ fn section(id: &str, list: &str, name: &str, order: &str) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 
@@ -2726,6 +2732,7 @@ fn template(id: &str, fields: &Value) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 
@@ -2993,6 +3000,7 @@ fn saved_template(id: &str, fields: &Value) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 
@@ -3706,6 +3714,7 @@ fn list_layout(list: &str, layout: &str, t: &str) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 

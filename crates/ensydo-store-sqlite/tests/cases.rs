@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use ensydo_core::{Answer, PutRow, RevOf, StorageOp};
 use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_kernel::merge::Obj;
-use ensydo_kernel::sync::storage::{Abort, LocalRecord, StorageError};
+use ensydo_kernel::sync::storage::{Abort, LocalRecord, Sent, StorageError};
 use ensydo_store_sqlite::SqliteStore;
 use ensydo_types::protocol::ServerRecord;
 use serde_json::{Value, json};
@@ -80,6 +80,7 @@ fn record(id: &str, space: &str, fields: Option<Value>) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 
@@ -454,6 +455,7 @@ fn put(base_rev: u64, base_seq: u64, base_pending_seq: Option<u64>, r: LocalReco
         base_rev,
         base_seq,
         base_pending_seq,
+        base_sent: Vec::new(),
         record: r,
     }
 }
@@ -512,6 +514,37 @@ fn put_if_unchanged_writes_all_rows_or_none() {
         s.get_many(&strings(&["a", "b"])).unwrap(),
         [Some(a2), Some(b2)]
     );
+}
+
+/// A push notes what it sends without touching `rev` or `seq`: a write that read the record before
+/// that has to read it again, or the note is gone (Zyx6h8Tk).
+#[test]
+fn put_if_unchanged_sees_what_a_push_noted() {
+    let s = memory();
+    let a = record("a", "L", item(json!({})));
+    let noted = LocalRecord {
+        sent: vec![Sent {
+            push: "p1".into(),
+            version: serde_json::Map::new(),
+        }],
+        ..a.clone()
+    };
+    store(&s, std::slice::from_ref(&noted));
+    let next = LocalRecord {
+        rev: 2,
+        ..noted.clone()
+    };
+    let put = |read: &LocalRecord| {
+        let rows = vec![PutRow::over(Some(read))(next.clone())];
+        s.answer(StorageOp::PutIfUnchanged { rows })
+    };
+    let moved = Answer::Put {
+        conflicts: vec!["a".into()],
+    };
+    assert_eq!(put(&a), moved);
+    assert_eq!(s.get("a").unwrap(), Some(noted.clone()));
+    assert_eq!(put(&noted), Answer::Put { conflicts: vec![] });
+    assert_eq!(s.get("a").unwrap(), Some(next));
 }
 
 #[test]

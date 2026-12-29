@@ -29,6 +29,7 @@ fn item(id: &str, title: &str, order: &str, rev: u64) -> LocalRecord {
         rev,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 
@@ -171,6 +172,7 @@ fn complete_writes_over_the_rev_it_read_then_asks_for_a_push() {
         base_rev: 1,
         base_seq: 3,
         base_pending_seq: None,
+        base_sent: Vec::new(),
         record: completed(&a),
     }];
     assert_eq!(write, vec![ask(3, StorageOp::PutIfUnchanged { rows })]);
@@ -195,6 +197,7 @@ fn a_conflict_reads_again_and_writes_over_the_new_rev() {
         base_rev: 5,
         base_seq: 3,
         base_pending_seq: None,
+        base_sent: Vec::new(),
         record: completed(&moved),
     }];
     assert_eq!(
@@ -599,6 +602,7 @@ fn the_write_row_shape_shells_read() {
         base_rev: 1,
         base_seq: 3,
         base_pending_seq: None,
+        base_sent: Vec::new(),
         record: item("a", "First", "a0", 2),
     };
     let json = serde_json::to_value(ask(3, StorageOp::PutIfUnchanged { rows: vec![row] })).unwrap();

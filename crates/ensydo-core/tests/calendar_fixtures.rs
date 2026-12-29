@@ -95,6 +95,7 @@ fn record(c: &Value) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 
@@ -226,6 +227,7 @@ fn item(id: &str, space: &str, kind: &str, fields: &Value) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 

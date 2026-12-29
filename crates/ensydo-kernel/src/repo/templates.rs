@@ -458,6 +458,7 @@ mod tests {
             rev: 1,
             synced: None,
             pending: None,
+            sent: Vec::new(),
         }
     }
 

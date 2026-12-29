@@ -43,7 +43,7 @@ export interface SealedRow {
   v: 1;
   /** The nonce */
   n: Uint8Array;
-  /** XChaCha20-Poly1305 of `{ payload, synced, pending }` as JSON */
+  /** XChaCha20-Poly1305 of `{ payload, synced, pending, sent? }` as JSON */
   ct: Uint8Array;
 }
 /** The local key and the key its index hashes are made with. */

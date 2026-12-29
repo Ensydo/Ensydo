@@ -905,6 +905,7 @@ fn a_restored_task_the_server_deleted_for_good_comes_back() {
             rev: 1,
             synced: None,
             pending: None,
+            sent: Vec::new(),
         },
     );
     let key = the_key(&w.account(json!({"event":"localRecoveryKey","now":NOW})));

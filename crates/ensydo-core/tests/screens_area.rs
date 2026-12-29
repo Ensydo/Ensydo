@@ -472,6 +472,7 @@ fn local(r: Record, rev: u64) -> LocalRecord {
         rev,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 

@@ -117,6 +117,7 @@ pub(super) fn under_new_id(
         rev: 0,
         synced: None,
         pending: None,
+        sent: Vec::new(),
         ..r.clone()
     });
     let Some(was) = there.payload.as_ref() else {
@@ -128,6 +129,7 @@ pub(super) fn under_new_id(
         payload: Some(merged),
         dirty: true,
         rev: there.rev + 1,
+        sent: Vec::new(),
         ..there
     }))
 }
@@ -393,6 +395,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                             // Both devices' changes merge as they would have in the old list.
                             synced: c.synced.as_ref().map(|s| renamed(s, &ids)),
                             pending: None,
+                            sent: Vec::new(),
                         }
                     });
                     let (Some(there), Some(made)) = (&cur, &made) else {
@@ -409,6 +412,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         payload: Some(merged),
                         dirty: true,
                         rev: there.rev + 1,
+                        sent: Vec::new(),
                         ..there.clone()
                     }));
                 };

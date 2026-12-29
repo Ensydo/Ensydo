@@ -36,7 +36,13 @@ type Op =
   | { op: 'getMany'; ids: string[] }
   | {
       op: 'putIfUnchanged';
-      rows: { baseRev: number; baseSeq: number; basePendingSeq?: number; record: LocalRecord }[];
+      rows: {
+        baseRev: number;
+        baseSeq: number;
+        basePendingSeq?: number;
+        baseSent?: string[];
+        record: LocalRecord;
+      }[];
     };
 type Effect =
   ({ effect: 'storage' } & Op) | { effect: 'render' } | { effect: 'sync'; op: 'pushSoon' };
@@ -129,7 +135,8 @@ async function answer(storage: StorageAdapter, op: Op): Promise<Answer> {
             if (
               (cur?.rev ?? 0) !== row.baseRev ||
               (cur?.seq ?? 0) !== row.baseSeq ||
-              cur?.pending?.seq !== row.basePendingSeq
+              cur?.pending?.seq !== row.basePendingSeq ||
+              (cur?.sent ?? []).map((s) => s.push).join() !== (row.baseSent ?? []).join()
             )
               conflicts.push(id);
             if (id === ids.at(-1) && conflicts.length) throw new Conflict();
