@@ -57,6 +57,53 @@ extension SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:habits.move
+  @Test func aRoutineMovesIntoAList() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    let id = try await made(s, "Water the plants")
+    s.tap(routine: id, on: "2026-11-10", .ring)
+    _ = try await screen(s, .routine(id), as: RoutineDetails.self) { $0.card.done }
+    let still = try await screen(s, .routineMove(id, nil), as: RoutineMove.self) {
+      !$0.lists.isEmpty
+    }
+    #expect(still.action == .none)
+    #expect(!still.modeShown)
+    #expect(!still.onlyMe)
+
+    let pick = RoutineMove.Pick(list: home, mode: .each)
+    let picked = try await screen(s, .routineMove(id, pick), as: RoutineMove.self)
+    #expect(picked.action == .moveTo("Home"))
+    #expect(picked.lists.first { $0.id == home }?.picked == true)
+    #expect(picked.modeShown)
+    s.moveRoutine(id, picked.pick)
+    await until { s.undoable != nil }
+    #expect(s.undoable?.kind == "routineMoved")
+    #expect(s.undoable?.name == "Water the plants")
+    #expect(s.undoable?.list == "Home")
+    #expect(s.undoable?.canUndo == false)
+
+    // Its check-in came along, and there's one of it.
+    let page = try await screen(s, .list(home), as: ListScreen.self) { !$0.routines.isEmpty }
+    let moved = try #require(page.routines.first)
+    #expect(moved.done)
+    let all = try await screen(s, .routines(), as: RoutinesPage.self) { !$0.groups.isEmpty }
+    #expect(all.groups.flatMap(\.routines).count == 1)
+
+    // There, only whose check-ins count changes: nothing is said about that.
+    s.undoable = nil
+    let together = RoutineMove.Pick(list: home, mode: .together)
+    let mode = try await screen(s, .routineMove(moved.id, together), as: RoutineMove.self)
+    #expect(mode.action == .save)
+    s.moveRoutine(moved.id, together)
+    let after = try await screen(s, .routineMove(moved.id, nil), as: RoutineMove.self) {
+      $0.pick.mode == .together
+    }
+    #expect(after.action == .none)
+    #expect(s.undoable == nil)
+    #expect(s.problem == nil)
+  }
+
   // @feature:habits.past-days
   @Test func aDayOfTheMonthIsCheckedOff() async throws {
     let s = try await started()

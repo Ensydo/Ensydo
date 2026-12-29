@@ -150,6 +150,7 @@ restart testLocalProfileSurvivesARestart
 reminder testReminder 120
 routines testRoutines
 routine-new testNewRoutine
+routine-move testMoveRoutine
 list-new testNewList
 dragging testDragging
 selecting testSelecting
