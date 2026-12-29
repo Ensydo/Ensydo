@@ -12791,6 +12791,26 @@
         }
       }
     },
+    "Recent lists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt geöffnete Listen"
+          }
+        }
+      }
+    },
+    "Recent tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt geöffnete Aufgaben"
+          }
+        }
+      }
+    },
     "Recovery key": {
       "localizations": {
         "de": {

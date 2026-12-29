@@ -85,21 +85,25 @@ struct SearchView: View {
       .frame(maxWidth: .infinity).padding(.vertical, 28).pageRow()
   }
 
-  /// The tasks and places opened last and the tags on one line; "Show more" has the rest.
+  /// The tasks and places opened last and the tags on one line, each under its heading; "Show
+  /// more" has the rest.
   // @feature:views.jump-to-recent
+  // @feature:search.recent
   @ViewBuilder private func recent(_ found: SearchResults) -> some View {
     let few = more ? Int.max : Self.few
     let places = ways.seen.compactMap(place)
+    if !found.tasks.isEmpty { heading("Recent tasks") }
     tasks(Array(found.tasks.prefix(few)), last: card.opened.first)
-    ForEach(Array(places.prefix(few).enumerated()), id: \.element.id) { at, place in
+    if !places.isEmpty { heading("Recent lists") }
+    ForEach(places.prefix(few), id: \.id) { place in
       row { place.mark } text: {
         Text(place.name).type(Typography.row).foregroundStyle(Tone.foreground).lineLimit(1)
       } action: {
         go(place.id)
       }
       .accessibilityIdentifier("recent \(place.name)")
-      .padding(.top, at == 0 && !found.tasks.isEmpty ? 8 : 0)
     }
+    if !found.tags.isEmpty { heading("Tags") }
     if more {
       tags(found)
     } else if !found.tags.isEmpty {
@@ -119,6 +123,17 @@ struct SearchView: View {
       }
       .accessibilityIdentifier("show more")
     }
+  }
+
+  /// What the rows under it are, said quietly.
+  private func heading(_ name: LocalizedStringResource) -> some View {
+    Text(name).type(Typography.label).foregroundStyle(Tone.mutedForeground).lineLimit(1)
+      .accessibilityAddTraits(.isHeader)
+      .padding(.top, 12)
+      .padding(.bottom, 4)
+      .padding(.horizontal, 22)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .pageRow()
   }
 
   private struct Recent {
