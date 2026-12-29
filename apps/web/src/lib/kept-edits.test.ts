@@ -486,6 +486,28 @@ describe('acts the page went away with', () => {
       expect(Object.keys(storage)).toEqual([]);
     });
 
+    // Off and on again: its lines are the old ones, not those picked.
+    it("has them once when it's stored after all and they're old ones", async () => {
+      await changeChecklist(engine, id, { op: 'add', text: 'Eggs' });
+      await setChecklistMode(engine, id, { on: false });
+      await updateItem(engine, id, { body: '' });
+      await typed();
+      await updateItem(engine, id, { body: boxed });
+      await setChecklistMode(engine, id, mode);
+      await new KeptEdits().restore(DB, engine);
+      expect(await fields()).toMatchObject({ body: 'Milk', checklistMode: true });
+      expect(await lines()).toEqual(['Eggs']);
+    });
+
+    it('has them in the notes when another device turned it on with a line of its own', async () => {
+      await typed();
+      await updateItem(engine, id, { checklistMode: true });
+      await changeChecklist(engine, id, { op: 'add', text: 'Eggs' });
+      await new KeptEdits().restore(DB, engine);
+      expect((await fields()).body).toBe(boxed);
+      expect(await lines()).toEqual(['Eggs']);
+    });
+
     it("has them once when it's stored after all and off again since", async () => {
       await typed();
       await updateItem(engine, id, { body: boxed });

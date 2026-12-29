@@ -1,5 +1,6 @@
 //! Checklist lines written while the checklist became text: into the notes, where the others went.
 
+use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
 use crate::diff3::checkbox;
@@ -103,10 +104,14 @@ pub(crate) fn box_of(side: &Obj, id: &str) -> Option<String> {
     let was = words(line_of(side, id));
     let same = |other: &str| has(side, other) == Has::Deleted && words(line_of(side, other)) == was;
     let deleted = side.get("checklist")?.as_object()?.keys();
+    (boxes_of(side, &was) >= deleted.filter(|other| same(other)).count()).then_some(was)
+}
+
+/// How many boxes in the notes of the task's `side` say `words`.
+fn boxes_of(side: &Obj, words: &str) -> usize {
     let notes = side.get("body").and_then(Value::as_str).unwrap_or("");
     let boxes = notes.split('\n').filter_map(checkbox);
-    let boxes = boxes.filter(|(_, text)| text.trim() == was).count();
-    (boxes >= deleted.filter(|other| same(other)).count()).then_some(was)
+    boxes.filter(|(_, text)| text.trim() == words).count()
 }
 
 /// Whether no other line of the task's `side` has the words of its line `id`, deleted ones included.
@@ -124,7 +129,8 @@ pub(crate) fn alone(side: &Obj, id: &str) -> bool {
 /// text: a line of the other's that didn't go into the notes then goes there now, as a box, and is
 /// deleted like the others; else nobody sees it until the checklist is turned on again
 /// (kzi5E7I1). That's one the text's version didn't have, had with nothing in it yet (Enter makes
-/// the line, its words come later), or had deleted, when the other brought it back since.
+/// the line, its words come later), or had deleted, when the other brought it back since: by hand,
+/// or with all of them, by turning the text into a checklist again.
 ///
 /// Only the device that receives the other's version merges, and what it sends has the line, with
 /// its words, deleted: it's there once. A line the text's version has with the same words stays as
@@ -172,6 +178,8 @@ pub fn late_lines<N: FnMut(&str) -> String, E: From<MergeError>>(
         .unwrap_or("")
         .to_owned();
     let mut late: Vec<String> = Vec::new();
+    // By what they say, the boxes the text's version has and the merged notes don't.
+    let mut gone: IndexMap<String, usize> = IndexMap::new();
     for line in checklist_items(Some(&shown)) {
         let Some(id) = line.get("id").and_then(Value::as_str) else {
             continue;
@@ -183,10 +191,20 @@ pub fn late_lines<N: FnMut(&str) -> String, E: From<MergeError>>(
         let is_late = match has(text_side, id) {
             Has::NoText => true,
             // Brought back, or with other words, which the merge took: they're the newer ones.
+            // Or its box was in the notes until the other took it out, turning the text into a
+            // checklist again.
             Has::Deleted => {
                 has(m, id) == Has::Live
                     || (text == words(line_of(list_side, id))
                         && text != words(line_of(text_side, id)))
+                    || {
+                        let left = gone.entry(text.clone()).or_insert_with(|| {
+                            boxes_of(text_side, &text).saturating_sub(boxes_of(m, &text))
+                        });
+                        let is_gone = *left > 0;
+                        *left = left.saturating_sub(1);
+                        is_gone
+                    }
             }
             Has::Live => false,
         };
