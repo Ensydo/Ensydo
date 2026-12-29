@@ -1,6 +1,16 @@
 import XCTest
 
 extension XCUIApplication {
+  /// Launches; with the demo, waits until its tasks are all there. They come in one after another,
+  /// on a busy Mac for a quarter of a minute: a test looked for one that wasn't there yet.
+  @MainActor func start() {
+    let filled = XCTDarwinNotificationExpectation(notificationName: "com.ensydo.ios.demo-filled")
+    launch()
+    guard launchArguments.contains("-demo") else { return }
+    let end = XCTWaiter().wait(for: [filled], timeout: 60)
+    XCTAssert(end == .completed, "the demo's tasks aren't all there")
+  }
+
   /// One of a page's views, in iOS' switcher.
   @MainActor func segment(_ name: String) -> XCUIElement {
     segmentedControls.buttons[name].firstMatch
@@ -30,7 +40,7 @@ nonisolated extension TourTests {
     app.launchArguments = [
       "-demo", "YES", "-long", "YES", "-list", "Moving to the new flat", "-density", "normal",
     ]
-    app.launch()
+    app.start()
     let title = app.staticTexts["page title"].firstMatch
     XCTAssert(title.waitForExistence(timeout: 20), "no name")
     Thread.sleep(forTimeInterval: 1.5)
@@ -82,7 +92,7 @@ nonisolated extension TourTests {
 
     // In dark, for the video.
     app.launchArguments += ["-theme", "dark"]
-    app.launch()
+    app.start()
     XCTAssert(title.waitForExistence(timeout: 20), "no name in dark")
     Thread.sleep(forTimeInterval: 1.5)
     drag(-160)
@@ -94,7 +104,7 @@ nonisolated extension TourTests {
   @MainActor func testUpcomingStays() {
     let app = XCUIApplication()
     app.launchArguments = ["-demo", "YES", "-tab", "upcoming", "-density", "normal"]
-    app.launch()
+    app.start()
     let views = app.segment("3 days")
     XCTAssert(views.waitForExistence(timeout: 20), "the views")
     Thread.sleep(forTimeInterval: 1.5)

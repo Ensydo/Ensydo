@@ -19,6 +19,7 @@ struct EnsydoApp: App {
             await session.fillDemo(long: UserDefaults.standard.bool(forKey: "long"))
             if Launch.routines { await session.fillDemoRoutines() }
             Launch.filled = true
+            Launch.tellFilled()
             if Launch.startSync { _ = await session.startSyncing() }
           } else if Launch.local, session.phase == .welcome {
             await session.startLocal()
@@ -96,6 +97,12 @@ enum Launch {
   static var filled = !demo
   static func full() async {
     while !filled, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+  }
+  /// For a UI test, which can't see it: it waits for this name (EnsydoUITests/Heads.swift).
+  static func tellFilled() {
+    CFNotificationCenterPostNotification(
+      CFNotificationCenterGetDarwinNotifyCenter(),
+      CFNotificationName("com.ensydo.ios.demo-filled" as CFString), nil, nil, true)
   }
   /// `-demo YES -steps YES`: with Get started, which the demo otherwise goes without.
   static let steps = UserDefaults.standard.bool(forKey: "steps")

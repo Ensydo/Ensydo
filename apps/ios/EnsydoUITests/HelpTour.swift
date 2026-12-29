@@ -7,7 +7,7 @@ nonisolated extension TourTests {
   @MainActor func testTourFromHelp() {
     let app = XCUIApplication()
     app.launchArguments = ["-demo", "YES", "-tab", "lists", "-settings", "help"]
-    app.launch()
+    app.start()
     let tour = app.buttons["take the tour"]
     XCTAssert(tour.waitForExistence(timeout: 20), "Help has no tour")
     tour.tap()
@@ -18,7 +18,7 @@ nonisolated extension TourTests {
   @MainActor func testTipFromHelp() {
     let app = XCUIApplication()
     app.launchArguments = ["-demo", "YES", "-tab", "today", "-settings", "help"]
-    app.launch()
+    app.start()
     let attempt = app.buttons["try swipe"]
     XCTAssert(app.buttons["take the tour"].waitForExistence(timeout: 20), "no Help")
     // The list has only the rows near the screen.

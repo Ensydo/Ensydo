@@ -7,7 +7,7 @@ nonisolated extension TourTests {
   @MainActor func testSettingsNotification() throws {
     let app = XCUIApplication()
     app.launchArguments = ["-demo", "YES", "-settings", "notifications"]
-    app.launch()
+    app.start()
 
     let send = app.buttons["send test"]
     XCTAssert(send.waitForExistence(timeout: 20), "no button for a test")

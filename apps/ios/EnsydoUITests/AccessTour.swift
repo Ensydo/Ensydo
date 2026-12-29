@@ -45,7 +45,7 @@ nonisolated extension TourTests {
     for screen in screens {
       let app = XCUIApplication()
       app.launchArguments = screen.arguments
-      app.launch()
+      app.start()
       let title = app.descendants(matching: .any)[screen.title].firstMatch
       XCTAssert(title.waitForExistence(timeout: 20), "\(screen.name) isn't there")
       if screen.name == "settings calendars" { try hoursStay(app) }
