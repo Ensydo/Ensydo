@@ -2575,6 +2575,19 @@ a:where([data-pointer='mouse'] *):hover > .task-link {
     }
   }
 }
+/* Phones: a column whose cards reach the bottom bar runs on under it to the screen's end, with room
+   under its last card (lib/column-room.ts, XGaGiSrD). The drop area below it lies on its end. */
+[data-testid='board'] [data-board-column][data-under-bar][data-under-bar] {
+  padding-bottom: 0;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  & > [data-column-scroll] {
+    padding-bottom: var(--nav-room, 7rem);
+  }
+  & + [data-testid='column-below'] {
+    margin-top: -0.5rem;
+  }
+}
 /* A section's column and its New task under it (desktop): one grey box. The grey under New task
    is drawn behind it, so the room below stays the column's drop target (ColumnBelow) and New task
    can fade in and out on its own. */
