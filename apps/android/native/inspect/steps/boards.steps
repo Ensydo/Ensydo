@@ -33,6 +33,26 @@ swipe 50%,30% 50%,80% 400
 wait 1500
 record stop
 shot header-back
+# A card held and dragged while the header is half folded, put back where it was.
+finger down 50%,75%
+finger move +0%,-6% 900
+wait 500
+finger up
+wait 1200
+shot header-half
+record start half
+finger down 40%,60%
+wait 900
+finger move 40%,75% 700
+wait 900
+shot half-drag
+finger move 40%,60% 700
+finger up
+wait 1500
+record stop
+swipe 50%,35% 50%,75% 400
+wait 1500
+shot half-after
 record start down
 finger down 50%,75%
 finger move +0%,-35% 1800
