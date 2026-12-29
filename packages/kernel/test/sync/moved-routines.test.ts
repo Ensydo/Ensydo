@@ -84,6 +84,20 @@ async function annaChecksIn(engine: SyncEngine, habit: string, list: string, dat
   }));
 }
 
+/** Sends what's written here; the answer to the pull before it says nothing new. */
+async function pushOnly(engine: SyncEngine) {
+  const { pull } = engine.transport;
+  engine.transport.pull = async (cursors) => ({
+    ...(await pull.call(engine.transport, cursors)),
+    records: [],
+    purged: [],
+    cursors,
+    more: false,
+  });
+  await engine.sync();
+  engine.transport.pull = pull;
+}
+
 /** Deletes a routine for good, with its check-ins. */
 async function purgeRoutine(engine: SyncEngine, id: string) {
   const logs = await payloads(engine, 'habitLog');
@@ -176,6 +190,24 @@ describe('a routine moved while another device checked in', () => {
           // Under the old one nothing is left.
           expect(await counts(b, id)).toEqual({});
         });
+
+  for (const [way, spaces] of ways)
+    it(`${way}: a check-in of a phone that never came back still counts`, async () => {
+      const w = await world();
+      const { a, b } = w;
+      const [from, to] = spaces(w) as [string | null, string | null];
+      const id = await routine(a, from);
+      await a.sync();
+      await b.sync();
+      const moved = await moveHabit(a, id, to, 'together');
+      await a.sync();
+      // The phone hadn't heard of the move; it was lost right after.
+      await setCheckin(b, id, '2026-12-01', { count: 1 });
+      await pushOnly(b);
+      await a.sync();
+      await a.sync();
+      expect(await counts(a, moved)).toEqual({ [FAKE_USER_ID]: { '2026-12-01': 1 } });
+    });
 
   for (const [way, spaces] of ways)
     it(`${way}: check-ins two devices bring over again and again change nothing more`, async () => {
