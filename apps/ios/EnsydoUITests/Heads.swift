@@ -6,13 +6,6 @@ extension XCUIApplication {
     segmentedControls.buttons[name].firstMatch
   }
 
-  /// A row to tap, all of it over the tabs: where it's half under them the tap can go to nobody.
-  @MainActor func clear(_ row: XCUIElement) -> Bool {
-    guard row.exists, row.isHittable else { return false }
-    let tabs = tabBars.firstMatch
-    return !tabs.exists || row.frame.maxY <= tabs.frame.minY
-  }
-
   /// The way back in the bar, at its left. A page under a sheet has a bar too.
   @MainActor var back: XCUIElement? {
     navigationBars.buttons.allElementsBoundByIndex.first {
