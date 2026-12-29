@@ -216,6 +216,22 @@ fun EnsydoApp(vm: AppViewModel) {
 /** The M key's presses ([AppViewModel.moveKey]): what offers Move to opens it on one. */
 val LocalMoveKey = staticCompositionLocalOf<Flow<Unit>> { emptyFlow() }
 
+/** The ground the columns stand on: the header's own shade. */
+@Composable
+private fun windowGround(): androidx.compose.ui.graphics.Color = rememberSunkTones(PageHead("", emptyList(), LocalColors.current.foreground)).surface
+
+/** Another page opened: the task open beside the page before it closes, saved (not one that came with the new page: a link's, a new note's). */
+@Composable
+private fun BesideLeaves(ui: Chrome, route: Route) {
+    val last = remember { arrayOf(route, ui.card?.nonce) }
+    LaunchedEffect(route) {
+        val card = ui.card
+        if (last[0] != route && ui.cardBeside && card != null && card.nonce == last[1]) ui.dropCard()
+        last[0] = route
+    }
+    LaunchedEffect(ui.card?.nonce) { last[1] = ui.card?.nonce }
+}
+
 @Composable
 private fun Screens(vm: AppViewModel, state: UiState) {
     val motion = LocalMotion.current
@@ -299,7 +315,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     LaunchedEffect(signedOut, startScreen) {
         if (signedOut) {
             ui.barCard = null
-            ui.card = null
+            ui.dropCard()
             // The start screen offers the ways in; its links open the sign-in sheet.
             ui.sheet = if (startScreen) null else SheetKind.SignIn
         } else if (ui.sheet == SheetKind.SignIn) {
@@ -351,6 +367,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             return
         }
         ui.barCard = null
+        // (Open beside the list already: it stays as it is, with what's being written in it.)
+        if (ui.cardBeside && !more && ui.card?.task?.id == task.id && ui.card?.hand?.leaving != true) return
         val rect = ui.rowBounds[task.id]
         // A row on screen (list page or Today) has bounds; rows leaving the screen remove theirs.
         val onScreen = rect != null && rect.top > 0f
@@ -361,7 +379,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     val openCard: OpenCard = viewModel { OpenCard(createSavedStateHandle()) }
     KeepCardOpen(ui, openCard, reopen = !signedOut)
     // A task opened here takes its notification away (updates.shared-notices), after the card's frame.
-    val openedTask = ui.card?.task?.id
+    val openedTask = ui.openTask?.id
     LaunchedEffect(openedTask) { openedTask?.let { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ActivityNotices.cancel(appContext, id) } } }
     // The guide: its task's card opened or closed, and Routines or the calendar looked at.
     // @feature:onboarding.guide
@@ -468,8 +486,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             onTask = { cmd ->
                 ui.card?.task?.id?.let { id ->
                     if (cmd is CoreCommand.Move) {
-                        ui.card = null
-                        ui.cardTaskId = null
+                        ui.dropCard()
                     }
                     sendTaskCommand(vm.screens, id, cmd)
                 }
@@ -478,7 +495,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     }
     // A task opened (or just added) goes first among the recent ones.
     // @feature:views.jump-to-recent
-    LaunchedEffect(ui.card?.task?.id) { ui.card?.task?.id?.let { search.rememberTask(it) } }
+    LaunchedEffect(ui.openTask?.id) { ui.openTask?.id?.let { search.rememberTask(it) } }
     ui.adds = vm.addEnds
     LaunchedEffect(Unit) { vm.addEnds.added.collect { search.rememberTask(it, added = true) } }
 
@@ -494,8 +511,14 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val h = constraints.maxHeight.toFloat()
         val px = density.density
         val barBottom = Bar.bottom()
+        // @feature:tasks.open-details
+        val columns = columnsOf(maxWidth, maxHeight, density.fontScale, taskOpen = ui.openTask != null)
+        if (ui.columns != columns.count) ui.columns = columns.count
+        BesideLeaves(ui, route)
+        if (columns.count > 1) Box(Modifier.fillMaxSize().background(windowGround()))
+        val listEnd = with(density) { columns.list.toPx() }
         val plusCenter = Offset(
-            w - (Bar.edge(shape).value + Bar.plus.value / 2f) * px,
+            listEnd - (Bar.edge(shape).value + Bar.plus.value / 2f) * px,
             h - (barBottom + Bar.plusRise(shape) + Bar.plus / 2).value * px,
         )
 
@@ -566,7 +589,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val leave = remember { LeaveGuard() }
         // What the bar and Browse's sheet show when they're glass.
         val pages = rememberGlassSource((devOn(DevSwitches.GlassIslands) || devOn(DevSwitches.GlassSheets)) && blurs())
-        Box(Modifier.fillMaxSize().glassSource(pages)) {
+        // (The pages see their column's width as the screen's.)
+        val screen = LocalConfiguration.current
+        val pageScreen = if (columns.count == 1) screen else remember(screen, columns.list) { android.content.res.Configuration(screen).apply { screenWidthDp = columns.list.value.toInt() } }
+        CompositionLocalProvider(LocalConfiguration provides pageScreen, LocalColumns provides columns) { ListColumn(columns) { Box(Modifier.fillMaxSize().glassSource(pages)) {
             LeaveBack(leave, enabled = ready && stack.size == 1, byEsc = { ui.escaping })
             PageStack(stack, ui, onBack = { vm.nav.back() }, onLeaving = vm.nav::leaving, onLeft = vm.nav::left) { r, pageUi, below ->
                 CompositionLocalProvider(
@@ -592,7 +618,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     )
                 }
             }
-        }
+        } } }
         // Back lets the selection go first (as it closes a sheet).
         BackHandler(enabled = picked != null) { selection.clear() }
 
@@ -640,7 +666,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             PageSheet(moving, { bulkMove = false }, body = rememberHeld(moving, page))
         }
         if (ready && !route.fullScreen && bulk != null) {
-            BulkBar(
+            ListColumn(columns) { BulkBar(
                 selection = bulk,
                 onClear = selection::clear,
                 onDate = { bulkDates = true },
@@ -655,7 +681,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 modifier = Modifier.align(Alignment.BottomCenter).onGloballyPositioned { ui.listDrop.bulkTop = it.boundsInRoot().top },
                 moreAsked = bulkMore,
                 behind = pages,
-            )
+            ) }
             TagSheet(
                 screens = vm.screens,
                 ids = bulk.ids,
@@ -712,7 +738,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 BarCard.Places -> ui.slotPicking
                 null -> root
             }
-            if (barAlpha > 0f) {
+            if (barAlpha > 0f) ListColumn(columns) {
                 BarLayer(
                     ui = ui,
                     cards = cards,
@@ -846,11 +872,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
 
         // A dragged task's Quick edit, above the bar: drawn over it and the bulk bar (the + too).
-        QuickEdit(ui.listDrop, vm.screens)
+        ListColumn(columns) { QuickEdit(ui.listDrop, vm.screens) }
         // And over Browse, the task itself.
         DragCopyLayer(ui.listDrop)
 
-        HeaderMenuLayer(ui, state, vm)
+        ListColumn(columns) { HeaderMenuLayer(ui, state, vm) }
 
         TellCardTask(ui, vm.screens::cardTask)
         // What waits for the open card to have saved and closed (the Undo card's Show).
@@ -861,7 +887,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // (The link is the latest thing asked for: what waited for the card before it is dropped.)
         LinkArrival(ui, vm.links, { linkWaits = it; if (it) afterCard = null }) { selection.clear(); openTask(it, tapped = false) }
         DevQuick(ui, vm.nav, route, ready) { afterCard = it }
-        ui.card?.let { req ->
+        val stood = remember { booleanArrayOf(false) }
+        for (req in listOfNotNull(ui.under, ui.card)) {
             key(req.nonce) {
                 // Its list; a new task's is where quick add puts it: the list on screen, else the Inbox.
                 val cardList = req.task?.let { it.listId ?: state.spaceId }
@@ -929,9 +956,16 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // @feature:attachments.add
                 // What's pasted or dropped on the card goes where picked files do.
                 // (Back after Android ended the app, it's drawn once the core has named its task.)
-                if (!namedAgain(ui, req, card)) { if (gone) LaunchedEffect(Unit) { ui.card = null } } else CardPasteArea(req.task?.id ?: stage, { item, uris, done -> vm.attachments.pasted(item, uris, System.currentTimeMillis(), done) }) {
+                if (!namedAgain(ui, req, card)) { if (gone) LaunchedEffect(Unit) { ui.cardGone(req.nonce) } } else CardPasteArea(req.task?.id ?: stage, { item, uris, done -> vm.attachments.pasted(item, uris, System.currentTimeMillis(), done) }) {
+                val room = columns.cardRoom(px, w, beside = req.task != null)
+                // (Another task in the same place doesn't come in again.)
+                val slides = remember { !stood[0] }
+                if (room?.beside == true) DisposableEffect(Unit) { stood[0] = true; onDispose { stood[0] = ui.cardBeside || ui.under != null } }
                 TaskCardOverlay(
                     req = req,
+                    room = room,
+                    slides = slides,
+                    backOff = ui.barCard != null || ui.holdMenu || ui.headerMenu != null || picked != null || ui.cardOver,
                     kept = kept,
                     startMore = req.more,
                     shut = afterCard != null || linkWaits || gone,
@@ -980,12 +1014,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     },
                     onBody = { task, md, from -> vm.setBody(task.id, md, task.listId, from) },
                     onDone = { flashId ->
-                        ui.card = null
-                        ui.cardTaskId = null
+                        ui.cardGone(req.nonce)
                         if (flashId != null) ui.flash = flashId to System.nanoTime()
                     },
                     onCheckOff = { id ->
-                        ui.checkOffInRow(id, scope, lifecycle, EnsydoTokens.duration.ride.toLong()) { vm.setDone(it, true) }
+                        ui.checkOffInRow(id, scope, lifecycle, if (room?.beside == true) 0L else EnsydoTokens.duration.ride.toLong()) { vm.setDone(it, true) }
                     },
                     onUncheck = { id -> vm.setDone(id, false) },
                     dates = card?.dates ?: picks?.card?.dates,
@@ -1377,7 +1410,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // @feature:attachments.viewer
         AttachmentViewerHost(vm.viewer, onNoApp = vm.files::noApp, onRemove = vm::removeAttachment, onEdited = vm::savePicture, onLeaveDrawing = vm::leaveDrawing)
         // A card that closes (or gives way to another) leaves its opens: they're cancelled, never shown over another task.
-        val cardItem = ui.card?.task?.id
+        val cardItem = ui.openTask?.id
         LaunchedEffect(cardItem) { vm.viewer.cardIs(cardItem) }
 
         // The start screen, Get started or the ways with an account (onboarding.start-choice).

@@ -76,6 +76,9 @@ data class CardFacts(
     val skip: Boolean = false,
     /** A subtask's parent, named above its title; null for none, or one that isn't here. */
     val parent: CardParent? = null,
+    /** Whether it's done now, and won't be done; null until the core's card arrives. */
+    val done: Boolean? = null,
+    val cancelled: Boolean = false,
 ) {
     val isEmpty: Boolean get() = whenChip == null && !pinned && priority == 0 && tags.isEmpty() && comments == 0 && assignee == null
 
@@ -110,6 +113,8 @@ data class CardFacts(
                 skip = card.optBoolean("skip"),
                 // (An empty title is a parent too: "Untitled". None at all: this device doesn't have it.)
                 parent = card.text("parent")?.takeUnless { card.isNull("parentTitle") }?.let { CardParent(it, card.getString("parentTitle"), card.optBoolean("parentDone"), card.text("parentList")) },
+                done = row.done,
+                cancelled = row.cancelled,
             )
         }
     }

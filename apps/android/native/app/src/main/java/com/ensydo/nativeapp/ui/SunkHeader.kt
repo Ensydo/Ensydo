@@ -264,7 +264,7 @@ internal fun Path.pageCut(w: Float, h: Float, r: Float) {
 /** The header's ground going on under one that stays: [content], [above] and [below] it that much room, scrolls away under it, and the page's corners are cut in below. */
 @Composable
 internal fun SunkUnder(t: HeaderTones, above: Dp, below: Dp, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().sunkGround(t).padding(top = above, bottom = below + SUNK_CORNER - TUCK)) { content() }
+    Column(Modifier.fillMaxWidth().sunkGround(t).padding(horizontal = LocalPageSides.current.head).padding(top = above, bottom = below + SUNK_CORNER - TUCK)) { content() }
 }
 
 /** Whether a page's header in [look] has what the page is right under its title ([SunkAbout]); one the list shows through hasn't: it would show there. */
@@ -322,14 +322,15 @@ internal fun SunkHeader(
     search: HeadSearch? = null,
 ) {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val sides = LocalPageSides.current
     Column(
         Modifier
             .fillMaxWidth()
             .then(ground)
             .padding(top = status + ABOVE, bottom = (if (filters == null) BELOW else BELOW_FILTERS) + SUNK_CORNER - TUCK),
     ) {
-        HeadSearchLine(search, t, Modifier.padding(horizontal = 12.dp)) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp).heightIn(min = headSize().band(LocalDensity.current)), verticalAlignment = Alignment.CenterVertically) {
+        HeadSearchLine(search, t, Modifier.padding(horizontal = 12.dp + sides.head)) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp + sides.head, end = 12.dp + sides.head).heightIn(min = headSize().band(LocalDensity.current)), verticalAlignment = Alignment.CenterVertically) {
                 HeadTitle(head, headSize().style, t.ink, Modifier.weight(1f), name.testTag("list-title").semantics { heading() })
                 Spacer(Modifier.width(8.dp))
                 Buttons(t, buttons, joined = true)
