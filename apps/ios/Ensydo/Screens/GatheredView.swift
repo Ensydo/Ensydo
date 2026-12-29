@@ -10,7 +10,7 @@ struct GatheredView: View {
   @State private var model: Listing<Gathered>
   @State private var picking = Picking()
   @State private var finding = false
-  @State private var filtering = false
+  @State private var filtering: FilterBy?
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var card
 
@@ -102,8 +102,8 @@ struct GatheredView: View {
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
-    .sheet(isPresented: $filtering) {
-      TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
+    .sheet(item: $filtering) {
+      FilterSheet(by: $0, offers: model.shown.model?.filters, filter: $model.filter)
     }
     .task(id: model.look) { await model.run() }
     .task(id: model.shown.model?.nextChangeAt) {

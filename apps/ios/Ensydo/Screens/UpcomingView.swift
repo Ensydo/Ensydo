@@ -6,7 +6,7 @@ struct UpcomingView: View {
   @State private var model: Listing<Upcoming>
   @State private var picking = Picking()
   @State private var finding = false
-  @State private var filtering = false
+  @State private var filtering: FilterBy?
   /// The day tapped in the week, until the list is moved by hand.
   @State private var picked: String?
   /// Whether nothing is on it, so that it has a heading only while it's picked.
@@ -129,8 +129,8 @@ struct UpcomingView: View {
     .onScrollPhaseChange { if $1 == .interacting { picked = nil } }
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
-    .sheet(isPresented: $filtering) {
-      TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
+    .sheet(item: $filtering) {
+      FilterSheet(by: $0, offers: model.shown.model?.filters, filter: $model.filter)
     }
     .task(id: model.look) { await model.run() }
     // An event ends.

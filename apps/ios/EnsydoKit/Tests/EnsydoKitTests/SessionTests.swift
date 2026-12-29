@@ -563,6 +563,61 @@ struct SessionTests {
     running.cancel()
   }
 
+  // @feature:views.kind-filter
+  @Test func aPageShowsOnlyTheKindsChosen() async throws {
+    let s = try await started()
+    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let home = try #require(await s.createList("Home"))
+    await s.add("Mop", from: .list(home))
+    let page = Listing(home, s.hub, kept: kept)
+    var running = Task { await page.run() }
+    defer { running.cancel() }
+    var titles: [String] { page.shown.model?.parts.flatMap(\.rows).map(\.task.title) ?? [] }
+    var offers: ListFilters? { page.shown.model?.filters }
+    func filter(_ edit: (inout ListFilter) -> Void) {
+      running.cancel()
+      edit(&page.filter)
+      running = Task { await page.run() }
+    }
+    // One kind: nothing to choose.
+    await until { titles == ["Mop"] }
+    #expect(offers?.any == false)
+
+    await s.add("Recipe", from: .list(home), note: true)
+    let editor = RoutineEditor(s)
+    editor.start(list: home)
+    editor.name = "Water the plants"
+    _ = try #require(await editor.save())
+    await until { offers?.kinds.count == 3 }
+    #expect(offers?.kinds.map(\.kind) == ["task", "note", "habit"])
+    #expect(offers?.kinds.map(\.count) == [1, 1, 1])
+    #expect(offers?.kindsChip == nil)
+    let kinds = offers?.kinds.map(\.kind) ?? []
+
+    filter { $0.focus(kind: "note", of: kinds) }
+    await until { titles == ["Recipe"] }
+    #expect(offers?.kindsChip == .only("note"))
+    #expect(page.shown.model?.routines.isEmpty == true)
+    #expect(page.filter.isOnly("note", of: kinds))
+    filter { $0.focus(kind: "note", of: kinds) }
+    await until { titles.count == 2 }
+    #expect(page.filter == ListFilter())
+
+    filter { $0.toggle(kind: "habit") }
+    await until { offers?.kindsChip != nil }
+    #expect(offers?.kindsChip == .not(["habit"]))
+    #expect(titles.count == 2 && page.shown.model?.routines.isEmpty == true)
+    filter {
+      $0.toggle(kind: "task")
+      $0.toggle(kind: "note")
+    }
+    await until { titles.isEmpty }
+    #expect(offers?.kindsChip == .nothing)
+    filter { $0.clear() }
+    await until { titles.count == 2 }
+    #expect(offers?.kindsChip == nil && page.shown.model?.routines.count == 1)
+  }
+
   // @feature:views.page-filter
   @Test func aPageShowsOnlyWhatMatchesTheWordsTyped() async throws {
     let s = try await started()
@@ -1723,6 +1778,7 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:tags.nested
   /// Tasks from every list: by a tag, by a saved filter, assigned to the user.
   @Test func tasksAreGatheredFromEveryList() async throws {
     let s = try await started()
