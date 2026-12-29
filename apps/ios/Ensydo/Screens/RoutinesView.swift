@@ -9,19 +9,19 @@ struct RoutinesView: View {
   @AppStorage("routines-view", store: Launch.looks) private var look = Launch.routinesView
   @State private var width: CGFloat = 0
   @State private var archive = false
+  @State private var pan = DaysPan()
   @State private var adding = Launch.newRoutine
   @Environment(Session.self) private var session
   @Environment(OpenRoutine.self) private var open
   @ScaledMetric(relativeTo: .body) private var scale = 1.0
 
   private static let nameRoom: CGFloat = 176
-  fileprivate static let column: CGFloat = 32
 
   init(hub: ScreenHub) { _model = State(initialValue: RoutinesModel(hub)) }
 
   /// How many days stand beside the names.
   private func fit(_ days: Int) -> Int {
-    min(days, 14, max(5, Int((width - Self.nameRoom) / Self.column)))
+    min(days, 14, max(5, Int((width - Self.nameRoom) / DaysPan.column)))
   }
 
   var body: some View {
@@ -34,7 +34,11 @@ struct RoutinesView: View {
               "Routines are things you want to do regularly: you check them off here or in Today, and see your streaks."
           )
         } else if width > 0 {
-          if page.view == .table { header(page.days.suffix(fit(page.days.count))) }
+          if page.view == .table {
+            header(page.days).onChange(of: page.days.count - fit(page.days.count), initial: true) {
+              pan.reach($1)
+            }
+          }
           ForEach(page.groups) { group in
             if page.headed { heading(group) }
             routines(group, page)
@@ -66,17 +70,17 @@ struct RoutinesView: View {
     .task(id: look) { [look] in await model.run(look) }
   }
 
-  private func header(_ days: ArraySlice<RoutinesPage.Day>) -> some View {
+  private func header(_ days: [RoutinesPage.Day]) -> some View {
     HStack(spacing: 0) {
       Spacer(minLength: 0)
-      ForEach(days) { day in
+      DaysWindow(pan: pan, days: days.count, shown: fit(days.count)) { back, _ in
+        let day = days[days.count - 1 - back]
         VStack(spacing: 0) {
           Text(Words.weekdayLetter(day.weekday)).type(Typography.micro)
           Text(verbatim: "\(day.day)").type(Typography.micro)
             .fontWeight(day.today ? .bold : .regular)
             .foregroundStyle(day.today ? Tone.foreground : Tone.mutedForeground)
         }
-        .frame(width: Self.column)
       }
     }
     .foregroundStyle(Tone.mutedForeground)
@@ -102,7 +106,7 @@ struct RoutinesView: View {
     case .table:
       let days = fit(page.days.count)
       ForEach(group.routines) { card in
-        RoutineLine(card: card, days: days) { open.open(card.id) }
+        RoutineLine(card: card, days: days, pan: pan) { open.open(card.id) }
       }
     case .compact:
       ForEach(group.routines) { card in
@@ -172,11 +176,14 @@ struct RoutinesView: View {
 }
 
 /// A routine and its last days on a wash of its colour.
+// @feature:habits.table-swipe-days
 private struct RoutineLine: View {
   @Environment(Session.self) private var session
   @Environment(\.colorScheme) private var scheme
   let card: RoutineCard
+  /// How many fit.
   let days: Int
+  let pan: DaysPan
   let show: () -> Void
 
   var body: some View {
@@ -193,10 +200,18 @@ private struct RoutineLine: View {
       .onTapGesture(perform: show)
       .accessibilityElement(children: .combine)
       .accessibilityAddTraits(.isButton)
+      .accessibilityActions {
+        if pan.canEarlier {
+          Button("Earlier days") { pan.by(DaysPan.column * CGFloat(days)) }
+        }
+        if pan.canLater { Button("Later days") { pan.by(-DaysPan.column * CGFloat(days)) } }
+      }
       .accessibilityIdentifier("open \(card.name)")
-      let recent = (card.recent ?? []).suffix(days)
-      ForEach(Array(recent.enumerated()), id: \.element.id) { i, day in
-        let back = i - recent.count + 1
+      // Over the days that wait beside the window.
+      .zIndex(1)
+      let recent = card.recent ?? []
+      DaysWindow(pan: pan, days: recent.count, shown: min(days, recent.count)) { back, inView in
+        let day = recent[recent.count - 1 - back]
         Button {
           if card.takesPart { session.tap(routine: card.id, on: day.date, .tableDay) }
         } label: {
@@ -204,7 +219,7 @@ private struct RoutineLine: View {
             state: day.state, pie: day.pie, today: back == 0, tick: card.kind != .avoid, ink: ink
           ) {}
           .frame(width: 28, height: 28)
-          .frame(width: RoutinesView.column, height: 44)
+          .frame(width: DaysPan.column, height: 44)
           .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -212,8 +227,9 @@ private struct RoutineLine: View {
         .accessibilityRemoveTraits(card.takesPart ? [] : .isButton)
         .sensoryFeedback(.selection, trigger: day.state)
         .accessibilityLabel(
-          "\(name), \(Words.routineDay(day.date, days: back, thisYear: true)): \(Words.routineState(day.state))")
+          "\(name), \(Words.routineDay(day.date, days: -back, thisYear: true)): \(Words.routineState(day.state))")
         .accessibilityIdentifier("\(card.name) \(day.date)")
+        .accessibilityHidden(!inView)
       }
     }
     .padding(.leading, 8)
