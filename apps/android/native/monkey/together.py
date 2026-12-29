@@ -319,20 +319,24 @@ class Together(Cases):
         It's one of the checklist's, or a [subtask]. With [typing], words are added to it until the card goes: the last of them aren't saved by then.
         """
         to, p, last = "Quiet corner", self.phone, ""
+
+        def gone(s):
+            # (The keys are a real keyboard's: the ones after it has gone are shortcuts, and open a new one.)
+            return not s.has("card-surface") or self.new_card(s)
         with ThreadPoolExecutor(1) as other:
             moving = other.submit(cli, "edit", self.id, "--list", to)
             end = time.monotonic() + 40
             while typing and time.monotonic() < end:
                 word = " " + self.word()
                 p.type(word)
-                p.wait(lambda s, w=line + word: says(s.focused) == w or not s.has("card-surface"), 10)
-                if not p.last.has("card-surface"):
+                p.wait(lambda s, w=line + word: says(s.focused) == w or gone(s), 10)
+                if gone(p.last):
                     last = word
                     break
                 line += word
             moving.result()
         # The phone has the move once the card has gone, or the line would only be added as ever.
-        if not p.wait(lambda s: not s.has("card-surface"), 40):
+        if not p.wait(gone, 40):
             raise Broken("the other device's move never came")
 
         def lines():
