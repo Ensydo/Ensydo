@@ -92,6 +92,14 @@ describe("a task's tree is read by index, not its list's whole space", () => {
     expect(view.tasks.has(root)).toBe(false);
   });
 
+  it('moved under another task of its own list, it stays the same task with its subtasks', async () => {
+    const { engine, list, root, kid, kid2, after, titles } = await setUp();
+    expect(await moveTree(engine, root, list, after)).toBe(root);
+    const view = await titles();
+    expect(view.subtasks.get(after)!.map((t) => t.id)).toEqual([root]);
+    expect(view.subtasks.get(root)!.map((t) => t.id)).toEqual([kid, kid2]);
+  });
+
   it('duplicates a subtask right below it', async () => {
     const { engine, kid, kid2, root, wholeReads, titles } = await setUp();
     const { id } = await duplicateItem(engine, kid);
