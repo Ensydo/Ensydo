@@ -134,14 +134,19 @@ export const landed = (): Promise<void> => backing ?? Promise.resolve();
  * Gives an open layer a history entry of its own (shallow, same URL; ids in `page.state.layers`,
  * the newest last), so that Back closes it: `close` runs when Back has taken the entry away.
  * Returns `leave`, for when it closes in the app: the entry is left again, unless a navigation
- * from inside it (a link in a menu) already took its place.
+ * from inside it (a link in a menu) already took its place. `close` gets true when `closeLayers`
+ * closes it, not Back.
  *
  * `late`: pushed once the layer's first frame is drawn, not in the moment it opens. SvelteKit's
  * `pushState` reads the page's scroll position, which makes the browser work out the styles of
  * everything the opening just changed then and there, in the tap: 8–20 ms at 4× for the phone
  * bar's cards (yuIfXSys). `data-pushing` on <html> until it's pushed (tests' Back waits for it).
  */
-export function backEntry(close: () => void, late = false, layer = true): () => void {
+export function backEntry(
+  close: (outside: boolean) => void,
+  late = false,
+  layer = true,
+): () => void {
   const id = ++count;
   /** Our entry is in the history, or about to be */
   let entry = true;
@@ -157,7 +162,7 @@ export function backEntry(close: () => void, late = false, layer = true): () => 
   const dismiss = () => {
     if (!entry) return;
     drop();
-    close();
+    close(true);
   };
   if (layer) {
     layers.add(dismiss);
@@ -168,7 +173,7 @@ export function backEntry(close: () => void, late = false, layer = true): () => 
     setTimeout(() => {
       if (entry && !page.state.layers?.includes(id)) {
         drop();
-        close();
+        close(false);
       }
     });
   let waits = false;
