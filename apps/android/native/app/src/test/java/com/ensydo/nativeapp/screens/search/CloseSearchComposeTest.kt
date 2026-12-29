@@ -1,6 +1,9 @@
 package com.ensydo.nativeapp.screens.search
 
 import android.content.res.Configuration
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -196,6 +199,8 @@ class CloseSearchComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("search-recents").performTouchInput { swipeDown(startY = centerY, endY = centerY + 200f, durationMillis = 400) }
         rule.waitForIdle()
         assertEquals(top, fieldTop(), 1f)
+        // (The field left would take the keyboard along.)
+        rule.onNodeWithTag("search-input").assertIsFocused()
         assertEquals(0, closed)
     }
 
@@ -259,6 +264,89 @@ class CloseSearchComposeTest : NotesComposeTest() {
         rule.onNode(list).performTouchInput { up() }
         rule.waitForIdle()
         assertEquals(1, closed)
+    }
+
+    private val results get() = rule.onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("search-results")))
+
+    // Pulled and pushed back up, the finger has the list again: what it does then is the list's own.
+    // @feature:search.search
+    @Test
+    fun pushedBackUpTheSameFingerFlicksTheList() {
+        model = found(60)
+        show("task")
+        val top = fieldTop()
+        results.performTouchInput {
+            down(Offset(centerX, 60f))
+            repeat(10) { moveBy(Offset(0f, 30f)) }
+            repeat(10) { moveBy(Offset(0f, -30f)) }
+        }
+        results.performTouchInput { repeat(20) { moveBy(Offset(0f, -40f)) } }
+        // Down again, fast, the list far from its top.
+        results.performTouchInput { repeat(4) { moveBy(Offset(0f, 50f), 8) }; up() }
+        rule.waitForIdle()
+        assertEquals(top, fieldTop(), 1f)
+        assertEquals(0, closed)
+    }
+
+    // The keyboard goes as it leaves, and gives a long card more height: that goes down too.
+    // @feature:search.search
+    @Test
+    fun aLongCardIsOutOfSightWhenItsGone() {
+        model = found(60)
+        show("task")
+        keyboard(900)
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("search-input").performTouchInput { swipeDown(startY = centerY, endY = centerY + 90.dp.toPx(), durationMillis = 80) }
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(0, closed)
+        rule.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(view, WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE).build()) }
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(1, closed)
+        val card = rule.onNodeWithTag("search-results").fetchSemanticsNode().positionInRoot.y
+        assertTrue("$card of ${view.height}", card >= view.height)
+    }
+
+    // Taken by the system (its way home, its Back), however far down: that's not letting go.
+    // @feature:search.search
+    @Test
+    fun aPullTheSystemTakesGoesBackUp() {
+        show()
+        val top = fieldTop()
+        for (from in listOf("search-recents", "search-input")) {
+            pull(from, 250.dp)
+            rule.onNodeWithTag(from).performTouchInput { cancel() }
+            rule.waitForIdle()
+            assertEquals(from, top, fieldTop(), 1f)
+        }
+        assertEquals(0, closed)
+    }
+
+    // A pen writes in the field, and the keyboard makes room for it; tapped with one, it's a keyboard as ever.
+    // @feature:search.recent
+    @Test
+    fun aPenThatWritesKeepsTheSearchAndOneThatTappedDoesNot() {
+        show()
+        keyboard(900)
+        pen(MotionEvent.ACTION_DOWN)
+        keyboard(0)
+        pen(MotionEvent.ACTION_UP)
+        assertEquals(0, closed)
+        keyboard(900)
+        keyboard(0)
+        assertEquals(1, closed)
+    }
+
+    private val penDown = SystemClock.uptimeMillis()
+
+    /** A pen on the field. */
+    private fun pen(action: Int) {
+        val at = rule.onNodeWithTag("search-input").fetchSemanticsNode().boundsInRoot.center
+        val tip = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_STYLUS }
+        val where = MotionEvent.PointerCoords().apply { x = at.x; y = at.y; pressure = 1f }
+        rule.runOnUiThread {
+            view.dispatchTouchEvent(MotionEvent.obtain(penDown, penDown + 50, action, 1, arrayOf(tip), arrayOf(where), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_STYLUS, 0))
+        }
+        rule.waitForIdle()
     }
 
     // TalkBack scrolls as "user input" too: with no finger the card stays.
