@@ -1,18 +1,24 @@
 package com.ensydo.nativeapp.screens.search
 
+import android.content.res.Configuration
 import android.view.View
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -23,8 +29,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -41,19 +47,27 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 
 /** The lifted search closed by a swipe down and by closing the keyboard, and when neither does. */
-@Config(qualifiers = "w412dp-h915dp-keyshidden-xxhdpi")
+@Config(qualifiers = "w412dp-h915dp-xxhdpi")
 class CloseSearchComposeTest : NotesComposeTest() {
     private fun tasks(n: Int) = (1..n).map { Hit(TaskRow("t$it", "Task $it", false, "inbox"), emptyList(), null, 0) }
     private val recent = SearchModel(query = "", tasks = tasks(3), hiddenTasks = 0, lists = emptyList(), tags = listOf("garden"), hiddenTags = 0, recent = true)
     private var model by mutableStateOf(recent)
     private var chips by mutableStateOf(emptyList<FilterOption>())
-    private var dialog by mutableStateOf(false)
+    private var keys by mutableStateOf(false)
+
+    /** The window as Android would have it: a turn and a dialog's focus don't come by themselves here. */
+    private val window = object : WindowInfo {
+        override var isWindowFocused by mutableStateOf(true)
+        override var containerSize by mutableStateOf(IntSize(1236, 2745))
+    }
     private var closed = 0
     private lateinit var view: View
 
     private fun show(initial: String = "") {
         rule.setContent {
-            EnsydoTheme {
+            val config = Configuration(LocalConfiguration.current)
+            config.hardKeyboardHidden = if (keys) Configuration.HARDKEYBOARDHIDDEN_NO else Configuration.HARDKEYBOARDHIDDEN_YES
+            CompositionLocalProvider(LocalConfiguration provides config, LocalWindowInfo provides window) { EnsydoTheme {
                 view = LocalView.current
                 FloatSearchContent(
                     initial, model, chips, SearchPick({}, {}),
@@ -61,8 +75,7 @@ class CloseSearchComposeTest : NotesComposeTest() {
                     searches = listOf(RecentSearch(emptyList(), "dentist")),
                     places = listOf(BarChoice("trip", ChoiceKind.List, "Trip to Lisbon")),
                 )
-                if (dialog) Dialog({}) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier) }
-            }
+            } }
         }
         rule.waitForIdle()
     }
@@ -87,7 +100,7 @@ class CloseSearchComposeTest : NotesComposeTest() {
         show()
         val order = listOf("Recent tasks", "Task 1", "Recent lists", "Trip to Lisbon", "Tags").map { rule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }
         assertEquals(order.sorted(), order)
-        for (h in listOf("Recent tasks", "Recent lists", "Tags")) rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and androidx.compose.ui.test.hasText(h)).assertExists()
+        for (h in listOf("Recent tasks", "Recent lists", "Tags")) rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and hasText(h)).assertExists()
         rule.onNodeWithTag("search-more").performClick()
         rule.onNodeWithText("Recent searches").assertExists()
     }
@@ -137,21 +150,31 @@ class CloseSearchComposeTest : NotesComposeTest() {
 
     // @feature:search.recent
     @Test
-    fun aDialogOverItThatTakesTheKeyboardDoesNot() {
+    fun aDialogOrAnotherAppThatTakesTheKeyboardDoesNot() {
         show()
         keyboard(900)
-        dialog = true
-        rule.waitForIdle()
+        window.isWindowFocused = false
         keyboard(0)
-        dialog = false
-        rule.waitForIdle()
+        window.isWindowFocused = true
+        rule.mainClock.advanceTimeBy(2_000)
         assertEquals(0, closed)
     }
 
     // @feature:search.recent
     @Test
-    @Config(qualifiers = "w412dp-h915dp-keysexposed-qwerty-xxhdpi")
+    fun aTurnThatTakesTheKeyboardDoesNot() {
+        show()
+        keyboard(900)
+        window.containerSize = IntSize(2745, 1236)
+        rule.waitForIdle()
+        keyboard(0)
+        assertEquals(0, closed)
+    }
+
+    // @feature:search.recent
+    @Test
     fun withKeysOfItsOwnTheScreensKeyboardMayGo() {
+        keys = true
         show()
         keyboard(900)
         keyboard(0)
