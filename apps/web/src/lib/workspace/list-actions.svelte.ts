@@ -28,12 +28,12 @@ import {
   purgeItems,
   purgeList,
   trashedOf,
+  trashTree,
   renameColors,
   renameTags,
   sectionPayload,
   tagWithin,
   updateFilter,
-  updateItem,
   updateItems,
   updateList,
 } from '@ensydo/kernel';
@@ -826,7 +826,8 @@ export class ListActions {
     if (sheet || away) return void feedback.note(m.toast_restored_to_inbox(), to);
     undoable(
       m.toast_restored_to_inbox(),
-      () => this.#edit(() => updateItem(engine(), at, { deletedAt: new Date().toISOString() })),
+      // With its subtasks: one that came along out of the trash would be left loose in the Inbox.
+      () => this.#edit(() => trashTree(engine(), at)),
       {
         short: m.undo_restored_to_inbox(),
         line: m.undo_list_deleted(),
