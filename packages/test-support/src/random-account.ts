@@ -132,6 +132,8 @@ export class RandomUser {
   private online = false;
   /** What it did, for a failure's report */
   readonly trace: string[] = [];
+  /** The tasks it made by duplicating others: theirs is there a second time */
+  readonly duplicates = new Set<string>();
 
   constructor(
     readonly engine: SyncEngine,
@@ -165,6 +167,14 @@ export class RandomUser {
         throw new Error(`${this.name}: ${this.trace.slice(-5).join('; ')}`, { cause: err });
       });
     }
+  }
+
+  private async duplicate(id: string) {
+    const items = async () =>
+      (await this.engine.storage.all()).filter((r) => r.payload?.type === 'item');
+    const had = new Set((await items()).map((r) => r.id));
+    await duplicateItem(this.engine, id);
+    for (const r of await items()) if (!had.has(r.id)) this.duplicates.add(r.id);
   }
 
   private async see() {
@@ -259,7 +269,7 @@ export class RandomUser {
           if (task && to && to.id !== task.spaceId) await moveTree(engine, task.id, to.id);
         },
       ],
-      [2 * copies, 'duplicate', async () => task && duplicateItem(engine, task.id)],
+      [2 * copies, 'duplicate', async () => task && this.duplicate(task.id)],
       [
         4,
         'trash',
