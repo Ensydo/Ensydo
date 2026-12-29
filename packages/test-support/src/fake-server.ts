@@ -100,6 +100,9 @@ export class FakeServer {
           deleted_spaces: [],
           refused: [],
         };
+        // The real server answers 400, and the engine sets such a purge aside for a while. Here the
+        // sync fails, so that a test sees it was sent.
+        if (purges.some((p) => p.base_seq === 0)) throw new Error('HTTP 400');
         const role = (space: string) => this.roles.get(space) ?? 'owner';
         const refuse = (space: string) => {
           if (!res.refused!.includes(space)) res.refused!.push(space);
