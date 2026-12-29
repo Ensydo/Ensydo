@@ -809,6 +809,10 @@ pub enum Outcome {
         /// waiting for an answer, and those accepted whose invitation hasn't come yet.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         requests: Vec<Request>,
+        /// The invitations and requests about groups (from an ask of the invitations screen);
+        /// none: not known (the server couldn't be asked).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        groups: Option<crate::features::groups::Waiting>,
     },
     /// The list is joined; sync to bring it.
     Joined {
@@ -852,7 +856,7 @@ pub enum Outcome {
         /// (feature `screens`; else 0).
         links: u32,
         /// Invitations that went out (by email, sent again after an identity reset, and to people
-        /// of a group a list is shared with).
+        /// of a group a list is shared with), and groups joined that the user said yes to.
         invited: u32,
         /// Lists where this user said which key version they hold.
         confirmed: u32,
@@ -1041,6 +1045,11 @@ impl Flows {
     /// The housekeeping's lock, for a flow it mustn't run alongside (a view link's change).
     pub(crate) async fn hold(&self) -> ensydo_kernel::sync::gate::Held<'_> {
         self.gate.lock().await
+    }
+
+    /// An invitation was answered: the invitations screen's next ask goes to the server.
+    pub(crate) fn forget_shares(&self) {
+        self.shares_seen.borrow_mut().take();
     }
 
     /// The sharer the flows work with, on `engine`.
@@ -1691,7 +1700,7 @@ pub(crate) fn sharing_failure(err: &SharingError) -> Failure {
 }
 
 /// A failure of an account flow.
-fn account_failure(err: AccountError) -> Failure {
+pub(crate) fn account_failure(err: AccountError) -> Failure {
     match err {
         AccountError::Engine(e) => Failure::from_engine(&e),
         AccountError::ShareGone => Failure::code("share_gone"),
@@ -2180,18 +2189,33 @@ async fn receive_changed(
                 got_keys: false,
                 invitations: Vec::new(),
                 requests: Vec::new(),
+                groups: None,
             }));
     };
     let requests = requests_of(s, &received.requests).await?;
+    // Groups (their failure keeps nothing else back): not known then, and asked again.
+    let about_groups = crate::features::groups::receive(s, now).await.ok();
+    let whole = about_groups.as_ref().is_some_and(|g| g.whole);
+    let joined_groups = about_groups.as_ref().is_some_and(|g| g.joined > 0);
     let mut outcome = received_outcome(received);
-    if let Outcome::Received { requests: r, .. } = &mut outcome {
+    if let Outcome::Received {
+        requests: r,
+        groups,
+        ..
+    } = &mut outcome
+    {
         *r = requests;
+        *groups = about_groups.map(|g| g.waiting);
     }
-    *kept.borrow_mut() = seen.map(|seen| ChangedShares {
+    *kept.borrow_mut() = seen.filter(|_| whole).map(|seen| ChangedShares {
         me: me.to_owned(),
         seen,
         received: outcome.clone(),
     });
+    // Joined now, not by the next ask that finds nothing new: the lists come with a sync.
+    if joined_groups && let Outcome::Received { got_keys, .. } = &mut outcome {
+        *got_keys = true;
+    }
     Ok(outcome)
 }
 
@@ -2205,16 +2229,7 @@ fn received_outcome(received: ensydo_kernel::account::ReceivedShares) -> Outcome
             space_id: i.share.space_id,
             name: i.name,
             routine: i.routine,
-            from: Sender {
-                id: i.share.from.id,
-                email: i.share.from.email,
-                fingerprint: fingerprint_of(
-                    &i.share.from.public_key,
-                    i.share.from.kem_public_key.as_deref(),
-                ),
-                public_key: i.share.from.public_key,
-                kem_public_key: i.share.from.kem_public_key,
-            },
+            from: sender_of(&i.share.from),
             key_status: i.key_status.into(),
             viewer: i.share.viewer,
         })
@@ -2224,45 +2239,64 @@ fn received_outcome(received: ensydo_kernel::account::ReceivedShares) -> Outcome
         got_keys: received.got_keys,
         invitations,
         requests: Vec::new(),
+        groups: None,
     }
+}
+
+/// Who sent something, with their keys' fingerprint.
+pub(crate) fn sender_of(from: &ensydo_kernel::sharing::UserInfo) -> Sender {
+    Sender {
+        id: from.id.clone(),
+        email: from.email.clone(),
+        fingerprint: fingerprint_of(&from.public_key, from.kem_public_key.as_deref()),
+        public_key: from.public_key.clone(),
+        kem_public_key: from.kem_public_key.clone(),
+    }
+}
+
+/// The app-wide generation of identity keys: a contact kept from an older one isn't warned of.
+pub(crate) async fn identity_epoch(s: &CoreSharer) -> Result<f64, Failure> {
+    let epoch = s.engine.identity_epoch().await;
+    epoch.map(f64::from).map_err(|e| Failure::from_engine(&e))
+}
+
+/// A sender's key against the contact this user's devices keep ([`shown_key_state`]); none when
+/// it couldn't be checked.
+pub(crate) async fn shown_key(
+    s: &CoreSharer,
+    from: &ensydo_kernel::sharing::UserInfo,
+    epoch: f64,
+) -> Option<KeyState> {
+    let contact = ensydo_kernel::sharing::get_contact(&s.engine, &from.id).await;
+    contact
+        .ok()
+        .map(|c| shown_key_state(c.as_ref(), from, epoch))
 }
 
 /// The share requests as [`Request`]s: each sender's fingerprint, and for one not accepted yet
 /// their key against the contact this user's devices keep ([`shown_key_state`], read only where
 /// `ShareRequests.svelte` asks `peekKey`).
-async fn requests_of(
+pub(crate) async fn requests_of(
     s: &CoreSharer,
     requests: &[ensydo_kernel::share_requests::ShareRequest],
 ) -> Result<Vec<Request>, Failure> {
     let mut out = Vec::with_capacity(requests.len());
-    // The app-wide generation of identity keys: a contact kept from an older one isn't warned of.
-    let epoch = f64::from(
-        s.engine
-            .identity_epoch()
-            .await
-            .map_err(|e| Failure::from_engine(&e))?,
-    );
+    let epoch = identity_epoch(s).await?;
     for r in requests {
         let key_status = if r.accepted || r.from.public_key.is_empty() {
             KeyState::Known
         } else {
-            match ensydo_kernel::sharing::get_contact(&s.engine, &r.from.id).await {
-                Ok(contact) => shown_key_state(contact.as_ref(), &r.from, epoch),
+            match shown_key(s, &r.from, epoch).await {
+                Some(state) => state,
                 // Not checked: left out (no Accept that would trust a key unseen), and the
                 // others and the invitations still shown; asked again with the next ask.
-                Err(_) => continue,
+                None => continue,
             }
         };
         out.push(Request {
             id: r.id.clone(),
             space_id: r.space_id.clone(),
-            from: Sender {
-                id: r.from.id.clone(),
-                email: r.from.email.clone(),
-                fingerprint: fingerprint_of(&r.from.public_key, r.from.kem_public_key.as_deref()),
-                public_key: r.from.public_key.clone(),
-                kem_public_key: r.from.kem_public_key.clone(),
-            },
+            from: sender_of(&r.from),
             key_status,
             accepted: r.accepted,
         });
@@ -2318,14 +2352,15 @@ async fn open_request(
         .find(|r| r.id == id && !r.accepted))
 }
 
-/// What the user saw of a share request they accept ([`Event::AcceptRequest`]).
-struct ShownRequest<'a> {
-    id: &'a str,
-    fingerprint: &'a str,
-    from: &'a str,
-    email: Option<&'a str>,
-    space_id: &'a str,
-    key_changed: bool,
+/// What the user saw of a share request they accept ([`Event::AcceptRequest`], and the groups'
+/// `AcceptRequest`, whose `space_id` is the group).
+pub(crate) struct ShownRequest<'a> {
+    pub(crate) id: &'a str,
+    pub(crate) fingerprint: &'a str,
+    pub(crate) from: &'a str,
+    pub(crate) email: Option<&'a str>,
+    pub(crate) space_id: &'a str,
+    pub(crate) key_changed: bool,
 }
 
 /// [`Event::AcceptRequest`]'s flow: the request the server has now, as the user saw it: the same
@@ -2339,7 +2374,18 @@ async fn accept_request(
     now: i64,
     shown: &ShownRequest<'_>,
 ) -> Result<Outcome, Failure> {
-    let Some(request) = open_request(s, shown.id).await? else {
+    let found = open_request(s, shown.id).await?;
+    accept_found_request(s, now, found, shown).await
+}
+
+/// [`accept_request`] on the request `found` on the server now (none: gone).
+pub(crate) async fn accept_found_request(
+    s: &CoreSharer,
+    now: i64,
+    found: Option<ensydo_kernel::share_requests::ShareRequest>,
+    shown: &ShownRequest<'_>,
+) -> Result<Outcome, Failure> {
+    let Some(request) = found else {
         return Ok(Outcome::RequestGone);
     };
     let fingerprint = fingerprint_of(
@@ -2386,7 +2432,15 @@ async fn accept_request(
 /// [`Event::DeclineRequest`]'s flow: the kernel's `declineShareRequest` for the request the server
 /// has now.
 async fn decline_request(s: &CoreSharer, id: &str) -> Result<Outcome, Failure> {
-    let Some(request) = open_request(s, id).await? else {
+    decline_found_request(s, open_request(s, id).await?).await
+}
+
+/// [`decline_request`] on the request `found` on the server now (none: gone).
+pub(crate) async fn decline_found_request(
+    s: &CoreSharer,
+    found: Option<ensydo_kernel::share_requests::ShareRequest>,
+) -> Result<Outcome, Failure> {
+    let Some(request) = found else {
         return Ok(Outcome::RequestGone);
     };
     let declined = ensydo_kernel::share_requests::decline_share_request(&s.api, &request)
