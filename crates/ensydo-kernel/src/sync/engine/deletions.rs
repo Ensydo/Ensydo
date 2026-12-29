@@ -177,6 +177,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         seq: *base_seq.get(&r.id)?,
                         payload: r.payload.clone()?,
                         synced: r.synced.clone(),
+                        sent: r.sent.clone(),
                         seen: None,
                     })
                 })
