@@ -2,7 +2,7 @@
 import { markGroupFold } from '#lib/motion.svelte.js';
 import { actionLabel } from '#lib/telemetry-span.js';
 import { stored } from '#lib/stored.svelte.js';
-import { SvelteSet } from 'svelte/reactivity';
+import { SvelteMap } from 'svelte/reactivity';
 import {
   cleanTagName,
   createFilter,
@@ -26,6 +26,7 @@ import {
   orderBetween,
   purgeItems,
   purgeList,
+  trashedOf,
   renameColors,
   renameTags,
   sectionPayload,
@@ -103,7 +104,7 @@ export class ListActions {
   /** The section whose name is being edited */
   renamingSection = $state<string | null>(null);
   /** Trash entries about to be deleted for good, hidden while their Undo toast shows. */
-  readonly #purging = new SvelteSet<string>();
+  readonly #purging = new SvelteMap<string, symbol>();
   readonly trash = $derived({
     ...this.#view,
     trashedTasks: this.#view.trashedTasks.filter((t) => !this.#purging.has(t.id)),
@@ -749,23 +750,62 @@ export class ListActions {
     );
   };
 
-  /** Deletes trashed tasks and lists for good once the Undo toast has gone. */
+  /**
+   * Deletes trashed tasks and lists for good once the Undo toast has gone: those still in the trash
+   * then, not one restored meanwhile, here (`restoreTask`, `restoreList`) or on another device.
+   */
   purge = (message: string, tasks: string[], lists: string[]) => {
     const engine = this.#engine;
-    for (const id of [...tasks, ...lists]) this.#purging.add(id);
+    const waiting = this.#hold([...tasks, ...lists]);
     deferred(
       message,
       async () => {
-        await this.#edit(async () => {
-          if (tasks.length) await purgeItems(engine(), tasks);
-          for (const id of lists) await purgeList(engine(), id);
-        });
-        for (const id of [...tasks, ...lists]) this.#purging.delete(id);
+        try {
+          await this.#edit(async () => {
+            const still = async (kind: 'item' | 'list', ids: string[]) =>
+              (await trashedOf(engine(), kind, ids)).filter(waiting.has);
+            const gone = tasks.length ? await still('item', tasks) : [];
+            if (gone.length) await purgeItems(engine(), gone);
+            for (const id of lists)
+              if ((await still('list', [id])).length) await purgeList(engine(), id);
+          });
+        } finally {
+          waiting.end();
+        }
       },
-      () => {
-        for (const id of [...tasks, ...lists]) this.#purging.delete(id);
-      },
+      waiting.end,
     );
+  };
+
+  /**
+   * Hides `ids` from the trash until `end`. `has`: whether this is still what one waits for, not
+   * once it was restored, also when it was trashed and asked for again since.
+   */
+  #hold = (ids: string[]) => {
+    const mine = Symbol();
+    for (const id of ids) this.#purging.set(id, mine);
+    const has = (id: string) => this.#purging.get(id) === mine;
+    const end = () => {
+      for (const id of ids) if (has(id)) this.#purging.delete(id);
+    };
+    return { has, end };
+  };
+
+  /**
+   * Takes a task out of the trash, and back from a Delete forever still waiting for its Undo, its
+   * own or its list's (which would take it along): it stays, also when it's put in the trash again
+   * before that toast goes.
+   */
+  restoreTask = (id: string) => {
+    this.#purging.delete(id);
+    const list = this.#view.tasks.get(id)?.listId;
+    if (list) this.#purging.delete(list);
+    return this.#ws.data.updateItem(id, { deletedAt: null });
+  };
+  /** `restoreTask`, for a list. */
+  restoreList = (id: string) => {
+    this.#purging.delete(id);
+    return this.#ws.data.updateList(id, { deletedAt: null });
   };
 
   /** This user's role in a list (lists nobody shared count as their own). */
@@ -777,7 +817,7 @@ export class ListActions {
 
   /** Leaves a list its owner trashed: the others can't delete it for good, so it goes this way. */
   leaveTrashed = (l: List) => {
-    this.#purging.add(l.id);
+    const waiting = this.#hold([l.id]);
     deferred(
       m.share_left(),
       async () => {
@@ -787,10 +827,10 @@ export class ListActions {
         } catch {
           feedback.warn({ key: 'leave', message: m.settings_offline() });
         } finally {
-          this.#purging.delete(l.id);
+          waiting.end();
         }
       },
-      () => this.#purging.delete(l.id),
+      waiting.end,
     );
   };
 

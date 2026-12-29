@@ -54,6 +54,32 @@ pub async fn purge_items<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine.purge(&all, &[], &[]).await
 }
 
+/// `trashedOf`: the records of `ids` that are in the trash, of type `kind` ("item", "list"). A
+/// Delete forever waits for its Undo to go: what was restored meanwhile (here, or on another
+/// device) isn't to be deleted any more, so ask right before the purge.
+///
+/// # Errors
+/// The storage's.
+pub async fn trashed_of<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    kind: &str,
+    ids: &[String],
+) -> Result<Vec<String>> {
+    Ok(engine
+        .storage
+        .get_many(ids)
+        .await?
+        .into_iter()
+        .flatten()
+        .filter(|r| {
+            r.payload
+                .as_ref()
+                .is_some_and(|p| type_of(p) == kind && !deleted_at(p).is_empty())
+        })
+        .map(|r| r.id)
+        .collect())
+}
+
 /// `takeBackCopy`: Undo of a copy the app made (a Duplicate, a repeating task's done one), `made`
 /// its records' IDs, the copy's own first. Deleted for good, it takes along what anyone wrote in
 /// it since (wfgdxuBA): so only one that's as it was made is, any other goes to the trash.
