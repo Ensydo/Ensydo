@@ -6,7 +6,7 @@ use std::cell::Cell;
 
 use serde_json::{Value, json};
 
-use super::gone::item_here;
+use super::gone::{item_here, went};
 use super::items::{authored_by, split_end, update_item};
 use super::trash::take_back;
 use super::write::{changed_by, fresh, key_id_for};
@@ -15,7 +15,7 @@ use crate::keys::occurrence_record_id;
 use crate::legacy_labels::old_occurrence_id;
 use crate::merge::{Obj, set_entry, set_fields, time_of};
 use crate::repeat::{Rule, advance, advance_past, join_repeat, split_repeat};
-use crate::sync::engine::{RecordRef, SyncEngine};
+use crate::sync::engine::{EngineError, RecordRef, SyncEngine};
 use crate::sync::shell::Shell;
 use crate::sync::storage::StorageAdapter;
 use crate::sync::transport::Transport;
@@ -47,7 +47,7 @@ fn shift_day(date: &str, days: f64) -> Result<String> {
     Ok(iso.chars().take(10).collect())
 }
 
-fn repeat_error(e: &crate::repeat::RepeatError) -> crate::sync::engine::EngineError {
+fn repeat_error(e: &crate::repeat::RepeatError) -> EngineError {
     fail(e.to_string())
 }
 
@@ -214,6 +214,23 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     cancelled: bool,
     zone: &impl Zone,
 ) -> Result<Option<String>> {
+    let mut looks = 0;
+    loop {
+        let done = complete_item_once(engine, id, now, cancelled, zone).await;
+        if !went(&done, &mut looks) {
+            return done;
+        }
+    }
+}
+
+/// [`complete_item`], failing with [`EngineError::Went`] when the task went before the write.
+async fn complete_item_once<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    now: f64,
+    cancelled: bool,
+    zone: &impl Zone,
+) -> Result<Option<String>> {
     let record = item_here(engine, id).await?;
     let id = record.id.as_str();
     let p = record.payload.clone().unwrap_or_default();
@@ -327,7 +344,7 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
                 }
                 let cur = cur
                     .filter(|c| type_of(c) == "item")
-                    .ok_or_else(|| fail(format!("No item {id}")))?;
+                    .ok_or_else(|| EngineError::Went(format!("No item {id}")))?;
                 to_next(&me, cur, &on, &mut next)
             },
             true,
@@ -380,6 +397,22 @@ pub async fn undo_complete<St: StorageAdapter, T: Transport, Sh: Shell>(
     before: &Obj,
     copy: &str,
 ) -> Result<()> {
+    let mut looks = 0;
+    loop {
+        let done = undo_complete_once(engine, id, before, copy).await;
+        if !went(&done, &mut looks) {
+            return done;
+        }
+    }
+}
+
+/// [`undo_complete`], failing with [`EngineError::Went`] when the task went before the write.
+async fn undo_complete_once<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    before: &Obj,
+    copy: &str,
+) -> Result<()> {
     let record = item_here(engine, id).await?;
     let id = record.id.as_str();
     let next = engine.edit_clock();
@@ -396,7 +429,7 @@ pub async fn undo_complete<St: StorageAdapter, T: Transport, Sh: Shell>(
             let mut next = |p: &str| next(p);
             let cur = cur
                 .filter(|c| type_of(c) == "item")
-                .ok_or_else(|| fail(format!("No item {id}")))?;
+                .ok_or_else(|| EngineError::Went(format!("No item {id}")))?;
             let mut asked = Obj::new();
             for k in ["start", "deadline", "repeat", "repeatEnd", "snoozedUntil"] {
                 asked.insert(k.into(), before.get(k).cloned().unwrap_or(Value::Null));
@@ -455,6 +488,22 @@ pub async fn skip_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     now: f64,
     zone: &impl Zone,
 ) -> Result<bool> {
+    let mut looks = 0;
+    loop {
+        let done = skip_item_once(engine, id, now, zone).await;
+        if !went(&done, &mut looks) {
+            return done;
+        }
+    }
+}
+
+/// [`skip_item`], failing with [`EngineError::Went`] when the task went before the write.
+async fn skip_item_once<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    now: f64,
+    zone: &impl Zone,
+) -> Result<bool> {
     let record = item_here(engine, id).await?;
     let id = record.id.as_str();
     let f = record
@@ -478,7 +527,7 @@ pub async fn skip_item<St: StorageAdapter, T: Transport, Sh: Shell>(
             let mut next = |p: &str| next(p);
             let cur = cur
                 .filter(|c| type_of(c) == "item")
-                .ok_or_else(|| fail(format!("No item {id}")))?;
+                .ok_or_else(|| EngineError::Went(format!("No item {id}")))?;
             to_next(&me, cur, &on, &mut next)
         })
         .await?;
