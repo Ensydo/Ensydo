@@ -15,7 +15,7 @@ import { m } from '#lib/i18n.js';
 import { tagKey, withTag, type Task } from '#lib/tasks.js';
 import { markLeaving, markMoving, markRegrouping, QUICK_MARK_MS } from '#lib/motion.svelte.js';
 import { undoable } from '#lib/undo.js';
-import { restore } from './actions.svelte.js';
+import { restore, type Place } from './actions.svelte.js';
 import type { Workspace } from './workspace.svelte.js';
 
 /** What the batch bar does to the tasks selected. */
@@ -229,8 +229,13 @@ export class BatchActions {
       const engine = this.#engine;
       const tasks = pickedTasks.filter((t) => t.listId !== listId || t.section !== section);
       picked.clear();
-      // Subtasks go along with their parent.
-      const roots = tasks.filter((t) => !tasks.some((p) => p.id === t.parent));
+      // Subtasks go along with their parent, to another list theirs too.
+      const along = new Set(
+        tasks
+          .filter((t) => t.listId !== listId)
+          .flatMap((t) => this.#ws.act.descendants(t.id).map((d) => d.id)),
+      );
+      const roots = tasks.filter((t) => !along.has(t.id) && !tasks.some((p) => p.id === t.parent));
       // (Marked before they show there: at once.)
       for (const t of roots)
         if (t.listId === listId) markRegrouping(t.id);
@@ -250,6 +255,8 @@ export class BatchActions {
       const backs = roots
         .filter((t) => t.listId === listId)
         .map((t) => this.#ws.act.sectionsBackUpdates(t, section));
+      // Where the ones from another list were, by their copies' IDs, for Undo
+      const was = new Map<string, Place>();
       // Where each one is now (moving to another list makes a copy).
       const moved = await this.#edit(
         async () => {
@@ -259,7 +266,10 @@ export class BatchActions {
             if (t.listId === listId) {
               await updateItem(engine(), t.id, { section });
             } else {
-              const copy = await this.#ws.act.moveTree(t.id, listId, null);
+              const copy = await this.#ws.act.moveTree(t.id, listId, null, (_, to, place) => {
+                // (One that went along with another already, unknown to the screen: from there.)
+                if (place && !was.has(to)) was.set(to, place);
+              });
               await updateItem(engine(), copy, { section });
               now.push({ from: t, id: copy });
               continue;
@@ -288,11 +298,8 @@ export class BatchActions {
                 continue;
               }
               // A list the user isn't in any more: that one stays, the others still go back.
-              if (!(await engine().storage.get(from.listId))) continue;
-              const back = await this.#ws.act.moveTree(id, from.listId, from.parent);
-              await updateItems(engine(), [{ id: back, changes: { section: from.section } }], {
-                along: false,
-              });
+              const list = was.get(id)?.listId;
+              if (list && (await engine().storage.get(list))) await this.#ws.act.moveBack(id, was);
             }
             const within = backs.flatMap((back) => back());
             if (within.length) await updateItems(engine(), within, { along: false });
