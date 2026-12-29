@@ -8,6 +8,7 @@ struct RoutineSheet: View {
   @State private var model: ScreenModel<RoutineDetails>
   @State private var editing = false
   @State private var moving = false
+  @State private var leaving = false
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
 
@@ -92,8 +93,10 @@ struct RoutineSheet: View {
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      if !card.watching {
-        Menu {
+      Menu {
+        if card.watching {
+          if all.fileIn?.isEmpty == false { file(all) }
+        } else {
           Button { editing = true } label: {
             Label { Text("Edit routine") } icon: { Icon.edit.image() }
           }
@@ -108,21 +111,61 @@ struct RoutineSheet: View {
               (all.archived ? Icon.unarchive : .archive).image()
             }
           }
+        }
+        if card.watching || all.canLeave {
+          Button(card.watching ? "Stop watching…" : "Leave routine…", role: .destructive) {
+            leaving = true
+          }
+          .accessibilityIdentifier("leave routine")
+        }
+        if !card.watching {
           Button(role: .destructive) {
             session.deleteRoutine(id)
             dismiss()
           } label: {
             Label { Text("Delete routine") } icon: { Icon.trash.image() }
           }
-        } label: {
-          Tool(.more).foregroundStyle(Tone.mutedForeground)
         }
-        .buttonStyle(.plain)
-        .padding(.trailing, -12)
-        .accessibilityLabel("More")
-        .accessibilityIdentifier("routine menu")
+      } label: {
+        Tool(.more).foregroundStyle(Tone.mutedForeground)
+      }
+      .buttonStyle(.plain)
+      .padding(.trailing, -12)
+      .accessibilityLabel("More")
+      .accessibilityIdentifier("routine menu")
+      .confirmationDialog(
+        card.watching
+          ? "Stop watching “\(Words.name(card.name))”?" : "Leave “\(Words.name(card.name))”?",
+        isPresented: $leaving, titleVisibility: .visible
+      ) {
+        Button(card.watching ? "Stop watching" : "Leave routine", role: .destructive) {
+          session.leaveRoutine(id)
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        if let owner = all.owner {
+          Text("It goes from your Routines page. \(owner) can invite you again.")
+        } else {
+          Text("It goes from your Routines page. Its owner can invite you again.")
+        }
       }
     }
+  }
+
+  // @feature:habits.watch
+  /// Someone else's has no editor: its category is picked here.
+  private func file(_ all: RoutineDetails) -> some View {
+    Picker(
+      selection: .init(
+        get: { all.category ?? "" },
+        set: { session.file(routine: id, in: $0.isEmpty ? nil : $0) })
+    ) {
+      Text(all.shared == true ? "Shared with me" : "No category").tag("")
+      ForEach(all.fileIn ?? []) { Text(Words.name($0.name)).tag($0.id) }
+    } label: {
+      Label { Text("Category") } icon: { Icon.section.image() }
+    }
+    .pickerStyle(.menu)
   }
 
   private func lead(_ all: RoutineDetails, _ ink: RoutineInk, _ today: String) -> some View {
