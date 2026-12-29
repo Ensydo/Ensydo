@@ -2,13 +2,12 @@
 
 **The app people get is the native one in [`native/`](native/README.md)**: Android 8 or newer on a 64-bit phone. This page describes what stands around it: the watch app, the shared module, the releases, Google Play and the pinned dependencies.
 
-| Folder        | What it is                                                                        |
-| ------------- | --------------------------------------------------------------------------------- |
-| `native/`     | The phone app: a Gradle build of its own ([README](native/README.md))             |
-| `android/`    | The Gradle build of the watch app (`wear`), and the `shared` module both apps use |
-| `scripts/`    | Checks and signing for the release, the unit tests, the pinned dependencies       |
-| `store/`      | Google Play's texts, pictures and answers                                         |
-| `startspike/` | An old measurement of start times, not shipped                                    |
+| Folder     | What it is                                                                        |
+| ---------- | --------------------------------------------------------------------------------- |
+| `native/`  | The phone app: a Gradle build of its own ([README](native/README.md))             |
+| `android/` | The Gradle build of the watch app (`wear`), and the `shared` module both apps use |
+| `scripts/` | Checks and signing for the release, the unit tests, the pinned dependencies       |
+| `store/`   | Google Play's texts, pictures and answers                                         |
 
 The app before it, a [Capacitor](https://capacitorjs.com) shell around the web app, is no longer in the repo ([why, and where its code is](../../docs/decisions/the-old-android-app-is-gone-from-the-repo.md)). Older and 32-bit phones keep its last version, which gets no updates.
 
