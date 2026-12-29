@@ -190,6 +190,7 @@ fun AreaBoardPage(
             onView = if (options != null && view != null) ({ ui.headerMenu = HeaderMenu.View }) else null,
             more = false,
             margin = false,
+            wide = true,
         ) {
             // Nothing until the core's first board: no spinner for the few ms it takes.
             // A board fills the page under its header: its columns scroll on their own.
