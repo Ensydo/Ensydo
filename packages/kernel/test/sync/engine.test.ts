@@ -9168,6 +9168,29 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       }
     });
 
+    it('a task kept for a comment stays deleted for the others in a shared list and on every device (Kw8dzUlF)', async () => {
+      const { server, engines, from } = await devices(3);
+      const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+      server.members.set(from, 2);
+      const x = await createItem(a, from, { title: 'Call the vet', order: 'a0' });
+      for (const e of [a, b, c]) await e.sync();
+      const written = await createComment(b, x, { body: 'ask about the shots', author: userId });
+      await purgeItems(a, [x]);
+      await a.sync();
+      const before = server.pushes.length;
+      for (let i = 0; i < 3; i++) for (const e of [b, a, c]) await e.sync();
+      expect(drafts(await b.rescued(), await b.storage.all()).map((d) => d.id)).toEqual([x]);
+      // What isn't on the server reaches nobody: the comment went up, never the task.
+      const sent = server.pushes.slice(before).flatMap((p) => p.records.map((r) => r.id));
+      expect(sent).toContain(written);
+      expect(sent).not.toContain(x);
+      expect(server.records.get(`${from}/${x}`)).toMatchObject({ ciphertext: null });
+      for (const e of [a, b, c]) {
+        expect(await itemsIn(e, from)).toEqual([]);
+        expect(await e.storage.get(x)).toBeUndefined();
+      }
+    });
+
     it('a comment written offline on a task moved meanwhile goes to its copy, and is no draft (Kw8dzUlF)', async () => {
       const { engines, from, to } = await devices();
       const [a, b] = engines as [SyncEngine, SyncEngine];

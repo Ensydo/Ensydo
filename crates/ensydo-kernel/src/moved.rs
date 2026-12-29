@@ -1192,6 +1192,15 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             }),
             _ => None,
         };
+        // Moved on since these were read (another tab): once more, to where it is now, as below.
+        // Merging into what's gone would fail, and all that a move left behind wait for the next
+        // sync.
+        if let Some(to) = to
+            && engine.storage.get(&to.id).await?.is_none()
+        {
+            engine.look_at_moves(std::slice::from_ref(&kept.id)).await?;
+            continue;
+        }
         match to {
             Some(to) if writable(&to.space_id) && type_of(p) == "habitLog" => {
                 match bring_days(engine, p, &kept.space_id, to).await {
