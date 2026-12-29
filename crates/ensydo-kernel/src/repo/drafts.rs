@@ -1077,6 +1077,92 @@ mod tests {
     }
 
     #[test]
+    fn fate_names_whoever_did_it_last() {
+        let log = |by: &str, at: u32, to: &str| {
+            let payload = json!({ "type": "log", "by": by, "entries": [
+                { "item": "gone", "k": "deleted", "at": at },
+                { "item": "went", "k": "movedOut", "at": at, "to": to },
+            ] });
+            record(by, "l", payload)
+        };
+        let (ann, ben) = (log("ann", 1, "l2"), log("ben", 2, "l3"));
+        // Whichever log is read first.
+        for logs in [[ann.clone(), ben.clone()], [ben, ann]] {
+            assert_eq!(
+                draft_fate(&logs, "item", "gone", None, "l"),
+                json!({ "how": "deleted", "by": "ben" })
+            );
+            assert_eq!(
+                draft_fate(&logs, "item", "went", None, "l"),
+                json!({ "how": "moved", "by": "ben", "to": "l3" })
+            );
+        }
+    }
+
+    #[test]
+    fn counts_only_the_lines_and_files_changed_here() {
+        let entry = |changed: bool| {
+            let ts = if changed {
+                json!({ "x": T2 })
+            } else {
+                json!({})
+            };
+            json!({ "t": T1, "ts": ts, "fields": { "x": "y" } })
+        };
+        let fields = |changed: bool| {
+            json!({
+                "title": "T",
+                "checklist": { "a": entry(changed), "b": entry(false) },
+                "attachments": { "f": entry(changed), "g": entry(false) },
+            })
+        };
+        let was = json!({ "type": "item", "t": T1, "fields": fields(false) });
+        let task = |changed: bool| {
+            let now = json!({ "type": "item", "t": T1, "fields": fields(changed) });
+            kept("t", now, Some(was.clone()), 1.0)
+        };
+        let out = drafts(&[task(true)], &[]);
+        assert_eq!(
+            out[0].to_json()["changes"],
+            json!([{ "what": "checklist", "count": 1 }, { "what": "files", "count": 1 }])
+        );
+        // Changed when that line was.
+        assert_eq!(out[0].changed_at, Some(2.0));
+        assert_eq!(drafts(&[task(false)], &[])[0].changes, Vec::<Value>::new());
+        // A comment's file, too.
+        let comment = json!({ "type": "comment", "t": T1,
+            "fields": { "item": "t", "body": "b", "attachments": { "f": entry(true) } } });
+        let out = drafts(&[kept("c", comment, None, 1.0)], &[]);
+        assert_eq!(
+            out[0].to_json()["changes"],
+            json!([{ "what": "comment", "body": "b" }, { "what": "files", "count": 1 }])
+        );
+    }
+
+    #[test]
+    fn a_task_still_here_as_it_was_kept_is_no_draft() {
+        let task = json!({ "type": "item", "t": T1, "fields": { "title": "A" } });
+        let comment = json!({ "type": "comment", "t": T1, "fields": { "item": "t", "body": "b" } });
+        let all = [
+            kept("t", task.clone(), None, 1.0),
+            kept("c", comment, None, 1.0),
+        ];
+        let out = drafts(&all, &[record("t", "l", task)]);
+        // Its comment, which isn't here any more, is one of its own.
+        let ids: Vec<&str> = out.iter().map(|d| d.id.as_str()).collect();
+        assert_eq!(ids, ["c"]);
+    }
+
+    #[test]
+    fn counts_no_comment_that_was_deleted() {
+        let task = json!({ "type": "item", "t": T1, "fields": { "title": "A" } });
+        let deleted = json!({ "type": "comment", "t": T1,
+            "fields": { "item": "t", "body": "", "deletedAt": "2026-12-01T10:00:00.000Z" } });
+        let out = drafts(&[kept("t", task, None, 1.0)], &[record("c", "l", deleted)]);
+        assert!(out[0].left.is_empty());
+    }
+
+    #[test]
     fn blank_as_js_trims() {
         assert!(blank(" \t\u{a0}\u{2028}\u{feff}"));
         assert!(!blank("\u{85}"));
