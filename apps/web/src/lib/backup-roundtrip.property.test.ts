@@ -72,7 +72,7 @@ const SEEDS: number[] = [
 ];
 
 /** …those of them about a backup that nothing was changed after */
-const UNCHANGED = [18, 1334121280, 704783652, 24];
+const UNCHANGED = [18, 1334121280, 704783652, 24, 1784696896];
 
 describe('a backup restored', () => {
   it('into the same account on an empty server: before its first sync', () =>
@@ -135,7 +135,14 @@ describe('a backup restored', () => {
       const { c } = await restore(b, a, other, { join: true });
       expect(c.joined.size).toBe(2);
       const now = await all(other.engine);
-      expect(missing(before.map(whole), now.map(whole))).toEqual([]);
+      // (Its history goes on: an entry of it may join one that hasn't gone out.)
+      const parts = (r: LocalRecord) =>
+        typeOf(r) === 'log'
+          ? (r.payload as unknown as { entries: unknown[] }).entries.map(
+              (e) => `${r.spaceId} ${r.id} ${JSON.stringify(e)}`,
+            )
+          : [whole(r)];
+      expect(missing(before.flatMap(parts), now.flatMap(parts))).toEqual([]);
       expectBack(b.records, now, c);
       await expectSynced(other);
       await expectFiles(other, await all(other.engine));
