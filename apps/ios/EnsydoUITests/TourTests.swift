@@ -830,6 +830,25 @@ nonisolated final class TourTests: XCTestCase {
     see(app.staticTexts["Nothing matches these filters."], "what it's narrowed to")
     app.buttons["clear filters"].tap()
     see(app.descendants(matching: .any)["open Basil"].firstMatch, "all of it again")
+
+    // @feature:history.trash-note
+    // The deleted one opens too, and says where it is; Restore brings it back to its list.
+    let there = app.descendants(matching: .any)["open Oat milk"].firstMatch
+    for _ in 0..<4 where !(there.exists && there.isHittable) { app.swipeUp() }
+    there.tap()
+    let note = app.staticTexts["in the trash"]
+    see(note, "that it's in the trash")
+    XCTAssertEqual(note.label, "This task is in the trash")
+    look(1)
+    app.buttons["restore"].tap()
+    XCTAssert(note.waitForNonExistence(timeout: 15), "still in the trash")
+    // Deleted from its card, it closes without saying so.
+    app.buttons["more"].tap()
+    let delete = app.buttons["Delete"].firstMatch
+    see(delete, "the card's menu")
+    delete.tap()
+    XCTAssertFalse(note.waitForExistence(timeout: 1), "it says so as it closes")
+    XCTAssert(app.buttons["close card"].waitForNonExistence(timeout: 15), "the card stays")
     back()
 
     // Before its list is archived: Completed has only the tasks of lists still in use.

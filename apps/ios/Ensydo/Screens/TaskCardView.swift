@@ -74,6 +74,8 @@ struct TaskCardView: View {
   /// Notes and checklist are being swapped, to this: the core writes the body, so the text here is
   /// the old one until it has.
   @State private var turning: Bool?
+  /// It's being deleted here: the card closes without saying so.
+  @State private var leaving = false
   @FocusState private var focus: Field?
   @Environment(\.dynamicTypeSize) private var textSize
 
@@ -152,7 +154,7 @@ struct TaskCardView: View {
       if left != nil, let card = model.shown.model { session.files.follow(card) }
     }
     .onChange(of: others.people.isEmpty) { if Launch.assign, !others.people.isEmpty { assigning = true } }
-    // Deleted, here or on another device.
+    // Deleted for good, here or on another device. (One in the trash says so.)
     .onChange(of: gone, initial: true) { if gone { dismiss() } }
     .onChange(of: focus) { was, now in
       save(was)
@@ -292,6 +294,12 @@ struct TaskCardView: View {
 
   private func content(_ card: TaskCard) -> some View {
     VStack(alignment: .leading, spacing: 0) {
+      if card.trashed == true, !leaving {
+        TrashedNote(isNote: card.row.isNote, restore: card.viewOnly == true ? nil : {
+          session.restore(task: card.id)
+        })
+        .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 8)
+      }
       HStack(alignment: .top, spacing: 10) {
         if !card.row.isNote {
           Button {
@@ -704,9 +712,47 @@ struct TaskCardView: View {
     Button("Delete", systemImage: "trash", role: .destructive) {
       newLine = ""
       subtask = ""
+      leaving = true
       session.trash([card.id])
       dismiss()
     }
+  }
+}
+
+// @feature:history.trash-note
+/// Over the title of a task that's in the trash (opened again from Activity, say): it says so, with
+/// the trash's Restore.
+private struct TrashedNote: View {
+  let isNote: Bool
+  /// Nil: it's in a list the user only looks at.
+  let restore: (() -> Void)?
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Glyph(.trash, 16).foregroundStyle(Tone.mutedForeground)
+      Text(isNote ? "This note is in the trash" : "This task is in the trash")
+        .type(Typography.body).foregroundStyle(Tone.mutedForeground)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 8)
+        .accessibilityIdentifier("in the trash")
+      if let restore {
+        Button(action: restore) {
+          HStack(spacing: 6) {
+            Glyph(.restore, 16)
+            Text("Restore").type(Typography.rowMedium)
+          }
+          .foregroundStyle(Tone.foreground)
+          .padding(.horizontal, 10)
+          .frame(minHeight: 44)
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("restore")
+      }
+    }
+    .padding(.leading, 12)
+    .padding(.trailing, 4)
+    .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
   }
 }
 

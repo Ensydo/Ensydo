@@ -17,7 +17,7 @@ import {
 // task's (wfgdxuBA): they say it's in the trash, with the trash's Restore.
 
 for (const phone of [false, true]) {
-  // @feature:history.trash @feature:tasks.delete
+  // @feature:history.trash-note @feature:history.trash @feature:tasks.delete
   test(`a deleted task opened again says it's in the trash and can be restored, ${phone ? 'phone' : 'desktop'} (wfgdxuBA)`, async ({
     browser,
   }) => {
