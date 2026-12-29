@@ -197,6 +197,9 @@ mod tests {
         assert!(!is_overdue(&at9, "2026-10-19", 9.0 * 60.0));
         assert!(is_overdue(&at9, "2026-10-19", 9.0 * 60.0 + 1.0));
         assert!(is_overdue(&at9, "2026-10-20", 0.0));
+        let half_past = due(json!({"date": "2026-10-19", "time": "09:30"}));
+        assert!(!is_overdue(&half_past, "2026-10-19", 9.0 * 60.0 + 30.0));
+        assert!(is_overdue(&half_past, "2026-10-19", 9.0 * 60.0 + 31.0));
         let all_day = due(json!({"date": "2026-10-19", "time": null}));
         assert!(!is_overdue(&all_day, "2026-10-19", 1439.0));
         assert_eq!(compare_due(Some(&all_day), Some(&at9)), Ordering::Less);
