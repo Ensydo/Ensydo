@@ -149,6 +149,7 @@ tests="tour testTour
 restart testLocalProfileSurvivesARestart
 reminder testReminder 120
 routines testRoutines
+add-to-calendar testAddToCalendar
 routine-new testNewRoutine
 routine-move testMoveRoutine
 list-new testNewList
