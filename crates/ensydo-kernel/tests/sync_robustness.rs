@@ -862,21 +862,25 @@ fn a_record_that_comes_back_as_another_type_keeps_the_one_here() {
     let (l, k) = list(&a, "L");
     let t = task(&a, &l, json!({"title": "v1", "order": "a0"}));
     let still = task(&a, &l, json!({"title": "not edited", "order": "a1"}));
+    let quiet = task(&a, &l, json!({"title": "not edited either", "order": "a2"}));
     sync(&a);
     edit(&a, &t, json!({"body": "written offline"}));
     let p = record(&a, "section", json!({"name": "x", "order": "a0"}));
     put(&srv, &l, &t, &k, &p);
+    put(&srv, &l, &quiet, &k, &p);
     // A list too, which only takes the place of what is under its own ID.
     let p = record(&a, "list", json!({"name": "x", "order": "a0"}));
     put(&srv, &l, &still, &k, &p);
     sync(&a);
     assert_eq!(value(&a, &t, "body"), "written offline");
     assert_eq!(value(&a, &still, "title"), "not edited");
+    assert_eq!(value(&a, &quiet, "title"), "not edited either");
     // The edit went out over it; without one, nothing is sent.
     let row = srv.borrow().rows[&(l.clone(), t.clone())].clone();
     let v = open(&l, &t, &k, row.data.as_ref().unwrap()).unwrap();
     assert_eq!(v["fields"]["body"], "written offline");
     assert!(!local(&a, &still).dirty);
+    assert!(!local(&a, &quiet).dirty);
     // A device that has only the other type doesn't start a fight over it.
     let b = device(&srv);
     sync(&b);
