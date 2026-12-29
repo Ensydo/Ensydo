@@ -381,6 +381,22 @@ fn the_notes_become_a_checklist_and_back() {
     assert!(lines(&w).is_empty());
 }
 
+/// Another device deleted the task while its card is open here: it stays with it, as a line does.
+#[test]
+fn the_notes_of_a_task_in_the_trash_become_a_checklist_too() {
+    let mut w = world(&json!({ "body": "- [ ] milk", "deletedAt": "2026-12-16T10:00:00.000Z" }));
+    let on = ChecklistEvent::Mode {
+        now: NOON,
+        id: "t1".into(),
+        on: true,
+        body: None,
+        was: None,
+    };
+    assert_eq!(wrote(&w.checklist(on)), vec!["t1".to_owned()]);
+    assert_eq!(w.fields("t1")["checklistMode"], true);
+    assert_eq!(lines(&w), vec![("milk".into(), false)]);
+}
+
 /// Cut between two writes, the lines would be in the notes and the checklist, or in neither.
 #[test]
 fn turning_a_checklist_on_or_off_is_one_write() {
