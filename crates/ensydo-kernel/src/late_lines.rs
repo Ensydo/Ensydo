@@ -15,6 +15,8 @@ use crate::view::checklist_items;
 pub(crate) struct Noted {
     /// What it said there; `None`: it isn't there yet.
     pub was: Option<String>,
+    /// No other line of the checklist says that, deleted ones included.
+    pub alone: bool,
     pub text: String,
     pub done: bool,
 }
@@ -25,9 +27,9 @@ pub(crate) fn boxed(text: &str) -> String {
     text.trim().to_owned()
 }
 
-/// The notes with `line`: in its box, of several saying the same rather one ticked as it is, else
-/// after everything. A line that wasn't there never takes another's box: the same words can be
-/// somebody else's line.
+/// The notes with `line`: in its box, else after everything. One ticked otherwise is its box only
+/// when nothing else, box or line, has the same words: they can be somebody else's, and a line
+/// that's there twice is better than theirs gone. A line that wasn't there never takes a box.
 pub(crate) fn in_notes(notes: &str, line: &Noted) -> String {
     let mut lines: Vec<String> = notes.split('\n').map(str::to_owned).collect();
     let was = line.was.as_deref().filter(|was| !was.is_empty());
@@ -35,7 +37,11 @@ pub(crate) fn in_notes(notes: &str, line: &Noted) -> String {
         checkbox(l).is_some_and(|(d, t)| was == Some(t.trim()) && done.is_none_or(|done| done == d))
     };
     let at = lines.iter().position(|l| says(l, Some(line.done)));
-    let at = at.or_else(|| lines.iter().position(|l| says(l, None)));
+    let at = at.or_else(|| {
+        let mut any = (0..).zip(&lines).filter(|(_, l)| says(l, None));
+        let only = any.next().filter(|_| line.alone && any.next().is_none());
+        only.map(|(at, _)| at)
+    });
     if let Some(old) = at.and_then(|at| lines.get_mut(at)) {
         let kept = old.len() - checkbox(old).map_or(0, |(_, t)| t.len());
         old.truncate(kept);
@@ -101,6 +107,17 @@ pub(crate) fn box_of(side: &Obj, id: &str) -> Option<String> {
     let boxes = notes.split('\n').filter_map(checkbox);
     let boxes = boxes.filter(|(_, text)| text.trim() == was).count();
     (boxes >= deleted.filter(|other| same(other)).count()).then_some(was)
+}
+
+/// Whether no other line of the task's `side` has the words of its line `id`, deleted ones included.
+pub(crate) fn alone(side: &Obj, id: &str) -> bool {
+    let was = words(line_of(side, id));
+    let lines = side.get("checklist").and_then(Value::as_object);
+    lines.is_none_or(|lines| {
+        lines
+            .keys()
+            .all(|other| other == id || words(line_of(side, other)) != was)
+    })
 }
 
 /// After merging two versions of a task, `a` and `b`, one of which had its checklist turned into
@@ -181,6 +198,7 @@ pub fn late_lines<N: FnMut(&str) -> String, E: From<MergeError>>(
             &body,
             &Noted {
                 was: None,
+                alone: false,
                 text,
                 done,
             },
