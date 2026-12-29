@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { linkCode, updateList } from '@ensydo/kernel';
 import {
   addTask,
@@ -121,34 +121,62 @@ test('a task restored while its Delete forever waits for the Undo to go stays', 
   await expect(trashed).toHaveCount(0);
 });
 
-// @feature:history.trash-note @feature:history.trash
-test('a task restored from a deleted list goes to the Inbox, which is said and shown (Y4PC6e3H)', async ({
-  page: a,
-}) => {
+/** A deleted list Trip with a deleted task Pack; gives back Pack's link */
+async function packInDeletedTrip(a: Page, name: string) {
   let link = '';
-  await setUp(a, `e2e-restored-inbox-${Date.now()}`, async (s) => {
+  await setUp(a, `${name}-${Date.now()}`, async (s) => {
     const deletedAt = new Date().toISOString();
     const trip = await s.list('Trip', { tasks: [{ title: 'Pack', deletedAt }] });
     await updateList(s.engine, trip.id, { deletedAt });
     link = `/t/${linkCode(trip.tasks['Pack']!)}`;
   });
-  await a.goto(link);
+  return link;
+}
+
+/** After a reload: Pack is in the Inbox once, and Trip still deleted */
+async function packInInbox(a: Page) {
+  await saved(a);
+  await reload(a);
+  await a.goto('/');
+  await expect(tasks(a).filter({ hasText: 'Pack' })).toHaveCount(1);
+  await expect(a.getByRole('link', { name: 'Trip', exact: true })).toHaveCount(0);
+}
+
+const restoredToInbox = 'Restored to your Inbox, because its list is deleted';
+
+// (The Trash shows a deleted list, not its tasks: one is restored from its own details.)
+// @feature:history.trash-note @feature:history.trash
+test('a task restored from a deleted list goes to the Inbox, which is said and shown from another view (Y4PC6e3H)', async ({
+  page: a,
+}) => {
+  // Open over Today.
+  await a.goto(`/today${await packInDeletedTrip(a, 'e2e-restored-inbox')}`);
   const banner = a.getByTestId('trash-banner');
   await banner.getByRole('button', { name: 'Restore' }).click();
-  await expect(toast(a, 'Restored to your Inbox, because its list is deleted')).toBeVisible();
-  // Its details stay open on the task where it is now.
+  await expect(toast(a, restoredToInbox)).toBeVisible();
+  await expect(banner).toHaveCount(0);
+  await a.getByTestId('undo-show').click();
+  await expect(tasks(a).filter({ hasText: 'Pack' })).toHaveCount(1);
+  await expect(a.getByRole('heading', { name: 'Inbox', level: 1 })).toBeVisible();
+  await packInInbox(a);
+});
+
+// @feature:history.trash-note @feature:history.trash
+test('open, a task restored from a deleted list stays open where it is now (Y4PC6e3H)', async ({
+  page: a,
+}) => {
+  await a.goto(await packInDeletedTrip(a, 'e2e-restored-open'));
+  const banner = a.getByTestId('trash-banner');
+  await banner.getByRole('button', { name: 'Restore' }).click();
+  await expect(toast(a, restoredToInbox)).toBeVisible();
   await expect(banner).toHaveCount(0);
   const title = a
     .getByTestId('task-detail')
     .filter({ visible: true })
     .getByLabel('Title', { exact: true });
   await expect(title).toHaveValue('Pack');
-  await a.getByTestId('undo-show').click();
+  // The Inbox is what's behind it: nowhere else to show it.
   await expect(tasks(a).filter({ hasText: 'Pack' })).toHaveCount(1);
-  await saved(a);
-
-  await reload(a);
-  await a.goto('/');
-  await expect(tasks(a).filter({ hasText: 'Pack' })).toHaveCount(1);
-  await expect(a.getByRole('link', { name: 'Trip', exact: true })).toHaveCount(0);
+  await expect(a.getByTestId('undo-show')).toHaveCount(0);
+  await packInInbox(a);
 });
