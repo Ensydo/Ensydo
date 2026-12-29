@@ -97,6 +97,8 @@ data class CommentEdit(val body: String, val was: String, val task: String = "",
  */
 // @feature:comments.reply-edit-delete
 internal fun movedEdits(edits: Map<String, CommentEdit>, comments: CardComments, task: String): Map<String, String> {
+    // (Never moved: a comment that's gone was deleted.)
+    if (comments.former.isEmpty()) return emptyMap()
     val here = comments.comments.filter { it.own && it.id !in edits }
     val shown = comments.comments.mapTo(mutableSetOf()) { it.id }
     return edits.entries.filter { it.key !in shown && it.value.at != null && (it.value.task == task || it.value.task in comments.former) }.mapNotNull { (id, edit) ->
