@@ -6,7 +6,7 @@ use std::cell::Cell;
 
 use serde_json::{Value, json};
 
-use super::gone::item_here;
+use super::gone::{item_here, went};
 use super::items::{authored_by, split_end, update_item};
 use super::trash::take_back;
 use super::write::{changed_by, fresh, key_id_for};
@@ -15,9 +15,9 @@ use crate::keys::occurrence_record_id;
 use crate::legacy_labels::old_occurrence_id;
 use crate::merge::{Obj, set_entry, set_fields, time_of};
 use crate::repeat::{Rule, advance, advance_past, join_repeat, split_repeat};
-use crate::sync::engine::{RecordRef, SyncEngine};
+use crate::sync::engine::{EngineError, RecordRef, SyncEngine};
 use crate::sync::shell::Shell;
-use crate::sync::storage::StorageAdapter;
+use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
 use crate::zone::Zone;
 use ensydo_types::payload::PAYLOAD_SCHEMA;
@@ -47,7 +47,7 @@ fn shift_day(date: &str, days: f64) -> Result<String> {
     Ok(iso.chars().take(10).collect())
 }
 
-fn repeat_error(e: &crate::repeat::RepeatError) -> crate::sync::engine::EngineError {
+fn repeat_error(e: &crate::repeat::RepeatError) -> EngineError {
     fail(e.to_string())
 }
 
@@ -214,15 +214,79 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     cancelled: bool,
     zone: &impl Zone,
 ) -> Result<Option<String>> {
-    let record = item_here(engine, id).await?;
+    let first = item_here(engine, id).await?;
+    let f = first
+        .payload
+        .as_ref()
+        .map(fields_of)
+        .cloned()
+        .unwrap_or_default();
+    let Some(on) = moves_on(&f, now, zone)? else {
+        update_item(engine, &first.id, done_changes(now, cancelled)?).await?;
+        return Ok(None);
+    };
+    let mut record = first.clone();
+    let mut looks = 0;
+    loop {
+        let done = move_on(engine, &record, &on, now, cancelled).await;
+        if !went(&done, &mut looks) {
+            return done.map(Some);
+        }
+        // It went just before the write. Where it is now it may be moved on already (ticked on the
+        // other device, then moved): not once more, the occurrence that was ticked is done.
+        record = item_here(engine, id).await?;
+        if moved_on(&first, &record) {
+            return done_there(engine, &[&first.id, &record.id], &first, &on).await;
+        }
+    }
+}
+
+/// Whether the repeating task `first` was moved on, as it is `now`. (Moved on and put back: not.)
+fn moved_on(first: &LocalRecord, now: &LocalRecord) -> bool {
+    let of = |r: &LocalRecord| {
+        let f = r.payload.as_ref().map(fields_of);
+        let times = f.and_then(|f| f.get("occurrence")).and_then(Value::as_f64);
+        let start = f.and_then(|f| f.get("start")).and_then(Value::as_object);
+        (times.unwrap_or(0.0), start.map(date_of))
+    };
+    let ((before, was), (after, is)) = (of(first), of(now));
+    after > before && is != was
+}
+
+/// The completed copy of the occurrence `on` of the task `first`, made under one of `ids`, if this
+/// device has it.
+async fn done_there<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    ids: &[&str],
+    first: &LocalRecord,
+    on: &On,
+) -> Result<Option<String>> {
+    let due = first
+        .payload
+        .as_ref()
+        .map(|p| time_of(p, "start"))
+        .unwrap_or_default();
+    for id in ids {
+        let copy = occurrence_record_id(id, &date_of(&on.start), &due)?;
+        if engine.storage.get(&copy).await?.is_some() {
+            return Ok(Some(copy));
+        }
+    }
+    Ok(None)
+}
+
+/// [`complete_item`] for a repeating task (`record`) that moves `on`. Returns the completed copy's ID. Fails with [`EngineError::Went`] when it went before the write.
+async fn move_on<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    record: &LocalRecord,
+    on: &On,
+    now: f64,
+    cancelled: bool,
+) -> Result<String> {
     let id = record.id.as_str();
     let p = record.payload.clone().unwrap_or_default();
     let f = fields_of(&p).clone();
     let completed_at = iso_string(now)?;
-    let Some(on) = moves_on(&f, now, zone)? else {
-        update_item(engine, id, done_changes(now, cancelled)?).await?;
-        return Ok(None);
-    };
     // The copy's ID is the occurrence's, so completions on two devices make one record. What it
     // takes from the task keeps the time it was written: else a copy with the title as it was, but
     // completed later, would win over one renamed before (AfgZ1ESQ). Its notes besides start from
@@ -327,8 +391,8 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
                 }
                 let cur = cur
                     .filter(|c| type_of(c) == "item")
-                    .ok_or_else(|| fail(format!("No item {id}")))?;
-                to_next(&me, cur, &on, &mut next)
+                    .ok_or_else(|| EngineError::Went(format!("No item {id}")))?;
+                to_next(&me, cur, on, &mut next)
             },
             true,
         )
@@ -336,7 +400,7 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     if made.get() {
         engine.start_from(&copy, record.synced.as_ref()).await?;
     }
-    Ok(Some(copy))
+    Ok(copy)
 }
 
 /// `completeChanges`: what completing a task at `now` changes on the task itself, for its
@@ -380,6 +444,22 @@ pub async fn undo_complete<St: StorageAdapter, T: Transport, Sh: Shell>(
     before: &Obj,
     copy: &str,
 ) -> Result<()> {
+    let mut looks = 0;
+    loop {
+        let done = undo_complete_once(engine, id, before, copy).await;
+        if !went(&done, &mut looks) {
+            return done;
+        }
+    }
+}
+
+/// [`undo_complete`], failing with [`EngineError::Went`] when the task went before the write.
+async fn undo_complete_once<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    before: &Obj,
+    copy: &str,
+) -> Result<()> {
     let record = item_here(engine, id).await?;
     let id = record.id.as_str();
     let next = engine.edit_clock();
@@ -396,7 +476,7 @@ pub async fn undo_complete<St: StorageAdapter, T: Transport, Sh: Shell>(
             let mut next = |p: &str| next(p);
             let cur = cur
                 .filter(|c| type_of(c) == "item")
-                .ok_or_else(|| fail(format!("No item {id}")))?;
+                .ok_or_else(|| EngineError::Went(format!("No item {id}")))?;
             let mut asked = Obj::new();
             for k in ["start", "deadline", "repeat", "repeatEnd", "snoozedUntil"] {
                 asked.insert(k.into(), before.get(k).cloned().unwrap_or(Value::Null));
@@ -455,9 +535,8 @@ pub async fn skip_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     now: f64,
     zone: &impl Zone,
 ) -> Result<bool> {
-    let record = item_here(engine, id).await?;
-    let id = record.id.as_str();
-    let f = record
+    let first = item_here(engine, id).await?;
+    let f = first
         .payload
         .as_ref()
         .map(fields_of)
@@ -468,19 +547,30 @@ pub async fn skip_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     };
     let next = engine.edit_clock();
     let me = engine.personal_space().to_owned();
-    let r = RecordRef {
-        key_id: key_id_for(engine, &record.space_id).await?,
-        space_id: record.space_id.clone(),
-        id: id.to_owned(),
-    };
-    engine
-        .write(&r, |cur| {
-            let mut next = |p: &str| next(p);
-            let cur = cur
-                .filter(|c| type_of(c) == "item")
-                .ok_or_else(|| fail(format!("No item {id}")))?;
-            to_next(&me, cur, &on, &mut next)
-        })
-        .await?;
-    Ok(true)
+    let mut record = first.clone();
+    let mut looks = 0;
+    loop {
+        let r = RecordRef {
+            key_id: key_id_for(engine, &record.space_id).await?,
+            space_id: record.space_id.clone(),
+            id: record.id.clone(),
+        };
+        let done = engine
+            .write(&r, |cur| {
+                let mut next = |p: &str| next(p);
+                let cur = cur
+                    .filter(|c| type_of(c) == "item")
+                    .ok_or_else(|| EngineError::Went(format!("No item {id}")))?;
+                to_next(&me, cur, &on, &mut next)
+            })
+            .await;
+        if !went(&done, &mut looks) {
+            return done.map(|_| true);
+        }
+        // As in `complete_item`: moved on already where it is now, not once more.
+        record = item_here(engine, id).await?;
+        if moved_on(&first, &record) {
+            return Ok(true);
+        }
+    }
 }

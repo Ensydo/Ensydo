@@ -6,11 +6,11 @@ use std::collections::BTreeMap;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
-use super::gone::{Lookup, changes_here, item_here};
+use super::gone::{Lookup, changes_here, item_here, went};
 use super::{DAY_MS, Result, fail, field_defaults, fields_of, parse_date, type_of};
 use crate::js::{canonical_json, cmp_utf16};
 use crate::merge::{Obj, set_entry, set_fields};
-use crate::sync::engine::{RecordRef, SyncEngine};
+use crate::sync::engine::{EngineError, RecordRef, SyncEngine};
 use crate::sync::shell::Shell;
 use crate::sync::storage::StorageAdapter;
 use crate::sync::transport::Transport;
@@ -147,6 +147,21 @@ pub async fn update_fields_many<St: StorageAdapter, T: Transport, Sh: Shell>(
     .await
 }
 
+/// [`update_fields_many`], failing with [`EngineError::Went`] when one of them went before the
+/// write: for changes that depend on where the task is.
+pub(super) async fn update_many_once<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    kind: &str,
+    updates: Vec<(String, Obj)>,
+) -> Result<()> {
+    let changes_of: IndexMap<String, Obj> = updates.into_iter().collect();
+    let ids: Vec<String> = changes_of.keys().cloned().collect();
+    update_each_once(engine, kind, &ids, &mut |id, _| {
+        changes_of.get(id).cloned().unwrap_or_default()
+    })
+    .await
+}
+
 /// [`update_fields`] with the changes made from the record's fields as the write finds them, so a
 /// change of part of a text can't lose what was written in between. `changes` can be asked again
 /// when a write came first; the last answer holds.
@@ -200,6 +215,22 @@ async fn update_each<St: StorageAdapter, T: Transport, Sh: Shell>(
     ids: &[String],
     changes: &mut dyn FnMut(&str, &Obj) -> Obj,
 ) -> Result<()> {
+    let mut looks = 0;
+    loop {
+        let done = update_each_once(engine, kind, ids, changes).await;
+        if !went(&done, &mut looks) {
+            return done;
+        }
+    }
+}
+
+/// [`update_each`], failing with [`EngineError::Went`] when one of them went before the write.
+async fn update_each_once<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    kind: &str,
+    ids: &[String],
+    changes: &mut dyn FnMut(&str, &Obj) -> Obj,
+) -> Result<()> {
     let mut refs = Vec::with_capacity(ids.len());
     // Tasks moved meanwhile, by the ID each has now: those its changes were asked for.
     let mut moved: BTreeMap<String, Vec<&str>> = BTreeMap::new();
@@ -242,7 +273,7 @@ async fn update_each<St: StorageAdapter, T: Transport, Sh: Shell>(
             |cur, r| {
                 let cur = cur
                     .filter(|c| type_of(c) == kind)
-                    .ok_or_else(|| fail(format!("No {kind} {}", r.id)))?;
+                    .ok_or_else(|| EngineError::Went(format!("No {kind} {}", r.id)))?;
                 let mut asked = Obj::new();
                 for id in moved.get(&r.id).into_iter().flatten() {
                     asked.extend(changes_here(id, &r.id, &changes(id, fields_of(cur))));
@@ -413,6 +444,26 @@ pub async fn update_entries_with<St: StorageAdapter, T: Transport, Sh: Shell>(
     also: &mut dyn FnMut(&Obj) -> Result<Obj>,
     now: f64,
 ) -> Result<()> {
+    let mut looks = 0;
+    loop {
+        let done = update_entries_once(engine, id, field, changes, create, also, now).await;
+        if !went(&done, &mut looks) {
+            return done;
+        }
+    }
+}
+
+/// [`update_entries_with`], failing with [`EngineError::Went`] when the record went before the
+/// write.
+pub(super) async fn update_entries_once<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    field: &str,
+    changes: &IndexMap<String, Obj>,
+    create: CreateEntry<'_>,
+    also: &mut dyn FnMut(&Obj) -> Result<Obj>,
+    now: f64,
+) -> Result<()> {
     let types: &[&str] = match field {
         "checkins" | "joined" => &["habit"],
         "attachments" => &["item", "comment"],
@@ -442,7 +493,7 @@ pub async fn update_entries_with<St: StorageAdapter, T: Transport, Sh: Shell>(
         .write(&r, |cur| {
             let cur = cur
                 .filter(|c| fits(c))
-                .ok_or_else(|| fail(format!("No {kind} {id}")))?;
+                .ok_or_else(|| EngineError::Went(format!("No {kind} {id}")))?;
             let also = changes_here(id, &r.id, &also(fields_of(cur))?);
             let mut next = |p: &str| next(p);
             let mut entries = Obj::new();

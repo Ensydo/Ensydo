@@ -112,9 +112,10 @@ pub(crate) fn engine_error(thrown: &Thrown, e: EngineError) -> JsValue {
             error_with("NewerDataError", &JsValue::from(schema), &message)
         }
         EngineError::Storage(s) => thrown.peek(&s.0).unwrap_or_else(|| plain(&s.0)),
-        EngineError::Transport(_) | EngineError::Shell(_) | EngineError::Other(_) => {
-            thrown.peek(&message).unwrap_or_else(|| plain(&message))
-        }
+        EngineError::Transport(_)
+        | EngineError::Shell(_)
+        | EngineError::Went(_)
+        | EngineError::Other(_) => thrown.peek(&message).unwrap_or_else(|| plain(&message)),
         // TS reads `MERGE_STRATEGIES[type]` of an unknown type: a TypeError there.
         EngineError::Merge(MergeError::UnknownType(_)) => js_sys::TypeError::new(&message).into(),
         EngineError::Merge(_) => plain(&message),

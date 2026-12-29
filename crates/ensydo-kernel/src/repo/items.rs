@@ -8,10 +8,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::comments::comments_of;
-use super::gone::{changes_here, find_item, id_here, item_here};
+use super::gone::{changes_here, find_item, id_here, item_here, went};
 use super::write::{
     fresh, key_id_for, list_there, pruned, update_entries, update_entries_with, update_fields,
-    update_fields_many, update_fields_typed,
+    update_fields_many, update_fields_typed, update_many_once,
 };
 use super::{Result, fail, field_defaults, fields_of, iso_string, str_field, truthy, type_of};
 use crate::calendar::hash_of;
@@ -1583,6 +1583,23 @@ pub async fn change_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: &str,
     changes: &Obj,
 ) -> Result<()> {
+    let mut looks = 0;
+    loop {
+        let done = change_item_once(engine, id, changes).await;
+        if !went(&done, &mut looks) {
+            return done;
+        }
+    }
+}
+
+/// [`change_item`], failing with [`EngineError::Went`] when the task went before the write: what
+/// its change also sets is worked out again for where it is then (a section it no longer gets
+/// opens no done task).
+async fn change_item_once<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    changes: &Obj,
+) -> Result<()> {
     let record = item_here(engine, id).await?;
     let changes = changes_here(id, &record.id, changes);
     let p = record.payload.unwrap_or_default();
@@ -1600,7 +1617,13 @@ pub async fn change_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         "start".into(),
         f.get("start").cloned().unwrap_or(Value::Null),
     );
-    update_item(engine, &record.id, item_changes(&task, &changes)).await
+    let updates = vec![(record.id, item_changes(&task, &changes))];
+    let updates = with_subtasks_along(engine, updates)
+        .await?
+        .into_iter()
+        .map(|(id, changes)| (id, stored_values(&changes)))
+        .collect();
+    update_many_once(engine, "item", updates).await
 }
 
 /// `copiedFields`: what a copy of a task takes along: what it says and when, not its life so
