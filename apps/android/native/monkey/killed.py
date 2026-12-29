@@ -109,6 +109,9 @@ class Cases(User):
         p = self.phone
         p.wait(lambda s: self.rows(s), 20)
         for up in (True, False):
+            if not up:
+                p.keep(f"list-end-{title.split()[0]}")
+                p.keep(f"list-end-{title.split()[0]}-later")
             for _ in range(12):
                 was = p.settle()
                 if row := here(was):

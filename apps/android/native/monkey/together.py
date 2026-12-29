@@ -560,6 +560,7 @@ def main():
             print(f"BROKEN  {case}: {e if isinstance(e, Broken) else traceback.format_exc()}", flush=True)
             broken.append(case)
             phone.keep(f"together-{case}")
+            print("there:", [(t["title"], t["list"], t.get("done"), t.get("start")) for t in tasks_there()], flush=True)
             phone.trouble.clear()
             shell(f"am force-stop {PKG}")
             phone.open()
