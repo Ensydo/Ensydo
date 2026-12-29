@@ -86,7 +86,7 @@ private struct AgentPage: View {
   @Environment(\.dismiss) private var dismiss
   /// As it was when the page opened, should it be gone.
   private let first: Agent
-  @State private var name: String
+  @State private var name: Typed
   @State private var sheet: AccessSheet.Start?
   /// What didn't work, said where it was tapped.
   private enum Place { case machines, name, remove }
@@ -100,13 +100,13 @@ private struct AgentPage: View {
     id = agent.id
     first = agent
     self.access = access
-    _name = State(initialValue: agent.name)
+    _name = State(initialValue: Typed(agent.name))
   }
 
   private var agent: Agent { access.agents?.first { $0.id == id } ?? first }
   private var gone: Bool { access.agents.map { !$0.contains { $0.id == id } } ?? false }
   private var renaming: Bool {
-    let new = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    let new = Typed.trimmed(name.text)
     return !working && !new.isEmpty && new != agent.name
   }
 
@@ -143,9 +143,10 @@ private struct AgentPage: View {
         "Agent name", hint: "Lists you share show the new name once the agent connects again."
       ) {
         FieldAndButton(
-          "Agent name", $name, button: "Rename", ready: renaming, quiet: true, id: "agent name"
+          "Agent name", $name.text, button: "Rename", ready: renaming, quiet: true, id: "agent name"
         ) {
-          run(.name) { await access.renameAgent(id, name) }
+          _ = name.take(cleaned: Typed.trimmed)
+          run(.name) { await access.renameAgent(id, name.text) }
         }
         said(.name)
       }
@@ -167,8 +168,11 @@ private struct AgentPage: View {
     }
     .revokes($revoking, of: id, access: access, problem: $keyProblem)
     .onChange(of: gone) { if gone { dismiss() } }
-    .onChange(of: name) {
-      if name.count > AccessSheet.longest { name = String(name.prefix(AccessSheet.longest)) }
+    .onChange(of: agent.name) { name.follow(agent.name, typing: true) }
+    .onChange(of: name.text) {
+      if name.text.count > AccessSheet.longest {
+        name.text = String(name.text.prefix(AccessSheet.longest))
+      }
     }
     .alert("Remove \(agent.said)?", isPresented: $removing) {
       Button("Remove", role: .destructive) { run(.remove) { await access.removeAgent(id) } }
