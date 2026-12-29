@@ -1930,8 +1930,11 @@ public final class Session {
 
   // MARK: The trash
 
-  public func restore(task id: String) {
+  /// `list`: the one it's in, for a task that can be restored while its list is in the trash too.
+  public func restore(task id: String, in list: String? = nil) {
     keep(id)
+    // Deleting the list for good would take the task along.
+    if let list { keep(list) }
     batch("restore", [id])
   }
 
