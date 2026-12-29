@@ -212,6 +212,8 @@ enum Launch {
 
   /// `-list Home -share YES`: with its people, link and invitations open.
   static let share = UserDefaults.standard.bool(forKey: "share")
+  /// `-tab lists -areashare <name>`: that area's.
+  static let areaShare = UserDefaults.standard.string(forKey: "areashare")
   /// `-invitations YES`: the invitations to shared lists open on the Inbox.
   static let invitations = UserDefaults.standard.bool(forKey: "invitations")
   /// `-card <title> -assign YES`: whom it can be given to.

@@ -1,15 +1,19 @@
 import EnsydoKit
 import SwiftUI
 
-/// Who has a list: inviting people, their roles, and the link that shows it to anyone.
+/// Who has a list or an area: inviting people, their roles, and the link that shows it to anyone.
 struct ShareSheet: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   private let list: String
   private let name: String
+  /// An area: its lists go along, and it has no link.
+  private let area: Bool
   /// The user left it: its page has nothing left to show.
   private let left: () -> Void
   @State private var members: ScreenModel<Members>
+  @State private var groups: ScreenModel<ShareGroups>
+  @State private var access: ExternalAccess
   @State private var link: ScreenModel<EnsydoKit.ShareLink>
   @State private var inviting: Inviting
   @State private var typed = ""
@@ -22,14 +26,19 @@ struct ShareSheet: View {
 
   /// What asks before it's done.
   private enum Ask: Hashable {
-    case remove(Members.Person), owner(Members.Person), leave(String?)
+    case remove(Members.Person), owner(Members.Person), leave(String?), group(ShareGroups.Linked)
   }
 
-  init(list: String, name: String, session: Session, left: @escaping () -> Void) {
+  init(
+    list: String, name: String, area: Bool = false, session: Session, left: @escaping () -> Void
+  ) {
     self.list = list
+    self.area = area
     self.name = name.isEmpty ? String(localized: "Untitled") : name
     self.left = left
     _members = State(initialValue: ScreenModel(.page(.members(list)), session.hub))
+    _groups = State(initialValue: ScreenModel(.page(.shareGroups(list)), session.hub))
+    _access = State(initialValue: ExternalAccess(session))
     _link = State(initialValue: ScreenModel(.page(.shareLink(list)), session.hub))
     _inviting = State(
       initialValue: Inviting(
@@ -40,16 +49,27 @@ struct ShareSheet: View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
-          Text("People you add can see and edit its tasks.")
+          Text(
+            area
+              ? "People you add can see and edit its lists and their tasks."
+              : "People you add can see and edit its tasks."
+          )
             .type(Typography.body).foregroundStyle(Tone.mutedForeground)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .padding(.bottom, 20)
           if let shown = members.shown.model {
-            if shown.canInvite { InviteField(inviting: inviting, typed: $typed, known: inviting.suggestions(typed, in: shown)) }
+            if shown.canInvite {
+              InviteField(
+                inviting: inviting, typed: $typed, known: inviting.suggestions(typed, in: shown),
+                area: area)
+            }
+            if shown.canInvite { agents(in: shown) }
+            if let its = groups.shown.model { addable(its) }
             people(shown)
+            if let its = groups.shown.model { linked(its) }
           }
-          if let shown = link.shown.model, shown.owner || shown.link.on {
+          if !area, let shown = link.shown.model, shown.owner || shown.link.on {
             LinkPart(name: name, share: shown, members: members.shown.model).padding(.top, 32)
           }
         }
@@ -68,9 +88,14 @@ struct ShareSheet: View {
     .presentationDetents([.large])
     .presentationBackground(Tone.card)
     .animation(.snappy, value: members.shown.model)
+    .animation(.snappy, value: groups.shown.model)
     .animation(.snappy, value: link.shown.model)
     .task { await members.run() }
-    .task { await link.run() }
+    .task { await groups.run() }
+    .task(id: members.shown.model?.canInvite) {
+      if members.shown.model?.canInvite == true { await access.loadAgents() }
+    }
+    .task { if !area { await link.run() } }
     .task { await inviting.load() }
     .alert(title, isPresented: $asking, presenting: asked) { ask in
       switch ask {
@@ -79,7 +104,7 @@ struct ShareSheet: View {
       case .owner(let who):
         Button("Make owner") { run { await session.sharing.makeOwner(list, who.id) } }
       case .leave:
-        Button("Leave list", role: .destructive) {
+        Button(area ? "Leave area" : "Leave list", role: .destructive) {
           run {
             guard await session.sharing.leave(list) else { return false }
             dismiss()
@@ -87,11 +112,25 @@ struct ShareSheet: View {
             return true
           }
         }
+      case .group(let group):
+        Button("Stop sharing", role: .destructive) {
+          run { await session.sharing.unshare(list, withGroup: group.id) }
+        }
       }
       Button("Cancel", role: .cancel) {}
     } message: { ask in
       switch ask {
-      case .remove: Text("They lose its tasks. You can invite them again.")
+      case .remove:
+        Text(
+          area
+            ? "They lose its lists and their tasks. You can invite them again."
+            : "They lose its tasks. You can invite them again.")
+      case .group(let group):
+        Text("Who has it only through \(group.said) leaves it; it gets a new key.")
+      case .owner where area:
+        Text(
+          "They can remove people and delete “\(name)”. You stay in it and can still edit, but you can no longer remove anyone or delete the area. Its lists you own go along."
+        )
       case .owner:
         Text(
           "They can remove people and delete “\(name)”. You stay in it and can still edit, but you can no longer remove anyone or delete the list."
@@ -107,6 +146,7 @@ struct ShareSheet: View {
     switch asked {
     case .remove(let who): String(localized: "Remove \(who.said) from “\(name)”?")
     case .owner(let who): String(localized: "Make \(who.said) the owner?")
+    case .group(let group): String(localized: "Stop sharing “\(name)” with \(group.said)?")
     default: String(localized: "Leave “\(name)”?")
     }
   }
@@ -152,7 +192,7 @@ struct ShareSheet: View {
           .padding(.top, 4)
       }
       if shown.canLeave {
-        Button("Leave list…") { ask(.leave(shown.ownerName)) }
+        Button(area ? "Leave area…" : "Leave list…") { ask(.leave(shown.ownerName)) }
           .type(Typography.row).foregroundStyle(Tone.destructive)
           .buttonStyle(.plain)
           .frame(minHeight: 44)
@@ -160,6 +200,96 @@ struct ShareSheet: View {
     }
     .disabled(working)
     .padding(.top, 8)
+  }
+
+  // @feature:share.agents
+  @ViewBuilder private func agents(in shown: Members) -> some View {
+    let left = (access.agents ?? []).filter { one in !shown.people.contains { $0.id == one.id } }
+    if !left.isEmpty {
+      offers("Your agents") {
+        ForEach(left) { agent in
+          offer(agent.said, id: "add agent") { await session.sharing.add(agent: agent.id, to: list) }
+        }
+      }
+    }
+  }
+
+  // @feature:share.groups
+  @ViewBuilder private func addable(_ groups: ShareGroups) -> some View {
+    if !groups.addable.isEmpty {
+      offers("Your groups") {
+        ForEach(groups.addable) { group in
+          offer(group.said, id: "share with group") {
+            await session.sharing.share(list, withGroup: group.id)
+          }
+        }
+      }
+    }
+  }
+
+  private func offers(_ title: LocalizedStringKey, @ViewBuilder _ rows: () -> some View) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(title).type(Typography.label).foregroundStyle(Tone.mutedForeground)
+      rows()
+    }
+    .disabled(working)
+    .padding(.top, 16)
+  }
+
+  private func offer(_ name: String, id: String, _ add: @escaping () async -> Bool) -> some View {
+    Button { run(add) } label: {
+      HStack(spacing: 12) {
+        Glyph(.add, 20).foregroundStyle(Tone.mutedForeground)
+        Text("Add \(name)").type(Typography.row).foregroundStyle(Tone.foreground)
+        Spacer(minLength: 0)
+      }
+      .frame(minHeight: 44)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier(id)
+  }
+
+  private func linked(_ groups: ShareGroups) -> some View {
+    ForEach(groups.linked) { group in
+      HStack(spacing: 12) {
+        HStack(spacing: 12) {
+          // Two of the others in the space of one.
+          ZStack {
+            if let one = group.faces.first {
+              Face(avatar: one, size: 22).padding(2).background(Tone.card, in: .circle)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            if group.faces.count > 1 {
+              Face(avatar: group.faces[1], size: 22).padding(2).background(Tone.card, in: .circle)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            }
+          }
+          .frame(width: 36, height: 36)
+          VStack(alignment: .leading, spacing: 0) {
+            Text("Everyone in \(group.said)").type(Typography.rowMedium)
+              .foregroundStyle(Tone.foreground)
+            Text(
+              verbatim: group.people.map { $0.isEmpty ? String(localized: "You") : $0 }
+                .joined(separator: ", ")
+            )
+            .type(Typography.xs).foregroundStyle(Tone.mutedForeground).lineLimit(2)
+          }
+          Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("shared group")
+        if groups.owner {
+          Button("Remove") { ask(.group(group)) }
+            .type(Typography.label).foregroundStyle(Tone.mutedForeground)
+            .buttonStyle(.plain)
+            .frame(minHeight: 44)
+            .accessibilityLabel("Remove \(group.said)")
+        }
+      }
+      .frame(minHeight: 52)
+    }
+    .disabled(working)
   }
 
   private func person(_ who: Members.Person) -> some View {
@@ -261,6 +391,14 @@ struct ShareSheet: View {
   }
 }
 
+extension ShareGroups.Linked {
+  var said: String { name ?? String(localized: "Unnamed group") }
+}
+
+extension ShareGroups.Addable {
+  var said: String { name ?? String(localized: "Unnamed group") }
+}
+
 extension Members.Person {
   /// Their name, else their address.
   var said: String {
@@ -288,6 +426,8 @@ struct InviteField: View {
   @Binding var typed: String
   /// Those the user knows who fit it.
   let known: [Inviting.Contact]
+  /// What they're invited to is an area.
+  var area = false
 
   private var ready: Bool { typed.contains("@") && !inviting.busy }
   private var group: Bool { if case .group = inviting.place { true } else { false } }
@@ -302,6 +442,7 @@ struct InviteField: View {
       if let email = inviting.passOn { passOn(email) }
       switch inviting.problem {
       case .alreadyMember where group: Problem("They’re already in this group.")
+      case .alreadyMember where area: Problem("They’re already in this area.")
       case .alreadyMember: Problem("They’re already in this list.")
       case .full: Problem("The group is full: it has 50 people with the invitations.")
       case .tooMany: Problem("You’ve sent a lot of invitations today. Try again tomorrow.")
