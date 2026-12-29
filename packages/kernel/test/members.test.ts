@@ -1570,6 +1570,7 @@ describe('profiles still open, but a profile key opens nothing else (tD53bfvE)',
     // Two lists of the server's, under keys it holds.
     const asProfile = await createList(srv.engine, { name: 'Phantom', order: 'a0' });
     const asList = await createList(srv.engine, { name: 'Phantom 2', order: 'a1' });
+    await createItem(srv.engine, asProfile, { title: 'Bait', order: 'a0' });
     await srv.engine.sync();
     const mal = await world.madeUp('mal');
     await trustContact(bob.engine, mal.info, false);
@@ -1604,6 +1605,8 @@ describe('profiles still open, but a profile key opens nothing else (tD53bfvE)',
     expect((await bob.lists()).map((l) => l.id)).toEqual(
       expect.not.arrayContaining([asList, asProfile]),
     );
+    // Nor does the task in the one listed as a profile, which would be in Today, Search and the reminders.
+    expect(await bob.titles(asProfile)).toEqual([]);
     expect(await bob.engine.currentKeyId(asList)).toBeUndefined();
     // The old way, shared again with the same key: still not a list's.
     world.send(mal.id, bob.id, decoy, 'invite', await seal({ spaceId: decoy, version: 1, key }));
