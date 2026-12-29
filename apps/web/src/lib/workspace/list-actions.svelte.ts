@@ -54,6 +54,7 @@ import { getLocale } from '#lib/i18n.js';
 import { localDate } from '#lib/dates.js';
 import { lookOf } from './list-looks.js';
 import { presetLook, presetOf } from './notebooks.js';
+import { coloursBack, putBack } from './put-back.js';
 import { tagKey, type List, type SavedFilter, type Section } from '#lib/tasks.js';
 import { deferred, undoable } from '#lib/undo.js';
 import { part } from '#lib/lazy.svelte.js';
@@ -629,14 +630,18 @@ export class ListActions {
     );
   };
 
-  /** Saves a filter from its dialog: a new one (id null), shown right away, or changes to one. */
+  /**
+   * Saves a filter from its dialog: a new one (id null), shown right away, or changes to one.
+   * `was`: it as the dialog opened; only what differs from that is written.
+   */
   saveFilter = (
     id: string | null,
     changes: { name: string; icon: string | null; rules: FilterRules },
+    was?: { name: string; icon: string | null; rules: FilterRules },
   ) => {
     const engine = this.#engine;
     if (id) {
-      void this.#edit(() => updateFilter(engine(), id, changes));
+      void this.#edit(() => updateFilter(engine(), id, changes, was));
       return;
     }
     const last = this.#view.filters.at(-1)?.order ?? null;
@@ -645,10 +650,13 @@ export class ListActions {
     ).then((created) => created && this.#ws.nav.show(`filter:${created}`));
   };
 
-  /** A saved filter's description, as written under its title (GiCPzQ4c) */
-  describeFilter = (id: string, description: string) => {
+  /**
+   * A saved filter's description, as written under its title (GiCPzQ4c). `was`: the text it was
+   * typed over; what came into it since stays.
+   */
+  describeFilter = (id: string, description: string, was: string) => {
     const engine = this.#engine;
-    void this.#edit(() => updateFilter(engine(), id, { description }));
+    void this.#edit(() => updateFilter(engine(), id, { description }, { description: was }));
   };
 
   /** Removes a saved filter (purged after 30 days), with Undo. */
@@ -689,15 +697,13 @@ export class ListActions {
         })),
       ),
     );
+    const back = await putBack(
+      engine(),
+      had.map((t) => ({ id: t.id, changes: { tags: t.tags } })),
+    );
     undoable(
       m.toast_tag_removed({ count: had.length }),
-      () =>
-        this.#edit(() =>
-          updateItems(
-            engine(),
-            had.map((t) => ({ id: t.id, changes: { tags: t.tags } })),
-          ),
-        ),
+      () => this.#edit(async () => updateItems(engine(), await back())),
       { short: m.undo_tag_removed() },
     );
   };
@@ -727,14 +733,16 @@ export class ListActions {
     await this.#edit(async () => {
       if (updates.length) await updateItems(engine(), updates);
     });
-    app.setTagColors(renameColors(colours, from, to));
+    const renamed = renameColors(colours, from, to);
+    app.setTagColors(renamed);
+    const back = await putBack(engine(), before);
     undoable(
       m.toast_tag_renamed({ count: updates.length, name: to }),
       async () => {
         await this.#edit(async () => {
-          if (before.length) await updateItems(engine(), before);
+          if (before.length) await updateItems(engine(), await back());
         });
-        app.setTagColors(colours);
+        app.setTagColors(coloursBack(colours, renamed, app.tagColors));
         if (tag && tagWithin(tag, from)) this.#ws.nav.show(`tag:${tag}`);
       },
       { short: m.undo_tag_renamed() },

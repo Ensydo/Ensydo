@@ -2,6 +2,7 @@
   import { Segment } from '#lib/components/ui/segment/index.js';
   import { AREA_ICON, BOARD_ICON, NOTEBOOK_ICON } from '#lib/list-icons.js';
   import { freshColor } from '#lib/colors.js';
+  import { changed, tintChange } from '#lib/form-changes.js';
   import { m } from '#lib/i18n.js';
   import { tick } from 'svelte';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -31,6 +32,7 @@
    */
   let {
     list,
+    now = null,
     creating = false,
     area = false,
     phone = false,
@@ -43,6 +45,8 @@
   }: {
     /** The list to edit; null (and not creating) closes it */
     list: List | null;
+    /** The list as it is now: `list` is as it was when its editor opened */
+    now?: List | null;
     /** Makes a new list instead */
     creating?: boolean;
     /** An area (docs/decisions): no template, its tasks are its lists' */
@@ -127,23 +131,26 @@
   function save(e?: SubmitEvent) {
     e?.preventDefault();
     const trimmed = name.trim();
-    const newTint = !marked ? null : color && (color !== list?.color || !tint) ? color : tint;
     if (creating) {
       onsave(
         null,
-        { name: trimmed, color, tint: newTint, icon },
+        { name: trimmed, color, tint: marked ? color : null, icon },
         template || null,
         area ? 'list' : kind,
         area || areas.length < 2 ? undefined : into || null,
       );
     } else if (list) {
-      onsave(list.id, {
-        ...(inbox || !trimmed ? {} : { name: trimmed }),
-        color,
-        tint: newTint,
-        // The Inbox always has the Inbox icon.
-        icon: inbox ? null : icon,
-      });
+      const was = { color: list.color, marked: !!list.tint };
+      const newTint = tintChange({ color, marked }, was, now ?? list);
+      // (The Inbox keeps its name and icon.)
+      const changes: ListChanges = {
+        ...changed(
+          { color, ...(inbox ? {} : { icon, ...(trimmed ? { name: trimmed } : {}) }) },
+          { ...list, name: list.name.trim() },
+        ),
+        ...(newTint === undefined ? {} : { tint: newTint }),
+      };
+      if (Object.keys(changes).length) onsave(list.id, changes);
     }
     onclose();
   }

@@ -20,16 +20,20 @@
 
   let renaming = $state<string | null>(null);
   let name = $state('');
+  /** The name as renaming started */
+  let opened = '';
 
   const count = (t: ListTemplate) => t.content.tasks.filter((x) => !x.fields.parent).length;
 
   function startRename(t: ListTemplate) {
     renaming = t.id;
-    name = t.name;
+    name = opened = t.name;
   }
 
   function finish(t: ListTemplate, save: boolean) {
-    if (save && name.trim() && name.trim() !== t.name) lists.renameTemplate(t, name.trim());
+    const next = name.trim();
+    // (Not typed in: another device's name since stays.)
+    if (save && next && next !== opened.trim() && next !== t.name) lists.renameTemplate(t, next);
     renaming = null;
   }
 

@@ -114,7 +114,7 @@
     /** The icon or colour picked in the header (a tap on the icon) */
     onlook?: (c: { icon?: string | null; color?: string | null }) => void;
     /** Its description, typed in place (PPEBEJPI) */
-    ondescribe?: (text: string) => void;
+    ondescribe?: (text: string, was: string) => void;
     /** (6p0xZrPZ) Someone else's routine this user watches: Stop watching (leaves its list) */
     onunwatch?: () => void;
     /** Someone else's routine in a list made for it: leave that list (it isn't in the sidebar) */

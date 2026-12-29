@@ -7,6 +7,8 @@ vi.mock('#lib/app.svelte.js', () => ({ app: { tagColors: {}, setTagColors: () =>
 vi.mock('#lib/tips.svelte.js', () => ({ tips: {} }));
 /** The changes written to a new list after it's made */
 const listWrites = vi.hoisted(() => [] as Record<string, unknown>[]);
+/** `updateFilter`'s arguments: the ID, the changes and what they were made over */
+const filterWrites = vi.hoisted(() => [] as unknown[][]);
 const written = vi.hoisted(() => [] as { id: string; tags: string[] }[]);
 /** Writes made (each a view update, a flip and a sync) */
 const writes = vi.hoisted(() => ({ n: 0 }));
@@ -20,6 +22,7 @@ vi.mock('@ensydo/kernel', async (original) => ({
     id: 'copy',
     summary: { copied: 0, done: false, comments: false, files: false, assigned: false },
   }),
+  updateFilter: async (_: unknown, ...args: unknown[]) => void filterWrites.push(args),
   updateList: async (_: unknown, _id: string, changes: Record<string, unknown>) => {
     listWrites.push(changes);
   },
@@ -156,6 +159,21 @@ describe('ListActions.duplicateList', () => {
       { a: { layout: 'list', notebook: true } },
     );
     expect(notebook.picked).toEqual([['copy', 'notebook']]);
+  });
+});
+
+describe('ListActions filters', () => {
+  // @feature:views.saved-filters
+  it('writes an edit over what the filter was when the editing started', () => {
+    const { ws, lists } = setUp();
+    Object.assign(ws.data, { edit: (write: () => Promise<unknown>) => write() });
+    const was = { name: 'Work', icon: null, rules: { tags: ['work'] } };
+    lists.saveFilter('f1', { ...was, name: 'Job' }, was);
+    lists.describeFilter('f1', 'Before noon', 'Before');
+    expect(filterWrites).toEqual([
+      ['f1', { ...was, name: 'Job' }, was],
+      ['f1', { description: 'Before noon' }, { description: 'Before' }],
+    ]);
   });
 });
 

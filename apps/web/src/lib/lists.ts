@@ -34,10 +34,10 @@ export const usedColors = (view: {
   habits: readonly { color: string | null }[];
 }): (string | null)[] => [...view.lists, ...view.habits].map((x) => x.color);
 
-/** What the list editor changes. */
+/** What the list editor changes (of a list there is, only what was changed in it). */
 export type ListChanges = {
   name?: string;
-  color: string | null;
-  tint: string | null;
-  icon: string | null;
+  color?: string | null;
+  tint?: string | null;
+  icon?: string | null;
 };
