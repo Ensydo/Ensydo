@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { fakeGitHub, run } from './gh-fake.test-helper.ts';
 import * as r from './gh-release.ts';
 import { Git } from './git.ts';
-import { GitHub } from './github.ts';
+import { GitHub, type GhRun } from './github.ts';
 
 /** A throwaway repo with `origin/main` (a ref of its own: the steps read it, not HEAD). */
 function repo() {
@@ -141,6 +141,38 @@ describe('notPassed', () => {
       ]),
     ).toBeNull();
   });
+  it("doesn't wait for the iPhone app's run or stop on it, but the log names it (xDzlhfj8)", () => {
+    const ios = (o: Partial<GhRun>) =>
+      run({ head_sha: s, name: 'iOS app', path: '.github/workflows/ios.yml', ...o });
+    for (const [o, says] of [
+      [{ status: 'in_progress', conclusion: null }, 'still running'],
+      [{ conclusion: 'failure' }, 'failure'],
+      [{ conclusion: 'cancelled' }, 'cancelled'],
+    ] as const) {
+      const runs = [run({ head_sha: s }), ios(o)];
+      expect(r.notPassed(runs)).toBeNull();
+      expect(r.releasedWithout(runs)).toEqual([
+        expect.stringContaining(`WARNING: iOS app ${says} (`),
+      ]);
+    }
+    expect(r.releasedWithout([run({ head_sha: s }), ios({})])).toEqual([]);
+    // It's no stand-in for CI, and any other workflow still holds the commit.
+    expect(r.notPassed([ios({})])).toBe('no CI run of its own');
+    const rust = run({ head_sha: s, name: 'Rust', path: '.github/workflows/rust.yml' });
+    expect(r.notPassed([run({ head_sha: s }), { ...rust, conclusion: 'failure' }])).toMatch(
+      /^Rust failure/,
+    );
+  });
+  it('waits for the iPhone app as soon as a release carries it', () => {
+    const release = readFileSync(
+      new URL('../../../.github/workflows/release.yml', import.meta.url),
+      'utf8',
+    );
+    expect(
+      /\bios\b|\bmacos-|xcode/i.test(release) && r.NOT_IN_RELEASE.has('.github/workflows/ios.yml'),
+      'release.yml builds for iOS: take ios.yml out of NOT_IN_RELEASE (gh-release.ts)',
+    ).toBe(false);
+  });
   it('ignores the release and the nightlies (other events)', () => {
     expect(
       r.notPassed([
@@ -231,6 +263,21 @@ describe('version', () => {
       build: '2',
     });
     expect(logs.join('\n')).toMatch(new RegExp(`${c.slice(0, 7)}: CI still running`));
+  });
+
+  it('releases a commit whose iPhone app run is still going or red, picked or named, and says so', async () => {
+    const ios = { name: 'iOS app', path: '.github/workflows/ios.yml' };
+    for (const named of [false, true])
+      for (const o of [{ status: 'in_progress', conclusion: null }, { conclusion: 'failure' }]) {
+        const { f, rp, out, logs, ctx, released } = setup();
+        rp.commit('feat: one');
+        released('v0.1.0');
+        const b = rp.commit('fix: two');
+        f.state.runs.push(run({ head_sha: b }), run({ head_sha: b, ...ios, ...o }));
+        expect(await r.version(ctx, named ? b : '')).toBe('0.1.1');
+        expect(out.sha).toBe(b);
+        expect(logs.join('\n')).toMatch(/WARNING: iOS app (still running|failure)/);
+      }
   });
 
   it('nothing qualifies: release=false, no error', async () => {
