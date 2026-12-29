@@ -2284,3 +2284,444 @@ with_db!(reset_codes_are_counted_on_their_own, async |url: String| {
         .await;
     assert_eq!(a.status, StatusCode::OK, "{}", a.body);
 });
+
+// The sign-in page's buttons come from this: one too many leads nowhere, one too few leaves
+// somebody without their way in.
+with_db!(
+    the_sign_in_page_offers_what_this_server_has,
+    async |url: String| {
+        let methods = async |w: &World| {
+            let a = w.call("GET", "/api/auth/methods", None, &[]).await;
+            assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+            a.json()
+        };
+        // Without https no browser does passkeys.
+        assert_eq!(
+            methods(&world(&url, &[])).await,
+            json!({ "password": true, "signup": true, "reset": true })
+        );
+        let https = ("ENSYDO_APP_URL", "https://app.test");
+        assert_eq!(
+            methods(&world(&url, &[https, ("ENSYDO_ANDROID_PLAY", "true")])).await,
+            json!({ "password": true, "signup": true, "reset": true,
+                "passkeyRpId": "app.test", "androidPlay": true })
+        );
+        // (localhost does without it, for developers.)
+        let local = world(&url, &[("ENSYDO_APP_URL", "http://localhost:5173")]);
+        let req = Request::get("/api/auth/methods")
+            .header("host", "localhost:5173")
+            .body(Body::empty())
+            .unwrap();
+        let res = local.app.oneshot(req).await.unwrap();
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["passkeyRpId"], "localhost");
+        // Without mail nobody gets a reset link; by invitation only, nobody signs up themselves.
+        let invite = ("ENSYDO_PASSWORD_SIGNUP", "invite");
+        assert_eq!(
+            methods(&world_with(&url, &[invite], false)).await,
+            json!({ "password": true, "signup": false, "inviteOnly": true })
+        );
+        // A new server waits for its setup link, whatever else it's set to.
+        let setup = "S".repeat(43);
+        let w = world(&url, &[("ENSYDO_SETUP_TOKEN", &setup)]);
+        let admins = "update users set role = $1 where role = $2";
+        let db = w.pool.get().await.unwrap();
+        db.execute(admins, &[&"user", &"admin"]).await.unwrap();
+        let waiting = methods(&w).await;
+        assert_eq!(waiting["signup"], false);
+        assert_eq!(waiting["inviteOnly"], true);
+    }
+);
+
+with_db!(the_server_says_who_runs_it, async |url: String| {
+    let instance = async |extra: &[(&str, &str)], mail: bool| {
+        let w = world_with(&url, extra, mail);
+        let a = w.call("GET", "/api/instance", None, &[]).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        a.json()
+    };
+    let plain = instance(&[], true).await;
+    assert_eq!(plain["operator"], json!({}));
+    assert_eq!(plain["telemetry"], "none");
+    assert_eq!(plain["shareInvites"], "email");
+    assert_eq!(plain["email"], true);
+    assert_eq!(plain["files"], false);
+    assert_eq!(plain["feedback"], false);
+    assert!(plain.get("usageStats").is_none());
+
+    // The privacy note names who runs it and says what is sent.
+    let told = instance(
+        &[
+            ("ENSYDO_OPERATOR_NAME", "Ann Example"),
+            ("ENSYDO_OPERATOR_EMAIL", "ann@example.com"),
+            ("ENSYDO_USAGE_STATS", "true"),
+            ("ENSYDO_FEEDBACK", "true"),
+            ("ENSYDO_FILES_DIR", "/tmp"),
+            ("ENSYDO_USER_DISCOVERY", "off"),
+            ("ENSYDO_PASSWORD_SIGNUP", "invite"),
+        ],
+        true,
+    )
+    .await;
+    assert_eq!(
+        told["operator"],
+        json!({ "name": "Ann Example", "email": "ann@example.com" })
+    );
+    assert_eq!(told["usageStats"], true);
+    assert_eq!(told["feedback"], true);
+    assert_eq!(told["files"], true);
+    assert_eq!(told["discovery"], false);
+    assert_eq!(told["shareInvites"], "admin");
+    let traces = ("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318");
+    assert_eq!(instance(&[traces], true).await["telemetry"], "off");
+    let on = instance(&[traces, ("ENSYDO_TELEMETRY_DEFAULT", "true")], true).await;
+    assert_eq!(on["telemetry"], "on");
+    // Open to all but without mail, nobody new can be invited to a list.
+    assert_eq!(instance(&[], false).await["shareInvites"], Value::Null);
+});
+
+with_db!(apps_sign_in_through_the_browser, async |url: String| {
+    let desktop = "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0";
+    let phone = "Mozilla/5.0 (Android 15; Mobile) Firefox/140.0";
+    let w = world(&url, &[("ENSYDO_EMAILS_VERIFIED", "true")]);
+    let cookie = signed_up(&w, "ann@example.com").await;
+    let ask = async |w: &World, agent: &str, to: Value| {
+        let mut body = json!({ "challenge": "c".repeat(43), "state": "s".repeat(16) });
+        body.as_object_mut()
+            .unwrap()
+            .extend(to.as_object().unwrap().clone());
+        let headers = [("cookie", cookie.clone()), ("user-agent", agent.to_owned())];
+        w.call("POST", "/api/auth/app-handoff", Some(body), &headers)
+            .await
+    };
+    // Each app gets its answer where only that app looks.
+    for (to, start, end) in [
+        (json!({}), "com.ensydo.app://auth?code=", ""),
+        (json!({ "to": "extension" }), "/api/auth/app-done?code=", ""),
+        (
+            json!({ "to": "desktop", "port": 1024 }),
+            "http://127.0.0.1:1024/auth?code=",
+            "",
+        ),
+        (json!({ "to": "native" }), "intent://auth?code=", ";end"),
+    ] {
+        let a = ask(&w, desktop, to.clone()).await;
+        assert_eq!(a.status, StatusCode::OK, "{to} {}", a.body);
+        let redirect = a.json()["redirect"].as_str().unwrap().to_owned();
+        assert!(redirect.starts_with(start), "{to} {redirect}");
+        assert!(redirect.ends_with(end), "{to} {redirect}");
+        assert!(redirect.contains(&format!("&state={}", "s".repeat(16))));
+    }
+    // On a phone any app may listen on a port, so the session isn't handed to one.
+    for (agent, to) in [
+        (phone, json!({ "to": "desktop", "port": 1024 })),
+        (desktop, json!({ "to": "desktop" })),
+        (desktop, json!({ "to": "desktop", "port": 80 })),
+        (desktop, json!({ "to": "desktop", "port": 1024.5 })),
+        // What goes into the address can't bring parameters of its own.
+        (desktop, json!({ "state": "s&code=somebody-else" })),
+        (desktop, json!({ "state": "short" })),
+        (desktop, json!({ "challenge": "c".repeat(42) })),
+    ] {
+        let a = ask(&w, agent, to.clone()).await;
+        assert_eq!(a.status, StatusCode::BAD_REQUEST, "{to} {}", a.body);
+    }
+    // Where the phone's links go to the verified app only, no other app gets the answer.
+    let linked = world(&url, &[("ENSYDO_ANDROID_APP_LINK_LOGIN", "true")]);
+    let a = ask(&linked, phone, json!({})).await;
+    let redirect = a.json()["redirect"].as_str().unwrap().to_owned();
+    assert!(
+        redirect.starts_with("http://app.test/api/auth/app-callback?code="),
+        "{redirect}"
+    );
+    let a = ask(&linked, phone, json!({ "to": "native" })).await;
+    assert_eq!(a.status, StatusCode::BAD_REQUEST, "{}", a.body);
+});
+
+with_db!(the_way_back_to_the_app, async |url: String| {
+    let w = world(&url, &[]);
+    let page = async |path: &str| w.call("GET", path, None, &[]).await;
+    assert!(
+        page("/api/auth/app-done?code=x")
+            .await
+            .body
+            .contains("Logged in.")
+    );
+    for failed in ["", "?code=", "?login_error=1"] {
+        let a = page(&format!("/api/auth/app-done{failed}")).await;
+        assert!(a.body.contains("Login failed."), "{}", a.body);
+    }
+    for (path, app) in [
+        ("/api/auth/app-callback", "package=com.ensydo.app;"),
+        ("/api/auth/app-native", "package=com.ensydo.nativeapp;"),
+    ] {
+        // The button brings code, link and state along; nothing else, and no markup.
+        let a = page(&format!(
+            "{path}?code=c1&link=l1&state=s1&other=no&login_error=%22%3E%3Cscript%3E"
+        ))
+        .await;
+        assert!(a.body.contains("Logged in."), "{}", a.body);
+        assert!(
+            a.body.contains("code=c1&amp;link=l1&amp;state=s1"),
+            "{}",
+            a.body
+        );
+        assert!(a.body.contains(app), "{}", a.body);
+        assert!(
+            !a.body.contains("other") && !a.body.contains("<script"),
+            "{}",
+            a.body
+        );
+        // The code is in this address: no cache keeps it, no other site is told.
+        assert_eq!(a.headers["cache-control"], "no-store");
+        assert_eq!(a.headers["referrer-policy"], "no-referrer");
+        let a = page(&format!("{path}?login_error=expired")).await;
+        assert!(a.body.contains("Login failed."), "{}", a.body);
+        assert!(a.body.contains("login_error=expired"), "{}", a.body);
+    }
+});
+
+// Somebody guessing at an address from everywhere uses up its tries; a device that signed in
+// before still gets in, a new one has to wait.
+with_db!(
+    a_known_device_gets_in_while_others_guess,
+    async |url: String| {
+        use ensydo_server::login_devices::new_login_device;
+        let w = world(&url, &[]);
+        let email = "guessed@example.com";
+        let known = new_login_device(&w.state.data_key, email).unwrap();
+        // The address's 100 tries an hour, used up.
+        let hour = 60 * 60 * 1000;
+        w.state
+            .counter
+            .add(&format!("login-email:{email}"), hour, 100)
+            .await
+            .unwrap();
+        let login = async |device: Option<&str>| {
+            let mut body = json!({ "email": email, "password": PASSWORD });
+            if let Some(device) = device {
+                body["device"] = json!(device);
+            }
+            w.post("/api/auth/password/login", body).await.status
+        };
+        // (No such account: past the limit it's only the password that is wrong.)
+        assert_eq!(login(None).await, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(login(Some("made-up")).await, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(login(Some(&known)).await, StatusCode::UNAUTHORIZED);
+    }
+);
+
+with_db!(
+    a_shared_list_s_mail_opens_an_account_where_sign_up_is_open,
+    async |url: String| {
+        let w = world(&url, &[]);
+        let ann = account(&w).await;
+        let db = w.pool.get().await.unwrap();
+        let (token, bob) = ("P".repeat(43), "bob@example.com");
+        let list = uuid::Uuid::from_u128(1);
+        db.batch_execute(&format!(
+            "begin;
+             insert into spaces (id, kind) values ('{list}', 'list');
+             insert into space_members (space_id, user_id, role) values ('{list}', '{ann}', 'owner');
+             commit;"
+        ))
+        .await
+        .unwrap();
+        let key = &w.state.data_key;
+        db.execute(
+            "insert into pending_shares
+               (space_id, from_user, via, token_hash, email_enc, email_hmac, expires_at)
+             values ($1, $2, 'email', $3, $4, $5, now() + interval '1 day')",
+            &[
+                &list,
+                &ann,
+                &ensydo_server::auth::hash_token(&token),
+                &key.seal_email(bob).unwrap(),
+                &key.email_lookup(bob).unwrap(),
+            ],
+        )
+        .await
+        .unwrap();
+        let join = json!({ "email": bob, "password": PASSWORD, "invite": token });
+        // On an invite-only server only an admin lets people in, not everybody who shares a list.
+        let closed = world(&url, &[("ENSYDO_PASSWORD_SIGNUP", "invite")]);
+        let a = closed.post("/api/auth/password/signup", join.clone()).await;
+        assert_eq!(a.body, r#"{"error":"invalid_invite"}"#);
+        // The link came to that address, so no code is asked for; it works once.
+        let a = w.post("/api/auth/password/signup", join.clone()).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        let eve = json!({ "email": "eve@example.com", "password": PASSWORD, "invite": token });
+        for again in [join, eve] {
+            let a = w.post("/api/auth/password/signup", again).await;
+            assert_eq!(a.body, r#"{"error":"invalid_invite"}"#);
+        }
+    }
+);
+
+with_db!(
+    admins_answer_feedback_and_agents_only_draft,
+    async |url: String| {
+        let w = world(&url, &[("ENSYDO_FEEDBACK", "true")]);
+        let ann = account(&w).await;
+        let db = w.pool.get().await.unwrap();
+        db.execute("update users set role = 'admin' where id = $1", &[&ann])
+            .await
+            .unwrap();
+        let agent: uuid::Uuid = db
+            .query_one(
+                "insert into users (owner_id, feedback_drafts) values ($1, true) returning id",
+                &[&ann],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        let bearer = |token: String| [("authorization", format!("Bearer {token}"))];
+        let admin = bearer(signed_in(&w, ann).await.0);
+        let bot = bearer(signed_in(&w, agent).await.0);
+
+        // Someone without an account sends a picture and leaves an address.
+        let (id, key) = ("00000000-0000-4000-8000-0000000000f1", "k".repeat(43));
+        let sent = json!({
+            "id": id, "key": key, "text": "The list jumps", "error": "TypeError: x",
+            "screenshot": { "type": "image/png", "data": "QUJD" },
+            "locale": "en", "mode": "local", "email": "cy@example.com",
+            "device": { "version": "1.0", "platform": "web", "language": "en", "errors": ["E1"] },
+        });
+        let a = w.post("/api/feedback", sent.clone()).await;
+        assert_eq!(a.status, StatusCode::CREATED, "{}", a.body);
+        // The admin hears of it, without what it says; sent again, not once more.
+        let notice = w.mails_to("a@example.com", 1).await;
+        assert!(!notice[0].1.contains("jumps"), "{}", notice[0].1);
+        assert!(notice[0].1.contains("/settings/feedback"));
+        assert_eq!(w.post("/api/feedback", sent).await.status, StatusCode::OK);
+
+        let path = format!("/api/feedback/admin/{id}");
+        let sub = |what: &str| format!("{path}/{what}");
+        let thread = async || w.call("GET", &path, None, &admin).await.json();
+        for reader in [&admin, &bot] {
+            let a = w.call("GET", "/api/feedback/admin", None, reader).await;
+            assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+            assert_eq!(a.headers["cache-control"], "no-store");
+            let item = &a.json()["items"][0];
+            assert_eq!(
+                (
+                    &item["id"],
+                    &item["status"],
+                    &item["preview"],
+                    &item["draft"]
+                ),
+                (
+                    &json!(id),
+                    &json!("new"),
+                    &json!("The list jumps"),
+                    &json!(false)
+                )
+            );
+        }
+        let shown = thread().await;
+        assert_eq!(
+            shown["email"],
+            json!({ "address": "cy@example.com", "account": false })
+        );
+        assert_eq!(shown["device"]["errors"], json!(["E1"]));
+        assert_eq!(shown["messages"][0]["error"], "TypeError: x");
+
+        // A stranger's file: shown as the picture it claims to be, never run as a page.
+        let message = shown["messages"][0]["id"].as_str().unwrap();
+        let shot = w
+            .call("GET", &sub(&format!("screenshot/{message}")), None, &admin)
+            .await;
+        assert_eq!((shot.status, shot.body.as_str()), (StatusCode::OK, "ABC"));
+        for (name, value) in [
+            ("content-type", "image/png"),
+            ("cache-control", "private, no-store"),
+            ("content-security-policy", "default-src 'none'; sandbox"),
+            ("x-content-type-options", "nosniff"),
+        ] {
+            assert_eq!(shot.headers[name], value);
+        }
+
+        // The agent drafts; sending and closing stay with the admin.
+        let text = |t: &str| Some(json!({ "text": t }));
+        let done = StatusCode::NO_CONTENT;
+        let drafted = w.call("PUT", &sub("draft"), text(" Thanks! "), &bot).await;
+        assert_eq!(drafted.status, done, "{}", drafted.body);
+        let draft = thread().await["draft"].clone();
+        assert_eq!(
+            (&draft["text"], &draft["by"]),
+            (&json!("Thanks!"), &json!(agent.to_string()))
+        );
+        let fixed = Some(json!({ "status": "fixed", "version": "2.1" }));
+        for (what, body) in [("reply", text("From the bot")), ("status", fixed.clone())] {
+            let a = w.call("POST", &sub(what), body, &bot).await;
+            assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+        }
+        let a = w.call("DELETE", &sub("draft"), None, &bot).await;
+        assert_eq!(a.status, done, "{}", a.body);
+        assert_eq!(thread().await["draft"], Value::Null);
+
+        // The reply reaches the app and the address; what was drafted goes.
+        w.call("PUT", &sub("draft"), text("Old"), &bot).await;
+        let a = w
+            .call("POST", &sub("reply"), text("Which list?"), &admin)
+            .await;
+        assert_eq!(a.status, done, "{}", a.body);
+        let mail = w.mails_to("cy@example.com", 1).await;
+        assert!(mail[0].1.contains("Which list?"), "{}", mail[0].1);
+        let now = thread().await;
+        assert_eq!(
+            (&now["status"], &now["draft"]),
+            (&json!("replied"), &Value::Null)
+        );
+        let a = w.call("POST", &sub("status"), fixed, &admin).await;
+        assert_eq!(a.status, done, "{}", a.body);
+        let theirs = async || {
+            let a = w.post("/api/feedback/replies", json!({ "key": key })).await;
+            a.json()["threads"][0].clone()
+        };
+        let mine = theirs().await;
+        assert_eq!(
+            (&mine["status"], &mine["fixedIn"]),
+            (&json!("fixed"), &json!("2.1"))
+        );
+        assert_eq!(mine["messages"][1]["text"], "Which list?");
+        assert_eq!(mine["messages"][1]["team"], true);
+
+        // They answer: it waits for the team again. Closed, it stays closed.
+        let more = json!({ "key": key, "messageId": agent.to_string(), "text": "The first one" });
+        let a = w.post(&format!("/api/feedback/threads/{id}"), more).await;
+        assert_eq!(a.status, done, "{}", a.body);
+        assert_eq!(thread().await["status"], "waiting");
+        let close = Some(json!({ "status": "closed" }));
+        w.call("POST", &sub("status"), close, &admin).await;
+        assert_eq!(thread().await["status"], "closed");
+        // The notice went out once in all that (mails go out after the answer).
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(w.mails_to("a@example.com", 1).await.len(), 1);
+
+        // A server that takes no feedback says so, instead of keeping what nobody reads.
+        let off = world(&url, &[]);
+        let lost = json!({
+            "id": uuid::Uuid::from_u128(9).to_string(), "key": key, "text": "Hi",
+            "locale": "en", "mode": "local",
+        });
+        let a = off.post("/api/feedback", lost).await;
+        assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+        let a = off.call("GET", "/api/feedback/admin", None, &admin).await;
+        assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+
+        // One address can't flood the inbox: five an hour (three sent above).
+        for (n, status) in [
+            (2, StatusCode::CREATED),
+            (3, StatusCode::CREATED),
+            (4, StatusCode::TOO_MANY_REQUESTS),
+        ] {
+            let one = json!({
+                "id": uuid::Uuid::from_u128(n).to_string(), "key": key, "text": "Hi",
+                "locale": "en", "mode": "local",
+            });
+            assert_eq!(w.post("/api/feedback", one).await.status, status, "{n}");
+        }
+    }
+);
