@@ -1116,6 +1116,9 @@ public struct Settings: Hashable, Sendable, Decodable {
   public let prefs: Prefs
   /// What a swipe can do, in the order offered.
   public let swipeOptions: [String]
+  /// What a task's details can have as buttons, and those chosen; both in the row's order.
+  public let detailOptions: [String]
+  public let detailShown: [String]
   /// On a `task` and on a `note`.
   public let swipes: [String: Swipes]
   /// `auto`, `12` or `24`.

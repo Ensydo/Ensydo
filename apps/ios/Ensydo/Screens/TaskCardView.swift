@@ -56,6 +56,10 @@ struct TaskCardView: View {
   /// What happened to it.
   @State private var looking = false
   @State private var assigning = false
+  @State private var attaching: AttachWay?
+  @State private var copying = false
+  /// Counts up: a comment is to be typed.
+  @State private var commenting = 0
   /// The event for another calendar, as its sheet shows.
   @State private var event: TaskEvent?
   /// Whom it can be given to.
@@ -127,7 +131,10 @@ struct TaskCardView: View {
             chips(card) { withAnimation(.snappy) { scroller.scrollTo("comments", anchor: .top) } }
               .padding(.horizontal, 12)
               .padding(.vertical, 10)
-            band(card)
+            band(card) {
+              withAnimation(.snappy) { scroller.scrollTo("comments", anchor: .top) }
+              commenting += 1
+            }
           }
           .background(Tone.card)
           .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { foot = $0 }
@@ -362,7 +369,7 @@ struct TaskCardView: View {
       if AttachmentsView.shown(card, session.files) {
         AttachmentsView(card: card).padding(.horizontal, 14).padding(.top, 24)
       }
-      CommentsView(card: card).padding(.horizontal, 14).padding(.top, 24).id("comments")
+      CommentsView(card: card, writing: commenting).padding(.horizontal, 14).padding(.top, 24).id("comments")
     }
     .padding(.bottom, 8)
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -600,8 +607,9 @@ struct TaskCardView: View {
 
   // MARK: The band
 
-  private func band(_ card: TaskCard) -> some View {
-    CardBand(label: "Done", id: "close card") {
+  private func band(_ card: TaskCard, comment: @escaping () -> Void) -> some View {
+    let shown = buttons(card)
+    return CardBand(label: "Done", id: "close card") {
       save(focus)
       dismiss()
     } place: {
@@ -616,29 +624,8 @@ struct TaskCardView: View {
       .accessibilityValue(card.row.listName)
       .accessibilityIdentifier("move")
     } tools: {
-      if !card.row.isNote, card.when.chip == nil {
-        Button { plan(.main) } label: { BandIcon(icon: .calendar) }
-          .buttonStyle(.plain)
-          .guideMark(.when, task: card.id)
-          .accessibilityLabel("When")
-          .accessibilityIdentifier("when")
-      }
-      if card.checklistAllowed {
-        Button {
-          turn(card)
-        } label: {
-          BandIcon(icon: .checklist, color: card.checklistMode ? Tone.primaryText : Tone.mutedForeground)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(card.checklistMode ? "Back to notes" : "Make a checklist")
-      }
-      if card.viewOnly != true {
-        AttachButton(purpose: .init(task: card.id, comment: false)) {
-          session.files.attach($0, to: card.id)
-        } label: {
-          BandIcon(icon: .attachment)
-        }
-        .accessibilityIdentifier("attach")
+      BandTools(count: shown.count) {
+        ForEach(shown, id: \.self) { quick($0, card, comment: comment) }
       }
       Menu { more(card) } label: { BandIcon(icon: .more) }
         .simultaneousGesture(
@@ -647,7 +634,96 @@ struct TaskCardView: View {
         .guideMark(.more, task: card.id)
         .accessibilityLabel("More")
         .accessibilityIdentifier("more")
+        .attaching($attaching, for: .init(task: card.id, comment: false), copying: $copying) {
+          session.files.attach($0, to: card.id)
+        }
     }
+  }
+
+  // @feature:tasks.detail-actions
+  /// The actions chosen in Settings that this task has; the guide points at When.
+  private func buttons(_ card: TaskCard) -> [DetailAction] {
+    let chosen = session.detailActions
+    return (guided && !chosen.contains(.due) ? [.due] + chosen : chosen).filter { offered($0, card) }
+  }
+
+  private func offered(_ action: DetailAction, _ card: TaskCard) -> Bool {
+    switch action {
+    case .due: !card.row.isNote && card.when.chip == nil
+    case .deadline, .priority, .subtask: !card.row.isNote
+    case .assign: !card.row.isNote && !others.people.isEmpty
+    case .checklist: card.checklistAllowed
+    case .attach: card.viewOnly != true
+    case .follow: others.canFollow
+    case .pin: !card.row.done
+    case .link: session.link(to: card.code) != nil
+    case .tags, .comment, .activity, .duplicate: true
+    }
+  }
+
+  @ViewBuilder private func quick(
+    _ action: DetailAction, _ card: TaskCard, comment: @escaping () -> Void
+  ) -> some View {
+    switch action {
+    case .due:
+      press(action, id: "when") { plan(.main) }
+        .guideMark(.when, task: card.id)
+    case .checklist:
+      press(
+        action, name: card.checklistMode ? "Back to notes" : "Make a checklist",
+        color: card.checklistMode ? Tone.primaryText : Tone.mutedForeground
+      ) { turn(card) }
+    case .attach:
+      Menu { AttachWays { attaching = $0 } } label: {
+        BandIcon(icon: .attachment).opacity(copying ? 0 : 1)
+          .overlay { if copying { ProgressView() } }
+      }
+      .disabled(copying)
+      .accessibilityLabel(action.name)
+      .accessibilityIdentifier("attach")
+    case .priority:
+      Menu {
+        Priorities(on: card.row.priority) { session.prioritise([card.id], $0) }
+      } label: {
+        BandIcon(icon: .flag, color: Tone.priority(card.row.priority) ?? Tone.mutedForeground)
+      }
+      .accessibilityLabel(action.name)
+      .accessibilityIdentifier("quick priority")
+    case .follow:
+      press(
+        action, name: card.following ? "Unfollow" : "Follow",
+        icon: card.following ? .bellOff : .bell
+      ) { session.follow(card.id, !card.following) }
+    case .pin:
+      press(
+        action, name: card.row.pinned ? "Unpin" : "Pin", icon: card.row.pinned ? .unpin : .pin
+      ) { session.pin([card.id]) }
+    case .deadline: press(action) { plan(.deadline) }
+    case .assign: press(action) { assign() }
+    case .tags: press(action) { tag() }
+    case .subtask: press(action) { split(card) }
+    case .comment: press(action, act: comment)
+    case .activity: press(action) { looking = true }
+    case .link: press(action) { UIPasteboard.general.url = session.link(to: card.code) }
+    case .duplicate: press(action) { session.duplicate([card.id]) }
+    }
+  }
+
+  private func press(
+    _ action: DetailAction, name: LocalizedStringKey? = nil, id: String? = nil, icon: Icon? = nil,
+    color: Color = Tone.mutedForeground, act: @escaping () -> Void
+  ) -> some View {
+    Button(action: act) { BandIcon(icon: icon ?? action.icon, color: color) }
+      .buttonStyle(.plain)
+      .accessibilityLabel(name ?? action.name)
+      .accessibilityIdentifier(id ?? "quick \(action.rawValue)")
+  }
+
+  private func split(_ card: TaskCard) {
+    splitting = true
+    // Its field is there from the next frame on.
+    Task { focus = .subtask }
+    if !session.guide.running { session.tips.explain(.subtask, on: card.id) }
   }
 
   /// The lists it can go to, and its own list's sections.
@@ -689,6 +765,19 @@ struct TaskCardView: View {
       session.pin([card.id])
     }
     Menu("Move", systemImage: "folder") { places(card) }
+    let shown = buttons(card)
+    if offered(.due, card), !shown.contains(.due) {
+      Button("When", systemImage: "calendar") { plan(.main) }
+    }
+    if offered(.checklist, card), !shown.contains(.checklist) {
+      Button(
+        card.checklistMode ? "Back to notes" : "Make a checklist", systemImage: "checklist"
+      ) { turn(card) }
+    }
+    if offered(.attach, card), !shown.contains(.attach) {
+      Menu("Attach a file", systemImage: "paperclip") { AttachWays { attaching = $0 } }
+        .disabled(copying)
+    }
     Button("Tags", systemImage: "tag") { tag() }
     if !card.row.isNote {
       if !others.people.isEmpty {
@@ -700,12 +789,7 @@ struct TaskCardView: View {
       Button("Deadline", systemImage: "hourglass") { plan(.deadline) }
       Button("Someday", systemImage: "sofa") { session.when(card.id, .someday) }
       if card.subtasks.isEmpty {
-        Button("Add a subtask", systemImage: "plus") {
-          splitting = true
-          // Its field is there from the next frame on.
-          Task { focus = .subtask }
-          if !session.guide.running { session.tips.explain(.subtask, on: card.id) }
-        }
+        Button("Add a subtask", systemImage: "plus") { split(card) }
       }
     }
     Button("Duplicate", systemImage: "plus.square.on.square") { session.duplicate([card.id]) }
