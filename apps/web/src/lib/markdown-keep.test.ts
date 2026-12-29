@@ -6,26 +6,38 @@
  */
 import { Editor } from '@tiptap/core';
 import type { Node } from '@tiptap/pm/model';
-import { describe, expect, it } from 'vitest';
+import { EditorState } from '@tiptap/pm/state';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MarkdownPaste, markdownSchema, ownMarkdown } from './markdown-schema.js';
 import { STYLES } from './markdown-styles.fixture.js';
 import { keepSource } from './markdown-writer.js';
 import { SafeCodeBlock } from './safe-markdown.js';
 
-/** An editor that holds `markdown`, as a description's (MarkdownEditor.svelte) */
-function open(markdown: string) {
-  const element = document.body.appendChild(document.createElement('div'));
-  const editor = new Editor({
-    element,
+/** An editor made with `content`, as a description's (MarkdownEditor.svelte) */
+const make = (content: string) =>
+  new Editor({
+    element: document.body.appendChild(document.createElement('div')),
     extensions: [
       ...markdownSchema({ readonly: false }),
       SafeCodeBlock,
       ownMarkdown(),
       MarkdownPaste,
     ],
-    content: markdown,
+    content,
     contentType: 'markdown',
   });
+
+/** One editor for all texts: making one takes several times as long as what's tested in it */
+let editor: Editor;
+beforeAll(() => {
+  editor = make('');
+});
+afterAll(() => editor.destroy());
+
+/** The editor as just opened with `markdown`: no undo, nothing held */
+function open(markdown: string) {
+  const doc = editor.schema.nodeFromJSON(editor.markdown!.parse(markdown));
+  editor.view.updateState(EditorState.create({ doc, plugins: editor.state.plugins }));
   const hold = keepSource(editor);
   hold(markdown);
   return {
@@ -47,10 +59,6 @@ function open(markdown: string) {
     type(text: string, into: string) {
       const at = this.at(into) + 1 + into.length;
       editor.view.dispatch(editor.state.tr.insertText(text, at));
-    },
-    close() {
-      editor.destroy();
-      element.remove();
     },
   };
 }
@@ -77,7 +85,6 @@ function each(run: (e: ReturnType<typeof open>, md: string) => void, need: 'Abov
         failed.push(`${name} ${JSON.stringify(md)}: ${(error as Error).message}`);
       }
     }
-    e.close();
   }
   expect(failed.join('\n\n')).toBe('');
   // (Those left out take the last paragraph in: a code block never closed, a list's last item.)
@@ -93,7 +100,16 @@ describe('an edit leaves the text of every other block as it was written', () =>
     }, 'Above');
   });
 
-  it('typed above and below, undone and done again', () => {
+  it('typed below the text the editor was made with', () => {
+    const md = 'Title\n===\n\n* a\n* b\n\nBelow\n';
+    const made = make(md);
+    keepSource(made)(md);
+    made.commands.insertContentAt(made.state.doc.content.size - 1, ' x');
+    expect(made.getMarkdown()).toBe(md.replace('Below', 'Below x'));
+    made.destroy();
+  });
+
+  it('typed above, undone and done again', () => {
     each((e, md) => {
       e.type(' x', 'Above');
       const typed = md.replace('Above', 'Above x');
@@ -103,6 +119,9 @@ describe('an edit leaves the text of every other block as it was written', () =>
       e.editor.commands.redo();
       expect(e.editor.getMarkdown()).toBe(typed);
     }, 'Above');
+  });
+
+  it('typed below', () => {
     each((e, md) => {
       e.type(' x', 'Below');
       expect(e.editor.getMarkdown()).toBe(md.replace('Below', 'Below x'));
@@ -161,6 +180,5 @@ describe('an edit leaves the text of every other block as it was written', () =>
     });
     e.editor.view.dispatch(e.editor.state.tr.setNodeAttribute(box, 'checked', true));
     expect(e.editor.getMarkdown()).toBe(md.replace('[ ] milk', '[x] milk'));
-    e.close();
   });
 });
