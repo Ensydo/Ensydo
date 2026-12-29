@@ -159,6 +159,10 @@ pub struct Bridge {
     /// Whether this engine's first [`SyncOp::FirstSync`] check ran: at its first sync, never at
     /// open (a local profile opens and never syncs, so it has no first sync to show).
     pub first_sync_checked: Cell<bool>,
+    /// Whether this engine put this device on the user's list of their devices (or found it there),
+    /// once a sync worked.
+    #[cfg(feature = "screens")]
+    pub device_listed: Cell<bool>,
     /// The lists the last sync left out at their owner's storage limit (`onFull`), for
     /// [`SyncOp::LeftOut`].
     pub full: RefCell<Vec<String>>,
