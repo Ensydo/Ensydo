@@ -12,7 +12,6 @@
     <string name="account_offline_detail">Änderungen bleiben auf diesem Gerät und werden synchronisiert, sobald du wieder online bist.</string>
     <string name="account_error_detail">Deine Änderungen sind auf diesem Gerät sicher. Versuch es noch einmal.</string>
     <string name="sync_now">Jetzt synchronisieren</string>
-    <string name="menu_help_short">Hilfe</string>
     <string name="menu_help">Hilfe &amp; Tipps</string>
     <string name="app_menu_site">Website</string>
     <string name="action_logout">Abmelden</string>

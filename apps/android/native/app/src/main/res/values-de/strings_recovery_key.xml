@@ -25,7 +25,6 @@
     <string name="rk_file_title">Ensydo-Wiederherstellungsschlüssel</string>
     <string name="rk_file_account">Konto: %1$s</string>
     <string name="rk_file_created">Erstellt: %1$s</string>
-    <string name="rk_file_only_way">Wenn du deine Passphrase oder dein Passwort vergisst, kommst du nur mit diesem Schlüssel wieder an deine Daten. Sonst kann das niemand, auch nicht der Admin des Servers.</string>
     <string name="rk_file_only_way_password">Wenn du dein Passwort vergisst, kommst du nur mit diesem Schlüssel wieder an deine Daten. Sonst kann das niemand, auch nicht der Admin des Servers.</string>
     <string name="rk_file_keep">Bewahre ihn sicher auf, z. B. in einem Passwortmanager.</string>
     <string name="rk_check_offer_title">Hast du deinen Wiederherstellungsschlüssel noch?</string>

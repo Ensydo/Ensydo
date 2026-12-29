@@ -5,7 +5,6 @@
     <string name="calendars_link">Calendar link (ICS)</string>
     <string name="calendars_link_hint">Google: Settings › your calendar › Secret address in iCal format. Outlook: Settings › Calendar › Shared calendars › Publish, ICS link. iCloud: Calendar Information › Public Calendar.</string>
     <string name="calendars_name">Name</string>
-    <string name="calendars_color">Colour</string>
     <string name="calendars_checking">Checking…</string>
     <string name="calendars_none">No calendars yet.</string>
     <string name="calendars_show">Show</string>
