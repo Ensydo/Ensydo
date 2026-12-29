@@ -186,6 +186,21 @@ fn to_next(me: &str, cur: &Obj, on: &On, next: &mut dyn FnMut(&str) -> String) -
     changed_by(me, cur, &changes, next)
 }
 
+/// What a completed copy has as the task had it, so with the time it was written there.
+const FROM_THE_TASK: [&str; 11] = [
+    "title",
+    "body",
+    "order",
+    "deadline",
+    "priority",
+    "tags",
+    "section",
+    "assignee",
+    "createdBy",
+    "assignedBy",
+    "checklistMode",
+];
+
 /// `completeItem`: marks a task done at `now` (ms). A repeating task with a due date moves to its
 /// next occurrence instead, and a completed copy stays behind as the record of this one; returns
 /// that copy's ID, else `None`. `cancelled`: closed as "Won't do".
@@ -208,10 +223,10 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         update_item(engine, id, done_changes(now, cancelled)?).await?;
         return Ok(None);
     };
-    // The copy's ID is the occurrence's, so completions on two devices make one record. Its notes
-    // keep the time they were written, and below it starts from what the task had synced: else a
-    // copy with the notes as they were, but completed later, would win over one with a line added
-    // (S1AkmHuz).
+    // The copy's ID is the occurrence's, so completions on two devices make one record. What it
+    // takes from the task keeps the time it was written: else a copy with the title as it was, but
+    // completed later, would win over one renamed before (AfgZ1ESQ). Its notes besides start from
+    // what the task had synced (below), so that a line added to one copy stays (S1AkmHuz).
     let due = time_of(&p, "start");
     let date = date_of(&on.start);
     // (Or the one from todo's label, where this device has it already.)
@@ -253,7 +268,11 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     put("checklist", field("checklist"));
     let me = engine.personal_space().to_owned();
     let values = authored_by(&me, &values);
-    let written = time_of(&p, "body");
+    let written: Vec<(&str, String)> = FROM_THE_TASK
+        .iter()
+        .map(|&k| (k, time_of(&p, k)))
+        .filter(|(_, time)| !time.is_empty())
+        .collect();
     let made = Cell::new(false);
     let next = engine.edit_clock();
     let space_id = record.space_id.clone();
@@ -289,9 +308,15 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
                         (values.get("body"), out.get_mut("fields"))
                     {
                         fields.insert("body".into(), body.clone());
-                        if !written.is_empty() && written != t {
-                            out.insert("ts".into(), json!({ "body": written }));
+                    }
+                    let mut ts = Obj::new();
+                    for (k, time) in &written {
+                        if *time != t && fields_of(&out).contains_key(*k) {
+                            ts.insert((*k).to_owned(), json!(time));
                         }
+                    }
+                    if !ts.is_empty() {
+                        out.insert("ts".into(), Value::Object(ts));
                     }
                     made.set(true);
                     return Ok(out);
