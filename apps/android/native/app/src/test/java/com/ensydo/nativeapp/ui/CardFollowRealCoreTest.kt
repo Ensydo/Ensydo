@@ -21,6 +21,7 @@ import com.ensydo.nativeapp.core.FilesNote
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.RealCore
+import com.ensydo.nativeapp.screens.selection.BatchEvents
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.shared.Vault
 import java.io.FileNotFoundException
@@ -349,5 +350,124 @@ class CardFollowRealCoreTest {
             until("the note gone") { trashed() == false }
             assertEquals(id, onlyTaskIn(vm, vm.states.value.inboxId!!))
         }
+    }
+
+    /** The card's Restore while the toast of its Delete forever still shows: the task stays, whether the restore is this phone's or synced. */
+    // @feature:history.trash
+    @Test
+    fun aTaskRestoredWhileItsDeleteForeverWaitsStays() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val (vm, id) = started()
+        vm.screens.watch(Route.Trash.coreKey) {}.use {
+            fun inTrash() = vm.screens.read(Route.Trash.coreKey)?.contains(id) == true
+            for (here in listOf(true, false)) {
+                deleted(vm, id) { vm.trash(id) }
+                vm.purgeLater("taskPurged", id)
+                val toast = vm.undoToast.value!!
+                if (here) {
+                    vm.restoreTask(id)
+                    assertNull("nothing left to undo", vm.undoToast.value)
+                    assertEquals(emptySet<String>(), vm.purging.value)
+                } else {
+                    BatchEvents.send(vm.screens, "restore", listOf(id))
+                }
+                // The toast's time is over, right after the restore.
+                vm.undoGone(toast)
+                until("the purge's end") { vm.purging.value.isEmpty() }
+                until("out of the trash") { !inTrash() }
+                settled(vm)
+                assertEquals(id, onlyTaskIn(vm, vm.states.value.inboxId!!))
+            }
+        }
+    }
+
+    /** The same for a list and its task, taken out of an Empty trash whose other task still goes. */
+    // @feature:history.trash
+    @Test
+    fun aListRestoredWhileTheTrashIsBeingEmptiedStaysAndTheRestGoes() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val (vm, id) = started()
+        val list = errands(vm)!!
+        vm.screens.watch(Route.Trash.coreKey) {}.use {
+            fun trash() = vm.screens.read(Route.Trash.coreKey).orEmpty()
+            deleted(vm, id) { vm.trash(id) }
+            deleted(vm, list) { vm.trashList(list) }
+            vm.emptyTrash(listOf(id), listOf(list))
+            val toast = vm.undoToast.value!!
+            vm.restoreList(Route.Trash, list)
+            assertEquals("the other one can still be undone", toast, vm.undoToast.value)
+            assertEquals(setOf(id), vm.purging.value)
+            vm.undoGone(toast)
+            until("the purge's end") { vm.purging.value.isEmpty() }
+            until("an empty trash") { id !in trash() && list !in trash() }
+            until("the list back") { errands(vm) == list }
+        }
+    }
+
+    /** Restored out of an Empty trash and deleted for good again: that has its own Undo, which the first toast's end leaves alone. */
+    // @feature:history.trash
+    @Test
+    fun aRestoredTasksNextDeleteForeverHasItsOwnUndo() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val (vm, id) = started()
+        val list = errands(vm)!!
+        vm.screens.watch(Route.Trash.coreKey) {}.use {
+            deleted(vm, id) { vm.trash(id) }
+            deleted(vm, list) { vm.trashList(list) }
+            vm.emptyTrash(listOf(id), listOf(list))
+            val first = vm.undoToast.value!!
+            vm.restoreTask(id)
+            until("out of the trash") { vm.screens.read(Route.Trash.coreKey)?.contains(id) == false }
+            // (Another device can put it back in the trash with the first toast still up; what's held back here doesn't depend on it.)
+            vm.purgeLater("taskPurged", id)
+            vm.undoGone(first)
+            until("the list's end") { list !in vm.purging.value }
+            assertEquals("still held back", setOf(id), vm.purging.value)
+            vm.undo(vm.undoToast.value!!)
+            assertEquals(emptySet<String>(), vm.purging.value)
+        }
+    }
+
+    /** Its whole list is about to go for good: restored from its card, the task stays, and so does the list, in the trash. */
+    // @feature:history.trash
+    @Test
+    fun aTaskRestoredWhileItsListsDeleteForeverWaitsStays() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val (vm, _) = started()
+        val list = errands(vm)!!
+        vm.open(list)
+        val before = vm.addEnds.newest
+        vm.addTask("Eggs")
+        until("the list's task") { vm.addEnds.newest != before }
+        val id = vm.addEnds.newest!!
+        vm.screens.watch(Route.Trash.coreKey) {}.use {
+            deleted(vm, id) { vm.trash(id) }
+            deleted(vm, list) { vm.trashList(list) }
+            vm.purgeLater("listPurged", list)
+            val toast = vm.undoToast.value!!
+            vm.restoreTask(id, list)
+            assertNull("nothing left to undo", vm.undoToast.value)
+            vm.undoGone(toast)
+            settled(vm)
+            assertEquals("the list in the trash", true, vm.screens.read(Route.Trash.coreKey)?.contains(list))
+            vm.restoreList(Route.Trash, list)
+            assertEquals(id, onlyTaskIn(vm, list))
+        }
+    }
+
+    /** What was sent before is written: a task added after it is there. */
+    private fun settled(vm: AppViewModel) {
+        val before = vm.addEnds.newest
+        vm.addTask("Later", inbox = true)
+        until("what was sent") { vm.addEnds.newest != before }
+        val later = vm.addEnds.newest!!
+        deleted(vm, later) { vm.trash(later) }
+    }
+
+    /** [delete] puts [id] in the (watched) trash; its own toast is up too, so it can't take the next one's place. */
+    private fun deleted(vm: AppViewModel, id: String, delete: () -> Unit) {
+        val before = vm.undoToast.value
+        delete()
+        until("$id in the trash") { vm.undoToast.value.let { it != null && it !== before } && vm.screens.read(Route.Trash.coreKey)?.contains(id) == true }
     }
 }

@@ -71,4 +71,16 @@ class PurgesTest {
         assertEquals(emptyList<String>(), p.send(listOf("t3", "l2")))
         assertEquals(setOf("t1", "t2", "l1"), p.hidden.value)
     }
+
+    // Restored while its toast shows: it isn't sent; what's on its way already stays hidden until it ended.
+    // @feature:history.trash
+    @Test
+    fun whatWasRestoredIsNotSent() {
+        val p = Purges()
+        p.hide(listOf("t1", "t2"))
+        p.restored("t1")
+        assertEquals(listOf("t2"), p.send(listOf("t1", "t2")))
+        p.restored("t2")
+        assertEquals(setOf("t2"), p.hidden.value)
+    }
 }
