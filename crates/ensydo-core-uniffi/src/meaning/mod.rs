@@ -529,14 +529,6 @@ impl Meaning {
     }
 }
 
-/// Where the model downloads from: the server's `models` (`InstanceInfo.models`) made whole
-/// against its address (`ensydo_core::meaning::model::model_base`, the web's `modelBase`).
-#[uniffi::export]
-#[must_use]
-pub fn meaning_model_base(server: &str, models: &str) -> Option<String> {
-    ensydo_core::meaning::model::model_base(server, models)
-}
-
 /// Where the model downloads from, read from the server's `/api/instance` answer (`json`) and made
 /// whole against `server` (the web's `modelBase`). None: the server offers no model, or its answer
 /// isn't JSON.
