@@ -2083,8 +2083,14 @@ fn missing(
                     .any(|o| o.sure && o.stamp > e.stamp && o.seen.as_ref() == Some(&e.value))
         })
     };
-    // Kept as a draft when the task went where its writer can't follow.
-    if !fine && !kept.contains(&last.stamp) {
+    // Kept as a draft when the task went where its writer can't follow: this one, or what the same
+    // device wrote over it before it synced.
+    let over = |e: &Edit| e.phone == last.phone && e.seen.as_ref() == Some(&last.value);
+    let in_draft = kept.contains(&last.stamp)
+        || edits
+            .iter()
+            .any(|e| e.stamp > last.stamp && over(e) && kept.contains(&e.stamp));
+    if !fine && !in_draft {
         problems.push(format!("{key}: lost {name} = {} ({last:?})", last.value));
     }
 }
