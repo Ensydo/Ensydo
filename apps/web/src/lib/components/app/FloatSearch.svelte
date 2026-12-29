@@ -356,22 +356,23 @@
 
   /**
    * Back. With the keyboard up (or just gone), it was the keyboard's: Android hides it and also
-   * sends the page a Back, in either order (the search vanished at
-   * once, the keyboard still up). It goes down into the bar with the keyboard then, or stays for
-   * what's typed (tC557qOX), with an entry for the next Back. Only while the field is written in:
-   * a window made shorter (split screen) reads as a keyboard too. `outside`: something else opened
-   * (a notification), and this goes whatever is typed.
+   * sends the page a Back, in either order (the search vanished at once, the keyboard still up).
+   * It goes down into the bar with the keyboard then, or stays for what's typed (tC557qOX), back on
+   * its entry for the next Back. Only while the field is written in: a window made shorter (split
+   * screen) reads as a keyboard too. `outside`: something else opened (a notification), and this
+   * goes whatever is typed.
    */
   function onBack(outside: boolean) {
-    leave = null;
-    if (docking) return;
     if (outside) dismissed = true;
     const writing = kbUp && document.activeElement === input;
     const justGone = resting && performance.now() - restedAt < 400;
-    if (!outside && holds() && (writing || justGone)) {
+    if (!docking && !outside && holds() && (writing || justGone)) {
       if (writing) input?.blur();
-      leave = backEntry(onBack);
-    } else if (kbUp) {
+      return 'stay';
+    }
+    leave = null;
+    if (docking) return;
+    if (kbUp) {
       // (The keyboard is going: this follows it, `collapse` from the effect below; if no word of
       // it comes, it goes anyway.)
       input?.blur();

@@ -428,6 +428,7 @@ test('phone: the page keeps its height when the phone goes offline', async () =>
 for (const quick of [false, true])
   test(`back probe: type, ${quick ? 'two quick Backs' : 'Back, Back'} in the search`, async () => {
     mkdirSync(OUT, { recursive: true });
+    const pkg = process.env.MOTION_ANDROID_PKG;
     const { page, done } = await phonePage();
     const shot = (name: string) =>
       writeFileSync(
@@ -448,13 +449,22 @@ for (const quick of [false, true])
     };
     const back = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
     try {
+      if (pkg === 'com.android.chrome')
+        // (Its own notifications dialog comes over the page otherwise.)
+        adb('shell', 'pm', 'grant', pkg, 'android.permission.POST_NOTIFICATIONS');
       await page.goto(process.env.MOTION_BASE_URL ?? 'http://localhost:8080/');
-      await page.getByRole('button', { name: 'Get started' }).tap({ timeout: 90_000 });
       const go = page.getByTestId('fab-go');
+      const start = page.getByRole('button', { name: 'Get started' });
+      await expect(go.or(start).first()).toBeVisible({ timeout: 90_000 });
+      // (The second test in this browser has it behind it.)
+      if (await start.isVisible()) await start.tap();
       const card = page.getByTestId('nav-menu-go');
       await expect(go).toBeVisible({ timeout: 60_000 });
       // The first start's tour would cover the bar.
-      await page.getByText('Skip', { exact: true }).tap({ timeout: 60_000 });
+      await page
+        .getByText('Skip', { exact: true })
+        .tap({ timeout: 15_000 })
+        .catch(() => console.log('PROBE no tour'));
       await page.waitForTimeout(1500);
       // Two views to go back through, each opened by a tap.
       for (const place of ['Routines', 'Today']) {
