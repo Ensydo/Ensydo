@@ -5,7 +5,7 @@ nonisolated extension TourTests {
   @MainActor func testLicenses() {
     let app = XCUIApplication()
     app.launchArguments = ["-demo", "YES", "-tab", "lists", "-settings", "licenses"]
-    app.launch()
+    app.start()
     let package = app.buttons["license"].firstMatch
     XCTAssert(package.waitForExistence(timeout: 20), "no package is listed")
     package.tap()

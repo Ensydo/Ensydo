@@ -10,7 +10,7 @@ nonisolated final class TourTests: XCTestCase {
   @MainActor private func launch(_ arguments: String...) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = arguments
-    app.launch()
+    app.start()
     return app
   }
 

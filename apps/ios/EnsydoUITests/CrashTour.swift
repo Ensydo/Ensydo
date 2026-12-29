@@ -7,7 +7,7 @@ nonisolated extension TourTests {
   @MainActor func testCrashReport() {
     let app = XCUIApplication()
     app.launchArguments = ["-demo", "YES", "-crash", "YES", "-tab", "today"]
-    app.launch()
+    app.start()
     let offer = app.buttons["offer crash report"]
     XCTAssert(offer.waitForExistence(timeout: 30), "the crash isn't said")
     offer.tap()
@@ -27,7 +27,7 @@ nonisolated extension TourTests {
 
     // Said again after a new start, it can be swiped away.
     app.terminate()
-    app.launch()
+    app.start()
     XCTAssert(offer.waitForExistence(timeout: 30), "the crash isn't said")
     offer.swipeDown()
     XCTAssert(offer.waitForNonExistence(timeout: 5), "the card can't be swiped away")

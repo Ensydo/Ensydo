@@ -15,7 +15,7 @@ nonisolated extension TourTests {
     app.launchArguments = [
       "-demo", "YES", "-tab", "lists", "-settings", "yourfeedback", "-feedbackpicture", shot.path,
     ]
-    app.launch()
+    app.start()
     let write = app.buttons["write feedback"]
     XCTAssert(write.waitForExistence(timeout: 20), "no feedback page")
     write.tap()

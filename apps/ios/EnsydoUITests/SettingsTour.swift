@@ -6,7 +6,7 @@ nonisolated extension TourTests {
   @MainActor func testSettingsSearch() {
     let app = XCUIApplication()
     app.launchArguments = ["-demo", "YES", "-tab", "lists", "-settings", "all"]
-    app.launch()
+    app.start()
     let look = app.buttons["settings search"]
     XCTAssert(look.waitForExistence(timeout: 20), "no search beside the name")
     // One way out: Done on the first page, the arrow on those after it.
@@ -43,7 +43,7 @@ nonisolated extension TourTests {
     app.launchArguments = [
       "-demo", "YES", "-tab", "lists", "-settings", "all", "-settingssearch", "time",
     ]
-    app.launch()
+    app.start()
     let found = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Time format'"))
     XCTAssert(found.firstMatch.waitForExistence(timeout: 30), "Time format isn't found")
   }

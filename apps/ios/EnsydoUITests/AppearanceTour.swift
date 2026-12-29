@@ -12,7 +12,7 @@ nonisolated extension TourTests {
     app.launchArguments = [
       "-demo", "YES", "-tab", "lists", "-settings", "appearance", "-theme", "light",
     ]
-    app.launch()
+    app.start()
 
     let ivory = app.buttons["background ivory"]
     XCTAssert(ivory.waitForExistence(timeout: 20), "no page colours")
