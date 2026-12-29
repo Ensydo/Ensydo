@@ -32,13 +32,15 @@ const started = (ctx: BrowserContext) =>
     localStorage.setItem('ensydo:started', JSON.stringify({ done: {}, skipped: {}, hidden: null })),
   );
 
+const NOTHING = 'nothing drawn to look at';
+
 /**
  * What of the view reaches into the glass with the view scrolled to its top: boxes that paint
  * something (text, a border, a background, an image or control) in the view's scroller, above
  * the glass's lower edge (its fade included). Waits for the glass to have measured the view.
  */
 const underGlass = (page: Page) =>
-  page.evaluate(async () => {
+  page.evaluate(async (nothing) => {
     const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
     for (let i = 0; i < 3; i++) await frame();
     const pane = document.querySelector<HTMLElement>('[data-list-pane]');
@@ -88,8 +90,8 @@ const underGlass = (page: Page) =>
         `${el.tagName.toLowerCase()}${el.getAttribute('data-testid') ? `[${el.getAttribute('data-testid')}]` : ''} "${(el.textContent ?? '').trim().slice(0, 30)}" top ${Math.round(r.top)} < glass ${Math.round(glass)}`,
       );
     }
-    return looked ? under : ['nothing drawn to look at'];
-  });
+    return looked ? under : [nothing];
+  }, NOTHING);
 
 for (const phone of [false, true])
   test(
@@ -134,6 +136,8 @@ for (const phone of [false, true])
         await a.goto(path);
         await expect(a.locator('html')).toHaveAttribute('data-glass', '');
         await expect(a.locator('[data-glass-scroller]')).toHaveCount(1);
+        // (Updates draws its first words once the history is read.)
+        await expect.poll(() => underGlass(a), path).not.toEqual([NOTHING]);
         // (Its content in: what comes in after the first frame is what the glass must not cover.)
         await a.waitForTimeout(500);
         const under = await underGlass(a);
