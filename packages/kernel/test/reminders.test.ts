@@ -6,11 +6,13 @@ import {
   findReminder,
   reminderSchedule,
   reminderTimeline,
+  remindersSeen,
   scheduledReminders,
 } from '@ensydo/kernel';
 import { deriveReminderKey, reminderToken } from '@ensydo/kernel';
 import { addDays, localDate } from '@ensydo/kernel';
 import { resolveHabits } from '@ensydo/kernel';
+import type { EventReminder } from '../src/types/event-reminders';
 import type { HabitFields, ItemFields } from '../src/types/schema';
 import type { LocalRecord } from '../src/types/sync/storage';
 
@@ -363,6 +365,44 @@ describe('occurrences', () => {
   });
 });
 
+describe('scheduledReminders of everything together', () => {
+  it('keeps the nearest when there are too many, whatever they are for', () => {
+    const now = +new Date(2026, 9, 21, 12);
+    const at = (h: number) => +new Date(2026, 9, 21, h);
+    const task = (id: string, time: string) =>
+      item(id, { start: { date: '2026-10-21', time }, reminders: [0] });
+    const event = (id: string, h: number) => ({ id, at: at(h) }) as EventReminder;
+    const out = scheduledReminders(
+      [task('late', '20:00'), task('soon', '13:00'), task('evening', '18:00'), nudgeOff],
+      now,
+      3,
+      1,
+      [event('event:c/meeting', 14), event('event:c/now', 12), event('event:c/over', 11)],
+    );
+    expect(out.map((r) => r.item_id)).toEqual(['event:c/now', 'soon', 'event:c/meeting']);
+  });
+});
+
+describe('remindersSeen', () => {
+  it("has the latest seen of each task, from any device's record", () => {
+    const seen = (id: string, of: string, at: number): LocalRecord => ({
+      ...item(id),
+      payload: { type: 'reminderSeen', schema: 4, t, fields: { item: of, at } } as never,
+    });
+    const records = [
+      item('call'),
+      seen('a', 'call', 1000),
+      seen('b', 'call', 3000),
+      seen('c', 'call', 2000),
+      seen('d', 'tax', 500),
+    ];
+    expect([...remindersSeen(records)]).toEqual([
+      ['call', 3000],
+      ['tax', 500],
+    ]);
+  });
+});
+
 describe('scheduledReminders of an on-schedule repeat', () => {
   it('reminds at each coming occurrence, even while one is still open', () => {
     const now = +new Date(2026, 9, 19, 10);
@@ -442,6 +482,41 @@ describe('reminderTimeline', () => {
     // Ahead: from tomorrow on.
     const ahead = reminderTimeline([water], now + 1, now + 2 * 86_400_000, now);
     expect(ahead.map((e) => e.occ)).toEqual(['2026-10-22', '2026-10-23']);
+  });
+
+  it('lists nothing missed after the day a repeat ended', () => {
+    const course = item('course', {
+      start: { date: '2026-10-18', time: '09:00' },
+      reminders: [0],
+      repeat: { freq: 'daily', interval: 1 },
+      repeatEnd: { until: '2026-10-19' },
+    });
+    const missed = reminderTimeline([course], now - week, now, now);
+    expect(missed.map((e) => e.occ)).toEqual(['2026-10-18', '2026-10-19']);
+  });
+
+  it('has a reminder due this very moment once, as one that fired', () => {
+    const records = [
+      item('call', { start: { date: '2026-10-21', time: '12:00' }, reminders: [0] }),
+      ...habitRecords('stretch', {
+        name: f('Stretch'),
+        goal: f({ per: 'day', count: 1 }),
+        reminders: f(['12:00']),
+        order: f('a0'),
+        startDate: f('2026-10-21'),
+        archivedAt: f(null),
+        deletedAt: f(null),
+        checkins: f({}),
+      } as OldHabit),
+    ];
+    const at = (from: number, to: number) =>
+      reminderTimeline(records, from, to, now)
+        .filter((e) => +e.at === now)
+        .map((e) => e.id);
+    expect(at(now - week, now).sort()).toEqual(['call', 'stretch']);
+    expect(at(now - week, now + week).sort()).toEqual(['call', 'stretch']);
+    // Opened right as it's due.
+    expect(at(now, now + week).sort()).toEqual(['call', 'stretch']);
   });
 
   it("keeps a habit's reminders from today until it's done", () => {

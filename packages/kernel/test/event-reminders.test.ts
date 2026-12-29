@@ -7,7 +7,7 @@ import {
   isEventReminder,
   readEventReminders,
 } from '@ensydo/kernel';
-import type { NotifyingCalendar } from '../src/types/event-reminders';
+import type { EventReminder, NotifyingCalendar } from '../src/types/event-reminders';
 import { deriveReminderKey, reminderToken } from '@ensydo/kernel';
 import { eventSchedule, findReminder, scheduledReminders } from '@ensydo/kernel';
 
@@ -183,5 +183,17 @@ describe('event reminders on the server (Rv6Ratd8)', () => {
     // Nor another key
     const other = await deriveReminderKey(new Uint8Array(32).fill(8));
     expect(await findReminder([], other, token, fire, null, events)).toBeNull();
+  });
+
+  it('gives the server the nearest ones when there are too many', async () => {
+    const now = at(10, 12);
+    const event = (id: string, h: number) => ({ id, at: at(10, h) }) as EventReminder;
+    const schedule = await eventSchedule(
+      [event('event:c/late', 20), event('event:c/now', 12), event('event:c/soon', 13)],
+      await deriveReminderKey(new Uint8Array(32).fill(7)),
+      now,
+      2,
+    );
+    expect(schedule.map((r) => +new Date(r.fire_at))).toEqual([at(10, 12), at(10, 13)]);
   });
 });
