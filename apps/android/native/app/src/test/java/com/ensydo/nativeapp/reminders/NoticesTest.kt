@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.compose.ui.graphics.toArgb
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.capture.OldIntents
@@ -24,6 +25,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowNotificationManager
 
 /**
  * The native app's reminders (9XB7nBy1): the core's alarms, kept sealed, show when due with
@@ -48,9 +53,13 @@ class NoticesTest {
         Vault.testKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         offMain {
             Notices.clear(c)
-            // The last look was an hour ago (a first one looks back a minute only).
-            AlarmBook.prefs(c).edit().putLong("since", now - hour).putString("sinceLocal", Alarms.wallClock(now - hour)).commit()
+            lookedAnHourAgo()
         }
+    }
+
+    /** (A first look looks back a minute only.) */
+    private fun lookedAnHourAgo() {
+        AlarmBook.prefs(c).edit().putLong("since", now - hour).putString("sinceLocal", Alarms.wallClock(now - hour)).commit()
     }
 
     /** The app's work is never on the main thread (OffMain): the test's isn't either. */
@@ -419,6 +428,140 @@ class NoticesTest {
         val swipe = shadowOf(shown().single().deleteIntent).savedIntent
         nm.activeNotifications.single { !NoticeGroup.isSummary(it.notification) }.let { nm.cancel(it.tag, it.id) }
         offMain { AlarmReceiver.handle(c, swipe, swipe.action!!) }
+        assertNull(summary())
+    }
+
+    /**
+     * Android on a busy phone: `notify` returns before the notification is taken up and listed, and
+     * cancelling a group's summary cancels its children, those taken up meanwhile included.
+     */
+    @Implements(NotificationManager::class)
+    class SlowNotices : ShadowNotificationManager() {
+        /** Posted and not on screen yet, by tag. */
+        val waiting = LinkedHashMap<String?, Pair<Int, Notification>>()
+
+        @Implementation
+        override fun notify(tag: String?, id: Int, n: Notification) {
+            if (NoticeGroup.isSummary(n)) super.notify(tag, id, n) else waiting[tag] = id to n
+        }
+
+        @Implementation
+        override fun cancel(tag: String?, id: Int) {
+            if (waiting[tag]?.first == id) waiting.remove(tag)
+            val summary = getNotification(tag, id)?.let(NoticeGroup::isSummary) == true
+            super.cancel(tag, id)
+            if (!summary) return
+            waiting.clear()
+            for (n in activeNotifications) super.cancel(n.tag, n.id)
+        }
+
+        fun come() {
+            for ((tag, n) in waiting) super.notify(tag, n.first, n.second)
+            waiting.clear()
+        }
+    }
+
+    /** What [NoticeGroup] put off, run by the test. */
+    private fun later(test: (run: (Long) -> Unit) -> Unit) {
+        val put = java.util.Collections.synchronizedList(ArrayList<() -> Unit>())
+        val before = NoticeGroup.later
+        NoticeGroup.later = { _, work -> put += work }
+        val run = { ms: Long ->
+            SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + ms)
+            val now = put.toList()
+            put.clear()
+            offMain { now.forEach { it() } }
+        }
+        try {
+            test(run)
+        } finally {
+            // Nothing left over for the next test.
+            while (put.isNotEmpty()) run(NoticeGroup.FRESH_MS)
+            NoticeGroup.later = before
+        }
+    }
+
+    /** The alarm and a clock change, or a sync, at once: the second look finds nothing due while the reminder is on its way. */
+    // @feature:reminders.notifications
+    @Test
+    @Config(shadows = [SlowNotices::class])
+    fun aSecondLookLeavesTheReminderThatIsAboutToShow() = later { run ->
+        val slow = Shadow.extract<SlowNotices>(nm)
+        alarms(alarm("t1", now - minute / 2))
+        assertEquals(1, slow.waiting.size)
+        offMain { Notices.arm(c) }
+        slow.come()
+        assertEquals(setOf("t1"), titles())
+        assertEquals("t1", summary()?.text())
+        run(NoticeGroup.LOOK_MS)
+        assertEquals(setOf("t1"), titles())
+        assertEquals("t1", summary()?.text())
+        // Seen listed: swiped away from here on, the summary goes with it.
+        val swipe = shadowOf(shown().single().deleteIntent).savedIntent
+        nm.cancel(Notices.TAG_ONE, Notices.notificationId("t1"))
+        offMain { AlarmReceiver.handle(c, swipe, swipe.action!!) }
+        assertNull(summary())
+    }
+
+    /** Tapped at once, its summary gone with it: a look right after doesn't bring the summary back. */
+    // @feature:reminders.notifications
+    @Test
+    @Config(shadows = [SlowNotices::class])
+    fun aSummaryGoneWithItsLastDoesNotComeBack() = later { run ->
+        val slow = Shadow.extract<SlowNotices>(nm)
+        alarms(alarm("t1", now - minute / 2))
+        slow.come()
+        nm.cancelAll()
+        // (Not looked at in between.)
+        offMain { NoticeGroup.cancel(c) }
+        assertNull(summary())
+        run(NoticeGroup.LOOK_MS)
+        assertNull(summary())
+    }
+
+    /** The background sync tells others' news, then looks at what's due. */
+    // @feature:updates.shared-notices
+    @Test
+    @Config(shadows = [SlowNotices::class])
+    fun othersNewsAboutToShowOutlivesTheLookAfterIt() = later { _ ->
+        alarms()
+        offMain {
+            ActivityNotices.post(c, listOf(ActivityFixtures.notice("a", "completed", "Shop")))
+            Notices.settle(c)
+            Notices.arm(c)
+        }
+        Shadow.extract<SlowNotices>(nm).come()
+        assertEquals(1, shown().size)
+    }
+
+    /** Done on another device, or signed out, before it shows. */
+    // @feature:reminders.notifications
+    @Test
+    @Config(shadows = [SlowNotices::class])
+    fun aReminderAboutToShowCanStillBeTakenBack() = later { _ ->
+        val slow = Shadow.extract<SlowNotices>(nm)
+        alarms(alarm("t1", now - minute / 2))
+        again()
+        slow.come()
+        assertEquals(0, nm.activeNotifications.size)
+        lookedAnHourAgo()
+        alarms(alarm("t2", now - minute / 2))
+        assertEquals(1, slow.waiting.size)
+        offMain { Notices.clear(c) }
+        slow.come()
+        assertEquals(0, nm.activeNotifications.size)
+    }
+
+    /** Never listed, as with its channel off: no summary stays alone. */
+    // @feature:reminders.notifications
+    @Test
+    @Config(shadows = [SlowNotices::class])
+    fun theSummaryOfOneThatNeverShowsGoesABitLater() = later { run ->
+        alarms(alarm("t1", now - minute / 2))
+        Shadow.extract<SlowNotices>(nm).waiting.clear()
+        offMain { Notices.arm(c) }
+        run(NoticeGroup.LOOK_MS)
+        run(NoticeGroup.FRESH_MS)
         assertNull(summary())
     }
 
