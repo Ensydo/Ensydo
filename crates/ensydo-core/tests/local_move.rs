@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use ensydo_core::features::account::api::Failure;
 use ensydo_core::features::account::local_move::LocalCounts;
 use ensydo_core::features::account::{AccountOp, Call as AccountCall, Outcome, Sensitive};
-use ensydo_core::features::ask::place::Provider;
+use ensydo_core::features::ask::place::{Choice, Provider};
 use ensydo_core::features::ask::{Event as AskEvent, KeyInput};
 use ensydo_core::features::sync::Event as SyncEvent;
 use ensydo_core::{
@@ -737,6 +737,40 @@ fn a_request_to_a_model_does_not_keep_the_store() {
         Outcome::SignedOut
     );
     assert!(d.records.is_empty() && d.meta.is_empty());
+}
+
+/// Nor does a question to one.
+// @feature:sync.start
+#[test]
+fn a_question_to_a_model_does_not_keep_the_store() {
+    let (mut d, bundle, _) = packed();
+    let base = "http://10.0.0.5:11434/v1";
+    d.step(Event::Ask(AskEvent::Choose {
+        now: T0,
+        choice: Choice {
+            provider: Provider::Ollama,
+            base: base.into(),
+            model: "m".into(),
+        },
+        key: KeyInput::None,
+    }));
+    d.step(Event::Ask(AskEvent::Agree {
+        now: T0,
+        provider: Provider::Ollama,
+        base: base.into(),
+        shared: Default::default(),
+    }));
+    d.step(Event::Ask(AskEvent::Question {
+        now: T0,
+        call: 2,
+        question: "What's next?".into(),
+        earlier: Vec::new(),
+    }));
+    assert_eq!(d.held.len(), 1, "asked, not answered");
+    assert_eq!(
+        d.account(json!({"event": "leaveLocal", "bundle": bundle.expose()})),
+        Outcome::SignedOut
+    );
 }
 
 /// The bundle can't carry attachments' files: a profile with any isn't packed (review item 9),
