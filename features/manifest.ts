@@ -94,7 +94,7 @@ export const FEATURES: Feature[] = [
   { id: 'ask.sent-log', title: 'See and clear what Ask sent, kept 30 days on this device', web: 'partial:RDDu4kBq', android: 'partial:RDDu4kBq' },
   { id: 'ask.voice', title: 'Speak an Ask question', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
   // Android: picked (photos, files), shared in from another app, and on a profile without a server (kept sealed on the phone, set by the core's StartLocal and OpenBackup). Pasted (the keyboard's pictures, a copied file) and dropped from another app onto a card or comment too. Start syncing moves a local profile's files into the account; a backup takes them along and a restore puts them back.
-  { id: 'attachments.add', title: 'Attach files to a task by picking, pasting or dropping', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'attachments.add', title: 'Attach files to a task by picking, pasting or dropping', web: 'done', android: 'done', ios: 'done' },
   { id: 'attachments.camera-scan', title: 'Take a photo, choose photos or scan a document to attach', web: 'done', android: 'done', ios: 'done' },
   // Android: tapping a doc, sheet or zip shows a page with Open with, Share and Download (the web downloads at once).
   { id: 'attachments.download-share', title: 'Download or share an attachment', web: 'done', android: 'done', ios: 'done' },

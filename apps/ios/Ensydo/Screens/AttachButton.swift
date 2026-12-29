@@ -5,18 +5,23 @@ import SwiftUI
 import VisionKit
 
 /// Where a file to attach comes from.
-enum AttachWay { case camera, photos, files, scan }
+enum AttachWay: Equatable {
+  case camera, photos, files, scan, paste
+  /// Dropped by another app.
+  case given([Given])
+}
 
 /// The paperclip: a photo, pictures and videos, files or a scan, copied into the app at once.
 // @feature:attachments.add
 struct AttachButton<Label: View>: View {
   /// What a file is kept for until it's attached.
   let purpose: Files.Purpose
+  /// Also set by what's dropped where the button belongs.
+  @Binding var way: AttachWay?
   /// While what was picked is being copied.
   var copying: Binding<Bool> = .constant(false)
   let take: ([Picked]) -> Void
   @ViewBuilder let label: Label
-  @State private var way: AttachWay?
   /// Copying takes a moment for a video.
   @State private var busy = false
 
@@ -47,6 +52,7 @@ struct AttachWays: View {
     if VNDocumentCameraViewController.isSupported {
       item("Scan a document", .scan, .scan)
     }
+    if Clipboard.shared.holdsFile { item("Paste", .paste, .paste) }
   }
 
   private func item(_ name: LocalizedStringKey, _ icon: Icon, _ way: AttachWay) -> some View {
@@ -89,6 +95,9 @@ private struct Attaching: ViewModifier {
         case .photos: photos = true
         case .files: files = true
         case .scan: camera = .scan
+        // Read only now: iOS asks the user first.
+        case .paste: fetch(Given.files(UIPasteboard.general.itemProviders))
+        case .given(let files): fetch(files)
         case nil: return
         }
         way = nil
@@ -125,6 +134,16 @@ private struct Attaching: ViewModifier {
         .ignoresSafeArea()
       }
       .alert("This file couldn’t be loaded.", isPresented: $failed) {}
+  }
+
+  private func fetch(_ given: [Given]) {
+    guard !given.isEmpty else { return failed = true }
+    let purpose = purpose
+    copy(given) { file, files in
+      guard let at = await file.url else { return nil }
+      defer { try? FileManager.default.removeItem(at: at.deletingLastPathComponent()) }
+      return await files.take(at, for: purpose)
+    }
   }
 
   private func copy<Source: Sendable>(
@@ -172,10 +191,7 @@ private nonisolated struct Copied: Transferable {
   }
 
   init(_ got: ReceivedTransferredFile) throws {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    url = folder.appendingPathComponent(got.file.lastPathComponent)
-    try FileManager.default.copyItem(at: got.file, to: url)
+    url = try Given.keep(got.file)
   }
 }
 

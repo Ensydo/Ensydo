@@ -12421,6 +12421,16 @@
         }
       }
     },
+    "Paste": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einfügen"
+          }
+        }
+      }
+    },
     "Paste a list from Notes, Notion, Obsidian, an email…: one task per line. Indent for subtasks, - [ ] and - [x] for open and done, # headings for sections. Dates, #tags and !priority work as in quick add.": {
       "localizations": {
         "de": {
