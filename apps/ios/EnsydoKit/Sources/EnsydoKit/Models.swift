@@ -685,6 +685,9 @@ public struct ListScreen: Hashable, Sendable, Decodable, Identifiable, Viewed {
   public let tour: Bool?
   /// Its routines; none while the filter hides them.
   public let routines: [RoutineRow]
+  /// How much of what others do in it the user is told (`default`, `all`, `mine`, `off`); nil:
+  /// nobody else is in it.
+  public let notify: String?
   /// The day its routines are checked in on, and when that ends (ms).
   public let today: String
   public let nextDayAt: Int64?
