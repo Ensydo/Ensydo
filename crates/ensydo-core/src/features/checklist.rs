@@ -9,6 +9,7 @@
 
 use std::rc::Rc;
 
+use ensydo_kernel::diff3::checkbox;
 use ensydo_kernel::ids::new_id;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::{Obj, merge_typed};
@@ -159,29 +160,6 @@ pub struct Line {
     pub text: String,
     /// The box was ticked (`[x]`).
     pub done: bool,
-}
-
-/// One Markdown checkbox line (`/^\s*[-*+]\s+\[([ xX])\][ \t]?(.*)$/`): (ticked, text).
-fn checkbox(line: &str) -> Option<(bool, &str)> {
-    // JS's `.` stops at these and `$` has no `m` flag: such a line is no box on the web.
-    if line.contains(['\r', '\u{2028}', '\u{2029}']) {
-        return None;
-    }
-    let rest = line.trim_start();
-    let rest = rest.strip_prefix(['-', '*', '+'])?;
-    let after = rest.trim_start();
-    if after.len() == rest.len() {
-        return None;
-    }
-    let mut chars = after.strip_prefix('[')?.chars();
-    let done = match chars.next()? {
-        ' ' => false,
-        'x' | 'X' => true,
-        _ => return None,
-    };
-    let rest = chars.as_str().strip_prefix(']')?;
-    let rest = rest.strip_prefix([' ', '\t']).unwrap_or(rest);
-    Some((done, rest))
 }
 
 /// `splitChecklist`: the notes' checkbox lines become checklist lines (empty boxes are

@@ -3499,6 +3499,31 @@ describe('SyncEngine', () => {
       expect(await trashed(id)).toBe(false);
     });
 
+    it('a checklist turned into notes on two devices at once is there once (wfgdxuBA)', async () => {
+      const { a, b, list } = await twoDevices();
+      const line = (text: string, order: string) => ({ text, order });
+      const id = await createItem(a, list, { title: 'pack', order: 'a0', body: 'Trip' });
+      await a.sync();
+      await b.sync();
+      // Each has a line the other hasn't heard of.
+      const off = (e: SyncEngine, lines: string) =>
+        updateItem(e, id, { body: `Trip\n\n${lines}`, checklistMode: false });
+      await updateChecklist(a, id, { l1: line('socks', 'a0'), l2: line('soap', 'a1') });
+      await a.sync();
+      await b.sync();
+      await off(a, '- [ ] socks\n- [ ] soap\n- [ ] book');
+      // (Within one millisecond the device's ID says which is older.)
+      await new Promise((r) => setTimeout(r, 5));
+      await off(b, '- [x] socks\n- [ ] soap\n- [ ] map');
+      for (const e of [a, b, a]) await e.sync();
+      for (const e of [a, b]) {
+        const p = (await e.storage.get(id))?.payload;
+        expect(p?.type === 'item' && p.fields.body).toBe(
+          'Trip\n\n- [x] socks\n- [ ] soap\n- [ ] book\n- [ ] map',
+        );
+      }
+    });
+
     it("won't do: closed but not done; a repeating task leaves a won't-do copy; reopening clears it", async () => {
       const { a, list } = await twoDevices();
       const fields = async (i: string) => {

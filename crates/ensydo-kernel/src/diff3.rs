@@ -15,7 +15,7 @@
 //! `BTreeMap` (its iteration order is never observed; the order in which classes grow past
 //! `SMALL_CLASS` is kept in a `Vec`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 /// `LCS`'s `SMALL_CLASS`: classes with more entries than this use the segment tree.
 const SMALL_CLASS: usize = 16;
@@ -786,13 +786,88 @@ pub fn apply_change<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> (Vec<&'s
             put(&mut out, &mut gap, &mine);
         } else {
             clashes += 1;
-            for (s, h) in &region {
-                put(&mut out, &mut gap, written(*s, h));
+            let blocks = region.iter().map(|(s, h)| (*s, written(*s, h)));
+            for lines in boxes_once(blocks.collect()) {
+                put(&mut out, &mut gap, &lines);
             }
         }
     }
     put(&mut out, &mut gap, o.get(at..).unwrap_or_default());
     (out, clashes)
+}
+
+/// Lines of a merge being written: the block and the line in it.
+type Places = VecDeque<(usize, usize)>;
+
+/// What both sides wrote in one place, a checkbox line that both have once, where it comes first
+/// and ticked when either has it ticked: a checklist turned into text on two devices at once is the
+/// same lines, though one of them had a line more or ticked (wfgdxuBA). Other lines stay as they are,
+/// and so does a line that one side has twice.
+fn boxes_once<'s>(blocks: Vec<(Side, &[&'s str])>) -> Vec<Vec<&'s str>> {
+    let mut out: Vec<Vec<&'s str>> = Vec::with_capacity(blocks.len());
+    // By text, the lines of each side that the other hasn't said yet: where they are in `out`.
+    let mut unpaired: BTreeMap<&str, (Side, Places)> = BTreeMap::new();
+    for (side, lines) in blocks {
+        let mut kept: Vec<&'s str> = Vec::with_capacity(lines.len());
+        let mut gone = false;
+        for &line in lines {
+            if let Some((done, text)) = checkbox(line).filter(|(_, text)| !blank(text)) {
+                let (whose, places) = unpaired
+                    .entry(text.trim())
+                    .or_insert_with(|| (side, VecDeque::new()));
+                if *whose != side
+                    && let Some((block, at)) = places.pop_front()
+                {
+                    if done && let Some(first) = out.get_mut(block).and_then(|b| b.get_mut(at)) {
+                        *first = line;
+                    }
+                    gone = true;
+                    continue;
+                }
+                // The first one left goes on with the other side's list, without a gap.
+                let goes_on = out.iter().rev().find_map(|b| b.last());
+                if gone
+                    && kept.iter().all(|l| blank(l))
+                    && goes_on.is_some_and(|l| checkbox(l).is_some())
+                {
+                    kept.clear();
+                }
+                *whose = side;
+                places.push_back((out.len(), kept.len()));
+            }
+            kept.push(line);
+        }
+        // Nothing but the empty lines around what went.
+        if gone && kept.iter().all(|l| blank(l)) {
+            kept.clear();
+        }
+        out.push(kept);
+    }
+    out
+}
+
+/// One Markdown checkbox line (`/^\s*[-*+]\s+\[([ xX])\][ \t]?(.*)$/`): (ticked, text).
+#[must_use]
+pub fn checkbox(line: &str) -> Option<(bool, &str)> {
+    // JS's `.` stops at these and `$` has no `m` flag: such a line is no box on the web.
+    if line.contains(['\r', '\u{2028}', '\u{2029}']) {
+        return None;
+    }
+    let rest = line.trim_start();
+    let rest = rest.strip_prefix(['-', '*', '+'])?;
+    let after = rest.trim_start();
+    if after.len() == rest.len() {
+        return None;
+    }
+    let mut chars = after.strip_prefix('[')?.chars();
+    let done = match chars.next()? {
+        ' ' => false,
+        'x' | 'X' => true,
+        _ => return None,
+    };
+    let rest = chars.as_str().strip_prefix(']')?;
+    let rest = rest.strip_prefix([' ', '\t']).unwrap_or(rest);
+    Some((done, rest))
 }
 
 /// Adds `lines` to `out`, with the empty line `gap` before them if they'd run together without it.
@@ -959,6 +1034,49 @@ mod tests {
                 let (got, clashes) = apply_change(&lines(a), &lines(o), &lines(b));
                 assert_eq!((got, clashes), (lines(both), 0), "{o}: {a}, {b}");
             }
+        }
+    }
+
+    /// A checklist turned into text on two devices at once (wfgdxuBA).
+    #[test]
+    fn checkbox_lines_both_wrote_are_there_once() {
+        for (a, o, b, both) in [
+            // A line more on each
+            (
+                "- [ ] A|- [ ] B|- [ ] C",
+                "",
+                "- [ ] A|- [ ] B|- [ ] D",
+                "- [ ] A|- [ ] B|- [ ] C|- [ ] D",
+            ),
+            // Ticked on one of them, whichever
+            ("- [x] A|- [ ] B", "", "- [ ] A|- [ ] B", "- [x] A|- [ ] B"),
+            ("- [ ] A|- [ ] B", "", "- [x] A|- [ ] B", "- [x] A|- [ ] B"),
+            // Below what each wrote in the notes
+            (
+                "N||X||- [ ] A|- [ ] B",
+                "N",
+                "N||Y||- [ ] A|- [ ] C",
+                "N||X||- [ ] A|- [ ] B||Y||- [ ] C",
+            ),
+            // Twice on purpose stays twice, and other lines aren't touched
+            (
+                "- [ ] A|- [ ] A|T|P",
+                "",
+                "- [ ] A|T|Q",
+                "- [ ] A|- [ ] A|T|P|T|Q",
+            ),
+            // Empty boxes are nobody's line
+            ("- [ ] |P", "", "- [ ] |Q", "- [ ] |P|- [ ] |Q"),
+        ] {
+            let lines = |s: &'static str| -> Vec<&str> {
+                if s.is_empty() {
+                    vec![]
+                } else {
+                    s.split('|').collect()
+                }
+            };
+            let (got, clashes) = apply_change(&lines(a), &lines(o), &lines(b));
+            assert_eq!((got.join("|").as_str(), clashes), (both, 1), "{a} and {b}");
         }
     }
 
