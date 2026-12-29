@@ -103,7 +103,7 @@ export const FEATURES: Feature[] = [
   { id: 'attachments.edit-picture-pinch', title: 'In the picture editor, one finger draws and two fingers pinch and pan', web: 'done', android: 'done' },
   { id: 'attachments.remove', title: 'Remove an attachment with Undo', web: 'done', android: 'done', ios: 'done' },
   // Android reads PDFs, scanned or not, on Android 15 or an updated 12 to 14; what another device read is found on all.
-  { id: 'attachments.text-search', title: 'Search finds words inside attached PDFs, text files and OCR-read pictures', web: 'done', android: 'done' },
+  { id: 'attachments.text-search', title: 'Search finds words inside attached PDFs, text files and OCR-read pictures', web: 'done', android: 'done', ios: 'done' },
   // Android: each file's bar on the card, a picture as its tile from its own bytes (hb4sVXgG), the comment's send, and the row's ring once the card is closed (c0Z8SoSs).
   { id: 'attachments.upload-progress', title: 'See upload progress for a task or comment', web: 'done', android: 'done', ios: 'done' },
   { id: 'attachments.viewer', title: 'Open pictures, PDFs, video and audio in the app viewer with zoom and actions', web: 'done', android: 'done', ios: 'done' },

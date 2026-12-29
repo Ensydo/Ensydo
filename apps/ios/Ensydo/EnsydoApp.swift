@@ -42,7 +42,10 @@ struct EnsydoApp: App {
         }
         .task {
           // Back online: what waited goes out at once.
-          for await path in NWPathMonitor() where path.status == .satisfied { session.online() }
+          for await path in NWPathMonitor() {
+            Connection.now(path)
+            if path.status == .satisfied { session.online() }
+          }
         }
     }
   }
