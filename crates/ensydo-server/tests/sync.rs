@@ -150,6 +150,7 @@ fn purge(space: &str, record: &str, base: Option<u64>) -> Purge {
 
 fn a_push(records: Vec<PushRecord>, purges: Vec<Purge>, lists: &[&str]) -> PushRequest {
     PushRequest {
+        push_id: None,
         protocol: None,
         records,
         purges,
@@ -324,7 +325,7 @@ impl World {
         quota: &RecordQuota,
         lists: u64,
     ) -> Result<PushResponse, SyncError> {
-        let res = push(&mut self.db, id(user), &req, quota, lists).await;
+        let res = push(&mut self.db, id(user), None, &req, quota, lists).await;
         bystanders::stay_unseen("push", &format!("{res:?}"));
         res
     }

@@ -648,6 +648,18 @@ const SEED: [table: string, rows: Row[]][] = [
     [{ handle_hash: bytes('handle'), token_sealed: bytes('sealed'), expires_at: at }],
   ],
   [
+    'last_pushes',
+    [
+      {
+        slot: bytes('slot'),
+        push: bytes('push'),
+        record_ids: [L1],
+        seqs: [3],
+        month: '2026-07-01',
+      },
+    ],
+  ],
+  [
     'handshakes',
     [
       { kind: 'passkey', id: 'flow', user_id: null, data: 'challenge', expires_at: at },

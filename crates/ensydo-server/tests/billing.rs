@@ -567,13 +567,14 @@ with_db!(a_lapsed_trial_loses_its_server_copy, async |url: String| {
         trashed_anew: None,
     };
     let push = PushRequest {
+        push_id: None,
         protocol: None,
         records: vec![record(list), record(shared)],
         purges: vec![],
         delete_spaces: vec![],
     };
     let mut db = w.pool.get().await.unwrap();
-    ensydo_server::sync::push(&mut db, eve_id, &push, &Default::default(), 100)
+    ensydo_server::sync::push(&mut db, eve_id, None, &push, &Default::default(), 100)
         .await
         .unwrap_or_else(|_| panic!("push"));
     let (_, hal_id) = w.sign_up("hal@example.com").await;
@@ -700,6 +701,7 @@ with_db!(
         };
         let push = async |cookie: &str, lists: &[Uuid]| -> PushResponse {
             let body = encode_wire(&PushRequest {
+                push_id: None,
                 protocol: Some(SYNC_PROTOCOL),
                 records: lists.iter().map(|l| record(*l)).collect(),
                 purges: vec![],

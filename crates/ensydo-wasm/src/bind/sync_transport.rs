@@ -327,7 +327,14 @@ pub fn fetch_transport(base: &str, fetch: JsValue, upload: JsValue) -> Result<Js
     let pull = method(&fetcher, |t, a| async move {
         let cursors = cursors_in(&a.get(0))?;
         let epoch = a.get(1).as_string();
-        t.sync::<PullResponse>(tr::pull_request(&cursors, epoch.as_deref()))
+        let pushed = a.get(2);
+        let pushed: Vec<String> = if js_sys::Array::is_array(&pushed) {
+            let ids = js_sys::Array::from(&pushed);
+            ids.iter().filter_map(|p| p.as_string()).collect()
+        } else {
+            Vec::new()
+        };
+        t.sync::<PullResponse>(tr::pull_request(&cursors, epoch.as_deref(), &pushed))
             .await
     });
     let push = method(&fetcher, |t, a| async move {

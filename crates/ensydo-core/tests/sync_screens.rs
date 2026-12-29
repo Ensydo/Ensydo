@@ -427,6 +427,7 @@ impl Shell {
         let seq = u64::try_from(records.len()).unwrap();
         let personal = json!({"id": USER, "kind": "personal", "role": "owner", "members": 1});
         let page = PullResponse {
+            pushed: Vec::new(),
             spaces: std::iter::once(&personal)
                 .chain(&self.lists)
                 .map(|s| serde_json::from_value(s.clone()).unwrap())

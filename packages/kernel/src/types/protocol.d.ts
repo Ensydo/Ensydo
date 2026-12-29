@@ -451,6 +451,11 @@ export interface PullResponse {
    * on each record (ServerRecord.trashed). Missing: an older server.
    */
   trash?: boolean;
+  /**
+   * Of the pushes asked about (PullRequest.pushed), those that were the session's last one to
+   * write something in a space, with what they wrote there. Missing: none, or an older server.
+   */
+  pushed?: { push_id: string; accepted: PushResponse['accepted'] }[];
 }
 export type PushRecord = v.InferOutput<typeof PushRecordSchema>;
 export type Purge = v.InferOutput<typeof PurgeSchema>;
