@@ -30,6 +30,20 @@ public struct Updates: Hashable, Sendable, Decodable {
     public let to: Section?
     /// Said of an area, not a list.
     public let area: Bool?
+
+    private enum Keys: String, CodingKey { case said, count, list, inbox, name, from, to, area }
+    public init(from decoder: any Decoder) throws {
+      let c = try decoder.container(keyedBy: Keys.self)
+      said = try c.decode(String.self, forKey: .said)
+      // Only a run of changes counts them; a change on the own card is one (`OwnChange`).
+      count = try c.decodeIfPresent(Int.self, forKey: .count) ?? 1
+      list = try c.decodeIfPresent(String.self, forKey: .list)
+      inbox = try c.decodeIfPresent(Bool.self, forKey: .inbox)
+      name = try c.decodeIfPresent(String.self, forKey: .name)
+      from = try c.decodeIfPresent(Section.self, forKey: .from)
+      to = try c.decodeIfPresent(Section.self, forKey: .to)
+      area = try c.decodeIfPresent(Bool.self, forKey: .area)
+    }
   }
   /// The values that changed.
   public enum Detail: Hashable, Sendable, Decodable {
