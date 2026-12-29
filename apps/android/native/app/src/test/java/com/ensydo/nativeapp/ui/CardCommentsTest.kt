@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.foundation.background
@@ -534,6 +535,33 @@ class CardCommentsTest {
         compose.await { compose.onAllNodesWithTag("comment-editor-c2-there").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
         assertEquals(mapOf("c2-there" to typed), edits)
+    }
+
+    // Android ends the app during an edit, and then its task is moved before another letter (8nq2R9Xq).
+    // @feature:comments.reply-edit-delete
+    // @feature:tasks.move
+    @Test
+    fun anEditGoesWithItsMovedTaskAfterTheAppWasEnded() {
+        val before = CardModel.parse(json).comments
+        var task by mutableStateOf("t1")
+        var comments by mutableStateOf(before)
+        val edit = CommentEdit("Booked all.", "Booked them.", "t1", "2026-12-16T11:00:00.000Z")
+        var edits by mutableStateOf(mapOf("c2" to edit))
+        val actions = CommentActions({}, {}, { _, _, _ -> }, {}, {}, onEditing = { id, it -> edits = if (it == null) edits - id else edits + (id to it) })
+        val restore = StateRestorationTester(compose)
+        restore.setContent {
+            EnsydoTheme { CardCommentsSection(task, comments, "", actions, FakeNotesCore(), edits = edits) }
+        }
+        compose.await { compose.onAllNodesWithTag("comment-editor-c2").fetchSemanticsNodes().isNotEmpty() }
+        // The app's own memory of it is gone with its process; the screen's saved state isn't.
+        edits = emptyMap()
+        restore.emulateSavedInstanceStateRestore()
+        compose.await { edits == mapOf("c2" to edit) }
+        task = "t2"
+        comments = before.copy(comments = before.comments.map { it.copy(id = "${it.id}-there") }, former = listOf("t1"))
+        compose.await { compose.onAllNodesWithTag("comment-editor-c2-there").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        assertEquals(mapOf("c2-there" to edit.copy(task = "t2")), edits)
     }
 
     // @feature:comments.reply-edit-delete
