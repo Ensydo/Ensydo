@@ -52,12 +52,12 @@ use ensydo_kernel::file_types::type_by_name;
 use ensydo_kernel::files::{FILE_CHUNK, FileError, FileOpener, FileSealer};
 use ensydo_kernel::ids::new_id;
 use ensydo_kernel::js::truthy;
-#[cfg(feature = "screens")]
-use ensydo_kernel::repo::attachments::attachment_refs;
 use ensydo_kernel::repo::attachments::{
     AttachmentRef, delete_removed_files, record_attachment, restore_files_with,
     set_attachment_deleted, set_attachment_text,
 };
+#[cfg(feature = "screens")]
+use ensydo_kernel::repo::attachments::{attachment_refs, missing_files};
 use ensydo_kernel::repo::gone::id_here;
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{Moved, RandomIds, move_tree};
@@ -1495,6 +1495,34 @@ async fn is_kept(io: &Io, kept: &str) -> Result<bool, Failure> {
     }
 }
 
+/// Where the attachment `id` is, if its task (or the task its comment is on) went to another list,
+/// as a subtask follows its parent with the sync of a restore.
+#[cfg(feature = "screens")]
+async fn moved_with(engine: &Engine, id: &str) -> Result<Option<AttachmentRef>, EngineError> {
+    let fields = |r: &LocalRecord| r.payload.as_ref()?.get("fields").cloned();
+    let went = |r: &LocalRecord| {
+        fields(r).is_some_and(|f| {
+            f.get("formerIds")
+                .and_then(Value::as_array)
+                .is_some_and(|ids| !ids.is_empty())
+        })
+    };
+    let all = engine.storage.all().await?;
+    for r in &all {
+        let Some(at) = attachment_refs(std::slice::from_ref(r))
+            .into_iter()
+            .find(|a| a.id == id)
+        else {
+            continue;
+        };
+        let on = fields(r).and_then(|f| Some(f.get("item")?.as_str()?.to_owned()));
+        if went(r) || all.iter().any(|t| Some(&t.id) == on.as_ref() && went(t)) {
+            return Ok(Some(at));
+        }
+    }
+    Ok(None)
+}
+
 /// [`Event::RestoreBackupFile`]: the file `"<transfer>.sealed"` of `file` (the ids it has here),
 /// kept for a restored task and uploaded with `upload`.
 #[cfg(feature = "screens")]
@@ -1506,14 +1534,29 @@ async fn restore_backup_file(
 ) -> Result<Outcome, Failure> {
     let sealed = format!("{}.sealed", io.live.transfer);
     // (A task deleted for good meanwhile came back under a new ID.)
-    let item = match engine.restored_as(&file.item, &file.space).await {
-        Ok(id) => id.unwrap_or(file.item),
-        Err(e) => {
+    let item = engine.restored_as(&file.item, &file.space).await;
+    let moved = match &item {
+        Ok(None) => moved_with(&engine, &file.id).await,
+        _ => Ok(None),
+    };
+    let (item, moved) = match (item, moved) {
+        (Ok(item), Ok(moved)) => (item, moved),
+        (Err(e), _) | (_, Err(e)) => {
             io.discard(&sealed).await;
             return Err(failure_of(&e));
         }
     };
-    let file = BackupFile { item, ..file };
+    let file = match &moved {
+        Some(at) => BackupFile {
+            space: at.space.clone(),
+            item: at.item.clone(),
+            ..file
+        },
+        None => BackupFile {
+            item: item.unwrap_or(file.item),
+            ..file
+        },
+    };
     let here = engine
         .storage
         .get(&file.item)
@@ -1567,6 +1610,17 @@ async fn restore_backup_file(
         return Ok(Outcome::BackupFileRestored {
             kept: true,
             uploaded: false,
+        });
+    }
+    // The server has a moved one there, or takes none from here (a list only viewed).
+    if let Some(at) = moved
+        && missing_files(&engine, Some(vec![at]))
+            .await
+            .is_ok_and(|lacks| lacks.is_empty())
+    {
+        return Ok(Outcome::BackupFileRestored {
+            kept: true,
+            uploaded: true,
         });
     }
     let request = put_request(&file.space, &file.id, &file.item, Vec::new());
