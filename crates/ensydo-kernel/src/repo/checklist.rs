@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use super::gone::find_item;
 use super::items::update_checklist_from;
+use super::write::is_pruned;
 use super::{Result, fail, fields_of, iso_string, truthy};
 use crate::diff3::checkbox;
 use crate::ids::new_id;
@@ -408,7 +409,7 @@ pub struct Mode {
     #[serde(default)]
     pub was: Option<String>,
     /// The IDs the shell picked for the new lines, to show them at once; a line that isn't among
-    /// them gets a new one.
+    /// them gets a new one, and one the checklist had before it became text its old one.
     #[serde(default)]
     pub lines: Vec<Picked>,
 }
@@ -444,24 +445,25 @@ pub async fn set_mode<St: StorageAdapter, T: Transport, Sh: Shell>(
         _ => None,
     };
     for _ in 0..TRIES {
-        let Some((id, stored)) = find_item(engine, id).await?.and_then(|r| {
-            let fields = fields_of(&r.payload?).clone();
-            Some((r.id, fields))
+        let Some((id, stored, mut taken_out)) = find_item(engine, id).await?.and_then(|r| {
+            let payload = r.payload?;
+            Some((r.id, fields_of(&payload).clone(), taken_out(&payload, now)))
         }) else {
             return Ok(None);
         };
         let already = truthy(stored.get("checklistMode")) == mode.on;
         if already || (mode.on && is_note(&stored)) {
-            // Its lines are there: this very change is stored, and what was typed with it.
-            let is_line = |id: &str| stored.get("checklist").is_some_and(|c| c.get(id).is_some());
-            let itself = already && mode.lines.iter().any(|l| is_line(&l.id));
-            let Some(typed) = typed.as_ref().filter(|_| !itself) else {
+            let Some(typed) = &typed else {
                 return Ok(None);
             };
             // Nothing to switch, but what was typed comes with this alone.
             let whole = |notes: &str| engine.typed_over(typed, &id, Some(&json!(notes)));
             let notes = stored.get("body").and_then(Value::as_str).unwrap_or("");
-            if whole(notes) == notes {
+            // Its lines are there: this very change is stored, and what was typed with it.
+            let is_line = |id: &str| stored.get("checklist").is_some_and(|c| c.get(id).is_some());
+            let itself = already && mode.lines.iter().any(|l| is_line(&l.id));
+            let on = already && mode.on;
+            if itself || whole(notes) == notes || (on && came_back(&stored, &whole(notes))) {
                 return Ok(None);
             }
             let (none, also) = (IndexMap::new(), Obj::new());
@@ -489,6 +491,22 @@ pub async fn set_mode<St: StorageAdapter, T: Transport, Sh: Shell>(
             let orders = orders_between(last, None, items.len()).map_err(|e| fail(e.0))?;
             let mut picked = mode.lines.clone();
             for (item, order) in items.iter().zip(orders) {
+                let same = |l: &TakenOut| l.text == item.text;
+                let ticked = |l: &TakenOut| same(l) && l.done == item.done;
+                let at = taken_out.iter().position(ticked);
+                if let Some(at) = at.or_else(|| taken_out.iter().position(same)) {
+                    let old = taken_out.remove(at);
+                    let mut back = Obj::from_iter([
+                        ("deletedAt".to_owned(), Value::Null),
+                        ("order".to_owned(), json!(order)),
+                    ]);
+                    if old.done != item.done {
+                        let done = if item.done { json!(stamp) } else { Value::Null };
+                        back.insert("done".into(), done);
+                    }
+                    changes.insert(old.id, back);
+                    continue;
+                }
                 let line = match picked.iter().position(|p| p.text == item.text) {
                     Some(at) => picked.remove(at).id,
                     None => new_id(&mut ShellRandom(&engine.shell)),
@@ -533,6 +551,75 @@ pub async fn set_mode<St: StorageAdapter, T: Transport, Sh: Shell>(
         return Ok(Some(id));
     }
     Err(fail(BUSY.to_owned()))
+}
+
+/// A line that went into the notes as the checklist became text.
+struct TakenOut {
+    id: String,
+    text: String,
+    done: bool,
+}
+
+/// The lines the task's checklist had when it was turned into text, in their order: turned on
+/// again, a box that still says the same is that line, not a new one. So words another device
+/// changed in it meanwhile, offline, are in a line that's there (kzi5E7I1). One deleted by hand
+/// before isn't among them: its deletion is older than the switch, whose one write stamps both
+/// alike. Nor one that's out for so long by `now` (ms) that a write clears its words, here or on
+/// another device that hasn't heard of the switch yet.
+fn taken_out(payload: &Obj, now: f64) -> Vec<TakenOut> {
+    let fields = fields_of(payload);
+    let entries = fields.get("checklist").and_then(Value::as_object);
+    let off = stamp(payload, "checklistMode");
+    let mut lines: Vec<(&str, TakenOut)> = entries
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, entry)| {
+            let entry = entry.as_object()?;
+            let line = entry.get("fields")?.as_object()?;
+            let text = boxed(text_of(line));
+            let deleted_at = line.get("deletedAt").and_then(Value::as_str).unwrap_or("");
+            let out = !deleted_at.is_empty()
+                && stamp(entry, "deletedAt") >= off
+                && !is_pruned(deleted_at, now);
+            let done = truthy(line.get("done"));
+            let id = id.clone();
+            (out && !text.is_empty())
+                .then(|| (order_of(line).unwrap_or(""), TakenOut { id, text, done }))
+        })
+        .collect();
+    lines.sort_by(|(a, x), (b, y)| a.cmp(b).then_with(|| x.id.cmp(&y.id)));
+    lines.into_iter().map(|(_, line)| line).collect()
+}
+
+/// Whether a task's `notes`, as typed, were made a checklist already, of old lines alone, which
+/// have none of the IDs picked: all the notes but the boxes are there, and each box is a line that
+/// was brought back. One that never was deleted can be another's with the same words.
+fn came_back(stored: &Obj, notes: &str) -> bool {
+    let (rest, boxes) = split_checklist(notes);
+    let there = stored.get("body").and_then(Value::as_str).unwrap_or("");
+    let entries = stored.get("checklist").and_then(Value::as_object);
+    let mut back: Vec<Line> = entries
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, entry)| entry.get("fields")?.as_object())
+        .filter(|l| l.get("deletedAt").is_some_and(Value::is_null))
+        .map(|l| Line {
+            text: boxed(text_of(l)),
+            done: truthy(l.get("done")),
+        })
+        .collect();
+    let mut is_back = |line: &Line| {
+        let at = back.iter().position(|l| l == line);
+        at.map(|at| back.remove(at)).is_some()
+    };
+    !boxes.is_empty() && rest == there.trim() && boxes.iter().all(&mut is_back)
+}
+
+/// When `field` of a record's or an entry's values was written.
+fn stamp<'v>(of: &'v Obj, field: &str) -> &'v str {
+    let own = of.get("ts").and_then(|ts| ts.get(field));
+    let at = own.or_else(|| of.get("t")).and_then(Value::as_str);
+    at.unwrap_or("")
 }
 
 #[cfg(test)]

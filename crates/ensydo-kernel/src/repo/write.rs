@@ -324,6 +324,17 @@ fn tombstone(field: &str, f: &Obj) -> Option<Value> {
     Some(out)
 }
 
+/// Whether an entry deleted at `deleted_at` was so before `cutoff`.
+fn is_due(deleted_at: &str, cutoff: f64) -> bool {
+    // `Date.parse(deletedAt) < cutoff`: NaN isn't.
+    parse_date(deleted_at) < cutoff
+}
+
+/// Whether an entry deleted at `deleted_at` loses its content with the next write at `now` (ms).
+pub(super) fn is_pruned(deleted_at: &str, now: f64) -> bool {
+    deleted_at == PRUNED || is_due(deleted_at, now - TRASH_DAYS * DAY_MS)
+}
+
 /// `prune`: the entry's tombstone if it's due for one (deleted more than TRASH_DAYS ago, or a
 /// tombstone that a stale copy put content back into), else the entry.
 fn prune(field: &str, entry: &Value, cutoff: f64, next: &mut dyn FnMut(&str) -> String) -> Value {
@@ -335,10 +346,7 @@ fn prune(field: &str, entry: &Value, cutoff: f64, next: &mut dyn FnMut(&str) -> 
     if field == "checkins" || field == "joined" || deleted_at.is_empty() {
         return entry.clone();
     }
-    // `!(Date.parse(deletedAt) < cutoff)`: NaN keeps it too.
-    if deleted_at != PRUNED
-        && parse_date(deleted_at).partial_cmp(&cutoff) != Some(std::cmp::Ordering::Less)
-    {
+    if deleted_at != PRUNED && !is_due(deleted_at, cutoff) {
         return entry.clone();
     }
     let Some(fields) = tombstone(field, f) else {

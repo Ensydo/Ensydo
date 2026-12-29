@@ -33,7 +33,7 @@ export type ChecklistMode = {
   /** The notes as the editor has them, typed over `was` (none: the stored ones). */
   body?: string;
   was?: string;
-  /** The IDs picked for the new lines, by what they say (others get new ones). */
+  /** The IDs picked for the new lines, by what they say (others get new ones, lines it had before their old ones). */
   lines?: { id: string; text: string }[];
 };
 /**

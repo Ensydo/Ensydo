@@ -119,6 +119,8 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
     changes: Record<string, Partial<ChecklistValues>>;
     /** Where the lines were before. */
     orders: Record<string, string | undefined>;
+    /** Those made of the notes' boxes: one the checklist had before gets its old ID instead. */
+    boxes?: string[];
   } = { id: '', changes: {}, orders: {} };
   function note(id: string, changes: Record<string, Partial<ChecklistValues>>) {
     if (unseen.id !== id) unseen = { id, changes: {}, orders: {} };
@@ -176,6 +178,7 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
       return;
     }
     note(id, lines);
+    if (on) unseen.boxes = Object.keys(lines);
     const picked = Object.entries(lines).map(([line, c]) => ({ id: line, text: c.text ?? '' }));
     p.onchecklistmode(id, { on, body: was, was, ...(on ? { lines: picked } : {}) }, text);
   }
@@ -193,6 +196,13 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
         continue;
       }
       const now = lines.get(line);
+      // As many lines as boxes: it's one of them, under its old ID. (The view has the mode before
+      // it's stored, the lines only with it.)
+      const boxes = unseen.boxes ?? [];
+      if (on && !askedMode && !now && boxes.includes(line) && lines.size >= boxes.length) {
+        delete unseen.changes[line];
+        continue;
+      }
       if (c.deletedAt ? !now : now && has(now, line, c)) delete unseen.changes[line];
     }
   });

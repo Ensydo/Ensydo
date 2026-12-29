@@ -5900,6 +5900,8 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     await b.sync();
     const copy = await moveTree(a, x, to);
     await updateItem(a, copy, { title: 'Paint the door' });
+    // (Later for sure: two devices' writes in one millisecond go by the device's ID.)
+    await new Promise((r) => setTimeout(r, 5));
     await updateItem(b, x, { title: 'Paint the wall' });
     await b.sync();
     await a.sync();
