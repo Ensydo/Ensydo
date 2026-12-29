@@ -170,6 +170,7 @@
       <div>
         <ChecklistEditor
           taskId={p.task.id}
+          formerIds={p.task.formerIds}
           items={p.task.checklist}
           onchange={checklist.changeLine}
           ondelete={checklist.deleteLine}
