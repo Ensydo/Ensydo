@@ -175,15 +175,15 @@ struct CalendarDaysView: View {
     still ? .opacity : .push(from: turn > 0 ? .trailing : .leading)
   }
 
-  @ViewBuilder private var tools: some View {
-    if let shown = page.shown {
-      HStack(spacing: 0) {
-        TodayButton(there: shown.days.contains(where: \.today)) {
-          turn = shown.from < shown.today ? 1 : -1
-          from = nil
-        }
-        CalendarMenu(hub: hub)
+  /// There from the first frame, so that the header stays as it is from one view to the next.
+  private var tools: some View {
+    HStack(spacing: 0) {
+      TodayButton(there: page.shown?.days.contains(where: \.today) ?? true) {
+        guard let shown = page.shown else { return }
+        turn = shown.from < shown.today ? 1 : -1
+        from = nil
       }
+      CalendarMenu(hub: hub)
     }
   }
 
