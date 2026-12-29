@@ -5372,6 +5372,28 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       }
     });
 
+    it('is finished where the list it came from is in the trash: once there after a restore too (AfgZ1ESQ)', async () => {
+      for (const what of ['the list', 'one it sits in'] as const) {
+        for (const synced of [true, false]) {
+          const c = await cutOff(synced);
+          let trashed = c.from;
+          if (what === 'one it sits in') {
+            trashed = await createList(c.tab, { name: 'Area', order: 'a2' });
+            await updateList(c.tab, c.from, { parent: trashed });
+          }
+          await updateItem(c.tab, c.x, { title: 'renamed' });
+          await deleteList(c.tab, trashed);
+          const b = await c.start();
+          if (synced) await b.sync();
+          await updateList(b, trashed, { deletedAt: null });
+          if (synced) await b.sync();
+          const where = `${what}, ${synced ? 'synced' : 'no server'}`;
+          expect(await c.titles(b, c.from), where).toEqual([]);
+          expect(await c.titles(b, c.to), where).toEqual(['kid', 'on x', 'renamed']);
+        }
+      }
+    });
+
     /** Another device of the same user, up to date */
     const phoneOf = async (c: Awaited<ReturnType<typeof cutOff>>) => {
       const phone = await SyncEngine.create({
