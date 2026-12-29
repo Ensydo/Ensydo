@@ -43,6 +43,7 @@ class BackupRealCoreTest {
     /** A device: its store, a core over it, and the account notes it ends flows with. */
     private inner class Device(name: String) : AutoCloseable {
         val notes = LinkedBlockingQueue<AccountNote>()
+        val inboxes = LinkedBlockingQueue<SyncNote.InboxMade>()
         val dir = File(root, "$name-transfers")
         private val db = File(root, "$name.db")
         private val net = object : TransferNet {
@@ -50,7 +51,9 @@ class BackupRealCoreTest {
             override fun download(path: String, headers: List<Pair<String, String>>, file: File): HttpResponse = error("no network")
         }
         private val listener = object : DriverListener {
-            override fun onSync(note: SyncNote) = Unit
+            override fun onSync(note: SyncNote) {
+                if (note is SyncNote.InboxMade) inboxes.put(note)
+            }
             override fun onAccount(note: AccountNote) {
                 notes.put(note)
             }
@@ -88,6 +91,8 @@ class BackupRealCoreTest {
             assertEquals(AccountNote.Unlocked(true), a.ask("startLocal") { it.put("userId", user) })
             a.send("sync", "open") { it.put("userId", user) }
             a.send("lists", "ensureInbox")
+            // Written whole, so it's in the backup with its key.
+            requireNotNull(a.inboxes.poll(30, TimeUnit.SECONDS)) { "no Inbox" }
             // No key noted yet: no backup, nobody could open it.
             assertEquals(AccountNote.BackupState(recoveryKnown = false), a.ask("backupState"))
             val write = { a.ask("writeBackup") { it.put("local", true).put("manifest", "m.json").put("records", "r.msgpack") } }
@@ -95,14 +100,7 @@ class BackupRealCoreTest {
             key = (a.ask("localRecoveryKey") as AccountNote.NewRecoveryKey).key
             assertEquals(AccountNote.RecoveryKeySaved, a.ask("saveRecoveryKey") { it.put("typed", key) })
             assertEquals(AccountNote.BackupState(recoveryKnown = true), a.ask("backupState"))
-            // The Inbox the start made is in it, once it's written.
-            var w = write() as AccountNote.BackupWritten
-            for (i in 0 until 50) {
-                if (w.records > 0) break
-                Thread.sleep(100)
-                w = write() as AccountNote.BackupWritten
-            }
-            written = w
+            written = write() as AccountNote.BackupWritten
             assertTrue("records in the backup", written.records > 0)
             zip.outputStream().use { BackupZip.write(it, File(a.dir, "m.json"), File(a.dir, "r.msgpack"), NOW) }
         }
