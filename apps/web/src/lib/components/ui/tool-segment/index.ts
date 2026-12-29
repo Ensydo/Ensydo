@@ -1,4 +1,5 @@
 import Root from './tool-segment.svelte';
+import Folded from './tool-folded.svelte';
 
 export { toolSegment, toolTrack } from './look.js';
-export { Root, Root as ToolSegment };
+export { Root, Folded, Root as ToolSegment, Folded as ToolFolded };
