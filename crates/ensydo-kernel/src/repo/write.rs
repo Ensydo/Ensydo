@@ -522,6 +522,34 @@ mod tests {
     }
 
     #[test]
+    fn renaming_a_done_task_keeps_who_did_it_and_that_it_wont_be_done() {
+        let cur = obj(json!({
+            "type": "item", "schema": 1, "t": "a",
+            "fields": {
+                "title": "T", "completedAt": "2026-12-01T10:00:00.000Z",
+                "completedBy": "ann", "cancelled": true
+            }
+        }));
+        let renamed = obj(json!({ "title": "New" }));
+        let out = changed_by("me", &cur, &renamed, &mut |_| "b".to_owned()).unwrap();
+        let mut fields = cur["fields"].clone();
+        fields["title"] = json!("New");
+        assert_eq!(out["fields"], fields);
+    }
+
+    #[test]
+    fn who_did_it_is_whom_the_change_names() {
+        let cur = obj(json!({
+            "type": "item", "schema": 1, "t": "a", "fields": { "title": "T" }
+        }));
+        let done = obj(json!({
+            "completedAt": "2026-12-01T10:00:00.000Z", "completedBy": "ann"
+        }));
+        let out = changed_by("me", &cur, &done, &mut |_| "b".to_owned()).unwrap();
+        assert_eq!(out["fields"]["completedBy"], "ann");
+    }
+
+    #[test]
     fn a_default_not_stored_yet_isnt_written() {
         let cur = obj(json!({ "type": "item", "schema": 1, "t": "a", "fields": { "title": "T" } }));
         let out = changed_by("me", &cur, &obj(json!({ "body": "" })), &mut |_| {
