@@ -319,6 +319,20 @@ class Phone:
     def leave(self):
         shell("input keyevent KEYCODE_HOME")
 
+    def to_launcher(self):
+        """The launcher in front. Android can handle the Home key after `input` is back, and would then cover an app
+        opened in between: the key goes only to an app that's in front, and this waits until it no longer is."""
+        pressed = False
+        for _ in range(40):
+            front = shell("dumpsys activity activities | grep -m1 topResumedActivity")
+            if "/" in front and PKG not in front:
+                return
+            if PKG in front and not pressed:
+                self.leave()
+                pressed = True
+            time.sleep(0.25)
+        raise RuntimeError("the launcher didn't come to the front")
+
     def end(self):
         """Android ends the app's process, in the background."""
         for _ in range(40):
