@@ -272,7 +272,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 
         // Parts of a habit the server hasn't answered about yet (the push broke off in between):
         // they wait for it.
-        let here: BTreeMap<&str, &LocalRecord> = all.iter().map(|r| (r.id.as_str(), r)).collect();
+        let here: BTreeMap<&str, &LocalRecord> =
+            all.iter().map(|r| (r.id.as_str(), r)).collect_map();
         let waits = |id: &str| {
             back.get(id)
                 .and_then(|r| habit_part(r.payload.as_ref()?))
@@ -371,7 +372,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     && Self::revives(r, marked, may_write)
             })
             .map(|r| (r.id.as_str(), r))
-            .collect()
+            .collect_map()
     }
 
     /// Which of `back` (by ID, of `all` that's here) come back, and as what: not a task that's
@@ -381,7 +382,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         all: &[LocalRecord],
         back: &BTreeMap<&str, &LocalRecord>,
     ) -> Result<Plan> {
-        let here: BTreeMap<&str, &LocalRecord> = all.iter().map(|r| (r.id.as_str(), r)).collect();
+        let here: BTreeMap<&str, &LocalRecord> =
+            all.iter().map(|r| (r.id.as_str(), r)).collect_map();
         let payloads = || {
             all.iter()
                 .filter(|r| !back.contains_key(r.id.as_str()))

@@ -1,7 +1,7 @@
 //! Port of the push side of the TS core's `sync/engine.ts`: `push`, forgetting records moved
 //! off legacy IDs, choosing and encrypting what goes out, and handling the server's answer.
 
-use crate::sorted::CollectSorted as _;
+use crate::sorted::{CollectSorted as _, sort_shared};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_types::protocol::{
@@ -334,10 +334,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
             // Those marked anew for their task's or habit's sake go before it: should this break
             // off, it's still dirty and they get the mark next time too.
-            prepared.sort_by_key(|(record, local)| {
+            let rest = |(record, local): &(PushRecord, LocalRecord)| {
                 record.trashed_anew != Some(true)
                     || in_trash(&local.id, &local.space_id, local.payload.as_ref())
-            });
+            };
+            sort_shared(&mut prepared, |a, b| rest(a).cmp(&rest(b)));
             // Only records whose list key is unknown yet are left: nothing to do until a pull
             // brings it.
             if prepared.is_empty() {
