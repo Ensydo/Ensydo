@@ -22,6 +22,14 @@ swipe 50%,80% 50%,20%
 wait 700
 tap settings-section-developer
 wait 1200
+# (Two ways: a `reach` ends after 20 swipes. The header as light as it gets, where the shadow shows.)
+reach dev-list-header-F
+reach dev-list-header-dark-light
+swipe 50%,75% 50%,55%
+wait 700
+tap dev-list-header-dark-light@1%,50%
+wait 700
+shot shadow-on
 reach dev-list-header-button-shadow
 swipe 50%,75% 50%,55%
 wait 700
@@ -67,14 +75,16 @@ wait 1500
 shot card
 back
 wait 1500
+tap nav-today
+wait 2500
+shot today
+tap nav-upcoming
+wait 2500
+shot upcoming
 theme dark
 wait 2500
-shot dark
+shot dark-upcoming
 tap nav-today
 wait 2500
 shot dark-today
 theme light
-wait 2500
-tap nav-upcoming
-wait 2500
-shot upcoming
