@@ -56,12 +56,14 @@ vi.mock('./native/platform', () => ({ isNative: false, isBackground: false }));
 const SEEDS: number[] = [
   724, // Two wrote in the same note at once: restoring the one's took out the other's lines
   592861755, // A task duplicated, then moved to a list deleted for good: it's back beside its copy
+  1147467746, // A task renamed, then deleted for good: it's back with its newer name
 ];
 
 /** …those about one that was cut off */
 const CUT: number[] = [
   1726424509, // The app ended between a list's copy and its key: it never synced
   822554115, // Another device had deleted a list for good when the backup was made: no files of it
+  375070389, // A list back twice: the history of a move names the other copy
 ];
 
 interface Device {
