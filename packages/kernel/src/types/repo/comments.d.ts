@@ -38,12 +38,13 @@ export declare const commentPayload: (
   },
   t: string,
 ) => CommentPayload;
-/** Edits a comment's text. */
+/** Edits a comment's text. `was`: the text it was typed over; what came into it since stays. */
 export declare const editComment: (
   engine: SyncEngine,
   id: string,
   body: string,
   editedAt?: string,
+  was?: string,
 ) => Promise<void>;
 /** Deletes a comment (restorable by setting `deletedAt` back to null; purged after TRASH_DAYS). */
 export declare const deleteComment: (

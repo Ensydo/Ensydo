@@ -25,19 +25,22 @@ pub fn create_habit(
     }))
 }
 
-/// `updateHabit(engine, id, changes)`
+/// `updateHabit(engine, id, changes, was?)`
 #[wasm_bindgen(js_name = "repo_habits__updateHabit")]
 pub fn update_habit(
     engine: &SyncEngineJs,
     id: String,
     changes: &JsValue,
+    was: Option<String>,
 ) -> Result<js_sys::Promise, JsValue> {
     // `splitHabit` drops what's `undefined`, as `obj_in` does.
     let changes = obj_in(changes)?;
     Ok(run(engine, |e| async move {
-        habits::update_habit(&e, &id, &changes)
-            .await
-            .map_err(on(&e))?;
+        match was {
+            Some(was) => habits::update_habit_typed(&e, &id, &changes, &was).await,
+            None => habits::update_habit(&e, &id, &changes).await,
+        }
+        .map_err(on(&e))?;
         Ok(JsValue::UNDEFINED)
     }))
 }

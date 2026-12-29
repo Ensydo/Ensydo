@@ -36,7 +36,7 @@ use ensydo_kernel::js::{cmp_text, truthy};
 use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
-use ensydo_kernel::repo::filters::create_filter;
+use ensydo_kernel::repo::filters::{create_filter, update_filter};
 use ensydo_kernel::repo::lists::{
     create_list, create_section, delete_list, delete_section, update_list, update_list_typed,
     update_section,
@@ -162,6 +162,10 @@ pub enum Event {
         id: String,
         /// Its description.
         description: String,
+        /// The description it was typed over, as the screen had it: what came into it since stays.
+        /// Missing, the new one replaces what's stored.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        was: Option<String>,
     },
     /// The filter editor's Save (`ListActions.saveFilter`): a new filter after the others (its id
     /// comes back as `made`), or changes to one: its name (trimmed), icon and rules, those a
@@ -1113,13 +1117,17 @@ async fn run(
             wrote.push(id);
         }
         Event::DescribeFilter {
-            id, description, ..
+            id,
+            description,
+            was,
+            ..
         } => {
-            update_fields(
+            let was = was.map(|was| one("description", Value::String(was)));
+            update_filter(
                 engine,
-                "filter",
                 &id,
                 one("description", Value::String(description)),
+                was.as_ref(),
             )
             .await
             .map_err(err)?;
@@ -1130,17 +1138,20 @@ async fn run(
             if name.is_empty() {
                 return Ok(None);
             }
+            // As the editor opened: what wasn't changed in it since isn't written.
+            let was = draft
+                .opened
+                .as_deref()
+                .map(|o| filter_editor::values(o, None));
+            // (Without it, as an older shell's: the rules a newer client wrote are kept.)
             let stored = match &draft.id {
-                Some(id) => fields_of(engine, id, "filter").await?,
-                None => None,
+                Some(id) if was.is_none() => fields_of(engine, id, "filter").await?,
+                _ => None,
             };
             let had = stored.as_ref().and_then(|f| f.get("rules"));
-            let rules = filter_editor::rules(&draft, had.and_then(Value::as_object));
-            let mut values = one("name", Value::String(name.to_owned()));
-            values.insert("icon".into(), or_null(draft.icon));
-            values.insert("rules".into(), Value::Object(rules));
+            let mut values = filter_editor::values(&draft, had.and_then(Value::as_object));
             if let Some(id) = draft.id {
-                update_fields(engine, "filter", &id, values)
+                update_filter(engine, &id, values, was.as_ref())
                     .await
                     .map_err(err)?;
                 wrote.push(id);

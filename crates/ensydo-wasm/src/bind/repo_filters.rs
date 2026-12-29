@@ -1,6 +1,6 @@
 //! `repo/filters.ts` on `ensydo-kernel`'s `repo::filters`.
 
-use ensydo_kernel::repo::{filters, write};
+use ensydo_kernel::repo::filters;
 use wasm_bindgen::prelude::*;
 
 use super::repo::{changes_in, obj_in, on, run};
@@ -16,16 +16,22 @@ pub fn create_filter(engine: &SyncEngineJs, values: &JsValue) -> Result<js_sys::
     }))
 }
 
-/// `updateFilter(engine, id, changes)`
+/// `updateFilter(engine, id, changes, was?)`
 #[wasm_bindgen(js_name = "repo_filters__updateFilter")]
 pub fn update_filter(
     engine: &SyncEngineJs,
     id: String,
     changes: &JsValue,
+    was: &JsValue,
 ) -> Result<js_sys::Promise, JsValue> {
     let changes = changes_in(changes)?;
+    let was = if was.is_undefined() {
+        None
+    } else {
+        Some(obj_in(was)?)
+    };
     Ok(run(engine, |e| async move {
-        write::update_fields(&e, "filter", &id, changes)
+        filters::update_filter(&e, &id, changes, was.as_ref())
             .await
             .map_err(on(&e))?;
         Ok(JsValue::UNDEFINED)

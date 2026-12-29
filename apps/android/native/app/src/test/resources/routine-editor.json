@@ -30,7 +30,32 @@
         "custom": false,
         "shape": null,
         "list": null,
-        "mode": "together"
+        "mode": "together",
+        "opened": {
+          "id": "p",
+          "name": "Pages",
+          "description": "",
+          "icon": null,
+          "color": null,
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "day",
+            "count": 1
+          },
+          "amount": {
+            "target": 20,
+            "unit": "pages",
+            "step": 5
+          },
+          "who": null,
+          "reminders": [],
+          "category": null,
+          "custom": false,
+          "shape": null,
+          "list": null,
+          "mode": "together"
+        }
       },
       "change": {
         "change": "kind",
@@ -63,7 +88,32 @@
         "custom": false,
         "shape": null,
         "list": null,
-        "mode": "together"
+        "mode": "together",
+        "opened": {
+          "id": "p",
+          "name": "Pages",
+          "description": "",
+          "icon": null,
+          "color": null,
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "day",
+            "count": 1
+          },
+          "amount": {
+            "target": 20,
+            "unit": "pages",
+            "step": 5
+          },
+          "who": null,
+          "reminders": [],
+          "category": null,
+          "custom": false,
+          "shape": null,
+          "list": null,
+          "mode": "together"
+        }
       },
       "change": {
         "change": "preset",
@@ -96,7 +146,32 @@
         "custom": false,
         "shape": null,
         "list": null,
-        "mode": "together"
+        "mode": "together",
+        "opened": {
+          "id": "p",
+          "name": "Pages",
+          "description": "",
+          "icon": null,
+          "color": null,
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "day",
+            "count": 1
+          },
+          "amount": {
+            "target": 20,
+            "unit": "pages",
+            "step": 5
+          },
+          "who": null,
+          "reminders": [],
+          "category": null,
+          "custom": false,
+          "shape": null,
+          "list": null,
+          "mode": "together"
+        }
       },
       "creating": false,
       "limit": false,
@@ -341,7 +416,32 @@
         "custom": false,
         "shape": null,
         "list": null,
-        "mode": "together"
+        "mode": "together",
+        "opened": {
+          "id": "p",
+          "name": "Pages",
+          "description": "",
+          "icon": null,
+          "color": null,
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "day",
+            "count": 1
+          },
+          "amount": {
+            "target": 20,
+            "unit": "pages",
+            "step": 5
+          },
+          "who": null,
+          "reminders": [],
+          "category": null,
+          "custom": false,
+          "shape": null,
+          "list": null,
+          "mode": "together"
+        }
       },
       "creating": false,
       "limit": false,
@@ -575,7 +675,32 @@
         "custom": true,
         "shape": null,
         "list": null,
-        "mode": "together"
+        "mode": "together",
+        "opened": {
+          "id": "p",
+          "name": "Pages",
+          "description": "",
+          "icon": null,
+          "color": null,
+          "kind": "build",
+          "often": {
+            "type": "times",
+            "per": "day",
+            "count": 1
+          },
+          "amount": {
+            "target": 20,
+            "unit": "pages",
+            "step": 5
+          },
+          "who": null,
+          "reminders": [],
+          "category": null,
+          "custom": false,
+          "shape": null,
+          "list": null,
+          "mode": "together"
+        }
       },
       "creating": false,
       "limit": false,
@@ -1895,7 +2020,32 @@
       "custom": true,
       "shape": null,
       "list": null,
-      "mode": "together"
+      "mode": "together",
+      "opened": {
+        "id": "p",
+        "name": "Pages",
+        "description": "",
+        "icon": null,
+        "color": null,
+        "kind": "build",
+        "often": {
+          "type": "times",
+          "per": "day",
+          "count": 1
+        },
+        "amount": {
+          "target": 20,
+          "unit": "pages",
+          "step": 5
+        },
+        "who": null,
+        "reminders": [],
+        "category": null,
+        "custom": false,
+        "shape": null,
+        "list": null,
+        "mode": "together"
+      }
     },
     "now": 1793275200000
   },
