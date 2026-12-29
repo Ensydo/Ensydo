@@ -4190,6 +4190,105 @@ describe('SyncEngine', () => {
       });
     });
 
+    describe('a checklist turned into text while another device wrote a line in it (kzi5E7I1)', () => {
+      type Engine = Awaited<ReturnType<typeof twoDevices>>['a'];
+      const fields = async (e: Engine, id: string) => {
+        const p = (await e.storage.get(id))?.payload;
+        if (p?.type !== 'item') throw new Error('No item');
+        return p.fields;
+      };
+      const live = async (e: Engine, id: string) =>
+        Object.values((await fields(e, id)).checklist ?? {})
+          .filter((l) => !l.fields.deletedAt)
+          .map((l) => l.fields.text);
+      const deletedAt = '2026-12-29T09:00:00.000Z';
+      /** What the core's Mode event writes: the lines into the notes, and deleted */
+      const toText = async (e: Engine, id: string, body: string, ids: string[]) => {
+        await updateChecklist(e, id, Object.fromEntries(ids.map((l) => [l, { deletedAt }])));
+        await updateItem(e, id, { body, checklistMode: false });
+      };
+      const start = async () => {
+        const two = await twoDevices();
+        const id = await createItem(two.a, two.list, {
+          title: 'shopping',
+          order: 'a0',
+          checklistMode: true,
+        });
+        await updateChecklist(two.a, id, { l1: { text: 'milk', order: 'a0' } });
+        await two.a.sync();
+        await two.b.sync();
+        return { ...two, id };
+      };
+      const settle = async (...es: Engine[]) => {
+        for (let i = 0; i < 3; i++) for (const e of es) await e.sync();
+      };
+
+      it.each(['turned', 'wrote'])(
+        'has it in the notes, the one that %s syncs first',
+        async (who) => {
+          const { a, b, id } = await start();
+          await toText(a, id, '- [ ] milk', ['l1']);
+          await updateChecklist(b, id, {
+            l2: { text: 'eggs', order: 'a1' },
+            l3: { text: 'ham', order: 'a2', done: '2026-12-29T08:00:00.000Z' },
+            });
+          await settle(...(who === 'turned' ? [a, b] : [b, a]));
+          for (const e of [a, b]) {
+            expect((await fields(e, id)).body).toBe('- [ ] milk\n- [ ] eggs\n- [x] ham');
+            expect(await live(e, id)).toEqual([]);
+          }
+          // Taken out of the notes it stays out.
+          await updateItem(a, id, { body: '- [ ] milk' });
+          await updateItem(b, id, { title: 'food' });
+          await settle(a, b);
+          for (const e of [a, b]) expect((await fields(e, id)).body).toBe('- [ ] milk');
+        },
+      );
+
+      it('keeps a line that says the same as one in the notes', async () => {
+        const { a, b, id } = await start();
+        await toText(a, id, '- [ ] milk', ['l1']);
+        await updateChecklist(b, id, { l2: { text: 'milk', order: 'a1' } });
+        await settle(a, b);
+        for (const e of [a, b]) expect((await fields(e, id)).body).toBe('- [ ] milk\n- [ ] milk');
+      });
+
+      it('writes the lines of two devices once each, next to notes typed meanwhile', async () => {
+        const { server, mk, a, b, id } = await start();
+        const c = await SyncEngine.create({
+          storage: new MemoryStorage(),
+          transport: server.transport(),
+          userId,
+          masterKey: mk,
+        });
+        await c.sync();
+        await toText(a, id, '- [ ] milk', ['l1']);
+        await updateChecklist(b, id, { l2: { text: 'eggs', order: 'a1' } });
+        await updateChecklist(c, id, { l3: { text: 'ham', order: 'a1' } });
+        await updateItem(c, id, { body: 'For Sunday' });
+        await settle(a, b, c);
+        const bodies = await Promise.all([a, b, c].map(async (e) => (await fields(e, id)).body));
+        expect(new Set(bodies).size).toBe(1);
+        for (const text of ['milk', 'eggs', 'ham', 'For Sunday'])
+          expect(bodies[0]!.split(text)).toHaveLength(2);
+        expect(await live(a, id)).toEqual([]);
+      });
+
+      it('leaves a line deleted on purpose, and a checklist turned on again', async () => {
+        const { a, b, id } = await start();
+        await toText(a, id, '- [ ] milk', ['l1']);
+        await updateChecklist(b, id, { l2: { text: 'eggs', order: 'a1' } });
+        await updateChecklist(b, id, { l2: { deletedAt } });
+        await settle(a, b);
+        expect((await fields(b, id)).body).toBe('- [ ] milk');
+        await updateItem(a, id, { checklistMode: true });
+        await updateChecklist(b, id, { l3: { text: 'ham', order: 'a2' } });
+        await settle(a, b);
+        expect((await fields(b, id)).body).toBe('- [ ] milk');
+        expect(await live(a, id)).toEqual(['ham']);
+      });
+    });
+
     it('a device that returns after 45 days brings back no deleted line or attachment', async () => {
       const { server, a, b, list, mk } = await twoDevices();
       const id = await createItem(a, list, { title: 'shopping', order: 'a0' });
