@@ -50,8 +50,8 @@ export interface LocalRecord {
   pending: ServerRecord | null;
   /**
    * Texts and sets of the versions sent since `synced` that no answer came for, oldest first:
-   * the server may have one of them. `push`: the push it went out in, by an ID
-   * made for it. Left out where there are none
+   * the server may have one of them. `push`: the push it went out in (PushRequest.push_id). Left
+   * out where there are none
    */
   sent?: { push: string; version: Payload }[];
 }

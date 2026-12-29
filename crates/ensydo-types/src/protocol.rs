@@ -131,6 +131,22 @@ pub struct PullRequest {
     /// The sync epoch the cursors belong to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub epoch: Option<String>,
+    /// Pushes of this session whose answer never came (`PushRequest.push_id`): what was taken of
+    /// one comes in `PullResponse.pushed`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pushed: Vec<String>,
+}
+
+/// How many pushes a pull may ask about.
+pub const MAX_PULL_PUSHED: usize = 8;
+
+/// What the server took of a push whose answer never came.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pushed {
+    /// `PushRequest.push_id`
+    pub push_id: String,
+    /// The records it wrote, as its answer said, in the spaces nothing went into since.
+    pub accepted: Vec<Accepted>,
 }
 
 /// `PurgedRecord`: a record deleted for good; only this tombstone stays on the server.
@@ -173,6 +189,10 @@ pub struct PullResponse {
     /// This server notes which records are in the trash.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trash: Option<bool>,
+    /// Of the pushes asked about, those that were the session's last one to write something in a
+    /// space, with what they wrote there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pushed: Vec<Pushed>,
 }
 
 /// `PushRecordSchema`: one record to write.
@@ -228,6 +248,9 @@ pub struct PushRequest {
     /// List spaces to delete with all their records (owner only).
     #[serde(default)]
     pub delete_spaces: Vec<String>,
+    /// A UUID the app gives a push it may have to ask about (`PullRequest.pushed`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push_id: Option<String>,
 }
 
 /// One entry of `PushResponse.accepted`.

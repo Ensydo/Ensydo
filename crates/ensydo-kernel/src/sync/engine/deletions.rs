@@ -1216,6 +1216,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let sent = self
                 .transport()
                 .push(&PushRequest {
+                    push_id: None,
                     protocol: None,
                     records: Vec::new(),
                     purges: purges.clone(),

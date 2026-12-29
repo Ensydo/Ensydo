@@ -459,7 +459,12 @@ fn a_sync_answered_after_a_sign_out_writes_nothing() {
             w.take(more);
         }
         w.hold = vec!["/sync/pull"];
+        // The sync gets as far as its pull while the sign-out's own next steps still wait, however
+        // much either of them reads.
+        let mut signing_out = std::mem::take(&mut w.open);
         w.event(Event::Sync(SyncEvent::Sync { now: NOON }));
+        w.settle();
+        w.open.append(&mut signing_out);
         w.settle();
         if w.held.is_empty() || !w.meta.is_empty() {
             continue;

@@ -903,7 +903,8 @@ describe('SyncEngine', () => {
     );
     storage.calls.dirty = 0;
     await engine.sync();
-    expect(storage.calls.dirty).toBe(1);
+    // Once for what the pull asks about, once for the push: no second round of it.
+    expect(storage.calls.dirty).toBe(2);
     expect(await storage.dirty()).toHaveLength(2);
   });
 
@@ -6220,6 +6221,288 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       const { records } = await a.backupRecords();
       expect(records.length).toBeGreaterThan(0);
       expect(JSON.stringify(records)).not.toContain('taken out again');
+    });
+  });
+
+  describe('the server says which push arrived (Zyx6h8Tk)', () => {
+    /** Two devices of a user with a task, synced; each keeps its session over a restart. */
+    async function sessions(body?: string) {
+      const server = new FakeServer();
+      const masterKey = await generateKey();
+      const device = async () => {
+        const [storage, transport] = [new MemoryStorage(), server.transport()];
+        const start = () => SyncEngine.create({ storage, transport, userId, masterKey });
+        return { transport, start, e: await start() };
+      };
+      const [a, b] = [await device(), await device()];
+      const list = await createList(a.e, { name: 'Inbox', order: 'a0', inbox: true });
+      const id = await createItem(a.e, list, { title: 'x', order: 'a0', body });
+      await a.e.sync();
+      await b.e.sync();
+      return { server, a, b: b.e, list, id };
+    }
+    type Device = Awaited<ReturnType<typeof sessions>>['a'];
+    /** A sync of `d` whose push gets no answer, though the server took it if `arrives` */
+    async function unanswered(d: Device, arrives = true, error = new Error('offline')) {
+      const at = d.e as unknown as { transport: Transport };
+      let pushed = 0;
+      at.transport = {
+        ...d.transport,
+        push: async (req) => {
+          pushed++;
+          if (arrives) await d.transport.push(req);
+          throw error;
+        },
+      };
+      await d.e.sync().catch(() => undefined);
+      at.transport = d.transport;
+      expect(pushed).toBeGreaterThan(0);
+    }
+    const bodyOf = async (e: SyncEngine, id: string) =>
+      ((await e.storage.get(id))?.payload as ItemPayload).fields.body;
+    /** Everyone has `body`, A with nothing left to send or ask */
+    async function settled(a: SyncEngine, b: SyncEngine, id: string, body: string) {
+      for (const e of [a, b, a]) await e.sync();
+      for (const e of [a, b]) expect(await bodyOf(e, id)).toBe(body);
+      expect(await a.storage.get(id)).toMatchObject({ dirty: false });
+      expect(await a.storage.get(id)).not.toHaveProperty('sent');
+    }
+
+    it.each(['open', 'closed'])(
+      'another device wrote on top of it: no line twice, half and whole (the app %s)',
+      async (app) => {
+        const { a, b, id } = await sessions('one');
+        await updateItem(a.e, id, { body: 'one\nso\ntwo' });
+        await unanswered(a);
+        await b.sync();
+        await updateItem(b, id, { body: 'zero\none\nso\ntwo' });
+        await b.sync();
+        const now = app === 'open' ? a.e : await a.start();
+        await updateItem(now, id, { body: 'one\nsoil\ntwo' });
+        await settled(now, b, id, 'zero\none\nsoil\ntwo');
+      },
+    );
+
+    it('a line of it another device took out stays out', async () => {
+      const { a, b, id } = await sessions('one');
+      await updateItem(a.e, id, { body: 'one\ntwo\nthree' });
+      await unanswered(a);
+      await b.sync();
+      await updateItem(b, id, { body: 'one\nthree' });
+      await b.sync();
+      await updateItem(a.e, id, { body: 'one\ntwo\nthree\nfour' });
+      await settled(a.e, b, id, 'one\nthree\nfour');
+    });
+
+    it('a task the server never had before, too', async () => {
+      const { a, b, list } = await sessions();
+      const id = await createItem(a.e, list, { title: 'new', body: 'so', order: 'a1' });
+      await unanswered(a);
+      await b.sync();
+      await updateItem(b, id, { body: 'zero\nso' });
+      await b.sync();
+      const again = await a.start();
+      await updateItem(again, id, { body: 'soil' });
+      await settled(again, b, id, 'zero\nsoil');
+    });
+
+    it('the first of two that arrived, the second not', async () => {
+      const { a, b, id } = await sessions('one');
+      await updateItem(a.e, id, { body: 'one\ns' });
+      await unanswered(a);
+      // The next pull doesn't come through either, so the first is still not known of.
+      const { pull } = a.transport;
+      a.transport.pull = async (...args) => ({ ...(await pull(...args)), pushed: [] });
+      await updateItem(a.e, id, { body: 'one\nso' });
+      await unanswered(a, false);
+      a.transport.pull = pull;
+      await b.sync();
+      await updateItem(b, id, { body: 'zero\none\ns' });
+      await b.sync();
+      await updateItem(a.e, id, { body: 'one\nsoil' });
+      await settled(a.e, b, id, 'zero\none\nsoil');
+    });
+
+    it('never arrived: the other device never saw it, and what it wrote stays', async () => {
+      const { a, b, id } = await sessions('one');
+      await updateItem(a.e, id, { body: 'one\ntwo' });
+      await unanswered(a, false);
+      await updateItem(b, id, { body: 'zero\none' });
+      await b.sync();
+      await settled(a.e, b, id, 'zero\none\ntwo');
+    });
+
+    it('asks only about pushes without an answer, and once', async () => {
+      const { a, b, id } = await sessions('one');
+      const asked: (string[] | undefined)[] = [];
+      const { pull, push } = a.transport;
+      a.transport.pull = (cursors, epoch, pushed) => {
+        asked.push(pushed);
+        return pull(cursors, epoch, pushed);
+      };
+      const named: (string | undefined)[] = [];
+      a.transport.push = (req) => {
+        named.push(req.push_id);
+        return push(req);
+      };
+      await updateItem(a.e, id, { priority: 2 });
+      await a.e.sync();
+      // No text or set in it: merged by its fields' times, whatever arrived.
+      expect(named).toEqual([undefined]);
+      await updateItem(a.e, id, { body: 'one\ntwo' });
+      await unanswered(a);
+      expect(asked.every((ids) => ids === undefined)).toBe(true);
+      asked.length = 0;
+      await settled(a.e, b, id, 'one\ntwo');
+      expect(named[1]).toMatch(/^[0-9a-f-]{36}$/);
+      expect(asked[0]).toEqual([named[1]]);
+      expect(asked.slice(1).every((ids) => ids === undefined)).toBe(true);
+    });
+
+    it('one it was told of it asks about no more, with a later one still open', async () => {
+      const { a, b, id } = await sessions('one');
+      const asked: number[] = [];
+      const { pull } = a.transport;
+      a.transport.pull = (cursors, epoch, pushed) => {
+        asked.push(pushed?.length ?? 0);
+        return pull(cursors, epoch, pushed);
+      };
+      await updateItem(a.e, id, { body: 'one\ntwo' });
+      await unanswered(a);
+      await updateItem(a.e, id, { body: 'one\ntwo\nthree' });
+      await unanswered(a, false);
+      asked.length = 0;
+      await unanswered(a, false);
+      expect(asked[0]).toBe(1);
+      await settled(a.e, b, id, 'one\ntwo\nthree');
+    });
+
+    it('given up on by something on the way (408): it may have arrived', async () => {
+      const { a, b, id } = await sessions('one');
+      await updateItem(a.e, id, { body: 'one\nso' });
+      await unanswered(a, true, new HttpError(408));
+      await b.sync();
+      await updateItem(b, id, { body: 'zero\none\nso' });
+      await b.sync();
+      await updateItem(a.e, id, { body: 'one\nsoil' });
+      await settled(a.e, b, id, 'zero\none\nsoil');
+    });
+
+    it("with more than it may ask about, each task's last push is among them", async () => {
+      const { a, list } = await sessions();
+      const noted = [['p10'], ['p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10'], ['p1']];
+      const pushes: Record<string, string[]> = {};
+      for (const names of noted) {
+        const id = await createItem(a.e, list, { title: 'new', body: 'so', order: 'a1' });
+        pushes[id] = names;
+      }
+      await a.e.storage.modify(Object.keys(pushes), (cur, id) => {
+        if (!cur) return cur;
+        const version = cur.payload as ItemPayload;
+        return { ...cur, sent: pushes[id]!.map((push) => ({ push, version })) };
+      });
+      let asked: string[] | undefined;
+      const { pull } = a.transport;
+      a.transport.pull = (cursors, epoch, pushed) => {
+        asked ??= pushed;
+        return pull(cursors, epoch, pushed);
+      };
+      await a.e.sync();
+      expect(asked).toHaveLength(8);
+      expect(asked).toEqual(expect.arrayContaining(['p10', 'p1', 'p9']));
+      expect(asked).not.toContain('p3');
+    });
+
+    it("a page read before it arrived isn't built on it: what it brought stays", async () => {
+      const { server, a, b, id } = await sessions('one');
+      await updateItem(a.e, id, { body: 'one\ntwo' });
+      const at = a.e as unknown as { transport: Transport };
+      const late: Parameters<Transport['push']>[0][] = [];
+      at.transport = {
+        ...a.transport,
+        push: async (req) => {
+          late.push(req);
+          throw new Error('timeout');
+        },
+      };
+      await a.e.sync().catch(() => undefined);
+      expect(late).toHaveLength(1);
+      await updateItem(b, id, { body: 'zero\none' });
+      await b.sync();
+      // The page has the other's version; that one then goes for good, and only now the push
+      // comes through, to a server that has none.
+      at.transport = {
+        ...a.transport,
+        pull: async (c, epoch, pushed) => {
+          const page = await a.transport.pull(c, epoch);
+          if (!late.length) return page;
+          for (const key of server.records.keys()) {
+            if (key.endsWith(`/${id}`)) server.records.delete(key);
+          }
+          await a.transport.push(late.pop()!);
+          const { pushed: told } = await a.transport.pull(c, epoch, pushed);
+          expect(told).toMatchObject([{ accepted: [{ id }] }]);
+          return { ...page, pushed: told };
+        },
+      };
+      await a.e.sync();
+      at.transport = a.transport;
+      expect(await bodyOf(a.e, id)).toBe('one\ntwo');
+    });
+
+    it('a server that says nothing of it (an older one), or names what it never got: nothing lost', async () => {
+      for (const says of ['nothing', 'another space', 'an older seq', 'another push'] as const) {
+        const { server, a, b, id } = await sessions('one');
+        server.notesPushes = says !== 'nothing';
+        await updateItem(a.e, id, { body: 'one\ntwo' });
+        await unanswered(a, says === 'nothing');
+        await b.sync();
+        await updateItem(b, id, { body: `zero\n${await bodyOf(b, id)}` });
+        await b.sync();
+        await updateItem(a.e, id, { body: 'one\ntwo\nthree' });
+        const { pull } = a.transport;
+        const { spaceId } = (await a.e.storage.get(id))!;
+        a.transport.pull = async (cursors, epoch, pushed) => {
+          const page = await pull(cursors, epoch, pushed);
+          if (says === 'nothing' || !pushed) return page;
+          return {
+            ...page,
+            pushed: [
+              {
+                push_id: says === 'another push' ? crypto.randomUUID() : pushed[0]!,
+                accepted: [
+                  {
+                    id,
+                    space_id: says === 'another space' ? crypto.randomUUID() : spaceId,
+                    seq: says === 'an older seq' ? 1 : 1000,
+                  },
+                ],
+              },
+            ],
+          };
+        };
+        for (const e of [a.e, b, a.e]) await e.sync();
+        for (const e of [a.e, b]) {
+          const lines = (await bodyOf(e, id))!.split('\n');
+          for (const line of ['zero', 'one', 'two', 'three']) expect(lines, says).toContain(line);
+        }
+      }
+    });
+
+    it('a database gone back to before it arrived: what it brought goes out again', async () => {
+      const { server, a, b, id } = await sessions('one');
+      server.epoch = crypto.randomUUID();
+      for (const e of [a.e, b]) await e.sync();
+      const dump = new Map(server.records);
+      await updateItem(a.e, id, { body: 'one\ntwo' });
+      await unanswered(a);
+      server.records = dump;
+      server.epoch = crypto.randomUUID();
+      await updateItem(b, id, { priority: 2 });
+      await b.sync();
+      await updateItem(a.e, id, { body: 'one\ntwo\nthree' });
+      for (const e of [a.e, b, a.e]) await e.sync();
+      for (const e of [a.e, b]) expect(await bodyOf(e, id)).toBe('one\ntwo\nthree');
     });
   });
 

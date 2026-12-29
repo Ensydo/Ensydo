@@ -40,7 +40,7 @@ fn encodes_uri_components_as_js() {
 
 #[test]
 fn sync_requests_carry_the_protocol_in_tss_order() {
-    let pull = pull_request(&[("s".into(), 7)], Some("e1")).unwrap();
+    let pull = pull_request(&[("s".into(), 7)], Some("e1"), &[]).unwrap();
     assert_eq!(
         (pull.method, pull.path.as_str()),
         (Method::Post, "/sync/pull")
@@ -61,12 +61,18 @@ fn sync_requests_carry_the_protocol_in_tss_order() {
     assert_eq!(keys, ["protocol", "cursors", "epoch"]);
     // No epoch, or an empty one (TS's `epoch ? …`): left out.
     for epoch in [None, Some("")] {
-        let pull = pull_request(&[], epoch).unwrap();
+        let pull = pull_request(&[], epoch, &[]).unwrap();
         assert_eq!(
             wire_json(&pull.body),
             json!({ "protocol": SYNC_PROTOCOL, "cursors": {} })
         );
     }
+    // Asked about only when a push's answer never came: an older server's pull stays the same.
+    let pull = pull_request(&[], None, &["p1".into()]).unwrap();
+    assert_eq!(
+        wire_json(&pull.body),
+        json!({ "protocol": SYNC_PROTOCOL, "cursors": {}, "pushed": ["p1"] })
+    );
     // `{ ...request, protocol }`: the request's keys, then the protocol.
     let push: PushRequest =
         serde_json::from_value(json!({ "records": [], "purges": [], "delete_spaces": ["x"] }))
@@ -80,6 +86,13 @@ fn sync_requests_carry_the_protocol_in_tss_order() {
     let body = wire_json(&push_request(&push).unwrap().body);
     let keys: Vec<&String> = body.as_object().unwrap().keys().collect();
     assert_eq!(keys, ["records", "protocol"]);
+    let push: PushRequest =
+        serde_json::from_value(json!({ "records": [], "push_id": "p1" })).unwrap();
+    let body = wire_json(&push_request(&push).unwrap().body);
+    assert_eq!(
+        body,
+        json!({ "records": [], "push_id": "p1", "protocol": SYNC_PROTOCOL })
+    );
     let forget: ForgetRequest =
         serde_json::from_value(json!({ "records": [], "tombstones": 3 })).unwrap();
     let req = forget_request(&forget).unwrap();

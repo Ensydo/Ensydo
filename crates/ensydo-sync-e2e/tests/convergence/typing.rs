@@ -26,13 +26,6 @@ pub struct Run {
     space: String,
     /// Whether its writers leave an empty line between two.
     apart: bool,
-    /// Every answer to a push that got there arrives.
-    answered: bool,
-    /// Once an answer was lost, a line may be there twice, or one taken out be back: counted, no
-    /// problem.
-    lenient: bool,
-    /// Whether the answer to a push that got there was lost.
-    lost: bool,
     /// Says when an app is closed and started again, if any is: apart from `rng`, so a seed types
     /// the same with it and without.
     closing: Option<Rng>,
@@ -75,25 +68,12 @@ impl Run {
             lines: BTreeMap::new(),
             space,
             apart: !seed.is_multiple_of(2),
-            answered: false,
-            lenient: false,
-            lost: false,
             closing: None,
             email: account.email.clone(),
             n: 0,
             log: Vec::new(),
             counts: BTreeMap::new(),
         })
-    }
-
-    /// For runs of any length: in every other two seeds no answer is lost. Every line has to be
-    /// there once, unless an answer was lost in the run: then none may be missing, but one may be
-    /// there twice (Zyx6h8Tk).
-    pub fn long(seed: u64) -> Option<Self> {
-        let mut run = Self::new(seed)?;
-        run.answered = (seed / 2).is_multiple_of(2);
-        run.lenient = true;
-        Some(run)
     }
 
     /// The same with apps that are closed now and then, and started again.
@@ -192,7 +172,6 @@ impl Run {
         self.act();
         for (d, (now, before)) in self.to_lose().into_iter().zip(before).enumerate() {
             if now < before {
-                self.lost = true;
                 self.say(d, "got no answer to a push that arrived");
                 *self.counts.entry("answers lost".into()).or_default() += 1;
             }
@@ -236,10 +215,7 @@ impl Run {
             }
             64..68 => {
                 let faults = [Fault::LoseAnswer, Fault::Unsent, Fault::Twice];
-                let fault = match faults[self.rng.below(faults.len())] {
-                    Fault::LoseAnswer if self.answered => Fault::Unsent,
-                    fault => fault,
-                };
+                let fault = faults[self.rng.below(faults.len())];
                 self.devices[d]
                     .phone
                     .faults
@@ -291,10 +267,6 @@ impl Run {
             let there: Vec<&&str> = held.iter().filter(|l| name(l) == key).collect();
             let want: Vec<&str> = line.iter().map(String::as_str).collect();
             if there.iter().map(|l| **l).ne(want.iter().copied()) {
-                if self.lenient && self.lost && want.iter().all(|w| there.contains(&w)) {
-                    *self.counts.entry("twice".into()).or_default() += 1;
-                    continue;
-                }
                 problems.push(format!("{key}: {there:?}, left as {want:?}"));
             }
         }
