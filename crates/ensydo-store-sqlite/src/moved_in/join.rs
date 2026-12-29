@@ -6,10 +6,12 @@
 
 use ensydo_kernel::hlc::{HlcParts, format_hlc, parse_hlc};
 use ensydo_kernel::js::stringify_fields;
+use ensydo_kernel::late_lines::late_lines;
 use ensydo_kernel::merge::{
     MergeError, Obj, Strategy, fields_merged_by, keep_moved_on, max_t, merge_payloads,
     payloads_equal,
 };
+use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::sync::engine::{RESCUED_TYPES, Rescued};
 use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_types::protocol::MAX_PAYLOAD_BYTES;
@@ -139,6 +141,12 @@ fn merged(here: &LocalRecord, there: &LocalRecord, rules: Rules<'_>) -> Result<J
         if h > t { h } else { t }
     };
     let now = keep_moved_on(now, hp, tp, || clock_after(&last, rules)).map_err(bad)?;
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "ms since 1970 fit an f64 exactly"
+    )]
+    let at = iso_string(parse_hlc(&last).map_or(0, |t| t.wall) as f64).map_err(failed)?;
+    let now = late_lines(now, hp, tp, || Ok((at, clock_after(&last, rules)))).map_err(bad)?;
 
     let too_large = stringify_fields(&now).len() > MAX_PAYLOAD_BYTES;
     if too_large && RESCUED_TYPES.contains(&kind(hp)) && !payloads_equal(&now, tp) {

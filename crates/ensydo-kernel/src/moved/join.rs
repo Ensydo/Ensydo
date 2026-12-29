@@ -221,6 +221,7 @@ async fn join<St: StorageAdapter, T: Transport, Sh: Shell>(
                     return Err(fail(format!("{} was changed meanwhile", r.id)));
                 }
                 let next = joined(cur, p, id, under_itself)?;
+                let next = engine.late_lines(next, cur, p)?;
                 engine.hlc_receive(&max_t(&next)?)?;
                 Ok(next)
             },
