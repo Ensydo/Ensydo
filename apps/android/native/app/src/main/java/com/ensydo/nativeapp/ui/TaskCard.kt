@@ -1480,7 +1480,8 @@ fun TaskCardOverlay(
                                     // would be saved over the core's answer.
                                     scope.launch {
                                         notesSettled[0]?.invoke()
-                                        onChecklist(task, tap.copy(body = notes.handOver()))
+                                        val md = notes.handOver()
+                                        onChecklist(task, tap.copy(body = md, was = notes.from))
                                     }
                                 } else {
                                     onChecklist(task, tap)

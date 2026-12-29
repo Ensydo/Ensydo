@@ -192,9 +192,11 @@ internal class NotesDraft {
         revision++
     }
 
-    /** The note as it is now, for an action that rewrites it (see [take]'s mode): a change that waits, when nothing was typed since. */
+    /** The note as it is now, for an action that rewrites it (see [take]'s mode): a change that waits, when nothing was typed since. [from] is what it was written over. */
     fun handOver(): String {
-        val md = (if (pending == null) news else null) ?: latest ?: ""
+        val waits = if (pending == null) news else null
+        val md = waits ?: latest ?: ""
+        from = waits ?: base
         pending = null
         saved.clear()
         replaced = stored
