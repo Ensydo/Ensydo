@@ -1927,8 +1927,22 @@ public final class Session {
 
   // MARK: The trash
 
-  public func restore(task id: String) { batch("restore", [id]) }
-  public func restore(list id: String) { send("lists", "restore", ["id": .string(id)]) }
+  public func restore(task id: String) {
+    keep(id)
+    batch("restore", [id])
+  }
+
+  public func restore(list id: String) {
+    keep(id)
+    send("lists", "restore", ["id": .string(id)])
+  }
+
+  /// Takes back its "Delete forever" that still has an Undo, as the Undo does: sent right after the
+  /// restore, it could be there first.
+  private func keep(_ id: String) {
+    guard let waiting = undoable, waiting.purge?.id == id else { return }
+    undo(waiting)
+  }
 
   /// For good, once there's no Undo to it any more: until then it only isn't shown.
   public func purge(task id: String) { purge(.task(id)) }
