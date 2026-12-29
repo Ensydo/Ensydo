@@ -148,6 +148,9 @@ enum Launch {
   static let settingsSearch = UserDefaults.standard.string(forKey: "settingssearch")
   /// `-usageoffer YES`: the question about usage statistics.
   static let usageOffer = UserDefaults.standard.bool(forKey: "usageoffer")
+  /// `-synclimit <code>`: the notice of what keeps changes from the server.
+  static let syncLimit = UserDefaults.standard.string(forKey: "synclimit")
+    .flatMap { SyncLimit(rawValue: $0) }
   /// `-plan trial`, `offer` or `paused`: a made-up plan of that kind.
   static let plan = UserDefaults.standard.string(forKey: "plan")
   /// `-crash YES`: as after a crash, with one made up and its report offered;
