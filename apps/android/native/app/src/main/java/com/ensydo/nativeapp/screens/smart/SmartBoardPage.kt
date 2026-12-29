@@ -112,7 +112,7 @@ fun SmartBoardPage(
                         // @feature:lists.color-on-tasks
                         item(key = "board", contentType = "board") { CompositionLocalProvider(LocalMixedLists provides true) {
                             Column(
-                                underHeader(insetPx, listState),
+                                underHeader(insetPx),
                             ) {
                                 BoardSchedule(model, onOpenEvent)
                                 BoardColumns(
@@ -124,6 +124,7 @@ fun SmartBoardPage(
                                     onCheck = onCheck,
                                     routineTaps = routineTaps,
                                     state = boardState,
+                                    page = listState,
                                     // The board's own width, else this device's (phones page through the columns).
                                     columnWidth = columnWidth ?: model.board.options.columnWidth,
                                     // A card let go in a column: the slot's part is that column's key; a
