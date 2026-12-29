@@ -6,6 +6,7 @@
   import type { Habit, List } from '#lib/tasks.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import { foldBlock } from '#lib/motion.svelte.js';
+  import { columnRoom } from '#lib/column-room.js';
   import { scrollFade } from '#lib/scroll-fade.js';
   import { drawnUntilAway } from '#lib/near.js';
   import Plus from '@lucide/svelte/icons/plus';
@@ -87,6 +88,7 @@
         data-column-scroll
         {@attach scrollFade}
         {@attach drawnUntilAway}
+        {@attach shell.phone ? columnRoom : undefined}
       >
         <ul>
           {#each habits as h (h.id)}
