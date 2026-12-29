@@ -19324,6 +19324,62 @@
           }
         }
       }
+    },
+    "Move to a list…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In eine Liste verschieben …"
+          }
+        }
+      }
+    },
+    "Move to Only me": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach „Nur ich“ verschieben"
+          }
+        }
+      }
+    },
+    "“%@” moved to %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ nach %2$@ verschoben"
+          }
+        }
+      }
+    },
+    "“%@” is only yours again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ gehört wieder nur dir"
+          }
+        }
+      }
+    },
+    "routine.moveTo %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %@ verschieben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

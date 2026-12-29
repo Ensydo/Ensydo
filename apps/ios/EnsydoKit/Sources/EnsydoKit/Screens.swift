@@ -86,6 +86,8 @@ public enum ScreenKey: Hashable, Sendable {
   case routineDay(String, String)
   /// Nil: this month.
   case routineMonth(String, String?)
+  /// Where a routine can go; nil: nothing picked yet.
+  case routineMove(String, RoutineMove.Pick?)
   /// People, what's new and the calendar.
   case page(PageKey)
   /// What's typed into Settings' search; the settings' and the pages' words in the app's language.
@@ -169,6 +171,9 @@ public enum ScreenKey: Hashable, Sendable {
     case .routineMonth(let id, let month):
       month.map { ["screen": "routineMonth", "id": .string(id), "month": .string($0)] }
         ?? ["screen": "routineMonth", "id": .string(id)]
+    case .routineMove(let id, let pick):
+      pick.map { ["screen": "routineMove", "id": .string(id), "pick": $0.json] }
+        ?? ["screen": "routineMove", "id": .string(id)]
     case .page(let key): key.json
     case .settingsSearch(let query, let words):
       [
