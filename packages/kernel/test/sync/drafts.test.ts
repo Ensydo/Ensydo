@@ -136,4 +136,22 @@ describe('restoring drafts', () => {
     await both();
     for (const e of [a, b]) expect(await tasks(e, inbox)).toEqual({ Pack: ['socks'] });
   });
+
+  it('wait for as long as it takes, not only as long as the trash', async () => {
+    const { a, b, inbox, list, both, time } = await setup();
+    const pack = await createItem(a, list, { title: 'Pack', order: 'a0' });
+    const other = await createItem(a, list, { title: 'Other', order: 'a1' });
+    await both();
+    await updateItem(b, pack, { body: 'the big bag' });
+    await purgeItems(a, [pack]);
+    await both();
+    time.now += 100 * 24 * 3_600_000;
+    // One more is kept, so B looks through all it has.
+    await updateItem(b, other, { body: 'changed too' });
+    await purgeItems(a, [other]);
+    await both();
+    expect((await open(b)).map((d) => d.title).sort()).toEqual(['Other', 'Pack']);
+    await restoreDraft(b, pack, inbox);
+    expect(await tasks(b, list)).toEqual({ Pack: [] });
+  });
 });
