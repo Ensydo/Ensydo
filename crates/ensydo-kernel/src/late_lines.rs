@@ -90,10 +90,10 @@ fn has(fields: &Obj, id: &str) -> Has {
     }
 }
 
-/// What the box of a line says that turning the checklist into text deleted, `side` being the
-/// version that did; `None`: it has no box that is surely its own. A line somebody deleted before
-/// has none, but the same words can be in another's.
-fn box_of(side: &Obj, id: &str) -> Option<String> {
+/// What the box says of a deleted line `id` of the task's `side`, whose checklist became text;
+/// `None`: the notes have no box that can be its own. A line somebody deleted before that has none,
+/// but the same words can be in another's.
+pub(crate) fn box_of(side: &Obj, id: &str) -> Option<String> {
     let was = words(line_of(side, id));
     let same = |other: &str| has(side, other) == Has::Deleted && words(line_of(side, other)) == was;
     let deleted = side.get("checklist")?.as_object()?.keys();
@@ -112,8 +112,8 @@ fn box_of(side: &Obj, id: &str) -> Option<String> {
 /// Only the device that receives the other's version merges, and what it sends has the line, with
 /// its words, deleted: it's there once. A line the text's version has with the same words stays as
 /// it is: several devices have that one, and each would write it. One whose words the other changed
-/// since gets them in its box, as when it's edited here after the checklist became text
-/// (repo/checklist.rs), or in one of its own when its box isn't surely found. Nothing changes in a
+/// since goes there as well, next to its old box: that box may be somebody else's by now, who typed
+/// the same words. Nothing changes in a
 /// task that was no checklist on either. `now`: an ISO time and the clock, asked only when there is such a line.
 ///
 /// # Errors
@@ -163,19 +163,28 @@ pub fn late_lines<N: FnMut(&str) -> String, E: From<MergeError>>(
         if text.is_empty() || has(list_side, id) != Has::Live {
             continue;
         }
-        let was = match (has(text_side, id), has(m, id)) {
-            (Has::NoText, _) | (Has::Deleted, Has::Live) => None,
-            // The merge took the other's words: they're the newer ones.
-            (Has::Deleted, _)
-                if text == words(line_of(list_side, id))
-                    && text != words(line_of(text_side, id)) =>
-            {
-                box_of(text_side, id)
+        let is_late = match has(text_side, id) {
+            Has::NoText => true,
+            // Brought back, or with other words, which the merge took: they're the newer ones.
+            Has::Deleted => {
+                has(m, id) == Has::Live
+                    || (text == words(line_of(list_side, id))
+                        && text != words(line_of(text_side, id)))
             }
-            _ => continue,
+            Has::Live => false,
         };
+        if !is_late {
+            continue;
+        }
         let done = truthy(line.get("done"));
-        body = in_notes(&body, &Noted { was, text, done });
+        body = in_notes(
+            &body,
+            &Noted {
+                was: None,
+                text,
+                done,
+            },
+        );
         late.push(id.to_owned());
     }
     if late.is_empty() {
@@ -305,7 +314,7 @@ mod tests {
     }
 
     #[test]
-    fn words_changed_in_a_line_that_became_text_go_into_its_box() {
+    fn words_changed_in_a_line_that_became_text_go_next_to_its_box() {
         let no = Value::Null;
         let there = |text| task("", Some(true), &[("1", text, no.clone(), false)]);
         let here = |body, more: &[(&str, &str, Value, bool)]| {
@@ -322,22 +331,12 @@ mod tests {
         let body = "Shop\n\n- [ ] milk\n- [ ] eggs";
         assert_eq!(
             after(&merged(body, &[]), &here(body, &[]), &there("milk 2 l")),
-            to("Shop\n\n- [ ] milk 2 l\n- [ ] eggs")
+            to("Shop\n\n- [ ] milk\n- [ ] eggs\n- [ ] milk 2 l")
         );
         // Taken out of the notes since: they're not lost.
         assert_eq!(
             after(&merged("", &[]), &here("", &[]), &there("milk 2 l")),
             to("- [ ] milk 2 l")
-        );
-        // Two said the same, and one was deleted before: whose box it is can't be told.
-        let other = [("2", "milk", no.clone(), true)];
-        assert_eq!(
-            after(
-                &merged("- [ ] milk", &other),
-                &here("- [ ] milk", &other),
-                &there("milk 2 l")
-            ),
-            to("- [ ] milk\n- [ ] milk 2 l")
         );
         // The one that made it text had the newer words: they're in the notes already.
         assert_eq!(

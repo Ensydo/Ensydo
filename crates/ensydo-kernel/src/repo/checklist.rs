@@ -13,7 +13,7 @@ use super::gone::find_item;
 use super::items::{update_checklist, update_checklist_over};
 use super::{Result, fail, fields_of, iso_string, truthy};
 use crate::ids::new_id;
-use crate::late_lines::{Noted, boxed, in_notes};
+use crate::late_lines::{Noted, box_of, boxed, in_notes};
 use crate::merge::Obj;
 use crate::order::{order_between, orders_between};
 use crate::sync::engine::SyncEngine;
@@ -227,7 +227,7 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
             if as_text {
                 let live = !truthy(l.get("deletedAt"));
                 noted = Some(Noted {
-                    was: (!live).then(|| boxed(text_of(l))),
+                    was: (!live).then(|| box_of(&stored, line)).flatten(),
                     text: boxed(&text),
                     done: truthy(l.get("done")),
                 });
