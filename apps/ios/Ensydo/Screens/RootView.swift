@@ -120,12 +120,15 @@ final class Ways {
   /// How tall a page's own bar over the tabs is: what's said stands above it.
   var bar: CGFloat = 0
 
-  /// A tab, a list or a filter, as Search offers it again.
-  enum Seen: Hashable {
-    case tab(MainTab), list(String), filter(String), assigned
+  /// Told what's opened, for Search to offer it again.
+  @ObservationIgnored var recents: Recents? {
+    didSet {
+      for place in early { recents?.opened(place) }
+      early = []
+    }
   }
-  /// Those opened last since the app started, newest first.
-  private(set) var seen: [Seen] = []
+  /// What was opened before it was there.
+  @ObservationIgnored private var early: [LastView] = []
 
   init() {
     let places = BarPlaces(kept: Launch.looks)
@@ -139,7 +142,7 @@ final class Ways {
       let page = last.map { Self.page($0) } ?? .home(first)
       if let page { pages[.browse] = [page] } else { returning = last }
     }
-    if let seen = Self.seen(first) { self.seen = [seen] }
+    see(first)
   }
 
   /// The page `last` has over Browse; nil: a list's or a filter's, whose name and icon the core
@@ -244,25 +247,21 @@ final class Ways {
     switch place {
     case .list(let list): see(.list(list.id))
     case .filter(let filter): see(.filter(filter.id))
-    case .assigned: see(.assigned)
+    case .assigned: see(.page(.assigned))
     default: break
     }
   }
 
-  private static func seen(_ tab: MainTab) -> Seen? {
-    guard case .other(let value) = tab else { return tab == .browse ? nil : .tab(tab) }
-    return switch LastView(value) {
-    case .list(let id): .list(id)
-    case .filter(let id): .filter(id)
-    case .page(.assigned): .assigned
-    default: nil
+  private func see(_ tab: MainTab) {
+    switch tab.view {
+    case .page(.today), .page(.upcoming), .page(.routines), .page(.assigned), .inbox, .list, .filter:
+      tab.view.map(see)
+    default: break
     }
   }
 
-  private func see(_ tab: MainTab) { Self.seen(tab).map(see) }
-
-  private func see(_ place: Seen) {
-    seen = Array(([place] + seen.filter { $0 != place }).prefix(8))
+  private func see(_ place: LastView) {
+    if let recents { recents.opened(place) } else { early.append(place) }
   }
 
   /// What was kept of tasks gone elsewhere; `id`: that one.
@@ -436,6 +435,11 @@ private struct Tabs: View {
     }
     .overlay { TipHost(covered: covered) }
     .onChange(of: ways.tab) { went(ways.tab) }
+    // @feature:views.jump-to-recent
+    .onAppear { ways.recents = session.recents }
+    .onChange(of: card.task, initial: true) {
+      if let id = card.task?.id { session.recents.opened(task: id) }
+    }
     // Its lists are there with Browse's: before that, one of them would be taken for gone.
     .task(id: BarAsk(stored: ways.places.stored, there: session.browse.shown.model?.inbox != nil)) {
       if session.browse.shown.model?.inbox != nil { await ways.places.run(session.hub) }

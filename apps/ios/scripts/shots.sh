@@ -189,6 +189,7 @@ dragging testDragging
 selecting testSelecting
 finding testFindingAndJumping 70
 commands testCommands 60
+searching-again testSearchingAgain 50
 history testHistory 100
 settings-search testSettingsSearch
 settings-search-early testSettingsSearchFromTheStart

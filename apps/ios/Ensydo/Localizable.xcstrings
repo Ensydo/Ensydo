@@ -13861,6 +13861,16 @@
         }
       }
     },
+    "Recent searches": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Suchen"
+          }
+        }
+      }
+    },
     "Recent tasks": {
       "localizations": {
         "de": {

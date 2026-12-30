@@ -5,14 +5,7 @@ import SwiftUI
 @Observable
 final class OpenCard {
   struct ID: Identifiable, Hashable { let id: String }
-  var task: ID? {
-    didSet {
-      guard let id = task?.id else { return }
-      opened = Array(([id] + opened.filter { $0 != id }).prefix(20))
-    }
-  }
-  /// Those opened last since the app started, newest first: Search's recent ones.
-  private(set) var opened: [String] = []
+  var task: ID?
   /// A task held in a list, whose dates or tags are changed without its card.
   struct Held: Identifiable, Hashable {
     enum Does: Hashable { case when, tags }
