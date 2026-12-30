@@ -132,7 +132,10 @@ export class RandomUser {
   private online = false;
   /** What it did, for a failure's report */
   readonly trace: string[] = [];
-  /** The tasks it made by duplicating others: theirs is there a second time */
+  /**
+   * The tasks it made by duplicating others, and the done ones that repeating tasks left behind:
+   * theirs is there a second time
+   */
   readonly duplicates = new Set<string>();
 
   constructor(
@@ -260,7 +263,14 @@ export class RandomUser {
         },
       ],
       [6, 'line', async () => task && this.line(task)],
-      [4, 'complete', async () => task && completeItem(engine, task.id, new Date(this.clock.now))],
+      [
+        4,
+        'complete',
+        async () => {
+          const done = task && (await completeItem(engine, task.id, new Date(this.clock.now)));
+          if (done) this.duplicates.add(done);
+        },
+      ],
       [
         4 * copies,
         'move',
