@@ -18,14 +18,23 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Test
 
 /** What the icon picker hands back: `lucide:<name>`, `emoji:<emoji>`, null for the default. */
 class IconChooserComposeTest : NotesComposeTest() {
     private val picks = mutableListOf<String?>()
+
+    // The recents are read before the picker opens: they're kept for the whole process, so an earlier test's
+    // were still there until the picker's own read ended. Recent then went, and the row scrolled back to the
+    // picked group, away from the chip a test had just scrolled to.
+    @Before
+    fun recentsRead() = runBlocking { Icons.load(ApplicationProvider.getApplicationContext()) }
 
     // @feature:tasks.emoji-icons
     @Test
