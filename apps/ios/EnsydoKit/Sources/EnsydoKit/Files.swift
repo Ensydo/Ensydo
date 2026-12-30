@@ -254,10 +254,12 @@ public struct CommentFiles: Hashable, Sendable {
   }
 
   /// `file` as it is once what's on its way to its place is there. One that didn't get there is
-  /// handed over: it's nobody's upload any more.
-  func settled(_ file: Attachment) async -> (Attachment, left: Picked?) {
+  /// handed over: it's nobody's upload any more. `over`: nobody waits for it any longer.
+  func settled(_ file: Attachment, over: () -> Bool) async -> (Attachment, left: Picked?) {
     var file = file
-    while let upload = uploads.last(where: { $0.replaces == file.id }), !Task.isCancelled {
+    while let upload = uploads.last(where: { $0.replaces == file.id }), !Task.isCancelled,
+      !over()
+    {
       if upload.problem != nil {
         uploads.removeAll { $0.id == upload.id }
         return (file, upload.file)
