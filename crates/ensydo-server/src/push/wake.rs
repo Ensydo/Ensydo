@@ -17,7 +17,7 @@ use tracing::Instrument;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use axum::body::Body;
+use axum::body::Bytes;
 use http::{HeaderValue, Request, header};
 use serde::Serialize;
 
@@ -244,7 +244,7 @@ impl FcmSender {
         drop(token);
         let deadline = Instant::now() + FCM_TIMEOUT;
         let res = client
-            .send(req, deadline)
+            .send_or_resend(req, deadline)
             .await
             .map_err(PushError::Outbound)?;
         let status = res.status().as_u16();
@@ -313,7 +313,7 @@ fn fcm_request(
     access_token: &str,
     fcm_token: &str,
     urgency: Urgency,
-) -> Result<Request<Body>, PushError> {
+) -> Result<Request<Bytes>, PushError> {
     let body = serde_json::to_vec(&FcmEnvelope {
         message: FcmMessage {
             token: fcm_token,
@@ -338,7 +338,7 @@ fn fcm_request(
         .header(header::AUTHORIZATION, bearer)
         .header(header::CONTENT_TYPE, "application/json")
         .header(header::CONTENT_LENGTH, body.len())
-        .body(Body::from(body))
+        .body(Bytes::from(body))
         .map_err(|_| PushError::BadEndpoint)
 }
 
@@ -743,9 +743,8 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn fcm_request_is_the_wake_message() {
-        use http_body_util::BodyExt;
+    #[test]
+    fn fcm_request_is_the_wake_message() {
         for (urgency, priority) in [(Urgency::High, "HIGH"), (Urgency::Normal, "NORMAL")] {
             let req = fcm_request(
                 "https://fcm.example.test/send",
@@ -764,7 +763,7 @@ mod tests {
                 .unwrap()
                 .parse()
                 .unwrap();
-            let body = req.into_body().collect().await.unwrap().to_bytes();
+            let body = req.into_body();
             assert_eq!(body.len(), length);
             assert_eq!(
                 String::from_utf8(body.to_vec()).unwrap(),
@@ -879,6 +878,38 @@ mod tests {
         let err = sender.send(&t, Urgency::Normal).await.unwrap_err();
         assert_eq!(err.to_string(), "FCM answered 503");
         assert_eq!(google.fcm.lock().unwrap().len(), 3);
+    }
+
+    /// Google closes the kept connection just as the wake (or the sign-in before it) goes out.
+    #[tokio::test]
+    async fn a_wake_survives_a_connection_closed_unanswered() {
+        use crate::outbound::test_support::{closing_host, settle};
+        let (fcm, wakes) = closing_host(1, "200 OK", "{}").await;
+        // Expired at once, so each wake signs in anew.
+        let (oauth, sign_ins) = closing_host(
+            1,
+            "200 OK",
+            r#"{"access_token":"ya29.test","expires_in":0}"#,
+        )
+        .await;
+        let client = outbound::Client::trusted().unwrap();
+        let tokens = ServiceAccountToken::with_parts(
+            &crate::google_auth::test_support::credentials(),
+            FCM_SCOPE,
+            client.clone(),
+            &format!("http://{oauth}/token"),
+            Arc::new(crate::push::unix_now),
+        )
+        .unwrap();
+        let sender = FcmSender::new(tokens, client, format!("http://{fcm}/fcm"));
+        for _ in 0..2 {
+            let sent = sender.send(&fcm_target(), Urgency::High).await;
+            assert_eq!(sent.unwrap(), Sent::Ok);
+            settle().await;
+        }
+        // The first answered; the second dropped, then answered.
+        assert_eq!(wakes.lock().unwrap().len(), 3);
+        assert_eq!(sign_ins.lock().unwrap().len(), 3);
     }
 
     /// A key that can't be read doesn't stop the server: FCM wakes are skipped, kept.

@@ -76,7 +76,8 @@ deny = [
   { crate = "smol", wrappers = [] },
   { crate = "mio", wrappers = ["tokio"] },
   { crate = "reqwest", wrappers = [] },
-  { crate = "hyper", wrappers = ["axum", "hyper-util", "hyper-rustls"] },
+  # ensydo-server: its error type, to tell a connection closed unanswered (outbound.rs).
+  { crate = "hyper", wrappers = ["ensydo-server", "axum", "hyper-util", "hyper-rustls"] },
   { crate = "ureq", wrappers = [] },
   { crate = "curl", wrappers = [] },
   { crate = "rusqlite", wrappers = ["ensydo-store-sqlite"] },

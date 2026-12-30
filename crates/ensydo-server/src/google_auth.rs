@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use axum::body::Bytes;
 use base64ct::{Base64UrlUnpadded, Encoding};
 use http::{Request, header};
 use rsa::pkcs1::DecodeRsaPrivateKey;
@@ -24,7 +25,7 @@ use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
 use crate::config::ServiceCredentials;
-use crate::outbound::{self, Body, OutboundError};
+use crate::outbound::{self, OutboundError};
 use crate::push::unix_now;
 
 /// gtoken's `GOOGLE_TOKEN_URL`, also the JWT's `aud`.
@@ -242,7 +243,7 @@ impl ServiceAccountToken {
     }
 
     /// The form POST gtoken sends.
-    fn token_request(&self, now: u64) -> Result<Request<Body>, GoogleAuthError> {
+    fn token_request(&self, now: u64) -> Result<Request<Bytes>, GoogleAuthError> {
         let assertion = Zeroizing::new(self.assertion(now)?);
         let form = Zeroizing::new(
             url::form_urlencoded::Serializer::new(String::new())
@@ -252,7 +253,7 @@ impl ServiceAccountToken {
         );
         Request::post(&self.token_url)
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-            .body(Body::from(form.as_bytes().to_vec()))
+            .body(Bytes::copy_from_slice(form.as_bytes()))
             .map_err(|_| GoogleAuthError::Sign)
     }
 
@@ -261,7 +262,7 @@ impl ServiceAccountToken {
         let deadline = tokio::time::Instant::now() + TOKEN_TIMEOUT;
         let res = self
             .client
-            .send(req, deadline)
+            .send_or_resend(req, deadline)
             .await
             .map_err(GoogleAuthError::Request)?;
         let status = res.status();
