@@ -22,6 +22,7 @@ use crate::ids::new_id;
 use crate::keys::record_ids;
 use crate::merge::{Obj, merge_base, payloads_equal, time_of};
 use crate::moved::{changed_since, former_ids_in, rescued_ids};
+use crate::repo::trash::only_taken_back;
 use crate::repo::{fields_of, str_field, type_of};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
@@ -115,6 +116,62 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// the task is on its next date by that tick, so the copy stays (DKxzZ0jS).
     pub(crate) async fn purge_undone(&self, copy: &str, at: &str) -> Result<()> {
         self.purge_as(&[copy.to_owned()], &[], &[], Some(at)).await
+    }
+
+    /// Deletes these on the server right away, each only in the version known here, then here:
+    /// nothing is queued. Whether that's settled: not where another device just wrote in one,
+    /// which the next pull brings.
+    pub(crate) async fn purge_now(&self, records: &[&LocalRecord]) -> Result<bool> {
+        for some in records.chunks(MAX_PUSH_RECORDS) {
+            let purges: Vec<Purge> = some
+                .iter()
+                .map(|r| Purge {
+                    space_id: r.space_id.clone(),
+                    id: r.id.clone(),
+                    // Never known to be there: the server refuses a purge of version 0.
+                    base_seq: Some(if r.seq == 0 { older_than(0) } else { r.seq }),
+                })
+                .collect();
+            let sent = self
+                .transport()
+                .push(&PushRequest {
+                    push_id: None,
+                    protocol: None,
+                    records: Vec::new(),
+                    purges,
+                    delete_spaces: Vec::new(),
+                })
+                .await;
+            let mut res = match sent {
+                Ok(res) => res,
+                // Asked again, it would stop every sync.
+                Err(err @ TransportError::Http { status: 400, .. }) => {
+                    self.shell
+                        .warn(&format!("the server refused a purge: {err}"));
+                    return Ok(true);
+                }
+                Err(err) => return Err(err.into()),
+            };
+            let refused = res.refused.clone().unwrap_or_default();
+            let mut settled = true;
+            for r in some {
+                if res.conflicts.iter().any(|c| c.id == r.id) || refused.contains(&r.space_id) {
+                    settled = false;
+                } else if !res.purged.iter().any(|p| p.id == r.id) {
+                    // It names none it doesn't have: never pushed, or gone already.
+                    res.purged.push(PurgedRecord {
+                        space_id: r.space_id.clone(),
+                        id: r.id.clone(),
+                        seq: r.seq,
+                    });
+                }
+            }
+            self.drop_deleted(&res, &[]).await?;
+            if !settled {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     async fn purge_as(
@@ -815,12 +872,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let mut kept: Vec<Rescued> = Vec::new();
         let at = ms(self.wall());
         let mut lost: Vec<String> = Vec::new();
+        let taken_back = self.queue::<String>(meta::TAKEN_BACK).await?;
         for cur in records {
             let Some(payload) = cur.payload.as_ref().filter(|_| cur.dirty) else {
                 continue;
             };
             // Copied with its list (`bring_back_restored`), not changed here.
             if cur.seq == 0 && cur.synced.as_ref().is_some_and(|was| as_base(payload, was)) {
+                continue;
+            }
+            // Only taken back here: nobody misses it.
+            if only_taken_back(&taken_back, cur)? {
                 continue;
             }
             if rescued_type(payload) {

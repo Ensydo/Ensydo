@@ -18,7 +18,7 @@ const TYPED: &str = "typedEdits";
 
 /// The values that are lists: each entry counts by itself, and one the last move took already
 /// is the native app's to keep or to have done.
-pub(super) const LISTS: [&str; 15] = [
+pub(super) const LISTS: [&str; 16] = [
     kept::PURGES,
     kept::SPACE_DELETES,
     kept::FORGETS,
@@ -27,6 +27,7 @@ pub(super) const LISTS: [&str; 15] = [
     kept::MOVES_TO_CHECK,
     kept::MADE_TWICE,
     kept::CUT_MOVES,
+    kept::TAKEN_BACK,
     kept::FILES_TO_CHECK,
     kept::BROUGHT,
     kept::REVIVING,
