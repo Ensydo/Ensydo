@@ -299,12 +299,12 @@ class RoutineTableDaysTest : NotesComposeTest() {
         // On the row's name: a node TalkBack stops on (it opens the routine and speaks as one).
         val name = rule.onAllNodesWithTag("routine-name")[0].fetchSemanticsNode().config
         assertTrue(name.contains(SemanticsActions.OnClick) && name.isMergingSemanticsOfDescendants)
-        // At today: only Earlier days.
-        assertEquals(listOf("Earlier days"), actions().map { it.label })
+        // At today: only Earlier days, and the row's own action after them.
+        assertEquals(listOf("Earlier days", "Add a routine below"), actions().map { it.label })
         val day = left(back(5))
         act("Earlier days")
         assertTrue(left(back(5)) > day)
-        assertEquals(listOf("Earlier days", "Later days"), actions().map { it.label })
+        assertEquals(listOf("Earlier days", "Later days", "Add a routine below"), actions().map { it.label })
         act("Later days")
         assertEquals(day, left(back(5)), 0.5f)
     }
