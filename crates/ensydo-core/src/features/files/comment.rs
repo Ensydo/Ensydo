@@ -79,6 +79,7 @@ pub(super) async fn send(
             name: picked.name,
             kind: picked.kind,
             added_at: None,
+            replaces: Vec::new(),
         };
         let stored = seal_and_upload(&engine, &io, &file, &space, &sealed, &mut pace, before).await;
         let (file_id, _, key, counted) = match stored {

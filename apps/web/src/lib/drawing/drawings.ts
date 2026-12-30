@@ -280,7 +280,7 @@ const adoptOnce = (
 
 /**
  * Up with it: merged first with versions saved elsewhere since it was opened (synced in
- * meanwhile), then the versions it replaces removed. Returns the new file's ID and those.
+ * meanwhile), the versions it replaces removed in the same write. Returns the new file's ID and those.
  */
 async function upload(
   engine: SyncEngine,
@@ -305,10 +305,9 @@ async function upload(
     type: DRAWING_TYPE,
     data: new TextEncoder().encode(json),
     addedAt: p.addedAt,
+    replaces: removed,
     onProgress: progress,
   });
-  const gone = new Date().toISOString();
-  for (const id of removed) await setAttachmentDeleted(engine, p.owner.id, id, gone);
   return { added, removed };
 }
 

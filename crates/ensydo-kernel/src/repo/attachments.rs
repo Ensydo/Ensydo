@@ -52,6 +52,9 @@ pub struct NewFile<'a> {
     pub data: &'a [u8],
     /// When it was picked (several picked together keep their order); else `now`.
     pub added_at: Option<String>,
+    /// The attachments it takes the place of (an edited picture's original, a drawing's versions
+    /// before): marked removed in the same write, so nobody sees both, or neither.
+    pub replaces: &'a [String],
     /// How much of it is uploaded (0 to 1), where the transport can tell.
     pub progress: Option<Progress>,
 }
@@ -154,6 +157,7 @@ pub async fn add_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
         file.data.len() as u64,
         &encrypted.key,
         file.added_at,
+        file.replaces,
         now,
     )
     .await?;
@@ -164,7 +168,9 @@ pub async fn add_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// plaintext bytes and its `key`) on the item or comment `item_id`. [`add_attachment`] calls it
 /// after its upload; a shell that streams the file up in chunks calls it once the file is stored.
 /// `space`: the list it was stored for. If the task was moved to another one while the file went
-/// up, the file is copied there, as the move does with the files it finds.
+/// up, the file is copied there, as the move does with the files it finds. The attachments it
+/// `replaces` are marked removed in the same write, as [`set_attachment_deleted`] does; one the
+/// item doesn't have is skipped.
 ///
 /// # Errors
 /// `No item <id>`; the engine's; a file copy's other than a 404.
@@ -182,6 +188,7 @@ pub async fn record_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
     size: u64,
     key: &str,
     added_at: Option<String>,
+    replaces: &[String],
     now: f64,
 ) -> Result<()> {
     let id_of = id.to_owned();
@@ -190,7 +197,8 @@ pub async fn record_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
         None => iso_string(now)?,
     };
     let entry = file_entry(name, kind, size, key, &added_at);
-    let changes = IndexMap::from([(id_of.clone(), entry.clone())]);
+    let mut removed = Obj::new();
+    removed.insert("deletedAt".into(), json!(iso_string(now)?));
     let mut looks = 0;
     loop {
         let record = engine.storage.get(item_id).await?;
@@ -202,6 +210,15 @@ pub async fn record_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
                 here
             }
         };
+        let has = |old: &&String| {
+            let attachments = here.payload.as_ref().map(fields_of);
+            let attachments = attachments.and_then(|f| f.get("attachments"));
+            attachments.is_some_and(|a| a.get(old.as_str()).is_some())
+        };
+        let mut changes = IndexMap::from([(id_of.clone(), entry.clone())]);
+        for old in replaces.iter().filter(has) {
+            changes.insert(old.clone(), removed.clone());
+        }
         // Written only where it was just found: where the task went meanwhile, its file has to go
         // first.
         let done = update_entries_once(
@@ -210,7 +227,7 @@ pub async fn record_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
             here,
             "attachments",
             &changes,
-            &|_| Some(entry.clone()),
+            &|change| change.contains_key("key").then(|| change.clone()),
             &mut |_| Ok(Obj::new()),
             now,
         )
