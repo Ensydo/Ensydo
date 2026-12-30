@@ -142,7 +142,7 @@ struct TaskRowView: View {
     .onChange(of: task) { ticked = false }
     .onChange(of: session.problem) { if session.problem != nil { ticked = false } }
     .modifier(TaskSwipes(task: task, done: done, toggle: toggle))
-    .modifier(Holding(task: selecting || !menu ? nil : task))
+    .modifier(Holding(task: selecting ? nil : task, own: menu))
     .pageRow()
   }
 
@@ -158,9 +158,16 @@ struct TaskRowView: View {
 /// Held, a task shows its menu; nil: while tasks are being selected it has none.
 struct Holding: ViewModifier {
   let task: TaskRow?
+  /// Not where something around it has the menu: an empty one here would take the hold, and
+  /// nothing would open.
+  var own = true
 
   func body(content: Content) -> some View {
-    content.contextMenu { if let task { TaskMenu(task: task) } }
+    if own {
+      content.contextMenu { if let task { TaskMenu(task: task) } }
+    } else {
+      content
+    }
   }
 }
 

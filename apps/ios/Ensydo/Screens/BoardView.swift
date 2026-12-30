@@ -267,8 +267,9 @@ struct BoardCards: View {
       BoardTask(card: card, options: options, showList: showList, fold: fold)
         .overlay(alignment: .top) { if over == card.id { Self.mark } }
         .contentShape(.dragPreview, .rect(cornerRadius: 8, style: .continuous))
-        .modifier(Holding(task: picking?.on == true ? nil : card.rows.first?.task))
         .modifier(Dragged(id: picking?.on == true || !drags ? nil : card.id))
+        // Around the drag, not under it: the other way round, its menu can miss a tap.
+        .modifier(Holding(task: picking?.on == true ? nil : card.rows.first?.task))
         .dropDestination(for: String.self) { ids, _ in
           letGo(ids, before: card.id)
         } isTargeted: {
