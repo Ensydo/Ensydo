@@ -1216,7 +1216,7 @@ nonisolated final class TourTests: XCTestCase {
     compose()
     look(5)
     reopen()
-    let both = app.staticTexts.matching(
+    let both = app.descendants(matching: .any).matching(
       NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "かな", "Ask Tom")
     ).firstMatch
     see(both, "what was typed and what came")
