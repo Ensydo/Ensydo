@@ -1285,26 +1285,37 @@ nonisolated final class TourTests: XCTestCase {
   @MainActor private func newsTaps(_ part: Int) {
     continueAfterFailure = true
     let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    // With a banner and a tap; the same without a banner; a banner and no tap.
-    let kinds = ["banner+tap", "banner+tap", "banner+tap", "tap", "banner"]
-    for turn in 1...10 {
-      let kind = kinds[turn % kinds.count]
-      let app = launch("-demo", "YES", "-newstrial", kind == "tap" ? "-4.6" : "4.6")
-      if turn == 1, home.buttons["Allow"].waitForExistence(timeout: 15) { home.buttons["Allow"].tap() }
-      let pill = app.buttons["own news"]
-      let came = pill.waitForExistence(timeout: 30)
-      let since = Date()
-      func now() -> String { String(format: "%.1f", Date().timeIntervalSince(since)) }
-      if kind != "banner" { pill.tap() }
-      let tapped = now()
-      let opened = app.buttons["news"].waitForExistence(timeout: 4)
-      let looked = now()
-      let gone =
-        pill.waitForNonExistence(timeout: 30) && app.buttons["news"].waitForNonExistence(timeout: 30)
+    let app = launch("-demo", "YES", "-newstrial", "YES", "-toast", "60")
+    if home.buttons["Allow"].waitForExistence(timeout: 15) { home.buttons["Allow"].tap() }
+    let pill = app.buttons["own news"]
+    let banner = home.descendants(matching: .any).matching(
+      NSPredicate(format: "label CONTAINS '1 overdue'")
+    ).firstMatch
+    let news = app.buttons["news"]
+    func until(_ seconds: Double, _ what: () -> Bool) -> Bool {
+      let end = Date().addingTimeInterval(seconds)
+      while Date() < end { if what() { return true } }
+      return false
+    }
+    // Where it is, taken once: the tap itself then looks for nothing.
+    guard pill.waitForExistence(timeout: 60) else { return XCTFail("no pill at all") }
+    let spot = pill.frame
+    let point = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: spot.midX, dy: spot.midY))
+    for turn in 1...15 {
+      // Right as the banner goes; a second later; three seconds later.
+      let rest = [0.0, 1, 3][turn % 3]
+      let came = until(30) { banner.exists }
+      let went = until(30) { !banner.exists }
+      let gone = Date()
+      if rest > 0 { usleep(UInt32(rest * 1_000_000)) }
+      let there = pill.exists
+      let from = Date().timeIntervalSince(gone)
+      point.tap()
+      let opened = until(3) { news.exists }
       print(
-        " | NEWS \(kind) \(part)/\(turn) came \(came) tapped after \(tapped) \(opened ? "opened" : "NOT OPENED")"
-          + " (looked \(looked)), gone \(gone) after \(now())")
-      app.terminate()
+        " | NEWS rest \(Int(rest)) \(part)/\(turn) banner \(came) went \(went) pill \(there) "
+          + "tapped after \(String(format: "%.2f", from)) \(opened ? "opened" : "NOT OPENED")")
     }
   }
 

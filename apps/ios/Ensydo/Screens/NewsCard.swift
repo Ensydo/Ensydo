@@ -66,19 +66,21 @@ struct NewsHost: View {
     .onChange(of: shown?.key) { (drag, held) = (.zero, false) }
     .onChange(of: session.news.own == nil) { opened = false }
     .task {
-      // A TRIAL, never to land: a banner of iOS's, and the pill under it that many seconds later.
-      let after = UserDefaults.standard.double(forKey: "newstrial")
-      guard after != 0, await session.trialAllowed() else { return }
-      try? await Task.sleep(for: .seconds(4))
-      if after > 0 {
+      // A TRIAL, never to land: every 14 s the pill anew, and with it a banner of iOS's.
+      guard UserDefaults.standard.bool(forKey: "newstrial"), await session.trialAllowed() else { return }
+      for round in 1...200 {
+        session.news.trial(0)
+        try? await Task.sleep(for: .seconds(1))
+        if Task.isCancelled { return }
+        session.news.trial(round)
         let content = UNMutableNotificationContent()
         content.title = "1 overdue"
         content.body = "Pay the electricity bill"
         try? await UNUserNotificationCenter.current().add(
-          UNNotificationRequest(identifier: "trial", content: content, trigger: nil))
+          UNNotificationRequest(identifier: "trial \(round)", content: content, trigger: nil))
+        try? await Task.sleep(for: .seconds(13))
+        if Task.isCancelled { return }
       }
-      try? await Task.sleep(for: .seconds(abs(after)))
-      session.news.trial(1)
     }
   }
 

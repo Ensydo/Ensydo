@@ -228,9 +228,8 @@ burners=()
 case $part in
 tests-[123])
   # The trial's six, and a machine as busy as a slow one.
-  tests=$(for n in 1 2 3 4 5 6; do echo "rest-$n testRest$n 600"; done)
-  [ "$part" != tests-2 ] || tests=$(for n in 1 2 3 4; do echo "news-$n testNews$n 600"; done)
-  for _ in $(seq 3); do (while :; do :; done) & burners+=($!); done
+  tests=$(for n in 1 2 3 4; do echo "news-$n testNews$n 600"; done)
+  [ "$part" = tests-1 ] || for _ in $(seq 3); do (while :; do :; done) & burners+=($!); done
   ;;
 esac
 

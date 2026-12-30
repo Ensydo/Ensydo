@@ -186,12 +186,13 @@ public final class NewsDesk {
   /// A TRIAL, never to land.
   public func trial(_ round: Int) {
     screen.onModel = nil
+    if round == 0 { return self.own = nil }
     let own = """
       {"events": [], "own": {"round": \(round), "device": {"kind": "browser", "browser": "Chrome", "os": "Windows"},
         "icon": "computer", "count": 1, "listId": "l", "taskId": "t", "others": [],
         "lines": [{"taskId": "t", "subject": "Buy stamps", "changes": [{"said": "completed", "dateOnly": false}]}]}}
       """
-    if let news = try? JSONDecoder().decode(News.self, from: Data(own.utf8)) { take(news) }
+    self.own = (try? JSONDecoder().decode(News.self, from: Data(own.utf8)))?.own
   }
 
   /// The card of others' news went: its time was up, or it was closed.
