@@ -37,6 +37,9 @@ public struct Picked: Hashable, Sendable, Identifiable {
   public let size: Int64
 }
 
+/// Writes an edited picture where it's told.
+public typealias EditedWrite = @Sendable (URL) throws -> Void
+
 /// A file on its way to a task or comment.
 public struct Upload: Hashable, Sendable, Identifiable {
   public let id: String
@@ -197,7 +200,7 @@ public struct CommentFiles: Hashable, Sendable {
   /// photo taken here is, until it has the original's place (`replace`).
   // @feature:attachments.edit-picture
   nonisolated public func edited(
-    _ file: Attachment, of item: String, _ write: @Sendable (URL) throws -> Void
+    _ file: Attachment, of item: String, _ write: EditedWrite
   ) async -> Picked? {
     let to = PictureFormat(of: file.type, file.name)
     let purpose = Purpose(task: item, comment: false)
@@ -364,6 +367,17 @@ public struct CommentFiles: Hashable, Sendable {
       ["event": "replace", "id": .string(id)])
     tellBusy()
   }
+
+  // @feature:attachments.edit-picture
+  /// `edited`, and in its place at once.
+  public func edit(_ file: Attachment, on item: String, _ write: @escaping EditedWrite) async {
+    problems[item] = nil
+    guard let made = await edited(file, of: item, write) else { return notEdited(item) }
+    replace(file.id, on: item, with: made)
+  }
+
+  /// The edited picture couldn't be written.
+  public func notEdited(_ item: String) { problems[item] = "edit_failed" }
 
   private func start(_ upload: Upload, _ event: [String: JSON]) {
     let file = upload.file
