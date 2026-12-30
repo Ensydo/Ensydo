@@ -1,5 +1,10 @@
 package com.ensydo.nativeapp.screens.routines
 
+import androidx.compose.runtime.snapshotFlow
+import com.ensydo.nativeapp.ui.PlusSpot
+import com.ensydo.nativeapp.ui.plusCell
+import com.ensydo.nativeapp.ui.plusRoutine
+import com.ensydo.nativeapp.ui.plusTarget
 import com.ensydo.nativeapp.ui.atLarge
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
@@ -375,7 +380,16 @@ fun RoutinesContent(
                 ScreenState.Loading, ScreenState.Missing -> Unit
                 // Not a blank page that looks like it's still loading.
                 ScreenState.Failed -> item(key = "failed") { EmptyState(stringResource(R.string.crash_happened)) }
-                is ScreenState.Ready -> routines(state.model, c, grid, taps, categories, ideas, table, pan, files, folded, onToggleFold)
+                is ScreenState.Ready -> routines(state.model, c, grid, room, taps, categories, ideas, table, pan, files, folded, onToggleFold, ui)
+            }
+        }
+        // (Made in a folded one: it opens, so the new routine is seen.)
+        val toggle by rememberUpdatedState(onToggleFold)
+        val foldedNow by rememberUpdatedState(folded)
+        val groupsNow by rememberUpdatedState(model?.groups.orEmpty())
+        LaunchedEffect(ui) {
+            snapshotFlow { ui.landing?.spot }.collect { spot ->
+                groupsNow.firstOrNull { spot != null && endSpot(it) == spot && it.key in foldedNow }?.let { toggle?.invoke(it.key) }
             }
         }
         if (drag != null) RoutineDragLayer(drag, model?.groups.orEmpty(), listState)
@@ -423,6 +437,8 @@ private fun LazyListScope.routines(
     model: RoutinesModel,
     c: EnsydoColors,
     grid: CardGrid,
+    /** The cards' width in all. */
+    room: Dp,
     taps: PageTaps,
     categories: CategoryMenus?,
     ideas: ((RoutineGiven) -> Unit)?,
@@ -431,6 +447,7 @@ private fun LazyListScope.routines(
     files: Files,
     folded: Set<String>,
     onToggleFold: ((String) -> Unit)?,
+    ui: Chrome,
 ) {
     if (!model.any) {
         if (ideas != null) item(key = "ideas") { RoutineIdeas(ideas) }
@@ -444,17 +461,23 @@ private fun LazyListScope.routines(
     val view = model.view
     if (view == RoutinesView.Table && table != null) item(key = "days", contentType = "days") { DaysHeader(model.days, c, table, pan) }
     val columns = grid.columns
+    val pitch = (room + CARD_GAP) / columns
     for (g in model.groups) {
         val heading = heading(g.head, model.headed)
-        if (heading) item(key = "group:" + g.key, contentType = "group") { GroupHeading(g, c, categories, files.drag, g.key in folded, onToggleFold?.let { { it(g.key) } }) }
+        val ids = g.routines.map { it.id }
+        // @feature:tasks.add-drag-plus
+        val end = if (heading && (g.key in folded || ids.isEmpty())) endSpot(g) else null
+        if (heading) item(key = "group:" + g.key, contentType = "group") { Box(Modifier.plusTarget(ui, end)) { GroupHeading(g, c, categories, files.drag, g.key in folded, onToggleFold?.let { { it(g.key) } }) } }
         // @feature:habits.categories
         if (heading && g.key in folded) continue
         when (view) {
             RoutinesView.Table -> items(g.routines, key = { g.key + "/" + it.id }, contentType = { "routine" }) { r ->
-                RoutineRow(r, c, Modifier.padding(horizontal = 8.dp, vertical = 1.dp), table ?: TableDays(r.recent.size, r.recent.size), pan, onDay = { taps.onDay(r.id, it) }, drag = files.drag, onFile = files.sheet) { taps.onOpen(r.id) }
+                val (before, after) = routineSpots(ids, r.id)
+                RoutineRow(r, c, Modifier.plusRoutine(ui, r.id, before, after).padding(horizontal = 8.dp, vertical = 1.dp), table ?: TableDays(r.recent.size, r.recent.size), pan, onDay = { taps.onDay(r.id, it) }, drag = files.drag, onFile = files.sheet) { taps.onOpen(r.id) }
             }
             RoutinesView.Compact -> items(g.routines, key = { g.key + "/" + it.id }, contentType = { "line" }) { r ->
-                RoutineLine(r, c, Modifier.padding(horizontal = 8.dp), { taps.onRing(r.id) }, { taps.onHold(r.id) }, files.drag, files.sheet) { taps.onOpen(r.id) }
+                val (before, after) = routineSpots(ids, r.id)
+                RoutineLine(r, c, Modifier.plusRoutine(ui, r.id, before, after).padding(horizontal = 8.dp), { taps.onRing(r.id) }, { taps.onHold(r.id) }, files.drag, files.sheet) { taps.onOpen(r.id) }
             }
             else -> {
                 // A row of cards an item (one card a row on a phone but Month's two), keyed by its
@@ -465,8 +488,16 @@ private fun LazyListScope.routines(
                     val n = minOf(columns, g.routines.size - from)
                     CardRow(columns, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), n = n, cell = { k, m ->
                         val r = g.routines[from + k]
+                        val (before, after) = routineSpots(ids, r.id)
+                        // (In one column they part as rows do; side by side by a card, but below the last when its row is full.)
+                        val by = if (columns == 1) {
+                            Modifier.plusRoutine(ui, r.id, before, after)
+                        } else {
+                            val next = after?.takeIf { k < columns - 1 }
+                            Modifier.plusTarget(ui, after.takeIf { next == null }).plusCell(ui, r.id, before.copy(across = true), next?.copy(across = true), pitch)
+                        }
                         RoutineCard(
-                            r, view, model.today, model.days, model.month, c, m,
+                            r, view, model.today, model.days, model.month, c, m.then(by),
                             dense = grid.dense,
                             onDay = { taps.onCardDay(r.id, it) },
                             onRing = { taps.onRing(r.id) },
@@ -486,6 +517,12 @@ private fun LazyListScope.routines(
     if (model.archived.isNotEmpty()) {
         item(key = "archived", contentType = "group") { Archived(model.archived, c, taps.onOpen, taps.onRestore) }
     }
+}
+
+/** Where + dragged onto the heading of [g], shown without its routines, makes a new one: at its end. */
+private fun endSpot(g: RoutineGroup): PlusSpot? = when (val h = g.head) {
+    is GroupHead.Category -> PlusSpot.Routine(RoutineSpot.In(h.id))
+    else -> g.routines.lastOrNull()?.let { PlusSpot.Routine(RoutineSpot.Beside(it.id, before = false)) }
 }
 
 /** A category always has its heading; the other groups once [headed]; the routines without a category none. */

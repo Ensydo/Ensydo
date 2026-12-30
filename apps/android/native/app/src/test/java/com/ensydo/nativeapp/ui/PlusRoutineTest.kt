@@ -1,0 +1,270 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.routines.GroupHead
+import com.ensydo.nativeapp.screens.routines.RoutineEditing
+import com.ensydo.nativeapp.screens.routines.RoutineSpot
+import com.ensydo.nativeapp.screens.routines.RoutineTaps
+import com.ensydo.nativeapp.screens.routines.RoutinesContent
+import com.ensydo.nativeapp.screens.routines.RoutinesView
+import com.ensydo.nativeapp.screens.routines.sampleRoutines
+import com.ensydo.nativeapp.screens.today.TodayContent
+import com.ensydo.nativeapp.screens.today.sampleTodayWithRoutines
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** + dragged among routines, in Today and on their page: a new routine there, not a task. */
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h915dp-mdpi")
+class PlusRoutineTest : NotesComposeTest() {
+    private val ui = Chrome()
+    private val opened = mutableListOf<RoutineEditing.New>()
+    private var page by mutableStateOf(sampleRoutines)
+    private var today by mutableStateOf(sampleTodayWithRoutines)
+    private var folded by mutableStateOf(emptySet<String>())
+    private var taps = 0
+
+    private fun onPage(route: Route, content: @Composable () -> Unit) {
+        ui.openRoutineEditor = { opened += it as RoutineEditing.New }
+        ui.plusDropsOn(route)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            EnsydoTheme {
+                CompositionLocalProvider(LocalPlusHost provides ui) {
+                    Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                        val scope = rememberCoroutineScope()
+                        content()
+                        BarLayer(
+                            ui = ui, cards = remember { BarCardState(scope) }, current = 1, barAlpha = 1f, barSink = 0f,
+                            onPlace = {}, onNewTask = { taps++ }, onHoldPick = {}, browse = {},
+                        )
+                    }
+                }
+            }
+        }
+        step(100)
+    }
+
+    private fun routines(view: RoutinesView = RoutinesView.Table) {
+        page = if (view == RoutinesView.Table) sampleRoutines else sampleRoutines(view)
+        onPage(Route.Routines) {
+            RoutinesContent(
+                ScreenState.Ready(page), ui, rememberLazyListState(), onView = {},
+                folded = folded, onToggleFold = { folded = if (it in folded) folded - it else folded + it },
+            ) {}
+        }
+    }
+
+    private fun todays(circles: Boolean) = onPage(Route.Today) {
+        TodayContent(
+            ScreenState.Ready(today), ui, rememberLazyListState(), {}, { _, _ -> }, RoutineTaps(add = {}),
+            onAllRoutines = if (circles) ({}) else null, now = 0L,
+        )
+    }
+
+    private fun step(ms: Long = 16) {
+        rule.mainClock.advanceTimeBy(ms)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    private fun there(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+    private fun bounds(tag: String): Rect = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().first().run { Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat())) }
+    private fun routine(id: String) = ui.rowBounds.getValue(id)
+
+    private fun drag(to: Offset) {
+        val plus = bounds("new-task")
+        rule.onNodeWithTag("new-task").performTouchInput {
+            down(center)
+            moveTo(center + (to - plus.center) / 2f)
+            moveTo(center + to - plus.center)
+        }
+        step(400)
+    }
+
+    private fun drop() {
+        rule.onNodeWithTag("new-task").performTouchInput { up() }
+        step()
+    }
+
+    private fun letGo(to: Offset): RoutineSpot? {
+        drag(to)
+        drop()
+        assertNull("no task's card", ui.card)
+        assertEquals("not a tap", 0, taps)
+        return opened.last().spot
+    }
+
+    // @feature:tasks.add-drag-plus
+    // @feature:habits.page
+    @Test
+    fun between_two_routines_of_the_page_it_makes_one_there() {
+        routines()
+        val m = routine("m")
+        drag(Offset(200f, m.top + 3f))
+        val outline = bounds("plus-drop")
+        assertEquals("their rows part there", m.top, outline.top, 3f)
+        assertTrue(there("add-drop-routine"))
+        assertFalse("no note, no task", there("add-drop-note") || there("add-drop-task"))
+        drop()
+        val spot = opened.single().spot
+        // (Right below one is as right above the next.)
+        assertTrue("$spot", spot in listOf(RoutineSpot.Beside("m", before = true), RoutineSpot.Beside("r", before = false)))
+        assertNull(ui.card)
+    }
+
+    // @feature:tasks.add-drag-plus
+    // @feature:habits.page
+    @Test
+    fun below_a_categorys_last_routine_it_makes_one_at_its_end() {
+        routines()
+        assertEquals(RoutineSpot.Beside("m", before = false), letGo(Offset(200f, routine("m").bottom - 2f)))
+    }
+
+    /** A folded category, or one without routines, takes it on its heading; made there, it opens. */
+    // @feature:tasks.add-drag-plus
+    // @feature:habits.categories
+    @Test
+    fun on_a_folded_category_it_makes_one_in_it_and_the_category_opens() {
+        folded = setOf("health")
+        routines()
+        val heading = bounds("routine-group-head")
+        assertEquals(RoutineSpot.In("health"), letGo(heading.center))
+        step(400)
+        assertEquals("not before it's saved", setOf("health"), folded)
+        ui.routineEnded(saved = true)
+        step(50)
+        assertEquals(emptySet<String>(), folded)
+    }
+
+    /** Cards side by side: the ones from there on move over, each in its own row. */
+    // @feature:tasks.add-drag-plus
+    // @feature:habits.page
+    @Test
+    fun among_cards_side_by_side_the_place_opens_beside_them() {
+        routines(RoutinesView.Month)
+        val r = routine("r")
+        val m = routine("m")
+        assertEquals("side by side", r.top, m.top, 1f)
+        drag(Offset(m.center.x, m.center.y))
+        val cell = bounds("plus-cell")
+        assertEquals("in the second one's place", m.left, cell.left, 2f)
+        assertEquals(m.top, cell.top, 2f)
+        assertEquals("which moves over", m.width, ui.plusRoom!!.aside(ui, m, m.width), 1f)
+        assertEquals("the first stays", 0f, ui.plusRoom!!.aside(ui, r, r.width), 0f)
+        drop()
+        assertEquals(RoutineSpot.Beside("m", before = true), opened.single().spot)
+    }
+
+    // @feature:tasks.add-drag-plus
+    // @feature:habits.today-strip
+    @Test
+    fun among_todays_circles_it_makes_a_routine_there() {
+        todays(circles = true)
+        val first = routine(today.routines.first { !it.done }.id)
+        assertEquals(RoutineSpot.Beside(today.routines.first { !it.done }.id, before = true, today = true), letGo(first.center))
+    }
+
+    /** After the last one still open, before the ones done today, as the core sorts them. */
+    // @feature:tasks.add-drag-plus
+    // @feature:habits.today-strip
+    @Test
+    fun after_the_last_open_circle_it_is_the_last_open_one() {
+        todays(circles = true)
+        val last = today.routines.last { !it.done }
+        val at = routine(last.id)
+        assertEquals(RoutineSpot.Beside(last.id, before = false, today = true), letGo(Offset(at.right + at.width / 2f, at.center.y)))
+    }
+
+    // @feature:tasks.add-drag-plus
+    // @feature:habits.today-strip
+    @Test
+    fun among_todays_rows_of_routines_it_makes_a_routine_there() {
+        todays(circles = false)
+        val first = today.routines.first { !it.done }
+        val at = routine(first.id)
+        assertEquals(RoutineSpot.Beside(first.id, before = true, today = true), letGo(Offset(200f, at.top + 3f)))
+    }
+
+    /** Below the routines it's a task's again. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun by_a_task_of_today_it_still_adds_a_task() {
+        todays(circles = true)
+        val id = today.groups.first { it.rows.isNotEmpty() }.rows.last().id
+        drag(Offset(200f, bounds("task-$id").center.y + 4f))
+        drop()
+        assertTrue("${ui.card?.beside}", ui.card?.beside != null)
+        assertTrue(opened.isEmpty())
+    }
+
+    /** The + turns into the new routine's row in the gap, and back when the editor closes without one. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun closed_without_a_routine_it_goes_back_into_the_plus() {
+        routines()
+        letGo(Offset(200f, routine("m").bottom - 2f))
+        val m = routine("m")
+        val place = ui.place!!
+        step(400)
+        val row = bounds("plus-place")
+        assertEquals("in the gap", m.bottom, row.top, 6f)
+        assertTrue("a row: $row", row.width > 300f)
+        assertEquals("the gap stays open", 1f, ui.plusRoom!!.shareAt(place), 0f)
+        assertTrue("the + is there", ui.plusAway)
+        ui.routineEnded(saved = false)
+        step(400)
+        step(400)
+        assertNull(ui.place)
+        assertFalse(there("plus-place"))
+        assertFalse("the gap is closed", ui.plusRoom!!.open)
+        assertFalse("the + is in its corner", ui.plusAway)
+    }
+
+    /** Saved, its own row takes over in the gap, without a jump. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun saved_its_own_row_takes_the_place() {
+        routines()
+        letGo(Offset(200f, routine("m").bottom - 2f))
+        step(400)
+        val row = bounds("plus-place")
+        val health = page.groups.first { it.head is GroupHead.Category }
+        page = page.copy(groups = page.groups.map { g -> if (g === health) g.copy(routines = g.routines + g.routines.last().copy(id = "new", name = "Stretch")) else g })
+        step()
+        ui.routineEnded(saved = true)
+        step(48)
+        assertEquals("new", ui.landing?.id())
+        assertEquals(row.top, routine("new").top, 8f)
+        repeat(100) { step() }
+        assertNull(ui.landing)
+        assertFalse(there("plus-place"))
+        assertFalse(ui.plusRoom!!.open)
+        assertFalse(ui.plusAway)
+    }
+}
