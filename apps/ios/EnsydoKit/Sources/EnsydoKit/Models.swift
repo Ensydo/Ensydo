@@ -632,6 +632,8 @@ public struct ListScreen: Hashable, Sendable, Decodable, Identifiable, Viewed {
     public let description: String?
     /// Its subtasks are folded; nil: it has none to fold.
     public let fold: Bool?
+    /// A new task can be placed beside it.
+    var plus: Bool?
     public var id: String { task.id }
   }
   /// What a group of a sorted page has in common (the core's `GroupKey`).
