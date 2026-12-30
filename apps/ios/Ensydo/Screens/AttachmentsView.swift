@@ -142,7 +142,7 @@ struct FilesView: View {
     Button { open(file) } label: { label() }
       .buttonStyle(.plain)
       .contextMenu {
-        Button { open(file) } label: { Label { Text("Open") } icon: { Icon.seen.image() } }
+        Button { open(file) } label: { Label { Text("open.it") } icon: { Icon.seen.image() } }
         if let remove {
           Button(role: .destructive) { remove(file) } label: {
             Label { Text("Remove attachment") } icon: { Icon.trash.image() }

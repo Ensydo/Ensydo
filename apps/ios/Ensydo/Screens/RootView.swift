@@ -749,7 +749,7 @@ private struct UndoToast: View {
             .foregroundStyle(Tone.stateForeground)
           }
           if done.kind == "guideDoneAway", let ways {
-            Button("Open") {
+            Button("open.it") {
               session.forget(done)
               ways.pages[.inbox] = []
               ways.tab = .inbox

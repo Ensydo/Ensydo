@@ -208,7 +208,7 @@ private struct MissedRow: View {
         if !habit {
           Button { session.snooze(missed) } label: { item("Snooze", .clock) }
         }
-        Button(action: show) { item("Open", .task) }
+        Button(action: show) { item("open.it", .task) }
       } label: {
         Glyph(.more, 18).foregroundStyle(Tone.mutedForeground)
           .frame(width: 44, height: 44).contentShape(.rect)
