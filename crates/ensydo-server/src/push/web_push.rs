@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::body::Body;
+use axum::body::Bytes;
 use deadpool_postgres::Pool;
 use http::{Request, header};
 use p256::SecretKey;
@@ -54,7 +54,7 @@ pub fn request(
     keys: &VapidKeys,
     subject: &str,
     (salt, sender, now_secs): (&[u8; 16], &SecretKey, u64),
-) -> Result<Request<Body>, PushError> {
+) -> Result<Request<Bytes>, PushError> {
     let mut url = Url::parse(&subscription.endpoint).map_err(|_| PushError::BadEndpoint)?;
     // Node's https.request takes the path and the query: no fragment goes out.
     url.set_fragment(None);
@@ -74,7 +74,7 @@ pub fn request(
     if let Some(topic) = delivery.topic {
         req = req.header("Topic", topic);
     }
-    req.body(Body::from(body))
+    req.body(Bytes::from(body))
         .map_err(|_| PushError::BadEndpoint)
 }
 
@@ -163,13 +163,23 @@ impl WebPush {
             &self.subject,
             (&salt, &sender, unix_now()),
         )?;
-        let deadline = tokio::time::Instant::now() + SEND_TIMEOUT;
-        match self.client.send(req, deadline).await {
-            // The body isn't read: nothing in it changes the outcome.
-            Ok(res) => outcome(res.status().as_u16()),
-            Err(OutboundError::Blocked) => Ok(Sent::Gone),
-            Err(err) => Err(PushError::Outbound(err)),
-        }
+        post(&self.client, req).await
+    }
+}
+
+/// Sends a built push. One the push service dropped unanswered goes out again: a lost reminder is
+/// worse than a second one, which the device doesn't show (`claimReminder`) or puts in the first
+/// one's place without a new alert (the same tag, for a task it doesn't have yet).
+///
+/// No `Topic` ties the two together: the services that keep one message per topic keep only a few
+/// topics per device (FCM: four), so with one per reminder a device that's offline could lose some.
+async fn post(client: &outbound::Client, req: Request<Bytes>) -> Result<Sent, PushError> {
+    let deadline = tokio::time::Instant::now() + SEND_TIMEOUT;
+    match client.send_or_resend(req, deadline).await {
+        // The body isn't read: nothing in it changes the outcome.
+        Ok(res) => outcome(res.status().as_u16()),
+        Err(OutboundError::Blocked) => Ok(Sent::Gone),
+        Err(err) => Err(PushError::Outbound(err)),
     }
 }
 
@@ -187,7 +197,6 @@ fn fresh_key() -> Result<SecretKey, PushError> {
 #[cfg(test)]
 mod tests {
     use base64ct::{Base64UrlUnpadded, Encoding};
-    use http_body_util::BodyExt;
     use p256::elliptic_curve::sec1::ToSec1Point;
 
     use super::*;
@@ -214,8 +223,8 @@ mod tests {
         VapidKeys::from_stored(&stored.to_string()).unwrap()
     }
 
-    #[tokio::test]
-    async fn builds_web_push_s_request() {
+    #[test]
+    fn builds_web_push_s_request() {
         let sender = SecretKey::from_slice(&[2; 32]).unwrap();
         let keys = keys();
         let salt = random::bytes::<16>();
@@ -246,11 +255,37 @@ mod tests {
         assert!(h("authorization").starts_with("vapid t=ey"));
         assert!(h("authorization").ends_with(&format!(", k={}", keys.public)));
         let length: usize = h("content-length").parse().unwrap();
-        let body = req.into_body().collect().await.unwrap().to_bytes();
+        let body = req.into_body();
         assert_eq!(body.len(), length);
         // Header (86) + the payload, its delimiter and the tag.
         assert_eq!(length, 86 + 12 + 1 + 16);
         assert_eq!(&body[..16], &salt);
+    }
+
+    /// The push service closes the kept connection just as the second reminder goes out.
+    #[tokio::test]
+    async fn a_push_survives_a_connection_closed_unanswered() {
+        use crate::outbound::test_support::{closing_host, settle};
+        let (addr, seen) = closing_host(1, "201 Created", "").await;
+        let client = outbound::Client::trusted().unwrap();
+        let mut to = subscription();
+        to.endpoint = format!("http://{addr}/send/abc");
+        let delivery = Delivery {
+            ttl: 3600,
+            urgency: Urgency::High,
+            topic: None,
+        };
+        for _ in 0..2 {
+            let random = (&random::bytes::<16>(), &fresh_key().unwrap(), 0);
+            let req = request(&to, b"{}", delivery, &keys(), "x", random).unwrap();
+            assert_eq!(post(&client, req).await.unwrap(), Sent::Ok);
+            settle().await;
+        }
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 3);
+        // The very same message: the device can tell.
+        assert_eq!(seen[1], seen[2]);
+        assert_ne!(seen[0], seen[1]);
     }
 
     #[test]

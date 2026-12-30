@@ -202,10 +202,14 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// file; give it a content-length).
 pub type Body = AxumBody;
 
+type Pooled = Hyper<HttpsConnector<HttpConnector<Resolver>>, Body>;
+
 /// An HTTP(S) client: pooled connections (except [`Client::for_links`]), http and https, HTTP/1.1 (what Node's agents speak).
 #[derive(Clone)]
 pub struct Client {
-    hyper: Hyper<HttpsConnector<HttpConnector<Resolver>>, Body>,
+    hyper: Pooled,
+    /// The same without a pool, for [`Client::send_or_resend`]'s second try.
+    fresh: Pooled,
     allow_private: bool,
 }
 
@@ -236,12 +240,17 @@ impl Client {
             .https_or_http()
             .enable_http1()
             .wrap_connector(http);
-        let mut hyper = Hyper::builder(TokioExecutor::new());
-        if !reuse {
-            hyper.pool_max_idle_per_host(0);
-        }
+        let fresh: Pooled = Hyper::builder(TokioExecutor::new())
+            .pool_max_idle_per_host(0)
+            .build(https.clone());
+        let hyper = if reuse {
+            Hyper::builder(TokioExecutor::new()).build(https)
+        } else {
+            fresh.clone()
+        };
         Ok(Self {
-            hyper: hyper.build(https),
+            hyper,
+            fresh,
             allow_private,
         })
     }
@@ -284,16 +293,98 @@ impl Client {
         req: Request<Body>,
         deadline: Instant,
     ) -> Result<Response<AxumBody>, OutboundError> {
-        if !self.allow_private && blocked_uri(req.uri()) {
-            return Err(OutboundError::Blocked);
+        self.attempt(&self.hyper, req, deadline)
+            .await
+            .map_err(|failure| failure.error)
+    }
+
+    /// [`Client::send`] for a request that must not get lost and may arrive twice (a push, a
+    /// sign-in): when the connection closes without an answer, it's sent once more, on a new
+    /// connection and within the same `deadline`.
+    ///
+    /// A host closes a kept connection when it has been idle for a while. A request that goes out
+    /// just then is lost, and nothing says whether the host read it: hyper resends only what it
+    /// hadn't written yet. An answer (whatever its status), a timeout, a refused connection and a
+    /// blocked address are never tried again.
+    ///
+    /// # Errors
+    /// As [`Client::send`]; the second try's, if there was one.
+    pub async fn send_or_resend(
+        &self,
+        req: Request<Bytes>,
+        deadline: Instant,
+    ) -> Result<Response<AxumBody>, OutboundError> {
+        let again = req.clone();
+        match self
+            .attempt(&self.hyper, req.map(Body::from), deadline)
+            .await
+        {
+            Err(failure) if failure.unanswered => {
+                tracing::debug!("connection closed unanswered, sending again");
+                // Not from the pool: after a pause its other connections are as old.
+                self.attempt(&self.fresh, again.map(Body::from), deadline)
+                    .await
+            }
+            done => done,
         }
-        match timeout_at(deadline, self.hyper.request(req)).await {
-            Err(_) => Err(OutboundError::Timeout),
+        .map_err(|failure| failure.error)
+    }
+
+    async fn attempt(
+        &self,
+        hyper: &Pooled,
+        req: Request<Body>,
+        deadline: Instant,
+    ) -> Result<Response<AxumBody>, Failure> {
+        let failed = |error| Failure {
+            error,
+            unanswered: false,
+        };
+        if !self.allow_private && blocked_uri(req.uri()) {
+            return Err(failed(OutboundError::Blocked));
+        }
+        match timeout_at(deadline, hyper.request(req)).await {
+            Err(_) => Err(failed(OutboundError::Timeout)),
             Ok(Ok(res)) => Ok(res.map(AxumBody::new)),
-            Ok(Err(err)) if was_blocked(&err) => Err(OutboundError::Blocked),
-            Ok(Err(err)) => Err(OutboundError::Failed(chain(&err))),
+            Ok(Err(err)) if was_blocked(&err) => Err(failed(OutboundError::Blocked)),
+            Ok(Err(err)) => Err(Failure {
+                unanswered: !err.is_connect() && closed_unanswered(&err),
+                error: OutboundError::Failed(chain(&err)),
+            }),
         }
     }
+}
+
+/// A failed try: what to report, and whether the connection closed before an answer came.
+struct Failure {
+    error: OutboundError,
+    unanswered: bool,
+}
+
+/// Whether an error, or one of its sources, says that the connection closed under the request.
+fn closed_unanswered(err: &(dyn std::error::Error + 'static)) -> bool {
+    use io::ErrorKind::{
+        BrokenPipe, ConnectionAborted, ConnectionReset, NotConnected, UnexpectedEof,
+    };
+    let mut next = Some(err);
+    while let Some(err) = next {
+        if err
+            .downcast_ref::<hyper::Error>()
+            .is_some_and(|e| e.is_incomplete_message() || e.is_canceled() || e.is_closed())
+        {
+            return true;
+        }
+        if err.downcast_ref::<io::Error>().is_some_and(|e| {
+            matches!(
+                e.kind(),
+                BrokenPipe | ConnectionAborted | ConnectionReset | NotConnected | UnexpectedEof
+            )
+        }) {
+            return true;
+        }
+        next = err.source();
+    }
+    false
 }
 
 /// An error with its sources, as one line (hyper's own says only "client error (Connect)").
@@ -336,9 +427,215 @@ pub async fn read_body(
     }
 }
 
+/// Test support: hosts that close a kept connection just as the next request arrives.
+#[cfg(test)]
+pub(crate) mod test_support {
+    use std::net::SocketAddr;
+    use std::sync::{Arc, Mutex};
+
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+
+    /// The requests a host read, as they came.
+    pub(crate) type Seen = Arc<Mutex<Vec<String>>>;
+
+    /// A request, head and body (its content-length); `None` when the client closed.
+    async fn read_request(socket: &mut TcpStream) -> Option<String> {
+        let mut got = Vec::new();
+        let mut buf = [0u8; 8192];
+        loop {
+            let text = String::from_utf8_lossy(&got).to_ascii_lowercase();
+            if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                let length = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("content-length:"))
+                    .map_or(0, |l| l.trim().parse::<usize>().unwrap());
+                if body.len() >= length {
+                    return Some(String::from_utf8_lossy(&got).into_owned());
+                }
+            }
+            match socket.read(&mut buf).await.unwrap_or(0) {
+                0 => return None,
+                n => got.extend_from_slice(&buf[..n]),
+            }
+        }
+    }
+
+    /// A host on 127.0.0.1 that answers the first `answers` requests of each connection with
+    /// `status` and `body` and keeps it open, then reads one more and closes without an answer.
+    pub(crate) async fn closing_host(
+        answers: usize,
+        status: &'static str,
+        body: &'static str,
+    ) -> (SocketAddr, Seen) {
+        host(answers, status, body, false).await
+    }
+
+    /// [`closing_host`] that resets the connection (a TCP RST) instead of ending it.
+    pub(crate) async fn resetting_host(
+        answers: usize,
+        status: &'static str,
+        body: &'static str,
+    ) -> (SocketAddr, Seen) {
+        host(answers, status, body, true).await
+    }
+
+    async fn host(
+        answers: usize,
+        status: &'static str,
+        body: &'static str,
+        reset: bool,
+    ) -> (SocketAddr, Seen) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let seen = Seen::default();
+        let log = Arc::clone(&seen);
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let log = Arc::clone(&log);
+                tokio::spawn(async move {
+                    for _ in 0..answers {
+                        let Some(req) = read_request(&mut socket).await else {
+                            return;
+                        };
+                        log.lock().unwrap().push(req);
+                        let answer = format!(
+                            "HTTP/1.1 {status}\r\ncontent-length: {}\r\n\r\n{body}",
+                            body.len()
+                        );
+                        socket.write_all(answer.as_bytes()).await.unwrap();
+                    }
+                    if let Some(req) = read_request(&mut socket).await {
+                        log.lock().unwrap().push(req);
+                    }
+                    if reset {
+                        socket.set_zero_linger().unwrap();
+                    }
+                });
+            }
+        });
+        (addr, seen)
+    }
+
+    /// Lets the answered connection get back into the client's pool.
+    pub(crate) async fn settle() {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::test_support::{closing_host, resetting_host, settle};
     use super::*;
+
+    fn post(addr: SocketAddr, body: &'static str) -> Request<Bytes> {
+        Request::post(format!("http://{addr}/"))
+            .body(Bytes::from_static(body.as_bytes()))
+            .unwrap()
+    }
+
+    fn soon() -> Instant {
+        Instant::now() + Duration::from_secs(5)
+    }
+
+    #[tokio::test]
+    async fn sends_again_when_the_kept_connection_closes_unanswered() {
+        let (addr, seen) = closing_host(1, "200 OK", "ok").await;
+        let client = Client::trusted().unwrap();
+        // Several at once, so the pool holds several connections the host is about to close.
+        let burst = || {
+            futures_util::future::join_all(
+                ["a", "b", "c"].map(|b| client.send_or_resend(post(addr, b), soon())),
+            )
+        };
+        for res in burst().await {
+            assert_eq!(res.unwrap().status(), 200);
+        }
+        settle().await;
+        seen.lock().unwrap().clear();
+        for res in burst().await {
+            assert_eq!(res.unwrap().status(), 200);
+        }
+        // Each went out twice: read and dropped, then answered.
+        let seen = seen.lock().unwrap();
+        for body in ["a", "b", "c"] {
+            let count = seen.iter().filter(|r| r.ends_with(body)).count();
+            assert_eq!(count, 2, "{body}: {seen:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn sends_again_when_the_kept_connection_is_reset() {
+        let (addr, seen) = resetting_host(1, "200 OK", "ok").await;
+        let client = Client::trusted().unwrap();
+        for _ in 0..2 {
+            let res = client.send_or_resend(post(addr, "a"), soon()).await;
+            assert_eq!(res.unwrap().status(), 200);
+            settle().await;
+        }
+        assert_eq!(seen.lock().unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn plain_send_reports_the_closed_connection() {
+        let (addr, _) = closing_host(1, "200 OK", "ok").await;
+        let client = Client::trusted().unwrap();
+        let send = || client.send(post(addr, "a").map(Body::from), soon());
+        send().await.unwrap();
+        settle().await;
+        assert!(matches!(send().await, Err(OutboundError::Failed(_))));
+    }
+
+    #[tokio::test]
+    async fn sends_again_only_once() {
+        let (addr, seen) = closing_host(0, "", "").await;
+        let client = Client::trusted().unwrap();
+        let err = client.send_or_resend(post(addr, "a"), soon()).await;
+        assert!(matches!(err, Err(OutboundError::Failed(_))));
+        assert_eq!(seen.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn an_answer_or_a_timeout_is_not_sent_again() {
+        let (addr, seen) = closing_host(1, "503 Service Unavailable", "").await;
+        let client = Client::trusted().unwrap();
+        let res = client.send_or_resend(post(addr, "a"), soon()).await;
+        assert_eq!(res.unwrap().status(), 503);
+        assert_eq!(seen.lock().unwrap().len(), 1);
+
+        // A host that takes the connection and says nothing.
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let deadline = Instant::now() + Duration::from_millis(200);
+        let req = post(silent.local_addr().unwrap(), "a");
+        let err = client.send_or_resend(req, deadline).await;
+        assert!(matches!(err, Err(OutboundError::Timeout)));
+        silent.accept().await.unwrap();
+        let more = tokio::time::timeout(Duration::from_millis(100), silent.accept()).await;
+        assert!(more.is_err(), "sent again after the timeout");
+    }
+
+    #[tokio::test]
+    async fn a_blocked_address_stays_blocked() {
+        let (addr, seen) = closing_host(1, "200 OK", "ok").await;
+        let client = Client::public().unwrap();
+        for host in [addr.to_string(), format!("localhost:{}", addr.port())] {
+            let req = Request::post(format!("http://{host}/"))
+                .body(Bytes::new())
+                .unwrap();
+            let err = client.send_or_resend(req, soon()).await;
+            assert!(matches!(err, Err(OutboundError::Blocked)), "{host}");
+            // The second try's client refuses it too.
+            let req = Request::post(format!("http://{host}/"))
+                .body(Body::empty())
+                .unwrap();
+            let err = client.attempt(&client.fresh, req, soon()).await;
+            assert!(matches!(
+                err.map_err(|f| f.error),
+                Err(OutboundError::Blocked)
+            ));
+        }
+        assert!(seen.lock().unwrap().is_empty());
+    }
 
     fn blocked(ip: &str) -> bool {
         is_blocked_address(ip.parse().unwrap())

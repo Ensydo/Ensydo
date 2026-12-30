@@ -155,6 +155,8 @@ lettre = { version = "0.11", default-features = false, features = ["builder", "s
 rusty-s3 = { version = "0.12.0", default-features = false, features = ["rustcrypto"] }
 # Outbound HTTP(S) (outbound.rs: calendars, link titles, releases, telemetry, S3, Web Push): hyper's
 # client on rustls with `ring` and the system's CA certificates (the image's Debian bundle), no OpenSSL.
+# `hyper` itself only for its error type (which failures mean "the connection closed unanswered").
+hyper = { version = "1.13", default-features = false }
 hyper-util = { version = "0.1.22", default-features = false, features = ["client-legacy", "http1", "tokio"] }
 hyper-rustls = { version = "0.27.10", default-features = false, features = ["http1", "tls12", "ring", "native-tokio"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

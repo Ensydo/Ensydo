@@ -176,8 +176,9 @@ async fn claim_batch(
 }
 
 /// Sends reminders that are due: push.ts `sendDueReminders`; fixtures: `tests/push_reminders.rs`.
-/// Each is claimed once (at most once delivery): a crash between claiming and sending loses
-/// that reminder rather than sending it twice. All that are due are claimed in batches of
+/// Each is claimed once: a crash between claiming and sending loses that reminder rather than
+/// sending it twice. Only a push whose connection closed unanswered is sent again, at once
+/// ([`crate::outbound::Client::send_or_resend`]). All that are due are claimed in batches of
 /// [`CLAIM_BATCH`], so a burst goes out in one tick. Pushes go out [`SEND_CONCURRENCY`] at a
 /// time ([`USER_CONCURRENCY`] per person, for at most [`USER_BUDGET`] of sending), each limited to
 /// `timeout`, alongside the emails, so one slow push service or SMTP server doesn't hold up the
