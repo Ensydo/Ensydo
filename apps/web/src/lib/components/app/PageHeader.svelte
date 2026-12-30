@@ -276,7 +276,7 @@
   );
 
   /** New habit, set to go into the list shown (if it can have habits) */
-  const newHabit = () => habits.create(list && !list.inbox && !list.archivedAt ? list.id : null);
+  const newHabit = () => habits.create(list?.id);
 
   /** Phones: the title's font, in px, from where it starts down to where it truncates instead (5SmQWt3w) */
   const TITLE_PX = { max: 24, min: 20 };

@@ -42,7 +42,7 @@ import type { Habit, List } from '#lib/tasks.js';
 import { undoable } from '#lib/undo.js';
 import type { Workspace } from './workspace.svelte.js';
 import { noteUsage } from '#lib/usage-note.js';
-import { ownsList } from '#lib/areas.svelte.js';
+import { ownsList, takesRoutine } from '#lib/areas.svelte.js';
 import { categoryKey, listKey, type ListFacts } from '#lib/routine-groups.js';
 
 /**
@@ -247,6 +247,9 @@ export class HabitUi {
   readonly lists = $derived(
     this.#ws.data.view.lists.filter((l) => !l.inbox && !l.archivedAt && !l.forRoutine),
   );
+  /** `listId` if a new routine can go right into it (takesRoutine), else none: the user's own */
+  #place = (listId: string | null) =>
+    this.#ws.data.view.lists.some((l) => l.id === listId && takesRoutine(l)) ? listId : null;
   /** On the Habits page */
   readonly onPage = $derived(this.#ws.nav.current === 'habits');
   /**
@@ -484,12 +487,16 @@ export class HabitUi {
     this.openId = h.id;
   };
 
-  /** New habit, going into `listId` (else the user's own); `order`: its place there */
+  /**
+   * New habit, going into `listId` if that takes one (else the user's own, as on the page of an
+   * area); `order`: its place there
+   */
   create = (
     listId: string | null = null,
     category: string | null = null,
     order: string | null = null,
   ) => {
+    listId = this.#place(listId);
     // Routines hidden in the list's Types: the new one shows with them again.
     if (listId) this.#ws.filter.hiddenKinds.delete('habit');
     this.newList = listId;
@@ -517,7 +524,7 @@ export class HabitUi {
         category,
         order,
       })),
-      this.lists.map((l) => l.id),
+      this.lists.filter(takesRoutine).map((l) => l.id),
       spot,
     );
     this.create(place?.listId, place?.category, place?.order);
@@ -528,8 +535,7 @@ export class HabitUi {
    * habit in the list shown if it can hold habits.
    */
   fromFab = () => {
-    const list = this.#ws.nav.list;
-    const listId = list && !list.inbox && !list.archivedAt ? list.id : null;
+    const listId = this.#ws.nav.list?.id;
     void afterClose(() => this.create(listId));
   };
 
@@ -675,7 +681,9 @@ export class HabitUi {
         void this.#run((e) => updateHabit(e, id, changes, was?.description));
       return;
     }
-    const { listId = null, ...values } = c;
+    const { listId: picked = null, ...values } = c;
+    // (Again: a sync can have made it view-only while the editor was open.)
+    const listId = this.#place(picked);
     const habits = this.#ws.data.view.habits;
     // Where + was let go, if it's still going there (the editor can change its list or category)
     const place = this.#newPlace;

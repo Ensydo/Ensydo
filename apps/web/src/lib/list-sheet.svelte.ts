@@ -292,7 +292,6 @@ export function listSheet(ws: Ws) {
   /** Add, besides a task (that's the bar's +): where the header's Add offered them */
   function adds(where: { adds: boolean }): Action[] {
     if (!where.adds) return [];
-    const list = nav.list;
     const out: Action[] = [
       {
         id: 'add-note',
@@ -306,7 +305,7 @@ export function listSheet(ws: Ws) {
         group: 'add',
         label: m.add_kind_habit(),
         icon: Repeat,
-        run: later(() => habits.create(list && !list.inbox && !list.archivedAt ? list.id : null)),
+        run: later(() => habits.create(nav.list?.id)),
       },
     ];
     if (lists.addsSection)

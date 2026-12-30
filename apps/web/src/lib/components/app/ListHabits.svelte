@@ -2,6 +2,7 @@
   import { Button } from '#lib/components/ui/button/index.js';
   import { todayRoutines } from '#lib/routine-view.js';
   import { app } from '#lib/app.svelte.js';
+  import { takesRoutine } from '#lib/areas.svelte.js';
   import { m } from '#lib/i18n.js';
   import type { Habit, List } from '#lib/tasks.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
@@ -53,8 +54,11 @@
   );
   const listOf = (h: Habit) =>
     list ? null : (data.view.lists.find((l) => l.id === h.listId) ?? null);
-  /** + dragged over the block on a phone starts a habit here: only where one can go (never right in an area) */
-  const takesDrop = $derived(!list || (!list.inbox && !list.archivedAt && list.kind !== 'area'));
+  /**
+   * A new one can go here: with + beside the heading, the row at the end, or + dragged over the
+   * block on a phone (never right in an area, takesRoutine; those there already stay)
+   */
+  const takesNew = $derived(!list || takesRoutine(list));
   const add = () => ui.create(list?.id ?? null);
   /** A click on the open one closes it again */
   const open = (h: Habit) => (ui.openId === h.id ? (ui.openId = null) : ui.show(h.id));
@@ -67,7 +71,7 @@
       data-board-column
       data-testid={list ? 'list-habits' : 'today-habits'}
       data-flip="habits:{list?.id ?? 'today'}"
-      data-add-drop={takesDrop ? 'habits' : undefined}
+      data-add-drop={takesNew ? 'habits' : undefined}
       data-list-id={list?.id}
     >
       <!-- A column's heading, as a section's: a board's columns don't fold. -->
@@ -77,7 +81,7 @@
         count={habits.length}
         collapsed={false}
         horizontal
-        action={addButton}
+        action={takesNew ? addButton : undefined}
         icon={Repeat}
         testid="habits-heading"
       />
@@ -106,7 +110,7 @@
     data-add-part
     data-testid={list ? 'list-habits' : 'today-habits'}
     data-flip="habits:{list?.id ?? 'today'}"
-    data-add-drop={takesDrop ? 'habits' : undefined}
+    data-add-drop={takesNew ? 'habits' : undefined}
     data-list-id={list?.id}
   >
     <!-- The same heading as the tasks' groups below it, and the same rows: Today reads as one
@@ -117,7 +121,7 @@
       count={habits.length}
       collapsed={folded}
       ontoggle={() => lists.toggleCollapsed(foldKey)}
-      action={addButton}
+      action={takesNew ? addButton : undefined}
       icon={Repeat}
       testid="habits-heading"
     />
@@ -130,7 +134,7 @@
     {/if}
     <!-- Desktop: Add a routine at its end, not a task's Add a task (UHUnulWx); folded, it unfolds
          for the new one, as a section does. -->
-    {#if !shell.phone}<AddRow
+    {#if takesNew && !shell.phone}<AddRow
         text={m.habit_add_row()}
         label={list ? m.habit_add_to_list({ name: list.name }) : undefined}
         testid="habit-add-row"
