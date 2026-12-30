@@ -85,7 +85,7 @@ public enum ScreenKey: Hashable, Sendable {
   /// What was done, or what won't be; the days folded, sorted; the most rows, nil for the core's.
   case completed(wontdo: Bool = false, folded: [String] = [], limit: Int? = nil)
   /// How this device shows them is part of which screen it is.
-  case routines(RoutinesPage.Look = .table)
+  case routines(RoutinesPage.Look = .table, RoutineSwitches = .init())
   case routine(String)
   /// A day of a routine's, for the sheets that ask about it.
   case routineDay(String, String)
@@ -175,11 +175,14 @@ public enum ScreenKey: Hashable, Sendable {
           .merging(wontdo ? ["wontdo": .bool(true)] : [:]) { $1 }
           .merging(folded.isEmpty ? [:] : ["folded": .array(folded.map(JSON.string))]) { $1 }
           .merging(limit.map { ["limit": .int(Int64($0))] } ?? [:]) { $1 })
-    case .routines(let look):
-      look == .table
-        // All the days there are: those that don't fit are moved into view.
-        ? ["screen": "routines", "look": ["days": "30"]]
-        : ["screen": "routines", "look": ["view": .string(look.rawValue)]]
+    case .routines(let look, let switches):
+      // The table with all the days there are: those that don't fit are moved into view.
+      [
+        "screen": "routines",
+        "look": .object(
+          switches.look.merging(
+            look == .table ? ["days": "30"] : ["view": .string(look.rawValue)]) { $1 }),
+      ]
     case .routine(let id): ["screen": "routine", "id": .string(id)]
     case .routineDay(let id, let date):
       ["screen": "routineDay", "id": .string(id), "date": .string(date)]
@@ -421,9 +424,9 @@ public final class RoutinesModel {
 
   public init(_ hub: ScreenHub) { self.hub = hub }
 
-  /// Until it's cancelled: in a `.task(id:)` of the look.
-  public func run(_ look: RoutinesPage.Look) async {
-    let screen = ScreenModel<RoutinesPage>(.routines(look), hub)
+  /// Until it's cancelled: in a `.task(id:)` of the look and the switches.
+  public func run(_ look: RoutinesPage.Look, _ switches: RoutineSwitches = .init()) async {
+    let screen = ScreenModel<RoutinesPage>(.routines(look, switches), hub)
     screen.onModel = { [weak self] in self?.page = $0 }
     await screen.run()
   }

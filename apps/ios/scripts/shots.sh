@@ -136,6 +136,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both list-new -demo YES -tab lists -newlist YES
   both filter-new -demo YES -tab lists -newfilter YES
   both routines -demo YES -routines YES -tab routines
+  both routine-layers -demo YES -routines YES -tab routines -layers YES
   both routines-today -demo YES -routines YES
   both routine-new -demo YES -tab routines -newroutine YES
   both routine -demo YES -routines YES -routine Stretch
@@ -209,6 +210,7 @@ today-board testTodayAsABoard
 calendars testCalendarAndUpdates
 calendar-dragging testCalendarDragging
 calendar-layers testCalendarLayers
+routine-layers testRoutineLayers 80
 comments testComments
 sharing-to-it testSharingToIt 120
 tile testTileByTheApp

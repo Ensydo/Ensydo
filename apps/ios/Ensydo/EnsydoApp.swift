@@ -192,7 +192,7 @@ enum Launch {
   static let planMode = UserDefaults.standard.bool(forKey: "planmode")
   /// `-tab routines -newroutine YES`: a new one being made.
   static let newRoutine = UserDefaults.standard.bool(forKey: "newroutine")
-  /// `-tab calendar -layers YES`: what the calendar shows.
+  /// `-tab calendar -layers YES`: what the calendar shows; with `-tab routines`, what that page does.
   static let layers = UserDefaults.standard.bool(forKey: "layers")
   /// `-tab lists -newlist YES`: a new list being made.
   static let newList = UserDefaults.standard.bool(forKey: "newlist")
