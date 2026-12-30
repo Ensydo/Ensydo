@@ -17,7 +17,7 @@ use crate::encoding::{from_base64, to_base64};
 use crate::js::truthy;
 use crate::keys::{derive_id_key, generate_key, list_id_key_for, record_ids};
 use crate::legacy_labels::{derive_old_id_key, old_personal_area_ids};
-use crate::merge::{Obj, max_t, normalize};
+use crate::merge::{Obj, normalize};
 use crate::record_crypto::{RecordAddress, encrypt_json};
 use crate::schema::is_personal_only;
 use crate::sorted::CollectSorted as _;
@@ -936,9 +936,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             if ready.is_empty() {
                 continue;
             }
-            for r in ready.values() {
-                self.hlc_receive(&max_t(&r.payload)?)?;
-            }
+            self.clock_past(ready.values().map(|r| &r.payload)).await?;
             // By ID: a storage transaction that's retried calls back again.
             let mut changed: IndexSet<String> = IndexSet::new();
             // Their ID is another record's here (in another space, or of another type): left out.
