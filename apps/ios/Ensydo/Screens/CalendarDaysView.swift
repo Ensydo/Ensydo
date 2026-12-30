@@ -1,5 +1,6 @@
 import EnsydoKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Days beside each other by the hour (Android's DaysGrid): what has no time on top, the rest where
 /// its time is. A swipe turns to the days before and after; an empty hour adds a task there. A task
@@ -17,7 +18,10 @@ struct CalendarDaysView: View {
   /// Which way the page last turned: 1 on, -1 back.
   @State private var turn = 1
   @State private var at: ScrollPosition
-  @State private var spot: Spot?
+  /// Where a new task goes: an hour tapped, or where the plus was let go.
+  @State private var spot: AddedFrom?
+  /// The plus is over it.
+  @State private var over: CalendarDrag.Place?
   @Environment(OpenCard.self) private var card
   @Environment(Planning.self) private var planning: Planning?
   @ScaledMetric(relativeTo: .caption2) private var gutter = 46.0
@@ -64,13 +68,6 @@ struct CalendarDaysView: View {
   }
 
   private static let space = "days"
-
-  /// Where a new task goes.
-  private struct Spot: Identifiable, Hashable {
-    let date: String
-    let minute: Int?
-    var id: Self { self }
-  }
 
   /// How tall an hour is.
   @State private var zoom: HourZoom
@@ -124,11 +121,13 @@ struct CalendarDaysView: View {
               columns(shown).id(shown.from).transition(turned)
             }
             if let held, held.moved, let minute = held.to.minute { ghost(held, at: minute) }
+            if let over, let minute = over.minute { new(on: over.day, at: minute) }
           }
           .clipped()
           .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: {
             room.grid = $0
             if let held, !held.loose { aim() }
+            if over != nil { aimPlus() }
           }
           .padding(.trailing, Self.edge)
         }
@@ -149,6 +148,8 @@ struct CalendarDaysView: View {
       }
     }
     .coordinateSpace(.named(Self.space))
+    .onDrop(of: [.text], delegate: plus)
+    .sensoryFeedback(trigger: over) { $1 == nil ? nil : .selection }
     .simultaneousGesture(swipe)
     .onChange(of: slides) { if !slides { slideEnded() } }
     .sensoryFeedback(trigger: held) { old, new in
@@ -173,7 +174,7 @@ struct CalendarDaysView: View {
     .header(name, root: true, fixed: true, tools: tools, staying: tabs) {
       Glyph(.calendarRange, 30).foregroundStyle(Tone.red)
     }
-    .addButton(from: .calendar(date: day, minute: nil)) { _ in }
+    .addButton(from: .calendar(date: day, minute: nil), spot: $spot) { _ in }
     .task(id: from) { [from] in await page.run(.calendarDays(from: from, count: count)) }
     .task(id: page.shown?.changesAt) {
       guard let at = page.shown?.changesAt else { return }
@@ -181,8 +182,23 @@ struct CalendarDaysView: View {
       try? await Task.sleep(for: .seconds(max(left, 1)))
       if !Task.isCancelled { session.tick() }
     }
-    .sheet(item: $spot) {
-      AddSheet(from: .calendar(date: $0.date, minute: $0.minute), session: session) { _ in }
+  }
+
+  // @feature:tasks.add-drag-plus
+  private var plus: PlusDrop {
+    PlusDrop { at in
+      if let at {
+        room.finger = at
+        aimPlus()
+      } else {
+        over = nil
+        edge = 0
+      }
+    } letGo: { at in
+      guard let shown = page.shown else { return }
+      let to = place(at, grab: 0)
+      guard shown.days.indices.contains(to.day) else { return }
+      spot = .calendar(date: shown.days[to.day].date, minute: to.minute, quarter: true)
     }
   }
 
@@ -290,7 +306,7 @@ struct CalendarDaysView: View {
   private func tap(_ day: CalendarDays.Day, _ minute: Int?) {
     if slid { return }
     if planning?.tap(day.date, minute: minute, session) == true { return }
-    spot = Spot(date: day.date, minute: minute)
+    spot = .calendar(date: day.date, minute: minute)
   }
 
   @ViewBuilder private func head(_ day: CalendarDays.Day) -> some View {
@@ -368,6 +384,10 @@ struct CalendarDaysView: View {
                 MonthChip(title: held.item.title, look: .init(held.item))
                   .frame(height: chip - 1).padding(.horizontal, 1).padding(.top, 2)
               }
+              .allowsHitTesting(false).accessibilityHidden(true)
+          }
+          if over == .init(day: index(day), minute: nil) {
+            RoundedRectangle(cornerRadius: 6).fill(Tone.selection)
               .allowsHitTesting(false).accessibilityHidden(true)
           }
         }
@@ -514,6 +534,22 @@ struct CalendarDaysView: View {
     .accessibilityHidden(true)
   }
 
+  /// Where the plus would add a task: its time.
+  private func new(on day: Int, at minute: Int) -> some View {
+    GeometryReader { room in
+      let wide = room.size.width / CGFloat(count)
+      Text(Words.time(CalendarDays.Block.clock(minute))).type(Typography.chipMedium)
+        .foregroundStyle(Tone.primaryForeground)
+        .lineLimit(1)
+        .padding(.horizontal, 4)
+        .frame(width: max(0, wide - 2), height: chip, alignment: .leading)
+        .background(Tone.primary, in: .rect(cornerRadius: 3))
+        .offset(x: wide * CGFloat(day) + 1, y: hour * CGFloat(minute) / 60)
+    }
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+
   private func drag(_ phase: Hold.Phase, _ at: CGPoint, _ start: () -> Held) {
     switch phase {
     case .began:
@@ -544,12 +580,28 @@ struct CalendarDaysView: View {
       now.newEnd = CalendarDrag.end(
         y: y - Double(now.grab), start: now.from.minute ?? 0, hour: Double(hour))
     } else {
-      now.to = CalendarDrag.place(
-        x: Double(finger.x - room.grid.minX), y: y, grab: Double(now.grab),
-        top: Double(room.hours.minY - room.grid.minY), width: Double(room.grid.width), days: count,
-        hour: Double(hour), mirrored: direction == .rightToLeft)
+      now.to = place(finger, grab: now.grab)
     }
     if now != held { held = now }
+    nearEdge(finger)
+  }
+
+  private func aimPlus() {
+    let now = place(room.finger, grab: 0)
+    if now != over { over = now }
+    nearEdge(room.finger)
+  }
+
+  private func place(_ finger: CGPoint, grab: CGFloat) -> CalendarDrag.Place {
+    CalendarDrag.place(
+      x: Double(finger.x - room.grid.minX), y: Double(finger.y - room.grid.minY),
+      grab: Double(grab), top: Double(room.hours.minY - room.grid.minY),
+      width: Double(room.grid.width), days: count, hour: Double(hour),
+      mirrored: direction == .rightToLeft)
+  }
+
+  /// Held near the hours' edges they scroll.
+  private func nearEdge(_ finger: CGPoint) {
     let hours = room.hours
     // Above them is a day without a time, not further up.
     // Their frame ends over the tab bar and the plus already.

@@ -213,6 +213,7 @@ words-in-files testWordsInFiles 90
 favourites testFavourites
 holding testHoldingATask 400
 holding-add testHoldingAdd
+dragging-add testDraggingThePlus 110
 template testListFromATemplate
 notes testNotes
 notebook testNotebook 60
