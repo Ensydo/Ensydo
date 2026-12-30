@@ -729,6 +729,14 @@ public final class Session {
   private func firstStart() async {
     guard phase == .opening else { return }
     await openKept()
+    if phase == .welcome {
+      let waiting = ended.map(\.store) + [aside?.profile.store].compactMap { $0 }
+      recents.tidy(
+        but: Set(
+          waiting.filter {
+            FileManager.default.fileExists(atPath: folder.appendingPathComponent("\($0).db").path)
+          }))
+    }
     // The app was stopped in a sign-out, or its files are gone.
     if phase == .welcome, ended.isEmpty { await reminders?.clear() }
   }

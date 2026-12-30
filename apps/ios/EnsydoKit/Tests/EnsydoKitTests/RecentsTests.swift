@@ -90,6 +90,19 @@ struct RecentsTests {
     #expect(keys.read(Recents.name) == nil)
   }
 
+  @Test func whatWaitsForItsLoginStays() async throws {
+    let recents = opened("a")
+    recents.searched(Recents.Search([], "beans"))
+    await until { holds("beans") }
+    let next = Recents(keys)
+    next.tidy(but: ["b", "a"])
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(holds("beans"))
+    next.tidy(but: ["b"])
+    await until { keys.read(Recents.name) == nil }
+    #expect(keys.read(Recents.name) == nil)
+  }
+
   /// The Keychain is shut until the phone was unlocked once: that isn't "nothing kept".
   @Test func whatCannotBeReadIsNotWrittenOver() async throws {
     let shut = Shut()
@@ -129,5 +142,20 @@ extension SessionTests {
     await until { keys.read(Recents.name) == nil }
     #expect(keys.read(Recents.name) == nil)
     #expect(again.recents.searches.isEmpty)
+  }
+
+  /// iOS keeps the Keychain of an app that was deleted.
+  @Test func recentsOfAProfileThatIsntThereAnyMoreGo() async throws {
+    let s = try await started()
+    s.recents.searched(Recents.Search([], "rent"))
+    await until { keys.read(Recents.name) != nil }
+    s.close()
+    try FileManager.default.removeItem(at: folder)
+
+    let again = session()
+    await again.start()
+    #expect(again.phase == .welcome)
+    await until { keys.read(Recents.name) == nil }
+    #expect(keys.read(Recents.name) == nil)
   }
 }
