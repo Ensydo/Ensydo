@@ -122,6 +122,14 @@
   let source = $state<string | null>(null);
   const byId = $derived(new Map(habits.map((h) => [h.id, h])));
   /**
+   * The habit a drag or a held order knows as `id`: moved into another list meanwhile, it's a new
+   * one, which goes by the old ID until the order is let go (its card stays the same card).
+   */
+  const at = (id: string): Habit | undefined => {
+    const now = byId.get(id) ?? byId.get(ui.now(id));
+    return now && now.id !== id ? { ...now, id } : now;
+  };
+  /**
    * The groups that had habits as the drag started: their grids stay while it lasts, also when
    * the dragged habit leaves one empty. Folding out, the grid kept the habit's old card (and its
    * sortable) a while beside the new one in the other category: under load, dnd-kit then took
@@ -129,13 +137,20 @@
    */
   let heldGrids = $state<ReadonlySet<string>>(new Set());
   /** The drops whose orders are held, one per kind: a newer drag of the same kind takes over */
-  const holding: Record<'habit' | 'category', object | null> = { habit: null, category: null };
+  const holding: Record<'habit' | 'category', { save: Promise<unknown> } | null> = {
+    habit: null,
+    category: null,
+  };
+  /** The order as the drag started, and the drop it was still held for (`goBack`) */
+  let started: { ids: Record<string, string[]> | string[]; save?: Promise<unknown> } | null = null;
   const ws = getWorkspace();
   const ui = ws.habits;
   /** The habit whose details are open (in the panel beside the cards; phones: HabitLayer's sheet) */
   const selectedId = $derived(ui.openId);
   /** A click on a card opens it, or closes it again (desktop) */
-  const select = (id: string) => (selectedId === id && !phone ? (ui.openId = null) : ui.show(id));
+  /** (A card held where it was dropped may have the ID it had before its move, `at`) */
+  const isOpen = (id: string) => !!selectedId && ui.now(selectedId) === ui.now(id);
+  const select = (id: string) => (isOpen(id) && !phone ? (ui.openId = null) : ui.show(id));
   /**
    * Grouped by the user's own categories (shared or not; Shared with me for routines others
    * shared, not filed yet) or by list: Only me, each real list, Shared with people (2026-12-04)
@@ -166,9 +181,11 @@
       ...facts,
     });
   const ids = $derived(
-    habitIds && (dragging || stillThere(habitIds, byId)) ? habitIds : savedIds(),
+    habitIds && (dragging || stillThere(habitIds, { has: (id) => !!at(id) }))
+      ? habitIds
+      : savedIds(),
   );
-  const inGroup = (key: string) => (ids[key] ?? []).flatMap((id) => byId.get(id) ?? []);
+  const inGroup = (key: string) => (ids[key] ?? []).flatMap((id) => at(id) ?? []);
   const shownCategories = $derived(
     categoryIds
       ? categoryIds.flatMap((id) => shownCats.find((c) => `cat:${c.id}` === id) ?? [])
@@ -248,10 +265,21 @@
    * it, put the routine back where it was for a moment (AGvzrtMO).
    */
   function hold(kind: 'habit' | 'category', save: Promise<unknown>) {
-    const drop = (holding[kind] = {});
+    const drop = (holding[kind] = { save });
     void save.finally(() => {
       if (holding[kind] === drop) letGo(kind);
     });
+  }
+  /**
+   * A drag that changed nothing: the order as it started, still held when that was a drop's that's
+   * being saved (where it was before that drop is not where it's going)
+   */
+  function goBack(kind: 'habit' | 'category') {
+    const { ids, save } = started ?? {};
+    if (!ids || !save) return letGo(kind);
+    if (Array.isArray(ids)) categoryIds = ids;
+    else habitIds = ids;
+    hold(kind, save);
   }
   /** This kind's order shows as saved; the other's may still be held by its own drop */
   function letGo(kind: 'habit' | 'category') {
@@ -274,13 +302,16 @@
       dragStarted();
       if (e.operation.source?.type === 'column') {
         dragging = 'category';
+        categoryIds = shownCategories.map((c) => `cat:${c.id}`);
+        started = { ids: categoryIds, save: holding.category?.save };
         holding.category = null;
-        categoryIds = shownCats.map((c) => `cat:${c.id}`);
       } else {
         dragging = 'habit';
-        holding.habit = null;
         source = String(e.operation.source?.id);
-        habitIds = savedIds();
+        // (As it shows: a drop still being saved is where it was dropped)
+        habitIds = ids;
+        started = { ids: habitIds, save: holding.habit?.save };
+        holding.habit = null;
         heldGrids = new Set(Object.keys(habitIds).filter((k) => habitIds![k]!.length));
       }
     },
@@ -288,12 +319,12 @@
       const to = e.operation.target?.id;
       if (dragging === 'habit' && habitIds) {
         const id = String(e.operation.source?.id);
-        const h = byId.get(id);
+        const h = at(id);
         // Above the first category: out of all of them, to the top.
         const key = to === NO_CATEGORY_DROP ? NONE : groupAt(to, habitIds);
         // Nowhere it can go (Shared with people grouped by list; the user's own into Shared with
         // me): it stays where it is
-        if (!h || key === undefined || !dropTarget(by, key, h, facts)) return;
+        if (!h || key === undefined || !dropTarget(by, key, ui.asGoing(h), facts)) return;
         if (to === NO_CATEGORY_DROP) {
           if (habitIds[NONE]?.[0] === id) return;
           const rest = Object.entries(habitIds).map(([k, v]) => [k, v.filter((x) => x !== id)]);
@@ -314,7 +345,7 @@
       heldGrids = new Set();
       const id = e.operation.source?.id;
       if (e.canceled || typeof id !== 'string') {
-        if (was) letGo(was);
+        if (was) goBack(was);
         return;
       }
       if (was === 'habit' && habitIds) dropHabit(id, habitIds);
@@ -324,19 +355,26 @@
 
   function dropHabit(id: string, ids: Record<string, string[]>) {
     const key = Object.keys(ids).find((k) => ids[k]!.includes(id));
-    const h = byId.get(id);
+    const now = at(id);
+    // From where the drops before this one put it, not from where it's still saved
+    const h = now && ui.asGoing(now);
     const to = key === undefined || !h ? null : dropTarget(by, key, h, facts);
-    if (key === undefined || !h || !to || JSON.stringify(ids) === JSON.stringify(savedIds())) {
-      letGo('habit');
+    if (key === undefined || !h || !to || JSON.stringify(ids) === JSON.stringify(started?.ids)) {
+      goBack('habit');
       return;
     }
+    const going = (id: string) => {
+      const x = byId.get(ui.now(id));
+      return x && ui.asGoing(x);
+    };
     const list = ids[key]!;
     const i = list.indexOf(id);
-    let [before, after] = [byId.get(list[i - 1] ?? ''), byId.get(list[i + 1] ?? '')];
+    let [before, after] = [going(list[i - 1] ?? ''), going(list[i + 1] ?? '')];
     // Filtered (a kind off, Relevant today): routines not shown may sit between the shown ones, so
     // it goes right after its shown neighbour among all of the group's, or else right before one
     const all = habits
-      .filter((x) => x.id !== id && groupKey(by, x, facts) === key)
+      .map(ui.asGoing)
+      .filter((x) => x.id !== ui.now(id) && groupKey(by, x, facts) === key)
       .sort((x, y) => (x.order < y.order ? -1 : x.order > y.order ? 1 : 0));
     if (before) after = all[all.findIndex((x) => x.id === before!.id) + 1];
     else if (after) before = all[all.findIndex((x) => x.id === after!.id) - 1];
@@ -350,17 +388,22 @@
       return;
     }
     // Grouped by category: only the user's own category, never its list.
+    const place = to === 'order' ? { order } : { order, category: to.category };
     hold(
       'habit',
-      run((e) => updateHabit(e, id, to === 'order' ? { order } : { order, category: to.category })),
+      ui.going(
+        id,
+        place,
+        run((e) => updateHabit(e, id, place)),
+      ),
     );
   }
 
   function dropCategory(id: string, ids: string[]) {
     const i = ids.indexOf(`cat:${id}`);
     const find = (at: number) => categories.find((c) => `cat:${c.id}` === ids[at]);
-    if (i < 0 || ids.join() === shownCats.map((c) => `cat:${c.id}`).join()) {
-      letGo('category');
+    if (i < 0 || ids.join() === String(started?.ids)) {
+      goBack('category');
       return;
     }
     const order = orderBetween(find(i - 1)?.order ?? null, find(i + 1)?.order ?? null);
@@ -609,7 +652,7 @@
       days={table.days}
       shown={table.shown}
       header={false}
-      selectedId={phone ? null : selectedId}
+      selectedId={phone ? null : (hs.find((h) => isOpen(h.id))?.id ?? null)}
       {group}
       {source}
       {labelOf}
@@ -626,7 +669,7 @@
           habit={h}
           {today}
           list={null}
-          open={selectedId === h.id && !phone}
+          open={isOpen(h.id) && !phone}
           onopen={() => select(h.id)}
         />
       {/each}
@@ -654,7 +697,7 @@
               {mode}
               {dense}
               {yearWeeks}
-              selected={selectedId === h.id && !phone}
+              selected={isOpen(h.id) && !phone}
               {drag}
               {placeholder}
               label={labelOf(h)}
@@ -890,7 +933,7 @@
           <DragOverlay dropAnimation={landOnRow}>
             {#snippet children(source)}
               {@const id = habitSource(source)}
-              {@const h = byId.get(String(id))}
+              {@const h = at(String(id))}
               {@const c = categories.find((x) => `cat:${x.id}` === id)}
               {#if h}
                 <div
