@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { defineConfig, type PluginOption } from 'vite';
 import { excalidrawAssets } from './dev/excalidraw-assets.js';
 import { licenses } from './dev/licenses.js';
+import { lostStyles } from './dev/lost-styles.js';
 import { noGzAssets } from './dev/no-gz-assets.js';
 import { sitesPreprocess } from './dev/sites.js';
 import { staticIcons } from './dev/static-icons.js';
@@ -131,6 +132,8 @@ export default defineConfig({
     licenses(),
     // OCR's models not named ….gz: the Android build unpacks those (F0gbKIcd).
     noGzAssets(),
+    // A stylesheet that didn't come is asked for again (xDzlhfj8).
+    lostStyles(),
     // Excalidraw's fonts from us, not a CDN (XHNK3oSe).
     excalidrawAssets(),
     // Lucide's icons as plain markup: a list's rows build faster (TvcCSzE8).
