@@ -1,6 +1,6 @@
 # iOS: from the first version to a release
 
-What's between the app in `apps/ios` and one people can install, in the order to build it. How it works today: [architecture/ios.md](architecture/ios.md). How to build it: [apps/ios/README.md](../apps/ios/README.md). The state of every single feature is the `ios` column of [features/manifest.ts](../features/manifest.ts); this file has only the order and the reasons. As of 29 December 2026.
+What's between the app in `apps/ios` and one people can install, in the order to build it. How it works today: [architecture/ios.md](architecture/ios.md). How to build it: [apps/ios/README.md](../apps/ios/README.md). The state of every single feature is the `ios` column of [features/manifest.ts](../features/manifest.ts); this file has only the order and the reasons. As of 30 December 2026.
 
 **Today:** it runs in the simulator only, unsigned. Steps 1 to 3 below are built, apart from what each of them lists as missing: an account can be made, lost and got back, lists shared, files attached, everything backed up, and all of it works without an account too.
 
@@ -36,7 +36,7 @@ _Missing:_ passkeys, which need the paid account (associated domains, step 4).
 
 Dragging the plus to where a task goes, notes written with their looks, comments, attachments, editing their pictures, drawings, sharing, groups, Updates, the calendar with its Plan mode, boards, notebooks, import, templates, first steps and tips.
 
-_Missing:_ what the manifest calls `partial` or has no `ios` entry for, by how often it's used.
+_Missing:_ what the manifest calls `partial` or `gap` for `ios`, by how often it's used.
 
 ### 4. On a phone: TestFlight
 
