@@ -49,6 +49,8 @@ nonisolated final class PicturePaint {
   let source: PictureSource
   /// The squares of those that are kept: what's under a mark is what came before it.
   private var known: [(mark: PictureMark, squares: Squares?)] = []
+  /// There was no memory for a blur's squares: what it was put over still shows.
+  private var unhidden = false
 
   init(_ source: PictureSource) { self.source = source }
 
@@ -140,12 +142,12 @@ nonisolated final class PicturePaint {
     var per = 16
     while per > 2, columns * per * rows * per > 400_000 { per /= 2 }
     guard let fine = context(columns * per, rows * per), let coarse = context(columns, rows)
-    else { return nil }
+    else { return lost() }
     let (sx, sy) = (Double(columns * per) / at.width, Double(rows * per) / at.height)
     draw(marks, in: fine, Affine(sx, 0, 0, sy, -at.minX * sx, -at.minY * sy))
     guard let from = fine.data?.assumingMemoryBound(to: UInt8.self),
       let to = coarse.data?.assumingMemoryBound(to: UInt8.self)
-    else { return nil }
+    else { return lost() }
     for row in 0..<rows {
       for column in 0..<columns {
         var sum = (0, 0, 0, 0)
@@ -166,7 +168,13 @@ nonisolated final class PicturePaint {
         out[3] = UInt8(sum.3 / (per * per))
       }
     }
-    return coarse.makeImage().map { Squares(image: $0, at: at) }
+    guard let image = coarse.makeImage() else { return lost() }
+    return Squares(image: image, at: at)
+  }
+
+  private func lost() -> Squares? {
+    unhidden = true
+    return nil
   }
 
   // MARK: Pixels
@@ -263,6 +271,7 @@ nonisolated final class PicturePaint {
     draw(
       doc.marks, in: on,
       Affine(scale: s, -crop.x * s, -crop.y * s) * Turned(doc.turns, source.width, source.height).matrix)
-    return on.makeImage()
+    // Better no picture than one that shows what was to be hidden.
+    return unhidden ? nil : on.makeImage()
   }
 }
