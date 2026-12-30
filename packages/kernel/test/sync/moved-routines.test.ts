@@ -762,3 +762,320 @@ describe('one record that can’t be brought over stops none of the others', () 
       expect(still).toEqual([expect.objectContaining({ type: 'habitLog' })]);
     });
 });
+
+/**
+ * Closes the app (never answers again) at a write, once `left` more have got through; with `then`,
+ * refuses that one instead, as a full device does, and all after `then` more.
+ */
+class Closes extends MemoryStorage {
+  left = Infinity;
+  then?: number;
+  private async write<T>(done: () => Promise<T>): Promise<T> {
+    if (this.left-- <= 0) {
+      if (this.then === undefined) return new Promise(() => {});
+      if (this.left === -1 || this.then-- <= 0) throw new Error('database or disk is full');
+    }
+    return done();
+  }
+  /** A list a sync drops right after the next write, and how many more get through then. */
+  drops?: { list: string; left: number };
+  override async modify(...args: Parameters<MemoryStorage['modify']>) {
+    const done = await this.write(() => super.modify(...args));
+    if (this.drops) {
+      const { list, left } = this.drops;
+      this.drops = undefined;
+      await super.remove([list]);
+      this.left = left;
+    }
+    return done;
+  }
+  override remove(...args: Parameters<MemoryStorage['remove']>) {
+    return this.write(() => super.remove(...args));
+  }
+  override removeUnchanged(...args: Parameters<MemoryStorage['removeUnchanged']>) {
+    return this.write(() => super.removeUnchanged(...args));
+  }
+  override setMeta(...args: Parameters<MemoryStorage['setMeta']>) {
+    return this.write(() => super.setMeta(...args));
+  }
+  override updateMeta(...args: Parameters<MemoryStorage['updateMeta']>) {
+    return this.write(() => super.updateMeta(...args));
+  }
+}
+
+describe('a routine moved as the app is closed is there once, with every day', () => {
+  for (const [from, to] of [
+    ['Only me', 'a list'],
+    ['a list', 'another list'],
+    ['a list', 'Only me'],
+  ] as const)
+    for (const synced of [true, false])
+      it(`from ${from} to ${to}, ${synced ? 'with a server' : 'without one'}`, async () => {
+        const wrong: string[] = [];
+        let cut = 0;
+        for (let left = 0; ; left++) {
+          const server = new FakeServer();
+          const masterKey = await generateKey();
+          const start = (storage: MemoryStorage) =>
+            SyncEngine.create({
+              storage,
+              transport: server.transport(),
+              userId: FAKE_USER_ID,
+              masterKey,
+            });
+          const storage = new Closes();
+          const a = await start(storage);
+          const home = await createList(a, { name: 'Home', order: 'a0' });
+          const flat = await createList(a, { name: 'Flat', order: 'a1' });
+          const id = await routine(a, from === 'Only me' ? null : home);
+          await setCheckin(a, id, '2025-12-31', { count: 1 });
+          await setCheckin(a, id, '2026-01-05', { count: 1 });
+          if (synced) await a.sync();
+          const b = await start(new MemoryStorage());
+          if (synced) {
+            await b.sync();
+            await setCheckin(b, id, '2026-01-06', { count: 1 });
+          }
+          storage.left = left;
+          const moving = moveHabit(a, id, to === 'Only me' ? null : flat).then(() => true);
+          const closed = new Promise<boolean>((r) => setTimeout(() => r(false), 25));
+          const through = await Promise.race([moving, closed]);
+          storage.left = Infinity;
+          if (!through) cut++;
+          const again = await start(storage);
+          const devices = synced ? [again, b] : [again];
+          if (synced) for (let i = 0; i < 3; i++) for (const d of devices) await d.sync();
+          for (const d of devices) {
+            const all = await payloads(d, 'habit');
+            const days = await Promise.all(all.map((r) => counts(d, r.id)));
+            const want = { '2025-12-31': 1, '2026-01-05': 1, ...(synced && { '2026-01-06': 1 }) };
+            const is = JSON.stringify(
+              days.map((x) => Object.entries(x[FAKE_USER_ID] ?? {}).sort()),
+            );
+            const should = JSON.stringify([Object.entries(want).sort()]);
+            const prefs = (await payloads(d, 'habitPrefs')).length;
+            if (is !== should || prefs !== 1)
+              wrong.push(`${d === b ? 'b' : 'a'} after ${left} writes: ${is}, ${prefs} prefs`);
+          }
+          if (through) break;
+        }
+        expect(wrong).toEqual([]);
+        expect(cut).toBeGreaterThan(3);
+      });
+});
+
+describe('a routine whose move was cut off, there twice until the next start', () => {
+  const day = '2026-01-05';
+
+  /** A routine moved from Home to Flat, closed before the old one went, as another tab has it. */
+  async function cutOff(
+    synced: boolean,
+    from: 'Home' | 'Only me' = 'Home',
+    to: 'Flat' | 'Only me' = 'Flat',
+  ) {
+    const server = new FakeServer();
+    const masterKey = await generateKey();
+    const start = (storage: MemoryStorage) =>
+      SyncEngine.create({
+        storage,
+        transport: server.transport(),
+        userId: FAKE_USER_ID,
+        masterKey,
+      });
+    const storage = new Closes();
+    const a = await start(storage);
+    const home = await createList(a, { name: 'Home', order: 'a0' });
+    const flat = await createList(a, { name: 'Flat', order: 'a1' });
+    const id = await routine(a, from === 'Home' ? home : null);
+    await updateHabit(a, id, { reminders: ['08:00'], category: 'health' });
+    await setCheckin(a, id, day, { count: 1 });
+    if (synced) await a.sync();
+    storage.left = 2;
+    void moveHabit(a, id, to === 'Flat' ? flat : null);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    storage.left = Infinity;
+    const all = await payloads(a, 'habit');
+    expect(all).toHaveLength(2);
+    const copy = all.find((r) => r.id !== id)!.id;
+    const again = async () => {
+      const b = await start(storage);
+      if (synced) await b.sync();
+      expect(
+        await storage.getMeta('cutMoves').then((x) => JSON.parse(x ?? '[]') as unknown[]),
+      ).toEqual([]);
+      return b;
+    };
+    /** Another member's app, which hadn't heard of the move. */
+    const other = () => start(new MemoryStorage());
+    return { tab: a, home, flat, id, copy, again, other };
+  }
+
+  for (const synced of [true, false]) {
+    const how = synced ? 'with a server' : 'without one';
+
+    it(`takes along what was done to the old one since (${how})`, async () => {
+      for (const from of ['Home', 'Only me'] as const) {
+        const c = await cutOff(synced, from);
+        await setCheckin(c.tab, c.id, '2026-01-06', { count: 1 });
+        await setCheckin(c.tab, c.id, '2027-01-01', { count: 1 });
+        await setCheckin(c.tab, c.copy, '2026-01-07', { count: 1 });
+        await updateHabit(c.tab, c.id, { name: 'Read more', reminders: ['09:30'] });
+        await updateHabit(c.tab, c.copy, { category: 'mind' });
+        const b = await c.again();
+        expect(
+          (await payloads(b, 'habit')).map((r) => r.id),
+          from,
+        ).toEqual([c.copy]);
+        const h = (await habitOf(b, c.copy))!;
+        expect(h.fields.name, from).toBe('Read more');
+        expect([h.reminders, h.category], from).toEqual([['09:30'], 'mind']);
+        expect(await counts(b, c.copy), from).toEqual({
+          [FAKE_USER_ID]: { [day]: 1, '2026-01-06': 1, '2026-01-07': 1, '2027-01-01': 1 },
+        });
+        expect(await payloads(b, 'habitPrefs'), from).toHaveLength(1);
+      }
+    });
+
+    it(`leaves the one that is left where the other was archived, trashed or deleted (${how})`, async () => {
+      for (const what of ['archived', 'trashed', 'deleted'] as const)
+        for (const which of ['copy', 'old one'] as const) {
+          const c = await cutOff(synced);
+          const [gone, stays] = which === 'copy' ? [c.copy, c.id] : [c.id, c.copy];
+          const now = new Date().toISOString();
+          if (what === 'deleted') await purgeRoutine(c.tab, gone);
+          else
+            await updateHabit(c.tab, gone, {
+              [what === 'archived' ? 'archivedAt' : 'deletedAt']: now,
+            });
+          for (let i = 0; i < 2; i++) {
+            const b = await c.again();
+            const h = await habitOf(b, stays);
+            const where = `${which} ${what}, start ${i + 1}`;
+            expect(h, where).toBeTruthy();
+            expect([h!.fields.deletedAt ?? null, h!.archivedAt ?? null], where).toEqual([
+              null,
+              null,
+            ]);
+            expect(await counts(b, stays), where).toEqual({ [FAKE_USER_ID]: { [day]: 1 } });
+          }
+        }
+    });
+  }
+
+  it("out of a list: stays there too where another member checked in since, whose days don't go along", async () => {
+    for (const since of ['the same year', 'a new year', 'nothing'] as const) {
+      const c = await cutOff(true, 'Home', 'Only me');
+      const b = await c.other();
+      await b.sync();
+      const date = since === 'a new year' ? '2027-01-01' : '2026-01-08';
+      if (since !== 'nothing') {
+        await annaChecksIn(b, c.id, c.home, date);
+        await b.sync();
+      }
+      for (let i = 0; i < 2; i++) {
+        const d = await c.again();
+        const ids = (await payloads(d, 'habit')).map((r) => r.id).sort();
+        expect(ids, since).toEqual(since === 'nothing' ? [c.copy] : [c.copy, c.id].sort());
+        if (since !== 'nothing')
+          expect(await counts(d, c.id), since).toEqual({
+            [FAKE_USER_ID]: { [day]: 1 },
+            [anna]: { [date]: 1 },
+          });
+      }
+      await b.sync();
+      expect((await counts(b, c.id))[anna], since).toEqual(
+        since === 'nothing' ? undefined : { [date]: 1 },
+      );
+    }
+  });
+
+  it('a move a full device could not make leaves it in one place, with every day', async () => {
+    const wrong: string[] = [];
+    let refused = 0;
+    for (const synced of [true, false])
+      for (const from of ['Only me', 'Home'] as const)
+        for (let then = 0; then < 6; then++)
+          for (let left = 0; left < 9; left++) {
+            const w = await full(synced, from);
+            Object.assign(w.storage, { left, then });
+            if (!(await moveHabit(w.a, w.id, w.flat).catch(() => null))) refused++;
+            Object.assign(w.storage, { left: Infinity, then: undefined });
+            const is = await w.after();
+            if (is !== w.want)
+              wrong.push(`${from}, ${synced}, ${left} writes, then ${then}: ${is}`);
+          }
+    expect(wrong).toEqual([]);
+    expect(refused).toBeGreaterThan(20);
+  });
+
+  it('a move to a list dropped meanwhile, which a full device could not take back, is taken back later', async () => {
+    const wrong: string[] = [];
+    let undoing = 0;
+    for (const from of ['Only me', 'Home', 'Home, set up by someone else'] as const)
+      for (const goesOn of [false, true])
+        for (let left = 0; left < 12; left++) {
+          const w = await full(false, from);
+          const list = (await w.storage.get(w.flat))!;
+          Object.assign(w.storage, { drops: { list: w.flat, left }, then: 0 });
+          expect(await moveHabit(w.a, w.id, w.flat).catch(() => null)).toBeNull();
+          Object.assign(w.storage, { left: Infinity, then: undefined });
+          const copy = (await payloads(w.a, 'habit')).find((r) => r.id !== w.id);
+          const noted = (await w.storage.getMeta('cutMoves'))?.includes('"undoing"');
+          // The list is back (a later sync), and somebody goes on with the copy: a year it didn't have.
+          await w.storage.modify([w.flat], () => list);
+          const on = goesOn && copy && noted;
+          if (copy && noted) undoing++;
+          if (on) await setCheckin(w.a, copy.id, '2027-01-01', { count: 1 });
+          const is = await w.after();
+          const both = JSON.stringify([
+            ['2025-12-31', day],
+            ['2025-12-31', day, '2027-01-01'],
+          ]);
+          if (is !== (on ? both : w.want))
+            wrong.push(`${from}, ${left} writes, goes on: ${goesOn}: ${is}`);
+        }
+    expect(wrong).toEqual([]);
+    expect(undoing).toBeGreaterThan(5);
+  });
+
+  /** A routine with days in two years; `after`: what each has at the next start, and any orphans. */
+  async function full(synced: boolean, from: 'Only me' | 'Home' | 'Home, set up by someone else') {
+    const server = new FakeServer();
+    const masterKey = await generateKey();
+    const storage = new Closes();
+    const start = () =>
+      SyncEngine.create({
+        storage,
+        transport: server.transport(),
+        userId: FAKE_USER_ID,
+        masterKey,
+      });
+    const a = await start();
+    const home = await createList(a, { name: 'Home', order: 'a0' });
+    const flat = await createList(a, { name: 'Flat', order: 'a1' });
+    const id = await routine(a, from === 'Only me' ? null : home);
+    // This user set nothing of their own for it.
+    if (from === 'Home, set up by someone else')
+      await a.purge((await payloads(a, 'habitPrefs')).map((r) => r.id));
+    await setCheckin(a, id, '2025-12-31', { count: 1 });
+    await setCheckin(a, id, day, { count: 1 });
+    if (synced) await a.sync();
+    const after = async () => {
+      const b = await start();
+      if (synced) for (let i = 0; i < 2; i++) await b.sync();
+      const all = await payloads(b, 'habit');
+      const days = await Promise.all(
+        all.map(async (r) => Object.keys((await counts(b, r.id))[FAKE_USER_ID] ?? {}).sort()),
+      );
+      const there = all.map((r) => r.id);
+      const orphans = [...(await payloads(b, 'habitLog')), ...(await payloads(b, 'habitPrefs'))]
+        .map((r) => (r.payload as HabitLogPayload).fields)
+        .filter((f) => !there.includes(f.habit));
+      return JSON.stringify([
+        ...days.sort((x, y) => x.length - y.length),
+        ...orphans.map(() => 'orphan'),
+      ]);
+    };
+    return { a, storage, id, flat, after, want: JSON.stringify([['2025-12-31', day]]) };
+  }
+});

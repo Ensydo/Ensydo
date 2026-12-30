@@ -1,0 +1,9 @@
+# A routine's move cut off is finished like a task's
+
+Moving a routine wrote its copy, then its check-ins, then purged the old one. Closed in between, the app left the routine in both places for good, the new one with all its days or with none (jWqldRVE).
+
+- **The copy, the user's `habitPrefs` for it and all its days are one write,** and the move is noted, finished and taken back by the code for tasks ([`cutMoves`](a-move-cut-off-by-closing-the-app-is-finished-at-the-next-start.md), [taken back later](a-move-that-could-not-be-taken-back-is-taken-back-later.md)). **Why:** a copy without its days looks like the real one, and who deletes the other one loses them. The rules for when finishing could lose something are the same, so there is one set of them.
+- **What the user set for the old one since goes to the copy** (`bring_prefs`: order, category, reminders; the newer value wins). **Why:** the old `habitPrefs` go without a condition, and until the next start both routines show, so either may be changed.
+- **Archived on one side only since the move: both stay.** **Why:** as with the trash: someone who saw the routine twice may have put away the one too many. Finishing would remove the other, and the routine would be gone from every view.
+- **Out of a list to "Only me", and another member checked in since the copy was made: both stay.** **Why:** other people's check-ins don't follow a routine out of their list ([decision](check-ins-made-while-a-routine-is-moved-follow-it.md)). In a move that goes through that's a matter of seconds, but the next start can be days later, and all they did in between would go with the old one.
+- **Routines left in both places before this are not repaired.** Nothing was noted for them, and that one says it came from the other (`formerIds`) doesn't tell which one people went on with since.
