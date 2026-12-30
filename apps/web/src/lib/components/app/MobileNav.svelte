@@ -138,6 +138,7 @@
     drag: taskDrag,
     data,
     nav: workspaceNav,
+    board: workspaceBoard,
     shell: workspaceShell,
   } = getWorkspace();
 
@@ -511,6 +512,7 @@
     get notesOnly() {
       return workspaceNav.notesOnly;
     },
+    board: workspaceBoard,
     onadd: () => onadd(),
     onaddat: (target, kind) => onaddat(target, kind),
     // Tasks only (in Habits + adds a habit anyway).
