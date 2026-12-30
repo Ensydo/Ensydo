@@ -24,6 +24,7 @@ import {
   fieldsOf,
   alone,
   all,
+  allTakenOut,
   backup,
   keyOf,
   line,
@@ -69,6 +70,9 @@ const SEEDS: number[] = [
   5, // A comment changed, trashed and then deleted for good, which hadn't gone out: it stayed away
   1267242848, // A task duplicated, and the first deleted for good: it comes back beside it
   23, // Restored while the history of the last change was still being written
+  1341754020, // …duplicated, and the first deleted for good without a server: back beside it, too
+  2147483635, // Deleted for good, unsent, and the friend had taken a file out since: it stays out
+  961522412, // A routine deleted for good whose reminders were changed first: they stay as changed
   1915674098, // A routine each of us does, moved to one's own list: who joined came back into it
 ];
 
@@ -178,7 +182,8 @@ describe('a backup restored', () => {
         await a.me.engine.sync();
         await old.sync();
       };
-      await expectNewer(b, a, synced, a.me, undefined, undefined, [a.mine, a.theirs]);
+      const out = await allTakenOut([a.friend.engine]);
+      await expectNewer(b, a, synced, a.me, undefined, undefined, [a.mine, a.theirs], out);
       await old.sync();
       expectEqual((await all(old)).map(whole), (await all(a.me.engine)).map(whole));
     }));
