@@ -5483,6 +5483,16 @@
         }
       }
     },
+    "Close without my changes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne meine Änderungen schließen"
+          }
+        }
+      }
+    },
     "Code": {
       "localizations": {
         "de": {
@@ -5989,6 +5999,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Wiederherstellung hat nicht geklappt."
+          }
+        }
+      }
+    },
+    "Couldn’t save the drawing.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Zeichnung konnte nicht gespeichert werden."
           }
         }
       }
@@ -7041,6 +7061,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zeichnen"
+          }
+        }
+      }
+    },
+    "Drawing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeichnung"
+          }
+        }
+      }
+    },
+    "Drawing saved": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeichnung gespeichert"
           }
         }
       }
@@ -9611,6 +9651,16 @@
         }
       }
     },
+    "Keep drawing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiterzeichnen"
+          }
+        }
+      }
+    },
     "Keep editing": {
       "localizations": {
         "de": {
@@ -10423,6 +10473,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ladezeiten, Fehler und welche Ansichten sich öffnen, damit Probleme auf diesem Server behoben werden. Nie deine Aufgaben: Der Server kann sie nicht lesen."
+          }
+        }
+      }
+    },
+    "Loading the drawing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeichnung wird geladen"
           }
         }
       }
@@ -14505,6 +14565,16 @@
         }
       }
     },
+    "Save and close": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichern und schließen"
+          }
+        }
+      }
+    },
     "Save as template": {
       "localizations": {
         "de": {
@@ -17501,6 +17571,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sie sind noch auf diesem iPhone. (%@)"
+          }
+        }
+      }
+    },
+    "This drawing couldn’t be opened.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Zeichnung konnte nicht geöffnet werden."
           }
         }
       }
