@@ -1276,15 +1276,16 @@ nonisolated final class TourTests: XCTestCase {
   }
 
   // A TRIAL, never to land: taps on the news on a busy machine, each way of building it.
-  @MainActor func testNews1() { newsTaps("now") }
-  @MainActor func testNews2() { newsTaps("noswipe") }
-  @MainActor func testNews3() { newsTaps("stillglass") }
-  @MainActor func testNews4() { newsTaps("tap") }
-  @MainActor func testNews5() { newsTaps("control") }
+  @MainActor func testNews1() { newsTaps("high") }
+  @MainActor func testNews2() { newsTaps("high") }
+  @MainActor func testNews3() { newsTaps("high", swipes: true) }
+  @MainActor func testNews4() { newsTaps("stillglass", swipes: true) }
+  @MainActor func testNews5() { newsTaps("now", swipes: true) }
 
-  @MainActor private func newsTaps(_ arm: String) {
+  @MainActor private func newsTaps(_ arm: String, swipes: Bool = false) {
     continueAfterFailure = true
     let app = launch("-demo", "YES", "-newstrial", arm, "-toast", "900")
+    let way = swipes ? "swipes" : "taps"
     let pill = app.buttons["own news"]
     let news = app.buttons["news"]
     func until(_ seconds: Double, _ what: () -> Bool) -> Bool {
@@ -1302,6 +1303,15 @@ nonisolated final class TourTests: XCTestCase {
       guard until(20, { pill.exists }) else { print(" | NEWS \(arm) no pill"); continue }
       usleep(500_000)
       turns += 1
+      if swipes {
+        point.press(forDuration: 0.05, thenDragTo: point.withOffset(CGVector(dx: 160, dy: 0)))
+        if news.exists || pill.exists, !until(0.7, { !news.exists && !pill.exists }) || news.exists {
+          missed += 1
+          print(" | NEWS \(arm) \(turns) NOT SWIPED AWAY, opened \(news.exists)")
+        }
+        _ = until(5) { !news.exists }
+        continue
+      }
       point.tap()
       if !until(3, { news.exists || !pill.exists }) {
         missed += 1
@@ -1309,7 +1319,7 @@ nonisolated final class TourTests: XCTestCase {
       }
       _ = until(5) { !news.exists }
     }
-    print(" | NEWS \(arm) \(turns) taps, \(missed) not opened")
+    print(" | NEWS \(arm) \(turns) \(way), \(missed) without effect")
   }
 
   // @feature:tasks.drag-reorder

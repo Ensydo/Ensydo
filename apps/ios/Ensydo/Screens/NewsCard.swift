@@ -18,6 +18,7 @@ struct NewsHost: View {
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @State private var opened = false
   /// A TRIAL: now, noswipe, stillglass, tap, control.
+  @State private var round = 0
   private static let arm = UserDefaults.standard.string(forKey: "newstrial")
   @State private var drag = CGSize.zero
   @State private var held = false
@@ -53,7 +54,7 @@ struct NewsHost: View {
         card(shown)
           .offset(drag)
           // @feature:updates.card-swipe-away
-          .gesture(swipe(shown), including: Self.arm == "noswipe" ? .subviews : .all)
+          .modifier(TrialSwipe(high: Self.arm == "high", swipe: swipe(shown)))
           .accessibilityAction(named: "Close") { gone(shown) }
           .transition(.move(edge: .top).combined(with: .opacity))
           // Opened, it has its whole time again to be read.
@@ -67,17 +68,17 @@ struct NewsHost: View {
     .animation(.snappy, value: opened)
     .onChange(of: shown?.key) { (drag, held) = (.zero, false) }
     .onChange(of: session.news.own == nil) { opened = false }
-    .task {
-      // A TRIAL, never to land: a pill, and a new one a moment after it was opened.
-      guard Self.arm != nil else { return }
-      session.news.trial(1)
+    .task(id: session.news.own == nil) {
+      // A TRIAL, never to land: a pill, and a new one a moment after it was opened or swiped away.
+      guard Self.arm != nil, session.news.own == nil else { return }
+      try? await Task.sleep(for: .seconds(1))
+      round += 1
+      session.news.trial(round)
     }
     .task(id: opened) {
-      guard Self.arm != nil, opened, let own = session.news.own else { return }
+      guard Self.arm != nil, opened else { return }
       try? await Task.sleep(for: .seconds(1.2))
-      session.news.trial(0)
-      try? await Task.sleep(for: .seconds(0.4))
-      session.news.trial(own.round + 1)
+      if !Task.isCancelled { session.news.trial(0) }
     }
   }
 
@@ -147,7 +148,7 @@ struct NewsHost: View {
         }
       } else {
         switch Self.arm {
-        case "stillglass":
+        case "stillglass", "high":
           Button { opened = true } label: { pill(own) }
             .buttonStyle(.plain).accessibilityIdentifier("own news")
             .modifier(StillGlass())
@@ -262,5 +263,13 @@ private struct TrialTap: UIViewRepresentable {
   final class Control: UIControl {
     var action: () -> Void = {}
     @objc func tapped() { action() }
+  }
+}
+
+private struct TrialSwipe<G: Gesture>: ViewModifier {
+  let high: Bool
+  let swipe: G
+  func body(content: Content) -> some View {
+    if high { content.highPriorityGesture(swipe) } else { content.gesture(swipe) }
   }
 }
