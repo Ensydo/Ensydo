@@ -169,7 +169,7 @@ private struct PlusDrags<Face: View>: ViewModifier {
 
   func body(content: Content) -> some View {
     if on {
-      content.draggable(AddedFrom.plus) { face.contentShape(.dragPreview, .circle) }
+      content.draggable({ TouchTrial.log("lifted"); return AddedFrom.plus }()) { face.contentShape(.dragPreview, .circle) }
     } else {
       content
     }

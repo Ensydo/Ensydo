@@ -1669,6 +1669,14 @@ nonisolated final class TourTests: XCTestCase {
   @MainActor func testCardHold1() { cardHolds(1) }
   @MainActor func testCardHold2() { cardHolds(2) }
 
+  /// What the app itself saw since the last time, in seconds after the touch began.
+  private func seen() -> String {
+    let path = "/tmp/ensydo-touches.log"
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    guard let all = try? String(contentsOfFile: path, encoding: .utf8) else { return "nothing in the log" }
+    return all.split(separator: "\n").joined(separator: "; ")
+  }
+
   @MainActor private func plusPresses(_ part: Int) {
     continueAfterFailure = true
     let rests = [0.5, 0.6, 0.7]
@@ -1681,6 +1689,7 @@ nonisolated final class TourTests: XCTestCase {
         continue
       }
       look(1)
+      _ = seen()
       let from = Date()
       app.buttons["add"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
         forDuration: rest, thenDragTo: basil.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.1)),
@@ -1690,7 +1699,7 @@ nonisolated final class TourTests: XCTestCase {
       let menu = app.buttons["Note"].exists
       print(
         " | PRESS plus \(rest) \(part)/\(turn) \(sheet ? "dropped" : menu ? "MENU" : "NOTHING")"
-          + " took \(String(format: "%.1f", took))")
+          + " took \(String(format: "%.1f", took)) | \(seen())")
       app.terminate()
     }
   }
@@ -1714,13 +1723,14 @@ nonisolated final class TourTests: XCTestCase {
     for turn in 1...24 {
       let hold = holds[(turn + part) % holds.count]
       look(1)
+      _ = seen()
       let from = Date()
       milk.press(forDuration: hold)
       let took = Date().timeIntervalSince(from)
       let menu = app.buttons["Section"].firstMatch.waitForExistence(timeout: 10)
       print(
         " | PRESS card \(hold) \(part)/\(turn) \(menu ? "menu" : "NOTHING")"
-          + " took \(String(format: "%.1f", took))")
+          + " took \(String(format: "%.1f", took)) | \(seen())")
       if menu {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
         _ = app.buttons["Section"].firstMatch.waitForNonExistence(timeout: 10)

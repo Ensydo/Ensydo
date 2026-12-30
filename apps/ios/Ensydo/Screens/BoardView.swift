@@ -310,7 +310,7 @@ struct BoardCards: View {
     let id: String?
 
     func body(content: Content) -> some View {
-      if let id { content.draggable(id) } else { content }
+      if let id { content.draggable({ TouchTrial.log("lifted"); return id }()) } else { content }
     }
   }
 }
