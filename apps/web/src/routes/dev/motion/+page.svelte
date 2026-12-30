@@ -7,6 +7,7 @@
   import * as Select from '#lib/components/ui/select/index.js';
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
+  import { drawDiagram, sanitizeSvg } from '#lib/diagram-render.js';
   import type { Recording } from '#lib/motion-lab/probe.js';
   import RecordingView from '#lib/motion-lab/RecordingView.svelte';
   import {
@@ -60,6 +61,9 @@
   onMount(() => {
     // The app's outline from app.html, which only the app itself takes down.
     document.getElementById('boot-shell')?.remove();
+    // For e2e/diagram-security.spec.ts, which needs any page with these two on it: the real path a
+    // description's diagram is drawn by.
+    Object.assign(window, { diagramProbe: { drawDiagram, sanitizeSvg } });
     try {
       speed = Number(localStorage.getItem(SPEED_KEY)) || 1;
       dark =
