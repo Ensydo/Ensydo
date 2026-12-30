@@ -3,13 +3,20 @@ import ImageIO
 import QuickLook
 import SwiftUI
 
-/// Takes a picture's edited one, which is written where it's told.
-typealias PictureEdited = (Attachment, @escaping EditedWrite) async -> Void
+/// What gives an edited file its place, that of the one it was.
+struct FileEdits {
+  /// Takes a picture's edited one, which is written where it's told.
+  let picture: (Attachment, @escaping EditedWrite) async -> Void
+  // @feature:attachments.drawing
+  let drawing: (Attachment, Picked) -> Void
+}
 
 extension Files {
-  /// For the pictures of a task or comment that's added already.
-  func edits(on item: String) -> PictureEdited {
-    { file, write in await self.edit(file, on: item, write) }
+  /// For those of a task or comment that's added already.
+  func edits(on item: String) -> FileEdits {
+    FileEdits(
+      picture: { file, write in await self.edit(file, on: item, write) },
+      drawing: { old, file in self.replace(old.id, on: item, with: file) })
   }
 }
 
@@ -20,7 +27,7 @@ struct AttachmentsView: View {
   /// Takes one off a task that isn't added yet.
   var letGo: ((Attachment) -> Void)?
   /// `FilesView.edited`.
-  var edited: PictureEdited?
+  var edited: FileEdits?
   @Environment(Session.self) private var session
 
   /// Whether there's anything to show.
@@ -109,18 +116,21 @@ struct FilesView: View {
   /// The task or comment they're on.
   let item: String
   var remove: ((Attachment) -> Void)?
-  /// Takes a picture's edited one, once it's written where it's told. Nil: they can't be edited.
-  var edited: PictureEdited?
+  /// Nil: they can't be edited.
+  var edited: FileEdits?
   @Environment(Session.self) private var session
   @State private var opened: OpenedFile?
   /// A picture that can be edited, in the viewer that has it.
   @State private var looking: PictureViewer.Look?
+  @State private var drawing: Drawing?
   @State private var opening: Task<Void, Never>?
 
-  private func tiled(_ file: Attachment) -> Bool { file.group == .media || file.group == .page }
+  /// A drawing isn't: iOS has no picture of it.
+  private func media(_ file: Attachment) -> Bool { file.group == .media && !file.isDrawing }
+  private func tiled(_ file: Attachment) -> Bool { media(file) || file.group == .page }
 
   var body: some View {
-    let media = files.filter { $0.group == .media }
+    let media = files.filter(media)
     let pages = files.filter { $0.group == .page }
     let uploads = session.files.uploads.filter { $0.item == item }
     VStack(alignment: .leading, spacing: 8) {
@@ -138,6 +148,7 @@ struct FilesView: View {
     .fullScreenCover(item: $looking) { look in
       PictureViewer(look, close: close) { save(look, $0) }
     }
+    .fullScreenCover(item: $drawing) { one in DrawingEditor(drawing: one) { drawing = nil } }
     .task(id: files.first?.id) {
       if Launch.editPicture != nil, let file = files.first { open(file, editing: true) }
     }
@@ -188,6 +199,11 @@ struct FilesView: View {
 
   private func open(_ file: Attachment, editing: Bool = false) {
     opening?.cancel()
+    // @feature:attachments.drawing
+    guard !file.isDrawing else {
+      drawing = Drawing(file, of: item, session.files, place: place(for: file))
+      return
+    }
     opening = Task {
       // Nil too when the card went meanwhile: then nothing is left of it.
       guard let got = await session.files.open(file, of: item) else { return }
@@ -200,6 +216,12 @@ struct FilesView: View {
     }
   }
 
+  /// Where what's drawn on it goes; nil: nothing is.
+  private func place(for file: Attachment) -> (@MainActor (Picked, Attachment?) -> Void)? {
+    guard let place = edited?.drawing else { return nil }
+    return { new, old in place(old ?? file, new) }
+  }
+
   // @feature:attachments.edit-picture
   /// The plaintext stays until the edited one is written.
   private func save(_ look: PictureViewer.Look, _ doc: PictureDoc) {
@@ -207,7 +229,7 @@ struct FilesView: View {
     let files = session.files
     let (from, type) = (look.opened.url, PictureFormat(of: look.file.type, look.file.name).type)
     Task {
-      await edited?(look.file) { try PicturePaint.save(from, doc, as: type, to: $0) }
+      await edited?.picture(look.file) { try PicturePaint.save(from, doc, as: type, to: $0) }
       files.close(look.opened)
     }
   }
@@ -228,6 +250,7 @@ extension Attachment {
     case .doc: Tints.color("blue")
     case .slides, .zip: Tints.color("orange")
     case .audio: Tints.color("purple")
+    case .drawing: Tints.color("pink")
     default: Tone.neutralSolid
     }
   }
@@ -331,7 +354,7 @@ private struct FileTile: View {
     }
     if let known = pictures[file.id] { return known }
     switch file.kind {
-    case .image, .drawing, .video, .pdf, .text: break
+    case .image, .video, .pdf, .text: break
     default: return nil
     }
     guard (file.size ?? .max) <= Self.most,

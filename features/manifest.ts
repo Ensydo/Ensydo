@@ -98,7 +98,7 @@ export const FEATURES: Feature[] = [
   { id: 'attachments.camera-scan', title: 'Take a photo, choose photos or scan a document to attach', web: 'done', android: 'done', ios: 'done' },
   // Android: tapping a doc, sheet or zip shows a page with Open with, Share and Download (the web downloads at once).
   { id: 'attachments.download-share', title: 'Download or share an attachment', web: 'done', android: 'done', ios: 'done' },
-  { id: 'attachments.drawing', title: 'Draw a sketch attached to a task or comment and edit it again', web: 'done', android: 'done' },
+  { id: 'attachments.drawing', title: 'Draw a sketch attached to a task or comment and edit it again', web: 'done', android: 'done', ios: 'done' },
   // iOS edits HEIC too, which its camera writes and the others can't read.
   { id: 'attachments.edit-picture', title: 'Edit a picture: crop, rotate, draw, arrow, box, blur', web: 'done', android: 'done', ios: 'done' },
   { id: 'attachments.edit-picture-pinch', title: 'In the picture editor, one finger draws and two fingers pinch and pan', web: 'done', android: 'done', ios: 'done' },
@@ -163,7 +163,7 @@ export const FEATURES: Feature[] = [
   { id: 'capture.today-widget', title: 'Home screen widget with today\'s and overdue tasks: tick off, open, add (Android)', web: 'done', android: 'done' },
   { id: 'capture.watch', title: 'See Today, Upcoming and the Inbox on a Wear OS watch, add tasks and tick them off there (Android)', web: 'done', android: 'done' },
   // Android: photos, files and drawings go with a comment and show under it; the paperclip also takes a photo or scans a document, and a picture of one's own comment can be edited.
-  { id: 'comments.add', title: 'Comment on a task, with files and drawings', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'comments.add', title: 'Comment on a task, with files and drawings', web: 'done', android: 'done', ios: 'done' },
   { id: 'comments.draft', title: 'An unsent comment is kept per task', web: 'done', android: 'done', ios: 'done' },
   { id: 'comments.links', title: 'Copy a link to a comment; links in comments open or copy', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'comments.reply-edit-delete', title: 'Reply to, edit and delete comments', web: 'done', android: 'done', ios: 'done' },

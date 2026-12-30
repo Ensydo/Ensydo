@@ -417,6 +417,7 @@ enum Words {
       String(
         localized: "Not everyone could be invited: share it with them again in a moment.")
     case "pictureEdited": String(localized: "Picture edited")
+    case "drawingSaved": String(localized: "Drawing saved")
     case "categoryDeleted": String(localized: "Category deleted; its routines stay")
     case "routineUnwatched": String(localized: "You stopped watching “\(listName(done))”")
     case "routineLeft": String(localized: "You left “\(listName(done))”")

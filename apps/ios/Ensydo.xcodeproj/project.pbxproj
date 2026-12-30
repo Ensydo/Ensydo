@@ -52,6 +52,9 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		E5D000000000000000000006 /* Ensydo */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFolders = (
+				drawing,
+			);
 			path = Ensydo;
 			sourceTree = "<group>";
 		};
