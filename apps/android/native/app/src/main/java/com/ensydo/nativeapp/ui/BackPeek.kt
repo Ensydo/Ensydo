@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -39,10 +38,9 @@ internal const val PEEK_SCALE = 0.9f
 private val BackCurve = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
 
 /**
- * A layer's predictive back: while the finger is on the back gesture the layer shrinks to 90 % and
- * moves away from the edge swiped ([peekBack]); let go, it closes from there ([PeekBack]'s
- * `onBack`), taken back, it returns. With [DevSwitches.PredictiveBack] off or reduced motion it only closes.
- * With a [style] being tried ([BackStyle]) it's drawn as that says, whether the switch is on or not.
+ * A layer's predictive back: while the finger is on the back gesture the layer follows it
+ * ([peekBack]); let go, it closes from there ([PeekBack]'s
+ * `onBack`), taken back, it returns. How it goes is its [style] ([BackStyle]); without one, or with reduced motion, it only closes.
  */
 @Stable
 class BackPeek internal constructor(private val scope: CoroutineScope, private val poses: (BackStyle, Float, Float) -> BackPose) {
@@ -50,7 +48,7 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
     var value by mutableFloatStateOf(0f)
         private set
 
-    /** The style being tried; null: the preview as it is. Read as it's drawn. */
+    /** How it goes with the gesture; null: it doesn't. Read as it's drawn. */
     internal var style by mutableStateOf<BackStyle?>(null)
 
     /** Where a gesture that caught the layer on its way back began. */
@@ -61,26 +59,24 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
     private var job: Job? = null
     private var speed = GestureSpeed()
 
-    internal val shift: Float get() = side * value
     internal val way: Float get() = side
 
     internal fun follow(e: BackEventCompat) {
         if (gone > 0f) return // It's leaving already.
         // Caught on its way back: it goes on from there, on its side.
-        if (job?.isActive == true && style != null) base = value
+        val s = style ?: return
+        if (job?.isActive == true) base = value
         job?.cancel()
-        val s = style
         if (base == 0f) {
-            side = if (s?.rightward == true) 1f else when (e.swipeEdge) {
+            side = if (s.rightward) 1f else when (e.swipeEdge) {
                 BackEventCompat.EDGE_LEFT -> 1f
                 BackEventCompat.EDGE_RIGHT -> -1f
-                // (Without an edge a style that goes sideways still has to go somewhere.)
-                else -> if (s != null) 1f else 0f
+                // (Without an edge one that goes sideways still has to go somewhere.)
+                else -> 1f
             }
         }
-        val v = s?.held(e.progress) ?: peekProgress(e)
-        value = base + (1f - base) * v
-        if (s != null) speed.add(SystemClock.uptimeMillis(), base + (1f - base) * s.finger(e.progress))
+        value = base + (1f - base) * s.held(e.progress)
+        speed.add(SystemClock.uptimeMillis(), base + (1f - base) * s.finger(e.progress))
         if (value > 0f) out = true
     }
 
@@ -207,7 +203,7 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
     internal fun takeVeil(): Float = veil.also { veiled = true }
 }
 
-/** [style]: the one being tried for this layer; [poses]: how it has the layer, a page's ([BackPages.top]) or one over the page. */
+/** [style]: the one picked for this layer; [poses]: how it has the layer, a page's ([BackPages.top]) or one over the page. */
 @Composable
 internal fun rememberBackPeek(style: BackStyle? = null, poses: (BackStyle, Float, Float) -> BackPose = BackLayers::riding): BackPeek {
     val scope = rememberCoroutineScope()
@@ -217,14 +213,14 @@ internal fun rememberBackPeek(style: BackStyle? = null, poses: (BackStyle, Float
 /** Back closes a layer ([onBack]), which follows the finger until then. */
 @Composable
 fun PeekBack(peek: BackPeek, enabled: Boolean = true, onBack: () -> Unit) =
-    FollowBack(enabled, { peek.follow(it) }, { peek.settle() }, follows = devOn(DevSwitches.PredictiveBack) || peek.style != null, onBack)
+    FollowBack(enabled, { peek.follow(it) }, { peek.settle() }, follows = peek.style != null, onBack)
 
 /**
  * The back gesture for what draws it itself: [follow] at each step, then [cancel] or [onBack]. Unless it
- * [follows] ([DevSwitches.PredictiveBack], off until the owner picks) or with reduced motion nothing does.
+ * [follows] (a style is picked for it), or with reduced motion, nothing does.
  */
 @Composable
-fun FollowBack(enabled: Boolean, follow: (BackEventCompat) -> Unit, cancel: () -> Unit, follows: Boolean = devOn(DevSwitches.PredictiveBack), onBack: () -> Unit) {
+fun FollowBack(enabled: Boolean, follow: (BackEventCompat) -> Unit, cancel: () -> Unit, follows: Boolean, onBack: () -> Unit) {
     val moves by rememberUpdatedState(follows && !LocalMotion.current.reduced)
     PredictiveBackHandler(enabled) { events ->
         try {
@@ -241,24 +237,12 @@ fun FollowBack(enabled: Boolean, follow: (BackEventCompat) -> Unit, cancel: () -
 internal fun peekProgress(e: BackEventCompat): Float = BackCurve.transform(e.progress.coerceIn(0f, 1f))
 
 /**
- * A page under the back gesture: it shrinks as a layer does, with a card's corners and its own
- * background over the page below, and let go it fades out on its way.
+ * A page under the back gesture, as its style has it, with its own background over the page below.
  */
 @Composable
 fun Modifier.peekPage(peek: BackPeek): Modifier {
     val c = LocalColors.current
-    if (peek.style != null) return posed(c.background, { peek.out }, { peek.way }) { peek.pose }
-    return peekBack(peek)
-        .graphicsLayer {
-            val v = peek.value
-            if (v > 0f) {
-                translationX = peek.way * peek.gone * 96.dp.toPx()
-                alpha = 1f - peek.gone
-                clip = true
-                shape = RoundedCornerShape(EnsydoTokens.radius.card * v)
-            }
-        }
-        .drawBehind { if (peek.value > 0f) drawRect(c.background) }
+    return if (peek.style == null) this else posed(c.background, { peek.out }, { peek.way }) { peek.pose }
 }
 
 /** A page as a style has it, while the gesture is [on]: its own [fill] behind it, moved [way] (1 or -1) by its pose. */
@@ -280,24 +264,12 @@ internal fun Modifier.posed(fill: Color, on: () -> Boolean, way: () -> Float, po
 
 /** Draws a layer as [peek] has it, shrinking around [origin] (read as it's drawn). [fades] false: its alpha is drawn further in ([BackPeek.pose]), where nothing is cut off. */
 internal fun Modifier.peekBack(peek: BackPeek, fades: Boolean = true, origin: () -> TransformOrigin = { TransformOrigin.Center }) = graphicsLayer {
-    val v = peek.value
-    if (peek.style != null) {
-        if (v == 0f) return@graphicsLayer
-        val p = peek.pose
-        translationX = peek.way * p.x * size.width
-        translationY = p.y * size.height
-        scaleX = p.scale
-        scaleY = p.scale
-        transformOrigin = origin()
-        if (fades) alpha = p.alpha.coerceIn(0f, 1f)
-        return@graphicsLayer
-    }
-    if (v > 0f) {
-        val s = lerpF(1f, PEEK_SCALE, v)
-        scaleX = s
-        scaleY = s
-        transformOrigin = origin()
-        // Material's: a 20th of the width, less the 8 dp it keeps from the screen's side.
-        translationX = peek.shift * (size.width / 20f - 8.dp.toPx()).coerceAtLeast(0f)
-    }
+    if (peek.value == 0f) return@graphicsLayer
+    val p = peek.pose
+    translationX = peek.way * p.x * size.width
+    translationY = p.y * size.height
+    scaleX = p.scale
+    scaleY = p.scale
+    transformOrigin = origin()
+    if (fades) alpha = p.alpha.coerceIn(0f, 1f)
 }
