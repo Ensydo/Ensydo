@@ -110,6 +110,16 @@ public final class Recents {
     }
   }
 
+  /// No profile is open: what's left of one that isn't in `there` goes. iOS keeps the Keychain of an
+  /// app that was deleted, and one stopped in a log-out may not have come to it.
+  func tidy(but there: Set<String>) {
+    next { keys in
+      guard let data = try? keys.read(Self.name) else { return }
+      let left = try? JSONDecoder().decode(Kept.self, from: data)
+      if left.map({ there.contains($0.store) }) != true { try? keys.delete(Self.name) }
+    }
+  }
+
   private func next(_ does: @escaping @Sendable (any KeyStore) async -> Void) {
     let before = last
     last = Task.detached { [keys] in
