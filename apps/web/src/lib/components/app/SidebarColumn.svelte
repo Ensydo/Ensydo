@@ -199,8 +199,7 @@
   }
   /** A routine in the list shown (one that can hold routines), else one of the user's own */
   function newRoutine() {
-    const l = nav.tool === 'tasks' && !nav.notebook ? nav.list : null;
-    habitsUi.create(l && l.kind !== 'area' && !l.inbox && !l.archivedAt ? l.id : null);
+    habitsUi.create(nav.tool === 'tasks' && !nav.notebook ? nav.list?.id : null);
   }
   // Touch screens open a row's menu by a long press: its ⋯ (hidden there) isn't even mounted,
   // which keeps the phone drawer quick to open.

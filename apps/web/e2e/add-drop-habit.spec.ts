@@ -1,6 +1,13 @@
 import { expect, type Browser, type Locator, type Page } from '@playwright/test';
-import { createHabit, createHabitCategory, setCheckin } from '@ensydo/kernel';
-import { test, setUp, tasks, localDay } from './helpers';
+import {
+  createArea,
+  createHabit,
+  createHabitCategory,
+  linkCode,
+  setCheckin,
+  setPlacement,
+} from '@ensydo/kernel';
+import { test, setUp, tasks, localDay, headerAdd } from './helpers';
 import type { Seeder } from './seed';
 
 // xE8ETN9X (dragging the plus into the habit area of a list, e.g. in Today, shows
@@ -422,5 +429,54 @@ test('phone: Add category on the Routines page focuses a field within the tap', 
   await name.fill('Evening');
   await name.press('Enter');
   await expect(a.getByTestId('section').getByTestId('section-name')).toHaveText(['Evening']);
+  await ctx.close();
+});
+
+// An area holds lists alone (docs/decisions/areas-hold-lists-lists-don-t-nest.md): a routine added
+// on its page is the user's own, however it's added. One that's in it from before stays and opens.
+// @feature:habits.create
+test("on an area's page a new routine is the user's own, and one already in it stays", async ({
+  browser,
+}) => {
+  const { ctx, a, touch } = await phone(browser, 'e2e-routine-area', async (s) => {
+    const work = await createArea(s.engine, { name: 'Work', order: 'b0' });
+    const site = await s.list('Website', { tasks: ['Moodboard'] });
+    await setPlacement(s.engine, site.id, work);
+    await createHabit(
+      s.engine,
+      { name: 'Water the plants', order: 'a0', startDate: localDay(-3) },
+      work,
+    );
+    s.open(`/l/${linkCode(work)}`);
+  });
+  const block = a.getByTestId('list-habits');
+  await expect(block.getByTestId('list-habit-name')).toHaveText(['Water the plants']);
+  await expect(block.getByTestId('habits-heading')).toBeVisible();
+  await expect(block.getByTestId('list-habits-add')).toHaveCount(0);
+
+  // Held +, Routine
+  const fab = (await a.getByTestId('fab-add').boundingBox())!;
+  await touch('touchStart', fab.x + fab.width / 2, fab.y + fab.height / 2);
+  await expect(a.getByTestId('hold-habit')).toBeVisible();
+  await touch('touchEnd');
+  await a.getByTestId('hold-habit').tap();
+  const editor = a.getByTestId('habit-editor');
+  await expect(editor.getByTestId('habit-row-list')).toContainText('Only me');
+  await editor.getByLabel('Name').fill('Stretch');
+  await editor.getByRole('button', { name: 'Create routine' }).click();
+  await expect(editor).toHaveCount(0);
+
+  // The page's ⋯, Routine: the same
+  await headerAdd(a, 'habit');
+  await expect(editor.getByTestId('habit-row-list')).toContainText('Only me');
+  await a.goBack();
+  await expect(editor).toHaveCount(0);
+
+  // It's the user's own, not in the area; the one there stays and still opens.
+  await expect(block.getByTestId('list-habit-name')).toHaveText(['Water the plants']);
+  await block.getByTestId('list-habit-name').tap();
+  await expect(a.getByTestId('habit-sheet')).toContainText('Water the plants');
+  await a.goto('/routines');
+  await expect(a.getByTestId('habit').filter({ hasText: 'Stretch' })).toBeVisible();
   await ctx.close();
 });

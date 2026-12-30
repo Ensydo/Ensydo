@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { takesRoutine } from '#lib/areas.svelte.js';
   import Plus from '@lucide/svelte/icons/plus';
   import type { Snippet } from 'svelte';
   import TaskCheckbox from './TaskCheckbox.svelte';
@@ -57,7 +58,7 @@
   const kinds = $derived(!text && !notes);
   const routineList = $derived.by(() => {
     const l = nav.list;
-    if (!kinds || !fallback || !l || l.kind === 'area' || l.inbox || l.archivedAt) return null;
+    if (!kinds || !fallback || !l || !takesRoutine(l)) return null;
     if (filter.hiddenKinds.has('habit') || data.view.habits.some((h) => h.listId === l.id))
       return null;
     return l;
