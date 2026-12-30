@@ -1236,9 +1236,12 @@ export class Drag {
         }
         // A subtask: among the tasks at the top, below the one it's under (its sibling rows
         // below it glide up as it leaves them).
-        // (One in another section than its parent is a row there already: dragged like any.)
+        // (One in another section than its parent is a row there already, and so is every one
+        // that can be dragged in a grouped view, by its own day: dragged like any. Lifted out
+        // there, it was in two groups at once, and its group's key became its section: 6na68HLl.)
         const sub = this.dragSource ? this.#ws.data.view.tasks.get(this.dragSource) : undefined;
-        this.#fromParent = sub?.parent && !this.#ws.model.apartFrom(sub) ? sub.parent : null;
+        this.#fromParent =
+          sub?.parent && !this.groupMode && !this.#ws.model.apartFrom(sub) ? sub.parent : null;
         this.#dx = 0;
         this.#overDone = false;
         if (sub && this.#fromParent) {
