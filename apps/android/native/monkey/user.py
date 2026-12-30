@@ -634,7 +634,14 @@ class User:
                     box = s.find(check.tag)
                     return box is None or ("x" in box) != ("x" in check)
                 if not self.phone.wait(ticked, 5):
-                    raise Broken(f"tapping the box of the line {text!r} didn't tick it")
+                    # (Broken either way. What it looked like, and whether the box takes the next tap, say where to look:
+                    # one tap that got lost, or a card that takes none.)
+                    self.phone.keep("unticked-line")
+                    again = self.phone.last.find(check.tag)
+                    if again:
+                        self.phone.tap(again)
+                    next_one = "did" if again and self.phone.wait(ticked, 5) else "didn't either"
+                    raise Broken(f"tapping the box of the line {text!r} at {check.middle} didn't tick it (a second tap {next_one})")
                 return
         raise Missed("a checklist line")
 
