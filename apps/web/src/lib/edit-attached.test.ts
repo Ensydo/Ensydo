@@ -5,52 +5,35 @@ const t = vi.hoisted(() => ({
   calls: [] as unknown[][],
   edited: null as { blob: Blob; type: string; name: string } | null,
   blobFails: false,
-  addFails: false,
-  undo: null as null | (() => Promise<void>),
-  commit: null as null | (() => unknown),
+  me: { files: { maxFileBytes: 10 } } as object | null,
   warned: [] as string[],
-  deleted: [] as string[],
 }));
-vi.mock('@ensydo/kernel', () => ({
-  addAttachment: async (
-    _e: unknown,
-    owner: string,
-    file: { name: string; addedAt: string; replaces: string[] },
-  ) => {
-    if (t.addFails) throw new Error('offline');
-    t.calls.push(['add', owner, file.name, file.addedAt, file.replaces]);
-    return 'new';
-  },
-  setAttachmentDeleted: async (_e: unknown, owner: string, id: string, at: string | null) =>
-    void t.calls.push(['deleted', owner, id, at === null ? null : 'now']),
-}));
-const engine = { files: { delete: async (_l: string, id: string) => void t.deleted.push(id) } };
+const engine = {};
 vi.mock('./app.svelte.js', () => ({
-  app: { engine, db: null, me: { files: { maxFileBytes: 10 } }, changed: () => {} },
+  app: {
+    engine,
+    db: null,
+    get me() {
+      return t.me;
+    },
+  },
 }));
 vi.mock('./attachments.js', () => ({
   attachmentBlob: async () => {
     if (t.blobFails) throw new Error('gone');
     return new Blob(['old']);
   },
-  fileErrorMessage: (e: Error) => `failed: ${e.message}`,
   formatSize: (n: number) => `${n} B`,
 }));
 vi.mock('./feedback.svelte.js', () => ({
   feedback: {
     warn: (n: { message: string }) => void t.warned.push(n.message),
-    undoable: (_m: string, undo: () => Promise<void>, o: { commit: () => unknown }) => {
-      t.undo = undo;
-      t.commit = o.commit;
-    },
   },
 }));
 vi.mock('./image-editor.svelte.js', () => ({ editImage: async () => t.edited }));
-vi.mock('./uploads.svelte.js', () => ({
-  startUpload: () => ({
-    progress: () => {},
-    done: (id?: string) => void t.calls.push(['upload done', id]),
-  }),
+vi.mock('./waiting-files.js', () => ({
+  replacePicture: async (_e: unknown, owner: { id: string }, a: Attachment, file: File) =>
+    void t.calls.push([owner.id, a.id, file.name, file.type, await file.text()]),
 }));
 vi.mock('./i18n', () => ({
   m: new Proxy(
@@ -65,26 +48,20 @@ const comment = { id: 'c1', taskId: 't1', listId: 'l1' };
 
 describe('editAttached', () => {
   beforeEach(() => {
-    Object.assign(t, { calls: [], warned: [], deleted: [], blobFails: false, addFails: false });
+    Object.assign(t, { calls: [], warned: [], blobFails: false });
+    t.me = { files: { maxFileBytes: 10 } };
     t.edited = { blob: new Blob(['edited']), type: 'image/png', name: 'a.png' };
   });
 
-  it('puts the edited copy in the original’s place on its owner, and Undo swaps them back', async () => {
+  it('hands the edited copy on for the original’s place', async () => {
     expect(await editAttached(comment, old)).toBeNull();
-    expect(t.calls).toEqual([
-      ['add', 'c1', 'a.png', 'then', ['old']],
-      ['upload done', 'new'],
-      ['upload done', undefined],
-    ]);
-    t.calls = [];
-    await t.undo!();
-    expect(t.calls).toEqual([
-      ['deleted', 'c1', 'new', 'now'],
-      ['deleted', 'c1', 'old', null],
-    ]);
-    expect(t.deleted).toEqual(['new']);
-    await t.commit!();
-    expect(t.deleted).toEqual(['new', 'old']);
+    expect(t.calls).toEqual([['c1', 'old', 'a.png', 'image/png', 'edited']]);
+  });
+
+  it('keeps an edit while what the server takes isn’t known yet', async () => {
+    t.me = null;
+    expect(await editAttached(comment, old)).toBeNull();
+    expect(t.calls).toHaveLength(1);
   });
 
   it('changes nothing when closed without saving', async () => {
@@ -93,15 +70,12 @@ describe('editAttached', () => {
     expect(t.calls).toEqual([]);
   });
 
-  it('says what went wrong: too big, upload failed, picture not loaded', async () => {
+  it('says what went wrong: too big, picture not loaded', async () => {
     t.edited = { blob: new Blob(['far too big']), type: 'image/png', name: 'a.png' };
     expect(await editAttached(comment, old)).toMatch(/attachment_too_big_size/);
-    t.edited = { blob: new Blob(['ok']), type: 'image/png', name: 'a.png' };
-    t.addFails = true;
-    expect(await editAttached(comment, old)).toBe('failed: offline');
-    expect(t.calls).toEqual([['upload done', undefined]]);
     t.blobFails = true;
     expect(await editAttached(comment, old)).toBeNull();
     expect(t.warned).toEqual(['attachment_load_failed']);
+    expect(t.calls).toEqual([]);
   });
 });

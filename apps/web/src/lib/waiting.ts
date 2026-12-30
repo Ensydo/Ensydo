@@ -5,7 +5,7 @@ import type { EnsydoDb } from './storage';
 
 /**
  * Files made or picked while the server couldn't take them wait on this device, in the `drafts`
- * table, until they're up: drawings (#lib/drawing/drawings) and a new task's files
+ * table, until they're up: drawings (#lib/drawing/drawings), a new task's files and edited pictures
  * (#lib/waiting-files). Here is what both need: whose file it is by now, whether the server
  * refused it for good, and how many wait, for the question before logging out.
  */
@@ -19,7 +19,12 @@ export interface Owner {
 
 /** Where a new task's file waits */
 export const fileKey = (ownerId: string, addedAt: string) => `file:${ownerId}:${addedAt}`;
-export const isFileKey = (key: string) => key.startsWith('file:');
+/**
+ * Where an edited picture waits. (Not under `file:`: a tab still on an older version takes one for
+ * attached already, as the original has its `addedAt`, and would drop it.)
+ */
+export const pictureKey = (ownerId: string, at: string) => `picture:${ownerId}:${at}`;
+export const isFileKey = (key: string) => key.startsWith('file:') || key.startsWith('picture:');
 
 /** The keys of what waits (`is`: of which kind) */
 export async function waitingKeys(

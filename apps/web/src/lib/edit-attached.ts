@@ -1,16 +1,15 @@
-import { addAttachment, setAttachmentDeleted } from '@ensydo/kernel';
 import { app } from './app.svelte.js';
-import { attachmentBlob, fileErrorMessage, formatSize, type Attachment } from './attachments.js';
+import { attachmentBlob, formatSize, type Attachment } from './attachments.js';
 import { feedback } from './feedback.svelte.js';
 import { m } from './i18n';
 import { editImage } from './image-editor.svelte.js';
-import { startUpload } from './uploads.svelte.js';
+import { replacePicture } from './waiting-files.js';
 
 /**
  * Edits an attached picture (from the viewer's Edit button, w0R3Voru): decrypted, opened in the
  * editor, and a saved edit is attached in its place (its `addedAt`, so it keeps its spot) and the
- * original removed, with Undo. Its file goes from the server when Undo does. `owner` is the task
- * or the comment the picture is on (`taskId`: the task either way, its row shows the upload).
+ * original removed, with Undo. Offline it waits on this device (#lib/waiting-files). `owner` is the
+ * task or the comment the picture is on (`taskId`: the task either way, its row shows the upload).
  * Resolves with what went wrong, or null.
  */
 export async function editAttached(
@@ -27,42 +26,18 @@ export async function editAttached(
     return null;
   }
   const edited = await editImage(source, old.type, old.name);
+  if (!edited) return null;
+  // (Not known yet: the server says.)
   const limits = app.me?.files;
-  if (!edited || !limits) return null;
-  if (edited.blob.size > limits.maxFileBytes)
+  if (limits && edited.blob.size > limits.maxFileBytes)
     return m.attachment_too_big_size({ name: edited.name, max: formatSize(limits.maxFileBytes) });
-  const { id: ownerId, listId } = owner;
-  // A row while it goes up, not a second tile beside the one it replaces (and a comment's would
-  // be in the task's grid).
-  const coming = startUpload(owner.taskId, edited.name);
-  try {
-    const id = await addAttachment(engine, ownerId, {
-      name: edited.name,
-      type: edited.type,
-      data: new Uint8Array(await edited.blob.arrayBuffer()),
-      addedAt: old.addedAt,
-      replaces: [old.id],
-      onProgress: coming.progress,
-    });
-    coming.done(id);
-    app.changed();
-    feedback.undoable(
-      m.picture_edited(),
-      async () => {
-        await setAttachmentDeleted(engine, ownerId, id, new Date().toISOString());
-        await setAttachmentDeleted(engine, ownerId, old.id, null);
-        app.changed();
-        await engine.files.delete(listId, id).catch(() => undefined);
-      },
-      // Best effort, as for a removed one.
-      { commit: () => engine.files.delete(listId, old.id).catch(() => undefined) },
-    );
-    return null;
-  } catch (err) {
-    return fileErrorMessage(err);
-  } finally {
-    coming.done();
-  }
+  await replacePicture(
+    engine,
+    owner,
+    old,
+    new File([edited.blob], edited.name, { type: edited.type }),
+  );
+  return null;
 }
 
 /**
