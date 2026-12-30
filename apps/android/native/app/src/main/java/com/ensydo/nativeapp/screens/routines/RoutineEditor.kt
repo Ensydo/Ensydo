@@ -716,6 +716,9 @@ class RoutineEditorHost(val screens: ScreenSource) {
     private val _open = MutableStateFlow<Open?>(null)
     val open: StateFlow<Open?> = _open.asStateFlow()
 
+    /** The editor closed, its routine saved or not. */
+    var ended: (saved: Boolean) -> Unit = {}
+
     fun open(editing: RoutineEditing) {
         close()
         val store = ViewModelStore()
@@ -724,11 +727,15 @@ class RoutineEditorHost(val screens: ScreenSource) {
 
     /** [saved]'s save went through: its sheet closes, not one opened since. */
     fun closed(saved: Open) {
-        if (_open.value === saved) close()
+        if (_open.value === saved) end(saved = true)
     }
 
-    fun close() {
-        _open.value?.owner?.viewModelStore?.clear()
+    fun close() = end(saved = false)
+
+    private fun end(saved: Boolean) {
+        val was = _open.value ?: return
+        was.owner.viewModelStore.clear()
         _open.value = null
+        ended(saved)
     }
 }
