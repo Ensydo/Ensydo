@@ -337,7 +337,7 @@ fun ListContent(
 
     // The section under the header: the part whose range covers its bottom. Only its key is read here, so the page recomposes when it changes, not per frame.
     val linePx = with(density) { line.roundToPx() }
-    SectionInSight(model, folded, menus, listState, linePx, covers = true)
+    SectionInSight(model, folded, menus, listState, linePx)
     // (A row's section stays over it.)
     RevealTask(ui, model, folded, listState, linePx + with(density) { headingHeight().roundToPx() }, onToggleFold, onWindow)
     val starts = remember(model, folded) { model?.takeIf { !it.board }?.let { partStarts(it, folded) }.orEmpty() }

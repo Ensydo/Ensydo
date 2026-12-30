@@ -57,20 +57,11 @@ object DevSwitches {
         "V0rpCec4",
     )
 
-    val BarTrial = DevSwitch(
-        "bar-trial",
-        "New navigation",
-        "Inbox, Today, Upcoming, Routines and Browse in the bar, search in every page's header. " +
-            "Routines as circles in Today, the week and the calendar in Upcoming, both as tiles in Browse too",
-        "6mdGTUh4",
-        defaultOn = true,
-    )
-
     /** The bar without its places' names ([BarShape.labels]). */
     val BarLabels = DevSwitch(
         "bar-labels",
         "Hide labels in the bottom bar",
-        "Only the icons. TalkBack still reads the names; the places a sideways slide brings in keep theirs.",
+        "Only the icons. TalkBack still reads the names; the sections a slide on Browse brings in keep theirs.",
         "hSfZJSYr",
     )
 
@@ -103,7 +94,6 @@ object DevSwitches {
         range = 40..60,
         usual = 50,
         unit = " %",
-        listed = { it.isOn(BarTrial) },
     )
 
     /** How dark the list pages' header is, in % towards black, in either theme, and how much of the list's colour is in it ([sunkSurface]). */
@@ -316,7 +306,7 @@ object DevSwitches {
         ListMargin, JumpAbovePlus, IslandsSolid,
     )
 
-    val all: List<DevSwitch> = listOf(QuickAccess, BarTrial, BarLabels, BarHeight, BarGap, BrowseHeight, BackgroundSync, Meaning, Ask) + listOf(
+    val all: List<DevSwitch> = listOf(QuickAccess, BarLabels, BarHeight, BarGap, BrowseHeight, BackgroundSync, Meaning, Ask) + listOf(
         BackPages, BackPageSide, BackPageFar, BackPageFade, BackPageReach,
     ) + backPagesSlide + listOf(
         BackSheets, BackSheetFar, BackSheetFade, BackSheetReach,

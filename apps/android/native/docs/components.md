@@ -55,8 +55,6 @@ Built from the tokens (`LocalColors.current`, `Type`, `EnsydoTokens`):
 - the switch between views put away in Month (`screens/calendar/ViewsFold.kt`), by the week strip's `Grip`
 - a header's ⋮: `HeaderCard` with `MenuGroups` of `MenuRow`s (`ui/HeaderMenu.kt`), a list's and the calendar's
   (`screens/calendar/CalendarMenu.kt`); a switch in it stays open, what a row opens is a page of the card
-- on trial, behind switches in Settings › Developer (`ui/DevSwitches.kt`): the other headers, and lists
-  as groups of rounded rows (`ui/ListGroups.kt`: a page's `PageGroups`, `Grounded` round each row)
 - the settings' groups and rows (`ui/SettingsGroup.kt`): the whole row is the button and ripples
   ([decision](../../../../docs/decisions/2026-12-27-the-android-app-s-settings-rows-are-the-buttons.md)):
   - an action: `ActionItem` (`destructive`: red); one about a thing in the row, with its word at the end: `WordRow`
@@ -69,7 +67,7 @@ Built from the tokens (`LocalColors.current`, `Type`, `EnsydoTokens`):
   toolbar does (`NavigationBar` also fixes its 80 dp height and item layout); its items,
   highlight and spacing follow the web's MobileNav
 - the bar while tasks are selected (`ui/BulkBar.kt`): on the bottom pill's surface, in its place. That surface is
-  `Modifier.islandPill` (`ui/IslandLook.kt`; `drawIsland` where it's drawn by hand): anything floating at the bottom
+  `Modifier.islandPill` (`ui/Island.kt`; `drawIsland` where it's drawn by hand): anything floating at the bottom
   takes it
 - a tag: its colour as a `Dot` (`ui/Dot.kt`), `DotSize.InLine` in a chip or a line, `DotSize.Row` in a row to pick
   from. The tag icon means tags in general, never one of them

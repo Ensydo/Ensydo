@@ -4,7 +4,7 @@
     <string name="view_today">Today</string>
     <string name="this_evening">This Evening</string>
     <string name="empty_today">Nothing planned for today.</string>
-    <!-- Today's routines as circles (the new navigation) -->
+    <!-- Today's routines as circles -->
     <string name="routine_circle_done">Done</string>
     <string name="routine_circle_details">Open details</string>
     <string name="routine_circle_new">New</string>

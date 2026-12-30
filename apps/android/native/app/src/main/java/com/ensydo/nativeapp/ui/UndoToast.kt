@@ -331,7 +331,7 @@ fun BoxScope.UndoHost(
 @Composable
 internal fun BoxScope.MessageHost(host: SnackbarHostState, ui: Chrome?, onHold: (Boolean) -> Unit, above: @Composable () -> Unit = {}, pill: @Composable (SnackbarData) -> Unit) {
     val shape = LocalBarShape.current
-    val edge = Bar.edge(shape)
+    val edge = Bar.edge
     Column(
         Modifier
             .align(Alignment.BottomStart)

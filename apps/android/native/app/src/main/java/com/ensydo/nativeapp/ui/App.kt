@@ -123,9 +123,8 @@ import com.ensydo.nativeapp.screens.search.sendTaskCommand
 import com.ensydo.nativeapp.screens.search.SearchStore
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.BarModel
-import com.ensydo.nativeapp.screens.bar.BarSlotsStore
+import com.ensydo.nativeapp.screens.bar.BarStore
 import com.ensydo.nativeapp.screens.bar.BarViewModel
-import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.screens.search.SearchEventSheet
 import com.ensydo.nativeapp.screens.search.SearchViewModel
 import com.ensydo.nativeapp.screens.selection.SelectionViewModel
@@ -230,7 +229,6 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     val motion = LocalMotion.current
     val c = LocalColors.current
     val density = LocalDensity.current
-    val trial = LocalBarShape.current.five
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val ui = remember { Chrome().apply { pullHints = vm.pullHints } }
@@ -280,7 +278,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     LaunchedEffect(ui.barCard) {
         val k = ui.barCard
         if (k != null) cards.open(k) else cards.close()
-        if (k != BarCard.Browse) ui.listDrop.closed()
+        if (k == null) ui.listDrop.closed()
     }
     cards.onClosed = { ui.barCard = null }
     cards.motion = motion
@@ -323,23 +321,17 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     val onFeedback = remember(feedbackDoor, vm) { { feedbackDoor.open(vm.feedback.value, vm::feedbackReset) } }
     LaunchedEffect(signedOut) { if (signedOut) feedbackDoor.signedOut(vm::feedbackReset) }
 
-    // The bar's four places, as this device stores them, and the core's model of them.
+    // The places opened last and Browse's favourites, as this device stores them, and the core's model of them.
     // @feature:views.phone-bar
     val appContext = LocalContext.current.applicationContext
-    val barPlaces: BarViewModel = viewModel { BarViewModel(vm.screens, BarSlotsStore.prefs(appContext)) }
-    val bar = barPlaces.state.collectAsState().value ?: BarModel.START
-    val places = if (trial) BarTrial.PLACES else bar.places
-    // Upcoming reached by tapping Today's place again: only then does that place stay lit there.
-    var cycledToUpcoming by rememberSaveable { mutableStateOf(false) }
+    val barPlaces: BarViewModel = viewModel { BarViewModel(vm.screens, BarStore.prefs(appContext)) }
+    val bar = barPlaces.state.collectAsState().value ?: BarModel()
 
     fun show(to: Route) = vm.nav.pick(to, state.inboxId)
 
-    /** [cycled]: Upcoming by Today's place tapped again. */
-    fun openPlace(p: Place, cycled: Boolean = false) {
+    fun openPlace(p: Place) {
         ui.barCard = null
         ui.headerMenu = null
-        // (Upcoming under another view stays as it was opened.)
-        if (p == Place.Upcoming) cycledToUpcoming = cycled
         val to = when (p) {
             Place.Inbox -> Route.Inbox
             Place.Today -> Route.Today
@@ -392,13 +384,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     // Search: the bar's card and the lifted field share one search (what's typed carries over).
     // @feature:onboarding.get-started
     ui.start = viewModel { GetStartedViewModel(appContext as android.app.Application, vm.screens, vm.localNow, vm.syncedOnce, StartHost(vm::startToast, { vm.nav.go(Route.Card(it)) }, vm::takeTour, { vm.nav.go(Route.SettingsPage("import")) }, vm::turnOnBackups, { vm.startSyncing("get-started") }), vm.signOuts, vm.backupsOn) }
-    // The place shown goes first among the recent ones (Search slid left offers them).
+    // The place shown goes first among the recent ones (an empty search offers them).
     // (Only a place the bar can open: a gone list isn't kept.)
     val recentPlace = recentPlace(shown, state.inboxId)?.takeIf { id -> bar.choices.any { it.choice?.isPlace(id) == true } }
     LaunchedEffect(recentPlace) { barPlaces.shown(recentPlace) }
-    // (Kept while Upcoming is under another view: back shows it as it was.)
-    val upcomingOpen = Route.Upcoming in stack
-    LaunchedEffect(upcomingOpen) { if (!upcomingOpen) cycledToUpcoming = false }
     // @feature:share.invitations
     val invitations = LocalInvitations.current
     LaunchedEffect(ready, state.session) { invitations?.active(ready && state.session != null) }
@@ -412,20 +401,15 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     // An accepted invitation opens its list (or Routines, for a routine's) once the sync brought it.
     if (invitations != null) OpenAccepted(invitations, state.browse, state.syncStatus == "syncing") { if (it.routines) openPlace(Place.Routines) else openList(it.spaceId) }
 
-    // A place of the bar tapped: what it opens (Today's again on Today: Upcoming); on its own page, what that does then.
-    fun openSlot(choice: BarChoice, cycle: Boolean = true) {
+    // A place of the bar tapped: what it opens; on its own page, what that does then ([again]).
+    fun openSlot(choice: BarChoice, again: Boolean = true) {
         val r = barRoute(choice)
         // (Under a card of the bar's, the tap only brings the page back.)
-        val again = ui.placeAgain.takeIf { cycle && ui.barCard == null && stack.last() == (if (r is Route.List) listRoute(r.id, state.inboxId) else r) }
+        val placeAgain = ui.placeAgain.takeIf { again && ui.barCard == null && stack.last() == (if (r is Route.List) listRoute(r.id, state.inboxId) else r) }
         when (r) {
             null -> {}
             Route.Inbox -> openPlace(Place.Inbox)
-            Route.Today -> {
-                // (Upcoming has its own place in the trial.)
-                val on = cycle && !trial && stack.last() == Route.Today
-                openPlace(if (on) Place.Upcoming else Place.Today, cycled = on)
-                if (on) return
-            }
+            Route.Today -> openPlace(Place.Today)
             Route.Upcoming -> openPlace(Place.Upcoming)
             Route.Routines -> openPlace(Place.Routines)
             is Route.List -> openList(r.id)
@@ -435,11 +419,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 show(r)
             }
         }
-        again?.tap()
+        placeAgain?.tap()
     }
     val search: SearchViewModel = viewModel { SearchViewModel(vm.screens, SearchStore.prefs(appContext), com.ensydo.nativeapp.meaning.MeaningHub, createSavedStateHandle()) }
     KeepSearchOpen(ui, search, signedOut)
-    // The trial's search, from a page's header and Browse's field: a new one each time, as the bar's Search starts it.
+    // Search, from a page's header and Browse's field: a new one each time.
     val startSearch = remember(ui, search) {
         {
             search.clear()
@@ -447,13 +431,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             ui.searchLifted = true
         }
     }
-    // (Not while tasks are selected, as the bar: a result picked then would join the selection.)
-    val pageSearch = startSearch.takeIf { trial && ready && picked == null }
-    // A phone's list pulled down from its top: the search the bar's Search opens (ui/PullSearch.kt).
-    val pullSearch = remember(ui, trial, startSearch) { { if (trial) startSearch() else { ui.barCard = null; ui.searchLifted = true } } }.takeIf { ready && picked == null }
+    // (Not while tasks are selected, as the bar: a result picked then would join the selection.) A phone's list pulled down from its top opens it too (ui/PullSearch.kt).
+    val pageSearch = startSearch.takeIf { ready && picked == null }
     // (A lambda: a reference to the local function equals the first one, whatever it captured.)
     val openRecent by rememberUpdatedState<(BarChoice) -> Unit> { openSlot(it) }
-    val goTo by rememberUpdatedState<(BarChoice) -> Unit> { openSlot(it, cycle = false) }
+    val goTo by rememberUpdatedState<(BarChoice) -> Unit> { openSlot(it, again = false) }
     val searchPick = remember(vm) {
         SearchPick(
             onOpenTask = { t -> openTask(t) },
@@ -508,7 +490,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         if (columns.count > 1) ColumnsGround(columns)
         val listEnd = with(density) { (columns.browse + columns.list).toPx() }
         val plusCenter = Offset(
-            listEnd - (Bar.edge(shape).value + Bar.plus.value / 2f) * px,
+            listEnd - (Bar.edge.value + Bar.plus.value / 2f) * px,
             h - (barBottom + Bar.plusRise(shape) + Bar.plus / 2).value * px,
         )
 
@@ -567,11 +549,6 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.onPick = { k ->
             when {
                 k == "place:inbox" -> openPlace(Place.Inbox)
-                // A place's picker: it opens this from now on (the one that held it swaps).
-                k.startsWith("slot-pick:") -> {
-                    ui.barCard = null
-                    barPlaces.pick(ui.slotPicking, k.removePrefix("slot-pick:"))
-                }
                 k == "add:list" -> {}
             }
         }
@@ -584,7 +561,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             LeaveBack(leave, enabled = ready && stack.size == 1, byEsc = { ui.escaping })
             PageStack(stack, ui, onBack = { vm.nav.back() }, onLeaving = vm.nav::leaving, onLeft = vm.nav::left) { r, pageUi, below ->
                 CompositionLocalProvider(
-                    LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch, LocalPullSearch provides pullSearch, LocalPlusHost provides pageUi,
+                    LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch, LocalPullSearch provides pageSearch, LocalPlusHost provides pageUi,
                     LocalNoteLinks provides noteLinks,
                     LocalFirstSync provides FirstSyncView.of(r, state), LocalFirstSyncRetry provides vm::sync,
                     LocalSyncNotice provides state.syncLimit?.takeUnless { state.syncNoticeClosed }?.let { SyncNoticeView(it, onUpdate = vm::updateNow, onClose = vm::closeSyncNotice) },
@@ -596,7 +573,6 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         route = r,
                         vm = vm,
                         synced = synced,
-                        barPlaces = barPlaces,
                         state = state,
                         ui = pageUi,
                         onOpenTask = { openTask(it) },
@@ -640,7 +616,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // @feature:settings.sidebar-counts
         val listProgress = rememberCoreScreen(vm.screens, if (LocalSynced.current.showProgress) ListProgress.KEY else null, "listProgress", ListProgress::parse)
         // Browse's Routines and Calendar tiles; the next event's start moves on to the one after it.
-        val tiles = rememberCoreScreen(vm.screens, if (trial) BrowseTiles.KEY else null, "tiles", BrowseTiles::parse)
+        val tiles = rememberCoreScreen(vm.screens, BrowseTiles.KEY, "tiles", BrowseTiles::parse)
         LaunchedEffect(tiles) { tickAtDayEnd(vm.screens, snapshotFlow { tiles.value?.nextChangeAt }) }
         // History's Drafts row in Browse, once this device kept some.
         val keptDrafts = rememberCoreScreen(vm.screens, Route.Drafts.coreKey, "drafts", DraftsModel::kept)
@@ -654,9 +630,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             PageSheet(moving, { bulkMove = false }, body = rememberHeld(moving, page))
         }
         // The lit place: the card's button, else the view's on screen
-        // (Upcoming: Today's place when it came from there, else an Upcoming place; the new navigation's: [BarTrial.placeOf]).
         // @feature:views.phone-bar
-        val lit = if (shown == Route.Upcoming && cycledToUpcoming) "today" else (if (trial) BarTrial.placeOf(shown) else null) ?: shownPlace(shown, state.inboxId)
+        val lit = litPlace(shown, state.inboxId)
         // Browse: the bar's sheet, or in a wide window a [column] of its own on the ground.
         val browseCard: @Composable (column: Boolean) -> Unit = { column ->
             // @feature:views.browse-favourites
@@ -701,21 +676,14 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 progress = listProgress.value,
                 tiles = tiles.value,
                 drafts = keptDrafts.value.isNullOrEmpty().not(),
-                favourites = favourites.takeIf { trial },
+                favourites = favourites,
                 onOpenFilter = { id ->
                     ui.barCard = null
                     ui.headerMenu = null
                     show(Route.Filter(id))
                 },
                 column = column,
-                onOpenSearch = {
-                    if (trial) {
-                        startSearch()
-                    } else {
-                        ui.barCard = null
-                        ui.searchLifted = true
-                    }
-                },
+                onOpenSearch = startSearch,
                 bin = shown as? Route.History,
                 onOpenBin = { bin ->
                     ui.barCard = null
@@ -732,7 +700,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
         SideEffect { ui.listDrop.columnEnd = with(density) { columns.browse.toPx() } }
         if (ready && columns.browse > 0.dp) {
-            LaunchedEffect(Unit) { if (ui.barCard == BarCard.Browse) ui.barCard = null }
+            LaunchedEffect(Unit) { ui.barCard = null }
             BrowseColumn(columns) { browseCard(true) }
         }
         if (ready && !route.fullScreen && bulk != null) {
@@ -793,16 +761,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 label = "barAlpha",
             )
             val barSink by animateFloatAsState(if (ui.cardStands) 1f else 0f, motion.tween(EnsydoTokens.duration.sink, easing = LinearEasing), label = "barSink")
-            // (Today's place, cycled, is drawn as Upcoming but still Today's.)
-            val root = places.indexOfFirst { it.isPlace(lit) }.takeIf { it >= 0 }
+            val root = BAR_PLACES.indexOfFirst { it.isPlace(lit) }.takeIf { it >= 0 }
             // (A page opened on top of the view isn't the place: a tap there goes back to it.)
             val here = root.takeIf { stack.last() == shown }
-            val current = when (ui.barCard) {
-                BarCard.Browse -> places.size
-                BarCard.Search -> places.indexOfFirst { it.kind == ChoiceKind.Search }.takeIf { it >= 0 }
-                BarCard.Places -> ui.slotPicking
-                null -> root
-            }
+            val current = if (ui.barCard != null) BAR_PLACES.size else root
             if (barAlpha > 0f) ListColumn(columns) {
                 BarLayer(
                     ui = ui,
@@ -811,26 +773,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     here = here,
                     barAlpha = barAlpha,
                     barSink = barSink,
-                    places = drawnPlaces(places, cycledToUpcoming && shown == Route.Upcoming),
-                    // The stored place, not the drawn one: Today's, cycled, goes back to Today.
-                    onPlace = { i, choice -> openSlot(places.getOrNull(i) ?: choice) },
-                    // A strip's place (a place slid right, Search slid left) opens as a place does.
-                    peek = if (trial) emptyList() else bar.peek,
-                    fixed = trial,
+                    onPlace = { openSlot(it) },
                     plus = plus,
                     syncDot = syncFailed(state.session?.local == true, state.syncStatus, state.syncError),
-                    recent = bar.recent,
-                    onStrip = { choice -> if (!(choice.value == "today" && shown == Route.Today)) openSlot(choice, cycle = choice.value != "upcoming") },
-                    picker = {
-                        PlacePicker(bar, ui, now = bar.places.getOrNull(ui.slotPicking)) { value ->
-                            ui.barCard = null
-                            barPlaces.pick(ui.slotPicking, value)
-                        }
-                    },
-                    onSearchAgain = {
-                        ui.barCard = null
-                        ui.searchLifted = true
-                    },
                     // On Routines the + makes a routine (`Nav.svelte`: habits.create).
                     onNewTask = { if (place == Place.Routines) vm.routineEditor.open(RoutineEditing.New()) else newTask() },
                     onHoldPick = { k ->
@@ -845,17 +790,6 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         }
                     },
                     browse = { browseCard(false) },
-                    search = {
-                        SearchCard(
-                            search = search,
-                            pick = searchPick,
-                            places = bar.recent,
-                            onLift = {
-                                ui.barCard = null
-                                ui.searchLifted = true
-                            },
-                        )
-                    },
                 )
             }
             // The open card starts to go back into the bar; the bar itself stays.
@@ -1208,7 +1142,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         // (Over the open card: Ctrl+K there offers its task's commands, feature views.command-palette.)
         if (ui.searchLifted) {
-            FloatSearch(search, searchPick, recents = trial, places = bar.recent, screens = vm.screens, task = ui.card?.task?.id, onClose = { ui.searchLifted = false })
+            FloatSearch(search, searchPick, places = bar.recent, screens = vm.screens, task = ui.card?.task?.id, onClose = { ui.searchLifted = false })
         }
         SearchEventSheet(search)
 
@@ -1344,9 +1278,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             vm.screens, guideReady,
             GuideFacts(
                 card = guideCard ?: ui.card?.let { if (it.note) "" else null },
-                browse = ui.barCard == BarCard.Browse || columns.browse > 0.dp,
+                browse = ui.barCard != null || columns.browse > 0.dp,
                 covered = ui.sheet != null || ui.headerMenu != null || ui.holdMenu || sheetsUp.intValue > 0 || pickingRows || inSettings(shown) ||
-                    ui.plusDemo.playing || (ui.barCard != null && ui.barCard != BarCard.Browse),
+                    ui.plusDemo.playing,
                 list = when (shown) { Route.Inbox -> GuideTask.INBOX; is Route.List -> if (shown.id == state.inboxId) GuideTask.INBOX else shown.id; else -> null },
             ),
             barTop = barBottom + Bar.top(shape), kindOf = vm::typedDate,
@@ -1355,7 +1289,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 vm.nav.go(listRoute(t.listId, state.inboxId))
                 ui.reveal = t.id
             },
-            onCloseBrowse = { if (ui.barCard == BarCard.Browse) ui.barCard = null },
+            onCloseBrowse = { ui.barCard = null },
         )
         val over = ui.sheet != null || ui.headerMenu != null || ui.barCard != null || ui.holdMenu || sheetsUp.intValue > 0 || pickingRows
         // What it offers in the first week after (guide/Offers.kt).
@@ -1686,7 +1620,6 @@ private fun Destination(
     route: Route,
     vm: AppViewModel,
     synced: SettingsViewModel,
-    barPlaces: BarViewModel,
     state: UiState,
     ui: Chrome,
     onOpenTask: (TaskRow) -> Unit,
@@ -1697,8 +1630,8 @@ private fun Destination(
     // Remembered, with the state read through [current], so the screens' lambdas stay the same
     // while sync changes the state, and the screens skip as they did in a `when`.
     val current = rememberUpdatedState(state)
-    remember(route, vm, synced, barPlaces, ui, onOpenTask, onSignIn, onFeedback, below) {
-        RouteScope(route, vm, synced, barPlaces, current, ui, onOpenTask, onSignIn, onFeedback, below)
+    remember(route, vm, synced, ui, onOpenTask, onSignIn, onFeedback, below) {
+        RouteScope(route, vm, synced, current, ui, onOpenTask, onSignIn, onFeedback, below)
     }.apply {
         areaRoutes()
         binRoutes()

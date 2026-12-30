@@ -47,7 +47,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Upcoming with the new bottom bar (DevSwitches.BarTrial): its list, or the calendar in its place,
+ * Upcoming: its list, or the calendar in its place,
  * by a switch under the header of both ([ViewSwitch]); it opens as it was left ([UpcomingPartStore]).
  * The bar's Upcoming tapped while it shows goes back to today, or from there to the next view.
  */

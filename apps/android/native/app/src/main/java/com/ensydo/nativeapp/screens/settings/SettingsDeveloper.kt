@@ -148,9 +148,8 @@ private fun LookRow(s: DevSwitch, picked: String?, onPick: (String?) -> Unit) {
 /** The bottom bar's height: the slider moves the bar below it at once; Reset is the usual height. */
 @Composable
 private fun BarHeightRow(s: DevSwitch, dev: DevState, onSet: (Int?) -> Unit) {
-    val five = dev.isOn(DevSwitches.BarTrial)
-    val lowest = lowestBar(five, labels = !dev.isOn(DevSwitches.BarLabels)).value.toInt()
-    NumberRow(s, dev, lowest..Bar.TALLEST.value.toInt(), BarShape.usual(five).value.toInt(), onSet = onSet)
+    val lowest = lowestBar(labels = !dev.isOn(DevSwitches.BarLabels)).value.toInt()
+    NumberRow(s, dev, lowest..Bar.TALLEST.value.toInt(), BarShape.USUAL.value.toInt(), onSet = onSet)
 }
 
 /** The gap round the active item: as wide as the bar set above has room for; Reset is that bar's usual one. */

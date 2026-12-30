@@ -61,7 +61,7 @@ The Android app Ensydo releases, as `com.ensydo.app`: the update in place of the
   `pnpm icons:android` writes, `tokens/icons.ts`) and the reminders' times (our time picker,
   `ui/TimePicker.kt`). The line under the page's title says
   which routines show ("5 of 7 routines") and opens their switches; what the marks mean is the
-  last row of the View menu. Today has the routines due as small circles in the new navigation: a
+  last row of the View menu. Today has the routines due as small circles: a
   circle checks in, its name with the chevron opens the details.
 - **Diagrams** (`notes/Diagram*.kt`, `app/src/main/assets/diagram/`, [the decision](../../../docs/decisions/the-native-android-app-draws-mermaid-in-a-hidden-offline-webview.md)):
   a ```mermaid code block (the core's row says `diagram`) is drawn as its diagram with a small Edit
@@ -102,8 +102,7 @@ The Android app Ensydo releases, as `com.ensydo.app`: the update in place of the
   profile.
 - Upcoming (`screens/upcoming/`): the core's Upcoming, read by windows as a list is, its groups
   (pinned, overdue, each day of the week ahead, later, no date) with the list's headings and rows.
-  With the usual bottom bar (developer switch `BarTrial`) it's `UpcomingPlace`: a switch in its header,
-  which stays put, shows the list or the calendar in its place, kept on the device.
+  Its page is `UpcomingPlace`: a switch in its header, which stays put, shows the list or the calendar in its place, kept on the device.
   Under the header the week (`WeekStrip`, from the core's `calendarDays`) scrolls away with the
   title: a tap goes to a day, and a day the list doesn't have opens the calendar.
   Pulled down it's the month (`StripPull`; the core's `calendar`), until a day is picked or Back.
@@ -133,9 +132,9 @@ The Android app Ensydo releases, as `com.ensydo.app`: the update in place of the
   rows' padding (`LocalRowDensity`, `RowDensity`), and Animations Off (or the system's Remove
   animations) makes the durations through `LocalMotion` 0. Not yet through `LocalMotion`: the stock
   M3 components' own motion (sheets, dialogs, segmented buttons).
-- Back's gesture (`ui/BackPeek.kt`, 8Etc6fBo; off by default, Back only closes): how the open card, the search,
-  a page, a sheet and a sheet's page follow the finger is a style to try, each its own switch (`DevSwitches`:
-  Back from the card, between pages, …). Let go they close from there, taken back they return. With reduced
+- Back's gesture (`ui/BackPeek.kt`, 8Etc6fBo): how the open card, the search, a page, a sheet and a sheet's page
+  follow the finger is a style, on for everyone (Signal between pages, A for sheets and inside them, F for the
+  card); Developer has the others, and Off, each its own switch (`DevSwitches`: Back from the card, between pages, …). Let go they close from there, taken back they return. With reduced
   motion they only close.
   A page follows over the page below it (`ui/PageStack.kt`), which is really drawn there and
   stays as it is when it comes to the top; while it's below it gets a `Chrome` of its own and

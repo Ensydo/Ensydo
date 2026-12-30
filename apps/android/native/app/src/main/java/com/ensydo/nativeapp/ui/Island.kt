@@ -8,20 +8,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 
 /**
- * A bottom island's surface over [area], its corners [radius]: the shadow, the ground and the fine edge. The nav pill's,
- * which grows into its cards ([fill]), and what floats in its place ([islandPill]).
+ * A bottom island's surface over [area], its corners [radius]: the shadow, the ground and the fine edge. The nav pill's
+ * and what floats in its place ([islandPill]).
  */
-internal fun DrawScope.drawIsland(c: EnsydoColors, path: Path, area: Rect, radius: Float, fill: Color = c.island) {
+internal fun DrawScope.drawIsland(c: EnsydoColors, path: Path, area: Rect, radius: Float) {
     path.rewind()
     path.addRoundRect(RoundRect(area, CornerRadius(radius)))
     drawShadowLayers(c.shadowIsland, area.topLeft, area.size, radius)
-    drawPath(path, fill)
+    drawPath(path, c.island)
     drawRoundRect(
         color = if (c.dark) c.islandEdge else c.ppLine,
         topLeft = Offset(area.left + 0.5f, area.top + 0.5f),

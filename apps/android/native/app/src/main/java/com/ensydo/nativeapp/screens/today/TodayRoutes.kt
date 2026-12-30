@@ -8,12 +8,10 @@ import com.ensydo.nativeapp.screens.RouteScope
 import com.ensydo.nativeapp.screens.list.PrefsListStore
 import com.ensydo.nativeapp.screens.routines.RoutineLayerViewModel
 import com.ensydo.nativeapp.screens.smart.PrefsSmartLookStore
-import com.ensydo.nativeapp.ui.LocalBarShape
 
 /** The today routes, registered with App.kt's Destination ([RouteScope]). */
 fun RouteScope.todayRoutes() {
     on<Route.Today> {
-        val trial = LocalBarShape.current.five
         val context = LocalContext.current.applicationContext
         TodayScreen(
             // The routines' fold is kept with the lists' folded sections; Today's look on this device (4jaNp1Lu).
@@ -21,8 +19,8 @@ fun RouteScope.todayRoutes() {
             // @feature:habits.today-strip
             routines = viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) },
             local = state.session == null || state.localProfile,
-            onAllRoutines = if (trial) ({ vm.nav.go(Route.Routines) }) else null,
-            hint = if (trial) viewModel { RoutineHintViewModel(vm.screens, RoutineHintStore { context.getSharedPreferences(RoutineHintStore.PREFS, Context.MODE_PRIVATE) }) } else null,
+            onAllRoutines = { vm.nav.go(Route.Routines) },
+            hint = viewModel { RoutineHintViewModel(vm.screens, RoutineHintStore { context.getSharedPreferences(RoutineHintStore.PREFS, Context.MODE_PRIVATE) }) },
             ui = ui,
             onOpenTask = onOpenTask,
             onCheck = onCheck,

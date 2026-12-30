@@ -88,7 +88,7 @@ private fun GroupTitle(title: String, scope: String? = null) {
     }
 }
 
-/** A page of items on surfaces of their own (Settings' [Group]s, neutral list groups): grey in the light, so their white shows. */
+/** A page of items on surfaces of their own (Settings' [Group]s): grey in the light, so their white shows. */
 @Composable
 internal fun GreyPage(on: Boolean = true, content: @Composable BoxScope.() -> Unit) {
     val c = LocalColors.current

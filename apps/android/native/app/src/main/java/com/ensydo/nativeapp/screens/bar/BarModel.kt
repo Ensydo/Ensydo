@@ -14,7 +14,7 @@ import org.json.JSONObject
 enum class ChoiceKind { Inbox, View, Tool, Search, Filter, List, Area, Section }
 
 /**
- * A place: what a bar button or a picker row opens (the core's `Choice`). [name] is a list's,
+ * A place: what a bar button, a recent place or a favourite opens (the core's `Choice`). [name] is a list's,
  * area's or filter's; the app words the others. [icon]: a list's, the Inbox's, a filter's, an
  * area's own; null for the others.
  */
@@ -36,16 +36,12 @@ data class BarHeading(val name: String?, val shared: Boolean)
 data class BarRow(val choice: BarChoice?, val heading: BarHeading?, val group: String, val depth: Int, val favourite: Boolean = false)
 
 /**
- * The phone bar's model (feature `views.phone-bar`): what its four places open ([places]), what
- * the place picker offers ([choices]), a place slid right ([peek]: the Inbox and smart views no
- * place opens), Search slid left ([recent]: the places opened last) and Browse's favourite places
- * ([favourites]), from the core's `bar` screen.
+ * From the core's `bar` screen: every place there is to pick ([choices]), the places opened last
+ * ([recent], an empty search's) and Browse's favourite places ([favourites]).
  */
 @Immutable
 data class BarModel(
-    val places: List<BarChoice>,
-    val choices: List<BarRow>,
-    val peek: List<BarChoice> = emptyList(),
+    val choices: List<BarRow> = emptyList(),
     val recent: List<BarChoice> = emptyList(),
     val favourites: List<BarChoice> = emptyList(),
 ) {
@@ -57,26 +53,10 @@ data class BarModel(
         val OPENS = listOf("habits", "calendar", "filter")
 
         /**
-         * What the bar shows until the core's first model (the core's `DEFAULTS`: Inbox · Today ·
-         * Search · Routines), so the pill stands at once and doesn't redraw when it comes.
+         * The core's screen key for the places opened last on this device ([recent], newest first), the one shown ([current]) and the stored [favourites]. Off the main thread.
          */
-        val START = BarModel(
-            listOf(
-                BarChoice("inbox", ChoiceKind.Inbox),
-                BarChoice("today", ChoiceKind.View),
-                BarChoice("search", ChoiceKind.Search),
-                BarChoice("habits", ChoiceKind.Tool),
-            ),
-            emptyList(),
-        )
-
-        /**
-         * The core's screen key for these stored [slots], the places opened last on this device
-         * ([recent], newest first), the one shown ([current]) and the stored [favourites]. Off the main thread.
-         */
-        fun key(slots: List<String>, recent: List<String> = emptyList(), current: String? = null, favourites: List<String> = emptyList()): String = JSONObject()
+        fun key(recent: List<String> = emptyList(), current: String? = null, favourites: List<String> = emptyList()): String = JSONObject()
             .put("screen", "bar")
-            .put("slots", JSONArray(slots))
             .put("opens", JSONArray(OPENS))
             .apply { if (recent.isNotEmpty()) put("recent", JSONArray(recent)) }
             .apply { if (current != null) put("current", current) }
@@ -89,19 +69,6 @@ data class BarModel(
         /** The web's `rememberList`: [recent] with [id] opened now, newest first. */
         fun remember(recent: List<String>, id: String): List<String> =
             if (recent.firstOrNull() == id) recent else (listOf(id) + recent.filter { it != id }).take(RECENT_KEPT)
-
-        /**
-         * What picking [value] for place [i] stores: the core's places ([places], as it resolved
-         * them) with [value] at [i], swapped with the place that held it (the core's `with_slot`).
-         */
-        fun withSlot(places: List<String>, i: Int, value: String): List<String> {
-            val next = places.toMutableList()
-            if (i !in next.indices) return places
-            val other = next.indices.firstOrNull { it != i && next[it] == value }
-            if (other != null) next[other] = next[i]
-            next[i] = value
-            return next.toList()
-        }
 
         /** How many favourites Browse shows (the core's `FAVOURITES`). */
         const val FAVOURITES = 5
@@ -121,7 +88,6 @@ data class BarModel(
 
         /** The core's bar model as values, in its order. Off the main thread. */
         fun parse(json: JSONObject): BarModel {
-            val places = json.getJSONArray("places").objects().map(::choice)
             val choices = json.getJSONArray("choices").objects().map { r ->
                 BarRow(
                     choice = r.optJSONObject("choice")?.let(::choice),
@@ -131,10 +97,9 @@ data class BarModel(
                     favourite = r.optBoolean("favourite"),
                 )
             }
-            val peek = json.optJSONArray("peek")?.objects()?.map(::choice).orEmpty()
             val recent = json.optJSONArray("recent")?.objects()?.map(::choice).orEmpty()
             val favourites = json.optJSONArray("favourites")?.objects()?.map(::choice).orEmpty()
-            return BarModel(places, choices, peek, recent, favourites)
+            return BarModel(choices, recent, favourites)
         }
 
         private fun choice(c: JSONObject) = BarChoice(
