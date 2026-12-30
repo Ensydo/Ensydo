@@ -407,7 +407,7 @@ describe('next’s push of the iOS app: a commit whose own run by hand was green
   it('only the inspection, a red part, another commit or a second attempt: no', async () => {
     const none = Object.fromEntries(IOS_JOBS.slice(1).map((n) => [n, 'skipped']));
     for (const [routes, why] of [
-      [api(ios(), jobs(none)), /didn't run pictures, tests-1, tests-2, tests-3/],
+      [api(ios(), jobs(none)), /didn't run pictures, tests-1, tests-2, tests-3, tests-4/],
       [api(ios(), jobs({ 'tests-2': 'skipped' })), /didn't run tests-2/],
       [api(ios(), jobs({ 'tests-2': 'failure' })), /tests-2 failure/],
       [api(ios(), jobs({ inspection: 'failure' })), /inspection failure/],
