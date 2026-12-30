@@ -274,6 +274,12 @@ export class Navigation {
    * be written: then its list's entry goes under the task's, so Back closes it in its list.
    */
   #fromLink = $state<string | null>(null);
+  /** The newest link `goToLink` opens, until its navigation has ended */
+  #follows = $state.raw<object | null>(null);
+  /** A link's navigation is on its way (`goToLink`'s, or a click SvelteKit's router took) */
+  readonly #following = $derived(this.#follows !== null || navigating.type === 'link');
+  /** What was open as it began: something chosen in the app since wins over the link */
+  #followedFrom: { shown: number; task: string | null } | null = null;
   /** The URL the page started with, until another is read */
   #start: string | null = page.url.pathname;
   /**
@@ -330,6 +336,15 @@ export class Navigation {
     });
 
     beforeNavigate(navigationBegins);
+    // (Not in beforeNavigate: SvelteKit doesn't call it for a link followed while another
+    // navigation is on its way, a new view's here. Before the writer below, which reads it.)
+    // Each link anew: a second one may be followed before the first has ended.
+    $effect(() => {
+      void (navigating.type === 'link' ? navigating.to : this.#follows);
+      this.#followedFrom = this.#following
+        ? untrack(() => ({ shown: this.shown, task: ws.sel.selectedId }))
+        : null;
+    });
 
     // Back and Forward to another view: the pages nudge aside (navigation is instant otherwise).
     // Not to a task or sheet entry in the same view.
@@ -573,6 +588,10 @@ export class Navigation {
       }
       // Back first: a goto before it lands would put SvelteKit's history out of step.
       if (backPending()) return this.#owe(selectedId);
+      // A link followed since the view was chosen (right after making a list): its URL is about to
+      // land. A goto now dropped it, and the page stayed on the list. Settings keep their own way.
+      const from = this.#following && !ui.settings ? this.#followedFrom : null;
+      if (from && from.task === selectedId && from.shown === untrack(() => this.shown)) return;
       // Settings open but not there yet (their part still loading, `settingsAt`): the URL
       // waits for them. Written now it said the view's, and Settings closed as they read it.
       if (ui.settings && ui.settingsAt === null) return;
@@ -995,6 +1014,17 @@ export class Navigation {
   };
 
   /**
+   * Opens a link to a list or view (in a title, a description, a comment): the URL goes there and
+   * what's shown follows it. The URL effect leaves it alone meanwhile (`#following`).
+   */
+  goToLink = (path: string, replace = false) => {
+    const following = (this.#follows = {});
+    void goto(resolve('/[...path]', { path: path.slice(1) }), { replace }).finally(() => {
+      if (this.#follows === following) this.#follows = null;
+    });
+  };
+
+  /**
    * A link to a task opened from outside the app (the Android app's App Link): it opens as a
    * search result would, but on a phone Back closes it in its list, not back to the view before
    * (Q5GtYPRk).
@@ -1023,7 +1053,7 @@ export class Navigation {
     void closeLayers().then(() => {
       if (path === page.url.pathname) return;
       this.#start = path;
-      void goto(resolve('/[...path]', { path: path.slice(1) }), { replace: only });
+      this.goToLink(path, only);
     });
   };
 

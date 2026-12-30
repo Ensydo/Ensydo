@@ -39,6 +39,7 @@ export default defineConfig({
           alias: {
             '$app/state': new URL('dev/app-state.ts', import.meta.url).pathname,
             '$app/navigation': new URL('dev/app-navigation.ts', import.meta.url).pathname,
+            '$app/paths': new URL('dev/app-paths.ts', import.meta.url).pathname,
           },
         },
         test: {
