@@ -224,8 +224,13 @@ third() {
     { to = 1; for (i = 2; i <= 3; i++) if (took[i] < took[to]) to = i
       took[to] += $3 ? $3 : 40; if (to == third) print }'
 }
+burners=()
 case $part in
-tests-[123]) tests=$(third "${part#tests-}") ;;
+tests-[123])
+  # The trial's six, and a machine as busy as a slow one.
+  tests=$(for n in 1 2 3 4 5 6; do echo "rest-$n testRest$n 600"; done)
+  for _ in $(seq 3); do (while :; do :; done) & burners+=($!); done
+  ;;
 esac
 
 recorder=
@@ -300,4 +305,5 @@ fi
 # Why it crashed, if it did.
 find ~/Library/Logs/DiagnosticReports -name 'Ensydo*.ips' -exec cp {} "$out/" \; 2>/dev/null || true
 ls -l "$out"
+kill ${burners[@]+"${burners[@]}"} 2>/dev/null || true
 exit "$status"

@@ -1232,6 +1232,49 @@ nonisolated final class TourTests: XCTestCase {
     see(task, "the task of the only list shown")
   }
 
+  // A TRIAL, never to land: how long a task must be held before it's dragged (testDragging).
+  // Ten turns each, the hold of today and the longer one by turns, so both meet the same load.
+  @MainActor func testRest1() { rests(1) }
+  @MainActor func testRest2() { rests(2) }
+  @MainActor func testRest3() { rests(3) }
+  @MainActor func testRest4() { rests(4) }
+  @MainActor func testRest5() { rests(5) }
+  @MainActor func testRest6() { rests(6) }
+
+  @MainActor private func rests(_ part: Int) {
+    // Every turn is counted, whatever became of the one before.
+    continueAfterFailure = true
+    let clock = DateFormatter()
+    clock.dateFormat = "HH:mm:ss"
+    for turn in 1...10 {
+      let longer = turn % 2 == 0
+      let app = launch("-demo", "YES", "-list", "Groceries")
+      let milk = app.buttons["check Oat milk"]
+      let basil = app.buttons["check Basil"]
+      see(milk, "the list")
+      sleep(1)
+      let row = app.descendants(matching: .any)["open Oat milk"].firstMatch
+      if longer { row.atRest() }
+      let before = milk.frame.minY
+      let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+      let end = start.withOffset(CGVector(dx: 0, dy: basil.frame.maxY + 14 - row.frame.midY))
+      let began = Date()
+      start.press(
+        forDuration: longer ? 0.8 : 0.5, thenDragTo: end, withVelocity: .slow,
+        thenHoldForDuration: 12)
+      let took = Date().timeIntervalSince(began)
+      usleep(2_500_000)
+      let menu = app.buttons["Duplicate"].firstMatch.exists
+      let below = !menu && milk.exists && basil.exists && milk.frame.minY > basil.frame.minY
+      print(
+        " | REST \(longer ? "0.8" : "0.5") \(part)/\(turn) \(below ? "moved" : "NOT MOVED")"
+          + "\(menu ? " MENU" : ""), pressed \(clock.string(from: began)) for \(took) s, "
+          + "from \(before)")
+      XCTAssert(below, "rest \(longer ? "0.8" : "0.5") \(part)/\(turn): it isn't below the last")
+      app.terminate()
+    }
+  }
+
   // @feature:tasks.drag-reorder
   // @feature:sections.manage
   @MainActor func testDragging() {

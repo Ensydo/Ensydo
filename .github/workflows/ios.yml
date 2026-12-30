@@ -182,9 +182,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [pictures, tests-1, tests-2, tests-3]
+        part: [tests-1]
     runs-on: macos-26
-    timeout-minutes: 65
+    timeout-minutes: 130
     defaults:
       run:
         shell: bash
@@ -219,7 +219,7 @@ jobs:
 
       # Pictures take about 18 minutes, each third of the tests about 17, a slow machine half as much again.
       - name: Run it
-        timeout-minutes: 45
+        timeout-minutes: 110
         env:
           PART: ${{ matrix.part }}
         run: apps/ios/scripts/shots.sh "$RUNNER_TEMP/ios" "$PART"
