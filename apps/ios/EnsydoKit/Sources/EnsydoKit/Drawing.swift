@@ -160,17 +160,23 @@ import Observation
       scene = data
     }
     loaded = true
+    wait()
     await give()
-    let page = page
+  }
+
+  /// Gives a page up that doesn't come, or doesn't open what it was given.
+  private func wait() {
+    let (page, given) = (page, given)
     Task {
       try? await Task.sleep(for: patience.load)
-      if page == self.page, stage == .loading { fail() }
+      if page == self.page, given == self.given, stage == .loading { fail() }
     }
   }
 
   private func give() async {
     guard loaded, ready, !given, stage == .loading, !ended else { return }
     given = true
+    wait()
     let text = await Self.opening(scene, theme: theme, german: german, readOnly: readOnly)
     scene = nil
     say?(text)
