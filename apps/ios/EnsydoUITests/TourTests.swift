@@ -2225,6 +2225,48 @@ nonisolated final class TourTests: XCTestCase {
     jump("Work", shows: app.buttons["check Update the client on the timeline"])
   }
 
+  // @feature:views.command-palette
+  @MainActor func testCommands() {
+    let app = launch("-demo", "YES", "-tab", "lists")
+    see(app.buttons["list Groceries"], "the demo's lists")
+    let field = app.searchFields.firstMatch
+    func ask(_ words: String, for command: String) {
+      app.buttons["search"].firstMatch.tap()
+      see(field, "the search field")
+      field.enter(words)
+      see(app.buttons["command \(command)"], command)
+      look(1)
+      app.buttons["command \(command)"].tap()
+    }
+
+    // Under what's found.
+    ask("calendar", for: "Go to Calendar")
+    let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'day '"))
+    see(days.firstMatch, "the calendar")
+    XCTAssert(field.waitForNonExistence(timeout: 10), "the search is still there")
+    look(1)
+    app.goBack()
+
+    // After a ">" nothing but commands.
+    ask(">", for: "Go to Completed")
+    let title = app.staticTexts["page title"].firstMatch
+    see(title, "a page")
+    XCTAssertEqual(title.label, "Completed")
+    look(1)
+    app.goBack()
+
+    ask("new task", for: "New task")
+    let task = app.field("new task")
+    see(task, "the new task")
+    task.enter("Sharpen the shears")
+    look(1)
+    task.typeText("\n")
+    XCTAssert(task.waitForNonExistence(timeout: 15), "the new task is still open")
+    ask("settings", for: "Open Settings")
+    see(app.staticTexts["Appearance"].firstMatch, "the settings")
+    look(1)
+  }
+
   // @feature:lists.create
   // @feature:lists.edit
   // @feature:notes.list-description

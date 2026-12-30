@@ -3025,6 +3025,38 @@ struct SessionTests {
     #expect(finder.found?.tasks.map(\.id) == [first])
   }
 
+  @Test func searchOffersTheCoresCommands() async throws {
+    let s = try await started()
+    let finder = Finder(s.hub)
+    let reading = Task { await finder.readCommands() }
+    defer { reading.cancel() }
+    await until { !finder.commands.commands.isEmpty }
+    let commands = finder.commands
+    #expect(commands.commands.first == .newTask)
+    #expect(commands.commands.contains(.go("inbox")))
+    #expect(commands.commands.contains(.go("habits")))
+    #expect(commands.commands.last == .settings)
+
+    func label(_ command: SearchCommands.Command) -> String? {
+      switch command {
+      case .newTask: "New task"
+      case .settings: "Open Settings"
+      // A place the app has no page for is never offered.
+      case .go(let place): place == "activity" ? nil : "Go to \(place)"
+      }
+    }
+    #expect(commands.found("", label: label) == [])
+    #expect(commands.found("gtoday", label: label) == [.go("today")])
+    #expect(commands.found("settings", label: label) == [.settings])
+    #expect(commands.found("groceries", label: label) == [])
+    #expect(commands.found("go to", label: label).count == 6)
+    // After a ">" only commands, all of them until there's more.
+    #expect(SearchCommands.only(" >set"))
+    #expect(!SearchCommands.only("a > b"))
+    #expect(commands.found("> ", label: label).count == commands.commands.count - 1)
+    #expect(commands.found(">set", label: label) == [.settings])
+  }
+
   @Test func datesRepeatAndRemindersAreSetFromTheWhenSheet() async throws {
     let s = try await started()
     let id = try #require(await s.add("Water the plants", from: .other))
