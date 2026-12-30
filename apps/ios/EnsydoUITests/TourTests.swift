@@ -913,7 +913,7 @@ nonisolated final class TourTests: XCTestCase {
     let row = app.buttons["filter Urgent"]
     see(app.buttons["undo"], "Undo")
     XCTAssertFalse(menu.exists, "still on the deleted filter's page")
-    app.buttons["undo"].tap()
+    app.buttons["undo"].tapAtRest()
     find(row)
     see(row, "the filter after Undo")
   }
