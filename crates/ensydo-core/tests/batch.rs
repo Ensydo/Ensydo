@@ -3076,6 +3076,35 @@ fn drop_on_today_puts_it_on_today_keeping_its_time_with_undo() {
     );
 }
 
+// A subtask with its own day is a row of its own in Upcoming (6na68HLl on the web).
+// @feature:tasks.drag-reorder
+#[test]
+fn a_subtask_dropped_on_an_upcoming_day_only_changes_its_day() {
+    let start = json!({ "date": "2026-12-17", "time": null });
+    let mut w = world(
+        &[
+            list("l1"),
+            item("p", "l1", &json!({ "start": start, "section": "s1" })),
+            item(
+                "sub",
+                "l1",
+                &json!({ "start": start, "section": "s1", "parent": "p" }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    undoable(&w.batch(BatchEvent::DropDay {
+        now: NOON,
+        id: "sub".into(),
+        day: DropDay::On("2026-12-19".into()),
+    }));
+    let on = json!({ "date": "2026-12-19", "time": null });
+    assert_eq!(field(&w, "sub", "start"), on);
+    assert_eq!(field(&w, "sub", "section"), json!("s1"));
+    assert_eq!(field(&w, "sub", "parent"), json!("p"));
+    assert_eq!(field(&w, "p", "start"), start);
+}
+
 // @feature:tasks.drag-reorder
 #[test]
 fn drop_on_an_upcoming_group_puts_it_on_that_day_later_or_no_date() {
