@@ -1,10 +1,11 @@
 import SwiftUI
+import QuartzCore
 import UIKit
 
 /// A TRIAL, never to land: when a touch began, moved and ended by the app's own clock.
 nonisolated enum TouchTrial {
   static func log(_ what: String) {
-    let line = String(format: "%.3f %@\n", ProcessInfo.processInfo.systemUptime, what)
+    let line = String(format: "%.3f %@\n", CACurrentMediaTime(), what)
     let path = "/tmp/ensydo-touches.log"
     if let file = FileHandle(forWritingAtPath: path) {
       _ = try? file.seekToEnd()
