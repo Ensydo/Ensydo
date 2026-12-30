@@ -207,7 +207,7 @@ help testTourFromHelp
 guide testGuide
 arranging testArrangingLists
 arranging-far testArrangingScrollsAlong
-board testBoard
+board testBoard 200
 today-board testTodayAsABoard
 calendars testCalendarAndUpdates
 calendar-dragging testCalendarDragging

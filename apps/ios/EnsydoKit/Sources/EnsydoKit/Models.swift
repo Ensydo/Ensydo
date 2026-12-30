@@ -766,6 +766,8 @@ public struct Browse: Hashable, Sendable, Decodable {
     public let reach: Reach?
     /// The areas a drop into asks first.
     public let asks: [DropAsk]?
+    /// Its sections, in order.
+    public let sections: [TaskCard.Section]?
 
     /// `others`: someone else's, into any area; `stays`: only within its own.
     public enum Reach: String, Sendable, Decodable { case own, others, stays }
@@ -779,6 +781,7 @@ public struct Browse: Hashable, Sendable, Decodable {
       marked = nil
       reach = nil
       asks = nil
+      sections = nil
       self.id = id
       self.name = name
       count = Count(late: 0, today: 0)
