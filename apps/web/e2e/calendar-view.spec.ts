@@ -10,6 +10,7 @@ import {
   test,
   addTask,
   settled,
+  shifted,
   sheetRight,
   withMotion,
   localDay,
@@ -448,8 +449,11 @@ test('calendar header on a phone: Plan, what shows and Today as a calendar with 
 test('calendar on a phone: + dragged to an hour or a day writes the new task there', async ({
   browser,
 }) => {
+  test.skip(shifted, 'pins its own clock');
   const ctx = await browser.newContext({ hasTouch: true });
   const a = await ctx.newPage();
+  // A month's last day (a Thursday): the last week is beside +, where a drop did nothing.
+  await a.clock.install({ time: new Date(2026, 11, 31, 10, 0) });
   await setUp(a, `e2e-calview-plus-${Date.now()}`);
   await a.setViewportSize({ width: 390, height: 800 });
   await phoneTool(a, 'calendar');
@@ -501,22 +505,48 @@ test('calendar on a phone: + dragged to an hour or a day writes the new task the
 
   // Month: the day under the finger lights up; the task goes on that day, with no time.
   await phoneRange(a, 'month');
-  // A day of this month besides today's (which has the task from Day).
-  const day = localDay(0).endsWith('-01') ? localDay(1) : localDay(-1);
-  const cell = page.locator(`[data-testid=calendar-month-day][data-day="${day}"]`);
-  const c = (await cell.boundingBox())!;
-  await dragPlus({ x: c.x + c.width / 2, y: c.y + c.height / 2 });
-  await expect(cell).toHaveAttribute('data-plus');
+  const cellOf = (day: string) =>
+    page.locator(`[data-testid=calendar-month-day][data-day="${day}"]`);
+  const middle = async (day: string) => {
+    const c = (await cellOf(day).boundingBox())!;
+    return { x: c.x + c.width / 2, y: c.y + c.height / 2 };
+  };
+  // A day further up, one in the last week, and today at the month's end.
+  for (const [day, title] of [
+    ['2026-12-15', 'Water the plants'],
+    ['2026-12-29', 'Call the plumber'],
+    ['2026-12-31', 'Clean the oven'],
+  ] as const) {
+    await dragPlus(await middle(day));
+    await expect(cellOf(day)).toHaveAttribute('data-plus');
+    await touch('touchEnd');
+    await expect(card).toBeVisible();
+    await card.getByLabel('Title', { exact: true }).fill(title);
+    await card.getByLabel('Title', { exact: true }).press('Enter');
+    await expect(card).toHaveCount(0);
+    await expect(
+      cellOf(day).getByTestId('calendar-month-item').filter({ hasText: title }),
+    ).toHaveCount(1);
+  }
+
+  // Beside the last week, the Inbox still takes it: no day does.
+  await dragPlus(await middle('2026-12-29'));
+  const inbox = (await a.getByTestId('add-drop-inbox').boundingBox())!;
+  await touch('touchMove', inbox.x + inbox.width / 2, inbox.y + inbox.height / 2);
+  await expect(page.locator('[data-plus]')).toHaveCount(0);
   await touch('touchEnd');
-  await expect(card).toBeVisible();
-  await card.getByLabel('Title', { exact: true }).fill('Month drop');
-  await card.getByLabel('Title', { exact: true }).press('Enter');
-  await expect(card).toHaveCount(0);
-  await expect(cell.getByTestId('calendar-month-item')).toHaveText(['Month drop']);
+  const sheet = a.getByTestId('new-task-sheet');
+  await expect(sheet.getByTestId('detail-place')).toHaveText(/Inbox/);
+  await sheet.getByLabel('Title', { exact: true }).fill('Sort the photos');
+  await sheet.getByLabel('Title', { exact: true }).press('Enter');
+  await expect(sheet).toHaveCount(0);
+  await expect(
+    page.getByTestId('calendar-month-item').filter({ hasText: 'Sort the photos' }),
+  ).toHaveCount(0);
 
   // Back over its place: nothing is added.
   const before = await page.getByTestId('calendar-month-item').count();
-  await dragPlus({ x: c.x + c.width / 2, y: c.y + c.height / 2 });
+  await dragPlus(await middle('2026-12-29'));
   const home = (await a.getByTestId('add-drop-cancel').boundingBox())!;
   await touch('touchMove', home.x + home.width / 2, home.y + home.height / 2);
   await expect(page.locator('[data-plus]')).toHaveCount(0);
