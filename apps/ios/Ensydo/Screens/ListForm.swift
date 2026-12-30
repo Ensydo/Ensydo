@@ -28,6 +28,7 @@ struct ListForm: View {
   /// The colour it started with.
   private let fresh: String?
   @FocusState private var focused: Bool
+  @State private var describing = false
 
   // @feature:notes.notebook
   /// How a new one shows; each kind has the icon it starts with.
@@ -135,7 +136,7 @@ struct ListForm: View {
     FormCard {
       HStack(alignment: .bottom, spacing: 10) {
         Button {
-          focused = false
+          (focused, describing) = (false, false)
           path = [.look]
         } label: {
           Group {
@@ -167,16 +168,14 @@ struct ListForm: View {
         }
       }
       if list != nil, !area {
-        TextField(
-          "Description", text: $about, prompt: .quiet("Add a description"), axis: .vertical
+        NoteEditor(
+          text: $about, writing: $describing, prompt: "Add a description", name: "list description",
+          style: Typography.input
         )
-        .type(Typography.input)
-        .lineLimit(1...6)
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(minHeight: 48)
         .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
-        .accessibilityIdentifier("list description")
       }
     }
     if list == nil, !area { kind }

@@ -165,6 +165,19 @@ extension NoteText.Line {
   /// A ticked item, and what's in a quote, step back.
   public var muted: Bool { marker == .check(true) || quote > 0 }
 
+  /// The looks of what's written at a place: those of what stands before it.
+  public func marks(before place: Int) -> Set<NoteText.Mark> {
+    let at = max(place - 1, 0)
+    return Set(spans.filter { $0.from <= at && at < $0.to }.flatMap(\.marks).compactMap(\.mark))
+  }
+
+  /// Whether another line looks the same, wherever it is in the note.
+  public func looks(as other: Self) -> Bool {
+    text == other.text && kind == other.kind && level == other.level && depth == other.depth
+      && marker == other.marker && quote == other.quote && spans == other.spans && links == other.links
+      && pictures == other.pictures
+  }
+
   /// Whether all of `range` has the look.
   func has(_ mark: NoteText.Mark, in range: Range<Int>) -> Bool {
     range.allSatisfy { at in

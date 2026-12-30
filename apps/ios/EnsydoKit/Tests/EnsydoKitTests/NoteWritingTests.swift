@@ -26,7 +26,9 @@ import Testing
         }
       }
     }
-    var field: NoteWriting.Field { get throws { try #require(fields.first { writing.selection(in: $0) != nil }) } }
+    var field: NoteWriting.Field {
+      get throws { try #require(fields.first { writing.selection(in: $0) != nil }) }
+    }
     /// Without the empty line the editor keeps at the end.
     var texts: [String] {
       let all = fields.flatMap(\.lines).map(\.text)
@@ -211,10 +213,19 @@ import Testing
     #expect(note.writing.canUndo)
   }
 
+  @Test func aLineBreaksWithoutANewOne() throws {
+    let note = try Stand("- one two")
+    try note.select(" ")
+    try note.put("\u{2028}")
+    #expect(note.texts == ["one\ntwo"] && note.writing.selection(in: note.fields[0]) == 4..<4)
+  }
+
   @Test func aLinkIsChangedAndTakenAway() throws {
     let note = try Stand("See [the map](https://a.org/x) now")
     let line = note.fields[0].lines[0]
     let link = try #require(line.link(at: 6))
+    #expect(note.writing.link(at: 5..<8, in: note.fields[0])?.link == link)
+    #expect(note.writing.link(at: 5..<13, in: note.fields[0]) == nil)
     #expect(link.text == "the map" && link.address == "https://a.org/x")
     note.writing.link(link, at: line.path, text: "a map", address: "https://b.org")
     #expect(note.writing.markdown == "See [a map](https://b.org/) now")
@@ -236,7 +247,8 @@ import Testing
   /// Whatever is selected, only that goes, and typing over it puts the words there.
   @Test func noSelectionTakesMoreThanItself() throws {
     let start =
-      "# A day\n\nOne *two* three\nfour\n\n- [ ] Tent\n- [x] Map\n  - Pen\n\n1. e\n2. f\n\n```\nlet a\nlet b\n```\n\n> Ask Ben\n>\n> - why\n\n[x](https://a.org) end"
+      "# A day\n\nOne *two* three\nfour\n\n- [ ] Tent\n- [x] Map\n  - Pen\n\n1. e\n2. f\n\n```\nlet a\nlet b\n```\n\n> Ask Ben\n>\n"
+      + "> - why\n\n[x](https://a.org) end"
     let note = try Stand(start)
     let field = note.fields[0]
     let units = Array(field.text.utf16)

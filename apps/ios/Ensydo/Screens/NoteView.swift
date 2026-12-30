@@ -11,8 +11,8 @@ struct NoteView: View {
   let linked: [LinkedTask]
   /// A tap on a box; without it they're only shown.
   var tick: (([Int]) -> Void)?
-  /// What a tap on the words does, if anything.
-  var edit: (() -> Void)?
+  /// What a tap on the words does, if anything: with the line's place, if it was on one.
+  var edit: (([Int]?) -> Void)?
   @State private var reader = Reader()
   @State private var long: (markdown: String, note: NoteText?)?
 
@@ -46,7 +46,7 @@ struct NoteView: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .contentShape(.rect)
-    .gesture(TapGesture().onEnded { edit?() }, isEnabled: edit != nil)
+    .gesture(TapGesture().onEnded { edit?(nil) }, isEnabled: edit != nil)
     .tint(Tone.link)
     .task(id: markdown) {
       guard isLong else { return long = nil }
@@ -70,7 +70,7 @@ struct NoteView: View {
 }
 
 /// Sizes in parts of the text's, as Android's NotesLook.
-private enum NoteLook {
+enum NoteLook {
   static let indent: CGFloat = 24
   static let bar: CGFloat = 3
   static let quoteStep: CGFloat = 15
@@ -79,6 +79,9 @@ private enum NoteLook {
   static let checkGap: CGFloat = 10
   static let blockGap: CGFloat = 10
   static let headingGap: CGFloat = 18
+  /// Round a code block's words.
+  static let codeSide: CGFloat = 12
+  static let codeEnds: CGFloat = 8
 
   static let code = TypeStyle(size: 12, line: 18, weight: .regular, tracking: 0, tabular: false)
   private static let strong = TypeStyle(size: 14, line: 20, weight: .semibold, tracking: 0, tabular: false)
@@ -120,7 +123,7 @@ private struct NoteLine: View {
   var barsAbove = 0
   let linked: [LinkedTask]
   let tick: (([Int]) -> Void)?
-  let edit: (() -> Void)?
+  let edit: (([Int]?) -> Void)?
 
   var body: some View {
     HStack(alignment: .top, spacing: 0) {
@@ -161,6 +164,11 @@ private struct NoteLine: View {
     }
   }
 
+  private var begin: (() -> Void)? {
+    guard let edit else { return nil }
+    return { edit(line.path) }
+  }
+
   @ViewBuilder private var words: some View {
     let text = Text(written)
       .type(NoteLook.style(line))
@@ -169,12 +177,12 @@ private struct NoteLine: View {
       .accessibilityAddTraits(line.kind == .heading ? .isHeader : [])
     if line.kind == .code {
       text.monospaced()
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .padding(.horizontal, NoteLook.codeSide).padding(.vertical, NoteLook.codeEnds)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Tone.muted, in: .rect(cornerRadius: Corner.row, style: .continuous))
-        .modifier(Editable(edit: edit))
+        .modifier(Editable(edit: begin))
     } else {
-      text.modifier(Editable(edit: edit))
+      text.modifier(Editable(edit: begin))
     }
   }
 
@@ -205,6 +213,8 @@ private struct Editable: ViewModifier {
   func body(content: Content) -> some View {
     if let edit {
       content
+        .contentShape(.rect)
+        .onTapGesture { edit() }
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Edits the notes")
         .accessibilityAction { edit() }
@@ -216,7 +226,7 @@ private struct Editable: ViewModifier {
 
 extension View {
   /// Its place under what's above it, with a bar for each quote it's in, joined to those above.
-  fileprivate func quoted(_ quote: Int, above: Int, gap: CGFloat) -> some View {
+  func quoted(_ quote: Int, above: Int, gap: CGFloat) -> some View {
     padding(.leading, NoteLook.quoteStep * CGFloat(quote))
       .background(alignment: .topLeading) {
         ForEach(0..<quote, id: \.self) { n in
@@ -235,7 +245,7 @@ private struct NoteTable: View {
   let table: NoteText.Table
   let linked: [LinkedTask]
   let tick: (([Int]) -> Void)?
-  let edit: (() -> Void)?
+  let edit: (([Int]?) -> Void)?
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
@@ -247,34 +257,49 @@ private struct NoteTable: View {
   }
 
   private func grid(sideways: Bool) -> some View {
+    NoteGrid(table: table, sideways: sideways) { i in
+      let lines = table.cells[i].lines
+      VStack(alignment: .leading, spacing: 0) {
+        ForEach(lines.indices, id: \.self) { n in
+          NoteLine(
+            line: lines[n], gap: n == 0 ? 0 : NoteLook.gap(lines[n - 1], lines[n]), linked: linked,
+            tick: tick, edit: edit)
+        }
+      }
+    }
+  }
+}
+
+/// A table's tiles, with `cell` in each.
+struct NoteGrid<Cell: View>: View {
+  let table: NoteText.Table
+  let sideways: Bool
+  @ViewBuilder let cell: (Int) -> Cell
+
+  var body: some View {
     TableLayout(
       cells: table.cells.map { ($0.row, $0.column) }, columns: table.columns, rows: table.rows,
       sideways: sideways
     ) {
-      ForEach(table.cells.indices, id: \.self) { i in
-        let cell = table.cells[i]
-        VStack(alignment: .leading, spacing: 0) {
-          ForEach(cell.lines.indices, id: \.self) { n in
-            NoteLine(
-              line: cell.lines[n], gap: n == 0 ? 0 : NoteLook.gap(cell.lines[n - 1], cell.lines[n]),
-              linked: linked, tick: tick, edit: edit)
-          }
-        }
-        .multilineTextAlignment(
-          cell.align == "right" ? .trailing : cell.align == "center" ? .center : .leading)
-        .padding(.horizontal, 9).padding(.vertical, 5)
-        .frame(
-          maxWidth: .infinity, maxHeight: .infinity,
-          alignment: cell.align == "right" ? .topTrailing : cell.align == "center" ? .top : .topLeading)
-        .background(cell.header ? Tone.fillQuiet : .clear)
-        .background(Tone.muted)
-      }
+      ForEach(table.cells.indices, id: \.self) { tile($0) }
     }
     .clipShape(.rect(cornerRadius: Corner.row, style: .continuous))
   }
+
+  private func tile(_ i: Int) -> some View {
+    let (align, header) = (table.cells[i].align, table.cells[i].header)
+    return cell(i)
+      .multilineTextAlignment(align == "right" ? .trailing : align == "center" ? .center : .leading)
+      .padding(.horizontal, 9).padding(.vertical, 5)
+      .frame(
+        maxWidth: .infinity, maxHeight: .infinity,
+        alignment: align == "right" ? .topTrailing : align == "center" ? .top : .topLeading)
+      .background(header ? Tone.fillQuiet : .clear)
+      .background(Tone.muted)
+  }
 }
 
-nonisolated private struct TableLayout: Layout {
+nonisolated struct TableLayout: Layout {
   let cells: [(row: Int, column: Int)]
   let columns: Int
   let rows: Int
@@ -282,6 +307,11 @@ nonisolated private struct TableLayout: Layout {
 
   private static let gap: CGFloat = 2
   private static let least: CGFloat = 60
+
+  /// The least a table takes: with less it scrolls.
+  static func least(_ columns: Int) -> CGFloat {
+    least * CGFloat(columns) + gap * CGFloat(max(columns - 1, 0))
+  }
   /// A column's at most in a table that scrolls.
   private static let most: CGFloat = 220
 

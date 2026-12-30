@@ -85,9 +85,14 @@ struct TaskCardView: View {
   /// It's being deleted here: the card closes without saying so.
   @State private var leaving = false
   @FocusState private var focus: Field?
+  /// The keyboard is on the notes, which SwiftUI's focus doesn't know.
+  @State private var noting = false
+  /// The line of the notes that was tapped.
+  @State private var noteStart: [Int]?
   @Environment(\.dynamicTypeSize) private var textSize
 
   private enum Field: Hashable { case title, notes, newLine, subtask }
+  private var typing: Field? { noting ? .notes : focus }
   /// The title or notes as they were when the typing in them began.
 
   init(id: String, hub: ScreenHub) {
@@ -169,7 +174,7 @@ struct TaskCardView: View {
     .onChange(of: others.people.isEmpty) { if Launch.assign, !others.people.isEmpty { assigning = true } }
     // Deleted for good, here or on another device. (One in the trash says so.)
     .onChange(of: gone, initial: true) { if gone { dismiss() } }
-    .onChange(of: focus) { was, now in
+    .onChange(of: typing) { was, now in
       save(was)
       link(was)
       if now == .title { title.enter() } else if now == .notes { notes.enter() }
@@ -180,8 +185,8 @@ struct TaskCardView: View {
     }
     .onDisappear {
       session.guide.closed(id)
-      save(focus)
-      link(focus)
+      save(typing)
+      link(typing)
       session.tips.explained(false)
       // Gone or in the trash, there's nothing to add them to: they're there again where it is, once
       // it was moved, or when it's restored.
@@ -191,7 +196,7 @@ struct TaskCardView: View {
     // The app may be ended any time after it left the screen, or while someone's typing.
     .onChange(of: scene) {
       guard scene != .active else { return }
-      save(focus)
+      save(typing)
       lines.keep()
     }
     .task(id: lines.item + lines.subtask) {
@@ -201,7 +206,7 @@ struct TaskCardView: View {
     .task(id: takes) { await bring() }
     .task(id: title.text + notes.text) {
       try? await Task.sleep(for: .seconds(1))
-      if !Task.isCancelled { save(focus) }
+      if !Task.isCancelled { save(typing) }
     }
     .sheet(item: $dating) { which in
       if let card = model.shown.model { WhenSheet(Dates(card), first: which) { session.when(id, $0) }.says() }
@@ -233,8 +238,8 @@ struct TaskCardView: View {
       turning = nil
       notes = Typed(card.body)
     }
-    title.follow(card.row.title, typing: focus == .title)
-    notes.follow(card.body, typing: focus == .notes)
+    title.follow(card.row.title, typing: typing == .title)
+    notes.follow(card.body, typing: typing == .notes)
     session.files.read(card, by: FileEyes(), sparing: Connection.sparing)
     guard first else { return }
     if let page = Launch.when.flatMap(WhenPage.init) { dating = page }
@@ -290,9 +295,9 @@ struct TaskCardView: View {
 
   /// What's still being typed, written first: `then` leaves nothing here to write it to.
   private func settled(_ then: @escaping () async -> Void) {
-    save(focus)
+    save(typing)
     addLines()
-    focus = nil
+    leaveField()
     // A line being edited saves itself as it's left, which has to come first.
     UIApplication.shared.sendAction(
       #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -313,6 +318,8 @@ struct TaskCardView: View {
       if turning == to, model.shown.model?.checklistMode != to { turning = nil }
     }
   }
+
+  private func leaveField() { (focus, noting) = (nil, false) }
 
   private func save(_ field: Field?) {
     guard let card = model.shown.model else { return }
@@ -408,28 +415,28 @@ struct TaskCardView: View {
   }
 
   private func tag() {
-    save(focus)
-    focus = nil
+    save(typing)
+    leaveField()
     tagging = true
   }
 
   private func assign() {
-    save(focus)
-    focus = nil
+    save(typing)
+    leaveField()
     assigning = true
   }
 
   /// What's typed is kept, then this, and the card closes.
   private func leave(_ act: () -> Void) {
-    save(focus)
+    save(typing)
     addLines()
     act()
     dismiss()
   }
 
   private func plan(_ page: WhenPage) {
-    save(focus)
-    focus = nil
+    save(typing)
+    leaveField()
     dating = page
   }
 
@@ -497,17 +504,21 @@ struct TaskCardView: View {
 
   // MARK: Notes and checklist
 
-  /// Read as text; a tap edits its Markdown. Links stay links, and boxes are ticked.
-  private func notes(_ card: TaskCard) -> some View {
-    let reading = focus != .notes && !notes.text.isEmpty
-    return Behind {
-      editor.opacity(reading ? 0 : 1).accessibilityHidden(reading)
-      if reading {
-        NoteView(
-          markdown: notes.text, linked: card.linked,
-          tick: card.viewOnly == true ? nil : { tick($0) }, edit: { focus = .notes })
-      }
+  /// Read until a tap on a line, or on the rest, begins writing there. Links stay links, and
+  /// boxes are ticked either way.
+  @ViewBuilder private func notes(_ card: TaskCard) -> some View {
+    if typing != .notes, !notes.text.isEmpty {
+      NoteView(
+        markdown: notes.text, linked: card.linked, tick: card.viewOnly == true ? nil : { tick($0) },
+        edit: { write($0) })
+    } else {
+      NoteEditor(
+        text: $notes.text, writing: $noting, prompt: "Add a note", name: "notes", start: noteStart)
     }
+  }
+
+  private func write(_ line: [Int]?) {
+    (noteStart, noting) = (line, true)
   }
 
   /// A box in the notes, ticked or no longer.
@@ -517,14 +528,6 @@ struct TaskCardView: View {
     else { return }
     notes.text = new
     save(.notes)
-  }
-
-  /// Always there and always the same one: a tap on the text focuses it, and it keeps the focus.
-  private var editor: some View {
-    TextField("Add a note", text: $notes.text, prompt: .quiet("Add a note"), axis: .vertical)
-      .type(Typography.body)
-      .focused($focus, equals: .notes)
-      .accessibilityIdentifier("notes")
   }
 
   private func checklist(_ card: TaskCard) -> some View {
@@ -577,7 +580,7 @@ struct TaskCardView: View {
             }
             .accessibilityLabel(sub.done ? "Reopen \(sub.name)" : "Complete \(sub.name)")
             Button {
-              save(focus)
+              save(typing)
               open.open(sub)
             } label: {
               HStack(spacing: 8) {
@@ -622,7 +625,7 @@ struct TaskCardView: View {
   private func band(_ card: TaskCard, comment: @escaping () -> Void) -> some View {
     let shown = buttons(card)
     return CardBand(label: "Done", id: "close card") {
-      save(focus)
+      save(typing)
       dismiss()
     } place: {
       Menu { places(card) } label: {
@@ -822,7 +825,7 @@ struct TaskCardView: View {
     }
     if !card.row.isNote, card.when.chip?.start != nil {
       Button("Add to calendar", systemImage: "calendar.badge.plus") {
-        save(focus)
+        save(typing)
         Task { event = await session.event(of: card.id) }
       }
     }
@@ -839,7 +842,7 @@ struct TaskCardView: View {
     Divider()
     if card.skip {
       Button("Skip this one", systemImage: "forward.end") {
-        save(focus)
+        save(typing)
         session.skip([card.id])
       }
     }
@@ -849,7 +852,7 @@ struct TaskCardView: View {
       }
     }
     Button("Delete", systemImage: "trash", role: .destructive) {
-      save(focus)
+      save(typing)
       leaving = true
       session.trash([card.id])
       dismiss()
@@ -1122,18 +1125,5 @@ private struct CheckLine: View {
   private func save() {
     guard let text = typed.take() else { return }
     edit(blank ? .delete(line: line.id) : .edit(line: line.id, text: text))
-  }
-}
-
-/// As large as the last of its views, with the others behind it.
-nonisolated private struct Behind: Layout {
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    subviews.last?.sizeThatFits(proposal) ?? .zero
-  }
-
-  func placeSubviews(
-    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-  ) {
-    for view in subviews { view.place(at: bounds.origin, proposal: .init(bounds.size)) }
   }
 }
