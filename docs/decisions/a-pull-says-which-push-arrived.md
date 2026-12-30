@@ -1,6 +1,6 @@
 # A pull says which push arrived
 
-A push that carries texts or sets names itself (`push_id`, a random ID made for it on the device and noted with what it sends, `LocalRecord::sent`). Where its answer never came, the next pull asks about it (`pushed`, at most 8), and the server says what it took of it. The device then takes the version it sent for the merge base before it merges the page: any newer version on the server was written on top of it.
+A push that carries texts or sets, or a new record of a kind that has them (a task without notes yet), names itself (`push_id`, a random ID made for it on the device and noted with what it sends, `LocalRecord::sent`). Where its answer never came, the next pull asks about it (`pushed`, at most 8), and the server says what it took of it. The device then takes the version it sent for the merge base before it merges the page: any newer version on the server was written on top of it.
 
 - The server keeps, per session and space, only the last push that named itself and wrote something there: its records' IDs and `seq`s (`last_pushes`), until the end of the next month. An app pulls before it pushes again, so that's enough. Many failed pushes in a row, one that arrived long ago and one that arrives only after the pull asked about it can still be missed; those merge as before.
 - A page the server read before the push arrived isn't built on it: a record it has in an older version is left as it was.
