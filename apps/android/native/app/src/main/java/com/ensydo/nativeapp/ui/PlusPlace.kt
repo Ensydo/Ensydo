@@ -72,6 +72,16 @@ private const val ROW_WAIT_MS = 500L
 class PlusPlace internal constructor(private val ui: Chrome, val drop: PlusDrop, internal val from: Rect, internal val home: Rect) {
     internal val spot get() = drop.spot
 
+    /** It's a new routine's: its editor's sheet is open, no card. */
+    internal val routine get() = drop.spot is PlusSpot.Routine
+
+    /** Among routines side by side, the cell it stood in as + was let go (nothing scrolls under the sheet). */
+    internal val cell: PlusCell? = (drop.spot as? PlusSpot.Routine)?.let { ui.plusCells[it] }
+
+    /** Nothing was made: it goes back into the + ([RoutinePlace]). */
+    internal var homing by mutableStateOf(false)
+        private set
+
     /** What the card has: its title as typed, and whether it adds a note. */
     internal var title by mutableStateOf("")
     internal var note by mutableStateOf(drop.note)
@@ -172,6 +182,7 @@ class PlusPlace internal constructor(private val ui: Chrome, val drop: PlusDrop,
 
     /** [r] is where its gap was, or right below the row of the place before it (both may come at once). */
     internal fun isNear(r: Rect): Boolean {
+        cell?.rect?.let { return abs(r.left - it.left) <= NEAR_DP * ui.plus.px && abs(r.top - it.top) <= NEAR_DP * ui.plus.px }
         val top = ui.plusRoom?.top ?: return false
         return abs(r.top - (after?.row()?.bottom ?: (top + base()))) <= NEAR_DP * ui.plus.px
     }
@@ -191,6 +202,26 @@ class PlusPlace internal constructor(private val ui: Chrome, val drop: PlusDrop,
     internal fun lift(bare: Rect? = bare()): Float {
         val own = if (bare == null) 0f else max(0f, bare.bottom + OVER_CARD * ui.plus.px - cover) * raised()
         return if (step < 1f) lerpF(carried, own, step) else own
+    }
+
+    /** From now on, a row that comes in its gap is its own. */
+    internal fun expects() {
+        had = ui.rowBounds.keys.toSet()
+    }
+
+    /** Its routine was saved: its row takes the place, as a task's. */
+    internal fun saved() {
+        add()
+        // (It may have come before the editor closed.)
+        for ((id, r) in ui.rowBounds.toMap()) if (awaits(id)) came(id, r)
+        gone()
+        back(grows = true)
+    }
+
+    /** Nothing was saved. */
+    internal fun home() {
+        cancel()
+        homing = true
     }
 
     /** The add just sent is its task's. */
@@ -279,7 +310,13 @@ internal val Chrome.places: List<PlusPlace> get() = place?.let { landings + it }
 internal fun Chrome.plusLift(): Float = max((place ?: landing)?.lift() ?: 0f, sinking)
 
 /** The + is in the card (or its place): the button isn't drawn. */
-internal val Chrome.plusAway: Boolean get() = card?.origin is CardOrigin.Spot
+internal val Chrome.plusAway: Boolean get() = card?.origin is CardOrigin.Spot || place?.routine == true
+
+/** The routine editor closed: the place + was let go on for it gets its row, or goes back into the +. */
+internal fun Chrome.routineEnded(saved: Boolean) {
+    val p = place?.takeIf { it.routine } ?: return
+    if (saved) p.saved() else p.home()
+}
 
 /** The card on screen, but for one already on its way out to its place in the list: the bar comes back under that one. */
 internal val Chrome.cardStands: Boolean get() = cardOver && (card?.origin as? CardOrigin.Spot)?.place?.leaving != true
@@ -337,7 +374,7 @@ private suspend fun PlusPlace.awaitRow(ui: Chrome) {
 // @feature:tasks.add-drag-plus
 @Composable
 internal fun PlaceRows(ui: Chrome, room: PlusRoom) {
-    for (p in ui.places.asReversed()) key(p) { PlaceRow(ui, room, p) }
+    for (p in ui.places.asReversed()) key(p) { if (p.routine) RoutinePlace(ui, room, p) else PlaceRow(ui, room, p) }
 }
 
 @Composable
@@ -383,12 +420,16 @@ private fun PlaceRow(ui: Chrome, room: PlusRoom, place: PlusPlace) {
 }
 
 /** How clearly the row in a gap shows that closes onto nothing, [share] of it open: gone before the rows below are over it. */
-private fun closing(share: Float) = (2f * share - 1f).coerceIn(0f, 1f)
+internal fun closing(share: Float) = (2f * share - 1f).coerceIn(0f, 1f)
 
 /** What + would add at [drop]: New task's and New note's spots side by side, the one under the finger lit. */
 @Composable
 internal fun PlusKinds(drop: PlusDrop, modifier: Modifier) {
     val c = LocalColors.current
+    if (drop.spot is PlusSpot.Routine) {
+        Box(modifier) { RoutineFace(Modifier.fillMaxSize().background(c.plusLit, RoundedCornerShape(EnsydoTokens.radius.row)).semantics { selected = true }.testTag("add-drop-routine")) }
+        return
+    }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         val kinds = listOfNotNull(false.takeIf { drop.tasks || !drop.notes }, true.takeIf { drop.notes })
         for (isNote in kinds) {

@@ -758,7 +758,7 @@ private fun LazyListScope.list(
 ) {
     // @feature:habits.in-list
     val routinesKey = routinesFoldKey(model)
-    routineBlock("routines", model.routines, routinesKey in folded, routineTaps, faces, ROUTINES_GROUP, unfolded = routinesKey in unfolded) {
+    routineBlock("routines", model.routines, routinesKey in folded, routineTaps, faces, ROUTINES_GROUP, unfolded = routinesKey in unfolded, plus = ui) {
         RoutinesHeading(model, folded, onToggleFold, routineTaps.add)
     }
     // The first tasks have no heading: room, so they don't read as routines (as after Pinned).

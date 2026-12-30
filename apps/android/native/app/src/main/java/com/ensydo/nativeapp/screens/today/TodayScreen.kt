@@ -558,12 +558,12 @@ private fun LazyListScope.today(
     // @feature:habits.today-strip
     val above = roomAbove(model, ROUTINES, noneDue, topped)
     if (circles == null) {
-        routineBlock(ROUTINES, model.routines, routinesFolded, routineTaps, faces, above = above, unfolded = routinesOpened) {
+        routineBlock(ROUTINES, model.routines, routinesFolded, routineTaps, faces, above = above, unfolded = routinesOpened, plus = ui, spots = { todaySpots(model.routines, it) }) {
             RoutinesHead(routinesFolded, onFoldRoutines, routineTaps.add)
         }
     } else if (model.routines.isNotEmpty() || noneDue) {
         item(key = "$ROUTINES:head", contentType = "routine-circles") {
-            RoutineCircles(model.routines, routineTaps, circles.onAll, groupGlide().padding(top = above), faces, circles.none, circles.onClose, tuck = model.groups.getOrNull(split)?.headed != false)
+            RoutineCircles(model.routines, routineTaps, circles.onAll, groupGlide().padding(top = above), faces, circles.none, circles.onClose, tuck = model.groups.getOrNull(split)?.headed != false, plus = ui)
         }
     }
     // @feature:onboarding.empty-states

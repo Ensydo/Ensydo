@@ -36,13 +36,29 @@ import org.json.JSONObject
 sealed interface RoutineEditing {
     /**
      * A new routine (the + on the Routines page, the hold menu's Routine): going into [list]
-     * (none: the user's own) and [category] when a place's + opened it, filled in with what's
-     * [given]. Nothing is made until it's saved.
+     * (none: the user's own) and [category] when a place's + opened it, or right where the + was let
+     * go ([spot]), filled in with what's [given]. Nothing is made until it's saved.
      */
-    data class New(val list: String? = null, val category: String? = null, val given: RoutineGiven? = null) : RoutineEditing
+    data class New(val list: String? = null, val category: String? = null, val given: RoutineGiven? = null, val spot: RoutineSpot? = null) : RoutineEditing
 
     /** Routine [id] (its ⋯ menu's Edit routine). */
     data class Edit(val id: String) : RoutineEditing
+}
+
+/** Where + was let go among the routines (the core's `routine_place::Spot`, which says what place that is). */
+@Immutable
+sealed interface RoutineSpot {
+    fun json(): JSONObject
+
+    /** Right [before] [routine], or after it; [today]: among Today's, which come from every list. */
+    data class Beside(val routine: String, val before: Boolean, val today: Boolean = false) : RoutineSpot {
+        override fun json(): JSONObject = JSONObject().put("routine", routine).put("before", before).apply { if (today) put("today", true) }
+    }
+
+    /** At the end of [category], shown without any (folded, or empty). */
+    data class In(val category: String) : RoutineSpot {
+        override fun json(): JSONObject = JSONObject().put("category", category)
+    }
 }
 
 /**
@@ -389,6 +405,7 @@ class RoutineEditorViewModel(private val screens: ScreenSource, editing: Routine
                 new?.list?.let { put("list", it) }
                 new?.category?.let { put("category", it) }
                 new?.given?.let { put("given", it.json()) }
+                new?.spot?.let { put("spot", it.json()) }
             }
         }
     }

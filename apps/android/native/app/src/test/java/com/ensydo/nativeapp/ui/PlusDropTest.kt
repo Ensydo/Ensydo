@@ -1,7 +1,9 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import com.ensydo.nativeapp.screens.list.PartHead
+import com.ensydo.nativeapp.screens.routines.RoutineSpot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -29,6 +31,23 @@ class PlusDropTest {
         assertEquals(next("c", false), at(600f))
         assertEquals(next("a", true), at(10f))
         assertNull(plusSpotAt(emptyMap(), 10f))
+    }
+
+    /** Among routines side by side, the cell under the finger; a row of tasks nearer by takes a task. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun amongRoutinesSideBySideItsTheCellUnderTheFinger() {
+        fun spot(id: String) = PlusSpot.Routine(RoutineSpot.Beside(id, before = true), across = true)
+        val cells = mapOf(spot("a") to PlusCell(Rect(0f, 100f, 80f, 180f)), spot("b") to PlusCell(Rect(90f, 100f, 170f, 180f)), spot("c") to PlusCell(Rect(0f, 200f, 80f, 280f)))
+        fun at(x: Float, y: Float, other: Float? = null) = plusCellAt(cells, Offset(x, y), other, 0f, 1000f)
+        assertEquals(spot("a"), at(20f, 140f))
+        assertEquals(spot("b"), at(110f, 140f))
+        assertEquals("past the last one of its row", spot("b"), at(400f, 140f))
+        assertEquals(spot("c"), at(400f, 240f))
+        assertEquals("inside, whatever else is near", spot("a"), at(20f, 178f, other = 1f))
+        assertNull("a task's spot is nearer", at(20f, 300f, other = 5f))
+        assertEquals(spot("c"), at(20f, 300f, other = 50f))
+        assertNull("scrolled away", plusCellAt(cells, Offset(20f, 140f), null, 400f, 1000f))
     }
 
     /** A new task goes below a task's subtasks: the rows part there, not between them. */
