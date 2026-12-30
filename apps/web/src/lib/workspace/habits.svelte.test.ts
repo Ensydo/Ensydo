@@ -510,8 +510,10 @@ describe('HabitUi.dropInto: dragged into another list on the Routines page (NATT
   it('nobody else sees it either way: moved at once to where it was dropped', async () => {
     const t = ready();
     const h = { id: 'h1', name: 'Stretch', listId: null, mode: 'together' } as Habit;
-    expect(t.ui.dropInto(h, 'solo', { order: 'a3', category: null })).toBe(true);
-    await new Promise((done) => setTimeout(done));
+    // (It ends once the move is stored: the page shows it where it was dropped until then)
+    await expect(t.ui.dropInto(h, 'solo', { order: 'a3', category: null })).resolves.toBe(
+      'h1-moved',
+    );
     expect(t.ui.moving).toBeNull();
     expect(t.ui.movingTo).toBeNull();
     expect(moveHabit).toHaveBeenLastCalledWith('engine', 'h1', 'solo', 'together');
@@ -562,7 +564,7 @@ describe('HabitUi.dropInto: dragged into another list on the Routines page (NATT
   it('someone would see it (or stop seeing it): Move to a list asks first, with that list picked', async () => {
     const t = ready();
     const h = { id: 'h1', name: 'Stretch', listId: null, mode: 'together' } as Habit;
-    expect(t.ui.dropInto(h, 'flat', { order: 'a3', category: null })).toBe(false);
+    expect(t.ui.dropInto(h, 'flat', { order: 'a3', category: null })).toBeNull();
     expect(moveHabit).not.toHaveBeenCalled();
     expect(t.ui.moving).toBe(h);
     expect(t.ui.movingTo).toEqual({ listId: 'flat', place: { order: 'a3', category: null } });

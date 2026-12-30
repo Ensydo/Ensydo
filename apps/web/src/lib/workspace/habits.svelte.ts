@@ -705,7 +705,7 @@ export class HabitUi {
       ownsList(from) &&
       // (archived routines too: they'd go to the trash with it)
       !this.all.some((x) => x.listId === from && x.id !== h.id);
-    void this.#moveOpen(h, open, () =>
+    const moved = this.#moveOpen(h, open, () =>
       this.#run(async (e) => {
         const id = await moveHabit(e, h.id, listId, mode);
         if (emptied) await deleteList(e, from);
@@ -721,23 +721,24 @@ export class HabitUi {
         ? m.toast_habit_moved({ name: h.name, list: list.name })
         : m.toast_habit_moved_me({ name: h.name }),
     );
+    return moved;
   };
 
   /**
    * A routine dragged into another list (or out to the user's own) on the Routines page
    * (NATTSBKu): moved at once while nobody else's view of it changes; else Move to a list opens
    * with that list picked, so the user sees who'll see it (or stop seeing it) before it moves.
-   * True: moved at once.
+   * Moved at once: the move, until it's stored and read back; else null.
    */
-  dropInto = (h: Habit, listId: string | null, place: HabitPlace): boolean => {
+  dropInto = (h: Habit, listId: string | null, place: HabitPlace): Promise<unknown> | null => {
     this.movingTo = { listId, place };
     if (sharingChanges(h.listId, listId)) {
       this.moving = h;
-      return false;
+      return null;
     }
-    this.moveTo(h, listId, h.mode, false);
+    const moved = this.moveTo(h, listId, h.mode, false);
     this.movingTo = null;
-    return true;
+    return moved;
   };
 
   /**
@@ -761,14 +762,14 @@ export class HabitUi {
     const view = () => this.#ws.data.view;
     const listOf = (id: string | null) => view().lists.find((l) => l.id === id) ?? null;
     if (widen) {
-      if (h.listId !== widen.listId) this.moveTo(h, widen.listId, mode);
+      if (h.listId !== widen.listId) void this.moveTo(h, widen.listId, mode);
       else if (h.mode !== mode) this.#setMode(h, mode);
       await this.#invite(listOf(widen.listId), widen.add, users, watchers);
       return;
     }
     if (plan.kind === 'none') return;
     if (plan.kind === 'move') {
-      this.moveTo(h, plan.listId, mode);
+      void this.moveTo(h, plan.listId, mode);
       return;
     }
     if (plan.kind === 'members') {
