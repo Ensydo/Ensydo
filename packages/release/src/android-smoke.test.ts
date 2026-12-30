@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -158,5 +158,46 @@ BROWSER=com.brave.browser APK=x.apk; boot`,
     expect(out).toContain("the phone didn't come to rest");
     expect(out).toContain('saved the snapshot ready');
     expect(slept).toBe(36);
+  });
+});
+
+/** The rerun empties Playwright's folder, and with it went what a flaky test had left (AGvzrtMO). */
+describe('android-smoke.sh keep', () => {
+  function keep(phone: string) {
+    const dir = mkdtempSync(join(tmpdir(), 'android-smoke-'));
+    mkdirSync(join(dir, 'motion-results/.playwright/one'), { recursive: true });
+    const context = join(dir, 'motion-results/.playwright/one/error-context.md');
+    writeFileSync(context, 'first');
+    const adb = `adb() { case "$*" in *get-state) echo ${phone} ;; *logcat*) echo the log ;; esac; }
+      timeout() { shift; "$@"; }`;
+    const again = `rm -r motion-results/.playwright/one; mkdir motion-results/.playwright/one; echo second > motion-results/.playwright/one/error-context.md`;
+    const r = spawnSync(
+      'bash',
+      [
+        '-c',
+        `source "$1" && cd "$2" && ${adb}; keep watch-4; ${again}; keep watch-4`,
+        'test',
+        script,
+        dir,
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(r.stderr).toBe('');
+    expect(r.status).toBe(0);
+    return join(dir, 'motion-results/failed');
+  }
+
+  it("keeps each failed run's results and the phone's log", () => {
+    const kept = keep('device');
+    const read = (f: string) => readFileSync(join(kept, f), 'utf8').trim();
+    expect(read('watch-4/playwright/one/error-context.md')).toBe('first');
+    expect(read('watch-4-2/playwright/one/error-context.md')).toBe('second');
+    expect(read('watch-4/logcat.txt')).toBe('the log');
+  });
+
+  it("doesn't ask a phone that's gone for its log", () => {
+    const kept = keep('offline');
+    expect(existsSync(join(kept, 'watch-4/playwright/one/error-context.md'))).toBe(true);
+    expect(existsSync(join(kept, 'watch-4/logcat.txt'))).toBe(false);
   });
 });

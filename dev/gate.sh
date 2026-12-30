@@ -6,8 +6,10 @@
 # without --shard, so a shard reruns its own failures). The verdict is packages/release `gate`'s:
 # red only for tests that fail alone too and aren't in the quarantine (apps/web/e2e/quarantine.json,
 # 3fbVewqM); the rest counts as flaky. LIMIT (min) bounds both runs together: a hung run ends as rc
-# 124. Logs: <name>.log, <name>-rerun.log. Writes rc, flaky and quarantined to $GITHUB_OUTPUT and
-# exits with rc.
+# 124. What the first run left (error contexts, traces) is kept in <results>/first-run: the rerun
+# empties Playwright's folder, and a flaky test's only evidence went with it (AGvzrtMO).
+# Logs: <name>.log, <name>-rerun.log. Writes rc, flaky and quarantined to $GITHUB_OUTPUT and exits
+# with rc.
 # SHARD_TIMINGS=<file> (ci.yml): a --shard=n/m runs shard n of the tests packed by their measured
 # durations (packages/release src/shards.ts) instead of Playwright's split by count; the file
 # missing, by count.
@@ -34,11 +36,15 @@ timeout "$(left)" docker exec "${envs[@]}" "$c" pnpm exec playwright test "${arg
 rc=${PIPESTATUS[0]}
 rerun=
 if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then
+  docker exec "$c" sh -c 'rm -rf .first-run; mkdir .first-run
+    for d in test-results motion-results; do [ ! -d "$d" ] || cp -a "$d" .first-run/; done'
   echo "::group::Failed ones again, alone"
   timeout "$(left)" docker exec "${envs[@]}" -e E2E_WORKERS=1 -e MOTION_WORKERS=1 "$c" \
     pnpm exec playwright test "${again[@]}" --last-failed 2>&1 | tee "$name-rerun.log"
   rc=${PIPESTATUS[0]}
   echo "::endgroup::"
+  docker exec "$c" sh -c 'cd .first-run && for d in *; do
+    [ ! -d "$d" ] || { mkdir -p "../$d"; rm -rf "../$d/first-run"; mv "$d" "../$d/first-run"; }; done'
   rerun=/tmp/$name-rerun.log
   docker cp "$name-rerun.log" "$c:$rerun" >/dev/null
 fi
