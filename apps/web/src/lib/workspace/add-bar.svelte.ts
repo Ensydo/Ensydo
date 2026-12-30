@@ -308,6 +308,8 @@ export class AddBar {
     // stays open there (a board's panel would close, its columns jumping into its room).
     if (!this.#ws.shell.paneShown) this.#ws.sel.selectedId = null;
     this.submitNewCard();
+    // Whatever chain the card before it was in, it's over.
+    this.chaining = false;
     // It always grows in, so nothing below jumps (Shift+Enter's next card: there at once).
     if (!how.instant) markFolding('new');
     // An area holds no tasks: a task added on its page goes to its first list (or the Inbox).
@@ -707,12 +709,15 @@ export class AddBar {
 
   /** Adds the card's task if it has a title, and closes it. */
   closeNewCard = () => {
+    // (Shift+Enter's card, added already: no next one follows.)
+    this.chaining = false;
     if (!this.submitNewCard()) this.dropNewCard();
   };
 
   /** Closes the card without adding anything: in place, it folds away. */
   dropNewCard = () => {
     addStep('card dropped');
+    this.chaining = false;
     markFolding('new');
     this.newCard = null;
   };
