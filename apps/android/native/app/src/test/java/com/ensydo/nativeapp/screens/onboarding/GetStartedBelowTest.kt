@@ -89,7 +89,7 @@ class GetStartedBelowTest : NotesComposeTest() {
         rule.setContent {
             activity = LocalView.current.context as ComponentActivity
             EnsydoTheme {
-                CompositionLocalProvider(LocalDev provides DevState().withoutBackStyles().with(DevSwitches.PredictiveBack, true)) {
+                CompositionLocalProvider(LocalDev provides DevState()) {
                     val stack by nav.stack.collectAsState()
                     PageStack(stack, ui, onBack = { nav.back() }) { route, pageUi, _ ->
                         if (route == Route.Today) {

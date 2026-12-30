@@ -133,19 +133,18 @@ The Android app Ensydo releases, as `com.ensydo.app`: the update in place of the
   rows' padding (`LocalRowDensity`, `RowDensity`), and Animations Off (or the system's Remove
   animations) makes the durations through `LocalMotion` 0. Not yet through `LocalMotion`: the stock
   M3 components' own motion (sheets, dialogs, segmented buttons).
-- Predictive back (`ui/BackPeek.kt`, 8Etc6fBo; off by default: `DevSwitches.PredictiveBack`, without it
-  Back only closes): under the back gesture the open card, the search and
-  a header card shrink to 90 % and move away from the edge swiped (`PeekBack`, `Modifier.peekBack`);
-  let go they close from there, taken back they return. With reduced motion they only close.
-  A page does the same over the page below it (`ui/PageStack.kt`), which is really drawn there and
+- Back's gesture (`ui/BackPeek.kt`, 8Etc6fBo; off by default, Back only closes): how the open card, the search,
+  a page, a sheet and a sheet's page follow the finger is a style to try, each its own switch (`DevSwitches`:
+  Back from the card, between pages, …). Let go they close from there, taken back they return. With reduced
+  motion they only close.
+  A page follows over the page below it (`ui/PageStack.kt`), which is really drawn there and
   stays as it is when it comes to the top; while it's below it gets a `Chrome` of its own and
-  `RouteScope.below`, so what it tells the app waits until it's on top. The bar's open card starts to
-  close (`BarCardState.back`); the bar itself never moves.
+  `RouteScope.below`, so what it tells the app waits until it's on top. The bar itself never moves.
 - Quick access over the app (`ui/DevQuick.kt`, V0rpCec4; off by default: `DevSwitches.QuickAccess`): a movable
   button that opens Settings › Developer and goes back. It is a window of its own, no larger than the button, so
   touches beside it stay the app's, and goes on top again when a sheet or dialog opens. The inspector's tree
   doesn't have it: touch it by its place (`inspect/steps/quick-access.steps`).
-- Looks to try (6XKp4yOX; `DevSwitches.looks`, Settings › Developer › Looks to try, with presets and a
+- Looks to try (6XKp4yOX; `DevSwitches.looks`, Settings › Developer › Looks to try, with a
   reset; off by default, but for header F, the usual one, MGk4MvrT): how islands stand out (`ui/IslandLook.kt`), the items' colour in groups D, the
   list showing through header F, and glass (`ui/Glass.kt`): what's behind is drawn into a layer
   (`Modifier.glassSource`), which a `Pane` draws again, blurred by the platform's RenderEffect, recorded

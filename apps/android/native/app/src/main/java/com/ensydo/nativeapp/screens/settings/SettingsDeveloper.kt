@@ -34,7 +34,6 @@ import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.ItemTone
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.LookPreset
 import com.ensydo.nativeapp.ui.SlideTuning
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextButton
@@ -89,9 +88,9 @@ internal fun LazyListScope.developer(dev: DevState, onChange: ((DevState) -> Dev
         }
     }
     if (looks.isNotEmpty()) item(key = "dev-looks", contentType = "group") {
-        Group("Looks to try", modifier = Modifier.padding(bottom = 24.dp).testTag("dev-looks"), note = "A preset sets everything in this group at once; change what you like after it. Reset goes back to the usual look.") {
-            Presets(dev, onChange)
+        Group("Looks to try", modifier = Modifier.padding(bottom = 24.dp).testTag("dev-looks"), note = "Reset goes back to the usual look.") {
             Switches(looks, dev, onChange)
+            TextButton(onClick = { onChange { it.without(DevSwitches.looks) } }, enabled = dev.sets(DevSwitches.looks), modifier = Modifier.padding(horizontal = 16.dp).testTag("dev-looks-reset")) { Txt("Reset looks", Type.row, LocalContentColor.current) }
         }
     }
 }
@@ -119,23 +118,6 @@ private fun sampleOf(s: DevSwitch, dev: DevState): (@Composable () -> Unit)? = w
     DevSwitches.ItemDay, DevSwitches.ItemDayTint -> { { ItemSample(dev, dark = false) } }
     DevSwitches.ItemNight, DevSwitches.ItemNightTint -> { { ItemSample(dev, dark = true) } }
     else -> null
-}
-
-/** Good combinations, one tap each (the one that's set now is lit), and all of the group off. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Presets(dev: DevState, onChange: ((DevState) -> DevState) -> Unit) {
-    val c = LocalColors.current
-    val set = dev.of(DevSwitches.looks)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Txt("Presets", Type.row, c.foreground)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LookPreset.all.forEach { p -> ChoiceChip(p.name, p.on == set, "dev-preset-${p.key}") { onChange { it.with(DevSwitches.looks, p.on) } } }
-        }
-        val now = LookPreset.all.firstOrNull { it.on == set }
-        Txt(now?.desc ?: if (set.isEmpty()) "The usual look." else "A mix of your own.", Type.meta, c.mutedForeground, Modifier.testTag("dev-preset-now"), maxLines = 4)
-        TextButton(onClick = { onChange { it.with(DevSwitches.looks, emptySet()) } }, enabled = set.isNotEmpty(), modifier = Modifier.testTag("dev-looks-reset")) { Txt("Reset looks", Type.row, LocalContentColor.current) }
-    }
 }
 
 /** What the back gesture's Slide can start from: all five of its sliders at once (the one set now is lit). */
