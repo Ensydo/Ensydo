@@ -804,6 +804,42 @@ nonisolated final class TourTests: XCTestCase {
     see(file, "the picture on its task")
   }
 
+  /// Notes are read by their looks, and a box in them is ticked without editing them.
+  // @feature:tasks.description
+  @MainActor func testFormattedNotes() {
+    let app = launch("-demo", "YES", "-card", "Water the plants")
+    let notes = app.field("notes")
+    see(notes, "the notes")
+    notes.tap()
+    notes.enter(
+      "# Balcony\nTwice a week, *not* at noon.\n- [ ] Tomatoes\n- [x] Basil\n> Ask Tom\n\n"
+        + "1. Fill the can\n2. Water\n\n|Plant|Litres|\n|-|-:|\n|Tomatoes|2|\n|Basil|1|\n")
+    app.field("title").tap()
+    let box = app.buttons["note box Tomatoes"]
+    see(box, "the box")
+    XCTAssert(app.any("Balcony").exists, "the heading without its sign")
+    see(app.any("note table"), "the table")
+    look(1.5)
+    XCTAssertEqual(box.label, "Complete Tomatoes")
+    box.tap()
+    let on = XCTNSPredicateExpectation(predicate: .init(format: "label == 'Reopen Tomatoes'"), object: box)
+    XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 15), .completed, "the box isn't ticked")
+
+    // Kept, and the rest is as it was written.
+    app.buttons["close card"].tap()
+    let row = app.any("open Water the plants")
+    see(row, "the list")
+    row.tap()
+    see(box, "the box again")
+    XCTAssertEqual(box.label, "Reopen Tomatoes")
+    look(2)
+    app.any("Balcony").tap()
+    let now = app.field("notes").stringValue
+    XCTAssert(
+      now?.hasPrefix("# Balcony\nTwice a week, *not* at noon.\n\n- [x] Tomatoes\n- [x] Basil\n") == true,
+      "the notes changed: \(now ?? "")")
+  }
+
   @MainActor private func tile(of file: URL) -> XCUIElement {
     let app = launch(
       "-demo", "YES", "-card", "Water the plants", "-attach", file.path, "-owntiles", "YES")
