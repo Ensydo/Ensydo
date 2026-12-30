@@ -294,3 +294,63 @@ test('phone: a task tapped while the last one still closes from its button stays
     }
   await ctx.close();
 });
+
+/** An open task moved to another list stays open over the list it was opened in: no page of its own */
+// @feature:views.url-links
+for (const phone of [true, false])
+  test(`${phone ? 'phone' : 'desktop'}: a task moved to another list while open doesn't open again with Back, deleted or not (8ckF0Qeb)`, async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext(
+      phone
+        ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }
+        : { viewport: { width: 1280, height: 800 } },
+    );
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-moved-back-${Date.now()}-${phone ? 'p' : 'd'}`, async (s) => {
+      await s.list('Errands', { tasks: ['Buy stamps', 'Post the letter'] });
+      await s.list('Work', { tasks: ['Report'] });
+    });
+    const heading = a.getByRole('heading', { level: 1 }).first();
+    const detail = a.getByTestId('task-detail').filter({ visible: true });
+    const view = async (name: string) => {
+      if (phone) await phoneView(a, name);
+      else await a.locator('[data-sidebar="sidebar"]').getByRole('link', { name }).first().click();
+      await expect(heading).toHaveText(name);
+    };
+    for (const [title, deleted] of [
+      ['Buy stamps', false],
+      ['Post the letter', true],
+    ] as const) {
+      await view('Inbox');
+      await view('Errands');
+      const url = a.url();
+      await tasks(a).filter({ hasText: title }).getByTestId('task-title').click();
+      await expect(a).toHaveURL(/\/t\//);
+      const code = () => new URL(a.url()).pathname.split('/').at(-1);
+      const opened = code();
+      await detail.getByTestId('detail-more').click();
+      await a.getByTestId('more-move').click();
+      await a.getByTestId('move-target').filter({ hasText: 'Work' }).first().click();
+      // Its new address (the moved task's own code), over the list it was opened in.
+      await expect.poll(code).not.toBe(opened);
+      await expect(a).toHaveURL(/\/l\/.*\/t\//);
+      await expect(detail).toBeVisible();
+      await expect(heading).toHaveText('Errands');
+      if (deleted) {
+        await detail.getByTestId('detail-more').click();
+        await a.getByTestId('detail-delete').click();
+        await expect(detail).toHaveCount(0);
+        await expect(a).toHaveURL(url);
+      } else if (phone) {
+        await a.goBack();
+        await expect(detail).toHaveCount(0);
+        await expect(a).toHaveURL(url);
+        await expect(heading).toHaveText('Errands');
+      }
+      await a.goBack();
+      await expect(heading, 'the view before').toHaveText('Inbox');
+      await expect(detail).toHaveCount(0);
+    }
+    await ctx.close();
+  });

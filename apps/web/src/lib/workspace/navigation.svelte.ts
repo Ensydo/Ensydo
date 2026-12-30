@@ -229,6 +229,11 @@ export class Navigation {
   #placing: string | null = null;
   /** Counts those: an older one of the same URL, cut short, ends without clearing `#placing` */
   #placings = 0;
+  /**
+   * The URL as it last said what's open, and the view it stood for. A task's address in its own
+   * list doesn't name the view: moved to another list meanwhile, it reads as that one's.
+   */
+  #said: { path: string; view: string } | null = null;
   /** Bumped when that landed after what's open changed again: the URL is written once more */
   #behind = $state(0);
   /** The URL has been written once */
@@ -632,6 +637,7 @@ export class Navigation {
           this.#owedView = null;
           this.#wroteUrl = true;
           this.#started = true;
+          this.#said = urlView === null ? null : { path: here, view: urlView };
           return;
         }
         const from = this.#read(here);
@@ -652,6 +658,7 @@ export class Navigation {
         const sameView =
           !this.#wroteUrl ||
           from.view === urlView ||
+          (this.#said?.path === here && this.#said.view === urlView) ||
           (from.view === '' && urlView === this.#view.inbox?.id) ||
           from.view === null;
         // A new view from inside a sheet or dialog that closes with it (a search result, a list
@@ -724,6 +731,7 @@ export class Navigation {
         const replace = sameView && !(opening && !sheetEntry);
         if (this.#writing !== null && this.#writingReplace) this.#superseded = this.#writing;
         this.#writing = target;
+        this.#said = urlView === null ? null : { path: target, view: urlView };
         this.#writingReplace = replace;
         this.#writingFrom = page.url.href;
         const write = ++this.#writes;
