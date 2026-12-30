@@ -8,7 +8,7 @@ extension Session {
   struct Unadded {
     let store: String
     let title: String
-    let rest: NewTask.Draft
+    var rest: NewTask.Draft
   }
 
   /// What was typed in the pages that keep it while the app runs, as their store closed.
@@ -33,6 +33,26 @@ extension Session {
   public func leave(_ title: String, _ rest: NewTask.Draft, in store: String?, first: Bool = false) {
     guard let store else { return }
     unadded.insert(Unadded(store: store, title: title, rest: rest), at: first ? 0 : unadded.count)
+  }
+
+  /// Files picked for a new task that came after its form closed, or that an earlier run left: with
+  /// what's kept of one, or a new one's.
+  public func leave(_ files: [Picked], in store: String?) {
+    guard let store else { return }
+    let known = Set(unaddedFiles(in: store).map(\.id))
+    let files = files.filter { !known.contains($0.id) }
+    guard !files.isEmpty else { return }
+    if let at = unadded.lastIndex(where: { $0.store == store }) {
+      unadded[at].rest.files += files
+    } else {
+      var rest = NewTask.Draft()
+      rest.files = files
+      leave("", rest, in: store)
+    }
+  }
+
+  func unaddedFiles(in store: String) -> [Picked] {
+    unadded.filter { $0.store == store }.flatMap(\.rest.files)
   }
 
   /// The next new task written and not added here, which is then its form's.

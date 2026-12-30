@@ -105,6 +105,10 @@ extension Session {
       offerShares()
       return "files"
     }
+    guard unaddedFiles(in: profile.store).isEmpty else {
+      offerShares()
+      return "new_files"
+    }
     do {
       // First: without either entry the store would have no key.
       try keep(Aside(profile: profile))
