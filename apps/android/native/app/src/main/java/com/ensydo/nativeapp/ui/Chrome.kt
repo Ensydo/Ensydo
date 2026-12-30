@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.setValue
@@ -278,8 +279,15 @@ class Chrome {
     /** How far the list is still drawn higher (px) for a card that went without riding out; it sinks back ([rememberPlusRoom]). */
     internal var sinking by mutableFloatStateOf(0f)
 
+    /** Which list that was: a board's column, by its key (null: the page's). */
+    internal var sunkKey by mutableStateOf<String?>(null)
+
     /** The page's list, as it makes room for them. */
     internal var plusRoom by mutableStateOf<PlusRoom?>(null)
+
+    /** A board's columns on screen, by their keys: each makes its own room, and the page's list none; and the one + is dragged over ([rememberColumnRoom]). */
+    internal val plusColumns = mutableStateMapOf<String, PlusRoom>()
+    internal var plusColumn by mutableStateOf<PlusRoom?>(null)
 
     /** The + grows back in its corner: the card that came from it went elsewhere. */
     var plusGrows by mutableStateOf(false)

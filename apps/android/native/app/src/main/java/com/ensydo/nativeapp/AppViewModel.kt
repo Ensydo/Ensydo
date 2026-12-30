@@ -5926,12 +5926,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * nobody wrote, or whose failure is said elsewhere. [card]: the new task's card it's from, whose
      * files attach once the core has added it; not sent, they stay on the card, kept with its draft.
      */
-    fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null, ignored: List<String> = emptyList(), draft: NewTaskDraft? = null, note: Boolean = false, beside: Beside? = null, pinned: Boolean = false, inbox: Boolean = false, card: NewCard? = null, keep: Boolean = true): Boolean {
+    fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null, ignored: List<String> = emptyList(), draft: NewTaskDraft? = null, note: Boolean = false, beside: Beside? = null, pinned: Boolean = false, inbox: Boolean = false, card: NewCard? = null, keep: Boolean = true, list: String? = null): Boolean {
         // A profile leaving its store takes no new task (told as not written: [LocalMove.Host.moving]).
         if (title.isBlank() && draft?.filled != true || unlockedAs == null || state.localMoveBusy) return false
         val d = driver ?: return false
         if (!canAdd(inbox)) return false
-        val from = addedFrom(section, spot, beside, pinned, inbox)
+        val from = addedFrom(section, spot, beside, pinned, inbox, list)
         val at = now()
         val sent = d.send {
             val input = JSONObject().put("text", title.trim()).put("ignored", JSONArray(ignored)).put("now", at).put("note", note)
@@ -6031,13 +6031,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /**
      * Where a task is added from, as the core's add gets it ([addedFromJson]): the screen is taken
      * now (the tap's); its JSON is written where it's sent, off the main thread. [inbox]: for the
-     * Inbox, whatever the screen.
+     * Inbox, whatever the screen; [list]: for that one (an area's board, which has several).
      */
-    fun addedFrom(section: String? = null, spot: CalendarSpot? = null, beside: Beside? = null, pinned: Boolean = false, inbox: Boolean = false): AddFrom {
+    fun addedFrom(section: String? = null, spot: CalendarSpot? = null, beside: Beside? = null, pinned: Boolean = false, inbox: Boolean = false, list: String? = null): AddFrom {
         if (inbox) return AddFrom { JSONObject().put("from", "other") }
         val route = nav.current
         // (The list on screen: the open one, `spaceId`, follows a frame after Back.)
-        val space = if (route is Route.List) route.id else if (route == Route.Inbox) state.inboxId ?: state.spaceId else null
+        val space = list ?: if (route is Route.List) route.id else if (route == Route.Inbox) state.inboxId ?: state.spaceId else null
         return AddFrom { addedFromJson(route, space, section, spot, beside, pinned) }
     }
 

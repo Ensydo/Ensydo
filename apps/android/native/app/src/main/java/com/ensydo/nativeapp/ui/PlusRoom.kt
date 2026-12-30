@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -59,6 +60,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.lucide.Inbox
@@ -70,10 +72,11 @@ import kotlinx.coroutines.flow.collectLatest
 /**
  * The room a page's rows make where + dragged over them would add ([Chrome.plus]). Only drawing:
  * the page's rows are drawn in pieces, those below the gap lower, so no row is measured, placed or
- * recomposed for it, however long the list is, and every page's rows can do it.
+ * recomposed for it, however long the list is, and every page's rows can do it. On a board each
+ * column has its own, by its [key]: only what's in the column counts there ([mine]).
  */
 @Stable
-internal class PlusRoom {
+internal class PlusRoom(val key: String? = null) {
     private class Gap(val spot: PlusSpot, val from: Float, val to: Float)
 
     /** The gaps opening and closing; together they're one room wide while + goes from one to the next. */
@@ -95,7 +98,7 @@ internal class PlusRoom {
 
     fun covered(ui: Chrome, by: Float) {
         cover = by
-        ui.plus.top = top + inset + cover
+        if (key == null) ui.plus.top = top + inset + cover
     }
 
     /** The list is at [bounds] (the root's px), its first [inset] px under the header, its rows [side] px further in than usual. */
@@ -104,18 +107,41 @@ internal class PlusRoom {
         left = bounds.left
         width = bounds.width
         this.inset = inset
-        ui.plus.top = bounds.top + inset + cover
-        ui.plus.left = bounds.left
-        ui.plus.width = bounds.width
         this.side = side
+        if (key == null || ui.plusColumn === this) tell(ui)
+    }
+
+    /** + is dragged over this list: where it is ([PlusDrag.top]). */
+    internal fun tell(ui: Chrome) {
+        ui.plus.top = top + inset + cover
+        ui.plus.left = left
+        ui.plus.width = width
         ui.plus.side = side
     }
+
+    /** Where its rows start and end across the page (px in the root). */
+    internal val rowsFrom get() = left + side
+    internal val rowsTo get() = left + width - side
+
+    /** How far [x] (the root's px) is beside the list; null: it isn't laid out yet. */
+    internal fun off(x: Float): Float? = if (width <= 0f) null else max(0f, max(left - x, x - left - width))
+
+    /** What's at [r] (the root's px) is in this list: a board's other columns have theirs beside it. */
+    internal fun mine(r: Rect): Boolean = key == null || r.width > 0f && r.center.x in left..left + width
+
+    /** Where + can go in this list ([plusSpots]). */
+    internal fun spots(ui: Chrome): Map<PlusSpot, Float> =
+        if (key == null) plusSpots(ui.plusBounds, ui.plusHeads, ui.subBounds)
+        else plusSpots(ui.plusBounds.filterValues(::mine), ui.plusHeads.filterValues(::mine), ui.subBounds.filterValues(::mine))
+
+    /** How far this list is drawn higher for a place in it ([plusLift]); a board's other columns stay. */
+    private fun lift(ui: Chrome): Float = if (key == ui.liftKey) ui.plusLift() else 0f
 
     val open by derivedStateOf { gaps.isNotEmpty() }
 
     /** What's laid out at [y] (px in the list) is drawn this much lower. */
     internal fun shiftAt(ui: Chrome, y: Float): Float {
-        var shift = -ui.plusLift()
+        var shift = -lift(ui)
         if (open) for (cut in cuts(ui)) if (cut.at <= y) shift += cut.moves
         return shift
     }
@@ -147,8 +173,11 @@ internal class PlusRoom {
     fun wanted(ui: Chrome): Set<PlusSpot> {
         // (Read, for the rows that come.)
         ui.plus.moves
-        val spots = plusSpots(ui.plusBounds, ui.plusHeads, ui.subBounds)
-        return (listOf(ui.plus.drop?.spot) + ui.places.map { p -> p.spot.takeIf { p.open } }).filterNotNull()
+        // (On a board the columns make the room.)
+        if (key == null && ui.plusColumns.isNotEmpty()) return emptySet()
+        val spots = spots(ui)
+        val drop = ui.plus.drop?.spot?.takeIf { key == null || ui.plusColumn === this }
+        return (listOf(drop) + ui.places.map { p -> p.spot.takeIf { p.open && p.key == key } }).filterNotNull()
             .filterTo(LinkedHashSet()) { it in spots || it in ui.plusCells || keeps(ui, it) }
     }
 
@@ -167,7 +196,7 @@ internal class PlusRoom {
      * takes that much of the room, so what's below stays where it's drawn and glides from there.
      */
     private fun cuts(ui: Chrome): List<Cut> {
-        val spots = plusSpots(ui.plusBounds, ui.plusHeads, ui.subBounds)
+        val spots = spots(ui)
         val room = PLUS_ROOM_DP * ui.plus.px
         val out = ArrayList<Cut>(gaps.size + 1)
         for (g in gaps) {
@@ -176,7 +205,7 @@ internal class PlusRoom {
             val share = share(g)
             val place = ui.places.firstOrNull { it.spot == g.spot }
             val seen = spots[g.spot]?.let { it - top }
-            val r = place?.id()?.let { ui.plusBounds[it] ?: ui.rowBounds[it] }
+            val r = place?.id()?.let { ui.plusBounds[it] ?: ui.rowBounds[it] }?.takeIf(::mine)
             if (place != null && r == null && seen != null) place.at = seen
             when {
                 r == null -> (seen ?: place?.base()?.takeUnless { it.isNaN() })?.let { out += Cut(g.spot, it, share, share * room) }
@@ -236,7 +265,7 @@ internal class PlusRoom {
             }
             shift += cut.moves
         }
-        val own = place.row()
+        val own = place.row()?.takeIf(::mine)
         if (y == null) return own
         val gap = Rect(left + side + 8f * px, top + y + 4f * px, left + width - side - 8f * px, top + y + (PLUS_ROOM_DP - 4f) * px)
         return if (own == null) gap else lerpRect(own.translate(0f, shift), gap, share)
@@ -261,11 +290,11 @@ internal class PlusRoom {
     }
 
     /** Where what's laid out at [y] (the root's px) is drawn. */
-    internal fun drawnAt(ui: Chrome, y: Float): Float = y - ui.plusLift() + cuts(ui).filter { it.at <= y - top }.sumOf { it.moves.toDouble() }.toFloat()
+    internal fun drawnAt(ui: Chrome, y: Float): Float = y - lift(ui) + cuts(ui).filter { it.at <= y - top }.sumOf { it.moves.toDouble() }.toFloat()
 
     /** Whether what's drawn at [y] (px in the list) is drawn elsewhere than it is. */
     private fun movedAt(ui: Chrome, y: Float): Boolean {
-        var shift = -ui.plusLift()
+        var shift = -lift(ui)
         if (!open && shift == 0f) return false
         for (cut in cuts(ui)) {
             if (y < cut.at + shift) break
@@ -291,7 +320,7 @@ internal class PlusRoom {
 
     /** The list drawn with its gaps, higher by what the open card would cover of its place ([plusLift]). */
     fun parts(ui: Chrome, listState: LazyListState) = Modifier.drawWithContent {
-        val lift = ui.plusLift()
+        val lift = lift(ui)
         if (!open && lift == 0f) {
             drawContent()
             return@drawWithContent
@@ -318,9 +347,7 @@ internal class PlusRoom {
 internal fun rememberPlusRoom(ui: Chrome, listState: LazyListState): PlusRoom {
     val room = remember(ui) { PlusRoom() }
     val spec = LocalMotion.current.tween<Float>(EnsydoTokens.duration.move, easing = Ease.Out)
-    LaunchedEffect(room, spec) {
-        snapshotFlow { room.lates to room.wanted(ui) }.collectLatest { (_, it) -> if (it.isNotEmpty() || room.open) room.to(it, spec) }
-    }
+    Parts(ui, room, spec)
     DisposableEffect(ui, room) {
         ui.plusRoom = room
         onDispose { if (ui.plusRoom === room) ui.plusRoom = null }
@@ -329,16 +356,53 @@ internal fun rememberPlusRoom(ui: Chrome, listState: LazyListState): PlusRoom {
     LaunchedEffect(ui, spec) {
         snapshotFlow { ui.sinking > 0f }.collectLatest { if (it) animate(ui.sinking, 0f, animationSpec = spec) { v, _ -> ui.sinking = v } }
     }
-    PlaceGives(ui, room)
-    PlusScrolls(ui, listState)
+    PlaceGives(ui)
+    PlusScrolls(ui, listState, over = { ui.plusColumns.isEmpty() })
     return room
 }
 
-/** Scrolls [state] while + is near its edges and [over] it. */
+/** [room]'s gaps open and close as + goes. */
 @Composable
-internal fun PlusScrolls(ui: Chrome, state: ScrollableState, over: () -> Boolean = { true }) {
+private fun Parts(ui: Chrome, room: PlusRoom, spec: AnimationSpec<Float>) = LaunchedEffect(room, spec) {
+    snapshotFlow { room.lates to room.wanted(ui) }.collectLatest { (_, it) -> if (it.isNotEmpty() || room.open) room.to(it, spec) }
+}
+
+/**
+ * The [PlusRoom] of a board's column [key], whose cards are [list]: + dragged over the column parts
+ * its rows and scrolls it, once its [page]'s header has folded, as under a finger.
+ */
+// @feature:tasks.add-drag-plus
+@Composable
+internal fun rememberColumnRoom(ui: Chrome, key: String, list: LazyListState, page: ScrollableState? = null): PlusRoom {
+    val room = remember(ui, key) { PlusRoom(key) }
+    Parts(ui, room, LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out))
+    DisposableEffect(ui, room) {
+        ui.plusColumns[key] = room
+        onDispose {
+            if (ui.plusColumns[key] === room) ui.plusColumns.remove(key)
+            if (ui.plusColumn === room) ui.plusColumn = null
+        }
+    }
+    PlusScrolls(ui, list, over = { ui.plusColumn === room }) { by ->
+        if (by > 0f) page?.dispatchRawDelta(by)?.takeIf { it != 0f } ?: list.scrollBy(by)
+        else list.scrollBy(by).takeIf { it != 0f } ?: page?.dispatchRawDelta(by) ?: 0f
+    }
+    return room
+}
+
+/** A board's column's [list], drawn with the room it makes for +: its rows [side] further in than a page's, [gap] apart (cards: they part in the middle of it, the first one above itself too). */
+@Composable
+internal fun Modifier.plusColumn(ui: Chrome, room: PlusRoom, list: LazyListState, side: Dp = 0.dp, gap: Dp = 0.dp): Modifier {
+    val (sidePx, gapPx) = with(LocalDensity.current) { side.toPx() to gap.toPx() }
+    return onGloballyPositioned { room.placed(ui, Rect(it.positionInRoot(), it.size.toSize()), -gapPx / 2f, sidePx) }.then(room.taps(ui)).then(room.parts(ui, list))
+}
+
+/** Scrolls [state] ([scroll]) while + is near its edges and [over] it. */
+@Composable
+internal fun PlusScrolls(ui: Chrome, state: ScrollableState, over: () -> Boolean = { true }, scroll: suspend (Float) -> Float = { state.scrollBy(it) }) {
     val px = LocalDensity.current.density
     val isOver by rememberUpdatedState(over)
+    val scrolls by rememberUpdatedState(scroll)
     // Frames are asked for only while the finger is near an edge.
     LaunchedEffect(ui, state, px) {
         val edge = derivedStateOf { ui.plusScroll() != 0f && isOver() }
@@ -352,7 +416,7 @@ internal fun PlusScrolls(ui: Chrome, state: ScrollableState, over: () -> Boolean
                 if (seconds == 0f) continue
                 // (Where the last frame's scroll put the rows.)
                 ui.plusAim()
-                if (state.scrollBy(ui.plusScroll() * SCROLL_DP * px * seconds) == 0f) break
+                if (scrolls(ui.plusScroll() * SCROLL_DP * px * seconds) == 0f) break
             }
         }
     }

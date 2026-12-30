@@ -206,6 +206,8 @@ data class CardRequest(
     val origin: CardOrigin,
     val nonce: Long = System.nanoTime(),
     val section: String? = null,
+    /** A new task's list, where the page has several ([section]'s: an area's board); null: the page's. */
+    val list: String? = null,
     val at: CalendarSpot? = null,
     /** Opens with its ⋯ menu shown (a row swiped to Menu). */
     val more: Boolean = false,
