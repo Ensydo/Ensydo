@@ -99,8 +99,9 @@ export const FEATURES: Feature[] = [
   // Android: tapping a doc, sheet or zip shows a page with Open with, Share and Download (the web downloads at once).
   { id: 'attachments.download-share', title: 'Download or share an attachment', web: 'done', android: 'done', ios: 'done' },
   { id: 'attachments.drawing', title: 'Draw a sketch attached to a task or comment and edit it again', web: 'done', android: 'done' },
-  { id: 'attachments.edit-picture', title: 'Edit a picture: crop, rotate, draw, arrow, box, blur', web: 'done', android: 'done' },
-  { id: 'attachments.edit-picture-pinch', title: 'In the picture editor, one finger draws and two fingers pinch and pan', web: 'done', android: 'done' },
+  // iOS edits HEIC too, which its camera writes and the others can't read.
+  { id: 'attachments.edit-picture', title: 'Edit a picture: crop, rotate, draw, arrow, box, blur', web: 'done', android: 'done', ios: 'done' },
+  { id: 'attachments.edit-picture-pinch', title: 'In the picture editor, one finger draws and two fingers pinch and pan', web: 'done', android: 'done', ios: 'done' },
   { id: 'attachments.remove', title: 'Remove an attachment with Undo', web: 'done', android: 'done', ios: 'done' },
   // Android reads PDFs, scanned or not, on Android 15 or an updated 12 to 14; what another device read is found on all.
   { id: 'attachments.text-search', title: 'Search finds words inside attached PDFs, text files and OCR-read pictures', web: 'done', android: 'done', ios: 'done' },

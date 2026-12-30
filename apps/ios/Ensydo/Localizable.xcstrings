@@ -4133,6 +4133,16 @@
         }
       }
     },
+    "Arrow": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pfeil"
+          }
+        }
+      }
+    },
     "As in Settings": {
       "localizations": {
         "de": {
@@ -4773,6 +4783,16 @@
         }
       }
     },
+    "Black": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schwarz"
+          }
+        }
+      }
+    },
     "Black out private parts": {
       "localizations": {
         "de": {
@@ -4789,6 +4809,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Blau"
+          }
+        }
+      }
+    },
+    "Blur": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verpixeln"
           }
         }
       }
@@ -4819,6 +4849,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Auf einem anderen Gerät gekauft."
+          }
+        }
+      }
+    },
+    "Box": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rahmen"
           }
         }
       }
@@ -5953,6 +5993,16 @@
         }
       }
     },
+    "Couldn’t save the edited picture.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das bearbeitete Bild konnte nicht gespeichert werden."
+          }
+        }
+      }
+    },
     "Couldn’t save your keys: the server didn’t answer. Try again in a moment.": {
       "localizations": {
         "de": {
@@ -6109,6 +6159,32 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erstellt %@ · nie benutzt"
+          }
+        }
+      }
+    },
+    "Crop": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuschneiden"
+          }
+        }
+      }
+    },
+    "crop.free": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frei"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free"
           }
         }
       }
@@ -6779,6 +6855,26 @@
         }
       }
     },
+    "Discard": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwerfen"
+          }
+        }
+      }
+    },
+    "Discard your edits?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen verwerfen?"
+          }
+        }
+      }
+    },
     "Does it too": {
       "localizations": {
         "de": {
@@ -6925,6 +7021,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zieh über alles Private, um es zu schwärzen. Nur diese Fassung wird gesendet."
+          }
+        }
+      }
+    },
+    "Drag over what to hide": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über das ziehen, was verborgen werden soll"
+          }
+        }
+      }
+    },
+    "Draw": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeichnen"
           }
         }
       }
@@ -9495,6 +9611,16 @@
         }
       }
     },
+    "Keep editing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiter bearbeiten"
+          }
+        }
+      }
+    },
     "Keep “%@” as text": {
       "localizations": {
         "de": {
@@ -10057,6 +10183,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Höchstens"
+          }
+        }
+      }
+    },
+    "Line width": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strichstärke"
           }
         }
       }
@@ -13017,6 +13153,16 @@
         }
       }
     },
+    "Pen": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stift"
+          }
+        }
+      }
+    },
     "People": {
       "localizations": {
         "de": {
@@ -13153,6 +13299,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bild"
+          }
+        }
+      }
+    },
+    "Picture being edited": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bild in Bearbeitung"
+          }
+        }
+      }
+    },
+    "Picture edited": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bild bearbeitet"
+          }
+        }
+      }
+    },
+    "picture.edit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeiten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
           }
         }
       }
@@ -13489,6 +13671,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rot"
+          }
+        }
+      }
+    },
+    "Redo": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederholen"
           }
         }
       }
@@ -14119,6 +14311,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rosé"
+          }
+        }
+      }
+    },
+    "Rotate left": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach links drehen"
           }
         }
       }
@@ -15479,6 +15681,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quellcode"
+          }
+        }
+      }
+    },
+    "Square": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quadrat"
           }
         }
       }
@@ -17533,6 +17745,16 @@
         }
       }
     },
+    "This picture can’t be edited.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Bild lässt sich nicht bearbeiten."
+          }
+        }
+      }
+    },
     "This server can’t send email, so there’s no code to confirm with.": {
       "localizations": {
         "de": {
@@ -18949,6 +19171,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Welche Funktionen dieses Gerät nutzt, unter einer zufälligen ID dieses Geräts. Nie, was du schreibst, nicht mit deinem Konto verbunden."
+          }
+        }
+      }
+    },
+    "White": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiß"
           }
         }
       }
