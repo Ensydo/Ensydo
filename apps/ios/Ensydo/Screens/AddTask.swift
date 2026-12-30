@@ -208,11 +208,11 @@ extension DynamicViewContent {
 }
 
 extension View {
-  /// The plus can be let go anywhere on it.
+  /// The plus can be let go anywhere on it, a part of a List's row.
   func takesPlus(letGo: @escaping () -> Void) -> some View { modifier(PlusOn(letGo: letGo)) }
 
   /// The plus can be let go between things that stand side by side, `pitch` apart, before the first
-  /// and after the last too. `place`: before which one it goes when it's let go there.
+  /// and after the last too, in a List's row. `place`: before which one it goes when it's let go there.
   func takesPlus(
     between count: Int, pitch: CGFloat, gap: CGFloat, high: CGFloat? = nil,
     place: @escaping (Int) -> Int = { $0 }, letGo: @escaping (Int) -> Void
@@ -229,11 +229,11 @@ private struct PlusOn: ViewModifier {
   func body(content: Content) -> some View {
     content
       .background(over ? Tone.accent : .clear, in: .rect(cornerRadius: Corner.row, style: .continuous))
-      .onDrop(
-        of: [.text],
-        delegate: PlusDrop { at in
+      .background {
+        RowDrop { at in
           if over != (at != nil) { over = at != nil }
-        } letGo: { _ in letGo() })
+        } letGo: { _ in letGo() }
+      }
   }
 }
 
@@ -258,12 +258,12 @@ private struct PlusBetween: ViewModifier {
             .allowsHitTesting(false)
         }
       }
-      .onDrop(
-        of: [.text],
-        delegate: PlusDrop { at in
+      .background {
+        RowDrop { at in
           let now = at.map(before)
           if now != over { over = now }
-        } letGo: { letGo(before($0)) })
+        } letGo: { letGo(before($0)) }
+      }
   }
 
   /// The one that it's in front of.
