@@ -102,7 +102,7 @@ enum Place: Hashable {
 final class Ways {
   var tab = MainTab.first {
     didSet {
-      if tab != oldValue { see(.tab(tab)) }
+      if tab != oldValue, let view = Self.view(tab) { see(view) }
       keep()
     }
   }
@@ -123,18 +123,22 @@ final class Ways {
   /// How tall a page's own bar over the tabs is: what's said stands above it.
   var bar: CGFloat = 0
 
-  /// A tab, a list or a filter, as Search offers it again.
-  enum Seen: Hashable {
-    case tab(MainTab), list(String), filter(String), assigned
+  /// Told what's opened, for Search to offer it again.
+  @ObservationIgnored var recents: Recents? {
+    didSet {
+      for place in early { recents?.opened(place) }
+      early = []
+    }
   }
-  /// Those opened last since the app started, newest first.
-  private(set) var seen: [Seen] = MainTab.first == .browse ? [] : [.tab(MainTab.first)]
+  /// What was opened before it was there.
+  @ObservationIgnored private var early: [LastView] = []
 
   init() {
-    guard MainTab.asked == nil, let last = LastView.kept(in: Launch.looks) else { return }
-    let page = Self.opening(last).page
+    let last = MainTab.asked == nil ? LastView.kept(in: Launch.looks) : nil
+    let page = last.flatMap { Self.opening($0).page }
     if let page { pages[.browse] = [page] }
     if page == nil, tab == .browse { returning = last }
+    if let first = Self.view(tab) ?? page.flatMap(Self.view) { see(first) }
   }
 
   /// The tab `last` is on, and its page there; no page: the tab's own, or a list's, whose name
@@ -224,14 +228,25 @@ final class Ways {
     switch place {
     case .list(let list): see(.list(list.id))
     case .filter(let filter): see(.filter(filter.id))
-    case .assigned: see(.assigned)
+    case .assigned: see(.page(.assigned))
     default: break
     }
   }
 
-  private func see(_ place: Seen) {
-    guard place != .tab(.browse) else { return }
-    seen = Array(([place] + seen.filter { $0 != place }).prefix(8))
+  /// To a view that's always there: its tab, or its page over Browse.
+  func go(_ to: LastView) {
+    let (tab, page) = Self.opening(to)
+    if let page { pages[tab] = [page] }
+    self.tab = tab
+  }
+
+  /// Those Search has a name for; the other pages are offered by Browse.
+  private func see(_ place: LastView) {
+    switch place {
+    case .inbox, .list, .filter, .page(.today), .page(.upcoming), .page(.routines), .page(.assigned):
+      if let recents { recents.opened(place) } else { early.append(place) }
+    case .page: break
+    }
   }
 
   /// What was kept of tasks gone elsewhere; `id`: that one.
@@ -379,6 +394,11 @@ private struct Tabs: View {
     }
     .overlay { TipHost(covered: covered) }
     .onChange(of: ways.tab) { if ways.tab == .routines { session.guide.went() } }
+    // @feature:views.jump-to-recent
+    .onAppear { ways.recents = session.recents }
+    .onChange(of: card.task, initial: true) {
+      if let id = card.task?.id { session.recents.opened(task: id) }
+    }
     // What another app shared is a task now. It opens, unless something else is open already.
     .onChange(of: session.sharedIn, initial: true) {
       guard let id = session.sharedIn else { return }

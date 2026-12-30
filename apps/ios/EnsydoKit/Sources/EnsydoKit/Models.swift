@@ -907,7 +907,7 @@ public struct SearchResults: Hashable, Sendable, Decodable {
     public let start: Int?
     public var id: String { key }
   }
-  public enum FilterKind: String, Sendable, Decodable, CaseIterable {
+  public enum FilterKind: String, Sendable, Codable, CaseIterable {
     case tag, list, person, status
 
     /// What it's typed as.
@@ -920,8 +920,8 @@ public struct SearchResults: Hashable, Sendable, Decodable {
       }
     }
   }
-  /// A filter on or offered.
-  public struct Filter: Hashable, Sendable, Decodable, Identifiable {
+  /// A filter on or offered. Written without its mark, which may be another by the time it's read.
+  public struct Filter: Hashable, Sendable, Codable, Identifiable {
     public let kind: FilterKind
     /// What it is in a query.
     public let token: String
@@ -937,6 +937,23 @@ public struct SearchResults: Hashable, Sendable, Decodable {
       name = tag
       you = false
       mark = nil
+    }
+
+    /// Without its list's icon and colour.
+    var unmarked: Filter { Filter(self) }
+    private init(_ marked: Filter) {
+      (kind, token, name, you) = (marked.kind, marked.token, marked.name, marked.you)
+      mark = nil
+    }
+
+    private enum CodingKeys: String, CodingKey { case kind, token, name, you, mark }
+
+    public func encode(to encoder: any Encoder) throws {
+      var all = encoder.container(keyedBy: CodingKeys.self)
+      try all.encode(kind, forKey: .kind)
+      try all.encode(token, forKey: .token)
+      try all.encode(name, forKey: .name)
+      try all.encode(you, forKey: .you)
     }
   }
   public let query: String
