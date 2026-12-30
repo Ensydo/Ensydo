@@ -1608,13 +1608,8 @@ fn save_routine(
         return;
     };
     if draft.id.is_none() {
-        // Last of the user's routines, starting today (`habits.svelte.ts` `save`).
-        let last = view
-            .habits
-            .last()
-            .and_then(|h| h.get("order"))
-            .and_then(Value::as_str);
-        match order_between(last, None) {
+        // Where + was let go, else last of the user's routines; starting today (`habits.svelte.ts` `save`).
+        match routine_editor::order_at(view, draft, list.as_deref(), &changes) {
             Ok(order) => changes.insert("order".into(), order.into()),
             Err(e) => {
                 fx.tell(Effect::Sync(SyncOp::Done {
