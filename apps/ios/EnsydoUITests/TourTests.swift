@@ -470,6 +470,59 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["check Dentist"], "the list")
   }
 
+  // @feature:calendar.plan-mode
+  @MainActor func testPlanMode() {
+    let app = launch("-demo", "YES", "-tab", "upcoming", "-upcoming", "month")
+    let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'all day '"))
+    let tasks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'schedule '"))
+    app.buttons["page menu"].tapAtRest()
+    see(app.buttons["plan mode"], "Plan in the menu")
+    app.buttons["plan mode"].tap()
+    see(app.buttons["plan open"], "the bar")
+    XCTAssertFalse(app.buttons["add"].exists, "the plus beside the bar")
+    look(1)
+    app.buttons["plan open"].tapAtRest()
+    see(tasks.firstMatch, "what's to schedule")
+    let first = tasks.element(boundBy: 0).label
+    let second = tasks.element(boundBy: 1).label
+    look(1)
+    tasks.element(boundBy: 0).tapAtRest()
+
+    // From the month it's a day that is shown; the one after tomorrow has nothing at a time.
+    see(app.buttons["plan cancel"], "it waits")
+    see(days.firstMatch, "a day")
+    XCTAssertEqual(days.count, 1)
+    for _ in 0..<2 {
+      let before = days.firstMatch.identifier
+      app.scrollViews["hours"].swipeLeft()
+      let next = NSPredicate(format: "identifier BEGINSWITH 'all day ' AND identifier != %@", before)
+      see(app.buttons.matching(next).firstMatch, "the next day")
+      XCTAssert(app.buttons[before].waitForNonExistence(timeout: 10), "the day before is gone")
+    }
+    let free = NSPredicate(format: "identifier BEGINSWITH 'free '")
+    see(app.descendants(matching: .any).matching(free).firstMatch, "the day's free hours")
+    look(1)
+    app.scrollViews["hours"].coordinate(withNormalizedOffset: .init(dx: 0.6, dy: 0.4)).tap()
+    see(app.buttons["plan open"], "it's placed")
+    see(app.buttons[first].firstMatch, "the task at its hour")
+    look(1)
+
+    // And one onto the day itself.
+    app.buttons["plan open"].tapAtRest()
+    let row = tasks.matching(NSPredicate(format: "label == %@", second)).firstMatch
+    see(row, "the next one")
+    XCTAssertFalse(tasks.matching(NSPredicate(format: "label == %@", first)).firstMatch.exists)
+    row.tapAtRest()
+    see(app.buttons["plan cancel"], "it waits")
+    days.firstMatch.tapAtRest()
+    see(app.buttons[second].firstMatch, "the task on its day")
+    look(1)
+    app.buttons["plan done"].tapAtRest()
+    see(app.buttons["add"], "the plus again")
+    app.segment("Month").tap()
+    XCTAssert(days.firstMatch.waitForNonExistence(timeout: 10), "the month")
+  }
+
   // @feature:calendar.routine-rings
   @MainActor func testRoutineRings() {
     let app = launch("-demo", "YES", "-routines", "YES", "-tab", "upcoming")

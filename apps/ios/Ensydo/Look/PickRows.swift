@@ -28,6 +28,8 @@ struct PickRow: View {
   var dot: Color?
   /// A quieter line under the name.
   var note: String?
+  /// The note is a day gone by.
+  var late = false
   /// What's set, at its end.
   var value: String?
   /// The one chosen, or on.
@@ -61,7 +63,7 @@ struct PickRow: View {
 
   init(
     verbatim name: String, _ icon: Icon? = nil, dot: Color? = nil, note: String? = nil,
-    value: String? = nil, checked: Bool = false, out: Bool = false, count: Int? = nil,
+    late: Bool = false, value: String? = nil, checked: Bool = false, out: Bool = false, count: Int? = nil,
     some: String? = nil, id: String,
     tap: @escaping () -> Void
   ) {
@@ -69,6 +71,7 @@ struct PickRow: View {
     self.icon = icon
     self.dot = dot
     self.note = note
+    self.late = late
     self.value = value
     self.checked = checked
     self.out = out
@@ -92,7 +95,7 @@ struct PickRow: View {
           name.strikethrough(out).type(Typography.rowTitle)
             .foregroundStyle(out ? Tone.mutedForeground : Tone.foreground)
           if narrow, let value { quiet(value, Typography.body) }
-          if let note { quiet(note, Typography.rowMeta) }
+          if let note { quiet(note, Typography.rowMeta, late ? Tone.destructive : nil) }
         }
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -121,8 +124,8 @@ struct PickRow: View {
     .accessibilityIdentifier(id)
   }
 
-  private func quiet(_ words: String, _ style: TypeStyle) -> some View {
-    Text(verbatim: words).type(style).foregroundStyle(Tone.mutedForeground)
+  private func quiet(_ words: String, _ style: TypeStyle, _ ink: Color? = nil) -> some View {
+    Text(verbatim: words).type(style).foregroundStyle(ink ?? Tone.mutedForeground)
   }
 }
 

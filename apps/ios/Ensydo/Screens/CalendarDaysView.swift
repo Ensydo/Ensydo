@@ -19,6 +19,7 @@ struct CalendarDaysView: View {
   @State private var at: ScrollPosition
   @State private var spot: Spot?
   @Environment(OpenCard.self) private var card
+  @Environment(Planning.self) private var planning: Planning?
   @ScaledMetric(relativeTo: .caption2) private var gutter = 46.0
   @ScaledMetric(relativeTo: .caption2) private var chip = 16.0
 
@@ -167,8 +168,8 @@ struct CalendarDaysView: View {
     }
     .addButton(from: .calendar(date: day, minute: nil)) { _ in }
     .task(id: from) { [from] in await page.run(.calendarDays(from: from, count: count)) }
-    .task(id: page.shown?.nextDayAt) {
-      guard let at = page.shown?.nextDayAt else { return }
+    .task(id: page.shown?.changesAt) {
+      guard let at = page.shown?.changesAt else { return }
       let left = Double(at) / 1000 + 1 - Date.now.timeIntervalSince1970
       try? await Task.sleep(for: .seconds(max(left, 1)))
       if !Task.isCancelled { session.tick() }
@@ -198,7 +199,7 @@ struct CalendarDaysView: View {
         turn = shown.from < shown.today ? 1 : -1
         from = nil
       }
-      CalendarMenu(hub: hub)
+      CalendarMenu(hub: hub, planning: planning)
     }
   }
 
@@ -254,6 +255,7 @@ struct CalendarDaysView: View {
           VStack(spacing: 0) {
             head(day)
             DayRingView(day: day, routines: shown.routines)
+            if planning?.on == true, let plan = day.plan { BookedLine(plan: plan, narrow: count > 3) }
           }
         }
       }
@@ -261,7 +263,22 @@ struct CalendarDaysView: View {
     }
   }
 
-  private func head(_ day: CalendarDays.Day) -> some View {
+  /// A tap on a day, or on an hour of it: the task that waits goes there, else a new one.
+  private func tap(_ day: CalendarDays.Day, _ minute: Int?) {
+    if planning?.tap(day.date, minute: minute, session) == true { return }
+    spot = Spot(date: day.date, minute: minute)
+  }
+
+  @ViewBuilder private func head(_ day: CalendarDays.Day) -> some View {
+    if planning?.waiting != nil {
+      Button { tap(day, nil) } label: { number(day).contentShape(.rect) }.buttonStyle(.plain)
+        .accessibilityHidden(true)
+    } else {
+      number(day)
+    }
+  }
+
+  private func number(_ day: CalendarDays.Day) -> some View {
     VStack(spacing: 0) {
       Text(Words.weekday(day.weekday)).type(Typography.micro)
         .foregroundStyle(day.today ? Tone.today : Tone.mutedForeground)
@@ -327,11 +344,13 @@ struct CalendarDaysView: View {
           }
         }
         .background {
-          Button { spot = Spot(date: day.date, minute: nil) } label: {
+          Button { tap(day, nil) } label: {
             Color.clear.contentShape(.rect)
           }
           .buttonStyle(.plain)
-          .accessibilityLabel("Add a task on \(full(day))")
+          .accessibilityLabel(
+            planning?.waiting == nil
+              ? "Add a task on \(full(day))" : "Place on \(full(day)), all day")
           .accessibilityIdentifier("all day \(day.date)")
         }
       }
@@ -391,8 +410,14 @@ struct CalendarDaysView: View {
         GeometryReader { room in
           ZStack(alignment: .topLeading) {
             Color.clear.contentShape(.rect)
-              .onTapGesture { spot = Spot(date: day.date, minute: Int($0.y / hour * 60)) }
+              .onTapGesture { tap(day, Int($0.y / hour * 60)) }
               .accessibilityHidden(true)
+            if let planning, planning.on, let gaps = day.plan?.gaps {
+              FreeStretches(
+                day: day.date, name: full(day), gaps: gaps, hour: hour, planning: planning
+              )
+              .transition(.opacity)
+            }
             // Under the blocks, so nothing at this minute is struck through.
             if day.today { NowLine(hour: hour) }
             ForEach(day.blocks) { block($0, on: day, wide: room.size.width) }

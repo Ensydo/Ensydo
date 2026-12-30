@@ -113,6 +113,8 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both today -demo YES
   both upcoming -demo YES -tab upcoming
   both upcoming-days -demo YES -tab upcoming -upcoming days
+  both plan-day -demo YES -tab upcoming -upcoming day -planmode YES
+  both plan-week -demo YES -tab upcoming -upcoming week -planmode YES
   both upcoming-month -demo YES -tab upcoming -upcoming month
   both card -demo YES -card "Order internet for the new flat"
   python3 inspect/picture.py "$out/../fence.png" 0.05 && {
@@ -137,6 +139,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   shot today-large-text -demo YES
   shot list-large-text -demo YES -list "Moving to the new flat"
   shot upcoming-large-text -demo YES -tab upcoming
+  shot plan-large-text -demo YES -tab upcoming -upcoming day -planmode YES
   shot lists-large-text -demo YES -tab lists
   shot notifications-large-text -demo YES -tab lists -settings notifications
   shot recovery-key-large-text -demo YES -recoverykey YES
@@ -163,6 +166,7 @@ routines testRoutines
 add-to-calendar testAddToCalendar
 calendar-pinch testCalendarPinch
 calendar-rings testRoutineRings
+plan-mode testPlanMode 70
 detail-actions testDetailActions
 routine-new testNewRoutine
 routine-move testMoveRoutine
