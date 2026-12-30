@@ -96,7 +96,7 @@
   );
   /**
    * Phones: the section under the pill, in a row of its own that grows the pill down (C3b,
-   * 3KkysFsI; the Android app's `IslandSection`): its name and ▾, a menu of them all to jump to.
+   * 3KkysFsI): its name and ▾, a menu of them all to jump to.
    * The row is there while the list has sections, shown while one is under the pill.
    */
   const phoneSections = $derived(

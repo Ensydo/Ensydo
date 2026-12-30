@@ -564,7 +564,7 @@ export function cssSelect(changes: CssChange[], world: CssWorld): CssSelection {
   /**
    * Whether a custom property is used for paint only wherever it's used: in rules (PAINT
    * properties, or other properties used so), Tailwind colour or shadow utilities, a <style>'s
-   * paint declaration. Setting it (`--x:`, `style:--x`, setProperty, a tuner's list of names)
+   * paint declaration. Setting it (`--x:`, `style:--x`, setProperty, a list of names)
    * isn't a use; code reading it (getPropertyValue) or a size is.
    */
   const paints = new Map<string, boolean>();

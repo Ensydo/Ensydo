@@ -1,5 +1,5 @@
 /**
- * A sync server in memory, for the stage (/dev/calm): what another device pushes reaches the
+ * A sync server in memory, for the stage (`realistic`): what another device pushes reaches the
  * stage's app through its real sync, as from the real server (pull, the decryption worker, merge,
  * the database, the app reading it back). One user; the same base_seq rules as the server (as
  * core's engine tests' FakeServer).

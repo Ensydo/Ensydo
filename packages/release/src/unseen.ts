@@ -59,11 +59,10 @@ const MARKETING = /^apps\/web\/(e2e-marketing\/|playwright\.marketing\.config\.t
  * /dev labs (1ur0Fwd4): their routes and the lab list Settings › Developer links (lib/dev-labs.ts,
  * plain data: unseen.test.ts holds it to that). Not the labs a spec opens (`/dev/<name>` anywhere
  * in a spec folder or Playwright config: unseen.test.ts fails when one is missing here), and not
- * what the app or those labs import (the tuners +layout.svelte loads over the real app, LabStage:
- * the import scan keeps them seen).
+ * what the app or those labs import (LabStage: the import scan keeps it seen).
  */
 const LABS = [
-  /^apps\/web\/src\/routes\/dev\/(?!(diagram|motion|motion-conform|row-wrap)\/)/,
+  /^apps\/web\/src\/routes\/dev\/(?!(motion|motion-conform)\/)/,
   /^apps\/web\/src\/lib\/dev-labs\.ts$/,
 ];
 

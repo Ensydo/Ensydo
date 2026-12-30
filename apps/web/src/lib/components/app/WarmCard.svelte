@@ -12,7 +12,7 @@
   /**
    * A task's details built once, unseen, while the app is idle after it starts, and taken away
    * again (calm.ts `warmCards`). A task's first opening took twice as long as the ones after it
-   * (a phone at 4× CPU: ~350 ms to its first frame, then ~170 ms, /dev/calm): the
+   * (a phone at 4× CPU: ~350 ms to its first frame, then ~170 ms): the
    * browser met the details' code, templates and styles for the first time then. Built here once,
    * the first opening is like the next ones.
    *

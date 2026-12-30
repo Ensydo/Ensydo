@@ -1,7 +1,7 @@
 /**
  * Numbers from the root element's computed style (its font size, an inherited custom property),
  * kept until something could change them: the root's attributes (its classes, inline style, a
- * setting or a tuner's layout) or the window's size. Read in the middle of an update, as a menu or
+ * setting) or the window's size. Read in the middle of an update, as a menu or
  * dialog opens, the root's style restyled the whole page before its first frame (a dropdown's
  * margin, a menu's pop: TcoZlWCe). (Changes are seen as the observer reports them, after the task
  * that made them: a read in that same task still gets the value from before.)
@@ -95,7 +95,7 @@ function watch(doc: Document) {
     )
       forget();
   }).observe(root, { attributes: true, attributeOldValue: true });
-  // (Styles added or rewritten later: a route's CSS, a tuner's root font size)
+  // (Styles added or rewritten later: a route's CSS, a lab's)
   if (doc.head)
     new MutationObserver((records) => {
       if (records.some((r) => !headOnly(r))) forget();

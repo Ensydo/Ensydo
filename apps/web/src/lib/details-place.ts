@@ -52,7 +52,6 @@ export const placeDetails: Attachment<HTMLElement> = (paragraph) => {
     for (const v of CUT_VARS) paragraph.style.removeProperty(v);
     paragraph.removeAttribute('data-details-place');
     paragraph.removeAttribute('data-details-below');
-    paragraph.removeAttribute('data-details-row');
     paragraph.removeAttribute('data-details-cut');
     paragraph.removeAttribute('data-cut-text');
     // The others in its section may decide differently without it: decided again once, after
@@ -67,39 +66,29 @@ export const placeDetails: Attachment<HTMLElement> = (paragraph) => {
 };
 
 /**
- * The rules (the defaults are the app's; /dev/row-wrap tries others on its stage, `tunePlacing`):
- * - `mode`: `below` beside a one-line title, else below it; `last-line` after a wrapped title's
- *   last line too, when there's room there (the app's rows and cards); `truncate` the title cut to one line (…) with
- *   the details at its end; `side` at the end of the first line, the title wrapping beside them.
+ * The rules: details go after the title's last line, a wrapped one's too, when there's room there.
  * - `spare`: details beside the title keep at least this much of the line free (px).
  * - `maxBeside`: more details than this always go on their own line.
- * - `share`: once this share of a section's rows needs its own line, all of them get one (null:
- *   each row for itself). `below` and `last-line` only.
+ * - `share`: once this share of a section's rows needs its own line, all of them get one.
  * - `cutInline`: a cut title (the view's line limit) keeps its details right after its … on its
  *   last line, cut only as much earlier as they need (`data-details-cut`, below), unless they're
- *   wider than `cutMax` px; else below. `below` and `last-line` only.
+ *   wider than `cutMax` px; else below.
  * - `cutNarrow`: details at most this wide (px) never take a line of their own after a title whose
  *   last line is full: they go there without the spare room if they fit, else the title is cut at
- *   its lines (…) to make room, as `cutInline` does (0: off). `last-line` only. A one-line title
+ *   its lines (…) to make room, as `cutInline` does (0: off). A one-line title
  *   is not cut (it would show less than a two-line one beside it): its details go below it.
- * - `gap`: the room between the title and details beside it (px; layout.css draws it; null: the
- *   space before them, and 8 px when measuring whether they fit). /dev/list-look tries others.
  * - `iconsBeside`: details that are only icons (marks, a tag's icon, an avatar: no words or
- *   numbers) stay beside the title whenever they fit, after its last line too, whatever
- *   `maxBeside`, `mode` and the section's `share` say (/dev/list-look tries it).
- *
- * The defaults come from /dev/row-wrap (eWoQgqwy).
+ *   numbers) stay beside the title whenever they fit, whatever `maxBeside` and the section's
+ *   `share` say.
  */
-export const placing = {
-  mode: 'last-line' as 'below' | 'last-line' | 'truncate' | 'side',
+const placing = {
   spare: 40,
   maxBeside: 3,
-  share: (1 / 2) as number | null,
+  share: 1 / 2,
   cutInline: true,
   cutMax: 160,
   cutNarrow: 80,
   iconsBeside: false,
-  gap: 8 as number | null,
 };
 
 /**
@@ -110,7 +99,6 @@ export const placing = {
  * rules above are for list rows.
  */
 const CARD: typeof placing = {
-  mode: 'last-line',
   spare: 40,
   maxBeside: 3,
   share: 1 / 3,
@@ -118,21 +106,11 @@ const CARD: typeof placing = {
   cutMax: 0,
   cutNarrow: 0,
   iconsBeside: true,
-  gap: 8,
 };
 const rulesOf = (p: HTMLElement) => (isCard(p) ? CARD : placing);
 const isCard = (p: HTMLElement) => !!p.closest('[data-board-card]');
 
-/** Other rules on every row at once (a lab's) */
-export function tunePlacing(next: Partial<typeof placing>) {
-  Object.assign(placing, next);
-  for (const p of document.querySelectorAll<HTMLElement>('[data-details-place]')) {
-    fits.delete(p);
-    dirty.add(p);
-  }
-  schedule();
-}
-/** The space between the title and its details */
+/** The space between the title and its details (px; layout.css draws it) */
 const GAP = 8;
 
 let resize: ResizeObserver | undefined;
@@ -275,10 +253,8 @@ function flush() {
     const stays = (p: HTMLElement) => iconsOnly.has(p) && fits.get(p) === true;
     const withDetails = ps.filter((p) => fits.get(p) != null && !stays(p));
     const misfits = withDetails.filter((p) => fits.get(p) === false).length;
-    const rules = ps[0] ? rulesOf(ps[0]) : placing;
-    const { share } = rules;
-    const all =
-      share != null && !inRow(rules) && misfits > 0 && misfits >= withDetails.length * share;
+    const { share } = ps[0] ? rulesOf(ps[0]) : placing;
+    const all = misfits > 0 && misfits >= withDetails.length * share;
     if (all)
       for (const p of ps)
         if (fits.get(p) === true) bySection.set(p, { misfits, of: withDetails.length });
@@ -382,9 +358,8 @@ function cutAt(p: HTMLElement) {
   const lh = parseFloat(style.lineHeight) || box.height / c.lines;
   const top = box.top + (c.lines - 1) * lh;
   const { rest, links } = lineText(title, lineStart(title, top, lh));
-  const { measure, space: natural } = fontOf(style.font);
-  const space = rulesOf(p).gap ?? natural;
-  const room = box.width - c.width - space;
+  const measure = fontOf(style.font);
+  const room = box.width - c.width - GAP;
   // The longest start of the line that fits with its "…" (a binary search over its letters)
   let lo = 0;
   let hi = rest.length;
@@ -409,7 +384,7 @@ function cutAt(p: HTMLElement) {
   return {
     text,
     x: Math.round(x),
-    left: Math.ceil(x + measure(text) + space),
+    left: Math.ceil(x + measure(text) + GAP),
     y: Math.round(top - outer.top),
     parts,
   };
@@ -478,21 +453,20 @@ function lineStart(title: HTMLElement, top: number, lh: number) {
   return lo;
 }
 
-/** Text widths in a font (px), and a space's; not kept before the fonts are in */
+/** Text widths in a font (px); not kept before the fonts are in */
 function fontOf(font: string) {
-  let f = fonts.get(font);
-  if (f) return f;
+  const known = fonts.get(font);
+  if (known) return known;
   const ctx = (canvas ??= document.createElement('canvas')).getContext('2d');
-  if (!ctx) return { measure: () => 0, space: 0 };
+  if (!ctx) return () => 0;
   const measure = (text: string) => {
     ctx.font = font;
     return ctx.measureText(text).width;
   };
-  f = { measure, space: measure(' ') };
-  if (document.fonts.check(font)) fonts.set(font, f);
-  return f;
+  if (document.fonts.check(font)) fonts.set(font, measure);
+  return measure;
 }
-const fonts = new Map<string, { measure: (text: string) => number; space: number }>();
+const fonts = new Map<string, (text: string) => number>();
 let canvas: HTMLCanvasElement | undefined;
 
 /** Fonts that came in after rows were measured: measured again (a cut is in px of the font). */
@@ -523,9 +497,6 @@ function watchFonts() {
 }
 let fontsWatched = false;
 
-/** Modes where the details stay in the title's row, which gives way to them */
-const inRow = (rules = placing) => rules.mode === 'truncate' || rules.mode === 'side';
-
 /** Whether the details fit beside the title; null without details, undefined when hidden. */
 function measure(p: HTMLElement): boolean | null | undefined {
   measured.delete(p);
@@ -535,15 +506,7 @@ function measure(p: HTMLElement): boolean | null | undefined {
   const width = p.clientWidth;
   if (!width) return undefined;
   const title = p.querySelector<HTMLElement>(':scope > [data-testid=task-title]');
-  // (Parts a stylesheet hides don't count: /dev/list-look hides some, only under its own flag.
-  // Asked of every row, getComputedStyle brought each one's styles up to date on its own: 42
-  // style recalcs opening a list, MGrNUS0B.)
-  const looked = document.documentElement.hasAttribute('data-list-look');
-  const shown = [...details.children].filter(
-    (c) =>
-      c.getAttribute('aria-hidden') !== 'true' &&
-      (!looked || getComputedStyle(c).display !== 'none'),
-  );
+  const shown = [...details.children].filter((c) => c.getAttribute('aria-hidden') !== 'true');
   const count = shown.length;
   if (!count) return null;
   // (A notebook's and the Notes view's rows: always on a line of their own, xeHwMxDC.)
@@ -558,10 +521,8 @@ function measure(p: HTMLElement): boolean | null | undefined {
   if (icons) iconsOnly.add(p);
   else iconsOnly.delete(p);
   if (!title || (count > rules.maxBeside && !icons)) return false;
-  if (inRow(rules)) return true;
   const w = details.getBoundingClientRect().width;
-  const gap = rules.gap ?? GAP;
-  const need = gap + w + rules.spare;
+  const need = GAP + w + rules.spare;
   // Typed into: where they were, so the row keeps its height (cut, they hide meanwhile: the field
   // scrolls inside its lines, layout.css).
   if (title.isContentEditable && fits.has(p)) return undefined;
@@ -573,7 +534,6 @@ function measure(p: HTMLElement): boolean | null | undefined {
   }
   const lines = lineCount(title);
   measured.set(p, { w, need, lines, width });
-  if (lines > 1 && rules.mode !== 'last-line' && !icons) return false;
   const free =
     lines > 1
       ? p.getBoundingClientRect().right - lastLineEnd(title)
@@ -581,7 +541,7 @@ function measure(p: HTMLElement): boolean | null | undefined {
   measured.set(p, { w, free, need, lines, width });
   if (free >= need) return true;
   if (!rules.cutNarrow || w > rules.cutNarrow) return false;
-  if (free >= gap + w) return true;
+  if (free >= GAP + w) return true;
   // A one-line title is never cut for them (a title that fits whole read as shorter than a
   // two-line one beside it, A21): the details take the line below it, like a wider block's.
   if (lines < 2) return false;
@@ -623,7 +583,6 @@ function lastLineEnd(title: HTMLElement) {
 
 /** Places a paragraph's details; true when its title is cut now and wasn't, or at other lines */
 function below(p: HTMLElement, on: boolean): boolean {
-  const rules = rulesOf(p);
   if (on !== p.hasAttribute('data-details-below')) {
     const now = performance.now();
     const recent = (moves.get(p) ?? []).filter((at) => now - at < LOOP_MS);
@@ -652,11 +611,6 @@ function below(p: HTMLElement, on: boolean): boolean {
     }
   }
   placed.add(p);
-  const row = !on && inRow(rules) && fits.get(p) ? rules.mode : null;
-  if (row !== p.getAttribute('data-details-row')) {
-    if (row) p.setAttribute('data-details-row', row);
-    else p.removeAttribute('data-details-row');
-  }
   const cut = on ? undefined : cutRoom.get(p);
   const changed =
     !!cut &&

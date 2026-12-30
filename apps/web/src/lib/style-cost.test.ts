@@ -108,8 +108,7 @@ describe('style cost', () => {
     const wide =
       /\[(?:data-add-rows|data-fade|data-slot='sidebar-wrapper')\](?::not\()?:has\(\s*[^>\s+]/g;
     const found = sources(src)
-      // (The labs' own styles aren't in the app.)
-      .filter((file) => file.endsWith('.css') && !file.includes('/components/dev/'))
+      .filter((file) => file.endsWith('.css'))
       .flatMap((file) =>
         [
           ...readFileSync(file, 'utf8')
@@ -129,7 +128,7 @@ describe('style cost', () => {
   it('uses no :has() on what the rows are in', () => {
     const src = join(import.meta.dirname, '..');
     const found = sources(src)
-      .filter((file) => /\.(css|svelte)$/.test(file) && !file.includes('/components/dev/'))
+      .filter((file) => /\.(css|svelte)$/.test(file))
       .flatMap((file) =>
         [
           ...readFileSync(file, 'utf8')
