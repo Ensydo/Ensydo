@@ -501,8 +501,9 @@ test('calendar on a phone: + dragged to an hour or a day writes the new task the
 
   // Month: the day under the finger lights up; the task goes on that day, with no time.
   await phoneRange(a, 'month');
-  // A day of this month besides today's (which has the task from Day).
-  const day = localDay(0).endsWith('-01') ? localDay(1) : localDay(-1);
+  // A day in the month's middle besides today's (which has the task from Day): in its last week
+  // the Inbox target lies over the bottom row's middle and takes the drop.
+  const day = `${localDay(0).slice(0, 8)}${localDay(0).endsWith('-15') ? '16' : '15'}`;
   const cell = page.locator(`[data-testid=calendar-month-day][data-day="${day}"]`);
   const c = (await cell.boundingBox())!;
   await dragPlus({ x: c.x + c.width / 2, y: c.y + c.height / 2 });
