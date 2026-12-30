@@ -1190,6 +1190,8 @@ struct SessionTests {
     await until { new.card?.attachments.count == 2 }
     #expect(new.card?.attachments.map(\.id) == [size.id, wrong.id])
     #expect(new.card?.attachments.map(\.group) == [.page, .row])
+    // One from Files says no type: it goes by its name, as once it's added.
+    #expect(new.card?.attachments.map(\.type) == ["text/plain", "application/zip"])
     let shown = try #require(new.card?.attachments.first)
     let opened = try #require(await s.files.open(shown, of: Files.Purpose.newTask.task))
     #expect(try Data(contentsOf: opened.url) == words)
