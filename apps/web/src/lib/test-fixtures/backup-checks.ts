@@ -89,6 +89,8 @@ export type Alone = Pick<Account, keyof Awaited<ReturnType<typeof alone>>>;
 
 /** What `from` (a device of `a.me`) holds now, as its backup */
 export async function backup(a: Alone, from: Person = a.me) {
+  // (The last change's history is written right behind it, and the file would have it.)
+  await from.engine.historyWritten();
   const here = await all(from.engine);
   // Another device may have deleted a file for good, or its list, which this one hasn't heard of
   // yet: the server gives out no files of a list one isn't in.
