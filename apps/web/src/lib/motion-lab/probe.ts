@@ -406,6 +406,24 @@ export function analyze(
     if (!shifts.length || !one(0) || !one(1)) return null;
     return shifts.reduce((m, s) => (Math.hypot(...s) > Math.hypot(...m) ? s : m));
   };
+  /**
+   * Gone with the phone bar's closing card, all of its items at once, so with none left to tell how
+   * far they went (`carriedBy`): Browse's five lists at the card's foot, 165 px down on a close's
+   * first moving frame that came one vsync late (phone-undo › menu-again). They ride on the card's
+   * top edge. Only on such a frame, with the card still well on its way after it (one that snaps shut,
+   * or all but, is a pop: this close goes on by a third of that step, the fastest, `missed`'s, by a
+   * fifth), and only what that takes past the card's foot whole.
+   */
+  const leftWithCard = (key: string, i: number) => {
+    const [a, b] = [frames[i - 1]!.boxes, frames[i]!.boxes];
+    const [from, to] = [a['nav:surface'], b['nav:surface']];
+    if (kindOf(key) !== 'nav:item' || !shown(from) || !shown(to)) return false;
+    if (Object.keys(b).some((k) => kindOf(k) === 'nav:item' && shown(b[k]))) return false;
+    const step = to.y - from.y;
+    const next = (frames[i + 1]?.boxes['nav:surface']?.y ?? to.y) - to.y;
+    if (!missed('nav:surface', i) || next <= Math.max(jumpPx, step / 10)) return false;
+    return a[key]!.y + step >= Math.max(from.y + from.h, to.y + to.h);
+  };
 
   for (const key of keys) {
     const { role, task } = splitKey(key);
@@ -555,6 +573,7 @@ export function analyze(
         })
       )
         continue;
+      if (went && leftWithCard(key, i)) continue;
       // Grown from nothing, or shrunk to it (uncovered by an edge, as Undo's ends): not a pop.
       if (box.w < 12 || box.h < 4) continue;
       // Titles come and go with their row or card; only the row and the card themselves count.
