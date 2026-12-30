@@ -117,7 +117,7 @@
      sides and the bottom as the bar is (MobileNav, MENU.margin), all corners round (MENU.radius,
      concentric with the screen's). BottomSheet, the menus that open as sheets. */
   --sheet-float-inset: 0.75rem;
-  --sheet-float-bottom: max(var(--pill-bottom, 24px), calc(env(safe-area-inset-bottom) + 0.75rem));
+  --sheet-float-bottom: max(24px, calc(env(safe-area-inset-bottom) + 0.75rem));
   --sheet-float-radius: 26px;
   /* The sidebar is an island on the page: the page's own colour, like the glass and the page
      behind it (islands.css), in light and dark. Its rows' hover and selection are the steps below. */

@@ -395,7 +395,7 @@
   .hold-mark :global([data-slot='note-mark']) {
     color: currentColor;
   }
-  /* The bar's grey oval (MobileNav's nav[data-pill-plus] .pill-here-glide) */
+  /* The bar's grey oval (MobileNav's .pill-here-glide) */
   .hold-oval {
     background: color-mix(in oklab, var(--foreground) 5%, var(--popover));
     transition: opacity var(--motion-fade) linear;

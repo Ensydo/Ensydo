@@ -11,8 +11,6 @@ export interface StageConfig {
   /** Animation playback rate (1: normal) */
   speed?: number;
   theme?: 'light' | 'dark';
-  /** Work waits for animations (html[data-calm], calm.ts); on unless false, as in the app */
-  calm?: boolean;
   /**
    * As much data as a real account (FILLER_*), and a sync server in memory with another
    * device on it, so changes arrive through the app's real sync (stage.ts, memory-server.ts)
