@@ -214,3 +214,45 @@ test('phone: after Forward to where a sheet was open, the page chosen next has i
   await expect(heading(a)).toHaveText('Upcoming');
   await ctx.close();
 });
+
+// (AGvzrtMO) A menu and the task under it closed in the same moment, as on a busy phone: the app's
+// one Back left the menu's entry, the task's stayed: a reload opened it again.
+// @feature:tasks.open-details
+test('phone: a menu and its task closed at once leave the list, on a reload and for Back too', async ({
+  browser,
+}) => {
+  const { ctx, a } = await phone(browser, 'at-once', async (s) => {
+    await s.list('Work', { tasks: ['Prepare roadmap', 'Reply to Maya'] });
+  });
+  await a.evaluate(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
+  await touchAgain(a);
+  await phoneView(a, 'Work');
+  const list = new URL(a.url()).pathname;
+  const card = a.getByTestId('inline-detail');
+  await tasks(a).filter({ hasText: 'Prepare roadmap' }).getByTestId('task-title').tap();
+  await expect(card).toHaveAttribute('data-state', 'card');
+  await card.getByTestId('detail-more').tap();
+  await expect(a.getByTestId('more-sheet')).toBeVisible();
+  await expect.poll(() => layers(a)).toBe(1);
+
+  // Both before a timer runs: the menu's entry is left in one.
+  await a.evaluate(async () => {
+    const escape = () =>
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+    escape();
+    await Promise.resolve();
+    escape();
+  });
+  await expect(a.getByTestId('more-sheet')).toHaveCount(0);
+  await expect(card).toHaveCount(0);
+  await expect.poll(() => new URL(a.url()).pathname).toBe(list);
+  await a.reload();
+  await expect(heading(a)).toHaveText('Work');
+  await expect(tasks(a)).toHaveCount(2);
+  await expect(a.getByTestId('task-detail')).toHaveCount(0);
+  await a.goBack();
+  await expect(heading(a)).toHaveText('Today');
+  await ctx.close();
+});

@@ -32,6 +32,8 @@ const opened = new Set<number>();
  */
 export const onLayer = () =>
   (page.state.layers ?? []).some((id) => opened.has(id) || closing.has(id));
+/** A closed layer's entry is about to be left */
+export const layerClosing = () => closing.size > 0;
 /**
  * For tests: `data-backing` on <html> while the app's own Back is coming or on its way. A page
  * load started meanwhile (the e2e's `goto`, `reload`) is cancelled by it: `net::ERR_ABORTED`.

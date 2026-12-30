@@ -13,6 +13,7 @@ import {
   closeLayers,
   goBack,
   inPlace,
+  layerClosing,
   leavingEntry,
   navigationBegins,
   onLayer,
@@ -259,9 +260,14 @@ export class Navigation {
    * `late`: it was `#lateBack`, landing there: the URL there is no link.
    */
   #landing: { from: string; late: string | null } | null = null;
-  /** A new view waited for the sheets and dialogs closing with it to leave their entries */
+  /** Bumped when the URL has waited for the sheets and dialogs closing to leave their entries */
   #layersLeft = $state(0);
-  #waitedFor = -1;
+  /** That wait still runs */
+  #waiting = false;
+  /** The URL waits for a sheet's or dialog's entry on top, until `page.state` is without it */
+  #held = false;
+  /** That entry is left for good: a sheet that stays open after a Back is on its entry again */
+  #gone = false;
   /** A task's link being followed: `followLink` writes its history entries, the effects wait */
   #linking = $state(false);
   /**
@@ -593,7 +599,7 @@ export class Navigation {
       // Settings open but not there yet (their part still loading, `settingsAt`): the URL
       // waits for them. Written now it said the view's, and Settings closed as they read it.
       if (ui.settings && ui.settingsAt === null) return;
-      const layersLeft = this.#layersLeft;
+      void this.#layersLeft;
       const target = this.#target(this.urlView, selectedId);
       const settingsOpen =
         target !== pathFor(this.urlView, selectedId, this.#view.inbox?.id, this.#links);
@@ -615,6 +621,8 @@ export class Navigation {
       untrack(() => {
         const urlView = this.urlView;
         const phone = ws.shell.phone;
+        const held = this.#held;
+        this.#held = false;
         // (First: the closed task opened again meanwhile has the URL of the entry being left.)
         if (this.#leavingSheet) {
           if (here === this.#leavingSheet.from) return;
@@ -648,13 +656,31 @@ export class Navigation {
           from.view === null;
         // A new view from inside a sheet or dialog that closes with it (a search result, a list
         // in the drawer): it leaves its entry first, else the new view's entry would go on top
-        // of it and Back come back to it, the view before showing under its URL.
-        if (!sameView && onLayer() && this.#waitedFor !== layersLeft) {
-          this.#waitedFor = layersLeft;
+        // of it and Back come back to it, the view before showing under its URL. Likewise a task
+        // closed right after a sheet on it: its Back took the sheet's entry instead of its own, and
+        // the closed task's address stayed (AGvzrtMO). A task opened meanwhile waits with it.
+        const sheetEntry = !!page.state.sheet;
+        const { linked } = page.state;
+        const closed = sheetEntry && sameView && !selectedId;
+        const above = onLayer();
+        if ((!sameView || closed || held) && (above || (held && !this.#gone))) {
           this.#owe(selectedId);
-          void afterClose(() => this.#layersLeft++);
+          this.#gone = false;
+          // (One that stays open is waited for by `page.state` alone, below. Once a Back took its
+          // entry, it may still go forward to it: what was typed in the search, tC557qOX.)
+          if (!this.#waiting && (!held || !above || layerClosing())) {
+            this.#waiting = true;
+            const leaves = !above || layerClosing();
+            void afterClose(() => {
+              this.#waiting = false;
+              this.#gone = leaves;
+              this.#layersLeft++;
+            });
+          }
+          this.#held = true;
           return;
         }
+        this.#gone = false;
         this.#wroteUrl = true;
         this.#started = true;
         const owed = this.#owedView;
@@ -672,11 +698,9 @@ export class Navigation {
             .finally(() => this.#linked());
           return;
         }
-        const sheetEntry = !!page.state.sheet;
-        const { linked } = page.state;
         // Closed: its entry is left (on desktop only one a link gave it, `followLink`). Not one a
         // link opened: Back from it would open the task the link was in, so it closes in place.
-        if (sheetEntry && !linked && sameView && !selectedId) {
+        if (closed && !linked) {
           const leaving = (this.#leavingSheet = { from: page.url.pathname, to: target });
           // (A Back that never lands, or on the same path, doesn't hold what's opened since. With
           // nothing opened it's only late, on a busy phone: let go, the writer went Back again.)
@@ -753,6 +777,8 @@ export class Navigation {
           void goto(to, options).finally(done);
         });
       });
+      // (Read here to be run again once it changes.)
+      if (this.#held) void page.state;
     });
 
     // A view a notification asked for (Today, the calendar): menus, sheets and dialogs open from
