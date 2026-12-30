@@ -1276,6 +1276,12 @@ describe('cli agents', () => {
     const task = await box.json<Task>('add', 'Written by the agent', '--list', 'work');
     expect((await box.ensydo('list', 'add', 'Mine')).err).toMatch(/Agents don't make lists/);
     expect((await box.ensydo('add', 'Nowhere')).err).toMatch(/Agents have no Inbox/);
+    // A subtask needs no --list: it goes where its parent is.
+    const sub = await box.json<Task>('add', 'Its first step', '--parent', task.code);
+    expect((await box.ensydo('add', 'x', '--parent', task.code, '--area', 'Nowhere')).err).toMatch(
+      /No area "Nowhere"/,
+    );
+    expect((await box.json<Task[]>('ls', 'work')).map((t) => t.code)).toContain(sub.code);
     const seen = await carol.json<Task[]>('ls', 'work');
     expect(seen.map((t) => t.title)).toContain('Written by the agent');
     const [row] = await sql<{ id: string; owner_id: string }[]>`
