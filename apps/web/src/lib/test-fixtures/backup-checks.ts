@@ -304,6 +304,26 @@ export function values(payload: unknown, at = ''): Map<string, { value: string; 
   return out;
 }
 
+/** What says of a value in a file or line of a task whether that was taken out of it */
+export const entryEnd = (k: string) =>
+  k.includes('/') ? `${k.slice(0, k.lastIndexOf('/') + 1)}deletedAt` : undefined;
+
+/** The files and lines taken out of a record, each with when, as one name for it */
+export const takenOutOf = (r: LocalRecord) =>
+  new Map(
+    [...values(r.payload)]
+      .filter(([k, v]) => entryEnd(k) === k && v.value !== 'null')
+      .map(([k, v]) => [k, `${r.id} ${k} ${v.time}`]),
+  );
+
+/** …everything that's taken out on any of these devices */
+export async function allTakenOut(engines: SyncEngine[]) {
+  const out = new Set<string>();
+  for (const e of engines)
+    for (const r of await all(e)) for (const o of takenOutOf(r).values()) out.add(o);
+  return out;
+}
+
 /** A task's name, under this ID of it */
 export const titled = (id: string, r: LocalRecord) => {
   const title = values(r.payload).get('title');
@@ -632,9 +652,13 @@ export async function expectNewer(
     called?: (r: LocalRecord) => boolean;
     /** Lists that may be there twice */
     lists?: (r: LocalRecord) => boolean;
+    /** Records someone had deleted for good, or whose month in the trash was over */
+    purged?: (r: LocalRecord) => boolean;
   },
   /** Who made changes since the backup */
   players: RandomUser[] = [],
+  /** Files and lines someone else had taken out before this restore (`allTakenOut`) */
+  out = new Set<string>(),
 ) {
   // (An edit's history is written right behind it: the last one's isn't the restore's.)
   await into.engine.historyWritten();
@@ -739,8 +763,25 @@ export async function expectNewer(
     const is = log && values(log.payload);
     return !!is && [...values(r.payload)].every(([k, v]) => (is.get(k)?.time ?? '') >= v.time);
   };
+  // (One's own reminders for a routine that was deleted for good stay here, for when it's back: those
+  // changed since the backup are newer than its.)
+  const newerPrefs = (r: LocalRecord) => {
+    if (typeOf(r) !== 'habitPrefs') return false;
+    const want = values(asRestored(r, c).payload);
+    return before.some((n) => {
+      const is = values(n.payload);
+      const same = ['habit', 'user'].every((k) => is.get(k)?.value === want.get(k)?.value);
+      const times = [...want].map(([k, v]) => [is.get(k)?.time ?? '', v.time] as const);
+      return (
+        typeOf(n) === 'habitPrefs' &&
+        same &&
+        times.every(([t, was]) => t >= was) &&
+        times.some(([t, was]) => t > was)
+      );
+    });
+  };
   expectBack(
-    b.records.filter((r) => !isHere(r) && !moved(r) && !logged(r)),
+    b.records.filter((r) => !isHere(r) && !moved(r) && !logged(r) && !newerPrefs(r)),
     now,
     c,
   );
@@ -768,9 +809,14 @@ export async function expectNewer(
         const last = await into.engine.storage.get(r.id);
         if (!last) continue;
         const is = values(last.payload);
-        for (const [k, was] of values(r.payload))
-          if ((is.get(k)?.time ?? '') > was.time)
+        const without = takenOutOf(last);
+        for (const [k, was] of values(r.payload)) {
+          // (…or a file or line that someone else had taken out of it since)
+          const end = entryEnd(k);
+          const at = end && out.has(without.get(end) ?? '') ? is.get(end)!.time : '';
+          if ((is.get(k)?.time ?? '') > was.time || at > was.time)
             for (const t of gone) if (was.value.includes(t)) over.add(t);
+        }
       }
       // …or, deleted for good after it was renamed, comes back under a new ID with that name (one
       // that someone gave it, not just any newer one).
@@ -818,8 +864,19 @@ export async function expectNewer(
   const went = (id: string) => !former.has(id) || !still.has(id);
   // (It's really there then: its text alone may be the duplicate's.)
   const ids = new Set(end.flatMap((r) => [r.id, ...((fieldsOf(r).formerIds as string[]) ?? [])]));
+  // (Put in the trash where it was moved to, and gone from there since: that's newer than the backup.)
+  const emptied = new Set(
+    trashed(before)
+      .filter((r) => others?.purged?.(r))
+      .flatMap((r) => (fieldsOf(r).formerIds as string[]) ?? []),
+  );
   const lost = b.records.filter(
-    (r) => typeOf(r) === 'item' && !fieldsOf(r).deletedAt && former.has(r.id) && !ids.has(r.id),
+    (r) =>
+      typeOf(r) === 'item' &&
+      !fieldsOf(r).deletedAt &&
+      former.has(r.id) &&
+      !ids.has(r.id) &&
+      !emptied.has(r.id),
   );
   expect(lost.map(whole)).toEqual([]);
   for (const t of texts(duplicates)) {
