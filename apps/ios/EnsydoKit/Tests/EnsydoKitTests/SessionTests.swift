@@ -3136,6 +3136,34 @@ struct SessionTests {
     }
   }
 
+  /// What a held task's menu offers.
+  @Test func aTaskGoesIntoAnotherSectionOfItsListAndOutOfIt() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    let task = try #require(await s.add("Paint the door", from: .list(home)))
+    func sections() -> [TaskCard.Section] {
+      let lists = s.browse.shown.model?.areas.flatMap(\.lists) ?? []
+      return lists.first { $0.id == home }?.sections ?? []
+    }
+    func offered() -> [String] { sections().map(\.name) }
+    #expect(offered().isEmpty)
+    s.addSection(to: home, name: "Kitchen")
+    await until { offered() == ["Kitchen"] }
+    s.addSection(to: home, name: "Bath")
+    await until { offered() == ["Kitchen", "Bath"] }
+    #expect(offered() == ["Kitchen", "Bath"])
+    let bath = try #require(sections().last?.id)
+    func place(_ name: String?) async throws -> Bool {
+      try await screen(s, .task(task), as: TaskCard.self) { $0.section?.name == name }
+        .section?.name == name
+    }
+    s.move([task], to: home, section: bath)
+    #expect(try await place("Bath"))
+    s.move([task], to: home, section: nil)
+    #expect(try await place(nil))
+    #expect(s.problem == nil)
+  }
+
   @Test func sectionsAreAddedRenamedMovedAndDeleted() async throws {
     let s = try await started()
     let home = try #require(await s.createList("Home"))
