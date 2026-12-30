@@ -1765,6 +1765,87 @@ struct SessionTests {
     #expect(days.days[2].blocks.isEmpty)
   }
 
+  // @feature:calendar.plan-mode
+  @Test func whatIsLeftIsPlacedInPlanMode() async throws {
+    let s = try await started()
+    let plan = ScreenKey.page(.calendarPlan)
+    let page = ScreenKey.page(.calendarDays(from: nil, count: 2))
+    #expect(try await screen(s, plan, as: CalendarPlan.self).count == 0)
+    let bake = try #require(await s.add("Bake {1h}", from: .other))
+    let post = try #require(await s.add("Post the parcel", from: .other))
+    var left = try await screen(s, plan, as: CalendarPlan.self) { $0.count == 2 }
+    #expect(Set(left.tasks.map(\.id)) == [bake, post])
+    var days = try await screen(s, page, as: CalendarDays.self) { $0.days[0].plan != nil }
+    #expect(days.days.allSatisfy { $0.plan?.booked == 0 && $0.plan?.gaps.isEmpty == false })
+    let tomorrow = days.days[1].date
+
+    let planning = Planning(on: true)
+    #expect(!planning.tap(tomorrow, minute: 600, s), "none waits")
+    planning.choosing = true
+    planning.pick(try #require(left.tasks.first { $0.id == bake }))
+    planning.told(left)
+    #expect(planning.waiting?.id == bake && !planning.choosing)
+    #expect(planning.tap(tomorrow, minute: 10 * 60 + 47, s))
+    #expect(planning.waiting == nil && planning.on)
+    days = try await screen(s, page, as: CalendarDays.self) { $0.days[1].blocks.count == 1 }
+    #expect(days.days[1].blocks[0].from == "10:30")
+    let gaps = try #require(days.days[1].plan?.gaps)
+    #expect(gaps.contains { $0.end == 10 * 60 + 30 }, "free until then")
+
+    // At a minute that no drag gives, and on a day without a time.
+    left = try await screen(s, plan, as: CalendarPlan.self) { $0.count == 1 }
+    planning.pick(try #require(left.tasks.first))
+    planning.place(on: tomorrow, at: 13 * 60 + 10, s)
+    days = try await screen(s, page, as: CalendarDays.self) { $0.days[1].blocks.count == 2 }
+    #expect(days.days[1].blocks[1].from == "13:10")
+    #expect(try await screen(s, plan, as: CalendarPlan.self) { $0.count == 0 }.tasks.isEmpty)
+    let call = try #require(await s.add("Call Tom", from: .other))
+    left = try await screen(s, plan, as: CalendarPlan.self) { $0.count == 1 }
+    planning.pick(left.tasks[0])
+    #expect(planning.tap(tomorrow, minute: nil, s))
+    days = try await screen(s, page, as: CalendarDays.self) { $0.days[1].untimed.count == 1 }
+    #expect(days.days[1].untimed[0].taskId == call)
+  }
+
+  // @feature:calendar.plan-mode
+  @Test func whatIsDoneElsewhereWaitsNoLonger() async throws {
+    let s = try await started()
+    let plan = ScreenKey.page(.calendarPlan)
+    let id = try #require(await s.add("Bake", from: .other))
+    await s.add("Post the parcel", from: .other)
+    let planning = Planning(on: true)
+    let left = try await screen(s, plan, as: CalendarPlan.self) { $0.count == 2 }
+    planning.pick(try #require(left.tasks.first { $0.id == id }))
+    s.complete([id])
+    planning.told(try await screen(s, plan, as: CalendarPlan.self) { $0.count == 1 })
+    #expect(planning.waiting == nil && planning.on)
+    planning.pick(left.tasks[0])
+    planning.turn(false)
+    #expect(planning.waiting == nil && !planning.on)
+  }
+
+  // @feature:calendar.plan-mode
+  @Test func planModesHoursFillADay() throws {
+    func plan(_ booked: Int) throws -> DayPlan {
+      try JSONDecoder().decode(
+        DayPlan.self, from: Data(#"{"booked":\#(booked),"gaps":[],"soon":false}"#.utf8))
+    }
+    #expect(try plan(240).filled == 0.5 && !plan(480).over)
+    #expect(try plan(490).over && plan(490).filled == 1)
+    #expect(DayPlan.Gap(start: 550, end: 640).places == [550, 570, 600, 630])
+    #expect(DayPlan.Gap(start: 540, end: 600).places == [540, 570])
+    #expect(Planning.halfHour(-3) == 0 && Planning.halfHour(1440) == 1410)
+    func changes(_ more: String) throws -> Int64? {
+      try JSONDecoder().decode(
+        CalendarDays.self,
+        from: Data(#"{"from":"a","prev":"a","next":"a","today":"a","bars":[],"days":[]\#(more)}"#.utf8)
+      ).changesAt
+    }
+    #expect(try changes(#","nextDayAt":9,"planMovesAt":5"#) == 5)
+    #expect(try changes(#","nextDayAt":9"#) == 9)
+    #expect(try changes("") == nil)
+  }
+
   // @feature:comments.draft
   // @feature:comments.reply-edit-delete
   @Test func aCommentIsChangedDeletedAndBack() async throws {

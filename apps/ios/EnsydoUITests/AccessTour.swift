@@ -60,6 +60,7 @@ nonisolated extension TourTests {
     XCTAssert(found.isEmpty, "\(found.count) found:\n\(found.joined(separator: "\n"))")
   }
 
+  // @feature:calendar.plan-hours
   /// The calendars came in above the planning hours once those were there, and pushed them down.
   /// Main's audit was at it just then, and named a row that was gone (29 Dec).
   @MainActor private func hoursStay(_ app: XCUIApplication) throws {

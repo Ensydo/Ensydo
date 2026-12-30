@@ -81,6 +81,25 @@ enum Words {
     }
   }
 
+  /// A day gone by: "Yesterday", "Dec 24".
+  static func past(_ iso: String, today: String) -> String {
+    if days(from: iso, to: today) == 1 { return String(localized: "Yesterday") }
+    let day = date(iso).formatted(.dateTime.day().month(.abbreviated))
+    return iso.prefix(4) == today.prefix(4)
+      ? day : date(iso).formatted(.dateTime.day().month(.abbreviated).year())
+  }
+
+  /// `1 h 15 min`, of hours at most.
+  static func minutes(_ count: Int) -> String {
+    Duration.seconds(count * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
+  }
+
+  /// `2.5h`, where there's little room.
+  static func hours(_ minutes: Int) -> String {
+    Duration.seconds(minutes * 60).formatted(
+      .units(allowed: [.hours], width: .narrow, fractionalPart: .show(length: 1)))
+  }
+
   /// `1 h 15 min`, `3 days`.
   static func length(_ length: TaskCard.Length.Word) -> String {
     let whole = Duration.seconds(

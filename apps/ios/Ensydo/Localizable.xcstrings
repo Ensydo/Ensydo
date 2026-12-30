@@ -141,6 +141,16 @@
         }
       }
     },
+    "%@ booked": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ verplant"
+          }
+        }
+      }
+    },
     "%@ commented": {
       "localizations": {
         "de": {
@@ -2563,6 +2573,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld to schedule": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld zu planen"
           }
         }
       }
@@ -6133,6 +6153,22 @@
         }
       }
     },
+    "day.free": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "frei"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "free"
+          }
+        }
+      }
+    },
     "DELETE": {
       "localizations": {
         "de": {
@@ -8187,6 +8223,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kostenlos"
+          }
+        }
+      }
+    },
+    "Free from %@ to %@, %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frei von %1$@ bis %2$@, %3$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free from %1$@ to %2$@, %3$@"
           }
         }
       }
@@ -11999,6 +12051,16 @@
         }
       }
     },
+    "Nothing left here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts mehr übrig."
+          }
+        }
+      }
+    },
     "Nothing marked won’t do.": {
       "localizations": {
         "de": {
@@ -13125,6 +13187,26 @@
         }
       }
     },
+    "Place at %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um %@ einplanen"
+          }
+        }
+      }
+    },
+    "Place on %@, all day": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ganztägig einplanen: %@"
+          }
+        }
+      }
+    },
     "Plan": {
       "localizations": {
         "de": {
@@ -13145,12 +13227,38 @@
         }
       }
     },
+    "plan.mode": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan"
+          }
+        }
+      }
+    },
     "Planned %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Geplant %@"
+          }
+        }
+      }
+    },
+    "Planning": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planen"
           }
         }
       }
@@ -16045,6 +16153,26 @@
         }
       }
     },
+    "Tap a task, then an hour or a day.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippe auf eine Aufgabe, dann auf eine Stunde oder einen Tag."
+          }
+        }
+      }
+    },
+    "Tap an hour or a day for %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippe auf eine Stunde oder einen Tag für %@"
+          }
+        }
+      }
+    },
     "Tap your task to open it.": {
       "localizations": {
         "de": {
@@ -17701,6 +17829,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Damit sicher ist, dass er gespeichert ist. Füge ihn ein oder tippe ihn, mit oder ohne Bindestriche."
+          }
+        }
+      }
+    },
+    "To schedule": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu planen"
           }
         }
       }
