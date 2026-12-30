@@ -23,6 +23,8 @@ struct NoteEditor: View {
     @ObservationIgnored var note: NoteWriting?
     /// The text view that has the keyboard.
     @ObservationIgnored weak var active: NoteField?
+    /// A keyboard is putting the note's first characters together: they aren't in its text yet.
+    var composing = false
   }
 
   /// A link being changed.
@@ -36,7 +38,7 @@ struct NoteEditor: View {
   var body: some View {
     let note = page.note ?? open()
     ZStack(alignment: .topLeading) {
-      if text.isEmpty {
+      if text.isEmpty, !page.composing {
         Text(prompt).type(style).foregroundStyle(Tone.mutedForeground)
           .allowsHitTesting(false).accessibilityHidden(true)
       }
@@ -495,7 +497,9 @@ final class NoteField: UIView, UITextViewDelegate {
   }
 
   func textViewDidChange(_ view: UITextView) {
-    if view.markedTextRange == nil { take() }
+    let composing = view.markedTextRange != nil
+    if page?.composing != composing { page?.composing = composing }
+    if !composing { take() }
   }
 
   /// The note's field is the one that's shown, so a place in it is the note's too.
