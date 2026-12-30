@@ -4,9 +4,8 @@
 
 use super::{
     LocalRecord, Obj, RecordRef, SpaceRole, StorageAdapter, SyncEngine, Transport, attachments_of,
-    brought_at, former_ids, has_own_times, merge_into_moved, ref_of,
+    brought_at, former_ids, has_own_times, lines_of_both, merge_into_moved, ref_of,
 };
-use crate::diff3::common_lines;
 use crate::js::cmp_utf16;
 use crate::merge::{MergeError, max_t, set_fields, time_of};
 use crate::repo::items::MAX_FORMER_IDS;
@@ -44,15 +43,11 @@ fn joined(
 ) -> Result<Obj, MergeError> {
     let body = |p: &Obj| str_field(fields_of(p), "body").unwrap_or("").to_owned();
     let (a, b) = (body(stays), body(goes));
-    let (a, b): (Vec<&str>, Vec<&str>) = (a.split('\n').collect(), b.split('\n').collect());
     let mut both = Obj::new();
     both.insert("type".into(), json!(type_of(goes)));
     // Nothing counts as changed since a synced version: only what's newer than here.
     both.insert("t".into(), json!("\u{ffff}"));
-    both.insert(
-        "fields".into(),
-        json!({ "body": common_lines(&a, &b).join("\n") }),
-    );
+    both.insert("fields".into(), json!({ "body": lines_of_both(&a, &b) }));
     let mut no_clock = |previous: &str| previous.to_owned();
     let merged =
         merge_into_moved(stays, goes, Some(&both), &mut no_clock)?.unwrap_or_else(|| stays.clone());
