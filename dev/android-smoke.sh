@@ -274,6 +274,20 @@ diagnose() {
   timeout 20 adb -s $SERIAL logcat -d -b main,system,crash 2>/dev/null |
     grep -iE 'adbd|lowmemorykiller|lmkd|fatal|crash|has died|anr in' | tail -25
 }
+# What a failed run left (Playwright's error contexts, the frames) and the phone's whole log, in
+# motion-results/failed/<$1>: the next run empties Playwright's folder and boots another phone, and
+# a flaky test's only evidence went with them (AGvzrtMO). ci.yml uploads it.
+keep() {
+  local to=motion-results/failed/$1 n=1 d
+  while [ -e "$to" ]; do n=$((n + 1)) to=motion-results/failed/$1-$n; done
+  mkdir -p "$to"
+  for d in .playwright card-frames keyboard-card; do
+    [ ! -d "motion-results/$d" ] || cp -a "motion-results/$d" "$to/${d#.}"
+  done
+  # (A phone that's gone has no log, and adb would wait for it.)
+  if alive; then timeout 20 adb -s $SERIAL logcat -d > "$to/logcat.txt" 2>&1; fi
+  return 0
+}
 # One pass of Playwright on the phone: watched into $1, its output (tee'd by the caller) in $2.
 run() {
   local log=$1 out=$2 crasher=
@@ -293,6 +307,7 @@ run() {
   [ -n "$crasher" ] && kill $crasher 2>/dev/null
   kill $w 2>/dev/null
   wait $w 2>/dev/null
+  [ "$rc" -eq 0 ] || keep "$(basename "$log" .log)"
   return $rc
 }
 # A pass, carried on with what's left on a fresh emulator when the emulator crashed in it (twice at
