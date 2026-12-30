@@ -542,7 +542,8 @@
         } else if ('habits' in at) habits.create(at.habits);
         else if ('routine' in at || 'category' in at) habits.createAt(at);
         else if ('inbox' in at) quickAdd(null, data.view.inbox?.id ?? null, kind);
-        else quickAdd({ section: at.section }, at.list ?? null, kind);
+        // (An empty view has no section: as + tapped there.)
+        else quickAdd(nav.list || at.list ? { section: at.section } : null, at.list ?? null, kind);
       }}
     />
   </Guard>

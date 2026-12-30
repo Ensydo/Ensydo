@@ -64,6 +64,8 @@ import com.ensydo.nativeapp.screens.list.PageJump
 import androidx.compose.runtime.setValue
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EmptyState
+import com.ensydo.nativeapp.ui.plusTarget
+import com.ensydo.nativeapp.ui.PlusSpot
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.LocalColors
@@ -340,7 +342,7 @@ private fun LazyListScope.view(
     /** The groups just unfolded ([rememberUnfolded]). */
     unfolded: Set<String>,
 ) {
-    if (model.empty) item(key = "empty") { EmptyState(empty) }
+    if (model.empty) item(key = "empty") { Box(Modifier.plusTarget(ui, PlusSpot.End, above = true)) { EmptyState(empty) } }
     for (part in model.parts) {
         val h = part.head
         if (h != null) {

@@ -21,6 +21,12 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.upcoming.sampleUpcoming
+import com.ensydo.nativeapp.screens.upcoming.UpcomingContent
+import com.ensydo.nativeapp.screens.view.tagHead
+import com.ensydo.nativeapp.screens.view.tagEmpty
+import com.ensydo.nativeapp.screens.view.sampleTagView
+import com.ensydo.nativeapp.screens.view.ViewPageContent
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.routines.GroupHead
@@ -244,6 +250,27 @@ class PlusRoutineTest : NotesComposeTest() {
         drop()
         assertTrue(ui.card != null)
         assertTrue(opened.isEmpty())
+    }
+
+    /** So do a tag without tasks and an empty Upcoming. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun an_empty_tag_takes_a_task() = emptyTakes(Route.Tag("work")) {
+        ViewPageContent(ScreenState.Ready(sampleTagView.copy(parts = emptyList())), tagHead("work"), tagEmpty(), "route-tag", ui, rememberLazyListState(), {}, { _, _ -> })
+    }
+
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun an_empty_upcoming_takes_a_task() = emptyTakes(Route.Upcoming) {
+        UpcomingContent(ScreenState.Ready(sampleUpcoming.copy(parts = emptyList())), ui, rememberLazyListState(), {}, { _, _ -> }, now = 0L)
+    }
+
+    private fun emptyTakes(route: Route, content: @Composable () -> Unit) {
+        onPage(route, content)
+        drag(Offset(200f, 400f))
+        assertEquals(PlusSpot.End, ui.plus.drop?.spot)
+        drop()
+        assertTrue(ui.card != null)
     }
 
     /** Among the ones others shared there's no place for a new one, which is shared with nobody yet. */

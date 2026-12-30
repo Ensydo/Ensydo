@@ -239,3 +239,21 @@ test("phone: + dropped among an area's list's tasks adds the task to that list",
   await check();
   await ctx.close();
 });
+
+// @feature:tasks.add-drag-plus
+for (const [view, path] of [
+  ['an empty Today', '/today'],
+  ['a tag with no tasks', '/tag/home'],
+] as const)
+  test(`phone: + dropped into ${view} shows its outline and adds the task there`, async ({
+    browser,
+  }) => {
+    const { ctx, a, drop } = await phone(browser, 'e2e-drop-empty-view', async (s) => s.open(path));
+    await expect(a.getByTestId('empty-view')).toBeVisible();
+    await drop(a.getByTestId('empty-view'));
+    await writeInPlace(a, 'The first one');
+    await saved(a);
+    await a.reload();
+    await expect(row(a, 'The first one')).toBeVisible();
+    await ctx.close();
+  });
