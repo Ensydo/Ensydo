@@ -32,6 +32,10 @@ struct CalendarDaysView: View {
   @GestureState private var fingers = false
   /// They are, or were just now.
   @State private var pinched = false
+  /// A finger goes sideways over the days.
+  @GestureState private var slides = false
+  /// It does, or did just now: where it's let go isn't tapped.
+  @State private var slid = false
   /// Held near the hours' upper (-1) or lower (1) edge: they scroll.
   @State private var edge = 0
 
@@ -146,6 +150,7 @@ struct CalendarDaysView: View {
     }
     .coordinateSpace(.named(Self.space))
     .simultaneousGesture(swipe)
+    .onChange(of: slides) { if !slides { slideEnded() } }
     .sensoryFeedback(trigger: held) { old, new in
       guard let new, !new.loose else { return nil }
       return old == nil ? .impact(weight: .medium) : .selection
@@ -239,12 +244,28 @@ struct CalendarDaysView: View {
   }
 
   private var swipe: some Gesture {
-    DragGesture(minimumDistance: 24).onEnded { drag in
-      let x = drag.predictedEndTranslation.width
-      guard held == nil, !pinched, abs(x) > 90,
-        abs(drag.translation.width) > 1.5 * abs(drag.translation.height)
-      else { return }
-      go((x < 0) == (direction == .leftToRight) ? 1 : -1)
+    DragGesture(minimumDistance: 24)
+      .updating($slides) { _, down, _ in down = true }
+      .onChanged { if !slid, Self.sideways($0) { slid = true } }
+      .onEnded { drag in
+        slideEnded()
+        let x = drag.predictedEndTranslation.width
+        guard held == nil, !pinched, abs(x) > 90, Self.sideways(drag) else { return }
+        go((x < 0) == (direction == .leftToRight) ? 1 : -1)
+      }
+  }
+
+  private static func sideways(_ drag: DragGesture.Value) -> Bool {
+    abs(drag.translation.width) > 1.5 * abs(drag.translation.height)
+  }
+
+  /// Also one that iOS took away. What's under the finger hears of its end at the same moment, so
+  /// it isn't over at once.
+  private func slideEnded() {
+    guard slid else { return }
+    Task {
+      try? await Task.sleep(for: .milliseconds(300))
+      if !slides { slid = false }
     }
   }
 
@@ -267,6 +288,7 @@ struct CalendarDaysView: View {
 
   /// A tap on a day, or on an hour of it: the task that waits goes there, else a new one.
   private func tap(_ day: CalendarDays.Day, _ minute: Int?) {
+    if slid { return }
     if planning?.tap(day.date, minute: minute, session) == true { return }
     spot = Spot(date: day.date, minute: minute)
   }
@@ -327,7 +349,7 @@ struct CalendarDaysView: View {
               .modifier(Moves(item: item, day: day.date, block: nil))
           }
           if day.untimed.count > fits {
-            Button { card.day = .init(id: day.date) } label: {
+            Button { if !slid { card.day = .init(id: day.date) } } label: {
               Text("+\(day.untimed.count - fits)").type(Typography.chip)
                 .foregroundStyle(Tone.mutedForeground)
                 .frame(maxWidth: .infinity, minHeight: chip - 1, alignment: .leading)
@@ -583,7 +605,7 @@ struct CalendarDaysView: View {
   private func opens(
     _ task: String?, else other: @escaping () -> Void, @ViewBuilder label: () -> some View
   ) -> some View {
-    Opener(task: task, other: other, held: { held != nil }, label: label())
+    Opener(task: task, other: other, held: { held != nil || slid }, label: label())
   }
 }
 
@@ -682,7 +704,7 @@ private struct BlockFace: View {
 private struct Opener<Label: View>: View {
   let task: String?
   let other: () -> Void
-  /// It was held: letting go isn't a tap.
+  /// It was held, or the finger went on to another day: letting go isn't a tap.
   let held: () -> Bool
   let label: Label
   @Environment(OpenCard.self) private var card
