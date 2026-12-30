@@ -493,16 +493,16 @@ struct TaskCardView: View {
 
   // MARK: Notes and checklist
 
-  @ViewBuilder private func notes(_ card: TaskCard) -> some View {
-    if focus != .notes, !notes.text.isEmpty {
-      // Read as text; a tap edits its Markdown. Links stay links, and boxes are ticked.
-      NoteView(
-        markdown: notes.text, linked: card.linked,
-        tick: card.viewOnly == true ? nil : { tick($0) }, edit: { focus = .notes }
-      )
-      .background(alignment: .topLeading) { editor.opacity(0).accessibilityHidden(true) }
-    } else {
-      editor
+  /// Read as text; a tap edits its Markdown. Links stay links, and boxes are ticked.
+  private func notes(_ card: TaskCard) -> some View {
+    let reading = focus != .notes && !notes.text.isEmpty
+    return Behind {
+      editor.opacity(reading ? 0 : 1).accessibilityHidden(reading)
+      if reading {
+        NoteView(
+          markdown: notes.text, linked: card.linked,
+          tick: card.viewOnly == true ? nil : { tick($0) }, edit: { focus = .notes })
+      }
     }
   }
 
@@ -515,7 +515,7 @@ struct TaskCardView: View {
     save(.notes)
   }
 
-  /// Always there, so a tap on the text can focus it.
+  /// Always there and always the same one: a tap on the text focuses it, and it keeps the focus.
   private var editor: some View {
     TextField("Add a note", text: $notes.text, prompt: .quiet("Add a note"), axis: .vertical)
       .type(Typography.body)
@@ -1115,5 +1115,18 @@ private struct CheckLine: View {
   private func save() {
     guard let text = typed.take() else { return }
     edit(blank ? .delete(line: line.id) : .edit(line: line.id, text: text))
+  }
+}
+
+/// As large as the last of its views, with the others behind it.
+nonisolated private struct Behind: Layout {
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    subviews.last?.sizeThatFits(proposal) ?? .zero
+  }
+
+  func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    for view in subviews { view.place(at: bounds.origin, proposal: .init(bounds.size)) }
   }
 }
