@@ -451,6 +451,12 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(days.element(boundBy: 1).waitForNonExistence(timeout: 10), "one day")
     XCTAssertEqual(days.count, 1)
     look(1)
+    // A swipe that begins and ends on a task turns the page and doesn't open the task.
+    app.buttons["Pay the electricity bill"].firstMatch.swipeLeft()
+    XCTAssert(back.wait(for: \.isEnabled, toEqual: true, timeout: 10), "the next day")
+    XCTAssertFalse(app.field("title").waitForExistence(timeout: 3), "the task's card")
+    back.tap()
+    XCTAssert(back.wait(for: \.isEnabled, toEqual: false, timeout: 10), "not today")
     app.segment("Week").tap()
     see(days.element(boundBy: 6), "a week")
     look(1.5)
