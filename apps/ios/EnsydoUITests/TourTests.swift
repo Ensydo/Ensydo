@@ -1420,47 +1420,37 @@ nonisolated final class TourTests: XCTestCase {
 
   /// Quick add closed by a tap beside it, with the keyboard up, again and again.
   @MainActor func testCloseQuickAdd() {
-    for launch in 1...14 {
-      let app = self.launch("-demo", "YES")
+    let late = ProcessInfo.processInfo.environment["LATE"] == "1"
+    for launch in 1...40 {
+      let stall = late ? [0, 3, 6, 9, 13][launch % 5] : 0
+      let app = self.launch("-demo", "YES", "-latekeyboard", "\(stall)")
       let field = app.field("new task")
       let plus = app.buttons["add"].firstMatch
       see(plus, "Today")
-      for turn in 1...10 {
+      let journal = app.staticTexts["journal"].firstMatch
+      let ended = app.staticTexts["ended"].firstMatch
+      for turn in 1...2 {
         plus.tap()
-        if !field.waitForExistence(timeout: 10) {
-          print(" | LOST \(launch)/\(turn), adding: \(String(describing: plus.value))")
-          plus.tap()
-          let second = field.waitForExistence(timeout: 10)
-          print(" | second tap opens: \(second), adding: \(String(describing: plus.value))")
-          if !second { break }
+        if !field.waitForExistence(timeout: 30) {
+          print(" | LOST \(launch)/\(turn)")
+          break
         }
         var focused = false
-        for _ in 0..<40 {
+        for _ in 0..<50 {
           focused = field.exists && field.value(forKey: "hasKeyboardFocus") as? Bool == true
           if focused { break }
           usleep(500_000)
         }
-        let journal = app.staticTexts.matching(
-          NSPredicate(format: "identifier == 'journal'")
-        ).firstMatch
+        // It went about 0.7 s after a late keyboard.
+        sleep(3)
+        let still = field.value(forKey: "hasKeyboardFocus") as? Bool == true
         print(
-          " | \(focused ? "focus" : "NOFOCUS") \(launch)/\(turn), keyboard: \(app.keyboards.count), \(journal.label)")
-        if focused, turn % 3 == 1 {
-          let text = turn == 1 ? "Water the fern today 00:00" : "Bins out tomorrow 18:00 every week"
-          field.typeText(text)
-          for _ in 0..<20 where field.value as? String != text { usleep(500_000) }
-          if field.value as? String == text {
-            app.buttons["add again"].tap()
-          } else {
-            print(" | UNTYPED \(launch)/\(turn), \(journal.label)")
-          }
-        }
-        usleep(UInt32(turn % 5) * 200_000)
+          " | \(focused ? "focus" : "NOFOCUS")\(still ? "" : " GONE") \(launch)/\(turn), late \(stall), keyboards \(app.keyboards.count), \(journal.label)"
+        )
+        if !still { print(" | ENDED \(launch)/\(turn) \(ended.label)") }
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
-        if field.waitForNonExistence(timeout: 15) {
-          print(" | closed \(launch)/\(turn)")
-        } else {
-          print(" | OPEN \(launch)/\(turn), adding: \(String(describing: plus.value))")
+        if !field.waitForNonExistence(timeout: 15) {
+          print(" | OPEN \(launch)/\(turn)")
           break
         }
       }

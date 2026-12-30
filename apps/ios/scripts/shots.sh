@@ -207,7 +207,12 @@ case $part in
 tests-[123])
   tests='close-quick-add testCloseQuickAdd 900'
   # A slower machine: the freeze came with this load.
-  for _ in $(seq 3); do (while :; do :; done) & done
+  # The other machine has none: there the app itself makes the keyboard late.
+  if [ "$part" = tests-1 ]; then
+    for _ in $(seq 3); do (while :; do :; done) & done
+  else
+    export TEST_RUNNER_LATE=1
+  fi
   # What the app does when it does nothing but compute.
   (
     set +e

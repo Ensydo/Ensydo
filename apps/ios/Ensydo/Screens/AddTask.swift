@@ -234,6 +234,7 @@ struct AddSheet: View {
         new.restore(kept.rest)
       }
       new.retitle(text)
+      Ended.watch()
       note("appear")
       focus = .title
       note(focus == .title ? "set" : "asked")
@@ -244,7 +245,17 @@ struct AddSheet: View {
         .merge(
           with: NotificationCenter.default.publisher(
             for: UITextView.textDidBeginEditingNotification))
-    ) { _ in note("editing") }
+    ) { _ in
+      note("editing")
+      // A keyboard that comes late, as on a machine too slow for it.
+      let late = UserDefaults.standard.double(forKey: "latekeyboard")
+      if late > 0 {
+        Thread.sleep(forTimeInterval: late)
+        note("slept")
+      }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification))
+    { _ in note("hides") }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) {
       _ in note("keyboard")
     }
@@ -257,6 +268,8 @@ struct AddSheet: View {
     .overlay(alignment: .top) {
       Text(verbatim: ".").opacity(0.02).accessibilityIdentifier("journal")
         .accessibilityLabel(journal)
+      Text(verbatim: ".").opacity(0.02).accessibilityIdentifier("ended")
+        .accessibilityLabel(journal.isEmpty ? "" : Ended.stack)
     }
     .onDisappear(perform: keep)
     .unsaved(ready)
@@ -621,5 +634,28 @@ private struct MarkArea: Identifiable {
       }
     }
     return areas
+  }
+}
+
+/// Who took the keyboard from the field: the calls that led to the end of its editing.
+@MainActor private enum Ended {
+  static var stack = ""
+  private static var watching = false
+
+  static func watch() {
+    stack = ""
+    if watching { return }
+    watching = true
+    for name in [
+      UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification,
+    ] {
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
+        let calls = Thread.callStackSymbols.dropFirst(2).prefix(60).map { line in
+          let parts = line.split(separator: " ", omittingEmptySubsequences: true)
+          return parts.dropFirst(3).joined(separator: " ").prefix(110)
+        }.joined(separator: " <- ")
+        MainActor.assumeIsolated { stack += "[\(calls)] " }
+      }
+    }
   }
 }
