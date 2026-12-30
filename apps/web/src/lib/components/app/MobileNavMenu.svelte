@@ -510,7 +510,7 @@
       : (surface.box.l - surface.box.r) / 2 - menu.cardW / 2}px"
     style:bottom="{surface.rowHeight}px"
     style:max-height="calc({menu.shown === 'places' && !menu.tall ? HALF : '100dvh - 1rem'} - {surface.rowHeight}px
-    - max(var(--pill-bottom, 22px), calc(env(safe-area-inset-bottom) + 0.75rem)))"
+    - max(22px, calc(env(safe-area-inset-bottom) + 0.75rem)))"
     {@attach menu.swipeable}
   >
     <!-- The card's items in a layer that rides up with the card's top edge as it grows (and down
@@ -586,7 +586,7 @@
     /* (Moved already at rest, by nothing: held while dragged, it then changes no stacking, and
        its buttons aren't painted again as the drag starts) */
     translate: 0 0;
-    background: var(--pill-fill, var(--popover));
+    background: var(--popover);
     /* (Down over the card's padding too: no row's end shows under it) */
     margin-bottom: calc(-1 * round(0.375rem, 1px));
     padding-bottom: round(0.375rem, 1px);

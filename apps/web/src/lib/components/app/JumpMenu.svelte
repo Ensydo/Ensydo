@@ -360,7 +360,7 @@
 
 <style>
   /* Phones only, 40 px, left of + (MobileNav, eL4NR16K: + 60 px, 22 px from the screen's right
-     edge, 13 px above the 66 px pill, which is --pill-bottom, 22 px, from the bottom), 12 px from
+     edge, 13 px above the 66 px pill, which is 22 px from the bottom), 12 px from
      it, their bottoms level; the desktop keeps its two buttons, and phones lose theirs
      (islands.css). */
   [data-islands-jump] {

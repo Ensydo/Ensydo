@@ -1220,14 +1220,13 @@
 
 <nav
   class={cn(
-    'pointer-events-none fixed inset-x-0 bottom-[max(var(--pill-bottom,22px),calc(env(safe-area-inset-bottom)+0.75rem))] z-(--z-overlay) flex justify-center px-3 [view-transition-name:mobile-nav]',
+    'pointer-events-none fixed inset-x-0 bottom-[max(22px,calc(env(safe-area-inset-bottom)+0.75rem))] z-(--z-overlay) flex justify-center px-3 [view-transition-name:mobile-nav]',
     // A task dragged: Quick edit takes the pill's place.
     taskDrag.dragging && !taskDrag.columnIds && !!taskDrag.dragSource && 'opacity-0',
   )}
   aria-label={m.nav_main()}
   use:fadeFollow={taskDrag.dragging && !taskDrag.columnIds && !!taskDrag.dragSource}
   data-fabs
-  data-pill-plus
   data-card-open={away || undefined}
   data-batch-bar={surface.batchBar || undefined}
 >
@@ -1428,7 +1427,6 @@
           type="button"
           class={cn(
             fab,
-            // (The brand's solid, lit from above, Z7WmLOS6)
             'pill-fab relative ease-out',
             // (Its scale by Web Animations only, `fabScale`.)
             'transition-[box-shadow,opacity] duration-(--motion-move)',
@@ -1667,15 +1665,10 @@
     background: linear-gradient(to bottom, oklch(1 0 0), oklch(0.96 0 0));
   }
   .pill-surface-clip {
-    --pill-fill: color-mix(in oklab, var(--popover) var(--pill-opacity, 100%), transparent);
     background: linear-gradient(
       to top,
-      color-mix(
-        in oklab,
-        color-mix(in oklab, var(--muted) 45%, var(--popover)) var(--pill-opacity, 100%),
-        transparent
-      ),
-      var(--pill-fill) 36px
+      color-mix(in oklab, var(--muted) 45%, var(--popover)),
+      var(--popover) 36px
     );
   }
   /* (Dark: a black hairline on a near-black page isn't seen; the edge's glow draws the pill.) */
@@ -1688,16 +1681,12 @@
   :global(.dark) .pill-surface-clip {
     background: linear-gradient(
       to bottom,
-      color-mix(
-        in oklab,
-        color-mix(in oklab, var(--popover), white 3%) var(--pill-opacity, 100%),
-        transparent
-      ),
-      var(--pill-fill) 36px
+      color-mix(in oklab, var(--popover), white 3%),
+      var(--popover) 36px
     );
   }
   [data-testid='nav-bar'][data-card] .pill-surface-clip {
-    background: var(--pill-fill);
+    background: var(--popover);
   }
   /* Stepping aside (a card open in place, the keyboard up) and back: opacity on a straight line,
      so no frame takes more than its share of it (an eased fade lost half of it in its first frame,
@@ -1753,7 +1742,6 @@
     min-width: 0;
     gap: 1px;
     height: 56px;
-    border-radius: var(--pill-side-radius, 24px);
   }
   /* (Not over the strip's lit origin, text-primary: scoped CSS beats the utilities' layer.) */
   .pill-side:not(.pill-here):not(:global(.text-primary)) {
@@ -1770,16 +1758,14 @@
      right end, its right edge on the pill's (22 px from the screen's), --plus-lift above it.
      (Before, qmIbds9u: + the pill's height to its right.) */
   /* (+ takes one size for its width and height, so it stays a circle.) */
-  nav[data-pill-plus] {
+  nav[data-fabs] {
     --plus-size: 60px;
     /* (The undo card is as tall as + and as far over the pill, UndoCard) */
     --plus-lift: 13px;
-    /* The pill's height */
-    --pill-h: 66px;
     --plus-gap: 12px;
     padding-inline: 22px;
   }
-  nav[data-pill-plus] .pill-fab-slot {
+  nav[data-fabs] .pill-fab-slot {
     position: absolute;
     bottom: calc(100% + var(--plus-lift));
     right: 0;
@@ -1787,14 +1773,14 @@
     height: var(--plus-size);
     margin: 0;
   }
-  nav[data-pill-plus] .pill-fab,
-  nav[data-pill-plus] .pill-fab-slot > :global(.pill-fab-cancel) {
+  nav[data-fabs] .pill-fab,
+  nav[data-fabs] .pill-fab-slot > :global(.pill-fab-cancel) {
     width: var(--plus-size);
     height: var(--plus-size);
     border-radius: 999px;
   }
   /* (One shadow for both, each on a layer under both surfaces: .pill-shadow and .plus-shadow) */
-  nav[data-pill-plus] {
+  nav[data-fabs] {
     /* The shadow under both: --shadow-float's (light 0.12/0.11, dark 0.45/0.27), 8 px
        down, 24 px soft and a fifth weaker. */
     --bar-sh-near: 0.12;
@@ -1810,32 +1796,29 @@
      edge (the pill's edge layer, +'s inset shadow) and the same shadow under both. */
   /* At rest the pill's edge layer (1 px, round its surface) is that line, flat; no inner rim on
      the surface. Strong enough to beat islands.css's and glass.css's own (!important) rules. */
-  :global(html)
-    nav[data-pill-plus][data-fabs]
-    [data-testid='nav-bar']:not([data-card])
-    .pill-shape
-    .pill-edge {
+  :global(html) nav[data-fabs] [data-testid='nav-bar']:not([data-card]) .pill-shape .pill-edge {
     /* (The line over the pill's own colour: see-through, the 1 px ring showed the shadow under
        it, a grey ring the + hasn't got.) */
     background:
       linear-gradient(var(--bar-line), var(--bar-line)), var(--island-bg, var(--popover)) !important;
   }
-  :global(html) nav[data-pill-plus][data-fabs] .pill-shape .pill-surface-clip {
+  :global(html) nav[data-fabs] .pill-shape .pill-surface-clip {
     box-shadow: none !important;
   }
-  nav[data-pill-plus] .pill-fab {
+  nav[data-fabs] .pill-fab {
     background: var(--brand-solid);
     color: var(--brand-on);
   }
-  nav[data-pill-plus] .pill-fab:not(.pill-fab-lifted) {
+  nav[data-fabs] .pill-fab:not(.pill-fab-lifted) {
     box-shadow:
-      inset 0 0 0 var(--pill-border, 1px) var(--bar-line),
-      inset 0 0 0 0 transparent,
-      0 0 0 0 transparent;
+      inset 0 0 0 1px var(--bar-line),
+      /* (Nothing to see, but it keeps this list from blending into the lifted +'s, whose second
+         shadow isn't inset: that one is there at once) */
+      inset 0 0 0 0 transparent;
   }
   /* + hidden while a new card grows out of it or shrinks back in (lib/motion/plus-grow.ts): its
      shadow with it, at once (8eKCER2Q) */
-  nav[data-pill-plus]:has(:global([data-plus-on-card])) .plus-shadow {
+  nav[data-fabs]:has(:global([data-plus-on-card])) .plus-shadow {
     visibility: hidden;
   }
   .plus-shadow {
@@ -1860,42 +1843,37 @@
   /* Dark: the pill a shade lighter than the islands' material, 3 % of the ink in it (light keeps
      the page's white pill, 2026-12-01). --bar-pop: the material outside it, so the pill's
      own can be mixed from it. */
-  nav[data-pill-plus] {
+  nav[data-fabs] {
     --bar-pop: var(--island-bg, var(--popover));
   }
-  :global(.dark) nav[data-pill-plus] :is(.pill-surface-clip, .pill-edge, .pill-rim) {
+  :global(.dark) nav[data-fabs] :is(.pill-surface-clip, .pill-edge, .pill-rim) {
     --island-bg: color-mix(in oklab, var(--foreground) 3%, var(--bar-pop));
     --popover: var(--island-bg);
   }
-  :global(.dark) nav[data-pill-plus] {
+  :global(.dark) nav[data-fabs] {
     --bar-sh-near: 0.45;
     --bar-sh-far: 0.27;
   }
-  nav[data-pill-plus] .pill-away {
+  nav[data-fabs] .pill-away {
     width: 100%;
   }
-  nav[data-pill-plus] .pill-side {
+  nav[data-fabs] .pill-side {
     margin-inline: -4px;
     border-radius: 999px;
   }
-  nav[data-pill-plus] .pill-here-glide {
+  nav[data-fabs] .pill-here-glide {
     background: color-mix(in oklab, var(--foreground) 5%, var(--popover));
-    box-shadow: inset 0 0 0 0 color-mix(in oklab, var(--foreground) 0%, transparent);
   }
   /* (Dark: twice the tint, so it reads on the dark pill) */
-  :global(.dark) nav[data-pill-plus] .pill-here-glide {
+  :global(.dark) nav[data-fabs] .pill-here-glide {
     background: color-mix(in oklab, var(--foreground) 10%, var(--popover));
   }
   /* Where you are: a soft grey behind its icon, one layer gliding between the buttons */
   .pill-here-glide {
     border-radius: 999px;
-    background: var(--muted);
     /* (On a layer of its own for good: its clip slides on the compositor) */
     will-change: transform;
     transition: opacity var(--motion-fade) var(--ease-out);
-  }
-  :global(.dark) .pill-here-glide {
-    background: rgb(255 255 255 / 0.1);
   }
   .pill-here-glide[data-shown='false'] {
     opacity: 0;
@@ -1904,11 +1882,11 @@
     opacity: 0.6;
   }
   .pill-side:not(:global(.bg-accent)) {
-    background: color-mix(in oklab, var(--muted) var(--pill-side-fill, 0%), transparent);
+    background: transparent;
   }
   /* (Every icon in a box as tall as your picture, so the names line up.) */
   .pill-icon-box {
-    height: var(--pill-icon-box, 30px);
+    height: 30px;
     padding-inline: 14px;
     border-radius: 999px;
     transition: background-color var(--motion-fade) var(--ease-out);
@@ -1928,64 +1906,16 @@
   }
   .pill-side > span > :global(svg),
   .pill-side > span > .pill-dip > :global(svg) {
-    color: color-mix(in oklab, var(--foreground) var(--pill-icon-ink, 0%), currentcolor);
     width: 26px;
     height: 26px;
-    stroke-width: var(--pill-stroke, 2);
+    stroke-width: 2;
   }
-  /* + inside the bar: a rounded square, the bar's height less its padding, no overhang (Z7WmLOS6). */
   .pill-fab-slot {
     /* On a layer kept the whole time: a bar button's press dip (.pill-dip) playing beside it
        gave it one only for as long as that played, and as that went Chrome showed a frame
        without it (card-frames phone-menus, slot-hold; 5wTskLWm). */
     will-change: transform;
     flex: none;
-    width: var(--pill-fab, 54px);
-    height: var(--pill-fab-h, 54px);
-    margin-block: calc(-1 * var(--pill-fab-overhang, 0px));
-    margin-inline: var(--pill-fab-margin, 12px);
-  }
-  .pill-fab-slot > :global(.pill-fab-cancel),
-  .pill-fab {
-    border-radius: var(--pill-fab-radius, 18px);
-  }
-  /* "Lit from above": the brand's solid, lighter at the top, a little darker at the bottom, a
-     highlight along its top and a small shadow in its own colour. */
-  .pill-fab {
-    width: var(--pill-fab, 54px);
-    height: var(--pill-fab-h, 54px);
-    color: var(--brand-on);
-    background: linear-gradient(
-      to bottom,
-      color-mix(in oklab, var(--brand-solid), white var(--pill-fab-light, 2%)),
-      color-mix(in oklab, var(--brand-solid), black var(--pill-fab-dark, 0%))
-    );
-    /* (The shadow's colour runs from the brand's solid, 0%, to black, 100%.) */
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / var(--pill-fab-rim, 0)),
-      inset 0 -1px 0 rgb(0 0 0 / calc(0.08 * var(--pill-fab-line, 0))),
-      inset 0 0 0 1px rgb(0 0 0 / var(--pill-fab-edge, 0.02)),
-      0 1px 2px rgb(0 0 0 / calc(0.12 * var(--pill-fab-line, 0))),
-      0 var(--pill-fab-shy, 4px) var(--pill-fab-shb, 8px) var(--pill-fab-shs, 0px)
-        color-mix(
-          in oklab,
-          color-mix(in oklab, var(--brand-solid), black var(--pill-fab-shk, 100%))
-            var(--pill-fab-sha, 16%),
-          transparent
-        );
-  }
-  :global(.dark) .pill-fab {
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / calc(var(--pill-fab-rim, 0) - 0.08)),
-      inset 0 0 0 1px rgb(0 0 0 / var(--pill-fab-edge, 0.02)),
-      0 1px 2px rgb(0 0 0 / calc(0.4 * var(--pill-fab-line, 0))),
-      0 var(--pill-fab-shy, 4px) calc(var(--pill-fab-shb, 8px) + 2px) var(--pill-fab-shs, 0px)
-        color-mix(
-          in oklab,
-          color-mix(in oklab, var(--brand-solid), black var(--pill-fab-shk, 100%))
-            calc(var(--pill-fab-sha, 16%) * 0.875),
-          transparent
-        );
   }
   /* A finger on it: it rises a little and its shadow grows, before anything moves (the scale and
      the rise by Web Animations, lib/mobile-nav/add-drag's lift). */
@@ -2023,9 +1953,9 @@
     box-shadow: var(--island-shadow, var(--shadow-float));
   }
   /* + dragged: its Inbox target at the bottom's middle, where the bar was, level with its
-     middle (the chip is 56 px, the pill --pill-h) */
+     middle (the chip is 56 px, the pill 66) */
   .add-drop-inbox-at {
-    bottom: calc(max(var(--pill-bottom, 22px), calc(env(safe-area-inset-bottom) + 0.75rem)) + 5px);
+    bottom: calc(max(22px, calc(env(safe-area-inset-bottom) + 0.75rem)) + 5px);
   }
   /* + dragged: the shadow goes with the pill at once. Faded with it, the shadow outlived the
      fading pill by ~120 ms, a grey ghost of the bar (eL4NR16K). (!important beats fadeFollow's
@@ -2044,8 +1974,6 @@
     border-radius: var(--card-radius) !important;
   }
   .pill-label {
-    /* (Strength: 0% the idle grey, 100% the full ink; an open button is ink already.) */
-    color: color-mix(in oklab, var(--foreground) var(--pill-label-ink, 0%), currentcolor);
     /* (At most 1.3× with the phone's font size: kit.css, "Large fonts") */
     font-size: calc(var(--pill-label, 11px) * var(--label-k));
     font-weight: 500;
@@ -2075,9 +2003,9 @@
     top: 50%;
     left: 50%;
     z-index: -1;
-    width: var(--pill-lit-w, 58px);
-    height: var(--pill-lit-h, 50px);
-    border-radius: var(--pill-lit-radius, 18px);
+    width: 58px;
+    height: 50px;
+    border-radius: 18px;
     background: color-mix(in oklab, var(--state) 10%, transparent);
     translate: -50% -50%;
   }
