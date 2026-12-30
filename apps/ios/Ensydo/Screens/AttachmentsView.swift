@@ -5,17 +5,19 @@ import SwiftUI
 
 /// What gives an edited file its place, that of the one it was.
 struct FileEdits {
-  /// Takes a picture's edited one, which is written where it's told.
-  let picture: (Attachment, @escaping EditedWrite) async -> Void
+  /// For a picture that's opened there.
+  let picture: (Attachment, URL) -> PictureDraft
   // @feature:attachments.drawing
   let drawing: (Attachment, Picked) -> Void
+  /// An edited picture is being written.
+  var writing: (Bool) -> Void = { _ in }
 }
 
 extension Files {
   /// For those of a task or comment that's added already.
   func edits(on item: String) -> FileEdits {
     FileEdits(
-      picture: { file, write in await self.edit(file, on: item, write) },
+      picture: { file, opened in self.draft(of: file, on: item, from: opened) },
       drawing: { old, file in self.replace(old.id, on: item, with: file) })
   }
 }
@@ -146,7 +148,11 @@ struct FilesView: View {
     }
     .animation(.snappy, value: uploads.map(\.id))
     .fullScreenCover(item: $looking) { look in
-      PictureViewer(look, close: close) { save(look, $0) }
+      if let edited {
+        PictureViewer(look, draft: { edited.picture(look.file, look.opened.url) }, close: close) {
+          save(look, $0, $1)
+        }
+      }
     }
     .fullScreenCover(item: $drawing) { one in DrawingEditor(drawing: one) { drawing = nil } }
     .task(id: files.first?.id) {
@@ -224,12 +230,14 @@ struct FilesView: View {
 
   // @feature:attachments.edit-picture
   /// The plaintext stays until the edited one is written.
-  private func save(_ look: PictureViewer.Look, _ doc: PictureDoc) {
+  private func save(_ look: PictureViewer.Look, _ draft: PictureDraft, _ doc: PictureDoc) {
+    let saved = draft.save(doc)
     looking = nil
     let files = session.files
-    let (from, type) = (look.opened.url, PictureFormat(of: look.file.type, look.file.name).type)
+    edited?.writing(true)
     Task {
-      await edited?.picture(look.file) { try PicturePaint.save(from, doc, as: type, to: $0) }
+      await saved.value
+      edited?.writing(false)
       files.close(look.opened)
     }
   }

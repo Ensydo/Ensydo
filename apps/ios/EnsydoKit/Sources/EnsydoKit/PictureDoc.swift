@@ -5,7 +5,7 @@ import Foundation
 // at full size when it's saved. So a big photo is never held as a big canvas, and undo is a step back
 // in a list of `PictureDoc`s.
 
-public struct Pt: Hashable, Sendable {
+public struct Pt: Hashable, Sendable, Codable {
   public var x: Double
   public var y: Double
   public init(_ x: Double, _ y: Double) { (self.x, self.y) = (x, y) }
@@ -14,10 +14,10 @@ public struct Pt: Hashable, Sendable {
   public var length: Double { (x * x + y * y).squareRoot() }
 }
 
-public enum DrawTool: String, Hashable, Sendable, CaseIterable { case pen, arrow, box, blur }
+public enum DrawTool: String, Hashable, Sendable, CaseIterable, Codable { case pen, arrow, box, blur }
 
 /// A mark, in the original picture's pixels; `size` is its line's width there, or a blur's square.
-public struct PictureMark: Hashable, Sendable {
+public struct PictureMark: Hashable, Sendable, Codable {
   public let tool: DrawTool
   /// 0xRRGGBB.
   public let color: Int
@@ -29,6 +29,17 @@ public struct PictureMark: Hashable, Sendable {
     (self.tool, self.color, self.size, self.points) = (tool, color, size, points)
   }
 
+  public init(from decoder: any Decoder) throws {
+    let all = try decoder.container(keyedBy: CodingKeys.self)
+    points = try all.decode([Pt].self, forKey: .points)
+    guard !points.isEmpty else {
+      throw DecodingError.dataCorruptedError(forKey: .points, in: all, debugDescription: "none")
+    }
+    tool = try all.decode(DrawTool.self, forKey: .tool)
+    color = try all.decode(Int.self, forKey: .color)
+    size = try all.decode(Double.self, forKey: .size)
+  }
+
   public var from: Pt { points[0] }
   public var to: Pt { points[points.count - 1] }
 
@@ -36,7 +47,7 @@ public struct PictureMark: Hashable, Sendable {
   var isTiny: Bool { (tool == .arrow || tool == .box) && (to - from).length < size * 2 }
 }
 
-public struct PictureArea: Hashable, Sendable {
+public struct PictureArea: Hashable, Sendable, Codable {
   public var x: Double
   public var y: Double
   public var w: Double
@@ -87,7 +98,7 @@ public struct PictureArea: Hashable, Sendable {
 }
 
 /// Quarter `turns` counter-clockwise, the `crop` (in the turned picture's pixels) and the `marks`.
-public struct PictureDoc: Hashable, Sendable {
+public struct PictureDoc: Hashable, Sendable, Codable {
   public var turns = 0
   public var crop: PictureArea
   public var marks: [PictureMark] = []

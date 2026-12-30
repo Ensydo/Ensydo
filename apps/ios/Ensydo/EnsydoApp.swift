@@ -319,6 +319,7 @@ enum Launch {
     // Against a server of one's own, feedback goes there too.
     session.feedbackServer = SignInView.firstServer
     notices.session = session
+    session.paints = PicturePaint.save
     session.onTransfers = Finishing().transfers
     session.onBackup = Finishing().backup
     session.guide.begins = guide
