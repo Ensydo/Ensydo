@@ -184,6 +184,31 @@ describe('keptDrafts', () => {
     await db.delete();
   });
 
+  it('keeps a drawing still in the editor next to the files, which are not written again', async () => {
+    const db = (app.db = new EnsydoDb(`drafts-${n++}`));
+    await keptDrafts.load();
+    const photo = new File(['photo'], 'photo.jpg');
+    const drawn = (json: string) => new File([json], 'Drawing.excalidraw');
+    await keptDrafts.save(draft({}), [photo], drawn('one'));
+    const files = await db.drafts.get('new:files');
+    await keptDrafts.save(draft({}), [photo], drawn('one two'));
+    expect(await db.drafts.get('new:files')).toEqual(files);
+    // The page is gone, and opened again.
+    app.db = new EnsydoDb(db.name);
+    await keptDrafts.load();
+    const kept = keptDrafts.value!.files;
+    expect(await Promise.all(kept.map((f) => f.text()))).toEqual(['photo', 'one two']);
+    // Closed: it's one of the files now, not there twice.
+    await keptDrafts.save(draft({}), kept);
+    app.db = new EnsydoDb(db.name);
+    await keptDrafts.load();
+    expect(keptDrafts.value!.files.map((f) => f.name)).toEqual(['photo.jpg', 'Drawing.excalidraw']);
+    keptDrafts.forget();
+    await keptDrafts.written();
+    expect(await db.drafts.count()).toBe(0);
+    await db.delete();
+  });
+
   it('notes what it saves for a page going away, but nothing once logged out', async () => {
     const db = (app.db = new EnsydoDb(`drafts-${n++}`));
     await keptDrafts.load();

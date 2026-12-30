@@ -46,6 +46,8 @@
   /** By when it's kept (`performance.now()`); 0: nothing new to keep */
   let due = 0;
   let kept: string | null = null;
+  /** A finger or button is down: writing the scene now would hold up the stroke */
+  let down = false;
 
   function keepNow() {
     clearTimeout(timer);
@@ -64,7 +66,11 @@
     clearTimeout(timer);
     const at = performance.now();
     due ||= at + KEEP_MAX_MS;
-    timer = setTimeout(keepNow, Math.min(KEEP_MS, due - at));
+    timer = setTimeout(rested, Math.min(KEEP_MS, due - at));
+  }
+  function rested() {
+    if (!down) return keepNow();
+    timer = setTimeout(rested, 250);
   }
 
   function finish() {
@@ -96,6 +102,9 @@
       if (did === 'close') finish();
     };
     addEventListener('keydown', key, true);
+    const press = (e: PointerEvent) => (down = e.type === 'pointerdown');
+    const presses = ['pointerdown', 'pointerup', 'pointercancel'] as const;
+    for (const type of presses) addEventListener(type, press, true);
     // The page hidden (a phone may end it there) or reloaded for an update: at once.
     const letGo = holdUnsaved(keepNow);
     // The app's theme, as it changes (Settings, the system's).
@@ -122,6 +131,7 @@
       gone = true;
       letGo();
       removeEventListener('keydown', key, true);
+      for (const type of presses) removeEventListener(type, press, true);
       themes.disconnect();
       // Closed from outside (another drawing opened, the app left): as by the arrow.
       finish();

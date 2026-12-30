@@ -354,7 +354,7 @@ test('a new task’s drawing is still there after the page was killed with the e
   await a.getByTestId('attach-drawing').click();
   await opened(a);
   await draw(a, 'r', 0.3);
-  await expect.poll(() => kept(a, 'new:files')).toBe(1);
+  await expect.poll(() => kept(a, 'new:drawing')).toBe(1);
   a = await killed(a);
   await tasks(a).filter({ hasText: 'Anchor' }).getByTestId('task-title').hover();
   await a.keyboard.press('t');
