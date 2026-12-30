@@ -1662,6 +1662,72 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertEqual(stamps.frame.minY, spot.screenPoint.y, accuracy: 14, "it's at another time")
   }
 
+  // A TRIAL, never to land: how long the plus and a card are held before the drag or the menu.
+  @MainActor func testPlusPress1() { plusPresses(1) }
+  @MainActor func testPlusPress2() { plusPresses(2) }
+  @MainActor func testPlusPress3() { plusPresses(3) }
+  @MainActor func testCardHold1() { cardHolds(1) }
+  @MainActor func testCardHold2() { cardHolds(2) }
+
+  @MainActor private func plusPresses(_ part: Int) {
+    continueAfterFailure = true
+    let rests = [0.5, 0.6, 0.7]
+    for turn in 1...15 {
+      let rest = rests[(turn + part) % rests.count]
+      let app = launch("-demo", "YES", "-list", "Groceries")
+      let basil = app.descendants(matching: .any)["open Basil"].firstMatch
+      guard basil.waitForExistence(timeout: 40) else {
+        print(" | PRESS \(part)/\(turn) no list")
+        continue
+      }
+      look(1)
+      let from = Date()
+      app.buttons["add"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+        forDuration: rest, thenDragTo: basil.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.1)),
+        withVelocity: .slow, thenHoldForDuration: 12)
+      let took = Date().timeIntervalSince(from)
+      let sheet = app.field("new task").waitForExistence(timeout: 15)
+      let menu = app.buttons["Note"].exists
+      print(
+        " | PRESS plus \(rest) \(part)/\(turn) \(sheet ? "dropped" : menu ? "MENU" : "NOTHING")"
+          + " took \(String(format: "%.1f", took))")
+      app.terminate()
+    }
+  }
+
+  @MainActor private func cardHolds(_ part: Int) {
+    continueAfterFailure = true
+    let app = launch("-demo", "YES", "-list", "Groceries")
+    see(app.descendants(matching: .any)["open Oat milk"].firstMatch, "the list", 40)
+    app.buttons["list menu"].tap()
+    app.buttons["view options"].tap()
+    let board = app.buttons["Board"].firstMatch
+    see(board, "the layouts")
+    look(1)
+    board.tap()
+    see(app.switches["Cards"].firstMatch, "that it can have cards")
+    look(1)
+    closeOptions(app)
+    let milk = app.descendants(matching: .any)["open Oat milk"].firstMatch
+    see(milk, "the card")
+    let holds = [1.2, 3]
+    for turn in 1...24 {
+      let hold = holds[(turn + part) % holds.count]
+      look(1)
+      let from = Date()
+      milk.press(forDuration: hold)
+      let took = Date().timeIntervalSince(from)
+      let menu = app.buttons["Section"].firstMatch.waitForExistence(timeout: 10)
+      print(
+        " | PRESS card \(hold) \(part)/\(turn) \(menu ? "menu" : "NOTHING")"
+          + " took \(String(format: "%.1f", took))")
+      if menu {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
+        _ = app.buttons["Section"].firstMatch.waitForNonExistence(timeout: 10)
+      }
+    }
+  }
+
   // @feature:views.smart-board
   @MainActor func testTodayAsABoard() {
     let app = launch("-demo", "YES")
