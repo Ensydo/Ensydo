@@ -28,6 +28,18 @@ public struct NoteText: Hashable, Sendable {
     public let marks: Set<Mark>
     /// Where a tap on it goes.
     public let url: URL?
+    /// It stands for a picture, which takes one place in the line's text.
+    public var picture = false
+  }
+
+  public struct Link: Hashable, Sendable {
+    /// Its place in the line.
+    public let range: Range<Int>
+    public let text: String
+    /// As it's stored.
+    public let address: String
+    /// Nil for one the app doesn't open.
+    public let url: URL?
   }
 
   public struct Line: Hashable, Sendable {
@@ -75,6 +87,9 @@ public struct NoteText: Hashable, Sendable {
     blocks = Self.blocks(rows)
   }
 
+  /// The note as an edit left it (`NoteWriting`).
+  init(rows: Data) throws { blocks = Self.blocks(try JSONDecoder().decode([Row].self, from: rows)) }
+
   /// The Markdown with the box at `path` ticked, or no longer; the rest stays as it was written.
   public static func ticking(_ path: [Int], in markdown: String, server: URL?) -> String? {
     struct Opened: Decodable { let doc: JSON }
@@ -92,7 +107,7 @@ public struct NoteText: Hashable, Sendable {
     return try? JSONDecoder().decode(Edited.self, from: Data(json.utf8)).markdown
   }
 
-  private static func name(_ server: URL?) -> String { server?.absoluteString ?? "" }
+  static func name(_ server: URL?) -> String { server?.absoluteString ?? "" }
 
   private static func blocks(_ rows: [Row]) -> [Block] {
     var out: [Block] = []
@@ -150,6 +165,22 @@ extension NoteText.Line {
   /// A ticked item, and what's in a quote, step back.
   public var muted: Bool { marker == .check(true) || quote > 0 }
 
+  /// Whether all of `range` has the look.
+  func has(_ mark: NoteText.Mark, in range: Range<Int>) -> Bool {
+    range.allSatisfy { at in
+      spans.contains { $0.from <= at && at < $0.to && $0.marks.contains { $0.mark == mark } }
+    }
+  }
+
+  /// The link at a place in the text, with what it's written as.
+  public func link(at place: Int) -> NoteText.Link? {
+    links.first { $0.from <= place && place <= $0.to }.map {
+      .init(
+        range: $0.from..<$0.to, text: String(decoding: Array(text.utf16)[$0.from..<$0.to], as: UTF16.self),
+        address: $0.href, url: $0.url.flatMap(URL.init(string:)))
+    }
+  }
+
   /// The text by its looks. A bare link to one of `tasks` reads as that task's title, a picture as
   /// what it shows: it isn't loaded, or whoever put it there would learn who read it, and when.
   public func pieces(linking tasks: [LinkedTask] = []) -> [NoteText.Piece] {
@@ -163,7 +194,7 @@ extension NoteText.Line {
     for (from, to) in zip(places, places.dropFirst()) {
       var marks = Set(spans.filter { $0.from <= from && to <= $0.to }.flatMap(\.marks).compactMap(\.mark))
       if let picture = pictures.first(where: { $0.at == from }) {
-        out.append(.init(text: picture.text, marks: marks, url: picture.url.flatMap(URL.init(string:))))
+        out.append(.init(text: picture.text, marks: marks, url: picture.url.flatMap(URL.init(string:)), picture: true))
         continue
       }
       let link = links.first { $0.from <= from && to <= $0.to }
@@ -203,6 +234,7 @@ private struct Row: Decodable {
   struct Link: Hashable, Sendable, Decodable {
     let from: Int
     let to: Int
+    let href: String
     let url: String?
     let task: String?
     let bare: Bool
