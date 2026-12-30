@@ -857,8 +857,8 @@ fn an_areas_board_column_carries_its_first_cards_and_counts_the_rest() {
     assert_eq!(b.columns[0].columns.len(), 4);
 }
 
-/// + let go beside a card of an area's board is added from the area, in the list of that card (as
-/// on the area's page): the card is no place in the list on screen, which there is none of.
+/// A task let go beside a card of an area's board is added from the area, in that card's list (as
+/// on the area's page): an area has no list on screen for the card to be a place in.
 #[test]
 fn an_areas_board_has_no_place_in_one_list() {
     let records = vec![
