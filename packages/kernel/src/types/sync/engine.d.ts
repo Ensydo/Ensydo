@@ -393,12 +393,6 @@ export declare class SyncEngine {
   private trashBackfilled;
   private backfillTrashMarks;
   /**
-   * Gives a record made here and never synced the last synced version of the record it was made
-   * from (a move's copy), as what text merges against. Copies other devices make of the same
-   * record under the same ID (repo/moved.ts) then merge line by line, not last write wins.
-   */
-  startFrom(id: string, synced: Payload | null): Promise<void>;
-  /**
    * Has the next sync push the activity history waiting on this device (the app goes away).
    * Whether there is any.
    */
