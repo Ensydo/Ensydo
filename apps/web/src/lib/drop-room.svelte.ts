@@ -211,8 +211,9 @@ export function dropRoom() {
   const START = 'main [data-add-start]';
   /** The completed ones in their section at the end, a board's in their column */
   const DONE = ':is([data-testid=completed-section], [data-testid=completed-column])';
-  /** What an empty list says to start with (EmptyList) */
-  const EMPTY = 'main [data-testid=empty-list]';
+  /** What an empty list says to start with (EmptyList), or an empty Today, tag, … (SmartEmpty) */
+  const EMPTY =
+    'main :is([data-testid=empty-list], [data-testid=empty-view], [data-testid=empty-today-done])';
   /** The rows shown in `el`: not those the filter hides (OLyuWU5R: a section whose rows are all
    * hidden is empty, and gets its own spot under its heading). */
   const rowsIn = (el: Element | null | undefined) =>
