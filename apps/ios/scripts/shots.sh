@@ -223,6 +223,7 @@ favourites testFavourites
 holding testHoldingATask 540
 holding-add testHoldingAdd
 dragging-add testDraggingThePlus 110
+dragging-add-routine testDraggingThePlusAmongRoutines 150
 template testListFromATemplate 110
 notes testNotes
 notebook testNotebook 60
