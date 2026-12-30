@@ -802,19 +802,23 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
       need(args, 1, 'add <title> [--list <list>] ...');
       return withEngine(env, async (o) => {
         const view = await load(o);
-        const list = flags.list
+        const named = flags.list
           ? findList(view, flags.list, flags.area)
           : flags.area !== undefined
             ? firstList(view, flags.area)
-            : view.lists.find((l) => l.inbox);
-        if (!list)
+            : null;
+        const parent = flags.parent ? await find(o, view, flags.parent) : null;
+        if (parent && named && parent.listId !== named.id && flags.list)
+          throw new CliError('The parent task is in another list');
+        // (A subtask goes where its parent is: it needs no Inbox, which agents don't have.)
+        const target = parent
+          ? view.lists.find((l) => l.id === parent.listId)
+          : (named ?? view.lists.find((l) => l.inbox));
+        if (!target && parent) throw new CliError("The parent task's list isn't here");
+        if (!target)
           throw new CliError(
             o.session.agent ? 'Agents have no Inbox; give --list' : 'No Inbox yet; give --list',
           );
-        const parent = flags.parent ? await find(o, view, flags.parent) : null;
-        if (parent && parent.listId !== list.id && flags.list)
-          throw new CliError('The parent task is in another list');
-        const target = parent ? view.lists.find((l) => l.id === parent.listId)! : list;
         // Every flag checked before anything is written (sectionId may create the section).
         const checked = {
           ...(await fields(flags, null)),
