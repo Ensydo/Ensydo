@@ -112,6 +112,17 @@ test('a drawing: started from the paperclip, saved on close, a picture tile, edi
   await opened(a);
   expect(await shapes(a)).toEqual(['rectangle']);
   await draw(a, 'o', 0.6);
+  // The edited one takes the other's place at once: never two tiles of one drawing on the way.
+  const most = await detail.evaluateHandle((el) => {
+    const seen = { tiles: 0 };
+    const count = () => {
+      const now = el.querySelectorAll('[data-testid="drawing-badge"]').length;
+      seen.tiles = Math.max(seen.tiles, now);
+    };
+    count();
+    new MutationObserver(count).observe(el, { childList: true, subtree: true });
+    return seen;
+  });
   await a.getByTestId('drawing-back').click();
   await expect(a.getByTestId('drawing-editor')).toHaveCount(0);
   await expect(toast(a, 'Drawing saved')).toBeVisible();
@@ -119,6 +130,7 @@ test('a drawing: started from the paperclip, saved on close, a picture tile, edi
   const src = () => preview.evaluate((img: HTMLImageElement) => img.src);
   await expect.poll(src).not.toBe(first);
   const edited = await src();
+  expect(await most.evaluate((seen) => seen.tiles)).toBe(1);
   await toast(a, 'Drawing saved').getByRole('button', { name: 'Undo' }).click();
   // The version before is back, with its picture.
   await expect.poll(src).not.toBe(edited);
