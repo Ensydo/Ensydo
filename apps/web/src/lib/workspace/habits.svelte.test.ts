@@ -608,6 +608,105 @@ describe('HabitUi.dropInto: dragged into another list on the Routines page (NATT
   });
 });
 
+describe('HabitUi: a routine moved again while its first move is being saved (1gWBt7gI)', () => {
+  /** Edits wait, one after the other, until `write` lets the next one through */
+  function held() {
+    const t = setUp();
+    const waiting: (() => Promise<void>)[] = [];
+    Object.assign(t.ws.data, {
+      engine: () => 'engine',
+      edit: (write: () => Promise<unknown>) =>
+        new Promise((done, fail) =>
+          waiting.push(async () => {
+            await write().then(done, fail);
+            await new Promise((next) => setTimeout(next));
+          }),
+        ),
+    });
+    return { ...t, write: async () => waiting.shift()!(), waiting };
+  }
+  beforeEach(() => {
+    members['solo'] = [{ id: 'me' }];
+    members['flat'] = [{ id: 'me' }, { id: 'bob' }];
+    for (const f of [moveHabit, updateHabit, deleteList, setHabitDay]) f.mockClear();
+  });
+  afterEach(() => {
+    for (const k of Object.keys(members)) delete members[k];
+    moveHabit.mockReset();
+    moveHabit.mockImplementation(async () => 'h1-moved');
+  });
+  const h = { id: 'h1', name: 'Stretch', listId: null, mode: 'together' } as Habit;
+
+  it('the second drop starts from where the first put it, not from where it’s still saved', async () => {
+    const t = held();
+    t.ui.moveTo(h, 'flat', 'together');
+    expect(t.ui.asGoing(h).listId).toBe('flat');
+    // Out of flat again: bob stops seeing it, so it asks (from the user's own it wouldn't)
+    expect(t.ui.dropInto(h, 'solo', { order: 'a3', category: null })).toBeNull();
+    expect(t.ui.moving).toBe(h);
+    t.ui.moveClosed();
+    await t.write();
+    expect(t.ui.asGoing(h)).toBe(h);
+  });
+
+  it('a place waiting to be saved holds only until it is, also when that fails', async () => {
+    const t = setUp();
+    let fail = (_: Error) => {};
+    const save = t.ui.going(
+      'h1',
+      { order: 'b', category: 'cat-1' },
+      new Promise((_, no) => (fail = no)),
+    );
+    void t.ui.going('h1', { order: 'c' }, new Promise(() => {}));
+    expect(t.ui.asGoing(h)).toMatchObject({ order: 'c', category: 'cat-1' });
+    expect(t.ui.asGoing({ ...h, id: 'h2' })).not.toHaveProperty('category');
+    fail(new Error('not saved'));
+    await expect(save).rejects.toThrow('not saved');
+    expect(t.ui.asGoing(h)).toMatchObject({ order: 'c' });
+    expect(t.ui.asGoing(h)).not.toHaveProperty('category');
+  });
+
+  it('its details, open, follow both moves; a check-in on the card with its old ID counts', async () => {
+    const t = held();
+    moveHabit.mockResolvedValueOnce('h1-a').mockResolvedValueOnce('h1-b');
+    t.ui.show('h1');
+    t.ui.dropInto(h, 'solo', { order: 'a3', category: null });
+    t.ui.dropInto(h, null, { order: 'a4', category: null });
+    await t.write();
+    t.ws.data.view.habits = [{ ...h, id: 'h1-a', listId: 'solo' }];
+    expect(t.ui.openId).toBe('h1-a');
+    expect(t.ui.open?.id).toBe('h1-a');
+    expect(t.ui.now('h1')).toBe('h1-a');
+    await t.write();
+    // (The one it became isn't read back yet: its details stay on what they showed)
+    t.ws.data.view.habits = [{ ...h, id: 'h1-b' }];
+    expect(t.ui.openId).toBe('h1-b');
+    expect(t.ui.open?.id).toBe('h1-b');
+    expect(t.ui.now('h1')).toBe('h1-b');
+    t.ui.checkin('h1', '2026-10-29', { count: 1, skipped: false });
+    await t.write();
+    expect(setHabitDay).toHaveBeenCalledWith(
+      'engine',
+      expect.objectContaining({ id: 'h1-b' }),
+      '2026-10-29',
+      { count: 1, skipped: false },
+    );
+  });
+
+  it('back into the list Share made for it: that list isn’t trashed under it', async () => {
+    const t = held();
+    t.ws.data.view.lists = [{ id: 'floss', forRoutine: true }];
+    const floss = { ...h, listId: 'floss' } as Habit;
+    t.ws.data.view.habits = [floss];
+    t.ui.moveTo(floss, null, 'together');
+    t.ui.moveTo(floss, 'floss', 'together');
+    await t.write();
+    await t.write();
+    expect(moveHabit).toHaveBeenCalledTimes(2);
+    expect(deleteList).not.toHaveBeenCalled();
+  });
+});
+
 describe('HabitUi: lists made for a routine (2026-12-04)', () => {
   function ready() {
     const t = setUp();

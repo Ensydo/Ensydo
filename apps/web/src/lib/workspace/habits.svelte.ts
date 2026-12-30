@@ -1,4 +1,5 @@
 import { untrack } from 'svelte';
+import { SvelteMap } from 'svelte/reactivity';
 import { app } from '#lib/app.svelte.js';
 import { prefs } from '#lib/prefs.svelte.js';
 import { weekStartsOn } from '#lib/format.svelte.js';
@@ -54,6 +55,8 @@ const isPlace = (k: string) => !k.startsWith('cat:') && !k.startsWith('kind:');
 
 /** Where a routine dropped into another group goes there: its order, the user's category */
 export type HabitPlace = { order: string; category: string | null };
+/** What a drop or a move changes of where a routine is */
+type Going = Partial<HabitPlace> & { listId?: string | null };
 
 /**
  * Moving a routine from `from` to `to` (list IDs, null the user's own) changes who sees it: either
@@ -150,11 +153,54 @@ export class HabitUi {
    * `openId` follows it, the details show it as it was. (Closed for the move and opened again
    * after, the panel slid out and back in and the page's column widened and narrowed with it.)
    */
-  #carried = $state<{ from: string; habit: Habit } | null>(null);
-  readonly open = $derived(
-    this.all.find((h) => h.id === this.openId) ??
-      (this.#carried && this.#carried.from === this.openId ? this.#carried.habit : null),
-  );
+  #carried = $state.raw<{ from: string; habit: Habit } | null>(null);
+  /** The routines moved since the start: the ID each had, and the one it got (`now`) */
+  readonly #moved = new SvelteMap<string, string>();
+  /**
+   * The ID the routine that was `id` has now. A move gives it a new one, and what's on the screen
+   * (a card being dragged, a sheet) or waits to be saved may still have the old one.
+   */
+  now = (id: string) => {
+    for (let to; (to = this.#moved.get(id));) id = to;
+    return id;
+  };
+  /** The routine `id`, also when it moved since and has another one (`now`) */
+  find = (id: string): Habit | undefined => {
+    const now = this.now(id);
+    return this.all.find((h) => h.id === id) ?? this.all.find((h) => h.id === now);
+  };
+  /** A move of `id` was written: `to` is its ID now. (Moved on by it: from the one it had by then.) */
+  #movedTo(id: string, to: string) {
+    const from = this.now(id);
+    if (from === to) return;
+    this.#moved.set(from, to);
+    habitMoved(from, to);
+  }
+  /** The drops and moves being saved, in their order (`going`) */
+  #going: { id: string; to: Going }[] = [];
+  /** `h` as it'll be once the drops and moves of it on their way are saved: what the next one starts from */
+  asGoing = (h: Habit): Habit => {
+    const id = this.now(h.id);
+    const its = this.#going.filter((g) => this.now(g.id) === id);
+    return its.length ? Object.assign({ ...h }, ...its.map((g) => g.to)) : h;
+  };
+  /** `save` puts the routine `id` where `to` says; until it ends, `asGoing` has it there */
+  going = <T>(id: string, to: Going, save: Promise<T>) => {
+    const its = { id, to };
+    this.#going.push(its);
+    return save.finally(() => (this.#going = this.#going.filter((g) => g !== its)));
+  };
+  /** Whether a move into the list is waiting, other than the first one of `id` (being written) */
+  #goingInto(listId: string, id: string) {
+    const its = this.#going.find((g) => this.now(g.id) === this.now(id));
+    return this.#going.some((g) => g !== its && g.to.listId === listId);
+  }
+  readonly open = $derived.by(() => {
+    if (!this.openId) return null;
+    const found = this.find(this.openId);
+    if (found || !this.#carried) return found ?? null;
+    return this.now(this.#carried.from) === this.now(this.openId) ? this.#carried.habit : null;
+  });
   /** A moved routine's new ID and the key its open details had before (see `openKey`) */
   #followed = $state<{ id: string; key: string } | null>(null);
   /**
@@ -173,23 +219,24 @@ export class HabitUi {
    * it (xDzlhfj8).
    */
   async #moveOpen(h: Habit, open: boolean, move: () => Promise<string | undefined>) {
-    const wasOpen = this.openId === h.id;
+    const wasOpen = !!this.openId && this.now(this.openId) === this.now(h.id);
     const phone = this.#ws.shell.phone;
     const view = this.#ws.nav.current;
     if ((open || wasOpen) && phone) this.openId = null;
     this.#editedFrom = null;
-    if (wasOpen && !phone) this.#carried = { from: h.id, habit: h };
+    const carried = { from: h.id, habit: h };
+    if (wasOpen && !phone) this.#carried = carried;
     try {
       const id = await move();
       // Still on it (nothing else opened meanwhile): its details follow it to its new ID
-      const free = !this.openId || this.openId === h.id;
+      const free = !this.openId || this.now(this.openId) === this.now(h.id);
       if (id && !phone && (open || wasOpen) && free && this.#ws.nav.current === view) {
         if (this.openId) this.#followed = { id, key: this.openKey! };
         this.openId = id;
       }
       return id;
     } finally {
-      if (this.#carried?.from === h.id) this.#carried = null;
+      if (this.#carried === carried) this.#carried = null;
     }
   }
   /**
@@ -548,10 +595,10 @@ export class HabitUi {
    * is worked out from what's stored, not from what's still on its way.
    */
   checkin = (id: string, date: string, change: CheckinChange) => {
-    const h = this.all.find((x) => x.id === id);
+    const h = this.find(id);
     // Someone else's routine the user only watches (6p0xZrPZ): theirs to check off, not this user's
     if (!h || h.watching) return;
-    const shown = tapped(id, date, change);
+    const shown = tapped(h.id, date, change);
     void this.#run((e) => setHabitDay(e, h, date, change)).finally(shown);
   };
 
@@ -700,7 +747,7 @@ export class HabitUi {
     const place = this.movingTo?.listId === listId ? this.movingTo.place : undefined;
     // The list Share made for it, left empty: nothing else is in it, and it's in no sidebar to
     // delete it from, so it goes to the trash with the move
-    const from = h.listId;
+    const from = this.asGoing(h).listId;
     const emptied =
       !!from &&
       from !== listId &&
@@ -708,18 +755,23 @@ export class HabitUi {
       ownsList(from) &&
       // (archived routines too: they'd go to the trash with it)
       !this.all.some((x) => x.listId === from && x.id !== h.id);
-    const moved = this.#moveOpen(h, open, () =>
-      this.#run(
-        async (e) => {
-          const id = await moveHabit(e, h.id, listId, mode);
-          if (emptied) await deleteList(e, from);
-          // Dropped somewhere: there (its category is the user's own, wherever it is).
-          if (place) await updateHabit(e, id, { ...place });
-          habitMoved(h.id, id);
-          return id;
-        },
-        // (A copy, then the old one goes: never both on the screen.)
-        { oneChange: true },
+    const moved = this.going(
+      h.id,
+      { listId, ...place },
+      this.#moveOpen(h, open, () =>
+        this.#run(
+          async (e) => {
+            const id = await moveHabit(e, h.id, listId, mode);
+            this.#movedTo(h.id, id);
+            // (Unless something is on its way into it by now: this one back, or another routine)
+            if (emptied && !this.#goingInto(from, h.id)) await deleteList(e, from);
+            // Dropped somewhere: there (its category is the user's own, wherever it is).
+            if (place) await updateHabit(e, id, { ...place });
+            return id;
+          },
+          // (A copy, then the old one goes: never both on the screen.)
+          { oneChange: true },
+        ),
       ),
     );
     const list = this.lists.find((l) => l.id === listId);
@@ -739,7 +791,7 @@ export class HabitUi {
    */
   dropInto = (h: Habit, listId: string | null, place: HabitPlace): Promise<unknown> | null => {
     this.movingTo = { listId, place };
-    if (sharingChanges(h.listId, listId)) {
+    if (sharingChanges(this.asGoing(h).listId, listId)) {
       this.moving = h;
       return null;
     }
@@ -769,7 +821,7 @@ export class HabitUi {
     const view = () => this.#ws.data.view;
     const listOf = (id: string | null) => view().lists.find((l) => l.id === id) ?? null;
     if (widen) {
-      if (h.listId !== widen.listId) void this.moveTo(h, widen.listId, mode);
+      if (this.asGoing(h).listId !== widen.listId) void this.moveTo(h, widen.listId, mode);
       else if (h.mode !== mode) this.#setMode(h, mode);
       await this.#invite(listOf(widen.listId), widen.add, users, watchers);
       return;
@@ -810,7 +862,7 @@ export class HabitUi {
             forRoutine: true,
           });
           const id = await moveHabit(e, h.id, made.listId, mode);
-          habitMoved(h.id, id);
+          this.#movedTo(h.id, id);
           return id;
         },
         { oneChange: true },
