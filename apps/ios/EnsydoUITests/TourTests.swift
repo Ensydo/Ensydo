@@ -1662,6 +1662,112 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertEqual(stamps.frame.minY, spot.screenPoint.y, accuracy: 14, "it's at another time")
   }
 
+  // A TRIAL, never to land: a board's card held, dragged and swiped.
+  private func seen() -> String {
+    let path = "/tmp/ensydo-touches.log"
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    guard let all = try? String(contentsOfFile: path, encoding: .utf8) else { return "nothing in the log" }
+    return all.split(separator: "\n").joined(separator: "; ")
+  }
+
+  @MainActor private func boardOf(_ list: String) -> XCUIApplication {
+    continueAfterFailure = true
+    let app = launch("-demo", "YES", "-long", "YES", "-list", list)
+    see(app.buttons["list menu"], "the list", 40)
+    look(3)
+    app.buttons["list menu"].tap()
+    app.buttons["view options"].tap()
+    let board = app.buttons["Board"].firstMatch
+    see(board, "the layouts")
+    look(1)
+    board.tap()
+    see(app.switches["Cards"].firstMatch, "that it can have cards")
+    look(1)
+    closeOptions(app)
+    look(2)
+    return app
+  }
+
+  @MainActor private func holds(_ app: XCUIApplication, _ name: String, _ turns: Int) {
+    let card = app.any("open \(name)")
+    for turn in 1...turns {
+      look(1)
+      _ = seen()
+      card.press(forDuration: turn % 2 == 0 ? 1.2 : 2)
+      let menu = app.buttons["Priority"].firstMatch.waitForExistence(timeout: 6)
+      print(" | PRESS hold \(name) \(turn) \(menu ? "menu" : "NOTHING") | \(seen())")
+      if menu {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        let gone = app.buttons["Priority"].firstMatch.waitForNonExistence(timeout: 10)
+        print(" | PRESS close \(name) \(turn) \(gone ? "closed" : "STILL OPEN")")
+        if !gone { return }
+      }
+    }
+  }
+
+  @MainActor func testCardHold1() { holds(boardOf("Groceries"), "Oat milk", 11) }
+  @MainActor func testCardHold2() { holds(boardOf("Groceries"), "Basil", 11) }
+
+  @MainActor func testCardMoves() {
+    let app = boardOf("Groceries")
+    let milk = app.any("open Oat milk")
+    let sourdough = app.any("open Sourdough")
+    for turn in 1...20 {
+      look(1)
+      _ = seen()
+      let to = app.any("open \(turn % 2 == 1 ? "Basil" : "Coffee beans")")
+      let before = milk.frame.minY < sourdough.frame.minY
+      milk.press(forDuration: 0.5, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1)
+      look(2)
+      let after = milk.frame.minY < sourdough.frame.minY
+      print(" | PRESS drag \(turn) \(before != after ? "moved" : "STAYED") | \(seen())")
+    }
+    // Sideways, begun on the card.
+    for turn in 1...20 {
+      look(1)
+      _ = seen()
+      let before = milk.frame.minX
+      milk.swipeLeft()
+      look(1)
+      let after = milk.frame.minX
+      let calm = !app.buttons["Priority"].exists && !app.buttons["close card"].exists
+      print(
+        " | PRESS sideways \(turn) \(after < before - 40 ? "swiped" : "STAYED")"
+          + "\(calm ? "" : " AND OPENED") \(Int(before)) \(Int(after)) | \(seen())")
+      app.swipeRight()
+      look(1)
+    }
+    // Up and down, begun on a card, with more of them than fit.
+    app.terminate()
+    let moving = boardOf("Moving to the new flat")
+    upright(moving)
+  }
+
+  @MainActor private func upright(_ app: XCUIApplication) {
+    for turn in 1...20 {
+      let all = app.descendants(matching: .any).matching(
+        NSPredicate(format: "identifier BEGINSWITH 'open '")
+      ).allElementsBoundByIndex.filter {
+        $0.isHittable && $0.frame.minY > app.frame.height * 0.35 && $0.frame.maxY < app.frame.height * 0.7
+      }
+      guard let card = all.first else {
+        print(" | PRESS upright \(turn) no card")
+        continue
+      }
+      let name = card.identifier
+      _ = seen()
+      let before = card.frame.minY
+      if turn % 2 == 1 { card.swipeUp() } else { card.swipeDown() }
+      look(1)
+      let same = app.any(name)
+      let after = same.exists ? same.frame.minY : -1
+      let calm = !app.buttons["Priority"].exists && !app.buttons["close card"].exists
+      print(
+        " | PRESS upright \(turn) \(abs(after - before) > 40 ? "swiped" : "STAYED")"
+          + "\(calm ? "" : " AND OPENED") \(Int(before)) \(Int(after)) | \(seen())")
+    }
+  }
+
   // @feature:views.smart-board
   @MainActor func testTodayAsABoard() {
     let app = launch("-demo", "YES")

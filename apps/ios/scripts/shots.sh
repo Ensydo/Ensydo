@@ -31,6 +31,7 @@ xcrun simctl spawn "$sim" defaults write com.apple.keyboard.preferences \
   DidShowContinuousPathIntroduction -bool true
 
 status=0
+burners=()
 # picture <name>: the screen as it is now, with a check that it's still the app's.
 picture() {
   xcrun simctl io "$sim" screenshot "$out/$1.png" 2>/dev/null
@@ -238,7 +239,25 @@ quarter() {
       took[to] += $3 ? $3 : 40; if (to == quarter) print }'
 }
 case $part in
-tests-[1-4]) tests=$(quarter "${part#tests-}") ;;
+tests-1)
+  tests="hold-1 testCardHold1 900"
+  for _ in 1 2; do (while :; do :; done) & burners+=($!); done
+  ;;
+tests-2)
+  tests="hold-2 testCardHold2 900"
+  for _ in 1 2; do (while :; do :; done) & burners+=($!); done
+  ;;
+tests-3)
+  tests="moves testCardMoves 900
+board testBoard 60
+area-board testAreas 60"
+  for _ in 1 2; do (while :; do :; done) & burners+=($!); done
+  ;;
+tests-4)
+  tests="board testBoard 60
+dragging testDragging 60
+holding testHoldingATask 60"
+  ;;
 esac
 
 recorder=
@@ -313,4 +332,5 @@ fi
 # Why it crashed, if it did.
 find ~/Library/Logs/DiagnosticReports -name 'Ensydo*.ips' -exec cp {} "$out/" \; 2>/dev/null || true
 ls -l "$out"
+kill ${burners[@]+"${burners[@]}"} 2>/dev/null || true
 exit "$status"
