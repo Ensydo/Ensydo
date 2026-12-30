@@ -95,7 +95,7 @@ fn refs_in(value: &JsValue) -> Result<Vec<AttachmentRef>, JsValue> {
         .collect()
 }
 
-/// `addAttachment(engine, itemId, { name, type, data, addedAt?, onProgress? }, now)`
+/// `addAttachment(engine, itemId, { name, type, data, addedAt?, replaces?, onProgress? }, now)`
 #[wasm_bindgen(js_name = "repo_attachments__addAttachment")]
 pub fn add_attachment(
     engine: &SyncEngineJs,
@@ -110,6 +110,10 @@ pub fn add_attachment(
         .map_err(|_| plain("file.data must be a Uint8Array"))?
         .to_vec();
     let added_at = get(file, "addedAt")?.as_string();
+    let replaces: Vec<String> = match get(file, "replaces")?.dyn_into::<js_sys::Array>() {
+        Ok(ids) => ids.iter().filter_map(|id| id.as_string()).collect(),
+        Err(_) => Vec::new(),
+    };
     let heard = get(file, "onProgress")?.dyn_into::<js_sys::Function>().ok();
     let now = time_ms(now);
     Ok(run(engine, |e| async move {
@@ -124,6 +128,7 @@ pub fn add_attachment(
             kind: &kind,
             data: &data,
             added_at,
+            replaces: &replaces,
             progress,
         };
         let id = at::add_attachment(&e, &item_id, file, now)

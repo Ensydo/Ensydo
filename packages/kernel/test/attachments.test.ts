@@ -66,14 +66,17 @@ function fileStore() {
   return store;
 }
 
-async function setUp(files: FileTransport | null = fileStore()) {
+async function setUp(
+  files: FileTransport | null = fileStore(),
+  storage: MemoryStorage = new MemoryStorage(),
+) {
   const transport: Transport = {
     pull: () => Promise.reject(new TypeError('offline')),
     push: () => Promise.reject(new TypeError('offline')),
     ...(files ? { files } : {}),
   };
   const engine = await SyncEngine.create({
-    storage: new MemoryStorage(),
+    storage,
     transport,
     userId,
     masterKey: await generateKey(),
@@ -143,6 +146,43 @@ describe('attachments', () => {
     expect((await taskOf(engine, item)).attachments).toEqual([]);
     await setAttachmentDeleted(engine, item, id, null);
     expect((await taskOf(engine, item)).attachments.map((a) => a.id)).toEqual([id]);
+  });
+
+  it('puts a file in the place of others in one write (an edited drawing, never there twice)', async () => {
+    /** What the task shows after each write */
+    const shown: string[][] = [];
+    class Watched extends MemoryStorage {
+      watch: string | null = null;
+      override async modify(...args: Parameters<MemoryStorage['modify']>) {
+        const result = await super.modify(...args);
+        if (this.watch)
+          shown.push(
+            project(await this.all())
+              .tasks.get(this.watch)!
+              .attachments.map((a) => a.id),
+          );
+        return result;
+      }
+    }
+    const storage = new Watched();
+    const { engine, item } = await setUp(fileStore(), storage);
+    const file = (s: string) => ({ name: 'Drawing.excalidraw', type: '', data: bytes(s) });
+    const a = await addAttachment(engine, item, file('a'));
+    const b = await addAttachment(engine, item, file('b'));
+    const other = await addAttachment(engine, item, file('other'));
+    storage.watch = item;
+    // One it doesn't have (any more) is skipped: the new one is stored all the same.
+    const id = await addAttachment(engine, item, { ...file('c'), replaces: [a, 'gone', b] });
+    // Before it or after it, nothing in between.
+    for (const ids of shown)
+      expect([[a, b, other].sort(), [other, id].sort()]).toContainEqual(ids.sort());
+    expect(shown.at(-1)).toContain(id);
+    const { attachments } = (await engine.storage.get(item))!.payload!
+      .fields as ItemPayload['fields'];
+    expect(Object.keys(attachments!).sort()).toEqual([a, b, other, id].sort());
+    // Undo brings one back, as after setAttachmentDeleted.
+    await setAttachmentDeleted(engine, item, a, null);
+    expect((await taskOf(engine, item)).attachments.map((x) => x.id)).toContain(a);
   });
 
   it('adds and removes files on a comment too (an edited picture takes the old one’s place)', async () => {

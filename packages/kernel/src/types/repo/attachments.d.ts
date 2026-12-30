@@ -18,6 +18,8 @@ export declare function addAttachment(
   itemId: string,
   /**
    * `addedAt`: when it was picked (several picked together keep their order), else now.
+   * `replaces`: the attachments it takes the place of (an edited picture's original), marked
+   * removed in the same write, so nobody sees both, or neither.
    * `onProgress`: how much of it is uploaded (0 to 1), where the transport can tell.
    */
   file: {
@@ -25,6 +27,7 @@ export declare function addAttachment(
     type: string;
     data: Uint8Array;
     addedAt?: string;
+    replaces?: string[];
     onProgress?: (fraction: number) => void;
   },
   now?: number,
