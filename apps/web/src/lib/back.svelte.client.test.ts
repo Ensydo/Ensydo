@@ -33,6 +33,8 @@ vi.mock('$app/navigation', () => ({
 
 const go = (n: number) =>
   setTimeout(() => {
+    // (Nothing that far ahead: the browser does nothing.)
+    if (h.index + n >= h.entries.length) return;
     h.index = Math.max(0, h.index + n);
     h.page.state = h.entries[h.index]!;
     h.events.dispatchEvent(new Event('popstate'));
@@ -225,15 +227,38 @@ describe('Back', () => {
     await settle();
     expect(h.index).toBe(1);
 
+    // Its own entry again, not a new one (tC557qOX).
+    const own = h.entries[1];
     busy = true;
     await back();
     expect([login.on, h.index]).toEqual(['two-step', 1]);
+    expect(h.entries[1]).toBe(own);
     busy = false;
     await back();
     expect([login.on, h.index]).toEqual(['form', 1]);
     await back();
     expect([login.on, h.index]).toEqual([null, 0]);
     expect(seen).toEqual(['two-step', 'form']);
+  });
+
+  it('a busy screen comes back to its own entry after two quick Backs too (tC557qOX)', async () => {
+    h.entries.push({}, {});
+    h.index = 2;
+    const back = vi.fn(() => false);
+    mount(() => screenEntry(() => 'form', back));
+    await settle();
+    const own = h.entries[3];
+
+    go(-1);
+    // (Lands before the way forward again does)
+    await vi.advanceTimersByTimeAsync(10);
+    go(-1);
+    await settle();
+    await settle();
+    expect(h.index).toBe(3);
+    expect(h.entries).toHaveLength(4);
+    expect(h.entries[3]).toBe(own);
+    expect(back).toHaveBeenCalledOnce();
   });
 
   it('counts an entry as a layer’s only while that is open or closing, not on Forward to it later (wfgdxuBA)', async () => {

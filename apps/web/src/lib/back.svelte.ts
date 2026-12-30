@@ -138,6 +138,8 @@ export const landed = (): Promise<void> => backing ?? Promise.resolve();
  * closes it, not Back. Returning 'stay' for a Back that wasn't meant for it (the keyboard's) keeps
  * it open, by going forward to its entry again. Not by a new one: a page that adds an entry without
  * a tap or key has all its entries skipped by Chrome's Back, so the next one left the app (tC557qOX).
+ * Another Back meanwhile took it further from its entry: `close(true)` then, and 'stay' to that
+ * goes on forward.
  *
  * `late`: pushed once the layer's first frame is drawn, not in the moment it opens. SvelteKit's
  * `pushState` reads the page's scroll position, which makes the browser work out the styles of
@@ -180,16 +182,20 @@ export function backEntry(
     setTimeout(() => {
       if (returning || !gone()) return;
       drop();
-      if (close(false) !== 'stay') return;
-      hold();
-      addEventListener('popstate', popped);
-      returning = true;
-      void goBack(true, -1).then(() => {
-        returning = false;
-        // Not there any more (another Back meanwhile): closed after all.
-        if (gone()) dismiss();
-      });
+      if (close(false) === 'stay') forward();
     });
+  const forward = (tries = 5) => {
+    hold();
+    addEventListener('popstate', popped);
+    returning = true;
+    void goBack(true, -1).then(() => {
+      returning = false;
+      if (!gone()) return;
+      // Not there yet (another Back meanwhile): closed after all, unless it stays for that too.
+      drop();
+      if (close(true) === 'stay' && tries > 1) forward(tries - 1);
+    });
+  };
   let waits = false;
   /** `data-pushing` while it waits for something else to land */
   const waiting = (on: boolean) => {
@@ -274,26 +280,19 @@ export function backEntry(
  * A screen's history entry (the sync flow's steps, YFhqmyzw): while `current()` names what's
  * showing, Back (the browser's, Android's) runs `back` for it instead of leaving the page; a new
  * name gets an entry of its own in place of the last. Not a layer: `closeLayers` (a link, a
- * notification) leaves the screen as it is. `back` returning false (busy) ignores that Back: the
- * entry comes again. Call from a component's script.
+ * notification) leaves the screen as it is. `back` returning false (busy) ignores that Back, and
+ * any other pressed before the screen is on its entry again. Call from a component's script.
  */
 export function screenEntry<K extends string>(
   current: () => K | null,
   back: (key: K) => boolean | void,
 ) {
-  let again = $state(0);
   $effect(() => {
-    void again;
     const key = current();
     if (key === null) return;
     return untrack(() =>
-      backEntry(
-        () => {
-          if (back(key) === false) again++;
-        },
-        false,
-        false,
-      ),
+      // (`further`: not on its entry yet after a Back it ignored)
+      backEntry((further) => (further || back(key) === false ? 'stay' : undefined), false, false),
     );
   });
 }
