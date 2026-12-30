@@ -2303,6 +2303,27 @@ public final class Session {
     send("lists", "trash", ["id": .string(id), "withLists": .bool(withLists)])
   }
 
+  /// The core's editor of a saved filter, of its last screens: nothing is waited for.
+  func filterEditor(_ input: JSON) -> String? { driver?.filterEditor(input) }
+
+  /// A new filter's id, once Browse has it.
+  func createFilter(_ draft: JSON) async -> String? {
+    let end = await make(["feature": "lists", "event": "saveFilter", "now": now, "draft": draft])
+    guard case .done(let call, nil) = end, let made = call["made"]?.string else { return nil }
+    await shown { $0.filters.contains { $0.id == made } }
+    return made
+  }
+  func editFilter(_ draft: JSON) { send("lists", "saveFilter", ["draft": draft]) }
+
+  /// Markdown. `over`: the text it was typed over, so that what another device wrote since stays.
+  func describeFilter(_ id: String, _ text: String, over: String) {
+    send(
+      "lists", "describeFilter",
+      ["id": .string(id), "description": .string(text), "was": .string(over)])
+  }
+  /// For good after 30 days, until then back with Undo.
+  public func trashFilter(_ id: String) { send("lists", "trashFilter", ["id": .string(id)]) }
+
   /// `list`, `board` or `notebook`: the user's own choice, on all their devices.
   public func setLayout(_ list: String, to layout: String) {
     send("lists", "setListLayout", ["id": .string(list), "layout": .string(layout)])

@@ -22,6 +22,9 @@ struct BrowseView: View {
   /// The list or area just made: it opens once its sheet is gone, as iOS drops a page pushed under
   /// one.
   @State private var made: Browse.Place?
+  @State private var addingFilter = Launch.newFilter
+  /// The filter just made, which opens as a list does.
+  @State private var madeFilter: String?
   @State private var arranging = false
   @State private var editing: Browse.Place?
   @State private var sharing: Browse.Place?
@@ -45,7 +48,10 @@ struct BrowseView: View {
 
   private func openMade() {
     if let made { ways.open(.list(made)) }
-    made = nil
+    if let filter = session.browse.shown.model?.filters.first(where: { $0.id == madeFilter }) {
+      ways.open(.filter(filter))
+    }
+    (made, madeFilter) = (nil, nil)
   }
 
   var body: some View {
@@ -114,6 +120,14 @@ struct BrowseView: View {
         }
         .accessibilityIdentifier("new area")
         .pageRow()
+        // @feature:views.saved-filters
+        row(String(localized: "New filter")) {
+          Glyph(.filter, 20).foregroundStyle(Tone.mutedForeground)
+        } action: {
+          addingFilter = true
+        }
+        .accessibilityIdentifier("new filter")
+        .pageRow()
         if browse.areas.contains(where: { !$0.lists.isEmpty }) {
           row(String(localized: "Arrange lists")) {
             Glyph(.arrange, 20).foregroundStyle(Tone.mutedForeground)
@@ -154,6 +168,9 @@ struct BrowseView: View {
     }
     .sheet(isPresented: $addingArea, onDismiss: openMade) {
       ListForm(new: nil, area: true) { made = $0 }.says()
+    }
+    .sheet(isPresented: $addingFilter, onDismiss: openMade) {
+      FilterForm(session: session) { madeFilter = $0 }.says().tint(Tone.primaryText)
     }
     .sheet(item: $editing) { ListForm(area: $0).says() }
     .onChange(of: session.browse.shown.model?.areas.count, initial: true) {

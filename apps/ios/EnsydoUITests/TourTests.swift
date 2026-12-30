@@ -859,6 +859,65 @@ nonisolated final class TourTests: XCTestCase {
     see(file, "the picture on its task")
   }
 
+  /// A saved filter of taps opens on its page; there it's changed, described, deleted and brought
+  /// back.
+  // @feature:views.saved-filters
+  // @feature:notes.list-description
+  @MainActor func testSavedFilter() {
+    let app = launch("-demo", "YES", "-tab", "lists")
+    /// In Browse, wherever its page is.
+    func find(_ row: XCUIElement) {
+      for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+      for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeDown() }
+    }
+    see(app.buttons["new list"], "Browse")
+    find(app.buttons["new filter"])
+    app.buttons["new filter"].tap()
+    let name = app.field("filter name")
+    see(name, "the new filter")
+    XCTAssertFalse(app.buttons["save filter"].isEnabled, "a filter without a name")
+    name.enter("Urgent")
+    app.buttons["filter icon"].tap()
+    let search = app.textFields["icon search"]
+    see(search, "the icons")
+    search.tap()
+    search.enter("sprout")
+    see(app.buttons["sprout"], "the icon searched for")
+    app.buttons["sprout"].tap()
+    look(0.8)
+    app.goBack()
+    see(name, "the form again")
+    app.buttons["filter priority 3"].tap()
+    XCTAssert(app.buttons["filter priority 3"].isSelected, "High isn't chosen")
+    look(1)
+    app.buttons["save filter"].tap()
+    let menu = app.buttons["page menu"]
+    see(menu, "its page")
+    see(app.any("Urgent"), "its name")
+    look(1)
+
+    menu.tap()
+    app.buttons["edit filter"].tap()
+    see(name, "its editor")
+    XCTAssert(app.buttons["filter priority 3"].isSelected, "High isn't kept")
+    let about = app.field("filter description")
+    about.tap()
+    about.enter("What can't wait")
+    look(0.8)
+    app.buttons["save filter"].tap()
+    see(app.any("What can't wait"), "its description")
+    look(1)
+
+    menu.tap()
+    app.buttons["delete filter"].tap()
+    let row = app.buttons["filter Urgent"]
+    see(app.buttons["undo"], "Undo")
+    XCTAssertFalse(menu.exists, "still on the deleted filter's page")
+    app.buttons["undo"].tap()
+    find(row)
+    see(row, "the filter after Undo")
+  }
+
   /// Notes are read by their looks, and a box in them is ticked without editing them.
   // @feature:tasks.description
   @MainActor func testFormattedNotes() {
