@@ -92,6 +92,9 @@ class PlusPlace internal constructor(
     internal var homing by mutableStateOf(false)
         private set
 
+    /** [RoutinePlace] is on the page: it draws the way back into the +. */
+    internal var drawn = false
+
     /** What the card has: its title as typed, and whether it adds a note. */
     internal var title by mutableStateOf("")
     internal var note by mutableStateOf(drop.note)
@@ -233,6 +236,8 @@ class PlusPlace internal constructor(
     internal fun home() {
         cancel()
         homing = true
+        // (Its routines went from the page under the sheet: no way back to show.)
+        if (!drawn) gone()
     }
 
     /** The add just sent is its task's. */
