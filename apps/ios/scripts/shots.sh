@@ -174,6 +174,7 @@ edit-picture testEditPicture 90
 drawing testDrawing 90
 saved-filter testSavedFilter 70
 formatted-notes testFormattedNotes 70
+composed-notes testComposedNotes 70
 routines testRoutines
 add-to-calendar testAddToCalendar
 calendar-pinch testCalendarPinch

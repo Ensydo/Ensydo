@@ -271,6 +271,7 @@ struct FilterForm: View {
 
   private func save() {
     guard !saving else { return }
+    NoteEditor.settle()
     saving = true
     Task {
       if let saved = await editor.save() {

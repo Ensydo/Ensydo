@@ -1189,6 +1189,41 @@ nonisolated final class TourTests: XCTestCase {
 
   /// Notes are written with their looks, and a box in them is ticked without editing them.
   // @feature:tasks.description
+  @MainActor func testComposedNotes() {
+    // What a keyboard is still putting together when the card closes is kept.
+    var app = launch("-demo", "YES", "-card", "Water the plants", "-composing", "かな")
+    func compose() {
+      let notes = app.field("notes")
+      see(notes, "the notes")
+      notes.tap()
+      expect(notes, "value CONTAINS %@", "かな", "the unfinished text")
+    }
+    func reopen() {
+      app.buttons["close card"].tap()
+      let row = app.any("open Water the plants")
+      see(row, "the list")
+      row.tap()
+    }
+    compose()
+    look(1)
+    reopen()
+    see(app.any("かな"), "the notes, kept")
+    look(1)
+
+    // The notes change on another device meanwhile: both are there.
+    app = launch(
+      "-demo", "YES", "-card", "Water the plants", "-composing", "かな", "-elsewhere", "Ask Tom")
+    compose()
+    look(5)
+    reopen()
+    let both = app.staticTexts.matching(
+      NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "かな", "Ask Tom")
+    ).firstMatch
+    see(both, "what was typed and what came")
+    look(1)
+  }
+
+  // @feature:tasks.description
   @MainActor func testFormattedNotes() {
     let app = launch("-demo", "YES", "-card", "Water the plants")
     let notes = app.field("notes")

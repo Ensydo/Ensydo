@@ -189,7 +189,8 @@ struct TaskCardView: View {
     // The app may be ended any time after it left the screen, or while someone's typing.
     .onChange(of: scene) {
       guard scene != .active else { return }
-      save(typing)
+      // Over it (a call, the Control Centre) someone may still write on.
+      save(typing, settled: scene == .background)
       lines.keep()
     }
     .task(id: lines.item + lines.subtask) {
@@ -199,7 +200,7 @@ struct TaskCardView: View {
     .task(id: takes) { await bring() }
     .task(id: title.text + notes.text) {
       try? await Task.sleep(for: .seconds(1))
-      if !Task.isCancelled { save(typing) }
+      if !Task.isCancelled { save(typing, settled: false) }
     }
     .sheet(item: $dating) { which in
       if let card = model.shown.model { WhenSheet(Dates(card), first: which) { session.when(id, $0) }.says() }
@@ -235,6 +236,7 @@ struct TaskCardView: View {
     notes.follow(card.body, typing: typing == .notes)
     session.files.read(card, by: FileEyes(), sparing: Connection.sparing)
     guard first else { return }
+    if let words = Launch.elsewhere { changed(card.row, to: words) }
     if let page = Launch.when.flatMap(WhenPage.init) { dating = page }
     if Launch.tags { tagging = true }
     if let path = Launch.attach {
@@ -243,6 +245,16 @@ struct TaskCardView: View {
         guard let file = await session.files.take(URL(filePath: path), for: purpose) else { return }
         session.files.attach([file], to: card.id)
       }
+    }
+  }
+
+  /// For the tests: the notes become these as if by another device, while they're written here.
+  private func changed(_ row: TaskRow, to words: String) {
+    Launch.elsewhere = nil
+    Task {
+      while !noting { try? await Task.sleep(for: .milliseconds(200)) }
+      try? await Task.sleep(for: .seconds(3))
+      session.note(row, words)
     }
   }
 
@@ -314,11 +326,13 @@ struct TaskCardView: View {
 
   private func leaveField() { (focus, noting) = (nil, false) }
 
-  private func save(_ field: Field?) {
+  /// `settled`: with what the keyboard is still putting together, which ends that.
+  private func save(_ field: Field?, settled: Bool = true) {
     guard let card = model.shown.model else { return }
     switch field {
     case .title: if let new = title.take() { session.retitle(card.row, new) }
     case .notes:
+      if settled { NoteEditor.settle() }
       let over = notes.over
       if turning == nil, let new = notes.take() { session.note(card.row, new, over: over) }
     case .newLine, .subtask, nil: break
@@ -447,7 +461,7 @@ struct TaskCardView: View {
         .strikethrough(card.row.cancelled)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
-        .onTapGesture { focus = .title }
+        .onTapGesture { if card.viewOnly != true { focus = .title } }
         .environment(\.openURL, OpenURLAction { tapped = $0; return .handled })
         .confirmationDialog(
           tapped?.absoluteString ?? "",
@@ -456,9 +470,11 @@ struct TaskCardView: View {
         ) { url in
           Button("Open link") { openURL(url) }
           Button("Copy link") { UIPasteboard.general.url = url }
-          Button("Edit title") { rewrite() }
+          if card.viewOnly != true { Button("Edit title") { rewrite() } }
         }
-        .accessibilityAction(named: "Edit title") { rewrite() }
+        .accessibilityActions {
+          if card.viewOnly != true { Button("Edit title") { rewrite() } }
+        }
         .accessibilityIdentifier("title")
         .background(alignment: .topLeading) { titleField(card).opacity(0).accessibilityHidden(true) }
     } else {
@@ -485,6 +501,7 @@ struct TaskCardView: View {
       .foregroundStyle(card.row.done ? Tone.mutedForeground : Tone.foreground)
       .strikethrough(card.row.cancelled)
       .focused($focus, equals: .title)
+      .allowsHitTesting(card.viewOnly != true)
       .submitLabel(.done)
       .onChange(of: title.text) {
         // A title is one line: Return ends it.
@@ -500,9 +517,12 @@ struct TaskCardView: View {
   /// Read until a tap on a line, or on the rest, begins writing there. Links stay links, and
   /// boxes are ticked either way.
   @ViewBuilder private func notes(_ card: TaskCard) -> some View {
-    if typing != .notes, !notes.text.isEmpty {
+    if card.viewOnly == true {
+      // Someone else's to write.
+      if !notes.text.isEmpty { NoteView(markdown: notes.text, linked: card.linked) }
+    } else if typing != .notes, !notes.text.isEmpty {
       NoteView(
-        markdown: notes.text, linked: card.linked, tick: card.viewOnly == true ? nil : { tick($0) },
+        markdown: notes.text, linked: card.linked, tick: { tick($0) },
         edit: { write($0) })
     } else {
       NoteEditor(
