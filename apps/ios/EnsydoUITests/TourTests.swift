@@ -1662,6 +1662,59 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertEqual(stamps.frame.minY, spot.screenPoint.y, accuracy: 14, "it's at another time")
   }
 
+  // A TRIAL, never to land: the plus and the header's Search tapped again and again on a busy Mac.
+  private func seen() -> String {
+    let path = "/tmp/ensydo-touches.log"
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    guard let all = try? String(contentsOfFile: path, encoding: .utf8) else { return "nothing in the log" }
+    return all.split(separator: "\n").joined(separator: "; ")
+  }
+
+  @MainActor private func taps(
+    _ what: String, _ turns: Int, opens: (XCUIApplication) -> XCUIElement,
+    closes: (XCUIApplication) -> Void
+  ) {
+    continueAfterFailure = true
+    var app = launch("-demo", "YES", "-tab", "today")
+    for turn in 1...turns {
+      let button = app.buttons[what].firstMatch
+      if !button.waitForExistence(timeout: 40) {
+        print(" | PRESS tap \(what) \(turn) no button, started anew")
+        app = launch("-demo", "YES", "-tab", "today")
+        continue
+      }
+      look(1)
+      _ = seen()
+      button.tap()
+      let opened = opens(app)
+      var how = "opened"
+      if !opened.waitForExistence(timeout: 6) {
+        how = opened.waitForExistence(timeout: 12) ? "LATE" : "NOTHING"
+      }
+      print(" | PRESS tap \(what) \(turn) \(how) | \(seen())")
+      guard how != "NOTHING" else { continue }
+      look(1)
+      closes(app)
+      if !opened.waitForNonExistence(timeout: 10) {
+        print(" | PRESS tap \(what) \(turn) not closed, started anew")
+        app.terminate()
+        app = launch("-demo", "YES", "-tab", "today")
+      }
+    }
+  }
+
+  @MainActor func testTapPlus() {
+    taps("add", 100) { $0.field("new task") } closes: {
+      $0.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+    }
+  }
+
+  @MainActor func testTapSearch() {
+    taps("search", 100) { $0.searchFields.firstMatch } closes: { app in
+      app.tabBars.buttons["Today"].tap()
+    }
+  }
+
   // @feature:views.smart-board
   @MainActor func testTodayAsABoard() {
     let app = launch("-demo", "YES")
