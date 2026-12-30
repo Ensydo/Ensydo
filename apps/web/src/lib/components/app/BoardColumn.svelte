@@ -163,6 +163,10 @@
       />
     </div>
   {/if}
+  {#if !grouped && shell.phone}
+    <!-- Where + dragged into the column while it's empty opens its room (drop-room) -->
+    <div data-add-start={group.section?.id ?? ''}></div>
+  {/if}
   <!-- (A board with Cards on pads its columns its own way: layout.css's --column-pad-*/--column-in-*.) -->
   <!-- No scrollbar flashing in while cards move about (dragging, and closing the gap
      after a drop); dnd-kit still scrolls it while dragging. -->
