@@ -3797,6 +3797,20 @@ describe('SyncEngine', () => {
         expect(await state(e)).toEqual({ start: '2026-10-12', copy: 'water plants' });
     });
 
+    it('a tick undone, then ticked again on both devices, leaves its finished copy, not in the trash (fhuqhhzN)', async () => {
+      const { a, b, id, copy, state } = await undoneAndTicked('tick', 'offline');
+      const again = (await completeItem(a, id, new Date(2026, 9, 11, 12, 0)))!;
+      for (const e of [a, b, a, b]) await e.sync();
+      for (const e of [a, b]) {
+        expect(await state(e)).toEqual({ start: '2026-10-12', copy: 'water plants' });
+        for (const i of [copy, again]) {
+          const p = (await e.storage.get(i))?.payload as ItemPayload | undefined;
+          expect(p?.fields.completedAt).toBeTruthy();
+          expect(p?.fields.deletedAt).toBeFalsy();
+        }
+      }
+    });
+
     // Not solved, but not lost without a word: the record's ID is used up on the server by then.
     it("a later tick whose finished copy's ID was deleted on the server already is kept aside (DKxzZ0jS)", async () => {
       const { a, b, copy, state } = await undoneAndTicked('tick', 'synced');
@@ -3982,6 +3996,339 @@ describe('SyncEngine', () => {
         expect(await Promise.all(made.map(trashed))).toEqual([true, true]);
       }
       expect(await trashed(id)).toBe(false);
+    });
+
+    /** A duplicates a task with a subtask; B writes in the copy, which A takes back unaware of it. */
+    async function takenBackUnaware(
+      write: ((b: SyncEngine, copy: string, kid: string, list: string) => Promise<unknown>) | null,
+      how: 'offline' | 'lost' | 'synced' | 'later' | 'between',
+      closed = false,
+    ) {
+      const { server, a, b, list, mk } = await twoDevices();
+      const tick = () => new Promise((r) => setTimeout(r, 5));
+      const id = await createItem(a, list, { title: 'trip', order: 'a0' });
+      await createItem(a, list, { title: 'pack', order: 'a0', parent: id });
+      await a.sync();
+      const { id: copy } = await duplicateItem(a, id);
+      const made = [copy, ...(await descendantIds(a, copy))] as [string, string];
+      if (how === 'lost') await answerLost(server, a);
+      else if (how !== 'offline') await a.sync();
+      await b.sync();
+      await tick();
+      // After it: A was offline when it took the copy back, and stayed so.
+      if (how === 'later') await takeBackCopy(a, made);
+      await tick();
+      await write?.(b, ...made, list);
+      if (how !== 'between') await b.sync();
+      await tick();
+      if (how !== 'later') await takeBackCopy(a, made);
+      const at = a as unknown as { transport: Transport };
+      const net = at.transport;
+      let raced = how !== 'between';
+      let pushes = 0;
+      at.transport = {
+        ...net,
+        push: async (...args: Parameters<Transport['push']>) => {
+          if (!raced) {
+            raced = true;
+            await b.sync();
+          }
+          // Closed once the copy is in the trash there, before anything else.
+          if (closed && pushes++) throw new Error('closed');
+          return server.transport().push(...args);
+        },
+      };
+      await a.sync().catch(() => undefined);
+      at.transport = net;
+      expect(raced).toBe(true);
+      const a2 = closed
+        ? await SyncEngine.create({
+            storage: a.storage,
+            transport: server.transport(),
+            userId,
+            masterKey: mk,
+          })
+        : a;
+      for (const e of [b, a2, b, a2]) await e.sync();
+      const fields = async (e: SyncEngine, i: string) =>
+        ((await e.storage.get(i))?.payload as ItemPayload | undefined)?.fields;
+      expect(await a2.hasChangesToPush()).toBe(false);
+      expect(JSON.parse((await a2.storage.getMeta('takenBack')) ?? '[]')).toEqual([]);
+      return { a: a2, b, made, fields };
+    }
+
+    const written = {
+      line: (b, copy) => updateChecklist(b, copy, { l2: { text: 'visa', order: 'a1' } }),
+      'line below': (b, _, kid) => updateItem(b, kid, { body: 'visa' }),
+      subtask: (b, copy, _, list) =>
+        createItem(b, list, { title: 'visa', order: 'a1', parent: copy }),
+      comment: (b, copy) =>
+        createComment(b, copy, { body: 'visa', author: userId, createdAt: '2026-10-19T00:00:00Z' }),
+    } satisfies Record<string, NonNullable<Parameters<typeof takenBackUnaware>[0]>>;
+
+    it.each(
+      (['lost', 'synced', 'later'] as const).flatMap((how) =>
+        (Object.keys(written) as (keyof typeof written)[]).flatMap((what) =>
+          [false, true].map((closed) => [what, how, closed] as const),
+        ),
+      ),
+    )(
+      'a duplicate another device wrote in stays whole, in the trash, when it is taken back (%s, %s, closed: %s; fhuqhhzN)',
+      async (what, how, closed) => {
+        const { a, b, made, fields } = await takenBackUnaware(written[what], how, closed);
+        for (const e of [a, b]) {
+          for (const i of made) expect((await fields(e, i))?.deletedAt).toBeTruthy();
+          // (Not in the history.)
+          const all = (await e.storage.all())
+            .filter((r) => r.payload?.type === 'item' || r.payload?.type === 'comment')
+            .map((r) => JSON.stringify(r.payload));
+          expect(all.filter((p) => p.includes('visa'))).toHaveLength(1);
+        }
+      },
+    );
+
+    it.each(
+      (['offline', 'lost', 'synced', 'later'] as const).flatMap((how) =>
+        [false, true].map((closed) => [how, closed] as const),
+      ),
+    )(
+      'a duplicate taken back that nobody wrote in is gone everywhere (%s, closed: %s; fhuqhhzN)',
+      async (how, closed) => {
+        const { a, b, made, fields } = await takenBackUnaware(null, how, closed);
+        for (const e of [a, b]) for (const i of made) expect(await fields(e, i)).toBeUndefined();
+      },
+    );
+
+    /** The copy's state on both devices: 'live', 'trash' or 'gone', each record. */
+    const whereabouts = async (es: SyncEngine[], ids: string[]) => {
+      const at = await Promise.all(
+        es.flatMap((e) =>
+          ids.map(async (i) => {
+            const r = await e.storage.get(i);
+            if (!r?.payload) return 'gone';
+            return (r.payload as ItemPayload).fields.deletedAt ? 'trash' : 'live';
+          }),
+        ),
+      );
+      return [...new Set(at)];
+    };
+
+    it.each(
+      (Object.keys(written) as (keyof typeof written)[]).flatMap((what) =>
+        [false, true].map((arrived) => [what, arrived] as const),
+      ),
+    )(
+      'what is written after a cut off deletion of a duplicate taken back stays (%s, arrived: %s; fhuqhhzN)',
+      async (what, arrived) => {
+        const { server, a, b, list } = await twoDevices();
+        const id = await createItem(a, list, { title: 'trip', order: 'a0' });
+        await createItem(a, list, { title: 'pack', order: 'a0', parent: id });
+        const { id: copy } = await duplicateItem(a, id);
+        const made = [copy, ...(await descendantIds(a, copy))] as [string, string];
+        for (const e of [a, b]) await e.sync();
+        await takeBackCopy(a, made);
+        const at = a as unknown as { transport: Transport };
+        const net = at.transport;
+        let cut = 0;
+        at.transport = {
+          ...net,
+          push: async (req) => {
+            if (!req.purges?.length) return net.push(req);
+            cut++;
+            // What B wrote just before it got there: of the version A saw, or beside it.
+            if (arrived) {
+              await written[what](b, ...made, list);
+              await b.sync();
+            }
+            throw new Error('offline');
+          },
+        };
+        await expect(a.sync()).rejects.toThrow();
+        at.transport = net;
+        expect(cut).toBe(1);
+        expect(await whereabouts([a], made)).toEqual(['trash']);
+        if (!arrived) {
+          await written[what](b, ...made, list);
+          await b.sync();
+        }
+        for (const e of [a, b, a, b]) await e.sync();
+        expect(await whereabouts([a, b], made)).toEqual(['trash']);
+        for (const e of [a, b]) {
+          const all = (await e.storage.all())
+            .filter((r) => r.payload?.type === 'item' || r.payload?.type === 'comment')
+            .filter((r) => JSON.stringify(r.payload).includes('visa'));
+          expect(all).toHaveLength(1);
+        }
+      },
+    );
+
+    it('a duplicate another window pushed without an answer keeps what was written in it, when it is taken back (fhuqhhzN)', async () => {
+      const { server, a, b, list, mk } = await twoDevices();
+      const id = await createItem(a, list, { title: 'trip', order: 'a0' });
+      await a.sync();
+      const { id: copy } = await duplicateItem(a, id);
+      const tab = await SyncEngine.create({
+        storage: a.storage,
+        transport: server.transport(),
+        userId,
+        masterKey: mk,
+      });
+      await answerLost(server, tab);
+      await b.sync();
+      await written.line(b, copy);
+      await b.sync();
+      await takeBackCopy(a, [copy]);
+      for (const e of [a, b, a, b]) await e.sync();
+      expect(await whereabouts([a, b], [copy])).toEqual(['trash']);
+      for (const e of [a, b])
+        expect(JSON.stringify((await e.storage.get(copy))?.payload)).toContain('visa');
+    });
+
+    it('a duplicate taken back does not come back live with a server restored from before (fhuqhhzN)', async () => {
+      const { server, a, b, list } = await twoDevices();
+      server.epoch = '00000000-0000-4000-8000-000000000001';
+      const id = await createItem(a, list, { title: 'trip', order: 'a0' });
+      const { id: copy } = await duplicateItem(a, id);
+      for (const e of [a, b]) await e.sync();
+      const dump = {
+        records: new Map(server.records),
+        spaces: new Set(server.spaces),
+        deleted: new Set(server.deleted),
+        seq: server.seq,
+      };
+      await takeBackCopy(a, [copy]);
+      const at = a as unknown as { transport: Transport };
+      const net = at.transport;
+      at.transport = {
+        ...net,
+        push: async (req) => {
+          if (req.purges?.length) throw new Error('offline');
+          return net.push(req);
+        },
+      };
+      await expect(a.sync()).rejects.toThrow();
+      at.transport = net;
+      Object.assign(server, dump, { epoch: '00000000-0000-4000-8000-000000000002' });
+      for (const e of [a, b, a, b]) await e.sync();
+      expect(await whereabouts([a, b], [copy])).toEqual(['gone']);
+    });
+
+    // In the moment between the pull that showed the copy untouched and its deletion.
+    it.each(['line', 'line below'] as const)(
+      'a line written in a duplicate just as its deletion goes out stays, in the trash (%s; fhuqhhzN)',
+      async (what) => {
+        const { a, b, made } = await takenBackUnaware(written[what], 'between');
+        const id = made[what === 'line' ? 0 : 1];
+        expect(await whereabouts([a, b], [id])).toEqual(['trash']);
+        for (const e of [a, b])
+          expect(JSON.stringify((await e.storage.get(id))?.payload)).toContain('visa');
+      },
+    );
+
+    it.each(['paused', 'full'] as const)(
+      'a duplicate taken back in a list that is %s now is gone everywhere (fhuqhhzN)',
+      async (now) => {
+        const { server, a, b, list } = await twoDevices();
+        const id = await createItem(a, list, { title: 'trip', order: 'a0' });
+        const { id: copy } = await duplicateItem(a, id);
+        for (const e of [a, b]) await e.sync();
+        server[now].add(list);
+        const { id: unsent } = await duplicateItem(a, id);
+        await a.sync();
+        await takeBackCopy(a, [copy]);
+        await takeBackCopy(a, [unsent]);
+        for (const e of [a, b]) await e.sync();
+        expect(await whereabouts([a, b], [copy, unsent])).toEqual(['gone']);
+        expect(await a.hasChangesToPush()).toBe(false);
+        expect(await a.rescued()).toEqual([]);
+      },
+    );
+
+    it('a duplicate taken back takes one pull and one push, and waits in a list to be viewed only (fhuqhhzN)', async () => {
+      const { server, a, list } = await twoDevices();
+      const id = await createItem(a, list, { title: 'trip', order: 'a0' });
+      const { id: copy } = await duplicateItem(a, id);
+      const { id: other } = await duplicateItem(a, id);
+      await a.flushHistory();
+      await a.sync();
+      const at = a as unknown as { transport: Transport };
+      const net = at.transport;
+      let asked: string[] = [];
+      at.transport = {
+        ...net,
+        pull: (...args: Parameters<Transport['pull']>) => {
+          asked.push('pull');
+          return net.pull(...args);
+        },
+        push: (...args: Parameters<Transport['push']>) => {
+          asked.push('push');
+          return net.push(...args);
+        },
+      };
+      await takeBackCopy(a, [copy]);
+      await a.sync();
+      expect(asked).toEqual(['pull', 'push']);
+      await takeBackCopy(a, [other]);
+      server.roles.set(list, 'viewer');
+      await a.sync();
+      asked = [];
+      await a.sync();
+      expect(asked).toEqual(['pull']);
+      expect(await whereabouts([a], [other])).toEqual(['trash']);
+      server.roles.clear();
+      await a.sync();
+      expect(await whereabouts([a], [other])).toEqual(['gone']);
+    });
+
+    it.each(['copy', 'list'] as const)(
+      'a duplicate taken back leaves no draft when another device deleted the %s for good (fhuqhhzN)',
+      async (what) => {
+        const { a, b } = await twoDevices();
+        const list = await createList(a, { name: 'Trips', order: 'a1' });
+        const id = await createItem(a, list, { title: 'trip', order: 'a0' });
+        await createItem(a, list, { title: 'pack', order: 'a0', parent: id });
+        const { id: copy } = await duplicateItem(a, id);
+        const made = [copy, ...(await descendantIds(a, copy))];
+        for (const e of [a, b]) await e.sync();
+        if (what === 'copy') await purgeItems(b, made);
+        else await purgeList(b, list);
+        await b.sync();
+        await takeBackCopy(a, made);
+        for (const e of [a, b]) await e.sync();
+        expect(await whereabouts([a, b], made)).toEqual(['gone']);
+        expect(await a.rescued()).toEqual([]);
+        // Undo, with the copy gone already.
+        await takeBackCopy(a, made);
+        expect(await a.hasChangesToPush()).toBe(false);
+      },
+    );
+
+    it('a line written here in a duplicate taken back and restored stays when another device deleted it (fhuqhhzN)', async () => {
+      const { a, b, list } = await twoDevices();
+      const id = await createItem(a, list, { title: 'trip', order: 'a0' });
+      const { id: copy } = await duplicateItem(a, id);
+      for (const e of [a, b]) await e.sync();
+      await purgeItems(b, [copy]);
+      await b.sync();
+      await takeBackCopy(a, [copy]);
+      await updateItem(a, copy, { deletedAt: null });
+      await updateItem(a, copy, { body: 'visa' });
+      await a.sync();
+      expect(JSON.stringify(await a.rescued())).toContain('visa');
+    });
+
+    it('a duplicate taken back, restored and put in the trash again before the next sync stays there (fhuqhhzN)', async () => {
+      const { a, list } = await twoDevices();
+      const id = await createItem(a, list, { title: 'trip', order: 'a0' });
+      const { id: copy } = await duplicateItem(a, id);
+      await a.sync();
+      await takeBackCopy(a, [copy]);
+      await updateItem(a, copy, { deletedAt: null });
+      await updateItem(a, copy, { deletedAt: '2026-10-19T00:00:00.000Z' });
+      for (let i = 0; i < 3; i++) await a.sync();
+      expect((await a.storage.get(copy))?.payload).toMatchObject({
+        fields: { deletedAt: '2026-10-19T00:00:00.000Z' },
+      });
     });
 
     it('duplicates a task by the ID it had before it was moved (wfgdxuBA)', async () => {

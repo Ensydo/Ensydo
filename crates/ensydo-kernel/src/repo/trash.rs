@@ -11,7 +11,7 @@ use super::comments::comments_of;
 use super::habits::habit_records_of;
 use super::items::{descendant_ids, trash_tree};
 use super::write::TRASH_DAYS;
-use super::{DAY_MS, Result, fields_of, parse_date, type_of};
+use super::{DAY_MS, Result, fields_of, iso_string, parse_date, type_of};
 use crate::js::{num_value, stringify, to_number};
 use crate::merge::{Obj, max_t, time_of};
 use crate::sync::engine::{QueuedPurge, SyncEngine, meta};
@@ -80,7 +80,9 @@ pub async fn trashed_of<St: StorageAdapter, T: Transport, Sh: Shell>(
 
 /// `takeBackCopy`: Undo of a copy the app made (a Duplicate, a repeating task's done one), `made`
 /// its records' IDs, the copy's own first. Deleted for good, it takes along what anyone wrote in
-/// it since (wfgdxuBA): so only one that's as it was made is, any other goes to the trash.
+/// it since (wfgdxuBA): so only one that's as it was made is, any other goes to the trash. One the
+/// server may have goes there too, as another device may have written in it: it's deleted once a
+/// sync has shown that none did ([`drop_taken_back`], fhuqhhzN).
 ///
 /// # Errors
 /// The engine's.
@@ -111,17 +113,103 @@ pub(super) async fn take_back<St: StorageAdapter, T: Transport, Sh: Shell>(
             as_made &= max_t(&p)? == time_of(&p, "createdBy");
         }
     }
-    if as_made {
-        // (No comments, or it wouldn't be as it was made.)
-        return match undone {
-            Some(at) => engine.purge_undone(copy, at).await,
-            None => purge_items(engine, &ids).await,
-        };
+    // (No comments, or it wouldn't be as it was made.)
+    match undone {
+        // Gone already: deleted on another device.
+        None if engine.storage.get(copy).await?.is_none() => return Ok(()),
+        Some(at) if as_made => return engine.purge_undone(copy, at).await,
+        None if as_made && !engine.ever_synced().await? => return purge_items(engine, &ids).await,
+        _ => {}
     }
     #[expect(clippy::cast_precision_loss, reason = "ms since 1970: below 2^53")]
     let now = engine.shell.wall() as f64;
-    trash_tree(engine, copy, now).await?;
+    let gone = trash_tree(engine, copy, now).await?;
+    if !as_made {
+        return Ok(());
+    }
+    // After it: cut off in between, the copy stays in the trash.
+    let taken = format!("{} {}", iso_string(now)?, gone.join(" "));
+    engine
+        .update_queue::<String>(meta::TAKEN_BACK, |mut list| {
+            list.push(taken.clone());
+            list
+        })
+        .await
+}
+
+/// Right after a pull: deletes for good the copies [`take_back_copy`] put in the trash, where that
+/// showed that nobody did anything else to them (`meta::TAKEN_BACK`). Any other stays in the
+/// trash, whole. The deletion goes out at once and is never queued: one that waited would take
+/// along what was written meanwhile.
+///
+/// # Errors
+/// The engine's.
+pub(crate) async fn drop_taken_back<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+) -> Result<()> {
+    let all = engine.queue::<String>(meta::TAKEN_BACK).await?;
+    if all.is_empty() {
+        return Ok(());
+    }
+    let unread = engine.storage.pending().await?;
+    let may_write = engine.may_write().await?;
+    let mut settled: Vec<&String> = Vec::new();
+    for taken in &all {
+        let ids: Vec<String> = taken.split(' ').skip(1).map(str::to_owned).collect();
+        let found = engine.storage.get_many(&ids).await?;
+        let there: Vec<&LocalRecord> = found.iter().flatten().collect();
+        // For later: what can't be read yet may be a comment on it, and a viewer deletes nothing.
+        if there
+            .iter()
+            .any(|r| !may_write.can(&r.space_id) || unread.iter().any(|u| r.space_id == u.space_id))
+        {
+            continue;
+        }
+        let mut untouched = there.len() == ids.len();
+        for r in &there {
+            untouched &= only_taken_back(std::slice::from_ref(taken), r)?;
+        }
+        // What was added to it: comments, and subtasks wherever they are.
+        for r in engine.storage.children_of(&ids).await? {
+            untouched &= ids.contains(&r.id);
+        }
+        if !untouched || engine.purge_now(&there).await? {
+            settled.push(taken);
+        }
+    }
+    if !settled.is_empty() {
+        engine
+            .update_queue::<String>(meta::TAKEN_BACK, |mut list| {
+                list.retain(|t| !settled.contains(&t));
+                list
+            })
+            .await?;
+    }
     Ok(())
+}
+
+/// Whether a record is of a copy taken back (`noted`: `meta::TAKEN_BACK`), with nothing else done
+/// to it since the app made it.
+pub(crate) fn only_taken_back(noted: &[String], r: &LocalRecord) -> Result<bool> {
+    let Some(p) = &r.payload else {
+        return Ok(false);
+    };
+    let at = deleted_at(p);
+    let noted = noted.iter().any(|t| {
+        let mut words = t.split(' ');
+        words.next() == Some(&*at) && words.any(|id| id == r.id)
+    });
+    Ok(noted && as_made_but_trashed(p)?)
+}
+
+/// Whether nothing but its `deletedAt` was changed in a copy since the app made it.
+fn as_made_but_trashed(p: &Obj) -> Result<bool> {
+    let made = time_of(p, "createdBy");
+    let mut p = p.clone();
+    if let Some(Value::Object(ts)) = p.get_mut("ts") {
+        ts.insert("deletedAt".into(), Value::String(made.clone()));
+    }
+    Ok(max_t(&p)? == made)
 }
 
 /// `purgeList`: deletes a list, its items and its keys for good.
