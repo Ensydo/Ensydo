@@ -22,6 +22,8 @@ struct CalendarDaysView: View {
   @Environment(Planning.self) private var planning: Planning?
   @ScaledMetric(relativeTo: .caption2) private var gutter = 46.0
   @ScaledMetric(relativeTo: .caption2) private var chip = 16.0
+  /// How wide the circle around a day's number is, as large as the number's own size.
+  @ScaledMetric(relativeTo: .body) private var round = 26.0
 
   /// The task being dragged, and for a moment after it's let go.
   @State private var held: Held?
@@ -284,7 +286,11 @@ struct CalendarDaysView: View {
         .foregroundStyle(day.today ? Tone.today : Tone.mutedForeground)
       Text(day.day, format: .number).type(Typography.rowMedium)
         .foregroundStyle(day.today ? Tone.background : Tone.foreground)
-        .frame(minWidth: 26, minHeight: 26)
+        .minimumScaleFactor(0.5)
+        // Always as high as it's wide, and never wider than its day.
+        .frame(maxWidth: round, maxHeight: round)
+        .aspectRatio(1, contentMode: .fit)
+        .fixedSize(horizontal: false, vertical: true)
         .background(day.today ? Tone.today : .clear, in: .circle)
     }
     .lineLimit(1)
