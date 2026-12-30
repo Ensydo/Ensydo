@@ -222,7 +222,8 @@ enum Launch {
   static let feedback = demo && UserDefaults.standard.bool(forKey: "feedback")
   static let feedbackPicture = demo ? UserDefaults.standard.string(forKey: "feedbackpicture") : nil
 
-  /// `-list Home -share YES`: with its people, link and invitations open.
+  /// `-list Home -share YES`: with its people, link and invitations open. `-routine Read` too,
+  /// also in the demo, which has no account to share it from.
   static let share = UserDefaults.standard.bool(forKey: "share")
   /// `-tab lists -areashare <name>`: that area's.
   static let areaShare = UserDefaults.standard.string(forKey: "areashare")

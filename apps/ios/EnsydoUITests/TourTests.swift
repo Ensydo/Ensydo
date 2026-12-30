@@ -1982,6 +1982,40 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:habits.share
+  // @feature:share.routines
+  @MainActor func testShareRoutine() {
+    let app = launch("-demo", "YES", "-routines", "YES", "-routine", "Stretch", "-share", "YES")
+    let share = app.buttons["share routine now"]
+    see(share, "the Share sheet")
+    XCTAssertFalse(share.isEnabled, "nobody is picked yet")
+    look(1)
+    let address = app.textFields["share routine email"]
+    address.tap()
+    address.enter("mara@example.test")
+    app.buttons["Add"].tap()
+    let mara = app.buttons["share with mara@example.test"]
+    see(mara, "the address added")
+    XCTAssert(mara.isSelected, "and ticked")
+    XCTAssert(share.wait(for: \.isEnabled, toEqual: true, timeout: 10), "it can be shared")
+    look(1)
+    mara.tap()
+    XCTAssert(share.wait(for: \.isEnabled, toEqual: false, timeout: 10), "nobody is left")
+
+    app.segment("In a list").tap()
+    let list = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'move to '"))
+      .firstMatch
+    see(list, "the lists")
+    list.tap()
+    let move = app.buttons["move routine here"]
+    XCTAssert(move.wait(for: \.isEnabled, toEqual: true, timeout: 10), "a list is picked")
+    look(1)
+    move.tap()
+    let said = NSPredicate(format: "label CONTAINS 'moved to'")
+    see(app.staticTexts.matching(said).firstMatch, "what was done")
+    look(1)
+  }
+
   // @feature:habits.categories
   @MainActor func testRoutineCategory() {
     let app = launch("-demo", "YES", "-routines", "YES", "-tab", "routines", "-toast", "30")

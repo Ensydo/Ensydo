@@ -8,6 +8,7 @@ struct RoutineSheet: View {
   @State private var model: ScreenModel<RoutineDetails>
   @State private var editing = false
   @State private var moving = false
+  @State private var sharing = Launch.share
   @State private var leaving = false
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
@@ -34,6 +35,9 @@ struct RoutineSheet: View {
     }
     .sheet(isPresented: $moving) {
       RoutineMoveSheet(id: id, hub: session.hub).says().tint(Tone.primaryText)
+    }
+    .sheet(isPresented: $sharing) {
+      RoutineShareSheet(id: id, session: session).says().tint(Tone.primaryText)
     }
   }
 
@@ -70,6 +74,7 @@ struct RoutineSheet: View {
     }
     if card.takesPart || card.watching { lead(all, ink, today) }
     if card.takesPart, all.add || all.canSkip { actions(all, today) }
+    if let people = all.people { RoutinePeopleView(id: id, people: people, ink: ink) }
     YearGrid(days: all.year, today: today, ink: ink)
     stats(all)
     RoutineMonthView(id: id, name: Words.name(card.name), ink: ink, hub: session.hub)
@@ -93,6 +98,8 @@ struct RoutineSheet: View {
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
+      // Without an account there's nobody to share it with.
+      if session.server != nil || Launch.share, !card.watching { share(all) }
       Menu {
         if card.watching {
           if all.fileIn?.isEmpty == false { file(all) }
@@ -150,6 +157,26 @@ struct RoutineSheet: View {
         }
       }
     }
+  }
+
+  // @feature:habits.share
+  /// Who it's shared with, else the button that shares it.
+  private func share(_ all: RoutineDetails) -> some View {
+    let others = all.sharedWith ?? []
+    return Button { sharing = true } label: {
+      if others.isEmpty {
+        Tool(.share).foregroundStyle(Tone.mutedForeground)
+      } else {
+        HStack(spacing: -6) { ForEach(others.prefix(3)) { Face(avatar: $0.avatar, size: 24) } }
+          .frame(minWidth: 44, minHeight: 44)
+          .contentShape(.rect)
+      }
+    }
+    .buttonStyle(.plain)
+    .padding(.trailing, -12)
+    .accessibilityLabel(
+      others.isEmpty ? Text("Share routine") : Text("Shared with \(Words.names(others.map(\.name)))"))
+    .accessibilityIdentifier("share routine")
   }
 
   // @feature:habits.watch
