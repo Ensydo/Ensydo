@@ -62,13 +62,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import com.ensydo.nativeapp.guide.Guide
@@ -93,7 +91,6 @@ import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.bar.BarChoice
-import com.ensydo.nativeapp.screens.bar.BarModel
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.ui.lucide.Menu
 import com.ensydo.nativeapp.ui.lucide.Plus
@@ -107,8 +104,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** The bar's cards: Search and a place's picker ([Chrome.slotPicking]'s) grow out of the pill; Browse is a bottom sheet. */
-enum class BarCard { Browse, Search, Places }
+/** The bar's cards: Browse, a bottom sheet. */
+enum class BarCard { Browse }
 
 /**
  * Items a sliding finger can pick (slide up from a held bar button or the +, let go on an item):
@@ -164,46 +161,41 @@ fun Modifier.pickable(picks: PickRegistry, key: String): Modifier {
 }
 
 /**
- * Which bar it is: with the user's own places, or the new navigation's [five] ([BarTrial]), a little
- * wider and lower; the pill's [height], whether its places' names show ([labels]), whether there is
- * a bar at all ([pill]: not beside Browse's own column, where only the + is left), and the [gap]
- * between the current place's capsule and the pill's edge, the same on all sides.
+ * The bar: its pill's [height], whether its places' names show ([labels]), whether there is a bar at
+ * all ([pill]: not beside Browse's own column, where only the + is left), and the [gap] between the
+ * current place's capsule and the pill's edge, the same on all sides.
  */
 @Immutable
 data class BarShape(
-    val five: Boolean,
-    val height: Dp = usual(five),
+    val height: Dp = USUAL,
     val labels: Boolean = true,
     val pill: Boolean = true,
     val gap: Dp = Bar.usualGap(height),
 ) {
     /** How much taller than usual (or lower, below zero): what the room pages leave under them changes by. */
-    val grown: Dp get() = height - usual(five)
+    val grown: Dp get() = height - USUAL
 
     companion object {
         /** The pill's height unless Developer sets another. */
-        fun usual(five: Boolean): Dp = if (five) 60.dp else 66.dp
-
-        val Own = BarShape(five = false)
-        val Five = BarShape(five = true)
+        val USUAL = 60.dp
     }
 }
 
 /** The bar's shape, for what keeps clear of it and its + too: the jump menu, a new task's card. */
-val LocalBarShape = compositionLocalOf { BarShape.Own }
+val LocalBarShape = compositionLocalOf { BarShape() }
 
 /** How much taller than usual the bar is ([BarShape.grown]), for a page's fixed room under it: under a lower one it stays, for the selection bar too. */
 @Composable
 fun barGrown(): Dp = max(LocalBarShape.current.grown, 0.dp)
 
-/** Bar geometry (MobileNav.svelte; the new navigation's own), in dp: the pill, and the + above its right end. */
+/** Bar geometry, in dp: the pill, and the + above its right end. */
 object Bar {
-    /** From the screen's sides; in the new navigation, as far as the pages' own margins. */
-    fun edge(shape: BarShape): Dp = if (shape.five) 16.dp else 22.dp
+    /** From the screen's sides: as far as the pages' own margins. */
+    val edge = 16.dp
 
     fun height(shape: BarShape): Dp = shape.height
 
-    /** The +: in the new navigation as tall as the bar usually is. */
+    /** The +: as tall as the bar usually is. */
     val plus = 60.dp
 
     /** The current place's capsule's height, [inset] inside the pill. */
@@ -251,18 +243,17 @@ object Bar {
     val nameGap = 1.dp
 
     /**
-     * The lowest pill of [five]'s bar whose names, [line] high, fit whole under their icons: [capsule]
+     * The lowest pill whose names, [line] high, fit whole under their icons: [capsule]
      * with the smallest icon box. (At the usual height, names too tall for it shrink instead.)
      */
-    fun lowest(five: Boolean, line: Dp): Dp {
+    fun lowest(line: Dp): Dp {
         val need = icon + nameGap + line
         // Below 56 dp the inset gives way too (see [inset]): height / 2 + 18 dp is left for the capsule.
         val low = if (need <= 46.dp) (need - 18.dp) * 2 else need + 10.dp
-        return low.coerceIn(LOWEST, BarShape.usual(five))
+        return low.coerceIn(LOWEST, BarShape.USUAL)
     }
 
     val plusLift = 13.dp
-    val cardMargin = 12.dp
     val cardPad = 6.dp
 
     /** The +'s bottom above the pill's. */
@@ -292,18 +283,14 @@ data class BarCells(val start: Dp, val width: Dp, val step: Dp) {
 }
 
 /**
- * The pill growing into a card (morphClip): [e] is the open fraction on the MENU curve (0 = the
- * pill, 1 = the card). Width reaches the card's by 15 % of the time (≈ 45 % of the eased value),
- * then the card only grows upward. Browse also has a content height between half and tall.
+ * Browse opening over the bar: [e] is the open fraction on the MENU curve (0: gone, 1: open), and
+ * it has a content height between half and tall.
  */
 @Stable
 class BarCardState(private val scope: CoroutineScope) {
     var e by mutableFloatStateOf(0f)
     var shown by mutableStateOf<BarCard?>(null)
     var closing by mutableStateOf(false)
-
-    /** Measured height of the Search card's or the place picker's content (px). */
-    var contentH by mutableFloatStateOf(0f)
 
     /** Browse's content height (px), between [halfPx] and [tallPx]. */
     var browseH by mutableFloatStateOf(0f)
@@ -317,8 +304,6 @@ class BarCardState(private val scope: CoroutineScope) {
 
     /** How far it was open as the back gesture began; null: none runs. */
     private var held: Float? = null
-
-    val heightNow: Float get() = if (shown == BarCard.Browse) browseH else contentH
 
     private fun run(targetE: Float, targetH: Float?, ms: Int, easing: Easing, after: () -> Unit = {}) {
         job?.cancel()
@@ -339,30 +324,16 @@ class BarCardState(private val scope: CoroutineScope) {
         if (shown == null || e == 0f) {
             shown = kind
             browseH = halfPx
-            run(1f, null, EnsydoTokens.duration.open, Ease.Menu)
-        } else if (shown != kind) {
-            // Browse is a sheet, the others grow out of the pill: between the two, the new one
-            // opens from closed rather than taking over the old one's open fraction.
-            val fresh = shown == BarCard.Browse || kind == BarCard.Browse
-            shown = kind
-            browseH = halfPx
-            if (fresh) {
-                e = 0f
-                run(1f, null, EnsydoTokens.duration.open, Ease.Menu)
-            } else {
-                run(1f, null, EnsydoTokens.duration.move, Ease.InOut)
-            }
-        } else {
-            run(1f, null, EnsydoTokens.duration.open, Ease.Menu)
         }
+        run(1f, null, EnsydoTokens.duration.open, Ease.Menu)
     }
 
     /** Under the back gesture ([progress], 0 to 1): it starts to close, as far as a layer's peek; null: taken back. */
     fun back(progress: Float?) {
         if (shown == null || closing) return
         if (progress == null) {
-            // Browse rests at one of its two heights, also when the gesture stopped it on its way.
-            val rest = if (shown == BarCard.Browse) (if (browseH - halfPx > tallPx - browseH) tallPx else halfPx) else null
+            // It rests at one of its two heights, also when the gesture stopped it on its way.
+            val rest = if (browseH - halfPx > tallPx - browseH) tallPx else halfPx
             run(1f, rest, EnsydoTokens.duration.move, Ease.Out)
         } else {
             job?.cancel()
@@ -378,11 +349,11 @@ class BarCardState(private val scope: CoroutineScope) {
     }
 
     /** Browse stands at its tall height. */
-    val tall: Boolean get() = shown == BarCard.Browse && browseH >= tallPx
+    val tall: Boolean get() = shown != null && browseH >= tallPx
 
     /** Browse to its tall height or back to half, without a finger (TalkBack's Expand and Collapse). */
     fun stand(tall: Boolean) {
-        if (shown != BarCard.Browse || closing) return
+        if (shown == null || closing) return
         run(1f, if (tall) tallPx else halfPx, EnsydoTokens.duration.move, Ease.Menu)
     }
 
@@ -398,7 +369,7 @@ class BarCardState(private val scope: CoroutineScope) {
      * on with (MGk4MvrT). Else it settles as with [release], and there's nothing left.
      */
     suspend fun throwUp(v: Float, decay: DecayAnimationSpec<Float>): Float {
-        if (shown != BarCard.Browse || closing || v >= 0f) return v
+        if (shown == null || closing || v >= 0f) return v
         val room = (1f - e) * (browseH + padPx) + (tallPx - browseH)
         if (room < 0.5f) return v
         if (-decay.calculateTargetValue(0f, v) <= room) {
@@ -430,13 +401,13 @@ class BarCardState(private val scope: CoroutineScope) {
     /** Up by [dy] (px, below 0): opened all the way first, then Browse to its tall height; returns what's left of it. */
     private fun raise(dy: Float): Float {
         var left = dy
-        val full = heightNow + padPx
+        val full = browseH + padPx
         if (e < 1f && full > 0f) {
             val use = max(left, -(1f - e) * full)
             e = if (use > left) 1f else e - use / full
             left -= use
         }
-        if (shown == BarCard.Browse && left < 0f && browseH < tallPx) {
+        if (left < 0f && browseH < tallPx) {
             val use = max(left, -(tallPx - browseH))
             browseH = if (use > left) tallPx else browseH - use
             left -= use
@@ -448,17 +419,16 @@ class BarCardState(private val scope: CoroutineScope) {
     fun dragBy(dy: Float): Float {
         if (shown == null || closing) return 0f
         job?.cancel()
-        val browse = shown == BarCard.Browse
         var left = dy
         if (left < 0f) {
             left = raise(left)
         } else if (left > 0f) {
-            if (browse && browseH > halfPx) {
+            if (browseH > halfPx) {
                 val use = min(left, browseH - halfPx)
                 browseH -= use
                 left -= use
             }
-            val full = heightNow + padPx
+            val full = browseH + padPx
             if (left > 0f && e > 0f && full > 0f) {
                 val use = min(left, e * full)
                 e -= use / full
@@ -471,28 +441,24 @@ class BarCardState(private val scope: CoroutineScope) {
     /** A finger let go (v in px/ms, + down): settle on tall, half or closed (one step per flick). */
     fun release(v: Float) {
         if (shown == null || closing) return
-        val browse = shown == BarCard.Browse
-        val tall = if (browse) tallPx else contentH
-        val half = if (browse) halfPx else contentH
-        val y = (tall - heightNow) + (1f - e) * (half + padPx)
-        val closedY = (tall - half) + half + padPx
-        val target = settlePoint(y, v, listOf(0f, tall - half, closedY), density)
+        val y = (tallPx - browseH) + (1f - e) * (halfPx + padPx)
+        val closedY = tallPx + padPx
+        val target = settlePoint(y, v, listOf(0f, tallPx - halfPx, closedY), density)
         val ms = settleMs(target - y, v, density)
         if (target >= closedY - 0.5f) {
             closing = true
             run(0f, null, ms, Ease.Menu) { finishClose() }
         } else {
-            run(1f, if (browse) tall - target else null, ms, Ease.Menu)
+            run(1f, tallPx - target, ms, Ease.Menu)
         }
     }
 }
 
 /**
  * The bottom bar: the floating pill with five buttons and the gliding grey capsule, the + above
- * its right end, and the cards the pill grows into (Browse, Search, a place's picker) or the +
- * grows (hold menu). Buttons 0–3 are the four [places] (feature `views.phone-bar`; Inbox · Today
- * · Search · Routines by default), 4 is Browse. [current]: the index of the button whose place
- * shows, or null. A place tapped opens it ([onPlace]; Search's opens its card); held, its picker.
+ * its right end, Browse over it and what the + grows (hold menu). Buttons 0–3 are the four
+ * [places] (feature `views.phone-bar`), 4 is Browse. [current]: the index of the button whose
+ * place shows, or null. A place tapped opens it ([onPlace]).
  * [here]: the place of the page itself, also while a card is open over it.
  */
 @Composable
@@ -502,19 +468,11 @@ fun BarLayer(
     current: Int?,
     barAlpha: Float,
     barSink: Float,
-    onPlace: (Int, BarChoice) -> Unit,
-    onSearchAgain: () -> Unit,
+    onPlace: (BarChoice) -> Unit,
     onNewTask: () -> Unit,
     onHoldPick: (String) -> Unit,
     browse: @Composable () -> Unit,
-    search: @Composable () -> Unit,
-    places: List<BarChoice> = BarModel.START.places,
-    picker: @Composable () -> Unit = {},
-    peek: List<BarChoice> = emptyList(),
-    recent: List<BarChoice> = emptyList(),
-    onStrip: (BarChoice) -> Unit = {},
-    /** The places can't be changed: holding one does nothing (the bar trial). */
-    fixed: Boolean = false,
+    places: List<BarChoice> = BAR_PLACES,
     /** The + is there (not during a new device's first sync, which stands in for the page: the web's `adds`). */
     plus: Boolean = true,
     here: Int? = current,
@@ -531,9 +489,9 @@ fun BarLayer(
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         val px = density.density
-        val edge = Bar.edge(barShape).value * px
+        val edge = Bar.edge.value * px
         // (On a wide window the pill is as wide as a phone's, in the middle.)
-        val pillSide = pillEdge(maxWidth, Bar.edge(barShape), ui.columns)
+        val pillSide = pillEdge(maxWidth, Bar.edge, ui.columns)
         val pillX = pillSide.value * px
         val pillH = Bar.height(barShape).value * px
         val bottomPx = barBottom.value * px
@@ -545,13 +503,11 @@ fun BarLayer(
         cards.padPx = Bar.cardPad.value * px
         // Browse, a sheet from the screen's bottom edge: half shows its head and a few lists
         // ([browseHalf]); tall reaches 0.5rem under the status bar.
-        val share = if (barShape.five) devValue(DevSwitches.BrowseHeight) else null
-        cards.halfPx = browseHalf(h, status, px, density.fontScale, share) - cards.padPx
+        cards.halfPx = browseHalf(h, status, px, density.fontScale, devValue(DevSwitches.BrowseHeight)) - cards.padPx
         cards.tallPx = max(cards.halfPx, h - status - 8f * px - cards.padPx)
-        val sheet = cards.shown == BarCard.Browse
-        ui.picks.guard = if (sheet) Rect(0f, pillTop - Bar.plusLift.value * px, w, h) else Rect.Zero
+        ui.picks.guard = if (cardOpen) Rect(0f, pillTop - Bar.plusLift.value * px, w, h) else Rect.Zero
 
-        // Scrim under the bar cards and the hold menu; a tap on it closes them.
+        // Scrim under Browse and the hold menu; a tap on it closes them.
         val hold by animateFloatAsState(
             if (ui.holdMenu) 1f else 0f,
             motion.tween(if (ui.holdMenu) EnsydoTokens.duration.hold else EnsydoTokens.duration.close, easing = if (ui.holdMenu) Ease.Sheet else Ease.In),
@@ -563,7 +519,7 @@ fun BarLayer(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = max(cards.e, hold) }
-                    .background(if (sheet) c.sheetScrim else c.barScrim)
+                    .background(if (cardOpen) c.sheetScrim else c.barScrim)
                     .tap(role = null) {
                         ui.barCard = null
                         ui.holdMenu = false
@@ -585,51 +541,10 @@ fun BarLayer(
             val dragging by remember(ui) { derivedStateOf { ui.plus.at != null } }
             val away = animateFloatAsState(if (dragging) 0f else 1f, motion.tween(EnsydoTokens.duration.fade, easing = LinearEasing), label = "barAway")
             val gone = Modifier.overLayer { alpha = away.value }
-            // The surface: shadow, fill and edge drawn from the morphing shape every frame.
+            // The surface: shadow, fill and edge.
             val path = remember { Path() }
             if (barShape.pill) Canvas(Modifier.fillMaxSize().then(gone)) {
-                // (Browse is a sheet of its own, below: the pill stays a pill under it.)
-                val m = if (sheet) 0f else cards.e
-                val r = morphRect(cards, w, pillX, pillTop, pillBottom, px)
-                val radius = lerpF(pillH / 2f, 26f * px, m)
-                drawIsland(c, path, r, radius, lerp(c.island, c.popover, m))
-            }
-
-            // The card's content, clipped by the shape and riding its top edge.
-            if (cardOpen && !sheet) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            clip = true
-                            shape = RectShape(morphRect(cards, w, pillX, pillTop, pillBottom, px), lerpF(pillH / 2f, 26f * px, cards.e))
-                        },
-                ) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(
-                                start = Bar.cardMargin + Bar.cardPad,
-                                end = Bar.cardMargin + Bar.cardPad,
-                                // (A tall card ends under the status bar.)
-                                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
-                                bottom = barBottom + Bar.height(barShape),
-                            )
-                            .fillMaxWidth()
-                            .onSizeChanged { if (cards.shown != BarCard.Browse) cards.contentH = it.height.toFloat() }
-                            .graphicsLayer {
-                                val e = cards.e
-                                translationY = (cards.heightNow + cards.padPx) * (1f - e)
-                                alpha = if (cards.closing) 1f - Ease.LateFade.transform(1f - e) else min(1f, e * 1.6f)
-                            },
-                    ) {
-                        when (cards.shown) {
-                            BarCard.Search -> search()
-                            BarCard.Places -> picker()
-                            BarCard.Browse, null -> {}
-                        }
-                    }
-                }
+                drawIsland(c, path, Rect(pillX, pillTop, w - pillX, pillBottom), pillH / 2f)
             }
 
             // The pill's own row of buttons, with the capsule behind the current one.
@@ -645,18 +560,13 @@ fun BarLayer(
                     .height(Bar.height(barShape))
                     .then(gone),
                 onPlace = onPlace,
-                onSearchAgain = onSearchAgain,
-                peek = peek,
-                recent = recent,
-                onStrip = onStrip,
-                fixed = fixed,
                 here = here,
                 syncDot = if (syncDot) c.island else null,
             )
 
             if (plus) PlusTargets(
                 ui = ui,
-                homeEnd = Bar.edge(barShape),
+                homeEnd = Bar.edge,
                 homeBottom = barBottom + Bar.plusRise(barShape),
                 size = Bar.plus,
                 inboxBottom = if (barShape.pill) barBottom + (Bar.height(barShape) - Bar.plus) / 2 else barBottom,
@@ -668,16 +578,16 @@ fun BarLayer(
                 calm = !cardOpen && barAlpha == 1f,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = Bar.edge(barShape), bottom = barBottom + Bar.plusRise(barShape)),
+                    .padding(end = Bar.edge, bottom = barBottom + Bar.plusRise(barShape)),
                 onTap = onNewTask,
                 onHoldPick = onHoldPick,
             )
         }
 
-        // Browse: a bottom sheet over the bar, sliding up from the screen's bottom edge as the
-        // cards open (the same open fraction, drag and settle), with the bottom sheets' corners
+        // Browse: a bottom sheet over the bar, sliding up from the screen's bottom edge as it
+        // opens, with the bottom sheets' corners
         // and colour. Outside the bar's layer: a dragged task fades the bar, not this sheet.
-        if (sheet) {
+        if (cardOpen) {
             val r = EnsydoTokens.radius.sheet
             Box(
                 Modifier
@@ -699,7 +609,7 @@ fun BarLayer(
                 plusCenter = Offset(LocalColumns.current.browse.value * px + w - edge - Bar.plus.value * px / 2f, pillBottom - (Bar.plusRise(barShape) + Bar.plus / 2).value * px),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = Bar.edge(barShape), bottom = barBottom + Bar.top(barShape) + 12.dp),
+                    .padding(end = Bar.edge, bottom = barBottom + Bar.top(barShape) + 12.dp),
                 onPick = { key ->
                     haptics.press()
                     ui.holdMenu = false
@@ -710,17 +620,6 @@ fun BarLayer(
     }
 }
 
-private fun morphRect(cards: BarCardState, w: Float, edge: Float, pillTop: Float, pillBottom: Float, px: Float): Rect {
-    // Browse doesn't grow out of the pill: it's a sheet of its own.
-    if (cards.shown == BarCard.Browse) return Rect(edge, pillTop, w - edge, pillBottom)
-    val e = cards.e
-    val wp = (e / 0.45f).coerceIn(0f, 1f)
-    val left = lerpF(edge, Bar.cardMargin.value * px, wp)
-    val full = if (cards.shown == null) 0f else cards.heightNow + cards.padPx
-    val right = lerpF(edge, Bar.cardMargin.value * px, wp)
-    return Rect(left, pillTop - full * e, w - right, pillBottom)
-}
-
 @Composable
 private fun BarButtons(
     ui: Chrome,
@@ -728,20 +627,14 @@ private fun BarButtons(
     current: Int?,
     places: List<BarChoice>,
     modifier: Modifier,
-    onPlace: (Int, BarChoice) -> Unit,
-    onSearchAgain: () -> Unit,
-    peek: List<BarChoice> = emptyList(),
-    recent: List<BarChoice> = emptyList(),
-    onStrip: (BarChoice) -> Unit = {},
-    fixed: Boolean = false,
+    onPlace: (BarChoice) -> Unit,
     here: Int? = null,
     /** Browse's sync dot, ringed in the pill's colour; null: none. */
     syncDot: Color? = null,
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
-    // A strip in the bar: a place slid right (the views no place opens) or Search slid left (the
-    // places opened last); it takes the other buttons' room.
+    // A strip in the bar: Browse slid left (the list's sections); it takes the places' room.
     var strip by remember { mutableStateOf<BarStrip?>(null) }
     // More of Browse's sections than fit: the finger resting on the far cell brings the next ones
     // in, on the one next to Browse the ones it moved past (the web's strip scroll).
@@ -772,7 +665,7 @@ private fun BarButtons(
         val named = barShape.copy(gap = min(barShape.gap, widestGap(barShape.height, labels = true)))
         val stripCells = Bar.cells(named, pillW, buttons)
         val namedH = Bar.capsule(named)
-        val labelStyle = barLabelStyle(names, min(cells.button, stripCells.button) - LABEL_ROOM * 2, least = if (fixed) LEAST_LABEL else 1f, tall = namedH - Bar.icon - Bar.nameGap)
+        val labelStyle = barLabelStyle(names, min(cells.button, stripCells.button) - LABEL_ROOM * 2, tall = namedH - Bar.icon - Bar.nameGap)
         val iconBox = (namedH - Bar.nameGap - barNameHeight(labelStyle)).coerceIn(Bar.icon, Bar.iconBox)
         // The capsule's ends, counted in buttons: a bar set to another size takes it along at once.
         val capL = remember { Animatable(0f) }
@@ -833,11 +726,10 @@ private fun BarButtons(
         // The places, then Browse.
         for (i in 0..places.size) {
             val place = places.getOrNull(i)
-            val search = place?.kind == ChoiceKind.Search
             val isCurrent = i == current
             val dim by animateFloatAsState(
                 when {
-                    strip != null && strip?.from != i -> 0f
+                    strip != null && place != null -> 0f
                     cardShown && !isCurrent -> 0.6f
                     else -> 1f
                 },
@@ -848,11 +740,7 @@ private fun BarButtons(
             val glyph = if (place == null) ListGlyph.Lucide(LucidePaths.Menu) else placeGlyph(place)
             BarButton(
                 // @feature:views.phone-bar
-                tag = when {
-                    place == null -> "nav-browse"
-                    search -> "nav-search"
-                    else -> "nav-slot-$i"
-                },
+                tag = if (place == null) "nav-browse" else "nav-slot-$i",
                 label = label,
                 labelStyle = labelStyle.takeIf { barShape.labels },
                 iconBox = iconBox,
@@ -860,8 +748,7 @@ private fun BarButtons(
                 glyph = glyph,
                 ink = if (isCurrent) c.foreground else c.idleInk,
                 picks = ui.picks,
-                opensCard = search || place == null,
-                holds = place == null || !fixed,
+                opensCard = place == null,
                 dotRing = syncDot.takeIf { place == null },
                 modifier = Modifier
                     .offset(x = cells.buttonLeft(i), y = buttonY)
@@ -875,60 +762,35 @@ private fun BarButtons(
                 onTap = {
                     when {
                         place == null -> ui.barCard = if (ui.barCard == BarCard.Browse) null else BarCard.Browse
-                        search -> if (ui.barCard == BarCard.Search) onSearchAgain() else ui.barCard = BarCard.Search
-                        // The place you're on, with a card open over it: the card closes and you stay
-                        // (Today's again is for a tap on Today itself).
+                        // The place you're on, with Browse open over it: Browse closes and you stay.
                         ui.barCard != null && i == here -> ui.barCard = null
                         else -> {
                             ui.barCard = null
-                            onPlace(i, place)
+                            onPlace(place)
                         }
                     }
                 },
-                // A place held picks what it opens (Search's too, as the web's); Browse held opens it.
-                onHoldOpen = {
-                    if (place == null) {
-                        ui.barCard = BarCard.Browse
-                    } else {
-                        ui.slotPicking = i
-                        ui.barCard = BarCard.Places
-                    }
-                },
-                // What a hold does, for TalkBack (Browse's hold opens what a tap does).
-                holdLabel = if (place != null && !fixed) stringResource(R.string.nav_slot_choose) else null,
+                onHoldOpen = { ui.barCard = BarCard.Browse },
                 onSlidePick = { key ->
                     Tips.learned("bar-slide")
                     ui.onPick(key)
                 },
-                onSlideOff = { if (ui.barCard == BarCard.Places) ui.barCard = null },
-                // Search and Browse slid left take their strip even once held or with their own
-                // card open (it closes); another card open keeps its own gestures.
-                onStripOpen = { right, held ->
-                    val own = held || ui.barCard == (if (place == null) BarCard.Browse else BarCard.Search)
-                    val items = when {
-                        cardShown && !(own && !right && (search || place == null)) -> emptyList()
-                        // (The list's last sections next to Browse, the earlier ones scrolling in.)
-                        place == null -> if (right) emptyList() else ui.barSections?.items.orEmpty().asReversed()
-                        search -> if (right) emptyList() else recent.take(4)
-                        right -> peek.take(4)
-                        else -> emptyList()
-                    }
-                    if (items.isEmpty()) {
+                // Browse slid left takes its strip even once held or open (it closes); the hold menu keeps its own gestures.
+                onStripOpen = {
+                    // (The list's last sections next to Browse, the earlier ones scrolling in.)
+                    val items = ui.barSections?.items.orEmpty().asReversed()
+                    if (place != null || ui.holdMenu || items.isEmpty()) {
                         false
                     } else {
-                        if (own) ui.barCard = null
-                        strip = BarStrip(i, right, items, buttons)
+                        ui.barCard = null
+                        strip = BarStrip(items, places.size)
                         true
                     }
                 },
                 onStripEnd = { key ->
                     val picked = key?.removePrefix(STRIP)?.toIntOrNull()?.let { strip?.shown?.getOrNull(it) }
                     strip = null
-                    when {
-                        picked == null -> Unit
-                        picked.kind == ChoiceKind.Section -> ui.barSections?.go?.invoke(picked.value)
-                        else -> onStrip(picked)
-                    }
+                    if (picked != null) ui.barSections?.go?.invoke(picked.value)
                 },
             )
         }
@@ -963,14 +825,11 @@ class BarSections(val items: List<BarChoice>, val go: (String) -> Unit)
 /** Keys of a strip's cells in [PickRegistry]. */
 private const val STRIP = "strip:"
 
-/**
- * A strip in the bar, opened by slot [from] slid [right] (or left): its [items] take the places of
- * the buttons on that side, the first next to [from] (the web's: what fits beside it).
- */
+/** A strip in the bar, opened by Browse slid left: its [items] take the room of the bar's [places], the first next to Browse. */
 @Immutable
-private data class BarStrip(val from: Int, val right: Boolean, val items: List<BarChoice>, val buttons: Int, val shift: Int = 0) {
-    /** The button places on the side it slid to, nearest first: one item each. */
-    val slots: List<Int> = (1 until buttons).map { from + (if (right) it else -it) }.filter { it in 0 until buttons }
+private data class BarStrip(val items: List<BarChoice>, val places: Int, val shift: Int = 0) {
+    /** The places' room, the one next to Browse first: one item each. */
+    val slots: List<Int> = (0 until places).reversed().toList()
 
     /** The items in sight, nearest first: from [shift] on, one per slot. */
     val shown: List<BarChoice> get() = items.drop(shift).take(slots.size)
@@ -1016,7 +875,7 @@ private val LABEL_ROOM = 5.dp
 /** The room beside a label at larger text sizes: 6 dp between two long names ("Routinen", "Übersicht"), so they don't read as one. */
 private val LARGE_LABEL_ROOM = 7.dp
 
-/** How far the fixed places' names may shrink below their normal size to fit ("Demnächst" on a narrow phone). */
+/** How far the places' names may shrink below their normal size to fit ("Demnächst" on a narrow phone). */
 private const val LEAST_LABEL = 0.85f
 
 /** Where shrinking a name to the bar's height stops, whatever the height. */
@@ -1034,19 +893,19 @@ private fun TextMeasurer.drawnHeight(style: TextStyle) = measure("Ag", style, so
 
 /**
  * The bar labels' style: as large as the phone's text size asks, or, where the widest of [labels]
- * wouldn't fit in [room] then, as large as it fits, the same for all. A name too long at [least] of
- * the normal size (a list's) doesn't count: it's cut either way. Never drawn taller than [tall].
+ * wouldn't fit in [room] then, as large as it fits, the same for all. A name too long at [LEAST_LABEL]
+ * of the normal size doesn't count: it's cut either way. Never drawn taller than [tall].
  */
 @Composable
-private fun barLabelStyle(labels: List<String>, room: Dp, least: Float, tall: Dp): TextStyle {
+private fun barLabelStyle(labels: List<String>, room: Dp, tall: Dp): TextStyle {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    return remember(labels, room, least, tall, density) {
+    return remember(labels, room, tall, density) {
         val scale = density.fontScale
         // How much of the style's size the names take to fit in [px] wide, the same for all.
         fun fitIn(px: Float) = labels.minOf { label ->
             val wide = measurer.measure(label, Type.bar, softWrap = false, maxLines = 1).size.width
-            if (wide <= px || wide / scale * least > px) 1f else px / (wide + 1)
+            if (wide <= px || wide / scale * LEAST_LABEL > px) 1f else px / (wide + 1)
         }
         val px = with(density) { room.toPx() }
         val wide = when {
@@ -1055,7 +914,6 @@ private fun barLabelStyle(labels: List<String>, room: Dp, least: Float, tall: Dp
                 val must = fitIn(px)
                 maxOf(fitIn(px - with(density) { (LARGE_LABEL_ROOM - LABEL_ROOM).toPx() * 2 }), minOf(must, 1f / scale))
             }
-            least == 1f -> 1f
             else -> fitIn(px)
         }
         fun sized(fit: Float) = if (fit == 1f) Type.bar else Type.bar.copy(fontSize = Type.bar.fontSize * fit, lineHeight = Type.bar.lineHeight * fit)
@@ -1070,9 +928,8 @@ private fun barLabelStyle(labels: List<String>, room: Dp, least: Float, tall: Dp
 /**
  * One bar button: icon 26 in a 30 dp box ([iconBox]), an 11 sp label 1 dp below (none without
  * [labelStyle]: TalkBack still reads [label]); dips to 0.88 while pressed.
- * Search and Browse ([opensCard]): press() on press. A hold (420 ms) or a slide up opens a card
- * under the finger (Browse's, or a place's picker), sliding onto an item lights it (tick),
- * letting go picks it. Without [holds] a long press is a tap.
+ * Browse ([opensCard]): press() on press; a hold (420 ms) or a slide up opens it under the finger,
+ * sliding onto an item lights it (tick), letting go picks it. On a place a long press is a tap.
  */
 @Composable
 private fun BarButton(
@@ -1090,12 +947,9 @@ private fun BarButton(
     onTap: () -> Unit,
     onHoldOpen: () -> Unit,
     onSlidePick: (String) -> Unit,
-    /** Held, slid and let go beside the items: nothing's picked. */
-    onSlideOff: () -> Unit = {},
-    holdLabel: String? = null,
-    onStripOpen: (right: Boolean, held: Boolean) -> Boolean = { _, _ -> false },
+    /** Slid left: whether a strip opens there. */
+    onStripOpen: () -> Boolean = { false },
     onStripEnd: (String?) -> Unit = {},
-    holds: Boolean = true,
     /** A red dot by the icon's top right, ringed in this colour (Browse's when sync fails); null: none. */
     dotRing: Color? = null,
 ) {
@@ -1107,10 +961,8 @@ private fun BarButton(
     val tap by rememberUpdatedState(onTap)
     val holdOpen by rememberUpdatedState(onHoldOpen)
     val slidePick by rememberUpdatedState(onSlidePick)
-    val slideOff by rememberUpdatedState(onSlideOff)
     val stripOpen by rememberUpdatedState(onStripOpen)
     val stripEnd by rememberUpdatedState(onStripEnd)
-    val canHold by rememberUpdatedState(holds)
     Column(
         modifier
             .onGloballyPositioned { coords[0] = it }
@@ -1122,12 +974,6 @@ private fun BarButton(
                 onClick(label = label) {
                     tap()
                     true
-                }
-                if (holdLabel != null) {
-                    onLongClick(label = holdLabel) {
-                        holdOpen()
-                        true
-                    }
                 }
             }
             .pointerInput(tag) {
@@ -1141,20 +987,15 @@ private fun BarButton(
                     // 0: waiting (tap or hold), 1: card open under the finger, 2: dropped, 3: a strip
                     // in the bar (slid sideways)
                     var mode = 0
-                    // Held open, and the finger moved from there since: let go beside the items, the card
-                    // closes (the web's). A finger that stays put leaves it open, whatever rides past it.
-                    var held = false
-                    var moved = false
                     try {
                         while (true) {
-                            val ev = if (mode == 0 && canHold) {
+                            val ev = if (mode == 0 && opensCard) {
                                 withTimeoutOrNull(max(1L, deadline - SystemClock.uptimeMillis())) { awaitPointerEvent() }
                             } else {
                                 awaitPointerEvent()
                             }
                             if (ev == null) {
                                 mode = 1
-                                held = true
                                 haptics.tick()
                                 holdOpen()
                                 scope.launch { dip.animateTo(1f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out)) }
@@ -1168,7 +1009,7 @@ private fun BarButton(
                                 } else if (mode == 1) {
                                     val key = picks.lit
                                     picks.lit = null
-                                    if (key != null) slidePick(key) else if (moved) slideOff()
+                                    if (key != null) slidePick(key)
                                 } else if (mode == 3) {
                                     // Only a real let-go picks (a cancel comes as a release too).
                                     val key = picks.lit.takeIf { ev.type == PointerEventType.Release && !ch.isConsumed }
@@ -1181,11 +1022,11 @@ private fun BarButton(
                             if (mode == 0) {
                                 val d = ch.position - down.position
                                 if (abs(d.x) > slop || abs(d.y) > slop) {
-                                    if (canHold && -d.y > slop && abs(d.y) > abs(d.x)) {
+                                    if (opensCard && -d.y > slop && abs(d.y) > abs(d.x)) {
                                         mode = 1
                                         haptics.tick()
                                         holdOpen()
-                                    } else if (abs(d.x) > abs(d.y) && stripOpen(d.x > 0, false)) {
+                                    } else if (-d.x > abs(d.y) && stripOpen()) {
                                         mode = 3
                                         haptics.tick()
                                     } else {
@@ -1197,7 +1038,7 @@ private fun BarButton(
                             // the strip, so a slower second try works like the first (the web's).
                             if (mode == 1) {
                                 val d = ch.position - down.position
-                                if (-d.x > 2 * slop && abs(d.x) > abs(d.y) * 1.5f && stripOpen(false, true)) {
+                                if (-d.x > 2 * slop && abs(d.x) > abs(d.y) * 1.5f && stripOpen()) {
                                     mode = 3
                                     picks.lit = null
                                     haptics.tick()
@@ -1205,7 +1046,6 @@ private fun BarButton(
                             }
                             if (mode == 1 || mode == 3) {
                                 ch.consume()
-                                if (held && (ch.position - down.position).getDistance() > slop) moved = true
                                 val light = { key: String? ->
                                     if (key != picks.lit) {
                                         picks.lit = key
@@ -1410,7 +1250,7 @@ private fun PlusButton(
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f
-            drawShadowLayers(if (barShape.five) c.shadowPlusShort else c.shadowPlus, Offset.Zero, size, r, alpha = shadow)
+            drawShadowLayers(c.shadowPlusShort, Offset.Zero, size, r, alpha = shadow)
             drawCircle(Brush.verticalGradient(listOf(top, c.primary)), radius = r)
             drawCircle(c.ppLine, radius = r - 0.5f, style = Stroke(1f))
         }

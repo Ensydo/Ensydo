@@ -118,10 +118,6 @@ fun RouteScope.settingsRoutes() {
             onDeleteLocal = vm::deleteEverything,
             // @feature:tags.settings
             tags = remember(vm) { TagSettingsActions(vm::renameTag, vm::removeTag, vm::colorTag) },
-            // @feature:settings.bottom-bar
-            // The bar's own (App.kt's, through RouteScope): a pick here moves the bar at once.
-            bar = barPlaces.state.collectAsState().value,
-            onBarPick = barPlaces::pick,
             // @feature:reminders.email
             emails = state.accountSettings.reminderEmails.takeIf { signedIn != null },
             onEmails = vm::setReminderEmails,

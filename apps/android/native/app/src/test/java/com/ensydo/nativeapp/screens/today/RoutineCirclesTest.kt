@@ -32,7 +32,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** Today's routines as circles (the new navigation, j8hF0ROI): what each tap does, and what stands there without any. */
+/** Today's routines as circles (j8hF0ROI): what each tap does, and what stands there without any. */
 class RoutineCirclesTest : NotesComposeTest() {
     private val did = mutableListOf<String>()
     private val taps = RoutineTaps(check = { did += "check ${it.id}" }, open = { did += "open $it" }, add = { did += "new" })

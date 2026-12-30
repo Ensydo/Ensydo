@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import org.json.JSONObject
 
 /**
- * What Browse's two tiles say in the new navigation (the core's `Tiles`,
+ * What Browse's two tiles say (the core's `Tiles`,
  * crates/ensydo-core/src/screens/tiles.rs): how many routines the user has, how many today asks
  * for and how many of those are done, and the next event of today.
  */

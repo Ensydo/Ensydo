@@ -45,7 +45,6 @@ import com.ensydo.nativeapp.ui.Bar
 import com.ensydo.nativeapp.ui.BarCardState
 import com.ensydo.nativeapp.ui.BarLayer
 import com.ensydo.nativeapp.ui.BarShape
-import com.ensydo.nativeapp.ui.BarTrial
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.DevState
 import com.ensydo.nativeapp.ui.DevSwitches
@@ -77,7 +76,7 @@ import org.robolectric.annotation.GraphicsMode
 class JumpAbovePlusTest : NotesComposeTest() {
     private val ui = Chrome()
     private var dev by mutableStateOf(ABOVE)
-    private var shape by mutableStateOf(BarShape.Five)
+    private var shape by mutableStateOf(BarShape())
     private var direction by mutableStateOf(LayoutDirection.Ltr)
     private val host = SnackbarHostState()
     private lateinit var state: LazyListState
@@ -99,14 +98,10 @@ class JumpAbovePlusTest : NotesComposeTest() {
                                 current = 1,
                                 barAlpha = 1f,
                                 barSink = 0f,
-                                onPlace = { _, _ -> },
-                                onSearchAgain = {},
+                                onPlace = {},
                                 onNewTask = {},
                                 onHoldPick = {},
                                 browse = {},
-                                search = {},
-                                places = BarTrial.PLACES,
-                                fixed = true,
                             )
                             MessageHost(host, ui, {}) { MessagePill(it.visuals.message, it::dismiss, Modifier.testTag("message")) }
                         }
@@ -160,7 +155,7 @@ class JumpAbovePlusTest : NotesComposeTest() {
         }
         rule.runOnIdle { dev = ABOVE }
         rule.waitForIdle()
-        for (s in listOf(BarShape.Five, BarShape.Own, BarShape(five = true, height = Bar.LOWEST), BarShape(five = true, height = Bar.TALLEST))) {
+        for (s in listOf(BarShape(), BarShape(height = Bar.LOWEST), BarShape(height = Bar.TALLEST))) {
             rule.runOnIdle { shape = s }
             rule.waitForIdle()
             assertAbove("$s")

@@ -42,8 +42,6 @@ class Chrome {
     /** A Share in a local profile: the name of what was to be shared, while its sheet says sharing needs sync ([SyncNeededHost]). */
     var syncNeeded by mutableStateOf<String?>(null)
 
-    /** The bar place whose picker shows ([BarCard.Places]). */
-    var slotPicking by mutableStateOf(0)
     var holdMenu by mutableStateOf(false)
 
     /** The + is on the page: a message stands beside it, else as wide as the page ([MessageHost]). */

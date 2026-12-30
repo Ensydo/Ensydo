@@ -46,7 +46,6 @@ import com.ensydo.nativeapp.screens.list.REVEAL_MS
 import com.ensydo.nativeapp.screens.list.headingText
 import com.ensydo.nativeapp.ui.Bar
 import com.ensydo.nativeapp.ui.BarSections
-import com.ensydo.nativeapp.ui.BarShape
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.Ease
@@ -72,10 +71,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 fun jumpSpot(): Modifier {
     val shape = LocalBarShape.current
     if (devOn(DevSwitches.JumpAbovePlus)) {
-        return Modifier.padding(end = Bar.edge(shape) - INSET, bottom = Bar.bottom() + Bar.top(shape) + 12.dp - INSET)
+        return Modifier.padding(end = Bar.edge - INSET, bottom = Bar.bottom() + Bar.top(shape) + 12.dp - INSET)
     }
     return Modifier.padding(
-        end = Bar.edge(shape) + Bar.plus + 12.dp,
+        end = Bar.edge + Bar.plus + 12.dp,
         bottom = Bar.bottom() + Bar.plusRise(shape),
     )
 }

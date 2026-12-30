@@ -15,16 +15,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** The bar's places and their picker, as the core's `bar` screen has them (bar.rs). */
+/** The places there are to pick, the ones opened last and the favourites, as the core's `bar` screen has them (bar.rs). */
 @RunWith(RobolectricTestRunner::class)
 class BarModelTest {
     private val json = """
         {"screen":"bar",
-         "places":[
-           {"value":"garden","kind":"list","name":"Garden","icon":{"kind":"lucide","name":"list"},"color":"green"},
-           {"value":"today","kind":"view","name":null,"icon":null,"color":null},
-           {"value":"search","kind":"search","name":null,"icon":null,"color":null},
-           {"value":"habits","kind":"tool","name":null,"icon":null,"color":null}],
          "choices":[
            {"choice":{"value":"inbox","kind":"inbox","name":null,"icon":{"kind":"lucide","name":"inbox"},"color":null},"heading":null,"group":"views","depth":0},
            {"choice":{"value":"today","kind":"view","name":null,"icon":null,"color":null},"heading":null,"group":"views","depth":0},
@@ -37,30 +32,19 @@ class BarModelTest {
 
     // @feature:views.phone-bar
     @Test
-    fun parsesThePlacesAndThePickersRowsInTheCoresOrder() {
+    fun parsesThePickersRowsInTheCoresOrder() {
         val m = BarModel.parse(JSONObject(json))
-        assertEquals(listOf("garden", "today", "search", "habits"), m.places.map { it.value })
-        assertEquals(listOf(ChoiceKind.List, ChoiceKind.View, ChoiceKind.Search, ChoiceKind.Tool), m.places.map { it.kind })
-        assertEquals("Garden", m.places[0].name)
-        assertEquals("green", m.places[0].color)
-        assertNull(m.places[1].name)
-        assertNull(m.places[1].icon)
+        assertEquals(listOf(ChoiceKind.Inbox, ChoiceKind.View, ChoiceKind.Search, ChoiceKind.Area, ChoiceKind.List, null, ChoiceKind.List), m.choices.map { it.choice?.kind })
+        assertEquals("Garden", m.choices[4].choice?.name)
+        assertEquals("green", m.choices[4].choice?.color)
+        assertNull(m.choices[1].choice?.name)
+        assertNull(m.choices[1].choice?.icon)
         assertEquals(listOf("views", "views", "tools", "lists", "lists", "lists", "lists"), m.choices.map { it.group })
         assertEquals(listOf(0, 0, 0, 0, 1, 0, 1), m.choices.map { it.depth })
         val head = m.choices[5]
         assertNull(head.choice)
         assertEquals(BarHeading(null, true), head.heading)
-        assertEquals(ChoiceKind.Area, m.choices[3].choice?.kind)
         assertEquals(ListGlyph.Emoji("🌱"), m.choices[4].choice?.icon)
-    }
-
-    // @feature:views.phone-bar
-    @Test
-    fun aPickSwapsWithThePlaceThatHeldIt() {
-        val places = listOf("inbox", "today", "search", "habits")
-        assertEquals(listOf("inbox", "habits", "search", "today"), BarModel.withSlot(places, 3, "today"))
-        assertEquals(listOf("garden", "today", "search", "habits"), BarModel.withSlot(places, 0, "garden"))
-        assertEquals(places, BarModel.withSlot(places, 9, "garden"))
     }
 
     // @feature:views.browse-favourites
@@ -78,7 +62,7 @@ class BarModelTest {
     // @feature:views.browse-favourites
     @Test
     fun aFavouriteIsStoredAndTheBarReKeysWithIt() {
-        val store = BarSlotsStore.Memory(favourites = listOf("garden"))
+        val store = BarStore.Memory(favourites = listOf("garden"))
         val source = Fake()
         val vm = BarViewModel(source, store)
         runBlocking { withTimeout(5_000) { vm.state.first { it != null } } }
@@ -86,32 +70,27 @@ class BarModelTest {
         runBlocking { withTimeout(5_000) { while (store.favourites.size < 2 || !source.keys.last().contains("trip")) delay(5) } }
         assertEquals(listOf("garden", "trip"), store.favourites)
         assertTrue(source.keys.last().contains("\"favourites\":[\"garden\",\"trip\"]"))
-        assertEquals("the bar's places stay", emptyList<String>(), store.slots)
+        assertEquals("the recent places stay", emptyList<String>(), store.recent)
     }
 
     // @feature:views.phone-bar
     @Test
-    fun theKeyCarriesTheStoredPlacesAndWhatTheAppOpens() {
-        val key = JSONObject(BarModel.key(listOf("garden", "today")))
+    fun theKeyCarriesWhatTheAppOpens() {
+        val key = JSONObject(BarModel.key())
         assertEquals("bar", key.getString("screen"))
-        assertEquals(JSONArray(listOf("garden", "today")).toString(), key.getJSONArray("slots").toString())
         assertEquals(JSONArray(listOf("habits", "calendar", "filter")).toString(), key.getJSONArray("opens").toString())
     }
 
     // @feature:views.phone-bar
     @Test
     fun theStoreReadsWhatItWrote() {
-        assertEquals(listOf("a", "search"), BarSlotsStore.read(BarSlotsStore.write(listOf("a", "search"))))
-        assertEquals(emptyList<String>(), BarSlotsStore.read("not json"))
-        assertEquals(emptyList<String>(), BarSlotsStore.read(null))
+        assertEquals(listOf("a", "search"), BarStore.read(BarStore.write(listOf("a", "search"))))
+        assertEquals(emptyList<String>(), BarStore.read("not json"))
+        assertEquals(emptyList<String>(), BarStore.read(null))
     }
 
     private class Fake : ScreenSource {
         val keys = java.util.concurrent.CopyOnWriteArrayList<String>()
-
-        /** The core hasn't answered for a new key yet: only the first key reads. */
-        @Volatile
-        var slow = false
 
         override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
             keys += key
@@ -119,12 +98,8 @@ class BarModelTest {
             return AutoCloseable {}
         }
 
-        override fun read(key: String): String? {
-            if (slow && key != keys.first()) return null
-            val slots = JSONObject(key).getJSONArray("slots")
-            val values = (0 until slots.length()).map { slots.getString(it) }.ifEmpty { listOf("inbox", "today", "search", "habits") }
-            val places = JSONArray(values.map { v -> JSONObject().put("value", v).put("kind", if (v == "search") "search" else "view") })
-            return JSONObject().put("screen", "bar").put("places", places).put("choices", JSONArray()).toString()
+        override fun read(key: String): String {
+            return JSONObject().put("screen", "bar").put("choices", JSONArray()).toString()
         }
 
         override fun send(event: () -> JSONObject) = Unit
@@ -132,39 +107,18 @@ class BarModelTest {
 
     // @feature:views.phone-bar
     @Test
-    fun aPickIsStoredSwappedAndTheBarReKeysWithIt() {
-        val store = BarSlotsStore.Memory()
+    fun thePlacesShownAreStoredNewestFirstAndTheBarReKeysWithThem() {
+        val store = BarStore.Memory(favourites = listOf("trip"))
         val source = Fake()
         val vm = BarViewModel(source, store)
         runBlocking { withTimeout(5_000) { vm.state.first { it != null } } }
-        vm.pick(2, "today")
-        val next = runBlocking { withTimeout(5_000) { vm.state.first { it?.places?.get(2)?.value == "today" } } }
-        assertEquals(listOf("inbox", "search", "today", "habits"), next?.places?.map { it.value })
-        runBlocking { withTimeout(5_000) { while (store.slots.isEmpty()) delay(5) } }
-        assertEquals(listOf("inbox", "search", "today", "habits"), store.slots)
-        assertTrue(source.keys.last().contains("\"slots\":[\"inbox\",\"search\",\"today\",\"habits\"]"))
-    }
-
-    // @feature:views.phone-bar
-    @Test
-    fun aSecondPickBeforeTheCoreAnswersStartsFromTheFirst() {
-        val store = BarSlotsStore.Memory()
-        val source = Fake().apply { slow = true }
-        val vm = BarViewModel(source, store)
-        runBlocking { withTimeout(5_000) { vm.state.first { it != null } } }
-        vm.pick(3, "today")
-        vm.pick(0, "search")
-        val want = listOf("search", "habits", "inbox", "today")
-        assertEquals(want, vm.slots.value)
-        runBlocking { withTimeout(5_000) { while (store.slots != want) delay(5) } }
-    }
-
-    // @feature:views.phone-bar
-    @Test
-    fun todaysPlaceCycledIsDrawnAsUpcoming() {
-        val places = BarModel.START.places
-        assertEquals(places, com.ensydo.nativeapp.ui.drawnPlaces(places, cycled = false))
-        assertEquals(listOf("inbox", "upcoming", "search", "habits"), com.ensydo.nativeapp.ui.drawnPlaces(places, cycled = true).map { it.value })
+        vm.shown("garden")
+        vm.shown("today")
+        val want = JSONArray(listOf("today", "garden")).toString()
+        runBlocking { withTimeout(5_000) { while (store.recent.size < 2 || JSONObject(source.keys.last()).optJSONArray("recent")?.toString() != want) delay(5) } }
+        assertEquals(listOf("today", "garden"), store.recent)
+        assertEquals("today", JSONObject(source.keys.last()).getString("current"))
+        assertEquals("the favourites stay", listOf("trip"), store.favourites)
     }
 
     @Test
@@ -177,22 +131,20 @@ class BarModelTest {
 
     @Test
     fun theKeyCarriesTheRecentPlacesAndTheOneShownOnlyWhenThereAreSome() {
-        assertEquals(false, JSONObject(BarModel.key(emptyList())).has("recent"))
-        val k = JSONObject(BarModel.key(listOf("inbox"), listOf("today", "garden"), "today"))
+        assertEquals(false, JSONObject(BarModel.key()).has("recent"))
+        val k = JSONObject(BarModel.key(listOf("today", "garden"), "today"))
         assertEquals("[\"today\",\"garden\"]", k.getJSONArray("recent").toString())
         assertEquals("today", k.getString("current"))
     }
 
     @Test
-    fun parsesThePeekAndRecentPlaces() {
+    fun parsesTheRecentPlaces() {
         val json = JSONObject(
-            """{"places":[],"choices":[],"peek":[{"value":"anytime","kind":"view"}],""" +
-                """"recent":[{"value":"garden","kind":"list","name":"Garden"}]}""",
+            """{"choices":[],"recent":[{"value":"garden","kind":"list","name":"Garden"}]}""",
         )
         val m = BarModel.parse(json)
-        assertEquals(listOf("anytime"), m.peek.map { it.value })
         assertEquals(ChoiceKind.List, m.recent.single().kind)
         // A model from before them has none.
-        assertEquals(emptyList<BarChoice>(), BarModel.parse(JSONObject("""{"places":[],"choices":[]}""")).recent)
+        assertEquals(emptyList<BarChoice>(), BarModel.parse(JSONObject("""{"choices":[]}""")).recent)
     }
 }

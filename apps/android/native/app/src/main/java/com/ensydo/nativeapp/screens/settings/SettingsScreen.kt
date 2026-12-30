@@ -18,7 +18,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,7 +51,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import com.ensydo.nativeapp.ui.NotYet
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
-import com.ensydo.nativeapp.screens.bar.BarModel
 import com.ensydo.nativeapp.ui.AnimationsChoice
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.AppearanceStore
@@ -70,8 +68,6 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.rememberDeveloperList
-import com.ensydo.nativeapp.ui.isPlace
-import com.ensydo.nativeapp.ui.placeLabel
 import com.ensydo.nativeapp.ui.TextSizeChoice
 import com.ensydo.nativeapp.ui.ThemeChoice
 import com.ensydo.nativeapp.ui.Txt
@@ -121,8 +117,6 @@ fun SettingsScreen(
     templates: (@Composable () -> Unit)? = null,
     imports: (@Composable () -> Unit)? = null,
     tags: TagSettingsActions = noTagActions,
-    bar: BarModel? = null,
-    onBarPick: (Int, String) -> Unit = { _, _ -> },
     /** Signed in: the reminder emails (Notifications), and turning them on or off. */
     emails: ReminderEmails? = null,
     onEmails: (Boolean) -> Unit = {},
@@ -194,8 +188,6 @@ fun SettingsScreen(
         templates = templates,
         imports = imports,
         tags = tags,
-        bar = bar,
-        onBarPick = onBarPick,
         emails = emails,
         onEmails = onEmails,
         dev = developer ?: DevState(),
@@ -253,10 +245,6 @@ fun SettingsContent(
     onDeleteLocal: () -> Unit = {},
     /** Settings › Tags' rename, remove and colour (the core's batch events). */
     tags: TagSettingsActions = noTagActions,
-    /** The phone bar's places and what each can open (the core's `bar` screen), for Appearance. */
-    bar: BarModel? = null,
-    /** Place `i` opens `value` from now on (BarViewModel.pick). */
-    onBarPick: (Int, String) -> Unit = { _, _ -> },
     /** Settings › Developer: this device's switches, a switch flipped, and it shown or hidden (About's version). */
     dev: DevState = DevState(),
     onDev: ((DevState) -> DevState) -> Unit = {},
@@ -299,7 +287,7 @@ fun SettingsContent(
     SearchedPage(sectionHead(page), ui, list, Route.SettingsPage(page).tag, LocalSettingsSearch.current, page) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfile, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction, onExport, profileHint, imports, feedback, ui.takeTour, ui.restartGuide, linkTitles, onLinkTitles, lost, plan)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfile, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction, onExport, profileHint, imports, feedback, ui.takeTour, ui.restartGuide, linkTitles, onLinkTitles, lost, plan)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     }
@@ -308,7 +296,6 @@ fun SettingsContent(
 /** Settings › Appearance. */
 internal val appearancePage: SettingsPage = { a ->
     appearance(a.look, a.synced, a.onChange, a.onSync)
-    bottomBar(a.bar, a.onBarPick)
     detailActions(a.synced, a.onDetailAction)
 }
 
@@ -422,36 +409,6 @@ private fun LazyListScope.appearance(
                 SelectRow(stringResource(R.string.settings_swipe_left), keys, synced.swipeLeft, "settings-swipe-left", label = { swipeWords(it) }) {
                     onSync("swipeLeft", it)
                 }
-            }
-        }
-    }
-}
-
-/**
- * Settings › Appearance › Bottom bar (BottomBarSettings.svelte): what the phone bar's four places
- * open, on this device; picking what another place holds swaps the two (the core's `with_slot`).
- * The places and their choices are the core's `bar` screen; nothing until it's there.
- */
-// @feature:settings.bottom-bar
-private fun LazyListScope.bottomBar(bar: BarModel?, onPick: (Int, String) -> Unit) {
-    if (bar == null || bar.places.isEmpty() || bar.choices.isEmpty()) return
-    item(key = "bottom-bar", contentType = "group") {
-        val options = remember(bar.choices) { bar.choices.mapNotNull { it.choice } }
-        Group(
-            stringResource(R.string.settings_bottom_bar),
-            scope = stringResource(R.string.settings_scope_device),
-            modifier = Modifier.padding(bottom = 24.dp).testTag("settings-bottom-bar"),
-            note = stringResource(R.string.settings_bottom_bar_desc),
-        ) {
-            bar.places.forEachIndexed { i, place ->
-                SelectRow(
-                    stringResource(R.string.settings_bar_slot, i + 1),
-                    options,
-                    options.firstOrNull { it.isPlace(place.value) } ?: place,
-                    "bar-slot-$i",
-                    label = { placeLabel(it) },
-                    key = { it.value },
-                ) { onPick(i, it.value) }
             }
         }
     }

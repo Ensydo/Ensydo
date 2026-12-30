@@ -1,18 +1,11 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -21,7 +14,6 @@ import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.nav.listRoute
 import com.ensydo.nativeapp.screens.bar.BarChoice
-import com.ensydo.nativeapp.screens.bar.BarModel
 import com.ensydo.nativeapp.screens.bar.BarRow
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.screens.view.viewHead
@@ -34,12 +26,26 @@ import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.Rows3
 import com.ensydo.nativeapp.ui.lucide.Search
 
+/**
+ * The bottom bar's places: Inbox, Today, Upcoming and Routines, the same for everyone, then Browse.
+ * With them the way to the calendar and all routines (j8hF0ROI): circles in Today, a week and the
+ * calendar in Upcoming, two tiles in Browse. Search is in every page's header ([LocalPageSearch])
+ * and at the top of Browse. Only here, not in the core: its bar screen has the web's four slots
+ * (bar.rs `SLOT_COUNT`).
+ */
+val BAR_PLACES = listOf(
+    BarChoice("inbox", ChoiceKind.Inbox),
+    BarChoice("today", ChoiceKind.View),
+    BarChoice("upcoming", ChoiceKind.View),
+    BarChoice("habits", ChoiceKind.Tool),
+)
+
 /** What a saved filter's place starts with, before its id (the core's, as the web's). */
 private const val FILTER = "filter:"
 
 /**
- * The route a bar place opens (feature `views.phone-bar`); null for Search (its card) and for
- * what the app can't open yet. Today's place tapped again on Today is the bar's (Upcoming).
+ * The route a bar place opens (feature `views.phone-bar`); null for Search and for
+ * what the app can't open yet.
  */
 fun barRoute(choice: BarChoice): Route? = when (choice.kind) {
     ChoiceKind.Inbox -> Route.Inbox
@@ -77,6 +83,9 @@ fun shownPlace(view: Route, inboxId: String?): String? = when (view) {
     else -> null
 }
 
+/** The place the bar lights for [view]: the one it shows; the calendar belongs to Upcoming. */
+fun litPlace(view: Route, inboxId: String?): String? = if (view == Route.Calendar) "upcoming" else shownPlace(view, inboxId)
+
 /**
  * The place [view] shows as the recent places keep it (the web's `rememberList`: lists with the
  * Inbox, smart views, saved filters; not a tool or an area), else null.
@@ -89,13 +98,6 @@ fun recentPlace(view: Route, inboxId: String?): String? = when (view) {
 /** Opens a view picked in the bar, Browse or search: on top, so back returns to the view before. */
 // @feature:views.phone-bar
 fun Nav.pick(to: Route, inboxId: String?) = go(if (to is Route.List) listRoute(to.id, inboxId) else to)
-
-/**
- * The places as the bar draws them: Today's shows Upcoming while [cycled] (Today's place tapped
- * again on Today took the app there), as the web's slot does. A tap still goes by the stored place.
- */
-fun drawnPlaces(places: List<BarChoice>, cycled: Boolean): List<BarChoice> =
-    if (!cycled) places else places.map { if (it.kind == ChoiceKind.View && it.value == "today") BarChoice("upcoming", ChoiceKind.View) else it }
 
 /** Whether place [choice] is [value] (the Inbox by `inbox` or by its list's id). */
 fun BarChoice.isPlace(value: String?): Boolean = value != null && (this.value == value || kind == ChoiceKind.Inbox && value == "inbox")
@@ -149,26 +151,7 @@ internal fun PlaceMark(choice: BarChoice, mono: Color?) {
     }
 }
 
-/**
- * The place picker (MobileNavMenu's `slot` card): a bar place held, every place it can open in
- * the core's order ([PlaceRows]); [now] (what the place opens) lit. Browse's rows, so a finger
- * slid up from the held place picks one ([PickRegistry], `slot-pick:<value>`); a tap does too.
- */
-// @feature:views.phone-bar
-@Composable
-fun PlacePicker(model: BarModel, ui: Chrome, now: BarChoice?, onPick: (String) -> Unit) {
-    val c = LocalColors.current
-    val scroll = rememberScrollState()
-    val most = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
-    Column(Modifier.fillMaxWidth().testTag("place-picker")) {
-        Txt(stringResource(R.string.nav_slot_opens), Type.label, c.mutedForeground, Modifier.padding(start = 14.dp, top = 10.dp, bottom = 6.dp))
-        Column(Modifier.fillMaxWidth().heightIn(max = most).edgeScroll(ui.picks, scroll).verticalScroll(scroll).padding(bottom = 6.dp)) {
-            PlaceRows(model.choices, ui, now, onPick)
-        }
-    }
-}
-
-/** Places to pick from as Browse's rows ([PlaceRows]); [now] is lit. */
+/** Places to pick from as Browse's rows ([PlaceRows]): a tap picks one. [now] is lit. */
 @Composable
 internal fun PlaceRows(rows: List<BarRow>, ui: Chrome, now: BarChoice?, onPick: (String) -> Unit) = PlaceRows(rows) { choice, indent ->
     BrowseRow(

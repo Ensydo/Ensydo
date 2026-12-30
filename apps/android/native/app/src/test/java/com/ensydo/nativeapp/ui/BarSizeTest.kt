@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
@@ -39,10 +38,10 @@ class BarSizeTest : NotesComposeTest() {
     private val slots = listOf("nav-slot-0", "nav-slot-1", "nav-slot-2", "nav-slot-3", "nav-browse")
     private val opened = mutableListOf<String>()
     private var dev by mutableStateOf(DevState())
-    private var shape = BarShape.Own
+    private var shape = BarShape()
 
-    private fun state(five: Boolean = true, height: Int? = null, labels: Boolean = true) =
-        DevState().with(DevSwitches.BarTrial, five).with(DevSwitches.BarLabels, !labels).withValue(DevSwitches.BarHeight, height)
+    private fun state(height: Int? = null, labels: Boolean = true) =
+        DevState().with(DevSwitches.BarLabels, !labels).withValue(DevSwitches.BarHeight, height)
 
     private fun show(state: DevState) {
         dev = state
@@ -59,14 +58,10 @@ class BarSizeTest : NotesComposeTest() {
                                 current = 0,
                                 barAlpha = 1f,
                                 barSink = 0f,
-                                onPlace = { _, choice -> opened += choice.value },
-                                onSearchAgain = {},
+                                onPlace = { opened += it.value },
                                 onNewTask = {},
                                 onHoldPick = {},
                                 browse = {},
-                                search = {},
-                                places = BarTrial.PLACES,
-                                fixed = true,
                             )
                         }
                     }
@@ -104,11 +99,8 @@ class BarSizeTest : NotesComposeTest() {
 
     @Test
     fun withoutAnySettingItIsTheUsualBar() {
-        show(DevState().with(DevSwitches.BarTrial, false))
-        assertEquals(BarShape.Own, shape)
-        rule.runOnIdle { dev = DevState() }
-        rule.waitForIdle()
-        assertEquals(BarShape.Five, shape)
+        show(DevState())
+        assertEquals(BarShape(), shape)
         assertEquals("as high as before", 50.dp.px(), bounds("nav-slot-0").height, 1f)
         assertEquals(0.dp, shape.grown)
     }
@@ -201,10 +193,10 @@ class BarSizeTest : NotesComposeTest() {
 
     @Test
     fun everyHeightLeavesTheNamesRoom() {
-        for (line in 10..60) for (five in listOf(true, false)) {
-            val low = BarShape(five, Bar.lowest(five, line.dp))
+        for (line in 10..60) {
+            val low = BarShape(Bar.lowest(line.dp))
             assertTrue(low.height >= Bar.LOWEST)
-            if (low.height < BarShape.usual(five)) assertTrue("$line", Bar.capsule(low).value + 0.01f >= (Bar.icon + Bar.nameGap).value + line)
+            if (low.height < BarShape.USUAL) assertTrue("$line", Bar.capsule(low).value + 0.01f >= (Bar.icon + Bar.nameGap).value + line)
         }
     }
 

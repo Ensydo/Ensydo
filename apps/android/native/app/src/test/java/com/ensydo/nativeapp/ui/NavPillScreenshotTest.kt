@@ -27,12 +27,10 @@ class NavPillScreenshotTest {
                     current = 0,
                     barAlpha = 1f,
                     barSink = 0f,
-                    onPlace = { _, _ -> },
-                    onSearchAgain = {},
+                    onPlace = {},
                     onNewTask = {},
                     onHoldPick = {},
                     browse = {},
-                    search = {},
                     syncDot = syncDot,
                 )
             }

@@ -28,7 +28,7 @@ class UndoToastScreenshotTest : NotesComposeTest() {
     private fun capture(name: String, toast: UndoToast, dir: LayoutDirection = LayoutDirection.Ltr) {
         rule.setContent {
             EnsydoTheme {
-                CompositionLocalProvider(LocalBarShape provides BarShape.Five, LocalPageSearch provides {}, LocalMotion provides Motion(reduced = true), LocalLayoutDirection provides dir) {
+                CompositionLocalProvider(LocalPageSearch provides {}, LocalMotion provides Motion(reduced = true), LocalLayoutDirection provides dir) {
                     Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                         val scope = rememberCoroutineScope()
                         val ui = remember { Chrome() }
@@ -39,14 +39,10 @@ class UndoToastScreenshotTest : NotesComposeTest() {
                             current = 1,
                             barAlpha = 1f,
                             barSink = 0f,
-                            onPlace = { _, _ -> },
-                            onSearchAgain = {},
+                            onPlace = {},
                             onNewTask = {},
                             onHoldPick = {},
                             browse = {},
-                            search = {},
-                            places = BarTrial.PLACES,
-                            fixed = true,
                         )
                         UndoHost(toast, onUndo = {}, onGone = {}, ui = ui)
                     }
