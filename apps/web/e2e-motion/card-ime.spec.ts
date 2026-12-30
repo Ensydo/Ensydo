@@ -48,21 +48,20 @@ interface Frame {
 }
 
 /**
- * From now on what the open card animates (its stand-in too) goes on by a 60 Hz frame with every
- * frame drawn, however long that took: on a busy machine a frame after 100 ms is half a glide on,
- * which is no jump of the card's. Held as it's made: one stalled right then was over before the
- * next frame. What moves without an animation still shows as one.
+ * From now on what `on` animates (the open card and its stand-in, unless given) goes on by a 60 Hz
+ * frame with every frame drawn, however long that took: on a busy machine a frame after 100 ms is
+ * half a glide on, which is no jump of the card's. Held as it's made: one stalled right then was
+ * over before the next frame. What moves without an animation still shows as one.
  */
-async function byFrame(page: Page) {
-  await page.evaluate(() => {
+async function byFrame(page: Page, on = '[data-float-card], [data-morph-layer]') {
+  await page.evaluate((on) => {
     const held = new Set<Animation>();
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (...args) {
       const a = animate.apply(this, args);
       // (Where it starts: once whoever made it has set that)
       queueMicrotask(() => {
-        if (a.playState !== 'running' || !this.closest('[data-float-card], [data-morph-layer]'))
-          return;
+        if (a.playState !== 'running' || !this.closest(on)) return;
         const at = a.currentTime ?? 0;
         a.pause();
         a.currentTime = at;
@@ -83,7 +82,7 @@ async function byFrame(page: Page) {
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
-  });
+  }, on);
 }
 
 /** Records every frame from now on; the returned function stops and gives them */
@@ -646,10 +645,14 @@ async function plusInPlace(page: Page, late: number) {
       requestAnimationFrame(look);
     });
   });
+  // (The list making the room: its glide's clock is an animation on the scroller, glideScroll.)
+  await byFrame(page, '[data-keyboard-room]');
   const g = await stage.gesture('new');
   if (g?.type !== 'tap') throw new Error('no + to tap');
   await page.touchscreen.tap(g.x, g.y);
   await page.waitForTimeout(500);
+  // (By its frames, not by the clock: the keyboard comes once the list is there)
+  await stage.settled();
   await ime(page, KEYBOARD_TOP);
   await page.waitForTimeout(800);
   await page.keyboard.press('Escape');
