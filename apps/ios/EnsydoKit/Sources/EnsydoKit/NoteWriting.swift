@@ -180,6 +180,52 @@ import Observation
     return (before..<(old.count - after), String(decoding: new[before..<(new.count - after)], as: UTF16.self))
   }
 
+  /// What a text field says now that `shown` was typed over: the field at that place of `parts`, as
+  /// the text field had it. When the note has changed elsewhere since, the edit goes to where its
+  /// place is now. Where both changed the same words, those from elsewhere stay and the typed ones
+  /// follow them.
+  public func typed(
+    _ text: String, caret: Int, over shown: Field, at part: Int, cell: Int? = nil
+  ) {
+    guard let mine = Self.change(from: shown.text, to: text, caret: caret) else { return }
+    guard let now = field(like: shown, at: part, cell: cell) else {
+      // Its place is gone: what was typed goes to the note's end.
+      let last = parts.reversed().compactMap { if case .lines(let field) = $0 { field } else { nil } }
+      guard !mine.text.isEmpty, let end = last.first else { return }
+      let (words, length) = (mine.text, end.text.utf16.count)
+      let own = end.lines.last?.text.isEmpty == false
+      return change(length..<length, to: own ? "\n" + words : words, in: end)
+    }
+    guard let theirs = Self.change(from: shown.text, to: now.text, caret: 0) else {
+      return change(mine.range, to: mine.text, in: now)
+    }
+    let moved = theirs.text.utf16.count - theirs.range.count
+    if mine.range.upperBound <= theirs.range.lowerBound {
+      change(mine.range, to: mine.text, in: now)
+    } else if mine.range.lowerBound >= theirs.range.upperBound {
+      let (from, to) = (mine.range.lowerBound + moved, mine.range.upperBound + moved)
+      change(from..<to, to: mine.text, in: now)
+    } else if !mine.text.isEmpty {
+      let end = theirs.range.lowerBound + theirs.text.utf16.count
+      change(end..<end, to: mine.text, in: now)
+    }
+  }
+
+  /// Where `shown` is now: at its place, or, when that says something else, the one other field
+  /// that says the same.
+  private func field(like shown: Field, at part: Int, cell: Int?) -> Field? {
+    let there = field(part, cell: cell)
+    if let there, there.text == shown.text { return there }
+    let all = parts.flatMap { part in
+      switch part {
+      case .lines(let field): [field]
+      case .table(let table): table.cells.map { Field(lines: $0.lines, cell: true) }
+      }
+    }
+    let same = all.filter { $0.cell == shown.cell && $0.text == shown.text }
+    return same.count == 1 ? same[0] : there
+  }
+
   /// Text typed, deleted or put in over a place of the field. U+2028 alone breaks the line in it.
   public func change(_ range: Range<Int>, to text: String, in field: Field) {
     step { state in

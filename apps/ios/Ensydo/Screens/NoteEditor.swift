@@ -72,6 +72,10 @@ struct NoteEditor: View {
     }
   }
 
+  /// What the keyboard is still putting together goes into the text: before it's saved or its field
+  /// goes, not while someone writes on, as it ends what's being put together.
+  static func settle() { NoteField.active?.settle() }
+
   private func open() -> NoteWriting? {
     let note = NoteWriting(text, server: session.server)
     note?.enter(start)
@@ -110,6 +114,7 @@ struct NoteEditor: View {
       align: align, style: style, name: cell == nil ? name : name + " cell",
       label: String(localized: prompt), writing: $writing,
       edited: { if text != note.markdown { text = note.markdown } },
+      current: { note.load(text) },
       relink: { link = LinkEdit(link: $0, path: $1, text: $0.text, address: $0.address) })
   }
 
@@ -122,6 +127,7 @@ struct NoteEditor: View {
   }
 
   private func change(_ edit: LinkEdit) {
+    Self.settle()
     guard let note = page.note else { return }
     note.link(edit.link, at: edit.path, text: edit.text, address: edit.address)
     if text != note.markdown { text = note.markdown }
@@ -141,6 +147,7 @@ private struct NoteFieldView: UIViewRepresentable {
   let label: String
   @Binding var writing: Bool
   let edited: () -> Void
+  let current: () -> Void
   let relink: (NoteText.Link, [Int]) -> Void
   @Environment(\.openURL) private var openURL
 
@@ -153,6 +160,7 @@ private struct NoteFieldView: UIViewRepresentable {
     view.align = align
     view.page = page
     view.edited = edited
+    view.current = current
     view.relink = relink
     view.open = { openURL($0) }
     view.written = { on in if writing != on { writing = on } }
@@ -175,6 +183,8 @@ final class NoteField: UIView, UITextViewDelegate {
   var align: NSTextAlignment = .natural
   weak var page: NoteEditor.Page?
   var edited: () -> Void = {}
+  /// The note is what the binding has: a change from elsewhere can be there and not yet in the note.
+  var current: () -> Void = {}
   var relink: (NoteText.Link, [Int]) -> Void = { _, _ in }
   var open: (URL) -> Void = { _ in }
   var written: (Bool) -> Void = { _ in }
@@ -185,6 +195,10 @@ final class NoteField: UIView, UITextViewDelegate {
   private var shown: NoteWriting.Field?
   /// The text view is being set, not typed in.
   private var setting = false
+  /// All of it is drawn anew the next time: the text size or light and dark changed.
+  private var anew = false
+  /// The one with the keyboard.
+  fileprivate(set) static weak var active: NoteField?
 
   init() {
     super.init(frame: .zero)
@@ -203,6 +217,8 @@ final class NoteField: UIView, UITextViewDelegate {
     text.smartDashesType = .no
     text.smartQuotesType = .no
     text.smartInsertDeleteType = .no
+    // iOS puts a word it suggests into the text as if it were being typed.
+    text.inlinePredictionType = .no
     text.autocapitalizationType = .sentences
     text.tintColor = UIColor(Tone.link)
     text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -210,9 +226,8 @@ final class NoteField: UIView, UITextViewDelegate {
     addSubview(text)
     registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self]) {
       (view: NoteField, _) in
-      let field = view.shown
-      view.shown = nil
-      view.show(field)
+      view.anew = true
+      view.show(view.shown)
     }
   }
 
@@ -224,11 +239,25 @@ final class NoteField: UIView, UITextViewDelegate {
 
   /// The field as it is now. What's the same in it stays untouched, and so does the keyboard.
   func show(_ field: NoteWriting.Field?) {
-    guard let field, field != shown || text.textStorage.string != field.text else { return choose() }
+    if !setting, let shown, text.textStorage.string != shown.text {
+      // Something typed that nobody was told of: it goes into the note first, once this update is
+      // through.
+      DispatchQueue.main.async { [weak self] in
+        if self?.text.markedTextRange == nil { self?.take() }
+      }
+    } else {
+      draw(field)
+    }
+  }
+
+  private func draw(_ field: NoteWriting.Field?) {
+    guard let field, anew || field != shown || text.textStorage.string != field.text
+    else { return choose() }
     // The keyboard is still putting a character together: it's shown once that's done.
     guard text.markedTextRange == nil else { return }
     setting = true
-    let (ink, old, new) = (ink, shown?.lines ?? [], field.lines)
+    let (ink, old, new) = (ink, anew ? [] : shown?.lines ?? [], field.lines)
+    anew = false
     let storage = text.textStorage
     let changed = NoteWriting.change(from: storage.string, to: field.text, caret: 0)
     if changed != nil { text.inputDelegate?.textWillChange(text) }
@@ -302,7 +331,10 @@ final class NoteField: UIView, UITextViewDelegate {
       else { return }
       begin()
     } else if changed, text.isFirstResponder {
-      text.resignFirstResponder()
+      // After the update: what's still being put together changes the text as it ends.
+      DispatchQueue.main.async { [weak self] in
+        if let self, !wanted { text.resignFirstResponder() }
+      }
     }
   }
   private var wanted = false
@@ -360,9 +392,11 @@ final class NoteField: UIView, UITextViewDelegate {
       let box = BoxButton()
       box.addAction(
         UIAction { [weak self, weak box] _ in
-          guard let self, let path = box?.line?.path else { return }
+          guard let self, let line = box?.line else { return }
+          settle()
+          guard let now = box?.line, now.text == line.text else { return }
           UIImpactFeedbackGenerator(style: .light).impactOccurred()
-          self.note?.tick(path)
+          self.note?.tick(now.path)
           self.took()
         }, for: .touchUpInside)
       addSubview(box)
@@ -387,35 +421,63 @@ final class NoteField: UIView, UITextViewDelegate {
   /// After an edit: what it is now, here at once and in the note's text.
   fileprivate func took() {
     guard let note else { return }
-    show(note.field(place.part, cell: place.cell))
+    let field = note.field(place.part, cell: place.cell)
+    // Its place is gone, and what it says is in the note: not a second time.
+    if field == nil { shown = nil }
+    draw(field)
     edited()
     DispatchQueue.main.async { [weak self] in self?.reveal() }
   }
 
+  /// What the text view says and the note doesn't yet. The note may have changed elsewhere since
+  /// this was shown (`NoteWriting.typed` finds the place).
+  @discardableResult private func take() -> Bool {
+    guard !setting, let note, let shown, text.textStorage.string != shown.text else { return false }
+    let caret = text.selectedRange.location + text.selectedRange.length
+    current()
+    note.typed(text.textStorage.string, caret: caret, over: shown, at: place.part, cell: place.cell)
+    took()
+    return true
+  }
+
+  /// Before anything but typing changes the note, and before it's saved: all that's typed is in it,
+  /// and what's here is the note as it is.
+  func settle() {
+    if text.markedTextRange != nil { text.unmarkText() }
+    if take() { return }
+    current()
+    if let note, let field = note.field(place.part, cell: place.cell), field != shown { draw(field) }
+  }
+
   fileprivate func press(_ key: NoteWriting.Key) {
+    settle()
     note?.press(key)
     took()
   }
 
   fileprivate func put(_ words: String) {
+    settle()
     guard let note, let shown else { return }
     note.change(Range(text.selectedRange) ?? 0..<0, to: words, in: shown)
     took()
   }
 
   fileprivate func paste(_ words: String, html: String?) {
+    settle()
     guard let note, let shown else { return }
     note.paste(words, html: html, over: Range(text.selectedRange) ?? 0..<0, in: shown)
     took()
   }
 
   fileprivate func toggle(_ mark: NoteText.Mark) {
+    settle()
     guard let note, let shown else { return }
     note.toggle(mark, over: Range(text.selectedRange) ?? 0..<0, in: shown)
     took()
   }
 
   fileprivate func back(_ again: Bool) {
+    settle()
     if again { note?.redo() } else { note?.undo() }
     took()
   }
@@ -433,31 +495,38 @@ final class NoteField: UIView, UITextViewDelegate {
   }
 
   func textViewDidChange(_ view: UITextView) {
-    guard !setting, view.markedTextRange == nil, let note, let shown else { return }
-    let caret = view.selectedRange.location + view.selectedRange.length
-    guard let change = NoteWriting.change(from: shown.text, to: view.textStorage.string, caret: caret)
-    else { return }
-    note.change(change.range, to: change.text, in: shown)
-    took()
+    if view.markedTextRange == nil { take() }
   }
+
+  /// The note's field is the one that's shown, so a place in it is the note's too.
+  private var fits: Bool { note?.field(place.part, cell: place.cell) == shown }
 
   func textViewDidChangeSelection(_ view: UITextView) {
     // While something is typed it's no move: the text says more then.
     guard !setting, view.markedTextRange == nil, let note, let shown, view.isFirstResponder,
-      view.textStorage.string == shown.text, let range = Range(view.selectedRange)
+      view.textStorage.string == shown.text, fits, let range = Range(view.selectedRange)
     else { return }
     note.move(to: range, in: shown)
   }
 
   func textViewDidBeginEditing(_ view: UITextView) {
     page?.active = self
-    if let note, let shown, note.selection(in: shown) == nil, let range = Range(view.selectedRange) {
+    Self.active = self
+    if fits, let note, let shown, note.selection(in: shown) == nil, let range = Range(view.selectedRange) {
       note.move(to: range, in: shown)
     }
     DispatchQueue.main.async { [weak self] in self?.written(true) }
+    if let words = Launch.composing {
+      Launch.composing = nil
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+        self?.text.setMarkedText(words, selectedRange: NSRange(location: words.utf16.count, length: 0))
+      }
+    }
   }
 
   func textViewDidEndEditing(_ view: UITextView) {
+    settle()
+    if Self.active === self { Self.active = nil }
     if page?.active === self { page?.active = nil }
     DispatchQueue.main.async { [weak self] in
       guard let self else { return }
@@ -486,8 +555,11 @@ final class NoteField: UIView, UITextViewDelegate {
         UIAction(title: String(localized: "Edit link")) { [weak self] _ in self?.relink(link, path) })
       own.append(
         UIAction(title: String(localized: "Remove link")) { [weak self] _ in
-          self?.note?.link(link, at: path, text: link.text, address: "")
-          self?.took()
+          guard let self else { return }
+          settle()
+          guard fits else { return }
+          self.note?.link(link, at: path, text: link.text, address: "")
+          took()
         })
     }
     return UIMenu(children: own + suggestedActions)
