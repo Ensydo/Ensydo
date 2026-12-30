@@ -12689,6 +12689,22 @@
         }
       }
     },
+    "open.it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
+          }
+        }
+      }
+    },
     "Opened %lld times, last %@": {
       "localizations": {
         "de": {
