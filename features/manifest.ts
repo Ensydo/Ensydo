@@ -192,7 +192,7 @@ export const FEATURES: Feature[] = [
   { id: 'habits.past-days', title: 'Change a past day\'s check-in', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.reminders', title: 'Routine reminders at chosen times on due days', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.share', title: 'Share a routine with people or put it in a list, with Together or Each of us', web: 'done', android: 'done', ios: 'done' },
-  { id: 'habits.sidebar', title: 'Routines sidebar filters by kind, today and category; show and hide rows', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
+  { id: 'habits.sidebar', title: 'Routines sidebar filters by kind, today and category; show and hide rows', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.skip', title: 'Skip a day without breaking the streak', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.slips', title: 'Avoid routines: log a slip and undo it', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.streaks', title: 'Streaks and statistics for a routine', web: 'done', android: 'done', ios: 'done' },

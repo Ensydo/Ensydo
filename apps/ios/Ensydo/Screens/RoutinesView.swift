@@ -7,6 +7,8 @@ struct RoutinesView: View {
   /// The one the page has shown.
   @State private var drawn: RoutinesPage.Look?
   @AppStorage("routines-view", store: Launch.looks) private var look = Launch.routinesView
+  @AppStorage("routines-switches", store: Launch.looks) private var kept = Data()
+  @State private var choosing = Launch.layers
   @State private var width: CGFloat = 0
   @State private var archive = false
   @State private var naming = false
@@ -29,7 +31,9 @@ struct RoutinesView: View {
   var body: some View {
     List {
       if let page = model.page {
-        if page.groups.allSatisfy(\.routines.isEmpty) {
+        if page.allHidden {
+          EmptyPage(title: "All routines are hidden")
+        } else if page.groups.allSatisfy(\.routines.isEmpty) {
           EmptyPage(
             title: "No routines yet",
             text:
@@ -58,8 +62,7 @@ struct RoutinesView: View {
     .animation(drawn == model.page?.view ? .snappy : nil, value: model.page)
     .onChange(of: model.page?.view) { drawn = $1 }
     .header(
-      String(localized: "Routines"), about: String(localized: "All your routines in one view"),
-      root: true,
+      String(localized: "Routines"), about: about, root: true, tools: tools,
       below: AnyView(
         ViewTabs(
           choices: RoutinesPage.Look.allCases.map { ($0, Words.look($0)) },
@@ -72,7 +75,41 @@ struct RoutinesView: View {
     .sheet(isPresented: $adding) {
       RoutineEditorSheet(session: session).says().tint(Tone.primaryText)
     }
-    .task(id: look) { [look] in await model.run(look) }
+    .sheet(isPresented: $choosing) {
+      RoutineLayersSheet(layers: model.page?.layers, switches: switches)
+    }
+    .task(id: asked) { [asked] in await model.run(asked.look, asked.switches) }
+  }
+
+  private struct Asked: Hashable {
+    let look: RoutinesPage.Look
+    var switches: RoutineSwitches
+  }
+  private var asked: Asked {
+    var asked = Asked(look: look, switches: .init(stored: kept))
+    // The sheet's own.
+    asked.switches.folded = []
+    return asked
+  }
+
+  // @feature:habits.sidebar
+  private var switches: Binding<RoutineSwitches> {
+    .init(get: { .init(stored: kept) }, set: { kept = $0.stored })
+  }
+
+  private var about: String {
+    guard let page = model.page, page.shownCount < page.totalCount else {
+      return String(localized: "All your routines in one view")
+    }
+    let all = String(localized: "\(page.totalCount) routines")
+    return String(localized: "\(page.shownCount) of \(all)")
+  }
+
+  private var tools: some View {
+    Button { choosing = true } label: { Tool(.view) }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Show on the page")
+      .accessibilityIdentifier("routine layers")
   }
 
   private func header(_ days: [RoutinesPage.Day]) -> some View {
