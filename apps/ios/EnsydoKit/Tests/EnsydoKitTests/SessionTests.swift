@@ -512,10 +512,16 @@ struct SessionTests {
     s.forget(undo)
     await until { s.purging.isEmpty }
     try await Task.sleep(for: .milliseconds(300))
-    // The list stays in the trash, with the task in it.
+    // The list stays in the trash; the task is in the Inbox, which makes it another record.
     #expect(try await screen(s, .trash, as: Bin.self).lists.map(\.id) == [list])
+    let there = try await only(inbox.id)
+    #expect(there != id)
+    #expect(try await screen(s, .task(there), as: TaskCard.self).row.title == "Call the vet")
+    // It stays there, also when the list comes back.
     s.restore(list: list)
-    #expect(try await only(list) == id)
+    _ = try await screen(s, .trash, as: Bin.self) { $0.lists.isEmpty }
+    #expect(try await only(inbox.id) == there)
+    #expect(try await screen(s, .list(list), as: ListScreen.self).parts.flatMap(\.rows).isEmpty)
   }
 
   // @feature:history.trash
