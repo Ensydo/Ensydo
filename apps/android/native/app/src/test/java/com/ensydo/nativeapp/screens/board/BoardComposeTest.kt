@@ -333,6 +333,37 @@ class BoardComposeTest : NotesComposeTest() {
         assertEquals(rule.onNodeWithTag("card-a").getBoundsInRoot().left, rule.onNodeWithTag("card-n1").getBoundsInRoot().left)
     }
 
+    /** A change from before the drop comes back first: the card stays where it was let go, it doesn't go back for a moment (muhl3Ke8). */
+    // @feature:board.cards
+    @Test
+    @Config(qualifiers = "w900dp-h915dp-xxhdpi")
+    fun aDroppedCardStaysWhileAnEarlierChangesBoardComes() {
+        store.hold()
+        var board by mutableStateOf(sampleBoard)
+        page(boardNow = { board })
+        dragToTheNextColumn()
+        val card = sampleBoard.columns.flatMap { it.cards }.single { it.id == "n1" }
+        // Another card got a new title, and one was added over where the card came from.
+        val added = card.copy(row = card.row.copy(task = card.row.task.copy(id = "n0", title = "Buy stamps")))
+        board = sampleBoard.copy(
+            columns = sampleBoard.columns.map { col ->
+                col.copy(
+                    cards = (if (col.key == "none") listOf(added) else emptyList()) +
+                        col.cards.map { c -> if (c.id == "b") c.copy(row = c.row.copy(task = c.row.task.copy(title = "Book the train"))) else c },
+                )
+            },
+        )
+        rule.waitForIdle()
+        rule.onNodeWithText("Book the train").assertExists()
+        rule.onNodeWithTag("lifted-n1").assertExists()
+        store.answer()
+        board = board.copy(
+            columns = board.columns.map { col -> col.copy(cards = (if (col.part == "sec:s1") listOf(card) else emptyList()) + col.cards.filter { it.id != "n1" }) },
+        )
+        rule.waitForIdle()
+        rule.onNodeWithTag("lifted-n1").assertDoesNotExist()
+    }
+
     /** Meanwhile it lies on its column, which may move sideways and scroll, and it's only a picture: a tap does nothing, TalkBack reads the card once (8nq2R9Xq). */
     // @feature:board.cards
     @Test
