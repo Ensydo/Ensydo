@@ -98,6 +98,10 @@ public struct Undoable: Hashable, Sendable {
     case calendar(String)
     /// A line of a task's checklist.
     case line(String, task: String)
+    /// A picture whose edited one has its place.
+    case picture(String, edited: String, item: String)
+    /// The same on the card of a task that isn't added yet.
+    case staged(Picked, edited: Picked)
   }
 
   init(lost: Lost) {
@@ -107,6 +111,7 @@ public struct Undoable: Hashable, Sendable {
       case .file: "fileRemoved"
       case .calendar: "calendarRemoved"
       case .line: "lineDeleted"
+      case .picture, .staged: "pictureEdited"
       }
     self.init(kind: kind)
     self.lost = lost
@@ -414,8 +419,15 @@ public final class Session {
   public internal(set) var undoable: Undoable? {
     didSet {
       if let purge = oldValue?.purge, purge != undoable?.purge { commit(purge) }
+      if case .staged(let old, _) = oldValue?.lost, undoable?.lost != oldValue?.lost,
+        newTask?.files.contains(old) != true
+      {
+        files.letGo([old])
+      }
     }
   }
+  /// The one whose picture was edited last.
+  @ObservationIgnored weak var newTask: NewTask?
   /// What the trash doesn't show: about to be deleted for good.
   public private(set) var purging: Set<String> = []
   /// What a tap on a routine asks before it's written: a sheet over any page.
@@ -1976,6 +1988,8 @@ public final class Session {
 
   public func undo(_ done: Undoable) {
     if let purge = done.purge { purging.remove(purge.id) }
+    // Before it's forgotten, which lets the original go.
+    if case .staged(let old, let edited) = done.lost { newTask?.putBack(old, for: edited) }
     if undoable == done { undoable = nil }
     if done.purge != nil { return }
     if done.kind == "startHidden" { return first.show() }
@@ -1985,6 +1999,8 @@ public final class Session {
     case .line(let line, let task):
       return send("checklist", "restore", ["id": .string(task), "line": .string(line)])
     case .file(let id, let item): return files.restore(id, to: item)
+    case .picture(let old, let id, let item): return files.putBack(old, for: id, on: item)
+    case .staged: return
     case .calendar(let id): return restoreCalendar(id)
     case nil: break
     }
@@ -2570,6 +2586,11 @@ public final class Session {
       files.ended(call, result)
       if result["outcome"] == "removed", let id = call["id"]?.string, let item = call["item"]?.string {
         undoable = Undoable(lost: .file(id, item: item))
+      }
+      if result["outcome"] == "replaced", let id = result["id"]?.string,
+        let old = call["id"]?.string, let item = call["item"]?.string
+      {
+        undoable = Undoable(lost: .picture(old, edited: id, item: item))
       }
     case .ended(let feature, let call, let result):
       if let code = result["code"]?.string, Self.sessionGone.contains(code) { askWhetherEnded() }

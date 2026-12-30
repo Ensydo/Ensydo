@@ -134,9 +134,34 @@ public final class NewTask {
     return files.remove(at: at)
   }
 
+  /// A picture's edited one takes its place; until that's no longer said, Undo brings it back.
+  // @feature:attachments.edit-picture
+  public func swap(_ file: String, for edited: Picked) {
+    // Taken off, or added with the task, while it was saved: it's a file of its own.
+    guard let at = files.firstIndex(where: { $0.id == file }) else { return add([edited]) }
+    let old = files[at]
+    files[at] = edited
+    session.newTask = self
+    session.say(Undoable(lost: .staged(old, edited: edited)))
+    next { await $0.ask(nil) }
+  }
+
+  func putBack(_ old: Picked, for edited: Picked) {
+    guard let at = files.firstIndex(of: edited) else { return }
+    files[at] = old
+    session.files.letGo([edited])
+    next { await $0.ask(nil) }
+  }
+
+  /// It's going, added or kept: the edited pictures go with it.
+  private func settle() {
+    if let done = session.undoable, case .staged = done.lost { session.forget(done) }
+  }
+
   /// All of them, for the task being added: the next one starts without. `take` shows it.
   public func takeFiles() -> [Picked] {
     defer { files = [] }
+    settle()
     return files
   }
 
@@ -169,6 +194,7 @@ public final class NewTask {
   /// The picks go too, and what stays words: the next task starts with none. Puts those of this
   /// one into `draft`, every tap before this answered.
   public func take(_ draft: Draft) async -> Draft {
+    settle()
     var taken = draft
     await next {
       taken.picks = $0.picks
