@@ -1091,9 +1091,11 @@ test("desktop: a section's Add a task and N over a task write a new task in plac
   // It folds away rather than vanishing (once it has unfolded: focused, it may still be growing).
   await settled(a);
   const fold = await frames(a, '[data-testid=new-task-card]', () => a.keyboard.press('Escape'));
-  expect(fold.length).toBeGreaterThan(1);
   // Less than half its height on the way, or no frame drawn for half the fold's 240 ms: a busy
-  // runner drew a frame at its start and the next only once it was gone (bX2Xckz4).
+  // runner drew a frame at its start and the next only once it was gone (bX2Xckz4). That can be the
+  // only frame it was there on, so their number says nothing; vanishing at once, it'd be gone
+  // a frame later, which seenMidway doesn't take.
+  expect(fold.length, 'frames with the card').toBeGreaterThan(0);
   const half = fold[0]!.height / 2;
   expect(
     seenMidway(fold, (f) => f.height < half, 120),
