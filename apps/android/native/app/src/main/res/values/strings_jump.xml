@@ -4,5 +4,4 @@
     <string name="jump_menu">Jump in this list</string>
     <string name="scroll_to_top">Scroll to the top</string>
     <string name="scroll_to_bottom">Scroll to the bottom</string>
-    <!-- The pill's section row (C3b), as TalkBack says it once the scroll settles -->
 </resources>

@@ -2,7 +2,6 @@ package com.ensydo.nativeapp.ui
 
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,20 +47,18 @@ class BrowseFavouritesTest : NotesComposeTest() {
 
     private fun choice(v: String) = BarChoice(v, ChoiceKind.List, v)
 
-    private fun show(on: Boolean = true) = rule.setContent {
+    private fun show(read: Boolean = true) = rule.setContent {
         EnsydoTheme {
-            CompositionLocalProvider(LocalBarShape provides BarShape.Five) {
-                backs = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
-                val scope = rememberCoroutineScope()
-                val cards = remember { BarCardState(scope).apply { browseH = 2400f } }
-                BrowseCard(
-                    sample, remember { Chrome() }, cards, Place.Inbox, onOpenInbox = {}, onOpenList = {},
-                    favourites = if (!on) null else BrowseFavourites(
-                        stored.map(::choice), choices, current = "work", open = { did += "open ${it.value}" },
-                        set = { was, value -> stored = BarModel.withFavourite(stored, was, value) },
-                    ),
-                )
-            }
+            backs = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            val scope = rememberCoroutineScope()
+            val cards = remember { BarCardState(scope).apply { browseH = 2400f } }
+            BrowseCard(
+                sample, remember { Chrome() }, cards, Place.Inbox, onOpenInbox = {}, onOpenList = {},
+                favourites = if (!read) null else BrowseFavourites(
+                    stored.map(::choice), choices, current = "work", open = { did += "open ${it.value}" },
+                    set = { was, value -> stored = BarModel.withFavourite(stored, was, value) },
+                ),
+            )
         }
     }
 
@@ -196,7 +193,7 @@ class BrowseFavouritesTest : NotesComposeTest() {
         assertEquals(five + "f", BarModel.withFavourite(five, null, "f", hidden = setOf("a")))
     }
 
-    /** TalkBack offers the hold by name; without the new navigation a list has none. */
+    /** TalkBack offers the hold by name; until the favourites are read a list has none. */
     // @feature:views.browse-favourites
     @Test
     fun talkBackHasTheHold() {
@@ -205,8 +202,8 @@ class BrowseFavouritesTest : NotesComposeTest() {
     }
 
     @Test
-    fun withoutTheNewNavigationAListHasNoHold() {
-        show(on = false)
+    fun untilTheFavouritesAreReadAListHasNoHold() {
+        show(read = false)
         assertNull(rule.onNodeWithTag("list:garden").fetchSemanticsNode().config.getOrNull(SemanticsActions.OnLongClick))
     }
 }

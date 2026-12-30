@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -100,7 +99,7 @@ class BrowseSheetScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun progressDark() = capture("browse-progress-dark", progress = PROGRESS)
 
-    /** The new navigation's tiles (j8hF0ROI): with routines and an event, without any, and at large text. */
+    /** The tiles (j8hF0ROI): with routines and an event, without any, and at large text. */
     // @feature:habits.page
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
@@ -185,7 +184,7 @@ class BrowseSheetScreenshotTest {
 /** Browse at half height over the bar, as it opens. */
 @Composable
 internal fun BrowseSheetSample(state: UiState, progress: ListProgress?, tiles: BrowseTiles?, favourites: BrowseFavourites?) {
-    EnsydoTheme { CompositionLocalProvider(LocalBarShape provides if (tiles != null) BarShape.Five else BarShape.Own) {
+    EnsydoTheme {
         Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
             val scope = rememberCoroutineScope()
             val half = with(LocalDensity.current) { if (tiles != null) browseHalf(915.dp.toPx(), 24.dp.toPx(), density, fontScale, 50) else 560.dp.toPx() }
@@ -203,13 +202,11 @@ internal fun BrowseSheetSample(state: UiState, progress: ListProgress?, tiles: B
                 current = 4,
                 barAlpha = 1f,
                 barSink = 0f,
-                onPlace = { _, _ -> },
-                onSearchAgain = {},
+                onPlace = {},
                 onNewTask = {},
                 onHoldPick = {},
                 browse = { BrowseCard(state, ui, cards, Place.Today, onOpenInbox = {}, onOpenList = {}, progress = progress, tiles = tiles, favourites = favourites) },
-                search = {},
             )
         }
-    } }
+    }
 }

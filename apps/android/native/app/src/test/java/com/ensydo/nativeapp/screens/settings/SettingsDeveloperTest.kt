@@ -114,13 +114,13 @@ class SettingsDeveloperTest : NotesComposeTest() {
         assertFalse(store.state.value!!.isOn(sync))
     }
 
-    // The new look for everyone (MGk4MvrT): the new navigation; another pick made here stays.
+    // The header's button shadow is on for everyone; off here stays.
     @Test
-    fun theUsualNavigationIsThereUntilAnotherIsPickedHere() {
+    fun aLookOnForEveryoneIsThereUntilTurnedOffHere() {
         val new = DevState()
-        assertTrue(new.isOn(DevSwitches.BarTrial))
+        assertTrue(new.isOn(DevSwitches.HeaderButtonShadow))
         assertEquals(5 to 20, DevSwitches.HeaderDarkDay.usual to DevSwitches.HeaderDarkNight.usual)
-        val off = new.with(DevSwitches.BarTrial, false)
+        val off = new.with(DevSwitches.HeaderButtonShadow, false)
         val store = DevStore { prefs }
         store.load()
         await { store.state.value != null }
@@ -129,8 +129,8 @@ class SettingsDeveloperTest : NotesComposeTest() {
         val next = DevStore { prefs }
         next.load()
         await { next.state.value != null }
-        assertFalse("off after a restart", next.state.value!!.isOn(DevSwitches.BarTrial))
-        assertEquals("back to the usual one", DevState(), off.with(DevSwitches.BarTrial, true))
+        assertFalse("off after a restart", next.state.value!!.isOn(DevSwitches.HeaderButtonShadow))
+        assertEquals("back to the usual one", DevState(), off.with(DevSwitches.HeaderButtonShadow, true))
     }
 
     // A phone that had one of the looks taken away (F76m0hWm): it has the one that stayed, its other settings as they were.
@@ -138,9 +138,9 @@ class SettingsDeveloperTest : NotesComposeTest() {
     fun aLookTakenAwayIsIgnoredAndTheOthersStay() {
         val gone = setOf(
             "sheets=C", "sheets=off", "list-header=off", "list-header=D", "list-header-through=B", "list-groups=B", "group-item-light=40",
-            "islands=F", "glass-islands", "glass-clear=30", "predictive-back", "predictive-back=off",
+            "islands=F", "glass-islands", "glass-clear=30", "predictive-back", "predictive-back=off", "bar-trial", "bar-trial=off",
         )
-        val kept = setOf("list-header-title=36", "list-header-button-shadow=off", "list-margin=24", "back-sheets=C", "bar-labels", "background-sync=off")
+        val kept = setOf("list-header-title=36", "list-header-button-shadow=off", "list-margin=24", "back-sheets=C", "bar-labels", "bar-gap=8", "jump-above-plus", "background-sync=off")
         prefs.edit().putBoolean(DevStore.SHOWN, true).putStringSet(DevStore.ON, gone + kept).commit()
         val store = DevStore { prefs }
         store.load()

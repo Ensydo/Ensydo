@@ -94,9 +94,9 @@ fun BulkBar(
     val count = stringResource(R.string.batch_count, selection.ids.size)
     Row(
         modifier
-            .padding(start = Bar.edge(BarShape.Five), end = Bar.edge(BarShape.Five), bottom = Bar.bottom())
+            .padding(start = Bar.edge, end = Bar.edge, bottom = Bar.bottom())
             .fillMaxWidth()
-            .height(Bar.height(BarShape.Five))
+            .height(Bar.height(BarShape()))
             .islandPill()
             // (A tap beside its buttons isn't one on the row behind it.)
             .pointerInput(Unit) {}

@@ -342,7 +342,7 @@ class WeekStripComposeTest : NotesComposeTest() {
 
     // @feature:views.upcoming
     @Test
-    fun without_the_new_bar_theres_no_switch_and_no_strip() {
+    fun without_their_source_theres_no_switch_and_no_strip() {
         page(strip = false)
         assertEquals(0, count("upcoming-week"))
         assertEquals(0, count("upcoming-parts"))

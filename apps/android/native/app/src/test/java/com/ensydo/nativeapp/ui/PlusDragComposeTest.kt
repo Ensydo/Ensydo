@@ -83,7 +83,7 @@ class PlusDragComposeTest : NotesComposeTest() {
         ),
     )
 
-    private fun page(model: ListModel = list, shape: BarShape = BarShape.Own, route: Route = Route.List("work")) = onPage(shape, route) {
+    private fun page(model: ListModel = list, route: Route = Route.List("work")) = onPage(route) {
         ListContent(
             ScreenState.Ready(model), emptySet(), ui, PageHead("Work", LucidePaths.List, LocalColors.current.foreground), "route-list", state,
             { opened++ }, { _, _ -> }, {}, {}, {}, {}, {},
@@ -91,11 +91,11 @@ class PlusDragComposeTest : NotesComposeTest() {
     }
 
     /** [content] with the bar over it. */
-    private fun onPage(shape: BarShape, route: Route, content: @Composable () -> Unit) {
+    private fun onPage(route: Route, content: @Composable () -> Unit) {
         ui.plusDropsOn(route)
         rule.setContent {
             EnsydoTheme {
-                CompositionLocalProvider(LocalBarShape provides shape, LocalDev provides dev) {
+                CompositionLocalProvider(LocalDev provides dev) {
                     Box(Modifier.fillMaxSize().endsPlusDemo(ui).background(LocalColors.current.background)) {
                         val scope = rememberCoroutineScope()
                         state = rememberLazyListState()
@@ -106,12 +106,10 @@ class PlusDragComposeTest : NotesComposeTest() {
                             current = 1,
                             barAlpha = 1f,
                             barSink = 0f,
-                            onPlace = { _, _ -> },
-                            onSearchAgain = {},
+                            onPlace = {},
                             onNewTask = { taps++ },
                             onHoldPick = {},
                             browse = {},
-                            search = {},
                         )
                     }
                 }
@@ -318,8 +316,8 @@ class PlusDragComposeTest : NotesComposeTest() {
     /** On the Inbox's page there's no Inbox target. */
     // @feature:tasks.add-drag-plus
     @Test
-    fun the_inbox_page_has_no_inbox_target_and_the_new_bar_drags_too() {
-        page(shape = BarShape.Five, route = Route.Inbox)
+    fun the_inbox_page_has_no_inbox_target() {
+        page(route = Route.Inbox)
         drag(Offset(200f, bounds("task-a3").bottom + 2f))
         rule.onNodeWithTag("add-drop-inbox").assertDoesNotExist()
         rule.onNodeWithTag("add-drop-cancel").assertExists()
@@ -342,7 +340,7 @@ class PlusDragComposeTest : NotesComposeTest() {
                 TodayGroup("done", TodaySection.Done, null, listOf(task("over", done = true))),
             ),
         )
-        onPage(BarShape.Five, Route.Today) { TodayContent(ScreenState.Ready(today), ui, state, {}, { _, _ -> }, now = 0L) }
+        onPage(Route.Today) { TodayContent(ScreenState.Ready(today), ui, state, {}, { _, _ -> }, now = 0L) }
         fun dropAt(y: Float): Beside? {
             drag(Offset(1100f, y))
             rule.onNodeWithTag("add-drop-note").assertDoesNotExist()
@@ -369,7 +367,7 @@ class PlusDragComposeTest : NotesComposeTest() {
                 ListPart("later", PartHead.Group("later", null, 0, 0, null, null), listOf(PartRow(task("l1"), 0)), 1),
             ),
         )
-        onPage(BarShape.Five, Route.Upcoming) { UpcomingContent(ScreenState.Ready(model), ui, state, {}, { _, _ -> }, now = 0L) }
+        onPage(Route.Upcoming) { UpcomingContent(ScreenState.Ready(model), ui, state, {}, { _, _ -> }, now = 0L) }
         drag(Offset(200f, bounds("task-d1").bottom - 2f))
         drop()
         assertEquals(Beside("d1", before = false, PlusGroup("day", date = "2026-12-17")), ui.card?.beside)
@@ -462,19 +460,19 @@ class PlusDragComposeTest : NotesComposeTest() {
         assertTrue(rule.onNodeWithTag("task-a2").fetchSemanticsNode().config[SemanticsActions.CustomActions].none { it.label == "Add a task below" })
     }
 
-    private fun shot(name: String, shape: BarShape, x: Float) {
-        page(shape = shape)
+    private fun shot(name: String, x: Float) {
+        page()
         drag(Offset(x, bounds("task-a1").top + 2f))
         rule.onRoot().captureRoboImage("screenshots/$name.png")
         drop()
     }
 
     @Test
-    fun light() = shot("plus-drag-light", BarShape.Own, 500f)
+    fun light() = shot("plus-drag-light", 500f)
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun dark() = shot("plus-drag-dark", BarShape.Five, 1080f)
+    fun dark() = shot("plus-drag-dark", 1080f)
 
     private val Int.dpx get() = this * rule.density.density
 
@@ -641,7 +639,7 @@ class PlusDragComposeTest : NotesComposeTest() {
     private var shown by mutableStateOf(true)
 
     private fun calendar(range: CalendarRange) {
-        onPage(BarShape.Five, Route.Calendar) {
+        onPage(Route.Calendar) {
             if (shown) CompositionLocalProvider(LocalPlusHost provides ui) {
                 CalendarContent(
                     rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },

@@ -131,7 +131,7 @@ internal class HeadButton(
 internal fun headButton(icon: List<String>, label: String, tag: String, menu: (@Composable () -> Unit)? = null, anchor: String? = null, onClick: () -> Unit) =
     HeadButton(label, tag, onClick, menu, anchor) { Ico(icon, it, 20.dp) }
 
-/** Search: the page's own, which turns into its field ([LocalHeadSearch]), else the app's, when every page has it ([LocalPageSearch]). */
+/** Search: the page's own, which turns into its field ([LocalHeadSearch]), else the app's ([LocalPageSearch]). */
 @Composable
 internal fun searchButton(tag: String = "page-search"): HeadButton? {
     LocalHeadSearch.current?.let { return headButton(LucidePaths.Search, it.placeholder, tag, onClick = it::show) }

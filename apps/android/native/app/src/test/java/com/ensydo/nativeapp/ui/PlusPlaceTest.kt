@@ -111,7 +111,7 @@ class PlusPlaceTest : NotesComposeTest() {
             root = LocalView.current
             activity = root.context as ComponentActivity
             EnsydoTheme {
-                CompositionLocalProvider(LocalBarShape provides BarShape.Five, LocalPlusHost provides ui, LocalDev provides dev, LocalMotion provides motion) {
+                CompositionLocalProvider(LocalPlusHost provides ui, LocalDev provides dev, LocalMotion provides motion) {
                     Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                         val scope = rememberCoroutineScope()
                         val state = rememberLazyListState()
@@ -122,7 +122,7 @@ class PlusPlaceTest : NotesComposeTest() {
                         )
                         BarLayer(
                             ui = ui, cards = remember { BarCardState(scope) }, current = 1, barAlpha = 1f, barSink = 0f,
-                            onPlace = { _, _ -> }, onSearchAgain = {}, onNewTask = {}, onHoldPick = {}, browse = {}, search = {},
+                            onPlace = {}, onNewTask = {}, onHoldPick = {}, browse = {},
                         )
                         ui.card?.let { req ->
                             key(req.nonce) {

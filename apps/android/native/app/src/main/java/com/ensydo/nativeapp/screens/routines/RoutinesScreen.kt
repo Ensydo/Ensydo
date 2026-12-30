@@ -72,7 +72,6 @@ import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.HeadingNameField
 import com.ensydo.nativeapp.ui.Chrome
-import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EmptyState
 import com.ensydo.nativeapp.ui.EnsydoColors
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -89,7 +88,6 @@ import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.barGrown
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.devOn
 import com.ensydo.nativeapp.ui.HeldSheet
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
@@ -342,8 +340,8 @@ fun RoutinesContent(
     val taps = remember(onDay, onCardDay, onRing, onHold, onOpen, onRestore) { PageTaps(onDay, onCardDay, onRing, onHold, onOpen, onRestore) }
     val fontScale = LocalDensity.current.fontScale
     // The ideas a page without routines offers.
-    val ideas: ((RoutineGiven) -> Unit)? = if (devOn(DevSwitches.BarTrial)) ({ ui.openRoutineEditor(RoutineEditing.New(given = it)) }) else null
-    val none = ideas != null && (state as? ScreenState.Ready)?.model?.any == false
+    val ideas: (RoutineGiven) -> Unit = { ui.openRoutineEditor(RoutineEditing.New(given = it)) }
+    val none = (state as? ScreenState.Ready)?.model?.any == false
     // @feature:habits.categories
     val fileNow by rememberUpdatedState(onFile)
     val drag = if (onFile == null) null else remember { RoutineDrag { id, cat -> fileNow?.invoke(id, cat) } }

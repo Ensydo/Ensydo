@@ -152,8 +152,10 @@ class BrowseSheetComposeTest : NotesComposeTest() {
         val inbox = rule.onNodeWithText("Inbox").getBoundsInRoot()
         val today = rule.onNodeWithText("Today").getBoundsInRoot()
         val list = rule.onNodeWithText("Groceries").getBoundsInRoot()
-        assertTrue(search.bottom <= routines.top && routines.bottom <= calendar.top)
-        assertTrue(calendar.bottom <= head.bottom && head.bottom <= inbox.top)
+        assertTrue(search.bottom <= routines.top && search.bottom <= calendar.top)
+        // The two tools side by side.
+        assertTrue(routines.right <= calendar.left)
+        assertTrue(maxOf(routines.bottom, calendar.bottom) <= head.bottom && head.bottom <= inbox.top)
         assertTrue(inbox.bottom <= today.top && today.bottom <= list.top)
         // The Reminders tool is the head's bell, no longer a row among the lists.
         assertEquals(0, rule.onAllNodesWithText("Reminders").fetchSemanticsNodes().size)

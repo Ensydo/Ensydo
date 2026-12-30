@@ -12,11 +12,9 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
 import com.ensydo.nativeapp.screens.routines.sampleListRoutines
 import com.ensydo.nativeapp.screens.routines.sampleTodayRoutines
-import com.ensydo.nativeapp.ui.BarShape
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.Icons
-import com.ensydo.nativeapp.ui.LocalBarShape
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalPageSearch
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -28,7 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Today with its routines as circles (the new navigation): three, seven in every state, none yet, and large text. */
+/** Today with its routines as circles: three, seven in every state, none yet, and large text. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RoutineCirclesScreenshotTest {
@@ -40,7 +38,7 @@ class RoutineCirclesScreenshotTest {
 
     private fun capture(name: String, model: TodayModel, none: NoneDue = NoneDue.Hidden) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
-            CompositionLocalProvider(LocalBarShape provides BarShape.Five, LocalPageSearch provides {}) {
+            CompositionLocalProvider(LocalPageSearch provides {}) {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     TodayContent(
                         ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), {}, { _, _ -> },

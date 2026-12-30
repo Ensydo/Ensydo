@@ -34,9 +34,7 @@ import com.ensydo.nativeapp.screens.view.viewHead
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.CircleCheck
 import com.ensydo.nativeapp.ui.lucide.FilePen
-import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.CalendarCheck
-import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
 import com.ensydo.nativeapp.ui.lucide.Layers
 import com.ensydo.nativeapp.ui.lucide.ListFilter
@@ -88,13 +86,6 @@ class BrowseRowsScope(
 /** Some of Browse's rows. */
 typealias BrowseRows = @Composable BrowseRowsScope.() -> Unit
 
-/**
- * Browse's rows in its head, under search: the tools, as the desktop sidebar has them under
- * its search (Routines, then the calendar). The Reminders tool is the head's bell.
- * In the new navigation the two are tiles ([tilesRow]).
- */
-internal val browseHeadRows: List<BrowseRows> by lazy { listOf(routinesRow, calendarRow) }
-
 /** Browse's rows on the sheet, top to bottom: each feature's rows are one item, defined below; an account's many lists are one each. */
 internal fun LazyListScope.browseRows(rows: BrowseRowsScope) {
     for ((n, few) in fewRows.withIndex()) item("few:$n") { rows.few() }
@@ -104,38 +95,6 @@ internal fun LazyListScope.browseRows(rows: BrowseRowsScope) {
 
 /** What stands over the lists. */
 private val fewRows: List<BrowseRows> by lazy { listOf({ InvitationRows() }, inboxRow, smartRows, viewRows, filterRows) }
-
-/** Routines. */
-private val routinesRow: BrowseRows = {
-    val c = LocalColors.current
-    // @feature:habits.page
-    BrowseRow(
-        ui,
-        "tool:routines",
-        stringResource(R.string.view_habits),
-        { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.Repeat), mono ?: c.foreground) },
-        0,
-        routinesOpen,
-        tag = "browse-routines",
-    ) { onOpenPlace(Place.Routines) }
-}
-
-/** The calendar. */
-private val calendarRow: BrowseRows = {
-    val c = LocalColors.current
-    // The calendar, as the desktop sidebar has it among the tools.
-    // @feature:calendar.views
-    BrowseRow(
-        ui,
-        "tool:calendar",
-        stringResource(R.string.tool_calendar),
-        { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.CalendarDays), mono ?: c.foreground) },
-        0,
-        calendar,
-        tag = "browse-calendar",
-        onClick = onOpenCalendar,
-    )
-}
 
 /** The Inbox. */
 private val inboxRow: BrowseRows = {

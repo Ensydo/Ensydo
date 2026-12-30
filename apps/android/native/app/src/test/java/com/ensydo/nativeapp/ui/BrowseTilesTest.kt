@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,22 +26,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** Browse's Routines and Calendar as tiles in the new navigation (j8hF0ROI), as rows without it. */
+/** Browse's Routines and Calendar as tiles (j8hF0ROI). */
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
 class BrowseTilesTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private var tiles by mutableStateOf<BrowseTiles?>(null)
 
-    private fun show(shape: BarShape = BarShape.Five) = rule.setContent {
+    private fun show() = rule.setContent {
         EnsydoTheme {
-            CompositionLocalProvider(LocalBarShape provides shape) {
-                val scope = rememberCoroutineScope()
-                val cards = remember { BarCardState(scope).apply { browseH = 2400f } }
-                BrowseCard(
-                    UiState(), remember { Chrome() }, cards, Place.Today, onOpenInbox = {}, onOpenList = {},
-                    onOpenCalendar = { opened += "calendar" }, onOpenPlace = { opened += it.name }, tiles = tiles,
-                )
-            }
+            val scope = rememberCoroutineScope()
+            val cards = remember { BarCardState(scope).apply { browseH = 2400f } }
+            BrowseCard(
+                UiState(), remember { Chrome() }, cards, Place.Today, onOpenInbox = {}, onOpenList = {},
+                onOpenCalendar = { opened += "calendar" }, onOpenPlace = { opened += it.name }, tiles = tiles,
+            )
         }
     }
 
@@ -97,14 +94,6 @@ class BrowseTilesTest : NotesComposeTest() {
     }
 
     @Test
-    fun withoutTheNewNavigationTheyAreRowsWithoutALine() {
-        tiles = BrowseTiles(0, 0, 0)
-        show(BarShape.Own)
-        rule.onNodeWithTag("browse-routines").assertIsDisplayed()
-        rule.onNodeWithText("Start your first", substring = true).assertDoesNotExist()
-    }
-
-    @Test
     fun theCoresTilesAreRead() {
         val full = """{"screen":"tiles","routines":2,"due":2,"done":1,"calendars":true,"next":{"title":"Lunch","start":720,"startMs":5},"nextChangeAt":5}"""
         assertEquals(BrowseTiles(2, 2, 1, true, NextEvent("Lunch", 720), 5L), BrowseTiles.parse(JSONObject(full)))
@@ -121,17 +110,14 @@ class BrowseTilesTest : NotesComposeTest() {
         assertEquals(1280f, browseHalf(h = 2400f, status = 60f, px = 2f, fontScale = 2f, share = 50), 0.5f)
         // Turned: never over the status bar.
         assertEquals(620f, browseHalf(h = 720f, status = 68f, px = 2f, fontScale = 1f, share = 50), 0.5f)
-        // The old navigation's stays.
-        assertEquals(1440f, browseHalf(h = 2400f, status = 60f, px = 2f, fontScale = 1f, share = null), 0.5f)
     }
 
     /** Routines lights its place also when opened from Today, the calendar Upcoming's. */
     // @feature:views.phone-bar
     @Test
     fun theirPagesLightThePlaceTheyBelongTo() {
-        assertEquals("habits", shownPlace(listOf(Route.Today, Route.Routines).shown(), inboxId = null))
-        assertEquals("upcoming", BarTrial.placeOf(Route.Calendar))
-        assertNull(BarTrial.placeOf(Route.Today))
-        assertTrue(BarTrial.PLACES.all { shownPlace(barRoute(it)!!, inboxId = null) == it.value })
+        assertEquals("habits", litPlace(listOf(Route.Today, Route.Routines).shown(), inboxId = null))
+        assertEquals("upcoming", litPlace(Route.Calendar, inboxId = null))
+        assertTrue(BAR_PLACES.all { litPlace(barRoute(it)!!, inboxId = null) == it.value })
     }
 }

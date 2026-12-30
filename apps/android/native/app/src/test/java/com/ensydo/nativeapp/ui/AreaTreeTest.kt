@@ -8,7 +8,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.BrowseArea
@@ -82,17 +84,16 @@ class AreaTreeTest : NotesComposeTest() {
                 current = 4,
                 barAlpha = 1f,
                 barSink = 0f,
-                onPlace = { _, _ -> },
-                onSearchAgain = {},
+                onPlace = {},
                 onNewTask = {},
                 onHoldPick = {},
                 browse = { BrowseCard(LIVED_IN, ui, cards, Place.Today, onOpenInbox = {}, onOpenList = {}) },
-                search = {},
             )
         }
     }
 
-    private fun left(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left
+    /** Where a name starts in Browse (the bar beside it has places of the same name). */
+    private fun left(text: String) = rule.onNode(hasText(text) and hasAnyAncestor(hasTestTag("browse")), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left
 
     // @feature:areas.manage
     @Test
