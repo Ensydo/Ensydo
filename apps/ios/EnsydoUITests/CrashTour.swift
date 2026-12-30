@@ -38,9 +38,18 @@ nonisolated extension TourTests {
   /// "Done", with Undo: swiped away by its button it's only gone, and a tap on it still undoes.
   // @feature:updates.card-swipe-away
   // @feature:tasks.undo
-  @MainActor func testSwipedUndo() {
+  @MainActor func testNew1() { swipedUndo() }
+  @MainActor func testNew2() { swipedUndo() }
+  @MainActor func testNew3() { swipedUndo() }
+  @MainActor func testOldTick1() { swipedUndo("-oldtick", "YES") }
+  @MainActor func testOldTick2() { swipedUndo("-oldtick", "YES") }
+  @MainActor func testOldTick3() { swipedUndo("-oldtick", "YES") }
+  @MainActor func testOldSwipe1() { swipedUndo("-oldswipe", "YES") }
+  @MainActor func testOldSwipe2() { swipedUndo("-oldswipe", "YES") }
+  @MainActor func testOldSwipe3() { swipedUndo("-oldswipe", "YES") }
+  @MainActor private func swipedUndo(_ more: String...) {
     let app = XCUIApplication()
-    app.launchArguments = ["-demo", "YES", "-toast", "60", "-tab", "today"]
+    app.launchArguments = ["-demo", "YES", "-toast", "60", "-tab", "today"] + more
     app.start()
     let check = app.buttons["check Water the plants"].firstMatch
     let undo = app.buttons["undo"].firstMatch

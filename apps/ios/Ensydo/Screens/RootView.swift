@@ -838,8 +838,19 @@ private struct UndoToast: View {
               } else {
                 withAnimation(.snappy) { drag = .zero }
               }
-            }
-        )
+            },
+          including: UserDefaults.standard.bool(forKey: "oldswipe") ? .subviews : .all)
+        .gesture(
+          DragGesture(minimumDistance: 12)
+            .onChanged { drag = .init(width: $0.translation.width, height: max(0, $0.translation.height)) }
+            .onEnded { end in
+              if abs(end.translation.width) > 80 || end.translation.height > 24 {
+                session.forget(done)
+              } else {
+                withAnimation(.snappy) { drag = .zero }
+              }
+            },
+          including: UserDefaults.standard.bool(forKey: "oldswipe") ? .all : .subviews)
         .onAppear { drag = .zero }
         // On its way out it passes over what lies below it: a tap there is meant for that.
         .transition(

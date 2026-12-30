@@ -141,8 +141,8 @@ struct TaskRowView: View {
     // Any change of it: a repeating task isn't done, it moves on to its next date.
     .onChange(of: task) { ticked = false }
     // Undone, it may come back as the same row, and just as it was before the tick.
-    .onChange(of: session.undos) { ticked = false }
-    .onAppear { ticked = false }
+    .onChange(of: session.undos) { if !UserDefaults.standard.bool(forKey: "oldtick") { ticked = false } }
+    .onAppear { if !UserDefaults.standard.bool(forKey: "oldtick") { ticked = false } }
     .onChange(of: session.problem) { if session.problem != nil { ticked = false } }
     .modifier(TaskSwipes(task: task, done: done, toggle: toggle))
     .modifier(Holding(task: selecting ? nil : task, own: menu))
