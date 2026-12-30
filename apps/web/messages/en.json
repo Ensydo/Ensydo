@@ -3300,7 +3300,7 @@
   "help_tips_desc": "The faster ways, each with a short demo. Try it closes Settings and points at the button.",
   "help_try": "Try it",
   "help_card_add_drag": "Drag + into place",
-  "help_card_add_drag_text": "Hold + and drag it into the list: the new task goes right where you let go. Among routines, you get a new routine there. Drop it on the Inbox chip that shows up to put it in the Inbox.",
+  "help_card_add_drag_text": "Hold + and drag it into the list: the new task goes right where you let go. Drop it on the Inbox chip that shows up to put it in the Inbox. Among routines, you get a new routine there.",
   "help_card_bar_slide": "Slide on the bar",
   "help_card_bar_slide_text": "Press a button on the bar, slide up to what you want and let go: one move instead of two taps.",
   "help_card_swipe": "Swipe a task",

@@ -712,25 +712,25 @@ describe('placeAt: where + was let go for a new routine', () => {
   const habits = [
     { id: 'a', listId: null, category: 'fit', order: 'a0' },
     { id: 's', listId: 'home', category: null, order: 'a1' },
-    { id: 'b', category: 'fit', order: 'a2', watching: false },
-    { id: 'w', category: 'fit', order: 'a3', watching: true },
+    { id: 'b', category: 'fit', order: 'a2' },
   ];
-  it('next to a routine, on Today the user’s own, in a category its last', () => {
-    expect(placeAt(habits, { routine: 'b', before: true })).toEqual({
-      listId: null,
-      category: 'fit',
-      order: 'a1',
-    });
-    expect(placeAt(habits, { routine: 's', before: false })?.listId).toBe('home');
-    expect(placeAt(habits, { routine: 's', before: true, today: true })).toEqual({
-      listId: null,
+  it('in a list its, among a category’s or on Today the user’s own, in a category its last', () => {
+    expect(placeAt(habits, ['home'], { routine: 's', before: false })).toEqual({
+      listId: 'home',
       category: null,
-      order: 'a0V',
+      order: 'a1V',
     });
-    expect(placeAt(habits, { category: 'fit' })?.order).toBe('a3');
+    expect(placeAt(habits, [], { routine: 's', before: false })?.listId).toBeNull();
+    const own = { listId: null, category: null, order: 'a0V' };
+    const above = { routine: 's', before: true };
+    expect(placeAt(habits, ['home'], { ...above, category: '' })).toEqual(own);
+    expect(placeAt(habits, ['home'], { ...above, category: 'fit' })).toEqual({
+      ...own,
+      category: 'fit',
+    });
+    expect(placeAt(habits, ['home'], { category: 'fit' })?.order).toBe('a3');
   });
-  it('null once its routine is gone, or only watched', () => {
-    expect(placeAt(habits, { routine: 'gone', before: true })).toBeNull();
-    expect(placeAt(habits, { routine: 'w', before: true })).toBeNull();
+  it('null once its routine is gone', () => {
+    expect(placeAt(habits, [], { routine: 'gone', before: true })).toBeNull();
   });
 });

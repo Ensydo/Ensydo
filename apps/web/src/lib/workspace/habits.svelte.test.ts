@@ -114,7 +114,7 @@ function setUp(phone = false) {
       view: {
         habits: [habit],
         archivedHabits: [] as Habit[],
-        lists: [] as { id: string; forRoutine?: boolean }[],
+        lists: [] as { id: string; forRoutine?: boolean; archivedAt?: string }[],
         habitCategories: [] as { id: string }[],
       },
     },
@@ -965,6 +965,7 @@ describe("HabitUi.createAt: + let go among the Routines page's routines (YwdvASC
   /** Morning's a, b, c; one without a category; one in a list; edits run at once */
   function ready() {
     const t = setUp(true);
+    t.ws.data.view.lists = [{ id: 'l1' }];
     const h = (id: string, order: string, more: Partial<Habit> = {}) =>
       ({ id, name: id, order, listId: null, category: null, ...more }) as Habit;
     t.ws.data.view.habits = [
@@ -1004,11 +1005,30 @@ describe("HabitUi.createAt: + let go among the Routines page's routines (YwdvASC
     expect(order > 'a1' && order < 'a2').toBe(true);
   });
 
-  it("goes under a group's last one (not after someone else's it watches)", async () => {
+  it("goes under a category's last one, someone else's it watches too", async () => {
     const t = ready();
-    t.ui.createAt({ routine: 'c', before: false });
+    t.ui.createAt({ routine: 'theirs', before: false, category: 'morning' });
+    expect([t.ui.newList, t.ui.newCategory]).toEqual([null, 'morning']);
     const { order } = await saved(t);
-    expect(order > 'a3').toBe(true);
+    expect(order > 'a5').toBe(true);
+  });
+
+  it("among a category's, by a list's routine: the user's own there, not in that list", async () => {
+    const t = ready();
+    t.ui.createAt({ routine: 'x', before: true, category: 'morning' });
+    expect([t.ui.newList, t.ui.newCategory]).toEqual([null, 'morning']);
+    const { order, listId } = await saved(t);
+    expect(listId).toBeNull();
+    expect(order > 'a3' && order < 'a4').toBe(true);
+  });
+
+  it("by one of a list that takes no new ones: the user's own at that place", async () => {
+    const t = ready();
+    t.ws.data.view.lists[0]!.archivedAt = '2026-12-01T00:00:00Z';
+    t.ui.createAt({ routine: 'x', before: true });
+    const { order, listId } = await saved(t);
+    expect(listId).toBeNull();
+    expect(order > 'a3' && order < 'a4').toBe(true);
   });
 
   it("a list's: into that list, before its routine", async () => {
@@ -1017,12 +1037,12 @@ describe("HabitUi.createAt: + let go among the Routines page's routines (YwdvASC
     expect([t.ui.newList, t.ui.newCategory]).toEqual(['l1', null]);
     const { order, listId } = await saved(t);
     expect(listId).toBe('l1');
-    expect(order < 'a4').toBe(true);
+    expect(order > 'a3' && order < 'a4').toBe(true);
   });
 
   it("on Today: the user's own at that place, whoever's it was let go by", async () => {
     const t = ready();
-    t.ui.createAt({ routine: 'x', before: true, today: true });
+    t.ui.createAt({ routine: 'x', before: true, category: '' });
     expect([t.ui.newList, t.ui.newCategory]).toEqual([null, null]);
     const { order, listId } = await saved(t);
     expect(listId).toBeNull();

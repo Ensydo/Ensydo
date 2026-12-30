@@ -235,7 +235,8 @@ internal fun Chrome.plusDropsOn(route: Route) {
     plusTasks = route != Route.View(Route.ViewKind.Notes)
     plusToInbox = route != Route.Inbox
     // The Routines page's + makes routines: a tap on it never teaches adding a task by a drag.
-    plusTeaches = plusDrops && route != Route.Routines
+    plusRoutines = route == Route.Routines
+    plusTeaches = plusDrops && !plusRoutines
     onPlusDrop = { drop ->
         barCard = null
         cardTaskId = null
@@ -308,8 +309,11 @@ internal fun Chrome.plusAim() {
         p.y < gap + room -> gap
         else -> p.y - room
     }
-    val row = plusSpotAt(spots, y, d.top, d.home.bottom)
-    val spot = plusCellAt(if (plusDemo.playing) emptyMap() else plusCells, Offset(p.x, y), row?.let { abs(spots.getValue(it) - y) }, d.top, d.home.bottom) ?: row
+    // (Beside its tasks, a page's routines take only what's let go by them: on Today with none left,
+    // far below them it's a new task.)
+    val near = if (plusRoutines) Float.POSITIVE_INFINITY else room
+    val row = plusSpotAt(spots, y, d.top, d.home.bottom)?.takeUnless { it is PlusSpot.Routine && abs(spots.getValue(it) - y) > near }
+    val spot = plusCellAt(if (plusDemo.playing) emptyMap() else plusCells, Offset(p.x, y), row?.let { abs(spots.getValue(it) - y) } ?: near, d.top, d.home.bottom) ?: row
     // At the same height (below one row, above the next) nothing changes.
     val kept = d.drop?.spot?.takeIf { spot != null && gap != null && spots[spot]?.let { s -> abs(gap - s) < 1f } == true }
     d.drop = (kept ?: spot)?.let {

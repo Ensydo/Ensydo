@@ -2795,11 +2795,27 @@ fn a_new_routine_goes_where_the_plus_was_let_go() {
     let mut w = world();
     let d = new_at(
         &w,
-        &json!({ "routine": "bins", "before": true, "today": true }),
+        &json!({ "routine": "bins", "before": true, "category": "" }),
     );
     let (_, r) = created(&mut w, d);
     assert_eq!(r.space_id, ME);
     assert_eq!(in_order(&w), ["New", "Bins", "Walk", "Read"]);
+    // Among a category's, beside the list's one filed there: the user's own, in that category.
+    let mut w = world();
+    let d = new_at(
+        &w,
+        &json!({ "routine": "bins", "before": false, "category": "cat" }),
+    );
+    let (id, r) = created(&mut w, d);
+    assert_eq!(r.space_id, ME);
+    assert_eq!(category_of(&w, &id), json!("cat"));
+    assert_eq!(in_order(&w), ["Bins", "New", "Walk", "Read"]);
+    // Beside one in a list made for it, which takes no other: the user's own.
+    let mut w = household_and("lr", vec![own("walk", "Walk", "a1")]);
+    let d = new_at(&w, &json!({ "routine": "bins", "before": false }));
+    let (_, r) = created(&mut w, d);
+    assert_eq!(r.space_id, ME);
+    assert_eq!(in_order(&w), ["Bins", "New", "Walk"]);
     // Into a category.
     let mut w = world();
     let d = new_at(&w, &json!({ "category": "cat" }));

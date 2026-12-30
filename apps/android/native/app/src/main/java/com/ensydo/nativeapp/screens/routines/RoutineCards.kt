@@ -49,6 +49,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -285,6 +286,8 @@ internal fun RoutineCard(
     drag: RoutineDrag? = null,
     /** Its Move to category… for TalkBack (the file sheet). */
     onFile: ((String) -> Unit)? = null,
+    /** Its Add a routine below for TalkBack ([routineBelow]). */
+    below: List<CustomAccessibilityAction> = emptyList(),
     onOpen: () -> Unit,
 ) {
     val ink = c.routineInk(r.color)
@@ -298,7 +301,7 @@ internal fun RoutineCard(
             .lifts(drag, r, skip = { p -> ringHit(ring, p) }) {
                 RoutineCard(r, view, today, days, month, c, Modifier, dense) {}
             }
-            .semantics { moveToCategory(moveLabel, r, onFile).takeIf { it.isNotEmpty() }?.let { customActions = it } }
+            .semantics { (moveToCategory(moveLabel, r, onFile) + below).takeIf { it.isNotEmpty() }?.let { customActions = it } }
             .clip(RoundedCornerShape(EnsydoTokens.radius.surface))
             .background(ink.ink.copy(alpha = if (c.dark) 0.07f else 0.04f))
             .tap { onOpen() }
@@ -537,6 +540,8 @@ internal fun RoutineLine(
     drag: RoutineDrag? = null,
     /** Its Move to category… for TalkBack (the file sheet). */
     onFile: ((String) -> Unit)? = null,
+    /** Its Add a routine below for TalkBack ([routineBelow]). */
+    below: List<CustomAccessibilityAction> = emptyList(),
     onOpen: () -> Unit,
 ) {
     val ink = c.routineInk(r.color)
@@ -547,7 +552,7 @@ internal fun RoutineLine(
         modifier
             .onPlaced { ring[0] = it }
             .lifts(drag, r, skip = { p -> ringHit(ring, p) }) { RoutineLine(r, c) {} }
-            .semantics { moveToCategory(moveLabel, r, onFile).takeIf { it.isNotEmpty() }?.let { customActions = it } }
+            .semantics { (moveToCategory(moveLabel, r, onFile) + below).takeIf { it.isNotEmpty() }?.let { customActions = it } }
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(EnsydoTokens.radius.row))
