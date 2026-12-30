@@ -114,7 +114,7 @@ export function reloadOnUpdate() {
     }
   });
   // A file of this version is gone anyway (Vite's event for a failed dynamic import): reload,
-  // at most once a minute so a broken deploy can't loop. Not for a script that was only being loaded
+  // at most once a minute so a broken deploy can't loop. Not for a file that was only being loaded
   // ahead (one lost request in the background reloaded the page under the user): its error tells,
   // once it has reached the part, so the event isn't prevented (that would swallow the error). Nor
   // for what the code did once it was here (`fileFailed`).
