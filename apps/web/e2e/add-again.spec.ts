@@ -94,3 +94,41 @@ test('Shift+Enter keeps adding tasks below, Enter stops', async ({ page: a }) =>
   await expect(newCard(a)).toHaveCount(0);
   await expect(titles(a)).toHaveCount(9);
 });
+
+// @feature:tasks.add-again
+test('A press beside the card right after Shift+Enter stops the chain (AGvzrtMO)', async ({
+  page: a,
+}) => {
+  await setUp(a, `e2e-add-again-press-${Date.now()}`, async (s) =>
+    s.open(await s.list('Trip', { tasks: ['Book flights', 'Pack'] })),
+  );
+  await below(a, 'Book flights');
+  await a.keyboard.type('Rent a car');
+  // Before the added task's row has come, which the next card waits for: both in one go, as on a
+  // busy machine. (The press was lost, and the next card opened and stayed, empty.)
+  await title(a).evaluate((field) => {
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        code: 'Enter',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    const heading = document.querySelector('main h1')!;
+    heading.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }));
+  });
+  await expect(titles(a)).toHaveText(['Book flights', 'Rent a car', 'Pack']);
+  await expect(newCard(a)).toHaveCount(0);
+  // Not a moment later either.
+  await a.waitForTimeout(300);
+  await expect(newCard(a)).toHaveCount(0);
+  // Nothing left of the chain: the next Shift+Enter goes on as ever.
+  await below(a, 'Pack');
+  await a.keyboard.type('Water the plants');
+  await a.keyboard.press('Shift+Enter');
+  await expect(titles(a).last()).toHaveText('Water the plants');
+  await expect(title(a)).toHaveValue('');
+  await expect(title(a)).toBeFocused();
+});
