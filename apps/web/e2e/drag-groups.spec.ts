@@ -7,6 +7,7 @@ import {
   toast,
   settled,
   dayHeading,
+  localDay,
   viewOptions,
   viewChoice,
 } from './helpers';
@@ -251,3 +252,58 @@ test('a list sorted by priority: a task dropped into another section changes onl
   await expect(mover.locator('[data-priority]')).toHaveCount(0);
   await ctx.close();
 });
+
+// @feature:tasks.drag-reorder @feature:tasks.subtasks @feature:views.upcoming
+for (const [where, day] of [
+  ['in the view on another day', 3],
+  ['not in the view', null],
+] as const)
+  test(`Upcoming: a subtask with its own day moves to the day it's dropped on, its parent ${where} (6na68HLl)`, async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const a = await ctx.newPage();
+    const broke: string[] = [];
+    a.on('pageerror', (e) => broke.push(e.message));
+    const on = (n: number) => ({ start: { date: localDay(n), time: null } });
+    await setUp(a, `e2e-drag-dated-subtask-${Date.now()}`, async (s) => {
+      const home = await s.list('Home', {
+        tasks: [
+          { title: 'Paint the fence', ...(day ? on(day) : {}) },
+          { title: 'Mow the lawn', ...on(1) },
+          { title: 'Water the plants', ...on(3) },
+        ],
+      });
+      await s.tasks(home, [
+        { title: 'Buy brushes', parent: home.tasks['Paint the fence'], ...on(1) },
+      ]);
+    });
+    await a.getByTestId('view').filter({ hasText: 'Upcoming' }).click();
+    const row = (title: string) => tasks(a).filter({ hasText: title });
+    const count = day ? 4 : 3;
+    await expect(tasks(a)).toHaveCount(count);
+    const to = await dayHeading(row('Water the plants'));
+
+    const from = (await row('Buy brushes').getByTestId('task-title').boundingBox())!;
+    await a.mouse.move(from.x + 10, from.y + from.height / 2);
+    await a.mouse.down();
+    await a.mouse.move(from.x + 10, from.y + from.height / 2 + 10, { steps: 3 });
+    await expect(a.getByTestId('group')).toHaveCount(9);
+    // While it's dragged, it's in the list once.
+    await expect(row('Buy brushes')).toHaveCount(1);
+    const water = (await row('Water the plants').boundingBox())!;
+    await a.mouse.move(from.x + 10, water.y + water.height - 4, { steps: 10 });
+    await expect(row('Buy brushes')).toHaveCount(1);
+    await expect(a.getByTestId('drop-preview').locator('[data-drop-chip=day]')).toHaveText(to);
+    await a.mouse.up();
+    await expect(toast(a, `Moved to ${to}`)).toBeVisible();
+    await settled(a);
+    await expect(tasks(a)).toHaveCount(count);
+    expect(await dayHeading(row('Buy brushes'))).toBe(to);
+
+    // Still a subtask, where it was in its list.
+    await a.getByTestId('list').filter({ hasText: 'Home' }).click();
+    await expect(a.getByTestId('subtasks').filter({ hasText: 'Buy brushes' })).toHaveCount(1);
+    expect(broke).toEqual([]);
+    await ctx.close();
+  });
