@@ -10,7 +10,7 @@ nonisolated extension TourTests {
     app.start()
     let offer = app.buttons["offer crash report"]
     XCTAssert(offer.waitForExistence(timeout: 30), "the crash isn't said")
-    offer.tap()
+    offer.tapAtRest()
     let details = app.buttons["crash details"]
     XCTAssert(details.waitForExistence(timeout: 10), "no report is asked about")
     XCTAssert(offer.waitForNonExistence(timeout: 5), "its card stays")

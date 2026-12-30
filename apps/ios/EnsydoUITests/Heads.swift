@@ -122,3 +122,18 @@ nonisolated extension TourTests {
     XCTAssertEqual(views.frame.minY, begin.minY, accuracy: 1, "it isn't back at the top")
   }
 }
+
+extension XCUIElement {
+  /// Taps it once it lies still. A tap goes where the element was when it was looked up: one still
+  /// sliding in has moved on by then, and what's behind it got the tap.
+  @MainActor func tapAtRest() {
+    var last = frame
+    for _ in 0..<50 {
+      Thread.sleep(forTimeInterval: 0.2)
+      let now = frame
+      if now == last { return tap() }
+      last = now
+    }
+    XCTFail("\(self) doesn't come to rest")
+  }
+}
