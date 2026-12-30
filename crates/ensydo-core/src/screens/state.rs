@@ -189,6 +189,14 @@ impl Screens {
         self.builder.view()
     }
 
+    /// The routine that was `id` when the shell drew it: another ID once the user moved it.
+    #[must_use]
+    pub fn routine_here(&self, id: &str) -> String {
+        let me = self.cx.as_ref().and_then(|cx| cx.me.as_deref());
+        me.map_or(id, |me| self.builder.habit_here(id, me))
+            .to_owned()
+    }
+
     /// Every record was read for the current start.
     #[must_use]
     pub fn is_loaded(&self) -> bool {
