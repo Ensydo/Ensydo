@@ -226,6 +226,33 @@ export declare function routineStats(
   today: string,
   weekStart?: WeekStart,
 ): RoutineStats;
+/**
+ * Where + was let go for a new routine: right before or after one (`today`: on Today, which shows
+ * every list's in one block: the new one is the user's own, without a category, and only stands
+ * there), or in a category, after its last.
+ */
+export type RoutineSpot =
+  { routine: string; before: boolean; today?: boolean } | { category: string };
+/** A new routine's place: its list (null: the user's own), its category and its order key */
+export interface RoutinePlace {
+  listId: string | null;
+  category: string | null;
+  order: string;
+}
+/**
+ * The place `spot` stands for among the view's habits (in their order): next to a routine, in its
+ * list or category. Null when that one is gone or only watched: the new one goes to the end.
+ */
+export declare function placeAt(
+  habits: readonly {
+    id: string;
+    listId?: string | null;
+    category?: string | null;
+    order: string;
+    watching?: boolean;
+  }[],
+  spot: RoutineSpot,
+): RoutinePlace | null;
 /** Someone's credit for a day: who it counts for (a check-in's `for`, else whose log it is). */
 export interface Credit {
   date: string;

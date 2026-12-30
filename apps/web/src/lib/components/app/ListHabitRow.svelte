@@ -3,7 +3,7 @@
   import { app } from '#lib/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { habitIcon, type CheckinChange } from '#lib/habits.js';
-  import { progressText } from '#lib/routine-view.js';
+  import { doneOn, progressText } from '#lib/routine-view.js';
   import { m } from '#lib/i18n.js';
   import { withTaps } from '#lib/habit-taps.svelte.js';
   import { colorText } from '#lib/lists.js';
@@ -118,6 +118,7 @@
   data-testid="list-habit"
   data-flip="habit:{h.id}"
   data-routine-id={h.id}
+  data-done={doneOn(h, today) || undefined}
   data-steps-back
   data-open={open || undefined}
   data-skipped={day?.skipped || undefined}

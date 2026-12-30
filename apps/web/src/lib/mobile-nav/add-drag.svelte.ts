@@ -1,6 +1,7 @@
 import { reportDev, reportError } from '#lib/report.js';
 import { primeKeyboard } from '#lib/keyboard.svelte.js';
-import { dropRoom, type ListSpot, type RoutineSpot } from '#lib/drop-room.svelte.js';
+import type { RoutineSpot } from '@ensydo/kernel';
+import { dropRoom, type ListSpot } from '#lib/drop-room.svelte.js';
 import { CURVES, REST, turnsOf, type Curve, type Frame } from '#lib/motion/runtime/plan.js';
 import { play, type Playing } from '#lib/motion/runtime/play.js';
 import { addStep, reportAddLoss } from '#lib/add-trail.js';
@@ -21,11 +22,11 @@ import { swallowTapClick } from './tap-click.js';
  * a list with no tasks and no sections); in the calendar, the spot it shows (`calendarDrop`). */
 export type DropTarget =
   | ListSpot
-  /** A new routine on the Routines page, where its outline is among them (YwdvASCZ) */
+  /** A new routine, where its outline is among them (YwdvASCZ) */
   | RoutineSpot
   | { inbox: true }
   | { calendar: string }
-  /** A new habit: into the habits block above the tasks (a list's, `null`: Today's) */
+  /** A new habit: into the habits block above the tasks while it's folded (a list's, `null`: Today's) */
   | { habits: string | null };
 
 /** How far a press has to move to be a drag */
@@ -425,12 +426,11 @@ export function addDrag(p: {
           ? `calendar ${t.calendar}`
           : 'habits' in t
             ? 'habits'
-            : 'routine' in t || 'routineCategory' in t
+            : 'routine' in t || 'category' in t
               ? 'routine'
               : 'list';
-  /** The habits block above the tasks (ListHabits; a board: its first column), its rows, and where it is */
+  /** The habits block above the tasks (ListHabits; a board: its first column) */
   const HABITS = 'main [data-add-drop=habits]';
-  const HABIT_ROW = ':scope ul > [data-testid=list-habit]';
   /** A tick under the finger: none while the demo plays (no finger there) */
   const buzz = () => {
     if (!demo) tick();
@@ -503,22 +503,24 @@ export function addDrag(p: {
       if (spot) target = { calendar: spot };
       return done();
     }
-    // Over the habits above the tasks (Today's, a list's): a new habit, its outline at their end
-    // (xE8ETN9X). The room opens inside the block, so the finger stays over it there. Not in the
-    // demo: it shows adding a task.
+    // Over the habits above the tasks (Today's, a list's): a new habit, its outline where it would
+    // go among them (xE8ETN9X). The room opens inside the block, so the finger stays over it
+    // there. Not in the demo: it shows adding a task.
     const habitsEl =
       p.tool === 'tasks' && !demo ? under.find((el) => el.closest(HABITS)) : undefined;
     if (habitsEl) {
       const el = habitsEl.closest<HTMLElement>(HABITS)!;
-      // (Folded: lined up with its heading.)
-      const shown = [...el.querySelectorAll<HTMLElement>(HABIT_ROW)];
-      const heading = el.querySelector<HTMLElement>(':scope > *');
-      const rows = shown.length || !heading ? shown : [heading];
-      target = { habits: el.dataset.listId || null };
-      room.atSpot = null;
-      openGap(el, 'paddingBottom', rows);
-      room.line = lineAt({ el, rows });
       note = false;
+      const spot = room.nearest(x, y, 'block');
+      if (spot) target = spot.target;
+      else {
+        // (Folded: at its end, lined up with its heading.)
+        const rows = [...el.querySelectorAll<HTMLElement>(':scope > *')].slice(0, 1);
+        target = { habits: el.dataset.listId || null };
+        room.atSpot = null;
+        openGap(el, 'paddingBottom', rows);
+        room.line = lineAt({ el, rows });
+      }
       return done();
     }
     // The Routines page: among the routines, where the new one will go (YwdvASCZ).
@@ -594,7 +596,7 @@ export function addDrag(p: {
       !('calendar' in dropped) &&
       !('habits' in dropped) &&
       !('routine' in dropped) &&
-      !('routineCategory' in dropped) &&
+      !('category' in dropped) &&
       room.gapAt &&
       room.line
         ? room.line
@@ -609,7 +611,7 @@ export function addDrag(p: {
             ? 'calendar'
             : 'habits' in dropped
               ? 'habits'
-              : 'routine' in dropped || 'routineCategory' in dropped
+              : 'routine' in dropped || 'category' in dropped
                 ? 'routine'
                 : 'task' in dropped
                   ? 'task'

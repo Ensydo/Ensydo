@@ -3,15 +3,11 @@ import { MOTION, reducedMotion } from '#lib/motion.svelte.js';
 import { cubicOut } from 'svelte/easing';
 import { fade } from 'svelte/transition';
 import { untrack } from 'svelte';
+import type { RoutineSpot } from '@ensydo/kernel';
 
 /** Where a new task dragged into a list goes: next to a task, or at the top of a section (`null`:
  * of a list with no tasks and no sections). */
 export type ListSpot = { task: string; before: boolean } | { section: string | null };
-/**
- * Where a new routine dragged into the Routines page goes (YwdvASCZ): next to a routine, or into
- * a category shown without any (folded, or emptied).
- */
-export type RoutineSpot = { routine: string; before: boolean } | { routineCategory: string };
 
 /**
  * The room a new task dragged into the list makes for itself: the rows part at the spot nearest
@@ -358,11 +354,50 @@ export function dropRoom() {
     for (const el of document.querySelectorAll<HTMLElement>('main [data-routine-empty]')) {
       const heading = el.firstElementChild;
       if (!(heading instanceof HTMLElement) || !el.offsetHeight) continue;
-      const target = { routineCategory: el.dataset.routineEmpty! };
+      const target = { category: el.dataset.routineEmpty! };
       add(
         { target, el, side: 'paddingBottom', rows: [heading], by: heading },
         laidTop(el) + el.offsetHeight,
       );
+    }
+    return list;
+  }
+  /** The routines above the tasks (ListHabits: Today's, a list's; on a board its first column) */
+  const BLOCK = 'main [data-add-drop=habits]';
+  /**
+   * That block's spots: above each routine and under the last (the block's own padding, as nothing
+   * collapses with it). On Today the ones done today stand after the rest, whatever their order: a
+   * new one isn't done, so it goes no further down than the first of them. None while it's folded.
+   * Aimed at by the edge between two rows, not by where the outline shows: under the last one that
+   * is past the block, over the tasks, and the end could never be reached.
+   */
+  function measureBlockSpots(): Spot[] {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
+    const memo = new Map<HTMLElement, HTMLElement | null>();
+    const list: Spot[] = [];
+    for (const block of document.querySelectorAll<HTMLElement>(BLOCK)) {
+      const today = !block.dataset.listId;
+      const rows = [...block.querySelectorAll<HTMLElement>('[data-routine-id]')];
+      const add = (el: HTMLElement, by: HTMLElement, before: boolean, mid: number) => {
+        const target = { routine: routineId(by)!, before, ...(today && { today }) };
+        const side = before ? 'marginTop' : 'paddingBottom';
+        const scroller = scrolls(el, memo);
+        list.push({
+          target,
+          el,
+          side,
+          rows: [by],
+          by,
+          mid,
+          scroller,
+          from: scroller?.scrollTop ?? scrollY,
+        });
+      };
+      const done = today ? rows.findIndex((r) => r.dataset.done) : -1;
+      for (const row of done < 0 ? rows : rows.slice(0, done + 1))
+        add(row, row, true, laidTop(row));
+      const last = rows.at(-1);
+      if (last && done < 0) add(block, last, false, laidTop(block) + block.offsetHeight);
     }
     return list;
   }
@@ -375,20 +410,24 @@ export function dropRoom() {
   }
   /** How many rows there were when the spots were measured */
   let spotRows = 0;
-  /** Which page the spots were measured on */
-  let spotsOf: 'tasks' | 'routines' = 'tasks';
+  /** What a room can open among: the list's tasks, the Routines page's routines, the routines
+   * above the tasks */
+  type Among = 'tasks' | 'routines' | 'block';
+  /** What the spots were measured among */
+  let spotsOf: Among = 'tasks';
   /**
    * The spots: measured again while no room is open, and when rows came or went (a long list
    * renders its rows near the screen only, so scrolling brings new ones), then without the room.
    */
-  function freshSpots(of: 'tasks' | 'routines'): Spot[] {
-    const rows = document.querySelectorAll(of === 'routines' ? ROUTINE : ROW).length;
+  function freshSpots(of: Among): Spot[] {
+    const each = { tasks: ROW, routines: ROUTINE, block: `${BLOCK} [data-routine-id]` }[of];
+    const rows = document.querySelectorAll(each).length;
     if (spots && gapAt && rows === spotRows && of === spotsOf) return spots;
     const open = gapAt;
     const margin = open ? open.el.style[open.side] : '';
     if (open) open.el.style[open.side] = '';
     for (const b of besides) b.style.marginTop = '';
-    spots = of === 'routines' ? measureRoutineSpots() : measureSpots();
+    spots = { tasks: measureSpots, routines: measureRoutineSpots, block: measureBlockSpots }[of]();
     for (const b of besides) b.style.marginTop = margin;
     spotsOf = of;
     if (open) open.el.style[open.side] = margin;
@@ -417,12 +456,16 @@ export function dropRoom() {
   }
 
   /**
-   * The spot nearest (x, y) in the list (`routines`: among the Routines page's routines): the room
+   * The spot nearest (x, y) in the list (`routines`: among the Routines page's routines, `block`: those above the tasks): the room
    * opens there and the outline moves to it. Null: none (nothing to drop among).
    */
   function nearest(x: number, y: number): (Spot & { target: ListSpot }) | null;
-  function nearest(x: number, y: number, of: 'routines'): (Spot & { target: RoutineSpot }) | null;
-  function nearest(x: number, y: number, of: 'tasks' | 'routines' = 'tasks'): Spot | null {
+  function nearest(
+    x: number,
+    y: number,
+    of: 'routines' | 'block',
+  ): (Spot & { target: RoutineSpot }) | null;
+  function nearest(x: number, y: number, of: Among = 'tasks'): Spot | null {
     // The spot whose outline would be nearest the finger: in the finger's column (or the nearest
     // one, between a board's columns), among those in sight; the one it's at keeps it unless
     // another is clearly nearer, so it doesn't flip back and forth between two.
