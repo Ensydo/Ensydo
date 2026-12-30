@@ -262,8 +262,10 @@ describe('a task whose device never heard that it had arrived', () => {
     { sent: 'milk\neggs', there: '', here: undefined, both: '' },
     { sent: 'milk\neggs', there: 'oat milk\neggs', here: undefined, both: 'oat milk\neggs' },
     { lost: 'mil', sent: 'milk', there: undefined, here: 'milky', both: 'milky' },
-    { lost: 'mil', sent: 'milk', there: 'oat milk', here: undefined, both: 'oat milk' },
-    { lost: 'mil', sent: 'milk\neggs', there: 'milk', here: undefined, both: 'milk' },
+    // Two pushes without an answer: which of them got there isn't known, so there's no version both
+    // sides surely started from, and the lines of both stay (one taken out there comes back).
+    { lost: 'mil', sent: 'milk', there: 'oat milk', here: undefined, both: 'milk\noat milk' },
+    { lost: 'mil', sent: 'milk\neggs', there: 'milk', here: undefined, both: 'milk\neggs' },
     {
       lost: 'milk\neggs',
       sent: 'milk',
@@ -310,6 +312,11 @@ describe('a task whose device never heard that it had arrived', () => {
       await b.sync();
       for (const e of [a, b])
         expect((await e.storage.get(moved))?.payload?.fields.body ?? '').toBe(both);
+      // That's the end of it: more syncs change nothing, no line comes twice.
+      const copies = () => Promise.all([a, b].map((e) => e.storage.get(moved)));
+      const settled = await copies();
+      for (const e of [a, b, a, b]) await e.sync();
+      expect(await copies()).toEqual(settled);
     },
   );
 });
