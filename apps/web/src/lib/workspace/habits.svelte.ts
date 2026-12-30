@@ -750,8 +750,10 @@ export class HabitUi {
       from !== listId &&
       this.#marked.has(from) &&
       ownsList(from) &&
-      // (archived routines too: they'd go to the trash with it)
-      !this.all.some((x) => x.listId === from && x.id !== h.id);
+      // (archived routines too: they'd go to the trash with it; and one on its way into it)
+      !this.all.some(
+        (x) => x.id !== h.id && (x.listId === from || this.asGoing(x).listId === from),
+      );
     const moved = this.going(
       h.id,
       { listId, ...place },
