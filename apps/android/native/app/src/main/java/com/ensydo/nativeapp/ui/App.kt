@@ -820,9 +820,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val stood = remember { booleanArrayOf(false) }
         for (req in listOfNotNull(ui.under, ui.card)) {
             key(req.nonce) {
-                // Its list; a new task's is where quick add puts it: the list on screen, else the Inbox.
-                val cardList = req.task?.let { it.listId ?: state.spaceId }
-                    ?: if (!req.inbox && (route == Route.Inbox || route is Route.List)) state.spaceId else state.inboxId
+                val cardList = req.listOn(route, state.spaceId, state.inboxId)
                 var gone by remember { mutableStateOf(false) }
                 // @feature:tasks.move
                 // Moved to another list it's another task there: the card goes on with that one.
