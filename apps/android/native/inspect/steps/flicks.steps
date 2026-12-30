@@ -1,0 +1,80 @@
+# Throwaway: a short flick on a phone board, sent both ways (XGaGiSrD).
+other section add "Website relaunch" "Waiting"
+wait 3000
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 4000
+tap view-options
+wait 1200
+tap view-layout
+wait 900
+tap view-layout-board
+wait 1500
+back
+wait 1500
+shot board
+swipe 70%,60% 45%,60% 120
+wait 1500
+swipe 20%,60% 80%,60% 80
+wait 1500
+swipe 70%,60% 45%,60% 120
+wait 1500
+swipe 20%,60% 80%,60% 80
+wait 1500
+swipe 70%,60% 45%,60% 120
+wait 1500
+swipe 20%,60% 80%,60% 80
+wait 1500
+swipe 70%,60% 45%,60% 120
+wait 1500
+swipe 20%,60% 80%,60% 80
+wait 1500
+swipe 70%,60% 45%,60% 120
+wait 1500
+swipe 20%,60% 80%,60% 80
+wait 1500
+swipe 70%,60% 45%,60% 120
+wait 1500
+swipe 20%,60% 80%,60% 80
+wait 1500
+shot after-swipes
+flick 70%,60% 45%,60% 120
+wait 1500
+swipe 20%,60% 80%,60% 80
+wait 1500
+flick 70%,60% 45%,60% 120
+wait 1500
+swipe 20%,60% 80%,60% 80
+wait 1500
+flick 70%,60% 45%,60% 120
+wait 1500
+swipe 20%,60% 80%,60% 80
+wait 1500
+flick 70%,60% 45%,60% 120
+wait 1500
+swipe 20%,60% 80%,60% 80
+wait 1500
+flick 70%,60% 45%,60% 120
+wait 1500
+swipe 20%,60% 80%,60% 80
+wait 1500
+flick 70%,60% 45%,60% 120
+wait 1500
+swipe 20%,60% 80%,60% 80
+wait 1500
+flick 70%,60% 60%,60% 80
+wait 1500
+swipe 20%,60% 80%,60% 80
+wait 1500
+flick 70%,60% 55%,60% 80
+wait 1500
+swipe 20%,60% 80%,60% 80
+wait 1500
+flick 70%,60% 50%,60% 80
+wait 1500
+swipe 20%,60% 80%,60% 80
+wait 1500
+shot after-flicks

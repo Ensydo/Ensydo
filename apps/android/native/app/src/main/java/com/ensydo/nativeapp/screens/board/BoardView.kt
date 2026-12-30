@@ -399,6 +399,7 @@ private class ColumnSnap(
         val (index, was) = from ?: return stock.calculateSnapOffset(velocity)
         val items = state.layoutInfo.visibleItemsInfo
         val start = items.firstOrNull { it.index == index }
+        android.util.Log.w("FlickLook", "let go: speed=$velocity quick=$quick from=$index pulled=${start?.let { (was - away(it)) / it.size }}")
         if (abs(velocity) >= quick || start == null) return stock.calculateSnapOffset(velocity)
         val pulled = (was - away(start)) / start.size
         if (abs(pulled) !in TURN..1f) return stock.calculateSnapOffset(velocity)
