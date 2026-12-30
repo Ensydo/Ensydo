@@ -1178,6 +1178,83 @@ struct SessionTests {
     #expect(tags.rows.filter(\.on).map(\.tag) == ["phone"])
   }
 
+  // @feature:tasks.add-card-picks
+  @Test func filesPickedOnANewTaskGoWithIt() async throws {
+    let s = try await started()
+    let new = NewTask(from: .other, s)
+    let words = Data("120 x 80".utf8)
+    let size = try #require(await s.files.take(words, name: "size.txt", type: "text/plain", for: .newTask))
+    let wrong = try #require(await s.files.take(words, name: "wrong.zip", type: "", for: .newTask))
+    new.add([size, wrong])
+    // Shown as a task's card shows them, from here.
+    await until { new.card?.attachments.count == 2 }
+    #expect(new.card?.attachments.map(\.id) == [size.id, wrong.id])
+    #expect(new.card?.attachments.map(\.group) == [.page, .row])
+    let shown = try #require(new.card?.attachments.first)
+    let opened = try #require(await s.files.open(shown, of: Files.Purpose.newTask.task))
+    #expect(try Data(contentsOf: opened.url) == words)
+    #expect(opened.url.lastPathComponent == "size.txt")
+    s.files.close(opened)
+
+    s.files.letGo([try #require(new.remove(wrong.id))])
+    await until { new.card?.attachments.count == 1 }
+    #expect(s.files.uploads.isEmpty)
+
+    // Without a title: the files are something to add.
+    var draft = NewTask.Draft()
+    #expect(!draft.filled)
+    draft.files = new.takeFiles()
+    draft.unnamed = "Unnamed task"
+    #expect(draft.filled)
+    draft = await new.take(draft)
+    #expect(new.files.isEmpty)
+    #expect(new.card?.attachments.isEmpty == true)
+    let id = try #require(await s.add("", from: .other, draft: draft))
+    let card = try await screen(s, .task(id), as: TaskCard.self) { !$0.attachments.isEmpty }
+    #expect(card.row.title == "Unnamed task")
+    #expect(card.attachments.map(\.name) == ["size.txt"])
+    await until { s.files.uploads.isEmpty }
+
+    // A failed add gives them back, once.
+    new.restore(draft)
+    new.restore(draft)
+    #expect(new.files == [size])
+  }
+
+  // @feature:tasks.add-card-picks
+  @Test func filesOfATaskNeverAddedWaitForTheNext() async throws {
+    let s = try await started()
+    let one = try #require(await s.files.take(Data([1]), name: "1.jpg", type: "", for: .newTask))
+    let late = try #require(await s.files.take(Data([2]), name: "2.jpg", type: "", for: .newTask))
+    var rest = NewTask.Draft()
+    rest.files = [one]
+    s.leave("Frame it", rest, in: s.openStore)
+    // Still being copied as the form closed.
+    s.leave([late], in: s.openStore)
+    #expect(await s.startSyncing() == "new_files")
+    let kept = try #require(s.takeUnadded())
+    #expect(kept.title == "Frame it")
+    #expect(kept.rest.files == [one, late])
+    #expect(s.takeUnadded() == nil)
+
+    // The app was ended with them on its card: a photo may be the only one there is.
+    let again = session()
+    await again.start()
+    let left = try #require(again.takeUnadded())
+    #expect(left.title.isEmpty)
+    #expect(Set(left.rest.files) == [one, late])
+    let id = try #require(await again.add("Frame it", from: .other, draft: left.rest))
+    _ = try await screen(again, .task(id), as: TaskCard.self) { $0.attachments.count == 2 }
+    await until {
+      again.files.uploads.isEmpty
+        && (try? FileManager.default.contentsOfDirectory(atPath: again.files.taken.path)) == []
+    }
+    let last = session()
+    await last.start()
+    #expect(last.takeUnadded() == nil)
+    #expect(last.files.uploads.isEmpty)
+  }
+
   // @feature:tasks.quick-add-keep-text
   @Test func wordsKeptAsTextMeanNothingInThatTask() async throws {
     let s = try await started()

@@ -9,6 +9,9 @@ enum Words {
     if why == "files" {
       return String(localized: "A file is still being attached. Try again in a moment.")
     }
+    if why == "new_files" {
+      return String(localized: "A new task you haven’t added yet has files. Add it first.")
+    }
     return String(localized: "Start syncing didn’t work. Your tasks are all still on this phone.")
   }
 

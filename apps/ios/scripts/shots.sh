@@ -115,6 +115,10 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both upcoming-days -demo YES -tab upcoming -upcoming days
   both upcoming-month -demo YES -tab upcoming -upcoming month
   both card -demo YES -card "Order internet for the new flat"
+  python3 inspect/picture.py "$out/../fence.png" 0.05 && {
+    both new-task -demo YES -add "Paint the fence saturday" -attach "$(cd "$out/.." && pwd)/fence.png"
+    rm "$out/../fence.png"
+  }
   both comments -demo YES -card "Order internet for the new flat" -comments YES
   both calendar -demo YES -tab calendar
   both calendar-layers -demo YES -tab calendar -layers YES
@@ -150,6 +154,7 @@ tests="tour testTour
 restart testLocalProfileSurvivesARestart 150
 reminder testReminder 120
 paste-picture testPasteAPicture
+new-task-files testFilesOnANewTask 50
 formatted-notes testFormattedNotes 70
 routines testRoutines
 add-to-calendar testAddToCalendar
