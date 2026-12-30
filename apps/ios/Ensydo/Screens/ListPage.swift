@@ -290,7 +290,7 @@ private struct InNotebook: ViewModifier {
 
 /// Closes a page that was opened on another one. The page asks for it here and not in one of its
 /// rows, where `dismiss` does nothing.
-private struct Leaving: ViewModifier {
+struct Leaving: ViewModifier {
   let now: Bool
   @Environment(\.dismiss) private var dismiss
 

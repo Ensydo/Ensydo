@@ -94,6 +94,7 @@ public final class Driver: @unchecked Sendable {
   func shareLink(_ input: JSON) -> String? { try? core.shareLink(input: input.text) }
   func taskCalendar(_ input: JSON) -> String? { try? core.taskCalendar(input: input.text) }
   func routineEditor(_ input: JSON) -> String? { try? core.routineEditor(input: input.text) }
+  func filterEditor(_ input: JSON) -> String? { try? core.filterEditor(input: input.text) }
   func whenText(_ input: JSON) -> String? { try? core.whenText(input: input.text) }
   func reminderOther(_ input: JSON) -> String? { try? core.reminderOther(input: input.text) }
 
