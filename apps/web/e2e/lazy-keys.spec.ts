@@ -338,19 +338,21 @@ test('a part that fails to load ahead leaves the page alone; wanted, the page re
 });
 
 // @feature:settings.sections-nav
-test('a part whose stylesheet fails to load ahead still opens with its styles (xDzlhfj8)', async ({
+test('a stylesheet that fails to load ahead leaves the page alone; its part opens with it (xDzlhfj8)', async ({
   browser,
 }) => {
-  // Vite takes a stylesheet that failed once for loaded: only a reload brings it.
+  // Vite takes a stylesheet that failed once for loaded, and the page reloaded for it, under
+  // someone signing in (tC557qOX: two quick Backs cancel what's loading).
   const ctx = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     serviceWorkers: 'block',
   });
   const a = await ctx.newPage();
-  let lost = false;
+  let lost = 0;
+  let back = false;
   await a.route('**/_app/immutable/assets/Settings.*.css', (route) => {
-    if (lost) return route.continue();
-    lost = true;
+    if (back) return route.continue();
+    lost++;
     return route.abort();
   });
   await a.addInitScript(() => {
@@ -358,17 +360,26 @@ test('a part whose stylesheet fails to load ahead still opens with its styles (x
     if (nav?.type === 'reload') sessionStorage.setItem('e2e:reloads', '1');
   });
   await setUp(a, `e2e-lazy-style-${Date.now()}`, (s) => s.tasks(s.inbox, ['Still here']));
-  await expect.poll(() => lost).toBe(true);
-  await expect
-    .poll(() => a.evaluate(() => sessionStorage.getItem('e2e:reloads')).catch(() => null))
-    .toBe('1');
   await expect(tasks(a)).toHaveCount(1);
+  await expect.poll(() => lost).toBeGreaterThan(0);
+  // A reload would come within a moment (it asks the server first).
+  await a.waitForTimeout(1500);
+  // Still lost: that's nothing to the other parts.
+  await a.keyboard.press('Control+k');
+  await expect(a.getByTestId('search-dialog')).toBeVisible();
+  await a.keyboard.press('Escape');
+  await expect(a.getByTestId('search-dialog')).toBeHidden();
+  back = true;
   await openSettings(a);
   await expect(a.getByRole('dialog')).toBeVisible();
+  // (Its rules are there: a lost one's sheet has none.)
   expect(
     await a.evaluate(() =>
-      [...document.styleSheets].some((s) => s.href?.includes('/assets/Settings.')),
+      [...document.styleSheets].some(
+        (s) => s.href?.includes('/assets/Settings.') && s.cssRules.length > 0,
+      ),
     ),
   ).toBe(true);
+  expect(await a.evaluate(() => sessionStorage.getItem('e2e:reloads'))).toBeNull();
   await ctx.close();
 });
