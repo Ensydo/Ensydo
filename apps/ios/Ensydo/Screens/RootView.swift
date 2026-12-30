@@ -720,7 +720,6 @@ private struct Touched: ViewModifier {
   func body(content: Content) -> some View { content.allowsHitTesting(on) }
 }
 
-/// What was just done, with its Undo, for a few seconds.
 /// "Picture edited" over the sheet a new task is written in, where the page's isn't seen.
 struct EditedToast: View {
   @Environment(Session.self) private var session
@@ -729,6 +728,7 @@ struct EditedToast: View {
   }
 }
 
+/// What was just done, with its Undo, for a few seconds.
 private struct UndoToast: View {
   @Environment(Session.self) private var session
   @Environment(Ways.self) private var ways: Ways?

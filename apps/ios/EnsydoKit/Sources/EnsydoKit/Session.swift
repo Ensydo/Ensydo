@@ -102,6 +102,9 @@ public struct Undoable: Hashable, Sendable {
     case picture(String, edited: String, item: String)
     /// The same on the card of a task that isn't added yet.
     case staged(Picked, edited: Picked)
+    /// `picture`, of a drawing.
+    // @feature:attachments.drawing
+    case drawing(String, edited: String, item: String)
   }
 
   /// It's about the card of a task that isn't added yet.
@@ -114,7 +117,9 @@ public struct Undoable: Hashable, Sendable {
       case .file: "fileRemoved"
       case .calendar: "calendarRemoved"
       case .line: "lineDeleted"
+      case .staged(let old, _) where old.type == Drawing.type: "drawingSaved"
       case .picture, .staged: "pictureEdited"
+      case .drawing: "drawingSaved"
       }
     self.init(kind: kind)
     self.lost = lost
@@ -2002,7 +2007,7 @@ public final class Session {
     case .line(let line, let task):
       return send("checklist", "restore", ["id": .string(task), "line": .string(line)])
     case .file(let id, let item): return files.restore(id, to: item)
-    case .picture(let old, let id, let item): return files.putBack(old, for: id, on: item)
+    case .picture(let old, let id, let item), .drawing(let old, let id, let item): return files.putBack(old, for: id, on: item)
     case .staged: return
     case .calendar(let id): return restoreCalendar(id)
     case nil: break
@@ -2586,6 +2591,7 @@ public final class Session {
       answer(name, note)
     case .account(let call, _): answer(call, note)
     case .ended("files", let call, let result):
+      let drawn = files.uploads.first { $0.id == call["transfer"]?.string }?.file.type == Drawing.type
       files.ended(call, result)
       if result["outcome"] == "removed", let id = call["id"]?.string, let item = call["item"]?.string {
         undoable = Undoable(lost: .file(id, item: item))
@@ -2593,7 +2599,8 @@ public final class Session {
       if result["outcome"] == "replaced", let id = result["id"]?.string,
         let old = call["id"]?.string, let item = call["item"]?.string
       {
-        undoable = Undoable(lost: .picture(old, edited: id, item: item))
+        undoable = Undoable(
+          lost: drawn ? .drawing(old, edited: id, item: item) : .picture(old, edited: id, item: item))
       }
     case .ended(let feature, let call, let result):
       if let code = result["code"]?.string, Self.sessionGone.contains(code) { askWhetherEnded() }
