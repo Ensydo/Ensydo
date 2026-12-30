@@ -270,6 +270,30 @@ stop_recording() {
   wait "$recorder" 2>/dev/null || true
   recorder=
 }
+# What the simulator did as a test failed. Its render server can lock itself up: the thread that draws
+# waits for Metal, whose answer waits to free a glass backdrop. Every app then stands still, for good.
+# Only named here: the test stays red.
+stacks() {
+  local name=$1 process pid
+  for process in backboardd Ensydo; do
+    # The simulator's: macOS has no backboardd of its own.
+    pid=$(pgrep -x "$process" | head -1) || continue
+    sample "$pid" 1 -mayDie -file "$out/$name-$process.txt" >/dev/null 2>&1 || true
+  done
+  if stalled "$out/$name-backboardd.txt"; then
+    echo "$name: SIMULATOR STALLED: its render server is locked up (see $name-backboardd.txt)" |
+      tee -a "$out/stalled.txt"
+  fi
+}
+# Both waits, each in every single sample: one that only passes by is no lock-up.
+stalled() {
+  [ -f "$1" ] && awk '
+    { gsub(/^[ +!:|]+/, "") }
+    /^[0-9]+ Thread_/ { all = $1 }
+    /waitUntilScheduled/ && $1 == all { draws = 1 }
+    /BackdropState::~BackdropState/ && $1 == all { frees = 1 }
+    END { exit !(draws && frees) }' "$1"
+}
 # Reads xcodebuild's lines and starts and stops a video as each test does.
 record_each() {
   local line test name
@@ -288,6 +312,7 @@ record_each() {
       ;;
     *"Test Case "*" passed ("* | *"Test Case "*" failed ("*)
       echo "$line"
+      case $line in *" failed ("*) stacks "$name" ;; esac
       stop_recording
       ;;
     # What went wrong, in the job's log too, at once: the videos may never get uploaded.
