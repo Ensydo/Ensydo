@@ -16,6 +16,7 @@ use crate::js::{cmp_text, cmp_utf16, to_number, truthy};
 use crate::links::{LinkSource, LinkTask};
 use crate::merge::max_t;
 use crate::repeat::join_repeat;
+use crate::repo::gone::habit_moved_from;
 use crate::schema::is_personal_only;
 use crate::tags::unique_tags;
 use crate::task_tree::shown_parent;
@@ -671,6 +672,31 @@ impl ViewBuilder {
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&Record> {
         self.entries.get(id).map(|e| &e.record)
+    }
+
+    /// The ID of the routine that was `id` when an event with it was sent, as
+    /// [`habit_here`](crate::repo::gone::habit_here) finds it in storage: `id` while there's a
+    /// record of it, else the one the user `me` moved it to, as their own habitPrefs say.
+    #[must_use]
+    pub fn habit_here<'a>(&'a self, id: &'a str, me: &str) -> &'a str {
+        if self.get(id).is_some() {
+            return id;
+        }
+        self.index
+            .habit_prefs
+            .values()
+            .flat_map(|bag| bag.values())
+            .filter_map(|p| self.get(p))
+            .filter(|p| p.space_id == me)
+            .filter_map(|p| habit_moved_from(p.payload.as_ref()?, id))
+            .filter(|to| self.is(to, &Part::Habit))
+            .filter_map(|to| self.get(to))
+            .min_by(|a, b| {
+                (a.space_id != me)
+                    .cmp(&(b.space_id != me))
+                    .then_with(|| cmp_utf16(&a.id, &b.id))
+            })
+            .map_or(id, |r| r.id.as_str())
     }
 
     /// The IDs of the records there are, in the order their parts came.
