@@ -106,13 +106,16 @@ const keepPending = (p: Pending, json: string, db = app.db): Promise<void> => {
   const key = pendingKey(p.owner.id, p.addedAt);
   return oneTab(key, async () => {
     const now = await readPending(key, db);
-    if (!now || now.p.at === p.base) return writePending(p, json, key, db);
-    const { merge } = await import('./island');
+    if (!now) return writePending(p, json, key, db);
+    // What it learned while it waited is kept: it may have got a new task, or `sent` came.
+    const { owner } = now.p;
     const seen = [...new Set([...p.seen, ...now.p.seen])];
-    // (Its owner: it may have got a new task meanwhile. Later than it: `deliver` sends it again.)
+    if (now.p.at === p.base) return writePending({ ...p, owner, seen }, json, key, db);
+    const { merge } = await import('./island');
+    // (Later than it: `deliver` sends it again.)
     const at = Math.max(p.at, now.p.at + 1);
     await writePending(
-      { ...p, owner: now.p.owner, seen, at, base: now.p.at },
+      { ...p, owner, seen, at, base: now.p.at },
       merge(json, await now.json.text()),
       key,
       db,
@@ -201,8 +204,11 @@ function tooBig(name: string, size: number): boolean {
   return true;
 }
 
-/** What an editor kept whose page went away with it open: saved now, as if it had been closed. */
-async function takeLeftOpen(engine: SyncEngine, is: (key: string) => boolean) {
+/**
+ * What an editor kept whose page went away with it open: saved now, as if it had been closed. One
+ * too big to go up stays as it is until that drawing is opened (`opening`), to make it smaller.
+ */
+async function takeLeftOpen(engine: SyncEngine, is: (key: string) => boolean, opening = false) {
   const take = async (key: string) => {
     const { db } = app;
     if (!db || app.engine !== engine) return;
@@ -211,8 +217,10 @@ async function takeLeftOpen(engine: SyncEngine, is: (key: string) => boolean) {
     const { p, json } = left;
     const waiting = await readPending(pendingKey(p.owner.id, p.addedAt), db);
     // (Gone right after it was saved, before its own row was dropped: it's all there.)
-    if (waiting?.p.from !== key && !tooBig(p.name, json.size))
+    if (waiting?.p.from !== key) {
+      if (!opening && tooBig(p.name, json.size)) return void refused.add(key);
       await keepPending({ ...p, from: key }, await json.text(), db);
+    }
     await sealed(db).drafts.delete(key);
   };
   for (const key of await waitingKeys(app.db, is))
@@ -250,7 +258,7 @@ export async function openDrawing(owner: Owner, a: Attachment | null, readOnly =
     if (!a) return undefined;
     const versions = versionsOf(live, a);
     const mine = openKey(owner.id, a.addedAt, '');
-    if (!readOnly) await takeLeftOpen(engine, (k) => k.startsWith(mine));
+    if (!readOnly) await takeLeftOpen(engine, (k) => k.startsWith(mine), true);
     const waiting = readOnly ? null : await readPending(pendingKey(owner.id, a.addedAt));
     if (open) open.base = waiting?.p.at;
     const texts = await Promise.all(
@@ -526,7 +534,7 @@ function tell(
 export async function sendWaitingDrawings(adopt: Adopt) {
   const engine = app.engine;
   if (!engine) return;
-  await takeLeftOpen(engine, isOpenKey);
+  await takeLeftOpen(engine, (k) => isOpenKey(k) && !refused.has(k));
   const keys = await waitingKeys(app.db, (k) => isPendingKey(k) && !refused.has(k));
   await Promise.all(keys.map((k) => deliver(engine, k, { adopt })));
 }
