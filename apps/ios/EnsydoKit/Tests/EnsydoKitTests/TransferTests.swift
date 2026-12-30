@@ -240,6 +240,67 @@ struct FilesTests {
     #expect(left().isEmpty)
   }
 
+  private static let original = try! JSONDecoder().decode(
+    Attachment.self,
+    from: Data(
+      #"{"id":"a1","name":"Fence.webp","type":"image/webp","kind":"image","group":"media","label":"WEBP"}"#.utf8))
+
+  // @feature:attachments.edit-picture
+  @Test func anEditedPictureTakesTheOriginalsPlace() async throws {
+    let s = Stand(folder)
+    let edited = try #require(
+      await s.files.edited(Self.original, of: "t1") { try Data("edited".utf8).write(to: $0) })
+    // What it's written as.
+    #expect((edited.name, edited.type) == ("Fence.jpg", "image/jpeg"))
+    s.files.replace("a1", on: "t1", with: edited)
+    let sent = try #require(s.sent.last)
+    #expect(sent["event"] == "replace")
+    #expect((sent["item"], sent["id"], sent["source"]) == ("t1", "a1", .string(edited.id)))
+    #expect((sent["name"], sent["kind"], sent["size"]) == ("Fence.jpg", "image/jpeg", 6))
+    #expect(s.files.uploads.map(\.item) == ["t1"])
+    s.end("replace", ["outcome": "replaced", "id": "a2"])
+    #expect(s.files.uploads.isEmpty)
+    await gone()
+    #expect(left().isEmpty)
+
+    s.files.putBack("a1", for: "a2", on: "t1")
+    #expect(s.sent.last == ["event": "putBack", "item": "t1", "id": "a2", "old": "a1"])
+  }
+
+  // @feature:attachments.edit-picture
+  @Test func anEditThatFailedIsTriedAgainAlsoAfterTheAppWasEnded() async throws {
+    let first = Stand(folder)
+    let edited = try #require(
+      await first.files.edited(Self.original, of: "t1") { try Data("edited".utf8).write(to: $0) })
+    first.files.replace("a1", on: "t1", with: edited)
+    first.end("replace", ["outcome": "failed", "code": "unreachable"])
+    first.files.retry(try #require(first.files.uploads.first))
+    #expect((first.sent.last?["event"], first.sent.last?["id"]) == ("replace", "a1"))
+
+    let again = Stand(folder)
+    await again.files.offerLeft()
+    let upload = try #require(again.files.uploads.first)
+    #expect((upload.item, upload.file, upload.problem) == ("t1", edited, "interrupted"))
+    again.files.retry(upload)
+    #expect((again.sent.last?["event"], again.sent.last?["id"]) == ("replace", "a1"))
+    // The original went on another device: the edited one stays, as a file of its own.
+    again.end("replace", ["outcome": "failed", "code": "not_found"])
+    again.files.retry(try #require(again.files.uploads.first))
+    #expect((again.sent.last?["event"], again.sent.last?["id"]) == ("attach", nil))
+  }
+
+  // @feature:attachments.edit-picture
+  @Test func anEditThatCantBeWrittenLeavesNothing() async throws {
+    let s = Stand(folder)
+    #expect(
+      await s.files.edited(Self.original, of: "t1") {
+        try Data([1]).write(to: $0)
+        throw CocoaError(.fileWriteOutOfSpace)
+      } == nil)
+    await gone()
+    #expect(left().isEmpty)
+  }
+
   /// The system may end the app halfway through an upload (NiD9toj7).
   // @feature:attachments.add
   @Test func aPickedFileIsOfferedAgainAfterTheAppWasEnded() async throws {
