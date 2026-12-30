@@ -62,6 +62,64 @@ class TakenFiles(dirOf: () -> File) {
         }
     }
 
+    // @feature:attachments.edit-picture
+    /** A new folder for a picture being edited: a copy of [original], for [item], to take the place of [replaces]; it holds no taken file until it's [edited]. Null when it can't be made. */
+    fun edit(original: File, item: String, replaces: Replaces?): File? = try {
+        dir.mkdirs()
+        val folder = Files.createTempDirectory(dir.toPath(), "t").toFile()
+        try {
+            File(folder, ITEM).writeText(item)
+            replaces?.let { File(folder, REPLACES).writeText(it.id + "\n" + it.type) }
+            original.copyTo(File(folder, ORIGINAL))
+            folder
+        } catch (_: IOException) {
+            null.also { folder.deleteRecursively() }
+        }
+    } catch (_: IOException) {
+        null
+    }
+
+    /** The edits so far of the picture in [folder] are now [text]. Replaced as a whole; false when they couldn't be written. */
+    fun edits(folder: File, text: String): Boolean {
+        val next = File(folder, NEXT)
+        return runCatching {
+            next.writeText(text)
+            Files.move(next.toPath(), File(folder, EDITS).toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        }.onFailure { next.delete() }.isSuccess
+    }
+
+    /** The edits kept in [folder]. */
+    fun edits(folder: File): String? = runCatching { File(folder, EDITS).readText() }.getOrNull()
+
+    /** The folders of edited pictures that aren't written yet. */
+    fun unfinished(): List<File> = folders().filter { File(it, EDITS).isFile && takenIn(it) == null }
+
+    /** The edited picture of [folder], written by [write] from its original, is now its taken file, called [name]; null when it couldn't be written (then all stays). */
+    fun edited(folder: File, name: String, write: (original: File, to: File) -> Boolean): File? {
+        if (!isBare(name) || name in OURS) return null
+        val next = File(folder, NEXT)
+        val file = File(folder, name)
+        return runCatching {
+            check(write(File(folder, ORIGINAL), next))
+            Files.move(next.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            listOf(ORIGINAL, EDITS, TRYING).forEach { File(folder, it).delete() }
+            file
+        }.onFailure { next.delete() }.getOrNull()
+    }
+
+    /** The edited picture of [folder] is about to be written at a start; true when the app ended in the one before (then it's left out this once). */
+    fun trying(folder: File): Boolean = File(folder, TRYING).let { it.delete() || runCatching { it.createNewFile() }.isFailure }
+
+    /** That start got past it. */
+    fun tried(folder: File) {
+        File(folder, TRYING).delete()
+    }
+
+    /** The picture being edited in [folder] goes, with its edits. */
+    fun dropEdit(folder: File) {
+        if (folder.parentFile?.canonicalFile == dir.canonicalFile) folder.deleteRecursively()
+    }
+
     // @feature:attachments.drawing
     /** Taken file [file] now holds [text] (a drawing's changes so far). Replaced as a whole, so an app ended meanwhile leaves the one before; false when it couldn't be written. */
     fun rewrite(file: File, text: String): Boolean {
@@ -139,11 +197,11 @@ class TakenFiles(dirOf: () -> File) {
      * Deletes what's left from before [olderThan] that holds nothing to lose: a folder without a
      * photo or scan in it, or with an empty one (the camera left without writing). A file with
      * something in it is the only copy of a photo whose upload never succeeded: it stays, and
-     * [leftovers] offers it again. A newer folder may be a photo the camera app is writing while
+     * [leftovers] offers it again; so do a picture's edits ([unfinished]). A newer folder may be a photo the camera app is writing while
      * this process was restarted: it stays too.
      */
     fun sweep(olderThan: Long): Int =
-        folders().filter { it.lastModified() < olderThan && (takenIn(it)?.length() ?: 0L) == 0L }.count { it.deleteRecursively() }
+        folders().filter { it.lastModified() < olderThan && !File(it, EDITS).isFile && (takenIn(it)?.length() ?: 0L) == 0L }.count { it.deleteRecursively() }
 
     /**
      * Deletes every taken file, the ones whose upload never succeeded included, and the capture
@@ -201,11 +259,18 @@ class TakenFiles(dirOf: () -> File) {
         /** Next to an edited picture: what it takes the place of ([Replaces]). */
         private const val REPLACES = ".replaces"
 
-        /** The taken file itself while it's written anew ([rewrite]). */
+        /** The taken file itself while it's written anew ([rewrite]), or a picture's edits are. */
         private const val NEXT = ".next"
 
+        /** A picture being edited, as it was, and its edits so far. */
+        private const val ORIGINAL = ".original"
+        private const val EDITS = ".edits"
+
+        /** While a start writes it with them. */
+        private const val TRYING = ".trying"
+
         /** The names next to a taken file, never one's own. */
-        private val OURS = setOf(ITEM, NEXT_ITEM, REPLACES, NEXT)
+        private val OURS = setOf(ITEM, NEXT_ITEM, REPLACES, NEXT, ORIGINAL, EDITS, TRYING)
 
         /** In the folder: the capture under way. */
         private const val PENDING = ".pending"
