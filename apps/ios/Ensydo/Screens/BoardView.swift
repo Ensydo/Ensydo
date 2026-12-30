@@ -267,13 +267,10 @@ struct BoardCards: View {
       BoardTask(card: card, options: options, showList: showList, fold: fold)
         .overlay(alignment: .top) { if over == card.id { Self.mark } }
         .contentShape(.dragPreview, .rect(cornerRadius: 8, style: .continuous))
-        .modifier(Holding(task: picking?.on == true ? nil : card.rows.first?.task))
-        .modifier(Dragged(id: picking?.on == true || !drags ? nil : card.id))
-        .dropDestination(for: String.self) { ids, _ in
-          letGo(ids, before: card.id)
-        } isTargeted: {
-          target(card.id, $0)
-        }
+        .modifier(
+          CardTrial(
+            task: card.rows.first?.task, id: card.id,
+            letGo: { letGo($0, before: card.id) }, target: { target(card.id, $0) }))
     }
     // The room under the last card, also of a column without any.
     Color.clear.frame(minHeight: 240)
@@ -312,5 +309,27 @@ struct BoardCards: View {
     func body(content: Content) -> some View {
       if let id { content.draggable({ TouchTrial.log("lifted"); return id }()) } else { content }
     }
+  }
+}
+
+/// A TRIAL, never to land.
+private struct CardTrial: ViewModifier {
+  let task: TaskRow?
+  let id: String
+  let letGo: @MainActor ([String]) -> Bool
+  let target: @MainActor (Bool) -> Void
+
+  @ViewBuilder func body(content: Content) -> some View {
+    switch TouchTrial.arm {
+    case "order", "both":
+      drops(content.draggable(id).modifier(Holding(task: task)))
+    case "nodrag": drops(content.modifier(Holding(task: task)))
+    case "nodrop": content.modifier(Holding(task: task)).draggable(id)
+    default: drops(content.modifier(Holding(task: task)).draggable(id))
+    }
+  }
+
+  private func drops(_ view: some View) -> some View {
+    view.dropDestination(for: String.self) { ids, _ in letGo(ids) } isTargeted: { target($0) }
   }
 }

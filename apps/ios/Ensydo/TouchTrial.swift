@@ -4,6 +4,9 @@ import UIKit
 
 /// A TRIAL, never to land: when a touch began, moved and ended by the app's own clock.
 nonisolated enum TouchTrial {
+  /// How a board's card has its menu: now | gone (a row without one has none, not an empty one) |
+  /// order (draggable inside) | both | nodrag | nodrop.
+  static let arm = UserDefaults.standard.string(forKey: "cardarm") ?? "now"
   static func log(_ what: String) {
     let line = String(format: "%.3f %@\n", CACurrentMediaTime(), what)
     let path = "/tmp/ensydo-touches.log"

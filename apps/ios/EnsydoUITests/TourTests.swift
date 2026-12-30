@@ -1706,35 +1706,46 @@ nonisolated final class TourTests: XCTestCase {
 
   @MainActor private func cardHolds(_ part: Int) {
     continueAfterFailure = true
-    let app = launch("-demo", "YES", "-list", "Groceries")
-    see(app.descendants(matching: .any)["open Oat milk"].firstMatch, "the list", 40)
-    app.buttons["list menu"].tap()
-    app.buttons["view options"].tap()
-    let board = app.buttons["Board"].firstMatch
-    see(board, "the layouts")
-    look(1)
-    board.tap()
-    see(app.switches["Cards"].firstMatch, "that it can have cards")
-    look(1)
-    closeOptions(app)
-    let milk = app.descendants(matching: .any)["open Oat milk"].firstMatch
-    see(milk, "the card")
-    let holds = [1.2, 3]
-    for turn in 1...24 {
-      let hold = holds[(turn + part) % holds.count]
+    for arm in part == 1 ? ["now", "gone", "nodrop"] : ["order", "both", "nodrag"] {
+      let app = launch("-demo", "YES", "-list", "Groceries", "-cardarm", arm)
+      see(app.descendants(matching: .any)["open Oat milk"].firstMatch, "the list", 40)
+      app.buttons["list menu"].tap()
+      app.buttons["view options"].tap()
+      let board = app.buttons["Board"].firstMatch
+      see(board, "the layouts")
       look(1)
-      _ = seen()
-      let from = Date()
-      milk.press(forDuration: hold)
-      let took = Date().timeIntervalSince(from)
-      let menu = app.buttons["Section"].firstMatch.waitForExistence(timeout: 10)
-      print(
-        " | PRESS card \(hold) \(part)/\(turn) \(menu ? "menu" : "NOTHING")"
-          + " took \(String(format: "%.1f", took)) | \(seen())")
-      if menu {
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
-        _ = app.buttons["Section"].firstMatch.waitForNonExistence(timeout: 10)
+      board.tap()
+      see(app.switches["Cards"].firstMatch, "that it can have cards")
+      look(1)
+      closeOptions(app)
+      let milk = app.descendants(matching: .any)["open Oat milk"].firstMatch
+      let sourdough = app.descendants(matching: .any)["open Sourdough"].firstMatch
+      see(milk, "the card")
+      for turn in 1...8 {
+        look(1)
+        _ = seen()
+        milk.press(forDuration: turn % 2 == 0 ? 1.2 : 2)
+        let menu = app.buttons["Priority"].firstMatch.waitForExistence(timeout: 6)
+        print(" | PRESS card \(arm) \(turn) \(menu ? "menu" : "NOTHING") | \(seen())")
+        if menu {
+          app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+          _ = app.buttons["Priority"].firstMatch.waitForNonExistence(timeout: 10)
+        }
       }
+      // It's still dragged: above Basil, and back above Coffee beans.
+      for turn in 1...4 {
+        look(1)
+        _ = seen()
+        let to = app.descendants(matching: .any)["open \(turn % 2 == 1 ? "Basil" : "Coffee beans")"]
+          .firstMatch
+        let before = milk.frame.minY < sourdough.frame.minY
+        milk.press(
+          forDuration: 0.5, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1)
+        look(2)
+        let after = milk.frame.minY < sourdough.frame.minY
+        print(" | PRESS drag \(arm) \(turn) \(before != after ? "moved" : "STAYED") | \(seen())")
+      }
+      app.terminate()
     }
   }
 

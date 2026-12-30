@@ -160,7 +160,11 @@ struct Holding: ViewModifier {
   let task: TaskRow?
 
   func body(content: Content) -> some View {
-    content.contextMenu { if let task { TaskMenu(task: task) } }
+    if task == nil, ["gone", "both"].contains(TouchTrial.arm) {
+      content
+    } else {
+      content.contextMenu { if let task { TaskMenu(task: task) } }
+    }
   }
 }
 
