@@ -181,6 +181,8 @@ struct ListPage: View {
           spot = list.adding(before: to, of: lines)
         }
         PageEdge(Jump.bottom)
+      } else {
+        PageLoading()
       }
     }
     .page()
