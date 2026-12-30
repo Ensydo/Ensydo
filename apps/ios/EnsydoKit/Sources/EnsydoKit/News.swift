@@ -183,15 +183,16 @@ public final class NewsDesk {
     if inView() { own = now } else { ownGone(now.round) }
   }
 
-  /// The demo's: a change that came from another device, to `task`, "Buy stamps". The core knows
-  /// nothing of it.
+  /// The title of `sampleOwn`'s task.
+  public static let sample = "Buy stamps"
+  /// The demo's: a change that came from another device, to `task`. The core knows nothing of it.
   public func sampleOwn(_ task: String) {
     screen.onModel = nil
     let own = """
       {"events": [], "own": {"round": 1, "icon": "computer", "count": 1, "listId": "l",
         "taskId": "\(task)",
         "device": {"kind": "browser", "browser": "Chrome", "os": "Windows"}, "others": [],
-        "lines": [{"taskId": "\(task)", "subject": "Buy stamps",
+        "lines": [{"taskId": "\(task)", "subject": "\(Self.sample)",
           "changes": [{"said": "completed", "dateOnly": false}]}]}}
       """
     self.own = (try? JSONDecoder().decode(News.self, from: Data(own.utf8)))?.own

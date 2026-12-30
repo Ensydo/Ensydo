@@ -19,7 +19,7 @@ struct EnsydoApp: App {
             if !Launch.steps { session.first.hide(quietly: true) }
             await session.fillDemo(long: UserDefaults.standard.bool(forKey: "long"))
             if Launch.routines { await session.fillDemoRoutines() }
-            if Launch.ownNews, let task = await session.add("Buy stamps", from: .other) {
+            if Launch.ownNews, let task = await session.add(NewsDesk.sample, from: .other) {
               session.news.sampleOwn(task)
             }
             Launch.filled = true
