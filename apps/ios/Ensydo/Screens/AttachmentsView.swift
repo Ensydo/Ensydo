@@ -7,6 +7,8 @@ import SwiftUI
 // @feature:attachments.add
 struct AttachmentsView: View {
   let card: TaskCard
+  /// Takes one off a task that isn't added yet.
+  var letGo: ((Attachment) -> Void)?
   @Environment(Session.self) private var session
 
   /// Whether there's anything to show.
@@ -22,7 +24,8 @@ struct AttachmentsView: View {
         .accessibilityAddTraits(.isHeader)
       FilesView(
         files: card.attachments, item: card.id,
-        remove: card.viewOnly == true ? nil : { session.files.remove($0.id, from: card.id) })
+        remove: letGo
+          ?? (card.viewOnly == true ? nil : { session.files.remove($0.id, from: card.id) }))
       ForEach(uploads) { UploadRow(upload: $0) }
     }
     .animation(.snappy, value: uploads.map(\.id))

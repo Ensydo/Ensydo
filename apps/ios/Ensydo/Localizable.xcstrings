@@ -2767,6 +2767,16 @@
         }
       }
     },
+    "A new task you haven’t added yet has files. Add it first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine neue Aufgabe, die noch nicht hinzugefügt ist, hat Dateien. Füge sie zuerst hinzu."
+          }
+        }
+      }
+    },
     "A picture you shared couldn’t be saved. Ensydo tries again later.": {
       "localizations": {
         "de": {
