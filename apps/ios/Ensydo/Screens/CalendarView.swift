@@ -10,6 +10,7 @@ struct CalendarView: View {
   /// `2026-12`; nil: this one, also after midnight on the last.
   @State private var month: String?
   @Environment(OpenCard.self) private var card
+  @Environment(Planning.self) private var planning: Planning?
   /// A task is being dragged: no swipe to another month.
   @State private var holding = false
   /// Which way the page last turned: 1 on, -1 back.
@@ -82,7 +83,7 @@ struct CalendarView: View {
         step(.chevronLeft, "Previous month") { go(to: shown.prev, shown, -1) }
         step(.chevronRight, "Next month") { go(to: shown.next, shown, 1) }
       }
-      CalendarMenu(hub: hub)
+      CalendarMenu(hub: hub, planning: planning)
     }
   }
 

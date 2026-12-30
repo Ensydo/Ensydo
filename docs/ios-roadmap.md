@@ -32,16 +32,15 @@ Backups (download, restore, the recovery key, daily ones into a folder), making 
 
 _Missing:_ passkeys, which need the paid account (associated domains, step 4).
 
-### 3. What people do every day (built, but for Plan)
+### 3. What people do every day (built)
 
-Comments, attachments, sharing, groups, Updates, the calendar, boards, notebooks, import, templates, first steps and tips.
+Comments, attachments, sharing, groups, Updates, the calendar with its Plan mode, boards, notebooks, import, templates, first steps and tips.
 
 _Missing_, in this order:
 
-1. The calendar's Plan mode.
-2. Editing a picture before it's attached, and drawings.
-3. Notes written with their looks, as on Android: they're shown so, but edited as Markdown.
-4. What the manifest calls `partial` or has no `ios` entry for, by how often it's used.
+1. Editing a picture before it's attached, and drawings.
+2. Notes written with their looks, as on Android: they're shown so, but edited as Markdown.
+3. What the manifest calls `partial` or has no `ios` entry for, by how often it's used.
 
 ### 4. On a phone: TestFlight
 
