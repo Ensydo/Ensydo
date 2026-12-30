@@ -13,7 +13,14 @@
  * });
  * ```
  */
-import { test, watchHotPaths, type CDPSession, type Page } from './fixtures';
+import {
+  test,
+  watchHotPaths,
+  type CDPSession,
+  type ConsoleMessage,
+  type Page,
+  type Request,
+} from './fixtures';
 import { ALL_SCENARIOS, VIEWPORTS, type MotionAction } from '../src/lib/motion-lab/scenarios';
 import type { Recording } from '../src/lib/motion-lab/probe';
 import type { Gesture } from '../src/lib/motion-lab/stage';
@@ -53,6 +60,65 @@ export interface StageOptions extends Omit<StageConfig, 'scenario'> {
   setup?: boolean;
 }
 
+/**
+ * What the page did while it loaded, for a stage that never came up: a timeout alone left nothing to
+ * tell a script that failed from a request that hung (card-frames phone-note on the phone, AGvzrtMO).
+ */
+function watchLoad(page: Page) {
+  const open = new Set<Request>();
+  const said: string[] = [];
+  let finished = 0;
+  const on = {
+    request: (r: Request) => void open.add(r),
+    requestfinished: (r: Request) => void (open.delete(r) && finished++),
+    requestfailed: (r: Request) => {
+      open.delete(r);
+      said.push(`failed: ${r.url()} (${r.failure()?.errorText})`);
+    },
+    pageerror: (e: Error) => void said.push(`page error: ${e.message}`),
+    console: (m: ConsoleMessage) => {
+      if (m.type() === 'error') said.push(`console: ${m.text()}`);
+    },
+    crash: () => void said.push('the page crashed'),
+  };
+  page.on('request', on.request);
+  page.on('requestfinished', on.requestfinished);
+  page.on('requestfailed', on.requestfailed);
+  page.on('pageerror', on.pageerror);
+  page.on('console', on.console);
+  page.on('crash', on.crash);
+  return {
+    stop() {
+      page.off('request', on.request);
+      page.off('requestfinished', on.requestfinished);
+      page.off('requestfailed', on.requestfailed);
+      page.off('pageerror', on.pageerror);
+      page.off('console', on.console);
+      page.off('crash', on.crash);
+    },
+    async story() {
+      // (A page that hangs answers nothing: that's an answer too.)
+      const state = await Promise.race([
+        page
+          .evaluate(
+            () =>
+              `${location.href}, ${document.readyState}, ${document.visibilityState}, on it: ${JSON.stringify(document.body?.innerText.slice(0, 200) ?? '')}`,
+          )
+          .catch((e: unknown) => `no answer (${String(e)})`),
+        new Promise<string>((done) =>
+          setTimeout(() => done("the page didn't answer in 5 s"), 5000),
+        ),
+      ]);
+      const waiting = [...open].map((r) => r.url());
+      return [
+        state,
+        `${finished} requests done, ${waiting.length} still open${waiting.length ? `: ${waiting.slice(0, 10).join(', ')}` : ''}`,
+        ...said.slice(0, 20),
+      ].join('\n  ');
+    },
+  };
+}
+
 export type Stage = Awaited<ReturnType<typeof openStage>>;
 
 /** Opens `scenario` on the stage in `page` and waits for it to be ready (and its setup done). */
@@ -75,8 +141,17 @@ export async function openStage(page: Page, scenario: string, options: StageOpti
   );
   if (init) await page.addInitScript(init, arg as never);
   // (Absolute: an Android device's context has no baseURL, card-frames.spec.ts.)
-  await page.goto(new URL('/?motion-stage', test.info().project.use.baseURL).href);
-  await page.waitForFunction(() => !!window.motionStage, null, { timeout: 60_000 });
+  const load = watchLoad(page);
+  try {
+    await page.goto(new URL('/?motion-stage', test.info().project.use.baseURL).href);
+    await page.waitForFunction(() => !!window.motionStage, null, { timeout: 60_000 });
+  } catch (err) {
+    throw new Error(`${scenario}: the stage didn't load. ${await load.story()}\n${String(err)}`, {
+      cause: err,
+    });
+  } finally {
+    load.stop();
+  }
   await page.evaluate(() => window.motionStage!.ready);
   // Touch where the context has it (a phone): taps, not clicks.
   const phone = await page.evaluate(() => navigator.maxTouchPoints > 0);
