@@ -3300,7 +3300,7 @@
   "help_tips_desc": "Die schnelleren Wege, jeweils mit kurzer Vorführung. Ausprobieren schließt die Einstellungen und zeigt auf den Knopf.",
   "help_try": "Ausprobieren",
   "help_card_add_drag": "+ an die Stelle ziehen",
-  "help_card_add_drag_text": "Halte + gedrückt und zieh es in die Liste: Die neue Aufgabe kommt genau dorthin, wo du loslässt. Auf dem Eingang-Chip, der dabei erscheint, landet sie im Eingang.",
+  "help_card_add_drag_text": "Halte + gedrückt und zieh es in die Liste: Die neue Aufgabe kommt genau dorthin, wo du loslässt. Zwischen Routinen entsteht dort eine neue Routine. Auf dem Eingang-Chip, der dabei erscheint, landet sie im Eingang.",
   "help_card_bar_slide": "Auf der Leiste gleiten",
   "help_card_bar_slide_text": "Drück einen Knopf der Leiste, gleite hoch zum Ziel und lass los: ein Zug statt zwei Tipps.",
   "help_card_swipe": "Aufgabe wischen",
