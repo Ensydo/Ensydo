@@ -35,6 +35,8 @@ interface Said {
   t: string;
   id?: number;
   json?: string | null;
+  /** Whether the canvas was there, and nothing about loading, as it was said */
+  there?: boolean;
 }
 
 /** The page as the WebView has it, and the app's end of its port; `asked`: what it asked for that isn't its own. */
@@ -67,7 +69,14 @@ async function open(page: Page, message: Record<string, unknown>) {
     const { port1, port2 } = new MessageChannel();
     w.said = [];
     w.app = port1;
-    port1.onmessage = (e) => w.said.push(JSON.parse(e.data as string) as Said);
+    port1.onmessage = (e) => {
+      const m = JSON.parse(e.data as string) as Said;
+      if (m.t === 'opened')
+        m.there =
+          !!document.querySelector('canvas.interactive') &&
+          !document.querySelector('.LoadingMessage');
+      w.said.push(m);
+    };
     window.postMessage('port', '*', [port2]);
     port1.postMessage(JSON.stringify(m));
   }, message);
@@ -145,6 +154,19 @@ test('a drawing opens, is drawn on and comes back to the app, with nothing asked
   await say(page, { t: 'ask', id: 1 });
   await expect.poll(() => said(page, 'scene')).toHaveLength(1);
   expect(types((await said(page, 'scene'))[0]!.json)).toEqual(['rectangle', 'rectangle']);
+});
+
+// @feature:attachments.drawing
+test('the page says that it is open once the drawing is there, not while it loads', async ({
+  page,
+}) => {
+  // German is loaded on its own, after the page.
+  for (const lang of ['en', 'de']) {
+    await open(page, { ...opening, json: drawing(), lang });
+    await expect.poll(() => said(page, 'opened')).toEqual([{ t: 'opened', there: true }]);
+  }
+  await say(page, { t: 'ask', id: 1 });
+  await expect.poll(() => said(page, 'scene')).toEqual([{ t: 'scene', id: 1, json: null }]);
 });
 
 /** A drawing with a rectangle in it, and whatever else is `put` into it */

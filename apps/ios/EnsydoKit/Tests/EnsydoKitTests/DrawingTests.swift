@@ -200,6 +200,17 @@ import Testing
     #expect(await drawing.close())
   }
 
+  @Test func aPageThatDoesntOpenWhatItWasGivenIsGivenUp() async throws {
+    let drawing = Drawing(new: "Drawing", for: .init(task: "t1", comment: false), s.files) { _, _ in }
+    drawing.start(dark: false, german: false)
+    // It came in time, and has as long again for the drawing.
+    drawing.patience.load = .milliseconds(50)
+    let page = Page(drawing)
+    try await until { !page.told.isEmpty }
+    try await until { drawing.stage == .failed }
+    #expect(await drawing.close())
+  }
+
   @Test func aPageIosEndedGetsASuccessorWithWhatWasDrawn() async throws {
     var placed: [Picked] = []
     let drawing = Drawing(new: "Drawing", for: .init(task: "t1", comment: false), s.files) { file, _ in
