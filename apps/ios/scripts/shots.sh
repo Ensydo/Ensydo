@@ -241,10 +241,12 @@ quarter() {
 case $part in
 tests-1)
   # The trial, on a machine as busy as a slow one.
-  tests="hold-1 testCardHold1 900"
+  tests=$(for n in 1 2 3; do echo "plus-$n testPlusPress$n 900"; done)
+  for _ in 1 2; do (while :; do :; done) & burners+=($!); done
   ;;
 tests-2)
-  tests="hold-2 testCardHold2 900"
+  tests=$(for n in 1 2 3; do echo "plus-$n testPlusPress$n 900"; done)
+  for _ in 1 2; do (while :; do :; done) & burners+=($!); done
   ;;
 esac
 

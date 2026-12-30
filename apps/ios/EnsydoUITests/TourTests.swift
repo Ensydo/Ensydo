@@ -1679,8 +1679,8 @@ nonisolated final class TourTests: XCTestCase {
 
   @MainActor private func plusPresses(_ part: Int) {
     continueAfterFailure = true
-    let rests = [0.5, 0.6, 0.7]
-    for turn in 1...15 {
+    let rests = [0.5]
+    for turn in 1...20 {
       let rest = rests[(turn + part) % rests.count]
       let app = launch("-demo", "YES", "-list", "Groceries")
       let basil = app.descendants(matching: .any)["open Basil"].firstMatch
@@ -1689,16 +1689,16 @@ nonisolated final class TourTests: XCTestCase {
         continue
       }
       look(1)
-      _ = seen()
+      let before = seen().components(separatedBy: "; ").filter { $0.contains("still") }.count
       let from = Date()
       app.buttons["add"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
         forDuration: rest, thenDragTo: basil.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.1)),
-        withVelocity: .slow, thenHoldForDuration: 12)
+        withVelocity: .slow, thenHoldForDuration: 3)
       let took = Date().timeIntervalSince(from)
       let sheet = app.field("new task").waitForExistence(timeout: 15)
       let menu = app.buttons["Note"].exists
       print(
-        " | PRESS plus \(rest) \(part)/\(turn) \(sheet ? "dropped" : menu ? "MENU" : "NOTHING")"
+        " | PRESS plus \(rest) \(part)/\(turn) stalls before \(before) \(sheet ? "dropped" : menu ? "MENU" : "NOTHING")"
           + " took \(String(format: "%.1f", took)) | \(seen())")
       app.terminate()
     }
