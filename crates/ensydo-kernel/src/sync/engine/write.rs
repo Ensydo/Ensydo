@@ -240,8 +240,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         r: &RecordRef,
         mut f: impl FnMut(Option<&Obj>) -> Result<Obj>,
     ) -> Result<()> {
-        self.write_each(std::slice::from_ref(r), &mut |cur, _| f(cur), Log::Own)
-            .await
+        self.write_each(
+            std::slice::from_ref(r),
+            &mut |cur, _| f(cur),
+            Log::Own,
+            None,
+        )
+        .await
     }
 
     /// `write` for what was changed elsewhere, such as in a task's old list after it was moved
@@ -254,8 +259,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         r: &RecordRef,
         mut f: impl FnMut(Option<&Obj>) -> Result<Obj>,
     ) -> Result<()> {
-        self.write_each(std::slice::from_ref(r), &mut |cur, _| f(cur), Log::Brought)
-            .await
+        self.write_each(
+            std::slice::from_ref(r),
+            &mut |cur, _| f(cur),
+            Log::Brought,
+            None,
+        )
+        .await
     }
 
     /// `writeMany`: like `write` for several records, in one storage transaction: either all
@@ -271,7 +281,21 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         history: bool,
     ) -> Result<()> {
         let log = if history { Log::Own } else { Log::None };
-        self.write_each(refs, &mut f, log).await
+        self.write_each(refs, &mut f, log, None).await
+    }
+
+    /// [`SyncEngine::write_many`] for copies of records: one this makes gets, in the same
+    /// transaction, the last synced version of what it was made from (`synced`, by copy), as what
+    /// its texts merge against where another device made the same copy. That's the one read with
+    /// what the copy takes over: the two belong together. One that's here already keeps its own,
+    /// or none: its texts needn't come from that version.
+    pub(crate) async fn write_copies(
+        &self,
+        refs: &[RecordRef],
+        mut f: impl FnMut(Option<&Obj>, &RecordRef) -> Result<Obj>,
+        synced: &IndexMap<String, Obj>,
+    ) -> Result<()> {
+        self.write_each(refs, &mut f, Log::Own, Some(synced)).await
     }
 
     /// [`SyncEngine::write_many`], compiled once: as a generic, the core held a copy for each of
@@ -281,6 +305,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         refs: &[RecordRef],
         f: &mut dyn FnMut(Option<&Obj>, &RecordRef) -> Result<Obj>,
         log: Log,
+        starts: Option<&IndexMap<String, Obj>>,
     ) -> Result<()> {
         let by_id: IndexMap<&str, &RecordRef> = refs.iter().map(|r| (r.id.as_str(), r)).collect();
         let ids: Vec<String> = by_id.keys().map(|id| (*id).to_owned()).collect();
@@ -393,7 +418,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 seq: cur.as_ref().map_or(0, |c| c.seq),
                 dirty: true,
                 rev: cur.as_ref().map_or(0, |c| c.rev) + 1,
-                synced: cur.as_ref().and_then(|c| c.synced.clone()),
+                synced: match &cur {
+                    Some(c) => c.synced.clone(),
+                    None => starts
+                        .and_then(|s| s.get(id))
+                        .filter(|from| kind_of(from) == kind)
+                        .cloned(),
+                },
                 sent: cur.as_ref().map(|c| c.sent.clone()).unwrap_or_default(),
                 pending: cur.and_then(|c| c.pending),
             }))
@@ -493,22 +524,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         Ok(())
     }
 
-    /// `startFrom`: gives a record made here and never synced the last synced version of the
-    /// record it was made from (a move's copy, or a repeating task's completed one), as what text
-    /// merges against. Copies other devices make of the same record under the same ID
-    /// (repo/moved.ts) then merge line by line, not last write wins.
-    ///
-    /// # Errors
-    /// Storage failures.
-    pub async fn start_from(&self, id: &str, synced: Option<&Obj>) -> Result<()> {
-        let Some(synced) = synced else {
-            return Ok(());
-        };
-        self.start_all_from(&IndexMap::from([(id.to_owned(), synced.clone())]))
-            .await
-    }
-
-    /// [`SyncEngine::start_from`] for several records, by ID, in one storage transaction.
+    /// Gives records made here and never synced (`synced`, by ID) the last synced version of the
+    /// record they were made from (a move's copies), as what text merges against. Copies other
+    /// devices make of the same record under the same ID (repo/moved.ts) then merge line by line,
+    /// not last write wins. Only for a noted move's own copies, as their texts come from that
+    /// version: those of an app from before [`SyncEngine::write_copies`] may have none yet.
     pub(crate) async fn start_all_from(&self, synced: &IndexMap<String, Obj>) -> Result<()> {
         if synced.is_empty() {
             return Ok(());

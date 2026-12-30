@@ -529,7 +529,7 @@ fn moved_payload<St: StorageAdapter, T: Transport, Sh: Shell>(
 pub(super) struct Copies {
     /// The records to write, with their payloads, by ID.
     records: IndexMap<String, (RecordRef, Obj)>,
-    /// What the tasks' copies start from ([`SyncEngine::start_from`]), by copy.
+    /// What the tasks' copies start from ([`SyncEngine::write_copies`]), by copy.
     synced: IndexMap<String, Obj>,
     /// Tasks already in the list, which only go under another one there.
     stay: Vec<(String, String)>,
@@ -591,7 +591,7 @@ impl Copies {
         let refs: Vec<RecordRef> = self.records.values().map(|(r, _)| r.clone()).collect();
         if !refs.is_empty() {
             engine
-                .write_many(
+                .write_copies(
                     &refs,
                     |cur, r| {
                         let (_, payload) = self
@@ -605,11 +605,10 @@ impl Copies {
                             None => Ok(payload.clone()),
                         }
                     },
-                    true,
+                    &self.synced,
                 )
                 .await?;
         }
-        engine.start_all_from(&self.synced).await?;
         for (id, under) in &self.stay {
             let mut c = Obj::new();
             c.insert("parent".into(), json!(under));
