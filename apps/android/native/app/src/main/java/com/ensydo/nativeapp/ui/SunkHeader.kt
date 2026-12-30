@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.runtime.setValue
@@ -39,28 +40,12 @@ import kotlin.math.ln
 import kotlin.math.pow
 
 /*
- * The owner's header (o3HRW6TE, options D to F of DevSwitches.ListHeader): the page's own colour a
- * step darker (how much, and how much of the list's colour is in it: DevSwitches), to the screen's
- * edges, only the icon in the list's colour, the buttons one joined group, the filters on it too. It
- * has no round corners of its own: the page below has, and cuts into it. The three options differ
- * in what a scroll does; D's is ui/HeaderMorph.kt.
+ * The page's header (o3HRW6TE, P8CiNqqg): the page's own colour a step darker (how much, and how
+ * much of the list's colour is in it: DevSwitches), to the screen's edges, only the icon in the
+ * list's colour, the buttons one joined group, the filters on it too. It has no round corners of its
+ * own: the page below has, and cuts into it. Its line with the title stays, and the page scrolls
+ * under it.
  */
-
-/** The header turns into the island as far as the list is scrolled. */
-internal const val SUNK_PILL = "D"
-
-/** It scrolls away and nothing takes its place. */
-internal const val SUNK_AWAY = "E"
-
-/** It stays and the page scrolls under it. */
-internal const val SUNK_STAYS = "F"
-
-internal val SUNK = listOf(SUNK_PILL, SUNK_AWAY, SUNK_STAYS)
-
-internal fun sunk(look: String?) = look in SUNK
-
-/** Whether a page with this header has the pill once it's scrolled. */
-internal fun pills(look: String?) = look == null || look == SUNK_PILL
 
 /** The page's rounded top corners in the header. */
 internal val SUNK_CORNER = EnsydoTokens.radius.island
@@ -94,14 +79,14 @@ internal class HeadSize(sp: Int) {
     fun band(density: Density): Dp = with(density) { maxOf(BAR, style.fontSize.toDp() * line) }
 }
 
-/** The page's; the other looks' titles have the usual one. */
+/** The page's. */
 @Composable
 internal fun headSize(): HeadSize {
-    val sp = if (sunk(headerLook())) devValue(DevSwitches.HeaderTitle) else DevSwitches.HeaderTitle.usual
+    val sp = devValue(DevSwitches.HeaderTitle)
     return remember(sp) { HeadSize(sp) }
 }
 
-/** From the screen's top to the page's content under the header that stays: its title keeps to one line. */
+/** From the screen's top to the page's content under the header: its title keeps to one line. */
 @Composable
 internal fun stayingHeight(): Dp {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -114,13 +99,12 @@ internal fun rememberSunkTones(head: PageHead): HeaderTones {
     val darker = devValue(if (c.dark) DevSwitches.HeaderDarkNight else DevSwitches.HeaderDarkDay)
     val tint = devValue(DevSwitches.HeaderTint)
     val strength = devValue(if (c.dark) DevSwitches.HeaderButtonNight else DevSwitches.HeaderButtonDay)
-    val straight = headerLook() == SUNK_STAYS && devPick(DevSwitches.HeaderThrough) == THROUGH_STRAIGHT
     val shadow = devOn(DevSwitches.HeaderButtonShadow)
-    return remember(head.color, c, darker, tint, strength, straight, shadow) { sunkTones(head.color, c, darker, tint, strength, straight, shadow) }
+    return remember(head.color, c, darker, tint, strength, shadow) { sunkTones(head.color, c, darker, tint, strength, shadow) }
 }
 
 /** [shadow]: false for none round anything on it, however little its ground shows ([DevSwitches.HeaderButtonShadow]). */
-internal fun sunkTones(color: Color, c: EnsydoColors, darker: Int, tint: Int, strength: Int, straight: Boolean, shadow: Boolean = true): HeaderTones {
+internal fun sunkTones(color: Color, c: EnsydoColors, darker: Int, tint: Int, strength: Int, shadow: Boolean = true): HeaderTones {
     val surface = sunkSurface(color, c, darker, tint)
     return HeaderTones(
         surface = surface,
@@ -132,7 +116,6 @@ internal fun sunkTones(color: Color, c: EnsydoColors, darker: Int, tint: Int, st
         lift = if (shadow) sunkLift(color, c, darker, tint, strength) else 0f,
         chosen = sunkButton(color, c, darker, tint, maxOf(strength, SHOWN)),
         chosenLift = if (shadow) sunkLift(color, c, darker, tint, maxOf(strength, SHOWN)) else 0f,
-        straight = straight,
     )
 }
 
@@ -231,23 +214,12 @@ private fun ownPage(color: Color, c: EnsydoColors, tint: Int): Color {
     return if (own) Ok.mix(color, c.background, tint / 100f) else c.background
 }
 
-/** Fills with the header's surface down to the page's top edge, whose two round corners are left out at the bottom; they end [TUCK] below this. A [straight][HeaderTones.straight] one ends where they'd start. It's drawn [up] px higher (its top is the screen's). */
+/** Fills with the header's surface down to the page's top edge, whose two round corners are left out at the bottom; they end [TUCK] below this. It's drawn [up] px higher (its top is the screen's). */
 internal fun Modifier.sunkGround(t: HeaderTones, up: () -> Float = { 0f }): Modifier = tellsGround(t.surface, TUCK - SUNK_CORNER, up).drawWithCache {
     val bottom = size.height + TUCK.toPx()
     val corner = SUNK_CORNER.toPx()
-    val path = Path().apply { if (t.straight) addRect(Rect(0f, 0f, size.width, bottom - corner)) else pageCut(size.width, bottom, corner) }
+    val path = Path().apply { pageCut(size.width, bottom, corner) }
     onDrawBehind { translate(top = -up()) { drawPath(path, t.surface) } }
-}
-
-/** The ground of the header that stays with the list showing [through] it; [pane]: that, blurred. */
-internal fun Modifier.sunkThrough(t: HeaderTones, through: ThroughLook, pane: Pane?): Modifier = tellsGround(t.surface, TUCK - SUNK_CORNER) { 0f }.pane(pane).drawWithCache {
-    val area = Rect(0f, 0f, size.width, size.height + TUCK.toPx())
-    val path = Path().apply { pageCut(area.width, area.bottom, SUNK_CORNER.toPx()) }
-    // (To the title's end; what's below it fades.)
-    val solid = size.height - (BELOW + SUNK_CORNER - TUCK).toPx()
-    onDrawBehind {
-        if (through.faded) drawFaded(pane, area, solid, t.surface, through.clear) else drawGlass(pane, path, area, t.surface, through.clear)
-    }
 }
 
 /** [w] by [h], with two round corners of [r] of what's below left out at the bottom. */
@@ -261,15 +233,11 @@ internal fun Path.pageCut(w: Float, h: Float, r: Float) {
     close()
 }
 
-/** The header's ground going on under one that stays: [content], [above] and [below] it that much room, scrolls away under it, and the page's corners are cut in below. */
+/** The header's ground going on under its line: [content], [above] and [below] it that much room, scrolls away under it, and the page's corners are cut in below. */
 @Composable
 internal fun SunkUnder(t: HeaderTones, above: Dp, below: Dp, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().sunkGround(t).padding(horizontal = LocalPageSides.current.head).padding(top = above, bottom = below + SUNK_CORNER - TUCK)) { content() }
 }
-
-/** Whether a page's header in [look] has what the page is right under its title ([SunkAbout]); one the list shows through hasn't: it would show there. */
-@Composable
-internal fun aboutInHeader(look: String?): Boolean = look == SUNK_STAYS && devPick(DevSwitches.HeaderThrough).let { it == null || it == THROUGH_STRAIGHT }
 
 /**
  * What a page says about itself right under a title that stays (MGk4MvrT): its subtitle, its
@@ -307,38 +275,28 @@ internal fun SunkAbout(t: HeaderTones, place: AboutPlace, above: Dp, filters: (@
 }
 
 /**
- * The header in [look]: icon and title in one line with the buttons, what the page is and its
- * [filters] under them. [name]: on the title's words. [search]: the page's own, whose field takes the line while it's open.
+ * The header's line: icon and title with the buttons. What the page is and its filters are the page's
+ * ([SunkAbout]). [name]: on the title's words. [search]: the page's own, whose field takes the line while it's open.
  */
 @Composable
 internal fun SunkHeader(
-    look: String,
     head: PageHead,
     t: HeaderTones,
     buttons: List<HeadButton>,
-    filters: (@Composable () -> Unit)? = null,
     name: Modifier = Modifier,
     ground: Modifier = Modifier.sunkGround(t),
     search: HeadSearch? = null,
 ) {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val sides = LocalPageSides.current
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .then(ground)
-            .padding(top = status + ABOVE, bottom = (if (filters == null) BELOW else BELOW_FILTERS) + SUNK_CORNER - TUCK),
-    ) {
+    Box(Modifier.fillMaxWidth().then(ground).padding(top = status + ABOVE, bottom = BELOW + SUNK_CORNER - TUCK)) {
         HeadSearchLine(search, t, Modifier.padding(horizontal = 12.dp + sides.head)) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp + sides.head, end = 12.dp + sides.head).heightIn(min = headSize().band(LocalDensity.current)), verticalAlignment = Alignment.CenterVertically) {
                 HeadTitle(head, headSize().style, t.ink, Modifier.weight(1f), name.testTag("list-title").semantics { heading() })
                 Spacer(Modifier.width(8.dp))
-                Buttons(t, buttons, joined = true)
+                Buttons(t, buttons)
             }
         }
-        // (One that stays is one line: its page has it, SunkSubtitle.)
-        if (look != SUNK_STAYS) SunkSubtitle(head, t, Modifier.padding(start = HEAD_UNDER, end = 16.dp, top = 2.dp))
-        if (filters != null) HeaderFilters(t, filters)
     }
 }
 

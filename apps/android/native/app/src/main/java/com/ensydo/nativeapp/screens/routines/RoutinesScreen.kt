@@ -29,8 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import com.ensydo.nativeapp.ui.BackToTop
 import com.ensydo.nativeapp.ui.LocalTapAgain
-import com.ensydo.nativeapp.ui.PagePin
-import com.ensydo.nativeapp.ui.headerLook
 import com.ensydo.nativeapp.ui.rememberPlaceAgain
 import com.ensydo.nativeapp.ui.ViewTabs
 import androidx.compose.runtime.Composable
@@ -364,17 +362,14 @@ fun RoutinesContent(
         val table = model?.takeIf { it.view == RoutinesView.Table }?.let { tableDays(it.daysChoice, it.days.size, room) }
         val column = with(LocalDensity.current) { COLUMN.toPx() }
         val pan = rememberDaysPan(model?.daysChoice?.core, table?.let { column * (it.days - it.shown) })
-        val look = headerLook()
         // The bar's Routines tapped again ([RoutinesScreen]): back to the top first.
         LocalTapAgain.current?.let { BackToTop(it, listState) }
         Page(
             head.takeIf { !none } ?: head.copy(subtitle = null), ui, listState, Modifier.testTag(Route.Routines.tag),
             onView = onView, viewMenu = viewMenu,
             more = false,
-            flat = look,
-            // The views under the header, as Upcoming's: with it while flat, else pinned under the plain one.
-            filters = views?.takeIf { look != null },
-            pin = views?.takeIf { look == null }?.let { PagePin(it) },
+            // The views in the header, as Upcoming's.
+            filters = views,
             // @feature:views.jump-menu
             jump = EndsOnly,
         ) {

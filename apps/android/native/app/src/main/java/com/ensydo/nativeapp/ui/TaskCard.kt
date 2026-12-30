@@ -1151,7 +1151,6 @@ fun TaskCardOverlay(
     val subtaskAdd = rememberSubtaskAdd(task, LocalAddSubtask.current)
     val stepsOn = devOn(DevSwitches.Ask)
     val asked = remember(subtaskAdd, task?.id) { CardAsked(subtaskAdd, task?.id.orEmpty()) }
-    val order = menuOrder()
     val canPriority = if (task == null) onDraftPriority != null else onPriority != null
     // @feature:tasks.priority
     val priorities = if (!canPriority || !(priorityOpen || moreOpen)) emptyList() else priorityEntries(facts.priority) { p ->
@@ -1166,18 +1165,13 @@ fun TaskCardOverlay(
     val tagNote = if (tagCount > 0) pluralStringResource(R.plurals.page_tags, tagCount, tagCount) else null
     // A new task's ⋯ offers what can be picked by hand before it's added: who, tags, priority
     // (always, so ⋯ doesn't come and go under the thumb as chips appear; the chips open them too).
-    val attachOpen = remember { CardAttachOpen() }
     val shown = bandActions(chains = onAddAgain != null)
-    attachOpen.shown = "attach" in shown
     val draftMenu = if (task != null) emptyList() else buildList {
         if (onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User, page = pages.assignee) { onAssignee() })
         if (onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag, note = tagNote, page = pages.tags) { onTags() })
         if (canPriority) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities, page = pageOfPriority) { priorityOpen = true })
         // And the band's own that weren't chosen for it, as an open task's (a file can't be attached otherwise).
-        if (keyed.value == null && order != null) addAll(draftMenuAdd(checklist = !req.note, { asked.checklist++ }, attachFrom, onDraw))
-        if (keyed.value == null && order == null) addAll(
-            cardMoreDetail(shown, dates, onWhen, pages.dates, draftChecklist(draftMode, draftOpen, draftDone), { asked.checklist++ }, attachOpen.takeIf { attachButton != null }),
-        )
+        if (keyed.value == null) addAll(draftMenuAdd(checklist = !req.note, { asked.checklist++ }, attachFrom, onDraw))
     }
     // @feature:tasks.repeat-wont-do
     // One that repeats asks which: this one (the next still comes) or the whole series.
@@ -1206,19 +1200,16 @@ fun TaskCardOverlay(
         // @feature:tasks.move
         // Move, after Pin as in the web's Task group.
         if (pageOfMove != null) add(CardMenuEntry("move", stringResource(R.string.tile_move), LucidePaths.FolderInput, page = pageOfMove) { moveOpen = true })
-        // With nobody assigned or no tags there's no chip to tap: ⋯ offers them instead.
-        if ((facts.assignee == null || order != null) && onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User, page = pages.assignee) { onAssignee() })
-        if ((facts.tags.isEmpty() || order != null || keyed.value != null) && onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag, note = tagNote, page = pages.tags) { onTags() })
-        if (order != null || keyed.value != null) {
-            // (A note's subtask is in its place, greyed out.)
-            add(subtaskAdd?.let { subtaskMenuEntry(it) } ?: CardMenuEntry("subtask", stringResource(R.string.tile_subtask), LucidePaths.ListTree, enabled = false) {})
-            add(CardMenuEntry("checklist", stringResource(R.string.tile_checklist), LucidePaths.ListChecks, enabled = checklist.allowed) { asked.checklist++ })
-            add(CardMenuEntry("comment", stringResource(R.string.tile_comment), LucidePaths.MessageSquarePlus, enabled = comments != null) { asked.comment++ })
-            add(CardMenuEntry("attach", stringResource(R.string.tile_attach), LucidePaths.Paperclip, sub = attachFrom, enabled = attachFrom.isNotEmpty()) {})
-            // @feature:attachments.drawing
-            add(CardMenuEntry("drawing", stringResource(R.string.tile_drawing), LucidePaths.Signature, enabled = onDraw != null) { onDraw?.invoke() })
-        }
-        if ((facts.priority == 0 || order != null) && onPriority != null) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities, page = pageOfPriority) { priorityOpen = true })
+        if (onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User, page = pages.assignee) { onAssignee() })
+        if (onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag, note = tagNote, page = pages.tags) { onTags() })
+        // (A note's subtask is in its place, greyed out.)
+        add(subtaskAdd?.let { subtaskMenuEntry(it) } ?: CardMenuEntry("subtask", stringResource(R.string.tile_subtask), LucidePaths.ListTree, enabled = false) {})
+        add(CardMenuEntry("checklist", stringResource(R.string.tile_checklist), LucidePaths.ListChecks, enabled = checklist.allowed) { asked.checklist++ })
+        add(CardMenuEntry("comment", stringResource(R.string.tile_comment), LucidePaths.MessageSquarePlus, enabled = comments != null) { asked.comment++ })
+        add(CardMenuEntry("attach", stringResource(R.string.tile_attach), LucidePaths.Paperclip, sub = attachFrom, enabled = attachFrom.isNotEmpty()) {})
+        // @feature:attachments.drawing
+        add(CardMenuEntry("drawing", stringResource(R.string.tile_drawing), LucidePaths.Signature, enabled = onDraw != null) { onDraw?.invoke() })
+        if (onPriority != null) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities, page = pageOfPriority) { priorityOpen = true })
         if (onConvert != null && !task.done) {
             val note = task.kind == "note"
             add(
@@ -1231,12 +1222,9 @@ fun TaskCardOverlay(
         if (onUnnest != null && task.parent != null) {
             add(CardMenuEntry("unnest", stringResource(R.string.unnest_task), LucidePaths.ListIndentDecrease) { onUnnest(task) })
         }
-        if (order == null && keyed.value == null && subtaskAdd != null) add(subtaskMenuEntry(subtaskAdd))
         // @feature:tasks.suggest-steps
         if (stepsOn && offersSteps(subtaskAdd != null, task.done)) add(stepsMenuEntry(task.id))
         addAll(moreEntries)
-        // (The developer menu's ⋯ and the one picked by key have their own dates, checklist and attach.)
-        if (order == null && keyed.value == null) addAll(cardMoreDetail(shown, dates, onWhen, pages.dates, checklist, { addLines.add(); onChecklist(task, ChecklistTap.Mode(it)) }, attachOpen.takeIf { attachButton != null }))
         if (facts.wontDo) {
             val asks = facts.wontDoAsks
             add(CardMenuEntry("wontdo", stringResource(R.string.wontdo_action), LucidePaths.CircleSlash, closesCard = !asks, page = wontDoPage.takeIf { asks }) {
@@ -1335,7 +1323,7 @@ fun TaskCardOverlay(
         visible = moreOpen && geo.phase != CardPhase.Closing,
         entries = menu,
         title = titles.stored ?: remember(moreOpen) { Snapshot.withoutReadObservation { title.trim() } },
-        set = if (order == null) null else MenuSet(
+        set = MenuSet(
             dated = dates != null,
             whenPage = if (dates != null) pages.dates?.invoke(WhenPage.Main) else null,
             onWhen = { onWhen(WhenPage.Main) },
@@ -1529,7 +1517,6 @@ fun TaskCardOverlay(
                         attachButton = attachButton,
                         quick = quick,
                         onQuick = { e -> if (e.closesCard) closeWith(leaving = e.destructive) { e.onClick() } else e.onClick() },
-                        attachOpen = attachOpen,
                         attachments = attachments,
                         onChecklist = { tap ->
                             if (task == null) {
@@ -1824,7 +1811,6 @@ private fun CardContent(
     onRestart: (() -> Unit)? = null,
     quick: CardQuick = CardQuick(emptyList(), emptyList()),
     onQuick: (CardMenuEntry) -> Unit = {},
-    attachOpen: CardAttachOpen? = null,
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -2146,7 +2132,7 @@ private fun CardContent(
                 LaunchedEffect(asked.comment) { if (asked.comment > 0) jump.asked++ }
                 CardQuickButtons(quick.before, onQuick)
                 if (checklist.allowed && "checklist" in shown) ChecklistToggle(checklist.on, toggleChecklist)
-                CompositionLocalProvider(LocalCardAttach provides attachOpen) { attachButton?.invoke() }
+                CompositionLocalProvider(LocalCardAttachShown provides ("attach" in shown)) { attachButton?.invoke() }
                 CardQuickButtons(quick.after, onQuick)
                 if (onMore != null) {
                     // ⋯, everything else that can be done to it: the last action before ✓ (the web's 40 wide, a 22 icon).

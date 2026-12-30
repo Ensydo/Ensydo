@@ -25,7 +25,6 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Lock
 import com.ensydo.nativeapp.ui.lucide.Users
-import com.ensydo.nativeapp.ui.sheetLook
 
 /**
  * A routine's Move to a list… (the "In a list" way of `HabitMoveDialog.svelte`, its `MoveToMenu`
@@ -41,17 +40,16 @@ import com.ensydo.nativeapp.ui.sheetLook
 fun ColumnScope.RoutineMove(m: RoutineMoveModel, onPick: (MovePick) -> Unit, onMove: (MovePick) -> Unit) {
     val c = LocalColors.current
     Column(Modifier.fillMaxWidth().weight(1f, fill = false).navigationBarsPadding().padding(bottom = 8.dp).testTag("routine-move")) {
-        val look = sheetLook()
         val me = if (!m.onlyMe) emptyList() else listOf(
-            SheetAction("routine-move-me", stringResource(R.string.habit_only_me), LucidePaths.Lock, ink = c.warning, checked = m.onlyMePicked) { onPick(MovePick(null, m.pick.mode)) },
+            SheetAction("routine-move-me", stringResource(R.string.habit_only_me), LucidePaths.Lock, checked = m.onlyMePicked) { onPick(MovePick(null, m.pick.mode)) },
         )
         val untitled = stringResource(R.string.untitled)
         val lists = m.lists.map { l ->
-            SheetAction("routine-move-list-" + l.id, l.name.ifEmpty { untitled }, if (l.others) LucidePaths.Users else LucidePaths.List, ink = c.info, checked = l.picked) {
+            SheetAction("routine-move-list-" + l.id, l.name.ifEmpty { untitled }, if (l.others) LucidePaths.Users else LucidePaths.List, checked = l.picked) {
                 onPick(MovePick(l.id, m.pick.mode))
             }
         }
-        SheetMenu(look, listOf(me, lists), Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()))
+        SheetMenu(listOf(me, lists), Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()))
         if (m.modeShown) {
             Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 WhoCounts(m.pick.mode, "routine-move-mode") { onPick(MovePick(m.pick.list, it)) }

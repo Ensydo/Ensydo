@@ -80,8 +80,8 @@ class ListMarginTest : NotesComposeTest() {
         rule.waitForIdle()
     }
 
-    private fun margin(dp: Int, vararg more: String) {
-        rule.runOnIdle { dev = DevState(on = more.toSet()).withValue(DevSwitches.ListMargin, dp) }
+    private fun margin(dp: Int) {
+        rule.runOnIdle { dev = DevState().withValue(DevSwitches.ListMargin, dp) }
         rule.waitForIdle()
     }
 
@@ -160,19 +160,17 @@ class ListMarginTest : NotesComposeTest() {
         assertEquals(16.px, bounds("history-filters").left, 1.5f)
     }
 
-    /** Every header leaves the rows to the margin and keeps its own place. */
+    /** The header leaves the rows to the margin and keeps its own place. */
     @Test
-    fun underEveryHeader() {
+    fun underTheHeader() {
         page { Work(it) }
-        for (look in listOf("off") + DevSwitches.ListHeader.options) {
-            margin(16, "list-header=$look")
-            val row = bounds("task-n1")
-            val title = bounds("list-title")
-            margin(32, "list-header=$look")
-            assertEquals("$look, a row", row.left + 16.px, bounds("task-n1").left, 1.5f)
-            assertEquals("$look, a row's end", row.right - 16.px, bounds("task-n1").right, 1.5f)
-            assertEquals("$look, the title", title.left, bounds("list-title").left, 1.5f)
-        }
+        margin(16)
+        val row = bounds("task-n1")
+        val title = bounds("list-title")
+        margin(32)
+        assertEquals("a row", row.left + 16.px, bounds("task-n1").left, 1.5f)
+        assertEquals("a row's end", row.right - 16.px, bounds("task-n1").right, 1.5f)
+        assertEquals("the title", title.left, bounds("list-title").left, 1.5f)
     }
 
     /** Today's circles start with the rows and scroll on under the screen's edge. */
@@ -195,15 +193,12 @@ class ListMarginTest : NotesComposeTest() {
         fun name() = rule.onAllNodes(hasTestTag("heading-name"), useUnmergedTree = true).fetchSemanticsNodes()
             .filter { n -> n.layoutInfo.isPlaced && generateSequence(n) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) == "stuck-head" } }
             .also { assertTrue("a title that stays", it.isNotEmpty()) }.minOf { it.boundsInRoot.left }
-        for (groups in listOf("off", "B", "D")) {
-            margin(16, "list-groups=$groups")
-            rule.runOnIdle { state.dispatchRawDelta(-5000f) }
-            rule.runOnIdle { state.dispatchRawDelta(330.px) }
-            rule.waitForIdle()
-            assertTrue(groups, count("stuck-head") > 0)
-            val usual = name()
-            margin(32, "list-groups=$groups")
-            assertEquals(groups, usual + 16.px, name(), 1.5f)
-        }
+        margin(16)
+        rule.runOnIdle { state.dispatchRawDelta(330.px) }
+        rule.waitForIdle()
+        assertTrue(count("stuck-head") > 0)
+        val usual = name()
+        margin(32)
+        assertEquals(usual + 16.px, name(), 1.5f)
     }
 }

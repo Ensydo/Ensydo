@@ -11,16 +11,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.ui.dates.WhenModel
-import com.ensydo.nativeapp.ui.dates.WhenPage
-import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.Flag
-import com.ensydo.nativeapp.ui.lucide.Hourglass
-import com.ensydo.nativeapp.ui.lucide.ListChecks
 import com.ensydo.nativeapp.ui.lucide.MessageSquarePlus
-import com.ensydo.nativeapp.ui.lucide.Paperclip
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.User
 
@@ -107,8 +100,7 @@ fun CardQuickButtons(entries: List<Pair<String, CardMenuEntry>>, onPick: (CardMe
 
 /**
  * The card's [CardQuick] buttons (Settings › Appearance's chosen ones): priority, who and tags as
- * the band shows them (a set priority's flag in its colour) and Add a comment (⋯ offers it only in
- * its developer order), the rest picked from its ⋯ [menu]: Subtask, Activity, Follow, ….
+ * the band shows them (a set priority's flag in its colour) and Add a comment, the rest picked from its ⋯ [menu]: Subtask, Activity, Follow, ….
  */
 // @feature:tasks.detail-actions
 @Composable
@@ -132,32 +124,4 @@ fun cardQuick(
         onComment?.let { CardMenuEntry("comment", stringResource(R.string.comment_add), LucidePaths.MessageSquarePlus, onClick = it) },
     )
     return CardQuick.of(shown, own + menu, done)
-}
-
-/**
- * The card's ⋯ entries for its band's own buttons not chosen for the band (Settings ›
- * Appearance): When and Deadline open the date picker on their page (the web's ⋯ When and
- * Deadline, `openFooterDate`), then the checklist's switch and Attach.
- */
-// @feature:tasks.detail-actions
-@Composable
-fun cardMoreDetail(
-    shown: List<String>,
-    /** The task's dates; null: none to set here. */
-    dates: WhenModel?,
-    onWhen: (WhenPage) -> Unit,
-    /** The dates' pages, for the ⋯ that shows them in its own sheet ([CardPages.dates]). */
-    pages: ((WhenPage) -> SheetPageBody)?,
-    checklist: CardChecklist,
-    onChecklist: (on: Boolean) -> Unit,
-    /** Attaching; null: not here. */
-    attach: CardAttachOpen?,
-): List<CardMenuEntry> = buildList {
-    if (dates != null && "due" !in shown) add(CardMenuEntry("when", stringResource(R.string.`when`), LucidePaths.CalendarDays, page = pages?.invoke(WhenPage.Main)) { onWhen(WhenPage.Main) })
-    // @feature:tasks.deadline
-    if (dates != null && "deadline" !in shown) add(CardMenuEntry("deadline", stringResource(R.string.deadline), LucidePaths.Hourglass, page = pages?.invoke(WhenPage.Deadline)) { onWhen(WhenPage.Deadline) })
-    if (checklist.allowed && "checklist" !in shown) {
-        add(CardMenuEntry("checklist", stringResource(if (checklist.on) R.string.checklist_off else R.string.checklist_on), LucidePaths.ListChecks) { onChecklist(!checklist.on) })
-    }
-    if (attach != null && "attach" !in shown) add(CardMenuEntry("attach", stringResource(R.string.attach_file), LucidePaths.Paperclip) { attach.open.value = true })
 }

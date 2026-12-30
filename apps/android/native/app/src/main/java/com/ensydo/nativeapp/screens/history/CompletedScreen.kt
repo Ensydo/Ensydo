@@ -39,7 +39,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
-import com.ensydo.nativeapp.ui.pageLine
+import com.ensydo.nativeapp.ui.stayingHeight
 import com.ensydo.nativeapp.screens.list.JumpSection
 import com.ensydo.nativeapp.screens.list.PageJump
 import com.ensydo.nativeapp.screens.list.sectionAt
@@ -100,11 +100,11 @@ fun CompletedContent(
                 sectionOf = { index, _ -> starts.lastOrNull { it.first <= index }?.second },
                 indexOf = { k -> starts.firstOrNull { it.second == k }?.first },
                 folded = { days[it]?.folded == true },
-            ) { k, _ -> days[k]?.let { d -> DayHead(d) { fold(d.day) } } }
+            ) { k -> days[k]?.let { d -> DayHead(d) { fold(d.day) } } }
         }
     }
     // @feature:views.jump-menu
-    val linePx = with(LocalDensity.current) { pageLine().roundToPx() }
+    val linePx = with(LocalDensity.current) { stayingHeight().roundToPx() }
     val jump = remember(model, linePx) {
         model?.let { m ->
             val starts = dayStarts(m)

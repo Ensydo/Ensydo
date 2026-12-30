@@ -106,31 +106,9 @@ object DevSwitches {
         listed = { it.isOn(BarTrial) },
     )
 
-    /** How bottom sheets look and move between their pages ([SheetLook], in its order). */
-    val Sheets = DevSwitch(
-        "sheets",
-        "Bottom sheets",
-        "A: rows in groups. B: quiet, as on the web. C: tiles on top. D and E: C, with everything in the task's ⋯ at once and the usual days and priorities one tap each (D in the desktop menu's order, E the quick rows first, F as D with the rest behind More). In the task card's ⋯ and date, and a routine's ⋯.",
-        "asbqt29T",
-        options = listOf("A", "B", "C", "D", "E", "F"),
-        usualPick = "F",
-    )
-
-    /** The list pages' header: large and flat (ui/ListHeader.kt); D to F are the owner's, in its three ways to scroll (ui/SunkHeader.kt). */
-    val ListHeader = DevSwitch(
-        "list-header",
-        "List header",
-        "The filters are in the header too. D, E and F are A and C combined: darker than the page (set how much below), only the icon in the list's colour. " +
-            "Scrolling, D turns into the island as far as you scroll, E scrolls away, F stays and the list goes under it. " +
-            "Before them, scrolling away: A: a tint to the screen's edges, the title on its own line. B: one solid card in the list's colour. C: a centred card, icon over title.",
-        "P8CiNqqg",
-        options = listOf("A", "B", "C", "D", "E", "F"),
-        usualPick = "F",
-    )
-
-    /** How dark the header of D to F is, in % towards black, in either theme, and how much of the list's colour is in it ([sunkSurface]). */
-    val HeaderDarkDay = DevSwitch("list-header-dark-light", "List header: how dark, light theme", "How much darker than the page D, E and F are.", "o3HRW6TE", range = 0..40, usual = 5, unit = " %", listed = { sunk(it.pick(ListHeader)) })
-    val HeaderDarkNight = DevSwitch("list-header-dark-dark", "List header: how dark, dark theme", "The same in the dark theme.", "o3HRW6TE", range = 0..90, usual = 20, unit = " %", listed = { sunk(it.pick(ListHeader)) })
+    /** How dark the list pages' header is, in % towards black, in either theme, and how much of the list's colour is in it ([sunkSurface]). */
+    val HeaderDarkDay = DevSwitch("list-header-dark-light", "List header: how dark, light theme", "How much darker than the page the header is.", "o3HRW6TE", range = 0..40, usual = 5, unit = " %")
+    val HeaderDarkNight = DevSwitch("list-header-dark-dark", "List header: how dark, dark theme", "The same in the dark theme.", "o3HRW6TE", range = 0..90, usual = 20, unit = " %")
     val HeaderTint = DevSwitch(
         "list-header-tint",
         "List header: the list's colour",
@@ -138,19 +116,17 @@ object DevSwitches {
         "o3HRW6TE",
         range = 0..60,
         unit = " %",
-        listed = { sunk(it.pick(ListHeader)) },
     )
 
-    /** How strong the ground of the buttons beside the title of D to F is, in either theme ([sunkButton]). */
+    /** How strong the ground of the buttons beside the header's title is, in either theme ([sunkButton]). */
     val HeaderButtonDay = DevSwitch(
         "list-header-button-light",
         "List header: button background, light theme",
-        "D, E and F. 100: white. Lower: closer to the usual header's colour. 0: none, only the icons. How dark the header is doesn't make them darker; on a lighter one they get a soft shadow.",
+        "100: white. Lower: closer to the usual header's colour. 0: none, only the icons. How dark the header is doesn't make them darker; on a lighter one they get a soft shadow.",
         "o3HRW6TE",
         range = 0..100,
         usual = 100,
         unit = " %",
-        listed = { sunk(it.pick(ListHeader)) },
     )
     val HeaderButtonNight = DevSwitch(
         "list-header-button-dark",
@@ -160,29 +136,26 @@ object DevSwitches {
         range = 0..200,
         usual = 100,
         unit = " %",
-        listed = { sunk(it.pick(ListHeader)) },
     )
 
-    /** Off: no shadow round the buttons, tabs and chips of D to F, at the top or in the island ([sunkTones]). */
+    /** Off: no shadow round the header's buttons, tabs and chips ([sunkTones]). */
     val HeaderButtonShadow = DevSwitch(
         "list-header-button-shadow",
         "List header: button shadow",
-        "D, E and F. The soft shadow the buttons get on a light or strongly coloured header. Off: none, at the top and in the island.",
+        "The soft shadow the buttons get on a light or strongly coloured header. Off: none.",
         "nmQasenk",
         defaultOn = true,
-        listed = { sunk(it.pick(ListHeader)) },
     )
 
-    /** The largest title in D to F, in sp ([HeadSize]); the header's height goes with it. */
+    /** The header's largest title, in sp ([HeadSize]); the header's height goes with it. */
     val HeaderTitle = DevSwitch(
         "list-header-title",
         "List header: largest title size",
-        "D, E and F, on every page. A longer title gets smaller letters, down to 18, before it is cut. Icon and buttons keep their size.",
+        "On every page. A longer title gets smaller letters, down to 18, before it is cut. Icon and buttons keep their size.",
         "o3HRW6TE",
         range = 18..40,
         usual = 30,
         unit = " sp",
-        listed = { sunk(it.pick(ListHeader)) },
     )
 
     /** From the screen's edge to what's in a list's rows, in dp ([listMargin]). */
@@ -204,70 +177,8 @@ object DevSwitches {
         "Krb6GrPs",
     )
 
-    /** What shows of the list behind the header that stays ([ThroughLook]), or its lower edge straight. */
-    val HeaderThrough = DevSwitch(
-        "list-header-through",
-        "List header F: the list behind it",
-        "A: see-through. B: glass, see-through and blurred. C: the header has no lower edge, rows fade out under its title. D: C with glass. How clear and how blurred: the glass sliders below. " +
-            "E: not see-through, its lower edge straight across the screen instead of round at the corners.",
-        "6XKp4yOX",
-        options = listOf("A", "B", "C", "D", "E"),
-        listed = { it.pick(ListHeader) == SUNK_STAYS },
-    )
-
-    /** Lists as groups of rounded rows (ui/ListGroups.kt). */
-    val ListGroups = DevSwitch(
-        "list-groups",
-        "List groups",
-        "Each section is a rounded group. " +
-            "A: segments tinted in the list's colour, the heading above. B: the heading caps the group in a deeper tint. C: one unbroken surface with hairlines. D: no colour, white on a grey page (lighter grey in the dark).",
-        "P8CiNqqg",
-        options = listOf("A", "B", "C", "D"),
-    )
-
-    /** The items of groups D, in either theme: darker or lighter than usual, and how much of the list's colour is in them ([ItemTone]). */
-    val ItemDay = DevSwitch("group-item-light", "List groups D: how dark the items are, light theme", "White usually.", "6XKp4yOX", range = 0..30, unit = " %", listed = { it.pick(ListGroups) == "D" })
-    val ItemDayTint = DevSwitch("group-item-light-tint", "List groups D: the list's colour in the items, light theme", "A list without a colour stays grey. Text always stays readable.", "6XKp4yOX", range = 0..40, unit = " %", listed = { it.pick(ListGroups) == "D" })
-    val ItemNight = DevSwitch("group-item-dark", "List groups D: how light the items are, dark theme", "Below 0 they're darker than usual.", "6XKp4yOX", range = -40..25, unit = " %", listed = { it.pick(ListGroups) == "D" })
-    val ItemNightTint = DevSwitch("group-item-dark-tint", "List groups D: the list's colour in the items, dark theme", "The same in the dark theme.", "6XKp4yOX", range = 0..40, unit = " %", listed = { it.pick(ListGroups) == "D" })
-
-    /** How the header's island and the bottom bar are set apart from the rows ([IslandLook]). */
-    val Islands = DevSwitch(
-        "islands",
-        "Islands: how they stand out",
-        "The header's island and the bottom bar. A: another tone, no shadow. B: a soft, wide shadow. C: a strong shadow. D: tone and soft shadow. " +
-            "E: no shadow, the page's colour rises behind them and the rows fade into it. F: E with the soft shadow.",
-        "6XKp4yOX",
-        options = listOf("A", "B", "C", "D", "E", "F"),
-    )
-
     /** They don't step back to 40 % while a finger scrolls ([steppedBack]). */
     val IslandsSolid = DevSwitch("islands-solid", "Islands stay as they are while scrolling", "Otherwise they turn see-through while your finger moves the list.", "6XKp4yOX")
-
-    val GlassIslands = DevSwitch("glass-islands", "Glass islands", "The header's island and the bottom bar let the list through, blurred (Android 12 and later).", "6XKp4yOX")
-    val GlassSheets = DevSwitch("glass-sheets", "Glass sheets", "The same for bottom sheets. They show the page as it was when they opened.", "6XKp4yOX")
-    val GlassClear = DevSwitch(
-        "glass-clear",
-        "Glass: how clear",
-        "Text stays readable over other text: quiet text gets stronger, and past a point it gets no clearer. Over a large picture it may not.",
-        "6XKp4yOX",
-        range = 0..80,
-        usual = 50,
-        unit = " %",
-        listed = ::glassy,
-    )
-    val GlassBlur = DevSwitch(
-        "glass-blur",
-        "Glass: how blurred",
-        "At 0 it's only see-through. Android 11 and older can't blur: there it's nearly solid instead.",
-        "6XKp4yOX",
-        range = 0..40,
-        usual = 20,
-        unit = " dp",
-        listed = ::glassy,
-    )
-
-    private fun glassy(d: DevState) = d.isOn(GlassIslands) || d.isOn(GlassSheets) || HeaderThrough.let { d.lists(it) && d.pick(it) in listOf("A", "B", "D") }
 
     /** A style of [choice] with the sliders it shares with the others: all but Slide, which has its own, and Signal, which has none. */
     private fun shares(choice: DevSwitch): (DevState) -> Boolean = { d -> d.pick(choice).let { it != null && it != BackSlide.PICK && it != BackShift.PICK } }
@@ -335,7 +246,7 @@ object DevSwitches {
     val BackSheetPages = DevSwitch(
         "back-sheet-pages",
         "Inside a sheet",
-        "Back from a sheet's page to the one before it. A: slides all the way with your finger. B: one fades into the other. C: shrinks and fades. Slide: both move to the right from either edge, the previous one solid underneath. In the date sheet; in the ⋯ menus with Bottom sheets on.",
+        "Back from a sheet's page to the one before it. A: slides all the way with your finger. B: one fades into the other. C: shrinks and fades. Slide: both move to the right from either edge, the previous one solid underneath. In the date sheet and the ⋯ menus.",
         TRY_BACK,
         options = listOf("A", "B", "C", BackSlide.PICK),
         group = BACK,
@@ -399,14 +310,13 @@ object DevSwitches {
         "bVpLkmST",
     )
 
-    /** How lists, islands and glass look: a group of its own in Settings, with one reset. */
+    /** How lists and islands look: a group of its own in Settings, with one reset. */
     val looks: List<DevSwitch> = listOf(
-        ListHeader, HeaderThrough, HeaderDarkDay, HeaderDarkNight, HeaderTint, HeaderButtonDay, HeaderButtonNight, HeaderButtonShadow, HeaderTitle,
-        ListMargin, JumpAbovePlus, ListGroups, ItemDay, ItemDayTint, ItemNight, ItemNightTint,
-        Islands, IslandsSolid, GlassIslands, GlassSheets, GlassClear, GlassBlur,
+        HeaderDarkDay, HeaderDarkNight, HeaderTint, HeaderButtonDay, HeaderButtonNight, HeaderButtonShadow, HeaderTitle,
+        ListMargin, JumpAbovePlus, IslandsSolid,
     )
 
-    val all: List<DevSwitch> = listOf(QuickAccess, BarTrial, BarLabels, BarHeight, BarGap, BrowseHeight, Sheets, BackgroundSync, Meaning, Ask) + listOf(
+    val all: List<DevSwitch> = listOf(QuickAccess, BarTrial, BarLabels, BarHeight, BarGap, BrowseHeight, BackgroundSync, Meaning, Ask) + listOf(
         BackPages, BackPageSide, BackPageFar, BackPageFade, BackPageReach,
     ) + backPagesSlide + listOf(
         BackSheets, BackSheetFar, BackSheetFade, BackSheetReach,

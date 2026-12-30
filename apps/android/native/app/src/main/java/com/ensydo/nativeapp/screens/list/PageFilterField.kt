@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -163,16 +162,6 @@ fun PageFilterMenuRow(ui: Chrome, onPicked: () -> Unit) {
     MenuRow(LucidePaths.ListFilter, stringResource(R.string.filter_tasks), tag = "menu-filter") {
         onPicked()
         open()
-    }
-}
-
-/** [content] (the page's description) under the page filter's field while it's open. */
-// @feature:views.page-filter
-@Composable
-fun PageFilterAbove(filter: PageFilter?, content: @Composable () -> Unit) {
-    Column {
-        if (filter?.open == true) PageFilterField(filter)
-        content()
     }
 }
 

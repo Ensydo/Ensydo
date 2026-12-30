@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -269,18 +266,10 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
     }
     val c = LocalColors.current.greySheet
     val r = Radii.radius4xl
-    val glass = sheetGlass(c)
-    val under = LocalColors.current.background
-    val shot = rememberShot(LocalAppBehind.current.takeIf { glass != null && glass.blur > 0.dp }, under)
     // What a tap on the handle does: from half open it opens the sheet all the way.
     val handles = stringResource(if (state.currentValue == SheetValue.PartiallyExpanded) R.string.details_expand_sheet else R.string.settings_close)
     val handle: @Composable (Modifier) -> Unit = { m ->
-        // (Glass is drawn from here, the first in the sheet, for all of it. The pane is made here: this is the sheet's own window.)
-        // Solid until there's something to blur: the page itself would show sharp.
-        val clear = if (glass == null || (glass.blur > 0.dp && shot == null)) 0f else glass.clear
-        val window = LocalView.current
-        val surface = if (glass == null) Modifier else Modifier.glassSheet(rememberPane(shot, glass.blur, under, over = c.sheetScrim), c.popover, clear, down = { window.height })
-        Box(surface.then(m).fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
+        Box(m.fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
     }
     val tried = peek.style != null
     ModalBottomSheet(
@@ -294,7 +283,7 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
             ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn, shouldDismissOnBackPress = false, shouldDismissOnClickOutside = false)
         },
         shape = RoundedCornerShape(topStart = r, topEnd = r),
-        containerColor = if (glass == null) c.popover else Color.Transparent,
+        containerColor = c.popover,
         contentColor = c.foreground,
         tonalElevation = 0.dp,
         // (Under a style of the back gesture it lightens as the sheet goes: drawn by [pulledSheet], this one only takes the taps.)
@@ -307,7 +296,7 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
         Column(Modifier.clearOfSides().imePadding().semantics { testTagsAsResourceId = true }) {
             if (tried) SheetBack(peek, state, dismissible, onDismiss)
             if (!dismissible) handle(Modifier)
-            CompositionLocalProvider(LocalColors provides remember(c, glass) { c.on(glass) }) { content() }
+            CompositionLocalProvider(LocalColors provides c) { content() }
         }
     }
 }
@@ -333,27 +322,6 @@ private fun Modifier.clearOfSides(): Modifier {
     val beside = ((LocalWindowInfo.current.containerSize.width - with(LocalDensity.current) { BottomSheetDefaults.SheetMaxWidth.roundToPx() }) / 2).coerceAtLeast(0)
     val own = remember(covered, beside) { covered.exclude(WindowInsets(left = beside, right = beside)) }
     return windowInsetsPadding(own).consumeWindowInsets(covered)
-}
-
-/** How a glass sheet looks on [c]; null: sheets are solid. */
-@Composable
-internal fun sheetGlass(c: EnsydoColors): GlassLook? {
-    val set = glassLook().takeIf { devOn(DevSwitches.GlassSheets) } ?: return null
-    return remember(set, c) { set.copy(clear = clearOn(c.popover, c.foreground, set.clear, set.blur, c.sheetScrim)) }
-}
-
-/** These colours on a [glass] sheet; null: a solid one. */
-internal fun EnsydoColors.on(glass: GlassLook?) = if (glass == null || glass.clear <= 0f) this else onGlass(worst(popover, foreground, glass.clear, glass.blur, sheetScrim))
-
-/** A sheet's glass in [color] behind this, or as far [down] as that (px, read as it's drawn: before the window is laid out it's 0; the sheet clips it). */
-internal fun Modifier.glassSheet(pane: Pane?, color: Color, clear: Float, down: () -> Int = { 0 }): Modifier = pane(pane).drawWithCache {
-    val path = Path()
-    onDrawBehind {
-        val area = Rect(0f, 0f, size.width, maxOf(size.height, down().toFloat()))
-        path.rewind()
-        path.addRect(area)
-        drawGlass(pane, path, area, color, clear)
-    }
 }
 
 /** Back closes the sheet as the style being tried has it; what's in the sheet comes first, and so does Material's way from all the way up to half open. */
