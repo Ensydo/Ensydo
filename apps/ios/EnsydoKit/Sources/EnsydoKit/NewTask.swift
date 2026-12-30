@@ -50,12 +50,14 @@ public final class NewTask {
     public var picks: JSON = .object([:])
     /// The words of its title that stay words (`NewTask.asText`).
     public var asText: [String] = []
+    /// Attached once it's added, taken for `Files.Purpose.newTask`.
+    public var files: [Picked] = []
 
     public init() {}
 
     /// Something is written besides a title (features/add.rs `filled`).
     public var filled: Bool {
-      !notes.allSatisfy(\.isWhitespace)
+      !notes.allSatisfy(\.isWhitespace) || !files.isEmpty
         || checklist && lines.contains { !$0.text.allSatisfy(\.isWhitespace) }
     }
 
@@ -67,7 +69,7 @@ public final class NewTask {
       [
         "body": .string(notes), "checklistMode": .bool(checklist),
         "checklist": linesJSON,
-        "picks": picks, "unnamed": .string(unnamed),
+        "picks": picks, "unnamed": .string(unnamed), "files": .int(Int64(files.count)),
       ]
     }
   }
@@ -94,6 +96,8 @@ public final class NewTask {
   public private(set) var goes: String?
   /// What was read out of the title, and the title it was read from.
   public private(set) var read: (text: String, what: QuickAdd)?
+  /// Those that go with it once it's added, in the order picked; the card shows them.
+  public private(set) var files: [Picked] = []
 
   /// Words read as a date or a deadline that are to stay words, in lower case as the core reads
   /// them.
@@ -116,6 +120,25 @@ public final class NewTask {
   }
 
   public func pick(_ edit: Edit) { next { await $0.ask(edit) } }
+
+  // @feature:tasks.add-card-picks
+  public func add(_ picked: [Picked]) {
+    files += picked
+    next { await $0.ask(nil) }
+  }
+
+  /// Taken off again: the one it was, for whoever lets it go.
+  public func remove(_ file: String) -> Picked? {
+    guard let at = files.firstIndex(where: { $0.id == file }) else { return nil }
+    defer { next { await $0.ask(nil) } }
+    return files.remove(at: at)
+  }
+
+  /// All of them, for the task being added: the next one starts without. `take` shows it.
+  public func takeFiles() -> [Picked] {
+    defer { files = [] }
+    return files
+  }
 
   /// A tap on a mark: its words stay in the title and mean nothing.
   public func keep(asText words: String) {
@@ -159,6 +182,7 @@ public final class NewTask {
 
   /// After a failed add: what was taken, but for what was picked anew since.
   public func restore(_ taken: Draft) {
+    files = taken.files + files.filter { !taken.files.contains($0) }
     next {
       $0.asText = taken.asText + $0.asText.filter { !taken.asText.contains($0) }
       if case .object(let old) = taken.picks, case .object(let new) = $0.picks {
@@ -188,7 +212,7 @@ public final class NewTask {
   private func ask(_ edit: Edit?) async {
     let text = title
     guard let answer = await session.draftCard(
-      text, asText: asText, from: from, picks: picks, edit: edit?.json)
+      text, asText: asText, from: from, picks: picks, files: files, edit: edit?.json)
     else { return }
     picks = answer.picks
     let blank = text.allSatisfy(\.isWhitespace)

@@ -824,6 +824,41 @@ nonisolated final class TourTests: XCTestCase {
     see(file, "the picture on its task")
   }
 
+  /// A picture picked while the task is written: it's on the new task's card, and on its task.
+  // @feature:tasks.add-card-picks
+  @MainActor func testFilesOnANewTask() throws {
+    let sheet = CGRect(x: 0, y: 0, width: 200, height: 200)
+    UIPasteboard.general.image = UIGraphicsImageRenderer(bounds: sheet).image { on in
+      UIColor.systemTeal.setFill()
+      on.fill(sheet)
+    }
+    let app = launch("-demo", "YES")
+    see(app.buttons["add"], "the plus")
+    app.buttons["add"].tap()
+    let title = app.field("new task")
+    see(title, "a new task")
+    title.enter("Paint the fence")
+    app.buttons["more"].tap()
+    see(app.buttons["Attach a file"], "Attach a file")
+    app.buttons["Attach a file"].tap()
+    see(app.buttons["Paste"], "Paste")
+    app.buttons["Paste"].tap()
+    let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Paste"]
+    if allow.waitForExistence(timeout: 5) { allow.tap() }
+    let file = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH 'file '")
+    ).firstMatch
+    see(file, "the picture on the new task's card")
+    XCTAssertTrue(app.buttons["add it"].isHittable, "the picture hides Add")
+    app.buttons["add it"].tap()
+    XCTAssert(title.waitForNonExistence(timeout: 15), "quick add still open")
+    let task = app.descendants(matching: .any)["open Paint the fence"].firstMatch
+    see(task, "the task")
+    task.tap()
+    see(app.buttons["comment attach"], "its card")
+    see(file, "the picture on its task")
+  }
+
   /// Notes are read by their looks, and a box in them is ticked without editing them.
   // @feature:tasks.description
   @MainActor func testFormattedNotes() {

@@ -273,6 +273,23 @@ struct FilesTests {
     #expect(left().isEmpty)
   }
 
+  // @feature:tasks.add-card-picks
+  @Test func aNewTasksFileIsFoundOnItOnceItIsAdded() async throws {
+    let first = Stand(folder)
+    let photo = try #require(
+      await first.files.take(Data([1]), name: "Photo.jpg", type: "image/jpeg", for: .newTask))
+    let before = Stand(folder)
+    #expect(await before.files.offerLeft() == [photo])
+    #expect(before.files.uploads.isEmpty)
+    await first.files.assign([photo], to: "t9")
+    first.files.attach([photo], to: "t9")
+    // Ended with the upload under way.
+    let again = Stand(folder)
+    #expect(await again.files.offerLeft().isEmpty)
+    #expect(again.files.uploads.map(\.item) == ["t9"])
+    #expect(again.files.uploads.map(\.file) == [photo])
+  }
+
   @Test func aPhotoForACommentWaitsInItAgain() async throws {
     let first = Stand(folder)
     let photo = try #require(

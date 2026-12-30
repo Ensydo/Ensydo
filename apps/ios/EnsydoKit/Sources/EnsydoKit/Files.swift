@@ -156,6 +156,8 @@ public struct CommentFiles: Hashable, Sendable {
     /// Its next comment, not the task itself.
     public let comment: Bool
     public init(task: String, comment: Bool) { (self.task, self.comment) = (task, comment) }
+    /// A task that isn't added yet: it has no id, as on its card (`NewTask.card`).
+    public static let newTask = Purpose(task: "", comment: false)
   }
 
   /// Next to a file that waits.
@@ -215,8 +217,10 @@ public struct CommentFiles: Hashable, Sendable {
   nonisolated private func note(_ id: String) -> URL { taken.appendingPathComponent(id + ".json") }
 
   /// Offers what an earlier run took or copied and didn't get attached: on its task again, or with its next
-  /// comment. Before the app shows, so nothing is being taken meanwhile.
-  func offerLeft() async {
+  /// comment. Before the app shows, so nothing is being taken meanwhile. Gives back those for a task
+  /// that wasn't added.
+  @discardableResult
+  func offerLeft() async -> [Picked] {
     let taken = taken
     let left: [(Picked, Purpose)] = await Task.detached {
       let names = (try? FileManager.default.contentsOfDirectory(atPath: taken.path)) ?? []
@@ -240,15 +244,34 @@ public struct CommentFiles: Hashable, Sendable {
         )
       }.sorted { $0.2 < $1.2 }.map { ($0.0, $0.1) }
     }.value
+    var new: [Picked] = []
     for (file, purpose) in left {
-      if purpose.comment {
+      if purpose == .newTask {
+        new.append(file)
+      } else if purpose.comment {
         comments[purpose.task, default: CommentFiles()].files.append(file)
       } else {
         uploads.append(
           Upload(id: UUID().uuidString, item: purpose.task, file: file, problem: "interrupted"))
       }
     }
+    return new
   }
+
+  /// The task they were picked for is there now: from here on they're found again on it.
+  func assign(_ files: [Picked], to task: String) async {
+    let notes = files.filter { $0.id.hasSuffix(".taken") }.map { ($0, note($0.id)) }
+    await Task.detached {
+      for (file, note) in notes {
+        let its = Taken(name: file.name, type: file.type, purpose: .init(task: task, comment: false))
+        // Without it, it's offered with the next new task: not lost.
+        try? JSONEncoder().encode(its).write(to: note, options: [.atomic, Transfers.protection])
+      }
+    }.value
+  }
+
+  /// Picked, and not wanted after all.
+  public func letGo(_ files: [Picked]) { drop(files) }
 
   nonisolated public func take(_ data: Data, name: String, type: String) async -> Picked? {
     keep(name, type) { try data.write(to: $0, options: Transfers.protection) }
@@ -360,6 +383,7 @@ public struct CommentFiles: Hashable, Sendable {
   enum Fetched { case opened(OpenedFile), failed(String) }
 
   func fetch(_ file: Attachment, of item: String) async -> Fetched {
+    if item == Purpose.newTask.task { return await copied(file) }
     let transfer = UUID().uuidString
     let end: JSON = await withTaskCancellationHandler {
       await withCheckedContinuation { waiter in
@@ -394,6 +418,27 @@ public struct CommentFiles: Hashable, Sendable {
       try? FileManager.default.removeItem(at: from)
       return .failed("file_io")
     }
+  }
+
+  /// One that waits for its task to be added: a copy, so the viewer can't change it.
+  nonisolated private func copied(_ file: Attachment) async -> Fetched {
+    guard file.id == (file.id as NSString).lastPathComponent else { return .failed("file_io") }
+    let opened = UUID().uuidString
+    let to = folder.appendingPathComponent(opened).appendingPathComponent(Self.bare(file.name))
+    do {
+      try Self.plain(folder)
+      try FileManager.default.createDirectory(
+        at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try FileManager.default.copyItem(at: taken.appendingPathComponent(file.id), to: to)
+    } catch {
+      try? FileManager.default.removeItem(at: to.deletingLastPathComponent())
+      return .failed("file_io")
+    }
+    guard !Task.isCancelled else {
+      try? FileManager.default.removeItem(at: to.deletingLastPathComponent())
+      return .failed("cancelled")
+    }
+    return .opened(OpenedFile(id: opened, url: to))
   }
 
   // MARK: Their words
