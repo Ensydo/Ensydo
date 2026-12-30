@@ -912,6 +912,108 @@ nonisolated final class TourTests: XCTestCase {
     see(file, "the picture on its task")
   }
 
+  /// A picture cropped, drawn on and blurred: on a new task's card, and once more on its task, each
+  /// with Undo. Leaving asks first.
+  // @feature:attachments.edit-picture
+  // @feature:attachments.edit-picture-pinch
+  @MainActor func testEditPicture() throws {
+    let sheet = CGRect(x: 0, y: 0, width: 400, height: 300)
+    UIPasteboard.general.image = UIGraphicsImageRenderer(bounds: sheet).image { on in
+      UIColor.systemTeal.setFill()
+      on.fill(sheet)
+      ("Gate code 4711" as NSString).draw(
+        at: CGPoint(x: 40, y: 120), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 40)])
+    }
+    let app = launch("-demo", "YES")
+    see(app.buttons["add"], "the plus")
+    app.buttons["add"].tap()
+    let title = app.field("new task")
+    see(title, "a new task")
+    title.enter("Fix the gate")
+    app.buttons["more"].tap()
+    see(app.buttons["Attach a file"], "Attach a file")
+    app.buttons["Attach a file"].tap()
+    see(app.buttons["Paste"], "Paste")
+    app.buttons["Paste"].tap()
+    let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Paste"]
+    if allow.waitForExistence(timeout: 5) { allow.tap() }
+    let file = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH 'file '")
+    ).firstMatch
+    see(file, "the picture on the new task's card")
+    let canvas = app.any("picture canvas")
+    let undone = app.buttons["picture undo"]
+    func drag(_ x: Double, _ y: Double, to: (Double, Double)) {
+      canvas.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).press(
+        forDuration: 0.05,
+        thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: to.0, dy: to.1)))
+    }
+
+    // Blurred, framed, looked at closely, saved.
+    file.tap()
+    see(app.buttons["picture edit"], "the picture on its own")
+    look(1.5)
+    app.buttons["picture edit"].tap()
+    see(canvas, "its editor")
+    app.buttons["picture draw"].tap()
+    app.buttons["picture blur"].tap()
+    XCTAssertFalse(undone.isEnabled, "something to undo before anything is drawn")
+    drag(0.1, 0.42, to: (0.9, 0.58))
+    XCTAssert(undone.isEnabled, "the blur isn't there")
+    look(1)
+    app.buttons["picture box"].tap()
+    app.buttons["picture colour"].tap()
+    see(app.buttons["Yellow"], "the colours")
+    app.buttons["Yellow"].tap()
+    app.buttons["picture width"].tap()
+    drag(0.2, 0.4, to: (0.8, 0.6))
+    app.buttons["picture undo"].tap()
+    XCTAssert(app.buttons["picture redo"].isEnabled, "nothing to redo")
+    app.buttons["picture redo"].tap()
+    XCTAssertFalse(app.buttons["picture redo"].isEnabled, "redone, and still to redo")
+    canvas.pinch(withScale: 2, velocity: 2)
+    look(1)
+    app.buttons["picture save"].tap()
+    XCTAssert(canvas.waitForNonExistence(timeout: 15), "the editor is still open")
+    // The task being written is still there, and says so.
+    let undo = app.buttons["undo"]
+    see(undo, "Picture edited, with Undo")
+    XCTAssertEqual(title.value as? String, "Fix the gate")
+    look(1)
+    app.buttons["add it"].tap()
+    XCTAssert(title.waitForNonExistence(timeout: 15), "quick add still open")
+
+    // On its task: the edited one, cropped now.
+    let task = app.descendants(matching: .any)["open Fix the gate"].firstMatch
+    see(task, "the task")
+    task.tap()
+    see(app.buttons["comment attach"], "its card")
+    see(file, "the picture on its task")
+    let size = try XCTUnwrap(file.value as? String)
+    file.tap()
+    see(app.buttons["picture edit"], "the edited picture on its own")
+    look(1.5)
+    app.buttons["picture edit"].tap()
+    see(canvas, "its editor")
+    app.buttons["picture crop"].tap()
+    app.buttons["picture aspect 1:1"].tap()
+    app.buttons["picture rotate"].tap()
+    see(app.buttons["picture reset"], "Reset, once it's cropped")
+    look(1)
+    app.buttons["picture cancel"].tap()
+    see(app.buttons["Keep editing"], "Discard your edits?")
+    app.buttons["Keep editing"].tap()
+    app.buttons["picture save"].tapAtRest()
+    XCTAssert(canvas.waitForNonExistence(timeout: 15), "the editor is still open")
+    see(undo, "Picture edited, with Undo")
+    XCTAssertNotEqual(file.value as? String, size, "it's still the picture before")
+    look(1)
+    undo.tap()
+    let back = expectation(for: NSPredicate(format: "value == %@", size), evaluatedWith: file)
+    wait(for: [back], timeout: 15)
+    look(1)
+  }
+
   /// A saved filter of taps opens on its page; there it's changed, described, deleted and brought
   /// back.
   // @feature:views.saved-filters

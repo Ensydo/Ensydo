@@ -239,6 +239,8 @@ enum Launch {
   /// `-demo YES -card <title> -attach <path>`: with that file attached (with `-add`: picked on the
   /// new task); `-owntiles YES`: as if iOS made no picture of it.
   static let attach = demo ? UserDefaults.standard.string(forKey: "attach") : nil
+  /// With `-attach`: that picture in its editor, at `crop` or `draw`.
+  static let editPicture = demo ? UserDefaults.standard.string(forKey: "editpicture") : nil
   static let ownTiles = demo && UserDefaults.standard.bool(forKey: "owntiles")
 
   /// `-event <title>`: that one of today's, open.

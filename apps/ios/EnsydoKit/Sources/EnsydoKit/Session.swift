@@ -104,6 +104,9 @@ public struct Undoable: Hashable, Sendable {
     case staged(Picked, edited: Picked)
   }
 
+  /// It's about the card of a task that isn't added yet.
+  public var isStaged: Bool { if case .staged = lost { true } else { false } }
+
   init(lost: Lost) {
     let kind =
       switch lost {
