@@ -1708,7 +1708,8 @@ nonisolated final class TourTests: XCTestCase {
     let market = app.descendants(matching: .any)["section Market"].firstMatch
     see(market, "the new column")
     look(1)
-    if market.frame.minX > app.frame.maxX - 60 { app.swipeLeft() }
+    // It's the column's menu, at its right edge: swiped only while that's outside the screen.
+    if market.frame.midX > app.frame.maxX { app.swipeLeft() }
     app.buttons["add"].tap()
     app.field("new task").enter("Peaches")
     app.field("new task").typeText("\n")
