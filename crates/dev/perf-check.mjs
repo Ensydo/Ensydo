@@ -6,7 +6,9 @@
 // Bytes are compared with crates/perf-baseline.json. Times are compared with the same tests of
 // the baseline's commit (`timesOf`), measured alternately on the same machine (perf-run.sh):
 // GitHub's runners differ by more than the tolerance (0.78 to 1.33 times the baseline within a
-// week, xDzlhfj8), so a time of another run says little. A time also gets `slackUs` on top: a
+// week, xDzlhfj8), so a time of another run says little. The middle of a key's rounds counts, not
+// the fastest: one lucky round of the baseline's (410 ms among 489 to 541) made a steady commit look
+// 27 % slower. A time also gets `slackUs` on top: a
 // change of a few µs is noise, not a regression. A key of the baseline that either side didn't
 // measure fails too (a measurement went missing); a new one is listed. It writes a short Markdown
 // summary to GITHUB_STEP_SUMMARY (or stdout).
@@ -23,19 +25,27 @@ import { fileURLToPath } from 'node:url';
 
 const BASELINE = join(dirname(fileURLToPath(import.meta.url)), '..', 'perf-baseline.json');
 
-/** The measurements of a PERF_OUT file by key; a key measured twice keeps its fastest time. */
+function median(times) {
+  const sorted = times.toSorted((a, b) => a - b);
+  const half = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+}
+
+/** The measurements of a PERF_OUT file by key: the median time of its rounds, the most bytes. */
 function measured(text) {
-  const out = new Map();
+  const rounds = new Map();
   for (const line of text.split('\n')) {
     if (!line.trim()) continue;
     const { key, us, bytes } = JSON.parse(line);
-    const had = out.get(key);
-    out.set(
-      key,
-      had ? { us: Math.min(had.us, us), bytes: Math.max(had.bytes, bytes) } : { us, bytes },
-    );
+    const had = rounds.get(key) ?? { times: [], bytes: 0 };
+    rounds.set(key, { times: [...had.times, us], bytes: Math.max(had.bytes, bytes) });
   }
-  return out;
+  return new Map(
+    [...rounds].map(([key, { times, bytes }]) => [
+      key,
+      { us: Math.round(median(times) * 10) / 10, bytes },
+    ]),
+  );
 }
 
 /** What's over the limit, what went missing and what's new. */
