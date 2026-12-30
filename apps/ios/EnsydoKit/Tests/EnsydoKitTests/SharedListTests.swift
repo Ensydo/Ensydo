@@ -39,6 +39,11 @@ struct SharedListTests {
     return try #require(model.shown.model)
   }
 
+  /// 15 s at most; what's checked next says what was missing.
+  private func until(_ met: () -> Bool) async {
+    for _ in 0..<750 where !met() { try? await Task.sleep(for: .milliseconds(20)) }
+  }
+
   // @feature:history.drafts
   // @feature:tasks.unsaved-drafts
   // @feature:backup.restore
@@ -309,6 +314,124 @@ struct SharedListTests {
     let hers = try await screen(ann, .routines(), as: RoutinesPage.self) { _ in true }
     #expect(hers.groups.flatMap(\.routines).map(\.name) == ["Water the plants"])
     #expect(ben.problem == nil)
+    ann.close()
+    ben.close()
+  }
+
+  // @feature:habits.share
+  // @feature:share.routines
+  @Test func aRoutineIsSharedWithPeople() async throws {
+    let (ann, _) = try await person("ann")
+    let (ben, bensEmail) = try await person("ben")
+    let editor = RoutineEditor(ann)
+    editor.start()
+    editor.name = "Water the plants"
+    let made = try #require(await editor.save())
+    let alone = try await screen(ann, .routine(made), as: RoutineDetails.self) { _ in true }
+    #expect(alone.sharedWith?.isEmpty != false)
+
+    // Ben's key can take a moment to be there: until then it asks whether to send an email.
+    var id = made
+    for _ in 0..<50 where ann.undoable?.kind != "routineInvited" {
+      let sharing = RoutineSharing(id, ann)
+      sharing.start()
+      await until { sharing.current && sharing.ready }
+      if sharing.sheet?.people.contains(where: { $0.email == bensEmail && $0.ticked }) != true {
+        sharing.add(bensEmail)
+        await until { sharing.current }
+      }
+      #expect(sharing.share())
+      sharing.stop()
+      await until { ann.undoable?.kind == "routineInvited" || !ann.shareAsks.isEmpty }
+      for ask in ann.shareAsks { ann.answer(ask, false) }
+      // In a list of its own it's another routine.
+      let page = try await screen(ann, .routines(), as: RoutinesPage.self) {
+        $0.groups.flatMap(\.routines).count == 1
+      }
+      id = try #require(page.groups.flatMap(\.routines).first?.id)
+      if ann.undoable?.kind != "routineInvited" { try await Task.sleep(for: .milliseconds(200)) }
+    }
+    #expect(ann.undoable?.kind == "routineInvited")
+
+    let offered = try await screen(ben, .page(.invitations), as: Invitations.self) {
+      !$0.invitations.isEmpty
+    }
+    let invitation = try #require(offered.invitations.first)
+    _ = try #require(await ben.answering.accept(invitation, name: "Ben"))
+    let his = try await screen(ben, .routines(), as: RoutinesPage.self) {
+      !$0.groups.flatMap(\.routines).isEmpty
+    }
+    let shown = try #require(his.groups.flatMap(\.routines).first)
+    #expect(shown.name == "Water the plants" && !shown.watching)
+    let hers = try await screen(ann, .routine(id), as: RoutineDetails.self) {
+      $0.sharedWith?.count == 1
+    }
+    #expect(hers.sharedWith?.first?.name.isEmpty == false)
+
+    // Who did what: theirs together, by day and by person.
+    #expect(hers.people?.together == true)
+    #expect(hers.people?.byPerson.count == 2)
+    let today = try #require(hers.people?.days.first?.date)
+    ann.tap(routine: id, on: today, .ring)
+    let did = try await screen(ben, .routine(shown.id), as: RoutineDetails.self) {
+      $0.people?.days.first?.people.isEmpty == false
+    }
+    #expect(did.people?.days.first?.count == 1)
+    #expect(did.people?.byPerson.first { !$0.person.you }?.count == 1)
+    #expect(did.people?.canLeave == false)
+
+    // Counted each, it's hers alone until he joins.
+    let counting = RoutineSharing(id, ann)
+    counting.start()
+    await until { counting.current && counting.ready }
+    counting.count(.each)
+    await until { counting.current }
+    // Who's in it is still known: it isn't asked again at every change.
+    #expect(counting.ready)
+    #expect(counting.sheet?.action == .save)
+    #expect(counting.share())
+    counting.stop()
+    let each = try await screen(ben, .routine(shown.id), as: RoutineDetails.self) {
+      $0.people?.notIn.contains(where: \.you) == true
+    }
+    #expect(each.people?.together == false)
+    ben.joinRoutine(shown.id)
+    let joined = try await screen(ben, .routine(shown.id), as: RoutineDetails.self) {
+      $0.people?.joined.contains(where: \.person.you) == true
+    }
+    #expect(joined.people?.canLeave == true)
+    ben.joinRoutine(shown.id, false)
+    _ = try await screen(ben, .routine(shown.id), as: RoutineDetails.self) {
+      $0.people?.notIn.contains(where: \.you) == true
+    }
+
+    // Now he only watches.
+    let sharing = RoutineSharing(id, ann)
+    sharing.start()
+    // Not before it's known who's in it: they'd be taken out by whom is ticked then.
+    await until { sharing.current && sharing.ready }
+    let row = try #require(sharing.sheet?.people.first { $0.ticked })
+    sharing.set(row, watches: true)
+    await until { sharing.current }
+    #expect(sharing.watches(row) && sharing.share())
+    sharing.stop()
+    _ = try await screen(ben, .routines(), as: RoutinesPage.self) {
+      $0.groups.flatMap(\.routines).first?.watching == true
+    }
+
+    // And not at all.
+    let ending = RoutineSharing(id, ann)
+    ending.start()
+    await until { ending.current && ending.ready }
+    let last = try #require(ending.sheet?.people.first { $0.ticked })
+    ending.tick(last)
+    await until { ending.current }
+    #expect(ending.share())
+    ending.stop()
+    _ = try await screen(ben, .routines(), as: RoutinesPage.self) {
+      $0.groups.flatMap(\.routines).isEmpty
+    }
+    #expect(ann.problem == nil && ben.problem == nil)
     ann.close()
     ben.close()
   }

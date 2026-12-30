@@ -344,4 +344,50 @@ extension Words {
   }
 
   static func name(_ name: String) -> String { name.isEmpty ? String(localized: "Untitled") : name }
+  static func names(_ names: [String]) -> String { names.map(name).joined(separator: ", ") }
+
+  /// A sentence of what sharing a routine does.
+  static func shares(_ note: RoutineShare.Note) -> String {
+    let who = names(note.names ?? [])
+    let it = name(note.name ?? "")
+    let list = name(note.list ?? "")
+    return switch note.part {
+    case .loses: String(localized: "\(who) won’t see “\(it)” any more.")
+    case .leaves:
+      String(
+        localized:
+          "It moves out of \(list) into its own list with \(who). Its history so far comes along, their check-ins too."
+      )
+    case .roleMoves:
+      String(
+        localized:
+          "Who does it and who watches counts for all of \(list). So “\(it)” moves out of it into its own list, with \(who). Everyone’s check-ins come along. The rest of \(list) stays as it is."
+      )
+    case .notInOne: String(localized: "\(it) isn’t in \(list).")
+    case .notInMany: String(localized: "\(who) aren’t in \(list).")
+    case .ownList:
+      String(
+        localized:
+          "So “\(it)” moves out of it into its own list, with \(who). Everyone’s check-ins come along. The rest of \(list) stays as it is."
+      )
+    case .sees: String(localized: "\(who) will see it and its history.")
+    case .seesNobody:
+      String(
+        localized:
+          "Nobody else is in this list yet: once you share it, its members see the routine and its history."
+      )
+    case .doesNow: String(localized: "\(who) will do it too, with a check.")
+    case .yours: String(localized: "Your check-ins so far come along as yours.")
+    case .stays:
+      String(
+        localized: "It stays in \(name(note.category ?? "")) for you; they file it where they like.")
+    case .prefs: String(localized: "Reminders and where it sits on your Routines page stay yours.")
+    case .out: String(localized: "Only you will see it. The track you see now comes along.")
+    case .watch:
+      String(
+        localized:
+          "\(who) will see “\(it)” and its check-ins in their app. They can’t check in or change it here."
+      )
+    }
+  }
 }
