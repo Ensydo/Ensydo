@@ -1256,6 +1256,13 @@ nonisolated final class TourTests: XCTestCase {
     UIPasteboard.general.string = "\n\n|Plant|Litres|\n|-|-:|\n|Tomatoes|2|\n|Basil|1|\n"
     app.typeKey("v", modifierFlags: .command)
     see(app.any("notes cell"), "the table while writing")
+    // The line after it comes below all of its cells.
+    let cells = app.textViews.matching(identifier: "notes cell").allElementsBoundByIndex
+    let runs = app.textViews.matching(identifier: "notes").allElementsBoundByIndex
+    XCTAssertEqual(cells.count, 6)
+    XCTAssertLessThanOrEqual(
+      cells.map(\.frame.maxY).max() ?? .infinity, (runs.map(\.frame.minY).max() ?? 0) + 1,
+      "the table is cut off while writing")
     look(1.5)
     app.field("title").tap()
     see(app.any("note table"), "the table")
