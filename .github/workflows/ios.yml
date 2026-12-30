@@ -9,9 +9,9 @@
 # `build` builds the core and the app once (`drawing-page` the web page in it, which needs no Mac); the other jobs run what it built, handed on as an
 # artifact of this run and checked against its checksum (apps/ios/scripts/products.sh), so there's
 # one build for all of them and none starts for an app that doesn't build. Then, side by side:
-# - the pictures and each third of the UI tests. No more than that: with the inspection it's the five
-#   macOS jobs that run at once. A newer push to the same branch, main aside, stops the run
-#   before.
+# - the pictures and each quarter of the UI tests. No more than that: they're the five macOS jobs that
+#   run at once, and the inspection waits for the first to end. A newer push to the same branch, main
+#   aside, stops the run before.
 # - the inspection, when it's asked for (`what`): the app with an account (apps/ios/inspect), beside
 #   a server and the CLI as the account's other device. ios-inspect.yml is this one with only that.
 name: iOS app
@@ -222,7 +222,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [pictures, tests-1, tests-2, tests-3]
+        part: [pictures, tests-1, tests-2, tests-3, tests-4]
     runs-on: macos-26
     timeout-minutes: 65
     defaults:
@@ -257,7 +257,7 @@ jobs:
         timeout-minutes: 10
         run: apps/ios/scripts/settle.sh
 
-      # Pictures take about 18 minutes, each third of the tests about 17, a slow machine half as much again.
+      # Pictures and each quarter of the tests take about 21 minutes, a slow machine half as much again.
       - name: Run it
         timeout-minutes: 45
         env:
