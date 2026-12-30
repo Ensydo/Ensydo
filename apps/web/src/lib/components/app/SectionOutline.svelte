@@ -179,8 +179,9 @@
     el.addEventListener('scrollend', done);
     const ro = new ResizeObserver(update);
     ro.observe(el);
-    // (The list's content growing or shrinking moves headings on or off screen too)
-    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    // (The list's content growing or shrinking moves headings too, with no scroll: rows still
+    // being built, a section folded. Each part of the list: none of them holds the others.)
+    for (const part of el.children) ro.observe(part);
     return () => {
       cancelAnimationFrame(frame);
       el.removeEventListener('scroll', update);
