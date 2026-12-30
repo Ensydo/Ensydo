@@ -174,8 +174,8 @@ nonisolated final class AccountTests: XCTestCase {
     see(app.buttons[kept], "the task on the new phone")
     answered()
 
-    // A routine shared with an address nobody has: what to do about it is asked once the sheets
-    // it was shared from have closed.
+    // A routine shared with an address nobody has: they'd get an email, which this server can't
+    // send. That's said once the sheets it was shared from have closed.
     app.tabBars.buttons["Browse"].tap()
     see(app.buttons["routines"], "the way to the routines")
     app.buttons["routines"].tap()
@@ -199,13 +199,11 @@ nonisolated final class AccountTests: XCTestCase {
     let share = app.buttons["share routine now"]
     XCTAssert(share.wait(for: \.isEnabled, toEqual: true, timeout: 30), "it can't be shared")
     share.tap()
-    see(app.buttons["Cancel"], "that nobody has that address")
-    app.buttons["Cancel"].tap()
-    XCTAssert(app.buttons["Cancel"].waitForNonExistence(timeout: 15), "the question stays")
-    // Its sheet closes if sharing gave it a list of its own.
-    if app.buttons["share routine"].waitForExistence(timeout: 3) {
-      app.buttons["routine menu"].swipeDown(velocity: .fast)
-    }
+    let failed = app.staticTexts.matching(
+      NSPredicate(format: "label BEGINSWITH %@", "Not everyone could be invited"))
+    XCTAssert(failed.firstMatch.waitForExistence(timeout: 30), "that nobody was invited")
+    // In a list of its own now, it's another routine: the sheet of the one before is closed.
+    XCTAssert(app.buttons["share routine"].waitForNonExistence(timeout: 15), "its sheet stays")
     see(routine, "the routine, still there")
 
     // Settings › Privacy & security, and the account deleted there.
