@@ -550,7 +550,11 @@ pub(super) fn build_board_with(
         .into_iter()
         .filter_map(|l| {
             let list = view.all_lists.get(&l.id)?;
-            let b = board::build_with(rows, view, cx, &l.id, &each)?;
+            let mut b = board::build_with(rows, view, cx, &l.id, &each)?;
+            // (+ let go beside one is added from the area, as on its page: no place in a list.)
+            for r in b.columns.iter_mut().flat_map(|c| &mut c.rows) {
+                r.plus = false;
+            }
             // `sectionGroups(sub).filter((g) => g.section || g.tasks.length)`.
             let (columns, more) = capped(
                 b.columns
