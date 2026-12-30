@@ -6,22 +6,26 @@
   import type { Island } from '#lib/drawing/island.js';
   import { getLocale, m } from '#lib/i18n.js';
   import { touchOnly } from '#lib/pointer.js';
+  import { holdUnsaved } from '#lib/unsaved.js';
 
   /**
    * The drawing editor (lib/drawing/drawings.ts opens it; XHNK3oSe,
    * /dev/draw): Excalidraw over the whole window, loaded on first open. No Save
    * button: the arrow, Back and Escape (once nothing is selected; Excalidraw's own Escape comes
-   * first) close it and hand back the scene if it changed. Read-only for viewers.
+   * first) close it and hand back the scene if it changed; until then `keep` gets it once the hand
+   * rests (bYlq1O45). Read-only for viewers.
    */
   let {
     name,
     json,
     readOnly,
+    keep,
     done,
   }: {
     name: string;
     json: Promise<string | undefined>;
     readOnly: boolean;
+    keep?: (json: string) => unknown;
     done: (json: string | null) => void;
   } = $props();
 
@@ -35,9 +39,38 @@
 
   const dark = () => document.documentElement.classList.contains('dark');
 
+  /** How long the hand rests before the scene is kept, and how long at most while it never does */
+  const KEEP_MS = 1500;
+  const KEEP_MAX_MS = 4000;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** By when it's kept (`performance.now()`); 0: nothing new to keep */
+  let due = 0;
+  let kept: string | null = null;
+
+  function keepNow() {
+    clearTimeout(timer);
+    due = 0;
+    if (finished || !island?.changed()) return;
+    const { json } = island.scene();
+    if (json === kept) return;
+    kept = json;
+    return keep?.(json);
+  }
+
+  function changed() {
+    edited = !!island?.changed();
+    // (Excalidraw says so for a moved pointer too.)
+    if (!edited || !keep || finished) return;
+    clearTimeout(timer);
+    const at = performance.now();
+    due ||= at + KEEP_MAX_MS;
+    timer = setTimeout(keepNow, Math.min(KEEP_MS, due - at));
+  }
+
   function finish() {
     if (finished) return;
     finished = true;
+    clearTimeout(timer);
     const out = island?.changed() ? island.scene().json : null;
     leave?.();
     leave = null;
@@ -63,6 +96,8 @@
       if (did === 'close') finish();
     };
     addEventListener('keydown', key, true);
+    // The page hidden (a phone may end it there) or reloaded for an update: at once.
+    const letGo = holdUnsaved(keepNow);
     // The app's theme, as it changes (Settings, the system's).
     const themes = new MutationObserver(() => island?.setTheme(dark() ? 'dark' : 'light'));
     themes.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
@@ -74,7 +109,7 @@
           theme: dark() ? 'dark' : 'light',
           readOnly,
           lang: getLocale() === 'de' ? 'de-DE' : undefined,
-          onchange: () => (edited = !!island?.changed()),
+          onchange: changed,
         });
         loading = false;
       })
@@ -85,6 +120,7 @@
       });
     return () => {
       gone = true;
+      letGo();
       removeEventListener('keydown', key, true);
       themes.disconnect();
       // Closed from outside (another drawing opened, the app left): as by the arrow.

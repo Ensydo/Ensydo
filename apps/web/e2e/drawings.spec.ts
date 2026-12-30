@@ -264,6 +264,105 @@ test('a desktop draws into a new task and into a comment being written, sent alo
   await ctx.close();
 });
 
+/** What's kept on the device under `key` (the start of it) while an editor is open */
+const kept = (page: Page, key: string) =>
+  page.evaluate(async (key) => {
+    let n = 0;
+    for (const { name } of await indexedDB.databases()) {
+      const db = await new Promise<IDBDatabase>((done, failed) => {
+        const r = indexedDB.open(name!);
+        r.onsuccess = () => done(r.result);
+        r.onerror = () => failed(r.error);
+      });
+      if (db.objectStoreNames.contains('drafts'))
+        n += await new Promise<number>((done) => {
+          const r = db.transaction('drafts').objectStore('drafts').getAllKeys();
+          r.onsuccess = () => done(r.result.filter((k) => String(k).startsWith(key)).length);
+        });
+      db.close();
+    }
+    return n;
+  }, key);
+
+/** The tab's page killed, as by a phone, and the app opened in another */
+async function killed(page: Page) {
+  const ctx = page.context();
+  const next = await ctx.newPage();
+  const cdp = await ctx.newCDPSession(page);
+  const crashed = page.waitForEvent('crash');
+  void cdp.send('Page.crash').catch(() => {});
+  await crashed;
+  await page.close();
+  await next.goto('/');
+  return next;
+}
+
+// @feature:attachments.drawing
+test('a drawing whose page is reloaded or killed with the editor open is still there (bYlq1O45)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext();
+  let a = await ctx.newPage();
+  await setUp(a, `e2e-draw-open-${Date.now()}`, (s) => s.tasks(s.inbox, ['Floor plan']));
+  const detail = () => a.getByTestId('task-detail');
+  const tile = () => detail().getByRole('button', { name: 'Open Drawing.excalidraw' });
+  const openTask = async () => {
+    await expect(tasks(a).filter({ hasText: 'Floor plan' })).toBeVisible();
+    if (!(await detail().count()))
+      await tasks(a).filter({ hasText: 'Floor plan' }).getByTestId('task-title').click();
+  };
+
+  // A new one, reloaded
+  await openTask();
+  await newDrawing(a);
+  await draw(a, 'r', 0.3);
+  await expect.poll(() => kept(a, 'drawing-open:')).toBe(1);
+  await a.reload();
+  await openTask();
+  await expect(tile()).toHaveCount(1);
+  await tile().click();
+  await opened(a);
+  expect(await shapes(a)).toEqual(['rectangle']);
+
+  // Drawn on, and killed
+  await draw(a, 'o', 0.6);
+  await expect.poll(() => kept(a, 'drawing-open:')).toBe(1);
+  a = await killed(a);
+  await openTask();
+  await expect.poll(() => kept(a, 'drawing')).toBe(0);
+  await expect(detail().getByTestId('drawing-badge')).toHaveCount(1);
+  await tile().click();
+  await opened(a);
+  expect(await shapes(a)).toEqual(['ellipse', 'rectangle']);
+  await a.getByTestId('drawing-back').click();
+  await expect(a.getByTestId('drawing-editor')).toHaveCount(0);
+  await ctx.close();
+});
+
+// @feature:attachments.drawing
+test('a new task’s drawing is still there after the page was killed with the editor open (bYlq1O45)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext();
+  let a = await ctx.newPage();
+  await setUp(a, `e2e-draw-open-new-${Date.now()}`, (s) => s.tasks(s.inbox, ['Anchor']));
+  const card = () => a.getByTestId('new-task-card');
+  await tasks(a).filter({ hasText: 'Anchor' }).getByTestId('task-title').hover();
+  await a.keyboard.press('t');
+  await card().getByLabel('Title').fill('Floor plan');
+  await card().getByTestId('detail-more').click();
+  await a.getByTestId('attach-drawing').click();
+  await opened(a);
+  await draw(a, 'r', 0.3);
+  await expect.poll(() => kept(a, 'new:files')).toBe(1);
+  a = await killed(a);
+  await tasks(a).filter({ hasText: 'Anchor' }).getByTestId('task-title').hover();
+  await a.keyboard.press('t');
+  await expect(card().getByLabel('Title')).toHaveValue('Floor plan');
+  await expect(card().getByTestId('drawing-badge')).toHaveCount(1);
+  await ctx.close();
+});
+
 // @feature:attachments.drawing
 test('phones start a drawing from the ⋯ sheet’s Drawing, and Back saves it (XHNK3oSe)', async ({
   browser,
