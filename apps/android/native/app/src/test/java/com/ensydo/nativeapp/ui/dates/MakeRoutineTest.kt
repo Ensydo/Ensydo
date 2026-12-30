@@ -7,10 +7,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.routines.RoutineGiven
-import com.ensydo.nativeapp.ui.DevState
-import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EnsydoTheme
-import com.ensydo.nativeapp.ui.LocalDev
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -19,19 +16,16 @@ import org.robolectric.annotation.Config
 /** [repeatCard] every week on Monday and Wednesday, which a routine can have (the core's `routine`). */
 internal val routineCard = repeatCard.replace("\"interval\":2", "\"interval\":1").replace("\"nextLine\":\"dates\"", "\"nextLine\":\"dates\",\"routine\":true")
 
-/** "Make it a routine" on a task's Repeat page, only with the new bar's switch. */
+/** "Make it a routine" on a task's Repeat page. */
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
 class MakeRoutineTest : NotesComposeTest() {
     /** What happened, in order: a task's edit, the picker closing, the routine editor opening. */
     private val happened = mutableListOf<Any>()
 
-    private fun show(card: String, on: Boolean = true, page: WhenPage = WhenPage.Repeat) {
+    private fun show(card: String, page: WhenPage = WhenPage.Repeat) {
         val model = WhenModel.parse(JSONObject(card))
         rule.setContent {
-            CompositionLocalProvider(
-                LocalDev provides DevState().with(DevSwitches.BarTrial, on),
-                LocalMakeRoutine provides { happened += it },
-            ) {
+            CompositionLocalProvider(LocalMakeRoutine provides { happened += it }) {
                 EnsydoTheme { Column { WhenContent(model, page, { happened += it }, { happened += "closed" }) } }
             }
         }
@@ -60,14 +54,6 @@ class MakeRoutineTest : NotesComposeTest() {
     fun a_rhythm_no_routine_can_have_doesnt_offer_it() {
         // Every 2 weeks on Monday and Wednesday.
         show(repeatCard)
-        rule.onNodeWithTag("repeat-page").assertIsDisplayed()
-        rule.onNodeWithTag("make-routine").assertDoesNotExist()
-    }
-
-    // @feature:tasks.repeat
-    @Test
-    fun without_the_switch_its_not_there() {
-        show(routineCard, on = false)
         rule.onNodeWithTag("repeat-page").assertIsDisplayed()
         rule.onNodeWithTag("make-routine").assertDoesNotExist()
     }

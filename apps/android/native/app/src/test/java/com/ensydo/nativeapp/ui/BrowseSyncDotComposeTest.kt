@@ -35,12 +35,10 @@ class BrowseSyncDotComposeTest : NotesComposeTest() {
                         current = 0,
                         barAlpha = 1f,
                         barSink = 0f,
-                        onPlace = { _, _ -> },
-                        onSearchAgain = {},
+                        onPlace = {},
                         onNewTask = {},
                         onHoldPick = {},
                         browse = {},
-                        search = {},
                         syncDot = syncFailed(sync.local, sync.status, sync.error),
                     )
                 }

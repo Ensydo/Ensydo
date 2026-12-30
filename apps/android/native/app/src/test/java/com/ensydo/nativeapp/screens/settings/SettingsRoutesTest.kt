@@ -14,8 +14,6 @@ import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.RouteScope
-import com.ensydo.nativeapp.screens.bar.BarSlotsStore
-import com.ensydo.nativeapp.screens.bar.BarViewModel
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.junit.Assert.assertEquals
@@ -29,7 +27,7 @@ class SettingsRoutesTest : NotesComposeTest() {
     private val synced = SettingsViewModel(vm.screens)
 
     private fun at(route: Route) =
-        RouteScope(route, vm, synced, BarViewModel(vm.screens, BarSlotsStore.Memory()), state, Chrome(), onOpenTask = {}, onSignIn = {}, onFeedback = {})
+        RouteScope(route, vm, synced, state, Chrome(), onOpenTask = {}, onSignIn = {}, onFeedback = {})
 
     // @feature:settings.sections-nav
     @Test

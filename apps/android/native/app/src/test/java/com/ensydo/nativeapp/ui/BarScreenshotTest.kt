@@ -19,11 +19,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The bar trial on Today: its bar and +, search in the header, and the +'s hold menu. */
+/** The bar on Today: its bar and +, search in the header, and the +'s hold menu. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class BarTrialScreenshotTest {
-    private fun capture(name: String, hold: Boolean = false, shape: BarShape = BarShape.Five, current: Int = 1) = captureRoboImage("screenshots/$name.png") {
+class BarScreenshotTest {
+    private fun capture(name: String, hold: Boolean = false, shape: BarShape = BarShape(), current: Int = 1) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             CompositionLocalProvider(LocalBarShape provides shape, LocalPageSearch provides {}) {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
@@ -36,14 +36,10 @@ class BarTrialScreenshotTest {
                         current = current,
                         barAlpha = 1f,
                         barSink = 0f,
-                        onPlace = { _, _ -> },
-                        onSearchAgain = {},
+                        onPlace = {},
                         onNewTask = {},
                         onHoldPick = {},
                         browse = {},
-                        search = {},
-                        places = BarTrial.PLACES,
-                        fixed = true,
                     )
                 }
             }
@@ -52,43 +48,43 @@ class BarTrialScreenshotTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun light() = capture("bar-trial-light")
+    fun light() = capture("bar-light")
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun dark() = capture("bar-trial-dark")
+    fun dark() = capture("bar-dark")
 
     @Test
     @Config(qualifiers = "w360dp-h740dp-xxhdpi")
-    fun narrow() = capture("bar-trial-narrow")
+    fun narrow() = capture("bar-narrow")
 
     @Test
     @Config(qualifiers = "de-w360dp-h740dp-xxhdpi", fontScale = 2f)
-    fun largeText() = capture("bar-trial-large-text")
+    fun largeText() = capture("bar-large-text")
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun hold() = capture("bar-trial-hold", hold = true)
+    fun hold() = capture("bar-hold", hold = true)
 
     /** Developer's lowest and tallest bar, with and without its labels (hSfZJSYr). */
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun low() = capture("bar-trial-low", shape = BarShape(five = true, height = Bar.LOWEST))
+    fun low() = capture("bar-low", shape = BarShape(height = Bar.LOWEST))
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun lowWithoutLabels() = capture("bar-trial-low-icons-dark", shape = BarShape(five = true, height = Bar.LOWEST, labels = false))
+    fun lowWithoutLabels() = capture("bar-low-icons-dark", shape = BarShape(height = Bar.LOWEST, labels = false))
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun tall() = capture("bar-trial-tall", shape = BarShape(five = true, height = Bar.TALLEST))
+    fun tall() = capture("bar-tall", shape = BarShape(height = Bar.TALLEST))
 
     /** Developer's smallest and widest gap round the current place (GaPaRNXq): in the usual bar at its first place, in the tallest at its last. */
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun noGap() = capture("bar-trial-gap-none", shape = BarShape(five = true, gap = 0.dp), current = 0)
+    fun noGap() = capture("bar-gap-none", shape = BarShape(gap = 0.dp), current = 0)
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun wideGap() = capture("bar-trial-gap-wide-dark", shape = BarShape(five = true, height = Bar.TALLEST, gap = Bar.WIDEST_GAP), current = 4)
+    fun wideGap() = capture("bar-gap-wide-dark", shape = BarShape(height = Bar.TALLEST, gap = Bar.WIDEST_GAP), current = 4)
 }

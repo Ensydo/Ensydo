@@ -63,8 +63,8 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
 
     internal fun follow(e: BackEventCompat) {
         if (gone > 0f) return // It's leaving already.
-        // Caught on its way back: it goes on from there, on its side.
         val s = style ?: return
+        // Caught on its way back: it goes on from there, on its side.
         if (job?.isActive == true) base = value
         job?.cancel()
         if (base == 0f) {

@@ -38,7 +38,7 @@ import org.robolectric.annotation.Config
 class BarGapTest : NotesComposeTest() {
     private var dev by mutableStateOf(DevState())
     private var current by mutableStateOf(0)
-    private var shape = BarShape.Own
+    private var shape = BarShape()
     private var capsule = Color.Unspecified
     private lateinit var view: View
     private val opened = mutableListOf<Int>()
@@ -64,14 +64,10 @@ class BarGapTest : NotesComposeTest() {
                                 current = current,
                                 barAlpha = 1f,
                                 barSink = 0f,
-                                onPlace = { i, _ -> opened += i },
-                                onSearchAgain = {},
+                                onPlace = { opened += BAR_PLACES.indexOf(it) },
                                 onNewTask = {},
                                 onHoldPick = {},
                                 browse = {},
-                                search = {},
-                                places = BarTrial.PLACES,
-                                fixed = true,
                             )
                         }
                     }
@@ -115,7 +111,7 @@ class BarGapTest : NotesComposeTest() {
         val radius = (shape.height / 2).px()
         val first = current == 0
         val inward = if (first) 1f else -1f
-        val left = Bar.edge(shape).px()
+        val left = Bar.edge.px()
         val edge = if (first) left else view.width - left
         val bottom = view.height - 22.dp.px()
         val centre = Offset(edge + inward * radius, bottom - radius)
@@ -151,11 +147,11 @@ class BarGapTest : NotesComposeTest() {
     /** The numbers: every pill, gap and width there can be. */
     @Test
     fun theFirstAndLastPlaceStandTheGapFromThePillsEnds() {
-        for (five in listOf(true, false)) for (width in listOf(320, 360, 412, 800)) for (height in 48..84) for (gap in 0..16) {
-            val shape = BarShape(five, height.dp, gap = gap.dp)
-            val pill = width.dp - Bar.edge(shape) * 2
+        for (width in listOf(320, 360, 412, 800)) for (height in 48..84) for (gap in 0..16) {
+            val shape = BarShape(height.dp, gap = gap.dp)
+            val pill = width.dp - Bar.edge * 2
             val cells = Bar.cells(shape, pill, 5)
-            val at = "$five $width $height $gap"
+            val at = "$width $height $gap"
             assertEquals(at, gap.toFloat(), cells.left(0).value, 0.01f)
             assertEquals(at, gap.toFloat(), (pill - cells.left(4) - cells.width).value, 0.01f)
             assertEquals(at, height - 2f * gap, Bar.capsule(shape).value, 0.01f)
@@ -168,15 +164,14 @@ class BarGapTest : NotesComposeTest() {
 
     @Test
     fun usuallyItIsWhatItWas() {
-        assertEquals(5.dp, BarShape.Five.gap)
-        assertEquals(5.dp, BarShape.Own.gap)
+        assertEquals(5.dp, BarShape().gap)
         assertEquals(listOf(3.dp, 4.dp, 5.dp, 5.dp), listOf(48, 52, 56, 84).map { Bar.usualGap(it.dp) })
         // As before the gap could be set: 5 dp from the ends, neighbours overlapping by 8 dp.
-        val cells = Bar.cells(BarShape.Five, 380.dp, 5)
+        val cells = Bar.cells(BarShape(), 380.dp, 5)
         assertEquals((380.dp - 18.dp + 8.dp * 5) / 5, cells.width)
         assertEquals((cells.width - 8.dp).value, cells.step.value, 0.01f)
         show()
-        assertEquals(BarShape.Five, shape)
+        assertEquals(BarShape(), shape)
     }
 
     /** A gap set wide gives way to a low bar and to its names, never below the usual one. */
@@ -265,7 +260,7 @@ class BarGapTest : NotesComposeTest() {
         show(state(gap = 10, labels = false), still = false)
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
-        val left = Bar.edge(shape).px()
+        val left = Bar.edge.px()
         fun check(at: String): Float {
             val bitmap = picture()
             val top = bitmap.height - 22.dp.px() - shape.height.px()

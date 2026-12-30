@@ -144,7 +144,7 @@ fun TodayScreen(
     onCheck: (TaskRow, Boolean) -> Unit,
     routines: RoutineLayerViewModel? = null,
     local: Boolean = false,
-    /** The new navigation's: the routines as circles, "Routines ›" opening them all; null: rows. */
+    /** The routines as circles, "Routines ›" opening them all; null: rows. */
     onAllRoutines: (() -> Unit)? = null,
     /** What the circles say when none is due. */
     hint: RoutineHintViewModel? = null,

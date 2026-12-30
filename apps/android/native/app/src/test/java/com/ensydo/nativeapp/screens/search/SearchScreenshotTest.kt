@@ -21,7 +21,6 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.lucide.ListChecks
 import com.ensydo.nativeapp.ui.lucideGlyph
-import com.ensydo.nativeapp.ui.SearchCardContent
 import com.ensydo.nativeapp.ui.SearchPick
 import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.test.core.app.ApplicationProvider
@@ -35,8 +34,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Search at the phone's 412 dp, light and dark: the bar's card with nothing typed, and the lifted
- * field with what a search found (against the recorded images in app/screenshots).
+ * Search at the phone's 412 dp, light and dark: the lifted field with nothing typed and with what
+ * a search found (against the recorded images in app/screenshots).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -95,14 +94,6 @@ class SearchScreenshotTest {
         BarChoice("today", ChoiceKind.View),
         BarChoice("inbox", ChoiceKind.Inbox),
     )
-
-    private fun card(name: String) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme {
-            Box(Modifier.fillMaxSize().background(LocalColors.current.popover).padding(horizontal = 12.dp)) {
-                SearchCardContent(recent, searches, pick, onLift = {}, onSearch = {}, onTag = {}, places = places, lastOpen = "b")
-            }
-        }
-    }
 
     private fun results(name: String) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
@@ -227,7 +218,7 @@ class SearchScreenshotTest {
     @Config(qualifiers = "de-w412dp-h915dp-night-xxhdpi", fontScale = 1.5f)
     fun suggestedDarkLargeText() = suggested("search-suggested-dark-large")
 
-    // The bar trial: no Search place, so the lifted field shows the recent ones.
+    // The bar has no Search place, so the lifted field shows the recent ones.
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun liftedRecentLight() = lifted("search-lifted-recent-light")
@@ -235,15 +226,6 @@ class SearchScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun liftedRecentDark() = lifted("search-lifted-recent-dark")
-
-    // @feature:search.recent
-    @Test
-    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun recentLight() = card("search-recent-light")
-
-    @Test
-    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun recentDark() = card("search-recent-dark")
 
     // @feature:search.search
     @Test

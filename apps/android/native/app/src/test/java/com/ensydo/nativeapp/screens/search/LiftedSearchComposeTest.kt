@@ -34,7 +34,7 @@ import com.ensydo.nativeapp.ui.SearchPick
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The lifted search with nothing typed: the recent searches and tasks when asked for (the bar trial), else only the field. */
+/** The lifted search with nothing typed: the recent searches and tasks when asked for, else only the field. */
 class LiftedSearchComposeTest : NotesComposeTest() {
     private val dentist = RecentSearch(emptyList(), "dentist")
     private val recent = SearchModel(

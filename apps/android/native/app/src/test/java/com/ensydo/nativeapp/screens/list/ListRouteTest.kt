@@ -21,8 +21,6 @@ import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.RouteScope
 import com.ensydo.nativeapp.screens.ScreenState
-import com.ensydo.nativeapp.screens.bar.BarSlotsStore
-import com.ensydo.nativeapp.screens.bar.BarViewModel
 import com.ensydo.nativeapp.screens.settings.SettingsViewModel
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -64,7 +62,7 @@ class ListRouteTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 RouteScope(
-                    Route.List("garden"), vm, SettingsViewModel(vm.screens), BarViewModel(vm.screens, BarSlotsStore.Memory()), state, Chrome(),
+                    Route.List("garden"), vm, SettingsViewModel(vm.screens), state, Chrome(),
                     onOpenTask = {}, onSignIn = {}, onFeedback = {}, below = true,
                 ).apply { listRoutes() }.Screen()
             }

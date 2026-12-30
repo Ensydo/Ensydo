@@ -44,11 +44,11 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.RecoveryKey
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.backup.BackupActions
 import com.ensydo.nativeapp.backup.BackupSection
 import com.ensydo.nativeapp.backup.BackupUi
 import com.ensydo.nativeapp.notes.NotesComposeTest
-import com.ensydo.nativeapp.screens.bar.BarModel
 import com.ensydo.nativeapp.screens.list.ViewOptionsCard
 import com.ensydo.nativeapp.screens.list.sampleFiltersList
 import com.ensydo.nativeapp.screens.settings.PlanHours
@@ -138,7 +138,7 @@ class LargeTextTest : NotesComposeTest() {
     /** The last of View options can be scrolled above the bar's +, which lies over the card. */
     private fun assertViewOptionsClear() {
         show { HeaderCard(open = true, onDismiss = {}, width = 352.dp, aboveBar = true) { ViewOptionsCard(sampleFiltersList.options, {}, {}, {}, moreOpen = true, onLayout = {}) } }
-        val plusTop = bounds("screen").bottom - (22.dp + Bar.top(BarShape.Own)).value * density
+        val plusTop = bounds("screen").bottom - (22.dp + Bar.top(BarShape())).value * density
         for (tag in listOf("view-title-lines", "view-description", "view-defaults")) {
             rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
             assertTrue("$tag is under the +", bounds(tag).bottom <= plusTop)
@@ -212,9 +212,9 @@ class LargeTextTest : NotesComposeTest() {
         assertEquals("e14", picked)
     }
 
-    // @feature:search.search
+    // @feature:views.sidebar
     @Test
-    fun `a card taller than the screen starts under its top`() {
+    fun `Browse at its tall height starts under the top of the screen`() {
         val ui = Chrome()
         lateinit var cards: BarCardState
         show {
@@ -222,17 +222,21 @@ class LargeTextTest : NotesComposeTest() {
             cards = remember { BarCardState(scope) }
             BarLayer(
                 ui = ui, cards = cards, current = 0, barAlpha = 1f, barSink = 0f,
-                onPlace = { _, _ -> }, onSearchAgain = {}, onNewTask = {}, onHoldPick = {}, browse = {},
-                search = { Column(Modifier.testTag("tall").verticalScroll(rememberScrollState())) { Box(Modifier.fillMaxWidth().height(2000.dp)) } },
-                places = BarModel.START.places,
+                onPlace = {}, onNewTask = {}, onHoldPick = {},
+                browse = { BrowseCard(UiState(), ui, cards, Place.Today, onOpenInbox = {}, onOpenList = {}) },
             )
         }
         rule.runOnIdle {
-            ui.barCard = BarCard.Search
-            cards.open(BarCard.Search)
+            ui.barCard = BarCard.Browse
+            cards.open(BarCard.Browse)
         }
         rule.waitForIdle()
-        assertTrue(rule.onNodeWithTag("tall").fetchSemanticsNode().positionInRoot.y >= 8 * density - 1)
+        val half = rule.onNodeWithTag("browse").fetchSemanticsNode().positionInRoot.y
+        rule.runOnIdle { cards.stand(tall = true) }
+        rule.waitForIdle()
+        val tall = rule.onNodeWithTag("browse").fetchSemanticsNode().positionInRoot.y
+        assertTrue("$tall < $half", tall < half)
+        assertTrue(rule.onNodeWithTag("browse").fetchSemanticsNode().positionInRoot.y >= 8 * density - 1)
     }
 
     private fun showBackup() = show {

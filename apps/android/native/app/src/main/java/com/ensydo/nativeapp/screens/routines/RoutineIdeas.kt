@@ -45,7 +45,7 @@ private val IDEAS = listOf(
 )
 
 /**
- * The Routines page without any (behind DevSwitches.BarTrial): what routines are, and three to
+ * The Routines page without any: what routines are, and three to
  * start from. A tap opens the editor filled in with one ([onPick]); it's made once it's saved.
  */
 // @feature:habits.create

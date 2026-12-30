@@ -55,8 +55,8 @@ class ColumnsTest {
     /** Beside Browse's column there's no bar: what stands over it goes down. */
     @Test
     fun withoutABarThePlusIsAtTheBottom() {
-        assertEquals(73.dp, Bar.plusRise(BarShape.Five))
-        assertEquals(0.dp, Bar.plusRise(BarShape.Five.copy(height = 0.dp, pill = false)))
+        assertEquals(73.dp, Bar.plusRise(BarShape()))
+        assertEquals(0.dp, Bar.plusRise(BarShape().copy(height = 0.dp, pill = false)))
     }
 
     /** + over the open task, or over Browse's column, adds nothing. */

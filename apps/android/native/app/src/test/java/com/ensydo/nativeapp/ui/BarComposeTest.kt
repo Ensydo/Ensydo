@@ -4,7 +4,6 @@ import android.view.View
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -19,8 +18,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import com.ensydo.nativeapp.screens.bar.BarChoice
-import com.ensydo.nativeapp.screens.bar.BarModel
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,34 +26,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** The bar trial: four fixed places and Browse, the + above them with its tap and hold. */
-class BarTrialComposeTest : NotesComposeTest() {
+/** The bar: four places and Browse, the + above them with its tap and hold. */
+class BarComposeTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private val picked = mutableListOf<String>()
     private var tasks = 0
     private val ui = Chrome()
 
-    private fun show(fixed: Boolean = true, shape: BarShape = BarShape.Five, places: List<BarChoice> = BarTrial.PLACES) = rule.setContent {
+    private fun show() = rule.setContent {
         EnsydoTheme {
-            CompositionLocalProvider(LocalBarShape provides shape) {
-                Box(Modifier.fillMaxSize()) {
-                    val scope = rememberCoroutineScope()
-                    BarLayer(
-                        ui = ui,
-                        cards = remember { BarCardState(scope) },
-                        current = 0,
-                        barAlpha = 1f,
-                        barSink = 0f,
-                        onPlace = { _, choice -> opened += choice.value },
-                        onSearchAgain = {},
-                        onNewTask = { tasks++ },
-                        onHoldPick = { picked += it },
-                        browse = {},
-                        search = {},
-                        places = places,
-                        fixed = fixed,
-                    )
-                }
+            Box(Modifier.fillMaxSize()) {
+                val scope = rememberCoroutineScope()
+                BarLayer(
+                    ui = ui,
+                    cards = remember { BarCardState(scope) },
+                    current = 0,
+                    barAlpha = 1f,
+                    barSink = 0f,
+                    onPlace = { opened += it.value },
+                    onNewTask = { tasks++ },
+                    onHoldPick = { picked += it },
+                    browse = {},
+                )
             }
         }
     }
@@ -73,22 +64,21 @@ class BarTrialComposeTest : NotesComposeTest() {
         assertTrue("above the bar", plus.bottom < slots.last().top)
         // (The slots are [Bar.inset] inside the pill.)
         val px = rule.density.density
-        assertEquals("clear of the pill", Bar.plusLift.value * px, slots.last().top - Bar.inset(BarShape.Five).value * px - plus.bottom, 2f)
+        assertEquals("clear of the pill", Bar.plusLift.value * px, slots.last().top - Bar.inset(BarShape()).value * px - plus.bottom, 2f)
         assertTrue("over Browse, at the bar's end", plus.center.x > slots[3].right)
-        rule.onNodeWithTag("nav-search").assertDoesNotExist()
         for (i in 0..3) rule.onNodeWithTag("nav-slot-$i").performClick()
         assertEquals(listOf("inbox", "today", "upcoming", "habits"), opened)
         rule.onNodeWithTag("nav-browse").performClick()
         assertEquals(BarCard.Browse, ui.barCard)
     }
 
-    private fun names() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and hasAnyAncestor(hasTestTag("nav-browse") or hasTestTag("nav-search") or hasTestTag("nav-slot-0") or hasTestTag("nav-slot-1") or hasTestTag("nav-slot-2") or hasTestTag("nav-slot-3")), useUnmergedTree = true).fetchSemanticsNodes()
+    private fun names() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and hasAnyAncestor(hasTestTag("nav-browse") or hasTestTag("nav-slot-0") or hasTestTag("nav-slot-1") or hasTestTag("nav-slot-2") or hasTestTag("nav-slot-3")), useUnmergedTree = true).fetchSemanticsNodes()
 
     /** Two long names side by side at a common larger text size: clearly two words, and still larger than normal. */
     @Test
     @Config(qualifiers = "de-w412dp-h915dp-xxhdpi", fontScale = 1.5f)
     fun largeTextKeepsRoomBetweenTheNames() {
-        show(fixed = false, shape = BarShape.Own, places = BarModel.START.places)
+        show()
         val px = rule.density.density
         names().map { it.boundsInRoot }.sortedBy { it.left }.zipWithNext { a, b -> assertTrue("${(b.left - a.right) / px} dp", b.left - a.right >= 5.5f * px) }
     }
@@ -111,7 +101,7 @@ class BarTrialComposeTest : NotesComposeTest() {
     }
 
     @Test
-    fun aFixedPlaceHeldOpensNoPickerAndStillOpens() {
+    fun aPlaceHeldOpensNoCardAndStillOpens() {
         show()
         rule.onNodeWithTag("nav-slot-1").performTouchInput {
             down(center)
@@ -122,19 +112,6 @@ class BarTrialComposeTest : NotesComposeTest() {
         assertNull(ui.barCard)
         rule.onNodeWithTag("nav-slot-1").performTouchInput { up() }
         assertEquals(listOf("today"), opened)
-    }
-
-    /** (What the test above would see if places held still opened their picker.) */
-    @Test
-    fun aChosenPlaceHeldOpensItsPicker() {
-        show(fixed = false)
-        rule.onNodeWithTag("nav-slot-1").performTouchInput {
-            down(center)
-            advanceEventTime(900)
-            move()
-        }
-        rule.waitForIdle()
-        assertEquals(BarCard.Places, ui.barCard)
     }
 
     // @feature:tasks.add @feature:tasks.add-hold-menu
@@ -175,13 +152,10 @@ class BarTrialComposeTest : NotesComposeTest() {
                         current = 0,
                         barAlpha = 1f,
                         barSink = 0f,
-                        onPlace = { _, _ -> },
-                        onSearchAgain = {},
+                        onPlace = {},
                         onNewTask = {},
                         onHoldPick = {},
                         browse = {},
-                        search = {},
-                        places = BarModel.START.places,
                     )
                 }
             }

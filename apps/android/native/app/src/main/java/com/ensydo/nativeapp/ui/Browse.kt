@@ -116,13 +116,13 @@ fun BrowseCard(
     onOpenFilter: (String) -> Unit = {},
     /** How far each list is, for its pie; null: no pies (Settings › Sidebar). */
     progress: ListProgress? = null,
-    /** What the Routines and Calendar tiles say (the new navigation's; else they're rows). */
+    /** What the Routines and Calendar tiles say; null until the core has it. */
     tiles: BrowseTiles? = null,
     /** This device kept drafts (History's Drafts row). */
     drafts: Boolean = false,
     /** The areas' ⋯ (an area's heading opens its menu); null: no menus. */
     areas: AreaMenus? = null,
-    /** The user's favourite places, a row above the lists (the new navigation's); null: none. */
+    /** The user's favourite places, a row above the lists; null: none. */
     favourites: BrowseFavourites? = null,
     /** In a column of its own, always there: no sheet to drag, and as high as it's given room. */
     column: Boolean = false,
@@ -221,8 +221,8 @@ fun BrowseCard(
                 onSettings = onOpenSettings,
             )
             BrowseSearch(onOpenSearch)
-            Spacer(Modifier.height(if (LocalBarShape.current.five) 8.dp else 14.dp))
-            if (LocalBarShape.current.five) rows.tilesRow() else for (row in browseHeadRows) rows.row()
+            Spacer(Modifier.height(8.dp))
+            rows.tilesRow()
         }
         LaunchedEffect(page) {
             pickScroll.scrollTo(0)
@@ -360,7 +360,7 @@ private fun BrowseSearch(onOpen: () -> Unit) {
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth().height(40.dp).testTag("browse-search"),
         shape = RoundedCornerShape(EnsydoTokens.radius.control),
-        fill = if (LocalBarShape.current.five) c.tileFill else c.muted,
+        fill = c.tileFill,
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -396,7 +396,7 @@ internal fun BrowseRow(
     quiet: Boolean = false,
     /** Today's number, after the missed one ([count]); grey, as the web's DueCount. */
     today: Int = 0,
-    /** A step in (a list under its area, in the place picker). */
+    /** A step in (a list under its area, among the places to pick from). */
     indent: Dp = 0.dp,
     tag: String? = null,
     /** At the row's end, after its numbers (a list's pie), in the lit row's ink ([mono]). */

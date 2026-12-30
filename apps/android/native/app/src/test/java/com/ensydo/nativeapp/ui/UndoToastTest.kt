@@ -413,7 +413,7 @@ class UndoToastTest : NotesComposeTest() {
         host(parse(trashed), Chrome()) {
             val shape = LocalBarShape.current
             Box(
-                Modifier.align(Alignment.BottomEnd).padding(end = Bar.edge(shape), bottom = Bar.bottom() + Bar.plusRise(shape))
+                Modifier.align(Alignment.BottomEnd).padding(end = Bar.edge, bottom = Bar.bottom() + Bar.plusRise(shape))
                     .size(Bar.plus).testTag("plus").clickable { added++ },
             )
         }

@@ -283,9 +283,7 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
 
             /** The "ensydo" preferences and the small files beside them. */
             private fun device() {
-                for (key in listOf("bar-slots", "recent-lists")) {
-                    put("ensydo", key, (json(key) as? JSONArray)?.let { JSONArray(texts(it)).toString() })
-                }
+                put("ensydo", "recent-lists", (json("recent-lists") as? JSONArray)?.let { JSONArray(texts(it)).toString() })
                 put("ensydo", "browse-favourites", (json("browse-row") as? JSONArray)?.let { JSONArray(texts(it)).toString() })
                 put("ensydo", "lastView", raw("view")?.takeIf { it.isNotEmpty() })
                 put("ensydo", "lastSpace", raw("view")?.takeIf { it.isNotEmpty() && ':' !in it && it !in SPECIAL })

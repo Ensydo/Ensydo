@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** What Upcoming shows with the new bottom bar: its list, or the calendar. [tag] is what it's kept and tagged as. */
+/** What Upcoming shows: its list, or the calendar. [tag] is what it's kept and tagged as. */
 enum class UpcomingPart(val tag: String) { Tasks("list"), Calendar("calendar") }
 
 /**
