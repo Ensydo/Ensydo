@@ -176,8 +176,8 @@ export function mount(
 
 /**
  * Edits of one drawing made apart (offline on two devices): per element the higher `version`
- * wins, `versionNonce` breaks ties, deleted ones stay as tombstones. Nothing is lost. The first
- * one's settings (background, grid) stay; pictures in any of them are kept.
+ * wins, `versionNonce` breaks ties. Nothing is lost, but an element erased in one of them is back
+ * when another still has it: a saved scene doesn't say what was erased. The first one's settings (background, grid) stay; pictures in any of them are kept.
  */
 export function merge(mine: string, ...theirs: string[]): string {
   const a = restore(parseDrawing(mine), null, null);

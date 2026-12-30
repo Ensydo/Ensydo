@@ -258,7 +258,7 @@
     ended = true;
     return {
       contents: contents(),
-      files: [...files],
+      files: filesToKeep(),
       kind,
       section: draft.section,
       restored,
@@ -373,7 +373,7 @@
     if (!saved && !hasContent(c, all)) return;
     if (!saved) savedAt = Date.now();
     saved = true;
-    return keptDrafts.save(c, all);
+    return keptDrafts.save(c, [...files], drawing);
   }
   // Every change, after a pause in typing (as comment drafts are).
   $effect(() => {
@@ -588,7 +588,8 @@
     actionLabel('add-enter');
     // As written, in case the save fails.
     const written = contents();
-    const writtenFiles = [...files];
+    // (With a drawing still open, as far as it's drawn.)
+    const writtenFiles = filesToKeep();
     const pressed = Date.now();
     // Plain values: state proxies can't be stored.
     const saving = onadd({
@@ -627,7 +628,7 @@
       }),
       drafted: restored ? 0 : saved ? savedAt : pressed,
       // Not a snapshot: Files are kept as they are.
-      ...(files.length ? { files: [...files] } : {}),
+      ...(writtenFiles.length ? { files: writtenFiles } : {}),
     });
     added = true;
     clearTimeout(saveTimer);
