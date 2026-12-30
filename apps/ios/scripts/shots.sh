@@ -112,6 +112,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both feedback -demo YES -tab lists -settings yourfeedback -feedback YES
   both today -demo YES
   both upcoming -demo YES -tab upcoming
+  both page-loading -demo YES -tab upcoming -slowpages 600
   both upcoming-days -demo YES -tab upcoming -upcoming days
   both plan-day -demo YES -tab upcoming -upcoming day -planmode YES
   both plan-week -demo YES -tab upcoming -upcoming week -planmode YES
@@ -164,6 +165,7 @@ fi
 tests="tour testTour
 restart testLocalProfileSurvivesARestart 150
 reminder testReminder 120
+page-loading testAPageStillLoading 60
 paste-picture testPasteAPicture
 new-task-files testFilesOnANewTask 50
 edit-picture testEditPicture 90

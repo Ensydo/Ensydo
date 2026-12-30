@@ -147,6 +147,8 @@ struct GatheredView: View {
           rows(done, page, in: nil, showList: true)
         }
         PageEdge(Jump.bottom)
+      } else {
+        PageLoading()
       }
     }
     .page()
