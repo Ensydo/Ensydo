@@ -54,6 +54,8 @@ const KEY = 'new';
  * typed (`save`). Older ones are in KEY's row.
  */
 const FILES = 'new:files';
+/** A drawing in the editor, in a row of its own: it changes often, the other files don't. */
+const DRAWING = 'new:drawing';
 
 /** Whether there's anything in it worth keeping: text or files. */
 export const hasContent = (c: Pick<DraftContents, 'title' | 'body' | 'lines'>, files: File[]) =>
@@ -93,25 +95,28 @@ class KeptDrafts {
     this.#stored = null;
     const writes = this.#writes;
     this.#loading = (async () => {
-      const [row, filesRow] = await Promise.all([
+      const [row, filesRow, drawingRow] = await Promise.all([
         sealed(db)
           .drafts.get(KEY)
           .catch(() => undefined),
         sealed(db)
           .drafts.get(FILES)
           .catch(() => undefined),
+        sealed(db)
+          .drafts.get(DRAWING)
+          .catch(() => undefined),
       ]);
       // Kept meanwhile (here, before the read finished): that's newer.
       if (!row || this.#db !== db || this.value) return;
       // Kept in an older version, the start date is `due` (docs/decisions.md).
       const { due, ...draft } = row.draft as DraftContents & { due?: DraftContents['start'] };
-      const files = (filesRow ?? row).files.map(
-        (f) => new File([f.data], f.name, { type: f.type, lastModified: f.lastModified }),
-      );
+      const picked = (rows: StoredDraft['files']) =>
+        rows.map((f) => new File([f.data], f.name, { type: f.type, lastModified: f.lastModified }));
+      const files = picked((filesRow ?? row).files);
       if (this.#writes === writes) this.#stored = filesRow ? files : [];
       this.value = {
         contents: { ...draft, start: draft.start !== undefined ? draft.start : (due ?? null) },
-        files,
+        files: [...files, ...picked(drawingRow?.files ?? [])],
         at: row.at,
       };
     })();
@@ -142,12 +147,12 @@ class KeptDrafts {
   /**
    * Saves a new task as it's being written, without giving it up: `value` stays (it's for new
    * tasks started meanwhile), only the database holds this one, so the next start begins with it.
-   * Without text or files, the database holds what's kept again.
+   * Without text or files, the database holds what's kept again. `drawing`: one still in the
+   * editor, which comes back as the last file.
    */
-  save(contents: DraftContents, files: File[]): Promise<void> {
-    return this.#write(
-      hasContent(contents, files) ? { contents, files, at: Date.now() } : this.value,
-    );
+  save(contents: DraftContents, files: File[], drawing: File | null = null): Promise<void> {
+    if (!drawing && !hasContent(contents, files)) return this.#write(this.value);
+    return this.#write({ contents, files, at: Date.now() }, drawing);
   }
 
   /** The new task being written was added or thrown away: the database holds what's kept again. */
@@ -164,10 +169,13 @@ class KeptDrafts {
     return {
       hasFiles: async (from, to) => {
         const row = await within(from, to);
-        return !!row && (row.files.length > 0 || !!(await db.drafts.get(FILES)));
+        return (
+          !!row &&
+          (row.files.length > 0 || (await db.drafts.bulkGet([FILES, DRAWING])).some(Boolean))
+        );
       },
       drop: async (from, to) => {
-        if (await within(from, to)) await db.drafts.bulkDelete([KEY, FILES]);
+        if (await within(from, to)) await db.drafts.bulkDelete([KEY, FILES, DRAWING]);
       },
       put: async ({ key, draft, at, files }) => {
         const row = await sealed(db).drafts.get(key);
@@ -175,7 +183,7 @@ class KeptDrafts {
         if (draft === null) await sealed(db).drafts.delete(key);
         else await sealed(db).drafts.put({ key, draft, files: (files && row?.files) || [], at });
         // Without files of its own, those there are another one's.
-        if (key === KEY && !files) await db.drafts.delete(FILES);
+        if (key === KEY && !files) await db.drafts.bulkDelete([FILES, DRAWING]);
       },
     };
   }
@@ -186,7 +194,7 @@ class KeptDrafts {
   }
 
   /** Puts a draft (or none) in the database; writes go in the order they're made. */
-  #write(d: KeptDraft | null): Promise<void> {
+  #write(d: KeptDraft | null, drawing: File | null = null): Promise<void> {
     const db = this.#db ?? app.db;
     if (!db) return Promise.resolve();
     this.#writes++;
@@ -201,9 +209,16 @@ class KeptDrafts {
           ...(sameFiles || !files.length
             ? []
             : [{ key: FILES, draft: null, files: files.map(storedFile), at: d.at }]),
+          ...(drawing
+            ? [{ key: DRAWING, draft: null, files: [storedFile(drawing)], at: d.at }]
+            : []),
         ]
       : [];
-    const gone = d ? (sameFiles || files.length ? [] : [FILES]) : [KEY, FILES];
+    const gone = [
+      ...(d ? [] : [KEY]),
+      ...(d && (sameFiles || files.length) ? [] : [FILES]),
+      ...(drawing ? [] : [DRAWING]),
+    ];
     // Sealed first (its files read into bytes), then written together. Sealing takes its own
     // time: each write waits for the one before, or a later delete could land before an earlier
     // put and bring a dropped draft back.
@@ -222,7 +237,7 @@ class KeptDrafts {
     if (d && !db.hasBeenClosed())
       keptEdits.noteDraft(
         db.name,
-        { key: KEY, draft: d.contents, at: d.at, files: files.length > 0 },
+        { key: KEY, draft: d.contents, at: d.at, files: files.length > 0 || !!drawing },
         write,
       );
     else keptEdits.letDraftGo(db.name, KEY);

@@ -14,6 +14,8 @@ import {
   type Transport,
 } from '@ensydo/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { attachmentsOf } from './attachments';
+import { SealedStore } from './sealed-store';
 import { EnsydoDb } from './storage';
 import type { Adopt } from './waiting';
 
@@ -102,7 +104,11 @@ beforeEach(async () => {
       puts.push(id);
       stored.set(id, data);
     },
-    get: () => Promise.reject(new HttpError(404, 'not found')),
+    get: async (_space, id) => {
+      const data = stored.get(id);
+      if (!data) throw new HttpError(404, 'not found');
+      return data;
+    },
     delete: async () => {},
     copy: async () => {},
     missing: async () => [],
@@ -457,9 +463,149 @@ describe('a drawing whose page goes away with the editor open (bYlq1O45)', () =>
     expect(await countWaiting(db)).toBe(0);
   });
 
+  async function tile() {
+    const p = (await engine.storage.get(task))?.payload;
+    return attachmentsOf(p?.type === 'item' ? p.fields.attachments : undefined)[0]!;
+  }
+  /** Its one drawing opened again: `keep`, and `close` as the editor does */
+  async function reopen() {
+    let keep: Keep | undefined;
+    let close!: (json: string) => void;
+    editor.edit = async (_n, json, _r, k) => {
+      await json;
+      keep = k;
+      return new Promise((resolve) => (close = resolve));
+    };
+    const done = openDrawing(owner(), await tile());
+    await vi.waitFor(() => expect(keep).toBeDefined());
+    return { keep: keep!, close: (json: string) => (close(json), done) };
+  }
+  /** A drawing that's up, changed with the server away: that waits here. */
+  async function waits(json: string) {
+    editor.edit = () => 'circle';
+    await openDrawing(owner(), null);
+    said.length = 0;
+    answer = offline;
+    editor.edit = async (_n, was) => (await was, json);
+    void openDrawing(owner(), await tile());
+    await vi.waitFor(() => expect(said).toHaveLength(1));
+  }
+
+  it('takes the place of the waiting version it started from: what was erased stays so', async () => {
+    await waits('circle box');
+    await (await reopen()).keep('dot');
+    answer = () => {};
+    newPage();
+    await sendWaitingDrawings(never);
+    expect(await drawn()).toEqual(['dot']);
+    expect(await countWaiting(db)).toBe(0);
+  });
+
+  it('takes its place too when that one went up meanwhile', async () => {
+    await waits('circle box');
+    const open = await reopen();
+    await open.keep('dot b');
+    answer = () => {};
+    online();
+    await vi.waitFor(async () => expect(await drawn()).toEqual(['circle box']));
+    await open.close('dot');
+    expect(await drawn()).toEqual(['dot']);
+    expect(await countWaiting(db)).toBe(0);
+  });
+
+  it('takes its place also when the page goes after that', async () => {
+    await waits('circle box');
+    const open = await reopen();
+    await open.keep('dot');
+    answer = () => {};
+    online();
+    await vi.waitFor(async () => expect(await drawn()).toEqual(['circle box']));
+    await vi.waitFor(async () => expect(await countWaiting(db)).toBe(1));
+    newPage();
+    await sendWaitingDrawings(never);
+    expect(await drawn()).toEqual(['dot']);
+  });
+
+  it('stays kept when closing it finds no room, until it is up', async () => {
+    let half!: () => void;
+    editor.edit = async (_n, _j, _r, keep) => {
+      await keep!('half');
+      await new Promise<void>((resolve) => (half = resolve));
+      return 'whole';
+    };
+    answer = offline;
+    void openDrawing(owner(), null);
+    await vi.waitFor(() => expect(half).toBeDefined());
+    const put = vi.spyOn(SealedStore.prototype, 'put');
+    put.mockRejectedValue(new DOMException('full', 'QuotaExceededError'));
+    half();
+    await vi.waitFor(() => expect(said).toHaveLength(1));
+    put.mockRestore();
+    expect(await countWaiting(db)).toBe(1);
+    answer = () => {};
+    online();
+    await vi.waitFor(async () => expect(await drawn()).toEqual(['whole']));
+    await vi.waitFor(async () => expect(await countWaiting(db)).toBe(0));
+  });
+
+  /** Closes the drawing with no room left on the device. */
+  async function closeFull(open: Awaited<ReturnType<typeof reopen>>, json: string) {
+    const put = vi.spyOn(SealedStore.prototype, 'put');
+    put.mockRejectedValue(new DOMException('full', 'QuotaExceededError'));
+    await open.close(json);
+    put.mockRestore();
+  }
+
+  it('goes up without room on the device, not the older version that waits', async () => {
+    await waits('circle box');
+    newPage();
+    const open = await reopen();
+    answer = () => {};
+    await closeFull(open, 'dot');
+    expect(await drawn()).toEqual(['dot']);
+    expect(await countWaiting(db)).toBe(0);
+  });
+
+  it('stays kept without room, when the server refuses it too', async () => {
+    editor.edit = () => 'circle';
+    await openDrawing(owner(), null);
+    const open = await reopen();
+    await open.keep('dot');
+    answer = () => {
+      throw new HttpError(413, 'too_large');
+    };
+    await closeFull(open, 'dot and line');
+    expect(await countWaiting(db)).toBe(1);
+    answer = () => {};
+    newPage();
+    await sendWaitingDrawings(never);
+    expect(await drawn()).toEqual(['dot']);
+  });
+
+  it('is not taken again when the page went right after it was saved', async () => {
+    editor.edit = () => 'circle';
+    await openDrawing(owner(), null);
+    const open = await reopen();
+    await open.keep('dot and line');
+    // Its own row is still there.
+    const drop = vi.spyOn(SealedStore.prototype, 'delete').mockRejectedValue(new Error('gone'));
+    said.length = 0;
+    answer = offline;
+    void open.close('dot');
+    await vi.waitFor(() => expect(said).toHaveLength(1));
+    drop.mockRestore();
+    expect(await countWaiting(db)).toBe(2);
+    answer = () => {};
+    newPage();
+    await sendWaitingDrawings(never);
+    expect(await drawn()).toEqual(['dot']);
+    expect(await countWaiting(db)).toBe(0);
+  });
+
   it('is kept only until the editor closes', async () => {
     editor.edit = async (_n, _j, _r, keep) => {
       await keep!('half');
+      expect(await countWaiting(db)).toBe(1);
       return 'whole';
     };
     await openDrawing(owner(), null);

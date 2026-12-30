@@ -51,6 +51,10 @@ interface Pending {
   seen: string[];
   /** When it was written (ms): a newer one written meanwhile goes up after */
   at: number;
+  /** The version waiting here that's in `json` already: when that was written */
+  base?: number;
+  /** The open editor's row it was saved from (`openKey`) */
+  from?: string;
 }
 
 const decode = (blob: Blob) => blob.text();
@@ -64,9 +68,9 @@ async function liveOf(engine: SyncEngine, ownerId: string): Promise<Attachment[]
   return attachmentsOf(fields?.attachments);
 }
 
-async function readPending(key: string): Promise<{ p: Pending; json: Blob } | null> {
-  const row = app.db
-    ? await sealed(app.db)
+async function readPending(key: string, db = app.db): Promise<{ p: Pending; json: Blob } | null> {
+  const row = db
+    ? await sealed(db)
         .drafts.get(key)
         .catch(() => undefined)
     : undefined;
@@ -79,8 +83,8 @@ async function writePending(
   p: Pending,
   json: string | Blob,
   key = pendingKey(p.owner.id, p.addedAt),
+  db = app.db,
 ) {
-  const db = app.db;
   if (!db) throw new Error('No local data');
   const data = new Blob([json], { type: DRAWING_TYPE });
   await saving(
@@ -94,36 +98,39 @@ async function writePending(
 }
 
 /**
- * Keeps a drawing to be sent. When what waits there isn't what this one started from (`base`: when
- * that was written), another tab saved it or its page was gone with the editor open: both are
- * merged, as this one would replace it.
+ * Keeps a drawing to be sent. When what waits there isn't what this one started from (its `base`),
+ * another tab saved it or its page was gone with the editor open: both are merged, as this one
+ * would replace it.
  */
-const keepPending = (p: Pending, json: string, base?: number): Promise<void> => {
+const keepPending = (p: Pending, json: string, db = app.db): Promise<void> => {
   const key = pendingKey(p.owner.id, p.addedAt);
   return oneTab(key, async () => {
-    const now = await readPending(key);
-    if (!now || now.p.at === base) return writePending(p, json);
+    const now = await readPending(key, db);
+    if (!now || now.p.at === p.base) return writePending(p, json, key, db);
     const { merge } = await import('./island');
     const seen = [...new Set([...p.seen, ...now.p.seen])];
     // (Its owner: it may have got a new task meanwhile. Later than it: `deliver` sends it again.)
     const at = Math.max(p.at, now.p.at + 1);
     await writePending(
-      { ...p, owner: now.p.owner, seen, at },
+      { ...p, owner: now.p.owner, seen, at, base: now.p.at },
       merge(json, await now.json.text()),
       key,
+      db,
     );
   });
 };
 
 /** Where there are no locks: the editors open in this tab, by the key of what they keep */
 const openHere = new Set<string>();
+/** What the editors open here started from, for `deliver` to say that it's up */
+const editing = new Set<{ key: string; base?: number; up: (id: string) => void }>();
 const openLock = (key: string) => `ensydo:${key}`;
 
 /**
  * Keeps what's drawn while the editor is open. A lock says that it still is, so no other tab takes
  * it for one whose page is gone (`takeLeftOpen`).
  */
-function whileOpen(owner: Owner, name: string, addedAt: string, seen: ReadonlySet<string>) {
+function whileOpen(owner: Owner, name: string, addedAt: string, seen: Set<string>) {
   const { db, engine } = app;
   const key = openKey(owner.id, addedAt, randomUuid());
   openHere.add(key);
@@ -132,24 +139,46 @@ function whileOpen(owner: Owner, name: string, addedAt: string, seen: ReadonlySe
   navigator.locks?.request(openLock(key), () => open).catch(() => undefined);
   let last: Promise<unknown> = Promise.resolve();
   let failed = false;
-  return {
+  let scene: string | null = null;
+  const self = {
+    /** Its row: `Pending.from` of what's saved when it closes */
+    row: key,
+    db,
+    key: pendingKey(owner.id, addedAt),
+    /** The version waiting here that it starts from: when that was written */
+    base: undefined as number | undefined,
+    /** That one is on the task now, as `id`: this one takes its place too. */
+    up(id: string) {
+      seen.add(id);
+      self.base = undefined;
+      if (scene !== null) void self.keep(scene);
+    },
     /** The scene now, instead of the one kept before */
-    keep: (json: string) =>
+    keep: (json: string) => (
+      (scene = json),
       (last = last
         .then(async () => {
           // (Logged out, or into another account, meanwhile)
           if (!db || app.db !== db || app.engine !== engine) return;
-          await writePending({ owner, name, addedAt, seen: [...seen], at: Date.now() }, json, key);
+          const { base } = self;
+          await writePending(
+            { owner, name, addedAt, seen: [...seen], at: Date.now(), base },
+            json,
+            key,
+            db,
+          );
         })
         .catch((err: unknown) => {
           // A full disk, a private window: said once, not with every stroke.
           if (!failed) reportError('drawing: keeping while open', err);
           failed = true;
-        })),
-    /** Closed, and saved if it changed */
-    async closed() {
+        }))
+    ),
+    /** Closed. `safe`: what was drawn is kept elsewhere, or needn't be; else the next sync takes it. */
+    async closed(safe = true) {
+      editing.delete(self);
       await last;
-      if (db && app.db === db)
+      if (safe && db && app.db === db)
         await sealed(db)
           .drafts.delete(key)
           .catch(() => undefined);
@@ -157,15 +186,34 @@ function whileOpen(owner: Owner, name: string, addedAt: string, seen: ReadonlySe
       letGo();
     },
   };
+  editing.add(self);
+  return self;
+}
+
+/** Whether the server wouldn't take it, which is said then */
+function tooBig(name: string, size: number): boolean {
+  const limits = app.me?.files;
+  if (!limits || size <= limits.maxFileBytes) return false;
+  feedback.warn({
+    key: 'drawing',
+    message: m.attachment_too_big_size({ name, max: formatSize(limits.maxFileBytes) }),
+  });
+  return true;
 }
 
 /** What an editor kept whose page went away with it open: saved now, as if it had been closed. */
 async function takeLeftOpen(engine: SyncEngine, is: (key: string) => boolean) {
   const take = async (key: string) => {
-    const left = app.engine === engine ? await readPending(key) : null;
-    if (!left || !app.db) return;
-    await keepPending(left.p, await left.json.text());
-    await sealed(app.db).drafts.delete(key);
+    const { db } = app;
+    if (!db || app.engine !== engine) return;
+    const left = await readPending(key, db);
+    if (!left) return;
+    const { p, json } = left;
+    const waiting = await readPending(pendingKey(p.owner.id, p.addedAt), db);
+    // (Gone right after it was saved, before its own row was dropped: it's all there.)
+    if (waiting?.p.from !== key && !tooBig(p.name, json.size))
+      await keepPending({ ...p, from: key }, await json.text(), db);
+    await sealed(db).drafts.delete(key);
   };
   for (const key of await waitingKeys(app.db, is))
     try {
@@ -196,8 +244,7 @@ export async function openDrawing(owner: Owner, a: Attachment | null, readOnly =
       m.drawing_name(),
     );
   const seen = new Set<string>();
-  /** The version waiting here that it starts from: when that was written */
-  let base: number | undefined;
+  const open = readOnly ? null : whileOpen(owner, name, addedAt, seen);
   // What it starts from: a version still waiting here, merged with the versions there are.
   const json = (async () => {
     if (!a) return undefined;
@@ -205,7 +252,7 @@ export async function openDrawing(owner: Owner, a: Attachment | null, readOnly =
     const mine = openKey(owner.id, a.addedAt, '');
     if (!readOnly) await takeLeftOpen(engine, (k) => k.startsWith(mine));
     const waiting = readOnly ? null : await readPending(pendingKey(owner.id, a.addedAt));
-    base = waiting?.p.at;
+    if (open) open.base = waiting?.p.at;
     const texts = await Promise.all(
       versions
         .filter((v) => !waiting?.p.seen.includes(v.id))
@@ -221,36 +268,31 @@ export async function openDrawing(owner: Owner, a: Attachment | null, readOnly =
     const { merge } = await import('./island');
     return merge(all[0]!, ...all.slice(1));
   })();
-  const open = readOnly ? null : whileOpen(owner, name, addedAt, seen);
   const out = await edit(name, json, readOnly, open?.keep);
-  if (out === null) return void (await open?.closed());
-  const limits = app.me?.files;
-  const size = new Blob([out]).size;
-  if (limits && size > limits.maxFileBytes) {
-    feedback.warn({
-      key: 'drawing',
-      message: m.attachment_too_big_size({ name, max: formatSize(limits.maxFileBytes) }),
-    });
-    await open?.closed();
-    return;
-  }
+  if (out === null || !open) return void (await open?.closed());
+  if (tooBig(name, new Blob([out]).size)) return open.closed();
   const p: Pending = {
     owner,
     name,
     addedAt,
     seen: [...seen],
     at: Date.now(),
+    base: open.base,
+    from: open.row,
   };
+  let kept = true;
   try {
     // Kept here first: the app may close or go offline before it's up.
-    await keepPending(p, out, base);
+    await keepPending(p, out, open.db);
   } catch (err) {
     reportError('drawing: keeping', err);
+    kept = false;
+    // A full disk: what was kept while it was open stays until it's up, as new as there's room for.
+    await open.keep(out);
   }
-  await open?.closed();
-  await deliver(engine, pendingKey(owner.id, p.addedAt), {
-    direct: { fresh: !a, json: out, p },
-  });
+  if (kept) await open.closed();
+  const up = await deliver(engine, open.key, { direct: { fresh: !a, json: out, p, kept } });
+  if (!kept) await open.closed(up);
 }
 
 /**
@@ -294,32 +336,37 @@ const sending = new Set<string>();
  * reached, tries again when the browser is back online (or a while later). `direct`: the
  * drawing just saved, for when this device can't keep it (no database): sent from memory. A task that
  * moved meanwhile is followed; one that's gone gets a new one from `adopt`, given only right after a
- * sync (before, the moved one may only not have come yet).
+ * sync (before, the moved one may only not have come yet). Whether it's up.
  */
 async function deliver(
   engine: SyncEngine,
   key: string,
-  { direct, adopt }: { direct?: { fresh: boolean; json: string; p: Pending }; adopt?: Adopt },
-) {
-  if (sending.has(key)) return;
+  {
+    direct,
+    adopt,
+  }: { direct?: { fresh: boolean; json: string; p: Pending; kept: boolean }; adopt?: Adopt },
+): Promise<boolean> {
+  if (sending.has(key)) return false;
   sending.add(key);
   let coming: ReturnType<typeof startUpload> | null = null;
   let shownFor = '';
   let tried = 0;
+  /** Not kept here: from memory, before an older one that waits (it's in it) */
+  let memory = direct?.kept === false ? direct : undefined;
   try {
     for (;;) {
       // (Logged out, or into another account, meanwhile: it stays kept with its own.)
-      if (app.engine !== engine) return;
-      const stored = await readPending(key);
+      if (app.engine !== engine) return false;
+      const stored = memory ? null : await readPending(key);
       const kept = stored?.p ?? direct?.p;
       const json = stored ? await stored.json.text() : direct?.json;
-      if (!kept || json === undefined) return;
+      if (!kept || json === undefined) return false;
       let owner = await ownerNow(engine, adopted.get(key) ?? kept.owner);
       if (!owner) {
-        if (!adopt || tried) return;
+        if (!adopt || tried) return false;
         owner = await adoptOnce(engine, key, kept, json, adopt);
         // (Another tab was first, and is sending it; or another account is open by now.)
-        if (!owner) return;
+        if (!owner) return false;
         feedback.note(m.attachment_adopted({ name: kept.name }));
       }
       const p = { ...kept, owner };
@@ -330,28 +377,28 @@ async function deliver(
       }
       try {
         const replaced = await upload(engine, p, json, coming.progress);
-        const now = await readPending(key);
+        const { added } = replaced;
+        // (With another device's changes merged into it, what started from it doesn't have those.)
+        const as = replaced.merged ? null : added;
+        if (as) for (const e of editing) if (e.key === key && e.base === p.at) e.up(as);
+        const newer = await oneTab(key, () => sent(key, p, as, !!memory));
+        memory = undefined;
         // A newer edit came meanwhile: it goes up next, over this one.
-        if (now && now.p.at !== p.at) continue;
-        if (app.db)
-          await sealed(app.db)
-            .drafts.delete(key)
-            .catch(() => undefined);
+        if (newer) continue;
         app.changed();
-        if (replaced.added === null) return;
-        tell(engine, p, replaced, !!direct?.fresh);
-        return;
+        if (added !== null) tell(engine, p, replaced, !!direct?.fresh);
+        return true;
       } catch (err) {
         if (refusedForGood(err)) {
           // No room, no access: kept here, tried again at the next start.
           refused.add(key);
           feedback.warn({ key: 'drawing', message: m.drawing_failed() });
           reportError('drawing: upload', err);
-          return;
+          return false;
         }
         if (!app.db) {
           feedback.warn({ key: 'drawing', message: m.drawing_failed() });
-          return;
+          return false;
         }
         if (!tried) feedback.note(m.drawing_waiting());
         await connection(++tried);
@@ -361,6 +408,27 @@ async function deliver(
     coming?.done();
     sending.delete(key);
   }
+}
+
+/**
+ * It's up, as `id`: nothing waits any more, unless a newer edit came meanwhile (true), which
+ * takes its place when it started from it. `memory`: it wasn't kept, only what it started from.
+ */
+async function sent(key: string, p: Pending, id: string | null, memory: boolean) {
+  const { db } = app;
+  const now = await readPending(key, db);
+  if (!db || !now) return false;
+  if (now.p.at === p.at || (memory && now.p.at === p.base)) {
+    await sealed(db)
+      .drafts.delete(key)
+      .catch(() => undefined);
+    return false;
+  }
+  if (id && now.p.base === p.at)
+    await writePending({ ...now.p, seen: [...now.p.seen, id] }, now.json, key, db).catch(
+      (err: unknown) => reportError('drawing: what it replaces', err),
+    );
+  return true;
 }
 
 /**
@@ -396,7 +464,7 @@ async function upload(
   p: Pending,
   json: string,
   progress: (f: number) => void,
-): Promise<{ added: string | null; removed: string[] }> {
+): Promise<{ added: string | null; removed: string[]; merged: boolean }> {
   const live = await liveOf(engine, p.owner.id);
   const newer = live.filter(
     (f) => f.addedAt === p.addedAt && isDrawing(f) && !p.seen.includes(f.id),
@@ -417,7 +485,7 @@ async function upload(
     replaces: removed,
     onProgress: progress,
   });
-  return { added, removed };
+  return { added, removed, merged: newer.length > 0 };
 }
 
 /** The note once it's up: a new one attached, or an edit saved, with Undo */
