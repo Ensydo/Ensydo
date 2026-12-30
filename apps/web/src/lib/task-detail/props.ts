@@ -139,6 +139,8 @@ export type TaskDetailProps = {
   files?: File[];
   /** Files picked, dropped or pasted on a draft */
   onfiles?: (files: File[]) => void;
+  /** A draft's new drawing as far as it's drawn, while its editor is open (null: closed) */
+  ondrawing?: (file: File | null) => void;
   /** A draft's file taken off again, by its place */
   onunfile?: (index: number) => void;
   /** A draft's file swapped for another (a picture edited, or that undone) */

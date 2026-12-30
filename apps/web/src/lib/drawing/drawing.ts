@@ -74,3 +74,11 @@ export function parseDrawing(json: string): object {
 /** Where a drawing that couldn't be saved yet waits on this device (the `drafts` table) */
 export const pendingKey = (ownerId: string, addedAt: string) => `drawing:${ownerId}:${addedAt}`;
 export const isPendingKey = (key: string) => key.startsWith('drawing:');
+
+/**
+ * Where a drawing is kept while its editor is open (bYlq1O45), one row per editor (`by`): the same
+ * drawing may be open in two tabs.
+ */
+export const openKey = (ownerId: string, addedAt: string, by: string) =>
+  `drawing-open:${ownerId}:${addedAt}:${by}`;
+export const isOpenKey = (key: string) => key.startsWith('drawing-open:');

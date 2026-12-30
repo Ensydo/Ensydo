@@ -629,6 +629,7 @@
           name={drawing.name}
           json={drawing.json}
           readOnly={drawing.readOnly}
+          keep={drawing.keep}
           done={drawing.done}
         />
       {/key}

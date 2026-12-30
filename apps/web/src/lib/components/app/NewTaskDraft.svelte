@@ -131,6 +131,9 @@
   let draft = $state<Task>(blank());
   /** Files to attach once it's added (dragged onto the app: those, kRyyv2ka) */
   let files = $state<File[]>(untrack(() => [...(place?.files ?? [])]));
+  /** A drawing in the editor, as far as it's drawn: saved with the files, not among them yet */
+  let drawing = $state.raw<File | null>(null);
+  const filesToKeep = () => (drawing ? [...files, drawing] : [...files]);
   /** The date's from the date button instead of the title. */
   let picked = $state(false);
   /** Words of the title clicked to stay text (nothing is read from them) */
@@ -334,8 +337,9 @@
     ended = true;
     clearTimeout(saveTimer);
     const c = contents();
-    if (hasContent(c, files)) reportAddLoss(`kept, not added (${why})`, addState());
-    if (hasContent(c, files) || restored) keptDrafts.keep(c, [...files]);
+    const all = filesToKeep();
+    if (hasContent(c, all)) reportAddLoss(`kept, not added (${why})`, addState());
+    if (hasContent(c, all) || restored) keptDrafts.keep(c, all);
     else if (saved) void keptDrafts.release();
   }
 
@@ -365,16 +369,18 @@
     clearTimeout(saveTimer);
     if (ended || added) return;
     const c = contents();
-    if (!saved && !hasContent(c, files)) return;
+    const all = filesToKeep();
+    if (!saved && !hasContent(c, all)) return;
     if (!saved) savedAt = Date.now();
     saved = true;
-    return keptDrafts.save(c, [...files]);
+    return keptDrafts.save(c, all);
   }
   // Every change, after a pause in typing (as comment drafts are).
   $effect(() => {
     if (unseen) return;
     void JSON.stringify(contents());
     void files;
+    void drawing;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(save, SAVE_AFTER_MS);
     return () => clearTimeout(saveTimer);
@@ -718,6 +724,7 @@
   {needsTitle}
   {files}
   onfiles={(picked) => (files = [...files, ...picked])}
+  ondrawing={(file) => (drawing = file)}
   onunfile={(i) => (files = files.filter((_, j) => j !== i))}
   onrefile={(old, now) => (files = files.map((f) => (f === old ? now : f)))}
 />
