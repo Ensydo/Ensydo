@@ -41,10 +41,10 @@ export async function editAttached(
       type: edited.type,
       data: new Uint8Array(await edited.blob.arrayBuffer()),
       addedAt: old.addedAt,
+      replaces: [old.id],
       onProgress: coming.progress,
     });
     coming.done(id);
-    await setAttachmentDeleted(engine, ownerId, old.id, new Date().toISOString());
     app.changed();
     feedback.undoable(
       m.picture_edited(),

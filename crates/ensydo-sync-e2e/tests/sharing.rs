@@ -306,6 +306,7 @@ fn an_attachment_goes_up_and_comes_down_on_another_device() {
             kind: "text/plain",
             data: &secret,
             added_at: None,
+            replaces: &[],
             progress: None,
         };
         let id = add_attachment(&phone.engine, &item, file, ms(clock.tick()))
@@ -367,6 +368,7 @@ fn sharing_a_list_with_someone_and_taking_it_back() {
             kind: "image/jpeg",
             data: &photo,
             added_at: None,
+            replaces: &[],
             progress: None,
         };
         let photo_id = add_attachment(&ana.engine, &milk, file, ms(clock.tick()))

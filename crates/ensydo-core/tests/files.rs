@@ -77,6 +77,9 @@ struct World {
     sync_done: Vec<(SyncCall, Option<String>)>,
     /// How many times a push was asked for.
     pushes: usize,
+    /// Every payload written for the task, in order.
+    #[cfg(feature = "screens")]
+    written: Vec<Value>,
     now: i64,
     /// The store fails writing this meta key (a write that fails after its records are in).
     failing_meta: Option<&'static str>,
@@ -103,6 +106,8 @@ impl World {
             progress: Vec::new(),
             sync_done: Vec::new(),
             pushes: 0,
+            #[cfg(feature = "screens")]
+            written: Vec::new(),
             now: T0,
             failing_meta: None,
         }
@@ -443,6 +448,10 @@ impl World {
             StorageOp::Pending => records(&|r| r.pending.is_some()),
             StorageOp::PutIfUnchanged { rows } => {
                 for row in rows {
+                    #[cfg(feature = "screens")]
+                    if row.record.id == TASK {
+                        self.written.push(json!(row.record.payload));
+                    }
                     self.records
                         .insert(row.record.id.clone(), row.record.clone());
                 }
@@ -2922,6 +2931,7 @@ fn an_edited_picture_takes_the_old_ones_place_and_can_be_put_back() {
     let mut w = World::with_task();
     let old = stored(&mut w, b"pixels");
     let pushes = w.pushes;
+    w.written.clear();
     replace(&mut w, &old, b"edited pixels");
     // Nothing changes until it's up.
     assert_eq!(w.entry(&old)["deletedAt"], Value::Null);
@@ -2945,6 +2955,14 @@ fn an_edited_picture_takes_the_old_ones_place_and_can_be_put_back() {
     assert_eq!(w.entry(&id)["name"], "edited.png");
     assert_eq!(w.entry(&id)["size"], 13);
     assert!(w.entry(&old)["deletedAt"].is_string());
+    // In one write: never both at once, as two tiles of one picture.
+    for payload in &w.written {
+        let files = &payload["fields"]["attachments"];
+        assert_eq!(
+            files[&id].is_object(),
+            files[&old]["fields"]["deletedAt"].is_string()
+        );
+    }
     assert_eq!(w.pushes, pushes + 1);
     assert!(w.temps().is_empty());
 

@@ -12,9 +12,13 @@ const t = vi.hoisted(() => ({
   deleted: [] as string[],
 }));
 vi.mock('@ensydo/kernel', () => ({
-  addAttachment: async (_e: unknown, owner: string, file: { name: string; addedAt: string }) => {
+  addAttachment: async (
+    _e: unknown,
+    owner: string,
+    file: { name: string; addedAt: string; replaces: string[] },
+  ) => {
     if (t.addFails) throw new Error('offline');
-    t.calls.push(['add', owner, file.name, file.addedAt]);
+    t.calls.push(['add', owner, file.name, file.addedAt, file.replaces]);
     return 'new';
   },
   setAttachmentDeleted: async (_e: unknown, owner: string, id: string, at: string | null) =>
@@ -68,9 +72,8 @@ describe('editAttached', () => {
   it('puts the edited copy in the original’s place on its owner, and Undo swaps them back', async () => {
     expect(await editAttached(comment, old)).toBeNull();
     expect(t.calls).toEqual([
-      ['add', 'c1', 'a.png', 'then'],
+      ['add', 'c1', 'a.png', 'then', ['old']],
       ['upload done', 'new'],
-      ['deleted', 'c1', 'old', 'now'],
       ['upload done', undefined],
     ]);
     t.calls = [];
