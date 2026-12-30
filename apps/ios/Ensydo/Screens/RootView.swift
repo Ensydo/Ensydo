@@ -828,7 +828,8 @@ private struct UndoToast: View {
         .background(Tone.state, in: .rect(cornerRadius: large ? 24 : 100, style: .continuous))
         .offset(drag)
         // @feature:updates.card-swipe-away
-        .gesture(
+        // Before its buttons' own: it moves along with the finger, so letting go would press "Undo".
+        .highPriorityGesture(
           DragGesture(minimumDistance: 12)
             .onChanged { drag = .init(width: $0.translation.width, height: max(0, $0.translation.height)) }
             .onEnded { end in
