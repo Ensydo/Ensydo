@@ -78,7 +78,10 @@ const SEEDS: number[] = [
 ];
 
 /** …those of them about a backup that nothing was changed after */
-const UNCHANGED = [18, 1334121280, 704783652, 24, 1784696896, 2062190747];
+const UNCHANGED = [
+  ...[18, 1334121280, 704783652, 24, 1784696896, 2062190747],
+  2100794488, // Written while the history of the last change was still on its way
+];
 
 describe('a backup restored', () => {
   it('into the same account on an empty server: before its first sync', () =>
