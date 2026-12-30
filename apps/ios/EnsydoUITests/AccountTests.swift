@@ -98,6 +98,7 @@ nonisolated final class AccountTests: XCTestCase {
   // @feature:onboarding.start-choice
   // @feature:settings.privacy-security
   // @feature:account.login
+  // @feature:share.routines
   /// A new account in a throwaway profile: its recovery key kept, the phone lost and the account's
   /// task back on a new one, its settings opened, and deleted.
   @MainActor func testSignUpAndDelete() throws {
@@ -172,6 +173,40 @@ nonisolated final class AccountTests: XCTestCase {
     fill("sign in now")
     see(app.buttons[kept], "the task on the new phone")
     answered()
+
+    // A routine shared with an address nobody has: what to do about it is asked once the sheets
+    // it was shared from have closed.
+    app.tabBars.buttons["Browse"].tap()
+    see(app.buttons["routines"], "the way to the routines")
+    app.buttons["routines"].tap()
+    see(app.buttons["add routine"], "the Routines page")
+    app.buttons["add routine"].tap()
+    let name = app.textFields["routine name"]
+    see(name, "the new routine")
+    name.tap()
+    name.enter("Water the plants")
+    app.buttons["save routine"].tap()
+    let routine = app.descendants(matching: .any)["open Water the plants"].firstMatch
+    see(routine, "the routine")
+    routine.tap()
+    see(app.buttons["share routine"], "its Share button")
+    app.buttons["share routine"].tap()
+    let whom = app.textFields["share routine email"]
+    see(whom, "whom to share it with")
+    whom.tap()
+    whom.enter("nobody-\(address)")
+    app.buttons["Add"].tap()
+    let share = app.buttons["share routine now"]
+    XCTAssert(share.wait(for: \.isEnabled, toEqual: true, timeout: 30), "it can't be shared")
+    share.tap()
+    see(app.buttons["Cancel"], "that nobody has that address")
+    app.buttons["Cancel"].tap()
+    XCTAssert(app.buttons["Cancel"].waitForNonExistence(timeout: 15), "the question stays")
+    // Its sheet closes if sharing gave it a list of its own.
+    if app.buttons["share routine"].waitForExistence(timeout: 3) {
+      app.buttons["routine menu"].swipeDown(velocity: .fast)
+    }
+    see(routine, "the routine, still there")
 
     // Settings › Privacy & security, and the account deleted there.
     account()

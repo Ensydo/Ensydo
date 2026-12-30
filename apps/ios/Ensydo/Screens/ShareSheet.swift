@@ -421,7 +421,6 @@ struct Problem: View {
 
 /// An address to invite, and what has to be settled before the invitation goes out.
 struct InviteField: View {
-  @Environment(Session.self) private var session
   let inviting: Inviting
   @Binding var typed: String
   /// Those the user knows who fit it.
@@ -438,8 +437,12 @@ struct InviteField: View {
         "Email address", $typed, button: "Add", ready: ready, email: true, id: "invite email"
       ) { invite(typed) }
       .disabled(inviting.busy)
-      if let question = inviting.question { answer(question) }
-      if let email = inviting.passOn { passOn(email) }
+      if let question = inviting.question {
+        InviteQuestion(question: question, group: group, reply: reply)
+          .padding(16)
+          .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.item, style: .continuous))
+      }
+      if inviting.passOn != nil { PassOn() }
       switch inviting.problem {
       case .alreadyMember where group: Problem("They’re already in this group.")
       case .alreadyMember where area: Problem("They’re already in this area.")
@@ -479,8 +482,16 @@ struct InviteField: View {
   private func reply(_ yes: Bool) {
     Task { if await inviting.answer(yes) { typed = "" } }
   }
+}
 
-  @ViewBuilder private func answer(_ question: Inviting.Question) -> some View {
+/// What has to be settled before an invitation goes out: `reply` with yes sends it.
+struct InviteQuestion: View {
+  let question: Inviting.Question
+  /// To a group, not a list.
+  var group = false
+  let reply: (Bool) -> Void
+
+  var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       switch question {
       case .keyChanged(let email, let fingerprint):
@@ -490,19 +501,25 @@ struct InviteField: View {
         .type(Typography.body).foregroundStyle(Tone.foreground)
         SecurityCode(fingerprint: fingerprint)
         WideButton("Trust the new key and invite") { reply(true) }
+      // An older server can't keep an invitation: there's nothing to send.
+      case .noAccount(_, .unknown, _):
+        Text("Nobody with that email uses this server yet (they need to have opened the app once).")
+          .type(Typography.body).foregroundStyle(Tone.foreground)
       case .noAccount(let email, let mode, let discovery):
-        if discovery {
+        if discovery || mode == .noMail {
           Text("No one with a confirmed email \(email) uses Ensydo here yet.")
             .type(Typography.body).foregroundStyle(Tone.foreground)
         }
-        if discovery, mode == .email {
+        if mode == .noMail {
+          PassOn()
+        } else if discovery, mode == .email {
           about(
             group
               ? "They get a link to sign up with that address. Once they have, the group’s invitation goes to them by itself."
               : "They get a link to sign up with that address. Once they have, the list’s invitation goes to them by itself."
           )
           WideButton("Email them an invite") { reply(true) }
-        } else if discovery, mode == .admin {
+        } else if discovery {
           about(
             group
               ? "This server is invite-only: its admin decides who joins. Once they’re in, the group’s invitation goes to them by itself."
@@ -516,15 +533,18 @@ struct InviteField: View {
       }
       WideButton("Cancel", quiet: true) { reply(false) }
     }
-    .padding(16)
-    .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.item, style: .continuous))
   }
 
   private func about(_ words: LocalizedStringKey) -> some View {
     Text(words).type(Typography.meta).foregroundStyle(Tone.mutedForeground)
   }
+}
 
-  private func passOn(_ email: String) -> some View {
+/// For a server that sends no email: its address, for the user to pass on.
+private struct PassOn: View {
+  @Environment(Session.self) private var session
+
+  var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       Text(
         "This server can’t send emails. Send them its address to sign up, and invite them again once they have:"

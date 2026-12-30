@@ -240,6 +240,10 @@ public struct RoutineDetails: Hashable, Sendable, Decodable {
   public let fileIn: [Category]?
   /// Without a category it's under "Shared with me".
   public let shared: Bool?
+  /// The others who see it, agents aside.
+  public let sharedWith: [RoutinePerson]?
+  /// Who did what, in a list.
+  public let people: RoutinePeople?
 
   public struct Category: Hashable, Sendable, Decodable, Identifiable {
     public let id: String
@@ -271,6 +275,43 @@ public struct RoutinePerson: Hashable, Sendable, Decodable, Identifiable {
   public let name: String
   public let you: Bool
   public let avatar: Avatar
+}
+
+/// Who did what of a routine in a list (crates/ensydo-core/src/screens/routine_people.rs).
+public struct RoutinePeople: Hashable, Sendable, Decodable {
+  public struct Count: Hashable, Sendable, Decodable, Identifiable {
+    public let person: RoutinePerson
+    public let count: Double
+    public var id: String { person.id }
+  }
+  public struct Day: Hashable, Sendable, Decodable, Identifiable {
+    public let date: String
+    /// From today: 0, -1…
+    public let days: Int
+    public let count: Double
+    /// How many are drawn; the first `count` are done.
+    public let marks: Int
+    public let people: [Count]
+    public var id: String { date }
+  }
+  public struct Week: Hashable, Sendable, Decodable, Identifiable {
+    public let person: RoutinePerson
+    public let streak: Double
+    public let week: [RoutineDayMark]
+    public var id: String { person.id }
+  }
+  /// The list's name; nil for one made for the routine.
+  public let list: String?
+  /// Nil for a chore.
+  public let mode: RoutineEditor.Page.Mode?
+  /// One track of everyone's: `days` and `byPerson`; else `joined` and `notIn`.
+  public let together: Bool
+  /// Today first.
+  public let days: [Day]
+  public let byPerson: [Count]
+  public let joined: [Week]
+  public let notIn: [RoutinePerson]
+  public let canLeave: Bool
 }
 
 /// A day of a routine's, as its sheets ask about it.

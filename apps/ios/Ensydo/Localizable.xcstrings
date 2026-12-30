@@ -81,6 +81,16 @@
         }
       }
     },
+    "%@ aren’t in %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sind nicht in %@."
+          }
+        }
+      }
+    },
     "%@ assigned you %lld tasks": {
       "localizations": {
         "de": {
@@ -321,6 +331,16 @@
         }
       }
     },
+    "%@ isn’t in %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist nicht in %@."
+          }
+        }
+      }
+    },
     "%@ leaves what they have only through %@; each list gets a new key.": {
       "localizations": {
         "de": {
@@ -491,12 +511,52 @@
         }
       }
     },
+    "%@ will do it too, with a check.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ machen dann mit und haken selbst ab."
+          }
+        }
+      }
+    },
+    "%@ will see it and its history.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sehen sie und ihren Verlauf."
+          }
+        }
+      }
+    },
+    "%@ will see “%@” and its check-ins in their app. They can’t check in or change it here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sehen „%@“ und die Check-ins in ihrer App. Abhaken oder ändern können sie hier nichts."
+          }
+        }
+      }
+    },
     "%@ won’t do a task": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ hat eine Aufgabe verworfen"
+          }
+        }
+      }
+    },
+    "%@ won’t see “%@” any more.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%2$@“ ist dann für %1$@ nicht mehr zu sehen."
           }
         }
       }
@@ -567,6 +627,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@, bis %2$@"
+          }
+        }
+      }
+    },
+    "%@: does it too or watches": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: macht mit oder schaut zu"
           }
         }
       }
@@ -647,6 +717,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%@: not in": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: nicht dabei"
           }
         }
       }
@@ -734,6 +814,46 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld changes haven’t been synced yet"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld check-ins": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Check-in"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Check-ins"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld check-in"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld check-ins"
                 }
               }
             }
@@ -2887,6 +3007,16 @@
         }
       }
     },
+    "Add %@ to all of %@ instead": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stattdessen %@ zu ganz %@ hinzufügen"
+          }
+        }
+      }
+    },
     "Add category": {
       "localizations": {
         "de": {
@@ -2913,6 +3043,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle"
+          }
+        }
+      }
+    },
+    "An invitation goes to %@ when you share.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Einladung geht an %@, sobald du teilst."
           }
         }
       }
@@ -6603,6 +6743,16 @@
         }
       }
     },
+    "Does it too": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Macht mit"
+          }
+        }
+      }
+    },
     "Doesn’t repeat": {
       "localizations": {
         "de": {
@@ -8913,6 +9063,16 @@
         }
       }
     },
+    "Invited %@ to “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ zu „%@“ eingeladen"
+          }
+        }
+      }
+    },
     "Invited to watch": {
       "localizations": {
         "de": {
@@ -9013,6 +9173,16 @@
         }
       }
     },
+    "It moves out of %@ into its own list with %@. Its history so far comes along, their check-ins too.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie zieht aus %@ aus, in eine eigene Liste mit %@. Ihr bisheriger Verlauf kommt mit, deren Check-ins auch."
+          }
+        }
+      }
+    },
     "It needs your password or a passkey to come back.": {
       "localizations": {
         "de": {
@@ -9029,6 +9199,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sie wiederholt sich: Sobald du sie abhakst, erscheint die nächste."
+          }
+        }
+      }
+    },
+    "It stays in %@ for you; they file it where they like.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei dir bleibt sie in %@; die anderen legen sie ab, wo sie wollen."
           }
         }
       }
@@ -9473,12 +9653,32 @@
         }
       }
     },
+    "Last 3 weeks, by person": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte 3 Wochen, nach Person"
+          }
+        }
+      }
+    },
     "Last 30 days": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Letzte 30 Tage"
+          }
+        }
+      }
+    },
+    "Last 7 days": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte 7 Tage"
           }
         }
       }
@@ -9615,6 +9815,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ verlassen?"
+          }
+        }
+      }
+    },
+    "Leave (your check-ins stay in the history)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aussteigen (deine Check-ins bleiben im Verlauf)"
           }
         }
       }
@@ -11479,6 +11689,26 @@
         }
       }
     },
+    "Nobody else is in this list yet: once you share it, its members see the routine and its history.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In dieser Liste ist noch niemand sonst: sobald du sie teilst, sehen ihre Mitglieder die Routine und ihren Verlauf."
+          }
+        }
+      }
+    },
+    "Nobody with that email uses this server yet (they need to have opened the app once).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niemand mit dieser E-Mail nutzt diesen Server (die Person muss die App einmal geöffnet haben)."
+          }
+        }
+      }
+    },
     "None": {
       "localizations": {
         "de": {
@@ -11525,6 +11755,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht verbunden"
+          }
+        }
+      }
+    },
+    "Not everyone could be invited: share it with them again in a moment.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht alle konnten eingeladen werden: teile sie gleich noch einmal mit ihnen."
           }
         }
       }
@@ -12335,6 +12575,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bisher nur du."
+          }
+        }
+      }
+    },
+    "Only you will see it. The track you see now comes along.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur du siehst sie dann. Die Spur, die du jetzt siehst, kommt mit."
           }
         }
       }
@@ -13165,6 +13415,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erinnerungen"
+          }
+        }
+      }
+    },
+    "Reminders and where it sits on your Routines page stay yours.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerungen und ihr Platz auf deiner Routinen-Seite bleiben deine."
+          }
+        }
+      }
+    },
+    "Reminders are yours alone: the others set their own.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerungen gehören nur dir: die anderen stellen ihre eigenen ein."
           }
         }
       }
@@ -14439,6 +14709,36 @@
         }
       }
     },
+    "Share routine": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routine teilen"
+          }
+        }
+      }
+    },
+    "Share with %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit %@ teilen"
+          }
+        }
+      }
+    },
+    "Share with %lld people": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit %lld Personen teilen"
+          }
+        }
+      }
+    },
     "Share “%@”": {
       "localizations": {
         "de": {
@@ -14465,6 +14765,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geteilt mit"
+          }
+        }
+      }
+    },
+    "Shared with %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geteilt mit %@"
           }
         }
       }
@@ -14905,6 +15215,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geschlummert, war %@"
+          }
+        }
+      }
+    },
+    "So “%@” moves out of it into its own list, with %@. Everyone’s check-ins come along. The rest of %@ stays as it is.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Darum zieht „%@“ dort aus, in eine eigene Liste mit %@. Alle Check-ins kommen mit. Der Rest von %@ bleibt, wie er ist."
           }
         }
       }
@@ -16749,6 +17069,16 @@
         }
       }
     },
+    "They’d see every task in it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dann sehen sie jede Aufgabe darin."
+          }
+        }
+      }
+    },
     "They’ll get an invitation. You’ll see them here once they accept.": {
       "localizations": {
         "de": {
@@ -18139,6 +18469,16 @@
         }
       }
     },
+    "Watches": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schaut zu"
+          }
+        }
+      }
+    },
     "Water the plants every Sunday": {
       "localizations": {
         "de": {
@@ -18525,6 +18865,16 @@
         }
       }
     },
+    "Who does it and who watches counts for all of %@. So “%@” moves out of it into its own list, with %@. Everyone’s check-ins come along. The rest of %@ stays as it is.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer mitmacht und wer zuschaut, gilt für ganz %@. Darum zieht „%@“ dort aus, in eine eigene Liste mit %@. Alle Check-ins kommen mit. Der Rest von %@ bleibt, wie er ist."
+          }
+        }
+      }
+    },
     "Who has it only through %@ leaves it; it gets a new key.": {
       "localizations": {
         "de": {
@@ -18551,6 +18901,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wer in deinen geteilten Listen ist, hat sich inzwischen geändert: Prüf sie oben und versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "With people": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit Personen"
           }
         }
       }
@@ -18997,6 +19357,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Änderungen an „%@“ wurden behalten: Die Aufgabe wurde in eine Liste verschoben, die du nicht bearbeiten kannst"
+          }
+        }
+      }
+    },
+    "Your check-ins so far come along as yours.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine bisherigen Check-ins kommen als deine mit."
           }
         }
       }

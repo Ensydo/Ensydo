@@ -91,6 +91,8 @@ public enum ScreenKey: Hashable, Sendable {
   case routineMonth(String, String?)
   /// Where a routine can go; nil: nothing picked yet.
   case routineMove(String, RoutineMove.Pick?)
+  /// Who a routine is shared with; nil: as it is.
+  case routineShare(String, [RoutineShare.Pick]? = nil, RoutineEditor.Page.Mode? = nil)
   /// People, what's new and the calendar.
   case page(PageKey)
   /// What's typed into Settings' search; the settings' and the pages' words in the app's language.
@@ -180,6 +182,11 @@ public enum ScreenKey: Hashable, Sendable {
     case .routineMove(let id, let pick):
       pick.map { ["screen": "routineMove", "id": .string(id), "pick": $0.json] }
         ?? ["screen": "routineMove", "id": .string(id)]
+    case .routineShare(let id, let picks, let mode):
+      .object(
+        ["screen": "routineShare", "id": .string(id)]
+          .merging(picks.map { ["picks": .array($0.map(\.json))] } ?? [:]) { $1 }
+          .merging(mode.map { ["mode": .string($0.rawValue)] } ?? [:]) { $1 })
     case .page(let key): key.json
     case .settingsSearch(let query, let words):
       [
