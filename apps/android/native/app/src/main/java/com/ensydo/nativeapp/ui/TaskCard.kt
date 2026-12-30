@@ -125,6 +125,7 @@ import com.ensydo.nativeapp.ask.stepsMenuEntry
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.guide.GuideDrafting
 import com.ensydo.nativeapp.guide.guideAnchor
+import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.ChipTransformation
 import com.ensydo.nativeapp.notes.LinkTap
 import com.ensydo.nativeapp.notes.LocalNoteLinks
@@ -234,6 +235,15 @@ data class CardRequest(
 ) {
     internal var hand = CardHand()
         private set
+
+    /** Its list on [route]; a new task's is where quick add puts it: the one it was let go in, the list on screen ([space]), else the [inboxId]. */
+    internal fun listOn(route: Route, space: String?, inboxId: String?): String? = when {
+        task != null -> task.listId ?: space
+        inbox -> inboxId
+        list != null -> list
+        route == Route.Inbox || route is Route.List -> space
+        else -> inboxId
+    }
 
     /** The same open card, its title and place as they are now (OpenCard.kt). */
     internal fun moved(task: Task?, origin: CardOrigin): CardRequest = copy(task = task, origin = origin).also { it.hand = hand }

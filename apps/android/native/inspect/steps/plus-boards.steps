@@ -107,3 +107,9 @@ shot wide-over
 finger up
 wait 1500
 shot wide-card
+type "Between two cards"
+wait 700
+shot wide-typed
+tap new-task-save
+wait 2500
+shot wide-added

@@ -856,3 +856,17 @@ fn an_areas_board_column_carries_its_first_cards_and_counts_the_rest() {
     assert_eq!(b.columns[0].more, 0);
     assert_eq!(b.columns[0].columns.len(), 4);
 }
+
+/// + let go beside a card of an area's board is added from the area, in the list of that card (as
+/// on the area's page): the card is no place in the list on screen, which there is none of.
+#[test]
+fn an_areas_board_has_no_place_in_one_list() {
+    let records = vec![
+        area_rec("work", "a0"),
+        in_area("site", "a1", "work", &json!({})),
+        task("t", "site", "a0", &json!({})),
+    ];
+    let b = board(records, "work", &ListLook::default()).unwrap();
+    assert_eq!(columns(&b), [("site".into(), vec!["-: t:0".to_owned()])]);
+    assert!(!b.columns[0].columns[0].rows[0].plus);
+}
