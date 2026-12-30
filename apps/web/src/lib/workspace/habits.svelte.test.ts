@@ -705,6 +705,21 @@ describe('HabitUi: a routine moved again while its first move is being saved (1g
     expect(moveHabit).toHaveBeenCalledTimes(2);
     expect(deleteList).not.toHaveBeenCalled();
   });
+
+  it('another routine dropped into that list just before: the list isn’t trashed with it', async () => {
+    const t = held();
+    t.ws.data.view.lists = [{ id: 'floss', forRoutine: true }];
+    const floss = { ...h, listId: 'floss' } as Habit;
+    const walk = { ...h, id: 'h2' } as Habit;
+    t.ws.data.view.habits = [floss, walk];
+    t.ui.moveTo(walk, 'floss', 'together');
+    t.ui.moveTo(floss, null, 'together');
+    // (The first is saved, and no longer on its way, when the second is written)
+    await t.write();
+    await t.write();
+    expect(moveHabit).toHaveBeenCalledTimes(2);
+    expect(deleteList).not.toHaveBeenCalled();
+  });
 });
 
 describe('HabitUi: lists made for a routine (2026-12-04)', () => {
