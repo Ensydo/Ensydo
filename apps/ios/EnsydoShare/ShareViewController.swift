@@ -33,9 +33,16 @@ final class ShareViewController: UIViewController {
     }
     SharedInbox.tell()
     page.show(.saved)
-    // Long enough to be read, or to be read out.
-    try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 4 : 1.5))
+    try? await Task.sleep(for: .seconds(savedStays(container)))
     close()
+  }
+
+  /// Long enough to be read, or to be read out.
+  private func savedStays(_ container: URL) -> Double {
+    #if DEBUG
+      if let test = SharedInbox.savedStays(in: container) { return test }
+    #endif
+    return UIAccessibility.isVoiceOverRunning ? 4 : 1.5
   }
 
   private func close() { extensionContext?.completeRequest(returningItems: nil) }

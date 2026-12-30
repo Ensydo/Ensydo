@@ -3,7 +3,8 @@ import Foundation
 /// What other apps shared, kept until the app opens and makes tasks of it. The share extension only
 /// writes here: it has neither the core nor a key, and links nothing but this file's library.
 ///
-/// The folder is in the App Group's container, which holds nothing else:
+/// The folder is in the App Group's container, which holds nothing else (a debug build's: how long
+/// "Saved" stays, beside it):
 /// - `open` names the store that's open in the app. Without it there's nowhere to put anything.
 /// - `<store>/<item>/` is one share: `item.json`, and its pictures as `0`, `1`, … A name from
 ///   another app is never part of a path.
@@ -50,6 +51,25 @@ public struct SharedInbox: Sendable {
   public init(container: URL) {
     root = container.appendingPathComponent("shared", isDirectory: true)
   }
+
+  #if DEBUG
+    /// How many seconds the extension's "Saved" stays, for a UI test on a slow simulator: iOS starts
+    /// the extension without the app's launch arguments. Nil: as for everyone.
+    public static func savedStays(in container: URL) -> Double? {
+      (try? String(contentsOf: stays(container), encoding: .utf8)).flatMap(Double.init)
+    }
+    /// The app's, at each start: one left by an earlier test goes.
+    public static func setSavedStays(_ seconds: Double?, in container: URL) {
+      if let seconds {
+        try? String(seconds).write(to: stays(container), atomically: true, encoding: .utf8)
+      } else {
+        try? FileManager.default.removeItem(at: stays(container))
+      }
+    }
+    private static func stays(_ container: URL) -> URL {
+      container.appendingPathComponent("test-saved-stays")
+    }
+  #endif
 
   private var flag: URL { root.appendingPathComponent("open") }
   private func folder(_ store: String) -> URL {
