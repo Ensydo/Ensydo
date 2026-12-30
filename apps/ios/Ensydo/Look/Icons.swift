@@ -76,6 +76,7 @@ enum Icon: String, CaseIterable {
   case person = "user"
   case picture = "image"
   case pictures = "images"
+  case plan = "list-todo"
   case play = "play"
   case phone = "smartphone"
   case note = "sticky-note"

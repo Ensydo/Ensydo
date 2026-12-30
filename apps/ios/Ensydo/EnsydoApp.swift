@@ -185,6 +185,8 @@ enum Launch {
   /// `-tab upcoming -upcoming week`: as the calendar (`UpcomingPlace.Part`); the list without it.
   static let upcoming =
     UserDefaults.standard.string(forKey: "upcoming").flatMap(UpcomingPlace.Part.init)
+  /// `-tab upcoming -upcoming day -planmode YES`: with Plan mode on.
+  static let planMode = UserDefaults.standard.bool(forKey: "planmode")
   /// `-tab routines -newroutine YES`: a new one being made.
   static let newRoutine = UserDefaults.standard.bool(forKey: "newroutine")
   /// `-tab calendar -layers YES`: what the calendar shows.

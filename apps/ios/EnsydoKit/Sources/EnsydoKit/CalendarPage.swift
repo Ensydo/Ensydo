@@ -116,6 +116,8 @@ public struct CalendarDays: Hashable, Sendable, Decodable {
     public let blocks: [Block]
     /// Nil after today, and when no routine shows.
     public let ring: DayRing?
+    /// Nil before today.
+    public let plan: DayPlan?
     public var id: String { date }
     public var empty: Bool { spans.isEmpty && untimed.isEmpty && blocks.isEmpty }
   }
@@ -125,6 +127,10 @@ public struct CalendarDays: Hashable, Sendable, Decodable {
   public let today: String
   /// When the next day starts, ms.
   public let nextDayAt: Int64?
+  /// When today's free stretches are others, ms: only while what's to schedule is shown.
+  public let planMovesAt: Int64?
+  /// When dates are to be told anew.
+  public var changesAt: Int64? { [nextDayAt, planMovesAt].compactMap { $0 }.min() }
   /// Those over several days, on the lines above the untimed ones.
   public let bars: [CalendarMonth.Bar]
   public let days: [Day]
@@ -133,7 +139,7 @@ public struct CalendarDays: Hashable, Sendable, Decodable {
   private let counted: [DayRing.Routine]?
 
   private enum CodingKeys: String, CodingKey {
-    case from, prev, next, today, nextDayAt, bars, days
+    case from, prev, next, today, nextDayAt, planMovesAt, bars, days
     case counted = "routines"
   }
 }
