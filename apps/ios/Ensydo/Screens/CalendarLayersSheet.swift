@@ -4,6 +4,8 @@ import SwiftUI
 /// The calendar's button for what it shows.
 struct CalendarMenu: View {
   let hub: ScreenHub
+  /// Where it can be planned: Upcoming's calendar.
+  var planning: Planning?
   @State private var open = Launch.layers
 
   var body: some View {
@@ -12,6 +14,12 @@ struct CalendarMenu: View {
         Label { Text("Show in calendar") } icon: { Icon.view.image() }
       }
       .accessibilityIdentifier("calendar layers")
+      if let planning {
+        Toggle(isOn: .init(get: { planning.on }, set: { planning.turn($0) })) {
+          Label { Text("plan.mode") } icon: { Icon.plan.image() }
+        }
+        .accessibilityIdentifier("plan mode")
+      }
     } label: {
       Tool(.more)
     }

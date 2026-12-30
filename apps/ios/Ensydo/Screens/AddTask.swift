@@ -36,6 +36,7 @@ private struct AddButton: ViewModifier {
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var card
   @Environment(Picking.self) private var picking: Picking?
+  @Environment(Planning.self) private var planning: Planning?
 
   func body(content: Content) -> some View {
     content
@@ -65,7 +66,7 @@ private struct AddButton: ViewModifier {
   }
 
   @ViewBuilder private var plus: some View {
-    if picking?.on == true {
+    if picking?.on == true || planning?.on == true {
     } else if notes {
       PlusButton("New note", action: note).accessibilityIdentifier("add note")
     } else {

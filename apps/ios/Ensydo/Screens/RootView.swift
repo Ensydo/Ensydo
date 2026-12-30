@@ -120,6 +120,8 @@ final class Ways {
   var draft: String?
   /// The task whose card opens, over the Inbox.
   var task: String?
+  /// How tall a page's own bar over the tabs is: what's said stands above it.
+  var bar: CGFloat = 0
 
   /// A tab, a list or a filter, as Search offers it again.
   enum Seen: Hashable {
@@ -417,7 +419,7 @@ private struct Tabs: View {
       case .task(let inbox): AddSheet(from: .list(inbox), session: session) { _ in }
       }
     }
-    .says(above: 72, besidePlus: true, news: true, ways: ways)
+    .says(above: 72 + ways.bar, besidePlus: ways.bar == 0, news: true, ways: ways)
     .onChange(of: session.news.goal, initial: true) { openNews() }
     // After a cold start the Inbox is there a moment after the pages.
     .task(id: HomeAsk(action: HomeActions.shared.wanted, inbox: session.browse.shown.model?.inbox?.id)) {
