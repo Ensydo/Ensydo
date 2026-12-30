@@ -219,6 +219,7 @@ struct AddSheet: View {
       .background(Tone.card)
       .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { foot = $0 }
     }
+    .overlay(alignment: .bottom) { EditedToast().padding(.horizontal, 16).padding(.bottom, foot + 8) }
     .animation(.snappy, value: new.card)
     .presentationDetents([.height(fit)])
     .presentationDragIndicator(.visible)
@@ -295,7 +296,8 @@ struct AddSheet: View {
         .padding(.top, 2)
       if draft.checklist { checklist.padding(.horizontal, 12).padding(.top, 16) }
       if let card = new.card, AttachmentsView.shown(card, session.files) {
-        AttachmentsView(card: card, letGo: letGo).padding(.horizontal, 14).padding(.top, 24)
+        AttachmentsView(card: card, letGo: letGo, edited: edited)
+          .padding(.horizontal, 14).padding(.top, 24)
       }
     }
     .padding(.top, 20)
@@ -466,6 +468,20 @@ struct AddSheet: View {
 
   private func letGo(_ file: Attachment) {
     if let was = new.remove(file.id) { session.files.letGo([was]) }
+  }
+
+  // @feature:attachments.edit-picture
+  /// The task waits for it, as for what's being copied.
+  private func edited(_ file: Attachment, _ write: @escaping EditedWrite) async {
+    copying = true
+    defer { copying = false }
+    let item = Files.Purpose.newTask.task
+    session.files.forgetProblem(item)
+    guard let made = await session.files.edited(file, of: item, write) else {
+      return session.files.notEdited(item)
+    }
+    // Closed meanwhile: what's kept for the next time is the original.
+    if gone { session.files.letGo([made]) } else { new.swap(file.id, for: made) }
   }
 
   private func switchChecklist() {

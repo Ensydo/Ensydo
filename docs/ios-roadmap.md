@@ -34,11 +34,11 @@ _Missing:_ passkeys, which need the paid account (associated domains, step 4).
 
 ### 3. What people do every day (built)
 
-Comments, attachments, sharing, groups, Updates, the calendar with its Plan mode, boards, notebooks, import, templates, first steps and tips.
+Comments, attachments and editing their pictures, sharing, groups, Updates, the calendar with its Plan mode, boards, notebooks, import, templates, first steps and tips.
 
 _Missing_, in this order:
 
-1. Editing a picture before it's attached, and drawings.
+1. Drawings.
 2. Notes written with their looks, as on Android: they're shown so, but edited as Markdown.
 3. What the manifest calls `partial` or has no `ios` entry for, by how often it's used.
 

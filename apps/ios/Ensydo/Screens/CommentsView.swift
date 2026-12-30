@@ -82,7 +82,11 @@ private struct CommentRow: View {
           NoteView(markdown: comment.body, linked: linked)
         }
         if !comment.files.isEmpty {
-          FilesView(files: comment.files, item: comment.id).padding(.top, 4)
+          FilesView(
+            files: comment.files, item: comment.id,
+            edited: comment.own ? session.files.edits(on: comment.id) : nil
+          )
+          .padding(.top, 4)
         }
       }
     }

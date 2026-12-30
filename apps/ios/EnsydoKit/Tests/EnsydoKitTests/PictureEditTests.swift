@@ -90,7 +90,8 @@ struct PictureDocTests {
 
   @Test func pngAndJpegStayTheRestTurnsJpeg() {
     #expect(PictureFormat.editable("image/png"))
-    #expect(!PictureFormat.editable("image/heic"))
+    #expect(PictureFormat.editable("image/heic"))
+    #expect(PictureFormat(of: "image/heic", "IMG_1.HEIC").name == "IMG_1.jpg")
     #expect(!PictureFormat.editable("image/gif"))
     func saved(_ type: String, _ name: String) -> [String] {
       let format = PictureFormat(of: type, name)

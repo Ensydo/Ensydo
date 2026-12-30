@@ -1229,8 +1229,7 @@ struct SessionTests {
       [try #require(await s.files.take(Data([1]), name: "Fence.jpg", type: "image/jpeg"))], to: id)
     let before = try await screen(s, .task(id), as: TaskCard.self) { $0.attachments.count == 1 }
       .attachments[0]
-    let edited = try #require(await s.files.edited(before, of: id) { try Data([1, 2]).write(to: $0) })
-    s.files.replace(before.id, on: id, with: edited)
+    await s.files.edit(before, on: id) { try Data([1, 2]).write(to: $0) }
     let after = try await screen(s, .task(id), as: TaskCard.self) { $0.attachments.first?.size == 2 }
       .attachments
     #expect(after.count == 1)

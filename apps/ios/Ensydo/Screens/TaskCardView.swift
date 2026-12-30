@@ -371,7 +371,11 @@ struct TaskCardView: View {
         ExplainedTip(what: .subtask)
       }
       if AttachmentsView.shown(card, session.files) {
-        AttachmentsView(card: card).padding(.horizontal, 14).padding(.top, 24)
+        AttachmentsView(
+          card: card,
+          edited: card.viewOnly == true ? nil : session.files.edits(on: card.id)
+        )
+        .padding(.horizontal, 14).padding(.top, 24)
       }
       CommentsView(card: card, writing: commenting).padding(.horizontal, 14).padding(.top, 24).id("comments")
     }

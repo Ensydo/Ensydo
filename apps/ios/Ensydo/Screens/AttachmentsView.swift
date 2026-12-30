@@ -3,12 +3,24 @@ import ImageIO
 import QuickLook
 import SwiftUI
 
+/// Takes a picture's edited one, which is written where it's told.
+typealias PictureEdited = (Attachment, @escaping EditedWrite) async -> Void
+
+extension Files {
+  /// For the pictures of a task or comment that's added already.
+  func edits(on item: String) -> PictureEdited {
+    { file, write in await self.edit(file, on: item, write) }
+  }
+}
+
 /// A task's files on its card, and those on their way to it.
 // @feature:attachments.add
 struct AttachmentsView: View {
   let card: TaskCard
   /// Takes one off a task that isn't added yet.
   var letGo: ((Attachment) -> Void)?
+  /// `FilesView.edited`.
+  var edited: PictureEdited?
   @Environment(Session.self) private var session
 
   /// Whether there's anything to show.
@@ -18,17 +30,15 @@ struct AttachmentsView: View {
   }
 
   var body: some View {
-    let uploads = session.files.uploads.filter { $0.item == card.id }
     VStack(alignment: .leading, spacing: 8) {
       Text("Attachments").type(Typography.label).foregroundStyle(Tone.mutedForeground)
         .accessibilityAddTraits(.isHeader)
       FilesView(
         files: card.attachments, item: card.id,
         remove: letGo
-          ?? (card.viewOnly == true ? nil : { session.files.remove($0.id, from: card.id) }))
-      ForEach(uploads) { UploadRow(upload: $0) }
+          ?? (card.viewOnly == true ? nil : { session.files.remove($0.id, from: card.id) }),
+        edited: edited)
     }
-    .animation(.snappy, value: uploads.map(\.id))
   }
 }
 
@@ -99,8 +109,12 @@ struct FilesView: View {
   /// The task or comment they're on.
   let item: String
   var remove: ((Attachment) -> Void)?
+  /// Takes a picture's edited one, once it's written where it's told. Nil: they can't be edited.
+  var edited: PictureEdited?
   @Environment(Session.self) private var session
   @State private var opened: OpenedFile?
+  /// A picture that can be edited, in the viewer that has it.
+  @State private var looking: PictureViewer.Look?
   @State private var opening: Task<Void, Never>?
 
   private func tiled(_ file: Attachment) -> Bool { file.group == .media || file.group == .page }
@@ -108,6 +122,7 @@ struct FilesView: View {
   var body: some View {
     let media = files.filter { $0.group == .media }
     let pages = files.filter { $0.group == .page }
+    let uploads = session.files.uploads.filter { $0.item == item }
     VStack(alignment: .leading, spacing: 8) {
       if !media.isEmpty { grid(media) }
       if !pages.isEmpty { grid(pages) }
@@ -117,6 +132,14 @@ struct FilesView: View {
       if let problem = session.files.problems[item] {
         Problem(verbatim: Words.file(problem: problem, opening: true))
       }
+      ForEach(uploads) { UploadRow(upload: $0) }
+    }
+    .animation(.snappy, value: uploads.map(\.id))
+    .fullScreenCover(item: $looking) { look in
+      PictureViewer(look, close: close) { save(look, $0) }
+    }
+    .task(id: files.first?.id) {
+      if Launch.editPicture != nil, let file = files.first { open(file, editing: true) }
     }
     .quickLookPreview(.init(get: { opened?.url }, set: { if $0 == nil { close() } }))
     .onDisappear {
@@ -138,11 +161,20 @@ struct FilesView: View {
 
   private func isOpening(_ file: Attachment) -> Bool { session.files.opening.contains(file.id) }
 
+  private func canEdit(_ file: Attachment) -> Bool {
+    edited != nil && file.group == .media && PictureFormat.editable(file.type)
+  }
+
   private func button(_ file: Attachment, @ViewBuilder label: () -> some View) -> some View {
     Button { open(file) } label: { label() }
       .buttonStyle(.plain)
       .contextMenu {
         Button { open(file) } label: { Label { Text("open.it") } icon: { Icon.seen.image() } }
+        if canEdit(file) {
+          Button { open(file, editing: true) } label: {
+            Label { Text("picture.edit") } icon: { Icon.edit.image() }
+          }
+        }
         if let remove {
           Button(role: .destructive) { remove(file) } label: {
             Label { Text("Remove attachment") } icon: { Icon.trash.image() }
@@ -154,21 +186,36 @@ struct FilesView: View {
       .accessibilityIdentifier("file \(file.name)")
   }
 
-  private func open(_ file: Attachment) {
+  private func open(_ file: Attachment, editing: Bool = false) {
     opening?.cancel()
     opening = Task {
       // Nil too when the card went meanwhile: then nothing is left of it.
       guard let got = await session.files.open(file, of: item) else { return }
       close()
-      opened = got
+      if canEdit(file) {
+        looking = .init(file: file, opened: got, editing: editing)
+      } else {
+        opened = got
+      }
+    }
+  }
+
+  // @feature:attachments.edit-picture
+  /// The plaintext stays until the edited one is written.
+  private func save(_ look: PictureViewer.Look, _ doc: PictureDoc) {
+    looking = nil
+    let files = session.files
+    let (from, type) = (look.opened.url, PictureFormat(of: look.file.type, look.file.name).type)
+    Task {
+      await edited?(look.file) { try PicturePaint.save(from, doc, as: type, to: $0) }
+      files.close(look.opened)
     }
   }
 
   /// The plaintext goes with the viewer.
   private func close() {
-    guard let was = opened else { return }
-    opened = nil
-    session.files.close(was)
+    for was in [opened, looking?.opened].compactMap(\.self) { session.files.close(was) }
+    (opened, looking) = (nil, nil)
   }
 }
 

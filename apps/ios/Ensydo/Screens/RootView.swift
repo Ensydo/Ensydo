@@ -721,6 +721,14 @@ private struct Touched: ViewModifier {
 }
 
 /// What was just done, with its Undo, for a few seconds.
+/// "Picture edited" over the sheet a new task is written in, where the page's isn't seen.
+struct EditedToast: View {
+  @Environment(Session.self) private var session
+  var body: some View {
+    if session.undoable?.isStaged == true { UndoToast() }
+  }
+}
+
 private struct UndoToast: View {
   @Environment(Session.self) private var session
   @Environment(Ways.self) private var ways: Ways?
