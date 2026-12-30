@@ -54,6 +54,7 @@ nonisolated extension TourTests {
     XCTAssertFalse(line.exists, "the line stays beside its card")
     swipeAway(card)
     XCTAssert(card.waitForNonExistence(timeout: 5), "the card can't be swiped away")
+    XCTAssertFalse(app.buttons["close card"].waitForExistence(timeout: 2), "a swipe opened its task")
 
     app.terminate()
     app.start()
