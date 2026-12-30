@@ -24,6 +24,19 @@ function run(name: string, change: Change = () => ({})) {
   return file;
 }
 
+/** The rounds of a run, all in one file as perf-run.sh leaves them. */
+function rounds(name: string, times: number[]) {
+  const file = join(dir, name);
+  const each = times.map((us, i) =>
+    readFileSync(
+      run(`${name}-${i}`, (k) => ({ us: k === memory ? us : 1 })),
+      'utf8',
+    ),
+  );
+  writeFileSync(file, each.join('\n'));
+  return file;
+}
+
 function check(now: string, reference: string) {
   const env = { ...process.env, GITHUB_STEP_SUMMARY: '' };
   const { status, stdout } = spawnSync(process.execPath, [script, now, reference], {
@@ -50,6 +63,17 @@ describe('the performance guard', () => {
     expect(status).toBe(1);
     expect(stdout).toMatch(/1 over the baseline, 0 missing/);
     expect(stdout).toContain(`| \`${memory}\` | µs |`);
+  });
+
+  // 30 December: 528, 529, 522 and 536 ms against 541, 539, 489 and 410.
+  it('passes when one round of the baseline was lucky (xDzlhfj8)', () => {
+    const now = rounds('now', [5.28, 5.29, 5.22, 5.36]);
+    expect(check(now, rounds('ref', [5.41, 5.39, 4.89, 4.1])).status).toBe(0);
+  });
+
+  it('fails on a slowdown that one lucky round would hide', () => {
+    const now = rounds('now', [1.4, 1.4, 1, 1.4]);
+    expect(check(now, rounds('ref', [1, 1, 1, 1])).status).toBe(1);
   });
 
   it('compares bytes with the baseline', () => {
