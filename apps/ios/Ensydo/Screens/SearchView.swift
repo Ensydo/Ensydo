@@ -22,6 +22,8 @@ struct SearchView: View {
 
   private var query: String { SearchResults.query(filters, words) }
   private var blank: Bool { query.allSatisfy(\.isWhitespace) }
+  /// After a `>`: no tasks, only commands.
+  private var commandsOnly: Bool { filters.isEmpty && SearchCommands.only(words) }
 
   /// What the core is asked: another text, or another task opened meanwhile.
   private struct Asked: Hashable {
@@ -31,8 +33,13 @@ struct SearchView: View {
 
   var body: some View {
     List {
-      if !blank { kinds }
-      if let found = finder.found { results(found) }
+      if commandsOnly {
+        let commands = self.commands
+        if commands.isEmpty { nothing } else { list(commands) }
+      } else {
+        if !blank { kinds }
+        if let found = finder.found { results(found) }
+      }
     }
     .page()
     .scrollDismissesKeyboard(.immediately)
@@ -51,9 +58,12 @@ struct SearchView: View {
     .task(id: Asked(query: query, opened: blank ? card.opened : [])) {
       await finder.run(query, opened: card.opened)
     }
+    .task { await finder.readCommands() }
   }
 
   @ViewBuilder private func results(_ found: SearchResults) -> some View {
+    // While a filter is typed, only what can follow it.
+    let commands = found.picking || found.recent ? [] : self.commands
     ForEach(found.options) { option in
       row { mark(option) } text: {
         Text(Self.name(option)).type(Typography.row).foregroundStyle(Tone.foreground)
@@ -71,12 +81,70 @@ struct SearchView: View {
         events(found.events)
       }
       if !found.recent, found.tasks.isEmpty, found.lists.isEmpty, found.tags.isEmpty,
-        found.events.isEmpty, found.options.isEmpty
+        found.events.isEmpty, found.options.isEmpty, commands.isEmpty
       {
         nothing
       }
+      list(commands)
     } else if found.options.isEmpty {
       nothing
+    }
+  }
+
+  /// The commands what's typed asks for; none while filtering.
+  // @feature:views.command-palette
+  private var commands: [SearchCommands.Command] {
+    filters.isEmpty ? finder.commands.found(words) { Self.about($0)?.name } : []
+  }
+
+  @ViewBuilder private func list(_ commands: [SearchCommands.Command]) -> some View {
+    if !commands.isEmpty { heading("Commands") }
+    ForEach(commands, id: \.self) { command in
+      if let about = Self.about(command) {
+        row { Glyph(about.icon, 18).foregroundStyle(Tone.mutedForeground) } text: {
+          Text(about.name).type(Typography.row).foregroundStyle(Tone.foreground).lineLimit(1)
+        } action: {
+          run(command)
+        }
+        .accessibilityIdentifier("command \(about.name)")
+      }
+    }
+  }
+
+  private typealias About = (name: String, icon: Icon)
+
+  /// Nil: a place this app has no page for.
+  private static func about(_ command: SearchCommands.Command) -> About? {
+    func to(_ place: String, _ icon: Icon) -> About {
+      (String(localized: "Go to \(place)"), icon)
+    }
+    switch command {
+    case .newTask: return (String(localized: "New task"), .add)
+    case .settings: return (String(localized: "Open Settings"), .settings)
+    case .go("updates"): return to(String(localized: "Updates"), .forYou)
+    case .go("reminders"): return to(String(localized: "Reminders"), .bell)
+    case .go("activity"): return to(String(localized: "Activity"), .activity)
+    case .go("completed"): return to(String(localized: "Completed"), .completed)
+    case .go(let place):
+      guard let name = Choice.title(place), let icon = Choice.icon(place) else { return nil }
+      return to(name, icon)
+    }
+  }
+
+  /// The search is over with it.
+  private func run(_ command: SearchCommands.Command) {
+    let inbox = session.browse.shown.model?.inbox?.id
+    if command == .newTask, inbox == nil { return }
+    words = ""
+    typing = false
+    ways.leave(.search)
+    switch command {
+    case .newTask: ways.start = inbox.map { .task($0) }
+    case .settings: ways.start = .settings(.all)
+    case .go("reminders"): ways.open(.reminders)
+    case .go("activity"): ways.open(.activity)
+    case .go("completed"): ways.open(.completed)
+    case .go(let place): ways.go(MainTab(value: place))
     }
   }
 

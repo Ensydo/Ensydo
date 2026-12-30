@@ -5629,6 +5629,16 @@
         }
       }
     },
+    "Commands": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Befehle"
+          }
+        }
+      }
+    },
     "Comment deleted": {
       "localizations": {
         "de": {
@@ -8627,6 +8637,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vom Admin deines Servers geschenkt."
+          }
+        }
+      }
+    },
+    "Go to %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gehe zu %@"
           }
         }
       }
@@ -13029,6 +13049,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link öffnen"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen öffnen"
           }
         }
       }
