@@ -124,6 +124,16 @@ export function dropTarget(
 }
 
 /**
+ * Whether a dropped order, held until it's saved, can still be shown: every routine in it is there.
+ * A move into another list makes a new routine and removes the old one before the save ends, and
+ * the held order knows only the old one: its card would be missing.
+ */
+export const stillThere = (
+  held: Record<string, readonly string[]>,
+  routines: { has(id: string): boolean },
+) => Object.values(held).every((ids) => ids.every((id) => routines.has(id)));
+
+/**
  * The small label on a card: grouped by category, the real list it's in (none for the user's own
  * and those in a list made for a routine); grouped by list, its category's name.
  */

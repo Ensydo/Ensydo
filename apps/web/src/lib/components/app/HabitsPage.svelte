@@ -22,6 +22,7 @@
     NO_CATEGORY as NONE,
     ONLY_ME,
     SHARED_WITH_ME,
+    stillThere,
     WITH_PEOPLE,
     type RoutinesGroupBy,
   } from '#lib/routine-groups.js';
@@ -164,7 +165,9 @@
       lists: lists.map((l) => l.id),
       ...facts,
     });
-  const ids = $derived(habitIds ?? savedIds());
+  const ids = $derived(
+    habitIds && (dragging || stillThere(habitIds, byId)) ? habitIds : savedIds(),
+  );
   const inGroup = (key: string) => (ids[key] ?? []).flatMap((id) => byId.get(id) ?? []);
   const shownCategories = $derived(
     categoryIds
