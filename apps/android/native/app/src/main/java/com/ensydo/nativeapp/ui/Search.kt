@@ -141,7 +141,7 @@ class SearchPick(
     val onOpenList: (String) -> Unit,
     val onOpenTag: (String) -> Unit = {},
     val onOpenPlace: (BarChoice) -> Unit = {},
-    /** Search's commands (feature `views.command-palette`): a place gone to as it is (Today's isn't the bar's Upcoming), New task, Open Settings. */
+    /** Search's commands (feature `views.command-palette`): a place gone to as it is (its tap again does nothing), New task, Open Settings. */
     val onGo: (BarChoice) -> Unit = onOpenPlace,
     val onNewTask: () -> Unit = {},
     val onSettings: () -> Unit = {},
@@ -160,80 +160,6 @@ class SearchPick(
     /** A found calendar event (its key): its details open. */
     val onOpenEvent: (String) -> Unit = {},
 )
-
-/**
- * The Search card the pill grows into: a field (tapping it lifts the real one with the keyboard),
- * and with nothing typed the recent tasks and lists ([places], the core's) and the tags
- * ([RecentContent]).
- */
-// @feature:search.recent
-@Composable
-fun SearchCard(
-    search: SearchViewModel,
-    pick: SearchPick,
-    places: List<BarChoice> = emptyList(),
-    onLift: () -> Unit,
-) {
-    DisposableEffect(search) {
-        search.clear()
-        search.hold()
-        onDispose { search.release() }
-    }
-    val state by search.state.collectAsState()
-    val searches by search.recent.collectAsState()
-    val tasks by search.tasks.collectAsState()
-    SearchCardContent(
-        places = places,
-        lastOpen = tasks.lastOpen,
-        model = (state as? ScreenState.Ready)?.model?.takeIf { it.recent },
-        searches = searches,
-        pick = pick,
-        onLift = onLift,
-        // A recent search runs again in the lifted field.
-        onSearch = { s ->
-            search.restore(s)
-            onLift()
-        },
-        // A tag goes on as a filter, in the lifted field.
-        onTag = { tag ->
-            search.pick(tagOption(tag))
-            onLift()
-        },
-    )
-}
-
-/** [SearchCard] drawn from its model (null: not read yet). */
-@Composable
-fun SearchCardContent(
-    model: SearchModel?,
-    searches: List<RecentSearch>,
-    pick: SearchPick,
-    onLift: () -> Unit,
-    onSearch: (RecentSearch) -> Unit,
-    onTag: (String) -> Unit,
-    places: List<BarChoice> = emptyList(),
-    lastOpen: String? = null,
-) {
-    val c = LocalColors.current
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp).testTag("search-card")) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.item))
-                .tap(onClick = onLift)
-                .testTag("search-field")
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Ico(LucidePaths.Search, c.mutedForeground, 18.dp)
-            Spacer(Modifier.width(10.dp))
-            Txt(stringResource(R.string.search_placeholder), Type.input, c.mutedForeground)
-        }
-        // The field stays; what's under it scrolls where it doesn't all fit.
-        SheetForm { RecentContent(model, searches, places, lastOpen, pick.onOpenTask, pick.onOpenPlace, onSearch, onTag) }
-    }
-}
 
 /**
  * With nothing typed: the few tasks opened or added last here (the recently changed ones fill up;
@@ -364,15 +290,14 @@ internal fun KeepSearchOpen(ui: Chrome, search: SearchViewModel, signedOut: Bool
 /**
  * The lifted search: one card just above the keyboard (the bar is gone) with the field at its
  * foot and what's found above it, following what's typed. Back, a tap outside, a swipe down or
- * picking a result closes it, and with nothing typed so does closing the keyboard. [recents]: with nothing typed it shows what the bar's card does (the bar trial has no
- * Search place, so no card).
+ * picking a result closes it, and with nothing typed so does closing the keyboard. With nothing
+ * typed it shows the recent tasks, places and searches, and the tags.
  */
 // @feature:search.search
 @Composable
 fun FloatSearch(
     search: SearchViewModel,
     pick: SearchPick,
-    recents: Boolean = false,
     places: List<BarChoice> = emptyList(),
     screens: ScreenSource? = null,
     task: String? = null,
@@ -406,7 +331,7 @@ fun FloatSearch(
             onUnpick = search::unpick,
             onRemember = search::remember,
             onClose = onClose,
-            searches = searches.takeIf { recents },
+            searches = searches,
             onSearch = search::restore,
             places = places,
             lastOpen = tasks.lastOpen,

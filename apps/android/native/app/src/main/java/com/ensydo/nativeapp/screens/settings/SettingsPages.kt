@@ -3,7 +3,6 @@ package com.ensydo.nativeapp.screens.settings
 import com.ensydo.nativeapp.reminders.HealthFix
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
-import com.ensydo.nativeapp.screens.bar.BarModel
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.DevState
 import com.ensydo.nativeapp.ui.LanguageChoice
@@ -26,8 +25,6 @@ class SettingsPageArgs(
     val onDeleteLocal: () -> Unit,
     val account: (@Composable () -> Unit)?,
     val tags: TagSettingsActions,
-    val bar: BarModel?,
-    val onBarPick: (Int, String) -> Unit,
     val dev: DevState = DevState(),
     val onDev: ((DevState) -> DevState) -> Unit = {},
     val onDeveloper: () -> Unit = {},

@@ -263,7 +263,7 @@ fun ViewPageContent(
     val chip = chips != null && model?.chips?.any == true
     val density = LocalDensity.current
     val line = stayingHeight()
-    // The section under the pill (C3b, 3KkysFsI), from the grown pill's bottom; only its key is read here.
+    // The section under the header (C3b, 3KkysFsI), from the staying header's bottom; only its key is read here.
     val linePx = with(density) { line.roundToPx() }
     val starts = remember(model, chip) { model?.let { partStarts(it, chip) }.orEmpty() }
     val currentKey by remember(starts, linePx) {

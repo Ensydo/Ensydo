@@ -733,7 +733,7 @@ class User:
         p = self.phone
         if not p.last.has("search-input"):
             p.hide_keyboard()
-            p.tap(p.last.find("nav-search") or p.need("page-search", 1))
+            p.tap(p.need("page-search", 1))
         field = p.need("search-input")
         if p.last.has("search-clear"):
             p.tap("search-clear")

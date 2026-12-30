@@ -51,7 +51,7 @@ import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Star
 
 /**
- * Browse's favourite places (the new navigation's; [BarModel.favourites]): [cells] in their order,
+ * Browse's favourite places ([BarModel.favourites]): [cells] in their order,
  * what else can be one ([choices], the core's rows), the place shown now ([current]), and what's
  * done with them: [open] one and [set] ([BarModel.withFavourite]: adds, changes, takes out).
  */

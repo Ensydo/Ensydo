@@ -64,7 +64,6 @@ import com.ensydo.nativeapp.screens.routines.RoutineIcon
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
 import com.ensydo.nativeapp.screens.routines.progressText
 import com.ensydo.nativeapp.screens.routines.routineInk
-import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
@@ -99,8 +98,8 @@ private const val SAID_MS = 2_000L
 private const val LARGE_TEXT = 1.3f
 
 /**
- * The routines due today as circles above Today's tasks, in the new navigation
- * ([DevSwitches.BarTrial]; j8hF0ROI): "Routines ›" opens them all ([onAll]), a circle's tap does
+ * The routines due today as circles above Today's tasks
+ * (j8hF0ROI): "Routines ›" opens them all ([onAll]), a circle's tap does
  * what a row's check does, its name with the chevron or holding it opens its details (B5TGSvA3), and the last one makes a new
  * routine. With none due, [none] says why, and [onClose] is the hint's ×.
  */

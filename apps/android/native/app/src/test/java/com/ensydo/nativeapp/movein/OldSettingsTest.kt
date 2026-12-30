@@ -12,7 +12,7 @@ import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.reminders.NotifyAsk
 import com.ensydo.nativeapp.screens.RealCore
-import com.ensydo.nativeapp.screens.bar.BarSlotsStore
+import com.ensydo.nativeapp.screens.bar.BarStore
 import com.ensydo.nativeapp.screens.calendar.CalendarRange
 import com.ensydo.nativeapp.screens.calendar.CalendarRangeStore
 import com.ensydo.nativeapp.screens.list.DoneMode
@@ -242,8 +242,8 @@ class OldSettingsTest {
         assertEquals(false, smart.done("filter:f1")?.showDone)
 
         assertEquals(setOf(ReminderKind.Habit, ReminderKind.Task), RemindersStore.prefs(app).kinds())
-        val bar = BarSlotsStore.prefs(app)
-        assertEquals(listOf("inbox", "today", "search", "habits"), bar.load())
+        val bar = BarStore.prefs(app)
+        assertFalse("the old bar's places have no use here", prefs("ensydo").contains("bar-slots"))
         assertEquals(listOf("calendar", "l1"), bar.loadFavourites())
         assertEquals(listOf("l1", "l2"), bar.loadRecent())
         assertEquals("l2", prefs("ensydo").getString("lastSpace", null))
