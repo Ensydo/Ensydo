@@ -36,3 +36,13 @@ allprojects { project ->
   viaCopy(project.buildscript.repositories)
   viaCopy(project.repositories)
 }
+
+// Robolectric fetches its Android jars itself while the tests run, past Gradle's repositories, and
+// asks once: a 429 there failed every class that needs one (5Pc6Ajlu). It takes the copy's too, and
+// checks each jar against the SHA-512 beside it.
+allprojects { project ->
+  project.tasks.withType(Test).configureEach {
+    systemProperty 'robolectric.dependency.repo.id', 'maven-central-copy'
+    systemProperty 'robolectric.dependency.repo.url', copyUrl - ~'/$'
+  }
+}
