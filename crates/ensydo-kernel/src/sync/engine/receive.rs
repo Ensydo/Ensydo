@@ -21,9 +21,10 @@ use super::{
     RecordRef, Rescued, Result, SyncEngine, meta, parse_key_id, space_key_id,
 };
 use crate::js::{cmp_utf16, stringify_fields};
+use crate::keys::occurrence_record_id;
 use crate::merge::{
-    Obj, keep_moved_on, max_t, merge_base, merge_payloads, merge_restored, payloads_equal,
-    set_fields, time_of,
+    MergeError, Obj, Strategy, fields_merged_by, keep_moved_on, max_t, merge_base, merge_payloads,
+    merge_restored, payloads_equal, set_fields, time_of,
 };
 use crate::record_crypto::DecryptionError;
 use crate::repo::items::MAX_FORMER_IDS;
@@ -99,6 +100,64 @@ fn unnamed_list() -> Obj {
     list_payload(&values, "0000000000000")
 }
 
+/// The repeating tasks among `ready`, by the ID of the completed copy of the day each is on: one
+/// that has moved on since that day was finished isn't found by it. Without the copies that came
+/// themselves.
+fn finished_days(ready: &Ready) -> Result<IndexMap<String, &Obj>> {
+    let mut days = IndexMap::new();
+    for (id, (_, payload)) in ready {
+        let Some(p) = payload.as_ref().filter(|p| kind(p) == "item") else {
+            continue;
+        };
+        let date = field(p, "start").and_then(|s| s.get("date")?.as_str());
+        if let Some(date) = date
+            && field(p, "repeat").is_some_and(Value::is_object)
+        {
+            let copy = occurrence_record_id(id, date, &time_of(p, "start"))?;
+            if !ready.contains_key(&copy) {
+                days.insert(copy, p);
+            }
+        }
+    }
+    Ok(days)
+}
+
+/// A completed copy made here that the server isn't known to have (`cur`), with the texts of its
+/// `task` as another device synced it before that day was finished there: merged line by line from
+/// the version the copy started from, which moves along, so that both devices' copies start from
+/// the same one. (What a push without an answer sent of it stays noted in `sent`: if it did
+/// arrive, that's what the server's merges from.)
+/// `None`: nothing to change.
+fn with_texts_of(
+    cur: LocalRecord,
+    task: &Obj,
+) -> std::result::Result<Option<LocalRecord>, MergeError> {
+    let (Some(p), Some(base)) = (&cur.payload, &cur.synced) else {
+        return Ok(None);
+    };
+    if cur.seq > 0 || !cur.dirty || kind(p) != "item" || truthy_str(field(p, "deletedAt")).is_some()
+    {
+        return Ok(None);
+    }
+    let merged = merge_payloads(p, task, Some(base))?;
+    let (mut payload, mut synced) = (p.clone(), base.clone());
+    for name in fields_merged_by("item", Strategy::Text) {
+        for (to, from) in [(&mut payload, &merged), (&mut synced, task)] {
+            let set = [(name.to_owned(), field(from, name).cloned())];
+            *to = set_fields(to, &set, &mut |_: &str| time_of(from, name))?;
+        }
+    }
+    if payload == *p && synced == *base {
+        return Ok(None);
+    }
+    Ok(Some(LocalRecord {
+        payload: Some(payload),
+        synced: Some(synced),
+        rev: cur.rev + 1,
+        ..cur
+    }))
+}
+
 /// `pauseForPage().then(hold)`: what `modifyInSteps` does between its steps. What `hold` threw
 /// is kept in `failed`, for the engine to fail with rather than the storage's error.
 struct HoldSteps<'e, St, T, Sh> {
@@ -159,7 +218,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         // written over, in a round of their own: a merge that ends early has lost none.
         let mut displaced: IndexMap<String, LocalRecord> = IndexMap::new();
         let mut kept: IndexMap<String, LocalRecord> = IndexMap::new();
-        let mut ids: Vec<String> = ready.keys().cloned().collect();
+        let days = finished_days(ready)?;
+        let mut ids: Vec<String> = ready.keys().chain(days.keys()).cloned().collect();
         let may_write = self.may_write().await?;
         // (Before the merge reads what's stored: what's written meanwhile is merged with.)
         let held = Cell::new(0_i64);
@@ -170,7 +230,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let mut merge =
                 |cur: Option<LocalRecord>, id: &str| -> Result<Option<LocalRecord>, Abort> {
                     let Some((r, payload)) = ready.get(id) else {
-                        return Ok(None);
+                        let (Some(cur), Some(task)) = (cur, days.get(id)) else {
+                            return Ok(None);
+                        };
+                        failed.shift_remove(id);
+                        // (Not told as received: the task itself is, with the same change.)
+                        return with_texts_of(cur, task).map_err(|e| {
+                            failed.insert(id.to_owned(), e.into());
+                            Abort
+                        });
                     };
                     // (Called again for a record when its write is retried, or done again: the last
                     // counts.)
