@@ -1080,11 +1080,33 @@ class User:
             cli("comment", there, word)
         p.wait(lambda s: s.has("detail-chips"), 20)
         time.sleep(3)
+        # The nightly's: a done task, opened under "Completed", moved to another list, its app left and opened again.
+        self.undo = lambda: None
+        self.go_home()
+        p.tap("check-" + self.rows(p.settle())[title].tag[5:])
+        self.tasks[title].done = True
+        p.need("filter-completed")
+        p.settle()
+        p.tap("filter-completed")
+        time.sleep(1)
+        p.settle()
+        p.keep("completed")
+        p.tap(self.rows()[title])
+        p.need("card-title")
+        p.settle()
+        self.move()
+        renames = 0
         p.settle()
         p.keep("setup")
         while time.monotonic() < until:
+            if self.random.random() < 0.4:
+                p.to_launcher()
+                time.sleep(self.random.choice([0.2, 1, 3]))
+                p.open()
+                p.settle()
             try:
-                if self.random.random() < 0.6 and len(self.did) < 9:
+                if self.random.random() < 0.6 and renames < 7:
+                    renames += 1
                     self.rename()
                 else:
                     p.edit("card-title", 1)
