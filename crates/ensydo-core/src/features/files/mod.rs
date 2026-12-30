@@ -303,8 +303,9 @@ pub enum Event {
     },
     /// Puts an edited picture in the place of attachment `id` (`edit-attached.ts`): attaches
     /// `source` as [`Event::Attach`] does, with the old one's `addedAt` so it keeps its place,
-    /// then marks the old one removed, as [`Event::Remove`] does. A failure or a cancel leaves
-    /// the old one as it is. Ends with [`Outcome::Replaced`]; [`Event::PutBack`] undoes it.
+    /// and marks the old one removed in the same write, as [`Event::Remove`] does. A failure or a
+    /// cancel leaves the old one as it is. Ends with [`Outcome::Replaced`]; [`Event::PutBack`]
+    /// undoes it.
     #[cfg(feature = "screens")]
     Replace {
         /// The time.
@@ -1056,6 +1057,7 @@ pub fn update(host: &mut Host, state: &State, event: Event, fx: &mut Effects<'_>
                 name,
                 kind,
                 added_at,
+                replaces: Vec::new(),
             };
             attach(engine, io, file, now)
         }),
@@ -1095,6 +1097,7 @@ pub fn update(host: &mut Host, state: &State, event: Event, fx: &mut Effects<'_>
                 name,
                 kind,
                 added_at: None,
+                replaces: Vec::new(),
             };
             replace(engine, io, file, id, now)
         }),
@@ -1697,6 +1700,8 @@ struct Upload {
     name: FileName,
     kind: String,
     added_at: Option<String>,
+    /// The attachments it takes the place of ([`replace`]).
+    replaces: Vec<String>,
 }
 
 /// `addAttachment`, streamed: seals `source` into `"<transfer>.sealed"` piece by piece, uploads
@@ -1745,6 +1750,7 @@ async fn attach(
         counted,
         &key,
         file.added_at,
+        &file.replaces,
         millis(now),
     )
     .await;
@@ -1756,8 +1762,7 @@ async fn attach(
 }
 
 /// `editAttached` (`edit-attached.ts`): [`attach`]es the edited `file` with the `addedAt` of
-/// `old`, then marks `old` removed. The edited one is in once this answers `Replaced`: if marking
-/// the old one fails, it answers `Attached`: both show and none is lost.
+/// `old`, which the same write marks removed: nobody sees both, or neither.
 #[cfg(feature = "screens")]
 async fn replace(
     engine: Rc<Engine>,
@@ -1766,21 +1771,16 @@ async fn replace(
     old: String,
     now: i64,
 ) -> Result<Outcome, Failure> {
-    let item = file.item.clone();
-    let (_, entry) = attachment_entry(&engine, &item, &old).await?;
+    let (_, entry) = attachment_entry(&engine, &file.item, &old).await?;
     file.added_at = entry
         .get("addedAt")
         .and_then(Value::as_str)
         .map(str::to_owned);
-    let at = iso_string(millis(now)).map_err(|e| failure_of(&e))?;
-    let Outcome::Attached { id } = attach(Rc::clone(&engine), io, file, now).await? else {
-        return Err(Failure::code("failed"));
-    };
-    let removed = set_attachment_deleted(&engine, &item, &old, Some(&at), millis(now)).await;
-    Ok(match removed {
-        Ok(_) => Outcome::Replaced { id },
-        Err(_) => Outcome::Attached { id },
-    })
+    file.replaces = vec![old];
+    match attach(engine, io, file, now).await? {
+        Outcome::Attached { id } => Ok(Outcome::Replaced { id }),
+        _ => Err(Failure::code("failed")),
+    }
 }
 
 /// The new file's id, its space, its key and the plaintext bytes counted.
