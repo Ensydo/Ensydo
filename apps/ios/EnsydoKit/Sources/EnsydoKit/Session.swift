@@ -478,6 +478,8 @@ public final class Session {
   @ObservationIgnored public var onTransfers: (@MainActor (Bool) -> Void)? {
     didSet { files.onBusy = onTransfers }
   }
+  /// What was opened and searched for last here.
+  @ObservationIgnored public private(set) lazy var recents = Recents(keys)
   /// The folder the daily backups go to (`BackupFolder.swift`).
   @ObservationIgnored public let backups = BackupFolder()
   /// Told as `onTransfers`, when a backup into the folder begins and ends.
@@ -1442,6 +1444,7 @@ public final class Session {
 
   func remove(_ profile: Profile) {
     shares?.forget(profile.store)
+    recents.forget(profile.store)
     unadded.removeAll { $0.store == profile.store }
     unsent[profile.store] = nil
     try? FileManager.default.removeItem(at: files(of: profile))
@@ -1542,6 +1545,7 @@ public final class Session {
   private func show(_ profile: Profile) {
     guard let driver else { return }
     tell(profile.userId)
+    recents.open(profile.store)
     if let left = unsent.removeValue(forKey: profile.store) {
       feedback.draft = left.feedback
       importer.type(left.pasted)

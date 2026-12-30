@@ -2225,6 +2225,43 @@ nonisolated final class TourTests: XCTestCase {
     jump("Work", shows: app.buttons["check Update the client on the timeline"])
   }
 
+  // @feature:search.recent
+  // @feature:views.jump-to-recent
+  @MainActor func testSearchingAgain() {
+    let app = launch("-demo", "YES", "-tab", "lists")
+    see(app.buttons["list Groceries"], "the demo's lists")
+    app.buttons["search"].firstMatch.tap()
+    let field = app.searchFields.firstMatch
+    see(field, "the search field")
+    field.enter("milk")
+    let milk = app.buttons["found Oat milk"]
+    see(milk, "the task found")
+    look(1)
+    milk.tap()
+    see(app.buttons["close card"], "its card")
+    app.buttons["close card"].tap()
+
+    // Nothing typed: the task first, and the search under "Show more".
+    see(field, "the search again")
+    field.buttons.firstMatch.tap()
+    see(app.staticTexts["Recent tasks"], "what was opened last")
+    see(milk, "the task opened last")
+    let again = app.buttons["search again milk"]
+    XCTAssertFalse(again.exists, "the searches before they were asked for")
+    // (The keyboard may be over it.)
+    let more = app.buttons["show more"]
+    if !more.isHittable { app.swipeUp() }
+    more.tap()
+    see(again, "the search from before")
+    look(1)
+    if !again.isHittable { app.swipeUp() }
+    look(1)
+    again.tap()
+    see(milk, "what it finds")
+    XCTAssertEqual(field.value as? String, "milk")
+    look(1)
+  }
+
   // @feature:views.command-palette
   @MainActor func testCommands() {
     let app = launch("-demo", "YES", "-tab", "lists")
