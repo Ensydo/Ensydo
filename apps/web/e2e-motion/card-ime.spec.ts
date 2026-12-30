@@ -19,6 +19,7 @@
  * - + in place (kvTrJycN): the room made below the list for the keyboard goes with the keyboard,
  *   the list coming back down with it (the list jumped down half a second after it had gone).
  */
+import { byFrame } from './by-frame';
 import { expect, test, type Page } from './fixtures';
 import { KEYBOARD_TOP, VIEWPORTS } from '../src/lib/motion-lab/scenarios';
 import { touchOnlyPhone } from './perform';
@@ -45,44 +46,6 @@ interface Frame {
   row: number | null;
   /** How far the ride's stand-in (the surface and shadow under the card) reaches past the card */
   out: number;
-}
-
-/**
- * From now on what `on` animates (the open card and its stand-in, unless given) goes on by a 60 Hz
- * frame with every frame drawn, however long that took: on a busy machine a frame after 100 ms is
- * half a glide on, which is no jump of the card's. Held as it's made: one stalled right then was
- * over before the next frame. What moves without an animation still shows as one.
- */
-async function byFrame(page: Page, on = '[data-float-card], [data-morph-layer]') {
-  await page.evaluate((on) => {
-    const held = new Set<Animation>();
-    const animate = Element.prototype.animate;
-    Element.prototype.animate = function (...args) {
-      const a = animate.apply(this, args);
-      // (Where it starts: once whoever made it has set that)
-      queueMicrotask(() => {
-        if (a.playState !== 'running' || !this.closest(on)) return;
-        const at = a.currentTime ?? 0;
-        a.pause();
-        a.currentTime = at;
-        held.add(a);
-      });
-      return a;
-    };
-    const step = () => {
-      for (const a of held) {
-        const at = Number(a.currentTime) + 1000 / 60;
-        if (a.playState === 'paused' && at < Number(a.effect!.getComputedTiming().endTime)) {
-          a.currentTime = at;
-          continue;
-        }
-        held.delete(a);
-        if (a.playState === 'paused') a.finish();
-      }
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  }, on);
 }
 
 /** Records every frame from now on; the returned function stops and gives them */
