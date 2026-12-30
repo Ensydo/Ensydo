@@ -486,7 +486,10 @@ export function addDrag(p: {
     // on the way there, with a tick).
     // (Only until it has been in the list: back at the bar's edge later it goes to the nearest spot
     // again, and the list scrolls there.)
-    if (!room.atSpot && !was && between(x, y)) return done();
+    // (Not over the calendar: it has no nearest spot, so its days in the strip, a month's last
+    // week, took nothing.)
+    const calendar = p.tool === 'calendar' && !!calendarDrop.aim;
+    if (!calendar && !room.atSpot && !was && between(x, y)) return done();
     // Into the list (or a view of tasks from several lists: into its groups). Anywhere
     // else it goes to the spot nearest the finger, so letting go always adds the task where its
     // outline shows (over a tall row's middle, past the list's end, over the header or the bar).
