@@ -1663,8 +1663,17 @@ nonisolated final class TourTests: XCTestCase {
   }
 
   // @feature:tasks.add-drag-plus
-  @MainActor func testDraggingThePlusAmongRoutines() {
-    let app = launch("-demo", "YES", "-routines", "YES")
+  @MainActor func testPlusWay1() { plusWay(1) }
+  @MainActor func testPlusWay2() { plusWay(2) }
+  @MainActor func testPlusWay3() { plusWay(3) }
+  @MainActor private func plusWay(_ way: Int) {
+    let log = URL(fileURLWithPath: "/tmp/ensydo-drops.log")
+    try? FileManager.default.removeItem(at: log)
+    addTeardownBlock {
+      let text = (try? String(contentsOf: log, encoding: .utf8)) ?? "no log"
+      for line in text.split(separator: "\n") { print(" | DROP \(way) \(line)") }
+    }
+    let app = launch("-demo", "YES", "-routines", "YES", "-plusway", "\(way)")
     func drag(_ plus: String, to end: XCUICoordinate) {
       app.buttons[plus].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         .press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 12)

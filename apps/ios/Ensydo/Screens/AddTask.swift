@@ -229,11 +229,10 @@ private struct PlusOn: ViewModifier {
   func body(content: Content) -> some View {
     content
       .background(over ? Tone.accent : .clear, in: .rect(cornerRadius: Corner.row, style: .continuous))
-      .background {
-        RowDrop { at in
+      .modifier(
+        DropWays { at in
           if over != (at != nil) { over = at != nil }
-        } letGo: { _ in letGo() }
-      }
+        } letGo: { _ in letGo() })
   }
 }
 
@@ -258,12 +257,11 @@ private struct PlusBetween: ViewModifier {
             .allowsHitTesting(false)
         }
       }
-      .background {
-        RowDrop { at in
+      .modifier(
+        DropWays { at in
           let now = at.map(before)
           if now != over { over = now }
-        } letGo: { letGo(before($0)) }
-      }
+        } letGo: { letGo(before($0)) })
   }
 
   /// The one that it's in front of.

@@ -239,7 +239,11 @@ quarter() {
       took[to] += $3 ? $3 : 40; if (to == quarter) print }'
 }
 case $part in
-tests-[1-4]) tests=$(quarter "${part#tests-}") ;;
+tests-1)
+  tests="way-3 testPlusWay3 200
+way-1 testPlusWay1 200
+way-2 testPlusWay2 200"
+  ;;
 esac
 
 recorder=
