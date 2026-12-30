@@ -269,8 +269,9 @@ internal fun Chrome.plusAim() {
         d.inbox?.inflate(8f * d.px)?.contains(p) == true -> PlusOver.Inbox
         else -> null
     }
-    // (On its way along the bar to the Inbox, the rows stay put.)
-    if (home || d.over != null || !d.inList) {
+    // (On its way along the bar to the Inbox, the rows stay put. A calendar's days beside + take it
+    // from there too: a month's last week.)
+    if (home || d.over != null || !d.inList && plusSlots.isEmpty()) {
         d.drop = null
         plusSlot(null)
         return
