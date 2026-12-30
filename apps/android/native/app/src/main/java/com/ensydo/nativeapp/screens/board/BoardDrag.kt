@@ -33,8 +33,8 @@ private class Anchor(val column: String, val item: Any?, val by: Offset)
 /**
  * A card dragged across a board (the web's touch drag, `drag.svelte.ts`, between `BoardColumn`s):
  * held still for the long-press time, it lifts and follows the finger; over a section's column it
- * shows where it would go; let go there, the core's batch `drop` puts it ([onDrop]) and the next
- * board shows it there. Only UI state: the cards' places come from the columns' lazy lists.
+ * shows where it would go; let go there, the core's batch `drop` puts it ([onDrop]) and the
+ * board that comes of it shows it there. Only UI state: the cards' places come from the columns' lazy lists.
  */
 @Stable
 class BoardDrag {
@@ -44,9 +44,12 @@ class BoardDrag {
     var from by mutableStateOf<String?>(null)
         private set
 
-    /** The card let go in a new place: it stays there until the core's next board has it ([settle]). */
+    /** The card let go in a new place: it stays there until the core's board has it there ([shownIn]). */
     var dropped by mutableStateOf<BoardCard?>(null)
         private set
+
+    /** Whether a board has [dropped] where it was let go. */
+    private var placed: (List<BoardColumn>) -> Boolean = { true }
 
     /** What [dropped] lies on: the board snaps to a column and scrolls under it meanwhile. */
     private var on: Anchor? = null
@@ -95,7 +98,32 @@ class BoardDrag {
         val y = finger.y - box.top + (info?.viewportStartOffset ?: 0)
         val item = info?.visibleItemsInfo?.minByOrNull { abs(it.offset + it.size / 2f - y) }
         on = Anchor(slot.key, item?.key, at - box.topLeft - Offset(0f, item?.offset?.toFloat() ?: 0f))
+        placed = placing(lifted.id, from, slot)
         dropped = lifted
+    }
+
+    /**
+     * What tells a board with card [id] let go at [slot] from one without it yet. Its old place
+     * and other cards' changes say nothing: in another column, that it's there or left its own; in
+     * its own, that it's on the other side of the card it was moved past.
+     */
+    private fun placing(id: String, from: String?, slot: BoardSlot): (List<BoardColumn>) -> Boolean {
+        fun List<BoardColumn>.ids(key: String?) = firstOrNull { it.key == key }?.cards.orEmpty().map { it.id }
+        if (slot.key != from) {
+            // (On a board by tag it can be in both columns already.)
+            val both = id in columns.ids(slot.key)
+            return { now -> id !in now.ids(from) || (!both && id in now.ids(slot.key)) }
+        }
+        val ids = columns.ids(from)
+        val before = slot.slot.before
+        val to = if (before == null) ids.size else ids.indexOf(before)
+        val up = to < ids.indexOf(id)
+        val past = if (up) before else ids.take(to).lastOrNull { it != id }
+        return { now ->
+            val there = now.ids(from)
+            val (its, other) = there.indexOf(id) to there.indexOf(past)
+            its < 0 || (other >= 0 && (its < other) == up)
+        }
     }
 
     /** The copy's top left (root px): under the finger, or, [dropped], where it lies on its column. Null: that place scrolled away. */
@@ -110,6 +138,11 @@ class BoardDrag {
 
     /** [dropped]'s place scrolled away: its copy isn't there then, or it would take the touches of what it covers. */
     val outOfSight: Boolean by derivedStateOf { dropped != null && copyAt() == null }
+
+    /** The core's new board [now] is here: done once it has the card where it was let go (one from an earlier change doesn't yet, muhl3Ke8). */
+    fun shownIn(now: List<BoardColumn>) {
+        if (dropped != null && placed(now)) settle()
+    }
 
     /** The core's new board is here, or the drop is written and brought none (refused). */
     fun settle() {

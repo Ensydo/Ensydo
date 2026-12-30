@@ -199,7 +199,7 @@ fun BoardColumns(
     }
     // In the same frame as its new place, so a dropped card isn't drawn twice.
     remember(board) {
-        drag.settle()
+        drag.shownIn(board.columns)
         board
     }
     val written by rememberUpdatedState(LocalWritten.current)
