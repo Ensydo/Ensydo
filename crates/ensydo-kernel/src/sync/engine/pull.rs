@@ -204,6 +204,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let inbox_waits = self.settle_inbox().await?;
             self.revive().await?;
             let waiting = self.st().to_revive.len();
+            Box::pin(crate::repo::trash::drop_taken_back(self)).await?;
             let cut = std::mem::take(&mut self.st().cut_moves);
             if !cut.is_empty() {
                 self.finish_cut_moves(Some(&cut)).await;

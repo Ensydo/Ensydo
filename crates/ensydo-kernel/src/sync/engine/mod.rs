@@ -475,6 +475,10 @@ pub mod meta {
     /// The moves under way: one still there at a start was cut off, and is finished then
     /// (`repo/items.rs`, mpSMH99I).
     pub const CUT_MOVES: &str = "cutMoves";
+    /// Copies taken back here that the server may have, in the trash until a sync has shown that
+    /// nobody wrote in them: for each, when it went there and its records' IDs, with spaces between
+    /// (`repo/trash.rs`, fhuqhhzN).
+    pub const TAKEN_BACK: &str = "takenBack";
     /// `META_FILES_AFTER_RESTART`
     pub const FILES_AFTER_RESTART: &str = "filesAfterRestart";
     /// `META_FILES_TO_CHECK`
@@ -863,6 +867,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             Some(saved) if !saved.is_empty() => serde_json::from_str(&saved)?,
             _ => serde_json::Map::new(),
         })
+    }
+
+    /// Whether this app ever synced: what it has may be on the server then, whatever it knows of
+    /// it (a push that got no answer, another window's).
+    pub(crate) async fn ever_synced(&self) -> Result<bool> {
+        let cursors = self.storage.get_meta(meta::CURSORS).await?;
+        Ok(cursors.is_some_and(|c| !c.is_empty()))
     }
 
     /// `queue`: a JSON array kept in meta.

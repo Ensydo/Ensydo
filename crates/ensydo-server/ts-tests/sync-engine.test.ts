@@ -5,6 +5,7 @@ import {
   createItem,
   createList,
   deleteItem,
+  descendantIds,
   duplicateItem,
   fetchTransport,
   generateKey,
@@ -16,6 +17,7 @@ import {
   readAttachment,
   restoreFiles,
   SyncEngine,
+  takeBackCopy,
   updateItem,
   type CommentPayload,
   type ItemPayload,
@@ -230,6 +232,30 @@ describe('sync engine with two clients', () => {
     await b.engine.sync();
     await a.engine.sync();
     expect((await items(a))[id]!.deletedAt).toEqual(expect.any(String));
+  });
+
+  it('a duplicate taken back before it was ever sent is gone after the sync (fhuqhhzN)', async () => {
+    const { a, b } = await twoDevices();
+    const list = await createList(a.engine, { name: 'Inbox', order: 'a0', inbox: true });
+    const task = await createItem(a.engine, list, { title: 'trip', order: 'a0' });
+    await createItem(a.engine, list, { title: 'pack', order: 'a0', parent: task });
+    const other = await createItem(a.engine, list, { title: 'old', order: 'a1' });
+    await a.engine.sync();
+    await b.engine.sync();
+    a.setOnline(false);
+    const { id: copy } = await duplicateItem(a.engine, task);
+    const made = [copy, ...(await descendantIds(a.engine, copy))];
+    expect(made).toHaveLength(2);
+    await takeBackCopy(a.engine, made);
+    // Goes out with them: the server refusing one would keep it too.
+    await purgeItems(a.engine, [other]);
+    a.setOnline(true);
+    for (const d of [a, b, a]) await d.engine.sync();
+    for (const d of [a, b])
+      expect(Object.values(await items(d)).map((f) => f.title)).toEqual(
+        expect.arrayContaining(['trip', 'pack']),
+      );
+    for (const d of [a, b]) expect(Object.keys(await items(d))).toHaveLength(2);
   });
 
   it('a new device gets everything, and the server only sees ciphertext', async () => {
