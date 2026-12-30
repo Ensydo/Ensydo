@@ -3,6 +3,7 @@ import {
   ownList,
   planShare,
   sharePeople,
+  tickArrived,
   type OwnListCheck,
   type ShareInput,
 } from './routine-share';
@@ -206,5 +207,56 @@ describe('ownList', () => {
     const c = made();
     change(c);
     expect(ownList(c)).toBe(false);
+  });
+});
+
+describe('tickArrived (FKJsVtod)', () => {
+  const byHand = { ticks: [] as string[], roles: [] as string[] };
+
+  it("ticks someone of the list's who turns up later, also after a tick by hand", () => {
+    const picks = { picked: ['kim'], watchers: [], byHand: { ...byHand, ticks: ['kim'] } };
+    const now = [{ id: 'sam' }, { id: 'alex', role: 'viewer' }];
+    const after = tickArrived(picks, [], now);
+    expect(after).toEqual({ picked: ['kim', 'sam', 'alex'], watchers: ['alex'] });
+    // So Share takes nobody out.
+    const plan = planShare(
+      input({
+        current: 'own',
+        base: 'own',
+        ownList: true,
+        peopleOf: () => ['sam', 'alex'],
+        watchersOf: () => ['alex'],
+        ...after,
+      }),
+      yes,
+    ).plan;
+    expect(plan).toEqual({ kind: 'members', listId: 'own', add: ['kim'], remove: [] });
+  });
+
+  it('leaves those known already, and what was set by hand', () => {
+    expect(
+      tickArrived(
+        { picked: [], watchers: [], byHand: { ...byHand, ticks: ['sam'] } },
+        ['kim'],
+        [{ id: 'kim' }, { id: 'sam' }],
+      ),
+    ).toEqual({ picked: [], watchers: [] });
+    expect(
+      tickArrived(
+        { picked: ['sam'], watchers: ['sam'], byHand: { ticks: ['sam'], roles: ['sam'] } },
+        [],
+        [{ id: 'sam' }],
+      ),
+    ).toEqual({ picked: ['sam'], watchers: ['sam'] });
+  });
+
+  it('takes the role someone ticked by hand turns out to have in the list', () => {
+    expect(
+      tickArrived(
+        { picked: ['sam'], watchers: [], byHand: { ...byHand, ticks: ['sam'] } },
+        [],
+        [{ id: 'sam', role: 'viewer' }],
+      ),
+    ).toEqual({ picked: ['sam'], watchers: ['sam'] });
   });
 });

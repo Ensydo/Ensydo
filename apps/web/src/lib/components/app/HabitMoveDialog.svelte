@@ -23,6 +23,7 @@
     ownList,
     planShare,
     sharePeople,
+    tickArrived,
     type SharePlan,
   } from '#lib/routine-share.js';
   import type { Member } from '#lib/app/sharing.svelte.js';
@@ -107,8 +108,10 @@
   let findError = $state<string | null>(null);
   let found = $state<Member[]>([]);
   let added = $state<string[]>([]);
-  /** The ticks were changed by hand: invitations found later don't change them */
-  let touched = false;
+  /** Whose tick and role were set by hand: turning up in the list later doesn't change them */
+  let byHand = { ticks: [] as string[], roles: [] as string[] };
+  /** The people of the list it's in that the ticks took in already */
+  let known: string[] = [];
   let opened: string | null = null;
   $effect(() => {
     const id = habit?.id ?? null;
@@ -126,7 +129,8 @@
         watchers = h.listId ? watchersOf(h.listId) : [];
         mode = h.mode;
         invited = null;
-        touched = false;
+        byHand = { ticks: [], roles: [] };
+        known = [...picked];
         adding = false;
         address = '';
         findError = null;
@@ -149,12 +153,16 @@
       }));
     if (!users.length || habit?.listId !== listId) return;
     invited = { listId, users };
-    // Nothing changed yet: they're ticked too.
-    if (!touched) {
-      picked = [...new Set([...picked, ...users.map((u) => u.id)])];
-      watchers = [...new Set([...watchers, ...watchersOf(listId)])];
-    }
   }
+  // Who turns up in its list meanwhile (an invitation, someone who joined) is ticked too.
+  $effect(() => {
+    const now = habit?.listId ? usersOf(habit.listId) : [];
+    untrack(() => {
+      if (now.every((p) => known.includes(p.id))) return;
+      ({ picked, watchers } = tickArrived({ picked, watchers, byHand }, known, now));
+      known = [...known, ...now.map((p) => p.id)];
+    });
+  });
 
   /** The dialog or sheet, and what's in it: a change of height moves its edge (`resize`) */
   let surface = $state<HTMLElement | null>(null);
@@ -297,7 +305,7 @@
 
   function toggle(id: string) {
     resize(() => {
-      touched = true;
+      byHand.ticks.push(id);
       picked = picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id];
     });
   }
@@ -305,7 +313,7 @@
   /** (6p0xZrPZ) Does it too, or only watches */
   function watch(id: string, on: boolean) {
     resize(() => {
-      touched = true;
+      byHand.roles.push(id);
       watchers = on ? [...new Set([...watchers, id])] : watchers.filter((p) => p !== id);
     });
   }
@@ -365,7 +373,7 @@
             },
           ];
         if (!people.includes(id)) added = [...added, id];
-        touched = true;
+        byHand.ticks.push(id);
         if (!picked.includes(id)) picked = [...picked, id];
         address = '';
         adding = false;

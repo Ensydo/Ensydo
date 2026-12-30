@@ -158,3 +158,38 @@ export interface OwnListCheck {
  */
 export const ownList = ({ list, owner, others }: OwnListCheck): boolean =>
   owner && list.forRoutine && !others;
+
+/** The ticks of a routine's Share, and what of them is the user's own doing */
+export interface SharePicks {
+  /** Who's ticked */
+  picked: string[];
+  /** Who only watches */
+  watchers: string[];
+  /** Whose tick, and whose role, the user set by hand */
+  byHand: { ticks: readonly string[]; roles: readonly string[] };
+}
+
+/**
+ * People of the routine's list who turn up while Share is open (`now`; an invitation the server
+ * tells of, someone just joined) are ticked with their role there, as those known on opening are:
+ * left unticked, Share would take them out (FKJsVtod). What the user set for one of them stays.
+ */
+export function tickArrived(
+  s: SharePicks,
+  known: readonly string[],
+  now: readonly { id: string; role?: string }[],
+): Pick<SharePicks, 'picked' | 'watchers'> {
+  const arrived = now.filter((p) => !known.includes(p.id));
+  const tick = arrived.filter((p) => !s.byHand.ticks.includes(p.id)).map((p) => p.id);
+  const roles = arrived.filter((p) => !s.byHand.roles.includes(p.id));
+  return {
+    picked: [...new Set([...s.picked, ...tick])],
+    watchers: [
+      ...minus(
+        s.watchers,
+        roles.map((p) => p.id),
+      ),
+      ...roles.filter((p) => p.role === 'viewer').map((p) => p.id),
+    ],
+  };
+}
