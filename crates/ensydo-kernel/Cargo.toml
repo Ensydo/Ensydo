@@ -35,6 +35,10 @@ fancy-regex.workspace = true
 regex-syntax.workspace = true
 jiff = { workspace = true, optional = true, features = ["tz-system", "tzdb-zoneinfo"] }
 
+# In the WASM its powers of five come from a small table (10 KB gzipped less, the same digits).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+ryu-js = { workspace = true, features = ["small"] }
+
 [features]
 # Time zones from the system's IANA database (`quickadd::tzdb`), for native hosts.
 jiff-zone = ["dep:jiff"]
