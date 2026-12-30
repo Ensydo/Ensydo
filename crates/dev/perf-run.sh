@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs two builds of the performance guard's scale tests (perf-build.sh) in turns on this machine
-# and appends what each measured to its file, which perf-check.mjs compares (it takes the fastest
+# and appends what each measured to its file, which perf-check.mjs compares (it takes the median
 # time of each key). Both see the same machine, and which goes first changes every round, so a
 # slow runner or one slowing down meanwhile counts for both. One test at a time.
 #   perf-run.sh <tests> <measured.jsonl> <other tests> <its measured.jsonl>
@@ -32,7 +32,7 @@ in_turns() { # <rounds> <test> <its arguments...>
 
 now=$1 now_out=$2 other=$3 other_out=$4
 in_turns 6 view_scale a_change_by_account_size --ignored --exact
-# (Two minutes a run, with rounds of its own.)
-in_turns 2 screens_scale a_change_to_the_screens_by_account_size --ignored --exact
-in_turns 4 cold_start cold_start_at_scale --exact
+# (A minute and a half a run, with rounds of its own; three, so that one slow round isn't half the median.)
+in_turns 3 screens_scale a_change_to_the_screens_by_account_size --ignored --exact
+in_turns 8 cold_start cold_start_at_scale --exact
 in_turns 8 memory --ignored
