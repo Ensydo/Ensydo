@@ -15,6 +15,22 @@ extension XCUIElement {
   }
 }
 
+extension XCUIElement {
+  /// Taps it once it stands still, as a person does: a tap goes where it was found, and what's
+  /// still sliding in is elsewhere by then. Gives where it was tapped.
+  @MainActor @discardableResult func tapAtRest() -> CGRect {
+    var last = frame
+    for _ in 0..<40 {
+      Thread.sleep(forTimeInterval: 0.2)
+      let now = frame
+      if now == last { break }
+      last = now
+    }
+    tap()
+    return last
+  }
+}
+
 extension XCUIApplication {
   /// A field that grows with its text: a text view to the tests, or a text field, as iOS likes.
   @MainActor func field(_ id: String) -> XCUIElement {
