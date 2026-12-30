@@ -550,3 +550,54 @@ test('the routine shared with you: its invitation, no list in your sidebar, Leav
   await expect(a.getByText('The trash is empty.')).toBeVisible();
   await ctx.close();
 });
+
+// @feature:habits.share @feature:share.routines
+test("a routine's Share: someone invited stays when another is ticked before the server tells of them (FKJsVtod)", async ({
+  browser,
+}) => {
+  test.slow(); // three users
+  const stamp = Date.now();
+  const bobCtx = await browser.newContext();
+  const bob = await bobCtx.newPage();
+  const bobName = `e2e-rlate-bob-${stamp}`;
+  await setUp(bob, bobName);
+  const catCtx = await browser.newContext();
+  const cat = await catCtx.newPage();
+  const catName = `e2e-rlate-cat-${stamp}`;
+  await setUp(cat, catName);
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-rlate-ann-${stamp}`, async (s) => {
+    const flat = await s.list('Flat');
+    await s.share(flat, bob, { accept: false });
+    const gym = await s.list('Gym');
+    await s.share(gym, cat);
+    await createHabit(s.engine, { order: 'a0', startDate: localDay(-3), name: 'Sweep' }, flat.id);
+    s.open('/routines');
+  });
+  await syncNow(cat);
+  await catCtx.close();
+
+  // The server's answer who's invited comes only after the first tick.
+  let answer = () => {};
+  const ticked = new Promise<void>((done) => (answer = done));
+  await a.route(/\/api\/spaces\/[^/]+\/members$/, async (route) => {
+    if (route.request().method() === 'GET') await ticked;
+    await route.continue();
+  });
+  await card(a, 'Sweep').click();
+  await a.getByTestId('habit-detail').getByTestId('habit-share').click();
+  const sheet = a.getByTestId('habit-move');
+  await sheet.getByTestId('habit-share-way-people').click();
+  const person = (name: string) =>
+    sheet.getByTestId('habit-share-person').filter({ hasText: name });
+  await person(catName).click();
+  await expect(person(catName)).toHaveAttribute('aria-checked', 'true');
+  await expect(person(bobName)).toHaveCount(0);
+  answer();
+  await expect(person(bobName)).toHaveAttribute('aria-checked', 'true');
+  await expect(person(catName)).toHaveAttribute('aria-checked', 'true');
+  await expect(sheet.getByTestId('habit-share-note')).not.toContainText("won't see");
+  await expect(sheet.getByTestId('habit-move-go')).toHaveText('Share with 2 people');
+  await ctx.close();
+});
