@@ -495,20 +495,24 @@ struct TaskCardView: View {
 
   @ViewBuilder private func notes(_ card: TaskCard) -> some View {
     if focus != .notes, !notes.text.isEmpty {
-      // Read as text; a tap edits its Markdown. Links stay links.
-      Text(Words.marked(notes.text, linking: card.linked, session.ownLinks))
-        .type(Typography.body)
-        .foregroundStyle(Tone.foreground)
-        .tint(Tone.link)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(.rect)
-        .onTapGesture { focus = .notes }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Edits the notes")
-        .background(alignment: .topLeading) { editor.opacity(0).accessibilityHidden(true) }
+      // Read as text; a tap edits its Markdown. Links stay links, and boxes are ticked.
+      NoteView(
+        markdown: notes.text, linked: card.linked,
+        tick: card.viewOnly == true ? nil : { tick($0) }, edit: { focus = .notes }
+      )
+      .background(alignment: .topLeading) { editor.opacity(0).accessibilityHidden(true) }
     } else {
       editor
     }
+  }
+
+  /// A box in the notes, ticked or no longer.
+  private func tick(_ path: [Int]) {
+    guard turning == nil,
+      let new = NoteText.ticking(path, in: notes.text, server: session.server)
+    else { return }
+    notes.text = new
+    save(.notes)
   }
 
   /// Always there, so a tap on the text can focus it.

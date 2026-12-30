@@ -349,31 +349,6 @@ enum Words {
     }
   }
 
-  /// What a person wrote, with its Markdown shown and its line breaks kept.
-  static func marked(_ text: String) -> AttributedString {
-    (try? AttributedString(
-      markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-      ?? AttributedString(text)
-  }
-
-  /// The same, with a bare link to one of `tasks` by that task's title.
-  static func marked(_ text: String, linking tasks: [LinkedTask], _ own: OwnLinks) -> AttributedString {
-    let whole = marked(text)
-    guard !tasks.isEmpty else { return whole }
-    var out = AttributedString()
-    for (url, range) in whole.runs[\.link] {
-      if let url, let task = own.task(url, words: String(whole[range].characters), in: tasks) {
-        var title = AttributedString(task.title)
-        title.link = url
-        if task.done { title.strikethroughStyle = .single }
-        out += title
-      } else {
-        out += whole[range]
-      }
-    }
-    return out
-  }
-
   /// A task's title by its words, with those that `spans` name marked (the places are the written
   /// title's). `links`: its links open.
   static func title(_ task: TaskRow, marking spans: [SearchResults.Span] = [], links: Bool = false)

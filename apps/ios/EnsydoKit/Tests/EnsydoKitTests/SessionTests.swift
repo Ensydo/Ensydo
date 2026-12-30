@@ -133,12 +133,16 @@ struct SessionTests {
     let card = try await screen(s, .task(id), as: TaskCard.self) { !$0.linked.isEmpty }
     #expect(card.linked.map(\.title) == ["Buy milk"])
 
-    let own = OwnLinks(URL(string: "https://x.org"))
-    #expect(own.task(url, words: url.absoluteString, in: card.linked)?.title == "Buy milk")
-    #expect(own.task(url, words: "x.org/t/\(code)/", in: card.linked) != nil)
-    #expect(own.task(url, words: code, in: card.linked) != nil)
-    // Its own words stay.
-    #expect(own.task(url, words: "the shopping", in: card.linked) == nil)
+    // The core takes the address with and without its ends, and the code alone; own words stay.
+    func reads(_ words: String) throws -> [String] {
+      let note = try #require(NoteText("[\(words)](\(url.absoluteString))", server: URL(string: "https://x.org")))
+      guard case .line(let line) = note.blocks.first else { return [] }
+      return line.pieces(linking: card.linked).map(\.text)
+    }
+    for words in [url.absoluteString, "x.org/t/\(code)/", code] {
+      #expect(try reads(words) == ["Buy milk"])
+    }
+    #expect(try reads("the shopping") == ["the shopping"])
     #expect(await s.target(of: url) == .task(milk))
     let list = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
     // The core's code: the last 8 digits of the id in Base62.
