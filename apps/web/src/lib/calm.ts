@@ -4,8 +4,8 @@ import { HOLD_MAX_MS, afterPlays } from './motion/runtime/play';
 export { HOLD_MAX_MS };
 
 /**
- * Work that can wait doesn't run while something animates (html[data-calm=on], the lab
- * /dev/calm; off: as before). The app's animations are drawn on the main thread, a few ms a frame,
+ * Work that can wait doesn't run while something animates (html[data-calm=on]; off: as
+ * before). The app's animations are drawn on the main thread, a few ms a frame,
  * so anything else running in those 200–400 ms costs frames: reading the database after a sync, the
  * editor arriving, the card's editor being built. With calm on, such work waits for the motion.
  */
@@ -14,13 +14,12 @@ export const calm = () =>
 
 /**
  * A task's details are built once, unseen, as the app starts (WarmCard.svelte), so its first
- * opening is as quick as the next ones: with calm on, unless html[data-warm=off] (/dev/calm's
- * switch).
+ * opening is as quick as the next ones: with calm on.
  */
-export const warmCards = () => calm() && document.documentElement.dataset.warm !== 'off';
+export const warmCards = () => calm();
 
 let warmedNow: () => void = () => {};
-/** Resolves once WarmCard has built a task's details and taken them away again (/dev/calm waits) */
+/** Resolves once WarmCard has built a task's details and taken them away again (the motion lab waits) */
 export const warmed = new Promise<void>((resolve) => (warmedNow = resolve));
 /** WarmCard is done (or had nothing to do) */
 export const markWarmed = () => warmedNow();

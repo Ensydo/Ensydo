@@ -1,5 +1,5 @@
 /**
- * /dev/calm's other device: it shares the stage's account on a server in memory (memory-server.ts),
+ * The stage's other device (`realistic`): it shares the stage's account on a server in memory (memory-server.ts),
  * brings the stage's data to a real account's size, and changes things the stage then syncs, so
  * they arrive through the app's real sync rather than as local writes.
  */

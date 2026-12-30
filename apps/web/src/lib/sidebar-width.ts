@@ -16,19 +16,16 @@ export const SIDEBAR_FOLD_PAST = 72;
 /** The tool rail that used to stand beside the sidebar (px): a width saved before is this wider now */
 export const OLD_RAIL = 64;
 
-/** The narrowest as the app uses it: SIDEBAR_MIN, or what the islands tuner (a lab) sets */
-export const sidebarLimits = { min: SIDEBAR_MIN };
-
 /** A width as the sidebar shows it: the default when there's none (or a broken one), else clamped. */
 export function sidebarWidth(w: number | null | undefined): number {
   if (typeof w !== 'number' || !Number.isFinite(w)) return SIDEBAR_DEFAULT;
-  return Math.round(Math.min(SIDEBAR_MAX, Math.max(sidebarLimits.min, w)));
+  return Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, w)));
 }
 
 /** Where a drag that started at `from` is with the pointer `dx` px further: a width, or folded. */
 export function draggedWidth(from: number, dx: number): number | 'fold' {
   const x = from + dx;
-  if (x < sidebarLimits.min - SIDEBAR_FOLD_PAST) return 'fold';
+  if (x < SIDEBAR_MIN - SIDEBAR_FOLD_PAST) return 'fold';
   return sidebarWidth(x);
 }
 
