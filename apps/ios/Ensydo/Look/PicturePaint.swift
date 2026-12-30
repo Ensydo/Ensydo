@@ -243,7 +243,14 @@ nonisolated final class PicturePaint {
   static func save(_ file: URL, _ doc: PictureDoc, as type: String, to out: URL) throws {
     try autoreleasepool {
       let size = PictureFormat.size(doc.crop)
-      guard let whole = PictureSource(file, side: 1) else { throw CocoaError(.fileReadCorruptFile) }
+      guard let whole = PictureSource(file, side: 1) else {
+        // Readable, and iOS finds no picture in it. All else may only be so now, short of memory.
+        let data = try Data(contentsOf: file, options: .mappedIfSafe)
+        if let its = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetType(its) == nil {
+          throw NotAPicture()
+        }
+        throw CocoaError(.fileReadUnknown)
+      }
       // No more of its pixels than are written.
       let side = (Double(max(whole.width, whole.height)) * size.scale).rounded(.up)
       let png = type == "image/png"
@@ -251,7 +258,7 @@ nonisolated final class PicturePaint {
         let on = PicturePaint(source).painted(doc, size, seeThrough: png),
         let to = CGImageDestinationCreateWithURL(
           out as CFURL, (png ? UTType.png : .jpeg).identifier as CFString, 1, nil)
-      else { throw CocoaError(.fileReadCorruptFile) }
+      else { throw CocoaError(.fileWriteUnknown) }
       CGImageDestinationAddImage(
         to, on, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
       guard CGImageDestinationFinalize(to) else { throw CocoaError(.fileWriteUnknown) }

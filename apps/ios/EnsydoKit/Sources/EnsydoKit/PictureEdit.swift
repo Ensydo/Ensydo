@@ -27,6 +27,8 @@ import Observation
   public var canRedo: Bool { !future.isEmpty }
   /// Whether saving would change the picture.
   public var changed: Bool { doc != start }
+  /// Told of every step, undone ones too; nil: nothing is changed any more.
+  @ObservationIgnored public var onStep: ((PictureDoc?) -> Void)?
 
   /// None at first, so that no finger draws before a tool is picked.
   public private(set) var tab: Tab?
@@ -109,18 +111,23 @@ import Observation
     past.append(before)
     future = []
     doc = next
+    tell()
   }
+
+  private func tell() { onStep?(changed ? doc : nil) }
 
   public func undo() {
     guard let last = past.popLast() else { return }
     future.append(doc)
     doc = last
+    tell()
   }
 
   public func redo() {
     guard let next = future.popLast() else { return }
     past.append(doc)
     doc = next
+    tell()
   }
 
   public func crop() { show(.crop) }

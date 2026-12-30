@@ -54,6 +54,10 @@ Calendars by link are fetched by the phone itself, never through the server (`Ca
 
 `FileTexts.swift` reads the attachments of an open card that the core says are unread, for [search](attachments.md): downloaded and decrypted one at a time, loaded into memory, the plaintext file deleted at once, and the text given to the core. Text files and drawings are read in the kit; PDFs with PDFKit and the words in pictures and scanned pages with Vision, all on the device (`FileEyes.swift`). Pictures are decoded in the app only in everyday formats, told by their content (`Everyday`), as for the tiles. A file that ends the app is started twice at most, counted by its id in the user defaults.
 
+## Files that wait
+
+What's picked, photographed or drawn lies as plaintext in the profile's `<store>.files/taken` until it's attached (`Files.swift`), protected by iOS until the phone is unlocked, in no backup, deleted with the profile; an earlier run's is offered on its task again with Try again. A picture being edited is kept there too (`PictureDraft.swift`): from the first edit on, a copy of the original and its edits, until the edited picture is written. When the app ends or locks before that, the next one to open the profile writes it and offers it like the others, and nothing uploads it by itself. A new task's is with the next new task: in the original's place if Save was tapped, else beside it. If it can't be written, its task says so and the edits stay for the next start; only when the original turns out to be no picture do they go. When writing one has ended the app three times, it isn't tried again: the edits stay, and the picture without them isn't offered in their place, as it might show what they hide.
+
 ## What's still missing
 
 The order, and what only an Apple account makes possible: [the roadmap](../ios-roadmap.md).

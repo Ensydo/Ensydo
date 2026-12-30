@@ -51,6 +51,17 @@ extension Session {
     }
   }
 
+  /// A picture's edited one, in its place if that's still there.
+  func leave(_ file: Picked, of original: String?, in store: String) {
+    for at in unadded.indices where unadded[at].store == store {
+      guard let i = unadded[at].rest.files.firstIndex(where: { $0.id == original }) else { continue }
+      files.letGo([unadded[at].rest.files[i]])
+      unadded[at].rest.files[i] = file
+      return
+    }
+    leave([file], in: store)
+  }
+
   func unaddedFiles(in store: String) -> [Picked] {
     unadded.filter { $0.store == store }.flatMap(\.rest.files)
   }

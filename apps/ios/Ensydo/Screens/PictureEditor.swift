@@ -14,12 +14,17 @@ struct PictureViewer: View {
     var id: String { opened.id }
   }
   let look: Look
+  let draft: () -> PictureDraft
   let close: () -> Void
-  let save: (PictureDoc) -> Void
+  let save: (PictureDraft, PictureDoc) -> Void
   @State private var editing: Bool
 
-  init(_ look: Look, close: @escaping () -> Void, save: @escaping (PictureDoc) -> Void) {
+  init(
+    _ look: Look, draft: @escaping () -> PictureDraft, close: @escaping () -> Void,
+    save: @escaping (PictureDraft, PictureDoc) -> Void
+  ) {
     self.look = look
+    self.draft = draft
     self.close = close
     self.save = save
     _editing = State(initialValue: look.editing)
@@ -28,8 +33,11 @@ struct PictureViewer: View {
   var body: some View {
     ZStack {
       if editing {
-        PictureEditor(file: look.opened.url, leave: { look.editing ? close() : (editing = false) }, save: save)
-          .transition(.opacity)
+        PictureEditor(
+          file: look.opened.url, begin: draft, leave: { look.editing ? close() : (editing = false) },
+          save: save
+        )
+        .transition(.opacity)
       } else {
         NavigationStack {
           Preview(url: look.opened.url)
@@ -84,8 +92,10 @@ private enum Ink {
 // @feature:attachments.edit-picture
 struct PictureEditor: View {
   let file: URL
+  let begin: () -> PictureDraft
   let leave: () -> Void
-  let save: (PictureDoc) -> Void
+  let save: (PictureDraft, PictureDoc) -> Void
+  @State private var draft: PictureDraft?
   @State private var edit: PictureEdit?
   @State private var paint: PicturePaint?
   @State private var unreadable = false
@@ -116,10 +126,15 @@ struct PictureEditor: View {
     // The crop's handles reach the screen's edges.
     .defersSystemGestures(on: .all)
     .alert("Discard your edits?", isPresented: $asking) {
-      Button("Discard", role: .destructive, action: leave)
+      Button("Discard", role: .destructive, action: discard)
       Button("Keep editing", role: .cancel) {}
     }
     .unsaved(edit?.changed ?? false)
+    // Neither saved nor discarded: its page went.
+    .onDisappear {
+      guard let draft, let edit else { return }
+      draft.left(edit.changed ? edit.doc : nil)
+    }
     .task {
       let file = file
       // Zoomed in it's still sharp.
@@ -131,15 +146,23 @@ struct PictureEditor: View {
       case "draw": made.draw()
       default: break
       }
+      let kept = begin()
+      made.onStep = { kept.keep($0) }
+      draft = kept
       paint = PicturePaint(read)
       edit = made
     }
   }
 
+  private func discard() {
+    draft?.drop()
+    leave()
+  }
+
   private var bar: some View {
     HStack(spacing: 0) {
       Round(icon: .close, name: "Cancel", fill: .clear, side: 48) {
-        if edit?.changed == true { asking = true } else { leave() }
+        if edit?.changed == true { asking = true } else { discard() }
       }
       .accessibilityIdentifier("picture cancel")
       Spacer()
@@ -151,7 +174,9 @@ struct PictureEditor: View {
           .disabled(!edit.canRedo)
           .accessibilityIdentifier("picture redo")
         Spacer()
-        Pill(text: Text("Save"), on: true) { edit.changed ? save(edit.doc) : leave() }
+        Pill(text: Text("Save"), on: true) {
+          if edit.changed, let draft { save(draft, edit.doc) } else { discard() }
+        }
           .accessibilityIdentifier("picture save")
           .padding(.trailing, 8)
       }

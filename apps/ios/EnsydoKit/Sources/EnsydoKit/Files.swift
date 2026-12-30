@@ -44,9 +44,6 @@ public struct Picked: Hashable, Sendable, Identifiable {
   public let size: Int64
 }
 
-/// Writes an edited picture where it's told.
-public typealias EditedWrite = @Sendable (URL) throws -> Void
-
 /// A file on its way to a task or comment.
 public struct Upload: Hashable, Sendable, Identifiable {
   public let id: String
@@ -102,7 +99,11 @@ public struct CommentFiles: Hashable, Sendable {
   /// By a replaced attachment, the one that has its place.
   @ObservationIgnored private var successors: [String: String] = [:]
   /// Signed out or locked: what's kept is found by the next.
-  @ObservationIgnored private var forgotten = false
+  @ObservationIgnored private(set) var forgotten = false
+  /// The app's own: the kit has nothing to paint with.
+  @ObservationIgnored var paints: PicturePainter = { _, _, _, _ in throw LocalFileError() }
+  /// Edits an earlier run left, to be painted once the app shows.
+  @ObservationIgnored private var unpainted: [KeptEdits] = []
   @ObservationIgnored private var waiting: [String: CheckedContinuation<JSON, Never>] = [:]
   /// Told when the first upload begins and when the last one ended: the app asks iOS for time to
   /// finish once it's left.
@@ -137,8 +138,9 @@ public struct CommentFiles: Hashable, Sendable {
 
   /// A folder for plaintext, there when this returns and in no backup of the phone's, in iCloud or on
   /// a computer: not what's in it either.
-  nonisolated static func plain(_ folder: URL) throws {
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  /// `deep`: with those it's in.
+  nonisolated static func plain(_ folder: URL, deep: Bool = true) throws {
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: deep)
     var folder = folder
     var facts = URLResourceValues()
     facts.isExcludedFromBackup = true
@@ -177,7 +179,7 @@ public struct CommentFiles: Hashable, Sendable {
   }
 
   /// Next to a file that waits.
-  private struct Taken: Codable {
+  struct Taken: Codable, Sendable {
     let name: String
     let type: String
     let purpose: Purpose
@@ -207,17 +209,48 @@ public struct CommentFiles: Hashable, Sendable {
     return made
   }
 
-  /// `file` of a task or comment, edited: `write` puts the edited one where it's told. Kept as a
-  /// photo taken here is, until it has the original's place (`replace`).
+  // MARK: An edited picture
+
+  /// `file` of a task, opened at `from`, to be edited: what's drawn on it is kept until the edited one
+  /// has its place. `place`: one of a task that isn't added yet, swapped on its card.
   // @feature:attachments.edit-picture
-  nonisolated public func edited(
-    _ file: Attachment, of item: String, _ write: EditedWrite
-  ) async -> Picked? {
+  public func draft(
+    of file: Attachment, on item: String, from: URL, place: ((Picked?, Bool) -> Void)? = nil
+  ) -> PictureDraft {
     let to = PictureFormat(of: file.type, file.name)
     let purpose = Purpose(task: item, comment: false)
-    // One of a task that isn't added yet is swapped on its card.
-    let replaces = purpose == .newTask ? nil : file.id
-    return taken(Taken(name: to.name, type: to.type, purpose: purpose, replaces: replaces), write)
+    let its = Taken(name: to.name, type: to.type, purpose: purpose, replaces: file.id)
+    return PictureDraft(self, of: its, from: from) { [weak self] made, saved in
+      guard let self else { return }
+      problems[item] = nil
+      if made == nil { notEdited(item) }
+      if let place { return place(made, saved) }
+      guard let made else { return }
+      if saved {
+        replace(file.id, on: item, with: made)
+      } else {
+        offer(made, for: purpose, replaces: file.id)
+      }
+    }
+  }
+
+  /// Paints what `offerLeft` found edited and not saved to the end. It takes a moment each, so once the
+  /// app shows. Told of those for a task that wasn't added, each with what it was made of.
+  func paintLeft(_ new: (Picked, _ of: String?) -> Void) async {
+    let left = unpainted
+    unpainted = []
+    for one in left where !forgotten {
+      let paints = paints
+      let made = await Task.detached(priority: .utility) { one.paintLeft(by: paints) }.value
+      guard !forgotten else { return }
+      switch made {
+      case .painted(let file, let its) where its.purpose == .newTask: new(file, its.replaces)
+      case .painted(let file, let its): offer(file, for: its.purpose, replaces: its.replaces)
+      case .failed(let its):
+        if its.purpose != .newTask { notEdited(its.purpose.task) }
+      case .nothing: break
+      }
+    }
   }
 
   // MARK: A drawing
@@ -321,6 +354,7 @@ public struct CommentFiles: Hashable, Sendable {
   @discardableResult
   func offerLeft() async -> [Picked] {
     let taken = taken
+    unpainted = await Task.detached { KeptEdits.left(in: taken) }.value
     let left: [(Picked, Taken)] = await Task.detached {
       let names = (try? FileManager.default.contentsOfDirectory(atPath: taken.path)) ?? []
       return names.filter { $0.hasSuffix(".json") }.compactMap { name -> (Picked, Taken, Date)? in
@@ -441,16 +475,8 @@ public struct CommentFiles: Hashable, Sendable {
     tellBusy()
   }
 
-  // @feature:attachments.edit-picture
-  /// `edited`, and in its place at once.
-  public func edit(_ file: Attachment, on item: String, _ write: @escaping EditedWrite) async {
-    problems[item] = nil
-    guard let made = await edited(file, of: item, write) else { return notEdited(item) }
-    replace(file.id, on: item, with: made)
-  }
-
   /// The edited picture couldn't be written.
-  public func notEdited(_ item: String) { problems[item] = "edit_failed" }
+  private func notEdited(_ item: String) { problems[item] = "edit_failed" }
 
   private func start(_ upload: Upload, _ event: [String: JSON]) {
     let file = upload.file
