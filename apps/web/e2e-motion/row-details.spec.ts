@@ -1,5 +1,5 @@
 /**
- * Where rows put their details (lib/details-place.ts), on the /dev/row-wrap stage's rows, like a long
+ * Where rows put their details (lib/details-place.ts), on the row-wrap scenario's rows, like a long
  * list's (eWoQgqwy): (after the last line, half a section, cut titles keep
  * their details after their …, narrow details after a full last line cut a title of two lines to
  * stay beside it). A one-line title is never cut for them (A21, 17Oj2x7D): it keeps its text whole and its details go on the line below.
