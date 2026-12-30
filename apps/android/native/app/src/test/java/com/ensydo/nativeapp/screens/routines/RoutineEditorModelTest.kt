@@ -226,7 +226,7 @@ class RoutineEditorModelTest {
     @Test
     fun aNewOneByTheDraggedPlusSaysItsSpot() {
         fun spot(at: RoutineSpot?) = canon(askedFor(RoutineEditing.New(spot = at)))
-        assertEquals(canon(JSONObject("""{"op":"start","id":null,"spot":{"routine":"r1","before":true,"today":true}}""")), spot(RoutineSpot.Beside("r1", before = true, today = true)))
+        assertEquals(canon(JSONObject("""{"op":"start","id":null,"spot":{"routine":"r1","before":true,"category":""}}""")), spot(RoutineSpot.Beside("r1", before = true, category = "")))
         assertEquals(canon(JSONObject("""{"op":"start","id":null,"spot":{"category":"c1"}}""")), spot(RoutineSpot.In("c1")))
         assertEquals(canon(JSONObject("""{"op":"start","id":null}""")), spot(null))
     }

@@ -110,6 +110,10 @@ class RoutineCirclesTest : NotesComposeTest() {
         assertEquals(listOf("check r1"), did)
         // Another set of routines comes in the core's order.
         assertEquals(listOf("r2"), steady(listOf("r1", "r2"), sampleTodayRoutines.filter { it.id == "r2" }).map { it.id })
+        // A new one stands right after the one it follows in the core's, the ticked one stays.
+        val (r1, r2) = sampleTodayRoutines
+        val new = r2.copy(id = "new")
+        assertEquals(listOf(r1.id, r2.id, "new"), steady(listOf(r1.id, r2.id), listOf(r2, new, r1.copy(done = true))).map { it.id })
     }
 
     // @feature:habits.today-strip

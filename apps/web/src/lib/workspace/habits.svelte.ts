@@ -504,20 +504,20 @@ export class HabitUi {
    * unfolds, as its Add a routine does). Where that is, the kernel says (placeAt).
    */
   createAt = (spot: RoutineSpot) => {
-    if ('category' in spot) {
+    if (!('routine' in spot)) {
       const folded = prefs.habitCategoriesFolded.current;
       if (folded.includes(spot.category))
         prefs.habitCategoriesFolded.current = folded.filter((k) => k !== spot.category);
     }
     // (Only what the place depends on goes over to the kernel, not every check-in.)
     const place = placeAt(
-      this.#ws.data.view.habits.map(({ id, listId, category, order, watching }) => ({
+      this.#ws.data.view.habits.map(({ id, listId, category, order }) => ({
         id,
         listId,
         category,
         order,
-        watching,
       })),
+      this.lists.map((l) => l.id),
       spot,
     );
     this.create(place?.listId, place?.category, place?.order);

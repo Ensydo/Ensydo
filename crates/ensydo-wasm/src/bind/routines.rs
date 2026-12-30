@@ -112,7 +112,7 @@ pub fn goal_for(kind: &str, often: &JsValue) -> Result<JsValue, JsValue> {
 
 /// `routines.ts` `placeAt`: where a new routine goes that + was let go at `spot` of; `null`: at the end
 #[wasm_bindgen(js_name = "routines__placeAt")]
-pub fn place_at(habits: &JsValue, spot: &JsValue) -> Result<JsValue, JsValue> {
+pub fn place_at(habits: &JsValue, lists: &JsValue, spot: &JsValue) -> Result<JsValue, JsValue> {
     let habits: Vec<_> = match json_in(habits)? {
         Value::Array(all) => all
             .into_iter()
@@ -123,9 +123,11 @@ pub fn place_at(habits: &JsValue, spot: &JsValue) -> Result<JsValue, JsValue> {
             .collect(),
         _ => Vec::new(),
     };
+    let lists = serde_json::from_value::<Vec<String>>(json_in(lists)?)
+        .map_err(|e| js_sys::TypeError::new(&e.to_string()))?;
     let spot = serde_json::from_value::<Spot>(json_in(spot)?)
         .map_err(|e| js_sys::TypeError::new(&e.to_string()))?;
-    let place = routine_place::place_at(&habits, &spot);
+    let place = routine_place::place_at(&habits, &lists, &spot);
     json_out(&serde_json::to_value(place).unwrap_or(Value::Null))
 }
 

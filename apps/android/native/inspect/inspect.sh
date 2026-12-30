@@ -52,6 +52,7 @@ python3 "$INSPECT/words.py" "$steps" >&2 || exit 2
 shots=0     # numbers the files in the order they were taken
 failed=0
 x=0 y=0     # where the finger was last, px
+aimed=      # and where `aim` last found something
 down=       # set while the finger is down
 edge=       # the side a held Back gesture came from
 recording=  # the running recording's name
@@ -92,6 +93,11 @@ open_app() { device am start -W -n "$PKG/.MainActivity" > /dev/null; }
 # Sets px and py to where $1 points (at.py), waiting up to $2 (15) s for it to be on the screen.
 locate() {
   local at end=$((SECONDS + ${2:-15}))
+  if [ "$1" = aimed ]; then
+    [ -n "$aimed" ] || { echo "nothing was aimed at"; return 1; }
+    read -r px py <<< "$aimed"
+    return
+  fi
   while :; do
     # A place on the screen needs no tree, and reading one waits for the app to be idle.
     if [[ $1 =~ ^[+-]?[0-9.]+%,[+-]?[0-9.]+%$ ]]; then echo > "$OUT/ui.xml"; else dump > "$OUT/ui.xml"; fi
@@ -366,7 +372,7 @@ step() {
     tap) # several in one shell on the device, so they come quickly
       locate "$1" && device "$(for _ in $(seq "${2:-1}"); do printf 'input tap %s %s;' "$px" "$py"; done)" ;;
     aim) # found now, so that `tap +0%,+0%` reads no tree while `frames` measures
-      locate "$1" && x=$px y=$py ;;
+      locate "$1" && x=$px y=$py aimed="$px $py" ;;
     reach) reach "$1" ;;
     hold) locate "$1" && press && sleep "$(seconds "${2:-700}")" && lift ;;
     finger)

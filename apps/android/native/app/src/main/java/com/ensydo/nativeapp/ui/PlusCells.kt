@@ -61,11 +61,11 @@ internal data class PlusCell(val rect: Rect, val round: Dp? = null) {
 }
 
 /** The spot whose cell is nearest [p]: the row of cells nearest across the page, and the cell nearest in it. Null where another spot, [other] px up or down, is nearer. */
-internal fun plusCellAt(cells: Map<PlusSpot.Routine, PlusCell>, p: Offset, other: Float?, top: Float, bottom: Float): PlusSpot? {
+internal fun plusCellAt(cells: Map<PlusSpot.Routine, PlusCell>, p: Offset, other: Float, top: Float, bottom: Float): PlusSpot? {
     fun off(r: Rect) = max(0f, max(r.top - p.y, p.y - r.bottom))
     val seen = cells.filterValues { it.rect.bottom > top && it.rect.top < bottom }
     val near = seen.minOfOrNull { off(it.value.rect) } ?: return null
-    if (near > 0f && other != null && other <= near) return null
+    if (near > 0f && other <= near) return null
     return seen.filterValues { off(it.rect) < near + 1f }.minByOrNull { abs(it.value.rect.center.x - p.x) }?.key
 }
 
