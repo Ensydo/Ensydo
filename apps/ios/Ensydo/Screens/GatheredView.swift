@@ -11,12 +11,22 @@ struct GatheredView: View {
   @State private var picking = Picking()
   @State private var finding = false
   @State private var filtering: FilterBy?
+  @State private var editing = false
+  /// Deleted here: back to where it was opened.
+  @State private var leaving = false
   @Environment(Session.self) private var session
 
   init(_ what: Gathering, filter: Browse.Filter? = nil, hub: ScreenHub) {
     self.what = what
     self.filter = filter
     _model = State(initialValue: Listing(what, hub, kept: Launch.looks))
+  }
+
+  /// The saved filter's id.
+  private var saved: String? { if case .filter(let id) = what { id } else { nil } }
+  /// It as it is now: edited, it has another icon than when the page was opened.
+  private var icon: ListIcon? {
+    (session.browse.shown.model?.filters.first { $0.id == saved } ?? filter)?.icon
   }
 
   private var name: String {
@@ -80,7 +90,14 @@ struct GatheredView: View {
       fixed: model.isBoard,
       tools: model.shown.model.map { page in
         PageMenu(
-          page: model, finding: $finding, selects: page.groups.contains { !$0.rows.isEmpty })
+          page: model, finding: $finding, selects: page.groups.contains { !$0.rows.isEmpty },
+          edit: saved.map { _ in { editing = true } },
+          delete: saved.map { id in
+            {
+              session.trashFilter(id)
+              leaving = true
+            }
+          })
       },
       below: PageFilter.below(
         model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
@@ -92,6 +109,11 @@ struct GatheredView: View {
     .onChange(of: model.filter) { picking.end() }
     .sheet(item: $filtering) {
       FilterSheet(by: $0, offers: model.shown.model?.filters, filter: $model.filter)
+    }
+    .modifier(Leaving(now: leaving))
+    .sheet(isPresented: $editing) {
+      FilterForm(session: session, id: saved, details: model.shown.model?.description ?? "").says()
+        .tint(Tone.primaryText)
     }
     .task(id: model.look) { await model.run() }
     .task(id: model.shown.model?.nextChangeAt) {
@@ -147,7 +169,7 @@ struct GatheredView: View {
       Glyph(.tag, 30).foregroundStyle(
         model.shown.model?.tagColor.map { Tints.color($0.color) } ?? Tone.mutedForeground)
     case .filter:
-      if let icon = filter?.icon {
+      if let icon {
         ListIconView(icon: icon, color: Tone.mutedForeground, size: 30)
       } else {
         Glyph(.filter, 30).foregroundStyle(Tone.mutedForeground)

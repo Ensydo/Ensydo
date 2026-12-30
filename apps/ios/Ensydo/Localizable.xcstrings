@@ -2907,6 +2907,36 @@
         }
       }
     },
+    "All of them": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle"
+          }
+        }
+      }
+    },
+    "Any date": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Irgendein Datum"
+          }
+        }
+      }
+    },
+    "Any of them": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Irgendeiner"
+          }
+        }
+      }
+    },
     "API keys": {
       "localizations": {
         "de": {
@@ -5843,6 +5873,16 @@
         }
       }
     },
+    "Create filter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter erstellen"
+          }
+        }
+      }
+    },
     "Create link": {
       "localizations": {
         "de": {
@@ -6883,6 +6923,16 @@
         }
       }
     },
+    "Edit filter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter bearbeiten"
+          }
+        }
+      }
+    },
     "Edit list": {
       "localizations": {
         "de": {
@@ -7633,6 +7683,16 @@
         }
       }
     },
+    "Everything picked has to match; within a row, any choice does. Rows left empty don’t restrict.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles Gewählte muss zutreffen; innerhalb einer Zeile genügt eine Auswahl. Leere Zeilen schränken nicht ein."
+          }
+        }
+      }
+    },
     "Everything you can do whenever it suits you": {
       "localizations": {
         "de": {
@@ -7763,6 +7823,16 @@
         }
       }
     },
+    "Filter name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name des Filters"
+          }
+        }
+      }
+    },
     "Filter reminders": {
       "localizations": {
         "de": {
@@ -7779,6 +7849,64 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufgaben filtern"
+          }
+        }
+      }
+    },
+    "Filter “%@” deleted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter „%@“ gelöscht"
+          }
+        }
+      }
+    },
+    "filter.assigned": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jemandem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assigned"
+          }
+        }
+      }
+    },
+    "filter.unassigned": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niemandem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unassigned"
+          }
+        }
+      }
+    },
+    "filter.wontdo": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verworfen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Won’t do"
           }
         }
       }
@@ -8485,6 +8613,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ich habe ihn gespeichert"
+          }
+        }
+      }
+    },
+    "Icon": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbol"
           }
         }
       }
@@ -10731,6 +10869,16 @@
         }
       }
     },
+    "New filter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Filter"
+          }
+        }
+      }
+    },
     "New key": {
       "localizations": {
         "de": {
@@ -10857,6 +11005,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neueste zuerst"
+          }
+        }
+      }
+    },
+    "Next 7 days": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächste 7 Tage"
           }
         }
       }
@@ -11241,6 +11399,16 @@
         }
       }
     },
+    "No tags yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Tags"
+          }
+        }
+      }
+    },
     "No tags yet. Add one to a task and it shows up here.": {
       "localizations": {
         "de": {
@@ -11377,6 +11545,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch nicht abgerufen"
+          }
+        }
+      }
+    },
+    "Not me": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mir"
           }
         }
       }
@@ -14877,6 +15055,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neu beginnen"
+          }
+        }
+      }
+    },
+    "Start date": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startdatum"
           }
         }
       }

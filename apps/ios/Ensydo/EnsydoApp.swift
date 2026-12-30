@@ -191,6 +191,8 @@ enum Launch {
   static let layers = UserDefaults.standard.bool(forKey: "layers")
   /// `-tab lists -newlist YES`: a new list being made.
   static let newList = UserDefaults.standard.bool(forKey: "newlist")
+  /// `-tab lists -newfilter YES`: a new saved filter being made.
+  static let newFilter = UserDefaults.standard.bool(forKey: "newfilter")
   /// `-routine Read`: that one's details, once it's on Today.
   static let routine = UserDefaults.standard.string(forKey: "routine")
   /// `-when main`, `-when repeats`: that card with a page of its When sheet (`WhenPage`).

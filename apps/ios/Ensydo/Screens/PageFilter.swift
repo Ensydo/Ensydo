@@ -59,6 +59,9 @@ struct PageMenu<Model: Viewed>: View {
   let selects: Bool
   /// Whether they can be filtered.
   var finds = true
+  /// A saved filter's own page: its editor, and what leaves the page once it's deleted.
+  var edit: (() -> Void)?
+  var delete: (() -> Void)?
   @State var viewing = false
   @Environment(Picking.self) private var picking: Picking?
 
@@ -67,6 +70,16 @@ struct PageMenu<Model: Viewed>: View {
       ViewItem(open: $viewing)
       if finds { FindButton(finding: $finding) }
       if let picking, selects { SelectButton(picking: picking) }
+      if let edit {
+        Button(action: edit) { Label { Text("Edit filter") } icon: { Icon.edit.image() } }
+          .accessibilityIdentifier("edit filter")
+      }
+      if let delete {
+        Button(role: .destructive, action: delete) {
+          Label { Text("Delete") } icon: { Icon.trash.image() }
+        }
+        .accessibilityIdentifier("delete filter")
+      }
     } label: {
       Tool(.more)
     }
