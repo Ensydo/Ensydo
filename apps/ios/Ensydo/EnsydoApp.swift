@@ -231,8 +231,8 @@ enum Launch {
   /// `-card <title> -comments YES`: scrolled to its comments.
   static let comments = UserDefaults.standard.bool(forKey: "comments")
 
-  /// `-demo YES -card <title> -attach <path>`: with that file attached; `-owntiles YES`: as if iOS
-  /// made no picture of it.
+  /// `-demo YES -card <title> -attach <path>`: with that file attached (with `-add`: picked on the
+  /// new task); `-owntiles YES`: as if iOS made no picture of it.
   static let attach = demo ? UserDefaults.standard.string(forKey: "attach") : nil
   static let ownTiles = demo && UserDefaults.standard.bool(forKey: "owntiles")
 

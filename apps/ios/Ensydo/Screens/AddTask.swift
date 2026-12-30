@@ -173,6 +173,11 @@ struct AddSheet: View {
   @State private var dating: WhenPage?
   @State private var tagging = false
   @State private var assigning = false
+  @State private var attaching: AttachWay?
+  /// What was picked is still being copied: the task waits for it.
+  @State private var copying = false
+  /// The one it was opened in: files may come after it closed.
+  @State private var store: String?
   /// Whom the new task can be given to.
   @State private var others: Assignees
   @State private var content: CGFloat = 110
@@ -189,7 +194,7 @@ struct AddSheet: View {
   }
 
   private var blank: Bool { text.allSatisfy(\.isWhitespace) }
-  private var ready: Bool { !blank || written.filled }
+  private var ready: Bool { !blank || written.filled || !new.files.isEmpty }
   private var fit: CGFloat { min(content + foot, 600) }
 
   /// With the line still in "Add item".
@@ -217,8 +222,11 @@ struct AddSheet: View {
     .presentationDetents([.height(fit)])
     .presentationDragIndicator(.visible)
     .presentationBackground(Tone.card)
+    .takesFiles($attaching, off: copying || closing, corner: 0)
     .sensoryFeedback(.success, trigger: added)
     .onAppear {
+      store = session.openStore
+      session.files.forgetProblem(Files.Purpose.newTask.task)
       session.guide.typing()
       if blank, let kept = session.takeUnadded() {
         text = kept.title
@@ -227,9 +235,15 @@ struct AddSheet: View {
       }
       new.retitle(text)
       focus = .title
+      if Launch.add != nil, let path = Launch.attach {
+        Task {
+          let file = await session.files.take(URL(filePath: path), for: .newTask)
+          got(file.map { [$0] } ?? [])
+        }
+      }
     }
     .onDisappear(perform: keep)
-    .unsaved(ready)
+    .unsaved(ready || copying)
     .onChange(of: text) {
       if !blank { failed = false }
       new.retitle(text)
@@ -279,6 +293,9 @@ struct AddSheet: View {
         .padding(.horizontal, 14)
         .padding(.top, 2)
       if draft.checklist { checklist.padding(.horizontal, 12).padding(.top, 16) }
+      if let card = new.card, AttachmentsView.shown(card, session.files) {
+        AttachmentsView(card: card, letGo: letGo).padding(.horizontal, 14).padding(.top, 24)
+      }
     }
     .padding(.top, 20)
     .padding(.bottom, 12)
@@ -348,7 +365,7 @@ struct AddSheet: View {
   }
 
   private var band: some View {
-    CardBand(ready: ready, label: "Add", id: "add it", again: { add(again: true) }, done: { add() }) {
+    CardBand(ready: ready && !copying, label: "Add", id: "add it", again: { add(again: true) }, done: { add() }) {
       if let place { PlaceLabel(name: place.name, icon: place.icon) }
     } tools: {
       if let card = new.card {
@@ -364,6 +381,10 @@ struct AddSheet: View {
               switchChecklist()
             }
           }
+          if !shown.contains(.attach) {
+            Menu("Attach a file", systemImage: "paperclip") { AttachWays { attaching = $0 } }
+              .disabled(copying)
+          }
           Button("Tags", systemImage: "tag") { tagging = true }
           if !others.people.isEmpty {
             Button("Assign", systemImage: "person") { assigning = true }
@@ -378,6 +399,7 @@ struct AddSheet: View {
         }
         .accessibilityLabel("More")
         .accessibilityIdentifier("more")
+        .attaching($attaching, for: .newTask, copying: $copying, take: got)
       }
     }
     .buttonStyle(.plain)
@@ -386,7 +408,7 @@ struct AddSheet: View {
   // @feature:tasks.detail-actions
   /// Those of the chosen buttons that a new task can have.
   private static let quick: Set<DetailAction> = [
-    .due, .deadline, .priority, .assign, .tags, .checklist,
+    .due, .deadline, .priority, .assign, .tags, .attach, .checklist,
   ]
 
   @ViewBuilder private func quick(_ action: DetailAction, _ card: TaskCard) -> some View {
@@ -407,6 +429,14 @@ struct AddSheet: View {
         BandIcon(icon: .flag)
       }
       .accessibilityLabel(action.name)
+    case .attach:
+      Menu { AttachWays { attaching = $0 } } label: {
+        BandIcon(icon: .attachment).opacity(copying ? 0 : 1)
+          .overlay { if copying { ProgressView() } }
+      }
+      .disabled(copying)
+      .accessibilityLabel(action.name)
+      .accessibilityIdentifier("attach")
     case .assign: if !others.people.isEmpty { press(action) { assigning = true } }
     case .deadline: press(action) { plan(.deadline) }
     case .tags: press(action) { tagging = true }
@@ -424,6 +454,18 @@ struct AddSheet: View {
   }
 
   private func plan(_ page: WhenPage) { dating = page }
+
+  // @feature:tasks.add-card-picks
+  private func got(_ files: [Picked]) {
+    // Closed while they were copied: they're there the next time.
+    guard !gone else { return session.leave(files, in: store) }
+    new.add(files)
+    focus = .title
+  }
+
+  private func letGo(_ file: Attachment) {
+    if let was = new.remove(file.id) { session.files.letGo([was]) }
+  }
 
   private func switchChecklist() {
     draft = written
@@ -509,14 +551,14 @@ struct AddSheet: View {
 
   // @feature:tasks.add-again
   private func add(again: Bool = false) {
-    guard !closing else { return }
+    guard !closing, !copying else { return }
     guard ready else { return dismiss() }
     let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
     var rest = written
     rest.unnamed = String(localized: "Unnamed task")
-    // What closes keeps its text until it's gone.
+    // What closes keeps its text and files until it's gone.
+    rest.files = again ? new.takeFiles() : new.files
     if again { empty() } else { closing = true }
-    let store = session.openStore
     Task {
       rest = await new.take(rest)
       if let id = await session.add(title, from: from, draft: rest) {
@@ -559,7 +601,7 @@ struct AddSheet: View {
     guard ready, !closing else { return }
     let title = text
     var rest = written
-    let store = session.openStore
+    rest.files = new.files
     Task {
       rest = await new.take(rest)
       session.leave(title, rest, in: store)

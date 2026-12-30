@@ -1016,6 +1016,9 @@ struct AccountTests {
     // Closed with it, as the sheet of a new task does.
     var rest = NewTask.Draft()
     rest.notes = "the long one"
+    rest.files = [
+      try #require(await s.files.take(Data([1]), name: "a.jpg", type: "image/jpeg", for: .newTask))
+    ]
     s.leave("Call the pl", rest, in: s.openStore)
     s.feedback.text = "It would be ni"
     s.importer.type("Milk\nBread")
@@ -1050,6 +1053,7 @@ struct AccountTests {
     #expect(s.importer.text == "Milk\nBread")
     // Signed out for good, nothing of it stays.
     s.leave("Call the pl", rest, in: s.openStore)
+    #expect(await s.signOut() == .files(1))
     #expect(await s.signOut(force: true) == .signedOut)
     #expect(s.unadded.isEmpty)
     #expect(s.unsent.isEmpty)

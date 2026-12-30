@@ -1244,6 +1244,7 @@ public final class Session {
     // Shares go to it again, unless it's gone.
     defer { offerShares() }
     let open = shared + files.uploads.count + files.comments.values.reduce(0) { $0 + $1.files.count }
+      + unaddedFiles(in: profile.store).count
     guard force || dropping || open == 0 else { return .files(open) }
     lettingGo = true
     defer { lettingGo = false }
@@ -1569,7 +1570,7 @@ public final class Session {
       begun.begun = true
       try keep(begun)
     }
-    await files.offerLeft()
+    leave(await files.offerLeft(), in: profile.store)
     if profile.server != nil { await askLocalTasks() }
     phase = .open
     tellFeedback("start")
@@ -2052,10 +2053,16 @@ public final class Session {
   public func add(
     _ text: String, from: AddedFrom, note: Bool = false, draft: NewTask.Draft? = nil
   ) async -> String? {
+    // The store's: another may be open by its end.
+    let files = files
     let end = await run(addEvent(text, from: from, note: note, draft: draft), call: "add")
     guard case .done(let call, nil) = end, let id = call["id"]?.string else { return nil }
     guide.added(id)
     titleLinks(in: id, "\(text)\n\(draft?.notes ?? "")")
+    if let picked = draft?.files, !picked.isEmpty {
+      await files.assign(picked, to: id)
+      files.attach(picked, to: id)
+    }
     return id
   }
 
@@ -2074,7 +2081,8 @@ public final class Session {
 
   /// A new task's card as the core makes it of `picks` and `text`, after `edit`.
   func draftCard(
-    _ text: String, asText: [String] = [], from: AddedFrom, picks: JSON, edit: JSON?
+    _ text: String, asText: [String] = [], from: AddedFrom, picks: JSON, files: [Picked] = [],
+    edit: JSON?
   ) async -> DraftCard? {
     guard let driver else { return nil }
     let list: JSON = if case .list(let id) = from { .string(id) } else { .null }
@@ -2088,6 +2096,13 @@ public final class Session {
         "from": from.json,
       ],
       "list": list, "now": now, "edit": edit ?? .null,
+      "files": .array(
+        files.map {
+          [
+            "id": .string($0.id), "name": .string($0.name), "type": .string($0.type),
+            "size": .int($0.size),
+          ]
+        }),
     ]
     return await Task.detached(priority: .userInitiated) {
       driver.draftCard(input).flatMap {
