@@ -132,6 +132,6 @@ Server: `src/routes/auth.ts`, `src/auth.ts`, `src/config.ts`, `src/env.ts`, `src
 `LinkedAccounts.svelte`, `AdoptPassword.svelte`, `ReauthDialog.svelte`, `ProfileSettings.svelte`,
 `ServerInvitations.svelte`, `PassphraseScreen.svelte`, `lib/api.ts`, `lib/reauth.svelte.ts`,
 `lib/native/login.ts`, `lib/app/profiles.svelte.ts`, `lib/app/records.ts`,
-`lib/app/account.svelte.ts`, `routes/dev/account`, the `login_sso*`, `linked_*` and
+`lib/app/account.svelte.ts`, the `login_sso*`, `linked_*` and
 `adopt_password_*` messages. Elsewhere: `README.md`, `.env.example`, `dev/compose.e2e.yaml`,
 `docs/architecture/auth.md`, the site's sign-in page.

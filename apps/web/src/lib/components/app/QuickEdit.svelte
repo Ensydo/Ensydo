@@ -63,7 +63,7 @@
     class={cn(
       'pointer-events-none fixed z-(--z-overlay) flex justify-center px-4',
       shell.phone
-        ? 'inset-x-0 bottom-[max(var(--pill-bottom,22px),calc(env(safe-area-inset-bottom)+0.75rem))]'
+        ? 'inset-x-0 bottom-[max(22px,calc(env(safe-area-inset-bottom)+0.75rem))]'
         : 'bottom-6',
     )}
     style:left={!shell.phone && pane ? `${pane.left}px` : undefined}

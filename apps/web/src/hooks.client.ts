@@ -36,8 +36,8 @@ if (isMotionStage()) {
   Object.defineProperty(window, 'localStorage', { value: memory, configurable: true });
   // app.html set the theme from this browser's own setting; the stage's is the playground's.
   applyTheme();
-  // The stage's Calm setting, before the app's first work.
-  if (stageConfig().calm !== false) document.documentElement.dataset.calm = 'on';
+  // Work waits for animations (lib/calm.ts), as in the app: before its first work.
+  document.documentElement.dataset.calm = 'on';
   // /dev/open: its tuning of the card over a task's row (lib/float-card.ts).
   if (stageConfig().open === 'lift') {
     if (stageConfig().floatMax === false) document.documentElement.dataset.floatMax = 'off';

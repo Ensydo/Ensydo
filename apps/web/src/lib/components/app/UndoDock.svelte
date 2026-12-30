@@ -136,7 +136,7 @@
     <div
       data-reduce-to-fades
       class={cn(
-        'fixed inset-x-0 bottom-[max(var(--pill-bottom,22px),calc(env(safe-area-inset-bottom)+0.75rem))] mx-auto w-fit max-w-[calc(100vw-2rem)] origin-bottom',
+        'fixed inset-x-0 bottom-[max(22px,calc(env(safe-area-inset-bottom)+0.75rem))] mx-auto w-fit max-w-[calc(100vw-2rem)] origin-bottom',
         // Over floating cards (30), under the bottom bar and its menu's shade (40); dragged
         // over the bar, just over sheets (50)
         // eslint-disable-next-line ensydo-style/tokens -- between two layers on purpose
