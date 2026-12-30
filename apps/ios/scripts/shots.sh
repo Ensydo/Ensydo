@@ -150,6 +150,7 @@ tests="tour testTour
 restart testLocalProfileSurvivesARestart 150
 reminder testReminder 120
 paste-picture testPasteAPicture
+formatted-notes testFormattedNotes 70
 routines testRoutines
 add-to-calendar testAddToCalendar
 calendar-pinch testCalendarPinch
