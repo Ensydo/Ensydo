@@ -12,6 +12,7 @@ struct CalendarDaysView: View {
   @Environment(Session.self) private var session
   @Environment(\.layoutDirection) private var direction
   @Environment(\.accessibilityReduceMotion) private var still
+  @Environment(\.dynamicTypeSize) private var size
   @State private var page: Turning<CalendarDays>
   /// The first day; nil: today, also after midnight.
   @State private var from: String?
@@ -319,8 +320,10 @@ struct CalendarDaysView: View {
   }
 
   private func number(_ day: CalendarDays.Day) -> some View {
-    VStack(spacing: 0) {
-      Text(Words.weekday(day.weekday)).type(Typography.micro)
+    let name = Words.weekday(day.weekday)
+    return VStack(spacing: 0) {
+      // A week has room for a letter each at the largest sizes, rather than for "W…".
+      Text(count > 3 && size.isAccessibilitySize ? String(name.prefix(1)) : name).type(Typography.micro)
         .foregroundStyle(day.today ? Tone.today : Tone.mutedForeground)
       Text(day.day, format: .number).type(Typography.rowMedium)
         .foregroundStyle(day.today ? Tone.background : Tone.foreground)
