@@ -36,6 +36,9 @@ class PictureEdit(val width: Int, val height: Int, blackedOut: List<Area> = empt
             Area(l, t, max(it.from.x, it.to.x).coerceIn(l, width.toDouble()) - l, max(it.from.y, it.to.y).coerceIn(t, height.toDouble()) - t)
         }.filter { it.w > 0 && it.h > 0 }
 
+    /** Told after each change that's a step to undo, and each step back or forth. */
+    var onStep: () -> Unit = {}
+
     /** Whether saving would change the picture. */
     val changed get() = doc != start
 
@@ -126,6 +129,7 @@ class PictureEdit(val width: Int, val height: Int, blackedOut: List<Area> = empt
         past = past + before
         future = emptyList()
         doc = next
+        onStep()
     }
 
     fun undo() {
@@ -133,6 +137,7 @@ class PictureEdit(val width: Int, val height: Int, blackedOut: List<Area> = empt
         future = listOf(doc) + future
         past = past.dropLast(1)
         doc = last
+        onStep()
     }
 
     fun redo() {
@@ -140,6 +145,7 @@ class PictureEdit(val width: Int, val height: Int, blackedOut: List<Area> = empt
         past = past + doc
         future = future.drop(1)
         doc = next
+        onStep()
     }
 
     fun crop() = show(Tab.Crop)
