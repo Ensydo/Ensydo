@@ -206,8 +206,8 @@ third() {
 case $part in
 tests-[123])
   tests='close-quick-add testCloseQuickAdd 900'
-  # Slower machines on two of the three.
-  for _ in $(seq $((3 * (${part#tests-} - 1)))); do (while :; do :; done) & done
+  # A slower machine: the freeze came with this load.
+  for _ in $(seq 3); do (while :; do :; done) & done
   # What the app does when it does nothing but compute.
   (
     set +e
@@ -217,14 +217,18 @@ tests-[123])
       if [ -n "$pid" ]; then
         cpu=$(ps -o %cpu= -p "$pid" | cut -d. -f1 | tr -d ' ')
         echo "$(date +%T) $pid ${cpu:-0}" >>"$out/cpu.txt"
-        # Computing without a pause, or the test has said nothing for a while.
+        # Stuck: the test has said nothing for a while and the app computes nothing.
         now=$(cksum <"$out/tests.log" 2>/dev/null)
-        if [ "${cpu:-0}" -gt 70 ] || [ "$now" = "$was" ]; then n=$((n + 1)); else n=0; fi
+        if [ "${cpu:-0}" -le 1 ] && [ "$now" = "$was" ]; then n=$((n + 1)); else n=0; fi
         was=$now
-        if [ "$n" -ge 4 ] && [ "$(ls "$out" | grep -c '^hang')" -lt 6 ]; then
-          sample "$pid" 3 -mayDie -file "$out/hang-$(date +%H%M%S).txt" >/dev/null 2>&1 || true
-        elif [ "$((RANDOM % 30))" = 0 ] && [ "$(ls "$out" | grep -c '^calm')" -lt 2 ]; then
-          sample "$pid" 1 -mayDie -file "$out/calm-$(date +%H%M%S).txt" >/dev/null 2>&1 || true
+        if [ "$n" = 4 ] || [ "$n" = 12 ]; then
+          at=$(date +%H%M%S)
+          for name in Ensydo SpringBoard backboardd kbd InputUI; do
+            for p in $(pgrep -x "$name" | head -2); do
+              sample "$p" 2 -mayDie -file "$out/still-$at-$name-$p.txt" >/dev/null 2>&1 || true
+            done
+          done
+          ps -Ao pid,state,%cpu,comm | sort -k3 -rn | head -40 >"$out/still-$at-ps.txt" || true
         fi
       fi
       sleep 3
