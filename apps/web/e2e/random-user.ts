@@ -355,7 +355,8 @@ export class RandomUser {
     const was = task.title;
     this.#told('rename', was, 'to', `${was} ${word}`);
     await this.#press(this.#field);
-    await this.page.keyboard.press('End');
+    // (End alone stops at the end of its first line, where a long title wraps.)
+    await this.page.keyboard.press('Control+End');
     await this.page.keyboard.type(` ${word}`);
     this.#change(() => {
       this.#tasks.delete(was);
