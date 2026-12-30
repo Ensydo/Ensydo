@@ -481,7 +481,7 @@
   /** It wears the islands' material (islands.css): their corners, and their solid colour */
   const islands = document.documentElement.hasAttribute('data-islands');
   /** Card corners, px */
-  // (The islands tuner, /dev/islands-tune, tunes the islands' corners: the card follows them)
+  // (The islands' own corners)
   const RADIUS = islands
     ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--island-r')) || 18
     : 16;
@@ -687,16 +687,9 @@
    */
   /**
    * Desktops, in a list: how far it reaches past its row's sides, padded as much more, so what's
-   * in it stays where it is: 4 px, "just a smudge" (the text tuner's
-   * `--float-bleed` overrides it, /dev/type-tune)
+   * in it stays where it is: 4 px, "just a smudge"
    */
-  const bleed = phone || onBoard || nextTo ? 0 : (tunedBleed() ?? 4);
-  function tunedBleed() {
-    const v = parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue('--float-bleed'),
-    );
-    return Number.isNaN(v) ? null : v;
-  }
+  const bleed = phone || onBoard || nextTo ? 0 : 4;
   /**
    * With the band under its bottom row (TaskDetailFooter, fIfRS3I6): its bottom padding the band's
    * room below it, its right padding the text's room (4 px phones, 8 desktop; the band keeps its
@@ -919,13 +912,7 @@
   function panelBox(): Box & { radius: number; padTop: number } {
     const el = document.querySelector<HTMLElement>('[data-list-pane]');
     const r = el?.getBoundingClientRect() ?? new DOMRect(0, 0, innerWidth, innerHeight);
-    // (The tuner's Sheets layout, /dev/islands-tune, keeps a board's pane whole: the panel lies over
-    // the board's end, so the room is what its CSS really leaves.)
-    const margin =
-      el && document.documentElement.dataset.tuneLayout === 'sheets'
-        ? getComputedStyle(el).marginInlineEnd
-        : el?.style.marginInlineEnd;
-    const end = parseFloat(margin ?? '') || 0;
+    const end = parseFloat(el?.style.marginInlineEnd ?? '') || 0;
     const width = panelWidth();
     // (The islands centred: where their layout puts a task panel, beside the list, lib/islands.ts)
     const centred = centredPanelLeft(document);

@@ -332,9 +332,6 @@ function layoutFor(doc: Document, pane: HTMLElement, open: boolean): Placed | nu
   if (!container || pane.querySelector(UNCENTRED)) return null;
   const rootStyle = win.getComputedStyle(doc.documentElement);
   const rem = parseFloat(rootStyle.fontSize) || 16;
-  // (The islands tuner, /dev/islands-tune, tries other gaps: --islands-gap, --islands-roomy-gap)
-  const tuned = (name: string, base: number) =>
-    parseFloat(rootStyle.getPropertyValue(name)) || base;
   const v = LIST_WIDTHS[(pane.dataset.listWidth ?? 'normal') as ListWidth];
   // A notebook (1Gbh2nbZ): a narrow column of notes right after the island, the
   // open one filling the rest
@@ -368,8 +365,8 @@ function layoutFor(doc: Document, pane: HTMLElement, open: boolean): Placed | nu
         : { set: islandsLayout.dragged ?? prefs.detailWidth.current, min, max }
       : null,
     // (A notebook's column keeps almost no padding at its sides: 1Gbh2nbZ)
-    gap: notebook ? NOTEBOOK_GAP : tuned('--islands-gap', GAP),
-    roomy: notebook ? NOTEBOOK_GAP : tuned('--islands-roomy-gap', ROOMY_GAP),
+    gap: notebook ? NOTEBOOK_GAP : GAP,
+    roomy: notebook ? NOTEBOOK_GAP : ROOMY_GAP,
     margin: MARGIN,
     // (A notebook's column is narrower than any list's)
     min: notebook ? Math.min(MIN_LIST, NOTEBOOK_MIN_REM * rem) : MIN_LIST,
@@ -610,7 +607,6 @@ export function wearIslands(doc: Document): () => void {
     for (const name of ['--gs', '--ge', '--ic-end', '--islands-totop-r'])
       moved.pane.style.removeProperty(name);
     moved.inset.style.removeProperty('--ic-panel');
-    moved.inset.style.removeProperty('--ic-panel-end');
     moved = null;
   };
   /** What the layout was last laid out with (null: not yet) */
@@ -744,12 +740,6 @@ export function wearIslands(doc: Document): () => void {
     put(pane, '--islands-totop-r', px(right - (at.column + at.list) - 1.25 * rem));
     put(inset, '--ic-panel', at.panel !== null ? px(at.panel - left) : null);
     islandsLayout.panelToEdge = at.panel !== null ? end - at.panel : null;
-    // (Where the panel ends: the islands tuner's Flush and docked sheet stops there)
-    put(
-      inset,
-      '--ic-panel-end',
-      at.panel !== null && at.panelWidth ? px(at.panel - left + at.panelWidth) : null,
-    );
     // (Measured as laid out now; not through settle(), which would lay the islands out again.)
     const dx = slide === null ? 0 : slide - title.getBoundingClientRect().left;
     if (Math.abs(dx) >= 0.5)

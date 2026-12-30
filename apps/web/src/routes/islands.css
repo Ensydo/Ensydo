@@ -26,7 +26,7 @@ html[data-islands] {
      on hi-DPI) of 7 % black: on the near-white page an island's top edge vanished into it, the
      shadow falls below. Menus, popovers and sheets are islands too, so
      the ring is here and not in --shadow-float, which what isn't an island also wears (drag
-     previews, the phone's +, the help demos) and the tuner rewrites. */
+     previews, the phone's +, the help demos). */
   --island-ring: 0 0 0 0.5px rgb(0 0 0 / 0.07);
   --island-shadow: var(--island-ring), var(--shadow-float);
   /* The same edge for a surface cut while it moves (lib/motion/grow-shadow.ts' stand-in, under a
@@ -239,7 +239,7 @@ html[data-islands]
 }
 /* The phone's task sheet: its parts are its own solid colour (--island-solid, the material over
    the page), whatever its shade shows around it (no blur, Ir5myzEx). The shade's
-   strength (BottomSheet's: black 40 %, 15 % in light, glass.css) stays the islands tuner's. */
+   strength (BottomSheet's: black 40 %, 15 % in light, glass.css) is this one's. */
 html[data-islands] [data-testid='task-sheet'] {
   --sheet-scrim: 0.4;
 }
@@ -340,16 +340,11 @@ html[data-islands] [data-float-card]:not([data-morphing]) [data-detail-foot] {
   syntax: '*';
   inherits: false;
 }
-@property --ic-panel-end {
-  syntax: '*';
-  inherits: false;
-}
 [data-slot='sidebar-inset']::before,
 [data-slot='sidebar-inset'] > [data-list-pane],
 [data-slot='sidebar-inset'] > [data-detail-panel] {
   --detail-w: inherit;
   --ic-panel: inherit;
-  --ic-panel-end: inherit;
 }
 html[data-islands][data-islands-centred]:not([data-glass-phone])
   [data-probe='sidebar'][data-slot='sidebar-container'] {
@@ -729,7 +724,7 @@ html[data-islands][data-glass-phone]:not(.dark)
   --island-rim: inset 0 1px 0 rgb(0 0 0 / 0.07);
 }
 /* The floating search (FloatSearch) comes loose from the bar's card: the bar's material, as the
-   bar's (its own rule: the islands tuner reads the one above by its selector). */
+   bar's. */
 html[data-islands][data-glass-phone]:not(.dark) [data-fs-float-card] {
   --island-bg: color-mix(in oklab, var(--background) 78%, var(--background));
   --island-rim: inset 0 1px 0 rgb(0 0 0 / 0.07);

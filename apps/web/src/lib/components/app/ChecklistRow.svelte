@@ -149,8 +149,8 @@
       // phones 14 px text, 36 px rows, 18 px round boxes, 10 px to the text; desktop 13.5, 30,
       // 15, 10. In rem (the root is 16 px), so text size scales them.
       // The text since: the description's size on both, 3IBVQu7r. Rows 34 px on desktops, 36 on
-      // phones, the box a row's square (16 px; 19 on phones; /dev/type-tune),
-      // the text 15 px on both, as the description and comments (/dev/list-look).
+      // phones, the box a row's square (16 px; 19 on phones),
+      // the text 15 px on both, as the description and comments.
       // A long line wraps (all of it shows): the box and buttons stay by its first line.
       'relative flex min-h-check-line items-start gap-[0.625rem] rounded-control ps-1.5 pe-2.5 md:min-h-8',
       swipe.dx ? 'bg-background' : 'hover:bg-accent/50',

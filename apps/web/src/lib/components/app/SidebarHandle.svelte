@@ -6,7 +6,7 @@
   import { prefs } from '#lib/prefs.svelte.js';
   import { holdFades } from '#lib/scroll-fade.js';
   import { settle } from '#lib/layout-settle.js';
-  import { SIDEBAR_MAX, draggedWidth, sidebarLimits, sidebarWidth } from '#lib/sidebar-width.js';
+  import { SIDEBAR_MAX, SIDEBAR_MIN, draggedWidth, sidebarWidth } from '#lib/sidebar-width.js';
 
   /**
    * Desktop with a mouse: the sidebar's right edge, dragged to make it wider or narrower
@@ -129,7 +129,7 @@
      */
     const fold = async () => {
       stop();
-      width = sidebarLimits.min;
+      width = SIDEBAR_MIN;
       await tick();
       unshow();
       delete root.dataset.sidebarResizing;
@@ -153,7 +153,7 @@
         : e.key === 'ArrowRight'
           ? width + by
           : e.key === 'Home'
-            ? sidebarLimits.min
+            ? SIDEBAR_MIN
             : e.key === 'End'
               ? SIDEBAR_MAX
               : null;
@@ -176,7 +176,7 @@
   aria-orientation="vertical"
   aria-label={m.sidebar_width()}
   aria-valuenow={width}
-  aria-valuemin={sidebarLimits.min}
+  aria-valuemin={SIDEBAR_MIN}
   aria-valuemax={SIDEBAR_MAX}
   tabindex="0"
   onpointerdown={down}

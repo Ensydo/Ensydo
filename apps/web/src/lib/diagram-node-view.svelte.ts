@@ -9,8 +9,8 @@ import { m } from './i18n.js';
 import { codeLanguage, SafeCodeBlock } from './safe-markdown.js';
 
 /**
- * ```mermaid blocks in the editor (Wg6OcCgl): shown as their diagram with a small Edit button
- * (option A of the /dev/diagram lab). Edit shows the code with the
+ * ```mermaid blocks in the editor (Wg6OcCgl): shown as their diagram with a small Edit button.
+ * Edit shows the code with the
  * diagram under it, following as you type; Done goes back to the diagram. The caret arriving in
  * the code some other way (arrow keys, a new ```mermaid block) opens it too, so nothing is ever
  * typed into hidden code. The Markdown stays the plain code block (CLI, other apps).

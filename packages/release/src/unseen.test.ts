@@ -158,15 +158,12 @@ describe('UNSEEN', () => {
 
   it('a lab no spec opens, and the lab list, are unseen; what the app uses of labs is seen', () => {
     for (const check of ['e2e', 'visual', 'motion']) {
-      expect(sees(check, 'apps/web/src/routes/dev/list-look/+page.svelte'), check).toBe(false);
+      expect(sees(check, 'apps/web/src/routes/dev/style/+page.svelte'), check).toBe(false);
       expect(sees(check, 'apps/web/src/routes/dev/new-lab/Part.svelte'), check).toBe(false);
       expect(sees(check, LAB_LIST), check).toBe(false);
-      // /dev/row-wrap, which a motion spec opens, stands on it.
+      // (The labs' shared parts aren't under routes/dev/.)
       expect(sees(check, 'apps/web/src/lib/components/dev/LabStage.svelte'), check).toBe(true);
       expect(sees(check, 'apps/web/src/routes/dev/motion/+page.svelte'), check).toBe(true);
-      expect(sees(check, 'apps/web/src/routes/dev/diagram/DiagramBlock.svelte'), check).toBe(true);
-      // +layout.svelte loads it over the real app.
-      expect(sees(check, 'apps/web/src/lib/components/dev/ListLookTuner.svelte'), check).toBe(true);
       expect(sees(check, 'apps/web/src/routes/+layout.svelte'), check).toBe(true);
     }
   });
