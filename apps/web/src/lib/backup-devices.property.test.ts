@@ -29,6 +29,7 @@ import { restoreFrom } from './backup';
 import {
   account,
   all,
+  allTakenOut,
   backup,
   doubles,
   each,
@@ -44,6 +45,7 @@ import {
   swap,
   texts,
   titled,
+  trashed,
   typeOf,
   values,
   whole,
@@ -63,6 +65,8 @@ const SEEDS: number[] = [
   2147483622, // A subtask went to its parent's list in the restore's sync: its file goes along
   373357663, // A file taken out of a task offline that another deleted for good: it stays out
   1285077342, // A file taken out of a task on one device, and out of its duplicate on another
+  704711416, // …a file taken out offline, and the task with it moved to a list I'm not in: it stays out
+  1078127392, // A task moved, then a month in the trash there: that's newer than the backup
 ];
 
 /** …those about one that was cut off */
@@ -71,6 +75,8 @@ const CUT: number[] = [
   822554115, // Another device had deleted a list for good when the backup was made: no files of it
   1922748061, // Done again on another device: the first one's files go up with its next sync
   375070389, // A list back twice: the history of a move names the other copy
+  553632902, // In the trash in the backup and deleted for good since: back only until the next sync
+  214794297, // A copy of a list the device hadn't heard of yet: the list is there twice
 ];
 
 interface Device {
@@ -233,18 +239,28 @@ async function household(seed: number) {
     const former = new Set(records.flatMap((r) => (fieldsOf(r).formerIds as string[]) ?? []));
     return { records, former };
   };
+  /** What was in the trash in the backup already: a restore brings it back only until the next sync */
+  const binned = new Set<string>();
+  /** What someone had and deleted for good */
+  const goneIds = async () => {
+    const { former } = await everything();
+    const gone = new Set<unknown>();
+    for (const d of everyone) {
+      const now = new Set((await all(d.person.engine)).map((r) => r.id));
+      for (const id of d.ids) if (!now.has(id) && !former.has(id)) gone.add(id);
+    }
+    // (One that a restore put back in the trash for that long is here, and yet gone.)
+    for (const r of world.records.values()) if (!r.ciphertext && binned.has(r.id)) gone.add(r.id);
+    return gone;
+  };
   /**
    * What someone had and took out themselves, or wrote over; and what's in a task or list that
    * someone deleted for good, also what they hadn't heard of
    */
   const takenOut = async () => {
     const out = new Set<string>();
-    const { records, former } = await everything();
-    const gone = new Set<unknown>();
-    for (const d of everyone) {
-      const now = new Set((await all(d.person.engine)).map((r) => r.id));
-      for (const id of d.ids) if (!now.has(id) && !former.has(id)) gone.add(id);
-    }
+    const { records } = await everything();
+    const gone = await goneIds();
     const inGone = (r: LocalRecord) =>
       [r.id, r.spaceId, fieldsOf(r).item, fieldsOf(r).habit, fieldsOf(r).parent].some((id) =>
         gone.has(id),
@@ -326,8 +342,11 @@ async function household(seed: number) {
         const at = k.includes('/') && removed.get(`${r.id} ${k.slice(0, k.lastIndexOf('/') + 1)}`);
         for (const t of words(v.value)) (at && at > v.time ? out : left).add(t);
       }
-    for (const r of (await everything()).records)
-      for (const [, v] of live(r)) for (const t of words(v.value)) left.add(t);
+    // (What the friend moved to a list I'm not in is no longer anywhere for me.)
+    for (const d of everyone)
+      for (const r of await all(d.person.engine))
+        if (d.person.id === me.id || world.roleOf(r.spaceId, me.id))
+          for (const [, v] of live(r)) for (const t of words(v.value)) left.add(t);
     return out.difference(left);
   };
 
@@ -358,6 +377,11 @@ async function household(seed: number) {
     return out;
   };
 
+  /** Lists a device hadn't heard of when its restore made a copy of them and was cut off */
+  const unheard = new Set<string>();
+  /** …of which someone has the first one: they're there twice once the device hears of it */
+  const twoLists = async () => (await everything()).records.some((r) => unheard.has(r.spaceId));
+
   /** Devices with a restore that was cut off and not done again */
   const cuts = new Set<Device>();
   /**
@@ -382,6 +406,7 @@ async function household(seed: number) {
    * again, or the connection goes at some call, before the server heard it or before its answer
    */
   const cutOff = async (b: Backup, d: Device) => {
+    const lists = b.records.filter((r) => typeOf(r) === 'list' && !d.ids.has(r.spaceId));
     const kind = rand.pick(['ended', 'unsent', 'unanswered'] as const)!;
     const after = rand.int(kind === 'ended' ? 40 : 14);
     Object.assign(cut, { [kind]: after });
@@ -393,6 +418,8 @@ async function household(seed: number) {
     );
     say(`CUT OFF on ${d.name}, ${kind} after ${after}: ${done}`);
     for (const k of ['ended', 'unsent', 'unanswered'] as const) delete cut[k];
+    const copies = (await engine.movedIds(b.from)) ?? {};
+    for (const { spaceId: l } of lists) if (copies[l] && copies[l] !== l) unheard.add(l);
     if (kind !== 'ended') return;
     d.person = await open(held.get(engine));
     (d.player as { engine: SyncEngine }).engine = d.person.engine;
@@ -475,6 +502,9 @@ async function household(seed: number) {
     see,
     takenOut,
     takenOutSince,
+    goneIds,
+    binned,
+    twoLists,
     twice,
     mayLack,
     lacks,
@@ -546,6 +576,7 @@ async function later(h: Household) {
   say(`BACKUP on ${from.name}`);
   const b = await backup(h, from.person);
   for (const [file, list] of b.lacks) h.lacks.set(file, list);
+  for (const r of trashed(b.records)) h.binned.add(r.id);
   await mix(12);
   if (rand.chance(0.5)) await purge();
   await mix(12);
@@ -572,6 +603,9 @@ async function expectRestored(
     for (const r of await all(d.person.engine)) if (!here.has(r.id)) unheard.add(r.id);
   h.cuts.delete(to);
   const since = heard ? await h.takenOutSince(b) : undefined;
+  const gone = await h.goneIds();
+  const out = await allTakenOut(h.everyone.map((d) => d.person.engine));
+  const month = Math.max(...h.everyone.map((d) => d.player.clock.now)) - 30 * 24 * 3600_000;
   const others = {
     gone: since ?? (await h.takenOut()),
     twice,
@@ -583,11 +617,15 @@ async function expectRestored(
     // (Another device's copy: not taken for one's own once it's shared, or before it's heard of.)
     lists: (r: LocalRecord) =>
       apart || unheard.has(r.id) || !!h.world.roleOf(r.spaceId, h.friend.id),
+    purged: (r: LocalRecord) => {
+      const at = fieldsOf(r).deletedAt as string | undefined;
+      return gone.has(r.id) || (!!at && Date.parse(at) < month);
+    },
   };
   const sync = () => to.person.engine.sync();
   const players = h.everyone.map((d) => d.player);
   // (With the tasks that came back beside their duplicate)
-  const known = await expectNewer(b, h, sync, to.person, undefined, others, players);
+  const known = await expectNewer(b, h, sync, to.person, undefined, others, players, out);
   if (rand.chance(0.5)) {
     say('…AGAIN');
     if (heard) await expectSame(b, h, to.person, { played: true });
@@ -638,6 +676,6 @@ describe('a backup in the middle of things', () => {
       const to = h.rand.chance(0.7) ? on : h.rand.pick(h.devices)!;
       const heard = to === on || h.rand.chance(0.7);
       if (heard && to !== on) for (const d of [on, to]) await d.person.housekeeping();
-      await expectRestored(h, b, to, { apart: !heard });
+      await expectRestored(h, b, to, { apart: !heard || (await h.twoLists()) });
     }));
 });
