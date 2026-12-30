@@ -1,0 +1,132 @@
+# + let go among routines (tasks.add-drag-plus): it makes a routine right there, on the Routines page (between two,
+# in a category, on the empty page) and in Today, whose routines lie side by side. Read the videos frame by frame.
+app compile
+wait 8000
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap browse-routines
+wait 1200
+shot empty
+finger down new-task
+finger move 50%,45% 900
+wait 700
+shot empty-over
+finger up
+wait 1800
+shot empty-editor
+fill routine-editor-name "Stretch"
+back
+wait 900
+tap routine-editor-save
+wait 1800
+tap new-task
+wait 1500
+fill routine-editor-name "Read"
+back
+wait 900
+tap routine-editor-save
+wait 1800
+tap new-task
+wait 1500
+fill routine-editor-name "Tidy up"
+back
+wait 900
+tap routine-editor-save
+wait 1800
+shot three
+record start between
+finger down new-task
+finger move "Read" 900
+wait 900
+finger up
+wait 2000
+type "Breathe"
+wait 900
+back
+wait 900
+tap routine-editor-save
+wait 3500
+record stop
+shot between
+finger down new-task
+finger move "Read" 900
+wait 900
+shot between-over
+finger move "Tidy up" 600
+wait 900
+shot between-over-next
+finger up
+wait 1800
+record start page-cancel
+back
+wait 900
+back
+wait 3000
+record stop
+shot page-cancelled
+tap add-habit-category
+wait 1500
+key ENTER
+wait 1200
+shot category
+finger down new-task
+finger move routine-group-head 900
+wait 900
+shot category-over
+finger up
+wait 1800
+type "Journal"
+back
+wait 900
+tap routine-editor-save
+wait 3000
+shot in-category
+tap nav-slot-1
+wait 1500
+shot today
+record start today
+finger down new-task
+finger move routine-circle[2] 900
+wait 900
+finger up
+wait 2000
+type "Walk"
+wait 900
+back
+wait 900
+tap routine-editor-save
+wait 3500
+record stop
+shot today-added
+finger down new-task
+finger move routine-circle[3] 900
+wait 900
+shot today-over
+finger up
+wait 1800
+record start today-cancel
+back
+wait 900
+back
+wait 3000
+record stop
+shot today-cancelled
+# The tasks under them still take tasks.
+finger down new-task
+finger move "~Call the dentist" 900
+wait 900
+shot today-task-over
+finger move new-task 600
+finger up
+wait 800
+screen 1280x800
+wait 3000
+finger down new-task
+finger move routine-circle[2] 900
+wait 900
+shot wide-over
+finger up
+wait 2000
+shot wide-editor
