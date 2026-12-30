@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::{Value, json};
 
+use crate::diff3::common_lines;
 use crate::hlc::{format_hlc, parse_hlc};
 use crate::js::{canonical_json, cmp_utf16};
 use crate::keys::moved_record_id;
@@ -263,6 +264,22 @@ fn has_own_times(p: &Obj) -> bool {
     oldest(p) != time_of(p, "formerIds")
 }
 
+/// The lines two texts have in common: merged from it, the lines of both stay.
+fn lines_of_both(a: &str, b: &str) -> String {
+    let (a, b): (Vec<&str>, Vec<&str>) = (a.split('\n').collect(), b.split('\n').collect());
+    common_lines(&a, &b).join("\n")
+}
+
+/// Whether one device wrote at both times: the later one from what it had at the earlier.
+fn by_one_device(a: &str, b: &str) -> bool {
+    matches!((parse_hlc(a), parse_hlc(b)), (Ok(a), Ok(b)) if a.device == b.device)
+}
+
+/// Whether `text` has all the lines of `was`, in their order.
+fn has_lines(text: &str, was: &str) -> bool {
+    was.is_empty() || lines_of_both(was, text) == was
+}
+
 /// `mergeIntoMoved`: a copy made by a move (`copy`) with the changes in `kept` that weren't
 /// synced, a version of the record it was copied from: what's newer there than its last synced
 /// version (`synced`, whose `t` is the newest time it had). `None` when there's nothing to bring (TS
@@ -287,9 +304,12 @@ fn has_own_times(p: &Obj) -> bool {
 /// copied (a value cleared before is there, empty), so it comes over whatever `synced.t` is
 /// (Le10P01t). A value that was itself brought over is compared by when it was written ([`BROUGHT_AT`]),
 /// so of two changes made before the move the later one stays, whichever came here first
-/// (BN754RI5). Text merges line by line against the synced version; entries keep their own
-/// times, so they merge as always. Tests: below, and packages/kernel/test `sync/engine.test.ts`
-/// `mergeIntoMoved`.
+/// (BN754RI5). Text merges line by line against the synced version, if that's what the copy's text
+/// started from: it has all its lines, or the move is later. Else, and without a synced version,
+/// it keeps the lines of both, unless the older one is surely what the other was made from
+/// (written before the task's only move, by the same device): a line that comes back can be taken out again, a lost
+/// one can't be found. Entries keep their own times, so they merge as always. Tests: below, and
+/// packages/kernel/test `sync/engine.test.ts` `mergeIntoMoved`.
 ///
 /// # Errors
 /// What `mergeEntry` and `setFields` fail with (an unknown record type, a malformed entry).
@@ -311,6 +331,14 @@ pub fn merge_into_moved(
     // the record itself, as another device did (the done one of a repeating task). Nor where the
     // copy's only move left the values their times: it stamped `formerIds` alone.
     let by_a_move = base.is_some() && (moves(copy) != 1 || !has_own_times(copy));
+    // Whether what was written then is surely in what the move took along. Not known of a copy
+    // that moved more than once (only the last move's time is there), nor of a task that is or was
+    // done: of a repeating one, two devices may each have made it.
+    let comment = kind == "comment";
+    let moved_at = time_of(copy, if comment { "item" } else { "formerIds" });
+    let done = |p: &Obj| fields_of(p).contains_key("completedAt");
+    let once = comment || moves(copy) == 1 && !done(copy) && !done(kept);
+    let taken = |t: &str| once && cmp_utf16(t, &moved_at).is_le();
     let empty = Obj::new();
     let fields = |p: &'_ Obj| -> Obj {
         p.get("fields")
@@ -368,9 +396,36 @@ pub fn merge_into_moved(
             Some(v) => v.clone(),
         });
         let was_text = was.as_ref().and_then(Value::as_str);
-        let merges = strategy == Some(Strategy::Text) && was_text.is_some();
         let theirs = copy_fields.get(name);
         let their_time = time_of(copy, name);
+        // The two texts, the older first, with the one they merge from.
+        let texts = match (strategy, theirs) {
+            (Some(Strategy::Text), Some(Value::String(t))) => {
+                let v = value.as_str().unwrap_or_default();
+                let later = cmp_utf16(&their_time, &time).is_gt();
+                let (old, new) = if later {
+                    (v, t.as_str())
+                } else {
+                    (t.as_str(), v)
+                };
+                let was = match (was_text, base) {
+                    (Some(was), Some(b)) if has_lines(t, was) || taken(&time_of(b, name)) => {
+                        Some(Cow::Borrowed(was))
+                    }
+                    // Two devices may each have written one without the other's.
+                    (None, _)
+                        if taken(if later { &time } else { &their_time })
+                            && by_one_device(&time, &their_time) =>
+                    {
+                        None
+                    }
+                    _ => Some(Cow::Owned(lines_of_both(old, new))),
+                };
+                was.map(|was| (old, was, new))
+            }
+            _ => None,
+        };
+        let merges = strategy == Some(Strategy::Text) && (was_text.is_some() || texts.is_some());
         // Of two changes brought over, the one written later, whichever got here first.
         let there = brought(copy, name);
         let newer = theirs.is_some()
@@ -386,16 +441,10 @@ pub fn merge_into_moved(
         if !newer && !unsynced && !merges {
             continue;
         }
-        let mut next = value.clone();
-        if let (Some(Strategy::Text), Some(was), Some(Value::String(t)), Value::String(v)) =
-            (strategy, was_text, theirs, value)
-        {
-            next = Value::String(if cmp_utf16(&their_time, &time).is_gt() {
-                merge_text(v, was, t)
-            } else {
-                merge_text(t, was, v)
-            });
-        }
+        let next = match texts {
+            Some((old, was, new)) => Value::String(merge_text(old, &was, new)),
+            None => value.clone(),
+        };
         if differs(Some(&next), theirs) {
             let at = brought_at(&time, &newest);
             if strategy != Some(Strategy::Text)
@@ -1952,6 +2001,191 @@ mod tests {
         };
         assert_eq!(body("t2"), Some(json!("call Ann\ncall Bob")));
         assert_eq!(body("t5"), Some(json!("call Bob\ncall Ann")));
+    }
+
+    /// The time `t6`, of one device, or `t6b`, of another.
+    fn time(at: &str) -> String {
+        let at = at.trim_start_matches('t');
+        let wall = at.trim_end_matches('b');
+        format_hlc(&crate::hlc::HlcParts {
+            wall: wall.parse().unwrap(),
+            counter: 0,
+            device: if wall == at { "x" } else { "y" }.to_owned(),
+        })
+    }
+
+    /// What a copy with the text `copy` (its text's [`time`], its former IDs) is once an original
+    /// with the text `kept` is brought to it, and brought again. The last move was at `t5`.
+    fn body_after(
+        (copy, at, former): (&str, &str, &[&str]),
+        (kept, written): (&str, &str),
+        synced: Option<(&str, &str)>,
+        done: Option<&Value>,
+    ) -> String {
+        let of = |body: &str, at: &str| {
+            let mut fields = json!({ "title": "a", "body": body });
+            if let Some(done) = done {
+                fields["completedAt"] = done.clone();
+            }
+            payload(fields, &time("t0"), json!({ "body": time(at) }))
+        };
+        let mut there = of(copy, at);
+        there["fields"]["formerIds"] = json!(former);
+        there["ts"]["formerIds"] = json!(time("t5"));
+        let (kept, synced) = (of(kept, written), synced.map(|(body, at)| of(body, at)));
+        let bring = |to: &Obj| {
+            merge_into_moved(to, &kept, synced.as_ref(), &mut clock())
+                .unwrap()
+                .unwrap_or_else(|| to.clone())
+        };
+        let once = bring(&there);
+        assert_eq!(field(&bring(&once), "body"), field(&once, "body"), "again");
+        field(&once, "body").unwrap().as_str().unwrap().to_owned()
+    }
+
+    #[test]
+    fn texts_written_on_both_sides_since_the_move_are_both_kept() {
+        // Moved at t5, neither synced.
+        let one = &["old"][..];
+        let both = |at: &str, written: &str| {
+            body_after(("a\ncopy", at, one), ("a\nold", written), None, None)
+        };
+        assert_eq!(both("t6", "t7"), "a\ncopy\nold");
+        assert_eq!(both("t7", "t6"), "a\nold\ncopy");
+        // One side wasn't touched since: the other one's is the text, with what it took out.
+        let was = "a\nb\nc";
+        let old = body_after((was, "t1", one), ("a\nold", "t6"), None, None);
+        assert_eq!(old, "a\nold");
+        let copy = body_after(("a\ncopy", "t6", one), (was, "t1"), None, None);
+        assert_eq!(copy, "a\ncopy");
+        // An emptied one takes nothing from the other.
+        let old = body_after(("a\ncopy", "t6", one), ("", "t7"), None, None);
+        assert_eq!(old, "a\ncopy");
+    }
+
+    #[test]
+    fn a_text_from_before_the_move_goes_only_for_a_newer_one_of_the_same_device() {
+        let one = &["old"][..];
+        let bring = |copy: (&str, &str), kept: (&str, &str)| {
+            body_after((copy.0, copy.1, one), kept, None, None)
+        };
+        // Two devices wrote, neither with the other's text: one of them moved the task at t5.
+        for newer in ["t4", "t6"] {
+            assert_eq!(bring(("a\ncopy", "t3b"), ("a\nold", newer)), "a\ncopy\nold");
+            assert_eq!(bring(("a\ncopy", newer), ("a\nold", "t3b")), "a\nold\ncopy");
+        }
+        // One device wrote both: what it took out stays out.
+        for newer in ["t4", "t6"] {
+            assert_eq!(bring(("a\nb\nc", "t3"), ("a\nc", newer)), "a\nc");
+            assert_eq!(bring(("a\nc", newer), ("a\nb\nc", "t3")), "a\nc");
+        }
+    }
+
+    #[test]
+    fn texts_are_both_kept_where_the_times_do_not_say_which_is_older() {
+        // Moved again at t5: the copy's text of t3 may be from between the two moves.
+        let two = &["old", "older"][..];
+        for (at, written) in [("t3", "t6"), ("t6", "t3"), ("t3", "t4"), ("t4", "t3")] {
+            let text = body_after(("a\ncopy", at, two), ("a\nold", written), None, None);
+            let (first, then) = if at < written {
+                ("copy", "old")
+            } else {
+                ("old", "copy")
+            };
+            assert_eq!(text, format!("a\n{first}\n{then}"), "{at} {written}");
+        }
+        // The done one of a repeating task, made on two devices; also once it's open again.
+        for done in [json!("x"), Value::Null] {
+            let text = body_after(
+                ("a\ncopy", "t3", &["old"]),
+                ("a\nold", "t2"),
+                None,
+                Some(&done),
+            );
+            assert_eq!(text, "a\nold\ncopy");
+        }
+    }
+
+    #[test]
+    fn what_both_texts_have_is_there_once() {
+        let done = json!("x");
+        for done in [None, Some(&done)] {
+            for former in [&["old"][..], &["old", "older"][..]] {
+                for (at, written) in [("t6", "t7"), ("t7", "t6")] {
+                    let text = |copy: &str, kept: &str| {
+                        body_after((copy, at, former), (kept, written), None, done)
+                    };
+                    assert_eq!(text("a\nb", "a\nb"), "a\nb");
+                    assert_eq!(text("a\nb\nc", "a\nc"), "a\nb\nc");
+                    assert_eq!(text("b", "a\nb\nc"), "a\nb\nc");
+                    assert_eq!(text("a\n\nb", "a\n\nb\n\nc"), "a\n\nb\n\nc");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn two_devices_that_bring_the_same_text_to_a_copy_make_the_same_record() {
+        let at = |wall: u64, device: &str| {
+            format_hlc(&crate::hlc::HlcParts {
+                wall,
+                counter: 0,
+                device: device.to_owned(),
+            })
+        };
+        let of = |body: &str, written: String, former: Value| {
+            let fields = json!({ "title": "a", "body": body, "formerIds": former });
+            let ts = json!({ "body": written, "formerIds": at(5, "x") });
+            payload(fields, &at(1, "x"), ts)
+        };
+        for (first, then) in [(6, 7), (7, 6)] {
+            let copy = of("a\ncopy", at(first, "x"), json!(["old"]));
+            let kept = of("a\nold", at(then, "x"), Value::Null);
+            // Neither asks its own clock.
+            let bring = |to: &Obj| {
+                merge_into_moved(to, &kept, None, &mut |_| panic!("the clock isn't asked")).unwrap()
+            };
+            let (one, other) = (bring(&copy).unwrap(), bring(&copy).unwrap());
+            assert_eq!(one, other);
+            assert_eq!(merge_payloads(&one, &other, Some(&copy)).unwrap(), one);
+            // One that has the other's already has nothing to write.
+            assert_eq!(bring(&one), None);
+            // Nor does a line added on one of them since go.
+            let mut more = one.clone();
+            more["fields"]["body"] = json!("a\ncopy\nold\nmore");
+            more["ts"]["body"] = json!(at(9, "y"));
+            assert_eq!(bring(&more), None);
+        }
+    }
+
+    #[test]
+    fn lines_synced_to_the_original_after_the_move_come_along() {
+        let one = &["old"][..];
+        for (at, written) in [("t1", "t6"), ("t7", "t6"), ("t7", "t8")] {
+            let synced = Some(("a\nsynced", "t6"));
+            let text = body_after(("a\ncopy", at, one), ("a\nsynced", written), synced, None);
+            assert!(text.contains("copy") && text.contains("synced"), "{text}");
+        }
+        // Moved again since: the last move's time doesn't say it.
+        let synced = Some(("a\nsynced", "t4"));
+        let two = &["old", "older"][..];
+        let text = body_after(("a\ncopy", "t3", two), ("a\nsynced", "t4"), synced, None);
+        assert_eq!(text, "a\ncopy\nsynced");
+    }
+
+    #[test]
+    fn a_line_taken_out_on_one_side_stays_out_with_the_version_both_started_from() {
+        let was = Some(("a\nb\nc", "t1"));
+        let one = &["old"][..];
+        // Taken out of the copy, a line added to the original; and the other way round.
+        let text = body_after(("a\nc", "t6", one), ("a\nb\nc\nd", "t7"), was, None);
+        assert_eq!(text, "a\nc\nd");
+        let text = body_after(("a\nb\nc\nd", "t6", one), ("a\nc", "t7"), was, None);
+        assert_eq!(text, "a\nc\nd");
+        // Also in one that moved twice, while the copy has all the lines of that version.
+        let two = &["old", "older"][..];
+        let text = body_after(("a\nb\nc\nd", "t6", two), ("a\nc", "t7"), was, None);
+        assert_eq!(text, "a\nc\nd");
     }
 
     #[test]

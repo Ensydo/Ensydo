@@ -3814,6 +3814,52 @@ describe('SyncEngine', () => {
         }
       });
 
+      it.each([
+        ['the same notes', 'big ones\nsoil', 'big ones\nsoil', ['big ones', 'soil']],
+        ['one with more', 'big ones\nsoil', 'big ones\nsoil\npots', ['big ones', 'pots', 'soil']],
+        ['other ones', 'big ones\nsoil', 'big ones\npots', ['big ones', 'pots', 'soil']],
+      ])(
+        'has the notes of both once, moved on one before the other syncs: %s',
+        async (_, mine, theirs, both) => {
+          for (const swapped of [false, true]) {
+            const { a, b, list } = await twoDevices();
+            const other = await createList(a, { name: 'Other', order: 'a1' });
+            const id = await createItem(a, list, {
+              title: 'water plants',
+              body: 'big ones',
+              order: 'a0',
+              start: { date: '2026-10-11', time: null },
+              repeat: { freq: 'daily', interval: 1 },
+            });
+            for (const e of [a, b]) await e.sync();
+            const copy = (await completeItem(a, id, day))!;
+            expect(await completeItem(b, id, day)).toBe(copy);
+            for (const [e, body] of swapped
+              ? ([
+                  [b, theirs],
+                  [a, mine],
+                ] as const)
+              : ([
+                  [a, mine],
+                  [b, theirs],
+                ] as const)) {
+              await updateItem(e, copy, { body });
+              await tick();
+            }
+            await b.sync();
+            const moved = await moveTree(b, copy, other);
+            await b.sync();
+            // Again on both: nothing comes a second time.
+            for (const e of [a, b, a, b, a, b]) {
+              await e.sync();
+              if (e === a) expect((await bodyOf(a, moved)).split('\n').sort()).toEqual(both);
+            }
+            expect(await bodyOf(b, moved)).toBe(await bodyOf(a, moved));
+            for (const e of [a, b]) expect(await e.storage.get(copy)).toBeFalsy();
+          }
+        },
+      );
+
       it('leaves out what was written after the other device had moved on', async () => {
         const { a, b, id, copy } = await notesOnBoth('big ones', 'big ones\nsoil', 'big ones');
         expect(await completeItem(b, id, day)).toBe(copy);
@@ -8010,7 +8056,7 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
 
   describe('a move cut off once its copies were written (mpSMH99I)', () => {
     /** A task with a comment and a subtask, in both lists: the app closed before the purge */
-    async function cutOff(synced = true, seq = 0) {
+    async function cutOff(synced: boolean | 'only the lists' = true, seq = 0) {
       const server = new FakeServer();
       server.seq = seq;
       const masterKey = await generateKey();
@@ -8026,10 +8072,11 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       const a = await start();
       const from = await createList(a, { name: 'From', order: 'a0' });
       const to = await createList(a, { name: 'To', order: 'a1' });
+      if (synced === 'only the lists') await a.sync();
       const x = await createItem(a, from, { title: 'x', body: 'one\ntwo', order: 'a0' });
       await createComment(a, x, { body: 'on x', author: userId });
       const kid = await createItem(a, from, { title: 'kid', order: 'a0', parent: x });
-      if (synced) await a.sync();
+      if (synced === true) await a.sync();
       let copy = '';
       // Never returns: closed when the caller hears of the copies.
       void moveTree(a, x, to, null, (was, id) => {
@@ -8223,6 +8270,53 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       await phone.sync();
       return phone;
     };
+
+    it.each(['the old one', 'the copy'] as const)(
+      'keeps what was written in both once the old list is deleted elsewhere, %s written first, wherever the app is closed (AfgZ1ESQ)',
+      async (first) => {
+        let cut = true;
+        for (let writes = 0; cut; writes++) {
+          const c = await cutOff('only the lists');
+          const phone = await phoneOf(c);
+          await purgeList(phone, c.from);
+          await phone.sync();
+          const texts = [
+            [c.x, 'one\ntwo\nin the old one'],
+            [c.copy, 'one\ntwo\nin the copy'],
+          ] as const;
+          for (const [id, body] of first === 'the copy' ? [...texts].reverse() : texts)
+            await updateItem(c.tab, id, { body });
+          cut = await closedAfter(c.storage, writes, () => c.tab.sync());
+          const b = cut ? await c.start() : c.tab;
+          for (const e of [b, phone, b, phone, b]) await e.sync();
+          const added = ['in the old one', 'in the copy'];
+          if (first === 'the copy') added.reverse();
+          for (const e of [b, phone]) {
+            const body = (await fieldsOf(e, c.copy)).body as string;
+            expect(body, `${writes} writes`).toBe(['one', 'two', ...added].join('\n'));
+          }
+          expect(await b.rescued()).toEqual([]);
+        }
+      },
+      60_000,
+    );
+
+    it('takes along lines synced to the old one after the move, with a change made offline (AfgZ1ESQ)', async () => {
+      const c = await cutOff();
+      await c.tab.sync();
+      await updateItem(c.tab, c.x, { body: 'one\ntwo\nthree' });
+      await updateItem(c.tab, c.copy, { body: 'zero\none\ntwo' });
+      await c.tab.sync();
+      const phone = await phoneOf(c);
+      await updateItem(phone, c.x, { title: 'renamed' });
+      await purgeList(c.tab, c.from);
+      for (const e of [c.tab, phone, c.tab]) await e.sync();
+      for (const e of [c.tab, phone])
+        expect(await fieldsOf(e, c.copy)).toMatchObject({
+          title: 'renamed',
+          body: 'zero\none\ntwo\nthree',
+        });
+    });
 
     it('leaves the one that is left where another device removed the other as one too many', async () => {
       const ways = {
