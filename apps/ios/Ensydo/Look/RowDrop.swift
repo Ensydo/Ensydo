@@ -1,0 +1,62 @@
+import EnsydoKit
+import SwiftUI
+import UIKit
+
+/// Takes the plus on a part of a List's row, laid over it. There SwiftUI's `onDrop` is told where
+/// the plus is, but not that it was let go: the List keeps that for itself. iOS asks the innermost
+/// view that a drag hits, so this one is hit by drags, and by nothing else.
+struct RowDrop: UIViewRepresentable {
+  /// Where the plus is; nil: it left.
+  let over: (CGPoint?) -> Void
+  let letGo: (CGPoint) -> Void
+
+  func makeUIView(context: Context) -> Place { Place() }
+
+  func updateUIView(_ place: Place, context: Context) {
+    place.over = over
+    place.letGo = letGo
+  }
+
+  final class Place: UIView, UIDropInteractionDelegate {
+    var over: (CGPoint?) -> Void = { _ in }
+    var letGo: (CGPoint) -> Void = { _ in }
+
+    override init(frame: CGRect) {
+      super.init(frame: frame)
+      addInteraction(UIDropInteraction(delegate: self))
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    /// A drag comes as an event of a kind that UIKit has no name for.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+      switch event?.type {
+      case nil, .touches, .motion, .remoteControl, .presses, .scroll, .hover, .transform: nil
+      default: bounds.contains(point) ? self : nil
+      }
+    }
+
+    func dropInteraction(_: UIDropInteraction, canHandle session: any UIDropSession) -> Bool {
+      session.localDragSession != nil && session.canLoadObjects(ofClass: NSString.self)
+    }
+
+    func dropInteraction(
+      _: UIDropInteraction, sessionDidUpdate session: any UIDropSession
+    ) -> UIDropProposal {
+      over(session.location(in: self))
+      return UIDropProposal(operation: .move)
+    }
+
+    func dropInteraction(_: UIDropInteraction, sessionDidExit _: any UIDropSession) { over(nil) }
+    func dropInteraction(_: UIDropInteraction, sessionDidEnd _: any UIDropSession) { over(nil) }
+
+    func dropInteraction(_: UIDropInteraction, performDrop session: any UIDropSession) {
+      over(nil)
+      let at = session.location(in: self)
+      _ = session.loadObjects(ofClass: NSString.self) { [weak self] items in
+        guard (items.first as? NSString)?.isEqual(to: AddedFrom.plus) == true else { return }
+        self?.letGo(at)
+      }
+    }
+  }
+}
