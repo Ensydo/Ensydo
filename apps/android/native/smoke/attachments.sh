@@ -193,8 +193,8 @@ scroll_card() {
   size=$(adb shell wm size | sed -n 's/.*size: \([0-9]*x[0-9]*\).*/\1/p' | tail -1)
   w=${size%x*} h=${size#*x}
   for _ in $(seq 1 "$1"); do
-    for _ in 1 2 3; do adb shell input swipe $((w / 2)) $((h * 8 / 10)) $((w / 2)) $((h * 3 / 10)) 150; sleep 0.8; done
-    adb shell input swipe $((w / 2)) $((h * 45 / 100)) $((w / 2)) $((h * 6 / 10)) 100
+    for _ in 1 2 3; do swipe $((w / 2)) $((h * 8 / 10)) $((w / 2)) $((h * 3 / 10)); sleep 0.8; done
+    swipe $((w / 2)) $((h * 45 / 100)) $((w / 2)) $((h * 6 / 10))
     sleep 1.5
   done
   look
