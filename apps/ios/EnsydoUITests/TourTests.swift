@@ -1275,48 +1275,41 @@ nonisolated final class TourTests: XCTestCase {
     }
   }
 
-  // A TRIAL, never to land: a tap on the news just as a banner of iOS's over it goes
-  // (testLogInAndSync, Mac run 52730925775).
-  @MainActor func testNews1() { newsTaps(1) }
-  @MainActor func testNews2() { newsTaps(2) }
-  @MainActor func testNews3() { newsTaps(3) }
-  @MainActor func testNews4() { newsTaps(4) }
+  // A TRIAL, never to land: taps on the news on a busy machine, each way of building it.
+  @MainActor func testNews1() { newsTaps("now") }
+  @MainActor func testNews2() { newsTaps("noswipe") }
+  @MainActor func testNews3() { newsTaps("stillglass") }
+  @MainActor func testNews4() { newsTaps("tap") }
+  @MainActor func testNews5() { newsTaps("control") }
 
-  @MainActor private func newsTaps(_ part: Int) {
+  @MainActor private func newsTaps(_ arm: String) {
     continueAfterFailure = true
-    let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    let app = launch("-demo", "YES", "-newstrial", "YES", "-toast", "60")
-    if home.buttons["Allow"].waitForExistence(timeout: 15) { home.buttons["Allow"].tap() }
+    let app = launch("-demo", "YES", "-newstrial", arm, "-toast", "900")
     let pill = app.buttons["own news"]
-    let banner = home.descendants(matching: .any).matching(
-      NSPredicate(format: "label CONTAINS '1 overdue'")
-    ).firstMatch
     let news = app.buttons["news"]
     func until(_ seconds: Double, _ what: () -> Bool) -> Bool {
       let end = Date().addingTimeInterval(seconds)
       while Date() < end { if what() { return true } }
       return false
     }
-    // Where it is, taken once: the tap itself then looks for nothing.
     guard pill.waitForExistence(timeout: 60) else { return XCTFail("no pill at all") }
     let spot = pill.frame
     let point = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
       .withOffset(CGVector(dx: spot.midX, dy: spot.midY))
-    for turn in 1...15 {
-      // Right as the banner goes; a second later; three seconds later.
-      let rest = [0.0, 1, 3][turn % 3]
-      let came = until(30) { banner.exists }
-      let went = until(30) { !banner.exists }
-      let gone = Date()
-      if rest > 0 { usleep(UInt32(rest * 1_000_000)) }
-      let there = pill.exists
-      let from = Date().timeIntervalSince(gone)
+    let end = Date().addingTimeInterval(270)
+    var (turns, missed) = (0, 0)
+    while Date() < end {
+      guard until(20, { pill.exists }) else { print(" | NEWS \(arm) no pill"); continue }
+      usleep(500_000)
+      turns += 1
       point.tap()
-      let opened = until(3) { news.exists }
-      print(
-        " | NEWS rest \(Int(rest)) \(part)/\(turn) banner \(came) went \(went) pill \(there) "
-          + "tapped after \(String(format: "%.2f", from)) \(opened ? "opened" : "NOT OPENED")")
+      if !until(3, { news.exists || !pill.exists }) {
+        missed += 1
+        print(" | NEWS \(arm) \(turns) NOT OPENED")
+      }
+      _ = until(5) { !news.exists }
     }
+    print(" | NEWS \(arm) \(turns) taps, \(missed) not opened")
   }
 
   // @feature:tasks.drag-reorder

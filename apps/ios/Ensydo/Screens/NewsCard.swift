@@ -17,6 +17,8 @@ struct NewsHost: View {
   @Environment(Session.self) private var session
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @State private var opened = false
+  /// A TRIAL: now, noswipe, stillglass, tap, control.
+  private static let arm = UserDefaults.standard.string(forKey: "newstrial")
   @State private var drag = CGSize.zero
   @State private var held = false
 
@@ -51,7 +53,7 @@ struct NewsHost: View {
         card(shown)
           .offset(drag)
           // @feature:updates.card-swipe-away
-          .gesture(swipe(shown))
+          .gesture(swipe(shown), including: Self.arm == "noswipe" ? .subviews : .all)
           .accessibilityAction(named: "Close") { gone(shown) }
           .transition(.move(edge: .top).combined(with: .opacity))
           // Opened, it has its whole time again to be read.
@@ -66,21 +68,16 @@ struct NewsHost: View {
     .onChange(of: shown?.key) { (drag, held) = (.zero, false) }
     .onChange(of: session.news.own == nil) { opened = false }
     .task {
-      // A TRIAL, never to land: every 14 s the pill anew, and with it a banner of iOS's.
-      guard UserDefaults.standard.bool(forKey: "newstrial"), await session.trialAllowed() else { return }
-      for round in 1...200 {
-        session.news.trial(0)
-        try? await Task.sleep(for: .seconds(1))
-        if Task.isCancelled { return }
-        session.news.trial(round)
-        let content = UNMutableNotificationContent()
-        content.title = "1 overdue"
-        content.body = "Pay the electricity bill"
-        try? await UNUserNotificationCenter.current().add(
-          UNNotificationRequest(identifier: "trial \(round)", content: content, trigger: nil))
-        try? await Task.sleep(for: .seconds(13))
-        if Task.isCancelled { return }
-      }
+      // A TRIAL, never to land: a pill, and a new one a moment after it was opened.
+      guard Self.arm != nil else { return }
+      session.news.trial(1)
+    }
+    .task(id: opened) {
+      guard Self.arm != nil, opened, let own = session.news.own else { return }
+      try? await Task.sleep(for: .seconds(1.2))
+      session.news.trial(0)
+      try? await Task.sleep(for: .seconds(0.4))
+      session.news.trial(own.round + 1)
     }
   }
 
@@ -149,22 +146,37 @@ struct NewsHost: View {
           }
         }
       } else {
-        Button { opened = true } label: {
-          HStack(spacing: 10) {
-            disc(icon(own), 32)
-            Text(verbatim: Words.title(own)).type(Typography.row).fontWeight(.semibold)
-              .foregroundStyle(Tone.foreground).lineLimit(1)
-            Glyph(.chevronDown, 16).foregroundStyle(Tone.mutedForeground)
-          }
-          .padding(.leading, 8).padding(.trailing, 16)
-          .frame(minHeight: 48)
-          .contentShape(.capsule)
+        switch Self.arm {
+        case "stillglass":
+          Button { opened = true } label: { pill(own) }
+            .buttonStyle(.plain).accessibilityIdentifier("own news")
+            .modifier(StillGlass())
+        case "tap":
+          pill(own).floating()
+            .onTapGesture { opened = true }
+            .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("own news")
+        case "control":
+          pill(own).floating().accessibilityHidden(true)
+            .overlay { TrialTap { opened = true } }
+        default:
+          Button { opened = true } label: { pill(own) }
+            .buttonStyle(.plain).accessibilityIdentifier("own news").floating()
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("own news")
-        .floating()
       }
     }
+  }
+
+  private func pill(_ own: News.Own) -> some View {
+    HStack(spacing: 10) {
+      disc(icon(own), 32)
+      Text(verbatim: Words.title(own)).type(Typography.row).fontWeight(.semibold)
+        .foregroundStyle(Tone.foreground).lineLimit(1)
+      Glyph(.chevronDown, 16).foregroundStyle(Tone.mutedForeground)
+    }
+    .padding(.leading, 8).padding(.trailing, 16)
+    .frame(minHeight: 48)
+    .contentShape(.capsule)
   }
 
   private func frame(
@@ -227,5 +239,28 @@ struct NewsHost: View {
       .frame(width: size, height: size)
       .background(Tone.primaryText.opacity(0.14), in: .circle)
       .accessibilityHidden(true)
+  }
+}
+
+private struct StillGlass: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(iOS 26, *) { content.glassEffect(.regular, in: Capsule()) } else { content }
+  }
+}
+
+private struct TrialTap: UIViewRepresentable {
+  let action: () -> Void
+  func makeUIView(context: Context) -> Control {
+    let view = Control()
+    view.isAccessibilityElement = true
+    view.accessibilityTraits = .button
+    view.accessibilityIdentifier = "own news"
+    view.addTarget(view, action: #selector(Control.tapped), for: .touchUpInside)
+    return view
+  }
+  func updateUIView(_ view: Control, context: Context) { view.action = action }
+  final class Control: UIControl {
+    var action: () -> Void = {}
+    @objc func tapped() { action() }
   }
 }
