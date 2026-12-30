@@ -436,6 +436,27 @@ struct SharedListTests {
     ben.close()
   }
 
+  // @feature:share.routines
+  @Test func anAddressNobodyHasCantBeInvitedWithoutMail() async throws {
+    let (ann, _) = try await person("ann")
+    let editor = RoutineEditor(ann)
+    editor.start()
+    editor.name = "Water the plants"
+    let made = try #require(await editor.save())
+    let sharing = RoutineSharing(made, ann)
+    sharing.start()
+    defer { sharing.stop() }
+    await until { sharing.current && sharing.ready }
+    sharing.add("nobody-\(UUID().uuidString.lowercased())@example.com")
+    await until { sharing.canShare }
+    #expect(sharing.share())
+    // Said, not asked: Share emails whoever has no account.
+    await until { ann.undoable != nil || !ann.shareAsks.isEmpty }
+    #expect(ann.undoable?.kind == "routineInviteFailed" && ann.shareAsks.isEmpty)
+    #expect(ann.problem == nil)
+    ann.close()
+  }
+
   // @feature:share.area
   // @feature:share.groups
   // @feature:share.agents
