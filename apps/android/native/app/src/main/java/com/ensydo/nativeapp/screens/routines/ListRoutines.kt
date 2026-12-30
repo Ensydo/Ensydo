@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
@@ -114,6 +115,7 @@ fun LazyListScope.routineBlock(
     /** The page + is dragged over, and where by each row it makes a new routine ([routineSpots]). */
     plus: Chrome? = null,
     spots: (ListRoutine) -> Pair<PlusSpot?, PlusSpot?> = { r -> routineSpots(routines.map { it.id }, r.id) },
+    below: (ListRoutine) -> RoutineSpot? = { r -> RoutineSpot.Beside(r.id, before = false) },
     head: @Composable () -> Unit,
 ) {
     if (routines.isEmpty()) return
@@ -123,36 +125,46 @@ fun LazyListScope.routineBlock(
     if (folded) return
     itemsIndexed(routines, key = { _, it -> "$key/" + it.id }, contentType = { _, _ -> "routine" }) { i, r ->
         val (before, after) = spots(r)
-        Grounded(groups, group, groupPlace(i, routines.size, groups?.look?.headed == true)) { ListRoutineRow(r, taps, faces[r.listId].orEmpty(), groupGlide(unfolded = unfolded).plusRoutine(plus, r.id, before, after), swipe = true) }
+        Grounded(groups, group, groupPlace(i, routines.size, groups?.look?.headed == true)) { ListRoutineRow(r, taps, faces[r.listId].orEmpty(), groupGlide(unfolded = unfolded).plusRoutine(plus, r.id, before, after), swipe = true, below = routineBelow(plus, below(r))) }
     }
 }
 
-/** Where + makes a new routine by [id] among its group's [ids]: above it, and below the last. */
+/** Where + makes a new routine by [id] among its group's [ids], [category]'s ([RoutineSpot.Beside]): above it, and below the last. */
 // @feature:tasks.add-drag-plus
-internal fun routineSpots(ids: List<String>, id: String): Pair<PlusSpot.Routine, PlusSpot.Routine?> =
-    PlusSpot.Routine(RoutineSpot.Beside(id, before = true)) to PlusSpot.Routine(RoutineSpot.Beside(id, before = false)).takeIf { ids.last() == id }
+internal fun routineSpots(ids: List<String>, id: String, category: String? = null): Pair<PlusSpot.Routine, PlusSpot.Routine?> =
+    PlusSpot.Routine(RoutineSpot.Beside(id, before = true, category)) to PlusSpot.Routine(RoutineSpot.Beside(id, before = false, category)).takeIf { ids.last() == id }
+
+/** TalkBack's way to + dragged below a routine: a new one at [spot], as a task's row has (null: not there). */
+// @feature:tasks.add-drag-plus
+@Composable
+internal fun routineBelow(ui: Chrome?, spot: RoutineSpot?): List<CustomAccessibilityAction> {
+    val label = stringResource(R.string.add_routine_below)
+    if (ui == null || spot == null) return emptyList()
+    return listOf(CustomAccessibilityAction(label) { ui.openRoutineEditor(RoutineEditing.New(spot = spot)); true })
+}
 
 /**
  * A routine's row (`ListHabitRow.svelte`), laid out as a task's row: today's check (or, for an
  * Each-of-us routine the user isn't in, its icon), the name, how far it is, who checked in today,
  * Today's list name, and Join at the end. The whole row opens its details. With [swipe] (not in a
  * board's column, where a sideways swipe scrolls the board) a swipe checks in or skips today
- * ([routineSwipes]), and TalkBack offers both as actions.
+ * ([routineSwipes]), and TalkBack offers both as actions, and what's [below] ([routineBelow]).
  */
 // @feature:habits.in-list @feature:habits.today-strip
 @Composable
-fun ListRoutineRow(r: ListRoutine, taps: RoutineTaps, people: Map<String, CardAssignee> = emptyMap(), modifier: Modifier = Modifier, swipe: Boolean = false) {
+fun ListRoutineRow(r: ListRoutine, taps: RoutineTaps, people: Map<String, CardAssignee> = emptyMap(), modifier: Modifier = Modifier, swipe: Boolean = false, below: List<CustomAccessibilityAction> = emptyList()) {
     val c = LocalColors.current
     val density = LocalRowDensity.current
     val ink = c.routineInk(r.color)
     val name = r.name.ifEmpty { stringResource(R.string.untitled) }
     // @feature:habits.swipe
     val swipes = if (swipe) routineSwipes(r, taps) else null
+    val actions = swipes?.accessibility.orEmpty() + below
     RoutineSwipeBox(swipes?.actions, modifier.fillMaxWidth().rowFrame()) { fill -> Box(
         fill
             .fillMaxWidth()
             .tap { taps.open(r.id) }
-            .then(if (swipes != null) Modifier.semantics { customActions = swipes.accessibility } else Modifier)
+            .then(if (actions.isNotEmpty()) Modifier.semantics { customActions = actions } else Modifier)
             .testTag("list-habit")
             .padding(start = 8.dp, end = 8.dp, top = density.top, bottom = density.bottom),
     ) {

@@ -81,6 +81,9 @@ class Chrome {
     /** Taps on + count towards showing that it can be dragged ([PlusDemo]). */
     var plusTeaches = false
 
+    /** The page is the Routines page: + dragged anywhere on it makes a routine; elsewhere only by its routines. */
+    internal var plusRoutines = false
+
     /** A note can be added there too (not in Today or Upcoming). */
     var plusNotes = true
 

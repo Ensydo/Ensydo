@@ -64,6 +64,9 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.routines.ListRoutine
 import com.ensydo.nativeapp.screens.routines.RoutineIcon
 import com.ensydo.nativeapp.screens.routines.RoutineSpot
+import com.ensydo.nativeapp.screens.routines.routineBelow
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
 import com.ensydo.nativeapp.screens.routines.progressText
 import com.ensydo.nativeapp.screens.routines.routineInk
@@ -165,7 +168,7 @@ internal fun RoutineCircles(
             ) {
                 items(order, key = { it.id }, contentType = { "routine" }) { r ->
                     val (before, after) = todaySpots(order, r, across = true)
-                    Box(Modifier.plusCell(plus, r.id, before, after, width + GAP, CIRCLE)) { RoutineCircle(r, taps, faces[r.listId].orEmpty(), width, names.height) }
+                    Box(Modifier.plusCell(plus, r.id, before, after, width + GAP, CIRCLE)) { RoutineCircle(r, taps, faces[r.listId].orEmpty(), width, names.height, routineBelow(plus, todayBelow(r))) }
                 }
                 taps.add?.let { add ->
                     item(key = "new", contentType = "new") { Box(Modifier.plusCell(plus, null, null, null, width + GAP)) { NewCircle(add, width, names.height) } }
@@ -195,10 +198,13 @@ internal fun circlePitch(width: Dp, count: Int, least: Dp, most: Dp, inset: Dp =
 // @feature:tasks.add-drag-plus
 internal fun todaySpots(shown: List<ListRoutine>, r: ListRoutine, across: Boolean = false): Pair<PlusSpot.Routine?, PlusSpot.Routine?> {
     val last = shown.lastOrNull { !it.done }
-    val before = PlusSpot.Routine(RoutineSpot.Beside(r.id, before = true, today = true), across).takeIf { if (last == null) r === shown.first() else !r.done }
-    val after = PlusSpot.Routine(RoutineSpot.Beside(r.id, before = false, today = true), across).takeIf { r === last }
+    val before = PlusSpot.Routine(RoutineSpot.Beside(r.id, before = true, category = ""), across).takeIf { if (last == null) r === shown.first() else !r.done }
+    val after = PlusSpot.Routine(RoutineSpot.Beside(r.id, before = false, category = ""), across).takeIf { r === last }
     return before to after
 }
+
+/** The spot right below [r] of Today's; null: it's done, and a new one isn't. */
+internal fun todayBelow(r: ListRoutine): RoutineSpot? = RoutineSpot.Beside(r.id, before = false, category = "").takeUnless { r.done }
 
 /** [routines] in the order they were first shown in: the core puts done ones last, but a circle doesn't move under the finger. */
 @Composable
@@ -207,17 +213,19 @@ private fun steadyOrder(routines: List<ListRoutine>): List<ListRoutine> {
     return remember(routines) { steady(kept[0], routines).also { now -> kept[0] = now.map { it.id } } }
 }
 
-/** [now] with those of [before] in their old order; anything else as the core has it, when it differs in more than order. */
+/** [now] with those of [before] in their old order, and each new one after the one the core has it after. */
 internal fun steady(before: List<String>, now: List<ListRoutine>): List<ListRoutine> {
-    if (before.size != now.size) return now
     val byId = now.associateBy { it.id }
-    return before.map { byId[it] ?: return now }
+    val out = before.mapNotNullTo(ArrayList(now.size)) { byId[it] }
+    val old = before.toSet()
+    now.forEachIndexed { i, r -> if (r.id !in old) out.add(if (i == 0) 0 else out.indexOfFirst { it.id == now[i - 1].id } + 1, r) }
+    return out
 }
 
 /** One routine: a ring filling in its colour round its icon; done, a filled circle with a tick. Its name under it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RoutineCircle(r: ListRoutine, taps: RoutineTaps, people: Map<String, CardAssignee>, width: Dp, nameHeight: Dp) {
+private fun RoutineCircle(r: ListRoutine, taps: RoutineTaps, people: Map<String, CardAssignee>, width: Dp, nameHeight: Dp, below: List<CustomAccessibilityAction>) {
     val c = LocalColors.current
     val ink = c.routineInk(r.color)
     val avoid = r.kind == "avoid"
@@ -259,6 +267,7 @@ private fun RoutineCircle(r: ListRoutine, taps: RoutineTaps, people: Map<String,
                 .semantics {
                     contentDescription = label
                     if (state != null) stateDescription = state
+                    if (below.isNotEmpty()) customActions = below
                 }
                 .testTag("routine-circle")
                 .then(

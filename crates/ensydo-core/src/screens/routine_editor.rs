@@ -1179,7 +1179,10 @@ pub fn editor<'a>(
             spot,
             given,
         } => {
-            let place = spot.and_then(|s| place_at(&view.habits, &s));
+            let place = spot.and_then(|s| {
+                let lists: Vec<String> = list_choices(view).map(|(id, _)| id.clone()).collect();
+                place_at(&view.habits, &lists, &s)
+            });
             let (list, category) = match &place {
                 Some(p) => (p.list_id.clone(), p.category.clone()),
                 None => (list, category),

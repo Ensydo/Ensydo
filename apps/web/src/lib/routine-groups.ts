@@ -147,3 +147,15 @@ export function cardLabel(
   const name = h.category ? f.categoryName(h.category) : undefined;
   return name ? { category: name } : null;
 }
+
+/**
+ * What the spots beside the routines of group `key` say when + is let go there: among a
+ * category's, a new one is of that category, whoever's stand there; by list, its neighbour says
+ * whose it is. `null`: none, among the shared ones a new one (shared with nobody yet) has no place.
+ */
+export const spotsIn = (key: string): { category?: string } | null =>
+  key === SHARED_WITH_ME || key === WITH_PEOPLE
+    ? null
+    : key === ONLY_ME || key.startsWith('list:')
+      ? {}
+      : { category: key };

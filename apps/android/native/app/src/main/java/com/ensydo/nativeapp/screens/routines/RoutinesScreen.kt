@@ -69,6 +69,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -471,20 +472,19 @@ private fun LazyListScope.routines(
     val pitch = (room + CARD_GAP) / columns
     for (g in model.groups) {
         val heading = heading(g.head, model.headed)
-        val ids = g.routines.map { it.id }
         // @feature:tasks.add-drag-plus
-        val end = if (heading && (g.key in folded || ids.isEmpty())) endSpot(g) else null
+        val end = if (heading && (g.key in folded || g.routines.isEmpty())) endSpot(g) else null
         if (heading) item(key = "group:" + g.key, contentType = "group") { Box(Modifier.plusTarget(ui, end)) { GroupHeading(g, c, categories, files.drag, g.key in folded, onToggleFold?.let { { it(g.key) } }) } }
         // @feature:habits.categories
         if (heading && g.key in folded) continue
         when (view) {
             RoutinesView.Table -> items(g.routines, key = { g.key + "/" + it.id }, contentType = { "routine" }) { r ->
-                val (before, after) = routineSpots(ids, r.id)
-                RoutineRow(r, c, Modifier.plusRoutine(ui, r.id, before, after).padding(horizontal = 8.dp, vertical = 1.dp), table ?: TableDays(r.recent.size, r.recent.size), pan, onDay = { taps.onDay(r.id, it) }, drag = files.drag, onFile = files.sheet) { taps.onOpen(r.id) }
+                val (before, after) = groupSpots(g, r.id)
+                RoutineRow(r, c, Modifier.plusRoutine(ui, r.id, before, after).padding(horizontal = 8.dp, vertical = 1.dp), table ?: TableDays(r.recent.size, r.recent.size), pan, onDay = { taps.onDay(r.id, it) }, drag = files.drag, onFile = files.sheet, below = belowIn(g, r.id, ui)) { taps.onOpen(r.id) }
             }
             RoutinesView.Compact -> items(g.routines, key = { g.key + "/" + it.id }, contentType = { "line" }) { r ->
-                val (before, after) = routineSpots(ids, r.id)
-                RoutineLine(r, c, Modifier.plusRoutine(ui, r.id, before, after).padding(horizontal = 8.dp), { taps.onRing(r.id) }, { taps.onHold(r.id) }, files.drag, files.sheet) { taps.onOpen(r.id) }
+                val (before, after) = groupSpots(g, r.id)
+                RoutineLine(r, c, Modifier.plusRoutine(ui, r.id, before, after).padding(horizontal = 8.dp), { taps.onRing(r.id) }, { taps.onHold(r.id) }, files.drag, files.sheet, belowIn(g, r.id, ui)) { taps.onOpen(r.id) }
             }
             else -> {
                 // A row of cards an item (one card a row on a phone but Month's two), keyed by its
@@ -495,13 +495,13 @@ private fun LazyListScope.routines(
                     val n = minOf(columns, g.routines.size - from)
                     CardRow(columns, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), n = n, cell = { k, m ->
                         val r = g.routines[from + k]
-                        val (before, after) = routineSpots(ids, r.id)
+                        val (before, after) = groupSpots(g, r.id)
                         // (In one column they part as rows do; side by side by a card, but below the last when its row is full.)
                         val by = if (columns == 1) {
                             Modifier.plusRoutine(ui, r.id, before, after)
                         } else {
                             val next = after?.takeIf { k < columns - 1 }
-                            Modifier.plusTarget(ui, after.takeIf { next == null }).plusCell(ui, r.id, before.copy(across = true), next?.copy(across = true), pitch)
+                            Modifier.plusTarget(ui, after.takeIf { next == null }).plusCell(ui, r.id, before?.copy(across = true), next?.copy(across = true), pitch)
                         }
                         RoutineCard(
                             r, view, model.today, model.days, model.month, c, m.then(by),
@@ -511,6 +511,7 @@ private fun LazyListScope.routines(
                             onHold = { taps.onHold(r.id) },
                             drag = files.drag,
                             onFile = files.sheet,
+                            below = belowIn(g, r.id, ui),
                         ) { taps.onOpen(r.id) }
                     })
                 }
@@ -526,10 +527,23 @@ private fun LazyListScope.routines(
     }
 }
 
+/** Where + makes a new routine by [id] of [g] ([routineSpots]): not among those shared with the user or with people, a new one is shared with nobody yet. */
+private fun groupSpots(g: RoutineGroup, id: String): Pair<PlusSpot.Routine?, PlusSpot.Routine?> = when (val h = g.head) {
+    GroupHead.Shared, GroupHead.People -> null to null
+    GroupHead.None -> routineSpots(g.routines.map { it.id }, id, category = "")
+    is GroupHead.Category -> routineSpots(g.routines.map { it.id }, id, h.id)
+    GroupHead.Mine, is GroupHead.List -> routineSpots(g.routines.map { it.id }, id)
+}
+
+/** The same as TalkBack's action on [id], right below it. */
+@Composable
+private fun belowIn(g: RoutineGroup, id: String, ui: Chrome): List<CustomAccessibilityAction> =
+    routineBelow(ui, ((groupSpots(g, id).first?.at) as? RoutineSpot.Beside)?.copy(before = false))
+
 /** Where + dragged onto the heading of [g], shown without its routines, makes a new one: at its end. */
 private fun endSpot(g: RoutineGroup): PlusSpot? = when (val h = g.head) {
     is GroupHead.Category -> PlusSpot.Routine(RoutineSpot.In(h.id))
-    else -> g.routines.lastOrNull()?.let { PlusSpot.Routine(RoutineSpot.Beside(it.id, before = false)) }
+    else -> g.routines.lastOrNull()?.let { groupSpots(g, it.id).second }
 }
 
 /** A category always has its heading; the other groups once [headed]; the routines without a category none. */
@@ -682,12 +696,14 @@ internal fun RoutineRow(
     drag: RoutineDrag? = null,
     /** Its Move to category… for TalkBack (the file sheet). */
     onFile: ((String) -> Unit)? = null,
+    /** Its Add a routine below for TalkBack ([routineBelow]). */
+    below: List<CustomAccessibilityAction> = emptyList(),
     onOpen: () -> Unit,
 ) {
     val ink = c.routineInk(r.color)
     // The row is washed with the routine's colour, light and dark (6zRmgfRH; dark as the cards' wash).
     val wash = ink.ink.copy(alpha = if (c.dark) 0.07f else 0.05f)
-    val actions = daysActions(table, pan) + moveToCategory(stringResource(R.string.habit_move_to_category), r, onFile)
+    val actions = daysActions(table, pan) + moveToCategory(stringResource(R.string.habit_move_to_category), r, onFile) + below
     // The row is what's lifted; its name is what's held (its days move sideways).
     val whole = remember { arrayOfNulls<LayoutCoordinates>(2) }
     Box(modifier.fillMaxWidth()) {

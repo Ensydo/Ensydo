@@ -39,7 +39,7 @@ class PlusDropTest {
     fun amongRoutinesSideBySideItsTheCellUnderTheFinger() {
         fun spot(id: String) = PlusSpot.Routine(RoutineSpot.Beside(id, before = true), across = true)
         val cells = mapOf(spot("a") to PlusCell(Rect(0f, 100f, 80f, 180f)), spot("b") to PlusCell(Rect(90f, 100f, 170f, 180f)), spot("c") to PlusCell(Rect(0f, 200f, 80f, 280f)))
-        fun at(x: Float, y: Float, other: Float? = null) = plusCellAt(cells, Offset(x, y), other, 0f, 1000f)
+        fun at(x: Float, y: Float, other: Float = Float.POSITIVE_INFINITY) = plusCellAt(cells, Offset(x, y), other, 0f, 1000f)
         assertEquals(spot("a"), at(20f, 140f))
         assertEquals(spot("b"), at(110f, 140f))
         assertEquals("past the last one of its row", spot("b"), at(400f, 140f))
@@ -47,7 +47,7 @@ class PlusDropTest {
         assertEquals("inside, whatever else is near", spot("a"), at(20f, 178f, other = 1f))
         assertNull("a task's spot is nearer", at(20f, 300f, other = 5f))
         assertEquals(spot("c"), at(20f, 300f, other = 50f))
-        assertNull("scrolled away", plusCellAt(cells, Offset(20f, 140f), null, 400f, 1000f))
+        assertNull("scrolled away", plusCellAt(cells, Offset(20f, 140f), Float.POSITIVE_INFINITY, 400f, 1000f))
     }
 
     /** A new task goes below a task's subtasks: the rows part there, not between them. */

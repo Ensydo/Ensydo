@@ -50,9 +50,9 @@ sealed interface RoutineEditing {
 sealed interface RoutineSpot {
     fun json(): JSONObject
 
-    /** Right [before] [routine], or after it; [today]: among Today's, which come from every list. */
-    data class Beside(val routine: String, val before: Boolean, val today: Boolean = false) : RoutineSpot {
-        override fun json(): JSONObject = JSONObject().put("routine", routine).put("before", before).apply { if (today) put("today", true) }
+    /** Right [before] [routine], or after it. [category]: among which category's it's shown (empty: none's, or Today's, which come from every list); null: in a list. */
+    data class Beside(val routine: String, val before: Boolean, val category: String? = null) : RoutineSpot {
+        override fun json(): JSONObject = JSONObject().put("routine", routine).put("before", before).apply { category?.let { put("category", it) } }
     }
 
     /** At the end of [category], shown without any (folded, or empty). */

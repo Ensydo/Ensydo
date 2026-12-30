@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,6 +28,7 @@ import com.ensydo.nativeapp.screens.routines.RoutineEditing
 import com.ensydo.nativeapp.screens.routines.RoutineSpot
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
 import com.ensydo.nativeapp.screens.routines.RoutinesContent
+import com.ensydo.nativeapp.screens.routines.RoutinesModel
 import com.ensydo.nativeapp.screens.routines.RoutinesView
 import com.ensydo.nativeapp.screens.routines.sampleRoutines
 import com.ensydo.nativeapp.screens.today.TodayContent
@@ -120,6 +122,13 @@ class PlusRoutineTest : NotesComposeTest() {
         return opened.last().spot
     }
 
+    /** What its group on the page says of its category. */
+    private fun RoutinesModel.categoryOf(id: String) = when (val h = groups.first { g -> g.routines.any { it.id == id } }.head) {
+        is GroupHead.Category -> h.id
+        GroupHead.None -> ""
+        else -> null
+    }
+
     // @feature:tasks.add-drag-plus
     // @feature:habits.page
     @Test
@@ -134,7 +143,7 @@ class PlusRoutineTest : NotesComposeTest() {
         drop()
         val spot = opened.single().spot
         // (Right below one is as right above the next.)
-        assertTrue("$spot", spot in listOf(RoutineSpot.Beside("m", before = true), RoutineSpot.Beside("r", before = false)))
+        assertTrue("$spot", spot in listOf(RoutineSpot.Beside("m", before = true, page.categoryOf("m")), RoutineSpot.Beside("r", before = false, page.categoryOf("r"))))
         assertNull(ui.card)
     }
 
@@ -143,7 +152,7 @@ class PlusRoutineTest : NotesComposeTest() {
     @Test
     fun below_a_categorys_last_routine_it_makes_one_at_its_end() {
         routines()
-        assertEquals(RoutineSpot.Beside("m", before = false), letGo(Offset(200f, routine("m").bottom - 2f)))
+        assertEquals(RoutineSpot.Beside("m", before = false, page.categoryOf("m")), letGo(Offset(200f, routine("m").bottom - 2f)))
     }
 
     /** A folded category, or one without routines, takes it on its heading; made there, it opens. */
@@ -178,7 +187,7 @@ class PlusRoutineTest : NotesComposeTest() {
         assertEquals("which moves over", m.width, ui.plusRoom!!.aside(ui, m, m.width), 1f)
         assertEquals("the first stays", 0f, ui.plusRoom!!.aside(ui, r, r.width), 0f)
         drop()
-        assertEquals(RoutineSpot.Beside("m", before = true), opened.single().spot)
+        assertEquals(RoutineSpot.Beside("m", before = true, page.categoryOf("m")), opened.single().spot)
     }
 
     // @feature:tasks.add-drag-plus
@@ -187,7 +196,7 @@ class PlusRoutineTest : NotesComposeTest() {
     fun among_todays_circles_it_makes_a_routine_there() {
         todays(circles = true)
         val first = routine(today.routines.first { !it.done }.id)
-        assertEquals(RoutineSpot.Beside(today.routines.first { !it.done }.id, before = true, today = true), letGo(first.center))
+        assertEquals(RoutineSpot.Beside(today.routines.first { !it.done }.id, before = true, category = ""), letGo(first.center))
     }
 
     /** After the last one still open, before the ones done today, as the core sorts them. */
@@ -198,7 +207,7 @@ class PlusRoutineTest : NotesComposeTest() {
         todays(circles = true)
         val last = today.routines.last { !it.done }
         val at = routine(last.id)
-        assertEquals(RoutineSpot.Beside(last.id, before = false, today = true), letGo(Offset(at.right + at.width / 2f, at.center.y)))
+        assertEquals(RoutineSpot.Beside(last.id, before = false, category = ""), letGo(Offset(at.right + at.width / 2f, at.center.y)))
     }
 
     // @feature:tasks.add-drag-plus
@@ -208,7 +217,57 @@ class PlusRoutineTest : NotesComposeTest() {
         todays(circles = false)
         val first = today.routines.first { !it.done }
         val at = routine(first.id)
-        assertEquals(RoutineSpot.Beside(first.id, before = true, today = true), letGo(Offset(200f, at.top + 3f)))
+        assertEquals(RoutineSpot.Beside(first.id, before = true, category = ""), letGo(Offset(200f, at.top + 3f)))
+    }
+
+    /** Only routines on Today: far below them it's no place, so letting go is a tap (a task). */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun far_below_todays_routines_with_no_task_there_it_is_no_routines() {
+        today = today.copy(groups = emptyList())
+        todays(circles = true)
+        drag(Offset(200f, routine(today.routines.first { !it.done }.id).bottom + 200f))
+        assertNull(ui.plus.drop)
+        drop()
+        assertTrue(opened.isEmpty())
+        assertEquals(1, taps)
+    }
+
+    /** An empty Today takes a task. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun an_empty_today_takes_a_task() {
+        today = today.copy(groups = emptyList(), routines = emptyList())
+        todays(circles = true)
+        drag(Offset(200f, 400f))
+        assertEquals(PlusSpot.End, ui.plus.drop?.spot)
+        drop()
+        assertTrue(ui.card != null)
+        assertTrue(opened.isEmpty())
+    }
+
+    /** Among the ones others shared there's no place for a new one, which is shared with nobody yet. */
+    // @feature:tasks.add-drag-plus
+    // @feature:habits.page
+    @Test
+    fun among_the_shared_ones_it_makes_none() {
+        routines()
+        page = page.copy(groups = page.groups.map { if (it.head is GroupHead.Category) it.copy(head = GroupHead.Shared) else it })
+        step(100)
+        val shared = page.groups.first { it.head == GroupHead.Shared }.routines.map { it.id }
+        val spot = letGo(routine(shared.last()).center) as RoutineSpot.Beside
+        assertFalse("$spot", spot.routine in shared)
+    }
+
+    /** TalkBack, which can't drag, has it as an action. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun talkback_adds_one_below_a_routine() {
+        todays(circles = true)
+        val first = today.routines.first { !it.done }
+        val actions = rule.onAllNodesWithTag("routine-circle").fetchSemanticsNodes().first().config[SemanticsActions.CustomActions]
+        assertTrue(actions.single { it.label == "Add a routine below" }.action())
+        assertEquals(RoutineSpot.Beside(first.id, before = false, category = ""), opened.single().spot)
     }
 
     /** Below the routines it's a task's again. */
