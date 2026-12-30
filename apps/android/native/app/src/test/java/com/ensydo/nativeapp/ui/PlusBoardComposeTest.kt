@@ -179,6 +179,8 @@ class PlusBoardComposeTest : NotesComposeTest() {
         val later = at("area-section-site-sec:x")
         val card = drop(Offset(later.center.x, later.bottom))
         assertEquals("x" to "site", card?.section to card?.list)
+        // Its card says that list from the start, before a title is typed.
+        assertEquals("site", card?.listOn(Route.Area("work"), "work", "inbox"))
     }
 
     // @feature:areas.board @feature:tasks.add-drag-plus
