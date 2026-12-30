@@ -316,6 +316,45 @@ import Testing
     try await until { drawing.stage == .failed }
   }
 
+  /// Its readable copy comes when nobody is there any more to delete it.
+  @Test func closedWhileItsDownloadedItsCopyDoesntStay() async throws {
+    let drawing = Drawing(Self.there, of: "t1", s.files) { _, _ in Issue.record("attached") }
+    drawing.start(dark: false, german: false)
+    await s.asked("open")
+    let transfer = s.last
+    #expect(await drawing.close())
+    try Files.plain(s.files.folder)
+    try Data(Self.scene("old").utf8).write(
+      to: s.files.folder.appendingPathComponent(transfer + ".plain"))
+    s.end("open", ["outcome": "opened", "file": .string(transfer + ".plain")])
+    let left = { [s] in
+      (FileManager.default.enumerator(atPath: s.files.folder.path)?.allObjects as? [String] ?? [])
+        .filter { !$0.hasPrefix(".") && ($0.hasSuffix(".plain") || $0.hasSuffix(".excalidraw")) }
+    }
+    try await until { left().isEmpty }
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(left().isEmpty)
+    #expect(drawing.opened == nil)
+  }
+
+  @Test func closedWhileItWaitsForAnUploadThatOneCanStillBeTriedAgain() async throws {
+    let files = s.files!
+    let made = try #require(
+      await files.keep(
+        drawing: Data(Self.scene("new").utf8), in: nil, name: "Plan.excalidraw",
+        for: .init(task: "t1", comment: false), replaces: "a1"))
+    files.replace("a1", on: "t1", with: made)
+    let drawing = Drawing(Self.there, of: "t1", files) { _, _ in Issue.record("attached") }
+    drawing.start(dark: false, german: false)
+    try await Task.sleep(for: .milliseconds(150))
+    #expect(await drawing.close())
+    s.end("replace", ["outcome": "failed", "code": "unreachable"])
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(files.uploads.map(\.file.id) == [made.id])
+    #expect(files.uploads.first?.problem == "unreachable")
+    #expect(!s.sent.contains { $0["event"] == "open" })
+  }
+
   /// A new task's was drawn on when the app ended: it isn't there twice.
   @Test func aNewTasksIsOfferedOnce() async throws {
     let first = try #require(
