@@ -200,8 +200,14 @@ class LargeTextTest : NotesComposeTest() {
     @Test
     fun `a task's menu scrolls to its last entry`() {
         var picked = ""
-        val entries = (1..14).map { CardMenuEntry("e$it", "Entry $it", LucidePaths.Trash2) { picked = "e$it" } }
+        val entries = (1..14).map { CardMenuEntry("e$it", "Entry $it", LucidePaths.Trash2, stays = true) { picked = "e$it" } } +
+            CardMenuEntry("delete", "Delete", LucidePaths.Trash2, destructive = true) { picked = "delete" }
         show { CardMoreSheet(visible = true, entries = entries, onPick = { it.onClick() }, onDismiss = {}) }
+        rule.onNodeWithTag("menu-delete").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals("delete", picked)
+        // And More's page to its own.
+        rule.onNodeWithTag("menu-more").performScrollTo().performClick()
+        rule.waitForIdle()
         rule.onNodeWithTag("menu-e14").performScrollTo().assertIsDisplayed().performClick()
         assertEquals("e14", picked)
     }

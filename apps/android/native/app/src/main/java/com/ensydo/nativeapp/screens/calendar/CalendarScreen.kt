@@ -4,13 +4,11 @@ import android.content.res.Resources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.hideFromAccessibility
-import com.ensydo.nativeapp.ui.HeaderAction
 import com.ensydo.nativeapp.ui.PagerFocus
 import com.ensydo.nativeapp.ui.focusTurns
 import com.ensydo.nativeapp.ui.onlyInSight
 import com.ensydo.nativeapp.ui.searchButton
 import com.ensydo.nativeapp.ui.rememberHeadScroll
-import com.ensydo.nativeapp.ui.headerLook
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.turnTo
@@ -450,8 +448,7 @@ fun CalendarContent(
                 PlanBars(plan, (toSchedule as? ScreenState.Ready)?.model?.count, Modifier.align(Alignment.BottomCenter).padding(bottom = nav + barRoom() + 8.dp))
                 PlanSheet(plan, toSchedule)
             }
-            // (Plan has a button of its own in the header that draws its own.)
-            CalendarMenu(menu.page(), menu.go, range, pick.takeIf { switcher == null }, plan.takeIf { headerLook() != null }, layersOf, onLayers)
+            CalendarMenu(menu.page(), menu.go, range, pick.takeIf { switcher == null }, plan, layersOf, onLayers)
         }
     }
     EventSheet(event, eventOf, onMakeTask) { event = null }
@@ -532,11 +529,9 @@ private fun CalendarPages(
     PlusOnto(PlusNowhere)
     val jump = stringResource(R.string.calendar_jump)
     val first = keyAt(pager.currentPage) ?: centre?.month ?: centreDays?.from
-    val look = headerLook()
     val title = when {
         first == null -> kept.title
-        // (The plain header names the month for days too.)
-        month || look == null -> monthName(first.take(7))
+        month -> monthName(first.take(7))
         else -> daysName(first, count)
     }
     SideEffect { kept.show(title) { today } }
@@ -595,65 +590,28 @@ private fun CalendarPages(
             }
         }
     }
-    if (look != null) {
-        // A header of ListHeader.kt's: the switch on it at the top only, the title what's in view.
-        // Another view starts under the whole one.
-        val shownRange = remember { arrayOf(range) }
-        LaunchedEffect(range) {
-            if (shownRange[0] != range) showHead()
-            shownRange[0] = range
-        }
-        val head = PageHead(title, LucidePaths.CalendarRange, c.red500)
-        HeadPage(
-            look,
-            head,
-            listOfNotNull(
-                searchButton(),
-                todayButton(today, goToday),
-                viewMenuButton(switcher == null, onMenu),
-            ),
-            scroll,
-            Modifier.fillMaxSize().background(c.background).testTag(Route.Calendar.tag),
-            // (The month's weeks fill what's left: nothing to scroll.)
-            fits = month,
-            filters = switcher?.let { { SwitcherRow(it, range, pick) } },
-            name = Modifier.clickable(onClickLabel = jump) { picking = true },
-        ) { pages(Modifier.fillMaxSize()) }
-    } else {
-        Column(Modifier.fillMaxSize().background(c.background).testTag(Route.Calendar.tag)) {
-            // The month (a tap goes to a date), then the view menu and Today (the web's phone header; the view menu also opens what it shows; Plan isn't built yet).
-            Row(
-                // (With a host's switch, the page header's own measures: the switch stays put between the host's pages.)
-                Modifier.fillMaxWidth().then(
-                    if (switcher == null) {
-                        Modifier.padding(start = 12.dp, end = 4.dp, top = status + 10.dp, bottom = 10.dp)
-                    } else {
-                        Modifier.padding(start = 8.dp, end = 4.dp, top = status + 12.dp, bottom = 8.dp).height(44.dp)
-                    },
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Txt(
-                    title,
-                    Type.title,
-                    c.foreground,
-                    Modifier
-                        .weight(1f)
-                        .padding(start = 8.dp, end = 4.dp)
-                        .clickable(onClickLabel = jump) { picking = true }
-                        .testTag("calendar-title"),
-                )
-                searchButton()?.let { HeaderAction(it, c.foreground) }
-                if (switcher == null) HeaderAction(viewMenuButton(true, onMenu), c.foreground)
-                todayButton(today, goToday)?.let { HeaderAction(it, c.foreground) }
-                // @feature:calendar.plan-mode
-                LocalPlan.current?.let { PlanButton(it) }
-                if (switcher != null) HeaderAction(viewMenuButton(false, onMenu), c.foreground)
-            }
-            if (switcher != null) SwitcherRow(switcher, range, pick)
-            pages(Modifier.weight(1f).fillMaxWidth())
-        }
+    // A header of ListHeader.kt's: the switch on it at the top only, the title what's in view.
+    // Another view starts under the whole one.
+    val shownRange = remember { arrayOf(range) }
+    LaunchedEffect(range) {
+        if (shownRange[0] != range) showHead()
+        shownRange[0] = range
     }
+    val head = PageHead(title, LucidePaths.CalendarRange, c.red500)
+    HeadPage(
+        head,
+        listOfNotNull(
+            searchButton(),
+            todayButton(today, goToday),
+            viewMenuButton(switcher == null, onMenu),
+        ),
+        scroll,
+        Modifier.fillMaxSize().background(c.background).testTag(Route.Calendar.tag),
+        // (The month's weeks fill what's left: nothing to scroll.)
+        fits = month,
+        filters = switcher?.let { { SwitcherRow(it, range, pick) } },
+        name = Modifier.clickable(onClickLabel = jump) { picking = true },
+    ) { pages(Modifier.fillMaxSize()) }
     // Go to a date: the stock M3 date grid in the app's sheet; a month's page or a run from that day.
     EnsydoSheet(visible = picking, onDismiss = { picking = false }) {
         SheetHead(stringResource(R.string.calendar_jump))

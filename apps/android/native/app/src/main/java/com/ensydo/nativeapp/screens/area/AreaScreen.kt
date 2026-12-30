@@ -45,7 +45,7 @@ import com.ensydo.nativeapp.ui.LocalMixedLists
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.listHead
-import com.ensydo.nativeapp.ui.pageInset
+import com.ensydo.nativeapp.ui.stayingHeight
 import com.ensydo.nativeapp.ui.LayoutKeys
 
 /**
@@ -175,7 +175,7 @@ fun AreaBoardPage(
     routineTaps: RoutineTaps = RoutineTaps(),
 ) {
     val b = (board as? ScreenState.Ready)?.model
-    val insetPx = with(LocalDensity.current) { pageInset().roundToPx() }
+    val insetPx = with(LocalDensity.current) { stayingHeight().roundToPx() }
     val options = b?.options
     // A phone's pages, kept here for its jump menu.
     val pager = b?.let { rememberAreaPager(it) }

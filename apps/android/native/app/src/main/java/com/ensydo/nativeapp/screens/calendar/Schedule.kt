@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,22 +35,13 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.routines.dayLabel
 import com.ensydo.nativeapp.screens.today.TodayEvent
-import com.ensydo.nativeapp.ui.Edge
-import com.ensydo.nativeapp.ui.GROUP_MARGIN
-import com.ensydo.nativeapp.ui.Grounded
-import com.ensydo.nativeapp.ui.GroupPlace
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.LocalGroupLook
 import com.ensydo.nativeapp.ui.LocalRowDensity
-import com.ensydo.nativeapp.ui.LocalRowGround
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.PageGroups
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.atLarge
-import com.ensydo.nativeapp.ui.groundFill
-import com.ensydo.nativeapp.ui.groupPlace
 import com.ensydo.nativeapp.ui.lucide.Video
 import com.ensydo.nativeapp.ui.rowFrame
 import com.ensydo.nativeapp.ui.tap
@@ -135,13 +125,8 @@ internal fun EventRowView(e: TodayEvent, onOpen: (String) -> Unit, tag: String =
 /** The "now" line under the titles, in Today's colour. */
 @Composable
 internal fun NowLine() {
-    // Between two of a group's rows: the same room under it as over it, across the group.
-    val look = LocalGroupLook.current
-    val ground = LocalRowGround.current?.takeIf { it.look.line }
     Box(
         Modifier
-            .then(if (ground != null) Modifier.groundFill(ground, ground.tint.fill) else Modifier)
-            .then(if (look != null) Modifier.padding(start = GROUP_MARGIN, end = GROUP_MARGIN, bottom = look.gap) else Modifier)
             .fillMaxWidth()
             .padding(start = 8.dp + 8.dp + 30.dp, end = 16.dp)
             .height(2.dp)
@@ -164,39 +149,27 @@ internal fun ScheduleDayView(
     rows: List<TodayEvent>,
     now: Long?,
     onOpen: (String) -> Unit,
-    groups: PageGroups? = null,
-    /**
-     * The group the events are part of: null, a day of the Schedule's, under its own name; else
-     * a day's group among the tasks (Upcoming by date), under the group's heading ([DayInGroup]).
-     */
-    inGroup: DayInGroup? = null,
+    /** Under its own name; else (Upcoming by date) under a heading of the tasks'. */
+    named: Boolean = true,
 ) {
     val c = LocalColors.current
     Column(Modifier.fillMaxWidth().testTag("schedule-day-$date")) {
-        if (inGroup == null) {
+        if (named) {
             // (A week's days are all this year's: the weekday names them.)
             Txt(
                 dayLabel(date, days, thisYear = true),
                 DAY_HEADING,
                 c.mutedForeground,
-                Modifier.padding(start = if (groups != null) 24.dp else 16.dp, end = 16.dp, top = 4.dp).semantics { heading() },
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp).semantics { heading() },
             )
         }
-        // In groups each day is one, under its name.
-        val group = inGroup?.key ?: SCHEDULE_GROUP
-        val size = inGroup?.size ?: (chips.size + rows.size)
-        val headed = inGroup?.headed == true
-        if (groups != null && inGroup == null) Spacer(Modifier.height(6.dp))
-        chips.forEachIndexed { i, e -> Grounded(groups, group, groupPlace(i, size, headed)) { EventRowView(e, onOpen, "$date/${e.key}") } }
+        chips.forEach { e -> EventRowView(e, onOpen, "$date/${e.key}") }
         rows.forEachIndexed { i, e ->
-            if (now != null && nowBefore(rows, i, now)) Grounded(groups, group, BETWEEN) { NowLine() }
-            Grounded(groups, group, groupPlace(chips.size + i, size, headed).afterLine(now != null && nowBefore(rows, i, now))) { EventRowView(e, onOpen, "$date/${e.key}") }
+            if (now != null && nowBefore(rows, i, now)) NowLine()
+            EventRowView(e, onOpen, "$date/${e.key}")
         }
     }
 }
-
-/** A day's events in a group among the tasks: its [key], its rows' count with the events' ([size]), whether a heading stands on it ([headed]). */
-internal class DayInGroup(val key: String, val size: Int, val headed: Boolean)
 
 /** The time now (ms), moved on at each minute's start (the web's once a minute): the "now" line's. */
 @Composable
@@ -210,13 +183,7 @@ internal fun minuteClock(): Long {
     return now
 }
 
-/** The "now" line's place, between two events. */
-internal val BETWEEN = GroupPlace(Edge.Inner, Edge.Inner)
-
-/** The place of the event under the "now" line ([under]): that line parts it from the one above, so no hairline does. */
-internal fun GroupPlace.afterLine(under: Boolean) = if (under) copy(line = false) else this
-
-/** The events' group among a page's (P8CiNqqg). */
+/** The Schedule's key among a page's sections. */
 internal const val SCHEDULE_GROUP = "schedule"
 
 private const val MINUTE_MS = 60_000L

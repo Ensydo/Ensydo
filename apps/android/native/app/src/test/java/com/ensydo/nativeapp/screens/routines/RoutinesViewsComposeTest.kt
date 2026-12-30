@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.screens.routines
 
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,10 +24,7 @@ import com.ensydo.nativeapp.notes.inSight
 import androidx.compose.ui.test.hasTestTag
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
-import com.ensydo.nativeapp.ui.DevState
-import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EnsydoTheme
-import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.LocalColors
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
@@ -230,28 +226,20 @@ class RoutinesViewsComposeTest : NotesComposeTest() {
         rule.onNodeWithText("Tap a past day to change it").assertExists()
     }
 
-    /** The line under the title says which routines show and opens the way to choose them, all 48 dp of it, in the usual header and the other flat ones (B5TGSvA3). */
+    /** The line under the title says which routines show and opens the way to choose them, all 48 dp of it (B5TGSvA3). */
     // @feature:habits.sidebar
     @Test
     fun the_line_under_the_title_opens_which_routines_show() {
-        var look by mutableStateOf<String?>(null)
         var model by mutableStateOf(sampleRoutines.copy(shown = 7, total = 7))
         var opened = 0
         rule.setContent {
-            CompositionLocalProvider(LocalDev provides DevState().with(DevSwitches.ListHeader, look)) {
-                EnsydoTheme { RoutinesContent(ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), onLayers = { opened++ }) {} }
-            }
+            EnsydoTheme { RoutinesContent(ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), onLayers = { opened++ }) {} }
         }
-        for (l in listOf(null, "D", "E", "F")) {
-            look = l
-            model = model.copy(shown = 7)
-            rule.onNodeWithText("All routines").assertIsDisplayed()
-            model = model.copy(shown = 5)
-            rule.onNodeWithText("5 of 7 routines").assertIsDisplayed()
-            opened = 0
-            rule.onNodeWithTag("view-subtitle").assertHeightIsAtLeast(48.dp).performTouchInput { click(Offset(centerX, 2f)) }
-            rule.onNodeWithTag("view-subtitle").performTouchInput { click(Offset(centerX, height - 2f)) }
-            assertEquals("$l", 2, opened)
-        }
+        rule.onNodeWithText("All routines").assertIsDisplayed()
+        model = model.copy(shown = 5)
+        rule.onNodeWithText("5 of 7 routines").assertIsDisplayed()
+        rule.onNodeWithTag("view-subtitle").assertHeightIsAtLeast(48.dp).performTouchInput { click(Offset(centerX, 2f)) }
+        rule.onNodeWithTag("view-subtitle").performTouchInput { click(Offset(centerX, height - 2f)) }
+        assertEquals(2, opened)
     }
 }

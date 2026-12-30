@@ -1,9 +1,7 @@
 package com.ensydo.nativeapp.screens.list
 
+import com.ensydo.nativeapp.ui.stayingHeight
 import com.ensydo.nativeapp.ui.HEAD_UNDER
-import com.ensydo.nativeapp.ui.aboutInHeader
-import com.ensydo.nativeapp.ui.SUNK_STAYS
-import com.ensydo.nativeapp.ui.STUCK
 import com.ensydo.nativeapp.ui.sticks
 import com.ensydo.nativeapp.ui.rememberStuckHead
 import com.ensydo.nativeapp.ui.SectionHeads
@@ -110,7 +108,6 @@ import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.HeaderCard
 import com.ensydo.nativeapp.ui.HeaderMenu
-import com.ensydo.nativeapp.ui.IslandSection
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
@@ -139,32 +136,13 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.lazy.itemsIndexed
-import com.ensydo.nativeapp.ui.EnsydoColors
-import com.ensydo.nativeapp.ui.GROUP_MARGIN
-import com.ensydo.nativeapp.ui.GROUP_PAD
-import com.ensydo.nativeapp.ui.Grounded
-import com.ensydo.nativeapp.ui.GroupHead
-import com.ensydo.nativeapp.ui.GroupPlace
-import com.ensydo.nativeapp.ui.GroupedPage
-import com.ensydo.nativeapp.ui.LocalGroupLook
-import com.ensydo.nativeapp.ui.LocalRowGround
-import com.ensydo.nativeapp.ui.PageGroups
 import com.ensydo.nativeapp.ui.SECTION_GAP
 import com.ensydo.nativeapp.ui.above
 import com.ensydo.nativeapp.ui.RowRoom
-import com.ensydo.nativeapp.ui.dragPlaces
-import com.ensydo.nativeapp.ui.groundFill
 import com.ensydo.nativeapp.ui.groupGlide
-import com.ensydo.nativeapp.ui.groupPlace
-import com.ensydo.nativeapp.ui.headerLook
-import com.ensydo.nativeapp.ui.pageInset
-import com.ensydo.nativeapp.ui.pageLine
-import com.ensydo.nativeapp.ui.pageTone
-import com.ensydo.nativeapp.ui.rememberPageGroups
 import com.ensydo.nativeapp.ui.rowArrives
 import com.ensydo.nativeapp.ui.rememberUnfolded
 import com.ensydo.nativeapp.ui.rowGlides
-import com.ensydo.nativeapp.ui.rowLeaves
 import com.ensydo.nativeapp.ui.LayoutKeys
 import com.ensydo.nativeapp.core.StartMarks
 import com.ensydo.nativeapp.ui.HeldSheet
@@ -183,10 +161,9 @@ internal fun headingMark(): Dp = with(LocalDensity.current) { 14.sp.toDp() }
 
 /** The height of its row, which grows with a phone's large text. */
 @Composable
-private fun headingHeight(onGroup: Boolean): Dp {
+private fun headingHeight(): Dp {
     val line = with(LocalDensity.current) { Type.listSection.lineHeight.toDp() }
-    val least = if (LocalGroupLook.current == null) HEAD_HEIGHT else if (onGroup) HEAD_HEIGHT + 4.dp else HEAD_HEIGHT + 2.dp
-    return maxOf(least, line + 8.dp)
+    return maxOf(HEAD_HEIGHT, line + 8.dp)
 }
 
 /** The items above a list's first heading: the page's header and the filter bar. */
@@ -353,34 +330,20 @@ fun ListContent(
     // @feature:tasks.add-hold-menu
     AddSectionHere(ui, menus?.takeIf { model?.canAddSection == true })
     val density = LocalDensity.current
-    val inset = pageInset()
-    val line = pageLine()
+    val line = stayingHeight()
     // A list with a live link: the mark by its title, in its colour, else the primary text's.
     val linkMark = model?.takeIf { it.link }?.let { m -> m.color?.let { LocalColors.current.tint(it) } ?: LocalColors.current.primaryText }
     val shown = if (model != null) head.copy(title = model.name, linkMark = linkMark) else head
 
-    val insetPx = with(density) { inset.roundToPx() }
-    // The section under the pill (C3b, 3KkysFsI): the part whose range covers the grown pill's
-    // bottom. Only its key is read here, so the page recomposes when it changes, not per frame.
+    // The section under the header: the part whose range covers its bottom. Only its key is read here, so the page recomposes when it changes, not per frame.
     val linePx = with(density) { line.roundToPx() }
-    val staying = headerLook() == SUNK_STAYS
-    SectionInSight(model, folded, menus, listState, linePx, covers = staying)
-    // (A row's section stays over it there.)
-    RevealTask(ui, model, folded, listState, if (staying) linePx + with(density) { headingHeight(true).roundToPx() } else linePx, onToggleFold, onWindow)
+    SectionInSight(model, folded, menus, listState, linePx, covers = true)
+    // (A row's section stays over it.)
+    RevealTask(ui, model, folded, listState, linePx + with(density) { headingHeight().roundToPx() }, onToggleFold, onWindow)
     val starts = remember(model, folded) { model?.takeIf { !it.board }?.let { partStarts(it, folded) }.orEmpty() }
     val currentKey by remember(starts, linePx) {
         derivedStateOf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } }
     }
-    val currentPart = currentKey?.let { k -> model?.parts?.firstOrNull { it.key == k } }
-    var sectionsOpen by remember { mutableStateOf(false) }
-
-    // The list as groups (P8CiNqqg): each part's colour, from the model once. A board has its own look.
-    val c = LocalColors.current
-    val tones = remember(model, c) {
-        model?.takeIf { !it.board }?.let { m -> m.parts.associate { it.key to c.partTone(it.head, m.color) } + (ROUTINES_GROUP to null) }.orEmpty()
-    }
-    val groups = rememberPageGroups(tones, c.tone(model?.color)?.fill ?: c.pageTone(head))?.takeIf { model?.board != true }
-    val headed by rememberUpdatedState(groups?.look?.headed)
 
     // A long list is read by windows: which of the core's items the rows on screen are, for the
     // view model to read around them (a walk over the parts, not the rows; on a scroll's frame).
@@ -453,13 +416,6 @@ fun ListContent(
                 }
             },
             landing = derivedStateOf { landing != null },
-            places = derivedStateOf {
-                val s = slot?.takeUnless { it == CHECKS_OFF }
-                val key = lifted?.first as? String
-                val m = shownModel
-                val h = headed
-                if (h == null || s == null || key == null || m == null || settled.value) emptyMap() else liftPlaces(m, shownFolded, key, s, h)
-            },
             placed = ::parked,
         )
     }
@@ -469,7 +425,7 @@ fun ListContent(
     val fold by rememberUpdatedState(onToggleFold)
     val doneTo by rememberUpdatedState(onSetDone)
     val taps by rememberUpdatedState(routineTaps)
-    val heads = remember(model, folded, starts, groups, menus, gap) {
+    val heads = remember(model, folded, starts, menus, gap) {
         model?.takeIf { !it.board }?.let { m ->
             val routines = ITEMS_ABOVE until ITEMS_ABOVE + routineItems(m.routines, routinesFoldKey(m) in folded)
             val parts = m.parts.associateBy { it.key }
@@ -478,15 +434,12 @@ fun ListContent(
                 indexOf = { k -> if (k == ROUTINES_GROUP) routines.first.takeIf { !routines.isEmpty() } else starts.firstOrNull { it.second == k }?.first },
                 shift = gap::shown,
                 folded = { k -> if (k == ROUTINES_GROUP) routinesFoldKey(m) in folded else parts[k]?.let { isFolded(m, it, folded) } == true },
-                cap = { groups?.cap(it) },
-            ) { k, places ->
+            ) { k ->
                 val part = parts[k]
                 if (k == ROUTINES_GROUP) {
-                    GroupHead(groups, k, alone = routinesFoldKey(m) in folded, key = STUCK, moved = places) { RoutinesHeading(m, folded, { fold(it) }, taps.add) }
+                    RoutinesHeading(m, folded, { fold(it) }, taps.add)
                 } else if (part != null) {
-                    GroupHead(groups, k, alone = isFolded(m, part, folded) || part.rows.isEmpty(), key = STUCK, moved = places) {
-                        PartHeading(m, part, folded, { fold(it) }, { doneTo(it) }, menus, Modifier.testTag("section-$k").litOver(k, overDone), editable = false)
-                    }
+                    PartHeading(m, part, folded, { fold(it) }, { doneTo(it) }, menus, Modifier.testTag("section-$k").litOver(k, overDone), editable = false)
                 }
             }
         }
@@ -603,7 +556,7 @@ fun ListContent(
             )
         }
     }
-    DragScroll(listState, insetPx, { listTop }, { finger.takeIf { dragging != null && !away } }, ::aim, stuck)
+    DragScroll(listState, linePx, { listTop }, { finger.takeIf { dragging != null && !away } }, ::aim, stuck)
 
     // The list's ⋮ (Edit, Archive, Delete) works on the model on screen.
     DisposableEffect(ui, model) {
@@ -616,8 +569,7 @@ fun ListContent(
         if (model == null && ui.headerMenu == HeaderMenu.View) ui.headerMenu = null
     }
 
-    val look = headerLook()
-    // Every heading the pill can name (Pinned, a grouped list's groups, sections, Completed), and
+    // Every heading there is to go to (Pinned, a grouped list's groups, sections, Completed), and
     // for Browse slid left the sections alone.
     val jump = remember(model, folded, linePx) {
         model?.takeIf { !it.board }?.let { m ->
@@ -631,26 +583,21 @@ fun ListContent(
         }
     }
     PageFilterInSight(pageFilter, listState)
-    // The list's description: under its title in a header that has it, else the page's first item.
-    val notes: (@Composable (Boolean) -> Unit)? = model?.let { m -> { head -> ListNotes(m.id, m.description, ui.describe, onDescribe, notesCore, m.linked, head, onOpenTask) } }
-    val abouts = aboutInHeader(look)
+    // The list's description: under its title.
+    val notes: (@Composable () -> Unit)? = model?.let { m -> { ListNotes(m.id, m.description, ui.describe, onDescribe, notesCore, m.linked, onOpenTask) } }
     // A board's row of columns, kept here for its jump menu (BoardJumpMenu).
     val boardState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalRowDrag provides rowDrag) { GroupedPage(groups) {
+        CompositionLocalProvider(LocalRowDrag provides rowDrag) {
             Page(
                 shown,
                 ui,
                 listState,
                 Modifier.testTag(tag).onGloballyPositioned { listTop = it.positionInRoot().y },
                 onView = if (model != null) ({ ui.headerMenu = HeaderMenu.View }) else null,
-                flat = look,
-                filters = model?.takeIf { look != null && it.chips.any }?.let { m -> { FilterBar(m.chips, ChipTaps(filter, onCycleDone, onReset, onFilter, onTags)) } },
-                about = notes?.takeIf { abouts }?.let { n -> { n(true) } },
-                underHead = if (abouts) pageFilter.underHead() else null,
-                section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it, if (it is PartHead.Section) sectionTone(model?.color) else null) } },
-                onSection = { sectionsOpen = true },
-                sectionMenu = jump?.let { j -> { SectionJumpMenu(j, listState, sectionsOpen) { sectionsOpen = false } } },
+                filters = model?.takeIf { it.chips.any }?.let { m -> { FilterBar(m.chips, ChipTaps(filter, onCycleDone, onReset, onFilter, onTags)) } },
+                about = notes,
+                underHead = pageFilter.underHead(),
                 // @feature:views.jump-menu
                 jump = jump,
                 stuck = stuck,
@@ -659,14 +606,11 @@ fun ListContent(
                 margin = model?.board != true,
             ) {
                 if (model != null) {
-                    // Always an item (an empty one without a description), so the rows' indices stay put.
+                    // Always items (also with nothing in them), so the rows' indices stay put.
                     item(key = "description", contentType = "description") {
-                        androidx.compose.foundation.layout.Column { if (model.inbox) com.ensydo.nativeapp.screens.onboarding.GetStartedSlot(ui.start, ui.below); if (model.tour) com.ensydo.nativeapp.screens.onboarding.TourBanner { ui.endTour(model.id) }; if (!abouts) PageFilterAbove(pageFilter) { notes?.invoke(false) } }
+                        androidx.compose.foundation.layout.Column { if (model.inbox) com.ensydo.nativeapp.screens.onboarding.GetStartedSlot(ui.start, ui.below); if (model.tour) com.ensydo.nativeapp.screens.onboarding.TourBanner { ui.endTour(model.id) } }
                     }
-                    item(key = "filters", contentType = "filters") {
-                        // (A header of its own has them: an empty item then, for the same reason.)
-                        if (look == null) FilterBar(model.chips, ChipTaps(filter, onCycleDone, onReset, onFilter, onTags))
-                    }
+                    item(key = "filters", contentType = "filters") {}
                     if (model.board) {
                         // A board fills the page under its header: its columns scroll on their own.
                         val b = (board as? ScreenState.Ready)?.model
@@ -686,11 +630,11 @@ fun ListContent(
                                 // @feature:board.habits-column
                                 routineTaps = routineTaps,
                                 state = boardState,
-                                modifier = underHeader(insetPx),
+                                modifier = underHeader(linePx),
                             )
                         }
                     } else {
-                        list(model, folded, unfolded, ui, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces, gap, groups, overDone, offer, topped = model.tour || model.inbox && getStarted)
+                        list(model, folded, unfolded, ui, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces, gap, overDone, offer, topped = model.tour || model.inbox && getStarted)
                     }
                 } else if (state is ScreenState.Loading) {
                     // No frame from the core yet: a spinner, not an empty list (SMWFkjgF).
@@ -698,7 +642,7 @@ fun ListContent(
                     item(key = "loading", contentType = "loading") { PageLoading() }
                 }
             }
-        } }
+        }
 
         // A board's jump menu goes by its columns, not the page's list. (Phones only, as the web's.)
         // @feature:views.jump-menu
@@ -762,8 +706,6 @@ internal fun ListNotes(
     core: NotesCore,
     /** The tasks it links to: their chips' titles; one tapped opens with [onOpenTask]. */
     linked: Map<String, LinkedTask> = emptyMap(),
-    /** Under the title in its header, where the subtitle of a page with one is: it starts where the title does. */
-    inHeader: Boolean = false,
     onOpenTask: (TaskRow) -> Unit = {},
 ) {
     // The nonce when the page came: only a later pick opens it.
@@ -787,7 +729,7 @@ internal fun ListNotes(
             core = core,
             links = links,
             autofocus = opened,
-            modifier = Modifier.padding(start = if (inHeader) HEAD_UNDER else 16.dp, end = 16.dp, bottom = if (inHeader) 0.dp else 8.dp).testTag("list-notes"),
+            modifier = Modifier.padding(start = HEAD_UNDER, end = 16.dp).testTag("list-notes"),
         )
     }
 }
@@ -806,7 +748,6 @@ private fun LazyListScope.list(
     routineTaps: RoutineTaps,
     faces: RoutineFaces,
     gap: DropGap = DropGap(),
-    groups: PageGroups? = null,
     /** An open task is over Completed: it's lit. */
     overDone: State<Boolean> = mutableStateOf(false),
     /** An open task is dragged: Completed takes it, also before there is one. */
@@ -816,11 +757,11 @@ private fun LazyListScope.list(
 ) {
     // @feature:habits.in-list
     val routinesKey = routinesFoldKey(model)
-    routineBlock("routines", model.routines, routinesKey in folded, routineTaps, faces, groups, ROUTINES_GROUP, unfolded = routinesKey in unfolded) {
+    routineBlock("routines", model.routines, routinesKey in folded, routineTaps, faces, ROUTINES_GROUP, unfolded = routinesKey in unfolded) {
         RoutinesHeading(model, folded, onToggleFold, routineTaps.add)
     }
     // The first tasks have no heading: room, so they don't read as routines (as after Pinned).
-    if (gapAfterRoutines(model)) item(key = "after:routines", contentType = "gap") { Spacer(groupGlide().height(groups?.look?.between ?: PINNED_GAP)) }
+    if (gapAfterRoutines(model)) item(key = "after:routines", contentType = "gap") { Spacer(groupGlide().height(PINNED_GAP)) }
     if (isEmpty(model)) {
         item(key = "empty") {
             Box(Modifier.plusTarget(ui, PlusSpot.End, above = true)) {
@@ -829,32 +770,27 @@ private fun LazyListScope.list(
             }
         }
     }
-    var bare = false
     var first = !topped && model.routines.isEmpty() && !isEmpty(model)
     for (part in model.parts) {
         val isFolded = isFolded(model, part, folded)
-        val above = groups.above(first, bare)
-        bare = part.head != null && (isFolded || part.rows.isEmpty())
+        val above = above(first)
         if (gapBefore(part)) item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(gap.still).dropShift("gap:" + part.key, gap).height(landed(above, gap))) }
         if (part.head != null || part.rows.isNotEmpty()) first = false
         if (part.head != null) {
             item(key = "head:" + part.key, contentType = "head") {
                 Box(groupGlide(gap.still).dropShift("head:" + part.key, gap).plusTarget(ui, plusSpotOf(part.head, isFolded)).sticks(part.key)) {
-                    GroupHead(groups, part.key, alone = isFolded || part.rows.isEmpty(), key = "head:" + part.key, moved = gap.places) {
-                        PartHeading(model, part, folded, onToggleFold, onSetDone, menus, Modifier.testTag("section-" + part.key).litOver(part.key, overDone))
-                    }
+                    PartHeading(model, part, folded, onToggleFold, onSetDone, menus, Modifier.testTag("section-" + part.key).litOver(part.key, overDone))
                 }
             }
         }
-        if (!isFolded) itemsIndexed(part.rows, key = { _, it -> part.key + "/" + it.task.id }, contentType = { _, it -> if (it.placeholder) "placeholder" else "task" }) { i, row ->
+        if (!isFolded) itemsIndexed(part.rows, key = { _, it -> part.key + "/" + it.task.id }, contentType = { _, it -> if (it.placeholder) "placeholder" else "task" }) { _, row ->
             // A row of a long list not read yet: its room, until its window comes.
             val key = part.key + "/" + row.task.id
-            val place = groupPlace(i, part.rows.size, groups?.look?.headed == true && part.head != null)
             if (row.placeholder) {
-                Grounded(groups, part.key, place, key, gap.places) { RowRoom(ROW_HEIGHT, Modifier.dropShift(key, gap)) }
+                RowRoom(ROW_HEIGHT, Modifier.dropShift(key, gap))
                 return@itemsIndexed
             }
-            Grounded(groups, part.key, place, key, gap.places) { SwipeRow(
+            SwipeRow(
                 task = row.task,
                 ui = ui,
                 onCheck = onCheck,
@@ -863,7 +799,7 @@ private fun LazyListScope.list(
                     .animateItem(
                         fadeInSpec = rowArrives(ui, row.task.id, foldKey(model, part) in unfolded),
                         placementSpec = rowGlides(gap.still),
-                        fadeOutSpec = rowLeaves(groups, gap.landing.value),
+                        fadeOutSpec = null,
                     )
                     .dropShift(key, gap)
                     .litOver(part.key, overDone),
@@ -881,12 +817,11 @@ private fun LazyListScope.list(
                     plus = row.plus,
                     // Sorted or grouped another way: into the row's group (Pinned takes it at its end).
                     plusGroup = if (row.plus || row.depth > 0 || part.head == PartHead.Pinned) null else plusGroupOf(part.head),
-                    // Subtasks sit under their parent, indented (in a group: the row's content only).
-                    modifier = if (groups == null) Modifier.padding(start = INDENT * row.depth) else Modifier,
-                    depth = if (groups == null) 0 else row.depth,
+                    // Subtasks sit under their parent, indented.
+                    modifier = Modifier.padding(start = INDENT * row.depth),
                     sub = row.depth > 0,
                 )
-            } } }
+            } }
         }
         if (gapAfter(part)) item(key = "after:" + part.key, contentType = "gap") { Spacer(groupGlide(gap.still).dropShift("after:" + part.key, gap).plusTarget(ui, PlusSpot.Pinned.takeIf { !isFolded }, above = true).fillMaxWidth().height(PINNED_GAP)) }
     }
@@ -954,8 +889,6 @@ class DropGap(
     val settled: State<Boolean> = mutableStateOf(false),
     val landing: State<Boolean> = mutableStateOf(false),
     val rest: State<Pair<Any, Int>?> = mutableStateOf(null),
-    /** In groups: the rows and headings beside the lifted row and its gap, by item key, where they'd stand after the drop. */
-    val places: State<Map<Any, GroupPlace>> = mutableStateOf(emptyMap()),
     /** The let-go row was laid out anew while it stands in the gap: its own top in the root, without its shift. */
     val placed: (Float) -> Unit = {},
 ) {
@@ -972,49 +905,8 @@ class DropGap(
     internal fun shown(key: Any): Int = gliding[key]?.invoke()?.toInt() ?: shifts.value[key] ?: 0
 }
 
-/** The places ([DropGap.places]) while the row of item [key] (`<part>/<task>`) is lifted over [slot]. */
-internal fun liftPlaces(model: ListModel, folded: Set<String>, key: String, slot: DropSlot, headed: Boolean): Map<Any, GroupPlace> =
-    liftPlaces(model.parts, key, slot, headed, shut = { isFolded(model, it, folded) })
-
-internal fun liftPlaces(parts: List<ListPart>, key: String, slot: DropSlot, headed: Boolean, shut: (ListPart) -> Boolean = { false }, lead: (ListPart) -> Int = { 0 }): Map<Any, GroupPlace> {
-    val from = key.substringBefore('/')
-    val id = key.substringAfter('/')
-    val out = HashMap<Any, GroupPlace>()
-    for (part in parts) {
-        if (part.key != from && part.key != slot.part) continue
-        val size = if (shut(part)) 0 else part.rows.size
-        val removed = if (part.key == from) part.rows.indexOfTask(id).takeIf { it in 0 until size } else null
-        val at = when {
-            part.key != slot.part -> null
-            slot.end -> size
-            slot.stays -> removed
-            slot.before == null -> 0
-            else -> part.rows.indexOfTask(slot.before).coerceIn(0, size)
-        }
-        // What stands in the group above its rows (Upcoming's day's events, 6zRmgfRH) keeps its place: the gap opens under it.
-        val n = lead(part)
-        for ((i, place) in dragPlaces(size + n, removed?.plus(n), at?.plus(n), headed && part.head != null)) {
-            if (i in 0 until n) continue
-            out[if (i < 0) "head:" + part.key else part.key + "/" + part.rows[i - n].task.id] = place
-        }
-    }
-    return out
-}
-
-/** The routines' block's group. */
+/** The routines' block's key among the page's sections. */
 private const val ROUTINES_GROUP = "routines"
-
-/** The colour of a part's group: its heading's own (pinned, overdue, a priority), else the list's ([color]); null: the page's. Completed and what has none are quiet. */
-internal fun EnsydoColors.partTone(head: PartHead?, color: String?): Color? = when {
-    head is PartHead.Pinned -> violet500
-    head is PartHead.Completed -> mutedForeground
-    head is PartHead.Group && head.kind == "overdue" -> destructive
-    head is PartHead.Group && head.kind == "priority" -> priority(head.priority) ?: mutedForeground
-    head is PartHead.Group && (head.kind == "noTag" || head.kind == "noDate") -> mutedForeground
-    // An area's list: its own colour.
-    head is PartHead.Sublist -> tone(head.color)?.fill
-    else -> tone(color)?.fill
-}
 
 /** How long a drop waits for its new order before the rows glide back. */
 internal const val DROP_ANSWER_MS = 1000L
@@ -1214,7 +1106,7 @@ internal fun HeadingIconButton(
     icon: List<String>,
     label: String,
     tag: String,
-    color: Color = LocalRowGround.current?.tint?.hint ?: LocalColors.current.subtleForeground,
+    color: Color = LocalColors.current.subtleForeground,
     onClick: () -> Unit,
     size: Dp = headingMark(),
 ) {
@@ -1256,15 +1148,13 @@ internal fun PartHeadingRow(
     tapLabel: String? = null,
     /** Its counts in words (Completed's, with won't-do tasks). */
     counted: String? = null,
-    /** False: what it's in fills its group's ground (Completed's, with chips under it). */
-    filled: Boolean = true,
 ) {
     val look = groupLook(head)
     val hint = if (head is PartHead.Group && head.kind == "day") dayHint(head) else counted
     HeadingRow(
         headingText(head), folded, onTap, modifier,
         icon = look.icon, iconColor = look.iconColor, iconFill = look.fill, tone = look.tone ?: tone, hint = hint,
-        title = title, end = end, background = background, lead = lead, folds = folds, count = count, tapLabel = tapLabel, filled = filled,
+        title = title, end = end, background = background, lead = lead, folds = folds, count = count, tapLabel = tapLabel,
     )
 }
 
@@ -1305,30 +1195,15 @@ internal fun HeadingRow(
     count: Int? = null,
     /** What TalkBack says tapping it does. */
     tapLabel: String? = null,
-    /** Fills its group's ground itself ([PartHeadingRow]). */
-    filled: Boolean = true,
 ) {
     val c = LocalColors.current
-    // In groups (P8CiNqqg): over its group in line with the rows, or on it as its top.
-    val look = LocalGroupLook.current
-    val ground = LocalRowGround.current
-    val nameInk = if (ground != null && tone != null) ground.tint.ink ?: tone else tone ?: c.foreground
-    val quiet = ground?.tint?.hint ?: c.subtleForeground
-    val sides = when {
-        look == null -> Modifier.padding(horizontal = 16.dp)
-        ground != null -> Modifier.padding(start = GROUP_PAD + 8.dp, end = if (end != null) 4.dp else GROUP_PAD + 8.dp)
-        else -> Modifier.padding(start = GROUP_MARGIN + GROUP_PAD + 8.dp, end = if (end != null) GROUP_MARGIN + 4.dp else GROUP_MARGIN + GROUP_PAD + 8.dp)
-    }
+    val nameInk = tone ?: c.foreground
+    val quiet = c.subtleForeground
     Row(
         modifier
-            .then(when {
-                ground == null -> Modifier
-                filled -> Modifier.padding(bottom = ground.look.gap).groundFill(ground, ground.tint.cap).padding(horizontal = GROUP_MARGIN)
-                else -> Modifier.padding(horizontal = GROUP_MARGIN)
-            })
             .fillMaxWidth()
-            .height(headingHeight(ground != null))
-            .then(if (ground == null) Modifier.background(background) else Modifier)
+            .height(headingHeight())
+            .background(background)
             .then(if (onTap != null) Modifier.tap(label = tapLabel, onClick = onTap) else Modifier)
             // TalkBack: a heading to jump by, that says whether its rows are folded away.
             // (A name being edited is a field of its own.)
@@ -1342,14 +1217,14 @@ internal fun HeadingRow(
                     }
                 },
             )
-            .then(sides),
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (lead != null) {
             lead()
             Spacer(Modifier.width(6.dp))
         } else if (icon != null) {
-            Ico(icon, (iconColor ?: c.foreground).let { ground?.tint?.icon(it) ?: it }, headingIcon(), fillAlpha = iconFill)
+            Ico(icon, iconColor ?: c.foreground, headingIcon(), fillAlpha = iconFill)
             Spacer(Modifier.width(6.dp))
         }
         if (title != null) {
@@ -1378,15 +1253,6 @@ internal fun HeadingRow(
             end()
         }
     }
-}
-
-/** The pill's section row (C3b) for a part's heading: its name, icon and colour as the heading draws them ([tone]: a list's section's). */
-@Composable
-internal fun headIsland(key: String, head: PartHead, tone: Color? = null, lead: (@Composable () -> Unit)? = null): IslandSection {
-    val look = groupLook(head)
-    val name = headingText(head).ifEmpty { stringResource(R.string.untitled) }
-    val mark = lead ?: (head as? PartHead.Sublist)?.let { h -> { com.ensydo.nativeapp.screens.area.SublistMark(h) } }
-    return IslandSection(key, name, look.tone ?: tone ?: LocalColors.current.foreground, look.icon, look.iconColor, look.fill, mark)
 }
 
 /** A heading's icon and colours (group-look.ts `groupLook`). */

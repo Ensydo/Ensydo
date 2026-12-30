@@ -47,7 +47,7 @@ fun PageStack(stack: List<Route>, ui: Chrome, onBack: () -> Unit, onLeaving: () 
             // (What lies on the page below lies on what it goes on as too, so not in here.)
             val grounds = remember { PageGrounds() }
             Box(Modifier.fillMaxSize().wider(peek, grounds, c.background, top).groundsOf(grounds)) {
-                CompositionLocalProvider(LocalPageGround provides ui.ground.takeIf { top }, LocalPageGrounds provides grounds) { page(r, pageUi, !top) }
+                CompositionLocalProvider(LocalPageGrounds provides grounds) { page(r, pageUi, !top) }
             }
             // On its way out it takes no more taps.
             if (top && leaving) NoTaps()

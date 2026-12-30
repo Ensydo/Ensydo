@@ -62,10 +62,8 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-open class CardMenuAllDTest {
-    protected open val look = "D"
-
-    protected val compose = composeRule()
+class CardMenuAllTest {
+    private val compose = composeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
     private val activity = object : ExternalResource() {
@@ -80,7 +78,7 @@ open class CardMenuAllDTest {
     val chain: RuleChain = RuleChain.outerRule(activity).around(compose)
 
     private val task = TaskRow("t1", "Send the invoice", done = false, listId = "work", parent = "p1")
-    protected val calls = mutableListOf<String>()
+    private val calls = mutableListOf<String>()
     private val dates = WhenModel.parse(
         JSONObject(
             """{"row":{"start":{"date":"2026-12-24","days":1,"word":"tomorrow"}},"picker":{"quick":[{"kind":"today","date":"2026-12-23","on":false},{"kind":"evening","date":"2026-12-23","on":false},""" +
@@ -98,9 +96,9 @@ open class CardMenuAllDTest {
         CardMenuEntry("attach-$id", name, LucidePaths.Paperclip) { calls += "attach:$id" }
     }
 
-    protected fun show(task: TaskRow? = this.task) {
+    private fun show(task: TaskRow? = this.task) {
         compose.setContent {
-            Looked(look) {
+            EnsydoTheme {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     var open by remember { mutableStateOf(true) }
                     if (open) Card(task) { open = false }
@@ -175,30 +173,48 @@ open class CardMenuAllDTest {
         compose.waitForIdle()
     }
 
-    protected fun node(id: String) = compose.onNodeWithTag("menu-$id", useUnmergedTree = true)
+    private fun node(id: String) = compose.onNodeWithTag("menu-$id", useUnmergedTree = true)
 
-    protected fun tap(id: String) {
+    private fun tap(id: String) {
         node(id).performScrollTo().performClick()
         compose.waitForIdle()
     }
 
-    protected fun tags(): List<String> = compose
+    private fun tags(): List<String> = compose
         .onAllNodes(SemanticsMatcher("an entry") { it.tag()?.let { t -> t.startsWith("menu-") && !t.endsWith("-value") } == true }, useUnmergedTree = true)
         .fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag].removePrefix("menu-") }
 
     // @feature:tasks.context-menu
     @Test
-    open fun everythingIsThereAtOnce() {
+    fun everythingIsThereAtOnce() {
         show()
         val all = setOf(
             "subtask", "checklist", "tags", "comment", "attach", "drawing",
             "when", "day-today", "day-evening", "day-tomorrow", "priority", "priority-3", "priority-2", "priority-1", "priority-0", "assign",
             "done", "pin", "move", "copy-link", "duplicate",
-            "to-note", "unnest", "add-to-calendar", "follow", "wontdo", "delete",
+            "more", "delete",
         )
         assertEquals(all, tags().toSet())
         assertEquals("each once", all.size, tags().size)
         assertEquals("Delete is last", "delete", tags().last())
+    }
+
+    // @feature:tasks.context-menu
+    @Test
+    fun theRestIsBehindMore() {
+        show()
+        val rest = listOf("to-note", "unnest", "add-to-calendar", "follow", "wontdo")
+        assertEquals(listOf("more", "delete"), tags().takeLast(2))
+        assertTrue(tags().none { it in rest })
+        tap("more")
+        assertEquals(rest.toSet(), tags().toSet())
+        tap("follow")
+        assertEquals(listOf("follow"), calls)
+        // It stays, and its arrow leads back to the menu.
+        node("follow").assertExists()
+        compose.onNodeWithTag("page-back").performClick()
+        compose.waitForIdle()
+        node("more").assertExists()
     }
 
     // @feature:tasks.priority
@@ -303,7 +319,7 @@ open class CardMenuAllDTest {
         show(null)
         val add = listOf("checklist", "tags", "attach", "drawing")
         val set = listOf("when", "day-today", "day-evening", "day-tomorrow", "priority", "priority-3", "priority-2", "priority-1", "priority-0", "assign")
-        assertEquals(if (look == "E") set + add else add + set, tags())
+        assertEquals(add + set, tags())
         node("day-tomorrow").assertIsSelected()
         node("priority-2").assertIsSelected()
     }
@@ -365,34 +381,34 @@ open class CardMenuAllDTest {
     @Test
     fun screenshotNewTask() {
         show(null)
-        captureScreenRoboImage("screenshots/new-task-more-$look-light.png")
+        captureScreenRoboImage("screenshots/new-task-more-light.png")
     }
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun screenshotNewTaskDark() {
         show(null)
-        captureScreenRoboImage("screenshots/new-task-more-$look-dark.png")
+        captureScreenRoboImage("screenshots/new-task-more-dark.png")
     }
 
     @Test
     fun screenshot() {
         show()
-        captureScreenRoboImage("screenshots/task-card-more-$look-light.png")
+        captureScreenRoboImage("screenshots/task-card-more-light.png")
     }
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun screenshotDark() {
         show()
-        captureScreenRoboImage("screenshots/task-card-more-$look-dark.png")
+        captureScreenRoboImage("screenshots/task-card-more-dark.png")
     }
 
     @Test
     @Config(fontScale = 1.5f)
     fun screenshotLargeText() {
         show()
-        captureScreenRoboImage("screenshots/task-card-more-$look-large-text.png")
+        captureScreenRoboImage("screenshots/task-card-more-large-text.png")
     }
 
     /** As it would rest half open first (the app opens it whole): what's in reach then. */
@@ -401,12 +417,11 @@ open class CardMenuAllDTest {
         val p = LucidePaths
         fun e(id: String, label: String, icon: List<String>, enabled: Boolean = true) = CardMenuEntry(id, label, icon, destructive = id == "delete", enabled = enabled) {}
         compose.setContent {
-            Looked(look) {
+            EnsydoTheme {
                 val c = LocalColors.current
                 Box(Modifier.fillMaxSize().background(c.background))
                 EnsydoSheet(visible = true, onDismiss = {}, half = true) {
                     CardMenuPages(
-                        SheetLook.Tiles,
                         listOf(
                             e("subtask", "Subtask", p.ListTree, false), e("checklist", "Checklist", p.ListChecks), e("tags", "Tag", p.Tag),
                             e("comment", "Comment", p.MessageSquarePlus), e("attach", "Attach", p.Paperclip), e("drawing", "Drawing", p.Signature, false),
@@ -429,35 +444,8 @@ open class CardMenuAllDTest {
             }
         }
         compose.waitForIdle()
-        captureScreenRoboImage("screenshots/task-card-more-$look-half-open.png")
+        captureScreenRoboImage("screenshots/task-card-more-half-open.png")
     }
 }
 
 private fun SemanticsNode.tag() = config.getOrElseNullable(SemanticsProperties.TestTag) { null }
-
-/** The same with the quick rows first. */
-class CardMenuAllETest : CardMenuAllDTest() {
-    override val look = "E"
-}
-
-/** The desktop's order with the rest behind More, as the web has it. */
-class CardMenuAllFTest : CardMenuAllDTest() {
-    override val look = "F"
-
-    @Test
-    override fun everythingIsThereAtOnce() {
-        show()
-        val rest = listOf("to-note", "unnest", "add-to-calendar", "follow", "wontdo")
-        assertEquals(listOf("more", "delete"), tags().takeLast(2))
-        assertTrue(tags().none { it in rest })
-        tap("more")
-        assertEquals(rest.toSet(), tags().toSet())
-        tap("follow")
-        assertEquals(listOf("follow"), calls)
-        // It stays, and its arrow leads back to the menu.
-        node("follow").assertExists()
-        compose.onNodeWithTag("page-back").performClick()
-        compose.waitForIdle()
-        node("more").assertExists()
-    }
-}

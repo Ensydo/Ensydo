@@ -5,9 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import com.ensydo.nativeapp.ui.DevState
-import com.ensydo.nativeapp.ui.DevSwitches
-import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.Motion
 import androidx.compose.runtime.remember
@@ -467,25 +464,16 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         assertEquals(emptyList<String>(), opened)
     }
 
-    /** The header's other looks (Settings › Developer) have the field, too. */
     // @feature:settings.sections-nav
     @Test
-    fun everyHeaderLookHasTheField() {
-        var look by mutableStateOf<String?>(null)
-        rule.setContent {
-            CompositionLocalProvider(LocalDev provides DevState(on = setOf("list-header=${look ?: "F"}"))) {
-                EnsydoTheme { key(look) { SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }) { _, _ -> } } }
-            }
-        }
-        for (l in DevSwitches.ListHeader.options) {
-            look = l
-            await { count("page-search") > 0 }
-            rule.onAllNodesWithTag("page-search")[0].performClick()
-            rule.onNodeWithTag("settings-search").assertIsFocused().performTextInput("qwxz")
-            await { count("settings-search-none") == 1 }
-            rule.onNodeWithTag("settings-search-close").performClick()
-            await { count("settings-search") == 0 }
-        }
+    fun theHeaderHasTheField() {
+        rule.setContent { EnsydoTheme { SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }) { _, _ -> } } }
+        await { count("page-search") > 0 }
+        rule.onAllNodesWithTag("page-search")[0].performClick()
+        rule.onNodeWithTag("settings-search").assertIsFocused().performTextInput("qwxz")
+        await { count("settings-search-none") == 1 }
+        rule.onNodeWithTag("settings-search-close").performClick()
+        await { count("settings-search") == 0 }
     }
 
     // @feature:settings.sections-nav

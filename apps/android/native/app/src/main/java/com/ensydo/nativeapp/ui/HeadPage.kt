@@ -8,8 +8,6 @@ import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -39,7 +37,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.runtime.LaunchedEffect
 
 /*
- * The chosen header (ListHeader.kt, SunkHeader.kt, HeaderMorph.kt) over a page that isn't one list:
+ * The page header (SunkHeader.kt) over a page that isn't one list:
  * the calendar, whose top row stays and whose hours scroll on their own. The header goes first when
  * a finger scrolls up, and comes back once what's below is at its very top, by the finger's way as
  * a list's does.
@@ -48,10 +46,10 @@ import androidx.compose.runtime.LaunchedEffect
 /** How far such a page's header has scrolled away. */
 @Stable
 class HeadScroll(at: Float = 0f) {
-    /** The way from the whole header to none (px), which the layout writes; 0: it stays. */
+    /** The way from the whole header to its line (px), which the layout writes; 0: it stays. */
     var travel by mutableIntStateOf(0)
 
-    /** 0: the whole header, 1: the island, or nothing. Read it in layout or drawing only. */
+    /** 0: the whole header, 1: only its line. Read it in layout or drawing only. */
     var at by mutableFloatStateOf(at)
         private set
 
@@ -82,13 +80,11 @@ class HeadScroll(at: Float = 0f) {
 internal fun rememberHeadScroll(): HeadScroll = rememberSaveable(saver = Saver({ it.at }, { HeadScroll(it) })) { HeadScroll() }
 
 /**
- * [body] under the header in [look]. Its own top row stays: under the island, the header that stays,
- * or the status bar. [fits]: it fills what the whole header leaves and has nothing to scroll, so the
- * header stays whole. [name]: on the title's words.
+ * [body] under the header, whose line stays; the [filters] under it go away. [fits]: it fills what the
+ * whole header leaves and has nothing to scroll, so the header stays whole. [name]: on the title's words.
  */
 @Composable
 internal fun HeadPage(
-    look: String,
     head: PageHead,
     buttons: List<HeadButton>,
     scroll: HeadScroll,
@@ -98,13 +94,10 @@ internal fun HeadPage(
     name: Modifier = Modifier,
     body: @Composable () -> Unit,
 ) {
-    val c = LocalColors.current
-    val bars = WindowInsets.statusBars
-    val tones = if (sunk(look)) rememberSunkTones(head) else null
-    val morph = if (look == SUNK_PILL) remember(scroll) { HeaderMorph { scroll.at } } else null
+    val tones = rememberSunkTones(head)
     // (Left scrolled away, then opened again at one with nothing to scroll.)
     LaunchedEffect(Unit) { if (fits) scroll.whole(snap()) }
-    val staying = if (look == SUNK_STAYS) stayingHeight() else 0.dp
+    val staying = stayingHeight()
     // A finger on the header scrolls it as one below does, and no tap goes through it.
     val drags = Modifier.scrollable(scroll.drag, Orientation.Vertical, enabled = !fits)
     val over = Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }.pointerInput(Unit) { detectTapGestures { } }.then(drags)
@@ -112,18 +105,13 @@ internal fun HeadPage(
     Layout(
         {
             Box(Modifier.nestedScroll(scroll.connection)) { body() }
-            Box(if (morph != null) Modifier else over) {
-                when {
-                    tones == null -> FlatHeader(look, head, buttons, filters, name)
-                    morph != null -> MorphHeader(morph, drags, head, tones, buttons, filters, name = name)
-                    look == SUNK_AWAY -> SunkHeader(look, head, tones, buttons, filters, name)
-                    // (Under the title that stays, below.)
-                    filters != null -> SunkUnder(tones, staying - (SUNK_CORNER - TUCK), BELOW_FILTERS) { HeaderFilters(tones, filters) }
-                }
+            Box(over) {
+                // (Under the line that stays, below.)
+                if (filters != null) SunkUnder(tones, staying - (SUNK_CORNER - TUCK), BELOW_FILTERS) { HeaderFilters(tones, filters) }
             }
             // (What's under its line belongs to the filters there, which take the touches on it until they scroll under it.)
             Box(if (filters != null) Modifier.grows { if (still) UNDER_LINE else 0.dp }.then(over).grows { if (still) -UNDER_LINE else 0.dp } else over) {
-                if (tones != null && look == SUNK_STAYS) SunkHeader(look, head, tones, buttons, name = name)
+                SunkHeader(head, tones, buttons, name = name)
             }
         },
         // Compose drops a move that leaves the finger where it was in every node it's sent to: the
@@ -132,29 +120,21 @@ internal fun HeadPage(
     ) { (page, moving, stays), k ->
         val m = moving.measure(Constraints(maxWidth = k.maxWidth))
         val s = stays.measure(Constraints(maxWidth = k.maxWidth))
-        val whole = maxOf(morph?.content ?: m.height, s.height)
-        // Where the body's top row stays: as far under the island as it was under the header.
-        val least = when {
-            morph != null -> whole - (morph.edge - bars.getTop(this) - (ISLAND_TOP + PILL_HEIGHT).roundToPx())
-            s.height > 0 -> s.height
-            else -> bars.getTop(this)
-        }.coerceAtMost(whole)
+        val whole = maxOf(m.height, s.height)
+        val least = s.height.coerceAtMost(whole)
         val way = whole - least
-        // (The island takes its least way too: a header hardly taller would jump into it.)
-        scroll.travel = maxOf(way, morph?.travel ?: 0)
+        scroll.travel = way
         // (As high as it is once the header's away; until then its end is under the screen's.)
         val p = page.measure(Constraints.fixed(k.maxWidth, (k.maxHeight - if (fits) whole else least).coerceAtLeast(0)))
-        // All of it goes, with the round corners under it.
-        val away = m.height + if (tones != null) TUCK.roundToPx() else 0
         layout(k.maxWidth, k.maxHeight) {
             p.placeWithLayer(0, lerp(whole.toFloat(), least.toFloat(), scroll.at).roundToInt())
-            m.placeWithLayer(0, if (morph != null) 0 else -(scroll.at * if (s.height > 0) way else away).roundToInt())
+            m.placeWithLayer(0, -(scroll.at * way).roundToInt())
             s.place(0, 0)
         }
     }
 }
 
-/** How far a header that stays goes on under its line of title and buttons. */
+/** How far the header goes on under its line of title and buttons. */
 private val UNDER_LINE = BELOW + SUNK_CORNER - TUCK
 
 /** Said to be [by] higher than it is; what's drawn stays. */

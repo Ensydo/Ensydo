@@ -32,7 +32,6 @@ import com.ensydo.nativeapp.ui.DevState
 import com.ensydo.nativeapp.ui.DevSwitch
 import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.Group
-import com.ensydo.nativeapp.ui.ItemTone
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.SlideTuning
 import com.ensydo.nativeapp.ui.SwitchRow
@@ -115,8 +114,6 @@ private fun Switches(switches: List<DevSwitch>, dev: DevState, onChange: ((DevSt
 private fun sampleOf(s: DevSwitch, dev: DevState): (@Composable () -> Unit)? = when (s) {
     DevSwitches.HeaderDarkDay, DevSwitches.HeaderTint, DevSwitches.HeaderButtonDay -> { { HeaderSample(dev, dark = false) } }
     DevSwitches.HeaderDarkNight, DevSwitches.HeaderButtonNight -> { { HeaderSample(dev, dark = true) } }
-    DevSwitches.ItemDay, DevSwitches.ItemDayTint -> { { ItemSample(dev, dark = false) } }
-    DevSwitches.ItemNight, DevSwitches.ItemNightTint -> { { ItemSample(dev, dark = true) } }
     else -> null
 }
 
@@ -210,26 +207,6 @@ private fun HeaderSample(dev: DevState, dark: Boolean) {
         Txt("Groceries", Type.rowSemibold, c.foreground, Modifier.weight(1f))
         val lift = if (dev.isOn(DevSwitches.HeaderButtonShadow)) sunkLift(c.info, c, of(darker), of(DevSwitches.HeaderTint), of(button)) else 0f
         Box(Modifier.drawBehind { drawShadowLayers(c.shadowIsland, Offset.Zero, size, size.height / 2f, alpha = lift) }.background(sunkButton(c.info, c, of(darker), of(DevSwitches.HeaderTint), of(button)), CircleShape).padding(8.dp)) { Ico(LucidePaths.Search, c.foreground, 16.dp) }
-    }
-}
-
-/** Two items of groups D as they're set now, on their grey page. */
-@Composable
-private fun ItemSample(dev: DevState, dark: Boolean) {
-    val c = remember(dark) { EnsydoColors(dark).greyPage }
-    val of = { s: DevSwitch -> dev.value(s) ?: s.usual }
-    val item = (if (dark) ItemTone(of(DevSwitches.ItemNight), of(DevSwitches.ItemNightTint)) else ItemTone(of(DevSwitches.ItemDay), of(DevSwitches.ItemDayTint))).on(c, c.info)
-    Column(
-        Modifier
-            .padding(top = 4.dp, bottom = 6.dp)
-            .fillMaxWidth()
-            .background(c.background, RoundedCornerShape(EnsydoTokens.radius.card))
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        listOf("Oat milk", "Coffee beans").forEach {
-            Txt(it, Type.row, c.foreground, Modifier.fillMaxWidth().background(item, RoundedCornerShape(EnsydoTokens.radius.card)).padding(horizontal = 12.dp, vertical = 8.dp))
-        }
     }
 }
 

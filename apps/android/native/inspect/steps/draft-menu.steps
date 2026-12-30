@@ -1,21 +1,54 @@
-# A new task's ⋯ in the looks D, E and F: a day and a priority with one tap, and whether they are on
-# the task once it's added (`tasks`).
-tap nav-browse
-wait 900
-tap account-open
-wait 900
-tap open-settings
+# A new task's ⋯: a day and a priority with one tap, and whether they are on
+# the task once it's added, read back from the other device (`tasks`).
+tap nav-slot-0
 wait 1200
-swipe 50%,80% 50%,20%
-wait 700
-swipe 50%,80% 50%,20%
-wait 700
-tap settings-section-about
+# Read for today
+tap new-task
 wait 1200
-tap about-version 5
+type "Read for today"
 wait 900
+tap detail-more
+wait 1300
+shot menu
+tap menu-day-today
+wait 1300
+shot picked-today
+tap new-task-save
+wait 1800
+# Read this evening
+tap new-task
+wait 1200
+type "Read this evening"
+wait 900
+tap detail-more
+wait 1300
+tap menu-day-evening
+wait 1300
+shot picked-evening
+# Opened again, it says what is set.
+tap detail-more
+wait 1300
+shot again
 back
 wait 900
-include draft-menu-look D
-include draft-menu-look E
-include draft-menu-look F
+tap new-task-save
+wait 1800
+# Read for tomorrow with high
+tap new-task
+wait 1200
+type "Read for tomorrow with high"
+wait 900
+tap detail-more
+wait 1300
+tap menu-day-tomorrow
+wait 1300
+tap detail-more
+wait 1300
+tap menu-priority-3
+wait 1300
+shot picked-both
+tap new-task-save
+wait 1800
+wait 3000
+shot added
+tasks draft

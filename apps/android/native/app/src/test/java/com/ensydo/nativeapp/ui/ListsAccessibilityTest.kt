@@ -58,12 +58,8 @@ class ListsAccessibilityTest : NotesComposeTest() {
 
     private fun words(n: SemanticsNode) = n.at(SemanticsProperties.Text).orEmpty().map { it.text }
 
-    private fun show(looks: Set<String> = emptySet(), content: @Composable () -> Unit) {
-        rule.setContent {
-            CompositionLocalProvider(LocalDev provides DevState(on = looks)) {
-                EnsydoTheme { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { content() } }
-            }
-        }
+    private fun show(content: @Composable () -> Unit) {
+        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { content() } } }
         rule.waitForIdle()
     }
 
@@ -83,7 +79,7 @@ class ListsAccessibilityTest : NotesComposeTest() {
 
     private fun headings() = all().filter { it.at(SemanticsProperties.Heading) != null }.map { words(it).first() }
 
-    private fun list(folded: Set<String>, onFold: (String) -> Unit = {}, looks: Set<String> = emptySet()) = show(looks) {
+    private fun list(folded: Set<String>, onFold: (String) -> Unit = {}) = show {
         ListContent(
             ScreenState.Ready(sampleDoneList), folded, remember { Chrome() }, PageHead("Work", LucidePaths.List, LocalColors.current.violet500), "route-list", rememberLazyListState(),
             {}, { _, _ -> }, {}, {}, {}, onFold, {}, sections = SectionActions({ _, _ -> }, { _, _ -> }, {}),
@@ -126,22 +122,10 @@ class ListsAccessibilityTest : NotesComposeTest() {
         assertTrue(node("task-$sub").at(SemanticsActions.CustomActions).orEmpty().none { it.label.startsWith("Move") })
     }
 
-    @Test
-    fun `a list in the new looks`() {
-        list(emptySet(), looks = setOf("list-header=A", "list-groups=A"))
-        assertNamedAndRoomy()
-        assertEquals(listOf("Work", "Pinned", "This week"), headings().take(3))
-    }
-
     /** Drawn over the rows, it's still read first, as a heading and not as something to tap. */
     @Test
-    fun `the header that stays`() = overTheRows("F")
-
-    @Test
-    fun `the header that turns into the island`() = overTheRows("D")
-
-    private fun overTheRows(look: String) {
-        list(emptySet(), looks = setOf("list-header=$look"))
+    fun `the header that stays`() {
+        list(emptySet())
         assertNamedAndRoomy()
         assertEquals(listOf("Work", "Pinned", "This week"), headings().take(3))
         assertEquals("only one title", 1, headings().count { it == "Work" })

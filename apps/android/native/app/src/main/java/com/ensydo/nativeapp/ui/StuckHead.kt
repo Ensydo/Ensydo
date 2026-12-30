@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -12,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -43,10 +45,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /*
- * Under the header that stays ([SUNK_STAYS]) the title of the section you're in stays too
+ * Under the header, which stays, the title of the section you're in stays too
  * (6aetNYqr): at the list's top edge, its tasks scrolling away under it, until the next section
  * pushes it out. It's drawn over the list a second time, so the list's items and their places are the
- * same as under any header, and the title in the list is hidden meanwhile. Which sections are near is
+ * same as without it, and the title in the list is hidden meanwhile. Which sections are near is
  * all that composes; where a title stands is worked out as it's placed.
  */
 
@@ -62,14 +64,9 @@ class SectionHeads(
     /** How far from its place an item is drawn (rows making room for a dragged one), px. */
     val shift: (key: Any) -> Int = { 0 },
     val folded: (section: String) -> Boolean = { false },
-    /** What a title's rows go under in a look whose groups are one surface with it ([PageGroups.cap]); null: the page. */
-    val cap: (section: String) -> Color? = { null },
-    /** A section's title as it is in the list, without what's above it; its [GroupHead] has the key [STUCK] and the places it's given. */
-    val title: @Composable (section: String, places: State<Map<Any, GroupPlace>>) -> Unit,
+    /** A section's title as it is in the list, without what's above it. */
+    val title: @Composable (section: String) -> Unit,
 )
-
-/** The key of the title that stays, among its places. */
-const val STUCK = "stuck"
 
 /** The titles that stay on a page, for what has to know how much of the list they cover. */
 @Stable
@@ -141,9 +138,6 @@ class StuckHead internal constructor(private val ui: Chrome, internal val list: 
         return minOf(gone, left, most).coerceAtLeast(0f)
     }
 
-    /** The end of [section] has reached its title. */
-    internal fun pushed(section: String): Boolean = (end(section) ?: return false) - (heights[section] ?: 0) <= line
-
     /** How much of the list below the header the title covers, px. */
     val cover: Int by derivedStateOf { near.maxOfOrNull { s -> at(s)?.let { it + (heights[s] ?: 0) - header } ?: 0 }?.coerceAtLeast(0) ?: 0 }
 
@@ -168,19 +162,18 @@ class StuckHead internal constructor(private val ui: Chrome, internal val list: 
     companion object {
         private val AHEAD = 240.dp
 
-        /** How far above the title's line it's out of sight under every header: the most of one that lets the page through. */
+        /** How far above the title's line it's out of sight under the header. */
         internal val AWAY = 32.dp
     }
 }
 
-/** The page's title that stays, null: under this header none does ([heads]: null for a board). */
+/** The page's title that stays, null: none does ([heads]: null for a board). */
 @Composable
 fun rememberStuckHead(ui: Chrome, list: LazyListState, heads: SectionHeads?): StuckHead? {
-    val on = headerLook() == SUNK_STAYS && heads != null
     val density = LocalDensity.current
     val header = stayingHeight()
     val stuck = remember(ui, list) { StuckHead(ui, list) }
-    if (!on || heads == null) return null
+    if (heads == null) return null
     SideEffect {
         with(density) {
             stuck.header = header.roundToPx()
@@ -212,9 +205,6 @@ internal fun StuckTitles(stuck: StuckHead, margin: Dp, above: Dp) {
     val page = LocalColors.current.background
     for (section in stuck.there) key(section) {
         DisposableEffect(section) { onDispose { stuck.heights.remove(section) } }
-        // The group's end comes under a title that stands on it: that's its end then.
-        val places = remember(stuck) { derivedStateOf { if (stuck.at(section) != null && stuck.pushed(section)) mapOf<Any, GroupPlace>(STUCK to GroupPlace.Single) else emptyMap() } }
-        val sheet = heads.cap(section)
         // (Left out by the layout around it while it's in the list: a modifier of its own that doesn't place it would leave it where it was.)
         Layout({
             Box(
@@ -223,13 +213,12 @@ internal fun StuckTitles(stuck: StuckHead, margin: Dp, above: Dp) {
                     .semantics { isTraversalGroup = true; traversalIndex = -0.5f }
                     .drawWithCache {
                         val most = SOFT.toPx()
-                        val edge = fade(sheet ?: page, 0f, most)
-                        val side = if (sheet == null) 0f else (GROUP_MARGIN + margin).toPx()
+                        val edge = fade(page, most)
                         onDrawBehind {
                             val y = stuck.at(section) ?: return@onDrawBehind
                             val top = (stuck.line - y) - above.toPx()
                             if (size.height > top) drawRect(page, Offset(0f, top), Size(size.width, size.height - top))
-                            soften(edge, side, most, stuck.under(section, most))
+                            soften(edge, most, stuck.under(section, most))
                         }
                     }
                     // Over the rows: a tap beside its words isn't theirs, a finger on it scrolls the page.
@@ -244,7 +233,7 @@ internal fun StuckTitles(stuck: StuckHead, margin: Dp, above: Dp) {
                     .testTag("stuck-head")
                     // (Its ground goes on to the edges, over what scrolls under it.)
                     .padding(horizontal = margin),
-            ) { heads.title(section, places) }
+            ) { heads.title(section) }
         }) { found, k ->
             val p = found.single().measure(k.copy(minHeight = 0))
             stuck.heights[section] = p.height
@@ -258,11 +247,21 @@ internal fun StuckTitles(stuck: StuckHead, margin: Dp, above: Dp) {
  * One gradient that's never made anew while the list scrolls: a new length each frame crashed the
  * emulator's software GPU (SwiftShader) within seconds.
  */
-private fun DrawScope.soften(edge: Brush, side: Float, most: Float, soft: Float) {
+private fun DrawScope.soften(edge: Brush, most: Float, soft: Float) {
     if (soft <= 0f) return
-    clipRect(side, size.height, size.width - side, size.height + soft) {
-        translate(top = size.height) { drawRect(edge, Offset(side, 0f), Size(size.width - 2 * side, most), alpha = soft / most) }
+    clipRect(0f, size.height, size.width, size.height + soft) {
+        translate(top = size.height) { drawRect(edge, Offset.Zero, Size(size.width, most), alpha = soft / most) }
     }
 }
 
 private val SOFT = 10.dp
+
+/** From [color] at the top to none of it [height] px below, eased at both ends. */
+private fun fade(color: Color, height: Float) =
+    Brush.verticalGradient(*Array(EASED.size) { i -> i / (EASED.size - 1f) to color.copy(alpha = color.alpha * EASED[i]) }, startY = 0f, endY = height)
+
+private val EASED = floatArrayOf(1f, 0.92f, 0.74f, 0.5f, 0.26f, 0.08f, 0f)
+
+/** A finger on what lies over the list scrolls [list], as one on its rows does. */
+private fun Modifier.scrolls(list: LazyListState): Modifier =
+    scrollable(list, Orientation.Vertical, reverseDirection = true, interactionSource = list.interactionSource as? MutableInteractionSource)

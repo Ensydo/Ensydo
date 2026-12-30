@@ -18,7 +18,6 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.testing.composeRule
 import com.ensydo.nativeapp.ui.lucide.FolderInput
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -34,11 +33,8 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-open class CardMenuTest {
-    /** The sheet's look (DevSwitches.Sheets); null: as it is. The looks' tests run all of these too. */
-    protected open val look: String? = null
-
-    protected val compose = composeRule()
+class CardMenuTest {
+    private val compose = composeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
     private val activity = object : ExternalResource() {
@@ -53,11 +49,11 @@ open class CardMenuTest {
     val chain: RuleChain = RuleChain.outerRule(activity).around(compose)
 
     private var task = TaskRow("t1", "Send the invoice", done = false, listId = "inbox")
-    protected val calls = mutableListOf<String>()
+    private val calls = mutableListOf<String>()
 
-    protected fun show(startMore: Boolean = false, pinned: Boolean = false, priority: Int = 0, actions: Boolean = false) {
+    private fun show(startMore: Boolean = false, pinned: Boolean = false, priority: Int = 0, actions: Boolean = false) {
         compose.setContent {
-            Looked(look) {
+            EnsydoTheme {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     var open by remember { mutableStateOf(true) }
                     if (open) {
@@ -92,8 +88,16 @@ open class CardMenuTest {
         compose.waitForIdle()
     }
 
+    /** An entry on More's page of the menu. */
+    private fun fromMore(id: String) {
+        for (tag in listOf("menu-more", "menu-$id")) {
+            compose.onNodeWithTag(tag, useUnmergedTree = true).performClick()
+            compose.waitForIdle()
+        }
+    }
+
     /** The sheet's heading and entries, top to bottom. */
-    protected fun tags(): List<String> {
+    private fun tags(): List<String> {
         val tag = androidx.compose.ui.semantics.SemanticsProperties.TestTag
         return compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("tagged") { tag in it.config }, useUnmergedTree = true)
             .fetchSemanticsNodes()
@@ -107,7 +111,9 @@ open class CardMenuTest {
         show()
         compose.onNodeWithTag("detail-more").performClick()
         compose.waitForIdle()
-        assertEquals(listOf("more-menu", "menu-done", "menu-pin", "menu-move", "menu-delete"), tags())
+        // What can be added comes first, then the task's own; Delete stands apart at the end.
+        val add = listOf("menu-subtask", "menu-checklist", "menu-comment", "menu-attach", "menu-drawing")
+        assertEquals(listOf("more-menu") + add + listOf("menu-done", "menu-pin", "menu-move", "menu-delete"), tags())
     }
 
     // A note's ⋯ says Delete note, as the web's.
@@ -128,8 +134,7 @@ open class CardMenuTest {
         task = task.copy(parent = "p1")
         show(actions = true)
         compose.onNodeWithTag("detail-more").performClick()
-        compose.onNodeWithTag("menu-unnest", useUnmergedTree = true).performClick()
-        compose.waitForIdle()
+        fromMore("unnest")
         assertEquals(listOf("unnest:t1"), calls)
         compose.onNodeWithTag("card-title").assertExists()
     }
@@ -140,6 +145,9 @@ open class CardMenuTest {
         show(actions = true)
         compose.onNodeWithTag("detail-more").performClick()
         compose.waitForIdle()
+        compose.onNodeWithTag("menu-more", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertTrue("menu-to-note" in tags())
         assertTrue("menu-unnest" !in tags())
     }
 
@@ -199,10 +207,6 @@ open class CardMenuTest {
         compose.onNodeWithTag("menu-priority-0", useUnmergedTree = true).performClick()
         compose.waitForIdle()
         assertEquals(listOf("priority:t1:0"), calls)
-        // Set: the chip picks it, so ⋯ doesn't offer it twice.
-        compose.onNodeWithTag("detail-more").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithTag("menu-priority", useUnmergedTree = true).assertDoesNotExist()
     }
 
     // @feature:tasks.convert-note
@@ -210,8 +214,7 @@ open class CardMenuTest {
     fun anOpenTaskTurnsIntoANote() {
         show(actions = true)
         compose.onNodeWithTag("detail-more").performClick()
-        compose.onNodeWithTag("menu-to-note", useUnmergedTree = true).performClick()
-        compose.waitForIdle()
+        fromMore("to-note")
         assertEquals(listOf("convert:t1:true"), calls)
     }
 
@@ -223,8 +226,7 @@ open class CardMenuTest {
         compose.onNodeWithTag("detail-more").performClick()
         // (And it has no Done.)
         compose.onNodeWithTag("menu-done", useUnmergedTree = true).assertDoesNotExist()
-        compose.onNodeWithTag("menu-to-task", useUnmergedTree = true).performClick()
-        compose.waitForIdle()
+        fromMore("to-task")
         assertEquals(listOf("convert:t1:false"), calls)
     }
 
@@ -246,7 +248,9 @@ open class CardMenuTest {
         show(actions = true)
         compose.onNodeWithTag("detail-more").performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag("menu-to-note", useUnmergedTree = true).assertDoesNotExist()
+        // (It was the only one behind More.)
+        assertTrue("menu-duplicate" in tags())
+        assertTrue("menu-more" !in tags() && "menu-to-note" !in tags())
     }
 
     @Test
@@ -268,33 +272,18 @@ open class CardMenuTest {
         assertEquals(listOf("pin:t1:false"), calls)
     }
 
-    @Test
-    open fun screenshot() {
-        show(startMore = true)
-        captureScreenRoboImage("screenshots/task-card-more-light.png")
-    }
-}
-
-/** The theme, with [look] picked for the sheets (Settings › Developer). */
-@androidx.compose.runtime.Composable
-internal fun Looked(look: String?, content: @androidx.compose.runtime.Composable () -> Unit) =
-    androidx.compose.runtime.CompositionLocalProvider(LocalDev provides DevState().with(DevSwitches.Sheets, look)) { EnsydoTheme(content = content) }
-
-/** The same in look A, and what the looks add: Priority is a page of the menu's own sheet. */
-open class CardMenuLookATest : CardMenuTest() {
-    override val look: String? = "A"
-
     // @feature:tasks.priority
     @Test
     fun priorityIsAPageOfTheMenuAndItsArrowLeadsBack() {
         show(startMore = true, actions = true)
         compose.onNodeWithTag("menu-priority", useUnmergedTree = true).performClick()
         compose.waitForIdle()
-        assertTrue("menu-done" !in tags())
+        assertTrue("on its page: ${tags()}", "menu-done" !in tags())
+        compose.onNodeWithTag("priority-page").assertExists()
         compose.onNodeWithTag("page-back").performClick()
         compose.waitForIdle()
-        assertTrue("menu-done" in tags())
-        assertTrue("menu-priority-3" !in tags())
+        assertTrue("back: ${tags()}", "menu-done" in tags())
+        compose.onNodeWithTag("priority-page").assertDoesNotExist()
         assertEquals(emptyList<String>(), calls)
     }
 
@@ -306,7 +295,7 @@ open class CardMenuLookATest : CardMenuTest() {
         compose.onNodeWithTag("menu-move", useUnmergedTree = true).performClick()
         compose.mainClock.advanceTimeBy(48)
         assertTrue("still there: ${tags()}", tags().containsAll(listOf("more-menu", "menu-pin", "menu-delete")))
-        compose.onNodeWithTag("menu-to-note", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("menu-duplicate", useUnmergedTree = true).performClick()
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         assertEquals(listOf("move"), calls)
@@ -335,27 +324,4 @@ open class CardMenuLookATest : CardMenuTest() {
         val to = top("priority-page")
         assertTrue("moved with it: $from, $halfway, $to", kotlin.math.abs(halfway - to) < kotlin.math.abs(from - to) * 0.6f)
     }
-
-    @Test
-    override fun screenshot() {
-        show(startMore = true, actions = true)
-        captureScreenRoboImage("screenshots/task-card-more-$look-light.png")
-    }
-
-    @Test
-    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun screenshotDark() {
-        show(startMore = true, actions = true)
-        captureScreenRoboImage("screenshots/task-card-more-$look-dark.png")
-    }
-}
-
-/** The same in look B. */
-class CardMenuLookBTest : CardMenuLookATest() {
-    override val look = "B"
-}
-
-/** The same in look C. */
-class CardMenuLookCTest : CardMenuLookATest() {
-    override val look = "C"
 }

@@ -112,8 +112,8 @@ data class RowShows(val date: Boolean = true, val tags: Boolean = true, val peop
  * 8 dp, a 19 dp box in a 30 dp line, 11 dp gap, the 16/22 title cut after [lines] lines and its
  * details ([RowDetails]) after its last word or on a line of their own. Ticking it plays the wash,
  * the box's pop and the tick and a confirm() buzz at 230 ms; the row stays, ticked (the core's
- * view says where it goes). The details are the core's row's ([rowDetails]). [showList] adds the task's list (pages that mix lists). A subtask's row is in
- * 24 dp per [depth] (SubtaskRows.svelte `ml-6`). [description]: the description's start in one
+ * view says where it goes). The details are the core's row's ([rowDetails]). [showList] adds the task's list (pages that mix lists). A subtask's row ([sub]) is
+ * indented by whoever lays it out. [description]: the description's start in one
  * line under the title (View options' Description, the core's line), muted; the details' notes
  * mark goes while it shows.
  */
@@ -125,7 +125,6 @@ fun TaskRow(
     onCheck: (Task, Boolean) -> Unit,
     modifier: Modifier = Modifier,
     showList: Boolean = false,
-    depth: Int = 0,
     lines: Int = 2,
     description: String? = null,
     /** The [description]'s lines at most (a note's preview in the Notes view: 3, each on a line of its own). */
@@ -134,7 +133,7 @@ fun TaskRow(
     /** The group of its view + dragged beside it adds in (null: none, but for [plus]). */
     plusGroup: PlusGroup? = null,
     /** Under its parent, indented by whoever lays it out. */
-    sub: Boolean = depth > 0,
+    sub: Boolean = false,
     /** A page that mixes lists (Today, Upcoming, a view, an area): the bar of the list's colour at its start, where the list asks for it. */
     tinted: Boolean = LocalMixedLists.current,
     /** Which of its details show (a board's Cards show). */
@@ -247,23 +246,16 @@ fun TaskRow(
     // Rows that leave the screen leave no bounds behind (the card's ride starts from the row on screen).
     DisposableEffect(ui, task.id) { onDispose { ui.rowBounds.remove(task.id); ui.rowGrounds.remove(task.id); ui.rowLines.remove(task.id); ui.plusBounds.remove(task.id); ui.plusGroups.remove(task.id); ui.subBounds.remove(task.id) } }
     val shift = LocalRowShift.current
-    // In a group (P8CiNqqg) the row is the whole width of its item, a subtask's too: what it draws
-    // over itself takes the item's corners, and only its content is indented.
-    val ground = LocalRowGround.current
-    val under = ground?.tint?.fill ?: c.background
-    SideEffect { ui.rowGrounds[task.id] = under }
-    val air = with(LocalDensity.current) { GROUP_AIR.toPx() }
+    SideEffect { ui.rowGrounds[task.id] = c.background }
     val bounds = Modifier.onGloballyPositioned {
         val r = it.boundsInRoot().translate(-shift(), 0f)
         val moved = ui.rowBounds.put(task.id, r) != r
         ui.rowLines[task.id] = lines
         // @feature:tasks.add-drag-plus
-        // (In a group, the item's own height: the row is a little inside it.)
-        val item = if (ground != null) r.copy(top = r.top - air, bottom = r.bottom + air) else r
-        if (takesPlus) ui.plusBounds[task.id] = item else ui.plusBounds.remove(task.id)
+        if (takesPlus) ui.plusBounds[task.id] = r else ui.plusBounds.remove(task.id)
         if (takesPlus && plusGroup != null) ui.plusGroups[task.id] = plusGroup else ui.plusGroups.remove(task.id)
-        if (sub) ui.subBounds[task.id] = item else ui.subBounds.remove(task.id)
-        ui.landings.forEach { it.came(task.id, item) }
+        if (sub) ui.subBounds[task.id] = r else ui.subBounds.remove(task.id)
+        ui.landings.forEach { it.came(task.id, r) }
         if (moved) ui.plus.rowMoved()
     }
     Box(
@@ -271,16 +263,17 @@ fun TaskRow(
             .tipAnchor(Tips.TASK)
             .guideAnchor(Guide.ROW, task.id)
             .fillMaxWidth()
-            .then(if (ground != null) Modifier.padding(horizontal = GROUP_MARGIN) else Modifier.padding(start = 8.dp + 24.dp * depth, end = 8.dp).then(bounds))
+            .padding(horizontal = 8.dp)
+            .then(bounds)
             .graphicsLayer { alpha = if ((ui.cardTaskId == task.id && !ui.cardBeside && ui.under == null) || ui.landings.any { it.hides(task.id) }) 0f else 1f }
-            .then(if (ground != null) Modifier.clipTo(ground) else Modifier.clip(RoundedCornerShape(EnsydoTokens.radius.row)))
+            .clip(RoundedCornerShape(EnsydoTokens.radius.row))
             .drawBehind {
                 // Open beside the list: which row it is.
                 // @feature:tasks.open-details
                 if (ui.columns > 1 && ui.openTask?.id == task.id) drawRect(c.fillQuiet)
                 if (wash.value > 0f) {
                     drawCircle(
-                        color = Ok.mix(c.state, under, 0.16f),
+                        color = Ok.mix(c.state, c.background, 0.16f),
                         radius = wash.value * 1.5f * hypot(size.width, size.height) / 1.4142f,
                         center = Offset(16.dp.toPx(), size.height / 2f),
                     )
@@ -301,8 +294,6 @@ fun TaskRow(
                 }
             }
             .testTag("task-${task.id}")
-            // (The card rides from the row's own box, which is inside its item.)
-            .then(if (ground != null) Modifier.padding(start = GROUP_PAD + 24.dp * depth, end = GROUP_PAD, top = GROUP_AIR, bottom = GROUP_AIR).then(bounds) else Modifier)
             .padding(start = 8.dp, end = 8.dp, top = rowDensity.top, bottom = rowDensity.bottom),
     ) {
         // The list's colour at the row's start, on pages that mix lists (TaskRow.svelte's `list-tint`,

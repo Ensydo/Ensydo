@@ -39,13 +39,13 @@ data class CardMenuEntry(
      * stays open. A [destructive] one's card fades instead of riding back into a row that goes.
      */
     val closesCard: Boolean = false,
-    /** What it opens to pick from, as a page of the same sheet in a [SheetLook]; else [onClick] opens it. */
+    /** What it opens to pick from, as a page of the same sheet; else [onClick] opens it. */
     val sub: List<CardMenuEntry> = emptyList(),
-    /** False: shown greyed out, in its place (only in a [MenuOrder]). */
+    /** False: shown greyed out, in its place. */
     val enabled: Boolean = true,
     /** What's set: in its name's place on a tile, under it in a list ("2 tags", "Pinned"). */
     val note: String? = null,
-    /** Its own page of the same sheet in a [SheetLook] (CardPages.kt); else [onClick] opens it as a sheet. */
+    /** Its own page of the same sheet (CardPages.kt); else [onClick] opens it as a sheet. */
     val page: SheetPageBody? = null,
     /** The menu stays open and shows what it changed (wM1LjWFu); else a tap closes it, as the work goes on in the task. */
     val stays: Boolean = false,
@@ -65,16 +65,15 @@ fun CardMoreSheet(
     /** The heading over the entries, and the heading's test tag. */
     @StringRes heading: Int = R.string.menu_group_task,
     headingTag: String = "more-menu",
-    /** The task's name: the head in a [SheetLook]. */
+    /** The task's name: the sheet's head. */
     title: String? = null,
-    /** With a [MenuOrder] picked: everything at once, and what its Set rows show and do. */
-    set: MenuSet? = null,
+    /** What its Set rows show and do. */
+    set: MenuSet = MenuSet(),
 ) {
-    val look = sheetLook()
     val held = rememberHeld(visible, entries)
     val heldSet = rememberHeld(visible, set)
     EnsydoSheet(visible = visible, onDismiss = onDismiss) {
-        CardMenuPages(look, held, onPick, title?.ifEmpty { null } ?: stringResource(heading), headingTag, heldSet, onDismiss)
+        CardMenuPages(held, onPick, title?.ifEmpty { null } ?: stringResource(heading), headingTag, heldSet, onDismiss)
     }
 }
 
@@ -82,29 +81,27 @@ fun CardMoreSheet(
 private enum class CardMenuPage { Menu, Sub, Deep }
 
 /**
- * The menu in a [SheetLook]: its entries in groups, and what each of them opens as a page over it.
+ * The menu ([CardMenuAll]), and what each of them opens as a page over it.
  * One rule for all of them (docs/decisions/a-task-sub-menu-is-a-page-of-its-menu.md): the arrow and
  * the back gesture go one level up, so does a pick that leaves nothing more to pick, and
  * [onDismiss] (swiped down, or the work goes on elsewhere) closes it all.
  */
 @Composable
 internal fun CardMenuPages(
-    look: SheetLook,
     all: List<CardMenuEntry>,
     onPick: (CardMenuEntry) -> Unit,
     title: String,
     headingTag: String,
-    set: MenuSet? = null,
+    set: MenuSet = MenuSet(),
     onDismiss: () -> Unit = {},
 ) {
-    val order = menuOrder().takeIf { set != null }
-    val entries = if (order == null) all else ordered(order, all, stringResource(R.string.more))
+    val entries = withMore(all, stringResource(R.string.more))
     // The entries whose pages are open; they stay while those slide out.
     var shown by rememberSaveable { mutableStateOf<String?>(null) }
     var deep by rememberSaveable { mutableStateOf<String?>(null) }
     var stack by rememberSaveable { mutableStateOf(listOf(CardMenuPage.Menu)) }
     fun entry(id: String?) = entries.firstOrNull { it.id == id } ?: entries.firstNotNullOfOrNull { e -> e.sub.firstOrNull { it.id == id } }
-    fun pageOf(id: String?) = if (id == "when" && set?.whenPage != null) set.whenPage else entry(id)?.page
+    fun pageOf(id: String?) = if (id == "when" && set.whenPage != null) set.whenPage else entry(id)?.page
     // One level up from [from]: nothing more when it's on its way out already (a second tap).
     fun up(from: CardMenuPage) {
         if (stack.last() == from) stack = stack.dropLast(1)
@@ -153,50 +150,6 @@ internal fun CardMenuPages(
             return@SheetPages
         }
         SheetHead(title, tag = headingTag)
-        if (set != null && order != null) {
-            CardMenuAll(order, entries, set, onPick = ::open, scrolls)
-            return@SheetPages
-        }
-        val rows = List(MENU_GROUPS) { g ->
-            entries.filter { menuGroup(it.id) == g }.map { e ->
-                SheetAction(
-                    "menu-" + e.id,
-                    e.label,
-                    e.icon,
-                    ink = e.tint ?: menuInk(e.id, c),
-                    filled = e.tint != null,
-                    checked = e.checked,
-                    destructive = e.destructive,
-                    opens = e.page != null || e.sub.isNotEmpty(),
-                    quick = e.id in QUICK,
-                ) { open(e) }
-            }
-        }
-        SheetMenu(look, rows, scrolls)
+        CardMenuAll(entries, set, onPick = ::open, scrolls)
     }
-}
-
-/** The tiles of [SheetLook.Tiles]. */
-private val QUICK = setOf("done", "pin", "tags", "priority", "move")
-
-private const val MENU_GROUPS = 4
-
-/** What belongs together: the task as it is, what it's marked with, what becomes of it, how it goes. */
-private fun menuGroup(id: String) = when (id) {
-    "done", "pin" -> 0
-    "assign", "tags", "priority" -> 1
-    "wontdo", "delete" -> 3
-    else -> 2
-}
-
-private fun menuInk(id: String, c: EnsydoColors): Color? = when (id) {
-    "done" -> c.success
-    "pin" -> c.violet500
-    "assign" -> c.info
-    "tags" -> c.anytime
-    "priority" -> c.warning
-    "to-note", "to-task" -> c.amber500
-    "move" -> c.primaryText
-    "duplicate" -> c.blue500
-    else -> null
 }
