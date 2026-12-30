@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.capture
 import android.util.Log
 import android.webkit.MimeTypeMap
 import com.ensydo.nativeapp.PastedCopies
+import com.ensydo.nativeapp.capped
 import com.ensydo.shared.Vault
 import java.io.File
 import java.io.InputStream
@@ -200,8 +201,7 @@ class KeptShares(private val maxBytes: Long = PastedCopies.MAX_BYTES, dirOf: () 
             val own = clean.substringAfterLast('.', "")
             val known = own.isNotEmpty() && types.hasExtension(own.lowercase())
             val end = if (known) own else f.type?.let(types::getExtensionFromMimeType).orEmpty()
-            var base = if (known) clean.dropLast(own.length + 1).ifEmpty { "file" } else clean
-            while (base.toByteArray().size > NAME_MAX) base = base.dropLast(1)
+            val base = (if (known) clean.dropLast(own.length + 1).ifEmpty { "file" } else clean).capped(NAME_MAX)
             return if (end.isEmpty()) base else "$base.$end"
         }
     }

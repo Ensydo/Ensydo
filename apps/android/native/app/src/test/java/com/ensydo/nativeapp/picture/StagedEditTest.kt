@@ -77,6 +77,7 @@ class StagedEditTest {
             send = { _, _, _ -> error("a new task's file isn't the core's to open") },
             cancel = {},
             work = scope,
+            pictures = { actions.pictures },
         )
         key = drafts.open("me")
         drafts.add(key, listOf(picture("d0.png"), picture("d1.png"), picture("d2.png")))
@@ -113,7 +114,7 @@ class StagedEditTest {
         edit(open()).rotate()
         val e = viewer.saveEdits()!!
         var toast: UndoToast? = null
-        actions.editStaged(e.of, e.doc, e.done) { toast = it }
+        actions.editStaged(e.of, e.doc, e.done, e.draft) { toast = it }
         return toast!!
     }
 
@@ -167,12 +168,43 @@ class StagedEditTest {
     }
 
     @Test
+    fun aLockInTheEditorKeepsTheEditBesideItsOriginal() {
+        edit(open()).rotate()
+        viewer.reset()
+        // Never saved: the original stays, and the edited one is a file of its own on the card.
+        assertEquals(listOf("d0", "d1", "d2"), ids().take(3))
+        val edited = drafts.file(key, ids()[3])!!
+        assertEquals(100, android.graphics.BitmapFactory.decodeFile(edited.path).width)
+        assertTrue("t1.plain" in discarded)
+    }
+
+    @Test
+    fun anEditOfACardThatIsGoneAfterARestartGetsATaskOfItsOwn() {
+        edit(open()).rotate()
+        val homeless = mutableListOf<Pair<String, List<DraftFile>>>()
+        // A new run: no card is known.
+        val next = AttachActions(
+            androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver,
+            FilesHub(),
+            scope,
+            TakenFiles(File(dir.root, "taken")),
+            { f -> Uri.fromFile(f) },
+            homeless = { account, files, _ -> homeless += account to files },
+            io = Dispatchers.Unconfined,
+        ) { true }
+        next.sweep(9000)
+        val (account, files) = homeless.single()
+        assertEquals("me", account)
+        assertEquals(100, android.graphics.BitmapFactory.decodeFile(files.single().path).width)
+    }
+
+    @Test
     fun aCardThatClosedMeanwhileKeepsWhatItHad() {
         edit(open()).rotate()
         val e = viewer.saveEdits()!!
         val gone = drafts.close(key, DraftFiles.Closed.ThrownAway)
         var toast: UndoToast? = null
-        actions.editStaged(e.of, e.doc, e.done) { toast = it }
+        actions.editStaged(e.of, e.doc, e.done, e.draft) { toast = it }
         assertNull(toast)
         assertEquals(listOf("d0", "d1", "d2"), gone.map { it.id })
         assertTrue("t1.plain" in discarded)

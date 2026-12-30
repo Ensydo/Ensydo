@@ -14,7 +14,6 @@ import com.ensydo.nativeapp.core.Upload
 import com.ensydo.nativeapp.core.attached
 import com.ensydo.nativeapp.picture.PictureDoc
 import com.ensydo.nativeapp.picture.PictureFormat
-import com.ensydo.nativeapp.picture.PicturePaint
 import java.io.File
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
@@ -392,6 +391,9 @@ class AttachActions(
      */
     fun sweep(now: Long): Job {
         return scope.launch(io) {
+            // @feature:attachments.edit-picture
+            // Pictures left in the editor, or while they were saved: written first, so they're offered with the others.
+            pictures.resume()
             taken.sweep(now - DAY)
             // Pasted copies an earlier run left (it stopped before they went).
             copies?.let { runCatching { it.sweep() } }
@@ -425,7 +427,7 @@ class AttachActions(
      * Whether a photo or scan taken here, or a file picked for a task, isn't attached yet (its upload failed, or
      * never ran: a local profile has no server), the capture under way's included. Off the main thread.
      */
-    fun unsent(): Boolean = taken.leftovers().isNotEmpty() || notes?.anyForTask() == true
+    fun unsent(): Boolean = taken.leftovers().isNotEmpty() || taken.unfinished().isNotEmpty() || notes?.anyForTask() == true
 
     /** The account's data was set aside, its kept files with it: nothing of them is offered to the next one here. */
     fun setAside() {
@@ -444,6 +446,7 @@ class AttachActions(
         scope.launch(io) {
             copies?.forget()
             drawings.forget()
+            pictures.forget()
             taken.forget()
             notes?.forget()
             leave.release(leave.held())
@@ -584,26 +587,25 @@ class AttachActions(
      * Saves picture [v] with the edits of [doc] (the web's `editAttached`): the edited copy, at full
      * size, takes the original's place (the core's `replace`: the original goes only once the copy is
      * there). When its upload fails, the original stays and the copy is kept like a photo
-     * ([FilesHub.kept]). [done] once [v]'s file is no longer needed.
+     * ([FilesHub.kept]). [done] once [v]'s file is no longer needed; [draft]: what the editor kept of it.
      */
-    fun attachEdited(v: Viewing.Image, doc: PictureDoc, now: Long, done: () -> Unit) {
+    fun attachEdited(v: Viewing.Image, doc: PictureDoc, now: Long, done: () -> Unit, draft: PictureDraft = PictureDraft(v)) {
         val out = PictureFormat.output(v.mime, v.name)
         // Its placeholder at once: a big photo takes a moment to write.
         val making = files.transferName()
         files.started(Upload(making, v.item, out.name))
         scope.launch(io) {
-            // Beside the opened file, and named like one: what a stopped app leaves is swept with them.
-            val copy = File(v.file.parentFile, "$making.plain")
             val file = try {
-                val name = bare(out.name).ifEmpty { if (out.type == "image/png") "picture.png" else "picture.jpg" }
-                if (runCatching { PicturePaint.save(v.file, doc, out.type, copy) }.getOrDefault(false)) taken.copy(name, v.item, TakenFiles.Replaces(v.id, out.type)) { copy.inputStream() } else null
+                pictures.finish(draft, doc)
             } finally {
-                copy.delete()
                 done()
             }
             if (file != null) attachTaken(v.item, file, now)
             files.dropped(making)
-            if (file == null) files.takeFailed(v.item, FilesHub.EDIT_FAILED)
+            if (file == null) {
+                pictures.discard(draft)
+                files.takeFailed(v.item, FilesHub.EDIT_FAILED)
+            }
         }
     }
 
@@ -636,21 +638,14 @@ class AttachActions(
      * gets its "Picture edited" with Undo, which puts the original back from the opened copy that
      * [v] holds until [done]; a picture that can't be written says so on the card.
      */
-    fun editStaged(v: Viewing.Image, doc: PictureDoc, done: () -> Unit, toast: (UndoToast) -> Unit) {
+    fun editStaged(v: Viewing.Image, doc: PictureDoc, done: () -> Unit, draft: PictureDraft = PictureDraft(v), toast: (UndoToast) -> Unit) {
         val key = v.item
-        val out = PictureFormat.output(v.mime, v.name)
         val lets = stagedLets.get()
         scope.launch(io) {
-            val copy = File(v.file.parentFile, files.transferName() + ".plain")
-            val file = try {
-                val name = bare(out.name).ifEmpty { if (out.type == "image/png") "picture.png" else "picture.jpg" }
-                if (runCatching { PicturePaint.save(v.file, doc, out.type, copy) }.getOrDefault(false)) taken.copy(name, key) { copy.inputStream() } else null
-            } finally {
-                copy.delete()
-            }
+            val file = pictures.finish(draft, doc)
             val now = file?.let(::staged)
             if (now == null) {
-                file?.let(taken::discard)
+                if (file != null) taken.discard(file) else pictures.discard(draft)
                 done()
                 return@launch files.takeFailed(key, FilesHub.EDIT_FAILED)
             }
@@ -704,6 +699,15 @@ class AttachActions(
     // @feature:attachments.drawing
     /** Where the drawings open in the editor keep their changes, and how these reach their task. */
     val drawings = DrawingFiles(taken, files, scope, io) { item, file, now -> attachTaken(item, file, now) }
+
+    // @feature:attachments.edit-picture
+    /**
+     * Where the pictures open in the editor keep their edits. A new task's card and a comment's composer hold their
+     * files themselves: an edit that was never saved goes beside its original there, which may be the only copy.
+     */
+    val pictures = PictureFiles(taken, scope, io) { item, file ->
+        if (DraftFiles.isKey(item) || CommentFiles.taskOf(item) != null) attachTaken(item, file, System.currentTimeMillis()) else files.keep(KeptFile(file.path, item, file.name))
+    }
 
     /** Stops an upload under way: its placeholder goes when the core says it ended. */
     fun cancel(transfer: String, now: Long) { send { event("cancel").put("now", now).put("transfer", transfer) } }
@@ -797,13 +801,18 @@ class AttachActions(
         private const val NAME_MAX = 200
 
         /** [name], which another member may have given, with nothing in it a file system refuses. */
-        private fun bare(name: String) = name.map { if (it == '/' || it == '\\' || it.isISOControl()) '_' else it }.joinToString("")
+        internal fun bare(name: String) = name.map { if (it == '/' || it == '\\' || it.isISOControl()) '_' else it }.joinToString("")
+
+        /** [name], not too long for a file system, with its end (".jpg") kept. */
+        internal fun short(name: String): String {
+            if (name.toByteArray().size <= NAME_MAX) return name
+            val end = name.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it.length <= 8 }?.let { ".$it" }.orEmpty()
+            return name.removeSuffix(end).capped(NAME_MAX - end.toByteArray().size) + end
+        }
 
         /** [name] as a file's of its own on this device: a bare name, not too long, with a drawing's end. */
         internal fun drawingName(name: String): String {
-            var bare = bare(name).removeSuffix(DRAWING_END)
-            while (bare.toByteArray().size > NAME_MAX) bare = bare.dropLast(1)
-            return bare.ifEmpty { "Drawing" } + DRAWING_END
+            return bare(name).removeSuffix(DRAWING_END).capped(NAME_MAX).ifEmpty { "Drawing" } + DRAWING_END
         }
 
         /** A new drawing's name (the web's `drawingName`): [base], then "[base] 2", … past those [taken]. */
@@ -837,4 +846,11 @@ class AttachActions(
         /** [setText]'s `textV`: OCR was tried too. */
         const val OCR_TEXT = 2
     }
+}
+
+/** This, cut to at most [bytes] as a file system counts them, and never in the middle of an emoji: half of one can't be in a file's name. */
+internal fun String.capped(bytes: Int): String {
+    var cut = this
+    while (cut.toByteArray().size > bytes || cut.lastOrNull()?.isHighSurrogate() == true) cut = cut.dropLast(1)
+    return cut
 }

@@ -666,13 +666,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     // @feature:attachments.edit-picture
     /** Saves an edited picture in its original's place, with the toast's Undo; on a new task's card, in the file it'll be added with. */
     fun savePicture(e: Edited) {
-        if (DraftFiles.isKey(e.of.item)) return attachments.editStaged(e.of, e.doc, e.done) { t ->
+        if (DraftFiles.isKey(e.of.item)) return attachments.editStaged(e.of, e.doc, e.done, e.draft) { t ->
             _undo.value = t
             // Marked here, not by the collector, which a quicker toast may let skip it; one that came meanwhile lets it go at once.
             attachments.shown(t)
             attachments.toastIs(_undo.value)
         }
-        attachments.attachEdited(e.of, e.doc, now(), e.done)
+        attachments.attachEdited(e.of, e.doc, now(), e.done, e.draft)
     }
 
     // @feature:attachments.edit-picture
@@ -997,6 +997,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         cancel = { transfer -> attachments.cancel(transfer, now()) },
         work = fileWork,
         drafts = { attachments.drawings },
+        pictures = { attachments.pictures },
     )
 
     // @feature:attachments.text-search
