@@ -97,11 +97,15 @@ struct NoteEditor: View {
     let lead = NoteLook.indent * CGFloat(table.depth)
     let left = room - lead - NoteLook.quoteStep * CGFloat(table.quote)
     let sideways = TableLayout.least(table.columns) > left
-    return ScrollView(sideways ? .horizontal : []) {
+    // The same views whether it scrolls or not, so the keyboard stays in its cell. A scroll view
+    // that scrolls in no direction would be 10 points high, whatever is in it.
+    return ScrollView(.horizontal) {
       NoteGrid(table: table, sideways: sideways) { i in
         field(note, part, i, NoteEditor.align(table.cells[i].align))
       }
+      .frame(width: sideways ? nil : max(left, 0), alignment: .leading)
     }
+    .scrollDisabled(!sideways)
     .scrollIndicators(.hidden)
     .fixedSize(horizontal: false, vertical: true)
     .padding(.leading, lead)
@@ -446,6 +450,7 @@ final class NoteField: UIView, UITextViewDelegate {
   /// and what's here is the note as it is.
   func settle() {
     if text.markedTextRange != nil { text.unmarkText() }
+    if page?.composing == true { page?.composing = false }
     if take() { return }
     current()
     if let note, let field = note.field(place.part, cell: place.cell), field != shown { draw(field) }
