@@ -13,6 +13,7 @@
  * });
  * ```
  */
+import { existsSync, writeFileSync } from 'node:fs';
 import {
   test,
   watchHotPaths,
@@ -142,6 +143,10 @@ export async function openStage(page: Page, scenario: string, options: StageOpti
   if (init) await page.addInitScript(init, arg as never);
   // (Absolute: an Android device's context has no baseURL, card-frames.spec.ts.)
   const load = watchLoad(page);
+  if (process.env.MOTION_ANDROID && !existsSync('/tmp/probed')) {
+    writeFileSync('/tmp/probed', '');
+    await page.route('**/_app/immutable/**/*.js', () => {});
+  }
   try {
     await page.goto(new URL('/?motion-stage', test.info().project.use.baseURL).href);
     await page.waitForFunction(() => !!window.motionStage, null, { timeout: 60_000 });
