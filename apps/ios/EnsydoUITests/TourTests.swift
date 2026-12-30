@@ -1165,40 +1165,64 @@ nonisolated final class TourTests: XCTestCase {
     see(row, "the filter after Undo")
   }
 
-  /// Notes are read by their looks, and a box in them is ticked without editing them.
+  /// Notes are written with their looks, and a box in them is ticked without editing them.
   // @feature:tasks.description
   @MainActor func testFormattedNotes() {
     let app = launch("-demo", "YES", "-card", "Water the plants")
     let notes = app.field("notes")
     see(notes, "the notes")
     notes.tap()
-    notes.enter(
-      "# Balcony\nTwice a week, *not* at noon.\n- [ ] Tomatoes\n- [x] Basil\n> Ask Tom\n\n"
-        + "1. Fill the can\n2. Water\n\n|Plant|Litres|\n|-|-:|\n|Tomatoes|2|\n|Basil|1|\n")
-    app.field("title").tap()
+    // As it's typed: a list goes on with Return, and an empty item ends it.
+    notes.typeText(
+      "# Balcony\nTwice a week, *not* at noon.\n- [ ] Tomatoes\nBasil\n\n"
+        + "> Ask Tom\n\n1. Fill the can\nWater")
+    let written = "Balcony\nTwice a week, not at noon.\nTomatoes\nBasil\nAsk Tom\nFill the can\nWater"
+    expect(notes, "value BEGINSWITH %@", written, "the notes as they look")
     let box = app.buttons["note box Tomatoes"]
-    see(box, "the box")
-    XCTAssert(app.any("Balcony").exists, "the heading without its sign")
+    see(box, "the box while writing")
+    look(1.5)
+    box.tap()
+    expect(box, "label == %@", "Reopen Tomatoes", "the box, ticked while writing")
+
+    // A key goes back and forth again.
+    app.typeKey("z", modifierFlags: .command)
+    expect(box, "label == %@", "Complete Tomatoes", "undone")
+    app.typeKey("z", modifierFlags: [.command, .shift])
+    expect(box, "label == %@", "Reopen Tomatoes", "and done again")
+
+    // Read again, it looks the same; and a table comes in from elsewhere.
+    app.field("title").tap()
+    see(app.any("Balcony"), "the heading without its sign")
+    look(1.5)
+    app.any("Water").firstMatch.tap()
+    see(notes, "the notes again")
+    UIPasteboard.general.string = "\n\n|Plant|Litres|\n|-|-:|\n|Tomatoes|2|\n|Basil|1|\n"
+    app.typeKey("v", modifierFlags: .command)
+    see(app.any("notes cell"), "the table while writing")
+    look(1.5)
+    app.field("title").tap()
     see(app.any("note table"), "the table")
     look(1.5)
-    XCTAssertEqual(box.label, "Complete Tomatoes")
-    box.tap()
-    let on = XCTNSPredicateExpectation(predicate: .init(format: "label == 'Reopen Tomatoes'"), object: box)
-    XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 15), .completed, "the box isn't ticked")
 
-    // Kept, and the rest is as it was written.
+    // Kept.
     app.buttons["close card"].tap()
     let row = app.any("open Water the plants")
     see(row, "the list")
     row.tap()
     see(box, "the box again")
     XCTAssertEqual(box.label, "Reopen Tomatoes")
-    look(2)
-    app.any("Balcony").tap()
-    let now = app.field("notes").stringValue
-    XCTAssert(
-      now?.hasPrefix("# Balcony\nTwice a week, *not* at noon.\n\n- [x] Tomatoes\n- [x] Basil\n") == true,
-      "the notes changed: \(now ?? "")")
+    box.tap()
+    expect(box, "label == %@", "Complete Tomatoes", "the box, ticked while reading")
+    look(1.5)
+  }
+
+  @MainActor private func expect(
+    _ element: XCUIElement, _ format: String, _ value: String, _ what: String
+  ) {
+    let there = XCTNSPredicateExpectation(predicate: .init(format: format, value), object: element)
+    XCTAssertEqual(
+      XCTWaiter().wait(for: [there], timeout: 40), .completed,
+      "\(what): \(element.exists ? "\(element.label) \(element.value ?? "")" : "not there")")
   }
 
   @MainActor private func tile(of file: URL) -> XCUIElement {

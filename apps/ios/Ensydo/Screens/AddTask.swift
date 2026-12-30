@@ -184,6 +184,8 @@ struct AddSheet: View {
   @State private var content: CGFloat = 110
   @State private var foot: CGFloat = 60
   @FocusState private var focus: Field?
+  /// The keyboard is on the note, which SwiftUI's focus doesn't know.
+  @State private var noting = false
 
   private enum Field: Hashable { case title, notes, newLine }
 
@@ -288,10 +290,7 @@ struct AddSheet: View {
       }
       .padding(.horizontal, 12)
       .frame(minHeight: 48)
-      TextField("Add a note", text: $draft.notes, prompt: .quiet("Add a note"), axis: .vertical)
-        .type(Typography.body)
-        .focused($focus, equals: .notes)
-        .accessibilityIdentifier("new notes")
+      NoteEditor(text: $draft.notes, writing: $noting, prompt: "Add a note", name: "new notes")
         .padding(.horizontal, 14)
         .padding(.top, 2)
       if draft.checklist { checklist.padding(.horizontal, 12).padding(.top, 16) }
@@ -502,7 +501,7 @@ struct AddSheet: View {
       draft = next
       // Its field is there from the next frame on.
       await Task.yield()
-      focus = next.checklist ? .newLine : .notes
+      if next.checklist { focus = .newLine } else { noting = true }
     }
   }
 

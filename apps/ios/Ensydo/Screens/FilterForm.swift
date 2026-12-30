@@ -14,6 +14,7 @@ struct FilterForm: View {
   /// The name of a new one was given the keyboard.
   @State private var began = false
   @FocusState private var typing: Bool
+  @State private var describing = false
   @Environment(\.dismiss) private var dismiss
   private let id: String?
   private let details: String
@@ -99,7 +100,7 @@ struct FilterForm: View {
     HStack(spacing: 8) {
       Button {
         // Left up, the keyboard would come back with the form and cover its button.
-        typing = false
+        (typing, describing) = (false, false)
         path = [.icon]
       } label: {
         ListIconView(icon: page.icon, color: Tone.foreground, size: 22)
@@ -126,16 +127,13 @@ struct FilterForm: View {
     }
     // @feature:notes.list-description
     if id != nil {
-      TextField(
-        "Description", text: $editor.details, prompt: .quiet("Add a description"), axis: .vertical
+      NoteEditor(
+        text: $editor.details, writing: $describing, prompt: "Add a description",
+        name: "filter description", style: Typography.input
       )
-      .type(Typography.input)
-      .focused($typing)
-      .lineLimit(1...6)
       .padding(.horizontal, 12).padding(.vertical, 8)
       .frame(minHeight: 44)
       .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
-      .accessibilityIdentifier("filter description")
     }
   }
 

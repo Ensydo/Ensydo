@@ -18,7 +18,8 @@ import Observation
     public var text: String {
       lines.map { $0.text.replacingOccurrences(of: "\n", with: "\u{2028}") }.joined(separator: "\n")
     }
-    var starts: [Int] {
+    /// Where each line begins.
+    public var starts: [Int] {
       var at = 0
       return lines.map { line in
         defer { at += line.text.utf16.count + 1 }
@@ -26,7 +27,7 @@ import Observation
       }
     }
     /// The line at a place, and the place in it.
-    func place(_ at: Int) -> (line: Int, offset: Int) {
+    public func place(_ at: Int) -> (line: Int, offset: Int) {
       let starts = starts
       let line = starts.lastIndex { $0 <= at } ?? 0
       return (line, min(max(at - starts[line], 0), lines[line].text.utf16.count))
@@ -89,6 +90,18 @@ import Observation
     return out
   }
 
+  /// The field at a place of `parts`, a cell's by its place in the table.
+  public func field(_ part: Int, cell: Int? = nil) -> Field? {
+    let parts = parts
+    guard parts.indices.contains(part) else { return nil }
+    switch parts[part] {
+    case .lines(let field): return cell == nil ? field : nil
+    case .table(let table):
+      guard let cell, table.cells.indices.contains(cell) else { return nil }
+      return Field(lines: table.cells[cell].lines, cell: true)
+    }
+  }
+
   /// The note changed elsewhere.
   public func load(_ markdown: String) {
     guard markdown != state.markdown, var next = Self.open(markdown, server) else { return }
@@ -117,6 +130,14 @@ import Observation
     state.caret = Self.caret(field.lines[line].path, offset)
   }
 
+  /// The link the selection is in, and its line.
+  public func link(at range: Range<Int>, in field: Field) -> (link: NoteText.Link, path: [Int])? {
+    let (line, from) = field.place(range.lowerBound)
+    guard let link = field.lines[line].link(at: from), from + range.count <= link.range.upperBound
+    else { return nil }
+    return (link, field.lines[line].path)
+  }
+
   /// The caret goes to a line's end.
   public func enter(_ path: [Int]? = nil) {
     guard let line = path.flatMap({ Self.line($0, in: state.note) }) ?? lines.last else { return }
@@ -141,7 +162,9 @@ import Observation
   // MARK: Edits
 
   /// What changed between two texts of a field when the caret is at `caret` after it.
-  public static func change(from old: String, to new: String, caret: Int) -> (range: Range<Int>, text: String)? {
+  public static func change(
+    from old: String, to new: String, caret: Int
+  ) -> (range: Range<Int>, text: String)? {
     let (old, new) = (Array(old.utf16), Array(new.utf16))
     guard old != new else { return nil }
     let most = min(old.count, new.count)
@@ -157,13 +180,19 @@ import Observation
     return (before..<(old.count - after), String(decoding: new[before..<(new.count - after)], as: UTF16.self))
   }
 
-  /// Text typed, deleted or put in over a place of the field.
+  /// Text typed, deleted or put in over a place of the field. U+2028 alone breaks the line in it.
   public func change(_ range: Range<Int>, to text: String, in field: Field) {
     step { state in
+      if text == "\u{2028}" {
+        return Self.clear(&state, range, unless: nil, field, server)
+          && Self.make(&state, ["op": .string("shiftEnter")], server)
+      }
       guard Self.clear(&state, range, unless: text, field, server) else { return false }
       let text = text.replacingOccurrences(of: "\u{2028}", with: "\n")
       if text == "\n" { return Self.make(&state, ["op": .string("enter")], server) }
-      if text.contains("\n") { return Self.make(&state, ["op": .string("paste"), "text": .string(text)], server) }
+      if text.contains("\n") {
+        return Self.make(&state, ["op": .string("paste"), "text": .string(text)], server)
+      }
       return true
     }
   }
@@ -178,7 +207,7 @@ import Observation
     }
   }
 
-  public enum Key: String, Sendable { case backspace, shiftEnter, tab, shiftTab }
+  public enum Key: String, Sendable { case backspace, tab, shiftTab }
 
   /// A key the text field has nothing to do for, at the caret.
   public func press(_ key: Key) {
@@ -311,7 +340,8 @@ import Observation
     var kept = 0
     for _ in first..<last {
       let all = lines(state.note)
-      guard let top = all.firstIndex(where: { $0.path == goal }), top + kept + 1 < all.count else { return false }
+      guard let top = all.firstIndex(where: { $0.path == goal }), top + kept + 1 < all.count
+      else { return false }
       let next = all[top + kept + 1]
       state.caret = caret(next.path, 0)
       var tries = 0
