@@ -13,9 +13,12 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.core.Aside
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.testing.composeRule
+import com.ensydo.nativeapp.ui.Icons
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
@@ -33,7 +36,7 @@ abstract class NotesComposeTest {
     // Robolectric needs the activity the compose rule starts known to the package manager.
     private val activity = object : ExternalResource() {
         override fun before() {
-            val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+            val app = ApplicationProvider.getApplicationContext<android.app.Application>()
             org.robolectric.Shadows.shadowOf(app.packageManager)
                 .addActivityIfNotPresent(android.content.ComponentName(app, androidx.activity.ComponentActivity::class.java))
         }
@@ -46,6 +49,10 @@ abstract class NotesComposeTest {
         override fun before() {
             MoveGate.successor = { false }
             Aside::class.java.getDeclaredField("any").apply { isAccessible = true }.setBoolean(Aside, false)
+            // The icon picker's recents, read again from this test's empty store: with an earlier test's picks still
+            // there, the picker's own read took its Recent chip away in the middle of a test, and the row of chips
+            // scrolled back to the picked one under the test's own scroll.
+            runBlocking { Icons.load(ApplicationProvider.getApplicationContext()) }
         }
     }
 
