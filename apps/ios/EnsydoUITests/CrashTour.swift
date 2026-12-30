@@ -51,6 +51,7 @@ nonisolated extension TourTests {
     undo.tapAtRest()
     XCTAssert(check.waitForExistence(timeout: 10), "a tap doesn't undo it")
     XCTAssert(undo.waitForNonExistence(timeout: 10), "it's undone and still offered")
+    XCTAssert(check.label.hasPrefix("Complete"), "it's undone and still ticked")
 
     check.tapAtRest()
     XCTAssert(undo.waitForExistence(timeout: 10), "no Undo")

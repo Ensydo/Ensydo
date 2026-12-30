@@ -2016,7 +2016,11 @@ public final class Session {
     }
   }
 
+  /// Goes up with each Undo: what a view ticked itself, ahead of the core, is open again.
+  public private(set) var undos = 0
+
   public func undo(_ done: Undoable) {
+    undos += 1
     if let purge = done.purge { purging.remove(purge.id) }
     // Before it's forgotten, which lets the original go.
     if case .staged(let old, let edited) = done.lost { newTask?.putBack(old, for: edited) }
