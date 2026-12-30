@@ -1,8 +1,10 @@
 // Writes Ensydo/licenses.json: the open-source packages in the app and their licenses' texts, for
 // Settings › About › Open-source licenses. Out of the native Android app's list (`pnpm
-// licenses:android`): the Rust core's crates, the same core here, and Lucide's icons.
+// licenses:android`): the Rust core's crates, the same core here, and Lucide's icons; and those of
+// the drawing editor's page, once scripts/drawing.sh built it.
 // Run by scripts/build.sh: node apps/ios/scripts/licenses.ts
-import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 type Library = {
   uniqueId: string;
@@ -49,6 +51,28 @@ const packages = libraries.map((l) => {
     licenses: l.licenses,
   };
 });
+// @feature:attachments.drawing
+const page = here('../build/drawing-page/license.json');
+if (existsSync(page)) {
+  type Bundled = { name: string; version: string; identifier: string | null; text?: string };
+  for (const { name, version, identifier, text } of JSON.parse(
+    readFileSync(page, 'utf8'),
+  ) as Bundled[]) {
+    const id = `npm:${name}@${version}`;
+    // Its package.json doesn't say.
+    const license = identifier ?? (name === 'fuzzy' ? 'MIT' : null);
+    if (!license) throw new Error(`${id} has no license`);
+    const plain = text?.trim();
+    // Without the text, as above.
+    const url = plain ? undefined : `https://www.npmjs.com/package/${name}/v/${version}`;
+    const key = createHash('sha256')
+      .update(`${license} ${url ?? plain}`)
+      .digest('hex')
+      .slice(0, 16);
+    texts[key] = { name: license, text: unwrapped(plain ?? ''), url };
+    packages.push({ id, name, version, by: '', licenses: [key] });
+  }
+}
 packages.sort((a, b) => a.name.localeCompare(b.name, 'en') || a.id.localeCompare(b.id, 'en'));
 writeFileSync(here('../Ensydo/licenses.json'), JSON.stringify({ packages, licenses: texts }));
 console.log(`licenses.json: ${packages.length} packages`);

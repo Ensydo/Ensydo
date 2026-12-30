@@ -296,7 +296,8 @@ struct AddSheet: View {
         .padding(.top, 2)
       if draft.checklist { checklist.padding(.horizontal, 12).padding(.top, 16) }
       if let card = new.card, AttachmentsView.shown(card, session.files) {
-        AttachmentsView(card: card, letGo: letGo, edited: edited)
+        AttachmentsView(
+          card: card, letGo: letGo, edited: FileEdits(picture: edited, drawing: redrawn))
           .padding(.horizontal, 14).padding(.top, 24)
       }
     }
@@ -402,7 +403,8 @@ struct AddSheet: View {
         }
         .accessibilityLabel("More")
         .accessibilityIdentifier("more")
-        .attaching($attaching, for: .newTask, copying: $copying, take: got)
+        .attaching(
+          $attaching, for: .newTask, beside: new.files.map(\.name), copying: $copying, take: got)
       }
     }
     .buttonStyle(.plain)
@@ -482,6 +484,12 @@ struct AddSheet: View {
     }
     // Closed meanwhile: what's kept for the next time is the original.
     if gone { session.files.letGo([made]) } else { new.swap(file.id, for: made) }
+  }
+
+  // @feature:attachments.drawing
+  private func redrawn(_ file: Attachment, _ made: Picked) {
+    // Closed meanwhile, with the task to be gone on with: it's found there the next time.
+    if gone { session.leave([made], in: store) } else { new.swap(file.id, for: made) }
   }
 
   private func switchChecklist() {

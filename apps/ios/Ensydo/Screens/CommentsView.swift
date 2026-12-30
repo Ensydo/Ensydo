@@ -201,7 +201,8 @@ private struct Composer: View {
           .accessibilityIdentifier("add comment")
           if !held.sending {
             AttachButton(
-              purpose: .init(task: card.id, comment: true), way: $attaching, copying: $copying
+              purpose: .init(task: card.id, comment: true), way: $attaching,
+              beside: held.files.map(\.name), copying: $copying
             ) { files in
               session.files.add(files, toCommentOn: card.id)
             } label: {
