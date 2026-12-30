@@ -19,6 +19,7 @@ struct EnsydoApp: App {
             if !Launch.steps { session.first.hide(quietly: true) }
             await session.fillDemo(long: UserDefaults.standard.bool(forKey: "long"))
             if Launch.routines { await session.fillDemoRoutines() }
+            if Launch.ownNews { session.news.sampleOwn() }
             Launch.filled = true
             Launch.tellFilled()
             if Launch.startSync { _ = await session.startSyncing() }
@@ -153,6 +154,8 @@ enum Launch {
     .flatMap { SyncLimit(rawValue: $0) }
   /// `-plan trial`, `offer` or `paused`: a made-up plan of that kind.
   static let plan = UserDefaults.standard.string(forKey: "plan")
+  /// `-ownnews YES`: the line about a change from another device, with a made-up one.
+  static let ownNews = UserDefaults.standard.bool(forKey: "ownnews")
   /// `-crash YES`: as after a crash, with one made up and its report offered;
   /// `-crash sheet`: with that open.
   static let crash = UserDefaults.standard.string(forKey: "crash") != nil

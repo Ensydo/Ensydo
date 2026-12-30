@@ -109,6 +109,10 @@ struct NewsTests {
     view.in = false
     desk.take(try news(more: own(3)))
     #expect(desk.own == nil)
+
+    // The one a UI test looks at.
+    desk.sampleOwn()
+    #expect(desk.own?.lines.first?.subject == "Buy stamps")
     #expect(sent.all.map(\.event) == ["ownGone", "ownGone"])
   }
 
