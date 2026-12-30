@@ -10,7 +10,7 @@ Ensydo's apps should do the same things: the web app, the native Android app and
 
 - **id**: `area.thing`, lowercase (`tasks.complete`, `settings.theme`). It's stable: tests and the other apps refer to it, so don't rename one lightly (rename its tags with it).
 - **title**: one line, what a user can do or see. Not how it's built, not how it looks.
-- **status per app**, required for `web` and `android` (the native app), `ios` (a first version) only where it has the feature:
+- **status per app**, required for `web` and `android` (the native app), for `ios` too, though the check lets a new feature go without for now:
   - `done`: the app has it.
   - `partial:<task>`: it has some of it; the task (its 8-character id from https://app.ensydo.com/t/…) finishes it.
   - `gap:<task>`: it doesn't have it; the task builds it there. Every gap has a task.
