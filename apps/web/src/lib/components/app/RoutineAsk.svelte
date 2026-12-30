@@ -39,7 +39,7 @@
   $effect.pre(() => {
     if (ui.ask) kept = ui.ask;
   });
-  const stored = $derived(shown ? (ui.all.find((h) => h.id === shown!.id) ?? null) : null);
+  const stored = $derived(shown ? (ui.find(shown.id) ?? null) : null);
   const habit = $derived(stored && withTaps(stored));
   const close = () => (ui.ask = null);
 
