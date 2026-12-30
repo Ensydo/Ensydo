@@ -1,6 +1,4 @@
 import { getContext, setContext, untrack } from 'svelte';
-import { goto } from '$app/navigation';
-import { resolve } from '$app/paths';
 import { setFlipContext } from '#lib/flip.js';
 import { setViewKey } from '#lib/motion.svelte.js';
 import { provideTaskLinks } from '#lib/task-links.svelte.js';
@@ -96,10 +94,7 @@ export class Workspace {
         },
         open: (task, outside) =>
           outside ? this.nav.openFromOutside(task) : this.nav.followLink(task),
-        go: (path, outside) =>
-          outside
-            ? this.nav.goFromOutside(path)
-            : void goto(resolve('/[...path]', { path: path.slice(1) })),
+        go: (path, outside) => (outside ? this.nav.goFromOutside(path) : this.nav.goToLink(path)),
         version: () => this.data.view,
       }),
     );
