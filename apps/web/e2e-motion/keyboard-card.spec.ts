@@ -194,14 +194,50 @@ const why = (page: Page) =>
     });
   });
 
+/** What a card that doesn't go is waiting for: errors, frames drawn in a second, its animations */
+const closingNow = (page: Page) =>
+  page.evaluate(async () => {
+    const t0 = Number(document.timeline.currentTime);
+    let frames = 0;
+    let counting = true;
+    const count = () => {
+      if (!counting) return;
+      frames++;
+      requestAnimationFrame(count);
+    };
+    requestAnimationFrame(count);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    counting = false;
+    const card = document.querySelector('[data-testid=new-task-card]');
+    const animations = document.getAnimations().map((a) => {
+      const el = (a.effect as KeyframeEffect | null)?.target;
+      const where = el && card?.contains(el) ? 'card' : 'elsewhere';
+      return `${a.id || 'unnamed'} in ${where}: ${a.playState}${a.pending ? ' pending' : ''} at ${String(a.currentTime)} of ${String(a.effect?.getComputedTiming().endTime)}, from ${String(a.startTime)}`;
+    });
+    return `closing: ${JSON.stringify({
+      errors: (window as unknown as { kbErrors_: string[] }).kbErrors_,
+      visible: document.visibilityState,
+      frames,
+      timeline: [t0, Number(document.timeline.currentTime)],
+      animations,
+    })}`;
+  });
+
 /**
  * Enter in the new task's title: adds it, and the card goes. Now and then it stays on the emulator
  * (Et2q7WQj): then the message says which keys the page got, as what, and where the focus was.
+ * Seen once already closing (`data-closing`), for 5 s: also what failed in the page since, whether
+ * it still draws frames, and where the card's animations are.
  */
 async function enterAdds(page: Page) {
   await page.evaluate(() => {
-    const w = window as unknown as { kbKeys_: string[] };
+    const w = window as unknown as { kbKeys_: string[]; kbErrors_: string[] };
     w.kbKeys_ = [];
+    w.kbErrors_ = [];
+    addEventListener('error', (e) => w.kbErrors_.push(e.message));
+    addEventListener('unhandledrejection', (e) =>
+      w.kbErrors_.push(String((e.reason as Error | undefined)?.stack ?? e.reason)),
+    );
     const note = (e: Event) => {
       const k = e as KeyboardEvent;
       const t = e.target as HTMLElement;
@@ -225,8 +261,9 @@ async function enterAdds(page: Page) {
           return `${c.getAttributeNames().join(' ')}; title ${JSON.stringify(title?.value ?? title?.textContent)}`;
         }),
       );
+      const closing = await closingNow(page);
       throw new Error(
-        `the card stayed after Enter: before ${before}, now ${await why(page)}, the page got ${JSON.stringify(keys)}, the card ${JSON.stringify(card)}\n${e.message}`,
+        `the card stayed after Enter: before ${before}, now ${await why(page)}, the page got ${JSON.stringify(keys)}, the card ${JSON.stringify(card)}, ${closing}\n${e.message}`,
       );
     });
 }
