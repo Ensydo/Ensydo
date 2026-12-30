@@ -22,6 +22,7 @@ import type { Adopt } from './waiting';
 const app = vi.hoisted(() => ({
   db: null as unknown,
   engine: null as unknown,
+  me: null as unknown,
   changed: () => {},
 }));
 const said = vi.hoisted(() => [] as string[]);
@@ -126,7 +127,7 @@ beforeEach(async () => {
   app.engine = engine;
 });
 afterEach(async () => {
-  app.engine = null;
+  app.engine = app.me = null;
   online();
   await db.delete();
   vi.unstubAllGlobals();
@@ -598,6 +599,27 @@ describe('a drawing whose page goes away with the editor open (bYlq1O45)', () =>
     answer = () => {};
     newPage();
     await sendWaitingDrawings(never);
+    expect(await drawn()).toEqual(['dot']);
+    expect(await countWaiting(db)).toBe(0);
+  });
+
+  it('stays on the device when it is too big to go up, and opens again', async () => {
+    editor.edit = () => 'circle';
+    await openDrawing(owner(), null);
+    await (await reopen()).keep('dot and a very big picture');
+    app.me = { files: { maxFileBytes: 10 } };
+    newPage();
+    said.length = 0;
+    await sendWaitingDrawings(never);
+    await sendWaitingDrawings(never);
+    expect(said).toHaveLength(1);
+    expect(await countWaiting(db)).toBe(1);
+    expect(await drawn()).toEqual(['circle']);
+    // Opened, it's all there, and small enough once something was erased.
+    let was: unknown;
+    editor.edit = async (_n, json) => ((was = await json), 'dot');
+    await openDrawing(owner(), await tile());
+    expect(was).toBe('dot and a very big picture');
     expect(await drawn()).toEqual(['dot']);
     expect(await countWaiting(db)).toBe(0);
   });
