@@ -419,6 +419,24 @@ fn done_checks_a_routine_in_once_up_to_its_goal() {
     assert!(done(&mut w).is_empty());
 }
 
+// @feature:habits.move
+#[test]
+fn done_on_a_reminder_of_a_routine_moved_since_checks_in_the_moved_one() {
+    let mut prefs = habit("prefs", "u1");
+    prefs.payload = json!({ "type": "habitPrefs", "schema": 4, "t": "00000000100aadev1",
+                            "fields": { "habit": "moved", "formerIds": ["h"] } })
+    .as_object()
+    .cloned();
+    let mut w = world(&[habit("moved", "u1"), prefs]);
+    let ids = wrote(&w.reminder(ReminderEvent::Done {
+        now: NOON,
+        id: "h".into(),
+        occ: String::new(),
+    }));
+    assert_eq!(ids.len(), 1, "{ids:?}");
+    assert_eq!(w.fields(&ids[0])["habit"], json!("moved"));
+}
+
 #[test]
 fn snooze_sets_snoozed_until_and_marks_the_reminder_seen() {
     let mut w = world(&[list("l1"), item("a", "l1", &json!({}))]);

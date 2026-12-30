@@ -1443,25 +1443,174 @@ fn a_move_queued_behind_another_is_checked_again_when_its_turn_comes() {
         w.fields(&made)["deletedAt"],
         json!("2026-10-29T12:00:00.000Z")
     );
-    // A routine already moved by the one before it isn't there any more.
+}
+
+impl World {
+    /// The routines there are, with the space each is in.
+    fn routines(&self) -> Vec<(String, String)> {
+        self.records
+            .values()
+            .filter(|r| r.payload.as_ref().is_some_and(|p| p["type"] == "habit"))
+            .map(|r| (r.id.clone(), r.space_id.clone()))
+            .collect()
+    }
+
+    /// What the moves the core finished say: from, to, the error.
+    fn moves(&mut self) -> Vec<(String, Option<String>, Option<String>)> {
+        std::mem::take(&mut self.notes)
+            .into_iter()
+            .filter_map(|n| match n {
+                SyncOp::Done {
+                    call: Call::RoutineMoved { id, moved, .. },
+                    error,
+                } => Some((id, moved, error)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The errors of what the core finished.
+    fn errors(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.notes)
+            .into_iter()
+            .filter_map(|n| match n {
+                SyncOp::Done { error, .. } => error,
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+// @feature:habits.move
+#[test]
+fn a_second_move_while_the_first_is_being_saved_goes_on_from_there() {
     let mut w = World::new(&[("h", plain())]);
-    let home2 = w.list("Home");
+    let home = w.list("Home");
     let solo = w.list("Solo");
     w.notes.clear();
-    w.event(World::move_event("h", Some(&home2), "together"));
+    w.event(World::move_event("h", Some(&home), "together"));
     w.event(World::move_event("h", Some(&solo), "together"));
     w.settle();
-    let errors: Vec<Option<String>> = std::mem::take(&mut w.notes)
-        .into_iter()
-        .filter_map(|n| match n {
-            SyncOp::Done {
-                call: Call::RoutineMoved { .. },
-                error,
-            } => Some(error),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(errors, [None, Some("no such routine".to_owned())]);
+    let all = w.routines();
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert_eq!(all[0].1, solo);
+    // Each says what it moved, so its open details follow both.
+    let moves = w.moves();
+    let first = moves[0].1.clone().unwrap();
+    assert_eq!(
+        moves,
+        [
+            ("h".to_owned(), Some(first.clone()), None),
+            (first, Some(all[0].0.clone()), None),
+        ]
+    );
+    // And back where it was, asked for with the ID it had there.
+    w.event(World::move_event("h", None, "together"));
+    w.settle();
+    assert_eq!(w.moves()[0].2, None);
+    let all = w.routines();
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert_eq!(all[0].1, ME);
+}
+
+// @feature:habits.move
+#[test]
+fn what_changes_a_routine_while_a_move_of_it_is_being_saved_changes_the_moved_one() {
+    // Before the move is written, and from a screen that still has the old ID after it.
+    for queued in [true, false] {
+        let mut w = World::new(&[("h", plain())]);
+        let home = w.list("Home");
+        w.event(Event::Routine(RoutineEvent::Category {
+            act: CategoryAct::Add {
+                name: "Health".into(),
+            },
+            now: NOW,
+        }));
+        w.settle();
+        let health = w
+            .records
+            .values()
+            .find(|r| {
+                r.payload
+                    .as_ref()
+                    .is_some_and(|p| p["type"] == "habitCategory")
+            })
+            .unwrap()
+            .id
+            .clone();
+        w.notes.clear();
+        w.event(World::move_event("h", Some(&home), "each"));
+        if !queued {
+            w.settle();
+        }
+        let id = || "h".to_owned();
+        for e in [
+            RoutineEvent::File {
+                id: id(),
+                category: Some(health.clone()),
+                now: NOW,
+            },
+            RoutineEvent::Describe {
+                id: id(),
+                description: "Ten pages".into(),
+                was: None,
+                now: NOW,
+            },
+            RoutineEvent::Join {
+                id: id(),
+                join: false,
+                now: NOW,
+            },
+            RoutineEvent::Set {
+                id: id(),
+                now: NOW,
+                set: Set::Archived { archived: true },
+            },
+        ] {
+            w.event(Event::Routine(e));
+        }
+        w.event_tap("h", "2026-10-29", Tap::Ring);
+        w.settle();
+        assert_eq!(w.errors(), Vec::<String>::new(), "queued: {queued}");
+        let all = w.routines();
+        assert_eq!(all.len(), 1, "{all:?}");
+        let there = &all[0].0;
+        assert_eq!(w.fields(there)["description"], json!("Ten pages"));
+        assert_eq!(
+            w.records[there].payload.as_ref().unwrap()["fields"]["joined"][ME]["fields"]["on"],
+            json!(false)
+        );
+        let logs = w.logs_of(there);
+        assert_eq!(logs.len(), 1, "{logs:?}");
+        assert!(w.logs_of("h").is_empty());
+        let key = derive_id_key(&MASTER).unwrap();
+        let prefs = |id: &str| record_ids::habit_prefs(key.as_slice(), id).unwrap();
+        let mine = w.fields(&prefs(there));
+        assert_eq!(mine["category"], json!(health));
+        assert_ne!(mine["archivedAt"], Value::Null);
+        assert!(!w.records.contains_key(&prefs("h")));
+    }
+}
+
+// @feature:habits.move
+#[test]
+fn someone_elses_routine_that_says_it_was_the_users_isnt_the_moved_one() {
+    // Anyone in a list can write any ID there; only the user's own prefs say where it went.
+    let mut w = World::new(&[]);
+    let home = w.list("Home");
+    let mut forged = plain();
+    forged["formerIds"] = json!(["h"]);
+    w.records
+        .insert("theirs".into(), stored("theirs", &home, "habit", &forged));
+    w.restart();
+    w.pulled(&[(&home, "editor", 2)]);
+    let before = w.records.clone();
+    let (_, error) = w.move_to("h", None, "together");
+    assert_eq!(error.as_deref(), Some("no such routine"));
+    w.event_tap("h", "2026-10-29", Tap::Ring);
+    w.settle();
+    assert_eq!(w.errors().len(), 1);
+    assert_eq!(w.records, before);
 }
 
 #[test]

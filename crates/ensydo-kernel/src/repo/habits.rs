@@ -8,6 +8,7 @@ use indexmap::{IndexMap, IndexSet};
 use serde_json::{Value, json};
 
 use super::calendars::create_personal;
+use super::gone::habit_here;
 use super::items::MAX_FORMER_IDS;
 use super::write::{
     fresh, key_id_for, list_there, update_entries, update_fields, update_fields_typed,
@@ -80,12 +81,16 @@ fn split_habit(changes: &Obj, current: Option<&Obj>) -> (Obj, Obj) {
     (own, mine)
 }
 
-/// `habitRef`: a habit's record and its space's current key.
+/// `habitRef`: a habit's record, where it is now ([`habit_here`]: write under the record's ID), and
+/// its space's current key.
 async fn habit_ref<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
 ) -> Result<(LocalRecord, String)> {
-    let record = engine.storage.get(id).await?;
+    let record = match engine.storage.get(id).await? {
+        Some(record) => Some(record),
+        None => engine.storage.get(&habit_here(engine, id).await?).await?,
+    };
     let Some(record) = record.filter(|r| r.payload.as_ref().is_some_and(|p| type_of(p) == "habit"))
     else {
         return Err(fail(format!("No habit {id}")));
@@ -357,6 +362,7 @@ async fn change_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
     changes: &Obj,
     was: Option<&str>,
 ) -> Result<()> {
+    let id = &habit_here(engine, id).await?;
     let cur = if truthy(changes.get("often")) || truthy(changes.get("kind")) {
         engine.storage.get(id).await?
     } else {
@@ -398,13 +404,14 @@ pub async fn set_checkin<St: StorageAdapter, T: Transport, Sh: Shell>(
     change: &Obj,
 ) -> Result<()> {
     let (record, key_id) = habit_ref(engine, id).await?;
+    let id = record.id.as_str();
     let user = engine.personal_space().to_owned();
     let year = year_of(date)?;
     let key = log_key(engine, &record.space_id).await?;
     let log_id = record_ids::habit_log(key.as_slice(), id, &user, year)?;
     let next = engine.edit_clock();
     let r = RecordRef {
-        space_id: record.space_id,
+        space_id: record.space_id.clone(),
         id: log_id,
         key_id,
     };
@@ -462,7 +469,7 @@ pub async fn checkin_log_id<St: StorageAdapter, T: Transport, Sh: Shell>(
     let key = log_key(engine, &record.space_id).await?;
     Ok(record_ids::habit_log(
         key.as_slice(),
-        id,
+        &record.id,
         engine.personal_space(),
         year_of(date)?,
     )?)
@@ -481,6 +488,14 @@ pub async fn set_habit_day<St: StorageAdapter, T: Transport, Sh: Shell>(
     change: &Obj,
 ) -> Result<()> {
     let id = str_field(habit, "id").unwrap_or("");
+    let here = habit_here(engine, id).await?;
+    // Moved since `habit` was read: what the others did counts as it does where it is now.
+    let now = if here == id {
+        None
+    } else {
+        habit_of(engine, &here).await?
+    };
+    let (id, habit) = (here.as_str(), now.as_ref().unwrap_or(habit));
     let Some(count) = change.get("count").filter(|_| {
         truthy(habit.get("listId")) && habit.get("mode").and_then(Value::as_str) == Some("together")
     }) else {
@@ -521,6 +536,7 @@ pub async fn join_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
     change.insert("on".into(), on);
     let mut changes = IndexMap::new();
     changes.insert(engine.personal_space().to_owned(), change);
+    let id = &habit_here(engine, id).await?;
     update_entries(engine, id, "joined", &changes, &|c| Some(c.clone()), now).await
 }
 
@@ -699,6 +715,7 @@ pub async fn check_in_once<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: &str,
     date: &str,
 ) -> Result<bool> {
+    let id = &habit_here(engine, id).await?;
     let Some(h) = habit_of(engine, id).await? else {
         return Ok(false);
     };
@@ -754,6 +771,8 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
     mode: &str,
     now: f64,
 ) -> Result<String> {
+    // Moved a moment ago, and asked for by who hadn't heard yet: it goes on from there.
+    let id = &habit_here(engine, id).await?;
     // Read first: what a sync brings after that isn't in the copy, and goes there as a change made
     // meanwhile (`purge`).
     let from = engine.storage.get(id).await?;
@@ -764,7 +783,7 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
     let space_id = list_id.map_or_else(|| me.clone(), str::to_owned);
     if str_field(&h, "spaceId") == Some(space_id.as_str()) {
         if list_id.is_none() || str_field(&h, "mode") == Some(mode) {
-            return Ok(id.to_owned());
+            return Ok(id.clone());
         }
         let mut changes = Obj::new();
         changes.insert("mode".into(), json!(mode));
@@ -773,7 +792,7 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
         if mode == "each" && !joined.is_some_and(|all| all.contains(&json!(me))) {
             join_habit(engine, id, Value::Bool(true), now).await?;
         }
-        return Ok(id.to_owned());
+        return Ok(id.clone());
     }
     if let Some(l) = list_id {
         list_there(engine, l).await?;

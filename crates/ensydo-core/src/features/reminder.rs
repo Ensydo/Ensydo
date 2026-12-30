@@ -24,7 +24,7 @@ use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::reminders::coming_events;
 use ensydo_kernel::repo::complete::complete_item;
-use ensydo_kernel::repo::gone::id_here;
+use ensydo_kernel::repo::gone::{habit_here, id_here};
 use ensydo_kernel::repo::habits::{check_in_once, checkin_log_id};
 use ensydo_kernel::repo::items::update_item;
 use ensydo_kernel::repo::marks::mark_reminder_seen;
@@ -318,6 +318,7 @@ async fn run(
             #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
             let at = now as f64;
             let id = id_here(engine, &id).await.map_err(|e| e.to_string())?;
+            let id = habit_here(engine, &id).await.map_err(|e| e.to_string())?;
             match stored(engine, &id).await? {
                 Some((kind, _)) if kind == "habit" => {
                     let day = if occ.is_empty() {
