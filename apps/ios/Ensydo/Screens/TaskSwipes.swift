@@ -18,7 +18,7 @@ enum TaskSwipe: String {
     case .tomorrow: String(localized: "Tomorrow")
     case .date: String(localized: "Pick date…")
     // iOS opens a row's menu only when it's held: the card has everything the menu has.
-    case .menu: String(localized: "Open")
+    case .menu: String(localized: "open.it")
     case .none: String(localized: "Nothing")
     }
   }
