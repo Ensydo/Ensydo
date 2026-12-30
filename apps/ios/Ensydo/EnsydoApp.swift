@@ -157,7 +157,7 @@ enum Launch {
   /// `-slowtoast YES`: what was just done takes its time to leave, for a tap where it passes.
   static let slowToast = UserDefaults.standard.bool(forKey: "slowtoast")
   /// `-toast 30`: how many seconds it stays (what the other devices changed too), for a
-  /// simulator too slow to tap it in time.
+  /// simulator too slow to tap it in time; the share extension's "Saved" as well.
   static let toast = UserDefaults.standard.object(forKey: "toast") == nil
     ? nil : UserDefaults.standard.double(forKey: "toast")
   /// `-pinch YES`: marks the calendar's hours above the tabs, "hours in view", for a test's fingers:
@@ -287,6 +287,9 @@ enum Launch {
   /// The session with iOS's notifications: each has the other.
   @MainActor private static func told(_ make: (Notices) -> Session) -> Session {
     Session.listenForShares()
+    #if DEBUG
+      Session.tellShares(savedStays: Launch.toast)
+    #endif
     let notices = Notices()
     let session = make(notices)
     // Against a server of one's own, feedback goes there too.
