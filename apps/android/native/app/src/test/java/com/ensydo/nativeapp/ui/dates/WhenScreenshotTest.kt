@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.Looked
+import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONObject
 import org.junit.Test
@@ -19,8 +19,8 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WhenScreenshotTest {
-    private fun capture(name: String, page: WhenPage, card: String = sampleCard, look: String? = null) = captureRoboImage("screenshots/$name.png") {
-        Looked(look) {
+    private fun capture(name: String, page: WhenPage, card: String = sampleCard) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
             val c = LocalColors.current
             val model = WhenModel.parse(JSONObject(card))
             Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.BottomCenter) {

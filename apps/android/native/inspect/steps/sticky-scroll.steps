@@ -1,4 +1,4 @@
-# Header F's section titles that stay under the header (6aetNYqr): a slow scroll past two titles and back, a fling.
+# The section titles that stay under the header (6aetNYqr): a slow scroll past two titles and back, a fling.
 tap nav-browse
 wait 900
 swipe 50%,70% 50%,15%

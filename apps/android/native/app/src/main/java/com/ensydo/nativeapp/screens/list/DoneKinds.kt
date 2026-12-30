@@ -16,11 +16,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.ui.GROUP_MARGIN
-import com.ensydo.nativeapp.ui.GROUP_PAD
-import com.ensydo.nativeapp.ui.LocalGroupLook
-import com.ensydo.nativeapp.ui.LocalRowGround
-import com.ensydo.nativeapp.ui.groundFill
 
 /** Which of its tasks a Completed section shows (the core's `DoneKind`), by the chips under its heading. */
 enum class DoneKind(val id: String) {
@@ -51,16 +46,14 @@ internal val LocalPickDoneKind = staticCompositionLocalOf<(DoneKind) -> Unit> { 
 internal fun CompletedHeading(split: DoneSplit?, onTap: (() -> Unit)?, modifier: Modifier = Modifier, chips: Boolean = true) {
     val counted = split?.let { "${it.done} · " + stringResource(R.string.wontdo_count, it.wontDo) }
     if (split == null || !chips) return PartHeadingRow(PartHead.Completed, folded = false, onTap = onTap, modifier = modifier, counted = counted)
-    val ground = LocalRowGround.current
-    // On its group, the heading and its chips are one top.
-    Column(if (ground != null) Modifier.padding(bottom = ground.look.gap).groundFill(ground, ground.tint.cap) else Modifier) {
-        PartHeadingRow(PartHead.Completed, folded = false, onTap = onTap, modifier = modifier, counted = counted, filled = false)
+    Column {
+        PartHeadingRow(PartHead.Completed, folded = false, onTap = onTap, modifier = modifier, counted = counted)
         val label = stringResource(R.string.view_completed)
         val pick = LocalPickDoneKind.current
         FlowRow(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = if (LocalGroupLook.current == null) 16.dp else GROUP_MARGIN + GROUP_PAD + 8.dp)
+                .padding(horizontal = 16.dp)
                 .selectableGroup()
                 .semantics { contentDescription = label }
                 .testTag("completed-kinds"),

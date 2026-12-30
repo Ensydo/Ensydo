@@ -14,7 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -42,6 +42,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.LocalPageSearch
 import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -50,17 +51,17 @@ import org.robolectric.annotation.Config
 
 /**
  * The owner's header (o3HRW6TE) on Upcoming's views and Routines: their controls are on it at the
- * very top only, a finger scrolls it into the island (D) or away (E), under a status bar of 32 dp.
+ * very top only, and it stays as the page scrolls, under a status bar of 32 dp.
  */
 class HeaderPagesScreenshotTest : NotesComposeTest() {
     private fun json(name: String) = JSONObject(javaClass.getResource("/$name")!!.readText())
 
-    /** [content] under [look], pictured at rest and with a finger up by each of [drags] (dp), one after the other. */
-    private fun shots(name: String, look: String, vararg drags: Pair<String, Int>, dev: Set<String> = emptySet(), content: @Composable () -> Unit) {
+    /** [content] pictured at rest and with a finger up by each of [drags] (dp), one after the other. */
+    private fun shots(name: String, vararg drags: Pair<String, Int>, dev: Set<String> = emptySet(), content: @Composable () -> Unit) {
         lateinit var view: View
         rule.setContent {
             view = LocalView.current
-            CompositionLocalProvider(LocalDev provides DevState(on = dev + "list-header=$look"), LocalPageSearch provides {}) {
+            CompositionLocalProvider(LocalDev provides DevState(on = dev), LocalPageSearch provides {}) {
                 EnsydoTheme { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { content() } }
             }
         }
@@ -115,12 +116,22 @@ class HeaderPagesScreenshotTest : NotesComposeTest() {
         onView = {}, onLayers = {}, categories = remember { CategoryMenus {} },
     ) {}
 
+    /** The controls are out of sight: gone under the header, whose line with the title stays. */
+    private fun controlsAreAway() {
+        val title = rule.onNodeWithTag("list-title").getUnclippedBoundsInRoot()
+        rule.onNodeWithTag("list-title").assertIsDisplayed()
+        for (n in rule.onAllNodesWithTag("upcoming-parts").fetchSemanticsNodes()) {
+            val end = with(rule.density) { (n.positionInRoot.y + n.size.height).toDp() }
+            assertTrue("the controls end at $end, the title at ${title.bottom}", end <= title.bottom + 8.dp)
+        }
+    }
+
     // @feature:calendar.views
     @Test
     @Config(qualifiers = PHONE)
-    fun three_days_turn_into_the_island_and_the_controls_come_back_with_today() {
-        shots("3day-d-light", "D", "half" to 25, "scrolled" to 235) { Calendar(CalendarRange.ThreeDays) }
-        rule.onNodeWithTag("upcoming-parts").assertIsNotDisplayed()
+    fun the_controls_of_three_days_scroll_away_and_come_back_with_today() {
+        shots("3day-f-light", "scrolled" to 260) { Calendar(CalendarRange.ThreeDays) }
+        controlsAreAway()
         rule.onNodeWithTag("calendar-today").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("upcoming-parts").assertIsDisplayed()
@@ -131,7 +142,7 @@ class HeaderPagesScreenshotTest : NotesComposeTest() {
     @Test
     @Config(qualifiers = PHONE)
     fun scrolling_the_hours_recomposes_nothing() {
-        shots("3day-d-light", "D") { Calendar(CalendarRange.ThreeDays) }
+        shots("3day-f-light") { Calendar(CalendarRange.ThreeDays) }
         fun changes() = Recomposer.runningRecomposers.value.sumOf { it.changeCount }
         rule.onRoot().performTouchInput {
             down(center)
@@ -146,112 +157,77 @@ class HeaderPagesScreenshotTest : NotesComposeTest() {
         }
         rule.onRoot().performTouchInput { up() }
         println("RECOMPOSED $steps")
-        // (The island's own parts once.)
         assertTrue("steps $steps of 40 recomposed", steps.size <= 4)
     }
 
     @Test
     @Config(qualifiers = NIGHT)
-    fun threeDaysDark() = shots("3day-d-dark", "D", "scrolled" to 260) { Calendar(CalendarRange.ThreeDays) }
+    fun threeDaysDark() = shots("3day-f-dark", "scrolled" to 260) { Calendar(CalendarRange.ThreeDays) }
 
     // @feature:calendar.views
     @Test
     @Config(qualifiers = PHONE)
-    fun three_days_scroll_the_header_away() {
+    fun three_days_scroll_as_far_as_the_finger() {
         // (Of the page that shows, not of those beside it.)
         val hour = { rule.onAllNodesWithTag("calendar-hour-label").fetchSemanticsNodes().filter { it.positionInRoot.x >= 0 }[12].let { it.positionInRoot.y / it.layoutInfo.density.density } }
-        shots("3day-e-light", "E") { Calendar(CalendarRange.ThreeDays) }
+        shots("3day-f-light") { Calendar(CalendarRange.ThreeDays) }
         val before = hour()
         drag(-260)
-        rule.onRoot().captureRoboImage("screenshots/head-3day-e-light-scrolled.png")
         // As far as the finger went, though the page went along with it.
         assertEquals(260f, before - hour(), 1f)
-        rule.onNodeWithTag("upcoming-parts").assertIsNotDisplayed()
+        controlsAreAway()
     }
 
     @Test
     @Config(qualifiers = PHONE)
-    fun threeDaysStays() = shots("3day-f-light", "F", "scrolled" to 260) { Calendar(CalendarRange.ThreeDays) }
-
-    /** The header's lower edge straight across the screen. */
-    @Test
-    @Config(qualifiers = "de-$NIGHT")
-    fun threeDaysStraight() = shots("3day-straight-dark", "F", "scrolled" to 260, dev = setOf("list-header-through=E")) { Calendar(CalendarRange.ThreeDays) }
-
-    @Test
-    @Config(qualifiers = PHONE)
-    fun routinesLargeTitle() = shots("routines-title-40", "E", dev = setOf("list-header-title=40")) { Routines() }
+    fun routinesLargeTitle() = shots("routines-title-40", dev = setOf("list-header-title=40")) { Routines() }
 
     @Test
     @Config(qualifiers = "de-$NIGHT")
-    fun threeDaysLargeTitle() = shots("3day-title-40", "D", "scrolled" to 260, dev = setOf("list-header-title=40")) { Calendar(CalendarRange.ThreeDays) }
+    fun threeDaysLargeTitle() = shots("3day-title-40", "scrolled" to 260, dev = setOf("list-header-title=40")) { Calendar(CalendarRange.ThreeDays) }
 
     @Test
     @Config(qualifiers = PHONE)
-    fun routinesStraight() = shots("routines-straight-light", "F", dev = setOf("list-header-through=E")) { Routines() }
-
-    @Test
-    @Config(qualifiers = PHONE)
-    fun threeDaysFlat() = shots("3day-a-light", "A", "scrolled" to 260) { Calendar(CalendarRange.ThreeDays) }
-
-    @Test
-    @Config(qualifiers = PHONE)
-    fun weekLight() = shots("week-d-light", "D", "scrolled" to 260) { Calendar(CalendarRange.Week) }
-
-    @Test
-    @Config(qualifiers = PHONE)
-    fun weekAway() = shots("week-e-light", "E", "scrolled" to 260) { Calendar(CalendarRange.Week) }
+    fun weekLight() = shots("week-f-light", "scrolled" to 260) { Calendar(CalendarRange.Week) }
 
     /** Nothing to scroll in the month: its header stays whole. */
     // @feature:calendar.views
     @Test
     @Config(qualifiers = PHONE)
     fun the_months_header_stays_whole() {
-        shots("month-d-light", "D") { Calendar(CalendarRange.Month) }
+        shots("month-f-light") { Calendar(CalendarRange.Month) }
         drag(-260)
         rule.onNodeWithTag("upcoming-parts").assertIsDisplayed()
     }
 
     @Test
     @Config(qualifiers = NIGHT)
-    fun monthDark() = shots("month-d-dark", "D") { Calendar(CalendarRange.Month) }
-
-    @Test
-    @Config(qualifiers = PHONE)
-    fun monthAway() = shots("month-e-light", "E") { Calendar(CalendarRange.Month) }
+    fun monthDark() = shots("month-f-dark") { Calendar(CalendarRange.Month) }
 
     /** A narrow phone in German with large text: the title, the buttons and the switch fit. */
     @Test
     @Config(qualifiers = "de-w360dp-h740dp-xxhdpi", fontScale = 1.5f)
-    fun threeDaysNarrow() = shots("3day-d-narrow", "D", "scrolled" to 300) { Calendar(CalendarRange.ThreeDays) }
+    fun threeDaysNarrow() = shots("3day-f-narrow", "scrolled" to 300) { Calendar(CalendarRange.ThreeDays) }
 
     // @feature:views.upcoming
     @Test
     @Config(qualifiers = PHONE)
     fun upcoming_has_its_controls_at_the_very_top_only() {
-        shots("upcoming-d-light", "D", "half" to 60, "scrolled" to 260) { Upcoming() }
-        rule.onNodeWithTag("upcoming-parts").assertIsNotDisplayed()
+        shots("upcoming-f-light", "scrolled" to 260) { Upcoming() }
+        controlsAreAway()
     }
 
     @Test
     @Config(qualifiers = NIGHT)
-    fun upcomingDark() = shots("upcoming-d-dark", "D", "scrolled" to 320) { Upcoming() }
+    fun upcomingDark() = shots("upcoming-f-dark", "scrolled" to 320) { Upcoming() }
 
     @Test
     @Config(qualifiers = PHONE)
-    fun upcomingAway() = shots("upcoming-e-light", "E", "scrolled" to 320) { Upcoming() }
-
-    @Test
-    @Config(qualifiers = PHONE)
-    fun routinesLight() = shots("routines-d-light", "D", "scrolled" to 260) { Routines() }
+    fun routinesLight() = shots("routines-f-light", "scrolled" to 260) { Routines() }
 
     @Test
     @Config(qualifiers = NIGHT)
-    fun routinesDark() = shots("routines-d-dark", "D", "scrolled" to 260) { Routines() }
-
-    @Test
-    @Config(qualifiers = PHONE)
-    fun routinesAway() = shots("routines-e-light", "E", "scrolled" to 260) { Routines() }
+    fun routinesDark() = shots("routines-f-dark", "scrolled" to 260) { Routines() }
 
     private companion object {
         const val PHONE = "w412dp-h800dp-xxhdpi"

@@ -105,7 +105,7 @@ The Android app Ensydo releases, as `com.ensydo.app`: the update in place of the
   With the usual bottom bar (developer switch `BarTrial`) it's `UpcomingPlace`: a switch in its header,
   which stays put, shows the list or the calendar in its place, kept on the device.
   Under the header the week (`WeekStrip`, from the core's `calendarDays`) scrolls away with the
-  title (under the old header it stays put and follows the day the list is at): a tap goes to a day, and a day the list doesn't have opens the calendar.
+  title: a tap goes to a day, and a day the list doesn't have opens the calendar.
   Pulled down it's the month (`StripPull`; the core's `calendar`), until a day is picked or Back.
 - **Settings, its sections** (`SettingsSections.kt`; FBi7xRUQ): the web's phone layout, the
   sections in their groups as the core's Settings screen lists them (`sections`, settings.rs
@@ -144,15 +144,11 @@ The Android app Ensydo releases, as `com.ensydo.app`: the update in place of the
   button that opens Settings › Developer and goes back. It is a window of its own, no larger than the button, so
   touches beside it stay the app's, and goes on top again when a sheet or dialog opens. The inspector's tree
   doesn't have it: touch it by its place (`inspect/steps/quick-access.steps`).
-- Looks to try (6XKp4yOX; `DevSwitches.looks`, Settings › Developer › Looks to try, with a
-  reset; off by default, but for header F, the usual one, MGk4MvrT): how islands stand out (`ui/IslandLook.kt`), the items' colour in groups D, the
-  list showing through header F, and glass (`ui/Glass.kt`): what's behind is drawn into a layer
-  (`Modifier.glassSource`), which a `Pane` draws again, blurred by the platform's RenderEffect, recorded
-  anew before each frame of the window. Android 11 and older don't blur: nearly solid instead. A sheet
-  is a window of its own, so its glass shows a still picture of the app. Text on glass takes
-  `EnsydoColors.onGlass`, which makes quiet text as strong as a page full of text behind it needs.
-- Under header F, the one that stays, the title of the section you're in stays too (`ui/StuckHead.kt`, 6aetNYqr):
-  drawn over the list a second time, so the list's items and places are the same as under any header, and the one
+- Looks to try (`DevSwitches.looks`, Settings › Developer › Looks to try, with a reset): sliders for the
+  header (how dark, its tint, its buttons and their shadow, the title's size) and the lists' side margin, and
+  whether islands stay as they are while a finger scrolls. A look stored on a phone that's gone is ignored.
+- Under the header, which stays, the title of the section you're in stays too (`ui/StuckHead.kt`, 6aetNYqr):
+  drawn over the list a second time, so the list's items and places are the same as without it, and the one
   in the list is hidden meanwhile. A page says which item is in which section (`SectionHeads`). What a finger or
   a scroll has to know of it: `StuckHead.cover` (px of the list), `over` (it's the drop target in its place's stead).
 - A long task in its card (`ui/CardScroll.kt`): the title sticks at the top cut to its first line (moved

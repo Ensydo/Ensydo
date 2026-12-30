@@ -1,5 +1,14 @@
 package com.ensydo.nativeapp.screens.list
 
+import com.ensydo.nativeapp.ui.LocalDev
+import com.ensydo.nativeapp.ui.DevSwitches
+import com.ensydo.nativeapp.ui.DevState
+import androidx.core.graphics.get
+import androidx.core.graphics.createBitmap
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.mutableStateOf
+import android.view.View
+import android.graphics.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Row
@@ -60,11 +69,13 @@ class JumpMenuComposeTest : NotesComposeTest() {
 
     private val ui = Chrome()
 
+    private var dev by mutableStateOf(DevState())
+
     private fun page(notice: SyncNoticeView? = null) = rule.setContent {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background))
             state = rememberLazyListState()
-            CompositionLocalProvider(LocalSyncNotice provides notice) {
+            CompositionLocalProvider(LocalSyncNotice provides notice, LocalDev provides dev) {
                 ListContent(
                     ScreenState.Ready(sampleList),
                     emptySet(),
@@ -416,6 +427,43 @@ class JumpMenuComposeTest : NotesComposeTest() {
     fun a_picture_without_sections() {
         plain()
         picture("ends-light")
+    }
+
+    /** While a finger scrolls the list the button steps back, unless it's to stay as it is (Settings › Developer). */
+    // @feature:views.phone-chrome-fade
+    @Test
+    fun the_button_steps_back_while_a_finger_scrolls() {
+        lateinit var view: View
+        dev = DevState()
+        rule.setContent { view = LocalView.current; EnsydoTheme { CompositionLocalProvider(LocalDev provides dev) { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+            Page(PageHead("Page", LucidePaths.List, LocalColors.current.foreground), ui, rememberLazyListState(), jump = PageJump(1, 0, { null }, { 1 }) { listOf(JumpSection("s", "Section", 3)) }) {
+                items(40) { Box(Modifier.fillMaxWidth().height(44.dp)) }
+            }
+        } } } }
+        rule.waitForIdle()
+        /** The darkest the button is drawn: its icon's ink, paler the less of it there is. */
+        fun ink(): Int {
+            val at = rule.onNodeWithTag("jump-menu-button").fetchSemanticsNode().boundsInRoot
+            val shot = createBitmap(view.width, view.height)
+            rule.runOnUiThread { view.draw(Canvas(shot)) }
+            return (at.top.toInt() until at.bottom.toInt()).minOf { y -> (at.left.toInt() until at.right.toInt()).minOf { x -> android.graphics.Color.green(shot[x, y]) } }
+        }
+        val there = ink()
+        rule.onNodeWithTag("tasks").performTouchInput {
+            down(center)
+            repeat(5) { moveBy(Offset(0f, -30f)) }
+        }
+        rule.waitForIdle()
+        assertTrue(ui.listDragging)
+        assertTrue("paler: ${ink()} after $there", ink() > there + 60)
+        rule.runOnIdle { dev = dev.with(DevSwitches.IslandsSolid, true) }
+        rule.waitForIdle()
+        assertEquals("it stays as it is", there, ink())
+        rule.runOnIdle { dev = DevState() }
+        rule.onNodeWithTag("tasks").performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(false, ui.listDragging)
+        assertEquals(there, ink())
     }
 
     // The undo message has its place meanwhile (xCgmsmQJ).

@@ -63,10 +63,17 @@ class CardActionsTest {
         }
     }
 
+    /** The menu's More, where these entries are. */
+    private fun openMore() {
+        compose.onNodeWithTag("menu-more").performClick()
+        compose.waitForIdle()
+    }
+
     // @feature:tasks.add-to-calendar
     @Test
     fun addToCalendarHandsTheCoresEventToACalendarApp() {
         show(card = dated)
+        openMore()
         compose.onNodeWithTag("menu-add-to-calendar").performClick()
         compose.await { added.isNotEmpty() }
         assertTrue(calls.single().startsWith("calendar:{\"id\":\"t1\""))
@@ -82,6 +89,7 @@ class CardActionsTest {
     @Test
     fun anUndatedTaskCantBeAddedToACalendar() {
         show()
+        compose.onNodeWithTag("menu-more").assertDoesNotExist()
         compose.onNodeWithTag("menu-add-to-calendar").assertDoesNotExist()
     }
 
@@ -89,6 +97,7 @@ class CardActionsTest {
     @Test
     fun aTaskInASharedListIsFollowedFromTheMenu() {
         show(canFollow = true)
+        openMore()
         compose.onNodeWithTag("menu-follow").assertTextContains("Follow").performClick()
         assertEquals(listOf("follow:t1:true"), calls)
     }
@@ -96,6 +105,7 @@ class CardActionsTest {
     @Test
     fun aFollowedTaskIsUnfollowed() {
         show(card = card.copy(following = true), canFollow = true)
+        openMore()
         compose.onNodeWithTag("menu-follow").assertTextContains("Unfollow").performClick()
         assertEquals(listOf("follow:t1:false"), calls)
     }
@@ -103,6 +113,7 @@ class CardActionsTest {
     @Test
     fun aTaskInAListOfOnesOwnHasNoFollow() {
         show()
+        compose.onNodeWithTag("menu-more").assertDoesNotExist()
         compose.onNodeWithTag("menu-follow").assertDoesNotExist()
     }
 
@@ -117,6 +128,7 @@ class CardActionsTest {
     @Test
     fun aNewTaskHasNone() {
         show(task = null, card = dated, canFollow = true)
+        compose.onNodeWithTag("menu-more").assertDoesNotExist()
         compose.onNodeWithTag("menu-add-to-calendar").assertDoesNotExist()
         compose.onNodeWithTag("menu-follow").assertDoesNotExist()
     }

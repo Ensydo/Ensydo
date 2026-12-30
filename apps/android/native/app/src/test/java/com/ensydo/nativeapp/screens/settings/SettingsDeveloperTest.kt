@@ -114,23 +114,13 @@ class SettingsDeveloperTest : NotesComposeTest() {
         assertFalse(store.state.value!!.isOn(sync))
     }
 
-    // The new look for everyone (MGk4MvrT): header F, the new navigation; another pick made here stays.
+    // The new look for everyone (MGk4MvrT): the new navigation; another pick made here stays.
     @Test
-    fun theUsualHeaderAndNavigationAreThereUntilAnotherIsPickedHere() {
-        val header = DevSwitches.ListHeader
+    fun theUsualNavigationIsThereUntilAnotherIsPickedHere() {
         val new = DevState()
-        assertEquals("F", new.pick(header))
         assertTrue(new.isOn(DevSwitches.BarTrial))
-        assertNull("no groups", new.pick(DevSwitches.ListGroups))
-        // The task menu (wM1LjWFu): the desktop's order with the rest behind More.
-        assertEquals("F", new.pick(DevSwitches.Sheets))
-        assertEquals("C", DevState(on = setOf("sheets=C")).pick(DevSwitches.Sheets))
         assertEquals(5 to 20, DevSwitches.HeaderDarkDay.usual to DevSwitches.HeaderDarkNight.usual)
-        // Picked before it was the usual one, on another header, or off: kept.
-        assertEquals("F", DevState(on = setOf("list-header=F")).pick(header))
-        assertEquals("D", DevState(on = setOf("list-header=D")).pick(header))
-        val off = new.with(header, null as String?).with(DevSwitches.BarTrial, false)
-        assertNull(off.pick(header))
+        val off = new.with(DevSwitches.BarTrial, false)
         val store = DevStore { prefs }
         store.load()
         await { store.state.value != null }
@@ -139,9 +129,37 @@ class SettingsDeveloperTest : NotesComposeTest() {
         val next = DevStore { prefs }
         next.load()
         await { next.state.value != null }
-        assertNull("off after a restart", next.state.value!!.pick(header))
-        assertFalse(next.state.value!!.isOn(DevSwitches.BarTrial))
-        assertEquals("back to the usual one", DevState(), off.with(header, "F").with(DevSwitches.BarTrial, true))
+        assertFalse("off after a restart", next.state.value!!.isOn(DevSwitches.BarTrial))
+        assertEquals("back to the usual one", DevState(), off.with(DevSwitches.BarTrial, true))
+    }
+
+    // A phone that had one of the looks taken away (F76m0hWm): it has the one that stayed, its other settings as they were.
+    @Test
+    fun aLookTakenAwayIsIgnoredAndTheOthersStay() {
+        val gone = setOf(
+            "sheets=C", "sheets=off", "list-header=off", "list-header=D", "list-header-through=B", "list-groups=B", "group-item-light=40",
+            "islands=F", "glass-islands", "glass-clear=30", "predictive-back", "predictive-back=off",
+        )
+        val kept = setOf("list-header-title=36", "list-header-button-shadow=off", "list-margin=24", "back-sheets=C", "bar-labels", "background-sync=off")
+        prefs.edit().putBoolean(DevStore.SHOWN, true).putStringSet(DevStore.ON, gone + kept).commit()
+        val store = DevStore { prefs }
+        store.load()
+        await { store.state.value != null }
+        val state = store.state.value!!
+        assertEquals("every switch as if the old ones had never been set", DevState(true, kept).let { d -> DevSwitches.all.map { Triple(d.isOn(it), d.pick(it), d.value(it)) } }, DevSwitches.all.map { Triple(state.isOn(it), state.pick(it), state.value(it)) })
+        assertTrue(state.shown)
+        assertEquals(36, state.value(DevSwitches.HeaderTitle))
+        assertEquals("C", state.pick(DevSwitches.BackSheets))
+        assertEquals("Signal", state.pick(DevSwitches.BackPages))
+        // The page draws with them, and a change made now keeps the others.
+        rule.setContent {
+            val dev = store.state.collectAsState().value ?: DevState()
+            EnsydoTheme { LazyColumn { developer(dev, store::update) } }
+        }
+        rule.onNodeWithTag("dev-bar-labels").assertIsOn()
+        store.update { it.with(DevSwitches.BarLabels, false) }
+        await { prefs.getStringSet(DevStore.ON, null)?.contains("bar-labels") == false }
+        assertEquals(kept - "bar-labels", prefs.getStringSet(DevStore.ON, null)!! - gone)
     }
 
     private fun <T> offMain(work: () -> T): T {
@@ -237,27 +255,21 @@ class SettingsDeveloperTest : NotesComposeTest() {
         rule.onNodeWithTag("dev-bar-gap-value").assertTextEquals("16 dp")
     }
 
-    /** The list header's background: its sliders come with the looks that have one (o3HRW6TE). */
+    /** The list header's background (o3HRW6TE). */
     @Test
-    fun theHeadersBackgroundIsSetWhereItHasOne() {
+    fun theHeadersBackgroundIsSet() {
         val store = DevStore { prefs }
         rule.setContent {
             EnsydoTheme {
                 val dev = store.state.collectAsState().value ?: DevState()
-                LazyColumn { developer(dev, store::update, listOf(DevSwitches.ListHeader, DevSwitches.HeaderDarkDay, DevSwitches.HeaderDarkNight, DevSwitches.HeaderTint, DevSwitches.HeaderButtonDay, DevSwitches.HeaderButtonNight, DevSwitches.HeaderTitle)) }
+                LazyColumn { developer(dev, store::update, listOf(DevSwitches.HeaderDarkDay, DevSwitches.HeaderDarkNight, DevSwitches.HeaderTint, DevSwitches.HeaderButtonDay, DevSwitches.HeaderButtonNight, DevSwitches.HeaderTitle)) }
             }
         }
-        rule.onNodeWithTag("dev-list-header-tint").assertExists()
-        rule.onNodeWithTag("dev-list-header-Off").performScrollTo().performClick()
-        rule.onNodeWithTag("dev-list-header-tint").assertDoesNotExist()
-        rule.onNodeWithTag("dev-list-header-A").performScrollTo().performClick()
-        rule.onNodeWithTag("dev-list-header-tint").assertDoesNotExist()
-        rule.onNodeWithTag("dev-list-header-D").performScrollTo().performClick()
         rule.onNodeWithTag("dev-list-header-dark-light-value").assertTextEquals("5 % (usual)")
         rule.onNodeWithTag("dev-list-header-dark-dark-value").assertTextEquals("20 % (usual)")
         rule.onNodeWithTag("dev-list-header-tint-value").assertTextEquals("0 % (usual)")
         rule.onNodeWithTag("dev-list-header-tint").performSemanticsAction(SemanticsActions.SetProgress) { it(25f) }
-        rule.runOnIdle { assertEquals(DevState(on = setOf("list-header=D", "list-header-tint=25")), store.state.value) }
+        rule.runOnIdle { assertEquals(DevState(on = setOf("list-header-tint=25")), store.state.value) }
         rule.onNodeWithTag("dev-list-header-tint-reset").performScrollTo().performClick()
         for (theme in listOf("light", "dark")) {
             rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("dev-list-header-button-$theme"))
@@ -267,7 +279,7 @@ class SettingsDeveloperTest : NotesComposeTest() {
         rule.onNodeWithTag("dev-list-header-title-value").assertTextEquals("30 sp (usual)")
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("dev-list-header-button-dark"))
         rule.onNodeWithTag("dev-list-header-button-dark").performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
-        rule.runOnIdle { assertEquals(DevState(on = setOf("list-header=D", "list-header-button-dark=0")), store.state.value) }
+        rule.runOnIdle { assertEquals(DevState(on = setOf("list-header-button-dark=0")), store.state.value) }
     }
 
     /** Reset puts the looks back to the usual ones and leaves everything else (6XKp4yOX). */
@@ -287,20 +299,6 @@ class SettingsDeveloperTest : NotesComposeTest() {
         rule.runOnIdle { assertEquals(DevState(on = setOf(DevSwitches.BarLabels.name, "islands-solid")), store.state.value) }
         rule.onNodeWithTag("dev-looks-reset").performScrollTo().performClick()
         rule.runOnIdle { assertEquals(DevState(on = setOf(DevSwitches.BarLabels.name)), store.state.value) }
-    }
-
-    @Test
-    fun aSliderIsListedOnlyWhereItDoesSomething() {
-        fun listed(vararg on: String) = DevState(on = on.toSet()).let { d -> DevSwitches.looks.filter(d::lists).map { it.name }.toSet() }
-        val always = setOf("list-header", "list-margin", "jump-above-plus", "list-groups", "islands", "islands-solid", "glass-islands", "glass-sheets")
-        val header = setOf("list-header-dark-light", "list-header-dark-dark", "list-header-tint", "list-header-button-light", "list-header-button-dark", "list-header-button-shadow", "list-header-title", "list-header-through")
-        assertEquals("the usual header F", always + header, listed())
-        val off = "list-header=off"
-        assertEquals(always, listed(off))
-        assertEquals(always + setOf("glass-clear", "glass-blur"), listed(off, "glass-sheets"))
-        assertEquals(always + setOf("group-item-light", "group-item-light-tint", "group-item-dark", "group-item-dark-tint"), listed(off, "list-groups=D"))
-        assertEquals(setOf("list-header-through", "glass-clear"), setOf("list-header-through", "glass-clear") intersect listed("list-header=F", "list-header-through=B"))
-        assertEquals("not with another header", emptySet<String>(), setOf("list-header-through", "glass-clear") intersect listed("list-header=D", "list-header-through=B"))
     }
 
     /** Dragged with a finger, the thumb keeps up though every step comes back as a new height. */

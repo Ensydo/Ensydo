@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.screens.invitations
 
 import androidx.compose.runtime.remember
-import com.ensydo.nativeapp.ui.PagePin
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -133,27 +132,22 @@ class InvitationsComposeTest : NotesComposeTest() {
         assertEquals(card.left, page.right - card.right, 1f)
     }
 
-    /** Under every header, the ones behind a developer switch and Upcoming's pinned one too. */
+    /** Not in the page and over it both. */
     // @feature:share.invitations
     @Test
-    fun every_header_shows_the_banner_once() {
+    fun the_header_shows_the_banner_once() {
         val vm = InvitationsViewModel(Fake(sample(1, askName = false), joined)) {}
         vm.active(true)
-        var look by mutableStateOf<String?>(null)
-        var pinned by mutableStateOf(false)
         rule.setContent {
             EnsydoTheme {
                 CompositionLocalProvider(LocalInvitations provides vm) {
-                    Page(PageHead("Inbox", LucidePaths.List, LocalColors.current.foreground), remember { Chrome() }, rememberLazyListState(), flat = look, pin = if (pinned) PagePin {} else null) {}
+                    Page(PageHead("Inbox", LucidePaths.List, LocalColors.current.foreground), remember { Chrome() }, rememberLazyListState()) {}
                 }
             }
         }
         await { count("invitation-banner") > 0 }
-        for (l in listOf(null, "A", "D", "E", "F")) for (p in listOf(false, true)) {
-            rule.runOnIdle { look = l; pinned = p }
-            rule.waitForIdle()
-            assertEquals("header $l, pinned $p", 1, count("invitation-banner"))
-        }
+        rule.waitForIdle()
+        assertEquals(1, count("invitation-banner"))
     }
 
     @Test

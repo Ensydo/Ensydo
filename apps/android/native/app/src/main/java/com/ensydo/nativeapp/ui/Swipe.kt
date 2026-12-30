@@ -7,7 +7,6 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.AnimationSpec
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -349,18 +348,6 @@ fun SwipeRow(
     val toRight by remember { derivedStateOf { offset() > 0f } }
     // Selected for a bulk action: the row stands on the highlight's colour.
     val selected = task.id in LocalRowSelection.current.picked
-    // In a group (P8CiNqqg): the item it stands on, all its corners rounder while it's swiped,
-    // selected or lifted; the layer under it keeps the item's own.
-    val item = LocalRowGround.current
-    val ground = item?.let {
-        val round = animateFloatAsState(
-            if (up || selected) 1f else if (moved) Edge.Open.outer else 0f,
-            motion.tween(EnsydoTokens.duration.move, easing = Ease.Out),
-            label = "groundRound",
-        )
-        remember(it, round) { it.rounded(round) }
-    }
-
     // Where it's drawn from its place, and how much larger: under the finger, then on its way.
     val shift: () -> Float = { drag.value?.glide.let { glide -> if (lifted) finger - grip - top else if (up && glide != null) glide.y else 0f } }
     val lift: () -> Float = { drag.value?.glide.let { glide -> if (lifted) LIFT_SCALE else if (up && glide != null) 1f + (LIFT_SCALE - 1f) * glide.left else 1f } }
@@ -369,7 +356,6 @@ fun SwipeRow(
         modifier
             .zIndex(if (up) 1f else 0f)
             .fillMaxWidth()
-            .then(if (item != null) Modifier.padding(bottom = item.look.gap) else Modifier)
             .onGloballyPositioned { it.positionInRoot().let { p -> top = p.y; left = p.x } }
             // @feature:tasks.context-menu
             // A right-click (a mouse) opens the row's menu, as on the web; its press goes no further.
@@ -381,7 +367,7 @@ fun SwipeRow(
                     else -> Modifier
                 },
             )
-            .pointerInput(ui, inset, item != null) {
+            .pointerInput(ui, inset) {
                 // Lets the lifted row go: from under the finger to where the page puts it.
                 fun letGo(of: RowDrag, dropped: Boolean) {
                     // (Over Browse it stood a little above the finger.)
@@ -392,7 +378,7 @@ fun SwipeRow(
                 }
                 val maxTrigger = 110.dp.toPx()
                 val slop = 10.dp.toPx()
-                val checkZone = (inset + CHECK_ZONE + if (item != null) GROUP_MARGIN + GROUP_PAD - 8.dp else 0.dp).toPx()
+                val checkZone = (inset + CHECK_ZONE).toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     // Touch only; not on the checkbox, or the pick mark in its place while selecting; not while a card is open (the finger is for the card).
@@ -541,8 +527,8 @@ fun SwipeRow(
                 Box(
                     Modifier
                         .matchParentSize()
-                        .padding(horizontal = if (item != null) GROUP_MARGIN else 8.dp)
-                        .then(if (item != null) Modifier.groundFill(item, fill, inset = 0.dp) else Modifier.background(fill, RoundedCornerShape(EnsydoTokens.radius.row)))
+                        .padding(horizontal = 8.dp)
+                        .background(fill, RoundedCornerShape(EnsydoTokens.radius.row))
                         .padding(horizontal = 16.dp),
                     contentAlignment = if (toRight) Alignment.CenterStart else Alignment.CenterEnd,
                 ) {
@@ -562,7 +548,7 @@ fun SwipeRow(
                 .dragCopy(
                     listDrop,
                     lifted,
-                    inset = if (item != null) GROUP_MARGIN else 8.dp,
+                    inset = 8.dp,
                     corner = EnsydoTokens.radius.row,
                     at = { Offset(left, top + shift()) },
                     grip = { grip },
@@ -570,14 +556,7 @@ fun SwipeRow(
                     lift = lift,
                 )
                 .then(
-                    if (ground != null) {
-                        // Always on its ground: the group's colour, stronger when selected or lifted.
-                        // (On an unbroken surface a selected row lies on it, so the surface isn't cut round its corners.)
-                        Modifier
-                            .then(if (item.look.line && selected && !up && !moved) Modifier.groundFill(item, item.tint.fill) else Modifier)
-                            .groundFill(ground, if (up || selected) ground.tint.strong else ground.tint.fill, shadow = if (up) c.shadowFloat else null)
-                            .groundLine(ground, inset) { up || selected || moved }
-                    } else if (moved || selected || up) {
+                    if (moved || selected || up) {
                         // The page's colour under the moved row (the highlight's when selected), rounded like its highlight.
                         Modifier.drawBehind {
                             val side = 8.dp.toPx()
@@ -593,9 +572,7 @@ fun SwipeRow(
                     },
                 ),
         ) { CompositionLocalProvider(
-            LocalColors provides if (ground != null && (up || selected)) ground.tint.strongColors else c,
             LocalRowShift provides offset,
-            LocalRowGround provides ground,
             LocalRowActions provides actions,
         ) { content() } }
     }

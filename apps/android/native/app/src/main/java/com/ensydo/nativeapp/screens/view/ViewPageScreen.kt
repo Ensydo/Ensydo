@@ -1,11 +1,7 @@
 package com.ensydo.nativeapp.screens.view
 
-import com.ensydo.nativeapp.ui.aboutInHeader
+import com.ensydo.nativeapp.ui.stayingHeight
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.State
-import com.ensydo.nativeapp.ui.GroupPlace
-import com.ensydo.nativeapp.ui.noPlaces
-import com.ensydo.nativeapp.ui.STUCK
 import com.ensydo.nativeapp.ui.sticks
 import com.ensydo.nativeapp.ui.rememberStuckHead
 import com.ensydo.nativeapp.ui.SectionHeads
@@ -62,12 +58,9 @@ import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.sectionAt
-import com.ensydo.nativeapp.screens.list.headIsland
 import com.ensydo.nativeapp.screens.list.headingText
 import com.ensydo.nativeapp.screens.list.JumpSection
 import com.ensydo.nativeapp.screens.list.PageJump
-import com.ensydo.nativeapp.screens.list.SectionJumpMenu
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EmptyState
@@ -86,24 +79,13 @@ import com.ensydo.nativeapp.ui.lucide.Sofa
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.UserRoundCheck
 import androidx.compose.foundation.lazy.itemsIndexed
-import com.ensydo.nativeapp.screens.list.partTone
-import com.ensydo.nativeapp.ui.Grounded
-import com.ensydo.nativeapp.ui.GroupHead
-import com.ensydo.nativeapp.ui.GroupedPage
-import com.ensydo.nativeapp.ui.PageGroups
 import com.ensydo.nativeapp.ui.above
 import com.ensydo.nativeapp.ui.RowRoom
 import com.ensydo.nativeapp.ui.groupGlide
-import com.ensydo.nativeapp.ui.groupPlace
-import com.ensydo.nativeapp.ui.headerLook
 import com.ensydo.nativeapp.ui.listHead
-import com.ensydo.nativeapp.ui.pageLine
-import com.ensydo.nativeapp.ui.pageTone
-import com.ensydo.nativeapp.ui.rememberPageGroups
 import com.ensydo.nativeapp.ui.rememberUnfolded
 import com.ensydo.nativeapp.ui.rowArrives
 import com.ensydo.nativeapp.ui.rowGlides
-import com.ensydo.nativeapp.ui.rowLeaves
 import com.ensydo.nativeapp.ui.LayoutKeys
 
 /**
@@ -280,19 +262,13 @@ fun ViewPageContent(
     val unfolded = rememberUnfolded(folded)
     val chip = chips != null && model?.chips?.any == true
     val density = LocalDensity.current
-    val line = pageLine()
+    val line = stayingHeight()
     // The section under the pill (C3b, 3KkysFsI), from the grown pill's bottom; only its key is read here.
     val linePx = with(density) { line.roundToPx() }
     val starts = remember(model, chip) { model?.let { partStarts(it, chip) }.orEmpty() }
     val currentKey by remember(starts, linePx) {
         derivedStateOf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } }
     }
-    val currentPart = currentKey?.let { k -> model?.parts?.firstOrNull { it.key == k } }
-    var sectionsOpen by remember { mutableStateOf(false) }
-    // The view as groups (P8CiNqqg): each one's colour, from the model once.
-    val c = LocalColors.current
-    val tones = remember(model, c) { model?.parts?.associate { it.key to c.partTone(it.head, null) }.orEmpty() }
-    val groups = rememberPageGroups(tones, c.pageTone(head))
 
     // Which of the core's items the rows on screen are, for the view model to read around them.
     val shown by rememberUpdatedState(model)
@@ -310,60 +286,47 @@ fun ViewPageContent(
     val fold by rememberUpdatedState(onToggleFold)
     // What tapping a group's heading does: folds it, or for Completed turns its chip off.
     val headTap = remember { { m: ViewPageModel, p: ListPart -> if (p.head == PartHead.Completed) doneOff else fold?.let { f -> m.foldKey(p)?.let { k -> { f(k) } } } } }
-    val sections = remember(starts, model, groups) {
+    val sections = remember(starts, model) {
         model?.let { m ->
             SectionHeads(
                 sectionOf = { index, _ -> starts.lastOrNull { it.first <= index }?.second },
                 indexOf = { k -> starts.firstOrNull { it.second == k }?.first },
                 folded = { k -> m.parts.any { it.key == k && it.folded } },
-                cap = { groups?.cap(it) },
-            ) { k, places -> m.parts.firstOrNull { it.key == k }?.let { part -> part.head?.let { ViewHead(part, it, groups, headTap(m, part), STUCK, places) } } }
+            ) { k -> m.parts.firstOrNull { it.key == k }?.let { part -> part.head?.let { ViewHead(part, it, headTap(m, part), stuck = true) } } }
         }
     }
     val stuck = rememberStuckHead(ui, listState, sections)
-    val look = headerLook()
     // @feature:views.jump-menu
     val jump = remember(model, chip, linePx) {
         model?.let { m -> PageJump(m.parts.count { it.head != null }, linePx, { currentKey }, { k -> headingIndexOf(m, k, chip) }) { jumpSections(m) } }
     }
     PageFilterInSight(pageFilter, listState)
-    // A saved filter's description, as a list's (ListDescription): under its title in a header that has it, else an item.
+    // A saved filter's description, as a list's (ListDescription): under its title.
     // @feature:notes.list-description
-    val notes: (@Composable (Boolean) -> Unit)? = model?.takeIf { it.filter }?.let { m -> { head -> ListNotes(m.id.orEmpty(), m.description, ui.describe, onDescribe, notesCore, m.linked, head, onOpenTask) } }
-    val abouts = aboutInHeader(look)
-    GroupedPage(groups) { Page(
+    val notes: (@Composable () -> Unit)? = model?.takeIf { it.filter }?.let { m -> { ListNotes(m.id.orEmpty(), m.description, ui.describe, onDescribe, notesCore, m.linked, onOpenTask) } }
+    Page(
         head,
         ui,
         listState,
         Modifier.testTag(tag),
-        flat = look,
-        filters = model?.takeIf { look != null && chip }?.let { m -> { if (chips != null) FilterBar(m.chips, chips) } },
-        about = notes?.takeIf { abouts }?.let { n -> { n(true) } },
+        filters = model?.takeIf { chip }?.let { m -> { if (chips != null) FilterBar(m.chips, chips) } },
+        about = notes,
         onView = onView,
         underHead = pageFilter.underHead(),
         stuck = stuck,
-        section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it) } },
-        onSection = { sectionsOpen = true },
-        sectionMenu = jump?.let { j -> { SectionJumpMenu(j, listState, sectionsOpen) { sectionsOpen = false } } },
         jump = jump,
     ) {
         if (model != null) {
-            // The filter chips (the web's filter bar), while they have anything to say.
-            // (In the header where it has a look of its own; an empty item then, so the rows' indices stay put.)
-            if (chip && chips != null) {
-                item(key = "filter-bar", contentType = "filter-bar") { if (look == null) FilterBar(model.chips, chips) }
-            }
-            // (Always an item, so the rows' indices stay put.)
-            if (model.filter) {
-                item(key = "description", contentType = "description") { if (!abouts) notes?.invoke(false) }
-            }
-            view(model, empty, ui, onOpenTask, onCheck, groups, headTap, unfolded)
+            // (The filter chips and the description are in the header; empty items, which the rows' indices count.)
+            if (chip) item(key = "filter-bar", contentType = "filter-bar") {}
+            if (model.filter) item(key = "description", contentType = "description") {}
+            view(model, empty, ui, onOpenTask, onCheck, headTap, unfolded)
         } else if (state is ScreenState.Loading) {
             // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
             // @feature:lists.loading
             item(key = "loading", contentType = "loading") { PageLoading() }
         }
-    } }
+    }
 }
 
 private fun LazyListScope.view(
@@ -372,34 +335,31 @@ private fun LazyListScope.view(
     ui: Chrome,
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
-    groups: PageGroups?,
     /** What tapping a part's heading does; null: nothing. */
     headTap: (ViewPageModel, ListPart) -> (() -> Unit)?,
     /** The groups just unfolded ([rememberUnfolded]). */
     unfolded: Set<String>,
 ) {
     if (model.empty) item(key = "empty") { EmptyState(empty) }
-    val headed = groups?.look?.headed == true
     for (part in model.parts) {
         val h = part.head
         if (h != null) {
-            item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide().height(groups.above(first = part === model.parts.first() && !model.empty))) }
+            item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide().height(above(first = part === model.parts.first() && !model.empty))) }
             item(key = "head:" + part.key, contentType = "head") {
-                Box(groupGlide().sticks(part.key)) { ViewHead(part, h, groups, headTap(model, part)) }
+                Box(groupGlide().sticks(part.key)) { ViewHead(part, h, headTap(model, part)) }
             }
         }
         val opened = model.foldKey(part) in unfolded
-        itemsIndexed(part.rows, key = { _, it -> part.key + "/" + it.task.id }, contentType = { _, it -> if (it.placeholder) "placeholder" else "task" }) { i, row ->
-            val place = groupPlace(i, part.rows.size, headed && h != null)
+        itemsIndexed(part.rows, key = { _, it -> part.key + "/" + it.task.id }, contentType = { _, it -> if (it.placeholder) "placeholder" else "task" }) { _, row ->
             if (row.placeholder) {
-                Grounded(groups, part.key, place) { RowRoom(ROW_HEIGHT) }
+                RowRoom(ROW_HEIGHT)
                 return@itemsIndexed
             }
-            Grounded(groups, part.key, place) { SwipeRow(
+            SwipeRow(
                 task = row.task,
                 ui = ui,
                 onCheck = onCheck,
-                modifier = Modifier.animateItem(fadeInSpec = rowArrives(ui, row.task.id, opened), placementSpec = rowGlides(), fadeOutSpec = rowLeaves(groups)),
+                modifier = Modifier.animateItem(fadeInSpec = rowArrives(ui, row.task.id, opened), placementSpec = rowGlides(), fadeOutSpec = null),
             ) {
                 TaskRowView(
                     task = row.task,
@@ -416,18 +376,17 @@ private fun LazyListScope.view(
                     // @feature:lists.color-on-tasks
                     tinted = true,
                 )
-            } }
+            }
         }
     }
 }
 
-/** The heading of [part]; [onTap] folds it (Completed's: its chip off); [key], [places]: as [GroupHead]'s. */
+/** The heading of [part]; [onTap] folds it (Completed's: its chip off); [stuck]: the one that stays under the header. */
 @Composable
-private fun ViewHead(part: ListPart, head: PartHead, groups: PageGroups?, onTap: (() -> Unit)?, key: Any = part.key, places: State<Map<Any, GroupPlace>> = noPlaces) =
-    GroupHead(groups, part.key, alone = part.rows.isEmpty(), key = key, moved = places) {
-        val tag = Modifier.testTag("section-" + part.key)
-        if (head == PartHead.Completed) CompletedHeading(part.completed, onTap, tag, chips = key != STUCK) else PartHeadingRow(head, folded = part.folded, onTap = onTap, modifier = tag)
-    }
+private fun ViewHead(part: ListPart, head: PartHead, onTap: (() -> Unit)?, stuck: Boolean = false) {
+    val tag = Modifier.testTag("section-" + part.key)
+    if (head == PartHead.Completed) CompletedHeading(part.completed, onTap, tag, chips = !stuck) else PartHeadingRow(head, folded = part.folded, onTap = onTap, modifier = tag)
+}
 
 /** A note's preview lines at most (TaskRow.svelte's `line-clamp-3` in the Notes view). */
 private const val NOTE_LINES = 3

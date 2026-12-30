@@ -4,9 +4,7 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.TitleLink
 import com.ensydo.nativeapp.screens.calendar.EventTime
-import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.screens.list.LaidOut
-import com.ensydo.nativeapp.screens.list.liftPlaces
 import com.ensydo.nativeapp.screens.list.PartHead
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -122,13 +120,6 @@ class UpcomingModelTest {
     fun aDragOpensUnderADaysEvents() {
         val model = UpcomingModel.parse(JSONObject(javaClass.getResource("/upcoming-events.json")!!.readText()))
         val day = model.parts[1]
-        val lead = { p: com.ensydo.nativeapp.screens.list.ListPart -> model.eventsOf(p)?.let { it.events.chips.size + it.events.rows.size } ?: 0 }
-        assertEquals(1, lead(day))
-        // A row lifted over the day from another: the gap opens under the day's event, so its heading stays shut over it and its row opens.
-        val from = model.parts[4]
-        val places = liftPlaces(model.parts, from.key + "/" + from.rows[0].task.id, DropSlot(day.key, null, 0), headed = true, lead = lead)
-        assertEquals(com.ensydo.nativeapp.ui.Edge.Inner, places["head:" + day.key]?.bottom)
-        assertEquals(com.ensydo.nativeapp.ui.Edge.Open, places[day.key + "/" + day.rows[0].task.id]?.top)
         // A drop on a day opens under its events, not between its heading and them.
         val items = listOf(LaidOut("head:" + day.key, 0, 40), LaidOut("events:" + day.key, 40, 120), LaidOut("head:" + model.parts[2].key, 140, 180))
         val drag = model.dragging()

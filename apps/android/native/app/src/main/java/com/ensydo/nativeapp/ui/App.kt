@@ -178,12 +178,10 @@ import com.ensydo.nativeapp.backup.restoreBanner
 fun EnsydoApp(vm: AppViewModel) {
     val state by vm.states.collectAsState()
     val c = LocalColors.current
-    val behind = rememberGlassSource(devOn(DevSwitches.GlassSheets) && blurs())
     Box(
         Modifier
             .fillMaxSize()
             .background(c.background)
-            .glassSource(behind)
             .semantics { testTagsAsResourceId = true }
             .tipTouches()
             .then(if (state.phase == Phase.Ready) Modifier.testTag("signed-in") else Modifier),
@@ -204,7 +202,6 @@ fun EnsydoApp(vm: AppViewModel) {
             LocalUploads provides vm.files.uploads,
             LocalShareRequests provides shareRequests,
             LocalBarShape provides barShape(),
-            LocalAppBehind provides behind,
             com.ensydo.nativeapp.screens.share.LocalServerAddress provides state.session?.server,
         ) { Screens(vm, state) }
         val shares by vm.shareTarget.waiting.collectAsState()
@@ -580,12 +577,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
 
         val leave = remember { LeaveGuard() }
-        // What the bar and Browse's sheet show when they're glass.
-        val pages = rememberGlassSource((devOn(DevSwitches.GlassIslands) || devOn(DevSwitches.GlassSheets)) && blurs())
         // (The pages see their column's width as the screen's.)
         val screen = LocalConfiguration.current
         val pageScreen = if (columns.count == 1) screen else remember(screen, columns.list) { android.content.res.Configuration(screen).apply { screenWidthDp = columns.list.value.toInt() } }
-        CompositionLocalProvider(LocalConfiguration provides pageScreen) { ListColumn(columns) { Box(Modifier.fillMaxSize().glassSource(pages)) {
+        CompositionLocalProvider(LocalConfiguration provides pageScreen) { ListColumn(columns) { Box(Modifier.fillMaxSize()) {
             LeaveBack(leave, enabled = ready && stack.size == 1, byEsc = { ui.escaping })
             PageStack(stack, ui, onBack = { vm.nav.back() }, onLeaving = vm.nav::leaving, onLeft = vm.nav::left) { r, pageUi, below ->
                 CompositionLocalProvider(
@@ -755,7 +750,6 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 onAssign = if (bulkList != null && people?.takeIf { it.list == bulkList }?.canAssign == true) ({ bulkAssign = true }) else null,
                 modifier = Modifier.align(Alignment.BottomCenter).onGloballyPositioned { ui.listDrop.bulkTop = it.boundsInRoot().top },
                 moreAsked = bulkMore,
-                behind = pages,
             ) }
             TagSheet(
                 screens = vm.screens,
@@ -813,7 +807,6 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 BarLayer(
                     ui = ui,
                     cards = cards,
-                    behind = pages,
                     current = current,
                     here = here,
                     barAlpha = barAlpha,

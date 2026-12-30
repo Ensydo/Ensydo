@@ -37,6 +37,7 @@ import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.settings.SettingsModel
 import com.ensydo.nativeapp.ui.dates.emptyCard
 import com.ensydo.nativeapp.ui.lucide.History
+import com.ensydo.nativeapp.ui.lucide.Paperclip
 
 /**
  * The task card's band follows Settings › Appearance's buttons in task details (the core's
@@ -63,9 +64,9 @@ class CardDetailActionsTest {
     private val task = TaskRow("t2", "Plain", done = false, listId = "inbox")
     private val calls = mutableListOf<String>()
 
-    private fun show(shown: List<String>, done: Boolean = false, kind: String = "task", checklist: CardChecklist = CardChecklist(), look: String? = "F") {
+    private fun show(shown: List<String>, done: Boolean = false, kind: String = "task", checklist: CardChecklist = CardChecklist()) {
         compose.setContent {
-            Looked(look) {
+            EnsydoTheme {
                 CompositionLocalProvider(
                     LocalSynced provides SettingsModel(detailShown = shown),
                     // As App.kt provides it.
@@ -187,32 +188,18 @@ class CardDetailActionsTest {
     // @feature:tasks.detail-actions
     @Test
     fun withoutWhenInTheBandMoreOffersTheDates() {
-        show(listOf("checklist"), look = null)
+        show(listOf("checklist"))
         tag("when-open").assertDoesNotExist()
         tag("detail-more").performClick()
         compose.waitForIdle()
         tag("menu-when").performClick()
         compose.waitForIdle()
-        tag("detail-more").performClick()
-        compose.waitForIdle()
-        tag("menu-deadline").performClick()
-        compose.waitForIdle()
-        assertEquals(listOf("when:${WhenPage.Main}", "when:${WhenPage.Deadline}"), calls)
+        assertEquals(listOf("when:${WhenPage.Main}"), calls)
     }
 
     // @feature:tasks.detail-actions
     @Test
-    fun whatTheBandShowsIsntRepeatedInMore() {
-        show(listOf("due", "checklist"), look = null)
-        tag("detail-more").performClick()
-        compose.waitForIdle()
-        tag("menu-when").assertDoesNotExist()
-        tag("menu-deadline").assertExists()
-    }
-
-    // @feature:tasks.detail-actions
-    @Test
-    fun theDesktopOrderAlwaysHasWhenWithTheDeadlineInIt() {
+    fun moreHasWhenWithTheDeadlineInItBesideTheBandsToo() {
         show(listOf("due", "checklist"))
         tag("detail-more").performClick()
         compose.waitForIdle()
@@ -264,7 +251,7 @@ class CardDetailActionsTest {
     @Test
     fun aNewTasksMoreOffersWhatItsBandDoesnt() {
         compose.setContent {
-            Looked(null) {
+            EnsydoTheme {
                 CompositionLocalProvider(LocalSynced provides SettingsModel(detailShown = listOf("due"))) {
                     TaskCardOverlay(
                         req = CardRequest(null, CardOrigin.None),
@@ -278,10 +265,8 @@ class CardDetailActionsTest {
                         onCheckOff = {},
                         onUncheck = {},
                         onWhen = { calls += "when:$it" },
-                        attachButton = {
-                            val attach = LocalCardAttach.current!!
-                            if (attach.open.value) androidx.compose.foundation.text.BasicText("attaching")
-                        },
+                        attachButton = { if (LocalCardAttachShown.current) BasicText("in the band") },
+                        attachFrom = listOf(CardMenuEntry("attach-files", "Files", LucidePaths.Paperclip) { calls += "attach" }),
                         onTags = { calls += "tags" },
                     )
                 }
@@ -291,16 +276,18 @@ class CardDetailActionsTest {
         fun more(entry: String) {
             tag("detail-more").performClick()
             compose.waitForIdle()
-            tag("menu-when").assertDoesNotExist()
             tag(entry).performClick()
             compose.waitForIdle()
         }
-        more("menu-deadline")
-        assertEquals(listOf("when:${WhenPage.Deadline}"), calls)
+        more("menu-when")
+        assertEquals(listOf("when:${WhenPage.Main}"), calls)
         more("menu-checklist")
         // (The core turns the notes into the checklist off the main thread, which being idle doesn't wait for.)
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("checklist-add").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("in the band").assertDoesNotExist()
         more("menu-attach")
-        compose.onNodeWithText("attaching").assertExists()
+        tag("menu-attach-files").performClick()
+        compose.waitForIdle()
+        assertEquals("attach", calls.last())
     }
 }

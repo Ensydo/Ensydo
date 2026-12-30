@@ -26,7 +26,6 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.Place
-import com.ensydo.nativeapp.ui.headerLook
 import com.ensydo.nativeapp.ui.listHead
 import com.ensydo.nativeapp.ui.lucide.Inbox
 
@@ -55,7 +54,7 @@ private fun RouteScope.ListRoute(route: Route) {
         )
     } else if (listId == null) {
         // The Inbox isn't named yet: the page's frame until it is.
-        Page(head, ui, listState, Modifier.testTag(route.tag), flat = headerLook(), more = false) {}
+        Page(head, ui, listState, Modifier.testTag(route.tag), more = false) {}
     } else {
         // The page's list is the open one, so adding, the card and ticking follow it.
         LaunchedEffect(listId, state.spaceId, below) { if (!below && state.spaceId != listId) vm.open(listId) }

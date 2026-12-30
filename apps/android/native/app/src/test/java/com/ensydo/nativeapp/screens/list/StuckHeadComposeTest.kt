@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -32,10 +31,8 @@ import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
-import com.ensydo.nativeapp.ui.DevState
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LocalPageSearch
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -55,7 +52,6 @@ class StuckHeadComposeTest : NotesComposeTest() {
     private lateinit var view: View
     private lateinit var state: LazyListState
     private var folded by mutableStateOf(emptySet<String>())
-    private var header by mutableStateOf("F")
     private val ui = Chrome()
 
     /** The laid-out px of the header with its status bar: where the titles stay is just above its end. */
@@ -65,7 +61,7 @@ class StuckHeadComposeTest : NotesComposeTest() {
         rule.setContent {
             view = LocalView.current
             state = rememberLazyListState()
-            CompositionLocalProvider(LocalDev provides DevState(on = setOf("list-header=$header")), LocalMotion provides Motion(reduced = true), LocalPageSearch provides {}) {
+            CompositionLocalProvider(LocalMotion provides Motion(reduced = true), LocalPageSearch provides {}) {
                 EnsydoTheme {
                     CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) {
                         Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
@@ -99,7 +95,7 @@ class StuckHeadComposeTest : NotesComposeTest() {
     private fun stuck(section: String) = rule.onAllNodes(hasTestTag("section-$section") and stays).fetchSemanticsNodes().singleOrNull()?.boundsInRoot
 
     /** The place of [section]'s title in the list. */
-    private fun own(section: String) = rule.onAllNodes(hasTestTag("section-$section") and !hasAnyAncestor(hasTestTag("stuck-head"))).fetchSemanticsNodes().singleOrNull()?.boundsInRoot
+    private fun own(section: String) = rule.onAllNodes(hasTestTag("section-$section") and !hasAnyAncestor(hasTestTag("stuck-head")) and placed).fetchSemanticsNodes().singleOrNull()?.boundsInRoot
 
     private fun top(key: String) = state.layoutInfo.visibleItemsInfo.first { it.key == key }.offset
 
@@ -153,14 +149,6 @@ class StuckHeadComposeTest : NotesComposeTest() {
             assertNull(stuck("sec:s1"))
             assertEquals(top("head:sec:s1").toFloat(), own("sec:s1")!!.top, 1f)
         }
-    }
-
-    @Test
-    fun underAnotherHeaderNoneStays() {
-        header = "D"
-        show()
-        scrollTo(330)
-        rule.onAllNodes(hasTestTag("stuck-head")).assertCountEquals(0)
     }
 
     // @feature:sections.manage
@@ -231,21 +219,6 @@ class StuckHeadComposeTest : NotesComposeTest() {
             rule.onNodeWithTag("section-name-field").performImeAction()
             await { count("section-name-field") == 0 }
         }
-    }
-
-    /** Where no title stays any more (another header, a board), + may go up to the header again. */
-    @Test
-    fun withoutItNothingIsCovered() {
-        header = "D"
-        show()
-        scrollTo(330)
-        val plain = ui.plus.top
-        header = "F"
-        rule.waitForIdle()
-        assertTrue(ui.plus.top > plain)
-        header = "D"
-        rule.waitForIdle()
-        assertEquals(plain, ui.plus.top, 1f)
     }
 
     /** What's under the title is no place to let go: the title is, and a drag scrolls from its lower edge on. */
