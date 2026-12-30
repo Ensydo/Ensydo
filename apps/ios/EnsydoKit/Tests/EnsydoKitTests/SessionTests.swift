@@ -325,6 +325,78 @@ struct SessionTests {
     #expect(Listing(home, s.hub, kept: kept).folded.isEmpty)
   }
 
+  // @feature:tasks.add-drag-plus
+  @Test func thePlusAddsWhereItsLetGoInAList() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    for title in ["One", "Two"] { await s.add(title, from: .list(home)) }
+    s.addSection(to: home, name: "Later")
+    var at = try await screen(s, .list(home), as: ListScreen.self) { $0.lines.count == 3 }
+    #expect(page(at.lines) == ["One", "Two", "# Later"])
+
+    // Between the two, above both, and under a heading with nothing in it.
+    await s.add("Between", from: at.adding(before: 1, of: at.lines))
+    await s.add("First", from: at.adding(before: 0, of: at.lines))
+    await s.add("Then", from: at.adding(before: 3, of: at.lines))
+    // Above a heading: at the end of what's before it.
+    await s.add("Last", from: at.adding(before: 2, of: at.lines))
+    at = try await screen(s, .list(home), as: ListScreen.self) { $0.lines.count == 7 }
+    #expect(page(at.lines) == ["First", "One", "Between", "Two", "Last", "# Later", "Then"])
+
+    // Onto a folded section: at its end.
+    let part = try #require(at.lines.last).part
+    let folded = at.lines(folded: [part])
+    await s.add("Out of sight", from: at.adding(before: folded.count, of: folded))
+    at = try await screen(s, .list(home), as: ListScreen.self) { $0.lines.count == 8 }
+    #expect(page(at.lines).suffix(3) == ["# Later", "Then", "Out of sight"])
+
+    // Among the pinned ones: pinned.
+    s.pin([try #require(at.lines.first?.row).task.id])
+    at = try await screen(s, .list(home), as: ListScreen.self) { $0.lines.first?.head?.kind == "pinned" }
+    await s.add("Pinned too", from: at.adding(before: 2, of: at.lines))
+    at = try await screen(s, .list(home), as: ListScreen.self) { $0.parts[0].rows.count == 2 }
+    // Pinned at the same moment here, as the clock stands still: in either order.
+    #expect(Set(at.parts[0].rows.map(\.task.title)) == ["First", "Pinned too"])
+  }
+
+  @Test func thePlusAddsWhatAGroupHasInCommon() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    await s.add("Soon !high", from: .list(home))
+    await s.add("Tomorrow's tomorrow", from: .list(home))
+    let plain = try await screen(s, .list(home), as: ListScreen.self) { $0.parts.count == 1 }
+    guard case .object(var view) = plain.options.view else {
+      Issue.record("no view options")
+      return
+    }
+    view["group"] = "priority"
+    var look = ListLook()
+    look.view = .object(view)
+    let list = try await screen(s, .list(home, look), as: ListScreen.self) { $0.parts.count == 2 }
+    #expect(list.parts[0].rows.map(\.task.title) == ["Soon"])
+    await s.add("As soon", from: list.adding(before: 2, of: list.lines))
+    let sorted = try await screen(s, .list(home, look), as: ListScreen.self) {
+      $0.parts[0].rows.count == 2
+    }
+    #expect(sorted.parts[0].rows.map(\.task.priority) == [3, 3])
+
+    // Today's evening, and its overdue ones: today.
+    await s.add("Tonight", from: AddedFrom.today.dropped(before: 0, of: [], in: .evening))
+    let today = try await screen(s, .view("today", ListLook()), as: Today.self) {
+      !$0.evening.isEmpty
+    }
+    #expect(today.evening.map(\.title) == ["Tonight"])
+  }
+
+  @Test func thePlusLetGoOnTheHoursTakesTheNearestQuarter() async throws {
+    let s = try await started()
+    await s.add("Call", from: .calendar(date: "2026-11-11", minute: 10 * 60 + 40, quarter: true))
+    let days = try await screen(
+      s, .page(.calendarDays(from: "2026-11-11", count: 1)), as: CalendarDays.self
+    ) { $0.days.first?.blocks.isEmpty == false }
+    #expect(days.days.first?.blocks.first?.start == 10 * 60 + 45)
+  }
+
   @Test func theCompletedPagesKeySaysOnlyWhatIsSo() {
     #expect(ScreenKey.completed().json == ["screen": "completed"])
     #expect(

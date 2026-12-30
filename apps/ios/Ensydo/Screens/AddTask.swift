@@ -1,16 +1,18 @@
 import EnsydoKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 extension View {
   /// The round plus at the bottom of a page: a task added with it lands on that page. Held, it
   /// asks what to add. `section` is the list on screen, where that can get one.
   /// `notes`: the page holds notes alone, so a new one is made at once and opened.
   /// `added` hears of each, by its id.
+  /// `spot`: where on the page the plus was let go; nil: it can't be dragged there.
   func addButton(
     from: AddedFrom, section list: String? = nil, over: Bool = false, notes: Bool = false,
-    added: @escaping (String) -> Void
+    spot: Binding<AddedFrom?>? = nil, added: @escaping (String) -> Void
   ) -> some View {
-    modifier(AddButton(from: from, list: list, over: over, notes: notes, added: added))
+    modifier(AddButton(from: from, list: list, over: over, notes: notes, spot: spot, added: added))
   }
 }
 
@@ -28,6 +30,7 @@ private struct AddButton: ViewModifier {
   /// Over a page that doesn't scroll, which keeps its height.
   let over: Bool
   let notes: Bool
+  let spot: Binding<AddedFrom?>?
   let added: (String) -> Void
   @State private var adding = false
   @State private var routine = false
@@ -62,15 +65,26 @@ private struct AddButton: ViewModifier {
             Button("Cancel", role: .cancel) {}
           }
       }
+      .background {
+        Color.clear.sheet(item: notes ? .constant(nil) : spot ?? .constant(nil)) {
+          AddSheet(from: $0, session: session, onAdd: added)
+        }
+      }
+      .onChange(of: spot?.wrappedValue) { _, at in
+        guard notes, let at else { return }
+        spot?.wrappedValue = nil
+        note(from: at)
+      }
       .onAppear { if Launch.add != nil, from == .today { adding = true } }
   }
 
   @ViewBuilder private var plus: some View {
     if picking?.on == true || planning?.on == true {
     } else if notes {
-      PlusButton("New note", action: note).accessibilityIdentifier("add note")
+      PlusButton("New note", drags: spot != nil) { note(from: from) } menu: { EmptyView() }
+        .accessibilityIdentifier("add note")
     } else {
-      PlusButton("Add task") { adding = true } menu: { kinds }
+      PlusButton("Add task", drags: spot != nil) { adding = true } menu: { kinds }
         .accessibilityIdentifier("add")
         .guideMark(
           .plus, beside: .init(top: 0, leading: 0, bottom: 12, trailing: 20), used: adding)
@@ -89,7 +103,7 @@ private struct AddButton: ViewModifier {
       }
     }
     Button { routine = true } label: { kind("Routine", .routines) }
-    Button(action: note) { kind("Note", .note) }
+    Button { note(from: from) } label: { kind("Note", .note) }
     Button { adding = true } label: { kind("Task", .task) }
   }
 
@@ -97,7 +111,7 @@ private struct AddButton: ViewModifier {
     Label { Text(name) } icon: { icon.image() }
   }
 
-  private func note() {
+  private func note(from: AddedFrom) {
     Task {
       guard let id = await session.newNote(from: from) else { return }
       added(id)
@@ -109,34 +123,97 @@ private struct AddButton: ViewModifier {
 /// The round plus over a page's end.
 struct PlusButton<Held: View>: View {
   let name: LocalizedStringKey
+  /// Held and moved, it goes to where the new task should be.
+  let drags: Bool
   let action: () -> Void
   /// What it offers when it's held.
   let menu: Held
 
   init(
-    _ name: LocalizedStringKey, action: @escaping () -> Void, @ViewBuilder menu: () -> Held
+    _ name: LocalizedStringKey, drags: Bool = false, action: @escaping () -> Void,
+    @ViewBuilder menu: () -> Held
   ) {
     self.name = name
+    self.drags = drags
     self.action = action
     self.menu = menu()
   }
 
   var body: some View {
     Button(action: action) {
-      Glyph(.add, 28)
-        .foregroundStyle(Tone.primaryForeground)
-        .frame(width: 60, height: 60)
-        .background(Tone.primary, in: .circle)
-        .shadow(color: .black.opacity(0.22), radius: 10, y: 5)
-        .contentShape(.contextMenuPreview, .circle)
+      face.shadow(color: .black.opacity(0.22), radius: 10, y: 5)
+        .contentShape([.contextMenuPreview, .dragPreview], .circle)
     }
     .buttonStyle(PlusPress())
     // With nothing in it there's none.
     .contextMenu { menu }
+    .modifier(PlusDrags(on: drags, face: face))
     .menuOrder(.fixed)
     .accessibilityLabel(name)
     .padding(.trailing, 20)
     .padding(.bottom, 12)
+  }
+
+  private var face: some View {
+    Glyph(.add, 28)
+      .foregroundStyle(Tone.primaryForeground)
+      .frame(width: 60, height: 60)
+      .background(Tone.primary, in: .circle)
+  }
+}
+
+// @feature:tasks.add-drag-plus
+private struct PlusDrags<Face: View>: ViewModifier {
+  let on: Bool
+  let face: Face
+
+  func body(content: Content) -> some View {
+    if on {
+      content.draggable(AddedFrom.plus) { face.contentShape(.dragPreview, .circle) }
+    } else {
+      content
+    }
+  }
+}
+
+extension DynamicViewContent {
+  /// The plus can be let go between these rows of `page`: `spot` is where. Nil for the group: it
+  /// has no place for a new task (Completed), which is added as if the plus were tapped.
+  func takesPlus(
+    _ rows: [TaskRow], in group: AddGroup?, of page: AddedFrom, at spot: Binding<AddedFrom?>
+  ) -> some View {
+    dropDestination(for: String.self) { items, at in
+      guard items.first == AddedFrom.plus else { return }
+      spot.wrappedValue = group.map { page.dropped(before: at, of: rows.map(\.id), in: $0) } ?? page
+    }
+  }
+}
+
+/// The plus over a page where any point is a place, as in the calendar.
+struct PlusDrop: DropDelegate {
+  /// Where it is; nil: it left.
+  let over: (CGPoint?) -> Void
+  let letGo: @MainActor (CGPoint) -> Void
+
+  func dropEntered(info: DropInfo) { over(info.location) }
+
+  func dropUpdated(info: DropInfo) -> DropProposal? {
+    over(info.location)
+    return DropProposal(operation: .move)
+  }
+
+  func dropExited(info: DropInfo) { over(nil) }
+
+  func performDrop(info: DropInfo) -> Bool {
+    over(nil)
+    guard let item = info.itemProviders(for: [.text]).first else { return false }
+    let at = info.location
+    let letGo = letGo
+    _ = item.loadObject(ofClass: String.self) { text, _ in
+      guard text == AddedFrom.plus else { return }
+      Task { @MainActor in letGo(at) }
+    }
+    return true
   }
 }
 
@@ -509,8 +586,7 @@ struct AddSheet: View {
   private var place: Browse.Place? {
     let browse = session.browse.shown.model
     if let goes = new.goes { return browse?.place(goes) }
-    if case .list(let id) = from { return browse?.place(id) }
-    if case .section(_, let id) = from { return browse?.place(id) }
+    if let id = from.list { return browse?.place(id) }
     return browse?.inbox
   }
 

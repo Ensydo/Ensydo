@@ -8,6 +8,10 @@ struct SmartBoardView<Model: Viewed>: View {
   let page: Listing<Model>
   /// Said when there's nothing.
   let nothing: LocalizedStringResource
+  /// The page, as the plus adds to it.
+  let from: AddedFrom
+  /// Where the plus was let go.
+  @Binding var spot: AddedFrom?
   @Environment(Session.self) private var session
   /// The card a dragged one would land above; a column's name: at its end.
   @State private var over: String?
@@ -50,7 +54,8 @@ struct SmartBoardView<Model: Viewed>: View {
             BoardCards(
               cards: column.cards, options: board.options,
               showList: board.options.group != "list" || column.group?.kind != "list", end: name,
-              over: $over, drags: true, fold: { _ in }
+              over: $over, drags: true, fold: { _ in },
+              add: { spot = board.adding(in: column, before: $0, of: from) }
             ) { id, before in
               guard let of = page.boards, let drop = board.dropping(id, in: column, before: before)
               else { return false }

@@ -1539,6 +1539,52 @@ nonisolated final class TourTests: XCTestCase {
     see(milk, "the tasks again")
   }
 
+  // @feature:tasks.add-drag-plus
+  @MainActor func testDraggingThePlus() {
+    let app = launch("-demo", "YES", "-list", "Groceries")
+    let milk = app.descendants(matching: .any)["open Oat milk"].firstMatch
+    let basil = app.descendants(matching: .any)["open Basil"].firstMatch
+    see(milk, "the list")
+    look(1)
+    func drag(in app: XCUIApplication, to end: XCUICoordinate) {
+      let plus = app.buttons["add"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      // As a row's drag: a busy Mac may lift it only seconds after the touch.
+      plus.press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 12)
+    }
+    func add(_ title: String, in app: XCUIApplication) {
+      let field = app.field("new task")
+      see(field, "the new task's sheet")
+      look(1)
+      field.enter(title)
+      field.typeText("\n")
+    }
+
+    // Above the last one of the list.
+    let last = milk.frame.minY < basil.frame.minY ? basil : milk
+    drag(in: app, to: last.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.1)))
+    add("Rye bread", in: app)
+    let bread = app.descendants(matching: .any)["open Rye bread"].firstMatch
+    see(bread, "the new task")
+    look(1)
+    XCTAssertLessThan(bread.frame.minY, last.frame.minY, "it isn't where the plus was let go")
+
+    // Onto an hour of the calendar: the sheet has that time.
+    app.terminate()
+    let days = launch("-demo", "YES", "-tab", "upcoming")
+    see(days.segment("3 days"), "the views")
+    days.segment("3 days").tap()
+    let hours = days.scrollViews["hours"]
+    see(hours, "the hours")
+    look(1)
+    let spot = hours.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
+    drag(in: days, to: spot)
+    add("Buy stamps", in: days)
+    let stamps = days.buttons["Buy stamps"].firstMatch
+    see(stamps, "the new task on its day")
+    look(1)
+    XCTAssertEqual(stamps.frame.minY, spot.screenPoint.y, accuracy: 14, "it's at another time")
+  }
+
   // @feature:views.smart-board
   @MainActor func testTodayAsABoard() {
     let app = launch("-demo", "YES")
