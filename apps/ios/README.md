@@ -50,6 +50,7 @@ cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
 
 ```sh
 apps/ios/scripts/core.sh sim      # the core; again after a change in crates/
+apps/ios/scripts/drawing.sh       # the drawing editor's page; again after a change in apps/web/src/lib/drawing
 apps/ios/scripts/build.sh         # the app and its UI tests; errors are in apps/ios/build/build.log
 open -a Simulator
 xcrun simctl install booted apps/ios/build/dd/Build/Products/Debug-iphonesimulator/Ensydo.app

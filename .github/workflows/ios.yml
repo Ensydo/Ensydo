@@ -6,7 +6,7 @@
 # Started by hand, or by a push that changes the app (or this file) on main, next or an iOS branch.
 # Not a gate: CI's `gate` doesn't wait for it.
 #
-# `build` builds the core and the app once; the other jobs run what it built, handed on as an
+# `build` builds the core and the app once (`drawing-page` the web page in it, which needs no Mac); the other jobs run what it built, handed on as an
 # artifact of this run and checked against its checksum (apps/ios/scripts/products.sh), so there's
 # one build for all of them and none starts for an app that doesn't build. Then, side by side:
 # - the pictures and each third of the UI tests. No more than that: with the inspection it's the five
@@ -74,10 +74,43 @@ jobs:
           SAME_WORKFLOW: .github/workflows/ios.yml
         run: node packages/release/src/cli.ts same-tree
 
-  build:
+  # The drawing editor, the web's own: built here, shown by the app (apps/ios Drawing).
+  drawing-page:
     needs: reuse
     # Without an answer (`reuse` failed), everything runs.
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        timeout-minutes: 5
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Build the page
+        timeout-minutes: 10
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-scripts --filter '@ensydo/web'
+          apps/ios/scripts/drawing.sh
+
+      - name: Upload it
+        timeout-minutes: 5
+        uses: ./.github/actions/upload
+        with:
+          name: drawing-page
+          path: apps/ios/build/drawing-page
+          if-no-files-found: error
+          retention-days: 3
+
+  build:
+    needs: [reuse, drawing-page]
+    if: ${{ !cancelled() && needs.drawing-page.result == 'success' }}
     runs-on: macos-26
     timeout-minutes: 60
     outputs:
@@ -133,6 +166,13 @@ jobs:
             apps/ios/EnsydoKit/Frameworks
             apps/ios/EnsydoKit/Sources/EnsydoCore/ensydo_core_uniffi.swift
           key: ${{ steps.core.outputs.cache-primary-key }}
+
+      - name: Download the drawing page
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: drawing-page
+          path: apps/ios/build/drawing-page
 
       # No simulator runs here, so the build has the machine to itself.
       - name: Build the app

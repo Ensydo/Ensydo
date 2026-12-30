@@ -646,7 +646,10 @@ struct TaskCardView: View {
         .guideMark(.more, task: card.id)
         .accessibilityLabel("More")
         .accessibilityIdentifier("more")
-        .attaching($attaching, for: .init(task: card.id, comment: false), copying: $copying) {
+        .attaching(
+          $attaching, for: .init(task: card.id, comment: false),
+          beside: card.attachments.map(\.name), copying: $copying
+        ) {
           session.files.attach($0, to: card.id)
         }
     }

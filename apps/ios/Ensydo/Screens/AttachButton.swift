@@ -6,7 +6,7 @@ import VisionKit
 
 /// Where a file to attach comes from.
 enum AttachWay: Equatable {
-  case camera, photos, files, scan, paste
+  case camera, photos, files, scan, drawing, paste
   /// Dropped by another app.
   case given([Given])
 }
@@ -18,6 +18,8 @@ struct AttachButton<Label: View>: View {
   let purpose: Files.Purpose
   /// Also set by what's dropped where the button belongs.
   @Binding var way: AttachWay?
+  /// The names of those it already has.
+  var beside: [String] = []
   /// While what was picked is being copied.
   var copying: Binding<Bool> = .constant(false)
   let take: ([Picked]) -> Void
@@ -35,7 +37,7 @@ struct AttachButton<Label: View>: View {
     .disabled(busy)
     .onChange(of: busy) { copying.wrappedValue = busy }
     .accessibilityLabel("Attach a file")
-    .attaching($way, for: purpose, copying: $busy, take: take)
+    .attaching($way, for: purpose, beside: beside, copying: $busy, take: take)
   }
 }
 
@@ -52,6 +54,7 @@ struct AttachWays: View {
     if VNDocumentCameraViewController.isSupported {
       item("Scan a document", .scan, .scan)
     }
+    item("Drawing", .drawing, .drawing)
     if Clipboard.shared.holdsFile { item("Paste", .paste, .paste) }
   }
 
@@ -61,18 +64,20 @@ struct AttachWays: View {
 }
 
 extension View {
-  /// Opens the picker for `way` once it's set, and copies what's picked into the app.
+  /// Opens the picker for `way` once it's set, and copies what's picked into the app. A new drawing's
+  /// name is none of those `beside` it.
   func attaching(
-    _ way: Binding<AttachWay?>, for purpose: Files.Purpose, copying: Binding<Bool>,
-    take: @escaping ([Picked]) -> Void
+    _ way: Binding<AttachWay?>, for purpose: Files.Purpose, beside: [String],
+    copying: Binding<Bool>, take: @escaping ([Picked]) -> Void
   ) -> some View {
-    modifier(Attaching(way: way, purpose: purpose, busy: copying, take: take))
+    modifier(Attaching(way: way, purpose: purpose, beside: beside, busy: copying, take: take))
   }
 }
 
 private struct Attaching: ViewModifier {
   @Binding var way: AttachWay?
   let purpose: Files.Purpose
+  let beside: [String]
   @Binding var busy: Bool
   let take: ([Picked]) -> Void
   @Environment(Session.self) private var session
@@ -80,6 +85,7 @@ private struct Attaching: ViewModifier {
   @State private var picked: [PhotosPickerItem] = []
   @State private var files = false
   @State private var camera: Camera?
+  @State private var drawing: Drawing?
   @State private var failed = false
 
   private enum Camera: String, Identifiable {
@@ -95,6 +101,10 @@ private struct Attaching: ViewModifier {
         case .photos: photos = true
         case .files: files = true
         case .scan: camera = .scan
+        // @feature:attachments.drawing
+        case .drawing:
+          let name = Drawing.free(String(localized: "Drawing"), beside: beside)
+          drawing = Drawing(new: name, for: purpose, session.files) { file, _ in take([file]) }
         // Read only now: iOS asks the user first.
         case .paste: fetch(Given.files(UIPasteboard.general.itemProviders))
         case .given(let files): fetch(files)
@@ -133,6 +143,7 @@ private struct Attaching: ViewModifier {
         }
         .ignoresSafeArea()
       }
+      .fullScreenCover(item: $drawing) { one in DrawingEditor(drawing: one) { drawing = nil } }
       .alert("This file couldn’t be loaded.", isPresented: $failed) {}
   }
 

@@ -16,8 +16,8 @@ nonisolated final class TourTests: XCTestCase {
 
   @MainActor private func look(_ seconds: Double = 1) { Thread.sleep(forTimeInterval: seconds) }
 
-  @MainActor private func see(_ e: XCUIElement, _ what: String) {
-    XCTAssert(e.waitForExistence(timeout: 15), "not there: \(what)")
+  @MainActor private func see(_ e: XCUIElement, _ what: String, _ seconds: Double = 15) {
+    XCTAssert(e.waitForExistence(timeout: seconds), "not there: \(what)")
   }
 
   /// How a page is shown, closed by a tap beside it: on the page, since a tap on the tab bar goes to
@@ -1036,6 +1036,80 @@ nonisolated final class TourTests: XCTestCase {
     done.tap()
     XCTAssert(done.waitForNonExistence(timeout: 15), "the picture is still open")
     see(file, "the task's card again")
+  }
+
+  /// A sketch on a new task, drawn on once more on the task it became, with Undo; closed as it was,
+  /// it's the same file.
+  // @feature:attachments.drawing
+  @MainActor func testDrawing() throws {
+    let app = launch("-demo", "YES")
+    let close = app.buttons["drawing close"]
+    let page = app.webViews.firstMatch
+    /// One line with the page's own pen: closing then saves.
+    func draw(from: (Double, Double), to: (Double, Double)) {
+      let pen = page.descendants(matching: .any)["Draw"].firstMatch
+      see(pen, "the page's pen", 60)
+      // The real one is hidden under its picture.
+      pen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+      page.coordinate(withNormalizedOffset: CGVector(dx: from.0, dy: from.1)).press(
+        forDuration: 0.05,
+        thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: to.0, dy: to.1)))
+      let drawn = expectation(
+        for: NSPredicate(format: "label == %@", "Save and close"), evaluatedWith: close)
+      wait(for: [drawn], timeout: 15)
+      look(1)
+    }
+    see(app.buttons["add"], "the plus")
+    app.buttons["add"].tap()
+    let title = app.field("new task")
+    see(title, "a new task")
+    title.enter("Build a shed")
+    app.buttons["more"].tap()
+    see(app.buttons["Attach a file"], "Attach a file")
+    app.buttons["Attach a file"].tap()
+    see(app.buttons["Drawing"], "Drawing")
+    app.buttons["Drawing"].tap()
+    see(close, "the drawing")
+    draw(from: (0.2, 0.4), to: (0.7, 0.6))
+    close.tap()
+    XCTAssert(close.waitForNonExistence(timeout: 20), "the drawing is still open")
+    let file = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH 'file '")
+    ).firstMatch
+    see(file, "the drawing on the new task's card")
+    XCTAssertEqual(title.value as? String, "Build a shed")
+    look(1)
+    app.buttons["add it"].tap()
+    XCTAssert(title.waitForNonExistence(timeout: 15), "quick add still open")
+
+    let task = app.descendants(matching: .any)["open Build a shed"].firstMatch
+    see(task, "the task")
+    task.tap()
+    see(app.buttons["comment attach"], "its card")
+    see(file, "the drawing on its task")
+    let size = try XCTUnwrap(file.value as? String)
+    // Only looked at: nothing to save, and nothing said.
+    file.tap()
+    see(page.descendants(matching: .any)["Draw"].firstMatch, "the drawing again", 60)
+    XCTAssertEqual(close.label, "Close")
+    close.tap()
+    XCTAssert(close.waitForNonExistence(timeout: 20), "the drawing is still open")
+    XCTAssertFalse(app.buttons["undo"].exists, "saved without a change")
+    XCTAssertEqual(file.value as? String, size)
+
+    file.tap()
+    draw(from: (0.2, 0.7), to: (0.8, 0.45))
+    draw(from: (0.2, 0.45), to: (0.8, 0.7))
+    close.tap()
+    XCTAssert(close.waitForNonExistence(timeout: 20), "the drawing is still open")
+    let undo = app.buttons["undo"]
+    see(undo, "Drawing saved, with Undo")
+    XCTAssertNotEqual(file.value as? String, size, "it's still the drawing before")
+    look(1)
+    undo.tapAtRest()
+    let back = expectation(for: NSPredicate(format: "value == %@", size), evaluatedWith: file)
+    wait(for: [back], timeout: 15)
+    look(1)
   }
 
   /// A saved filter of taps opens on its page; there it's changed, described, deleted and brought
