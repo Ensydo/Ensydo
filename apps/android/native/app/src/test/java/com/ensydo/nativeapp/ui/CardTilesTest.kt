@@ -1,18 +1,25 @@
 package com.ensydo.nativeapp.ui
 
 import android.graphics.Bitmap
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.AttachPreviews
 import com.ensydo.nativeapp.CardAttachment
 import com.ensydo.nativeapp.Preview
@@ -78,17 +85,22 @@ class CardTilesTest : NotesComposeTest() {
         override suspend fun local(transfer: String, source: String): Preview? = localOf[source]
     }
 
-    private fun show(attachments: List<CardAttachment>, source: PreviewSource, uploads: List<Upload> = emptyList()) =
+    private lateinit var view: View
+
+    private fun show(attachments: List<CardAttachment>, source: PreviewSource, uploads: List<Upload> = emptyList(), onOpen: (CardAttachment) -> Unit = {}) =
         rule.setContent {
+            view = LocalView.current
             EnsydoTheme(Appearance(animations = AnimationsChoice.Off)) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("scroll")) {
-                    CardAttachments(attachments, uploads, onOpen = {}, onRemove = {}, item = "task", previews = source)
+                    CardAttachments(attachments, uploads, onOpen = onOpen, onRemove = {}, item = "task", previews = source)
                 }
             }
         }
 
     // A tile's preview is in its tap's merged node: looked for in the tree unmerged.
     private fun seen(tag: String) = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().size
+
+    private fun scrolled() = rule.onNodeWithTag("scroll").fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
 
     private fun open(name: String) = hasContentDescription("Open $name")
 
@@ -162,6 +174,31 @@ class CardTilesTest : NotesComposeTest() {
         // Scrolled down, the others are asked for as they near.
         rule.onNodeWithTag("scroll").performScrollToNode(open("Photo 59.jpg"))
         await { "p59" in fake.asked }
+    }
+
+    /**
+     * A swipe over the pictures scrolls them and opens none, also when the app was too busy to see
+     * any of it before the finger was up: its moves then come as one, the finger's lift right behind.
+     */
+    @Test
+    fun aSwipeSeenOnlyOnceItsOverOpensNoPicture() {
+        val opened = mutableListOf<String>()
+        show(List(60) { pic(it) }, Fake(), onOpen = { opened += it.id })
+        val from = rule.onNode(open("Photo 9.jpg")).fetchSemanticsNode().boundsInRoot.center
+        val down = SystemClock.uptimeMillis()
+        fun at(action: Int, ms: Long, up: Float) = MotionEvent.obtain(down, down + ms, action, from.x, from.y - up, 0)
+        rule.runOnUiThread {
+            val swipe = at(MotionEvent.ACTION_MOVE, 16, 30f)
+            for (i in 2..9) swipe.addBatch(down + 16L * i, from.x, from.y - 30f * i, 1f, 1f, 0)
+            listOf(at(MotionEvent.ACTION_DOWN, 0, 0f), swipe, at(MotionEvent.ACTION_UP, 150, 270f)).forEach(view::dispatchTouchEvent)
+        }
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), opened)
+        assertTrue("not scrolled", scrolled() > 0f)
+        // A tap there does open one.
+        rule.onNodeWithTag("scroll").performTouchInput { click(center) }
+        rule.waitForIdle()
+        assertEquals(1, opened.size)
     }
 
     @Test
