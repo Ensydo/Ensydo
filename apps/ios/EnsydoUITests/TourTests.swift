@@ -1434,15 +1434,25 @@ nonisolated final class TourTests: XCTestCase {
           print(" | second tap opens: \(second), adding: \(String(describing: plus.value))")
           if !second { break }
         }
-        if turn % 3 == 1 {
+        var focused = false
+        for _ in 0..<40 {
+          focused = field.exists && field.value(forKey: "hasKeyboardFocus") as? Bool == true
+          if focused { break }
+          usleep(500_000)
+        }
+        let journal = app.staticTexts.matching(
+          NSPredicate(format: "identifier == 'journal'")
+        ).firstMatch
+        print(
+          " | \(focused ? "focus" : "NOFOCUS") \(launch)/\(turn), keyboard: \(app.keyboards.count), \(journal.label)")
+        if focused, turn % 3 == 1 {
           let text = turn == 1 ? "Water the fern today 00:00" : "Bins out tomorrow 18:00 every week"
           field.typeText(text)
           for _ in 0..<20 where field.value as? String != text { usleep(500_000) }
           if field.value as? String == text {
             app.buttons["add again"].tap()
           } else {
-            print(
-              " | UNTYPED \(launch)/\(turn), keyboard: \(app.keyboards.count), focus: \(field.hasFocus)")
+            print(" | UNTYPED \(launch)/\(turn), \(journal.label)")
           }
         }
         usleep(UInt32(turn % 5) * 200_000)

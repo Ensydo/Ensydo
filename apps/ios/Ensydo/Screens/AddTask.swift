@@ -1,5 +1,6 @@
 import EnsydoKit
 import SwiftUI
+import UIKit
 
 extension View {
   /// The round plus at the bottom of a page: a task added with it lands on that page. Held, it
@@ -179,6 +180,12 @@ struct AddSheet: View {
   @State private var content: CGFloat = 110
   @State private var foot: CGFloat = 60
   @FocusState private var focus: Field?
+  @State private var journal = ""
+  @State private var began = Date.now
+
+  private func note(_ what: String) {
+    journal += "\(what) \(Int(Date.now.timeIntervalSince(began) * 1000)); "
+  }
 
   private enum Field: Hashable { case title, notes, newLine }
 
@@ -227,7 +234,29 @@ struct AddSheet: View {
         new.restore(kept.rest)
       }
       new.retitle(text)
+      note("appear")
       focus = .title
+      note(focus == .title ? "set" : "asked")
+    }
+    .onChange(of: focus) { _, now in note(now.map { "\($0)" } ?? "none") }
+    .onReceive(
+      NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)
+        .merge(
+          with: NotificationCenter.default.publisher(
+            for: UITextView.textDidBeginEditingNotification))
+    ) { _ in note("editing") }
+    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) {
+      _ in note("keyboard")
+    }
+    .task {
+      try? await Task.sleep(for: .seconds(6))
+      if Task.isCancelled { return }
+      note("at 6 s \(focus.map { "\($0)" } ?? "none")")
+      if focus == nil { focus = .title }
+    }
+    .overlay(alignment: .top) {
+      Text(verbatim: ".").opacity(0.02).accessibilityIdentifier("journal")
+        .accessibilityLabel(journal)
     }
     .onDisappear(perform: keep)
     .unsaved(ready)
