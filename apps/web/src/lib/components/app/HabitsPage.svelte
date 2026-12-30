@@ -127,8 +127,8 @@
    * the old category's heading for the target and the habit went back (JoBpLIVZ).
    */
   let heldGrids = $state<ReadonlySet<string>>(new Set());
-  /** The drop whose order is held: a newer drag or drop takes over */
-  let holding: object | null = null;
+  /** The drops whose orders are held, one per kind: a newer drag of the same kind takes over */
+  const holding: Record<'habit' | 'category', object | null> = { habit: null, category: null };
   const ws = getWorkspace();
   const ui = ws.habits;
   /** The habit whose details are open (in the panel beside the cards; phones: HabitLayer's sheet) */
@@ -244,14 +244,17 @@
    * as it's saved. Not until the data changes: a change from before the drop, read back just after
    * it, put the routine back where it was for a moment (AGvzrtMO).
    */
-  function hold(save: Promise<unknown>) {
-    const drop = (holding = {});
+  function hold(kind: 'habit' | 'category', save: Promise<unknown>) {
+    const drop = (holding[kind] = {});
     void save.finally(() => {
-      if (holding !== drop) return;
-      holding = null;
-      habitIds = null;
-      categoryIds = null;
+      if (holding[kind] === drop) letGo(kind);
     });
+  }
+  /** This kind's order shows as saved; the other's may still be held by its own drop */
+  function letGo(kind: 'habit' | 'category') {
+    holding[kind] = null;
+    if (kind === 'habit') habitIds = null;
+    else categoryIds = null;
   }
 
   /** The group a drag is over: a group's heading (its key), or one of its habits */
@@ -266,12 +269,13 @@
     onDragStart: (e) => {
       dragLabel('habit-drag', true);
       dragStarted();
-      holding = null;
       if (e.operation.source?.type === 'column') {
         dragging = 'category';
+        holding.category = null;
         categoryIds = shownCats.map((c) => `cat:${c.id}`);
       } else {
         dragging = 'habit';
+        holding.habit = null;
         source = String(e.operation.source?.id);
         habitIds = savedIds();
         heldGrids = new Set(Object.keys(habitIds).filter((k) => habitIds![k]!.length));
@@ -307,8 +311,7 @@
       heldGrids = new Set();
       const id = e.operation.source?.id;
       if (e.canceled || typeof id !== 'string') {
-        habitIds = null;
-        categoryIds = null;
+        if (was) letGo(was);
         return;
       }
       if (was === 'habit' && habitIds) dropHabit(id, habitIds);
@@ -321,7 +324,7 @@
     const h = byId.get(id);
     const to = key === undefined || !h ? null : dropTarget(by, key, h, facts);
     if (key === undefined || !h || !to || JSON.stringify(ids) === JSON.stringify(savedIds())) {
-      habitIds = null;
+      letGo('habit');
       return;
     }
     const list = ids[key]!;
@@ -339,12 +342,13 @@
       // Grouped by list, into another list or out of one: a move (a new routine there). While it
       // asks first, the routine shows where it was.
       const moved = ui.dropInto(h, to.listId, { order, category: h.category });
-      if (moved) hold(moved);
-      else habitIds = null;
+      if (moved) hold('habit', moved);
+      else letGo('habit');
       return;
     }
     // Grouped by category: only the user's own category, never its list.
     hold(
+      'habit',
       run((e) => updateHabit(e, id, to === 'order' ? { order } : { order, category: to.category })),
     );
   }
@@ -353,11 +357,14 @@
     const i = ids.indexOf(`cat:${id}`);
     const find = (at: number) => categories.find((c) => `cat:${c.id}` === ids[at]);
     if (i < 0 || ids.join() === shownCats.map((c) => `cat:${c.id}`).join()) {
-      categoryIds = null;
+      letGo('category');
       return;
     }
     const order = orderBetween(find(i - 1)?.order ?? null, find(i + 1)?.order ?? null);
-    hold(run((e) => updateHabitCategory(e, id, { order })));
+    hold(
+      'category',
+      run((e) => updateHabitCategory(e, id, { order })),
+    );
   }
 
   /** The copy lifts once and stays lifted (liftCopy), as a task's does (DragPreview) */
