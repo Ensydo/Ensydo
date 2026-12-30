@@ -154,12 +154,14 @@ sealed interface Notice {
 }
 
 /** The shown picture [of] in the editor, with its edits so far. */
-class Editing(val of: Viewing.Image, val source: PictureSource, val edit: PictureEdit) {
+class Editing(val of: Viewing.Image, val source: PictureSource, val edit: PictureEdit, val draft: PictureDraft) {
+    /** Its edits; null while there are none. */
+    val doc get() = edit.doc.takeIf { edit.changed }
     val paint = PicturePaint(source)
 }
 
-/** The edits to picture [of], to be saved; its file is held until [done]. */
-class Edited(val of: Viewing.Image, val doc: PictureDoc, val done: () -> Unit)
+/** The edits to picture [of], to be saved, and where they're kept until then ([draft]); its file is held until [done]. */
+class Edited(val of: Viewing.Image, val doc: PictureDoc, val draft: PictureDraft, val done: () -> Unit)
 
 /**
  * The attachments' viewer (the web's AttachmentViewer, its state): which attachments are being
@@ -189,6 +191,8 @@ class AttachmentViewer(
     val work: CoroutineScope,
     /** Where a drawing's changes are kept while it's edited; null: a drawing opens as any other file. */
     private val drafts: () -> DrawingDrafts? = { null },
+    /** Where a picture's edits are kept while they're made; null: only in memory. */
+    private val pictures: () -> PictureDrafts? = { null },
 ) {
     private val pending = MutableStateFlow<Map<String, Opening>>(emptyMap())
 
@@ -311,6 +315,7 @@ class AttachmentViewer(
         gone.keys.forEach(cancel)
         val v = showing.value?.takeIf { it.id == id } ?: return
         if (v is Viewing.Drawing) drafts()?.remove(v.draft)
+        leaveEditor()
         close()
     }
 
@@ -398,7 +403,7 @@ class AttachmentViewer(
     /** Closes the viewer: its file is discarded, unless a share or a save still needs it, or another app was given it (then at the next open). */
     fun close() {
         val v = showing.getAndUpdate { null } ?: return
-        editor.value = null
+        editorGone()
         // A page on its way never pops up after the close.
         stopPages(v)
         ended(v)
@@ -450,7 +455,7 @@ class AttachmentViewer(
                 showing.value !== v -> Unit
                 source == null -> noticing.trySend(Notice.CantEdit)
                 // (Only the first of two taps.)
-                editor.compareAndSet(null, Editing(v, source, PictureEdit(source.width, source.height))) -> {
+                editor.compareAndSet(null, editing(v, source)) -> {
                     stopOpens { true }
                     // Closed in between.
                     if (showing.value !== v) editor.value = null
@@ -459,19 +464,33 @@ class AttachmentViewer(
         }
     }
 
-    /** Leaves the editor for the picture as it was. */
+    private fun editing(v: Viewing.Image, source: PictureSource): Editing {
+        val e = Editing(v, source, PictureEdit(source.width, source.height), PictureDraft(v))
+        e.edit.onStep = { pictures()?.keep(e.draft, e.doc) }
+        return e
+    }
+
+    /** Leaves the editor for the picture as it was: its edits go. */
     fun leaveEditor() {
-        editor.value = null
+        editor.getAndUpdate { null }?.let { pictures()?.drop(it.draft) }
+    }
+
+    /** The editor went without closing (the app was locked): its edits so far are offered on the card. */
+    private fun editorGone() {
+        val e = editor.getAndUpdate { null } ?: return
+        val pictures = pictures() ?: return
+        hold(e.of.plain)
+        pictures.leave(e.draft, e.doc) { release(e.of.plain) }
     }
 
     // @feature:attachments.edit-picture
     /** Save in the editor: closes it and the viewer, and gives what to save; null when nothing was changed (then the picture shows again). */
     fun saveEdits(): Edited? {
         val e = editor.getAndUpdate { null } ?: return null
-        if (!e.edit.changed || showing.value !== e.of) return null
+        if (!e.edit.changed || showing.value !== e.of) return null.also { pictures()?.drop(e.draft) }
         hold(e.of.plain)
         close()
-        return Edited(e.of, e.edit.doc) { release(e.of.plain) }
+        return Edited(e.of, e.edit.doc, e.draft) { release(e.of.plain) }
     }
 
     // @feature:attachments.download-share
@@ -618,6 +637,8 @@ class AttachmentViewer(
     fun reset() {
         resets.incrementAndGet()
         pending.value = emptyMap()
+        // Its edits are still being kept: it goes once they are ([editorGone]).
+        val edited = editor.value?.of?.plain
         close()
         galleries.clear()
         fixed.clear()
@@ -627,7 +648,7 @@ class AttachmentViewer(
             discard(h.plain)
         }
         waiting.set(null)
-        synchronized(given) { held.clear(); given.toList().also { given.clear() } }.forEach(discard)
+        synchronized(given) { held.clear(); given.toList().also { given.clear() } }.filter { it != edited }.forEach(discard)
     }
 
     companion object {
@@ -636,7 +657,7 @@ class AttachmentViewer(
     }
 
     private fun show(v: Viewing) {
-        editor.value = null
+        editorGone()
         showing.getAndUpdate { v }?.let { ended(it); drop(it.plain) }
     }
 }

@@ -8,6 +8,9 @@ import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.AttachActions
 import com.ensydo.nativeapp.AttachmentViewer
 import com.ensydo.nativeapp.CardAttachment
+import com.ensydo.nativeapp.Hand
+import com.ensydo.nativeapp.HandOff
+import com.ensydo.nativeapp.PictureFiles
 import com.ensydo.nativeapp.Viewing
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
@@ -48,14 +51,14 @@ class SaveEditedTest {
     private val discarded = mutableListOf<String>()
     private lateinit var opened: File
 
-    private fun setUpActions() {
+    private fun setUpActions(io: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Unconfined) {
         actions = AttachActions(
             androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver,
             files,
             scope,
             TakenFiles(File(dir.root, "taken")),
             { f -> Uri.fromFile(f) },
-            io = Dispatchers.Unconfined,
+            io = io,
         ) { e -> if (takes) sent += e(); takes }
     }
 
@@ -72,6 +75,7 @@ class SaveEditedTest {
             send = { _, _, _ -> true },
             cancel = {},
             work = scope,
+            pictures = { actions.pictures },
         )
     }
 
@@ -103,7 +107,7 @@ class SaveEditedTest {
     private fun save(now: Long = 1000): JSONObject {
         edit(show()).rotate()
         val e = viewer.saveEdits()!!
-        actions.attachEdited(e.of, e.doc, now, e.done)
+        actions.attachEdited(e.of, e.doc, now, e.done, e.draft)
         return sent.last()
     }
 
@@ -207,7 +211,7 @@ class SaveEditedTest {
         takes = false
         edit(show()).rotate()
         val e = viewer.saveEdits()!!
-        actions.attachEdited(e.of, e.doc, 1000, e.done)
+        actions.attachEdited(e.of, e.doc, 1000, e.done, e.draft)
         assertEquals(1, files.kept.value.size)
         assertTrue(files.uploads.value.isEmpty())
     }
@@ -216,12 +220,13 @@ class SaveEditedTest {
     fun aPictureThatCantBeWrittenLeavesTheOriginalAndSaysSo() {
         edit(show()).rotate()
         val e = viewer.saveEdits()!!
-        opened.writeText("gone")
-        actions.attachEdited(e.of, e.doc, 1000, e.done)
+        File(e.draft.folder!!, ".original").writeText("gone")
+        actions.attachEdited(e.of, e.doc, 1000, e.done, e.draft)
         assertTrue(sent.isEmpty())
         assertTrue(files.uploads.value.isEmpty())
         assertTrue(files.kept.value.isEmpty())
         assertEquals(listOf("t1.plain"), discarded)
+        assertTrue(taken().isEmpty())
     }
 
     @Test
@@ -234,13 +239,183 @@ class SaveEditedTest {
         assertTrue(discarded.isEmpty())
     }
 
+    private fun taken() = File(dir.root, "taken").listFiles().orEmpty().toList()
+
+    /** A new run of the app: nothing is known but what's on disk, and the opened file is gone. */
+    private fun restart(at: Long = 9000) {
+        files.kept.value.forEach { files.unkeep(it.path) }
+        opened.delete()
+        setUpActions()
+        actions.sweep(at)
+    }
+
+    /** What's offered on the card, as a picture. */
+    private fun offered(): Bitmap = files.kept.value.single().let { assertEquals("task", it.item); BitmapFactory.decodeFile(it.path) }
+
+    private fun PictureEdit.stroke() {
+        canvas(224.0, 124.0, 1.0)
+        draw(DrawTool.Pen)
+        down(1, Pt(32.0, 62.0))
+        move(1, Pt(192.0, 62.0))
+        up(1)
+    }
+
+    @Test
+    fun whatWasDrawnIsOfferedWhenTheAppEndsInTheEditor() {
+        edit(show()).stroke()
+        restart()
+        val picture = offered()
+        assertEquals(PictureEdit.COLORS.first(), picture.getPixel(100, 50))
+        // Nothing goes up by itself; Try again puts it in the original's place.
+        assertTrue(sent.isEmpty())
+        actions.retry(files.kept.value.single().path, 9500)
+        assertEquals("replace", sent.single().getString("event"))
+        assertEquals("a1", sent.single().getString("id"))
+        assertEquals("image/png", sent.single().getString("kind"))
+        ended(sent.single(), "replaced", "a2")
+        assertTrue(taken().isEmpty())
+    }
+
+    @Test
+    fun editsLeftForDaysAreStillThere() {
+        edit(show()).stroke()
+        taken().single().setLastModified(1000)
+        restart(at = 10 * 24 * 60 * 60 * 1000L)
+        offered()
+    }
+
+    @Test
+    fun whatWasUndoneOrDiscardedIsntOffered() {
+        val edit = edit(show())
+        edit.rotate()
+        edit.undo()
+        assertTrue(taken().isEmpty())
+        edit.redo()
+        assertEquals(1, taken().size)
+        viewer.leaveEditor()
+        assertTrue(taken().isEmpty())
+        restart()
+        assertTrue(files.kept.value.isEmpty())
+    }
+
+    @Test
+    fun aSaveTheAppEndedInIsOfferedAtTheNextStart() {
+        // The app ends before the edited picture is written: the edits' folder is all there is.
+        edit(show()).rotate()
+        val e = viewer.saveEdits()!!
+        assertNotNull(e.draft.folder)
+        restart()
+        assertEquals(100, offered().width)
+        assertEquals(1, taken().size)
+    }
+
+    @Test
+    fun aPictureTheStartEndedInWaitsForTheNextOne() {
+        edit(show()).rotate()
+        File(taken().single(), ".trying").createNewFile()
+        restart()
+        assertTrue(files.kept.value.isEmpty())
+        assertTrue(actions.unsent())
+        restart()
+        offered()
+    }
+
+    @Test
+    fun aLockInTheEditorOffersTheEdits() {
+        edit(show()).stroke()
+        viewer.reset()
+        assertEquals(PictureEdit.COLORS.first(), offered().getPixel(100, 50))
+        assertEquals("t1.plain", discarded.distinct().single())
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun aLockInTheEditorWithoutEditsOffersNothing() {
+        edit(show())
+        viewer.reset()
+        assertTrue(files.kept.value.isEmpty())
+        assertTrue(taken().isEmpty())
+    }
+
+    @Test
+    fun removingTheAttachmentTakesItsEditsAlong() {
+        edit(show()).rotate()
+        viewer.forget("a1")
+        assertTrue(taken().isEmpty())
+        assertTrue(files.kept.value.isEmpty())
+    }
+
+    @Test
+    fun signingOutTakesTheEditsAlong() {
+        edit(show()).rotate()
+        viewer.reset()
+        actions.forget()
+        assertTrue(taken().isEmpty())
+        assertTrue(files.kept.value.isEmpty())
+    }
+
+    @Test
+    fun theEditorsPictureIsntOfferedByAStartThatIsStillRunning() {
+        val edit = edit(show())
+        edit.rotate()
+        actions.sweep(9000)
+        assertTrue(files.kept.value.isEmpty())
+        val e = viewer.saveEdits()!!
+        actions.attachEdited(e.of, e.doc, 1000, e.done, e.draft)
+        assertEquals("replace", sent.single().getString("event"))
+    }
+
+    @Test
+    fun aLockWaitsWithASharedPicturesFileUntilItsEditsAreKept() {
+        val queue = java.util.concurrent.LinkedBlockingQueue<Runnable>()
+        setUpActions(object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { queue.add(block) }
+        })
+        val v = show()
+        viewer.handedOff(HandOff(v.item, v.plain, v.file, v.name, v.mime, Hand.Share, chosen = true))
+        edit(v).stroke()
+        viewer.reset()
+        assertTrue(discarded.isEmpty())
+        while (true) (queue.poll() ?: break).run()
+        assertEquals(PictureEdit.COLORS.first(), offered().getPixel(100, 50))
+        assertEquals(setOf("t1.plain"), discarded.toSet())
+    }
+
+    @Test
+    fun aVeryLongNameIsShortened() {
+        viewer.open("task", CardAttachment("a1", "x", "image", "media", "PNG", "kb", "1"))
+        viewer.ended(FilesNote.Done("open", "task", "t1", "a1", "opened", null, "t1.plain", "x".repeat(300) + ".png", "image/png", 12))
+        edit(viewer.shown.value as Viewing.Image).rotate()
+        restart()
+        val name = File(files.kept.value.single().path).name
+        assertEquals("x".repeat(196) + ".png", name)
+        // By its bytes, not its letters.
+        assertEquals("\u5199".repeat(65) + ".png", AttachActions.short("\u5199".repeat(120) + ".png"))
+        // And no emoji is cut in half: such a name can't be written at all.
+        val pen = "\uD83D\uDD8A"
+        assertEquals(pen.repeat(48) + ".jpeg", AttachActions.short(pen.repeat(90) + ".jpeg"))
+        assertEquals("a" + pen.repeat(49) + ".excalidraw", AttachActions.drawingName("a" + pen.repeat(90)))
+    }
+
+    @Test
+    fun theEditsReadBackAsTheyWere() {
+        val edit = PictureEdit(200, 100).apply { stroke(); draw(DrawTool.Blur); down(1, Pt(20.0, 20.0)); move(1, Pt(90.0, 90.0)); up(1); rotate(); lock(1.0) }
+        val out = PictureFiles.Out("Shot 1.jpg", "image/jpeg")
+        val (name, doc) = PictureFiles.read(PictureFiles.json(out, edit.doc))
+        assertEquals(out, name)
+        assertEquals(edit.doc.copy(marks = emptyList()), doc.copy(marks = emptyList()))
+        fun List<Mark>.said() = map { listOf(it.tool, it.color, it.size, it.pts) }
+        assertEquals(edit.doc.marks.said(), doc.marks.said())
+        assertEquals(2, doc.marks.size)
+    }
+
     @Test
     fun closingTheViewerClosesTheEditor() {
         edit(show()).rotate()
         viewer.close()
         assertNull(viewer.editing.value)
         assertNull(viewer.saveEdits())
-        assertEquals(listOf("t1.plain"), discarded)
+        assertEquals(setOf("t1.plain"), discarded.toSet())
     }
 
     @Test
@@ -262,7 +437,7 @@ class SaveEditedTest {
         assertTrue(viewer.editable(v))
         edit(v).rotate()
         val e = viewer.saveEdits()!!
-        actions.attachEdited(e.of, e.doc, 1000, e.done)
+        actions.attachEdited(e.of, e.doc, 1000, e.done, e.draft)
         val attach = sent.last()
         assertEquals("replace", attach.getString("event"))
         assertEquals("c2", attach.getString("item"))
