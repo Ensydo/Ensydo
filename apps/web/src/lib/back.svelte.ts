@@ -12,7 +12,10 @@ let count = Date.now();
 let backing = $state.raw<Promise<void> | null>(null);
 /** That Back only leaves the entry of a sheet or dialog closed in the app */
 let leaving = false;
-/** Closed layers whose entry is about to be left (`backEntry`'s `left`, a task later) */
+/**
+ * Closed layers whose entry is about to be left (`backEntry`'s `left`): a task later, or once a
+ * Back on its way has landed
+ */
 let queued = 0;
 /** Entries still to be pushed after a frame (`backEntry`'s `late`) */
 let pushing = 0;
@@ -214,7 +217,9 @@ export function backEntry(
   // Another layer's entry is still being left: after it. Also one closed in the same moment (a
   // phone's menu sheet whose item opens this, ws38nyWK): ours on top of its entry would keep it
   // from being left, and Back would land on it with nothing to close. Checked once the effects of
-  // that moment have run (its `leave` among them), and again once its Back has started.
+  // that moment have run (its `leave` among them), again once its Back has started, and once that
+  // has landed: it may have been another one, which the closed layer's own still waits for (a busy
+  // screen going forward to its entry as its next step shows, tC557qOX).
   // A URL written in place still on its way (Settings closing as the sync flow's step 1 opens,
   // YFhqmyzw): after it, else ours goes on top of the old URL's entry and the rewrite lands on
   // ours, so Back comes to the old URL (Settings again). Settings closing from one of its pages
@@ -223,7 +228,7 @@ export function backEntry(
     if (!closes && !backing && !rewrite && !queued) return push();
     waiting(true);
     if (closes) void closes.then(start, start);
-    else if (backing) void backing.then(push);
+    else if (backing) void backing.then(start);
     else if (rewrite) void rewrite.then(start, start);
     else setTimeout(start);
   };
@@ -248,6 +253,11 @@ export function backEntry(
       // page.state still shows our entry, but that Back may be leaving it. Once it's landed, it
       // shows whether ours is still there; going back now went one entry too far (yraxUNMP).
       if (backing) return void backing.then(left);
+      queued--;
+      leaveOurs();
+      mark();
+    };
+    const leaveOurs = () => {
       if (navigating.to && navigating.to.url.pathname !== rewriting) {
         closing.delete(id);
         return;
@@ -268,11 +278,7 @@ export function backEntry(
     closing.add(id);
     queued++;
     mark();
-    setTimeout(() => {
-      queued--;
-      left();
-      mark();
-    });
+    setTimeout(left);
   };
 }
 
