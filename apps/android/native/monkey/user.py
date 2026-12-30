@@ -1055,6 +1055,50 @@ class User:
         self.drafts |= {self.draft} - {""}
         self.go_home()
 
+    def tick_twice(self, until):
+        """(Throwaway check: a checklist line ticked and unticked again and again; which taps does the app not take?)"""
+        p, taps, lost = self.phone, 0, 0
+        self.go_home()
+        self.add()
+        self.go_home()
+        title = next(reversed(self.tasks))
+        row = next(n for t, n in self.rows(p.settle()).items() if t == title)
+        p.tap(row)
+        p.need("card-title")
+        p.settle()
+        self.checklist()
+        self.write_notes()
+        while time.monotonic() < until:
+            try:
+                self.rename()
+            except Missed as why:
+                print("rename missed", why, flush=True)
+            p.hide_keyboard()
+            for _ in range(self.random.randint(2, 6)):
+                s = p.settle()
+                box = s.every("checklist-check-")[0]
+                before, tree = time.monotonic(), s.tree()
+                p.tap(box)
+                taps += 1
+                other = lambda s: (b := s.find(box.tag)) is not None and ("x" in b) != ("x" in box) and b
+                now = p.wait(other, 3)
+                took = time.monotonic() - before
+                print(f"tap {taps} at {box.middle} {'x' in box} -> {bool(now)} {took:.2f}s {time.strftime('%H:%M:%S')}", flush=True)
+                if not now:
+                    lost += 1
+                    p.keep(f"lost-{lost}")
+                    with open(f"{__import__('os').environ['MONKEY_OUT']}/lost-{lost}-before.txt", "w", encoding="utf-8") as f:
+                        f.write(tree)
+                    for again in range(3):
+                        b = p.settle().find(box.tag)
+                        p.tap(b)
+                        got = p.wait(other, 3)
+                        print(f"   again {again + 1} at {b.middle}: {bool(got)}", flush=True)
+                        if got:
+                            break
+                time.sleep(self.random.choice((0, 0, 0.2, 0.6, 1.5)))
+        raise Broken(f"{taps} taps, {lost} lost")
+
     def run(self, until, steps):
         n = 0
         self.begin()
@@ -1072,6 +1116,7 @@ class User:
             task.list = None if t["parent"] else t["list"]
             task.start = datetime.date.fromisoformat(t["start"]["date"]) if t["repeat"] else None
             task.lines = {line["text"]: line["done"] for line in t["checklist"]}
+        return self.tick_twice(until)
         while time.monotonic() < until and n < steps:
             n += 1
             self.step()
