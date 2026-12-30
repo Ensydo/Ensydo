@@ -522,6 +522,8 @@ public final class Session {
     })
   /// The server that takes feedback, wherever this app syncs.
   @ObservationIgnored public var feedbackServer = "https://app.ensydo.com"
+  /// `Files.paints`, set before anything opens.
+  @ObservationIgnored public var paints: PicturePainter = { _, _, _, _ in throw LocalFileError() }
   /// How a server that isn't the account's is reached: never with the account's login.
   @ObservationIgnored public var elsewhere: @Sendable (URL) -> any Transport = {
     Http(server: $0, token: nil)
@@ -1485,6 +1487,7 @@ public final class Session {
       folder: all.appendingPathComponent("open"), taken: all.appendingPathComponent("taken"),
       clock: clock
     ) { [weak self] in self?.sent("files", $0) ?? false }
+    files.paints = paints
     self.files = files
     let transfers = Transfers(
       temporary: files.folder, taken: files.taken, kept: all.appendingPathComponent("kept"),
@@ -1625,6 +1628,9 @@ public final class Session {
     // An account's comes after its sync, with what other devices changed.
     if profile.server == nil { backUpIfDue() }
     Task { await takeShared() }
+    Task { [files] in
+      await files.paintLeft { [weak self] in self?.leave($0, of: $1, in: profile.store) }
+    }
   }
 
   /// The app syncs by itself from here on.

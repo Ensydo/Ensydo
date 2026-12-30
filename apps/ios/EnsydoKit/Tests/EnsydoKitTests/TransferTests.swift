@@ -162,7 +162,7 @@ struct FilesTests {
     var files: Files!
     var last: String { sent.last?["transfer"]?.string ?? "" }
 
-    init(_ folder: URL) {
+    init(_ folder: URL, _ painted: @escaping PicturePainter = FilesTests.paints) {
       files = Files(
         folder: folder.appendingPathComponent("open"), taken: folder.appendingPathComponent("taken"),
         clock: { Date(timeIntervalSince1970: 0) }
@@ -170,6 +170,7 @@ struct FilesTests {
         sent.append($0)
         return true
       }
+      files.paints = painted
     }
 
     /// The core's end of what was sent last with this event.
@@ -245,18 +246,63 @@ struct FilesTests {
     from: Data(
       #"{"id":"a1","name":"Fence.webp","type":"image/webp","kind":"image","group":"media","label":"WEBP"}"#.utf8))
 
+  /// A stand-in for the app's own: the picture's words, with how much is drawn on it.
+  nonisolated static let paints: PicturePainter = { picture, doc, type, to in
+    let was = try String(contentsOf: picture, encoding: .utf8)
+    try Data("\(was)+\(doc.marks.count)".utf8).write(to: to)
+  }
+
+  nonisolated static func drawn(_ marks: Int) -> PictureDoc {
+    var doc = PictureDoc(100, 80)
+    doc.marks = (0..<marks).map { PictureMark(.pen, color: 0, size: 3, [Pt(Double($0), 1), Pt(9, 9)]) }
+    return doc
+  }
+
+  /// The original, opened as its viewer has it.
+  private func opened(_ s: Stand) throws -> URL {
+    let at = s.files.folder.appendingPathComponent("look/Fence.webp")
+    try FileManager.default.createDirectory(at: at.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("fence".utf8).write(to: at)
+    return at
+  }
+
+  /// The next run of the app, which found what this one left.
+  private func next(_ painted: @escaping PicturePainter = paints) async -> Stand {
+    Files.sweep(folder.appendingPathComponent("open"))
+    let again = Stand(folder, painted)
+    await again.files.offerLeft()
+    await again.files.paintLeft { _, _ in Issue.record("nothing was a new task's") }
+    return again
+  }
+
+  private func text(_ s: Stand, _ file: Picked) throws -> String {
+    try String(contentsOf: s.files.place(file), encoding: .utf8)
+  }
+
+  private func endings() -> Set<String> { Set(left().map { ($0 as NSString).pathExtension }) }
+
+  private func has(_ endings: Set<String>) async {
+    for _ in 0..<200 where self.endings() != endings { try? await Task.sleep(for: .milliseconds(10)) }
+    #expect(self.endings() == endings)
+  }
+
   // @feature:attachments.edit-picture
   @Test func anEditedPictureTakesTheOriginalsPlace() async throws {
     let s = Stand(folder)
-    let edited = try #require(
-      await s.files.edited(Self.original, of: "t1") { try Data("edited".utf8).write(to: $0) })
+    let draft = s.files.draft(of: Self.original, on: "t1", from: try opened(s))
+    draft.keep(Self.drawn(1))
+    await has(["original", "edits"])
+    await draft.save(Self.drawn(2)).value
+    let edited = try #require(s.files.uploads.first?.file)
+    #expect(try text(s, edited) == "fence+2")
     // What it's written as.
     #expect((edited.name, edited.type) == ("Fence.jpg", "image/jpeg"))
-    s.files.replace("a1", on: "t1", with: edited)
+    // Its page went with it.
+    await draft.left(Self.drawn(2)).value
     let sent = try #require(s.sent.last)
     #expect(sent["event"] == "replace")
     #expect((sent["item"], sent["id"], sent["source"]) == ("t1", "a1", .string(edited.id)))
-    #expect((sent["name"], sent["kind"], sent["size"]) == ("Fence.jpg", "image/jpeg", 6))
+    #expect((sent["name"], sent["kind"], sent["size"]) == ("Fence.jpg", "image/jpeg", 7))
     #expect(s.files.uploads.map(\.item) == ["t1"])
     s.end("replace", ["outcome": "replaced", "id": "a2"])
     #expect(s.files.uploads.isEmpty)
@@ -270,9 +316,8 @@ struct FilesTests {
   // @feature:attachments.edit-picture
   @Test func anEditThatFailedIsTriedAgainAlsoAfterTheAppWasEnded() async throws {
     let first = Stand(folder)
-    let edited = try #require(
-      await first.files.edited(Self.original, of: "t1") { try Data("edited".utf8).write(to: $0) })
-    first.files.replace("a1", on: "t1", with: edited)
+    await first.files.draft(of: Self.original, on: "t1", from: try opened(first)).save(Self.drawn(1)).value
+    let edited = try #require(first.files.uploads.first?.file)
     first.end("replace", ["outcome": "failed", "code": "unreachable"])
     first.files.retry(try #require(first.files.uploads.first))
     #expect((first.sent.last?["event"], first.sent.last?["id"]) == ("replace", "a1"))
@@ -290,15 +335,195 @@ struct FilesTests {
   }
 
   // @feature:attachments.edit-picture
-  @Test func anEditThatCantBeWrittenLeavesNothing() async throws {
-    let s = Stand(folder)
-    #expect(
-      await s.files.edited(Self.original, of: "t1") {
-        try Data([1]).write(to: $0)
-        throw CocoaError(.fileWriteOutOfSpace)
-      } == nil)
-    await gone()
+  @Test func editsStayWhenTheAppIsEndedInTheEditor() async throws {
+    let first = Stand(folder)
+    let draft = first.files.draft(of: Self.original, on: "t1", from: try opened(first))
     #expect(left().isEmpty)
+    draft.keep(Self.drawn(1))
+    draft.keep(Self.drawn(3))
+    draft.keep(Self.drawn(2))
+    // The last step is the one that's kept.
+    func kept() -> PictureDoc? {
+      left().first { $0.hasSuffix(".edits") }
+        .flatMap { try? Data(contentsOf: first.files.taken.appendingPathComponent($0)) }
+        .flatMap { try? JSONDecoder().decode(KeptEdits.Note.self, from: $0).doc }
+    }
+    for _ in 0..<500 where kept() != Self.drawn(2) { try await Task.sleep(for: .milliseconds(10)) }
+
+    // Never saved: offered, and not put in the original's place by itself.
+    let again = await next()
+    let upload = try #require(again.files.uploads.first)
+    #expect((upload.item, upload.problem, upload.replaces) == ("t1", "interrupted", "a1"))
+    #expect(try text(again, upload.file) == "fence+2")
+    #expect(again.sent.isEmpty)
+    #expect(endings() == ["taken", "json"])
+    again.files.retry(upload)
+    #expect((again.sent.last?["event"], again.sent.last?["id"]) == ("replace", "a1"))
+  }
+
+  // @feature:attachments.edit-picture
+  @Test func undoneAndDiscardedEditsArentKept() async throws {
+    let s = Stand(folder)
+    let one = s.files.draft(of: Self.original, on: "t1", from: try opened(s))
+    one.keep(Self.drawn(1))
+    one.keep(nil)
+    await has(["original"])
+    one.keep(Self.drawn(1))
+    await has(["original", "edits"])
+    one.drop()
+    await has([])
+    one.keep(Self.drawn(1))
+    await one.save(Self.drawn(1)).value
+    #expect(left().isEmpty)
+
+    // Undone to nothing when the app ended.
+    let two = s.files.draft(of: Self.original, on: "t1", from: try opened(s))
+    two.keep(Self.drawn(1))
+    two.keep(nil)
+    await has(["original"])
+    let again = await next()
+    #expect(again.files.uploads.isEmpty)
+    #expect(left().isEmpty)
+  }
+
+  // @feature:attachments.edit-picture
+  @Test func editsWhosePageWentAreOffered() async throws {
+    let s = Stand(folder)
+    let draft = s.files.draft(of: Self.original, on: "t1", from: try opened(s))
+    draft.keep(Self.drawn(1))
+    await draft.left(Self.drawn(1)).value
+    #expect(s.files.uploads.map(\.problem) == ["interrupted"])
+    #expect(s.sent.isEmpty)
+  }
+
+  // @feature:attachments.edit-picture
+  @Test func editsInALockedAppWaitForTheNextOne() async throws {
+    let s = Stand(folder)
+    let draft = s.files.draft(of: Self.original, on: "t1", from: try opened(s))
+    draft.keep(Self.drawn(1))
+    s.files.forget()
+    await draft.left(Self.drawn(1)).value
+    #expect(endings() == ["original", "edits"])
+    #expect(await next().files.uploads.count == 1)
+  }
+
+  /// Signing out deletes the profile's files: a step that's still being written brings none back.
+  // @feature:attachments.edit-picture
+  @Test func lateEditsDontBringBackADeletedProfilesFiles() async throws {
+    let s = Stand(folder)
+    let draft = s.files.draft(of: Self.original, on: "t1", from: try opened(s))
+    draft.keep(Self.drawn(1))
+    await has(["original", "edits"])
+    s.files.forget()
+    try FileManager.default.removeItem(at: folder)
+    draft.keep(Self.drawn(2))
+    await draft.left(Self.drawn(2)).value
+    #expect(!FileManager.default.fileExists(atPath: folder.path))
+  }
+
+  // @feature:attachments.edit-picture
+  @Test func anEditThatCantBeWrittenIsTriedAtTheNextStart() async throws {
+    let full: PicturePainter = { _, _, _, to in
+      try Data([1]).write(to: to)
+      throw CocoaError(.fileWriteOutOfSpace)
+    }
+    let s = Stand(folder, full)
+    await s.files.draft(of: Self.original, on: "t1", from: try opened(s)).save(Self.drawn(1)).value
+    #expect(s.files.problems == ["t1": "edit_failed"])
+    #expect(s.files.uploads.isEmpty)
+    #expect(endings() == ["original", "edits"])
+    let again = await next()
+    #expect(try text(again, try #require(again.files.uploads.first).file) == "fence+1")
+    #expect(endings() == ["taken", "json"])
+  }
+
+  // @feature:attachments.edit-picture
+  @Test func aPictureThatCantBeReadIsLetGo() async throws {
+    let s = Stand(folder)
+    s.files.draft(of: Self.original, on: "t1", from: try opened(s)).keep(Self.drawn(1))
+    await has(["original", "edits"])
+    let again = await next { _, _, _, _ in throw NotAPicture() }
+    #expect(again.files.uploads.isEmpty)
+    #expect(left().isEmpty)
+  }
+
+  /// No memory for it at one start: the next has it.
+  // @feature:attachments.edit-picture
+  @Test func editsThatCantBePaintedNowStay() async throws {
+    let s = Stand(folder)
+    s.files.draft(of: Self.original, on: "t1", from: try opened(s)).keep(Self.drawn(1))
+    await has(["original", "edits"])
+    for error in [CocoaError(.fileWriteUnknown), CocoaError(.fileReadCorruptFile)] {
+      let short = await next { _, _, _, _ in throw error }
+      #expect(short.files.uploads.isEmpty)
+      #expect(short.files.problems == ["t1": "edit_failed"])
+      #expect(endings() == ["original", "edits"])
+    }
+    let again = await next()
+    #expect(try text(again, try #require(again.files.uploads.first).file) == "fence+1")
+  }
+
+  /// Painted twice, by a locked app and by the one opened after it: the finished picture keeps its note.
+  // @feature:attachments.edit-picture
+  @Test func aFinishedPictureKeepsItsNote() async throws {
+    let s = Stand(folder)
+    let from = try opened(s)
+    let its = Files.Taken(
+      name: "Fence.webp", type: "image/webp", purpose: .init(task: "t1", comment: false),
+      replaces: Self.original.id)
+    let note = KeptEdits.Note(its: its, doc: Self.drawn(1), saved: true)
+    let one = KeptEdits(s.files.taken, "edited")
+    try one.keep(note, of: from)
+    _ = try one.paint(note, by: Self.paints)
+    #expect(throws: (any Error).self) { try one.paint(note, of: from, by: Self.paints) }
+    #expect(endings() == ["taken", "json"])
+    #expect(await next().files.uploads.count == 1)
+  }
+
+  /// If painting one ends the app each time, it's no longer tried; the edits stay, and it's said once.
+  // @feature:attachments.edit-picture
+  @Test func aPictureThatKeepsEndingTheAppIsLeftOut() async throws {
+    let s = Stand(folder)
+    s.files.draft(of: Self.original, on: "t1", from: try opened(s)).keep(Self.drawn(1))
+    await has(["original", "edits"])
+    let edits = try #require(left().first { $0.hasSuffix(".edits") })
+    let trying = s.files.taken.appendingPathComponent(
+      (edits as NSString).deletingPathExtension + ".trying")
+    try Data(count: KeptEdits.tries).write(to: trying)
+    let painted: PicturePainter = { _, _, _, _ in Issue.record("painted once more") }
+    for said in [["t1": "edit_failed"], [:]] {
+      let again = await next(painted)
+      #expect(again.files.uploads.isEmpty)
+      #expect(again.files.problems == said)
+      #expect(Set(endings()) == ["original", "edits", "trying"])
+    }
+    try Data(count: KeptEdits.tries - 1).write(to: trying)
+    #expect(await next().files.uploads.count == 1)
+    #expect(endings() == ["taken", "json"])
+  }
+
+  /// It ended between the two: the picture is there, its edits not gone yet.
+  // @feature:attachments.edit-picture
+  @Test func aPaintedPictureIsOfferedOnce() async throws {
+    let s = Stand(folder)
+    await s.files.draft(of: Self.original, on: "t1", from: try opened(s)).save(Self.drawn(1)).value
+    let name = (try #require(s.files.uploads.first).file.id as NSString).deletingPathExtension
+    for ending in ["edits", "original", "next"] {
+      try Data("old".utf8).write(to: s.files.taken.appendingPathComponent("\(name).\(ending)"))
+    }
+    let again = await next()
+    #expect(again.files.uploads.map(\.problem) == ["interrupted"])
+    #expect(endings() == ["taken", "json"])
+  }
+
+  // @feature:attachments.edit-picture
+  @Test func aMarkWithoutPointsIsNone() throws {
+    #expect(throws: DecodingError.self) {
+      try JSONDecoder().decode(
+        PictureMark.self, from: Data(#"{"tool":"pen","color":0,"size":3,"points":[]}"#.utf8))
+    }
+    let doc = Self.drawn(2)
+    #expect(try JSONDecoder().decode(PictureDoc.self, from: JSONEncoder().encode(doc)) == doc)
   }
 
   /// The system may end the app halfway through an upload (NiD9toj7).

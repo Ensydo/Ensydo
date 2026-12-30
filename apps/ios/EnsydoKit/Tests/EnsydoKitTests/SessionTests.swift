@@ -14,11 +14,13 @@ struct SessionTests {
   func session(
     calendars: any CalendarNet = CalendarHttp(), clock: @escaping @Sendable () -> Date = { Self.now }
   ) -> Session {
-    Session(
+    let s = Session(
       keys: keys, folder: folder,
       locality: Locality(
         zone: "Europe/Berlin", language: "en", dayFirst: true, weekStartsOn: 1, inboxName: "Inbox"),
       clock: clock, calendars: calendars)
+    s.paints = FilesTests.paints
+    return s
   }
 
   /// A session with a new local profile.
@@ -1303,8 +1305,9 @@ struct SessionTests {
       [try #require(await s.files.take(Data([1]), name: "Fence.jpg", type: "image/jpeg"))], to: id)
     let before = try await screen(s, .task(id), as: TaskCard.self) { $0.attachments.count == 1 }
       .attachments[0]
-    await s.files.edit(before, on: id) { try Data([1, 2]).write(to: $0) }
-    let after = try await screen(s, .task(id), as: TaskCard.self) { $0.attachments.first?.size == 2 }
+    let opened = try #require(await s.files.open(before, of: id))
+    await s.files.draft(of: before, on: id, from: opened.url).save(FilesTests.drawn(1)).value
+    let after = try await screen(s, .task(id), as: TaskCard.self) { $0.attachments.first?.size == 3 }
       .attachments
     #expect(after.count == 1)
     await until { s.undoable != nil }
@@ -1314,6 +1317,30 @@ struct SessionTests {
     let back = try await screen(s, .task(id), as: TaskCard.self) { $0.attachments.first?.size == 1 }
       .attachments
     #expect(back.map(\.name) == ["Fence.jpg"])
+  }
+
+  /// The app was ended with a new task's picture in the editor.
+  // @feature:attachments.edit-picture
+  @Test(arguments: [true, false])
+  func aNewTasksEditedPictureIsThereAgain(saved: Bool) async throws {
+    let first = try await started()
+    let photo = try #require(
+      await first.files.take(Data([1]), name: "1.jpg", type: "image/jpeg", for: .newTask))
+    let shown = NewTask(from: .other, first)
+    shown.add([photo])
+    await until { shown.card?.attachments.count == 1 }
+    let its = KeptEdits(first.files.taken, "edited")
+    try its.keep(
+      .init(
+        its: .init(name: "1.jpg", type: "image/jpeg", purpose: .newTask, replaces: photo.id),
+        doc: FilesTests.drawn(1), saved: saved), of: first.files.place(photo))
+    first.close()
+
+    let again = session()
+    await again.start()
+    let store = try #require(again.openStore)
+    await until { again.unaddedFiles(in: store).contains { $0.id == "edited.taken" } }
+    #expect(again.unaddedFiles(in: store).map(\.id) == (saved ? [] : [photo.id]) + ["edited.taken"])
   }
 
   // @feature:attachments.edit-picture
@@ -1326,8 +1353,12 @@ struct SessionTests {
     await until { new.card?.attachments.count == 2 }
     func edit(_ n: UInt8) async throws -> Picked {
       let shown = try #require(new.card?.attachments.first)
-      let made = try #require(
-        await s.files.edited(shown, of: Files.Purpose.newTask.task) { try Data([1, n]).write(to: $0) })
+      let task = Files.Purpose.newTask.task
+      let opened = try #require(await s.files.open(shown, of: task))
+      var got: Picked?
+      await s.files.draft(of: shown, on: task, from: opened.url) { made, _ in got = made }
+        .save(FilesTests.drawn(Int(n))).value
+      let made = try #require(got)
       new.swap(shown.id, for: made)
       await until { new.card?.attachments.first?.id == made.id }
       return made
