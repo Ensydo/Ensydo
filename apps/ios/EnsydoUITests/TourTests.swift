@@ -147,6 +147,22 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:onboarding.local-mode
   // @feature:tasks.instant-edits
   // @feature:tasks.open-details
+  // @feature:lists.loading
+  @MainActor func testAPageStillLoading() {
+    let app = launch("-demo", "YES", "-slowpages", "8")
+    see(app.buttons["check Water the plants"], "a task of Today", 60)
+    app.tabBars.buttons["Upcoming"].tap()
+    let waiting = app.any("page loading")
+    see(waiting, "that the page is loading")
+    XCTAssert(waiting.waitForNonExistence(timeout: 30), "still loading")
+    XCTAssert(app.buttons["add"].firstMatch.exists, "no plus")
+    XCTAssertFalse(app.staticTexts["Nothing coming up"].exists, "the page came empty")
+    app.tabBars.buttons["Today"].tap()
+    see(app.buttons["check Water the plants"], "Today again")
+    XCTAssertFalse(waiting.exists, "a page seen before loads again")
+  }
+
+  // @feature:offline.use
   // @feature:views.reopen-last
   // @feature:capture.launcher-shortcuts
   /// Without an account: Get started, a first task, and it's still there after a restart. The
