@@ -136,7 +136,6 @@ test('the places of the islands and the side panel restyle only what reads them,
   for (const [name, script, most] of [
     ['--detail-w', write('[data-slot=sidebar-inset]', '--detail-w'), RESTYLED],
     ['--ic-panel', write('[data-slot=sidebar-inset]', '--ic-panel'), RESTYLED],
-    ['--ic-panel-end', write('[data-slot=sidebar-inset]', '--ic-panel-end'), RESTYLED],
     ['--ic-end', write('[data-list-pane]', '--ic-end'), RESTYLED],
     ['--glass-corner', write('[data-list-pane]', '--glass-corner'), RESTYLED],
     // (The sidebar's own parts besides)

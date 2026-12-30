@@ -17,11 +17,6 @@ export const devLabs = [
     desc: 'With diagnostics off, something going wrong asks once to send a report of that one error.',
   },
   {
-    href: resolve('/dev/account'),
-    name: 'Account lab',
-    desc: 'Change email, fix a typo, two-factor authentication, log out other devices: on a pretend server.',
-  },
-  {
     href: resolve('/dev/style'),
     name: 'Style kit',
     desc: 'Every text size, colour, corner, shadow, layer and recipe the app uses, light and dark.',
@@ -52,55 +47,14 @@ export const devLabs = [
     desc: 'The whole first-run experience as a graph: minute 1, Get started, the Tour, week-1 offers, tips.',
   },
   {
-    href: resolve('/dev/diagram'),
-    name: 'Diagram lab',
-    desc: 'Mermaid diagrams in descriptions: diagram or code, and wide diagrams on phones.',
-  },
-  {
-    href: resolve('/dev/row-wrap'),
-    name: 'Row details lab',
-    desc: 'Where a row’s dates and marks go: beside the title or on a line of their own.',
-  },
-  {
     href: resolve('/dev/done'),
     name: 'Check-off lab',
     desc: 'Animations for checking off a task and lighting up a row',
   },
   {
-    href: resolve('/dev/habit-plan'),
-    name: 'Habit features plan',
-    desc: 'Notes, amounts, limits, pause, monthly goals and strength: where each would live.',
-  },
-  {
-    href: resolve('/dev/calm'),
-    name: 'Calm lab',
-    desc: 'Animations while other work runs: a sync landing, the editor loading. With and without waiting for the motion.',
-  },
-  {
-    href: resolve('/dev/islands-tune'),
-    name: 'Islands tuner',
-    desc: 'The real app with a panel to tune the islands live: grey, glass, shadows, rims, corners.',
-  },
-  {
-    href: resolve('/dev/pill-plus'),
-    name: 'Pill plus lab',
-    desc: 'The phone bar with + beside the pill, Inbox · Today · Search · Browse in it, the open one’s tint sliding between them.',
-  },
-
-  {
-    href: resolve('/dev/type-tune'),
-    name: 'Text tuner',
-    desc: 'The real app with a panel to tune its text live: sizes, weights, line heights, row spacing, the font.',
-  },
-  {
     href: resolve('/dev/assistant'),
     name: 'Assistant',
     desc: 'The real app with the Assistant on: the bot in the search field opens it in the task panel’s place (a demo conversation).',
-  },
-  {
-    href: resolve('/dev/list-look'),
-    name: 'List look',
-    desc: 'A busy list with a panel to change how rows look: checkbox, text, details, icons, tags, colours. Presets and your own saved looks.',
   },
   {
     href: resolve('/dev/boot-shell'),

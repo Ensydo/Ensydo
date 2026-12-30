@@ -18,7 +18,7 @@ export const ROW_TITLE = 'text-base leading-(--row-title-lh) font-normal md:text
  * lines off the row's again. Its first line starts on a whole pixel all the same.
  */
 export function openTitle(touch: boolean, inPlace = false) {
-  /* eslint-disable ensydo-style/tokens -- the open title's own sizes (type-tune pick) */
+  /* eslint-disable ensydo-style/tokens -- the open title's own sizes */
   if (inPlace)
     // (The row's title: 1rem, from md on 0.875rem; ROW_TITLE.)
     return touch
