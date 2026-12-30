@@ -1887,6 +1887,7 @@ jobs:
           "${dc[@]}" up -d --wait ensydo || { dev/stack-logs.sh "${dc[@]}"; exit 1; }
 
       - name: Android
+        id: specs
         env:
           LIMIT: 30
           GATE_SHARDS: ${{ strategy.job-total }}
@@ -1898,15 +1899,18 @@ jobs:
           "${dc[@]}" --profile android run -d --name android android
           rc=$(timeout "${LIMIT}m" docker wait android) || rc=124
           docker logs android 2>&1
-          echo "android: exit $rc, $(docker logs android 2>&1 | sed -n 's/^FLAKY //p') flaky"
+          flaky=$(docker logs android 2>&1 | sed -n 's/^FLAKY //p')
+          echo "android: exit $rc, $flaky flaky"
+          echo "flaky=${flaky:-0}" >> "$GITHUB_OUTPUT"
           [ "$rc" = 0 ]
 
+      # As the e2e job's: also when it failed only on its first try.
       - name: Collect the test results
-        if: ${{ failure() }}
+        if: ${{ failure() || steps.specs.outputs.flaky > 0 }}
         run: docker cp android:/repo/apps/web/motion-results motion-results || true
 
       - name: Upload the test results
-        if: ${{ failure() }}
+        if: ${{ failure() || steps.specs.outputs.flaky > 0 }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-results-${{ matrix.shard }}

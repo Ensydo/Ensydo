@@ -106,8 +106,10 @@ metadata`, kept current by `rust-lint`'s `native-sees --check`; the Gradle build
 
 The emulator's checks run in 8 shards, a runner each. To chase one of them on a branch, Run
 workflow on `ci.yml` with `only` = `android` (the image and the emulator alone, ~15 min), and
-`android_grep` / `android_repeat` for one scenario several times; a red shard keeps its
-`motion-results` as the run's artifact.
+`android_grep` / `android_repeat` for one scenario several times; a shard with a red or flaky
+test keeps its `motion-results` as the run's artifact (`android-results-<shard>`; what each failed
+pass left, with the phone's log, is in its `failed/`). The e2e, motion and screenshot jobs do the same:
+what failed before the rerun alone is in the artifact's `first-run/`.
 
 `android-unit.yml` runs the watch app's and the shared module's Robolectric tests when `apps/android` changed
 ([apps/android/README.md](../apps/android/README.md)). A green pull-request run leaves
