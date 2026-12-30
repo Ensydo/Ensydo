@@ -38,7 +38,7 @@ class CardMotionTest : NotesComposeTest() {
     private lateinit var activity: ComponentActivity
     private lateinit var root: View
 
-    private fun show(origin: CardOrigin = CardOrigin.Row(row), motion: Motion = Motion(), task: TaskRow = this.task, rowLines: Int = 2, follows: Boolean = true, dev: DevState = DevState().withoutBackStyles().with(DevSwitches.PredictiveBack, follows), full: Float = 0f) {
+    private fun show(origin: CardOrigin = CardOrigin.Row(row), motion: Motion = Motion(), task: TaskRow = this.task, rowLines: Int = 2, dev: DevState = trying("B"), full: Float = 0f) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             root = LocalView.current
@@ -188,14 +188,13 @@ class CardMotionTest : NotesComposeTest() {
         val rest = drawn()
         startGesture()
         var last = rest.width
-        for (p in listOf(0.1f, 0.3f, 0.6f, 1f)) {
+        for (p in listOf(0.1f, 0.3f, 0.6f)) {
             gesture(p)
             step()
             assertTrue("smaller at $p", drawn().width < last)
             last = drawn().width
         }
-        assertEquals(rest.width * 0.9f, last, 2f)
-        assertTrue("away from the edge swiped", drawn().center.x > rest.center.x + 5f)
+        assertEquals(rest.width * 0.75f, last, 2f)
         rule.runOnUiThread { activity.onBackPressedDispatcher.dispatchOnBackCancelled() }
         step(600)
         assertEquals(rest, drawn())
@@ -211,11 +210,28 @@ class CardMotionTest : NotesComposeTest() {
         gesture(1f, BackEventCompat.EDGE_RIGHT)
         step()
         val held = drawn()
-        assertTrue("away from the right edge", held.center.x < 206f)
         back()
         step()
         assertEquals("no jump as it's let go", held.width, drawn().width, 6f)
         closesOntoItsRow()
+    }
+
+    // @feature:tasks.open-details
+    @Test
+    fun aCardThatGoesAsideGoesAwayFromTheEdgeSwiped() {
+        show(dev = trying("E"))
+        step(900)
+        val rest = drawn().center.x
+        startGesture(BackEventCompat.EDGE_RIGHT)
+        gesture(1f, BackEventCompat.EDGE_RIGHT)
+        step()
+        assertTrue("away from the right edge", drawn().center.x < rest - 5f)
+        rule.runOnUiThread { activity.onBackPressedDispatcher.dispatchOnBackCancelled() }
+        step(600)
+        startGesture()
+        gesture(1f)
+        step()
+        assertTrue("away from the left edge", drawn().center.x > rest + 5f)
     }
 
     @Test
@@ -229,7 +245,7 @@ class CardMotionTest : NotesComposeTest() {
     // @feature:tasks.open-details
     @Test
     fun withTheSwitchOffTheBackGestureOnlyCloses() {
-        show(follows = false)
+        show(dev = DevState().withoutBackStyles())
         onlyCloses()
         step()
         closesOntoItsRow()
@@ -259,13 +275,8 @@ class CardMotionTest : NotesComposeTest() {
         assertEquals(22, rule.onNodeWithTag("card-title-row", useUnmergedTree = true).fetchSemanticsNode().size.height)
     }
 
-    /** With predictive back on (a developer switch). */
-    @Composable
-    private fun Following(content: @Composable () -> Unit) =
-        CompositionLocalProvider(LocalDev provides DevState().withoutBackStyles().with(DevSwitches.PredictiveBack, true)) { EnsydoTheme(content = content) }
-
     /** Swiped up and settled at full screen. */
-    private fun showFull(dev: DevState = DevState().withoutBackStyles().with(DevSwitches.PredictiveBack, true)) {
+    private fun showFull(dev: DevState = trying("B")) {
         show(dev = dev)
         step(900)
         rule.onNodeWithTag("card-band").performTouchInput {
@@ -353,7 +364,7 @@ class CardMotionTest : NotesComposeTest() {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             activity = LocalView.current.context as ComponentActivity
-            Following { HeaderCard(open = true, onDismiss = { closed++ }) { Column(Modifier.testTag("inside")) { Txt("Rename", Type.row, LocalColors.current.foreground) } } }
+            EnsydoTheme { HeaderCard(open = true, onDismiss = { closed++ }) { Column(Modifier.testTag("inside")) { Txt("Rename", Type.row, LocalColors.current.foreground) } } }
         }
         step(400)
         val rest = drawn("inside")
@@ -376,7 +387,7 @@ class CardMotionTest : NotesComposeTest() {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             activity = LocalView.current.context as ComponentActivity
-            Following {
+            EnsydoTheme {
                 FloatSearchContent("", null, emptyList(), SearchPick({}, {}), onType = {}, onPick = { "" }, onUnpick = {}, onRemember = {}, onClose = { closed++ }, animate = false)
             }
         }

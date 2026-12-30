@@ -866,7 +866,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 )
             }
             // The open card starts to go back into the bar; the bar itself stays.
-            FollowBack(ui.barCard != null || ui.holdMenu, { cards.back(peekProgress(it)) }, { cards.back(null) }, follows = devOn(DevSwitches.PredictiveBack) || cardBackStyle() != null) {
+            FollowBack(ui.barCard != null || ui.holdMenu, { cards.back(peekProgress(it)) }, { cards.back(null) }, follows = cardBackStyle() != null) {
                 ui.barCard = null
                 ui.holdMenu = false
             }

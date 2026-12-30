@@ -737,7 +737,7 @@ class PlusPlaceTest : NotesComposeTest() {
     fun every_back_style_ends_with_the_plus_back() {
         val styles = DevSwitches.BackCard.options.map { DevState().with(DevSwitches.BackCard, it) }
         show()
-        for ((i, style) in (listOf(DevState().withoutBackStyles().with(DevSwitches.PredictiveBack, true)) + styles).withIndex()) {
+        for ((i, style) in (listOf(DevState().withoutBackStyles()) + styles).withIndex()) {
             dev = style
             step()
             dropBelow("a")
