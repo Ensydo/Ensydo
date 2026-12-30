@@ -10,12 +10,13 @@ wait 800
 tap browse-routines
 wait 1200
 shot empty
+record start empty
 finger down new-task
 finger move 50%,45% 900
-wait 700
-shot empty-over
+wait 900
 finger up
-wait 1800
+wait 2000
+record stop
 shot empty-editor
 fill routine-editor-name "Stretch"
 back
@@ -44,7 +45,7 @@ finger move aimed 900
 wait 900
 finger up
 wait 2000
-type "Breathe"
+fill routine-editor-name "Breathe"
 wait 900
 back
 wait 900
@@ -64,8 +65,6 @@ finger up
 wait 1800
 record start page-cancel
 back
-wait 900
-back
 wait 3000
 record stop
 shot page-cancelled
@@ -75,17 +74,18 @@ key ENTER
 wait 1200
 shot category
 aim routine-group-head
+record start category
 finger down new-task
 finger move aimed 900
 wait 900
-shot category-over
 finger up
-wait 1800
-type "Journal"
+wait 2000
+fill routine-editor-name "Journal"
 back
 wait 900
 tap routine-editor-save
-wait 3000
+wait 3500
+record stop
 shot in-category
 tap nav-slot-1
 wait 1500
@@ -97,7 +97,7 @@ finger move aimed 900
 wait 900
 finger up
 wait 2000
-type "Walk"
+fill routine-editor-name "Walk"
 wait 900
 back
 wait 900
@@ -113,8 +113,6 @@ shot today-over
 finger up
 wait 1800
 record start today-cancel
-back
-wait 900
 back
 wait 3000
 record stop
