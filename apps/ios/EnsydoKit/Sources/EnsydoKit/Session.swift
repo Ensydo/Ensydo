@@ -10,6 +10,10 @@ public enum AddedFrom: Hashable, Sendable {
   case list(String)
   /// The end of a section of a list.
   case section(String, list: String)
+  /// A place in a list, where the plus was dragged to.
+  case place(AddPlace, list: String)
+  /// The same in a group of a page.
+  indirect case group(AddGroup, beside: Beside?, of: AddedFrom)
   /// A tag's page: with the tag.
   case tag(String)
   /// Into the Inbox; Someday's put off.
@@ -18,8 +22,8 @@ public enum AddedFrom: Hashable, Sendable {
   case notes
   /// An area's page: into the Inbox.
   case area
-  /// A day of the calendar: at the half hour `minute` is in, or all day.
-  case calendar(date: String, minute: Int?)
+  /// A day of the calendar: at the half hour `minute` is in, or the quarter nearest, or all day.
+  case calendar(date: String, minute: Int?, quarter: Bool = false)
   case other
 
   var json: JSON {
@@ -29,13 +33,19 @@ public enum AddedFrom: Hashable, Sendable {
     case .list(let id): ["from": "list", "id": .string(id)]
     case .section(let section, let list):
       ["from": "list", "id": .string(list), "place": ["section": .string(section)]]
+    case .place(let place, let list): ["from": "list", "id": .string(list), "place": place.json]
+    case .group(let group, let beside, let page):
+      ["from": "group", "view": page.json, "group": group.json, "beside": beside?.json ?? .null]
     case .tag(let tag): ["from": "tag", "tag": .string(tag)]
     case .anytime: ["from": "anytime"]
     case .someday: ["from": "someday"]
     case .notes: ["from": "notes"]
     case .area: ["from": "area"]
-    case .calendar(let date, let minute):
-      ["from": "calendar", "date": .string(date), "minute": minute.map { .int(Int64($0)) } ?? .null]
+    case .calendar(let date, let minute, let quarter):
+      [
+        "from": "calendar", "date": .string(date),
+        "minute": minute.map { .int(Int64($0)) } ?? .null, "quarter": .bool(quarter),
+      ]
     case .other: ["from": "other"]
     }
   }
@@ -2117,7 +2127,7 @@ public final class Session {
     edit: JSON?
   ) async -> DraftCard? {
     guard let driver else { return nil }
-    let list: JSON = if case .list(let id) = from { .string(id) } else { .null }
+    let list = from.list.map(JSON.string) ?? .null
     let input: JSON = [
       "picks": picks,
       "title": [

@@ -22,6 +22,8 @@ struct ListPage: View {
   @State private var finding = false
   /// A board's section in view.
   @State private var section: String?
+  /// Where the plus was let go.
+  @State private var spot: AddedFrom?
   /// Put away or deleted here: back to where it was opened.
   @State private var leaving = false
   @Environment(Session.self) private var session
@@ -61,7 +63,7 @@ struct ListPage: View {
       if let board, board.area == true {
         AreaBoardView(area: board.id, page: model, hub: hub)
       } else if let board {
-        BoardView(list: board, page: model, hub: hub, section: $section)
+        BoardView(list: board, page: model, hub: hub, section: $section, spot: $spot)
       } else {
         rows
       }
@@ -93,7 +95,9 @@ struct ListPage: View {
     }
     .addButton(
       from: from, section: model.shown.model.flatMap { $0.canAddSection ? $0.id : nil },
-      notes: model.shown.model?.isNotebook == true
+      notes: model.shown.model?.isNotebook == true,
+      // An area's board has no columns of its own.
+      spot: board?.area == true ? nil : $spot
     ) { model.filter.keep($0) }
     // A board's columns go sideways.
     .jumps(board == nil ? model.shown.model.map(headings) : nil, finding: finding)
@@ -170,6 +174,11 @@ struct ListPage: View {
           else { return }
           dropped = page
           session.drop(drop, in: list.id)
+        }
+        // @feature:tasks.add-drag-plus
+        .dropDestination(for: String.self) { items, to in
+          guard items.first == AddedFrom.plus else { return }
+          spot = list.adding(before: to, of: lines)
         }
         PageEdge(Jump.bottom)
       }

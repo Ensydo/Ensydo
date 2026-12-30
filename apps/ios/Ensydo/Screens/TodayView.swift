@@ -5,6 +5,8 @@ struct TodayView: View {
   @State private var model: Listing<Today>
   @State private var picking = Picking()
   @State private var finding = false
+  /// Where the plus was let go.
+  @State private var spot: AddedFrom?
   @State private var filtering: FilterBy? = Launch.filter ? .tags : nil
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var card
@@ -15,7 +17,11 @@ struct TodayView: View {
   var body: some View {
     // One header for both, as on a list's page.
     ZStack {
-      if model.isBoard { SmartBoardView(page: model, nothing: nothing) } else { rows }
+      if model.isBoard {
+        SmartBoardView(page: model, nothing: nothing, from: .today, spot: $spot)
+      } else {
+        rows
+      }
     }
     .header(
       String(localized: "Today"),
@@ -32,7 +38,7 @@ struct TodayView: View {
       below: PageFilter.below(
         model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
     ) { Glyph(.calendarCheck, 30).foregroundStyle(Tints.color("amber")) }
-    .addButton(from: .today) { model.filter.keep($0) }
+    .addButton(from: .today, spot: $spot) { model.filter.keep($0) }
     .jumps(model.isBoard ? nil : model.shown.model.map(headings), finding: finding)
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.
@@ -144,7 +150,7 @@ struct TodayView: View {
     }
     if !today.pinned.isEmpty {
       PinnedHeading().id("pinned")
-      rows(today.pinned, today)
+      rows(today.pinned, today, in: .pinned)
     }
     if today.options.overdue == .top { overdue(today) }
     if !routines.isEmpty {
@@ -165,19 +171,19 @@ struct TodayView: View {
       } else {
         GroupHeading(group.key).id(group.key.place)
       }
-      rows(group.rows, today)
+      rows(group.rows, today, in: .init(group.key))
     }
     if !today.evening.isEmpty {
       Heading(
         String(localized: "This Evening"), icon: .moon, iconColor: Tone.mutedForeground,
         color: Tone.foreground
       ).id("evening")
-      rows(today.evening, today)
+      rows(today.evening, today, in: .evening)
     }
     if today.options.overdue == .bottom { overdue(today) }
     if today.options.doneMode == "section", !today.done.isEmpty {
       Heading(String(localized: "Completed")).id("done")
-      rows(today.done, today, showList: true)
+      rows(today.done, today, in: nil, showList: true)
     }
   }
 
@@ -190,16 +196,19 @@ struct TodayView: View {
         if today.reschedule > 0, !model.narrowed { reschedule }
       }
       .id("overdue")
-      rows(today.overdue, today)
+      rows(today.overdue, today, in: .overdue)
     }
   }
 
   /// Each says its list, but for Completed only where the headings don't (Android's TodayScreen).
-  private func rows(_ tasks: [TaskRow], _ today: Today, showList: Bool = false) -> some View {
+  private func rows(
+    _ tasks: [TaskRow], _ today: Today, in group: AddGroup?, showList: Bool = false
+  ) -> some View {
     ForEach(tasks) {
       TaskRowView(
         task: $0, showList: showList || today.options.group != "list", lines: today.options.lines)
     }
+    .takesPlus(tasks, in: group, of: .today, at: $spot)
   }
 
   /// Everything overdue to another day, in one go.

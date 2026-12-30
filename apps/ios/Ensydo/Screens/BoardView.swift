@@ -8,6 +8,8 @@ struct BoardView: View {
   let page: Listing<ListScreen>
   /// The section in view: + adds to it.
   @Binding var section: String?
+  /// Where the plus was let go.
+  @Binding var spot: AddedFrom?
   @Environment(Session.self) private var session
   @State private var model: BoardModel<Board>
   @State private var at: String?
@@ -16,10 +18,14 @@ struct BoardView: View {
   @State private var adding = false
   @State private var name = ""
 
-  init(list: ListScreen, page: Listing<ListScreen>, hub: ScreenHub, section: Binding<String?>) {
+  init(
+    list: ListScreen, page: Listing<ListScreen>, hub: ScreenHub, section: Binding<String?>,
+    spot: Binding<AddedFrom?>
+  ) {
     self.list = list
     self.page = page
     _section = section
+    _spot = spot
     _model = State(initialValue: BoardModel(list: list.id, hub))
   }
 
@@ -122,7 +128,8 @@ struct BoardView: View {
   private func cards(_ column: Board.Column, _ board: Board) -> some View {
     BoardCards(
       cards: column.cards, options: board.options, end: Self.name(column.key), over: $over,
-      drags: column.key.kind != "group", fold: page.foldSubtasks
+      drags: column.key.kind != "group", fold: page.foldSubtasks,
+      add: { spot = board.adding(in: column, before: $0) }
     ) { id, before in
       guard let drop = board.dropping(id, in: column, before: before) else { return false }
       session.drop(drop, in: list.id)
@@ -249,6 +256,8 @@ struct BoardCards: View {
   /// They can be dragged.
   let drags: Bool
   let fold: (String) -> Void
+  /// The plus let go, above a card or below them all.
+  let add: (String?) -> Void
   /// The card let go, above another one; whether it goes there.
   let drop: (String, String?) -> Bool
   @Environment(Picking.self) private var picking: Picking?
@@ -289,6 +298,10 @@ struct BoardCards: View {
 
   private func letGo(_ ids: [String], before: String?) -> Bool {
     over = nil
+    if ids.first == AddedFrom.plus {
+      add(before)
+      return true
+    }
     return ids.first.map { drop($0, before) } ?? false
   }
 
