@@ -269,14 +269,6 @@ object DevSwitches {
 
     private fun glassy(d: DevState) = d.isOn(GlassIslands) || d.isOn(GlassSheets) || HeaderThrough.let { d.lists(it) && d.pick(it) in listOf("A", "B", "D") }
 
-    /** Layers and pages follow the back gesture (ui/BackPeek.kt); the web has none. */
-    val PredictiveBack = DevSwitch(
-        "predictive-back",
-        "Predictive back",
-        "While you swipe back, the open card, search and pages shrink under your finger and show what's below.",
-        "8Etc6fBo",
-    )
-
     /** A style of [choice] with the sliders it shares with the others: all but Slide, which has its own, and Signal, which has none. */
     private fun shares(choice: DevSwitch): (DevState) -> Boolean = { d -> d.pick(choice).let { it != null && it != BackSlide.PICK && it != BackShift.PICK } }
 
@@ -293,7 +285,7 @@ object DevSwitches {
         )
     }
 
-    // The styles of the back gesture to try (ui/BackStyle.kt). Each works on its own, whether Predictive back is on or not.
+    // How each layer goes with the back gesture (ui/BackStyle.kt); off, it only closes.
     private const val BACK = "Back gesture"
     private const val TRY_BACK = "PlCJoX50"
 
@@ -302,7 +294,7 @@ object DevSwitches {
         "back-pages",
         "Pages",
         "A: slides aside and turns transparent while the previous page slides in. B: slides off whole, the previous one follows more slowly from behind. " +
-            "C: today's preview, stronger. D: shrinks and fades, the previous one settles into place. E: one fades into the other. F: two cards side by side. " +
+            "C: shrinks and moves aside a little. D: shrinks and fades, the previous one settles into place. E: one fades into the other. F: two cards side by side. " +
             "Slide: both move to the right from either edge, the previous one solid underneath. " +
             "Signal: as Signal does it, both move 12 % of the width to the right while one fades into the other; no sliders.",
         TRY_BACK,
@@ -407,14 +399,14 @@ object DevSwitches {
         "bVpLkmST",
     )
 
-    /** How lists, islands and glass look: a group of its own in Settings, with [LookPreset]s and one reset. */
+    /** How lists, islands and glass look: a group of its own in Settings, with one reset. */
     val looks: List<DevSwitch> = listOf(
         ListHeader, HeaderThrough, HeaderDarkDay, HeaderDarkNight, HeaderTint, HeaderButtonDay, HeaderButtonNight, HeaderButtonShadow, HeaderTitle,
         ListMargin, JumpAbovePlus, ListGroups, ItemDay, ItemDayTint, ItemNight, ItemNightTint,
         Islands, IslandsSolid, GlassIslands, GlassSheets, GlassClear, GlassBlur,
     )
 
-    val all: List<DevSwitch> = listOf(QuickAccess, BarTrial, BarLabels, BarHeight, BarGap, BrowseHeight, Sheets, PredictiveBack, BackgroundSync, Meaning, Ask) + listOf(
+    val all: List<DevSwitch> = listOf(QuickAccess, BarTrial, BarLabels, BarHeight, BarGap, BrowseHeight, Sheets, BackgroundSync, Meaning, Ask) + listOf(
         BackPages, BackPageSide, BackPageFar, BackPageFade, BackPageReach,
     ) + backPagesSlide + listOf(
         BackSheets, BackSheetFar, BackSheetFade, BackSheetReach,
@@ -475,11 +467,11 @@ data class DevState(val shown: Boolean = false, val on: Set<String> = emptySet()
     internal fun withSlideKept(): DevState =
         if (on.none { it.startsWith("${DevSwitches.BackPages.name}=") } && DevSwitches.backPagesSlide.any { value(it) != null }) with(DevSwitches.BackPages, BackSlide.PICK) else this
 
-    /** What's set of [switches] to something other than usual. */
-    fun of(switches: List<DevSwitch>): Set<String> = stored(switches) - switches.mapNotNull { s -> s.usualPick?.let { "${s.name}=$it" } }.toSet()
+    /** Whether anything of [switches] is set to something other than usual. */
+    fun sets(switches: List<DevSwitch>): Boolean = (stored(switches) - switches.mapNotNull { s -> s.usualPick?.let { "${s.name}=$it" } }.toSet()).isNotEmpty()
 
-    /** Of [switches] exactly [set]; the others stay as they are. */
-    fun with(switches: List<DevSwitch>, set: Set<String>) = copy(on = on - stored(switches) + set)
+    /** All of [switches] as usual; the others stay as they are. */
+    fun without(switches: List<DevSwitch>) = copy(on = on - stored(switches))
 
     private fun stored(switches: List<DevSwitch>): Set<String> = switches.map { it.name }.toSet().let { names -> on.filter { it.substringBefore('=') in names }.toSet() }
 
@@ -491,42 +483,6 @@ data class DevState(val shown: Boolean = false, val on: Set<String> = emptySet()
     private companion object {
         /** A switch turned off that's on, or a choice that has a pick, without being set. */
         const val OFF = "off"
-    }
-}
-
-/** Looks that go well together, set at once: exactly these of [DevSwitches.looks]. */
-@Immutable
-class LookPreset(val key: String, val name: String, val desc: String, val on: Set<String>) {
-    companion object {
-        private val still = setOf("islands-solid", "list-groups=D")
-
-        val all = listOf(
-            LookPreset(
-                "one", "One surface",
-                "Header F and groups D on one background: only the title stays, rows fade out under it. Islands in a tone of their own.",
-                still + setOf("list-header-dark-light=0", "list-header-dark-dark=0", "list-header-through=C", "islands=D"),
-            ),
-            LookPreset(
-                "glass", "Glass",
-                "One surface with glass: header F, islands and sheets blur what's behind them.",
-                still + setOf("list-header-dark-light=0", "list-header-dark-dark=0", "list-header-through=B", "islands=B", "glass-islands", "glass-sheets"),
-            ),
-            LookPreset(
-                "mist", "Soft glass",
-                "Header F blurs and fades out, without an edge. Solid islands with a soft shadow.",
-                still + setOf("list-header-dark-light=0", "list-header-dark-dark=0", "list-header-through=D", "islands=B"),
-            ),
-            LookPreset(
-                "island", "Calm island",
-                "Header D turns into the island. Rows fade out before they reach it and the bar.",
-                still + setOf("list-header=D", "islands=F"),
-            ),
-            LookPreset(
-                "tint", "A touch of colour",
-                "Header F and the items with a little of the list's colour.",
-                still + setOf("list-header-tint=8", "group-item-light-tint=5", "group-item-dark-tint=8", "islands=D"),
-            ),
-        )
     }
 }
 

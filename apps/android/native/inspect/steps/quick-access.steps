@@ -43,11 +43,11 @@ wait 1200
 # A list: a look changed, and back.
 tap 89%,59%
 wait 1500
-reach dev-looks-reset
+reach dev-bar-labels
 # (Out from under the bottom bar.)
 swipe 50%,75% 50%,55%
 wait 700
-tap dev-preset-tint
+tap dev-bar-labels
 wait 1200
 tap 89%,59%
 wait 1800

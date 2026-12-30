@@ -55,7 +55,7 @@ fun PageStack(stack: List<Route>, ui: Chrome, onBack: () -> Unit, onLeaving: () 
                 val style = peek.style
                 if (style?.slides == true) Box(Modifier.fillMaxSize().drawBehind { slideShade(style, peek.value, peek.gone, peek.fading) })
                 else if (style?.shifts == true) Box(Modifier.fillMaxSize().drawBehind { shiftShade(peek.value) })
-                else Box(Modifier.fillMaxSize().graphicsLayer { alpha = peek.style?.let { BackPages.dim(it, peek.value, peek.gone) } ?: (peek.value * (1f - peek.gone)) }.background(c.sheetScrim))
+                else Box(Modifier.fillMaxSize().graphicsLayer { alpha = peek.style?.let { BackPages.dim(it, peek.value, peek.gone) } ?: 0f }.background(c.sheetScrim))
             }
         }
     }
