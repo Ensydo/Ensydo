@@ -14,7 +14,7 @@ import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.Chrome
-import com.ensydo.nativeapp.ui.Looked
+import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -22,14 +22,11 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** A routine's sheet: its ⋯ menu, Move and Share, as sheets over it (as it is) or as pages of it (a look). */
+/** A routine's sheet: its ⋯ menu, Move and Share, as pages of it. */
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-open class RoutineSheetTest : NotesComposeTest() {
-    /** The sheet's look (DevSwitches.Sheets); null: as it is. */
-    protected open val look: String? = null
-
+class RoutineSheetTest : NotesComposeTest() {
     private val sent = mutableListOf<JSONObject>()
-    protected var open by mutableStateOf<String?>("h")
+    private var open by mutableStateOf<String?>("h")
 
     private fun json(file: String) = JSONObject(javaClass.getResource("/$file.json")!!.readText())
 
@@ -52,14 +49,14 @@ open class RoutineSheetTest : NotesComposeTest() {
         }
     }
 
-    protected fun show(): RoutineLayerViewModel {
+    private fun show(): RoutineLayerViewModel {
         val vm = RoutineLayerViewModel(screens)
-        rule.setContent { Looked(look) { Box(Modifier.fillMaxSize()) { RoutineLayer(vm, remember { Chrome() }, open, { open = it }) } } }
+        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize()) { RoutineLayer(vm, remember { Chrome() }, open, { open = it }) } } }
         await { count("routine-menu-open") > 0 }
         return vm
     }
 
-    protected fun tap(tag: String, then: String) {
+    private fun tap(tag: String, then: String) {
         rule.onNodeWithTag(tag).performClick()
         await { count(then) > 0 }
         rule.waitForIdle()
@@ -105,11 +102,6 @@ open class RoutineSheetTest : NotesComposeTest() {
         assertEquals(1, sent.size)
         assertEquals(0, count("routine-details"))
     }
-}
-
-/** The same as pages of one sheet (look A). */
-open class RoutineSheetLookTest : RoutineSheetTest() {
-    override val look: String? = "A"
 
     @Test
     fun eachArrowGoesOnePageUp() {
@@ -139,7 +131,7 @@ open class RoutineSheetLookTest : RoutineSheetTest() {
     fun screenshot() {
         show()
         tap("routine-menu-open", "routine-menu")
-        captureScreenRoboImage("screenshots/routine-menu-$look-light.png")
+        captureScreenRoboImage("screenshots/routine-sheet-menu-light.png")
     }
 
     @Test
@@ -147,14 +139,6 @@ open class RoutineSheetLookTest : RoutineSheetTest() {
     fun screenshotDark() {
         show()
         tap("routine-menu-open", "routine-menu")
-        captureScreenRoboImage("screenshots/routine-menu-$look-dark.png")
+        captureScreenRoboImage("screenshots/routine-sheet-menu-dark.png")
     }
-}
-
-class RoutineSheetLookBTest : RoutineSheetLookTest() {
-    override val look = "B"
-}
-
-class RoutineSheetLookCTest : RoutineSheetLookTest() {
-    override val look = "C"
 }

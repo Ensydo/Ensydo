@@ -117,9 +117,9 @@ class CardChipTapsTest {
         compose.onNodeWithTag("card-check").assertIsOff().assertContentDescriptionEquals("Mark as done")
     }
 
-    private fun card(facts: CardFacts, assign: Boolean, look: String? = "F") {
+    private fun card(facts: CardFacts, assign: Boolean) {
         compose.setContent {
-            Looked(look) {
+            EnsydoTheme {
                 TaskCardOverlay(
                     req = CardRequest(TaskRow("t1", "Send the invoice", done = false, listId = "l1"), CardOrigin.None),
                     listName = "Home",
@@ -156,16 +156,9 @@ class CardChipTapsTest {
         assertEquals(listOf("assign", "tags"), calls)
     }
 
+    // @feature:tasks.assign
     @Test
-    fun theMenuLeavesThemToTheChipsAndAssignToWhoMay() {
-        card(facts, assign = true, look = null)
-        pick("detail-more")
-        compose.onNodeWithTag("menu-assign", useUnmergedTree = true).assertDoesNotExist()
-        compose.onNodeWithTag("menu-tags", useUnmergedTree = true).assertDoesNotExist()
-    }
-
-    @Test
-    fun theDesktopOrderAlwaysHasThem() {
+    fun theMenuHasThemBesideTheirChipsToo() {
         card(facts, assign = true)
         pick("detail-more")
         pick("menu-assign")

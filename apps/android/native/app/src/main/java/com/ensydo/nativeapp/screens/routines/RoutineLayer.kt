@@ -43,7 +43,6 @@ import com.ensydo.nativeapp.ui.UNDO_MS
 import com.ensydo.nativeapp.ui.passed
 import com.ensydo.nativeapp.ui.inSight
 import com.ensydo.nativeapp.ui.rememberHeld
-import com.ensydo.nativeapp.ui.sheetLook
 import kotlinx.coroutines.launch
 
 /**
@@ -136,8 +135,7 @@ fun BoxScope.RoutineLayer(
         )
     }
     if (open == null) toastHere(ui)
-    val look = sheetLook()
-    // On its way down (a look's) it still shows the routine it had, on the page it was on.
+    // On its way down it still shows the routine it had, on the page it was on.
     val shown = rememberHeld(open != null, open)
     EnsydoSheet(
         visible = open != null,
@@ -336,7 +334,7 @@ fun BoxScope.RoutineLayer(
     }
 }
 
-/** The pages of a routine's sheet in a [com.ensydo.nativeapp.ui.SheetLook]. */
+/** The pages of a routine's sheet. */
 private enum class RoutinePage { Details, Menu, Move, Share }
 
 /** The Routines page's toast: a check-in's or a routine write's ([CheckinEnd]), or Share's ([ShareToast]). */

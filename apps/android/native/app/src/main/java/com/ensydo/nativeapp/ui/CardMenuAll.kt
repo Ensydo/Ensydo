@@ -57,29 +57,7 @@ import com.ensydo.nativeapp.ui.lucide.User
 import kotlinx.coroutines.delay
 
 // The task card's ⋯ with everything in it at once, as the web's menu on a desktop (TaskMenuBody):
-// the usual days and the priorities one tap each. Three orders to pick from (DevSwitches.Sheets,
-// D, E and F), all in the look of [SheetLook.Tiles].
-
-/** The orders to pick from. */
-enum class MenuOrder {
-    /** The web's: what can be added, what can be set, the task's own, then the rest as rows. */
-    Desktop,
-
-    /** What's picked most first, and the rest two to a row: all of it on one screen. */
-    QuickFirst,
-
-    /** [Desktop] with the rest behind More, a page of the same sheet. */
-    DesktopMore,
-}
-
-/** The order picked in Settings › Developer; null: the menu as [sheetLook] has it. */
-@Composable
-fun menuOrder(): MenuOrder? = when (devPick(DevSwitches.Sheets)) {
-    "D" -> MenuOrder.Desktop
-    "E" -> MenuOrder.QuickFirst
-    "F" -> MenuOrder.DesktopMore
-    else -> null
-}
+// the usual days and the priorities one tap each, what's rarely picked behind More.
 
 /** What the rows of Set show and do in one tap, beside the menu's entries, whose pages they open. */
 @Immutable
@@ -109,12 +87,11 @@ private val TASK = listOf("done", "pin", "move", "copy-link", "duplicate")
 private val SET = setOf("when", "priority", "assign")
 private val GAP = 2.dp
 
-/** It has a tile or a row of its own in every order. */
+/** It has a tile or a row of its own. */
 private val CardMenuEntry.hasPlace get() = id in ADD || id in TASK || id in SET
 
-/** [entries] as [order] shows them: with [MenuOrder.DesktopMore] what has no tile or row of its own goes into [more]. */
-internal fun ordered(order: MenuOrder, entries: List<CardMenuEntry>, more: String): List<CardMenuEntry> {
-    if (order != MenuOrder.DesktopMore) return entries
+/** [entries] as the menu shows them: what has no tile or row of its own goes into [more], a page of the same sheet. */
+internal fun withMore(entries: List<CardMenuEntry>, more: String): List<CardMenuEntry> {
     val rest = entries.filter { !it.hasPlace && !it.destructive }
     if (rest.isEmpty()) return entries
     return entries.filter { it.hasPlace } + CardMenuEntry("more", more, LucidePaths.Ellipsis, sub = rest) {} + entries.filter { it.destructive }
@@ -132,33 +109,25 @@ internal fun draftMenuAdd(checklist: Boolean, onChecklist: () -> Unit, attachFro
     CardMenuEntry("drawing", stringResource(R.string.tile_drawing), LucidePaths.Signature, enabled = onDraw != null) { onDraw?.invoke() },
 )
 
-/** The menu's body in [order]. [onPick] gets a tapped entry, which may open a page. */
+/** The menu's body. [onPick] gets a tapped entry, which may open a page. */
 @Composable
-internal fun CardMenuAll(order: MenuOrder, entries: List<CardMenuEntry>, set: MenuSet, onPick: (CardMenuEntry) -> Unit, modifier: Modifier = Modifier) {
+internal fun CardMenuAll(entries: List<CardMenuEntry>, set: MenuSet, onPick: (CardMenuEntry) -> Unit, modifier: Modifier = Modifier) {
     val byId = entries.associateBy { it.id }
     val add = ADD.mapNotNull(byId::get)
     val task = TASK.mapNotNull(byId::get)
     val rest = entries.filter { !it.hasPlace }
     // Large text or a small phone: the one-tap choices go under their row, as on the web.
     val narrow = LocalConfiguration.current.screenWidthDp < NARROW * LocalDensity.current.fontScale
-    val desktop = order != MenuOrder.QuickFirst
     // A new task's four: one row, or two of two (never three and a wide one).
-    val addCols = if (add.size != 4) null else if (desktop && !narrow) 4 else 2
+    val addCols = if (add.size != 4) null else if (!narrow) 4 else 2
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (desktop) {
-            Group(R.string.menu_group_add) { TileGrid(add, addCols ?: 3, stacked = true, onPick) }
-            Group(R.string.menu_group_set) { SetRows(set, narrow, onPick) }
-            // (A new task has nothing of its own yet.)
-            if (task.isNotEmpty()) Group(R.string.menu_group_task) { TileGrid(task, if (narrow) 3 else task.size, stacked = true, onPick) }
-            val rows = rest.filter { !it.destructive }
-            if (rows.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(GAP)) {
-                rows.forEachIndexed { i, e -> EntryTile(e, joinedShape(i, rows.size), stacked = false, onPick, Modifier.fillMaxWidth()) }
-            }
-        } else {
-            SetRows(set, narrow, onPick)
-            if (task.isNotEmpty()) TileGrid(task, if (narrow) 3 else task.size, stacked = true, onPick)
-            TileGrid(add, addCols ?: if (narrow) 2 else 3, stacked = false, onPick)
-            if (rest.any { !it.destructive }) TileGrid(rest.filter { !it.destructive }, if (narrow) 1 else 2, stacked = false, onPick)
+        Group(R.string.menu_group_add) { TileGrid(add, addCols ?: 3, stacked = true, onPick) }
+        Group(R.string.menu_group_set) { SetRows(set, narrow, onPick) }
+        // (A new task has nothing of its own yet.)
+        if (task.isNotEmpty()) Group(R.string.menu_group_task) { TileGrid(task, if (narrow) 3 else task.size, stacked = true, onPick) }
+        val rows = rest.filter { !it.destructive }
+        if (rows.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(GAP)) {
+            rows.forEachIndexed { i, e -> EntryTile(e, joinedShape(i, rows.size), stacked = false, onPick, Modifier.fillMaxWidth()) }
         }
         // On its own, so nothing else is tapped for it.
         rest.filter { it.destructive }.forEach { EntryTile(it, joinedShape(0, 1), stacked = false, onPick, Modifier.fillMaxWidth()) }

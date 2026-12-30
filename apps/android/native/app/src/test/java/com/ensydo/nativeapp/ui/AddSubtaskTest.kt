@@ -8,6 +8,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -89,14 +90,14 @@ class AddSubtaskTest {
         override fun edit(doc: String, caret: String, edit: String) = error("nothing is typed here")
     }
 
-    private fun show(card: TaskRow = task, subtasks: List<TaskRow> = subs, look: String? = null) {
+    private fun show(card: TaskRow = task, subtasks: List<TaskRow> = subs) {
         rows = subtasks
-        compose.setContent { Card(card, look) }
+        compose.setContent { Card(card) }
     }
 
     @Composable
-    private fun Card(card: TaskRow, look: String?) {
-        Looked(look) {
+    private fun Card(card: TaskRow) {
+        EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 root = LocalView.current
                 focus = LocalFocusManager.current
@@ -152,7 +153,7 @@ class AddSubtaskTest {
         rows = emptyList()
         val restore = StateRestorationTester(compose)
         val lines = memoryLines()
-        restore.setContent { CompositionLocalProvider(LocalLifecycleOwner provides owner, LocalCardLines provides lines) { Card(task, null) } }
+        restore.setContent { CompositionLocalProvider(LocalLifecycleOwner provides owner, LocalCardLines provides lines) { Card(task) } }
         compose.waitForIdle()
         compose.onNodeWithTag("detail-more").performClick()
         compose.waitForIdle()
@@ -241,15 +242,8 @@ class AddSubtaskTest {
 
     // @feature:tasks.subtasks
     @Test
-    fun theMoreSheetsSubtaskOpensTheFieldOnATaskWithoutAny() = moreSheetsSubtaskOpensTheField(null)
-
-    // The all-at-once menu's Subtask tile (Settings › Developer) is the same entry, once.
-    // @feature:tasks.subtasks
-    @Test
-    fun theAllAtOnceMenusSubtaskTileOpensTheField() = moreSheetsSubtaskOpensTheField("D")
-
-    private fun moreSheetsSubtaskOpensTheField(look: String?) {
-        show(subtasks = emptyList(), look = look)
+    fun theMoreSheetsSubtaskOpensTheFieldOnATaskWithoutAny() {
+        show(subtasks = emptyList())
         compose.waitForIdle()
         compose.onNodeWithTag("subtask-add").assertDoesNotExist()
         compose.onNodeWithTag("detail-more").performClick()
@@ -302,15 +296,15 @@ class AddSubtaskTest {
         compose.onNodeWithTag("subtask-add").assertExists()
     }
 
-    // A note has no subtasks (the web's `!note`): no field, and ⋯ offers no Subtask.
+    // A note has no subtasks (the web's `!note`): no field, and ⋯ has Subtask greyed out in its place.
     // @feature:tasks.subtasks
     @Test
-    fun aNoteHasNoFieldAndNoSubtaskEntry() {
+    fun aNoteHasNoFieldAndItsSubtaskEntryIsOff() {
         show(card = task.copy(kind = "note"), subtasks = emptyList())
         compose.waitForIdle()
         compose.onNodeWithTag("detail-more").performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag("menu-subtask", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("menu-subtask").assertIsNotEnabled()
         compose.onNodeWithTag("subtask-add").assertDoesNotExist()
     }
 

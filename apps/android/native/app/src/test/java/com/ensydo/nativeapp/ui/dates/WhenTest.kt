@@ -2,7 +2,7 @@ package com.ensydo.nativeapp.ui.dates
 
 import androidx.compose.foundation.layout.Column
 import com.ensydo.nativeapp.testing.composeRule
-import com.ensydo.nativeapp.ui.Looked
+import com.ensydo.nativeapp.ui.EnsydoTheme
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -136,10 +136,7 @@ internal val daysCard = sampleCard.replace("\"countdown\":2", "\"length\":$DAYS_
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-open class WhenTest {
-    /** The sheet's look (DevSwitches.Sheets); null: as it is. */
-    protected open val look: String? = null
-
+class WhenTest {
     private val compose = composeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
@@ -159,7 +156,7 @@ open class WhenTest {
 
     private fun show(card: String, first: WhenPage = WhenPage.Main, other: OtherSource? = null) {
         val model = WhenModel.parse(JSONObject(card))
-        compose.setContent { Looked(look) { Column { WhenContent(model, first, { sent += it }, { closed++ }, other = other) } } }
+        compose.setContent { EnsydoTheme { Column { WhenContent(model, first, { sent += it }, { closed++ }, other = other) } } }
     }
 
     /** The core's answer for [reminderCard]'s start (tomorrow 10:00) at 30 minutes before (`reminder_other`), as JSON. */
@@ -646,9 +643,4 @@ open class WhenTest {
         assertEquals(emptyList<WhenEdit>(), sent)
         assertEquals(0, closed)
     }
-}
-
-/** The same with the pages sliding (look A). */
-class WhenLookTest : WhenTest() {
-    override val look: String? = "A"
 }

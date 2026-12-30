@@ -27,8 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import com.ensydo.nativeapp.PreviewSource
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -329,10 +328,8 @@ fun CardAttachButton(
     val c = LocalColors.current
     // @feature:tasks.detail-actions
     // Not chosen for the band (Settings › Appearance): no button, and ⋯ → Attach a file opens its menu.
-    val shared = LocalCardAttach.current
-    val own = remember { mutableStateOf(false) }
-    var open by (shared?.open ?: own)
-    val shown = shared?.shown ?: true
+    var open by remember { mutableStateOf(false) }
+    val shown = LocalCardAttachShown.current
     val label = stringResource(R.string.attach_file)
     Box(modifier) {
         if (shown) {
@@ -419,14 +416,5 @@ internal fun attachErrorWord(e: FilesNote.Done): Int? {
     }
 }
 
-/**
- * The band's attach button as the card has it (tasks.detail-actions): [shown] there (chosen in
- * Settings › Appearance), and [open], its menu, which ⋯ → Attach a file opens when it isn't.
- */
-class CardAttachOpen {
-    var shown by mutableStateOf(true)
-    val open: MutableState<Boolean> = mutableStateOf(false)
-}
-
-/** The card's [CardAttachOpen], for its [CardAttachButton]; none: the button shows, its menu its own. */
-val LocalCardAttach = staticCompositionLocalOf<CardAttachOpen?> { null }
+/** The attach button shows in the card's band (chosen in Settings › Appearance); the ⋯ menu offers it either way. */
+val LocalCardAttachShown = compositionLocalOf { true }

@@ -3,10 +3,7 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,7 +16,6 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -37,7 +33,6 @@ import org.robolectric.annotation.Config
 class HeadTitleComposeTest : NotesComposeTest() {
     private var title by mutableStateOf("")
     private var largest by mutableStateOf(30)
-    private var look by mutableStateOf(SUNK_STAYS)
     private var link by mutableStateOf(false)
 
     private fun header() = rule.setContent {
@@ -46,7 +41,7 @@ class HeadTitleComposeTest : NotesComposeTest() {
             val c = LocalColors.current
             val head = PageHead(title, LucidePaths.List, c.foreground, linkMark = Color.Red.takeIf { link })
             val buttons = listOf(headButton(LucidePaths.Search, "Search", "one") {}, headButton(LucidePaths.Settings2, "View", "two") {}, headButton(LucidePaths.EllipsisVertical, "More", "three") {})
-            Column { Box(Modifier.fillMaxWidth().testTag("header")) { SunkHeader(look, head, rememberSunkTones(head), buttons) } }
+            Column { Box(Modifier.fillMaxWidth().testTag("header")) { SunkHeader(head, rememberSunkTones(head), buttons) } }
         } }
     }
 
@@ -94,16 +89,13 @@ class HeadTitleComposeTest : NotesComposeTest() {
         assertTrue(endless.cut)
     }
 
-    /** At the largest and the smallest setting, and in the header that scrolls away. */
+    /** At the largest and the smallest setting. */
     @Test
     fun icon_and_buttons_keep_their_size_at_every_setting() {
         header()
         for (at in listOf(18, 40)) {
             largest = at
-            for (one in listOf(SUNK_STAYS, SUNK_AWAY)) {
-                look = one
-                assertEquals(at.toFloat(), assertOnlyTheNameChanges()[0].sp, NEAR)
-            }
+            assertEquals(at.toFloat(), assertOnlyTheNameChanges()[0].sp, NEAR)
         }
     }
 
@@ -130,48 +122,7 @@ class HeadTitleComposeTest : NotesComposeTest() {
         assertEquals(20f, mark.width.value, 0.5f)
         assertTrue(mark.right <= rule.onNodeWithTag("one").getBoundsInRoot().left)
     }
-
-    /** In the island: the icon at 20 dp, the name at 20 sp whatever it was in the header, and never into the buttons. */
-    @Test
-    fun in_the_island_every_name_is_as_large() = assertIsland()
-
-    @Test
-    @Config(fontScale = 2f)
-    fun with_large_text_too() = assertIsland()
-
-    private fun assertIsland() {
-        var at by mutableStateOf(0f)
-        val island = IntoIsland(18.dp) { at }
-        var measured by mutableStateOf("")
-        rule.setContent { EnsydoTheme {
-            BasicText(measured, Modifier.requiredWidth(2000.dp).wrapContentWidth().testTag("measured"), HeadSize(20).style, maxLines = 1)
-            Box(Modifier.width(ROOM)) { HeadTitle(PageHead(title, LucidePaths.List, Color.Black), HeadSize(largest).style, Color.Black, Modifier.testTag("row"), Modifier.testTag("name"), island) }
-        } }
-        fun box(tag: String) = rule.onNodeWithTag(tag).getBoundsInRoot()
-        for (name in names) for (max in listOf(18, 30, 40)) {
-            title = name
-            largest = max
-            at = 0f
-            rule.waitForIdle()
-            val room = ROOM - 18.dp
-            val full = box("name")
-            assertEquals(40f, full.left.value, 0.5f)
-            at = 1f
-            rule.waitForIdle()
-            val small = box("name")
-            // As wide as 20 sp letters are, or as the buttons leave.
-            measured = name
-            rule.waitForIdle()
-            val wanted = minOf(box("measured").width, room - 26.7.dp)
-            assertEquals(26.7f, small.left.value, 0.5f)
-            assertTrue("$name at $max: ${small.right}", small.right <= room + 0.5.dp)
-            assertEquals("$name at $max", wanted.value, small.width.value, 0.03f * wanted.value + 1f)
-        }
-    }
 }
 
 /** A line's height is whole pixels. */
 private const val NEAR = 0.4f
-
-/** What three buttons leave the title of the header. */
-private val ROOM = 239.dp

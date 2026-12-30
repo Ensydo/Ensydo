@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
@@ -519,8 +518,6 @@ fun BarLayer(
     /** The + is there (not during a new device's first sync, which stands in for the page: the web's `adds`). */
     plus: Boolean = true,
     here: Int? = current,
-    /** The pages, for a glass bar and Browse's glass sheet. */
-    behind: GlassSource? = null,
     /** Sync failed: Browse carries a dot ([syncFailed], the web's browse-sync-dot). */
     syncDot: Boolean = false,
 ) {
@@ -530,8 +527,6 @@ fun BarLayer(
     val haptics = rememberHaptics()
     val barShape = LocalBarShape.current
     val barBottom = Bar.bottom()
-    val look = islandLook()
-    val pane = rememberPane(behind, look.glass.blur, c.background)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
@@ -592,14 +587,12 @@ fun BarLayer(
             val gone = Modifier.overLayer { alpha = away.value }
             // The surface: shadow, fill and edge drawn from the morphing shape every frame.
             val path = remember { Path() }
-            if (barShape.pill) Canvas(Modifier.fillMaxSize().then(gone).pane(pane)) {
+            if (barShape.pill) Canvas(Modifier.fillMaxSize().then(gone)) {
                 // (Browse is a sheet of its own, below: the pill stays a pill under it.)
                 val m = if (sheet) 0f else cards.e
                 val r = morphRect(cards, w, pillX, pillTop, pillBottom, px)
                 val radius = lerpF(pillH / 2f, 26f * px, m)
-                if (look.veil) drawVeil(ui.ground.value ?: c.background, h, pillTop + pillH / 2f, pillTop - VEIL.toPx(), 1f - m)
-                // (Solid as it grows into a card: that has rows of its own to read.)
-                drawIsland(look, c, pane, path, r, radius, lerp(look.color, c.popover, m), look.clear * (1f - m))
+                drawIsland(c, path, r, radius, lerp(c.island, c.popover, m))
             }
 
             // The card's content, clipped by the shape and riding its top edge.
@@ -640,28 +633,26 @@ fun BarLayer(
             }
 
             // The pill's own row of buttons, with the capsule behind the current one.
-            if (barShape.pill) CompositionLocalProvider(LocalColors provides look.on) {
-                BarButtons(
-                    ui = ui,
-                    cards = cards,
-                    current = current,
-                    places = places,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = pillSide, end = pillSide, bottom = barBottom)
-                        .fillMaxWidth()
-                        .height(Bar.height(barShape))
-                        .then(gone),
-                    onPlace = onPlace,
-                    onSearchAgain = onSearchAgain,
-                    peek = peek,
-                    recent = recent,
-                    onStrip = onStrip,
-                    fixed = fixed,
-                    here = here,
-                    syncDot = if (syncDot) look.color.copy(alpha = 1f) else null,
-                )
-            }
+            if (barShape.pill) BarButtons(
+                ui = ui,
+                cards = cards,
+                current = current,
+                places = places,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = pillSide, end = pillSide, bottom = barBottom)
+                    .fillMaxWidth()
+                    .height(Bar.height(barShape))
+                    .then(gone),
+                onPlace = onPlace,
+                onSearchAgain = onSearchAgain,
+                peek = peek,
+                recent = recent,
+                onStrip = onStrip,
+                fixed = fixed,
+                here = here,
+                syncDot = if (syncDot) c.island else null,
+            )
 
             if (plus) PlusTargets(
                 ui = ui,
@@ -688,18 +679,16 @@ fun BarLayer(
         // and colour. Outside the bar's layer: a dragged task fades the bar, not this sheet.
         if (sheet) {
             val r = EnsydoTokens.radius.sheet
-            val glass = sheetGlass(c)
-            val under = rememberPane(behind.takeIf { glass != null }, glass?.blur ?: 0.dp, ui.ground.value ?: c.background, over = c.sheetScrim)
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .graphicsLayer { translationY = (cards.browseH + cards.padPx) * (1f - cards.e) }
                     .clip(RoundedCornerShape(topStart = r, topEnd = r))
-                    .then(if (glass == null) Modifier.background(c.popover) else Modifier.glassSheet(under, c.popover, glass.clear))
+                    .background(c.popover)
                     .testTag("browse-sheet"),
             ) {
-                CompositionLocalProvider(LocalColors provides remember(c, glass) { c.on(glass) }) { browse() }
+                browse()
             }
         }
 

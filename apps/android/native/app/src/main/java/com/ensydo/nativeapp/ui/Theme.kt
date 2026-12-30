@@ -58,9 +58,8 @@ internal fun contrast(a: Color, b: Color): Float {
     return maxOf(x, y) / minOf(x, y)
 }
 
-/** Small text's least contrast (WCAG AA), and large text's and icons'. */
+/** Small text's least contrast (WCAG AA). */
 internal const val READS = 4.5f
-internal const val SHOWS = 3f
 
 /** This colour, moved towards [to] only as far as it takes to reach [least] against [ground]. */
 internal fun Color.readOn(ground: Color, to: Color, least: Float = READS): Color {
@@ -132,7 +131,7 @@ internal fun pageTokens(dark: Boolean, page: String?): com.ensydo.nativeapp.ui.t
 /** One layer of a CSS box-shadow (no spread). */
 data class ShadowLayer(val dy: Dp, val blur: Dp, val color: Color)
 
-/** How much nearer the text the quiet texts are on a tint ([EnsydoColors.onTint]). */
+/** How much nearer the text the quiet texts are on a ground of its own ([EnsydoColors.greyPage]). */
 private const val TINT_QUIET = 0.25f
 /** Text on a light fill in either theme: the light theme's foreground. */
 private val DARK_INK = LightColors.foreground
@@ -168,12 +167,6 @@ class EnsydoColors(val dark: Boolean, private val page: String? = null, private 
         Under.Page -> t.cardsCard
         Under.Sheet -> if (dark) Ok.mix(t.foreground, t.popover, 0.07f) else t.cardsCard
     }
-
-    /** These colours on the tinted surface [fill] (ListGroups): the quiet and coloured texts as much stronger as they need to read there. */
-    fun onTint(fill: Color) = EnsydoColors(dark, page, ground = fill)
-
-    /** These colours on glass that looks like [worst] at its worst: the quiet and coloured texts as strong as that takes. */
-    fun onGlass(worst: Color) = EnsydoColors(dark, page, ground = worst, under)
 
     private fun quiet(ink: Color) = if (ground == null) ink else Ok.mix(t.foreground, ink, TINT_QUIET).readOn(ground, t.foreground)
 

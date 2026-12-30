@@ -1,4 +1,4 @@
-# Header F's section titles that stay under the header (6aetNYqr): the menu and a fold on the title that
+# The section titles that stay under the header (6aetNYqr): the menu and a fold on the title that
 # stays, a task dragged up to it, Today, Upcoming, and in the dark.
 tap nav-browse
 wait 900

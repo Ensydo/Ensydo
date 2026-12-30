@@ -75,9 +75,8 @@ fun BulkBar(
     modifier: Modifier = Modifier,
     /** Counts asks to open More from elsewhere (a right-click on a picked row); each new one opens it. */
     moreAsked: Int = 0,
-    /** The pages, for a glass bar. */
-    behind: GlassSource? = null,
 ) {
+    val c = LocalColors.current
     if (onMove != null) {
         val moveKey = LocalMoveKey.current
         val move by rememberUpdatedState(onMove)
@@ -93,34 +92,32 @@ fun BulkBar(
         }
     }
     val count = stringResource(R.string.batch_count, selection.ids.size)
-    val look = islandLook()
     Row(
         modifier
             .padding(start = Bar.edge(BarShape.Five), end = Bar.edge(BarShape.Five), bottom = Bar.bottom())
             .fillMaxWidth()
             .height(Bar.height(BarShape.Five))
-            .islandPill(look, behind)
+            .islandPill()
             // (A tap beside its buttons isn't one on the row behind it.)
             .pointerInput(Unit) {}
             .testTag("bulk-bar")
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val on = look.on
-        BarButton(stringResource(R.string.batch_clear), "bulk-clear", onClear) { Ico(LucidePaths.X, on.foreground, ICON) }
-        SelectedCount(count, selection.ids.size, on.foreground, Modifier.weight(1f))
+        BarButton(stringResource(R.string.batch_clear), "bulk-clear", onClear) { Ico(LucidePaths.X, c.foreground, ICON) }
+        SelectedCount(count, selection.ids.size, c.foreground, Modifier.weight(1f))
         if (selection.dates != null) {
-            BarButton(stringResource(R.string.batch_date), "bulk-date", onDate) { Ico(LucidePaths.CalendarDays, on.mutedForeground, ICON) }
+            BarButton(stringResource(R.string.batch_date), "bulk-date", onDate) { Ico(LucidePaths.CalendarDays, c.mutedForeground, ICON) }
         }
         if (selection.open > 0) {
-            BarButton(stringResource(R.string.batch_done), "bulk-done", onDone) { Ico(LucidePaths.CircleCheck, on.mutedForeground, ICON) }
+            BarButton(stringResource(R.string.batch_done), "bulk-done", onDone) { Ico(LucidePaths.CircleCheck, c.mutedForeground, ICON) }
         }
         if (onMove != null) {
-            BarButton(stringResource(R.string.batch_move), "bulk-move", onMove) { Ico(LucidePaths.FolderInput, on.mutedForeground, ICON) }
+            BarButton(stringResource(R.string.batch_move), "bulk-move", onMove) { Ico(LucidePaths.FolderInput, c.mutedForeground, ICON) }
         }
-        BarButton(stringResource(R.string.tags), "bulk-tags", onTags) { Ico(LucidePaths.Tag, on.mutedForeground, ICON) }
+        BarButton(stringResource(R.string.tags), "bulk-tags", onTags) { Ico(LucidePaths.Tag, c.mutedForeground, ICON) }
         Box {
-            BarButton(stringResource(R.string.batch_more), "bulk-more", { more = true }) { Ico(LucidePaths.Ellipsis, on.mutedForeground, ICON) }
+            BarButton(stringResource(R.string.batch_more), "bulk-more", { more = true }) { Ico(LucidePaths.Ellipsis, c.mutedForeground, ICON) }
             EnsydoMenu(more, { more = false }, Modifier.testTag("bulk-more-menu")) {
                 EnsydoMenuItem(
                     stringResource(if (selection.pinned) R.string.batch_unpin else R.string.batch_pin),

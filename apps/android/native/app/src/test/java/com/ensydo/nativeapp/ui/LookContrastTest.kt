@@ -1,9 +1,7 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.ui.tokens.DarkPages
 import com.ensydo.nativeapp.ui.tokens.LightPages
 import org.junit.Assert.assertEquals
@@ -33,27 +31,6 @@ class LookContrastTest {
         assertEquals(low.entries.joinToString("\n"), 0, low.size)
     }
 
-    @Test
-    fun `text on a group reads in every colour`() = each { theme, c, name, tone ->
-        for (look in DevSwitches.ListGroups.options) {
-            val t = GroupLook.named(look)!!.tint(tone, c)
-            for ((ground, fill, on) in listOf(Triple("rows", t.fill, t.colors), Triple("selected", t.strong, t.strongColors))) {
-                for ((ink, color) in mapOf("title" to on.foreground, "details" to on.rowDetails, "muted" to on.mutedForeground, "late" to on.lateText, "today" to on.todayText)) {
-                    see("$look $theme $ground $ink", name, color, fill, 4.5f)
-                }
-            }
-            // (A row's detail icons are drawn over it at a part of their colour.)
-            for ((ground, fill, on) in listOf(Triple("rows", t.fill, t.colors), Triple("selected", t.strong, t.strongColors))) {
-                for ((ink, color) in mapOf("details" to on.rowDetails, "late" to on.lateText, "today" to on.todayText)) {
-                    see("$look $theme $ground $ink icon", name, color.copy(alpha = on.detailIcon).compositeOver(fill), fill, 3f)
-                }
-            }
-            see("$look $theme hint", name, t.hint, t.cap, 4.5f)
-            see("$look $theme heading icon", name, t.icon(tone), t.cap, 3f)
-            t.ink?.let { see("$look $theme heading", name, it, t.cap, 4.5f) }
-        }
-    }
-
     /** What the owner asked for (2026-12-23): an item's surface is lighter than what it lies on, in every theme. */
     @Test
     fun `an item is lighter than the page or sheet under it`() {
@@ -64,15 +41,6 @@ class LookContrastTest {
         }
     }
 
-    @Test
-    fun `the header reads in every colour`() = each { theme, c, name, tone ->
-        for (look in listOf("A", "B", "C")) {
-            val t = headerTones(look, PageHead("Work", emptyList(), tone), c)
-            see("$look $theme title", name, t.ink, t.surface, 3f)
-            see("$look $theme line", name, t.quiet, t.surface, 4.5f)
-            see("$look $theme button", name, t.ink, t.button, 3f)
-        }
-    }
     /** The owner's header at every setting of its background: its title and the clock, which has its colour, read. */
     @Test
     fun `the darker header reads however it's set`() = each { theme, c, name, tone ->
@@ -134,46 +102,6 @@ class LookContrastTest {
         }
     }
 
-    /** Groups D's items at every setting (6XKp4yOX): every text on them reads, selected too. */
-    @Test
-    fun `an item reads however its colour is set`() = each { theme, c, name, tone ->
-        for (by in if (c.dark) listOf(-40, -10, 0, 12, 25) else listOf(0, 8, 30)) for (tint in listOf(0, 10, 40)) {
-            val t = GroupLook.named("D")!!.tint(tone, c, ItemTone(by, tint))
-            for ((fill, on) in listOf(t.fill to t.colors, t.strong to t.strongColors)) {
-                for ((ink, color) in mapOf("title" to on.foreground, "details" to on.rowDetails, "muted" to on.mutedForeground, "late" to on.lateText, "today" to on.todayText)) {
-                    see("$by $tint $theme $ink ${fill == t.strong}", name, color, fill, 4.5f)
-                }
-            }
-        }
-    }
-
-    /** Islands, the header that stays and sheets, over a page full of text: as clear as they're set, quiet text gets stronger. */
-    @Test
-    fun `text on glass reads at every setting`() = each { theme, c, name, tone ->
-        for (clear in listOf(0f, 0.3f, 0.5f, 0.8f)) for (blur in listOf(0.dp, 6.dp, 20.dp)) {
-            val glass = GlassLook(clear, blur)
-            for (apart in DevSwitches.Islands.options + null) {
-                val look = IslandLook.of(apart, glass, c)
-                val under = worst(look.color, c.foreground, look.clear, blur)
-                see("$apart $clear $blur $theme title", name, look.on.foreground, under, 4.5f)
-                see("$apart $clear $blur $theme quiet", name, look.on.mutedForeground, under, 4.5f)
-                if (look.worst != null) see("$apart $clear $blur $theme section", name, look.ink(tone), under, 4.5f)
-            }
-            for (darker in listOf(0, 5, 20, 30)) {
-                val surface = sunkSurface(tone, c, darker, 20)
-                see("header $darker $clear $blur $theme title", name, c.foreground, worst(surface, c.foreground, clearOn(surface, c.foreground, clear, blur), blur), 4.5f)
-            }
-            for (sheet in listOf(c, c.greySheet)) {
-                val set = glass.copy(clear = clearOn(sheet.popover, sheet.foreground, clear, blur, sheet.sheetScrim))
-                val under = worst(sheet.popover, sheet.foreground, set.clear, blur, sheet.sheetScrim)
-                see("sheet $clear $blur $theme quiet", name, sheet.on(set).mutedForeground, under, 4.5f)
-                see("sheet $clear $blur $theme details", name, sheet.on(set).rowDetails, under, 4.5f)
-            }
-        }
-        // Blurred, it's as clear as it's set.
-        assertEquals("$theme: the usual glass", 0.5f, clearOn(c.popover, c.foreground, 0.5f, 20.dp), 0.001f)
-    }
-
     /**
      * The view switcher's pill and a chosen filter's ground on the header, from white to as dark as it goes
      * and with the buttons set to none too (XZb9lxV5): it shows by its colour or its shadow, its words read.
@@ -181,7 +109,7 @@ class LookContrastTest {
     @Test
     fun `what's chosen shows on the header`() = each { theme, c, name, tone ->
         for (darker in listOf(0, 5, 10, 20, 30, 50)) for (tint in listOf(0, 20)) for (strength in listOf(0, 50, 100)) {
-            val t = sunkTones(tone, c, darker, tint, strength, straight = false)
+            val t = sunkTones(tone, c, darker, tint, strength)
             val s = switchTones(t, c)
             val at = "$darker $tint $strength $theme"
             assertEquals("$at $name", 1f, s.pill.alpha)
@@ -196,8 +124,8 @@ class LookContrastTest {
     @Test
     fun `without the button shadow there is none`() = each { theme, c, name, tone ->
         for (darker in listOf(0, 5, 20, 50)) for (tint in listOf(0, 20)) for (strength in listOf(0, 50, 100, 200)) {
-            val usual = sunkTones(tone, c, darker, tint, strength, straight = false)
-            val off = sunkTones(tone, c, darker, tint, strength, straight = false, shadow = false)
+            val usual = sunkTones(tone, c, darker, tint, strength)
+            val off = sunkTones(tone, c, darker, tint, strength, shadow = false)
             val at = "$darker $tint $strength $theme $name"
             assertEquals(at, listOf(0f, 0f), listOf(off.lift, off.chosenLift))
             assertEquals(at, listOf(usual.surface, usual.ink, usual.button, usual.action, usual.chosen), listOf(off.surface, off.ink, off.button, off.action, off.chosen))
