@@ -257,6 +257,14 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     expect(builds.filter((l) => !/maven-central-mirror\.gradle/.test(l))).toEqual([]);
   });
 
+  // Robolectric downloads outside Gradle's repositories and asks once: a 429 is a red test class (5Pc6Ajlu).
+  it("Robolectric's Android jars come from the copy too", () => {
+    const init = new URL('../../../apps/android/maven-central-mirror.gradle', import.meta.url);
+    expect(readFileSync(init, 'utf8')).toMatch(
+      /^\s*systemProperty 'robolectric\.dependency\.repo\.url', copyUrl\b/m,
+    );
+  });
+
   it('the native unit tests get the real core, else the tests that use it are skipped', () => {
     const native = read('native-app.yml');
     const host = '"$RUNNER_TEMP/rust-core/host';
