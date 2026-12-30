@@ -54,7 +54,7 @@ public struct Undoable: Hashable, Sendable {
     ![
       "startDone", "startLater", "guideDone", "guideDoneAway", "usageThanks", "usageClosed",
       "draftMoved", "draftDeleted", "crashed", "routineMoved",
-      "routineLeft", "routineUnwatched",
+      "routineLeft", "routineUnwatched", "routineInvited", "routineInviteFailed",
     ].contains(kind)
   }
   /// Of one task, its card shows the change: nothing is said.
@@ -67,6 +67,8 @@ public struct Undoable: Hashable, Sendable {
   public let inbox: Bool
   /// The list archived or deleted.
   public let name: String?
+  /// Who was invited to a routine's list.
+  public private(set) var names: [String] = []
   /// To the archive, not out of it.
   public let archived: Bool
   /// A repeating task's next date, once it moved on; the date a dropped one took.
@@ -120,8 +122,9 @@ public struct Undoable: Hashable, Sendable {
     self.guide = guide
   }
 
-  init(kind: String, name: String? = nil, list: String? = nil) {
+  init(kind: String, name: String? = nil, list: String? = nil, names: [String] = []) {
     self.kind = kind
+    self.names = names
     self.name = name
     self.list = list
     undo = 0
@@ -417,6 +420,9 @@ public final class Session {
   public private(set) var purging: Set<String> = []
   /// What a tap on a routine asks before it's written: a sheet over any page.
   public var routineAsk: RoutineAsk?
+  /// What a routine's Share asks before an invitation goes out, one after the other: a sheet over
+  /// any page too, as the one it was shared from is gone when the routine moved.
+  public private(set) var shareAsks: [RoutineShareAsk] = []
   /// A write that failed, for the user to read.
   public var problem: String?
   /// Reads the pages of links for their titles.
@@ -1698,6 +1704,8 @@ public final class Session {
     // One on its way out for good stays: its Undo can't be pressed any more.
     purging = []
     if undoable?.purge != nil { undoable = nil }
+    // Of this account's lists.
+    shareAsks = []
     hub.attach(nil)
     driver?.close()
     driver = nil
@@ -2409,6 +2417,26 @@ public final class Session {
     send("routine", "move", fields)
   }
 
+  /// Shared with the people ticked, and with nobody else: the core works out what that takes.
+  func shareRoutine(
+    _ id: String, _ picks: [RoutineShare.Pick], _ mode: RoutineEditor.Page.Mode, widen: Bool
+  ) {
+    send(
+      "routine", "share",
+      [
+        "id": .string(id), "picks": .array(picks.map(\.json)), "mode": .string(mode.rawValue),
+        "widen": .bool(widen), "locale": .string(locality().language), "local": .bool(server == nil),
+      ])
+  }
+
+  /// Yes: the changed key is trusted as shown, or someone without an account gets an email.
+  public func answer(_ ask: RoutineShareAsk, _ yes: Bool) {
+    guard let i = shareAsks.firstIndex(of: ask) else { return }
+    shareAsks.remove(at: i)
+    guard yes else { return }
+    send("routine", "answer", ["ask": ask.json, "locale": .string(locality().language)])
+  }
+
   /// In one of the user's own categories; nil: in none.
   public func file(routine id: String, in category: String?) {
     send("routine", "file", ["id": .string(id), "category": category.map(JSON.string) ?? .null])
@@ -2502,6 +2530,11 @@ public final class Session {
       }
       if let error, let list = call["unshare"]?.string {
         stillShared = .init(list: list, inside: error == "still_in_lists")
+      } else if let end = RoutineShareEnd(call: call), end.says != nil || !end.asks.isEmpty {
+        // With an error too: some of it was done, which is what it says.
+        if let says = end.says { undoable = says }
+        shareAsks += end.asks
+        if let error, Self.sessionGone.contains(where: error.contains) { askWhetherEnded() }
       } else if let error {
         // These say so where they're shown: a sync in its status, an import on its page. And an
         // ended login locks the app, which says why.

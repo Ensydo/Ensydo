@@ -131,6 +131,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both routines-today -demo YES -routines YES
   both routine-new -demo YES -tab routines -newroutine YES
   both routine -demo YES -routines YES -routine Stretch
+  both routine-share -demo YES -routines YES -routine Stretch -share YES
   both routine-amount -demo YES -routines YES -routine Read
   xcrun simctl ui "$sim" content_size accessibility-large
   shot today-large-text -demo YES
@@ -165,6 +166,7 @@ calendar-rings testRoutineRings
 detail-actions testDetailActions
 routine-new testNewRoutine
 routine-move testMoveRoutine
+routine-share testShareRoutine
 routine-category testRoutineCategory
 list-new testNewList
 dragging testDragging

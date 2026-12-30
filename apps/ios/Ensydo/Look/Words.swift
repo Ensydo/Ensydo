@@ -391,6 +391,11 @@ enum Words {
       } else {
         String(localized: "“\(listName(done))” is only yours again")
       }
+    case "routineInvited":
+      String(localized: "Invited \(names(done.names)) to “\(name(done.list ?? ""))”")
+    case "routineInviteFailed":
+      String(
+        localized: "Not everyone could be invited: share it with them again in a moment.")
     case "categoryDeleted": String(localized: "Category deleted; its routines stay")
     case "routineUnwatched": String(localized: "You stopped watching “\(listName(done))”")
     case "routineLeft": String(localized: "You left “\(listName(done))”")

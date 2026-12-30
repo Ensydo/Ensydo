@@ -643,6 +643,14 @@ private struct Says: ViewModifier {
     .sheet(item: $asked) {
       RoutineAskSheet(ask: $0, hub: session.hub).says().tint(Tone.primaryText)
     }
+    // @feature:share.routines
+    .sheet(item: .init(get: { here ? session.shareAsks.first : nil }, set: { _ in })) { ask in
+      InviteQuestion(question: ask.question) { session.answer(ask, $0) }
+        .padding(.horizontal, 16).padding(.top, 28).padding(.bottom, 24)
+        .fitted()
+        .interactiveDismissDisabled()
+        .tint(Tone.primaryText)
+    }
     .onChange(of: session.crashAsk?.id) {
       guard here, let ask = session.crashAsk else { return }
       crash = ask
