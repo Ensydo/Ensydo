@@ -231,6 +231,101 @@ extension SessionTests {
     #expect(after.card.often.say == "never")
   }
 
+  // @feature:habits.sidebar
+  @Test func thePageShowsTheRoutinesChosen() async throws {
+    let s = try await started()
+    let run = try await made(s, "Run")
+    _ = try await made(s, "Smoking", [.kind(.avoid)])
+    s.change(.add("Health"))
+    var switches = RoutineSwitches()
+    func page(_ so: @escaping @Sendable (RoutinesPage) -> Bool) async throws -> RoutinesPage {
+      try await screen(s, .routines(.table, switches), as: RoutinesPage.self, until: so)
+    }
+    func names(_ page: RoutinesPage) -> Set<String> {
+      Set(page.groups.flatMap(\.routines).map(\.name))
+    }
+    func row(_ page: RoutinesPage, _ key: String) throws -> RoutineLayers.Row {
+      let all = page.layers.kinds + page.layers.categories + page.layers.lists
+      return try #require(all.first { $0.key == key }, "\(all.map(\.key))")
+    }
+
+    var now = try await page { $0.totalCount == 2 && $0.layers.kinds.count > 1 }
+    #expect(now.shownCount == 2 && now.layers.hidden == 0 && !now.layers.todayOnly)
+    let avoid = try row(now, "kind:avoid")
+    #expect(avoid.mark == .kind(.avoid) && avoid.shown && !avoid.soloed)
+
+    // A kind is this device's: off, on again.
+    s.changeRoutines(avoid.toggle, &switches)
+    #expect(switches.kindsHidden == ["avoid"])
+    now = try await page { $0.shownCount == 1 }
+    #expect(names(now) == ["Run"] && now.layers.hidden == 1)
+    s.changeRoutines(try row(now, "kind:avoid").toggle, &switches)
+    #expect(switches == RoutineSwitches())
+
+    // Soloed, then no more; only this.
+    s.changeRoutines(avoid.soloing, &switches)
+    now = try await page { $0.shownCount == 1 }
+    #expect(names(now) == ["Smoking"])
+    #expect(try row(now, "kind:avoid").soloed)
+    #expect(try !row(now, "kind:build").shown)
+    // It stays through the app being closed.
+    #expect(RoutineSwitches(stored: switches.stored) == switches)
+    s.changeRoutines(try row(now, "kind:avoid").soloing, &switches)
+    #expect(switches == RoutineSwitches())
+    s.changeRoutines(try #require(avoid.only), &switches)
+    now = try await page { $0.shownCount == 1 }
+    #expect(names(now) == ["Smoking"])
+    s.changeRoutines(now.layers.showAll, &switches)
+    now = try await page { $0.shownCount == 2 }
+
+    // A place is synced: hidden for a page without any switch of its own too.
+    s.changeRoutines(try row(now, "mine").toggle, &switches)
+    #expect(switches == RoutineSwitches())
+    now = try await page { $0.allHidden }
+    #expect(now.any && now.shownCount == 0 && now.totalCount == 2)
+    s.changeRoutines(now.layers.showAll, &switches)
+    now = try await page { $0.shownCount == 2 }
+    s.changeRoutines(now.layers.hideAll, &switches)
+    now = try await page { $0.allHidden }
+    s.changeRoutines(now.layers.showAll, &switches)
+    now = try await page { $0.shownCount == 2 }
+
+    // Every weekday but this Tuesday: it isn't relevant today.
+    let editor = RoutineEditor(s)
+    editor.start(run)
+    editor.change(.preset("weekdays"))
+    editor.change(.day(2))
+    #expect(await editor.save() != nil)
+    switches.todayOnly = true
+    now = try await page { $0.layers.todayOnly && $0.shownCount == 1 }
+    #expect(names(now) == ["Smoking"])
+    #expect(s.problem == nil)
+  }
+
+  @Test func theSwitchesTakeWhatATapChanges() throws {
+    func act(_ text: String) throws -> RoutineLayers.Act {
+      try JSONDecoder().decode(
+        RoutineLayers.Act.self,
+        from: Data(#"{"hidden":{"show":[],"hide":[]},\#(text)}"#.utf8))
+    }
+    var switches = RoutineSwitches()
+    #expect(RoutineSwitches(stored: Data()) == switches)
+    switches.apply(try act(#""solo":{"add":["mine","cat:a","kind:build","list:b"]}"#))
+    // One more of a kind adds up, each once.
+    switches.apply(try act(#""solo":{"add":["mine","people"],"remove":["list:b"]}"#))
+    #expect(switches.solo == ["mine", "cat:a", "kind:build", "people"])
+    switches.apply(try act(#""solo":{"clear":"place","add":["list:b"]}"#))
+    #expect(switches.solo == ["cat:a", "kind:build", "list:b"])
+    switches.apply(try act(#""solo":{"clear":"cat"}"#))
+    switches.apply(try act(#""solo":{"clear":"kind"}"#))
+    #expect(switches.solo == ["list:b"])
+    switches.apply(try act(#""kindsHidden":{"add":["avoid"]}"#))
+    switches.apply(try act(#""kindsHidden":{"set":["build","chore"],"remove":["chore"]}"#))
+    #expect(switches.kindsHidden == ["build"])
+    switches.apply(try act(#""solo":{"clear":"all"},"kindsHidden":{"set":[]}"#))
+    #expect(switches == RoutineSwitches())
+  }
+
   // @feature:habits.archive-delete
   @Test func aRoutineIsEditedArchivedAndDeleted() async throws {
     let s = try await started()

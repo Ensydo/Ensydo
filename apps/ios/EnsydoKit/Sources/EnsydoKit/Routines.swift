@@ -199,6 +199,12 @@ public struct RoutinesPage: Hashable, Sendable, Decodable {
   public let archived: [Archived]
   /// There are routines, shown or not.
   public let any: Bool
+  /// There are, and none of them shows.
+  public let allHidden: Bool
+  /// How many show, of how many.
+  public let shownCount: Int
+  public let totalCount: Int
+  public let layers: RoutineLayers
   public let today: String
   public let view: Look
   /// The table's days, or a week's; today the last.
