@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::calendars::create_personal;
 use super::gone::habit_here;
-use super::items::MAX_FORMER_IDS;
+use super::items::{Copies, MAX_FORMER_IDS};
 use super::write::{
     fresh, key_id_for, list_there, update_entries, update_fields, update_fields_typed,
 };
@@ -115,7 +115,7 @@ async fn log_key<St: StorageAdapter, T: Transport, Sh: Shell>(
 }
 
 /// `habitPrefsRecordId`
-async fn prefs_id<St: StorageAdapter, T: Transport, Sh: Shell>(
+pub(super) async fn prefs_id<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     habit: &str,
 ) -> Result<String> {
@@ -189,7 +189,20 @@ pub async fn create_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
     values: &Obj,
     list_id: Option<&str>,
 ) -> Result<String> {
-    make_habit(engine, values, list_id, None).await
+    let (id, records) = habit_records(engine, values, list_id, None).await?;
+    let refs: Vec<RecordRef> = records.iter().map(|(r, _)| r.clone()).collect();
+    engine
+        .write_many(
+            &refs,
+            |_, r| {
+                let of = records.iter().find(|(x, _)| x.id == r.id);
+                of.map(|(_, p)| p.clone())
+                    .ok_or_else(|| fail(format!("No record {}", r.id)))
+            },
+            true,
+        )
+        .await?;
+    Ok(id)
 }
 
 /// What a move makes a copy of.
@@ -220,13 +233,14 @@ const KEPT_BY_MOVE: &[&str] = &[
     "createdBy",
 ];
 
-/// [`create_habit`], or the copy a move makes.
-async fn make_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
+/// What [`create_habit`] writes, or a move for its copy: the habit first, then this user's
+/// habitPrefs. With its ID.
+async fn habit_records<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     values: &Obj,
     list_id: Option<&str>,
     moved: Option<Moved<'_>>,
-) -> Result<String> {
+) -> Result<(String, [(RecordRef, Obj); 2])> {
     let id = new_id(&mut ShellRandom(&engine.shell));
     let t = engine.now();
     let (mut own, mine) = split_habit(values, None);
@@ -288,28 +302,13 @@ async fn make_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
     prefs.insert("type".into(), json!("habitPrefs"));
     prefs.insert("schema".into(), json!(PAYLOAD_SCHEMA));
     prefs.extend(fresh(&pf, &t, "habitPrefs"));
-    let refs = [
-        RecordRef {
-            space_id,
-            id: id.clone(),
-            key_id,
-        },
-        personal_ref(engine, prefs_id),
-    ];
-    engine
-        .write_many(
-            &refs,
-            |_, r| {
-                Ok(if r.id == id {
-                    payload.clone()
-                } else {
-                    prefs.clone()
-                })
-            },
-            true,
-        )
-        .await?;
-    Ok(id)
+    let habit = RecordRef {
+        space_id,
+        id: id.clone(),
+        key_id,
+    };
+    let own = personal_ref(engine, prefs_id);
+    Ok((id, [(habit, payload), (own, prefs)]))
 }
 
 /// Gives a moved habit's copy ([`KEPT_BY_MOVE`]) the values of the original, with their times.
@@ -817,7 +816,7 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
     }
     let from_list = truthy(h.get("listId"));
     let from_space = str_field(&h, "spaceId").unwrap_or("").to_owned();
-    let mut copied: Vec<LocalRecord> = logs_of(engine, &from_space, id).await?;
+    let logs = logs_of(engine, &from_space, id).await?;
     let prefs = prefs_id(engine, id).await?;
     let mine = engine.storage.get(&prefs).await?;
     let mine = mine.as_ref().and_then(|r| r.payload.as_ref());
@@ -830,40 +829,30 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
         former: moved_from,
         joined: from_list && list_id.is_some(),
     };
-    let copy = make_habit(engine, &values, list_id, Some(moved)).await?;
-    let logs = logs_for(engine, &copied, &copy, list_id, from_list, &h).await?;
-    if !logs.is_empty() {
-        let refs: Vec<RecordRef> = logs.values().map(|(r, _)| r.clone()).collect();
-        engine
-            .write_many(
-                &refs,
-                |_, r| {
-                    logs.get(&r.id)
-                        .map(|(_, p)| p.clone())
-                        .ok_or_else(|| fail(format!("No log {}", r.id)))
-                },
-                true,
-            )
-            .await?;
-    }
+    let (copy, records) = habit_records(engine, &values, list_id, Some(moved)).await?;
+    let made = logs_for(engine, &logs, &copy, list_id, from_list, &h).await?;
+    let mut records: IndexMap<String, (RecordRef, Obj)> = records
+        .into_iter()
+        .map(|(r, p)| (r.id.clone(), (r, p)))
+        .collect();
+    records.extend(made);
+    // Conditional, as a task's move: the days another device checked in meanwhile come back and go
+    // to the copy. One this move didn't copy stays, and is brought over by the next sync.
+    let copied: Vec<LocalRecord> = from.into_iter().chain(logs).collect();
+    let mut originals: Vec<String> = copied.iter().map(|r| r.id.clone()).collect();
+    originals.push(prefs);
+    // All in one write, and noted: closing the app in the middle never leaves it in both places, or
+    // a copy without its days (jWqldRVE).
+    let mut copies = Copies::of_routine(records, originals, copied);
+    copies.write(engine).await?;
     // Dropped meanwhile: the habit stays where it is, with no copy of it left.
     if let Some(l) = list_id
         && let Err(e) = list_there(engine, l).await
     {
-        let mut made = vec![copy.clone()];
-        made.extend(habit_records_of(engine, &made, None).await?);
-        engine.purge(&made, &[], &[]).await?;
+        copies.undo(engine).await?;
         return Err(e);
     }
-    // Conditional, as a task's move: the days another device checked in meanwhile come back and go
-    // to the copy. One this move didn't copy stays, and is brought over by the next sync.
-    copied.extend(from);
-    let mut purged: Vec<String> = copied.iter().map(|r| r.id.clone()).collect();
-    purged.push(prefs);
-    // Only once the copy and its days are on the server.
-    let mut copies = vec![copy.clone()];
-    copies.extend(logs.into_keys());
-    engine.purge(&purged, &copied, &copies).await?;
+    copies.finish(engine).await?;
     engine.look_at_moves(std::slice::from_ref(&copy)).await?;
     Ok(copy)
 }
@@ -880,7 +869,7 @@ fn former_with(f: &Obj, id: &str) -> Value {
 }
 
 /// A habit's habitLogs in its space.
-async fn logs_of<St: StorageAdapter, T: Transport, Sh: Shell>(
+pub(super) async fn logs_of<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     space_id: &str,
     habit: &str,
@@ -1006,6 +995,50 @@ async fn logs_for<St: StorageAdapter, T: Transport, Sh: Shell>(
         logs.insert(id, (r, log_payload(copy, &user, year, &days)));
     }
     Ok(logs)
+}
+
+/// Before a routine's move cut off is finished ([`super::items::finish_cut_moves`]): what this user
+/// set for the old one since (order, category, reminders) goes to the copy, as its habitPrefs go
+/// unconditionally. False, and nothing done, where one of the two was archived or taken out since:
+/// seen twice, that may have been the one too many.
+pub(super) async fn bring_prefs<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    old: &str,
+    copy: &str,
+) -> Result<bool> {
+    let ids = [prefs_id(engine, old).await?, prefs_id(engine, copy).await?];
+    let there = engine.storage.get_many(&ids).await?;
+    let [was, now] = [0, 1].map(|i| there.get(i)?.as_ref()?.payload.as_ref());
+    let archived = |p: Option<&Obj>| p.is_some_and(|p| truthy(fields_of(p).get("archivedAt")));
+    if archived(was) != archived(now) {
+        return Ok(false);
+    }
+    let (Some(was), Some(now)) = (was, now) else {
+        return Ok(true);
+    };
+    let both = |now: &Obj| -> Result<Obj> {
+        let mut both = merge_payloads(now, was, None)?;
+        // Which routine it's for, and where that came from, stay the copy's.
+        if let Some(Value::Object(f)) = both.get_mut("fields") {
+            for name in ["habit", "formerIds"] {
+                if let Some(v) = fields_of(now).get(name) {
+                    f.insert(name.into(), v.clone());
+                }
+            }
+        }
+        Ok(both)
+    };
+    if both(now)? != *now {
+        // As it is when it's written: another tab may have changed it since. (Gone since, this
+        // fails, and the next start finds it so.)
+        let [_, id] = &ids;
+        engine
+            .write(&personal_ref(engine, id.clone()), |now| {
+                both(now.ok_or_else(|| fail(format!("No settings of habit {copy}")))?)
+            })
+            .await?;
+    }
+    Ok(true)
 }
 
 /// Two members' check-ins of one day as one (`sum_days`), as new as the newer one.
