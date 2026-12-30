@@ -67,7 +67,6 @@ export const ENGINE_WRITES = [
   'deleteSpace',
   'restoreBackup',
   'forgetRescued',
-  'startFrom',
 ];
 
 /**
