@@ -34,7 +34,7 @@ _Missing:_ passkeys, which need the paid account (associated domains, step 4).
 
 ### 3. What people do every day (built)
 
-Notes written with their looks, comments, attachments, editing their pictures, drawings, sharing, groups, Updates, the calendar with its Plan mode, boards, notebooks, import, templates, first steps and tips.
+Dragging the plus to where a task goes, notes written with their looks, comments, attachments, editing their pictures, drawings, sharing, groups, Updates, the calendar with its Plan mode, boards, notebooks, import, templates, first steps and tips.
 
 _Missing:_ what the manifest calls `partial` or has no `ios` entry for, by how often it's used.
 

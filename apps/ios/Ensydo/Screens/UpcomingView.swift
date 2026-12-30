@@ -6,6 +6,8 @@ struct UpcomingView: View {
   @State private var model: Listing<Upcoming>
   @State private var picking = Picking()
   @State private var finding = false
+  /// Where the plus was let go.
+  @State private var spot: AddedFrom?
   @State private var filtering: FilterBy?
   /// The day tapped in the week, until the list is moved by hand.
   @State private var picked: String?
@@ -44,7 +46,11 @@ struct UpcomingView: View {
   private var page: some View {
     // One header for both, as on a list's page.
     ZStack {
-      if model.isBoard { SmartBoardView(page: model, nothing: nothing) } else { rows }
+      if model.isBoard {
+        SmartBoardView(page: model, nothing: nothing, from: .upcoming, spot: $spot)
+      } else {
+        rows
+      }
     }
     .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top + 16 } action: { line = $1 }
     .header(
@@ -82,7 +88,7 @@ struct UpcomingView: View {
       below: PageFilter.below(
         model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
     ) { Glyph(.calendarRange, 30).foregroundStyle(Tone.red) }
-    .addButton(from: .upcoming) { model.filter.keep($0) }
+    .addButton(from: .upcoming, spot: $spot) { model.filter.keep($0) }
     .jumps(model.isBoard ? nil : model.shown.model.map(headings), finding: finding)
     .selecting(picking)
     .onScrollPhaseChange { if $1 == .interacting { picked = nil } }
@@ -115,7 +121,7 @@ struct UpcomingView: View {
         }
         if !up.pinned.isEmpty {
           PinnedHeading().id("pinned")
-          rows(up.pinned, up)
+          rows(up.pinned, up, in: .pinned)
         }
         ForEach(groups) { g in
           // One with nothing on it has a heading while it's the day tapped.
@@ -124,13 +130,13 @@ struct UpcomingView: View {
           }
           heading(g)
           if let day = up.events.under(g.date) { events(day) }
-          rows(g.rows, up)
+          rows(g.rows, up, in: .init(g))
         }
         if !groups.contains(where: { ($0.date ?? "9") > empty(up) ?? "9" }) { emptyHeading(up) }
         ForEach(up.parts) { part in
           GroupHeading(part.key, list: part.listName, mark: part.rows.first?.listMark)
             .id(part.key.place)
-          rows(part.rows, up)
+          rows(part.rows, up, in: .init(part.key))
         }
         if schedule {
           ScheduleHeading().id("schedule")
@@ -140,7 +146,7 @@ struct UpcomingView: View {
         }
         if up.options.doneMode == "section", !up.done.isEmpty {
           Heading(String(localized: "Completed")).id("done")
-          rows(up.done, up, showList: true)
+          rows(up.done, up, in: nil, showList: true)
         }
         PageEdge(Jump.bottom)
       }
@@ -225,11 +231,14 @@ struct UpcomingView: View {
     picked = day.date
   }
 
-  private func rows(_ tasks: [TaskRow], _ up: Upcoming, showList: Bool = false) -> some View {
+  private func rows(
+    _ tasks: [TaskRow], _ up: Upcoming, in group: AddGroup?, showList: Bool = false
+  ) -> some View {
     ForEach(tasks) {
       TaskRowView(
         task: $0, showList: showList || up.options.group != "list", lines: up.options.lines)
     }
+    .takesPlus(tasks, in: group, of: .upcoming, at: $spot)
   }
 
   @ViewBuilder private func heading(_ g: Upcoming.Group) -> some View {

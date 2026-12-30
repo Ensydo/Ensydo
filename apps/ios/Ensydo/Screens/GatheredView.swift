@@ -10,6 +10,8 @@ struct GatheredView: View {
   @State private var model: Listing<Gathered>
   @State private var picking = Picking()
   @State private var finding = false
+  /// Where the plus was let go.
+  @State private var spot: AddedFrom?
   @State private var filtering: FilterBy?
   @State private var editing = false
   /// Deleted here: back to where it was opened.
@@ -78,7 +80,7 @@ struct GatheredView: View {
     // One header for both, as on a list's page.
     ZStack {
       if model.isBoard, model.shown.model != nil {
-        SmartBoardView(page: model, nothing: nothing)
+        SmartBoardView(page: model, nothing: nothing, from: from, spot: $spot)
       } else {
         rows
       }
@@ -102,7 +104,10 @@ struct GatheredView: View {
       below: PageFilter.below(
         model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
     ) { mark }
-    .addButton(from: from, notes: what == .notes) { model.filter.keep($0) }
+    .addButton(
+      // What a new task gets may not show it on the others.
+      from: from, notes: what == .notes, spot: from == .other ? nil : $spot
+    ) { model.filter.keep($0) }
     .jumps(model.isBoard ? nil : model.shown.model.map(headings), finding: finding)
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.
@@ -135,11 +140,11 @@ struct GatheredView: View {
         ForEach(page.groups) { part in
           GroupHeading(part.key, list: part.listName, mark: part.rows.first?.listMark)
             .id(part.key.place)
-          rows(part.rows, page)
+          rows(part.rows, page, in: part.key.kind == "earlier" ? nil : .init(part.key))
         }
         if !done.isEmpty {
           Heading(String(localized: "Completed")).id("done")
-          rows(done, page, showList: true)
+          rows(done, page, in: nil, showList: true)
         }
         PageEdge(Jump.bottom)
       }
@@ -177,11 +182,14 @@ struct GatheredView: View {
     }
   }
 
-  private func rows(_ tasks: [TaskRow], _ page: Gathered, showList: Bool = false) -> some View {
+  private func rows(
+    _ tasks: [TaskRow], _ page: Gathered, in group: AddGroup?, showList: Bool = false
+  ) -> some View {
     ForEach(tasks) {
       TaskRowView(
         task: $0, showList: showList || page.options.group != "list",
         description: $0.preview?.joined(separator: "\n"), lines: page.options.lines)
     }
+    .takesPlus(tasks, in: group, of: from, at: $spot)
   }
 }
