@@ -1810,6 +1810,7 @@ fn the_editor_opens_a_routine_as_it_is_and_a_new_one_every_day_once() {
             now: NOW,
             list: None,
             category: None,
+            spot: None,
             given: None,
         })
         .unwrap();
@@ -1854,6 +1855,7 @@ fn the_editor_opens_a_routine_as_it_is_and_a_new_one_every_day_once() {
             now: NOW,
             list: None,
             category: None,
+            spot: None,
             given: None,
         })
         .unwrap();
@@ -1865,6 +1867,7 @@ fn the_editor_opens_a_routine_as_it_is_and_a_new_one_every_day_once() {
             now: NOW,
             list: None,
             category: None,
+            spot: None,
             given: None,
         })
         .unwrap();
@@ -1884,6 +1887,7 @@ fn the_editor_opens_a_routine_as_it_is_and_a_new_one_every_day_once() {
             now: NOW,
             list: None,
             category: None,
+            spot: None,
             given: None
         }),
         None
@@ -2014,6 +2018,7 @@ fn the_editors_changes_follow_the_webs_rules() {
             now: NOW,
             list: None,
             category: None,
+            spot: None,
             given: None,
         })
         .unwrap()
@@ -2104,6 +2109,7 @@ fn every_goes_up_to_999_and_no_days_is_every_day() {
             now: NOW,
             list: None,
             category: None,
+            spot: None,
             given: None,
         })
         .unwrap();
@@ -2146,6 +2152,7 @@ fn the_icon_colour_and_reminders_are_picked_as_on_the_web() {
             now: NOW,
             list: None,
             category: None,
+            spot: None,
             given: None,
         })
         .unwrap()
@@ -2292,6 +2299,7 @@ fn the_icon_colour_and_reminders_are_picked_as_on_the_web() {
             now: NOW,
             list: None,
             category: None,
+            spot: None,
             given: None,
         })
         .unwrap()
@@ -2311,6 +2319,7 @@ fn save_keeps_a_chores_who_and_only_the_users_categories() {
             now: NOW,
             list: None,
             category: None,
+            spot: None,
             given: None,
         })
         .unwrap()
@@ -2357,6 +2366,7 @@ fn a_new_routine_is_saved_last_starting_today() {
             now: NOW,
             list: None,
             category: None,
+            spot: None,
             given: None,
         })
         .unwrap()
@@ -2407,6 +2417,7 @@ fn an_edit_saves_the_routines_changes() {
             now: NOW,
             list: None,
             category: None,
+            spot: None,
             given: None,
         })
         .unwrap();
@@ -2443,6 +2454,7 @@ fn an_edit_saves_the_routines_changes() {
             now: NOW,
             list: None,
             category: None,
+            spot: None,
             given: None,
         })
         .unwrap();
@@ -2466,6 +2478,7 @@ fn a_draft_without_a_name_or_of_a_routine_that_isnt_there_writes_nothing() {
             now: NOW,
             list: None,
             category: None,
+            spot: None,
             given: None,
         })
         .unwrap()
@@ -2502,7 +2515,12 @@ fn household() -> World {
 
 /// [`household`], with Bins in `list`.
 fn household_with_bins_in(list: &str) -> World {
-    let mut w = World::over(vec![
+    household_and(list, Vec::new())
+}
+
+/// [`household_with_bins_in`] `list`, with `more` records.
+fn household_and(list: &str, more: Vec<LocalRecord>) -> World {
+    let mut records = vec![
         stored(
             "inbox",
             ME,
@@ -2542,7 +2560,9 @@ fn household_with_bins_in(list: &str) -> World {
                      "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
                      "who": { "mode": "turns", "members": [ME, "u2"] } }),
         ),
-    ]);
+    ];
+    records.extend(more);
+    let mut w = World::over(records);
     w.members.insert(
         "l1".into(),
         json!({ "members": [
@@ -2571,6 +2591,7 @@ fn new_in(w: &World, list: Option<&str>, category: Option<&str>) -> Editor {
         now: NOW,
         list: list.map(Into::into),
         category: category.map(Into::into),
+        spot: None,
         given: None,
     })
     .unwrap()
@@ -2717,6 +2738,93 @@ fn the_category_is_hidden_in_a_list_and_kept_only_if_it_exists() {
     assert!(!new_in(&lone, None, None).show_category);
 }
 
+/// What the native app asks for a new routine at `spot`, as it writes it, named.
+fn new_at(w: &World, spot: &Value) -> Draft {
+    let input = json!({ "op": "start", "id": null, "now": NOW, "spot": spot });
+    let e = w.editor(serde_json::from_value(input).unwrap()).unwrap();
+    // (The shell keeps the draft's JSON as it came and sends it back.)
+    let kept = serde_json::to_value(&e.draft).unwrap();
+    Draft {
+        name: "New".into(),
+        ..serde_json::from_value(kept).unwrap()
+    }
+}
+
+/// The routines on screen, in their order.
+fn in_order(w: &World) -> Vec<String> {
+    let view = w.core.screens().view();
+    view.habits
+        .iter()
+        .filter_map(|h| h.get("name").and_then(Value::as_str))
+        .map(str::to_owned)
+        .collect()
+}
+
+// @feature:tasks.add-drag-plus @feature:habits.create
+#[test]
+fn a_new_routine_goes_where_the_plus_was_let_go() {
+    let own = |id: &str, name: &str, order: &str| {
+        stored(
+            id,
+            ME,
+            "habit",
+            &json!({ "name": name, "kind": "build", "order": order, "startDate": "2026-09-01",
+                     "goal": { "per": "day", "count": 1 } }),
+        )
+    };
+    let world = || {
+        household_and(
+            "l1",
+            vec![own("walk", "Walk", "a1"), own("read", "Read", "a2")],
+        )
+    };
+    // Beside one: between the two.
+    let mut w = world();
+    let d = new_at(&w, &json!({ "routine": "read", "before": true }));
+    let (_, r) = created(&mut w, d);
+    assert_eq!(r.space_id, ME);
+    assert_eq!(in_order(&w), ["Bins", "Walk", "New", "Read"]);
+    // Beside one in a list: in that list, right before it.
+    let mut w = world();
+    let d = new_at(&w, &json!({ "routine": "bins", "before": true }));
+    assert_eq!(d.list.as_deref(), Some("l1"));
+    let (_, r) = created(&mut w, d);
+    assert_eq!(r.space_id, "l1");
+    assert_eq!(in_order(&w), ["New", "Bins", "Walk", "Read"]);
+    // The same on Today: the user's own, at the same place.
+    let mut w = world();
+    let d = new_at(
+        &w,
+        &json!({ "routine": "bins", "before": true, "today": true }),
+    );
+    let (_, r) = created(&mut w, d);
+    assert_eq!(r.space_id, ME);
+    assert_eq!(in_order(&w), ["New", "Bins", "Walk", "Read"]);
+    // Into a category.
+    let mut w = world();
+    let d = new_at(&w, &json!({ "category": "cat" }));
+    let (id, _) = created(&mut w, d);
+    assert_eq!(category_of(&w, &id), json!("cat"));
+    // Moved elsewhere in the editor: that place isn't its any more, so it's the last.
+    let mut w = world();
+    let d = new_at(&w, &json!({ "routine": "walk", "before": true }));
+    let d = w
+        .change(
+            d,
+            EditorChange::Category {
+                category: Some("cat".into()),
+            },
+        )
+        .draft;
+    created(&mut w, d);
+    assert_eq!(in_order(&w), ["Bins", "Walk", "Read", "New"]);
+    // The one it was let go by is gone: the last too.
+    let mut w = world();
+    let d = new_at(&w, &json!({ "routine": "gone", "before": true }));
+    created(&mut w, d);
+    assert_eq!(in_order(&w), ["Bins", "Walk", "Read", "New"]);
+}
+
 // @feature:habits.chores @feature:habits.in-list
 #[test]
 fn a_chores_who_in_a_shared_list_takes_turns_with_one_always_in_them() {
@@ -2819,6 +2927,7 @@ fn editing_shows_no_list_or_mode_and_keeps_the_routines_list() {
             now: NOW,
             list: None,
             category: None,
+            spot: None,
             given: None,
         })
         .unwrap();
@@ -2858,6 +2967,7 @@ fn an_edits_who_follows_the_routines_list_as_it_is_now() {
         now: NOW,
         list: None,
         category: None,
+        spot: None,
         given: None,
     };
     let d = opened.editor(start).unwrap().draft;
@@ -2889,6 +2999,7 @@ fn the_native_apps_editor_sample_is_the_cores() {
         now: NOW,
         list: None,
         category: None,
+        spot: None,
         given: None,
     };
     let opened = w.editor(start.clone()).unwrap();
@@ -2910,6 +3021,7 @@ fn the_native_apps_editor_sample_is_the_cores() {
             now: NOW,
             list: None,
             category: None,
+            spot: None,
             given: None,
         })
         .unwrap();
@@ -2948,6 +3060,7 @@ fn the_native_apps_editor_sample_is_the_cores() {
         now: NOW,
         list: Some("l1".into()),
         category: None,
+        spot: None,
         given: None,
     };
     let placed = h.editor(place_start.clone()).unwrap();
@@ -5217,6 +5330,7 @@ fn every_routine_write_refused_while_its_list_isnt_known_says_not_known() {
             now: NOW,
             list: None,
             category: None,
+            spot: None,
             given: None,
         })
         .unwrap()
@@ -6029,6 +6143,7 @@ fn a_routines_save_writes_only_what_was_changed_in_the_editor() {
         now: NOW,
         list: None,
         category: None,
+        spot: None,
         given: None,
     };
     let mut d = w.editor(start()).unwrap().draft;

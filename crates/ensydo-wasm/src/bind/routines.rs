@@ -2,6 +2,7 @@
 
 use ensydo_kernel::habits::{HabitDays, HabitError, days_from_json};
 use ensydo_kernel::js::{num_value, to_number};
+use ensydo_kernel::routine_place::{self, Spot};
 use ensydo_kernel::routines::{self, Credit, DateRange, Kind, Often, Period, Routine, Track};
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -107,6 +108,25 @@ pub fn goal_for(kind: &str, often: &JsValue) -> Result<JsValue, JsValue> {
         kind,
         &Often::from_json(Some(&json_in(often)?)),
     ))
+}
+
+/// `routines.ts` `placeAt`: where a new routine goes that + was let go at `spot` of; `null`: at the end
+#[wasm_bindgen(js_name = "routines__placeAt")]
+pub fn place_at(habits: &JsValue, spot: &JsValue) -> Result<JsValue, JsValue> {
+    let habits: Vec<_> = match json_in(habits)? {
+        Value::Array(all) => all
+            .into_iter()
+            .filter_map(|h| match h {
+                Value::Object(h) => Some(h),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let spot = serde_json::from_value::<Spot>(json_in(spot)?)
+        .map_err(|e| js_sys::TypeError::new(&e.to_string()))?;
+    let place = routine_place::place_at(&habits, &spot);
+    json_out(&serde_json::to_value(place).unwrap_or(Value::Null))
 }
 
 /// `routines.ts` `daysBetween` (NaN when either isn't a date)

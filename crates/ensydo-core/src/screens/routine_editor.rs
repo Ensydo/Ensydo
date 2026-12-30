@@ -12,6 +12,8 @@
 //! (`Screens::list_members`); while they aren't known the list reads as not shared.
 
 use ensydo_kernel::js::truthy;
+use ensydo_kernel::order::{OrderError, order_between};
+use ensydo_kernel::routine_place::{Place, Spot, place_at};
 use ensydo_kernel::routines::{Kind as KernelKind, Often, Period, default_step, routine_of};
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
@@ -545,6 +547,10 @@ pub struct Draft {
     /// changed since is saved, so another device's change meanwhile stays.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened: Option<Box<Draft>>,
+    /// A new one's place, when + was let go among the routines on screen: it goes there as long
+    /// as its list and category are still that place's ([`order_at`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Place>,
 }
 
 /// What the shell asks.
@@ -563,6 +569,10 @@ pub enum EditorInput {
         /// A new routine's category (a category's +).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         category: Option<String>,
+        /// Where + was let go among the routines on screen: its list, category and order are that
+        /// place's (none there any more: `list` and `category`, at the end).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spot: Option<Spot>,
         /// What a new routine starts with (an idea picked, a task made a routine); none: as empty
         /// as any new one. Nothing is written until it's saved.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1166,11 +1176,18 @@ pub fn editor<'a>(
             now,
             list,
             category,
+            spot,
             given,
         } => {
+            let place = spot.and_then(|s| place_at(&view.habits, &s));
+            let (list, category) = match &place {
+                Some(p) => (p.list_id.clone(), p.category.clone()),
+                None => (list, category),
+            };
             let d = Draft {
                 list,
                 category,
+                place,
                 ..new_draft(view, now)
             };
             match given {
@@ -1225,6 +1242,7 @@ fn start(view: &ViewData, id: &str) -> Option<Draft> {
         list: text("listId").filter(|l| !l.is_empty()),
         mode: Mode::Together,
         opened: None,
+        place: None,
     };
     Some(Draft {
         opened: Some(Box::new(draft.clone())),
@@ -1260,6 +1278,7 @@ fn new_draft(view: &ViewData, now: i64) -> Draft {
         list: None,
         mode: Mode::Together,
         opened: None,
+        place: None,
     }
 }
 
@@ -1702,6 +1721,28 @@ pub fn changes(d: &Draft, at: &Setting) -> Option<Obj> {
         c.retain(|k, v| was.get(k) != Some(v));
     }
     Some(c)
+}
+
+/// A new routine's order: where + was let go, while it still goes into that list or category
+/// (`changes` as [`changes`] has them, `list` the one it's saved in); else the last of all.
+///
+/// # Errors
+/// The last one's order isn't a key.
+pub fn order_at(
+    view: &ViewData,
+    d: &Draft,
+    list: Option<&str>,
+    changes: &Obj,
+) -> Result<String, OrderError> {
+    let category = changes.get("category").and_then(Value::as_str);
+    if let Some(p) = &d.place
+        && p.list_id.as_deref() == list
+        && p.category.as_deref() == category
+    {
+        return Ok(p.order.clone());
+    }
+    let last = view.habits.last().and_then(|h| h.get("order"));
+    order_between(last.and_then(Value::as_str), None)
 }
 
 /// All that `d` holds, as it's stored.
