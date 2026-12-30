@@ -682,6 +682,71 @@ test('sync flow: Back goes from Forgot password and the two-step code to the log
   await ctx.close();
 });
 
+// @feature:sync.start
+test('sync flow: Back while the login is being checked stays there, on its own history entry (tC557qOX)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext();
+  const a = await ctx.newPage();
+  await getStarted(a);
+  await addTask(a, 'Stay here');
+  await downloadFirstBackup(a);
+  await a.getByTestId('settings-start-sync').click();
+  await a.getByTestId('sync-start-go').click();
+  await a.getByTestId('tab-login').click();
+  // The server's answer waits until the test lets it go.
+  let answer = () => {};
+  const asked = new Promise<void>((resolve) => (answer = resolve));
+  await a.route('**/api/auth/password/login', async (r) => {
+    await asked;
+    await r.fulfill({ json: { twoStep: 'challenge' } });
+  });
+  await a.getByLabel('Email').fill(`e2e-back-busy-${Date.now()}@example.test`);
+  await a.getByLabel('Password', { exact: true }).fill('back-password');
+  const submit = a.getByTestId('login-submit');
+  await submit.click();
+  await expect(submit).toBeDisabled();
+
+  // The same entry again, not a new one: a page that adds an entry without a tap or key has all of
+  // its entries skipped by Chrome's Back, so the next Back left the app.
+  const cdp = await ctx.newCDPSession(a);
+  const shown = async () => {
+    const { currentIndex, entries } = await cdp.send('Page.getNavigationHistory');
+    return entries[currentIndex]!.id;
+  };
+  const own = await shown();
+  /** One Back or several, as fast as the browser takes them */
+  const back = async (times: number) => {
+    const before = await a.evaluate(() => history.length);
+    await a.evaluate(async (times) => {
+      for (let i = 0; i < times; i++) {
+        const landed = new Promise((r) => addEventListener('popstate', r, { once: true }));
+        history.back();
+        await landed;
+      }
+    }, times);
+    await expect.poll(shown, { message: `after ${times}` }).toBe(own);
+    expect(await a.evaluate(() => history.length)).toBe(before);
+    await expect(submit).toBeDisabled();
+  };
+  await back(1);
+  await back(1);
+  await back(2);
+
+  // Answered: Back goes through the steps as always.
+  answer();
+  await expect(a.getByTestId('two-step-code').first()).toBeVisible();
+  await a.goBack();
+  await expect(a.getByTestId('two-step-code')).toHaveCount(0);
+  await expect(a.getByTestId('move-cancel')).toBeVisible();
+  await a.goBack();
+  await expect(a.getByTestId('sync-start')).toBeVisible();
+  await a.goBack();
+  await expect(a.getByTestId('sync-start')).toBeHidden();
+  await expect(tasks(a).filter({ hasText: 'Stay here' })).toBeVisible();
+  await ctx.close();
+});
+
 /** The local profile's kept keys (meta `localKeys` in its IndexedDB database) */
 async function localKeys(page: Page): Promise<Record<string, unknown>> {
   return page.evaluate(async () => {
