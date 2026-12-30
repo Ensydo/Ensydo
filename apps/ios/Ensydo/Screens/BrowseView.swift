@@ -63,7 +63,7 @@ struct BrowseView: View {
           row(inbox.name, count: inbox.count) {
             ListIconView(icon: inbox.icon, color: Tone.inbox, size: 20)
           } action: {
-            ways.tab = .inbox
+            ways.go(.inbox)
           }
           .padding(.top, 8)
           .pageRow()
@@ -73,8 +73,9 @@ struct BrowseView: View {
             row(title, count: smart.count) {
               Glyph(icon, 20).foregroundStyle(Tone.mutedForeground)
             } action: {
-              ways.tab = at
+              ways.go(at)
             }
+            .accessibilityIdentifier("place \(smart.view)")
             .pageRow()
           }
         }
@@ -209,7 +210,7 @@ struct BrowseView: View {
 
   private var askedName: String { asked?.name ?? "" }
 
-  /// The tab a smart view has here; one without a page on iOS yet isn't offered.
+  /// What a smart view opens here; one without a page on iOS yet isn't offered.
   private static func page(_ view: String) -> (MainTab, String, Icon)? {
     switch view {
     case "today": (.today, String(localized: "Today"), .calendarCheck)
@@ -282,7 +283,7 @@ struct BrowseView: View {
     return layout {
       tile(
         String(localized: "Routines"), .routines, line: tiles.shown.model.map(Self.today) ?? " "
-      ) { ways.tab = .routines }
+      ) { ways.go(.routines) }
       .accessibilityIdentifier("routines")
       tile(
         String(localized: "Calendar"), .calendar, line: Self.next(tiles.shown.model),

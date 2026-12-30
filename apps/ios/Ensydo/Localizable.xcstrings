@@ -4853,6 +4853,16 @@
         }
       }
     },
+    "Bottom bar": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untere Leiste"
+          }
+        }
+      }
+    },
     "Bought on another device.": {
       "localizations": {
         "de": {
@@ -13479,6 +13489,16 @@
         }
       }
     },
+    "Place %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platz %lld"
+          }
+        }
+      }
+    },
     "Place at %@": {
       "localizations": {
         "de": {
@@ -19191,6 +19211,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Was die App sendet"
+          }
+        }
+      }
+    },
+    "What the bar’s four places open. Browse stays.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was die vier Plätze der Leiste öffnen. Übersicht bleibt."
           }
         }
       }

@@ -3,14 +3,14 @@ import SwiftUI
 
 struct ListPage: View {
   let place: Browse.Place
-  /// A tab of its own: the Inbox.
-  let root: Bool
+  /// It has more on it than any other list.
+  let inbox: Bool
   private let hub: ScreenHub
   @State private var model: Listing<ListScreen>
 
-  init(place: Browse.Place, hub: ScreenHub, root: Bool = false) {
+  init(place: Browse.Place, hub: ScreenHub, inbox: Bool = false) {
     self.place = place
-    self.root = root
+    self.inbox = inbox
     self.hub = hub
     _model = State(initialValue: Listing(place.id, hub, kept: Launch.looks))
   }
@@ -67,8 +67,8 @@ struct ListPage: View {
       }
     }
     .header(
-      name, about: model.shown.model?.description, root: root,
-      heading: board == nil && startsWithHeading && !(root && session.first.shows)
+      name, about: model.shown.model?.description,
+      heading: board == nil && startsWithHeading && !(inbox && session.first.shows)
         && model.shown.model?.tour != true,
       fixed: board != nil,
       tools: model.shown.model.map {
@@ -88,7 +88,7 @@ struct ListPage: View {
       } else {
         ListIconView(
           icon: list?.icon ?? place.icon,
-          color: Tone.list(list?.color ?? place.color, inbox: list?.inbox ?? root), size: 30)
+          color: Tone.list(list?.color ?? place.color, inbox: list?.inbox ?? inbox), size: 30)
       }
     }
     .addButton(
@@ -106,7 +106,7 @@ struct ListPage: View {
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
     .task(id: model.look) { await model.run() }
-    .onAppear { if Launch.board, !root { session.setLayout(place.id, to: "board") } }
+    .onAppear { if Launch.board, !inbox { session.setLayout(place.id, to: "board") } }
     .onChange(of: model.shown.model) { _, list in
       dropped = nil
       if let title = Launch.select, !picking.on, list?.name == Launch.list,
@@ -133,8 +133,8 @@ struct ListPage: View {
     List {
       let list = model.shown.model
       PageEdge(Jump.top)
-      if root { InvitationCard { joined($0) } }
-      if root { GetStarted() }
+      if inbox { InvitationCard { joined($0) } }
+      if inbox { GetStarted() }
       if list?.tour == true { TourEnd(list: place.id) }
       if case .missing = model.shown {
         EmptyPage(title: "This list is gone", text: "It was deleted, here or on another device.")
@@ -191,7 +191,7 @@ struct ListPage: View {
   private func joined(_ at: Answering.Joined) {
     Task {
       await session.sync()
-      if at.routines { return ways.tab = .routines }
+      if at.routines { return ways.go(.routines) }
       for _ in 0..<60 {
         if let place = session.browse.shown.model?.place(at.list) { return ways.open(.list(place)) }
         try? await Task.sleep(for: .milliseconds(500))

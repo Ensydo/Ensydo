@@ -7,14 +7,51 @@ extension Choice {
     switch kind {
     case .list, .area, .filter:
       return name.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Untitled")
-    default:
-      switch value {
-      case "assigned": return String(localized: "Assigned to me")
-      case "anytime": return String(localized: "Anytime")
-      case "someday": return String(localized: "Someday")
-      case "notes": return String(localized: "Notes")
-      default: return nil
-      }
+    default: return Self.title(value)
+    }
+  }
+
+  static func title(_ value: String) -> String? {
+    switch value {
+    case "inbox": String(localized: "Inbox")
+    case "today": String(localized: "Today")
+    case "upcoming": String(localized: "Upcoming")
+    case "habits": String(localized: "Routines")
+    case "search": String(localized: "Search")
+    case "calendar": String(localized: "Calendar")
+    case "updates": String(localized: "Updates")
+    case "assigned": String(localized: "Assigned to me")
+    case "anytime": String(localized: "Anytime")
+    case "someday": String(localized: "Someday")
+    case "notes": String(localized: "Notes")
+    default: nil
+    }
+  }
+
+  /// A view's; nil: a list, an area or a filter, which have their own.
+  static func icon(_ value: String) -> Icon? {
+    switch value {
+    case "inbox": .inbox
+    case "today": .calendarCheck
+    case "upcoming": .calendarRange
+    case "habits": .routines
+    case "search": .search
+    case "calendar": .calendar
+    case "updates": .bell
+    case "assigned": .assigned
+    case "anytime": .area
+    case "someday": .someday
+    case "notes": .description
+    default: nil
+    }
+  }
+
+  /// A list's, an area's or a filter's own icon, or the one it has without.
+  var drawn: ListIcon? {
+    switch kind {
+    case .list, .area: icon ?? .lucide("list")
+    case .filter: icon ?? .lucide("list-filter")
+    default: nil
     }
   }
 

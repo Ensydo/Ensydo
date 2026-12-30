@@ -156,7 +156,24 @@ enum Icon: String, CaseIterable {
   }()
 
   /// As a picture, for what the system draws itself: its tab bar and menus.
-  @MainActor func image(_ side: CGFloat = 24) -> Image {
+  @MainActor func image(_ side: CGFloat = 24) -> Image { Self.picture(path, side) }
+
+  /// An emoji keeps its colours there.
+  @MainActor static func picture(_ emoji: String, _ side: CGFloat = 24) -> Image {
+    let words = NSAttributedString(
+      string: emoji, attributes: [.font: UIFont.systemFont(ofSize: side * 0.85)])
+    let size = words.size()
+    let box = CGRect(x: 0, y: 0, width: side, height: side)
+    let picture = UIGraphicsImageRenderer(bounds: box).image { _ in
+      words.draw(at: CGPoint(x: (side - size.width) / 2, y: (side - size.height) / 2))
+    }
+    return Image(uiImage: picture.withRenderingMode(.alwaysOriginal))
+  }
+
+  /// Nothing yet, with an icon's room.
+  @MainActor static func empty(_ side: CGFloat = 24) -> Image { picture(Path(), side) }
+
+  @MainActor static func picture(_ path: Path, _ side: CGFloat = 24) -> Image {
     let box = CGRect(x: 0, y: 0, width: side, height: side)
     let picture = UIGraphicsImageRenderer(bounds: box).image { context in
       let c = context.cgContext

@@ -1106,6 +1106,41 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  /// A place of the bar opens a list from then on, as a page of its own; Today, which gave its place
+  /// up, opens over Browse.
+  // @feature:settings.bottom-bar
+  @MainActor func testBottomBar() {
+    let app = launch("-demo", "YES", "-tab", "lists", "-settings", "appearance")
+    let place = app.buttons["bar place 2"]
+    for _ in 0..<6 where !(place.exists && place.isHittable) { app.swipeUp() }
+    XCTAssert(place.isHittable, "no place to choose")
+    look(1)
+    place.tap()
+    let groceries = app.buttons["Groceries"].firstMatch
+    see(groceries, "the lists")
+    for _ in 0..<6 where !groceries.isHittable { app.swipeUp() }
+    look(1)
+    groceries.tap()
+    let tab = app.tabBars.buttons["Groceries"]
+    see(tab, "its place in the bar")
+    XCTAssertFalse(app.tabBars.buttons["Today"].exists, "Today is still in the bar")
+    look(1)
+    app.buttons["Done"].firstMatch.tap()
+
+    tab.tapAtRest()
+    see(app.buttons["page menu"], "the list")
+    look(1)
+    XCTAssertNil(app.back, "a way back on a tab's own page")
+    app.tabBars.buttons["Browse"].tap()
+    let today = app.buttons["place today"]
+    see(today, "Today among the places")
+    today.tapAtRest()
+    look(1)
+    app.goBack()
+    see(app.buttons["new list"], "Browse again")
+    look(1)
+  }
+
   /// A saved filter of taps opens on its page; there it's changed, described, deleted and brought
   /// back.
   // @feature:views.saved-filters

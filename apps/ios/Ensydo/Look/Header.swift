@@ -8,6 +8,8 @@ import SwiftUI
 extension EnvironmentValues {
   /// The page is on the settings' grey ground.
   @Entry var grounded = false
+  /// On a tab's own page, or on one opened over it; nil: as the page itself says.
+  @Entry var front: Bool?
   /// Opened as the first page of a sheet: there's no way back in the bar, only out of it.
   @Entry var leaves: (@MainActor () -> Void)?
 }
@@ -26,7 +28,7 @@ extension View {
   ) -> some View {
     modifier(
       Header(
-        title: title, about: about.flatMap { $0.isEmpty ? nil : $0 }, root: root,
+        title: title, about: about.flatMap { $0.isEmpty ? nil : $0 }, own: root,
         heading: heading, fixed: fixed, finds: finds,
         tools: tools.map { AnyView($0.foregroundStyle(Tone.foreground)) }, kept: staying,
         below: below, mark: Header.some(mark())))
@@ -40,7 +42,7 @@ extension View {
   ) -> some View {
     modifier(
       Header(
-        title: title, about: nil, root: leave != nil, heading: false, fixed: false, finds: false,
+        title: title, about: nil, own: leave != nil, heading: false, fixed: false, finds: false,
         tools: nil, kept: nil, below: nil, mark: Header.some(mark()), looking: looking,
         leave: leave))
   }
@@ -82,7 +84,7 @@ private final class Slide {
 private struct Header: ViewModifier {
   let title: String
   let about: String?
-  let root: Bool
+  let own: Bool
   let heading: Bool
   let fixed: Bool
   let finds: Bool
@@ -96,6 +98,7 @@ private struct Header: ViewModifier {
   @Environment(Ways.self) private var ways
   @Environment(\.grounded) private var grounded
   @Environment(\.leaves) private var leaves
+  @Environment(\.front) private var front
   @State private var slide = Slide()
 
   static func some<Mark: View>(_ mark: Mark) -> AnyView? {
@@ -104,6 +107,7 @@ private struct Header: ViewModifier {
 
   /// The search in place of the name.
   private var typing: Bool { looking?.wrappedValue != nil }
+  private var root: Bool { front ?? own }
   private var solid: Bool { fixed || kept != nil || typing }
   private var buttons: Bool {
     finds || (looking != nil && !typing) || tools != nil || leave != nil || leaves != nil

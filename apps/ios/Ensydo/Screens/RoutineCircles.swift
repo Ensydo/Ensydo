@@ -32,7 +32,7 @@ struct RoutineCircles: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      RoutinesHeading { ways.tab = .routines }
+      RoutinesHeading { ways.go(.routines) }
       ScrollView(.horizontal) {
         HStack(alignment: .top, spacing: Self.gap) {
           let each = pitch - Self.gap
@@ -234,7 +234,7 @@ struct NoneDue: View {
     Group {
       if let any, any || !closed {
         VStack(alignment: .leading, spacing: 0) {
-          RoutinesHeading(top: spaced ? 32 : 0) { ways.tab = .routines }
+          RoutinesHeading(top: spaced ? 32 : 0) { ways.go(.routines) }
           HStack(alignment: .top, spacing: 8) {
             NewCircle(width: 62)
             Group {

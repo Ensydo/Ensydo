@@ -66,11 +66,9 @@ struct RootView: View {
   }
 }
 
-enum MainTab: Hashable {
-  case inbox, today, upcoming, routines, browse
-
+extension MainTab {
   /// Where a launch argument has the app open; else where it was (`LastView`).
-  static var asked: MainTab? {
+  fileprivate static var asked: MainTab? {
     // Its sheet is Browse's.
     if Launch.settings != nil { return .browse }
     return switch Launch.tab {
@@ -81,16 +79,13 @@ enum MainTab: Hashable {
     default: Launch.tab == nil && Launch.list == nil && Launch.tag == nil ? nil : .today
     }
   }
-
-  static var first: MainTab {
-    if let asked { return asked }
-    return LastView.kept(in: Launch.looks).map { Ways.opening($0).tab } ?? .today
-  }
 }
 
 /// A page opened on a tab's own.
 enum Place: Hashable {
   case list(Browse.Place), assigned, tag(String), filter(Browse.Filter)
+  /// What a tab opens while it has one, for when it has none.
+  case home(MainTab)
   case anytime, someday, notes, search, calendar, updates, reminders, activity, completed
   case archive, trash, drafts
   /// The places with their stars, or what else that favourite can open.
@@ -100,12 +95,14 @@ enum Place: Hashable {
 /// Which tab is open, and the pages on each.
 @Observable
 final class Ways {
-  var tab = MainTab.first {
+  var tab: MainTab {
     didSet {
-      if tab != oldValue { see(.tab(tab)) }
+      if tab != oldValue { see(tab) }
       keep()
     }
   }
+  /// What the tabs before Browse open.
+  let places: BarPlaces
   var pages: [MainTab: [Place]] = [:] { didSet { keep() } }
   /// The list, area or filter that was open last, until the lists are read.
   @ObservationIgnored private var returning: LastView?
@@ -128,38 +125,46 @@ final class Ways {
     case tab(MainTab), list(String), filter(String), assigned
   }
   /// Those opened last since the app started, newest first.
-  private(set) var seen: [Seen] = MainTab.first == .browse ? [] : [.tab(MainTab.first)]
+  private(set) var seen: [Seen] = []
 
   init() {
-    guard MainTab.asked == nil, let last = LastView.kept(in: Launch.looks) else { return }
-    let page = Self.opening(last).page
-    if let page { pages[.browse] = [page] }
-    if page == nil, tab == .browse { returning = last }
+    let places = BarPlaces(kept: Launch.looks)
+    self.places = places
+    let last = MainTab.asked == nil ? LastView.kept(in: Launch.looks) : nil
+    let first = MainTab.asked ?? last.map { MainTab($0) } ?? .today
+    if places.has(first) {
+      tab = first
+    } else {
+      tab = .browse
+      let page = last.map { Self.page($0) } ?? .home(first)
+      if let page { pages[.browse] = [page] } else { returning = last }
+    }
+    if let seen = Self.seen(first) { self.seen = [seen] }
   }
 
-  /// The tab `last` is on, and its page there; no page: the tab's own, or a list's, whose name
-  /// and icon the core has to say first.
-  static func opening(_ last: LastView) -> (tab: MainTab, page: Place?) {
+  /// The page `last` has over Browse; nil: a list's or a filter's, whose name and icon the core
+  /// has to say first.
+  private static func page(_ last: LastView) -> Place? {
     switch last {
-    case .inbox: (.inbox, nil)
-    case .list, .filter: (.browse, nil)
+    case .inbox: .home(.inbox)
+    case .list, .filter: nil
     case .page(let page):
       switch page {
-      case .today: (.today, nil)
-      case .upcoming: (.upcoming, nil)
-      case .routines: (.routines, nil)
-      case .anytime: (.browse, .anytime)
-      case .someday: (.browse, .someday)
-      case .assigned: (.browse, .assigned)
-      case .notes: (.browse, .notes)
-      case .calendar: (.browse, .calendar)
-      case .reminders: (.browse, .reminders)
-      case .updates: (.browse, .updates)
-      case .activity: (.browse, .activity)
-      case .completed: (.browse, .completed)
-      case .drafts: (.browse, .drafts)
-      case .archive: (.browse, .archive)
-      case .trash: (.browse, .trash)
+      case .today: .home(.today)
+      case .upcoming: .home(.upcoming)
+      case .routines: .home(.routines)
+      case .anytime: .anytime
+      case .someday: .someday
+      case .assigned: .assigned
+      case .notes: .notes
+      case .calendar: .calendar
+      case .reminders: .reminders
+      case .updates: .updates
+      case .activity: .activity
+      case .completed: .completed
+      case .drafts: .drafts
+      case .archive: .archive
+      case .trash: .trash
       }
     }
   }
@@ -177,7 +182,31 @@ final class Ways {
       case .filter(let id): browse.filters.first { $0.id == id }.map(Place.filter)
       case .inbox, .page: nil
       }
-    if let place { pages[.browse] = [place] } else { tab = .today }
+    if let place { pages[.browse] = [place] } else { go(.today) }
+  }
+
+  /// To what `to` opens: on its own tab, or over Browse where it has none. `fresh`: without what
+  /// was opened on it.
+  func go(_ to: MainTab, fresh: Bool = false) {
+    if places.has(to) {
+      if fresh { pages[to] = [] }
+      tab = to
+    } else {
+      pages[.browse] = [.home(to)]
+      tab = .browse
+      see(to)
+    }
+  }
+
+  /// Nothing is open over what `at` opens.
+  func shows(_ at: MainTab) -> Bool {
+    let open = pages[tab] ?? []
+    return tab == at ? open.isEmpty : tab == .browse && open == [.home(at)]
+  }
+
+  /// The tab that's open has another place now, or its list is gone.
+  func moved(_ was: [MainTab]) {
+    if !places.has(tab) { tab = was.firstIndex(of: tab).map { places.tabs[$0] } ?? .browse }
   }
 
   /// What shows is where the next start opens. A page that isn't a view (Search, the favourites)
@@ -185,17 +214,7 @@ final class Ways {
   private func keep() {
     guard returning == nil else { return }
     let last = (pages[tab] ?? []).reversed().lazy.compactMap(Self.view).first
-    (last ?? Self.view(tab))?.keep(in: Launch.looks)
-  }
-
-  private static func view(_ tab: MainTab) -> LastView? {
-    switch tab {
-    case .inbox: .inbox
-    case .today: .page(.today)
-    case .upcoming: .page(.upcoming)
-    case .routines: .page(.routines)
-    case .browse: nil
-    }
+    (last ?? tab.view)?.keep(in: Launch.looks)
   }
 
   private static func view(_ place: Place) -> LastView? {
@@ -214,6 +233,7 @@ final class Ways {
     case .archive: .page(.archive)
     case .trash: .page(.trash)
     case .drafts: .page(.drafts)
+    case .home(let tab): tab.view
     case .tag, .search, .favourites, .favourite: nil
     }
   }
@@ -229,8 +249,19 @@ final class Ways {
     }
   }
 
+  private static func seen(_ tab: MainTab) -> Seen? {
+    guard case .other(let value) = tab else { return tab == .browse ? nil : .tab(tab) }
+    return switch LastView(value) {
+    case .list(let id): .list(id)
+    case .filter(let id): .filter(id)
+    case .page(.assigned): .assigned
+    default: nil
+    }
+  }
+
+  private func see(_ tab: MainTab) { Self.seen(tab).map(see) }
+
   private func see(_ place: Seen) {
-    guard place != .tab(.browse) else { return }
     seen = Array(([place] + seen.filter { $0 != place }).prefix(8))
   }
 
@@ -243,8 +274,7 @@ final class Ways {
 
   /// A task restored to the Inbox: its card, over the list it's in now.
   func openInInbox(_ id: String) {
-    pages[.inbox] = []
-    tab = .inbox
+    go(.inbox, fresh: true)
     task = id
   }
 
@@ -262,6 +292,7 @@ private struct PlacePage: View {
   var body: some View {
     switch place {
     case .list(let list): ListPage(place: list, hub: hub)
+    case .home(let tab): TabPage(tab: tab, hub: hub)
     case .assigned: GatheredView(.assigned, hub: hub)
     case .anytime: GatheredView(.anytime, hub: hub)
     case .someday: GatheredView(.someday, hub: hub)
@@ -283,11 +314,46 @@ private struct PlacePage: View {
   }
 }
 
-/// A tab's own page and what's opened on it.
-private struct TabStack<Root: View>: View {
+/// What a tab opens.
+private struct TabPage: View {
   let tab: MainTab
   let hub: ScreenHub
-  @ViewBuilder let root: Root
+  @Environment(Session.self) private var session
+
+  var body: some View {
+    let browse = session.browse.shown.model
+    switch tab {
+    case .inbox:
+      if let inbox = browse?.inbox { ListPage(place: inbox, hub: hub, inbox: true) } else { empty }
+    case .today: TodayView(hub: hub)
+    case .upcoming: UpcomingPlace(hub: hub)
+    case .routines: RoutinesView(hub: hub)
+    case .browse: BrowseView(hub: hub)
+    case .other("search"): SearchView(hub: hub)
+    case .other("calendar"): CalendarView(hub: hub)
+    case .other("updates"): UpdatesPage(hub: hub, part: .forYou)
+    case .other("anytime"): GatheredView(.anytime, hub: hub)
+    case .other("someday"): GatheredView(.someday, hub: hub)
+    case .other("assigned"): GatheredView(.assigned, hub: hub)
+    case .other("notes"): GatheredView(.notes, hub: hub)
+    case .other(let value):
+      if let filter = browse?.filters.first(where: { "filter:" + $0.id == value }) {
+        GatheredView(.filter(filter.id), filter: filter, hub: hub)
+      } else if let list = browse?.anyPlace(value) {
+        ListPage(place: list, hub: hub)
+      } else {
+        empty
+      }
+    }
+  }
+
+  private var empty: some View { Tone.background.ignoresSafeArea() }
+}
+
+/// A tab's own page and what's opened on it.
+private struct TabStack: View {
+  let tab: MainTab
+  let hub: ScreenHub
   @Environment(Ways.self) private var ways
   @Environment(Session.self) private var session
 
@@ -305,9 +371,12 @@ private struct TabStack<Root: View>: View {
   var body: some View {
     NavigationStack(path: pages) {
       Group {
-        if missing, tab != .browse { FirstSyncPage() } else { root }
+        if missing, tab != .browse { FirstSyncPage() } else { TabPage(tab: tab, hub: hub) }
       }
-      .navigationDestination(for: Place.self) { PlacePage(place: $0, hub: hub) }
+      .environment(\.front, true)
+      .navigationDestination(for: Place.self) {
+        PlacePage(place: $0, hub: hub).environment(\.front, false)
+      }
     }
     .tint(Tone.primaryText)
   }
@@ -334,40 +403,28 @@ private struct Tabs: View {
   @State private var routine = OpenRoutine()
   @State private var favourites = Favourites(kept: Launch.looks)
   @State private var stack = Stack()
+  @State private var icons = BarIcons()
+
+  private struct BarAsk: Hashable {
+    let stored: [String]
+    let there: Bool
+  }
 
   var body: some View {
     let hub = session.hub
     TabView(selection: $ways.tab) {
-      Tab(value: MainTab.inbox) {
-        TabStack(tab: .inbox, hub: hub) {
-          if let inbox = session.browse.shown.model?.inbox {
-            ListPage(place: inbox, hub: hub, root: true)
-          } else {
-            Tone.background.ignoresSafeArea()
-          }
+      // @feature:settings.bottom-bar
+      ForEach(ways.places.tabs, id: \.self) { tab in
+        Tab(value: tab) {
+          TabStack(tab: tab, hub: hub)
+        } label: {
+          label(tab)
         }
-      } label: {
-        label("Inbox", .inbox)
-      }
-      Tab(value: MainTab.today) {
-        TabStack(tab: .today, hub: hub) { TodayView(hub: hub) }
-      } label: {
-        label("Today", .calendarCheck)
-      }
-      Tab(value: MainTab.upcoming) {
-        TabStack(tab: .upcoming, hub: hub) { UpcomingPlace(hub: hub) }
-      } label: {
-        label("Upcoming", .calendarRange)
-      }
-      Tab(value: MainTab.routines) {
-        TabStack(tab: .routines, hub: hub) { RoutinesView(hub: hub) }
-      } label: {
-        label("Routines", .routines)
       }
       Tab(value: MainTab.browse) {
-        TabStack(tab: .browse, hub: hub) { BrowseView(hub: hub) }
+        TabStack(tab: .browse, hub: hub)
       } label: {
-        label("Browse", .menu)
+        Label { Text("Browse") } icon: { Icon.menu.image() }
       }
     }
     // The bar alone: what's on the pages keeps the app's tint.
@@ -378,7 +435,13 @@ private struct Tabs: View {
         show: showGuided)
     }
     .overlay { TipHost(covered: covered) }
-    .onChange(of: ways.tab) { if ways.tab == .routines { session.guide.went() } }
+    .onChange(of: ways.tab) { went(ways.tab) }
+    // Its lists are there with Browse's: before that, one of them would be taken for gone.
+    .task(id: BarAsk(stored: ways.places.stored, there: session.browse.shown.model?.inbox != nil)) {
+      if session.browse.shown.model?.inbox != nil { await ways.places.run(session.hub) }
+    }
+    .task(id: ways.places.page?.places) { await icons.draw(ways.places.page?.places ?? []) }
+    .onChange(of: ways.places.tabs) { was, _ in ways.moved(was) }
     // What another app shared is a task now. It opens, unless something else is open already.
     .onChange(of: session.sharedIn, initial: true) {
       guard let id = session.sharedIn else { return }
@@ -391,7 +454,11 @@ private struct Tabs: View {
       card.task = .init(id: id)
     }
     .onChange(of: ways.pages[ways.tab]?.last) { _, place in
-      if place == .calendar { session.guide.went() }
+      switch place {
+      case .calendar: session.guide.went()
+      case .home(let tab): went(tab)
+      default: break
+      }
     }
     .environment(ways)
     .environment(card)
@@ -519,8 +586,7 @@ private struct Tabs: View {
     switch action {
     case .newTask: if let inbox { ways.start = .task(inbox) }
     case .today:
-      ways.tab = .today
-      ways.pages[.today] = []
+      ways.go(.today, fresh: true)
     }
   }
 
@@ -557,13 +623,16 @@ private struct Tabs: View {
     let browse = session.browse.shown.model
     let lists = (browse?.areas.flatMap(\.lists) ?? []) + (browse?.areas.compactMap(\.place) ?? [])
     let list = inbox ? nil : lists.first { $0.id == task.listId }
-    let tab = inbox ? MainTab.inbox : .browse
+    if inbox {
+      if ways.shows(.inbox) { card.task = .init(id: task.id) } else { ways.go(.inbox, fresh: true) }
+      return
+    }
     let pages = list.map { [Place.list($0)] } ?? []
-    if ways.tab == tab, ways.pages[tab] ?? [] == pages {
+    if ways.tab == .browse, ways.pages[.browse] ?? [] == pages {
       card.task = .init(id: task.id)
     } else {
-      ways.pages[tab] = pages
-      ways.tab = tab
+      ways.pages[.browse] = pages
+      ways.tab = .browse
     }
   }
 
@@ -575,8 +644,19 @@ private struct Tabs: View {
       ?? browse.filters.first { $0.name == name }.map(Place.filter)
   }
 
-  private func label(_ name: LocalizedStringKey, _ icon: Icon) -> some View {
-    Label { Text(name) } icon: { icon.image() }
+  /// The guide sent the user to the routines or the calendar.
+  private func went(_ tab: MainTab) {
+    if tab == .routines || tab == .other("calendar") { session.guide.went() }
+  }
+
+  private func label(_ tab: MainTab) -> some View {
+    // Before the core has named it: a list has no name here until then.
+    let choice = ways.places.choice(tab)
+    return Label {
+      Text(verbatim: choice?.title ?? Choice.title(tab.value ?? "") ?? " ")
+    } icon: {
+      icons.image(tab, choice)
+    }
   }
 }
 
@@ -590,6 +670,28 @@ extension View {
     above bottom: CGFloat = 20, besidePlus: Bool = false, news: Bool = false, ways: Ways? = nil
   ) -> some View {
     modifier(Says(bottom: bottom, besidePlus: besidePlus, news: news, ways: ways))
+  }
+}
+
+/// The bar's icons as pictures: it takes no others.
+@MainActor @Observable
+private final class BarIcons {
+  /// Lists' icons, by name, once they're read.
+  private var paths: [String: Path] = [:]
+
+  func draw(_ places: [Choice]) async {
+    for case .lucide(let name)? in places.map(\.drawn) where paths[name] == nil {
+      if let path = await LucideSet.shared.path(name) { paths[name] = path }
+    }
+  }
+
+  func image(_ tab: MainTab, _ choice: Choice?) -> Image {
+    if let own = Choice.icon(tab.value ?? "") { return own.image() }
+    switch choice?.drawn {
+    case .emoji(let emoji)?: return Icon.picture(emoji)
+    case .lucide(let name)?: return paths[name].map { Icon.picture($0) } ?? Icon.empty()
+    case nil: return Icon.empty()
+    }
   }
 }
 
@@ -761,8 +863,7 @@ private struct UndoToast: View {
           if done.kind == "guideDoneAway", let ways {
             Button("open.it") {
               session.forget(done)
-              ways.pages[.inbox] = []
-              ways.tab = .inbox
+              ways.go(.inbox, fresh: true)
             }
             .fontWeight(.semibold)
             .foregroundStyle(Tone.stateLink)

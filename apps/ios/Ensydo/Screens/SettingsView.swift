@@ -176,6 +176,8 @@ struct AccountView: View {
       }
     }
     .environment(\.grounded, true)
+    // The page below may be opened over a tab’s own; this isn’t.
+    .environment(\.front, nil)
     .presentationDetents([Self.half, .large], selection: $detent)
     // Behind the bars too, which let it through.
     .presentationBackground(Tone.ground)
@@ -224,8 +226,7 @@ struct AccountView: View {
         if let steps = session.first.screen, steps.begun, steps.open > 0 {
           Button {
             session.first.open()
-            ways.pages[.inbox] = nil
-            ways.tab = .inbox
+            ways.go(.inbox, fresh: true)
             dismiss()
           } label: {
             HStack(spacing: 12) {

@@ -6,6 +6,7 @@ struct AppearancePage: View {
   @AppStorage(Theme.key) private var theme = Theme.system
   @AppStorage(Density.key) private var density = Density.normal
   @AppStorage(NotesPlace.key) private var notes = true
+  @Environment(Ways.self) private var ways
 
   var body: some View {
     SettingsGroup("Theme", hint: "Text size and animations follow your iPhone’s settings.") {
@@ -49,6 +50,7 @@ struct AppearancePage: View {
         Toggle("Notes view", isOn: $notes).tint(Tone.primary)
           .accessibilityIdentifier("notes view")
       }
+      BottomBarGroup(places: ways.places)
       DetailActionsGroup(settings: settings)
       // @feature:settings.swipe-actions
       SettingsGroup("Gestures", hint: "What swiping a task all the way does.") {
@@ -65,6 +67,36 @@ struct AppearancePage: View {
       ForEach(options, id: \.self) { Text(verbatim: TaskSwipe($0).name).tag($0) }
     }
     .accessibilityIdentifier(key)
+  }
+}
+
+/// What the tab bar's four places open.
+// @feature:settings.bottom-bar
+private struct BottomBarGroup: View {
+  let places: BarPlaces
+
+  var body: some View {
+    if let page = places.page {
+      SettingsGroup("Bottom bar", hint: "What the bar’s four places open. Browse stays.") {
+        ForEach(Array(places.values.enumerated()), id: \.offset) { at, now in
+          Picker("Place \(at + 1)", selection: Binding { now } set: { places.set(at, to: $0) }) {
+            ForEach(page.groups, id: \.self) { group in
+              Section {
+                ForEach(group.choices) { Text(verbatim: $0.title ?? "").tag($0.value) }
+              } header: {
+                if let heading = group.heading { Text(verbatim: name(heading)) }
+              }
+            }
+          }
+          .accessibilityIdentifier("bar place \(at + 1)")
+        }
+      }
+    }
+  }
+
+  private func name(_ heading: BarPage.Heading) -> String {
+    if heading.shared { return String(localized: "Shared with you") }
+    return heading.name ?? String(localized: "Personal")
   }
 }
 
@@ -465,8 +497,7 @@ struct HelpPage: View {
       // @feature:onboarding.guide
       Button {
         session.guide.restart()
-        ways.pages[.inbox] = []
-        ways.tab = .inbox
+        ways.go(.inbox, fresh: true)
         leave()
       } label: {
         HStack(spacing: 12) {
@@ -500,11 +531,8 @@ struct HelpPage: View {
       if tip == .swipe { session.tips.learned(.swipe) }
       ways.tipCame = false
       ways.tip = tip
-      // Those two have no tasks of their own.
-      if ways.tab == .browse || ways.tab == .routines {
-        ways.pages[.inbox] = []
-        ways.tab = .inbox
-      }
+      // Not every place has tasks of its own.
+      if ![.inbox, .today, .upcoming].contains(ways.tab) { ways.go(.inbox, fresh: true) }
       leave()
     }
   }

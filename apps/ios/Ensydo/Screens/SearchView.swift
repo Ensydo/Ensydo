@@ -160,7 +160,7 @@ struct SearchView: View {
     case .tab(.today): return quiet(String(localized: "Today"), .calendarCheck)
     case .tab(.upcoming): return quiet(String(localized: "Upcoming"), .calendarRange)
     case .tab(.routines): return quiet(String(localized: "Routines"), .routines)
-    case .tab(.browse): return nil
+    case .tab: return nil
     case .assigned: return quiet(String(localized: "Assigned to me"), .assigned)
     case .list(let id):
       return browse?.place(id).map {
@@ -184,7 +184,7 @@ struct SearchView: View {
     case .tab(let tab):
       // Browse isn't left on a search that's over.
       ways.leave(.search)
-      ways.tab = tab
+      ways.go(tab)
     case .assigned: ways.open(.assigned)
     case .list(let id): browse?.place(id).map { ways.open(.list($0)) }
     case .filter(let id): browse?.filters.first { $0.id == id }.map { ways.open(.filter($0)) }

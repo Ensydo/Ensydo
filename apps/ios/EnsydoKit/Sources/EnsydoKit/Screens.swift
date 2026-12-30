@@ -54,6 +54,8 @@ public enum ScreenKey: Hashable, Sendable {
   case tiles
   /// Browse's favourites, as this device keeps them, and what else can be one.
   case favourites([String])
+  /// What the tab bar's places open, as this device keeps them, and what else they can.
+  case bar([String])
   case alarms
   /// Of these kinds; none: all.
   case reminders(Set<RemindersPage.Kind> = [])
@@ -134,6 +136,11 @@ public enum ScreenKey: Hashable, Sendable {
       .object(
         ["screen": "bar", "slots": .array([]), "opens": .array(["filter", "assigned", "notes"])]
           .merging(values.isEmpty ? [:] : ["favourites": .array(values.map(JSON.string))]) { $1 })
+    case .bar(let values):
+      [
+        "screen": "bar", "slots": .array(values.map(JSON.string)),
+        "opens": .array(["habits", "calendar", "updates", "filter", "assigned", "notes"]),
+      ]
     case .alarms: ["screen": "alarms"]
     case .reminders(let kinds):
       kinds.isEmpty

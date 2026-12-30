@@ -14,8 +14,7 @@ public struct Choice: Hashable, Sendable, Decodable, Identifiable {
   public var id: String { value }
 }
 
-/// Browse's favourites and what can be one (the core's `bar` screen, of which iOS has no more: its
-/// tab bar is iOS' own).
+/// Browse's favourites and what can be one (the core's `bar` screen, as `BarPage`).
 public struct FavouritesPage: Hashable, Sendable, Decodable {
   public struct Row: Hashable, Sendable, Decodable {
     /// None: a heading.

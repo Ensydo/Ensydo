@@ -2100,6 +2100,61 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:settings.bottom-bar
+  @Test func theBarsPlacesOpenWhatWasChosen() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    let suite = "bar \(UUID().uuidString)"
+    let kept = try #require(UserDefaults(suiteName: suite))
+    defer { kept.removePersistentDomain(forName: suite) }
+
+    let bar = BarPlaces(kept: kept)
+    #expect(bar.tabs == [.inbox, .today, .upcoming, .routines])
+    #expect(bar.has(.browse) && !bar.has(.other(home)))
+    var run = Task { await bar.run(s.hub) }
+    await until { bar.page != nil }
+    #expect(bar.tabs == [.inbox, .today, .upcoming, .routines])
+    let offered = bar.page?.groups.flatMap(\.choices).map(\.value) ?? []
+    for value in ["inbox", "someday", "search", "calendar", "updates", home] {
+      #expect(offered.contains(value), "\(value)")
+    }
+    run.cancel()
+
+    // There at once, before the core has said anything about it.
+    bar.set(1, to: home)
+    #expect(bar.tabs == [.inbox, .other(home), .upcoming, .routines])
+    #expect(bar.choice(.other(home))?.name == "Home")
+    // What another place has, swaps with it.
+    bar.set(0, to: "habits")
+    #expect(bar.tabs == [.routines, .other(home), .upcoming, .inbox])
+    #expect(BarPlaces(kept: kept).tabs == bar.tabs)
+
+    // A list that's gone leaves its place to something that's there; what's kept stays.
+    bar.set(2, to: "calendar")
+    s.trashList(home)
+    run = Task { await bar.run(s.hub) }
+    await until { !bar.has(.other(home)) }
+    #expect(bar.tabs.count == 4 && Set(bar.tabs).count == 4)
+    #expect(bar.stored[1] == home)
+    run.cancel()
+    #expect(s.problem == nil)
+  }
+
+  /// The word the last view is kept in names its place too.
+  @Test func aViewHasItsPlaceInTheBar() {
+    let list = "0d4bd1a2-7c1b-4f0e-9a51-0c7a4b1d2e3f"
+    let all: [(LastView, MainTab)] = [
+      (.inbox, .inbox), (.page(.today), .today), (.page(.routines), .routines),
+      (.page(.calendar), .other("calendar")), (.list(list), .other(list)),
+      (.filter("a"), .other("filter:a")),
+    ]
+    for (view, tab) in all {
+      #expect(MainTab(view) == tab)
+      #expect(tab.view == view)
+    }
+    #expect(MainTab.browse.view == nil && MainTab.other("search").view == nil)
+  }
+
   /// What's put off is on Someday's page, the rest on Anytime's.
   @Test func whatWaitsIsOnSomeday() async throws {
     let s = try await started()
