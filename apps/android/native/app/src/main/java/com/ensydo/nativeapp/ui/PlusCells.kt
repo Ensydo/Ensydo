@@ -188,6 +188,13 @@ internal fun RoutinePlace(ui: Chrome, room: PlusRoom, place: PlusPlace) {
     val spec = LocalMotion.current.tween<Float>(EnsydoTokens.duration.move, easing = Ease.Out)
     // (Where it was as the sheet closed: its gap closes behind it.)
     val held = remember { arrayOfNulls<Rect>(1) }
+    DisposableEffect(place) {
+        place.drawn = true
+        onDispose {
+            place.drawn = false
+            if (place.homing) place.gone()
+        }
+    }
     LaunchedEffect(place, place.homing) {
         if (place.homing) {
             turn.animateTo(0f, spec)

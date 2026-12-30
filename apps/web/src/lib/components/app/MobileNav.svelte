@@ -542,8 +542,11 @@
   $effect(() => {
     if (add.drag) void dropGhostPart.load().catch(() => {});
   });
-  // (Gone mid-demo, turned to a desktop: it ends, its listeners with it.)
-  $effect(() => () => add.endDemo());
+  // (Gone mid-demo or mid-drag, turned to a desktop: it ends, its listeners with it, and the board stays.)
+  $effect(() => () => {
+    add.endDemo();
+    workspaceBoard.edgeScroll(null);
+  });
   /** The drop outline's two landing spots, left to right */
   const ZONES = ['task', 'note'] as const;
   /** + over the habits above the tasks (xE8ETN9X), or among the Routines page's (YwdvASCZ): the

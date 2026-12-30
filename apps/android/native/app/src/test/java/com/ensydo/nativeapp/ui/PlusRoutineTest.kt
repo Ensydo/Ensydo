@@ -21,6 +21,9 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.routines.sampleListRoutines
+import com.ensydo.nativeapp.screens.area.sampleAreaList
+import com.ensydo.nativeapp.screens.area.AreaListContent
 import com.ensydo.nativeapp.screens.upcoming.sampleUpcoming
 import com.ensydo.nativeapp.screens.upcoming.UpcomingContent
 import com.ensydo.nativeapp.screens.view.tagHead
@@ -103,6 +106,8 @@ class PlusRoutineTest : NotesComposeTest() {
 
     private fun there(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
     private fun bounds(tag: String): Rect = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().first().run { Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat())) }
+    /** The first routine in a list. */
+    private fun habit(): Rect = rule.onAllNodesWithTag("list-habit", useUnmergedTree = true).fetchSemanticsNodes().first().run { Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat())) }
     private fun routine(id: String) = ui.rowBounds.getValue(id)
 
     private fun drag(to: Offset) {
@@ -330,6 +335,18 @@ class PlusRoutineTest : NotesComposeTest() {
         assertFalse(there("plus-place"))
         assertFalse("the gap is closed", ui.plusRoom!!.open)
         assertFalse("the + is in its corner", ui.plusAway)
+    }
+
+    /** A routine never goes right in an area: + let go among the ones there is a task's. */
+    // @feature:tasks.add-drag-plus @feature:areas.page
+    @Test
+    fun an_areas_routines_take_none() {
+        onPage(Route.Area("work")) { AreaListContent(sampleAreaList.copy(routines = sampleListRoutines), ui, rememberLazyListState()) }
+        val r = habit()
+        drag(Offset(200f, r.center.y))
+        assertFalse("${ui.plus.drop?.spot}", ui.plus.drop?.spot is PlusSpot.Routine)
+        drop()
+        assertTrue(opened.isEmpty())
     }
 
     /** Saved, its own row takes over in the gap, without a jump. */
