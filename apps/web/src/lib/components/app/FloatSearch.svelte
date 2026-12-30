@@ -464,6 +464,26 @@
       restedAt = performance.now();
     }
   });
+  /**
+   * No keyboard came where one was guessed (a hardware keyboard by now, or it went before the page
+   * heard of it): down to where this stays without one. Counted in frames, a held-up one as short,
+   * as a floating task card waits (FloatTaskCard `expectKeyboard`): a slow phone's comes late.
+   * Not under a finger pulling it: once let go.
+   */
+  $effect(() => {
+    if (!open || docking || !engaged || gone || kbUp || guessTop === null) return;
+    let waited = 0;
+    let prev: number | null = null;
+    let frame = requestAnimationFrame(function wait(now) {
+      if (prev !== null) waited += Math.min(now - prev, 100);
+      prev = now;
+      if (waited < 2500 || floatEl?.hasAttribute('data-pulled'))
+        return void (frame = requestAnimationFrame(wait));
+      guessTop = null;
+      resting = true;
+    });
+    return () => cancelAnimationFrame(frame);
+  });
   /** Joined to the bar: at the card's place, its look */
   const joined = $derived(rising || docking);
   /**
