@@ -1303,6 +1303,54 @@ nonisolated final class TourTests: XCTestCase {
     ours.tap()
   }
 
+  // @feature:habits.sidebar
+  @MainActor func testRoutineLayers() {
+    let app = launch("-demo", "YES", "-routines", "YES", "-tab", "routines")
+    let smoking = app.descendants(matching: .any)["open Smoking"].firstMatch
+    let stretch = app.descendants(matching: .any)["open Stretch"].firstMatch
+    see(smoking, "the routines")
+    func sheet(open: Bool) {
+      if open {
+        app.buttons["routine layers"].tap()
+        see(app.any("layer kind:avoid"), "the kinds")
+      } else {
+        // Above it, and below the status bar, which takes no taps for the page.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        XCTAssert(app.any("layer kind:avoid").waitForNonExistence(timeout: 10), "still open")
+      }
+      look(1)
+    }
+    sheet(open: true)
+    app.any("layer kind:avoid").tap()
+    see(app.buttons["Show all"], "that something is hidden")
+    sheet(open: false)
+    XCTAssert(smoking.waitForNonExistence(timeout: 10), "a hidden kind still shows")
+    see(app.staticTexts["3 of 4 routines"], "how many show")
+
+    // Soloed, only it shows.
+    sheet(open: true)
+    app.buttons["solo kind:avoid"].tap()
+    XCTAssert(
+      app.buttons["solo kind:avoid"].wait(for: \.isSelected, toEqual: true, timeout: 10), "no solo")
+    sheet(open: false)
+    see(smoking, "the soloed one")
+    XCTAssert(stretch.waitForNonExistence(timeout: 10), "the others still show")
+
+    sheet(open: true)
+    app.buttons["Show all"].tap()
+    see(app.buttons["Hide all"], "that nothing is hidden")
+    app.buttons["Hide all"].tap()
+    see(app.buttons["Show all"], "that all are hidden")
+    sheet(open: false)
+    see(app.staticTexts["All routines are hidden"], "why the page is empty")
+    sheet(open: true)
+    app.buttons["Show all"].tap()
+    see(app.buttons["Hide all"], "that nothing is hidden")
+    sheet(open: false)
+    see(stretch, "all of them again")
+    see(smoking, "all of them again")
+  }
+
   // @feature:calendar.layers
   @MainActor func testCalendarLayers() {
     let app = launch("-demo", "YES", "-tab", "upcoming")

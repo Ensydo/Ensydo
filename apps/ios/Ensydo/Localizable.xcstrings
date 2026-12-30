@@ -1611,6 +1611,22 @@
         }
       }
     },
+    "%lld of %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld von %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$@"
+          }
+        }
+      }
+    },
     "%lld of %lld": {
       "localizations": {
         "de": {
@@ -3063,6 +3079,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle"
+          }
+        }
+      }
+    },
+    "All routines are hidden": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Routinen sind ausgeblendet"
           }
         }
       }
@@ -5099,6 +5125,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Karten in Spalten, die du verschiebst, etwa Offen → In Arbeit → Erledigt. Für Projekte mit Phasen. Das lässt sich jederzeit unter Ansicht ändern."
+          }
+        }
+      }
+    },
+    "Categories": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kategorien"
           }
         }
       }
@@ -8339,6 +8375,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Behoben in %@"
+          }
+        }
+      }
+    },
+    "Fold %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ zuklappen"
           }
         }
       }
@@ -13825,6 +13871,16 @@
         }
       }
     },
+    "Relevant today": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute relevant"
+          }
+        }
+      }
+    },
     "Reminder": {
       "localizations": {
         "de": {
@@ -15405,6 +15461,16 @@
         }
       }
     },
+    "Show on the page": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf der Seite zeigen"
+          }
+        }
+      }
+    },
     "Show only this": {
       "localizations": {
         "de": {
@@ -15691,6 +15757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Darum zieht „%@“ dort aus, in eine eigene Liste mit %@. Alle Check-ins kommen mit. Der Rest von %@ bleibt, wie er ist."
+          }
+        }
+      }
+    },
+    "Solo %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ solo"
           }
         }
       }
@@ -18601,6 +18677,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rückgängig"
+          }
+        }
+      }
+    },
+    "Unfold %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ aufklappen"
           }
         }
       }
