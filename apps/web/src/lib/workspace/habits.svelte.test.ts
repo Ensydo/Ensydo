@@ -1020,6 +1020,15 @@ describe("HabitUi.createAt: + let go among the Routines page's routines (YwdvASC
     expect(order < 'a4').toBe(true);
   });
 
+  it("on Today: the user's own at that place, whoever's it was let go by", async () => {
+    const t = ready();
+    t.ui.createAt({ routine: 'x', before: true, today: true });
+    expect([t.ui.newList, t.ui.newCategory]).toEqual([null, null]);
+    const { order, listId } = await saved(t);
+    expect(listId).toBeNull();
+    expect(order > 'a3' && order < 'a4').toBe(true);
+  });
+
   it('moved to another category in the editor: at the end, as any new one', async () => {
     const t = ready();
     t.ui.createAt({ routine: 'b', before: true });
@@ -1030,7 +1039,7 @@ describe("HabitUi.createAt: + let go among the Routines page's routines (YwdvASC
   it('into a folded category with none shown: it unfolds, the new one at its end', async () => {
     const t = ready();
     prefs.habitCategoriesFolded.current = ['morning', 'evening'];
-    t.ui.createAt({ routineCategory: 'morning' });
+    t.ui.createAt({ category: 'morning' });
     expect(prefs.habitCategoriesFolded.current).toEqual(['evening']);
     expect(t.ui.newCategory).toBe('morning');
     const { order } = await saved(t);

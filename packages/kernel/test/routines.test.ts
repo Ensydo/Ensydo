@@ -16,6 +16,7 @@ import {
   ONCE,
   periodOf,
   periodProgress,
+  placeAt,
   routineDayState,
   routineOf,
   routineStats,
@@ -702,5 +703,34 @@ describe('Who: turns and credits', () => {
     expect(mergeDays([{ '2026-10-17': { t: '1', fields: { count: 1, for: sam } } }])).toEqual({
       '2026-10-17': { count: 1, skipped: false, for: sam },
     });
+  });
+});
+
+// @feature:tasks.add-drag-plus
+describe('placeAt: where + was let go for a new routine', () => {
+  // (Its rules: ensydo-kernel's routine_place.rs. Here that it crosses as the web sends it.)
+  const habits = [
+    { id: 'a', listId: null, category: 'fit', order: 'a0' },
+    { id: 's', listId: 'home', category: null, order: 'a1' },
+    { id: 'b', category: 'fit', order: 'a2', watching: false },
+    { id: 'w', category: 'fit', order: 'a3', watching: true },
+  ];
+  it('next to a routine, on Today the user’s own, in a category its last', () => {
+    expect(placeAt(habits, { routine: 'b', before: true })).toEqual({
+      listId: null,
+      category: 'fit',
+      order: 'a1',
+    });
+    expect(placeAt(habits, { routine: 's', before: false })?.listId).toBe('home');
+    expect(placeAt(habits, { routine: 's', before: true, today: true })).toEqual({
+      listId: null,
+      category: null,
+      order: 'a0V',
+    });
+    expect(placeAt(habits, { category: 'fit' })?.order).toBe('a3');
+  });
+  it('null once its routine is gone, or only watched', () => {
+    expect(placeAt(habits, { routine: 'gone', before: true })).toBeNull();
+    expect(placeAt(habits, { routine: 'w', before: true })).toBeNull();
   });
 });

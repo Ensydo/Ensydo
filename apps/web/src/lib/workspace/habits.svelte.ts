@@ -13,11 +13,13 @@ import {
   joinHabit,
   moveHabit,
   orderBetween,
+  placeAt,
   setCheckin,
   setHabitDay,
   updateHabit,
   type HabitMode,
   type HabitOften,
+  type RoutineSpot,
   checkKey,
   noteInvited,
   trustContact,
@@ -37,7 +39,6 @@ import { inviteToList, removeFromList, setRole } from '#lib/nesting.js';
 import { emailOfId, type SharePlan } from '#lib/routine-share.js';
 import { syncFlow } from '#lib/sync-flow.svelte.js';
 import type { Habit, List } from '#lib/tasks.js';
-import type { RoutineSpot } from '#lib/drop-room.svelte.js';
 import { undoable } from '#lib/undo.js';
 import type { Workspace } from './workspace.svelte.js';
 import { noteUsage } from '#lib/usage-note.js';
@@ -498,36 +499,28 @@ export class HabitUi {
   };
 
   /**
-   * Phones: + let go among the Routines page's routines (YwdvASCZ): a new routine there, next to
-   * the one it was let go by (in its list or category), or into a category shown without any
-   * (folded: it unfolds, as its Add a routine does).
+   * Phones: + let go among routines (YwdvASCZ: the Routines page's, a list's, Today's): a new one
+   * there, next to the one it was let go by, or into a category shown without any (folded: it
+   * unfolds, as its Add a routine does). Where that is, the kernel says (placeAt).
    */
   createAt = (spot: RoutineSpot) => {
-    const habits = this.#ws.data.view.habits.filter((h) => !h.watching);
-    if ('routineCategory' in spot) {
-      const category = spot.routineCategory;
+    if ('category' in spot) {
       const folded = prefs.habitCategoriesFolded.current;
-      if (folded.includes(category))
-        prefs.habitCategoriesFolded.current = folded.filter((k) => k !== category);
-      const last = habits
-        .filter((h) => !h.listId && h.category === category)
-        .reduce<Habit | null>((a, h) => (!a || h.order > a.order ? h : a), null);
-      this.create(null, category, orderBetween(last?.order ?? null, null));
-      return;
+      if (folded.includes(spot.category))
+        prefs.habitCategoriesFolded.current = folded.filter((k) => k !== spot.category);
     }
-    const by = habits.find((h) => h.id === spot.routine);
-    if (!by) return this.create();
-    const listId = by.listId ?? null;
-    const category = listId ? null : (by.category ?? null);
-    // Among all of its group's, the ones the filters hide too: right next to it.
-    const group = habits
-      .filter((h) =>
-        listId ? h.listId === listId : !h.listId && (h.category ?? null) === category,
-      )
-      .sort((x, y) => (x.order < y.order ? -1 : x.order > y.order ? 1 : 0));
-    const i = group.findIndex((h) => h.id === by.id);
-    const [before, after] = spot.before ? [group[i - 1], by] : [by, group[i + 1]];
-    this.create(listId, category, orderBetween(before?.order ?? null, after?.order ?? null));
+    // (Only what the place depends on goes over to the kernel, not every check-in.)
+    const place = placeAt(
+      this.#ws.data.view.habits.map(({ id, listId, category, order, watching }) => ({
+        id,
+        listId,
+        category,
+        order,
+        watching,
+      })),
+      spot,
+    );
+    this.create(place?.listId, place?.category, place?.order);
   };
 
   /**
