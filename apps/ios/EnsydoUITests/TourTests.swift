@@ -1022,6 +1022,14 @@ nonisolated final class TourTests: XCTestCase {
     let back = expectation(for: NSPredicate(format: "value == %@", size), evaluatedWith: file)
     wait(for: [back], timeout: 15)
     look(1)
+
+    // Looked at, and closed.
+    file.tap()
+    let done = app.buttons["picture done"]
+    see(done, "the picture on its own again")
+    done.tap()
+    XCTAssert(done.waitForNonExistence(timeout: 15), "the picture is still open")
+    see(file, "the task's card again")
   }
 
   /// A saved filter of taps opens on its page; there it's changed, described, deleted and brought
