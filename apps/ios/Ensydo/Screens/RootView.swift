@@ -434,6 +434,9 @@ private struct Tabs: View {
     .sheet(item: $routine.routine) {
       RoutineSheet(id: $0.id, hub: session.hub).says().tint(Tone.primaryText)
     }
+    .sheet(item: $routine.new) {
+      RoutineEditorSheet(session: session, spot: $0.spot).says().tint(Tone.primaryText)
+    }
     .sheet(item: $ways.start) {
       switch $0 {
       case .settings(let page): AccountView(page: page).environment(ways).says()
@@ -585,6 +588,7 @@ private struct Tabs: View {
 
   private var covered: Bool {
     card.task != nil || card.held != nil || card.day != nil || routine.routine != nil
+      || routine.new != nil
       || ways.start != nil
   }
 
