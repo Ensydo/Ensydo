@@ -91,6 +91,8 @@ struct TodayView: View {
       if let today = model.shown.model {
         content(today)
         PageEdge(Jump.bottom)
+      } else {
+        PageLoading()
       }
     }
     .page()

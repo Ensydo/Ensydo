@@ -48,6 +48,8 @@ struct RoutinesView: View {
           addCategory
         }
         if !page.archived.isEmpty { archived(page.archived) }
+      } else {
+        PageLoading()
       }
     }
     .page()

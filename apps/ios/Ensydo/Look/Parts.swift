@@ -120,6 +120,29 @@ struct EmptyPage: View {
   }
 }
 
+/// A page still waiting for its first data, never one that's really empty. Most are there at once
+/// and never show it.
+struct PageLoading: View {
+  @State private var late = false
+
+  var body: some View {
+    ProgressView()
+      .controlSize(.large)
+      .opacity(late ? 1 : 0)
+      .frame(maxWidth: .infinity)
+      .padding(.top, 80)
+      .accessibilityElement()
+      .accessibilityLabel("Loading")
+      .accessibilityIdentifier("page loading")
+      .accessibilityHidden(!late)
+      .pageRow()
+      .task {
+        try? await Task.sleep(for: .milliseconds(300))
+        if !Task.isCancelled { late = true }
+      }
+  }
+}
+
 /// How much of a task is done, as a ring that fills clockwise.
 struct ProgressRing: View {
   let progress: TaskRow.Progress

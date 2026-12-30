@@ -163,6 +163,9 @@ enum Launch {
   /// simulator too slow to tap it in time; the share extension's "Saved" as well.
   static let toast = UserDefaults.standard.object(forKey: "toast") == nil
     ? nil : UserDefaults.standard.double(forKey: "toast")
+  /// `-demo YES -slowpages 8`: each page gets its first data that many seconds later.
+  static let slowPages = UserDefaults.standard.object(forKey: "slowpages") == nil
+    ? nil : Duration.seconds(UserDefaults.standard.double(forKey: "slowpages"))
   /// `-pinch YES`: marks the calendar's hours above the tabs, "hours in view", for a test's fingers:
   /// they go on below the tabs, where a pinch would open one.
   static let pinch = UserDefaults.standard.bool(forKey: "pinch")
@@ -279,6 +282,7 @@ enum Launch {
       }
       // What's written in a throwaway profile isn't meant for the team.
       session.elsewhere = { _ in NoServer() }
+      session.hub.late = slowPages
       return session
     }
     // Without its team's prefix no key could be read: such a build mustn't start at all.

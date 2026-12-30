@@ -149,6 +149,8 @@ struct UpcomingView: View {
           rows(up.done, up, in: nil, showList: true)
         }
         PageEdge(Jump.bottom)
+      } else {
+        PageLoading()
       }
     }
     .page()
