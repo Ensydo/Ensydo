@@ -451,6 +451,8 @@ enum Words {
         String(localized: "Priority: \(priority(done.level))")
       }
     case "listTrashed": String(localized: "“\(listName(done))” moved to the trash")
+    // @feature:views.saved-filters
+    case "filterDeleted": String(localized: "Filter “\(listName(done))” deleted")
     case "tourEnded": String(localized: "Tour ended")
     case "startHidden": String(localized: "Get started hidden. It’s in your account now.")
     case "startLater": String(localized: "Okay. I’ll ask again after a few more tasks.")

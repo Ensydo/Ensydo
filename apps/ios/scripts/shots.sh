@@ -126,6 +126,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both lists -demo YES -tab lists
   both list -demo YES -list "Moving to the new flat"
   both list-new -demo YES -tab lists -newlist YES
+  both filter-new -demo YES -tab lists -newfilter YES
   both routines -demo YES -routines YES -tab routines
   both routines-today -demo YES -routines YES
   both routine-new -demo YES -tab routines -newroutine YES
@@ -155,6 +156,7 @@ restart testLocalProfileSurvivesARestart 150
 reminder testReminder 120
 paste-picture testPasteAPicture
 new-task-files testFilesOnANewTask 50
+saved-filter testSavedFilter 70
 formatted-notes testFormattedNotes 70
 routines testRoutines
 add-to-calendar testAddToCalendar
