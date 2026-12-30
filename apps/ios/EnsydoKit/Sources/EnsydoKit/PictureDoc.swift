@@ -184,9 +184,10 @@ public struct PictureFormat: Hashable, Sendable {
   /// The saved picture's long side at most, in pixels.
   static let longest = 4096.0
 
-  /// What can be edited: not HEIC, as on the web and Android; a GIF would lose its motion.
+  /// What can be edited: HEIC too, which the web and Android can't read but every iPhone's camera
+  /// writes. A GIF would lose its motion.
   public static func editable(_ type: String) -> Bool {
-    ["image/jpeg", "image/png", "image/webp"].contains(type)
+    ["image/jpeg", "image/png", "image/webp", "image/heic"].contains(type)
   }
 
   /// A PNG stays one (screenshots: sharp text), the rest becomes a JPEG, its name's ending with it.

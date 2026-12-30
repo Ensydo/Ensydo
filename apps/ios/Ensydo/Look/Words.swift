@@ -353,6 +353,7 @@ enum Words {
       String(
         localized: "That file is too big, or you’ve reached this server’s limit for attachments.")
     case "no_access": String(localized: "You can’t add files to this list.")
+    case "edit_failed": String(localized: "Couldn’t save the edited picture.")
     case "unreachable": String(localized: "Attachments need a connection. Try again when you’re online.")
     default:
       opening
@@ -415,6 +416,7 @@ enum Words {
     case "routineInviteFailed":
       String(
         localized: "Not everyone could be invited: share it with them again in a moment.")
+    case "pictureEdited": String(localized: "Picture edited")
     case "categoryDeleted": String(localized: "Category deleted; its routines stay")
     case "routineUnwatched": String(localized: "You stopped watching “\(listName(done))”")
     case "routineLeft": String(localized: "You left “\(listName(done))”")

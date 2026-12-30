@@ -119,6 +119,9 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both card -demo YES -card "Order internet for the new flat"
   python3 inspect/picture.py "$out/../fence.png" 0.05 && {
     both new-task -demo YES -add "Paint the fence saturday" -attach "$(cd "$out/.." && pwd)/fence.png"
+    # Black in both looks.
+    shot picture-crop -demo YES -add "Paint the fence" -attach "$(cd "$out/.." && pwd)/fence.png" -editpicture crop
+    shot picture-draw -demo YES -add "Paint the fence" -attach "$(cd "$out/.." && pwd)/fence.png" -editpicture draw
     rm "$out/../fence.png"
   }
   both comments -demo YES -card "Order internet for the new flat" -comments YES
@@ -160,6 +163,7 @@ restart testLocalProfileSurvivesARestart 150
 reminder testReminder 120
 paste-picture testPasteAPicture
 new-task-files testFilesOnANewTask 50
+edit-picture testEditPicture 90
 saved-filter testSavedFilter 70
 formatted-notes testFormattedNotes 70
 routines testRoutines

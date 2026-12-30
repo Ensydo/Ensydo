@@ -137,8 +137,10 @@ public final class NewTask {
   /// A picture's edited one takes its place; until that's no longer said, Undo brings it back.
   // @feature:attachments.edit-picture
   public func swap(_ file: String, for edited: Picked) {
-    // Taken off, or added with the task, while it was saved: it's a file of its own.
-    guard let at = files.firstIndex(where: { $0.id == file }) else { return add([edited]) }
+    // Taken off while it was saved.
+    guard let at = files.firstIndex(where: { $0.id == file }) else {
+      return session.files.letGo([edited])
+    }
     let old = files[at]
     files[at] = edited
     session.newTask = self
