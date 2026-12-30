@@ -73,7 +73,11 @@ export function detailState(p: DetailProps) {
       attachments?.draw();
       return;
     }
-    void newDrawingFile(p.files.map((f) => f.name)).then((file) => {
+    void newDrawingFile(
+      p.files.map((f) => f.name),
+      p.ondrawing,
+    ).then((file) => {
+      p.ondrawing?.(null);
       if (file) attach([file]);
     });
   }
