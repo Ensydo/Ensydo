@@ -1760,7 +1760,9 @@ for (const [form, viewport, details] of [
     await expect(a.locator('[data-testid=section-outline][data-form=names]')).toHaveCount(0);
     // At the top, the first heading in sight: nothing in the header.
     await expect(headerSection).toHaveCount(0);
-    // Scrolled into Doing: the header says so.
+    // Scrolled into Doing: the header says so. (Once the list has all its rows, they come in
+    // batches: before, the scroll stopped at the end of those there, with Doing not reached.)
+    await expect(a.getByTestId('task')).toHaveCount(1 + 10 * sections.length);
     const doing = await headingTop('Doing');
     await list.evaluate((el, by) => el.scrollBy(0, by), doing + 60);
     await expect(headerSection).toContainText('Doing');
@@ -1782,6 +1784,44 @@ for (const [form, viewport, details] of [
     await expect(headerSection).toHaveCount(0);
     await ctx.close();
   });
+
+// @feature:views.jump-menu
+test('the list grows below without a scroll: the header names the section in view (AGvzrtMO)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ viewport: { width: 900, height: 800 } });
+  const a = await ctx.newPage();
+  const sections = ['Backlog', 'Todo', 'Doing', 'Review'];
+  await setUp(a, `e2e-header-grows-${Date.now()}`, async (s) =>
+    s.open(
+      await s.list('Project', {
+        sections,
+        tasks: sections.flatMap((section) =>
+          Array.from({ length: section === 'Review' ? 12 : 10 }, (_, n) => ({
+            title: `${section} ${n + 1}`,
+            section,
+          })),
+        ),
+      }),
+    ),
+  );
+  await expect(a.getByTestId('task')).toHaveCount(42);
+  // At the end, the last section whose heading is in the list's upper half counts.
+  const list = a.locator('main .overflow-y-auto').filter({ has: a.getByTestId('task').first() });
+  const headerSection = a.locator('main header').getByTestId('header-section');
+  await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect(headerSection).toContainText('Review');
+  // More below it (as rows still being built, or synced in): no longer the end, so the section
+  // at the top counts again. It said Review until the next scroll.
+  await a
+    .locator('[data-section-id]')
+    .last()
+    .evaluate((el) => {
+      el.style.paddingBottom = '600px';
+    });
+  await expect(headerSection).toContainText('Doing');
+  await ctx.close();
+});
 
 // @feature:views.jump-menu
 test('on a phone the pill grows a row naming the section under it, a menu to jump (3KkysFsI)', async ({
