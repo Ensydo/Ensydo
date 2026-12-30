@@ -956,7 +956,7 @@ nonisolated final class TourTests: XCTestCase {
       ("Gate code 4711" as NSString).draw(
         at: CGPoint(x: 40, y: 120), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 40)])
     }
-    let app = launch("-demo", "YES")
+    let app = launch("-demo", "YES", "-toast", "20")
     see(app.buttons["add"], "the plus")
     app.buttons["add"].tap()
     let title = app.field("new task")
