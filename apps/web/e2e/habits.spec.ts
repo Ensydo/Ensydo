@@ -484,6 +484,67 @@ test('habits: categories group them like sections (add, pick in the editor, fold
   await ctx.close();
 });
 
+// @feature:habits.categories
+test('habits: dropped into a category, a routine stays there while an earlier change is still being saved (AGvzrtMO)', async ({
+  page,
+}) => {
+  await setUp(page, `e2e-habit-drop-stays-${Date.now()}`);
+  await page.goto('/routines');
+  const editor = page.getByTestId('habit-editor');
+  const card = (name: string) => page.getByTestId('habit').filter({ hasText: name });
+  for (const name of ['Read', 'Stretch']) {
+    await page.getByRole('button', { name: 'New routine' }).first().click();
+    await editor.getByLabel('Name').fill(name);
+    await editor.getByRole('button', { name: 'Create routine' }).click();
+    await expect(card(name)).toHaveCount(1);
+  }
+  await page.getByTestId('add-habit-category').click();
+  await page.getByLabel('Category name').fill('Morning');
+  await page.getByLabel('Category name').press('Enter');
+  const heading = page.getByTestId('section').filter({ hasText: 'Morning' });
+  await expect(heading).toHaveCount(1);
+  await saved(page);
+
+  // Both changes wait to be stored: the check first, its read-back comes before the drop's write.
+  const release = await holdWrites(page);
+  await card('Read').getByRole('checkbox', { name: 'Mark Read done' }).click();
+  await settled(page);
+  const from = (await card('Stretch').boundingBox())!;
+  const to = (await heading.boundingBox())!;
+  await page.mouse.move(from.x + 20, from.y + 14);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 40, to.y + to.height / 2, { steps: 12 });
+  const inMorning = page.locator('[data-section-id] + * [data-habit-grid]').getByTestId('habit');
+  await expect(inMorning).toHaveText([/Stretch/]);
+  await page.mouse.up();
+  await settled(page);
+  // Where its card is, each time that changes from here on.
+  await page.evaluate(() => {
+    const w = window as unknown as { __groups: string[] };
+    w.__groups = [];
+    const look = () => {
+      const cards = [...document.querySelectorAll('[data-habit-grid] > [data-habit-id]')];
+      const el = cards.find((c) => c.textContent?.includes('Stretch'));
+      const group = el
+        ? el.closest('[data-routine-group]')!.getAttribute('data-routine-group') || 'no category'
+        : 'missing';
+      if (w.__groups.at(-1) !== group) w.__groups.push(group);
+    };
+    look();
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true });
+  });
+  const category = await heading.getAttribute('data-section-id');
+  await release();
+  await saved(page);
+  await settled(page);
+  expect(await page.evaluate(() => (window as unknown as { __groups: string[] }).__groups)).toEqual(
+    [category],
+  );
+  // And it's saved there.
+  await reload(page);
+  await expect(inMorning).toHaveText([/Stretch/]);
+});
+
 // @feature:habits.in-list
 test('habits in a list: move one in (Each of us), rows above the tasks, leave and join', async ({
   browser,
