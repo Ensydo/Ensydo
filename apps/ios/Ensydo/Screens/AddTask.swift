@@ -652,6 +652,7 @@ struct AddSheet: View {
   // @feature:tasks.add-again
   private func add(again: Bool = false) {
     guard !closing, !copying else { return }
+    NoteEditor.settle()
     guard ready else { return dismiss() }
     let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
     var rest = written
@@ -698,6 +699,7 @@ struct AddSheet: View {
   /// Closed with something written: it's there the next time.
   private func keep() {
     gone = true
+    NoteEditor.settle()
     guard ready, !closing else { return }
     let title = text
     var rest = written

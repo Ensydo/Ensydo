@@ -213,6 +213,58 @@ import Testing
     #expect(note.writing.canUndo)
   }
 
+  /// Typed over the field as it was, while the note became `elsewhere`; what the note is then.
+  private func meanwhile(
+    _ start: String, _ elsewhere: String, _ typed: String, caret: Int, field: Int = 0
+  ) throws -> [String] {
+    let note = try Stand(start)
+    let shown = note.fields[field]
+    var place: (Int, Int?)?
+    for (i, part) in note.writing.parts.enumerated() {
+      switch part {
+      case .lines(let own): if own == shown { place = (i, nil) }
+      case .table(let table):
+        for c in table.cells.indices where note.writing.field(i, cell: c) == shown { place = (i, c) }
+      }
+    }
+    let (part, cell) = try #require(place)
+    note.writing.load(elsewhere)
+    note.writing.typed(typed, caret: caret, over: shown, at: part, cell: cell)
+    return note.texts
+  }
+
+  @Test func whatWasTypedMeanwhileFindsItsPlace() throws {
+    // The words from elsewhere stand above it, below it, or in the same line.
+    #expect(try meanwhile("One\n\nTwo", "Zero\n\nOne\n\nTwo", "One\nTwo!", caret: 8)
+      == ["Zero", "One", "Two!"])
+    #expect(try meanwhile("One\n\nTwo", "One\n\nTwo\n\nThree", "One!\nTwo", caret: 4)
+      == ["One!", "Two", "Three"])
+    #expect(try meanwhile("Call Ben", "Please call Ben", "Call Ben now", caret: 12)
+      == ["Please call Ben now"])
+    // Without a change from elsewhere it's an edit as any other, shorthands and all.
+    #expect(try meanwhile("a", "a", "a **b**", caret: 7).first?.hasPrefix("a ") == true)
+  }
+
+  @Test func bothChangedTheSameWordsAndNeitherIsLost() throws {
+    #expect(try meanwhile("Tea at noon", "Tea at three", "Tea at one", caret: 10)
+      == ["Tea at threeone"])
+    // Deleted here, rewritten there: what's there stays.
+    #expect(try meanwhile("Tea at noon", "Tea at three", "Tea at ", caret: 7) == ["Tea at three"])
+    // Emptied there.
+    #expect(try meanwhile("Tea at noon", "", "Tea at noon, Ben", caret: 16).joined() == ", Ben")
+  }
+
+  @Test func aCellThatMovedOrWentKeepsWhatWasTyped() throws {
+    let table = "|Plant|Litres|\n|-|-|\n|Basil|1|\n"
+    let at = 2
+    // A row more above it.
+    let moved = try meanwhile(table, "|Plant|Litres|\n|-|-|\n|Mint|3|\n|Basil|1|\n", "Basil!", caret: 6, field: at)
+    #expect(moved.contains("Basil!") && moved.contains("Mint") && moved.contains("3"))
+    // The table is gone.
+    let gone = try meanwhile(table, "No table", "Basil!", caret: 6, field: at)
+    #expect(gone == ["No table", "!"])
+  }
+
   @Test func aLineBreaksWithoutANewOne() throws {
     let note = try Stand("- one two")
     try note.select(" ")
