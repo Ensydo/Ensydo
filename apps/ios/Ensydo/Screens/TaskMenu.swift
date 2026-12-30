@@ -21,6 +21,14 @@ struct TaskMenu: View {
         label("Priority", .flag)
       }
     }
+    let sections = session.browse.shown.model?.place(task.listId)?.sections ?? []
+    if !sections.isEmpty {
+      Menu {
+        Sections(sections, on: task.sectionName) { session.move(ids, to: task.listId, section: $0) }
+      } label: {
+        label("Section", .section)
+      }
+    }
     Menu {
       ForEach(session.browse.shown.model?.places ?? []) { place in
         if place.id != task.listId {
@@ -57,6 +65,30 @@ struct TaskMenu: View {
 
   private func label(_ name: LocalizedStringKey, _ icon: Icon) -> some View {
     Label { Text(name) } icon: { icon.image() }
+  }
+}
+
+/// A list's sections to choose from, "No section" first.
+private struct Sections: View {
+  let sections: [TaskCard.Section]
+  /// The one it's in, by its name, where the page says it.
+  let on: String?
+  let pick: (String?) -> Void
+
+  init(_ sections: [TaskCard.Section], on: String?, pick: @escaping (String?) -> Void) {
+    self.sections = sections
+    self.on = on
+    self.pick = pick
+  }
+
+  var body: some View {
+    Button("No section") { pick(nil) }
+    ForEach(sections) { section in
+      Button { pick(section.id) } label: {
+        let name = section.name.isEmpty ? String(localized: "Untitled") : section.name
+        if section.name == on { Label(name, systemImage: "checkmark") } else { Text(name) }
+      }
+    }
   }
 }
 

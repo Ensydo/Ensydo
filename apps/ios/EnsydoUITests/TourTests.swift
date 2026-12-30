@@ -1683,6 +1683,23 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
     XCTAssertLessThan(
       abs(peaches.frame.minX - market.frame.minX), app.frame.width, "it isn't in the column")
+
+    // Held, it goes out of the section without being dragged.
+    // @feature:tasks.move
+    peaches.press(forDuration: 1.2)
+    let section = app.buttons["Section"].firstMatch
+    see(section, "its menu")
+    let none = app.buttons["No section"].firstMatch
+    choose(section) { none.waitForExistence(timeout: 15) }
+    see(none, "the sections")
+    look(1)
+    choose(none) { none.waitForNonExistence(timeout: 15) }
+    look(1)
+    XCTAssert(
+      !peaches.exists || abs(peaches.frame.minX - market.frame.minX) > app.frame.width / 2,
+      "it's still in the section")
+    app.swipeRight()
+    see(peaches, "the task without a section")
   }
 
   /// Taps a line of a held task's menu, once more if nothing came of it. While that menu is open iOS
