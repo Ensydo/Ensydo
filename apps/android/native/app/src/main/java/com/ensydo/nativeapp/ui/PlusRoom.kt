@@ -141,7 +141,7 @@ internal class PlusRoom {
     private fun share(g: Gap) = lerp(g.from, g.to, t.value)
 
     /** How far the gap of [place] is open (0 to 1). */
-    fun shareAt(place: PlusPlace): Float = gaps.firstOrNull { it.spot == place.spot }?.let(::share) ?: 0f
+    fun shareAt(place: PlusPlace): Float = shareOf(place.spot)
 
     /** Where the gaps to keep open are: + dragged over the list, a card standing for one, and the last one's until its row is there; a spot not on screen yet waits, but for one below a task still on its way ([keeps]). */
     fun wanted(ui: Chrome): Set<PlusSpot> {
@@ -149,7 +149,7 @@ internal class PlusRoom {
         ui.plus.moves
         val spots = plusSpots(ui.plusBounds, ui.plusHeads, ui.subBounds)
         return (listOf(ui.plus.drop?.spot) + ui.places.map { p -> p.spot.takeIf { p.open } }).filterNotNull()
-            .filterTo(LinkedHashSet()) { it in spots || keeps(ui, it) }
+            .filterTo(LinkedHashSet()) { it in spots || it in ui.plusCells || keeps(ui, it) }
     }
 
     /** [spot] isn't on screen, but its gap stays; and an add another's opens by the gap of the one before, until that one's row is there. */
@@ -171,6 +171,8 @@ internal class PlusRoom {
         val room = PLUS_ROOM_DP * ui.plus.px
         val out = ArrayList<Cut>(gaps.size + 1)
         for (g in gaps) {
+            // (Side by side, the cells move by themselves: [aside].)
+            if ((g.spot as? PlusSpot.Routine)?.across == true) continue
             val share = share(g)
             val place = ui.places.firstOrNull { it.spot == g.spot }
             val seen = spots[g.spot]?.let { it - top }
@@ -196,9 +198,32 @@ internal class PlusRoom {
         if (it) place.lacked(r.height, share)
     }
 
+    /** The spots among cells side by side whose gaps are open, without those a place stands in. */
+    internal fun cells(ui: Chrome): List<PlusSpot.Routine> =
+        gaps.mapNotNull { g -> (g.spot as? PlusSpot.Routine)?.takeIf { s -> s.across && ui.places.none { it.spot == s } } }
+
+    internal fun shareOf(spot: PlusSpot): Float = gaps.firstOrNull { it.spot == spot }?.let(::share) ?: 0f
+
+    /** How much of its own [pitch] the cell laid out at [r] (the root's px) is drawn further along, for the gaps before it in its row. */
+    internal fun aside(ui: Chrome, r: Rect, pitch: Float): Float {
+        if (!open) return 0f
+        ui.plus.moves
+        var out = 0f
+        for (g in gaps) {
+            val spot = g.spot as? PlusSpot.Routine ?: continue
+            if (!spot.across || spot.at == null) continue
+            // (Its routine is there: it has the room itself.)
+            if (ui.places.any { it.spot == spot && it.row() != null }) continue
+            val at = ui.plusCells[spot]?.rect ?: continue
+            if (abs(at.top - r.top) < 1f && r.left > at.left - 1f) out += share(g) * pitch
+        }
+        return out
+    }
+
     /** Where the row standing for [place] is drawn, in the root (px), the list not raised; null: its spot isn't on screen. */
     fun rect(ui: Chrome, place: PlusPlace): Rect? {
         ui.plus.moves
+        if (place.cell != null) return place.row() ?: ui.plusCells[place.spot]?.rect ?: place.cell.rect
         val px = ui.plus.px
         var shift = 0f
         var y: Float? = null
@@ -345,11 +370,12 @@ internal val EnsydoColors.plusLit get() = state.copy(alpha = if (dark) 0.28f els
 internal fun PlusOutline(ui: Chrome, room: PlusRoom, margin: Dp = 0.dp) {
     PlaceRows(ui, room)
     if (!room.open) return
+    CellGhosts(ui, room)
     // (Closing, it stays as it was let go.)
     val last = remember { mutableStateOf<PlusDrop?>(null) }
     val now = ui.plus.drop
     // (A card's place takes its outline over.)
-    if (now != null) last.value = now else if (ui.places.isNotEmpty()) last.value = null
+    if (now != null && now.spot !in ui.plusCells) last.value = now else if (ui.places.isNotEmpty()) last.value = null
     val drop = last.value ?: return
     PlusKinds(
         drop,

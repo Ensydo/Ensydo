@@ -25,6 +25,8 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.list.PartHead
+import com.ensydo.nativeapp.screens.routines.RoutineEditing
+import com.ensydo.nativeapp.screens.routines.RoutineSpot
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlinx.coroutines.flow.collectLatest
@@ -69,6 +71,9 @@ sealed interface PlusSpot {
 
     /** An empty list: at its end. */
     data object End : PlusSpot
+
+    /** A new routine, not a task, [at] a place among the routines (null: there are none here). [across]: they lie side by side, and part sideways ([PlusCell]). */
+    data class Routine(val at: RoutineSpot?, val across: Boolean = false) : PlusSpot
 }
 
 /** + dragged into a list (the web's phone `add.drag`): it would add at [spot], a note while the finger is over New note's share of the outline, where it takes one ([notes]); only a note where it takes no task ([tasks]: the Notes view). */
@@ -212,13 +217,14 @@ internal fun cardAt(spot: PlusSpot, note: Boolean = false, groups: Map<String, P
     is PlusSpot.Next -> CardRequest(null, origin, beside = spot.beside.copy(group = groups[spot.beside.id]), note = note)
     is PlusSpot.Section -> CardRequest(null, origin, section = spot.id, note = note)
     PlusSpot.Pinned -> CardRequest(null, origin, pinned = true, note = note)
-    PlusSpot.End -> CardRequest(null, origin, note = note)
+    // (A routine's opens its editor: [plusDropsOn].)
+    PlusSpot.End, is PlusSpot.Routine -> CardRequest(null, origin, note = note)
 }
 
 /** + can be dragged into the rows of [route] (not where what a new task gets may not show it: a saved filter, Assigned to me); let go there, a new task's or note's card opens at the spot; on the Inbox target, one for the Inbox. */
 internal fun Chrome.plusDropsOn(route: Route) {
     plusDrops = when (route) {
-        Route.Inbox, Route.Today, Route.Upcoming, Route.Calendar, is Route.List, is Route.Area, is Route.Tag -> true
+        Route.Inbox, Route.Today, Route.Upcoming, Route.Calendar, is Route.List, is Route.Area, is Route.Tag, Route.Routines -> true
         is Route.View -> route.kind != Route.ViewKind.Assigned
         else -> false
     }
@@ -228,11 +234,18 @@ internal fun Chrome.plusDropsOn(route: Route) {
     // @feature:notes.view
     plusTasks = route != Route.View(Route.ViewKind.Notes)
     plusToInbox = route != Route.Inbox
+    // The Routines page's + makes routines: a tap on it never teaches adding a task by a drag.
+    plusTeaches = plusDrops && route != Route.Routines
     onPlusDrop = { drop ->
         barCard = null
         cardTaskId = null
-        val origin = place?.takeIf { it.drop === drop }?.let { CardOrigin.Spot(it) } ?: CardOrigin.None
-        card = drop?.let { cardAt(it.spot, it.note, plusGroups, origin) } ?: CardRequest(null, CardOrigin.None, inbox = true)
+        val spot = drop?.spot
+        if (spot is PlusSpot.Routine) {
+            openRoutineEditor(RoutineEditing.New(spot = spot.at))
+        } else {
+            val origin = place?.takeIf { it.drop === drop }?.let { CardOrigin.Spot(it) } ?: CardOrigin.None
+            card = drop?.let { cardAt(it.spot, it.note, plusGroups, origin) } ?: CardRequest(null, CardOrigin.None, inbox = true)
+        }
     }
 }
 
@@ -285,7 +298,8 @@ internal fun Chrome.plusAim() {
         return
     }
     d.slot = null
-    val spots = plusSpots(plusBounds, plusHeads, subBounds)
+    // (The demo shows adding a task.)
+    val spots = plusSpots(plusBounds, plusHeads, subBounds).let { all -> if (plusDemo.playing) all.filterKeys { it !is PlusSpot.Routine } else all }
     // The rows below the gap show lower than they are: over the gap, the spot stays.
     val room = PLUS_ROOM_DP * d.px
     val gap = d.drop?.let { spots[it.spot] }
@@ -294,10 +308,12 @@ internal fun Chrome.plusAim() {
         p.y < gap + room -> gap
         else -> p.y - room
     }
-    val spot = plusSpotAt(spots, y, d.top, d.home.bottom)
+    val row = plusSpotAt(spots, y, d.top, d.home.bottom)
+    val spot = plusCellAt(if (plusDemo.playing) emptyMap() else plusCells, Offset(p.x, y), row?.let { abs(spots.getValue(it) - y) }, d.top, d.home.bottom) ?: row
     // At the same height (below one row, above the next) nothing changes.
-    val kept = d.drop?.spot?.takeIf { spot != null && gap != null && abs(gap - spots.getValue(spot)) < 1f }
+    val kept = d.drop?.spot?.takeIf { spot != null && gap != null && spots[spot]?.let { s -> abs(gap - s) < 1f } == true }
     d.drop = (kept ?: spot)?.let {
+        if (it is PlusSpot.Routine) return@let PlusDrop(it, notes = false)
         val notes = plusNotes && (it as? PlusSpot.Next)?.let { n -> plusGroups[n.beside.id]?.dated } != true
         // A notebook holds notes alone too (notes.notebook).
         val tasks = plusTasks && listShown?.notebook != true
@@ -341,7 +357,7 @@ internal fun Chrome.plusLetGo(): Boolean {
     // (Over the calendar's header, or beside the list, it's still a drag: there a drop adds nothing.)
     val outside = plusSlots.isNotEmpty() && plus.inList || at != null && plus.away && plusBeside(at)
     // (Before the drag ends: the gap stays open.)
-    if (dragged && drop != null && over == null && slot == null) place = PlusPlace(this, drop, plus.lifted(), plus.home)
+    if (dragged && drop != null && over == null && slot == null) place = PlusPlace(this, drop, plus.lifted(), plus.home).also { if (it.routine) it.expects() }
     plusEnd()
     if (!dragged || over == null && drop == null && slot == null && !outside) return false
     when {

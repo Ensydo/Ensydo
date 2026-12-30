@@ -41,6 +41,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.members.AssigneesModel
 import com.ensydo.nativeapp.screens.rememberCoreScreen
+import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoColors
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
@@ -48,7 +49,10 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalRowDensity
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PersonAvatar
+import com.ensydo.nativeapp.ui.PlusSpot
 import com.ensydo.nativeapp.ui.PressBox
+import com.ensydo.nativeapp.ui.plusRoutine
+import com.ensydo.nativeapp.ui.plusTarget
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Check
@@ -107,15 +111,26 @@ fun LazyListScope.routineBlock(
     above: Dp = 0.dp,
     /** It was just opened: its rows wait for their gap. */
     unfolded: Boolean = false,
+    /** The page + is dragged over, and where by each row it makes a new routine ([routineSpots]). */
+    plus: Chrome? = null,
+    spots: (ListRoutine) -> Pair<PlusSpot?, PlusSpot?> = { r -> routineSpots(routines.map { it.id }, r.id) },
     head: @Composable () -> Unit,
 ) {
     if (routines.isEmpty()) return
-    item(key = "$key:head", contentType = "routines-head") { Box(groupGlide().padding(top = above).sticks(group)) { GroupHead(groups, group, alone = folded) { head() } } }
+    // (Folded: after its last, as a folded section takes a task.)
+    val end = if (folded) routines.firstNotNullOfOrNull { spots(it).second } ?: spots(routines.first()).first else null
+    item(key = "$key:head", contentType = "routines-head") { Box(groupGlide().padding(top = above).then(if (plus != null) Modifier.plusTarget(plus, end) else Modifier).sticks(group)) { GroupHead(groups, group, alone = folded) { head() } } }
     if (folded) return
     itemsIndexed(routines, key = { _, it -> "$key/" + it.id }, contentType = { _, _ -> "routine" }) { i, r ->
-        Grounded(groups, group, groupPlace(i, routines.size, groups?.look?.headed == true)) { ListRoutineRow(r, taps, faces[r.listId].orEmpty(), groupGlide(unfolded = unfolded), swipe = true) }
+        val (before, after) = spots(r)
+        Grounded(groups, group, groupPlace(i, routines.size, groups?.look?.headed == true)) { ListRoutineRow(r, taps, faces[r.listId].orEmpty(), groupGlide(unfolded = unfolded).plusRoutine(plus, r.id, before, after), swipe = true) }
     }
 }
+
+/** Where + makes a new routine by [id] among its group's [ids]: above it, and below the last. */
+// @feature:tasks.add-drag-plus
+internal fun routineSpots(ids: List<String>, id: String): Pair<PlusSpot.Routine, PlusSpot.Routine?> =
+    PlusSpot.Routine(RoutineSpot.Beside(id, before = true)) to PlusSpot.Routine(RoutineSpot.Beside(id, before = false)).takeIf { ids.last() == id }
 
 /**
  * A routine's row (`ListHabitRow.svelte`), laid out as a task's row: today's check (or, for an

@@ -54,16 +54,20 @@ import androidx.compose.ui.unit.Dp
 import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.ui.FocusRing
 import com.ensydo.nativeapp.ui.PersonAvatar
+import com.ensydo.nativeapp.ui.PlusSpot
 import com.ensydo.nativeapp.ui.PressBox
+import com.ensydo.nativeapp.ui.plusCell
 import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.screens.routines.RoutineFaces
 import kotlinx.coroutines.delay
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.routines.ListRoutine
 import com.ensydo.nativeapp.screens.routines.RoutineIcon
+import com.ensydo.nativeapp.screens.routines.RoutineSpot
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
 import com.ensydo.nativeapp.screens.routines.progressText
 import com.ensydo.nativeapp.screens.routines.routineInk
+import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EnsydoTokens
@@ -116,6 +120,8 @@ internal fun RoutineCircles(
     onClose: () -> Unit = {},
     /** What follows starts with empty room (a heading does), so it may come up over the names' own. */
     tuck: Boolean = true,
+    /** The page + is dragged over: let go among the circles, a new routine there. */
+    plus: Chrome? = null,
 ) {
     val c = LocalColors.current
     val large = LocalDensity.current.fontScale >= LARGE_TEXT
@@ -137,7 +143,7 @@ internal fun RoutineCircles(
             Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp)
         }
         if (routines.isEmpty()) {
-            NoneDueRow(taps.add, none, onClose)
+            NoneDueRow(taps.add, none, onClose, plus)
             return@Column
         }
         val order = steadyOrder(routines)
@@ -158,9 +164,12 @@ internal fun RoutineCircles(
                 modifier = (if (tuck) Modifier.tucked(names.spare) else Modifier).testTag("routine-row"),
             ) {
                 items(order, key = { it.id }, contentType = { "routine" }) { r ->
-                    RoutineCircle(r, taps, faces[r.listId].orEmpty(), width, names.height)
+                    val (before, after) = todaySpots(order, r, across = true)
+                    Box(Modifier.plusCell(plus, r.id, before, after, width + GAP, CIRCLE)) { RoutineCircle(r, taps, faces[r.listId].orEmpty(), width, names.height) }
                 }
-                taps.add?.let { add -> item(key = "new", contentType = "new") { NewCircle(add, width, names.height) } }
+                taps.add?.let { add ->
+                    item(key = "new", contentType = "new") { Box(Modifier.plusCell(plus, null, null, null, width + GAP)) { NewCircle(add, width, names.height) } }
+                }
             }
         }
     }
@@ -176,6 +185,19 @@ internal fun circlePitch(width: Dp, count: Int, least: Dp, most: Dp, inset: Dp =
     if (least * count - GAP + inset <= room) return ((room - inset + GAP) / count.coerceAtLeast(1)).coerceIn(least, most)
     val whole = (room / least - 0.5f).toInt().coerceAtLeast(1)
     return room / (whole + 0.5f)
+}
+
+/**
+ * Where + may make a new routine by [r] among Today's [shown]: above (or left of) it, and after the
+ * last one. The core puts the ones done today after the rest, and a new one isn't done: so only
+ * among those still open, or before the first when all are done.
+ */
+// @feature:tasks.add-drag-plus
+internal fun todaySpots(shown: List<ListRoutine>, r: ListRoutine, across: Boolean = false): Pair<PlusSpot.Routine?, PlusSpot.Routine?> {
+    val last = shown.lastOrNull { !it.done }
+    val before = PlusSpot.Routine(RoutineSpot.Beside(r.id, before = true, today = true), across).takeIf { if (last == null) r === shown.first() else !r.done }
+    val after = PlusSpot.Routine(RoutineSpot.Beside(r.id, before = false, today = true), across).takeIf { r === last }
+    return before to after
 }
 
 /** [routines] in the order they were first shown in: the core puts done ones last, but a circle doesn't move under the finger. */
@@ -292,10 +314,10 @@ private fun NewCircle(onAdd: () -> Unit, width: Dp, nameHeight: Dp) {
 
 /** "+ New" with a sentence beside it: nothing due today, or (the hint) what routines are for, with its ×. */
 @Composable
-private fun NoneDueRow(add: (() -> Unit)?, none: NoneDue, onClose: () -> Unit) {
+private fun NoneDueRow(add: (() -> Unit)?, none: NoneDue, onClose: () -> Unit, plus: Chrome?) {
     val c = LocalColors.current
     Row(Modifier.fillMaxWidth().padding(start = INSET, end = 4.dp)) {
-        if (add != null) NewCircle(add, PITCH - GAP, NAME)
+        if (add != null) Box(Modifier.plusCell(plus, null, PlusSpot.Routine(null, across = true), null, PITCH, CIRCLE)) { NewCircle(add, PITCH - GAP, NAME) }
         Box(Modifier.weight(1f).heightIn(min = CIRCLE).padding(start = 8.dp, end = 4.dp), contentAlignment = Alignment.CenterStart) {
             Txt(stringResource(if (none == NoneDue.Hint) R.string.routine_hint else R.string.routines_none_due), Type.body, c.mutedForeground, Modifier.testTag("routine-none"), maxLines = 6)
         }

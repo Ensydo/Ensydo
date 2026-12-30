@@ -221,6 +221,16 @@ class RoutineEditorModelTest {
         )
     }
 
+    /** Where + was let go, as the core reads it: it works out the place (`routine_place.rs`). */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun aNewOneByTheDraggedPlusSaysItsSpot() {
+        fun spot(at: RoutineSpot?) = canon(askedFor(RoutineEditing.New(spot = at)))
+        assertEquals(canon(JSONObject("""{"op":"start","id":null,"spot":{"routine":"r1","before":true,"today":true}}""")), spot(RoutineSpot.Beside("r1", before = true, today = true)))
+        assertEquals(canon(JSONObject("""{"op":"start","id":null,"spot":{"category":"c1"}}""")), spot(RoutineSpot.In("c1")))
+        assertEquals(canon(JSONObject("""{"op":"start","id":null}""")), spot(null))
+    }
+
     @Test
     fun theTapsAreTheCoresChanges() {
         val look = sample.getJSONArray("lookInputs")

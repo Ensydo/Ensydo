@@ -11,7 +11,7 @@
     <string name="help_tips">Tipps</string>
     <string name="help_try">Ausprobieren</string>
     <string name="help_card_add_drag">+ an die Stelle ziehen</string>
-    <string name="help_card_add_drag_text">Halte + gedrückt und zieh es in die Liste: Die neue Aufgabe kommt genau dorthin, wo du loslässt. Auf dem Eingang-Chip, der dabei erscheint, landet sie im Eingang.</string>
+    <string name="help_card_add_drag_text">Halte + gedrückt und zieh es in die Liste: Die neue Aufgabe kommt genau dorthin, wo du loslässt. Zwischen Routinen entsteht dort eine neue Routine. Auf dem Eingang-Chip, der dabei erscheint, landet sie im Eingang.</string>
     <string name="help_card_bar_slide">Auf der Leiste gleiten</string>
     <string name="help_card_bar_slide_text">Drück einen Knopf der Leiste, gleite hoch zum Ziel und lass los: ein Zug statt zwei Tipps.</string>
     <string name="help_card_swipe">Aufgabe wischen</string>

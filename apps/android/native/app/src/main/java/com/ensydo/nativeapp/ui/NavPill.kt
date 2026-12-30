@@ -1370,8 +1370,8 @@ private fun PlusButton(
                                     if (inList) ui.plusDemo.done()
                                     if (inList) Tips.learned("add-drag")
                                 } else if (!held && (!moved || dragged)) {
-                                    if (ui.plusDrops) ui.plusDemo.tapped()
-                                    if (ui.plusDrops) Tips.slow("add-drag")
+                                    if (ui.plusTeaches) ui.plusDemo.tapped()
+                                    if (ui.plusTeaches) Tips.slow("add-drag")
                                     tap()
                                 } else if (held) {
                                     val key = ui.picks.lit
