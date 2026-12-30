@@ -183,6 +183,18 @@ public final class NewsDesk {
     if inView() { own = now } else { ownGone(now.round) }
   }
 
+  /// The demo's: a change that came from another device. The core knows nothing of it.
+  public func sampleOwn() {
+    screen.onModel = nil
+    let own = """
+      {"events": [], "own": {"round": 1, "icon": "computer", "count": 1, "listId": "l", "taskId": "t",
+        "device": {"kind": "browser", "browser": "Chrome", "os": "Windows"}, "others": [],
+        "lines": [{"taskId": "t", "subject": "Buy stamps",
+          "changes": [{"said": "completed", "dateOnly": false}]}]}}
+      """
+    self.own = (try? JSONDecoder().decode(News.self, from: Data(own.utf8)))?.own
+  }
+
   /// The card of others' news went: its time was up, or it was closed.
   public func othersGone() { others = nil }
 
