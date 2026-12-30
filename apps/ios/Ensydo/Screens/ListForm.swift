@@ -334,6 +334,7 @@ struct ListForm: View {
 
   private func save() {
     guard !saving else { return }
+    NoteEditor.settle()
     guard let list else {
       saving = true
       Task {

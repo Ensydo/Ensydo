@@ -244,6 +244,11 @@ enum Launch {
   static let attach = demo ? UserDefaults.standard.string(forKey: "attach") : nil
   /// With `-attach`: that picture in its editor, at `crop` or `draw`; a drawing just open.
   static let editPicture = demo ? UserDefaults.standard.string(forKey: "editpicture") : nil
+  /// `-demo YES -card <title> -composing <text>`: once the notes have the keyboard, that text is in
+  /// them as a keyboard for Japanese has it, not finished yet. `-elsewhere <notes>`: meanwhile the
+  /// notes become these, as if by another device.
+  @MainActor static var composing = demo ? UserDefaults.standard.string(forKey: "composing") : nil
+  @MainActor static var elsewhere = demo ? UserDefaults.standard.string(forKey: "elsewhere") : nil
   static let ownTiles = demo && UserDefaults.standard.bool(forKey: "owntiles")
 
   /// `-event <title>`: that one of today's, open.
