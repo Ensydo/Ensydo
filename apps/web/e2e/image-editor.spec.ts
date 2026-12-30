@@ -159,6 +159,72 @@ test('a picture just attached: no note, Edit in the viewer (white, with the othe
 });
 
 // @feature:attachments.edit-picture
+test('an edited picture saved offline, or still going up at a reload, takes its place afterwards (frQHQ9nA)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext();
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-picwait-${Date.now()}-${test.info().repeatEachIndex}`, (s) =>
+    s.tasks(s.inbox, ['Tap']),
+  );
+  await tasks(a).filter({ hasText: 'Tap' }).getByTestId('task-title').click();
+  const detail = a.getByTestId('task-detail');
+  const pictures = detail.getByRole('img', { name: 'tap.png' });
+  await detail
+    .getByTestId('attach-input')
+    .setInputFiles({ name: 'tap.png', mimeType: 'image/png', buffer: await picture(a, 600, 400) });
+  // (Its tile opens once it's up.)
+  await expect(detail.getByRole('button', { name: 'Open tap.png' })).toBeVisible();
+  const viewer = a.locator('.pswp');
+  const editor = a.getByTestId('image-editor');
+  /** Crops the picture to a square or draws on it, and saves, `offline` if asked */
+  const edit = async (how: 'square' | 'draw', offline = false) => {
+    await detail.getByRole('button', { name: 'Open tap.png' }).click();
+    await viewer.getByRole('button', { name: 'Edit picture' }).click();
+    if (how === 'draw') {
+      await editor.getByRole('button', { name: 'Draw' }).click();
+      await stroke(a);
+    } else {
+      await editor.getByRole('button', { name: 'Crop' }).click();
+      await editor.getByRole('button', { name: 'Square' }).click();
+    }
+    // (The viewer and the editor are loaded by now: the service worker has them only later.)
+    await ctx.setOffline(offline);
+    await editor.getByTestId('image-editor-save').click();
+    await expect(editor).toHaveCount(0);
+  };
+  /** The task's one picture: whether it's square, and drawn on in its middle */
+  const looks = () =>
+    pictures.evaluate(async (img: HTMLImageElement) => {
+      await img.decode();
+      const [w, h] = [img.naturalWidth, img.naturalHeight];
+      const g = new OffscreenCanvas(w, h).getContext('2d')!;
+      g.drawImage(img, 0, 0);
+      const [r, gr] = g.getImageData(w >> 1, h >> 1, 1, 1).data;
+      return { square: w === h, drawn: r! > gr! };
+    });
+
+  await edit('square', true);
+  await expect(toast(a, 'tap.png stays on this device')).toBeVisible();
+  expect(await looks()).toEqual({ square: false, drawn: false });
+  await ctx.setOffline(false);
+  await expect.poll(looks).toEqual({ square: true, drawn: false });
+
+  // The page goes away while the next edit is on its way.
+  await a.route('**/api/spaces/*/files/**', (r) =>
+    r.request().method() === 'PUT' ? undefined : r.fallback(),
+  );
+  const going = a.waitForRequest((r) => r.method() === 'PUT' && r.url().includes('/files/'));
+  await edit('draw');
+  await going;
+  await a.unrouteAll();
+  await a.reload();
+  await expect.poll(looks).toEqual({ square: true, drawn: true });
+  await expect(pictures).toHaveCount(1);
+  await ctx.close();
+});
+
+// @feature:attachments.edit-picture
 test('phone: Edit from the viewer; Back with edits asks first, Discard keeps the picture as it was; no Edit for GIFs', async ({
   browser,
 }) => {
