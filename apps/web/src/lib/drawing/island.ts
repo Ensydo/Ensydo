@@ -59,6 +59,8 @@ export function mount(
     readOnly?: boolean;
     /** Excalidraw's language code ('de-DE'); English when it has none */
     lang?: string;
+    /** Its canvas is there, with the drawing on it */
+    onready?: () => void;
     onchange?: () => void;
     /**
      * In the Android app's WebView (android/page.ts): without what it can't do there (files picked or
@@ -74,6 +76,7 @@ export function mount(
   let theme = opts.theme;
   let start = -1;
   let paper: string | undefined;
+  let gone = false;
   const version = () =>
     (api?.getSceneElementsIncludingDeleted() ?? []).reduce((n, e) => n + e.version, 0);
 
@@ -86,10 +89,18 @@ export function mount(
             api = a;
             // e2e tests read and change the scene through this.
             (globalThis as { drawingApi?: ExcalidrawImperativeAPI }).drawingApi = a;
-            requestAnimationFrame(() => {
+            const settle = (): void => {
+              if (gone) return;
+              // Until then it shows "Loading scene…", and what's loaded isn't a change.
+              if (a.getAppState().isLoading) {
+                requestAnimationFrame(settle);
+                return;
+              }
               start = version();
               paper = a.getAppState().viewBackgroundColor;
-            });
+              opts.onready?.();
+            };
+            requestAnimationFrame(settle);
           },
           initialData: initial
             ? {
@@ -166,6 +177,7 @@ export function mount(
       return 'deselected';
     },
     destroy: () => {
+      gone = true;
       root.unmount();
       // A closed editor's: tests wait for the next one's.
       const g = globalThis as { drawingApi?: ExcalidrawImperativeAPI };
