@@ -652,10 +652,17 @@ nonisolated final class TourTests: XCTestCase {
       share.tap()
     }
     shareToEnsydo(safari)
-    let saved = safari.descendants(matching: .any)["share saved"].firstMatch
-    seeIn(safari, saved, "that it's saved")
-    look(0.5)
-    XCTAssert(saved.waitForNonExistence(timeout: 15), "it doesn't close by itself")
+    // "Saved" is up for 1.5 s, and waitForExistence can take 2 s from look to look on a slow Mac:
+    // here one follows right on the other. A refusal stays, so what goes by itself was "Saved".
+    let said = safari.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier IN {'share saved', 'share refused'}")).firstMatch
+    let end = Date(timeIntervalSinceNow: 15)
+    var seen = said.exists
+    while !seen, Date() < end { seen = said.exists }
+    if !seen { return XCTFail("not there: that it's saved\n\(safari.debugDescription)") }
+    let refused = safari.descendants(matching: .any)["share refused"].firstMatch
+    if refused.exists { return XCTFail("it wasn't saved\n\(safari.debugDescription)") }
+    XCTAssert(said.waitForNonExistence(timeout: 15), "it doesn't close by itself")
     app.activate()
     // Its task's card opens.
     let title = app.field("title")
