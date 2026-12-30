@@ -384,4 +384,13 @@ struct SharedInTests {
     #expect(!files.fileExists(atPath: there.path))
     #expect(box.waiting(for: "../\(store)").isEmpty)
   }
+
+  @Test func aUITestsTimeForSavedGoesWithTheNextStart() throws {
+    try files.createDirectory(at: group, withIntermediateDirectories: true)
+    #expect(SharedInbox.savedStays(in: group) == nil)
+    SharedInbox.setSavedStays(5, in: group)
+    #expect(SharedInbox.savedStays(in: group) == 5)
+    SharedInbox.setSavedStays(nil, in: group)
+    #expect(SharedInbox.savedStays(in: group) == nil)
+  }
 }
