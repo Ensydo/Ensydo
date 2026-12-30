@@ -1623,18 +1623,6 @@ impl SyncEngineJs {
         })
     }
 
-    /// `startFrom(id, synced)`
-    #[wasm_bindgen(js_name = "startFrom")]
-    pub fn start_from(&self, id: String, synced: JsValue) -> js_sys::Promise {
-        run(&self.inner, |e| async move {
-            let synced = opt_obj(&synced)?;
-            e.start_from(&id, synced.as_ref())
-                .await
-                .map_err(|x| fail(&e, x))?;
-            Ok(JsValue::UNDEFINED)
-        })
-    }
-
     /// `flushHistory()`
     #[wasm_bindgen(js_name = "flushHistory")]
     pub fn flush_history(&self) -> js_sys::Promise {
