@@ -1054,6 +1054,79 @@ nonisolated final class TourTests: XCTestCase {
     see(file, "the task's card again")
   }
 
+  /// The app is ended while a picture is drawn on: the next start offers it with what was drawn, and
+  /// uploads nothing before it's told to.
+  // @feature:attachments.edit-picture
+  @MainActor func testPictureSurvivesARestart() throws {
+    let sheet = CGRect(x: 0, y: 0, width: 400, height: 300)
+    UIPasteboard.general.image = UIGraphicsImageRenderer(bounds: sheet).image { on in
+      UIColor.systemTeal.setFill()
+      on.fill(sheet)
+    }
+    var app = launch()
+    let start = app.buttons["get started"]
+    if start.waitForExistence(timeout: 10) { start.tap() }
+    let title = "Fence \(Int.random(in: 1000...9999))"
+    see(app.tabBars.buttons["Today"], "the tabs")
+    app.tabBars.buttons["Today"].tap()
+    see(app.buttons["add"].firstMatch, "Today")
+    app.buttons["add"].firstMatch.tap()
+    see(app.field("new task"), "quick add")
+    app.field("new task").enter(title)
+    app.field("new task").typeText("\n")
+    /// Its card, and the one file on it.
+    func open(_ app: XCUIApplication) -> XCUIElement {
+      let row = app.descendants(matching: .any)["open \(title)"].firstMatch
+      see(row, "the task", 30)
+      row.tap()
+      see(app.buttons["comment attach"], "its card")
+      return app.descendants(matching: .any).matching(
+        NSPredicate(format: "identifier BEGINSWITH 'file '")
+      ).firstMatch
+    }
+    var file = open(app)
+    app.buttons["more"].tap()
+    // The comment's paperclip is called the same.
+    let ways = app.buttons.matching(
+      NSPredicate(format: "label == 'Attach a file' AND identifier != 'comment attach'")
+    ).firstMatch
+    see(ways, "Attach a file")
+    ways.tap()
+    see(app.buttons["Paste"], "Paste")
+    app.buttons["Paste"].tap()
+    let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Paste"]
+    if allow.waitForExistence(timeout: 5) { allow.tap() }
+    see(file, "the picture on its task")
+    let size = try XCTUnwrap(file.value as? String)
+
+    file.tap()
+    see(app.buttons["picture edit"], "the picture on its own")
+    app.buttons["picture edit"].tap()
+    let canvas = app.any("picture canvas")
+    see(canvas, "its editor")
+    app.buttons["picture draw"].tap()
+    canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.4)).press(
+      forDuration: 0.05,
+      thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)))
+    XCTAssert(app.buttons["picture undo"].isEnabled, "nothing is drawn")
+    // Kept once the finger is up, away from the screen's work.
+    look(3)
+    app.terminate()
+
+    app = launch()
+    file = open(app)
+    see(file, "the picture after a restart")
+    XCTAssertEqual(file.value as? String, size, "it was replaced without being asked")
+    let again = app.buttons["Try again"]
+    see(again, "the drawn-on picture is offered", 30)
+    look(1)
+    again.tap()
+    let other = expectation(for: NSPredicate(format: "value != %@", size), evaluatedWith: file)
+    wait(for: [other], timeout: 15)
+    XCTAssert(again.waitForNonExistence(timeout: 5), "it's still offered")
+    look(1)
+  }
+
   /// A sketch on a new task, drawn on once more on the task it became, with Undo; closed as it was,
   /// it's the same file.
   // @feature:attachments.drawing
