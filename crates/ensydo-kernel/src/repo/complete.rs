@@ -2,8 +2,7 @@
 //! next occurrence. Dates of the host's zone come from the shell ([`Zone`]). Tests:
 //! `sync/engine.test.ts` on the shim.
 
-use std::cell::Cell;
-
+use indexmap::IndexMap;
 use serde_json::{Value, json};
 
 use super::gone::{item_here, went};
@@ -337,7 +336,9 @@ async fn move_on<St: StorageAdapter, T: Transport, Sh: Shell>(
         .map(|&k| (k, time_of(&p, k)))
         .filter(|(_, time)| !time.is_empty())
         .collect();
-    let made = Cell::new(false);
+    let from: IndexMap<String, Obj> = (record.synced.iter())
+        .map(|synced| (copy.clone(), synced.clone()))
+        .collect();
     let next = engine.edit_clock();
     let space_id = record.space_id.clone();
     let refs = [
@@ -353,7 +354,7 @@ async fn move_on<St: StorageAdapter, T: Transport, Sh: Shell>(
         },
     ];
     engine
-        .write_many(
+        .write_copies(
             &refs,
             |cur, r| {
                 let mut next = |p: &str| next(p);
@@ -386,7 +387,6 @@ async fn move_on<St: StorageAdapter, T: Transport, Sh: Shell>(
                     if !ts.is_empty() {
                         out.insert("ts".into(), Value::Object(ts));
                     }
-                    made.set(true);
                     return Ok(out);
                 }
                 let cur = cur
@@ -394,12 +394,9 @@ async fn move_on<St: StorageAdapter, T: Transport, Sh: Shell>(
                     .ok_or_else(|| EngineError::Went(format!("No item {id}")))?;
                 to_next(&me, cur, on, &mut next)
             },
-            true,
+            &from,
         )
         .await?;
-    if made.get() {
-        engine.start_from(&copy, record.synced.as_ref()).await?;
-    }
     Ok(copy)
 }
 
