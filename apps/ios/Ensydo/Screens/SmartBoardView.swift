@@ -33,6 +33,11 @@ struct SmartBoardView<Model: Viewed>: View {
             columns(board)
           }
         }
+      } else {
+        VStack(spacing: 0) {
+          PageLoading()
+          Spacer(minLength: 0)
+        }
       }
     }
     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }

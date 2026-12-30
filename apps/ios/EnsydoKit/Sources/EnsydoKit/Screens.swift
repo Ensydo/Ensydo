@@ -245,6 +245,8 @@ public final class ScreenHub {
   private var watchers: [String: [UUID: () -> Void]] = [:]
   /// Changes aren't shown before then (`hold`).
   private var held = ContinuousClock.now
+  /// How long each screen's first read waits: for a test of what a page shows meanwhile.
+  public var late: Duration?
 
   public init() {}
 
@@ -333,7 +335,11 @@ public final class ScreenModel<Model: Decodable & Sendable> {
       asked = []
     }
     for await _ in signals {
-      if shown.model != nil { await hub.settled() }
+      if shown.model != nil {
+        await hub.settled()
+      } else if let late = hub.late {
+        try? await Task.sleep(for: late)
+      }
       let told = asked
       asked = []
       defer { tell(told) }

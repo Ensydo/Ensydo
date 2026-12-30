@@ -10537,6 +10537,16 @@
         }
       }
     },
+    "Loading": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird geladen"
+          }
+        }
+      }
+    },
     "Loading the drawing": {
       "localizations": {
         "de": {
