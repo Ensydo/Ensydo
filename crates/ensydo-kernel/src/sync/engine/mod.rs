@@ -209,6 +209,10 @@ pub struct QueuedPurge {
     /// what a restore brings back over the purge stays out of the trash (`merge::out_of_trash`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trashed: Option<String>,
+    /// The list that was deleted for good here with the move's copies in it, before they got to
+    /// the server: this waits for the server's answer to that (`push_deletions`, AfgZ1ESQ).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gone_with: Option<String>,
 }
 
 /// The server has records in `space` that this device leaves out, as `held` here has their IDs: a

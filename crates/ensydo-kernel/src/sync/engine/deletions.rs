@@ -92,6 +92,15 @@ fn as_base(payload: &Obj, was: &Obj) -> bool {
     now.is_some_and(|now| now.iter().filter(but_ts).eq(was.iter().filter(but_ts)))
 }
 
+impl QueuedPurge {
+    /// The list whose deletion this waits for, of those still queued.
+    fn waits_for(&self, deleting: &[String]) -> Option<&str> {
+        self.gone_with
+            .as_deref()
+            .filter(|list| deleting.iter().any(|id| id == list))
+    }
+}
+
 impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `purge`: deletes records for good, here now, elsewhere with the next sync. Wins over
     /// concurrent edits, unless they're a move's (`copied`: the records as the move copied them):
@@ -289,6 +298,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                             .filter(|p| has_own_trash(p))
                             .map(|p| time_of(p, "deletedAt"))
                             .filter(|t| !t.is_empty()),
+                        gone_with: None,
                     });
                 }
             }
@@ -538,6 +548,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 "The personal space can't be deleted".into(),
             ));
         }
+        // A space the server doesn't have (never synced, or no server at all) is gone already. One
+        // with a cursor is there, also when it isn't listed here yet (the app ended during its
+        // first pull): it may be someone else's, and its keys gone on every device of the user's.
+        let there = self.cursors().await?.get(space_id).is_some()
+            || self.spaces().await?.iter().any(|s| s.id == space_id);
+        if there {
+            self.wait_with(space_id).await?;
+        }
         self.update_queue::<String>(meta::SPACE_DELETES, |mut queue| {
             if !queue.iter().any(|id| id == space_id) {
                 queue.push(space_id.to_owned());
@@ -546,15 +564,49 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         })
         .await?;
         self.drop_space(space_id, false).await?;
-        // A space the server doesn't have (never synced, or no server at all) is gone already. One
-        // with a cursor is there, also when it isn't listed here yet (the app ended during its
-        // first pull): it may be someone else's, and its keys gone on every device of the user's.
-        let there = self.cursors().await?.get(space_id).is_some()
-            || self.spaces().await?.iter().any(|s| s.id == space_id);
         if !there {
             self.purge_keys(space_id).await?;
         }
         Ok(())
+    }
+
+    /// Has the purges of moves into this list wait for its deletion (`QueuedPurge.gone_with`)
+    /// where a copy there isn't on the server yet, or one it was joined into has changes that
+    /// aren't. The server may refuse the deletion (the list was handed over on another device
+    /// meanwhile): the original is then all there is of the task (AfgZ1ESQ).
+    async fn wait_with(&self, space_id: &str) -> Result<()> {
+        let here = self.storage.by_space(space_id).await?;
+        let unsent: BTreeSet<&str> = here
+            .iter()
+            .filter(|r| r.seq == 0 || r.dirty)
+            .map(|r| r.id.as_str())
+            .collect_set();
+        let new = |id: &String| here.iter().any(|r| r.id == *id && r.seq == 0);
+        self.update_queue::<QueuedPurge>(meta::PURGES, |mut queue| {
+            for p in &mut queue {
+                if p.copies.iter().flatten().any(new)
+                    || p.joined.iter().any(|id| unsent.contains(id.as_str()))
+                {
+                    p.gone_with = Some(space_id.to_owned());
+                }
+            }
+            queue
+        })
+        .await
+    }
+
+    /// Takes back the moves into lists deleted for good here that stay on the server, or that the
+    /// user isn't in any more (`stays`): what they moved is where it was, as with a list deleted
+    /// elsewhere (`stay_unmoved`).
+    async fn stay_where_it_was(&self, stays: impl Fn(&str) -> bool) -> Result<()> {
+        let deleting = self.queue::<String>(meta::SPACE_DELETES).await?;
+        let queue = self.queue::<QueuedPurge>(meta::PURGES).await?;
+        let lost: BTreeSet<String> = queue
+            .iter()
+            .filter(|p| p.waits_for(&deleting).is_some_and(&stays))
+            .flat_map(|p| p.copies.iter().flatten().cloned())
+            .collect_set();
+        self.take_back(&queue, lost).await
     }
 
     /// `purgeKeys`: a deleted list's key records, and whom the user took for its owner
@@ -1411,6 +1463,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     .collect()
             })
             .await?;
+            let refused: BTreeSet<&str> = res
+                .refused
+                .iter()
+                .flatten()
+                .map(String::as_str)
+                .collect_set();
+            // First: once the lists aren't queued any more, these purges go out.
+            self.stay_where_it_was(|id| spaces.iter().any(|s| s == id) && refused.contains(id))
+                .await?;
             self.update_queue::<String>(meta::SPACE_DELETES, |queue| {
                 queue
                     .into_iter()
@@ -1418,12 +1479,6 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     .collect()
             })
             .await?;
-            let refused: BTreeSet<&str> = res
-                .refused
-                .iter()
-                .flatten()
-                .map(String::as_str)
-                .collect_set();
             let logged: Vec<Purge> = purges
                 .iter()
                 .filter(|p| {
@@ -1451,15 +1506,22 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `copiesNotPushed`: of these queued purges, the moves' whose copies aren't all on the
     /// server yet: a copy here at seq 0, or one moved on from here before it got there (its own
     /// purge waits for its copies). Or what one was joined into has changes that aren't: what it
-    /// took over may be nowhere else once the original is gone.
+    /// took over may be nowhere else once the original is gone. Or they went with a list whose
+    /// deletion the server hasn't answered yet (`gone_with`).
     pub(crate) async fn copies_not_pushed(
         &self,
         queue: &[QueuedPurge],
     ) -> Result<BTreeSet<String>> {
         let by_id: IndexMap<&str, &QueuedPurge> =
             queue.iter().map(|p| (p.purge.id.as_str(), p)).collect();
-        let mut known: BTreeMap<String, bool> = BTreeMap::new();
-        let mut waiting = BTreeSet::new();
+        let deleting = self.queue::<String>(meta::SPACE_DELETES).await?;
+        // (What was copied from there waits with them, see `unpushed`.)
+        let mut known: BTreeMap<String, bool> = queue
+            .iter()
+            .filter(|p| p.waits_for(&deleting).is_some())
+            .map(|p| (p.purge.id.clone(), true))
+            .collect_map();
+        let mut waiting: BTreeSet<String> = known.keys().cloned().collect_set();
         for p in queue {
             let Some(copies) = &p.copies else {
                 continue;
@@ -1522,6 +1584,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `unqueueDeletions`: drops queued purges and space deletions in the spaces `gone` picks.
     /// What was moved on from there: the move there waits for those copies in place of its own.
     pub(crate) async fn unqueue_deletions(&self, gone: impl Fn(&str) -> bool) -> Result<()> {
+        self.stay_where_it_was(&gone).await?;
         let mut unsent: Vec<String> = Vec::new();
         self.update_queue::<QueuedPurge>(meta::PURGES, |queue| {
             let (dropped, mut left): (Vec<_>, Vec<_>) =
