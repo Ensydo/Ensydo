@@ -25,7 +25,8 @@ struct SharedListTests {
   /// The screen once it meets `is`, syncing meanwhile as the app does; what it was last if that
   /// takes over 15 s.
   private func screen<M: Decodable & Sendable>(
-    _ s: Session, _ key: ScreenKey, as _: M.Type = M.self, _ is: (M) -> Bool
+    _ s: Session, _ key: ScreenKey, as _: M.Type = M.self,
+    at: SourceLocation = #_sourceLocation, _ is: (M) -> Bool
   ) async throws -> M {
     let model = ScreenModel<M>(key, s.hub)
     let running = Task { await model.run() }
@@ -35,8 +36,8 @@ struct SharedListTests {
       if round % 25 == 24 { await s.sync() }
       try await Task.sleep(for: .milliseconds(20))
     }
-    Issue.record("\(M.self) never got there")
-    return try #require(model.shown.model)
+    Issue.record("\(M.self) never got there", sourceLocation: at)
+    return try #require(model.shown.model, sourceLocation: at)
   }
 
   /// 15 s at most; what's checked next says what was missing.
@@ -243,11 +244,24 @@ struct SharedListTests {
     let news = try await screen(ann, .page(.updates(opened: 0)), as: Updates.self) { !$0.cards.isEmpty }
     #expect(news.cards.allSatisfy { $0.task?.listName == "Summer at the lake" })
 
-    // Taken out, he has it no more.
     let member = try #require(
       try await screen(ann, .page(.members(list)), as: Members.self) {
         $0.people.contains { !$0.me && !$0.invited }
       }.people.first { !$0.me })
+
+    // Only to look at it, his card has no field for its notes; and a write all the same (what was
+    // typed as it changed) never reaches Ann.
+    // @feature:tasks.description
+    #expect(await ann.sharing.setRole(list, member.id, viewer: true))
+    let watched = try await screen(ben, .task(task), as: TaskCard.self) { $0.viewOnly == true }
+    ben.note(watched.row, "Mine", over: watched.body)
+    #expect(await ben.sync())
+    ann.note(card.row, "Hers", over: card.body)
+    #expect(await ann.sync())
+    #expect(try await screen(ann, .task(task), as: TaskCard.self) { $0.body != "" }.body == "Hers")
+    _ = try await screen(ben, .task(task), as: TaskCard.self) { $0.body.contains("Hers") }
+
+    // Taken out, he has it no more.
     #expect(await ann.sharing.remove(list, member.id) == [])
     let left = try await screen(ben, .browse, as: Browse.self) { b in
       !b.areas.flatMap(\.lists).contains { $0.id == list }
@@ -344,9 +358,11 @@ struct SharedListTests {
       sharing.stop()
       await until { ann.undoable?.kind == "routineInvited" || !ann.shareAsks.isEmpty }
       for ask in ann.shareAsks { ann.answer(ask, false) }
-      // In a list of its own it's another routine.
+      // In a list of its own it's another routine, which the page can say a moment later.
+      let there = ann.undoable?.kind == "routineInvited"
       let page = try await screen(ann, .routines(), as: RoutinesPage.self) {
-        $0.groups.flatMap(\.routines).count == 1
+        let ids = $0.groups.flatMap(\.routines).map(\.id)
+        return ids.count == 1 && !(there && ids == [made])
       }
       id = try #require(page.groups.flatMap(\.routines).first?.id)
       if ann.undoable?.kind != "routineInvited" { try await Task.sleep(for: .milliseconds(200)) }
