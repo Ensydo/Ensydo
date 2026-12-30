@@ -146,13 +146,22 @@ import Observation
   private func load() async {
     if let file, kept == nil, opened == nil {
       // One that's on its way there is the newer one, and one that failed is gone on with.
-      let (now, left) = await files.settled(file)
+      let (now, left) = await files.settled(file) { [weak self] in self?.ended != false }
       self.file = now
+      // Closed meanwhile, or not to be drawn on: it's a failed upload again, to be tried from the card.
+      if let left, ended || readOnly { files.offer(left, for: purpose, replaces: now.id) }
+      if ended { return }
       if !readOnly, let left {
         (kept, changed, takenOver) = (left, true, true)
       } else {
-        opened = await files.open(now, of: purpose.task)
-        guard opened != nil else { return fail() }
+        let opened = await files.open(now, of: purpose.task)
+        if ended {
+          // Closed meanwhile: nobody else would delete the readable copy.
+          if let opened { files.close(opened) }
+          return
+        }
+        guard let opened else { return fail() }
+        self.opened = opened
       }
     }
     if let from = kept.map(files.place) ?? opened?.url {
