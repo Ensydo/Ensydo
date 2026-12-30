@@ -20,6 +20,14 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(e.waitForExistence(timeout: 15), "not there: \(what)")
   }
 
+  /// How a page is shown, closed by a tap beside it: on the page, since a tap on the tab bar goes to
+  /// the bar and closes it only sometimes.
+  @MainActor private func closeOptions(_ app: XCUIApplication) {
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
+    XCTAssert(
+      app.buttons["view more"].waitForNonExistence(timeout: 15), "the options are still open")
+  }
+
   // @feature:tasks.complete
   // @feature:tasks.undo
   // @feature:tasks.add
@@ -773,10 +781,20 @@ nonisolated final class TourTests: XCTestCase {
     }
   }
 
-  /// A picture copied in another app goes onto the task from the paperclip's menu; copied words
+  /// A picture copied in another app goes onto the task from its menu; copied words
   /// don't offer it.
   // @feature:attachments.add
   @MainActor func testPasteAPicture() throws {
+    func attach(in app: XCUIApplication) {
+      see(app.buttons["more"], "the task's menu")
+      app.buttons["more"].tap()
+      // The comment's paperclip is called the same.
+      let ways = app.buttons.matching(
+        NSPredicate(format: "label == 'Attach a file' AND identifier != 'comment attach'")
+      ).firstMatch
+      see(ways, "Attach a file")
+      ways.tap()
+    }
     let sheet = CGRect(x: 0, y: 0, width: 200, height: 200)
     let picture = UIGraphicsImageRenderer(bounds: sheet).image { on in
       UIColor.systemTeal.setFill()
@@ -784,15 +802,13 @@ nonisolated final class TourTests: XCTestCase {
     }
     UIPasteboard.general.string = "Only words"
     var app = launch("-demo", "YES", "-card", "Water the plants")
-    see(app.buttons["attach"], "the paperclip")
-    app.buttons["attach"].tap()
+    attach(in: app)
     see(app.buttons["Files"], "where files come from")
     XCTAssertFalse(app.buttons["Paste"].exists, "words aren't a file")
 
     UIPasteboard.general.image = picture
     app = launch("-demo", "YES", "-card", "Water the plants")
-    see(app.buttons["attach"], "the paperclip")
-    app.buttons["attach"].tap()
+    attach(in: app)
     see(app.buttons["Paste"], "Paste")
     app.buttons["Paste"].tap()
     // iOS asks whether the app may read what another one copied.
@@ -1084,7 +1100,7 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
     app.segment("List").tap()
     look(1)
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+    closeOptions(app)
     see(app.buttons["add"], "that tasks can be added")
     look(1)
   }
@@ -1130,7 +1146,7 @@ nonisolated final class TourTests: XCTestCase {
     board.tap()
     see(app.switches["Cards"].firstMatch, "that it can have cards")
     app.switches["Cards"].firstMatch.switches.firstMatch.tap()
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+    closeOptions(app)
     let columns = app.descendants(matching: .any)
       .matching(NSPredicate(format: "identifier BEGINSWITH 'column '"))
     see(columns.firstMatch, "the columns")
@@ -1157,7 +1173,7 @@ nonisolated final class TourTests: XCTestCase {
     see(app.switches["Cards"].firstMatch, "that it can have cards")
     app.switches["Cards"].firstMatch.switches.firstMatch.tap()
     look(1)
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+    closeOptions(app)
     see(app.descendants(matching: .any)["column noSection"].firstMatch, "the tasks without a section")
 
     // A second column, a swipe away; + adds to it.
@@ -1445,7 +1461,7 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["Board"].firstMatch, "the layouts")
     app.buttons["Board"].firstMatch.tap()
     see(app.switches["Cards"].firstMatch, "that it can have cards")
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+    closeOptions(app)
     let column = app.buttons["open column Groceries"]
     see(column, "the list's column")
     see(app.buttons["check Oat milk"], "its tasks")
