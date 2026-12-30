@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { routineOf } from '@ensydo/kernel';
 import type { Habit } from '#lib/tasks.js';
 import type { HabitChanges } from '#lib/habits.js';
@@ -114,7 +114,13 @@ function setUp(phone = false) {
       view: {
         habits: [habit],
         archivedHabits: [] as Habit[],
-        lists: [] as { id: string; forRoutine?: boolean; archivedAt?: string }[],
+        lists: [] as {
+          id: string;
+          forRoutine?: boolean;
+          archivedAt?: string;
+          inbox?: boolean;
+          kind?: string;
+        }[],
         habitCategories: [] as { id: string }[],
       },
     },
@@ -174,6 +180,7 @@ describe('HabitUi', () => {
 
   it('opens New habit set to a list or a category, and forgets them when closed', () => {
     const t = setUp();
+    t.ws.data.view.lists = [{ id: 'list-1' }];
     // Routines hidden in the list's Types: a new one shows them again (EyelGWYA).
     t.ws.filter.hiddenKinds.add('habit');
     t.ui.create('list-1', 'cat-1');
@@ -183,6 +190,48 @@ describe('HabitUi', () => {
     expect([t.ui.creating, t.ui.newList, t.ui.newCategory]).toEqual([false, null, null]);
     t.ui.create();
     expect(t.ui.newList).toBeNull();
+  });
+
+  // An area holds lists alone; what's made in a list the user can only view never leaves the
+  // device. The page's own +, H and the menus all come here with the list shown.
+  it.each([
+    ['an area', { kind: 'area' }, 'owner'],
+    ['a list the user can only view', {}, 'viewer'],
+    ['the Inbox', { inbox: true }, 'owner'],
+    ['an archived list', { archivedAt: '2026-12-01T00:00:00Z' }, 'owner'],
+  ])("New habit on the page of %s is the user's own", async (_, fields, role) => {
+    const t = setUp();
+    t.ws.data.view.lists = [{ id: 'shown', ...fields }, { id: 'theirs' }];
+    app.spaces = [
+      { id: 'shown', role },
+      { id: 'theirs', role: 'editor' },
+    ];
+    onTestFinished(() => void (app.spaces = []));
+    t.ws.filter.hiddenKinds.add('habit');
+    t.ui.create('shown');
+    expect([t.ui.creating, t.ui.newList]).toEqual([true, null]);
+    // (It wouldn't show in this list: its Types stay as they are.)
+    expect(t.ws.filter.hiddenKinds.has('habit')).toBe(true);
+    // Held + on a phone, and + let go by a routine that's there already
+    t.ui.editorClosed();
+    Object.assign(t.ws.nav, { list: t.ws.data.view.lists[0] });
+    t.ui.fromFab();
+    await vi.waitFor(() => expect(t.ui.creating).toBe(true));
+    expect(t.ui.newList).toBeNull();
+    t.ws.data.view.habits = [{ id: 'h1', order: 'a0', listId: 'shown', category: null } as Habit];
+    t.ui.createAt({ routine: 'h1', before: true });
+    expect(t.ui.newList).toBeNull();
+    // One they can edit takes it.
+    t.ui.create('theirs');
+    expect(t.ui.newList).toBe('theirs');
+  });
+
+  it("opens a routine that's in an area where it is", () => {
+    const t = setUp();
+    t.ws.data.view.lists = [{ id: 'area-1', kind: 'area' }];
+    t.ws.data.view.habits[0]!.listId = 'area-1';
+    t.ui.reveal('h1');
+    expect(t.ws.nav.current).toBe('area-1');
   });
 
   it('phones: the sheet makes way for the editor and comes back after it', async () => {
@@ -1038,6 +1087,15 @@ describe("HabitUi.createAt: + let go among the Routines page's routines (YwdvASC
     const { order, listId } = await saved(t);
     expect(listId).toBe('l1');
     expect(order > 'a3' && order < 'a4').toBe(true);
+  });
+
+  it("into a list made view-only while the editor was open: the user's own", async () => {
+    const t = ready();
+    t.ui.create('l1');
+    expect(t.ui.newList).toBe('l1');
+    app.spaces = [{ id: 'l1', role: 'viewer' }];
+    onTestFinished(() => void (app.spaces = []));
+    expect((await saved(t)).listId).toBeNull();
   });
 
   it("on Today: the user's own at that place, whoever's it was let go by", async () => {

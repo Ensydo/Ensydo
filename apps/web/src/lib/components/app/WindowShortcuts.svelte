@@ -397,8 +397,7 @@
       !overlayOpen()
     ) {
       e.preventDefault();
-      const list = nav.list;
-      ws.habits.create(list && !list.inbox && !list.archivedAt ? list.id : null);
+      ws.habits.create(nav.list?.id);
     }
     // S: a new section at the end of a list shown by its sections (also a board's), when no task
     // is open (then S dates it today); the header's + menu's Section does the same.

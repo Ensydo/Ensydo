@@ -40,6 +40,14 @@ export const sidebarAreas = (lists: List[]): AreaGroup<List>[] =>
  */
 export const watchesList = (id: string) => app.spaces.find((s) => s.id === id)?.role === 'viewer';
 
+/**
+ * Whether a new routine can go right into a list: not the Inbox (the user's own has no list), an
+ * archived one, one made for a routine or an area (it holds lists alone); nor one the user can
+ * only view, whose routine would never leave this device.
+ */
+export const takesRoutine = (l: List) =>
+  !l.inbox && !l.archivedAt && !l.forRoutine && l.kind !== 'area' && !watchesList(l.id);
+
 export { showsAreas };
 
 /**
