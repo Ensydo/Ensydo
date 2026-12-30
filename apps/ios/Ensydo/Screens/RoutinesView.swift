@@ -69,7 +69,8 @@ struct RoutinesView: View {
           chosen: $look))
     ) { Glyph(.routines, 30).foregroundStyle(Tone.mutedForeground) }
     .safeAreaInset(edge: .bottom, alignment: .trailing) {
-      PlusButton("New routine") { adding = true }.accessibilityIdentifier("add routine")
+      PlusButton("New routine", drags: true) { adding = true } menu: { EmptyView() }
+        .accessibilityIdentifier("add routine")
     }
     .sensoryFeedback(.impact(weight: .light), trigger: adding) { _, now in now }
     .sheet(isPresented: $adding) {
@@ -172,42 +173,75 @@ struct RoutinesView: View {
       default: Words.name(group.kind.name ?? "")
       }
     if group.kind.type == "category", let id = group.kind.id {
-      Heading(title: name, hint: "\(group.routines.count)", mark: { EmptyView() }) {
+      let heading = Heading(title: name, hint: "\(group.routines.count)", mark: { EmptyView() }) {
         CategoryMenu(id: id, kind: group.kind)
+      }
+      if group.routines.isEmpty {
+        heading.takesPlus { open.add(at: .into(category: id)) }
+      } else {
+        heading
       }
     } else {
       Heading(name, hint: "\(group.routines.count)")
     }
   }
 
+  // @feature:tasks.add-drag-plus
   @ViewBuilder private func routines(_ group: RoutinesPage.Group, _ page: RoutinesPage) -> some View {
+    let ids = group.routines.map(\.id)
+    let category = ["none": "", "category": group.kind.id ?? ""][group.kind.type]
+    // A new one is shared with nobody yet, so none goes among those that are.
+    let shared = ["shared", "people"].contains(group.kind.type)
     switch page.view {
     case .table:
       let days = fit(page.days.count)
       ForEach(group.routines) { card in
         RoutineLine(card: card, days: days, pan: pan) { open.open(card.id) }
       }
+      .takesPlus(ids, category: category, off: shared) { open.add(at: $0) }
     case .compact:
       ForEach(group.routines) { card in
         RoutineBrief(card: card, today: page.today) { open.open(card.id) }
       }
+      .takesPlus(ids, category: category, off: shared) { open.add(at: $0) }
     case .week, .month, .year:
       let columns = CardColumns(page.view, width: width, scale: scale)
       let rows = stride(from: 0, to: group.routines.count, by: columns.count).map {
         Array(group.routines[$0..<min($0 + columns.count, group.routines.count)])
       }
-      ForEach(rows, id: \.first?.id) { row in
-        HStack(alignment: .top, spacing: 8) {
-          ForEach(row) { card in
-            RoutineCardView(card: card, page: page, dense: columns.dense) { open.open(card.id) }
-          }
-          ForEach(row.count..<columns.count, id: \.self) { _ in
-            Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
-          }
+      if columns.count == 1 {
+        ForEach(group.routines) { card in
+          RoutineCardView(card: card, page: page, dense: columns.dense) { open.open(card.id) }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .pageRow()
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .pageRow()
+        .takesPlus(ids, category: category, off: shared) { open.add(at: $0) }
+      } else {
+        ForEach(rows, id: \.first?.id) { row in
+          let cards = HStack(alignment: .top, spacing: 8) {
+            ForEach(row) { card in
+              RoutineCardView(card: card, page: page, dense: columns.dense) { open.open(card.id) }
+            }
+            ForEach(row.count..<columns.count, id: \.self) { _ in
+              Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+            }
+          }
+          Group {
+            if shared {
+              cards
+            } else {
+              cards.takesPlus(
+                between: row.count, pitch: (width - 8) / CGFloat(columns.count), gap: 8
+              ) { at in
+                open.add(at: .init(before: at, of: row.map(\.id), category: category))
+              }
+            }
+          }
+          .padding(.horizontal, 8)
+          .padding(.vertical, 4)
+          .pageRow()
+        }
       }
     }
   }
