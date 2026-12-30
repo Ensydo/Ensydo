@@ -84,6 +84,8 @@ public enum ScreenKey: Hashable, Sendable {
   case templates
   /// What was done, or what won't be; the days folded, sorted; the most rows, nil for the core's.
   case completed(wontdo: Bool = false, folded: [String] = [], limit: Int? = nil)
+  /// What Search can do besides finding.
+  case commands
   /// How this device shows them is part of which screen it is.
   case routines(RoutinesPage.Look = .table, RoutineSwitches = .init())
   case routine(String)
@@ -164,6 +166,7 @@ public enum ScreenKey: Hashable, Sendable {
     case .smartBoard(let of, let look):
       look.json.map { ["screen": "smartBoard", "of": of.json, "look": $0] }
         ?? ["screen": "smartBoard", "of": of.json]
+    case .commands: ["screen": "commands"]
     case .archive: ["screen": "archive"]
     case .trash: ["screen": "trash"]
     case .drafts: ["screen": "drafts"]
@@ -401,9 +404,17 @@ public final class ScreenModel<Model: Decodable & Sendable> {
 @Observable
 public final class Finder {
   public private(set) var found: SearchResults?
+  public private(set) var commands = SearchCommands([])
   @ObservationIgnored private let hub: ScreenHub
 
   public init(_ hub: ScreenHub) { self.hub = hub }
+
+  /// Reads them for as long as it runs: in a `.task`.
+  public func readCommands() async {
+    let screen = ScreenModel<SearchCommands>(.commands, hub)
+    screen.onModel = { [weak self] in self?.commands = $0 }
+    await screen.run()
+  }
 
   /// Until it's cancelled: in a `.task(id:)` of the text.
   public func run(_ query: String, opened: [String]) async {
