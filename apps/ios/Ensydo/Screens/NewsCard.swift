@@ -44,7 +44,8 @@ struct NewsHost: View {
         card(shown)
           .offset(drag)
           // @feature:updates.card-swipe-away
-          .gesture(swipe(shown))
+          // Before the button's own, which would take the whole swipe for a tap.
+          .highPriorityGesture(swipe(shown))
           .accessibilityAction(named: "Close") { gone(shown) }
           .transition(.move(edge: .top).combined(with: .opacity))
           // Opened, it has its whole time again to be read.
