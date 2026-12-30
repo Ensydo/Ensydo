@@ -18,7 +18,7 @@ use super::{
     parse_key_id,
 };
 use crate::js::stringify_fields;
-use crate::merge::{Obj, merge_base, time_of};
+use crate::merge::{Obj, Strategy, fields_merged_by, merge_base, time_of};
 use crate::moved::changed_since;
 use crate::record_crypto::{RecordAddress, encrypt_json};
 use crate::sync::shell::{Shell, ShellRandom};
@@ -588,7 +588,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 continue;
             }
             let base = merge_base(payload)?;
-            if texts_changed(&base, local.synced.as_ref()) {
+            // One new to the server without any text yet, too: notes written here and elsewhere
+            // since are both kept only against a version without them.
+            let new = local.synced.is_none()
+                && type_of(Some(payload))
+                    .is_some_and(|t| fields_merged_by(t, Strategy::Text).next().is_some());
+            if new || texts_changed(&base, local.synced.as_ref()) {
                 going.insert(&local.id, (record.base_seq, base));
             }
         }

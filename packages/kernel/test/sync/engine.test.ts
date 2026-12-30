@@ -6876,6 +6876,24 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       },
     );
 
+    it.each(['open', 'closed'])(
+      'a new task without notes keeps the first ones of both devices (the app %s)',
+      async (app) => {
+        const { a, b, list } = await sessions();
+        const id = await createItem(a.e, list, { title: 'new', order: 'a1' });
+        await unanswered(a);
+        await b.sync();
+        await updateItem(b, id, { body: 'theirs' });
+        await b.sync();
+        const now = app === 'open' ? a.e : await a.start();
+        await updateItem(now, id, { body: 'ours' });
+        for (const e of [now, b, now]) await e.sync();
+        const got = [await bodyOf(now, id), await bodyOf(b, id)];
+        expect(got[1]).toBe(got[0]);
+        expect(got[0]?.split('\n').sort()).toEqual(['ours', 'theirs']);
+      },
+    );
+
     describe.each(['open', 'closed'])(
       'moved to another list before it was heard of (%s)',
       (app) => {
