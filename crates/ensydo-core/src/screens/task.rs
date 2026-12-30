@@ -810,7 +810,10 @@ impl ensydo_kernel::activity::ActivityView for Activity<'_> {
 /// An attachment of the view's (a task's or a comment's `attachments`).
 fn attachment(a: &Obj) -> Option<Attachment> {
     let name = text(a, "name").unwrap_or_default();
-    let media_type = text(a, "type").unwrap_or_default();
+    // One picked for a task that isn't added yet may come without.
+    let media_type = text(a, "type")
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| ensydo_kernel::file_types::type_by_name(&name).to_owned());
     let size = whole(a.get("size"));
     let kind = attachment::kind_of(&name, &media_type);
     Some(Attachment {
