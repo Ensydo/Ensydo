@@ -198,7 +198,21 @@ pub fn number(s: &str) -> f64 {
     if i != bytes.len() {
         return f64::NAN;
     }
-    unsigned.parse::<f64>().map_or(f64::NAN, |n| sign * n)
+    sign * decimal(unsigned)
+}
+
+/// The value of a decimal literal [`number`] checked, read by `serde_json`, which is in every build:
+/// `str::parse` would bring the standard library's own reader and its tables (10 KB) for this alone.
+/// Both round to the nearest double, ties to even.
+fn decimal(literal: &str) -> f64 {
+    let at = literal.find(['e', 'E']).unwrap_or(literal.len());
+    let (mantissa, exponent) = literal.split_at(at);
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    // JSON wants a digit on both sides of the dot, and no zeros in front.
+    let whole = whole.trim_start_matches('0');
+    let json = format!("{whole:0>1}.{fraction:0<1}{exponent}");
+    // The only number JSON's grammar has and it refuses is one past the largest double.
+    serde_json::from_str(&json).unwrap_or(f64::INFINITY)
 }
 
 /// JSON.stringify's quoting of a string (`QuoteJSONString`): `"`, `\` and control characters
@@ -500,6 +514,59 @@ mod number_tests {
             "Infinityx",
         ] {
             assert!(number(s).is_nan(), "{s:?}");
+        }
+    }
+
+    /// Reads as the standard library does, to the last bit.
+    #[test]
+    fn reads_decimals_to_the_nearest_double() {
+        let same = |s: &str| {
+            let std: f64 = s.parse().unwrap();
+            assert_eq!(number(s).to_bits(), std.to_bits(), "{s:?}");
+        };
+        for s in [
+            "0",
+            "-0",
+            "000",
+            "007.50",
+            "00.5e1",
+            ".5e-3",
+            "5.e+3",
+            "0e999999999999999999999",
+            "1e999999999999999999999",
+            "-1e999999999999999999999",
+            "1e-999999999999999999999",
+            "18446744073709551615",
+            "18446744073709551616",
+            "9007199254740993",
+            "9007199254740993.00000000000000000000000000000001",
+            // Around the largest double, and where it rounds to infinity.
+            "1.7976931348623157e308",
+            "1.7976931348623158e308",
+            "1.7976931348623159e308",
+            "1e309",
+            // The smallest double and its half, which rounds to 0; the smallest normal one.
+            "5e-324",
+            "2.4703282292062327e-324",
+            "2.4703282292062328e-324",
+            "2.2250738585072011e-308",
+        ] {
+            same(s);
+        }
+        same(&"9".repeat(400));
+        same(&format!("0.{}1", "0".repeat(400)));
+        // Any bits, written short and with more digits than a double has.
+        let mut bits = 1_u64;
+        for _ in 0..20_000 {
+            bits = bits
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let n = f64::from_bits(bits ^ (bits >> 31));
+            if n.is_finite() {
+                same(&format!("{n:e}"));
+                same(&format!("{n:.25e}"));
+                same(&n.to_string());
+            }
         }
     }
 }
