@@ -71,6 +71,7 @@ private struct AddButton: ViewModifier {
     } else {
       PlusButton("Add task") { adding = true } menu: { kinds }
         .accessibilityIdentifier("add")
+        .accessibilityValue(adding ? "on" : "off")
         .guideMark(
           .plus, beside: .init(top: 0, leading: 0, bottom: 12, trailing: 20), used: adding)
     }

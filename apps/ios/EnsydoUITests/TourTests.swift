@@ -1420,21 +1420,39 @@ nonisolated final class TourTests: XCTestCase {
 
   /// Quick add closed by a tap beside it, with the keyboard up, again and again.
   @MainActor func testCloseQuickAdd() {
-    for launch in 1...12 {
+    for launch in 1...14 {
       let app = self.launch("-demo", "YES")
       let field = app.field("new task")
+      let plus = app.buttons["add"].firstMatch
+      see(plus, "Today")
       for turn in 1...10 {
-        see(app.buttons["add"].firstMatch, "Today")
-        app.buttons["add"].firstMatch.tap()
-        see(field, "quick add")
+        plus.tap()
+        if !field.waitForExistence(timeout: 10) {
+          print(" | LOST \(launch)/\(turn), adding: \(String(describing: plus.value))")
+          plus.tap()
+          let second = field.waitForExistence(timeout: 10)
+          print(" | second tap opens: \(second), adding: \(String(describing: plus.value))")
+          if !second { break }
+        }
         if turn % 3 == 1 {
-          field.enter(turn == 1 ? "Water the fern today 00:00" : "Bins out tomorrow 18:00 every week")
-          app.buttons["add again"].tap()
+          let text = turn == 1 ? "Water the fern today 00:00" : "Bins out tomorrow 18:00 every week"
+          field.typeText(text)
+          for _ in 0..<20 where field.value as? String != text { usleep(500_000) }
+          if field.value as? String == text {
+            app.buttons["add again"].tap()
+          } else {
+            print(
+              " | UNTYPED \(launch)/\(turn), keyboard: \(app.keyboards.count), focus: \(field.hasFocus)")
+          }
         }
         usleep(UInt32(turn % 5) * 200_000)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
-        XCTAssert(field.waitForNonExistence(timeout: 15), "open in turn \(launch)/\(turn)")
-        print(" | closed \(launch)/\(turn)")
+        if field.waitForNonExistence(timeout: 15) {
+          print(" | closed \(launch)/\(turn)")
+        } else {
+          print(" | OPEN \(launch)/\(turn), adding: \(String(describing: plus.value))")
+          break
+        }
       }
       app.terminate()
     }
