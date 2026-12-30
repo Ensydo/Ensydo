@@ -3725,6 +3725,179 @@ describe('SyncEngine', () => {
       },
     );
 
+    describe('a day finished on two devices, with notes from both (AfgZ1ESQ)', () => {
+      const day = new Date(2026, 9, 11, 12, 0);
+      const tick = () => new Promise((r) => setTimeout(r, 5));
+      const bodyOf = async (e: SyncEngine, i: string) =>
+        ((await e.storage.get(i))?.payload as ItemPayload | undefined)?.fields.body ?? '';
+      /** A has `mine` in the task, unsynced, and then B `theirs`, synced: then A finishes the day. */
+      async function notesOnBoth(was: string, mine: string, theirs: string) {
+        const { server, a, b, list } = await twoDevices();
+        const id = await createItem(a, list, {
+          title: 'water plants',
+          body: was,
+          order: 'a0',
+          start: { date: '2026-10-11', time: null },
+          repeat: { freq: 'daily', interval: 1 },
+        });
+        for (const e of [a, b]) await e.sync();
+        await updateItem(a, id, { body: mine });
+        await tick();
+        await updateItem(b, id, { body: theirs });
+        await b.sync();
+        await tick();
+        const copy = (await completeItem(a, id, day))!;
+        await tick();
+        return { server, a, b, id, copy };
+      }
+
+      it.each([
+        [
+          'a line added on each',
+          'big ones',
+          'big ones\nsoil',
+          'big ones\npots',
+          'big ones\nsoil\npots',
+        ],
+        ['the first notes on each', '', 'soil', 'pots', 'soil\npots'],
+        [
+          'a line removed on the one that synced',
+          'big ones\nold',
+          'big ones\nold\nsoil',
+          'big ones',
+          'big ones\nsoil',
+        ],
+        [
+          'a line edited on the one that synced',
+          'big ones\npot',
+          'big ones\npot\nsoil',
+          'big ones\npots',
+          'big ones\npots\nsoil',
+        ],
+        [
+          'nothing written on the other',
+          'big ones',
+          'big ones',
+          'big ones\npots',
+          'big ones\npots',
+        ],
+      ])('keeps both: %s', async (_, was, mine, theirs, both) => {
+        for (const first of ['a', 'b'] as const) {
+          const { a, b, id, copy } = await notesOnBoth(was, mine, theirs);
+          expect(await completeItem(b, id, day)).toBe(copy);
+          const [x, y] = first === 'a' ? [a, b] : [b, a];
+          for (const e of [x, y, x]) await e.sync();
+          for (const e of [a, b]) {
+            expect((await bodyOf(e, copy)).split('\n').sort()).toEqual(both.split('\n').sort());
+            expect((await bodyOf(e, id)).split('\n').sort()).toEqual(both.split('\n').sort());
+          }
+        }
+      });
+
+      it('keeps what was changed in the finished copy itself', async () => {
+        const { a, b, id, copy } = await notesOnBoth(
+          'big ones\nold',
+          'big ones\nold',
+          'big ones\nold\npots',
+        );
+        await updateItem(a, copy, { body: 'big ones\ndone early', priority: 2 });
+        await tick();
+        expect(await completeItem(b, id, day)).toBe(copy);
+        for (const e of [a, b, a]) await e.sync();
+        for (const e of [a, b]) {
+          expect((await bodyOf(e, copy)).split('\n').sort()).toEqual([
+            'big ones',
+            'done early',
+            'pots',
+          ]);
+          expect((await e.storage.get(copy))?.payload).toMatchObject({ fields: { priority: 2 } });
+        }
+      });
+
+      it('leaves out what was written after the other device had moved on', async () => {
+        const { a, b, id, copy } = await notesOnBoth('big ones', 'big ones\nsoil', 'big ones');
+        expect(await completeItem(b, id, day)).toBe(copy);
+        // Only the task: its copy of the day never gets to the server.
+        await purgeItems(b, [copy]);
+        await updateItem(b, id, { body: 'big ones\nfor tomorrow' });
+        await b.sync();
+        await a.sync();
+        expect(await bodyOf(a, copy)).toBe('big ones\nsoil');
+        expect((await bodyOf(a, id)).split('\n').sort()).toEqual([
+          'big ones',
+          'for tomorrow',
+          'soil',
+        ]);
+      });
+
+      it.each(['trashed', 'sent'] as const)('leaves a %s copy as it is', async (how) => {
+        const { a, b, id, copy } = await notesOnBoth(
+          'big ones',
+          'big ones\nsoil',
+          'big ones\npots',
+        );
+        if (how === 'trashed') await updateItem(a, copy, { deletedAt: day.toISOString() });
+        else await a.sync();
+        const before = await bodyOf(a, copy);
+        await updateItem(b, id, { body: 'big ones\npots\nmore' });
+        await b.sync();
+        await a.sync();
+        expect(await bodyOf(a, copy)).toBe(before);
+      });
+
+      it('has each line once when the push of the copy had no answer', async () => {
+        const { server, a, b, id, copy } = await notesOnBoth(
+          'big ones',
+          'big ones\nsoil',
+          'big ones',
+        );
+        await answerLost(server, a);
+        await b.sync();
+        await updateItem(b, copy, { body: 'big ones\nsoil\nfrom b' });
+        await b.sync();
+        for (const e of [a, b, a]) await e.sync();
+        for (const e of [a, b]) {
+          expect((await bodyOf(e, copy)).split('\n').sort()).toEqual([
+            'big ones',
+            'from b',
+            'soil',
+          ]);
+          expect((await bodyOf(e, id)).split('\n').sort()).toEqual(['big ones', 'soil']);
+        }
+      });
+
+      it('takes two versions of the task before the copy is sent, each once', async () => {
+        const { a, b, id, copy } = await notesOnBoth(
+          'big ones',
+          'big ones\nsoil',
+          'big ones\npots',
+        );
+        /** Pulls, and then the push doesn't get through. */
+        const pull = async () => {
+          const at = a as unknown as { transport: Transport };
+          const net = at.transport;
+          at.transport = { ...net, push: () => Promise.reject(new Error('offline')) };
+          await expect(a.sync()).rejects.toThrow('offline');
+          at.transport = net;
+        };
+        const lines = async (e: SyncEngine) => (await bodyOf(e, copy)).split('\n').sort();
+        await pull();
+        expect(await a.storage.get(copy)).toMatchObject({ seq: 0, dirty: true });
+        expect(await lines(a)).toEqual(['big ones', 'pots', 'soil']);
+        await pull();
+        expect(await lines(a)).toEqual(['big ones', 'pots', 'soil']);
+        await updateItem(b, id, { body: 'big ones\npots\nmore' });
+        await b.sync();
+        await pull();
+        expect(await lines(a)).toEqual(['big ones', 'more', 'pots', 'soil']);
+        await tick();
+        expect(await completeItem(b, id, day)).toBe(copy);
+        for (const e of [a, b, a]) await e.sync();
+        for (const e of [a, b])
+          expect(await lines(e)).toEqual(['big ones', 'more', 'pots', 'soil']);
+      });
+    });
+
     it.each([
       ['on the task, then completed', 'task'],
       ['on its completed copy', 'copy'],
