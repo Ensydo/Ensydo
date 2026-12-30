@@ -440,4 +440,39 @@ if (TAP_SURVEY) {
       expect(c.restyled, 'elements restyled before it').toBeLessThanOrEqual(b.restyled);
       expect(c.built, 'elements built before it').toBeLessThanOrEqual(b.built);
     });
+
+  // The parts of the app loaded ahead (lazy.svelte.ts) each put a `<link>` in the head: on a slow
+  // runner one came between the tap and its first frame and counted as built (96 of 95, AGvzrtMO).
+  if (!ONLY)
+    test('first frame: a part loaded ahead during the tap is not what it built', async ({
+      browser,
+    }) => {
+      const built: number[] = [];
+      for (const loads of [false, true]) {
+        const { stage, context } = await stageFor(browser, 'phone-board-open');
+        const dev = await stage.page.evaluate(
+          () => !!document.querySelector('script[src*="/@vite/client"]'),
+        );
+        test.skip(dev, 'a dev build has no such links (MOTION_BASE_URL)');
+        if (loads)
+          await stage.page.evaluate(() =>
+            addEventListener(
+              'touchstart',
+              () => {
+                const link = document.createElement('link');
+                link.rel = 'modulepreload';
+                link.href =
+                  document.querySelector<HTMLLinkElement>('link[rel=modulepreload]')!.href;
+                link.dataset.ahead = '';
+                document.head.append(link);
+              },
+              { capture: true, once: true },
+            ),
+          );
+        built.push((await firstFrame(stage, 'open', { within: CARD })).built);
+        expect(await stage.page.locator('link[data-ahead]').count()).toBe(loads ? 1 : 0);
+        await context.close();
+      }
+      expect(built[1]).toBe(built[0]);
+    });
 }

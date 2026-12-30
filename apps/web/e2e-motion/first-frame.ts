@@ -51,7 +51,11 @@ export interface FirstFrame {
   restyles: number;
   /** Layouts in that time */
   layouts: number;
-  /** Elements the app added to the page in that time (each added subtree counted whole) */
+  /**
+   * Elements the app added to the page in that time (each added subtree counted whole), the head's
+   * apart: a part of the app loaded ahead while idle (lazy.svelte.ts) puts its `<link>` there
+   * whenever it comes, and none of it is drawn
+   */
   built: number;
   /** Whether the interaction started an animation or a CSS transition (within 60 frames; of `within`'s) */
   moving: boolean;
@@ -140,9 +144,11 @@ export async function firstFrame(
       w.__ff?.off();
       const observer = new MutationObserver((records) => {
         let n = 0;
-        for (const r of records)
+        for (const r of records) {
+          if (r.target === document.head) continue;
           for (const node of r.addedNodes)
             if (node instanceof Element) n += 1 + node.getElementsByTagName('*').length;
+        }
         if (n) console.timeStamp(`ff-built ${n}`);
       });
       observer.observe(document, { childList: true, subtree: true });
