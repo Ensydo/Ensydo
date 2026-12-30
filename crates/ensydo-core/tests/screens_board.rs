@@ -221,6 +221,45 @@ fn a_pinned_card_stays_in_its_section_column() {
     );
 }
 
+/// Which cards + dragged into a column can add beside (`ListRow::plus`), as in the list: the open
+/// top-level ones by section in the dragged order, a pinned one too (on a board it keeps its
+/// place among them); none sorted or grouped otherwise.
+// @feature:tasks.add-drag-plus
+#[test]
+fn plus_drops_beside_the_cards_in_the_dragged_order() {
+    let f = fixture();
+    let v = view(&f);
+    let cx = cx(f["today"].as_str().unwrap());
+    let plus = |config: Value| -> Vec<(String, bool, u32)> {
+        let look = ListLook {
+            view: serde_json::from_value(config).ok(),
+            show_done: Some(true),
+            ..Default::default()
+        };
+        let s = board::build(&v, &cx, "l", &look).unwrap();
+        s.columns
+            .iter()
+            .flat_map(|c| &c.rows)
+            .map(|r| (r.task.id.clone(), r.plus, r.depth))
+            .collect()
+    };
+    let rows = plus(json!({ "group": "section", "sort": "manual", "dir": "asc" }));
+    assert!(
+        rows.iter().any(|(id, plus, _)| id == "j" && *plus),
+        "pinned"
+    );
+    assert!(rows.iter().any(|(_, _, depth)| *depth > 0));
+    for (id, plus, depth) in rows {
+        assert_eq!(plus, depth == 0, "{id}");
+    }
+    for other in [
+        json!({ "group": "section", "sort": "title", "dir": "asc" }),
+        json!({ "group": "priority", "sort": "manual", "dir": "asc" }),
+    ] {
+        assert!(plus(other).iter().all(|(_, plus, _)| !plus));
+    }
+}
+
 #[test]
 fn the_board_key_round_trips() {
     let key: ScreenKey = serde_json::from_value(json!({
