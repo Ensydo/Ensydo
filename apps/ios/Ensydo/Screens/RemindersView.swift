@@ -211,7 +211,7 @@ private struct MissedLine<Count: View>: View {
           if !missed.seen { seen }
           if one.snoozable { snooze }
           Button(action: open) {
-            Label { Text("Open") } icon: { Icon.chevronRight.image() }
+            Label { Text("open.it") } icon: { Icon.chevronRight.image() }
           }
         } label: {
           Glyph(.more, 18).foregroundStyle(Tone.mutedForeground)
