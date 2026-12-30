@@ -6894,6 +6894,53 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       },
     );
 
+    it("a new list's first description, and a new task's checklist lines, too", async () => {
+      const { a, b, list } = await sessions();
+      const next = await createList(a.e, { name: 'New', order: 'a1' });
+      const id = await createItem(a.e, list, { title: 'new', order: 'a1' });
+      // The new list goes out in a push after the first one: every one of them loses its answer.
+      for (let i = 0; i < 2; i++) await unanswered(a);
+      await b.sync();
+      await updateList(b, next, { description: 'theirs' });
+      await updateChecklist(b, id, { l1: { text: 'theirs', order: 'a0' } });
+      await b.sync();
+      const now = await a.start();
+      await updateList(now, next, { description: 'ours' });
+      await updateChecklist(now, id, { l2: { text: 'ours', order: 'a1' } });
+      for (const e of [now, b, now]) await e.sync();
+      for (const e of [now, b]) {
+        const { description } = ((await e.storage.get(next))?.payload as ListPayload).fields;
+        expect(description?.split('\n').sort()).toEqual(['ours', 'theirs']);
+        const { checklist } = ((await e.storage.get(id))?.payload as ItemPayload).fields;
+        expect(Object.keys(checklist ?? {}).sort()).toEqual(['l1', 'l2']);
+      }
+    });
+
+    it('the first lists hidden in the calendar on both devices stay hidden', async () => {
+      const server = new FakeServer();
+      const masterKey = await generateKey();
+      const [storage, transport] = [new MemoryStorage(), server.transport()];
+      const start = () => SyncEngine.create({ storage, transport, userId, masterKey });
+      const a = { transport, start, e: await start() };
+      await updateSettings(a.e, { accent: 'red' });
+      await unanswered(a);
+      const b = await SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId,
+        masterKey,
+      });
+      await b.sync();
+      expect((await settingsFields(b))?.accent).toBe('red');
+      await updateSettings(b, { calendarHidden: ['list:b'] });
+      await b.sync();
+      const now = await a.start();
+      await updateSettings(now, { calendarHidden: ['list:a'] });
+      for (const e of [now, b, now]) await e.sync();
+      for (const e of [now, b])
+        expect((await settingsFields(e))?.calendarHidden?.toSorted()).toEqual(['list:a', 'list:b']);
+    });
+
     describe.each(['open', 'closed'])(
       'moved to another list before it was heard of (%s)',
       (app) => {

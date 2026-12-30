@@ -588,11 +588,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 continue;
             }
             let base = merge_base(payload)?;
-            // One new to the server without any text yet, too: notes written here and elsewhere
-            // since are both kept only against a version without them.
+            // One new to the server without any text or set yet, too: what's first written here
+            // and elsewhere since is all kept only against a version without it.
             let new = local.synced.is_none()
-                && type_of(Some(payload))
-                    .is_some_and(|t| fields_merged_by(t, Strategy::Text).next().is_some());
+                && type_of(Some(payload)).is_some_and(|t| {
+                    let mut merged = [Strategy::Text, Strategy::Set]
+                        .into_iter()
+                        .flat_map(|s| fields_merged_by(t, s));
+                    merged.next().is_some()
+                });
             if new || texts_changed(&base, local.synced.as_ref()) {
                 going.insert(&local.id, (record.base_seq, base));
             }
