@@ -39,7 +39,7 @@ extension Session {
         "Work", "briefcase", "indigo",
         [
           "Update the client on the timeline today 14:00 #client",
-          "Slides for Thursday’s presentation {in 2 days} #client",
+          "Slides for the client presentation {in 2 days} #client",
           "Onboarding plan for Jonas #team", "Expense report for October #admin",
           "Send the meeting notes today",
         ]
