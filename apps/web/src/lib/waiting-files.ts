@@ -1,6 +1,6 @@
-import { addAttachment, type SyncEngine } from '@ensydo/kernel';
+import { addAttachment, setAttachmentDeleted, type SyncEngine } from '@ensydo/kernel';
 import { app } from './app.svelte';
-import { fileErrorMessage } from './attachments';
+import { attachmentBlob, fileErrorMessage, type Attachment } from './attachments';
 import { feedback } from './feedback.svelte';
 import { m } from './i18n';
 import { reportError } from './report';
@@ -11,6 +11,7 @@ import {
   adopted,
   connection,
   fileKey,
+  pictureKey,
   isFileKey,
   ownerNow,
   refused,
@@ -25,12 +26,25 @@ import {
  * Each is kept on this device first (the `drafts` table) and goes up from there, one at a
  * time; offline or with the server away it's tried again when the connection is back, and
  * after a restart, and the others don't wait for it. It leaves the table only once the task has it.
+ * An edited picture (#lib/edit-attached) waits the same way: it's gone from the screen once its
+ * editor closes, and what was drawn on it is nowhere else.
  */
 
 interface Waiting {
   owner: Owner;
   /** Its place among the task's files, and how a start finds one that's up already */
   addedAt: string;
+  /** An edited picture: what it takes the place of, whose `addedAt` it has */
+  edit?: Edit;
+}
+interface Edit {
+  /** The picture it was made from */
+  of: string;
+  /**
+   * The owner's files with that `addedAt` when it was saved, removed ones too: an edit that's up
+   * already is none of them.
+   */
+  before: string[];
 }
 interface Kept {
   w: Waiting;
@@ -95,6 +109,37 @@ export async function attachFiles(owner: Owner, files: File[]) {
   );
 }
 
+/**
+ * Puts an edited picture in the original's place, with Undo. Resolves once it's kept here
+ * (with no room on the device it's sent from memory); it goes up behind that.
+ */
+export async function replacePicture(
+  engine: SyncEngine,
+  owner: Owner,
+  old: Attachment,
+  file: File,
+) {
+  // (Logged out, or into another account, while it was edited)
+  if (app.engine !== engine) return;
+  // Each edit has its own key: the original can be edited again while one waits.
+  const key = pictureKey(owner.id, new Date().toISOString());
+  sending.add(key);
+  // A row while it goes up, not a second tile beside the one it replaces (and a comment's would
+  // be in the task's grid).
+  const coming = startUpload(owner.taskId, file.name);
+  const files = await filesAt(engine, owner, old.addedAt).catch(() => []);
+  const edit = { of: old.id, before: files.map((f) => f.id) };
+  const kept = { w: { owner, addedAt: old.addedAt, edit }, file };
+  // (Another account's data is open by now: it isn't kept there.)
+  if (app.engine !== engine) {
+    coming.done();
+    sending.delete(key);
+    return;
+  }
+  await write(key, kept).catch((err: unknown) => reportError('edited picture: keeping it', err));
+  void deliver(engine, key, { direct: kept, coming, batch: { told: false } });
+}
+
 /** Keys on their way now, so one isn't sent twice */
 const sending = new Set<string>();
 
@@ -146,7 +191,9 @@ async function send(
     const kept = first && direct ? direct : ((await read(key)) ?? direct);
     if (!kept) return false;
     const { w, file } = kept;
-    let owner = await ownerNow(engine, adopted.get(key) ?? w.owner);
+    const known = adopted.get(key) ?? w.owner;
+    let owner =
+      (w.edit && (await commentWith(engine, known, w.edit.of))) ?? (await ownerNow(engine, known));
     if (!owner) {
       if (!adopt || !first) return false;
       owner = await adopt(file.name);
@@ -160,25 +207,31 @@ async function send(
       );
       feedback.note(m.attachment_adopted({ name: file.name }));
     }
-    if (await isUp(engine, owner, w.addedAt)) {
-      await forget(key);
-      return false;
-    }
     if (shownFor !== owner.taskId) {
       coming?.done();
-      coming = startUpload(owner.taskId, file.name, file);
+      coming = startUpload(owner.taskId, file.name, w.edit ? undefined : file);
       shownFor = owner.taskId;
     }
     try {
+      if (await isUp(engine, owner, w, file)) {
+        await forget(key);
+        return false;
+      }
+      // (Removed meanwhile, or on a new task: nothing to take the place of.)
+      const replaces = (await filesAt(engine, owner, w.addedAt))
+        .filter((f) => f.id === w.edit?.of && !f.deletedAt)
+        .map((f) => f.id);
       const id = await addAttachment(engine, owner.id, {
         name: file.name,
         type: file.type,
         data: new Uint8Array(await file.arrayBuffer()),
         addedAt: w.addedAt,
+        replaces,
         onProgress: coming?.progress,
       });
       coming?.done(id);
       app.changed();
+      if (replaces.length) tellEdited(engine, owner, id, replaces);
     } catch (err) {
       if (!(await isKept(key))) {
         // This device had no room for it either: nothing would try again after a restart.
@@ -210,11 +263,70 @@ async function send(
 /** Whether this device has it (one it had no room for goes from memory) */
 const isKept = async (key: string) => (await waitingKeys(app.db, (k) => k === key)).length > 0;
 
-/** Whether the task got it already: the app closed between that and forgetting it here. */
-async function isUp(engine: SyncEngine, owner: Owner, addedAt: string): Promise<boolean> {
+/**
+ * The comment that has an edited picture's original by now, when the one it was on is gone: its
+ * task was moved, and the comment there is a new record with the same files.
+ */
+async function commentWith(engine: SyncEngine, was: Owner, picture: string): Promise<Owner | null> {
+  if (was.id === was.taskId || (await engine.storage.get(was.id))) return null;
+  // Rare, as in ownerNow: every record is read.
+  for (const r of await engine.storage.all())
+    if (r.payload?.type === 'comment' && r.payload.fields.attachments?.[picture])
+      return { id: r.id, taskId: r.payload.fields.item, listId: r.spaceId };
+  return null;
+}
+
+/** The files of a task or comment that were added at `addedAt`, removed ones too */
+async function filesAt(engine: SyncEngine, owner: Owner, addedAt: string) {
   const p = (await engine.storage.get(owner.id))?.payload;
-  if (p?.type !== 'item' && p?.type !== 'comment') return false;
-  return Object.values(p.fields.attachments ?? {}).some((a) => a.fields.addedAt === addedAt);
+  if (p?.type !== 'item' && p?.type !== 'comment') return [];
+  return Object.entries(p.fields.attachments ?? {})
+    .filter(([, a]) => a.fields.addedAt === addedAt)
+    .map(([id, a]) => ({ id, ...a.fields }));
+}
+
+/** Whether the task got it already: the app closed between that and forgetting it here. */
+async function isUp(engine: SyncEngine, owner: Owner, w: Waiting, file: File): Promise<boolean> {
+  const there = await filesAt(engine, owner, w.addedAt);
+  const { edit } = w;
+  if (!edit) return there.length > 0;
+  // The same picture edited on another device has that `addedAt` too: only the same bytes are it.
+  for (const f of there) {
+    if (edit.before.includes(f.id) || f.name !== file.name || f.size !== file.size) continue;
+    const blob = await attachmentBlob(engine, app.db, owner.listId, f).catch((err: unknown) => {
+      // (Its file is gone from the server: sent again. Offline: asked again.)
+      if (refusedForGood(err)) return null;
+      throw err;
+    });
+    if (!blob) continue;
+    const [a, b] = await Promise.all([file.arrayBuffer(), blob.arrayBuffer()]);
+    const [mine, theirs] = [new Uint8Array(a), new Uint8Array(b)];
+    if (theirs.every((byte, i) => byte === mine[i])) return true;
+  }
+  return false;
+}
+
+/** An edited picture is up as `id`, instead of `replaced`, whose files go once Undo does. */
+function tellEdited(
+  engine: SyncEngine,
+  { id: ownerId, listId }: Owner,
+  id: string,
+  replaced: string[],
+) {
+  feedback.undoable(
+    m.picture_edited(),
+    async () => {
+      await setAttachmentDeleted(engine, ownerId, id, new Date().toISOString());
+      for (const old of replaced) await setAttachmentDeleted(engine, ownerId, old, null);
+      app.changed();
+      await engine.files.delete(listId, id).catch(() => undefined);
+    },
+    // Best effort, as for a removed file (the sync's sweep deletes what this misses).
+    {
+      commit: () =>
+        Promise.all(replaced.map((old) => engine.files.delete(listId, old).catch(() => undefined))),
+    },
+  );
 }
 
 async function forget(key: string) {
