@@ -270,8 +270,10 @@ impl World {
     }
 }
 
+/// As the apps make them (version 4): bytes without a version sometimes look like an old derived
+/// ID, which the server refuses.
 fn new_id() -> Uuid {
-    Uuid::from_bytes(ensydo_server::random::bytes::<16>())
+    uuid::Builder::from_random_bytes(ensydo_server::random::bytes()).into_uuid()
 }
 
 fn kem(user: &User) -> String {
