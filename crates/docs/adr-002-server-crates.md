@@ -94,8 +94,9 @@ The Rust server's own behaviour is the definition. What isn't obvious from the c
 - Without readable CA certificates every calendar fetch and link title is `unreachable`, plain http
   included; the release routes (with `ANDROID_RELEASES`) and the telemetry forward answer 502.
 - A calendar fetch or link title whose client hangs up stops at once and frees its place among the
-  user's four at a time. Connections are pooled per host, each checked for a private address when
-  it connects.
+  user's four at a time. Each request has its own connection, checked for a private address when
+  it connects: hosts close idle ones after a few seconds, and a request going out on one just then
+  failed.
 - The telemetry forward doesn't follow a collector's redirect (502).
 - OpenTelemetry goes out as OTLP http/protobuf. There are no host metrics and no span per query
   (tokio-postgres has no hook for it), and only `traceparent` is read, not W3C baggage. A log

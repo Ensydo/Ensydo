@@ -127,10 +127,8 @@ impl Clients {
     /// # Errors
     /// The system's CA certificates can't be read.
     pub fn new() -> Result<Self, OutboundError> {
-        Ok(Self {
-            public: Client::public()?,
-            trusted: Client::trusted()?,
-        })
+        let (public, trusted) = Client::for_links()?;
+        Ok(Self { public, trusted })
     }
 }
 
