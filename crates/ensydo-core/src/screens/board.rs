@@ -178,16 +178,20 @@ pub(super) fn build_with(
                 .filter(|t| text(t, "parent").is_some() && !parent_done(t)),
         );
     }
+    // By section in the dragged order, + dragged into a column adds beside its cards, as in the
+    // list ([`super::list`]); a pinned one too, which keeps its place among them here.
+    let plus_order = group == Grouping::Section && config.sort == Sorting::Manual;
     // A board's cards don't name their section (`BoardView.svelte`).
     let row = |t: &Obj| rows.row_bare(t);
     let to_row = |r: tasks::ListRow| -> Option<ListRow> {
+        let task = row(laid.get(r.task)?);
         Some(ListRow {
+            plus: plus_order && (r.depth == 0 || r.apart.is_some()) && !task.done,
             section: r.section,
             pinned: r.pinned,
             depth: r.depth,
             apart: r.apart,
-            task: row(laid.get(r.task)?),
-            plus: false,
+            task,
             // Not yet on a board's cards: there's no native board.
             description: None,
             fold: None,
