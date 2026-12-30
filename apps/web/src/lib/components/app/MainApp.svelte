@@ -540,7 +540,7 @@
           const { place, listId, group } = addBar.dropPlace(at.task, at.before);
           quickAdd(place, listId, kind, group);
         } else if ('habits' in at) habits.create(at.habits);
-        else if ('routine' in at || 'routineCategory' in at) habits.createAt(at);
+        else if ('routine' in at || 'category' in at) habits.createAt(at);
         else if ('inbox' in at) quickAdd(null, data.view.inbox?.id ?? null, kind);
         else quickAdd({ section: at.section }, null, kind);
       }}
