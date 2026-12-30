@@ -189,6 +189,90 @@ extension DynamicViewContent {
   }
 }
 
+extension DynamicViewContent {
+  /// The plus can be let go between these routines, a row each: a new one goes there. `category`
+  /// as in `RoutineSpot`.
+  @ViewBuilder func takesPlus(
+    _ routines: [String], category: String? = nil, off: Bool = false,
+    letGo: @escaping (RoutineSpot?) -> Void
+  ) -> some View {
+    if off {
+      self
+    } else {
+      dropDestination(for: String.self) { items, at in
+        guard items.first == AddedFrom.plus else { return }
+        letGo(RoutineSpot(before: at, of: routines, category: category))
+      }
+    }
+  }
+}
+
+extension View {
+  /// The plus can be let go anywhere on it.
+  func takesPlus(letGo: @escaping () -> Void) -> some View { modifier(PlusOn(letGo: letGo)) }
+
+  /// The plus can be let go between things that stand side by side, `pitch` apart, before the first
+  /// and after the last too. `place`: before which one it goes when it's let go there.
+  func takesPlus(
+    between count: Int, pitch: CGFloat, gap: CGFloat, high: CGFloat? = nil,
+    place: @escaping (Int) -> Int = { $0 }, letGo: @escaping (Int) -> Void
+  ) -> some View {
+    modifier(
+      PlusBetween(count: count, pitch: pitch, gap: gap, high: high, place: place, letGo: letGo))
+  }
+}
+
+private struct PlusOn: ViewModifier {
+  let letGo: () -> Void
+  @State private var over = false
+
+  func body(content: Content) -> some View {
+    content
+      .background(over ? Tone.accent : .clear, in: .rect(cornerRadius: Corner.row, style: .continuous))
+      .onDrop(
+        of: [.text],
+        delegate: PlusDrop { at in
+          if over != (at != nil) { over = at != nil }
+        } letGo: { _ in letGo() })
+  }
+}
+
+private struct PlusBetween: ViewModifier {
+  let count: Int
+  let pitch: CGFloat
+  let gap: CGFloat
+  /// How long the mark is; nil: as high as they are.
+  let high: CGFloat?
+  let place: (Int) -> Int
+  let letGo: (Int) -> Void
+  @State private var over: Int?
+
+  func body(content: Content) -> some View {
+    content
+      .overlay(alignment: .topLeading) {
+        if let over {
+          Capsule().fill(Tone.primary)
+            .frame(width: 3)
+            .frame(maxHeight: high ?? .infinity)
+            .offset(x: CGFloat(place(over)) * pitch - gap / 2 - 1.5)
+            .allowsHitTesting(false)
+        }
+      }
+      .onDrop(
+        of: [.text],
+        delegate: PlusDrop { at in
+          let now = at.map(before)
+          if now != over { over = now }
+        } letGo: { letGo(before($0)) })
+  }
+
+  /// The one that it's in front of.
+  private func before(_ at: CGPoint) -> Int {
+    guard pitch > 0 else { return count }
+    return min(max(Int((at.x / pitch).rounded()), 0), count)
+  }
+}
+
 /// The plus over a page where any point is a place, as in the calendar.
 struct PlusDrop: DropDelegate {
   /// Where it is; nil: it left.

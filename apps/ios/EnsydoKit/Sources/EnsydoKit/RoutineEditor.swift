@@ -21,6 +21,52 @@ public enum DraftOften: Hashable, Sendable, Decodable {
   }
 }
 
+/// Where the plus was let go among the routines on screen (the kernel's `routine_place::Spot`,
+/// which says what place that is).
+public enum RoutineSpot: Hashable, Sendable {
+  /// Right before or after a routine. `category`: shown among that one's routines, or with "" among
+  /// those of none and Today's, which come from every list; nil: in a list, which it goes into too.
+  case beside(String, before: Bool, category: String?)
+  /// In a category shown without any.
+  case into(category: String)
+
+  var json: JSON {
+    switch self {
+    case .beside(let routine, let before, let category):
+      var fields: [String: JSON] = ["routine": .string(routine), "before": .bool(before)]
+      if let category { fields["category"] = .string(category) }
+      return .object(fields)
+    case .into(let category): return ["category": .string(category)]
+    }
+  }
+
+  /// Before the `at`th of `ids`, or after the last one; nil with none.
+  public init?(before at: Int, of ids: [String], category: String? = nil) {
+    if ids.indices.contains(at) {
+      self = .beside(ids[at], before: true, category: category)
+    } else if let last = ids.last {
+      self = .beside(last, before: false, category: category)
+    } else {
+      return nil
+    }
+  }
+
+  /// Among Today's, let go before the `at`th: before which one it comes, and what place that is.
+  /// The core shows the done ones last and a new one isn't done, so it's by the next open one, or
+  /// after the last of them; with all done, before them.
+  public static func today(before at: Int, of routines: [RoutineRow]) -> (at: Int, spot: RoutineSpot)? {
+    let ids = routines.map(\.id)
+    let open = routines.indices.filter { !routines[$0].done }
+    guard let last = open.last else {
+      return RoutineSpot(before: 0, of: ids, category: "").map { (0, $0) }
+    }
+    if let next = open.first(where: { $0 >= at }) {
+      return (next, .beside(ids[next], before: true, category: ""))
+    }
+    return (last + 1, .beside(ids[last], before: false, category: ""))
+  }
+}
+
 /// New routine and Edit routine: the core's editor (crates/ensydo-core/src/screens/routine_editor.rs),
 /// which holds nothing itself: each change goes in with the draft and comes back as the next page.
 @MainActor
@@ -191,10 +237,13 @@ public final class RoutineEditor {
 
   public init(_ session: Session) { self.session = session }
 
-  /// A new routine (in `list`), or `id`'s.
-  public func start(_ id: String? = nil, list: String? = nil) {
+  /// A new routine (in `list`, or where the plus was let go), or `id`'s.
+  public func start(_ id: String? = nil, list: String? = nil, spot: RoutineSpot? = nil) {
     guard page == nil else { return }
-    show(["op": "start", "id": JSON(id), "now": session.now, "list": JSON(list)])
+    show([
+      "op": "start", "id": JSON(id), "now": session.now, "list": JSON(list),
+      "spot": spot?.json ?? .null,
+    ])
     name = draft["name"]?.string ?? ""
     details = draft["description"]?.string ?? ""
     first = typed
