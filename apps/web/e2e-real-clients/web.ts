@@ -98,6 +98,13 @@ export class Web implements Device {
       if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text()))
         this.log(`console: ${m.text().slice(0, 300)}`);
     });
+    // The guide (GuideBubble.svelte) points at things of a new account, and its bubble can lie over
+    // what's clicked next: put away with its own button wherever it shows (e2e/guide.spec.ts tests
+    // the guide itself).
+    const away = page.getByTestId('guide-quiet');
+    // (On its way out by itself it takes no more taps: it's gone at the next look.)
+    const tap = () => away.click({ timeout: 1000 }).catch(() => undefined);
+    await page.addLocatorHandler(away, tap, { noWaitAfter: true });
     await page.goto(this.line.url, { timeout: 30_000 });
   }
 
