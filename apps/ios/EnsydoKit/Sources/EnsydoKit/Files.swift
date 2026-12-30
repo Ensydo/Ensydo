@@ -25,6 +25,13 @@ public struct Attachment: Hashable, Sendable, Decodable, Identifiable {
   public let label: String
   public let sizeWord: Size?
   public let unread: Unread?
+
+  /// The same file under another id.
+  func renumbered(_ id: String) -> Attachment {
+    .init(
+      id: id, name: name, type: type, size: size, kind: kind, group: group, label: label,
+      sizeWord: sizeWord, unread: unread)
+  }
 }
 
 /// A file the user picked: the app's own copy, there until it's attached or let go.
@@ -92,6 +99,10 @@ public struct CommentFiles: Hashable, Sendable {
     (uploads.map(\.file) + comments.values.flatMap(\.files)).contains { !$0.id.hasSuffix(".taken") }
   }
 
+  /// By a replaced attachment, the one that has its place.
+  @ObservationIgnored private var successors: [String: String] = [:]
+  /// Signed out or locked: what's kept is found by the next.
+  @ObservationIgnored private var forgotten = false
   @ObservationIgnored private var waiting: [String: CheckedContinuation<JSON, Never>] = [:]
   /// Told when the first upload begins and when the last one ended: the app asks iOS for time to
   /// finish once it's left.
@@ -209,6 +220,67 @@ public struct CommentFiles: Hashable, Sendable {
     return taken(Taken(name: to.name, type: to.type, purpose: purpose, replaces: replaces), write)
   }
 
+  // MARK: A drawing
+
+  /// Where a picked file lies.
+  nonisolated func place(_ file: Picked) -> URL {
+    (file.id.hasSuffix(".taken") ? taken : folder).appendingPathComponent(file.id)
+  }
+
+  /// Keeps a drawing as it's drawn, as a photo taken here is; in `old` once it's kept there.
+  // @feature:attachments.drawing
+  func keep(
+    drawing: Data, in old: Picked?, name: String, for purpose: Purpose, replaces: String?
+  ) async -> Picked? {
+    guard !forgotten else { return nil }
+    guard let old else {
+      return await first(
+        drawing, Taken(name: name, type: Drawing.type, purpose: purpose, replaces: replaces))
+    }
+    return await again(drawing, old)
+  }
+
+  nonisolated private func first(_ drawing: Data, _ what: Taken) async -> Picked? {
+    taken(what) { try drawing.write(to: $0, options: [.atomic, Transfers.protection]) }
+  }
+
+  nonisolated private func again(_ drawing: Data, _ old: Picked) async -> Picked? {
+    let at = place(old)
+    // Not where it was let go meanwhile.
+    guard FileManager.default.fileExists(atPath: at.path),
+      (try? drawing.write(to: at, options: [.atomic, Transfers.protection])) != nil
+    else { return nil }
+    return Picked(id: old.id, name: old.name, type: old.type, size: Int64(drawing.count))
+  }
+
+  /// `file` as it is once what's on its way to its place is there. One that didn't get there is
+  /// handed over: it's nobody's upload any more.
+  func settled(_ file: Attachment) async -> (Attachment, left: Picked?) {
+    var file = file
+    while let upload = uploads.last(where: { $0.replaces == file.id }), !Task.isCancelled {
+      if upload.problem != nil {
+        uploads.removeAll { $0.id == upload.id }
+        return (file, upload.file)
+      }
+      try? await Task.sleep(for: .milliseconds(100))
+      if let id = successors[file.id] { file = file.renumbered(id) }
+    }
+    return (file, nil)
+  }
+
+  /// What's left of one whose editor went: with the task's files, to be tried again.
+  func offer(_ file: Picked, for purpose: Purpose, replaces: String?) {
+    guard !forgotten else { return }
+    if purpose.comment {
+      comments[purpose.task, default: CommentFiles()].files.append(file)
+    } else {
+      uploads.append(
+        Upload(
+          id: UUID().uuidString, item: purpose.task, file: file, replaces: replaces,
+          problem: "interrupted"))
+    }
+  }
+
   /// Takes over a file that lies elsewhere in the app's reach, moved and not copied: it's either
   /// there or here, and stays there if anything fails. Kept as a photo taken here is, until it's
   /// attached.
@@ -272,15 +344,14 @@ public struct CommentFiles: Hashable, Sendable {
     var new: [Picked] = []
     for (file, its) in left {
       let purpose = its.purpose
-      if purpose == .newTask {
-        new.append(file)
-      } else if purpose.comment {
-        comments[purpose.task, default: CommentFiles()].files.append(file)
+      if purpose != .newTask {
+        offer(file, for: purpose, replaces: its.replaces)
+      } else if let at = new.firstIndex(where: { $0.id == its.replaces }) {
+        // The one it was drawn on.
+        letGo([new[at]])
+        new[at] = file
       } else {
-        uploads.append(
-          Upload(
-            id: UUID().uuidString, item: purpose.task, file: file, replaces: its.replaces,
-            problem: "interrupted"))
+        new.append(file)
       }
     }
     return new
@@ -424,6 +495,7 @@ public struct CommentFiles: Hashable, Sendable {
 
   /// Undoes `replace`: `old` is back and `id`, the edited one, goes.
   func putBack(_ old: String, for id: String, on item: String) {
+    successors[old] = nil
     _ = send(["event": "putBack", "item": .string(item), "id": .string(id), "old": .string(old)])
   }
 
@@ -670,6 +742,7 @@ public struct CommentFiles: Hashable, Sendable {
     settle(transfer, result)
     guard let upload = uploads.first(where: { $0.id == transfer }) else { return }
     let code = result["code"]?.string
+    if result["outcome"] == "replaced", let old = upload.replaces { successors[old] = result["id"]?.string }
     if result["outcome"] == "attached" || result["outcome"] == "replaced" || code == "cancelled" {
       uploads.removeAll { $0.id == transfer }
       drop([upload.file])
@@ -681,6 +754,7 @@ public struct CommentFiles: Hashable, Sendable {
 
   /// The core is gone (signed out): nothing under way will end.
   func forget() {
+    forgotten = true
     texts.forget()
     let left = waiting
     waiting = [:]
