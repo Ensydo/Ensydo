@@ -27,10 +27,7 @@ import com.ensydo.nativeapp.screens.calendar.CalendarRange
 import com.ensydo.nativeapp.screens.calendar.CalendarRangeStore
 import com.ensydo.nativeapp.screens.calendar.CalendarViewModel
 import com.ensydo.nativeapp.ui.Chrome
-import com.ensydo.nativeapp.ui.DevState
-import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EnsydoTheme
-import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.LocalPageSearch
 import java.util.concurrent.CountDownLatch
 import org.json.JSONObject
@@ -101,7 +98,7 @@ class UpcomingHeaderStaysTest : NotesComposeTest() {
 
     private val prefs = ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("upcoming-header-test", Context.MODE_PRIVATE)
 
-    private fun place(look: String, board: Boolean = false) {
+    private fun place(board: Boolean = false) {
         core.asBoard = board
         val vm = UpcomingViewModel(core)
         if (board) vm.setLayout("board")
@@ -109,10 +106,9 @@ class UpcomingHeaderStaysTest : NotesComposeTest() {
             override fun range() = CalendarRange.Month
             override fun save(range: CalendarRange) = Unit
         })
-        val dev = DevState().with(DevSwitches.ListGroups, false).with(DevSwitches.ListHeader, look)
         rule.setContent {
             root = LocalView.current
-            CompositionLocalProvider(LocalDev provides dev, LocalPageSearch provides {}) {
+            CompositionLocalProvider(LocalPageSearch provides {}) {
                 EnsydoTheme { UpcomingPlace(UpcomingPartStore { prefs }, vm, calendar, ui, {}, { _, _ -> }, onRoutine = { _, _, _ -> }) }
             }
         }
@@ -193,13 +189,13 @@ class UpcomingHeaderStaysTest : NotesComposeTest() {
 
     private fun tapAgain() = rule.runOnUiThread { ui.placeAgain!!.tap() }
 
-    private fun goesRound(look: String) {
-        place(look)
+    private fun goesRound() {
+        place()
         // By the bar's Upcoming, through them all and back.
-        for (view in listOf("3day", "week", "month", "list")) watch("$look, tapped again to $view") { tapAgain() }
+        for (view in listOf("3day", "week", "month", "list")) watch("tapped again to $view") { tapAgain() }
         // By the switch.
         for (view in listOf("month", "3day", "month", "week", "list", "week", "3day", "list")) {
-            watch("$look, the switch to $view") { rule.onNodeWithTag("upcoming-part-$view").performClick() }
+            watch("the switch to $view") { rule.onNodeWithTag("upcoming-part-$view").performClick() }
         }
     }
 
@@ -207,59 +203,41 @@ class UpcomingHeaderStaysTest : NotesComposeTest() {
     // @feature:calendar.views
     @Test
     @Config(qualifiers = "w412dp-h800dp-xxhdpi")
-    fun the_header_that_stays_keeps_its_title_and_buttons_while_the_view_changes() = goesRound("F")
+    fun the_header_that_stays_keeps_its_title_and_buttons_while_the_view_changes() = goesRound()
 
     // @feature:views.upcoming
     @Test
     @Config(qualifiers = "w412dp-h800dp-night-xxhdpi")
-    fun and_in_the_dark_theme() = goesRound("F")
-
-    /** The one that turns into the island as the page scrolls. */
-    // @feature:views.upcoming
-    @Test
-    @Config(qualifiers = "w412dp-h800dp-xxhdpi")
-    fun the_header_that_becomes_the_island_keeps_them_too() = goesRound("D")
-
-    // @feature:views.upcoming
-    @Test
-    @Config(qualifiers = "w412dp-h800dp-xxhdpi")
-    fun the_header_that_scrolls_away_keeps_them_too() = goesRound("E")
+    fun and_in_the_dark_theme() = goesRound()
 
     /** Upcoming as a board, whose list was never read: Today's day is the board's. */
     // @feature:views.smart-board
     @Test
     @Config(qualifiers = "w412dp-h800dp-xxhdpi")
     fun a_board_keeps_them_too() {
-        place("F", board = true)
+        place(board = true)
         // (The board has no switch: by the bar's Upcoming, through them all and back.)
         for (view in listOf("3day", "week", "month", "list", "3day")) watch("board, tapped again to $view") { tapAgain() }
     }
 
     /** The list scrolled a little first (further, the switch is out of sight and the bar's tap goes to the top), then the calendar turned to another page. */
-    private fun scrolled(look: String) {
-        place(look)
+    // @feature:views.upcoming
+    @Test
+    @Config(qualifiers = "w412dp-h800dp-xxhdpi")
+    fun after_scrolling_it_keeps_them() {
+        place()
         for (view in listOf("3day", "month")) {
             rule.onNodeWithTag("tasks").performTouchInput { swipeUp(centerY, centerY - 23.dp.toPx(), 600) }
             rule.waitForIdle()
-            assertTrue("$look: scrolled", ui.placeAgain!!.away())
-            watch("$look, scrolled, to $view", moves = true) { rule.onNodeWithTag("upcoming-part-$view").performClick() }
+            assertTrue("scrolled", ui.placeAgain!!.away())
+            watch("scrolled, to $view", moves = true) { rule.onNodeWithTag("upcoming-part-$view").performClick() }
             rule.onNodeWithTag(Route.Calendar.tag).performTouchInput { swipeLeft() }
             rule.waitForIdle()
-            watch("$look, turned, to week", moves = true) { rule.onNodeWithTag("upcoming-part-week").performClick() }
+            watch("turned, to week", moves = true) { rule.onNodeWithTag("upcoming-part-week").performClick() }
             // (Which is still where it was scrolled to.)
-            watch("$look, to the list", moves = true) { rule.onNodeWithTag("upcoming-part-list").performClick() }
+            watch("to the list", moves = true) { rule.onNodeWithTag("upcoming-part-list").performClick() }
         }
     }
-
-    // @feature:views.upcoming
-    @Test
-    @Config(qualifiers = "w412dp-h800dp-xxhdpi")
-    fun after_scrolling_it_keeps_them_where_the_header_stays() = scrolled("F")
-
-    // @feature:views.upcoming
-    @Test
-    @Config(qualifiers = "w412dp-h800dp-xxhdpi")
-    fun and_where_it_became_the_island() = scrolled("D")
 
     private companion object {
         const val TITLE = "title"

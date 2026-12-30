@@ -54,6 +54,7 @@ class TaskActivityComposeTest : NotesComposeTest() {
         }
         // (Nothing is watched before it opens: a task's history is worked out only then.)
         assertEquals(0, core.keys.size)
+        tap("menu-more")
         tap("menu-activity")
         await { count("history-event") == 2 }
         assertEquals(JSONObject("""{"screen":"activity","task":"t1"}""").toString(), core.keys.first())
@@ -73,6 +74,7 @@ class TaskActivityComposeTest : NotesComposeTest() {
             }
         }
         // (While the card's ⋯ is closed nothing is counted: the core walks every event for it.)
+        tap("menu-more")
         rule.waitForIdle()
         assertEquals(0, core.keys.size)
         assertTrue(rule.onAllNodes(hasText("Activity")).fetchSemanticsNodes().isNotEmpty())
@@ -92,6 +94,7 @@ class TaskActivityComposeTest : NotesComposeTest() {
                 CardMoreSheet(visible = true, entries = entries, onPick = { it.onClick() }, onDismiss = {})
             }
         }
+        tap("menu-more")
         rule.waitForIdle()
         assertEquals(1, rule.onAllNodes(hasTestTag("menu-activity")).fetchSemanticsNodes().size)
         counting = true

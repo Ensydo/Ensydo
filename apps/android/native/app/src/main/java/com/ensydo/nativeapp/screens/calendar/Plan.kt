@@ -40,8 +40,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.ScreenState
@@ -50,7 +48,6 @@ import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.WordsRow
@@ -145,26 +142,6 @@ internal val LocalPlan = compositionLocalOf<PlanUi?> { null }
 
 /** A tap at [minute] of a time grid as the web snaps it for placing: the half hour above. */
 internal fun halfHourOf(minute: Int): Int = (minute.coerceIn(0, 24 * 60 - 1) / 30) * 30
-
-/** The header's Plan: a pill in the brand's colour while it's on (the web's phone header). */
-@Composable
-internal fun PlanButton(plan: PlanUi) {
-    val c = LocalColors.current
-    val on = plan.state.on
-    val ink = if (on) c.primaryText else c.foreground
-    PressBox(
-        onClick = { plan.state.on = !on },
-        modifier = Modifier.heightIn(min = 36.dp).semantics { selected = on }.testTag("calendar-plan"),
-        shape = RoundedCornerShape(Radii.radiusLg),
-        fill = if (on) c.primary.copy(alpha = 0.15f) else Color.Transparent,
-    ) {
-        Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Ico(LucidePaths.ListTodo, ink, 16.dp)
-            Spacer(Modifier.width(6.dp))
-            Txt(stringResource(R.string.calendar_plan), if (on) Type.bodyMedium else Type.body, ink)
-        }
-    }
-}
 
 /**
  * The bar over the page while Plan is on: "Planning · N to schedule" with Open and Done; while a

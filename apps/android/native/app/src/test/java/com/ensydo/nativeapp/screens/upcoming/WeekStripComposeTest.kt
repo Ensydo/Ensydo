@@ -1,10 +1,7 @@
 package com.ensydo.nativeapp.screens.upcoming
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.hasTestTag
 import com.ensydo.nativeapp.notes.inSight
-import com.ensydo.nativeapp.ui.DevState
-import com.ensydo.nativeapp.ui.LocalDev
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.lazy.LazyListState
@@ -25,6 +22,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.PhoneTouch
@@ -41,7 +39,7 @@ import org.junit.Assert.assertFalse
 import com.ensydo.nativeapp.ui.TapAgain
 import org.robolectric.annotation.Config
 
-/** The week over Upcoming's list: it stays put, follows the list, and a tap goes to a day. */
+/** The week over Upcoming's list: it scrolls with the page, and a tap goes to a day. */
 @Config(qualifiers = "en-rGB-w412dp-h915dp-xhdpi")
 class WeekStripComposeTest : NotesComposeTest() {
     private lateinit var state: LazyListState
@@ -55,16 +53,13 @@ class WeekStripComposeTest : NotesComposeTest() {
     private var went = 0
     private lateinit var again: TapAgain
 
-    /** The header as it was (Off in Settings › Developer): the strip stays over the list instead of scrolling with the page. */
-    private val stays = setOf("list-header=off")
-
-    private fun page(strip: Boolean = true, looks: Set<String> = emptySet()) {
+    private fun page(strip: Boolean = true) {
         val switch: @Composable () -> Unit = { ViewSwitch(null) {} }
         rule.setContent {
             val scope = rememberCoroutineScope()
             again = remember { TapAgain(scope) { went++ } }
             backs = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
-            CompositionLocalProvider(LocalDev provides DevState(on = looks)) { EnsydoTheme {
+            EnsydoTheme {
                 PhoneTouch {
                     state = rememberLazyListState()
                     val source = remember { StripFixture.source { calendar = it } }
@@ -80,7 +75,7 @@ class WeekStripComposeTest : NotesComposeTest() {
                         again = again,
                     )
                 }
-            } }
+            }
         }
         rule.waitForIdle()
     }
@@ -96,7 +91,23 @@ class WeekStripComposeTest : NotesComposeTest() {
         rule.waitForIdle()
     }
 
-    private fun top(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot().top
+    /** The strip is on the header, at the page's top only. */
+    private fun backToTop() {
+        rule.runOnIdle { runBlocking { state.scrollToItem(0) } }
+        rule.waitForIdle()
+    }
+
+    /** A finger pulls the list back to its top: from then on the strip follows the list again. */
+    private fun pulledToTop() {
+        while (state.canScrollBackward) {
+            rule.onNodeWithTag("tasks").performTouchInput { swipeDown(startY = height * 0.4f, endY = height * 0.8f, durationMillis = 100) }
+            rule.waitForIdle()
+        }
+    }
+
+    /** How far under the header's line [date]'s heading is. */
+    private fun under(date: String): Dp =
+        rule.onNode(hasTestTag("section-day:$date") and inSight).getUnclippedBoundsInRoot().top - rule.onNodeWithTag("list-title").getUnclippedBoundsInRoot().bottom
 
     // @feature:views.upcoming
     @Test
@@ -113,33 +124,26 @@ class WeekStripComposeTest : NotesComposeTest() {
 
     // @feature:views.upcoming
     @Test
-    fun a_tap_scrolls_to_the_day_and_the_strip_stays_and_follows_the_list() {
-        page(looks = stays)
-        val strip = top("upcoming-week")
+    fun a_tap_goes_to_the_day_right_under_the_header_and_the_strip_follows_the_list() {
+        page()
         tap("2026-12-18")
-        day("2026-12-18").assertIsSelected()
-        day("2026-12-15").assertIsNotSelected()
-        assertEquals(strip, top("upcoming-week"))
-        // Its heading is right under the strip.
-        val under = top("section-day:2026-12-18") - rule.onNodeWithTag("upcoming-week").getUnclippedBoundsInRoot().bottom
-        assertTrue("the heading is $under under the strip", under.value in 0f..24f)
-
-        // Back among the 16th's rows: that day.
-        rule.runOnIdle { runBlocking { state.scrollToItem(headStarts(model).first { it.second == "day:2026-12-16" }.first + 3) } }
-        rule.onNodeWithTag("tasks").performTouchInput { swipeUp(startY = height * 0.5f, endY = height * 0.4f) }
-        rule.waitForIdle()
-        day("2026-12-16").assertIsSelected()
+        assertNull(calendar)
+        val at = under("2026-12-18")
+        assertTrue("$at under the header", at.value in 0f..48f)
+        pulledToTop()
+        day("2026-12-15").assertIsSelected()
+        day("2026-12-18").assertIsNotSelected()
     }
 
     // @feature:views.upcoming
     @Test
     fun an_empty_day_gets_its_heading_while_its_selected() {
-        page(looks = stays)
+        page()
         assertEquals(0, count("section-day:2026-12-17"))
         tap("2026-12-17")
-        day("2026-12-17").assertIsSelected()
-        rule.onNodeWithTag("upcoming-nothing", useUnmergedTree = true).assertIsDisplayed()
-        assertTrue(rule.onNodeWithTag("section-day:2026-12-17", useUnmergedTree = true).fetchSemanticsNode().size.height > 0)
+        rule.onNode(hasTestTag("upcoming-nothing") and inSight, useUnmergedTree = true).assertIsDisplayed()
+        assertTrue(under("2026-12-17").value in 0f..48f)
+        backToTop()
         tap("2026-12-18")
         assertEquals(0, rule.onAllNodesWithTag("section-day:2026-12-17", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
@@ -161,10 +165,9 @@ class WeekStripComposeTest : NotesComposeTest() {
     @Test
     fun a_day_with_only_events_goes_to_its_day_in_the_schedule() {
         model = StripFixture.withEvents()
-        page(looks = stays)
+        page()
         tap("2026-12-17")
         assertNull(calendar)
-        day("2026-12-17").assertIsSelected()
         // The Schedule ends the page (6zRmgfRH): its day comes into sight, as far up as the list's end lets it.
         val info = state.layoutInfo
         val at = info.visibleItemsInfo.first { it.key == "schedule:2026-12-17" }
@@ -176,10 +179,11 @@ class WeekStripComposeTest : NotesComposeTest() {
     @Test
     fun grouped_by_list_a_day_in_the_schedule_is_gone_to_and_another_opens_the_calendar() {
         model = StripFixture.withEvents(sampleUpcomingByList.copy(today = StripFixture.today.toString()))
-        page(looks = stays)
+        page()
         tap("2026-12-17")
         assertNull(calendar)
-        day("2026-12-17").assertIsSelected()
+        assertTrue(state.canScrollBackward)
+        backToTop()
         tap("2026-12-18")
         assertEquals("2026-12-18", calendar)
     }
@@ -187,7 +191,7 @@ class WeekStripComposeTest : NotesComposeTest() {
     // @feature:views.upcoming
     @Test
     fun a_swipe_sideways_shows_the_next_week_and_another_day_brings_its_own_back() {
-        page(looks = stays)
+        page()
         rule.onNodeWithTag("upcoming-week").performTouchInput { swipeLeft() }
         rule.waitForIdle()
         day("2026-12-23").assertIsDisplayed()
@@ -195,35 +199,17 @@ class WeekStripComposeTest : NotesComposeTest() {
         assertEquals(0, state.firstVisibleItemIndex)
         assertNull(calendar)
         tap("2026-12-23")
-        rule.onNodeWithTag("upcoming-nothing", useUnmergedTree = true).assertIsDisplayed()
-        rule.runOnIdle { runBlocking { state.scrollToItem(headStarts(model).first { it.second == "day:2026-12-16" }.first + 3) } }
-        rule.onNodeWithTag("tasks").performTouchInput { swipeUp(startY = height * 0.5f, endY = height * 0.4f) }
-        rule.waitForIdle()
-        day("2026-12-16").assertIsDisplayed()
-        day("2026-12-16").assertIsSelected()
+        rule.onNode(hasTestTag("upcoming-nothing") and inSight, useUnmergedTree = true).assertIsDisplayed()
+        pulledToTop()
+        day("2026-12-15").assertIsDisplayed()
+        day("2026-12-15").assertIsSelected()
     }
 
-    // The usual header has the strip in the page: it scrolls away with it.
+    // It's as large a part of the page as the rows: a finger there scrolls too.
     // @feature:views.upcoming
     @Test
-    fun on_the_header_a_tap_goes_to_the_day_right_under_it() {
+    fun a_finger_up_on_the_strip_scrolls_the_page() {
         page()
-        tap("2026-12-18")
-        assertNull(calendar)
-        val header = rule.onNodeWithTag("list-title").getUnclippedBoundsInRoot()
-        val heading = rule.onNode(hasTestTag("section-day:2026-12-18") and inSight).getUnclippedBoundsInRoot()
-        assertTrue("$heading under $header", (heading.top - header.bottom).value in 0f..48f)
-        // An empty day too.
-        rule.runOnIdle { runBlocking { state.scrollToItem(0) } }
-        tap("2026-12-17")
-        rule.onNode(hasTestTag("section-day:2026-12-17") and inSight).assertIsDisplayed()
-    }
-
-    // On the header it's as large a part of the page as the rows: a finger there scrolls too.
-    // @feature:views.upcoming
-    @Test
-    fun on_the_header_a_finger_up_on_the_strip_scrolls_the_page() {
-        page(looks = setOf("list-header=D"))
         rule.onNodeWithTag("upcoming-week").performTouchInput { swipeUp(startY = bottom - 5f, endY = bottom - 400f, durationMillis = 1_000) }
         rule.waitForIdle()
         assertTrue(state.canScrollBackward)
@@ -232,7 +218,7 @@ class WeekStripComposeTest : NotesComposeTest() {
     // @feature:views.upcoming
     @Test
     fun a_month_scrolled_away_with_the_header_doesnt_take_back() {
-        page(looks = setOf("list-header=D"))
+        page()
         grip().performClick()
         rule.waitForIdle()
         assertTrue(rule.runOnUiThread<Boolean> { backs.hasEnabledCallbacks() })
@@ -294,15 +280,15 @@ class WeekStripComposeTest : NotesComposeTest() {
     // @feature:views.upcoming
     @Test
     fun the_handle_opens_the_month_and_a_day_picked_closes_it_to_its_week() {
-        page(looks = stays)
+        page()
         grip().assertContentDescriptionEquals("Show the month").performClick()
         rule.waitForIdle()
         grip().assertContentDescriptionEquals("Show the week")
         tap("2026-12-23")
+        rule.onNode(hasTestTag("upcoming-nothing") and inSight, useUnmergedTree = true).assertIsDisplayed()
+        backToTop()
         assertEquals(0, count("upcoming-month"))
-        day("2026-12-23").assertIsDisplayed()
-        day("2026-12-23").assertIsSelected()
-        rule.onNodeWithTag("upcoming-nothing", useUnmergedTree = true).assertIsDisplayed()
+        grip().assertContentDescriptionEquals("Show the month")
     }
 
     // @feature:views.upcoming
@@ -331,16 +317,6 @@ class WeekStripComposeTest : NotesComposeTest() {
     @Config(qualifiers = "de-w320dp-h740dp-xhdpi", fontScale = 2f)
     fun with_large_text_the_title_stays_whole_and_view_options_move_into_more() {
         page()
-        rule.onNodeWithTag("view-options").assertDoesNotExist()
-        assertTrue(ui.viewInMore)
-    }
-
-    /** The darker header's buttons are wider. */
-    // @feature:views.upcoming
-    @Test
-    @Config(qualifiers = "de-w320dp-h740dp-xhdpi", fontScale = 2f)
-    fun under_the_darker_header_they_move_too() {
-        page(looks = setOf("list-header=D"))
         rule.onNodeWithTag("view-options").assertDoesNotExist()
         assertTrue(ui.viewInMore)
     }

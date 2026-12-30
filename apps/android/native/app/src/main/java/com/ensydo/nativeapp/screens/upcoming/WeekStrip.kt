@@ -18,7 +18,6 @@ import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import com.ensydo.nativeapp.ui.LocalFiltersThere
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -258,8 +257,7 @@ internal fun WeekStrip(
     val slide = !motion.reduced
     val scope = rememberCoroutineScope()
     val month by remember(pull) { derivedStateOf { pull.at > 0f } }
-    val there = LocalFiltersThere.current
-    BackHandler(enabled = pull.open && there()) { scope.launch { pull.go(false, motion) } }
+    BackHandler(enabled = pull.open) { scope.launch { pull.go(false, motion) } }
 
     // The week and the month that show: both held, so the one is there when the other gives way to it.
     val weeks = remember { StripPages() }
@@ -456,12 +454,9 @@ private fun stripInks(): StripInks {
     val c = LocalColors.current
     val t = LocalFilterGround.current
     return remember(c, t) {
-        when {
-            t == null -> StripInks(c.foreground, c.mutedForeground, c.today, c.background)
-            // (Today's colour doesn't show on every page's.)
-            t.solid -> StripInks(t.ink, t.quiet, t.ink, t.surface)
-            else -> StripInks(t.ink, t.quiet, c.today.readOn(t.surface, t.ink), c.background)
-        }
+        if (t == null) StripInks(c.foreground, c.mutedForeground, c.today, c.background)
+        // (Today's colour doesn't show on every page's.)
+        else StripInks(t.ink, t.quiet, c.today.readOn(t.surface, t.ink), c.background)
     }
 }
 

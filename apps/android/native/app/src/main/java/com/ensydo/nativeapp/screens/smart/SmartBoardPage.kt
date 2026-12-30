@@ -31,8 +31,7 @@ import com.ensydo.nativeapp.ui.LocalRowSelection
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.PageLoading
-import com.ensydo.nativeapp.ui.headerLook
-import com.ensydo.nativeapp.ui.pageInset
+import com.ensydo.nativeapp.ui.stayingHeight
 
 /**
  * A smart view as a board (Today, Upcoming, Anytime, Someday, Assigned, a tag's; Sk7dTdLv): the
@@ -72,12 +71,11 @@ fun SmartBoardPage(
     /** The filter chips' taps (Completed's is [onShowDone]: on or off). */
     chips: ChipTaps = ChipTaps(),
 ) {
-    val insetPx = with(LocalDensity.current) { pageInset().roundToPx() }
+    val insetPx = with(LocalDensity.current) { stayingHeight().roundToPx() }
     // The row of columns, kept here for the jump menu (phones only, as the web's).
     val boardState = rememberLazyListState()
     // The tasks selected: a drag of one of them takes them all.
     val picked = LocalRowSelection.current.picked
-    val look = headerLook()
     val filters: (@Composable () -> Unit)? = (state as? ScreenState.Ready)?.model?.takeIf { it.chips.any }?.let { m ->
         { FilterBar(m.chips, ChipTaps(chips.filter, { onShowDone(m.board.options.doneMode == DoneMode.Off) }, chips.onReset, chips.onFilter)) }
     }
@@ -88,8 +86,7 @@ fun SmartBoardPage(
             ui,
             listState,
             Modifier.testTag(tag),
-            flat = look,
-            filters = filters.takeIf { look != null },
+            filters = filters,
             onView = onView,
             underHead = pageFilter.underHead(),
             // Its columns keep the room under them themselves (6zRmgfRH).
@@ -102,9 +99,8 @@ fun SmartBoardPage(
                 ScreenState.Missing, ScreenState.Failed -> Unit
                 is ScreenState.Ready -> {
                     val model = state.model
-                    // The filter chips, while they have anything to say.
-                    // (In the header where it has a look of its own; an empty item then, so the rows' indices stay put.)
-                    if (filters != null) item(key = "filter-bar", contentType = "filter-bar") { if (look == null) filters() }
+                    // (The filter chips are in the header; an empty item, which the rows' indices count.)
+                    if (filters != null) item(key = "filter-bar", contentType = "filter-bar") {}
                     if (model.board.columns.isEmpty() && model.board.routines.isEmpty()) {
                         // The day's or the week's events above the words, as the web's.
                         item(key = "schedule", contentType = "schedule") { BoardSchedule(model, onOpenEvent) }

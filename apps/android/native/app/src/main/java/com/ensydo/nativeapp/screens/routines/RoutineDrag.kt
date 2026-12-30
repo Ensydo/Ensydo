@@ -22,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -42,7 +41,7 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LIFT_SCALE
 import com.ensydo.nativeapp.ui.LocalWritten
 import com.ensydo.nativeapp.ui.onlyDrawn
-import com.ensydo.nativeapp.ui.pageInset
+import com.ensydo.nativeapp.ui.stayingHeight
 import com.ensydo.nativeapp.ui.rememberHaptics
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -283,7 +282,7 @@ internal fun RoutineDragLayer(drag: RoutineDrag, groups: List<RoutineGroup>, lis
     }
     drag.items = { listState.layoutInfo.let { info -> info.visibleItemsInfo.map { LaidOut(it.key, it.offset - info.viewportStartOffset, it.offset - info.viewportStartOffset + it.size) } } }
     drag.noneRoom = with(LocalDensity.current) { HEADING_ROOM.roundToPx() }
-    val inset = with(LocalDensity.current) { pageInset().roundToPx() }
+    val inset = with(LocalDensity.current) { stayingHeight().roundToPx() }
     DragScroll(listState, inset, { drag.listTop }, { drag.finger.y.takeIf { drag.held != null } }, drag::aim)
     val copy = drag.copy?.takeUnless { drag.outOfSight } ?: return
     val width = with(LocalDensity.current) { drag.width.toDp() }

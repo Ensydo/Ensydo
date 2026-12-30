@@ -3,7 +3,6 @@ package com.ensydo.nativeapp.screens.list
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -45,10 +44,7 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.Txt
-import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.drawShadowLayers
-import com.ensydo.nativeapp.ui.islandLook
 import com.ensydo.nativeapp.ui.lucide.ArrowDownToLine
 import com.ensydo.nativeapp.ui.lucide.ArrowUpToLine
 import com.ensydo.nativeapp.ui.lucide.ChevronsUpDown
@@ -59,8 +55,6 @@ import kotlinx.coroutines.launch
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.nativeapp.tips.WatchLongScroll
 import com.ensydo.nativeapp.tips.tipAnchor
-import com.ensydo.nativeapp.ui.EnsydoMenu
-import com.ensydo.nativeapp.ui.EnsydoMenuItem
 
 /** A row of the jump menu (the web's `sectionItems`): a part's [key], its heading's [name] (null: Completed) and its open [count], as the core counted them. */
 @Immutable
@@ -85,7 +79,7 @@ internal fun headingIndex(model: ListModel, folded: Set<String>, key: String): I
 }
 
 /**
- * What a page's jump menu goes by, from the button and from the pill's section row alike: its
+ * What a page's jump menu goes by: its
  * [sections] (asked as a menu opens; [count] is how many), the list item a section's heading is
  * ([indexOf]), how much of the list's top the header covers ([inset]) and the section you're in
  * ([current]). [bar] is what Browse slid left offers; null: nothing of this page's.
@@ -188,7 +182,6 @@ internal fun JumpButton(seen: () -> Float, label: String, icon: List<String>, ba
     val c = LocalColors.current
     val haptics = rememberHaptics()
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val look = islandLook()
     Box(
         Modifier
             .graphicsLayer {
@@ -200,8 +193,8 @@ internal fun JumpButton(seen: () -> Float, label: String, icon: List<String>, ba
             // (48 dp to the finger around the 40 dp circle)
             .minimumInteractiveComponentSize()
             .size(40.dp)
-            .drawBehind { drawShadowLayers(look.shadow, Offset.Zero, size, 20.dp.toPx()) }
-            .background(look.color, CircleShape)
+            .drawBehind { drawShadowLayers(c.shadowIsland, Offset.Zero, size, 20.dp.toPx()) }
+            .background(c.island, CircleShape)
             .testTag("jump-menu-button")
             .semantics { contentDescription = label }
             // (A keyboard's or TalkBack's click; a finger is the hold's.)
@@ -211,37 +204,5 @@ internal fun JumpButton(seen: () -> Float, label: String, icon: List<String>, ba
         contentAlignment = Alignment.Center,
     ) {
         Ico(icon, c.mutedForeground, 18.dp)
-    }
-}
-
-/**
- * The jump menu dropped from the pill's section row (C3b, 3KkysFsI), while [open]: the page's
- * sections (a tap scrolls to one), the one you're in marked, then to the top and to the bottom.
- */
-@Composable
-fun SectionJumpMenu(jump: PageJump, listState: LazyListState, open: Boolean, onClose: () -> Unit) {
-    val c = LocalColors.current
-    val motion = LocalMotion.current
-    val scope = rememberCoroutineScope()
-    fun go(index: Int, offset: Int = 0) {
-        onClose()
-        scope.launch { if (motion.reduced) listState.scrollToItem(index, offset) else listState.animateScrollToItem(index, offset) }
-    }
-    EnsydoMenu(open, onClose, Modifier.testTag("island-section-menu")) {
-        val sections = jump.sections()
-        val here = jump.current()
-        jumpEntries(sections).forEachIndexed { i, e ->
-            val on = sections[i].key == here
-            EnsydoMenuItem(
-                e.name,
-                e.tag,
-                if (on) Modifier.background(c.capsule) else Modifier,
-                picked = on,
-                strong = on,
-                end = { Txt(e.count.toString(), Type.count, c.mutedForeground) },
-                lines = 1,
-            ) { jump.indexOf(sections[i].key)?.let { go(it, jump.room(sections[i].key) - jump.inset) } }
-        }
-        JumpEnds(toTop(listState) { go(0) }, toBottom(listState) { go(it) }, modifier = Modifier.padding(8.dp))
     }
 }

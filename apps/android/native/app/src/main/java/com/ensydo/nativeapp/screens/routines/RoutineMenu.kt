@@ -33,7 +33,6 @@ import com.ensydo.nativeapp.ui.PickRow
 import com.ensydo.nativeapp.ui.rowIcon
 import com.ensydo.nativeapp.ui.SheetGroups
 import com.ensydo.nativeapp.ui.SheetHead
-import com.ensydo.nativeapp.ui.sheetLook
 
 /**
  * A routine's ⋯ menu on a phone (`HabitDetail.svelte` `menuItems` in a `MenuSheet`, here the app's
@@ -60,30 +59,28 @@ fun RoutineMenu(
     onPick: (RoutineSet) -> Unit,
 ) {
     val c = LocalColors.current
-    val look = sheetLook()
     // A page of the details' sheet, under its own head ([RoutineLayer]).
     if (watching) {
         val file = SheetAction("routine-menu-category", stringResource(R.string.habit_category), LucidePaths.Rows3, opens = true, onClick = onFile)
         val unwatch = SheetAction("routine-menu-unwatch", stringResource(R.string.routine_unwatch), LucidePaths.EyeOff, destructive = true, onClick = onLeave)
-        SheetMenu(look, listOf(listOf(file), listOf(unwatch)), Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp).testTag("routine-menu"))
+        SheetMenu(listOf(listOf(file), listOf(unwatch)), Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp).testTag("routine-menu"))
         return
     }
     val away = SheetAction(
         "routine-menu-archive",
         stringResource(if (archived) R.string.habit_unarchive else R.string.habit_archive),
         if (archived) LucidePaths.ArchiveRestore else LucidePaths.Archive,
-        ink = c.warning,
         quick = true,
     ) { onPick(RoutineSet.Archived(!archived)) }
     val change = listOfNotNull(
-        SheetAction("routine-menu-edit", stringResource(R.string.habit_edit), LucidePaths.Pencil, ink = c.info, quick = true, onClick = onEdit),
+        SheetAction("routine-menu-edit", stringResource(R.string.habit_edit), LucidePaths.Pencil, quick = true, onClick = onEdit),
         onDescribe?.let { SheetAction("routine-menu-describe", stringResource(R.string.habit_description_add), LucidePaths.TextAlignStart, onClick = it) },
         onAll?.let { SheetAction("routine-menu-all", stringResource(R.string.habit_all), LucidePaths.Repeat, onClick = it) },
-        SheetAction("routine-menu-move", stringResource(R.string.habit_move), LucidePaths.FolderInput, ink = c.primaryText, opens = true, quick = true, onClick = onMove),
+        SheetAction("routine-menu-move", stringResource(R.string.habit_move), LucidePaths.FolderInput, opens = true, quick = true, onClick = onMove),
     )
     val leave = if (canLeave) listOf(SheetAction("routine-menu-leave", stringResource(R.string.routine_leave), LucidePaths.LogOut, destructive = true, onClick = onLeave)) else emptyList()
     val delete = SheetAction("routine-menu-delete", stringResource(R.string.habit_delete), LucidePaths.Trash2, destructive = true) { onPick(RoutineSet.Deleted(true)) }
-    SheetMenu(look, listOf(change + away, leave + delete), Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp).testTag("routine-menu"))
+    SheetMenu(listOf(change + away, leave + delete), Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp).testTag("routine-menu"))
 }
 
 /**

@@ -1,0 +1,104 @@
+package com.ensydo.nativeapp.screens.upcoming
+
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import com.ensydo.nativeapp.notes.inSight
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import com.ensydo.nativeapp.screens.calendar.SCHEDULE_GROUP
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.PartHead
+import com.ensydo.nativeapp.screens.list.dayHint
+import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Upcoming's groups and its Schedule in the jump menu (C3b, 3KkysFsI; 6zRmgfRH). */
+class UpcomingJumpComposeTest : NotesComposeTest() {
+    private lateinit var state: LazyListState
+    private val event = """{"key":"home/l","calendarId":"home","title":"Lunch","color":"green","free":false,"joinUrl":null,""" +
+        """"allDay":false,"startMs":10,"endMs":20,"startDate":null,"lastDate":null,"beganBefore":false,"endsAfter":false,""" +
+        """"past":false,"time":{"kind":"between","start":720,"end":780}}"""
+    private val model = UpcomingModel.parse(
+        JSONObject(
+            """{"screen":"upcoming","today":"2026-12-16","count":30,"doneCount":0,"from":0,""" +
+                """"events":{"days":[{"date":"2026-12-16","days":0,"chips":[],"rows":[$event]}],"count":1,"nextChangeAt":20},""" +
+                """"parts":[{"head":{"group":{"key":{"kind":"pinned"},"listName":null}},"at":0,"rows":10,"open":10},""" +
+                """{"head":{"day":{"kind":"later","date":null,"days":null}},"at":10,"rows":20,"open":20}],"items":[]}""",
+        ),
+    )
+
+    private fun page() = rule.setContent {
+        EnsydoTheme {
+            state = rememberLazyListState()
+            UpcomingContent(ScreenState.Ready(model), remember { Chrome() }, state, {}, { _, _ -> }, now = 0L)
+        }
+    }
+
+    /** Tomorrow's heading has its weekday, a later day's names it already (KffMuG5y). */
+    // @feature:views.upcoming
+    @Test
+    fun tomorrows_date_names_its_weekday() {
+        val hints = mutableListOf<String?>()
+        rule.setContent {
+            hints.clear()
+            for ((date, days) in listOf("2026-12-17" to 1L, "2026-12-19" to 3L)) hints += dayHint(PartHead.Group("day", date, days, priority = 0, tag = null, listName = null))
+        }
+        rule.waitForIdle()
+        assertEquals("Thu, Dec 17", hints[0])
+        assertEquals(true, hints[1]?.startsWith("Dec 19"))
+    }
+
+    // @feature:views.jump-menu
+    @Test
+    fun the_first_group_starts_the_page() {
+        page()
+        rule.waitForIdle()
+        val later = headStarts(model).last().first
+        rule.runOnIdle { runBlocking { state.scrollToItem(later + 3) } }
+        rule.onNodeWithTag("jump-menu-button").performClick()
+        rule.onNodeWithTag("jump-section-${model.parts[1].key}", useUnmergedTree = true).assertIsSelected()
+        // Back to Pinned, which starts the page: its heading right under the header.
+        rule.onNodeWithTag("jump-section-${model.parts[0].key}", useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        val heading = rule.onNode(hasTestTag("section-${model.parts[0].key}") and inSight).getUnclippedBoundsInRoot()
+        val under = heading.top - rule.onNodeWithTag("list-title").getUnclippedBoundsInRoot().bottom
+        assertTrue("$under under the header", under.value in 0f..48f)
+    }
+
+    // The round button's menu goes to the Schedule too: after the groups (6zRmgfRH), at the page's end,
+    // so its heading comes into sight (the list's end keeps it from the top, as a last section's).
+    // @feature:views.jump-menu
+    @Test
+    fun the_buttons_menu_goes_to_the_schedule_and_to_the_groups() {
+        page()
+        rule.waitForIdle()
+        val later = headStarts(model).last()
+        rule.onNodeWithTag("jump-menu-button").performClick()
+        rule.onNodeWithTag("jump-section-${later.second}").performClick()
+        rule.waitForIdle()
+        assertEquals("its heading in sight", true, state.layoutInfo.visibleItemsInfo.any { it.index == later.first })
+        rule.onNodeWithTag("jump-menu-button").performClick()
+        // The menu's last section, as on the page.
+        val order = rule.onAllNodes(SemanticsMatcher("a jump menu section") { n ->
+            n.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("jump-section-") == true
+        }).fetchSemanticsNodes().sortedBy { it.boundsInRoot.top }.map { it.config[SemanticsProperties.TestTag] }
+        assertEquals("jump-section-$SCHEDULE_GROUP", order.last())
+        assertTrue("$order", order.size == headStarts(model).size + 1)
+        rule.onNodeWithTag("jump-section-$SCHEDULE_GROUP").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasTestTag("section-schedule") and inSight).assertExists()
+    }
+}

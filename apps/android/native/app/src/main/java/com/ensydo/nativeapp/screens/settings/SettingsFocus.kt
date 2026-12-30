@@ -14,7 +14,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.ui.LocalMotion
-import com.ensydo.nativeapp.ui.PILL_HEIGHT
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.take
@@ -72,7 +71,7 @@ internal fun ScrollToFound(state: LazyListState, found: FoundHere?) {
 private fun rememberShow(state: LazyListState): suspend (String) -> Unit {
     val reduced by rememberUpdatedState(LocalMotion.current.reduced)
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val clear by rememberUpdatedState(with(LocalDensity.current) { (status + PILL_HEIGHT + 12.dp).roundToPx() })
+    val clear by rememberUpdatedState(with(LocalDensity.current) { (status + 64.dp).roundToPx() })
     return remember(state) { { key ->
         // Each new layout of the page: there, or a screen further down while there's more.
         snapshotFlow { state.layoutInfo }.take(LOOKS).firstOrNull { info ->

@@ -5,5 +5,4 @@
     <string name="scroll_to_top">Scroll to the top</string>
     <string name="scroll_to_bottom">Scroll to the bottom</string>
     <!-- The pill's section row (C3b), as TalkBack says it once the scroll settles -->
-    <string name="island_section">Section: %1$s. Double-tap for sections.</string>
 </resources>

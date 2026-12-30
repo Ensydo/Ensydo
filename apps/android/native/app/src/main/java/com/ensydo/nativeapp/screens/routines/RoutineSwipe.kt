@@ -37,7 +37,6 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.LocalRowGround
 import com.ensydo.nativeapp.ui.SwipeAction
 import com.ensydo.nativeapp.ui.SwipeActions
 import com.ensydo.nativeapp.ui.Txt
@@ -134,7 +133,7 @@ internal fun RoutineSwipeBox(actions: SwipeActions?, modifier: Modifier, content
             was = now
         }
     }
-    val fill = LocalRowGround.current?.tint?.fill ?: c.background
+    val fill = c.background
     val corner = EnsydoTokens.radius.row
     val shape = RoundedCornerShape(corner)
     SwipeToDismissBox(
