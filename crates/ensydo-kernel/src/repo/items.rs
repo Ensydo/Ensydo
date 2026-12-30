@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::comments::comments_of;
 use super::gone::{changes_here, find_item, id_here, item_here, went};
+use super::habits;
 use super::write::{
     fresh, key_id_for, list_there, pruned, update_entries, update_entries_with, update_fields,
     update_fields_many, update_fields_typed, update_many_once,
@@ -525,7 +526,7 @@ fn moved_payload<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// move that fails or is cut short (the app closed) before it has changed nothing, and never
 /// leaves part of a task in both lists (mpSMH99I).
 #[derive(Default)]
-struct Copies {
+pub(super) struct Copies {
     /// The records to write, with their payloads, by ID.
     records: IndexMap<String, (RecordRef, Obj)>,
     /// What the tasks' copies start from ([`SyncEngine::start_from`]), by copy.
@@ -546,13 +547,29 @@ struct Copies {
 }
 
 impl Copies {
+    /// A routine's: its copy and the old one first in `records`, `originals` and `copied`, then
+    /// their habitPrefs and check-ins, in no matching order.
+    pub(super) fn of_routine(
+        records: IndexMap<String, (RecordRef, Obj)>,
+        originals: Vec<String>,
+        copied: Vec<LocalRecord>,
+    ) -> Self {
+        Self {
+            records,
+            originals,
+            copied,
+            noted: true,
+            ..Self::default()
+        }
+    }
+
     /// The copies' IDs.
     fn made(&self) -> Vec<String> {
         self.records.keys().cloned().collect()
     }
 
     /// Writes them all; when that fails, none stay.
-    async fn write<St: StorageAdapter, T: Transport, Sh: Shell>(
+    pub(super) async fn write<St: StorageAdapter, T: Transport, Sh: Shell>(
         &mut self,
         engine: &SyncEngine<St, T, Sh>,
     ) -> Result<()> {
@@ -602,7 +619,7 @@ impl Copies {
     }
 
     /// Purges the originals: the move is through.
-    async fn finish<St: StorageAdapter, T: Transport, Sh: Shell>(
+    pub(super) async fn finish<St: StorageAdapter, T: Transport, Sh: Shell>(
         &self,
         engine: &SyncEngine<St, T, Sh>,
     ) -> Result<()> {
@@ -634,7 +651,7 @@ impl Copies {
     /// stays noted until they're gone: where the purge fails (the device is full), the next sync or
     /// start takes it back ([`CutMove::take_back`]), so the task isn't left in both lists
     /// (zrVb0iBW).
-    async fn undo<St: StorageAdapter, T: Transport, Sh: Shell>(
+    pub(super) async fn undo<St: StorageAdapter, T: Transport, Sh: Shell>(
         &self,
         engine: &SyncEngine<St, T, Sh>,
     ) -> Result<()> {
@@ -653,10 +670,12 @@ impl Copies {
         }
         // Read only now: another tab may have finished the move just before it was marked.
         let there = engine.storage.get_many(&self.originals).await?;
+        // A routine's settings and check-ins (in another order) go or stay with it.
+        let whole = is_routine(&self.copied).then(|| there.first().is_some_and(Option::is_some));
         let made: Vec<String> = made
             .into_iter()
-            .zip(there)
-            .filter_map(|(copy, original)| original.map(|_| copy))
+            .zip(there.into_iter().chain(std::iter::repeat(None)))
+            .filter_map(|(copy, was)| whole.unwrap_or(was.is_some()).then_some(copy))
             .filter(|copy| !self.there.contains(copy))
             .collect();
         if let Err(e) = engine.purge(&made, &[], &[]).await {
@@ -674,6 +693,14 @@ impl Copies {
 fn content_of(r: &LocalRecord) -> String {
     let payload = r.payload.clone().map_or(Value::Null, Value::Object);
     hash_of(&canonical_json(&payload))
+}
+
+/// Whether these are what a routine's move copied ([`Copies::of_routine`]).
+fn is_routine(copied: &[LocalRecord]) -> bool {
+    copied
+        .first()
+        .and_then(|r| r.payload.as_ref())
+        .is_some_and(|p| type_of(p) == "habit")
 }
 
 /// [`CopyIds::RANDOM`] of these.
@@ -795,8 +822,9 @@ impl CutMove {
     /// Whether purging the originals now loses nothing and is still what the user wants: every copy
     /// is here, both lists are and may be written to, the copies' isn't in the trash, no task or
     /// comment was put into the trash or taken out of it since on either side, but by the move
-    /// itself (one of the two, seen twice, may have been deleted as the one too many), and no
-    /// original was given to someone else, which a move doesn't bring along. The old list may be in
+    /// itself (one of the two, seen twice, may have been deleted as the one too many), no original
+    /// was given to someone else, which a move doesn't bring along, and nobody else checked in to a
+    /// routine on its way out of a list ([`Self::others_checked_in`]). The old list may be in
     /// the trash: the copies are what stays, and with the originals left there, restoring it would
     /// bring them back too.
     async fn can_finish<St: StorageAdapter, T: Transport, Sh: Shell>(
@@ -811,6 +839,9 @@ impl CutMove {
             return Ok(false);
         }
         let copies = engine.storage.get_many(&self.copies).await?;
+        if copies.iter().any(Option::is_none) {
+            return Ok(false);
+        }
         let mut spaces: BTreeSet<&str> = BTreeSet::new();
         let mut to: BTreeSet<&str> = BTreeSet::new();
         for ((was, now), copy) in self.copied.iter().zip(originals).zip(&copies) {
@@ -848,6 +879,8 @@ impl CutMove {
                 return Ok(false);
             }
         }
+        // (Not the user's own space, where a routine may be: it isn't a list.)
+        spaces.remove(engine.personal_space());
         for space in spaces {
             if list_there(engine, space).await.is_err()
                 || viewed
@@ -857,7 +890,32 @@ impl CutMove {
                 return Ok(false);
             }
         }
-        Ok(true)
+        Ok(!self.others_checked_in(engine).await?)
+    }
+
+    /// Whether another member checked in to a routine since it was copied out of their list: their
+    /// check-ins don't follow it there (`bring_days`), so they'd be gone with the old one.
+    async fn others_checked_in<St: StorageAdapter, T: Transport, Sh: Shell>(
+        &self,
+        engine: &SyncEngine<St, T, Sh>,
+    ) -> Result<bool> {
+        let (Some(was), Some(copy)) = (self.copied.first(), self.copies.first()) else {
+            return Ok(false);
+        };
+        let me = engine.personal_space();
+        let copy = engine.storage.get(copy).await?;
+        if !is_routine(&self.copied) || copy.is_none_or(|c| c.space_id != me) {
+            return Ok(false);
+        }
+        let logs = habits::logs_of(engine, &was.space_id, &was.id).await?;
+        Ok(logs.iter().any(|now| {
+            let user = now
+                .payload
+                .as_ref()
+                .and_then(|p| str_field(fields_of(p), "user"));
+            let copied = |r: &LocalRecord| r.id == now.id && r.payload == now.payload;
+            user != Some(me) && !self.copied.iter().any(copied)
+        }))
     }
 
     /// Purges what's left of the copies (`going`) of a move whose undo failed, or leaves the task in
@@ -913,6 +971,13 @@ impl CutMove {
         if added.iter().any(|r| !ids.contains(&r.id)) {
             return Ok(false);
         }
+        // Nor a year of check-ins the copy didn't have, or somebody else's.
+        for r in here.iter().filter(|_| is_routine(&self.copied)) {
+            let logs = habits::logs_of(engine, &r.space_id, &r.id).await?;
+            if logs.iter().any(|l| !ids.contains(&l.id)) {
+                return Ok(false);
+            }
+        }
         let deleted = |r: &LocalRecord| {
             r.payload
                 .as_ref()
@@ -930,7 +995,8 @@ impl CutMove {
             if now.is_none_or(|now| deleted(&now) != deleted(was) && !back(&now))
                 // (What was to be restored was in the trash before, too.)
                 || (self.restored.is_none() && in_trash(engine, &was.space_id).await?)
-                || list_there(engine, &was.space_id).await.is_err()
+                || (was.space_id != engine.personal_space()
+                    && list_there(engine, &was.space_id).await.is_err())
             {
                 return Ok(false);
             }
@@ -961,6 +1027,12 @@ impl CutMove {
         }
         if !self.begin(engine).await? {
             return Ok(false);
+        }
+        if let (true, Some(old), Some(copy)) =
+            (is_routine(&self.copied), ids.first(), self.copies.first())
+            && !habits::bring_prefs(engine, old, copy).await?
+        {
+            return Ok(true);
         }
         // One changed here since, whatever its `rev` says: that starts over where its list was
         // dropped and pulled again.
@@ -1002,7 +1074,13 @@ impl CutMove {
         // Comments and subtasks another tab added to the originals since follow with a sync, noted
         // before the originals go.
         engine.look_at_moves(&ids).await?;
-        let here: Vec<String> = originals.into_iter().flatten().map(|r| r.id).collect();
+        let mut here: Vec<String> = originals.into_iter().flatten().map(|r| r.id).collect();
+        if let (true, Some(old), Some(copy)) =
+            (is_routine(&self.copied), ids.first(), self.copies.first())
+        {
+            engine.look_at_moves(std::slice::from_ref(copy)).await?;
+            here.push(habits::prefs_id(engine, old).await?);
+        }
         engine.purge(&here, &copied, &self.copies).await?;
         // Without a server there's no sync to do it (nor files to copy first, which would wait
         // for one).
