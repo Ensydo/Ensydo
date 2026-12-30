@@ -500,8 +500,9 @@ class CardCommentsTest {
             onEditing = { id, it -> edits = if (it == null) edits - id else edits + (id to it) },
         )
         val there = before.copy(comments = before.comments.map { it.copy(id = "${it.id}-there") }, former = listOf("t1"))
+        val notes = FakeNotesCore()
         compose.setContent {
-            EnsydoTheme { CardCommentsSection("t2", there, "", actions, FakeNotesCore(), edits = edits) }
+            EnsydoTheme { CardCommentsSection("t2", there, "", actions, notes, edits = edits) }
         }
         compose.await { compose.onAllNodesWithTag("comment-editor-c2-there").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
