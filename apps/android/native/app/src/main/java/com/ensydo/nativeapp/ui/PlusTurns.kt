@@ -45,14 +45,17 @@ internal fun PlusTurns(ui: Chrome, scope: CoroutineScope, board: () -> Rect, can
         snapshotFlow { side.value }.collectLatest { way ->
             while (way != 0) {
                 delay(HELD_MS)
-                val turning = scope.launch { turns(way) }
-                while (turning.isActive) {
+                // (All of it goes on when the finger leaves the side meanwhile: the columns still move under it.)
+                scope.launch {
+                    val turning = launch { turns(way) }
+                    while (turning.isActive) {
+                        withFrameNanos { }
+                        ui.plusAim()
+                    }
+                    // (Where the last frame put the columns.)
                     withFrameNanos { }
                     ui.plusAim()
-                }
-                // (Where the last frame put the columns.)
-                withFrameNanos { }
-                ui.plusAim()
+                }.join()
             }
         }
     }

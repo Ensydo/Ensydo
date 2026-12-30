@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -46,12 +49,14 @@ class PlusBoardComposeTest : NotesComposeTest() {
     private var routine: RoutineEditing? = null
     private val px get() = rule.density.density
 
-    private fun list(board: BoardModel, inbox: Boolean = false) = show(if (inbox) Route.Inbox else Route.List("work")) {
+    private fun list(board: BoardModel, inbox: Boolean = false) = list({ board }, inbox)
+
+    private fun list(board: () -> BoardModel, inbox: Boolean = false) = show(if (inbox) Route.Inbox else Route.List("work")) {
         ListContent(
             ScreenState.Ready(sampleList.copy(board = true, inbox = inbox)), emptySet(), ui,
             PageHead("Work", LucidePaths.Kanban, LocalColors.current.foreground), "route-list", page,
             {}, { _, _ -> }, {}, {}, {}, {}, {},
-            board = ScreenState.Ready(board),
+            board = ScreenState.Ready(board()),
             onDrop = { _, _ -> },
         )
     }
@@ -239,6 +244,41 @@ class PlusBoardComposeTest : NotesComposeTest() {
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
         assertEquals(0f, off("column-sec:s1"), 1f)
+    }
+
+    // The finger back in the middle as the board turns: what's under it once the board rests takes the task.
+    // @feature:board.columns @feature:tasks.add-drag-plus
+    @Test
+    fun offTheSideInATurnItAimsAtTheColumnThatComes() {
+        list(sampleBoard)
+        rule.mainClock.autoAdvance = false
+        aim(Offset(408 * px, 400 * px))
+        val from = off("column-sec:s1")
+        var frames = 0
+        while (off("column-sec:s1") > from - 20f && frames++ < 120) rule.mainClock.advanceTimeByFrame()
+        aim(Offset(206 * px, 400 * px))
+        rule.mainClock.advanceTimeBy(1_500)
+        assertEquals(0f, off("column-sec:s1"), 1f)
+        assertEquals("sec:s1", ui.plusColumn?.key)
+        rule.runOnUiThread { ui.plusEnd() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+    }
+
+    // Cancelled after the routines' column went (synced under the sheet): + is there again all the same.
+    // @feature:board.columns @feature:tasks.add-drag-plus
+    @Test
+    fun cancelledWithItsColumnGoneThePlusComesBack() {
+        var board by mutableStateOf(sampleBoard.copy(routines = sampleListRoutines))
+        list({ board })
+        drop(routine(0).center)
+        assertTrue("its editor is open", routine != null && ui.plusAway)
+        rule.runOnUiThread { board = sampleBoard.copy(routines = emptyList()) }
+        rule.waitForIdle()
+        rule.runOnUiThread { ui.routineEnded(saved = false) }
+        rule.waitForIdle()
+        assertFalse(ui.plusAway)
+        assertNull(ui.place)
     }
 
     // The board goes on under the finger: near the bar the header folds first, then the cards scroll.

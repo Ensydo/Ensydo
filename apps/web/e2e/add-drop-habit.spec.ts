@@ -190,6 +190,29 @@ test("phone: + let go over a list's habits starts a new habit in that list", asy
   await ctx.close();
 });
 
+// A routine never goes right in an area (areas-hold-lists): one an older version put there keeps its row,
+// + takes no place by it.
+// @feature:tasks.add-drag-plus @feature:areas.page
+test("phone: + over an area's own habits offers no new one there", async ({ browser }) => {
+  const { ctx, a, dragTo, lift } = await phone(browser, 'e2e-drop-habit-area', async (s) => {
+    const area = await s.list('Home', { tasks: [{ title: 'Pay rent' }] });
+    await s.set(area, { kind: 'area' });
+    await createHabit(
+      s.engine,
+      { name: 'Water the plants', order: 'a0', startDate: localDay(-3) },
+      area.id,
+    );
+    s.open(area.path);
+  });
+  await dragTo(habitRow(a, 'Water the plants'));
+  await expect(a.getByTestId('add-drop-line')).toBeVisible();
+  await expect(a.getByTestId('add-drop-habit')).toHaveCount(0);
+  await lift();
+  await expect(a.getByTestId('new-task-sheet')).toBeVisible();
+  await expect(a.getByTestId('habit-editor')).toHaveCount(0);
+  await ctx.close();
+});
+
 // @feature:tasks.add-drag-plus
 test("phone: + let go over a board's habits column starts a new habit in that list (3CA8rO8T)", async ({
   browser,

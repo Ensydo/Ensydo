@@ -53,8 +53,8 @@
   );
   const listOf = (h: Habit) =>
     list ? null : (data.view.lists.find((l) => l.id === h.listId) ?? null);
-  /** + dragged over the block on a phone starts a habit here: only where one can go (habits.fromFab) */
-  const takesDrop = $derived(!list || (!list.inbox && !list.archivedAt));
+  /** + dragged over the block on a phone starts a habit here: only where one can go (never right in an area) */
+  const takesDrop = $derived(!list || (!list.inbox && !list.archivedAt && list.kind !== 'area'));
   const add = () => ui.create(list?.id ?? null);
   /** A click on the open one closes it again */
   const open = (h: Habit) => (ui.openId === h.id ? (ui.openId = null) : ui.show(h.id));
