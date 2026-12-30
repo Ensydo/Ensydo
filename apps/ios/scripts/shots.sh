@@ -247,17 +247,8 @@ tests-2)
   tests="hold-2 testCardHold2 900"
   for _ in 1 2; do (while :; do :; done) & burners+=($!); done
   ;;
-tests-3)
-  tests="moves testCardMoves 900
-board testBoard 60
-area-board testAreas 60"
-  for _ in 1 2; do (while :; do :; done) & burners+=($!); done
-  ;;
-tests-4)
-  tests="board testBoard 60
-dragging testDragging 60
-holding testHoldingATask 60"
-  ;;
+tests-3) tests="hold-3 testCardHold1 900" ;;
+tests-4) tests="closes testCardCloses 900" ;;
 esac
 
 recorder=

@@ -1705,8 +1705,57 @@ nonisolated final class TourTests: XCTestCase {
     }
   }
 
-  @MainActor func testCardHold1() { holds(boardOf("Groceries"), "Oat milk", 11) }
-  @MainActor func testCardHold2() { holds(boardOf("Groceries"), "Basil", 11) }
+  /// Started anew for each: the first hold, on a board's card or on a list's row.
+  @MainActor private func firstHolds(board: Bool, _ turns: Int) {
+    for turn in 1...turns {
+      let app = board ? boardOf("Groceries") : launch("-demo", "YES", "-long", "YES", "-list", "Groceries")
+      let row = app.any("open Basil")
+      guard row.waitForExistence(timeout: 40) else {
+        print(" | PRESS first \(board ? "card" : "row") \(turn) no task")
+        continue
+      }
+      look(2)
+      _ = seen()
+      row.press(forDuration: turn % 2 == 0 ? 1.2 : 2)
+      let menu = app.buttons["Priority"].firstMatch.waitForExistence(timeout: 6)
+      print(" | PRESS first \(board ? "card" : "row") \(turn) \(menu ? "menu" : "NOTHING") | \(seen())")
+      app.terminate()
+    }
+  }
+
+  @MainActor private func closes(board: Bool, _ turns: Int) {
+    let app = board ? boardOf("Groceries") : launch("-demo", "YES", "-long", "YES", "-list", "Groceries")
+    let what = board ? "card" : "row"
+    see(app.any("open Basil"), "the task", 40)
+    for turn in 1...turns {
+      look(1)
+      app.any("open Basil").press(forDuration: 1.2)
+      let priority = app.buttons["Priority"].firstMatch
+      guard priority.waitForExistence(timeout: 6) else {
+        print(" | PRESS close \(what) \(turn) NO MENU | \(seen())")
+        continue
+      }
+      _ = seen()
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+      let gone = priority.waitForNonExistence(timeout: 10)
+      let log = seen().components(separatedBy: "; ").filter { !$0.contains("still") }.joined(separator: "; ")
+      print(" | PRESS close \(what) \(turn) \(gone ? "closed" : "STILL OPEN") | \(log)")
+      if !gone {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        let then = priority.waitForNonExistence(timeout: 10)
+        print(" | PRESS close \(what) \(turn) again: \(then ? "closed" : "STILL OPEN") | \(seen())")
+        if !then { return }
+      }
+    }
+  }
+
+  @MainActor func testCardHold1() { firstHolds(board: true, 24) }
+  @MainActor func testCardHold2() { firstHolds(board: false, 24) }
+  @MainActor func testCardCloses() {
+    upright(boardOf("Moving to the new flat"))
+    closes(board: true, 6)
+    closes(board: false, 6)
+  }
 
   @MainActor func testCardMoves() {
     let app = boardOf("Groceries")
@@ -1738,9 +1787,6 @@ nonisolated final class TourTests: XCTestCase {
       look(1)
     }
     // Up and down, begun on a card, with more of them than fit.
-    app.terminate()
-    let moving = boardOf("Moving to the new flat")
-    upright(moving)
   }
 
   @MainActor private func upright(_ app: XCUIApplication) {
@@ -1757,7 +1803,10 @@ nonisolated final class TourTests: XCTestCase {
       let name = card.identifier
       _ = seen()
       let before = card.frame.minY
-      if turn % 2 == 1 { card.swipeUp() } else { card.swipeDown() }
+      let on = card.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
+      on.press(
+        forDuration: 0.02, thenDragTo: on.withOffset(CGVector(dx: 0, dy: turn % 2 == 1 ? -200 : 200)),
+        withVelocity: .fast, thenHoldForDuration: 0)
       look(1)
       let same = app.any(name)
       let after = same.exists ? same.frame.minY : -1

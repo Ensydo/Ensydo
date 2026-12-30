@@ -26,10 +26,30 @@ struct TouchTrialView: UIViewRepresentable {
 
   final class Watched: UIView {
     private let watch = Watch(target: nil, action: nil)
+    private var last = 0.0
+    private var beat: Timer?
+    /// The main thread's own beat: a stall of more than 60 ms, with how long it was.
+    private func listen() {
+      beat?.invalidate()
+      last = CACurrentMediaTime()
+      let beat = Timer(timeInterval: 0.01, repeats: true) { [weak self] _ in
+        MainActor.assumeIsolated {
+          guard let self else { return }
+          let now = CACurrentMediaTime()
+          if now - self.last > 0.06 {
+            TouchTrial.log(String(format: "main stood still %.3f", now - self.last))
+          }
+          self.last = now
+        }
+      }
+      RunLoop.main.add(beat, forMode: .common)
+      self.beat = beat
+    }
     override func didMoveToWindow() {
       super.didMoveToWindow()
       watch.view?.removeGestureRecognizer(watch)
       window?.addGestureRecognizer(watch)
+      listen()
     }
   }
 
