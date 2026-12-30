@@ -81,6 +81,7 @@ const SEEDS: number[] = [
 const UNCHANGED = [
   ...[18, 1334121280, 704783652, 24, 1784696896, 2062190747],
   2100794488, // Written while the history of the last change was still on its way
+  1761778540, // …and restored into an account whose own was
 ];
 
 describe('a backup restored', () => {
@@ -135,6 +136,7 @@ describe('a backup restored', () => {
       await player.start(25);
       await other.housekeeping();
       await player.play(8);
+      await other.engine.historyWritten();
       const had = await all(other.engine);
       // (The key and owner of a list deleted for good there go with the next sync.)
       const lists = new Set(had.map((r) => r.spaceId));
