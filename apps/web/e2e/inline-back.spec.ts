@@ -1,5 +1,19 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { inNewList, phoneTool, phoneView, setUp, tasks, test } from './helpers';
+
+/**
+ * The address of the view just opened, once it's there: it's written after the heading changes, and
+ * read before that it's still the last view's.
+ */
+const addressOf = async (page: Page, view: string) => {
+  const at: Record<string, RegExp> = {
+    Inbox: /:\d+\/$/,
+    Today: /\/today$/,
+    Upcoming: /\/upcoming$/,
+  };
+  await expect(page).toHaveURL(at[view] ?? /\/l\/[^/]+$/);
+  return page.url();
+};
 
 /**
  * Phones, tasks open in place (s3ZLXGYD): Back (the Android back gesture is a history Back too)
@@ -47,9 +61,10 @@ test('phone: Back closes a task open in place in a view or a list, and only it',
   ] as const) {
     await phoneView(a, 'Inbox');
     await expect(heading).toHaveText('Inbox');
+    await addressOf(a, 'Inbox');
     await phoneView(a, view);
     await expect(heading).toHaveText(view);
-    const url = a.url();
+    const url = await addressOf(a, view);
     await tasks(a).filter({ hasText: title }).getByTestId('task-title').tap();
     await expect(card).toBeVisible();
     await expect(a).toHaveURL(/\/t\//);
@@ -192,9 +207,10 @@ test('phone: a task tapped right after Back, before the router has landed it, ge
   const card = a.getByTestId('inline-detail');
   await phoneView(a, 'Inbox');
   await expect(heading).toHaveText('Inbox');
+  await addressOf(a, 'Inbox');
   await phoneView(a, 'Errands');
   await expect(heading).toHaveText('Errands');
-  const list = a.url();
+  const list = await addressOf(a, 'Errands');
   await tasks(a).filter({ hasText: 'Buy stamps' }).getByTestId('task-title').tap();
   await expect(card).toBeVisible();
   await expect(a).toHaveURL(/\/t\//);
@@ -246,11 +262,12 @@ test('phone: a task tapped while the last one still closes from its button stays
     await expect(draft).toHaveCount(0);
   }
   await phoneView(a, 'Inbox');
+  await addressOf(a, 'Inbox');
   await phoneView(a, 'Errands');
   const heading = a.getByRole('heading', { level: 1 });
   await expect(heading).toHaveText('Errands');
   await a.waitForTimeout(600);
-  const list = a.url();
+  const list = await addressOf(a, 'Errands');
   const card = a.getByTestId('inline-detail');
 
   for (const next of ['Post the letter', 'Buy stamps'])
@@ -317,14 +334,14 @@ for (const phone of [true, false])
       if (phone) await phoneView(a, name);
       else await a.locator('[data-sidebar="sidebar"]').getByRole('link', { name }).first().click();
       await expect(heading).toHaveText(name);
+      return addressOf(a, name);
     };
     for (const [title, deleted] of [
       ['Buy stamps', false],
       ['Post the letter', true],
     ] as const) {
       await view('Inbox');
-      await view('Errands');
-      const url = a.url();
+      const url = await view('Errands');
       await tasks(a).filter({ hasText: title }).getByTestId('task-title').click();
       await expect(a).toHaveURL(/\/t\//);
       const code = () => new URL(a.url()).pathname.split('/').at(-1);
