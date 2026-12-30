@@ -243,11 +243,14 @@ describe('a file of the version that fails to load', () => {
     expect(reloadPage).toHaveBeenCalledTimes(1);
   });
 
-  it("reloads for a stylesheet loaded ahead: Vite wouldn't ask for it again", async () => {
+  it('leaves the page alone for a stylesheet that was only loaded ahead, too', async () => {
     await start();
     const { part } = await import('./lazy.svelte');
     const settings = part(failing(new Error('Unable to preload CSS for /settings.css')));
     await expect(settings.ahead()).rejects.toThrow('Unable to preload CSS');
+    await settle();
+    expect(reloadPage).not.toHaveBeenCalled();
+    await expect(settings.load()).rejects.toThrow('Unable to preload CSS');
     await settle();
     expect(reloadPage).toHaveBeenCalledTimes(1);
   });
@@ -260,6 +263,19 @@ describe('a file of the version that fails to load', () => {
     const wanted = search.load();
     await expect(ahead).rejects.toThrow('gone');
     await expect(wanted).rejects.toThrow('gone');
+    await settle();
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads when one of two parts sharing the stylesheet that failed is wanted', async () => {
+    await start();
+    const { part } = await import('./lazy.svelte');
+    // Vite asks once for a stylesheet two parts need at the same time: both get its error.
+    const error = new Error('Unable to preload CSS for /select.css');
+    const settings = part(failing(error));
+    const search = part(failing(error));
+    const all = [settings.load(), search.ahead()];
+    for (const p of all) await expect(p).rejects.toThrow('Unable to preload CSS');
     await settle();
     expect(reloadPage).toHaveBeenCalledTimes(1);
   });

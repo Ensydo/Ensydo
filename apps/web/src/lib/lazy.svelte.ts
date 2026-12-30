@@ -13,15 +13,22 @@ import { reachable } from './native/platform.js';
 
 const parts: Part<unknown>[] = [];
 
-/** Failed scripts of parts nobody had asked for yet, by their error */
-const unasked = new WeakSet<object>();
+/**
+ * Files that failed, by their error, and whether anybody waited for them. Parts loading at the same
+ * time share the error of a stylesheet both need: wanted by one is wanted.
+ */
+const failedFiles = new WeakMap<object, { wanted: boolean }>();
 
 /**
- * Whether a script that failed was only being loaded ahead (`prefetchParts`): the page goes on as it
+ * Whether a file that failed was only being loaded ahead (`prefetchParts`): the page goes on as it
  * is, and the part is asked for again when it's wanted (update.ts reloads the page only then).
  */
 export const loadedAhead = (error: unknown) =>
-  typeof error === 'object' && error !== null && unasked.has(error);
+  typeof error === 'object' && error !== null && failedFiles.get(error)?.wanted === false;
+
+/** Vite's error for a stylesheet that didn't come */
+const styleFailed = (error: unknown): error is Error =>
+  error instanceof Error && error.message.startsWith('Unable to preload CSS');
 
 export class Part<T> {
   /** The module's default export once loaded */
@@ -52,13 +59,11 @@ export class Part<T> {
           // Failed anyway (the server away): asked again next time, though the browser may well
           // keep failing that file until a reload.
           this.#loading = null;
-          // Only a script (the browser's TypeError), which is fetched again when it's wanted. Vite
-          // never asks for a stylesheet again (its own Error): the part would open unstyled.
-          if (e instanceof TypeError) {
-            // (A module that throws as it runs fails with the same error every time.)
-            if (this.#asked) unasked.delete(e);
-            else unasked.add(e);
-          }
+          // Only a file: a script (the browser's TypeError) or a stylesheet (Vite's own Error), which
+          // are fetched again when the part is wanted (dev/lost-styles.ts).
+          // (A module that throws as it runs fails with the same error every time.)
+          if (e instanceof TypeError || styleFailed(e))
+            failedFiles.set(e, { wanted: this.#asked || failedFiles.get(e)?.wanted === true });
           throw e;
         },
       );
