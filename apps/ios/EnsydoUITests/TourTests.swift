@@ -1275,6 +1275,39 @@ nonisolated final class TourTests: XCTestCase {
     }
   }
 
+  // A TRIAL, never to land: a tap on the news just as a banner of iOS's over it goes
+  // (testLogInAndSync, Mac run 52730925775).
+  @MainActor func testNews1() { newsTaps(1) }
+  @MainActor func testNews2() { newsTaps(2) }
+  @MainActor func testNews3() { newsTaps(3) }
+  @MainActor func testNews4() { newsTaps(4) }
+
+  @MainActor private func newsTaps(_ part: Int) {
+    continueAfterFailure = true
+    let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    // With a banner and a tap; the same without a banner; a banner and no tap.
+    let kinds = ["banner+tap", "banner+tap", "banner+tap", "tap", "banner"]
+    for turn in 1...10 {
+      let kind = kinds[turn % kinds.count]
+      let app = launch("-demo", "YES", "-newstrial", kind == "tap" ? "-4.6" : "4.6")
+      if turn == 1, home.buttons["Allow"].waitForExistence(timeout: 15) { home.buttons["Allow"].tap() }
+      let pill = app.buttons["own news"]
+      let came = pill.waitForExistence(timeout: 30)
+      let since = Date()
+      func now() -> String { String(format: "%.1f", Date().timeIntervalSince(since)) }
+      if kind != "banner" { pill.tap() }
+      let tapped = now()
+      let opened = app.buttons["news"].waitForExistence(timeout: 4)
+      let looked = now()
+      let gone =
+        pill.waitForNonExistence(timeout: 30) && app.buttons["news"].waitForNonExistence(timeout: 30)
+      print(
+        " | NEWS \(kind) \(part)/\(turn) came \(came) tapped after \(tapped) \(opened ? "opened" : "NOT OPENED")"
+          + " (looked \(looked)), gone \(gone) after \(now())")
+      app.terminate()
+    }
+  }
+
   // @feature:tasks.drag-reorder
   // @feature:sections.manage
   @MainActor func testDragging() {

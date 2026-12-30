@@ -1,5 +1,12 @@
 import EnsydoKit
 import SwiftUI
+import UserNotifications
+
+extension Session {
+  func trialAllowed() async -> Bool {
+    (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+  }
+}
 
 /// At the top of the screen: what others just did in shared lists, or what the user just changed on
 /// another device, which comes as one line and opens into the card when tapped. A tap on the card
@@ -58,6 +65,21 @@ struct NewsHost: View {
     .animation(.snappy, value: opened)
     .onChange(of: shown?.key) { (drag, held) = (.zero, false) }
     .onChange(of: session.news.own == nil) { opened = false }
+    .task {
+      // A TRIAL, never to land: a banner of iOS's, and the pill under it that many seconds later.
+      let after = UserDefaults.standard.double(forKey: "newstrial")
+      guard after != 0, await session.trialAllowed() else { return }
+      try? await Task.sleep(for: .seconds(4))
+      if after > 0 {
+        let content = UNMutableNotificationContent()
+        content.title = "1 overdue"
+        content.body = "Pay the electricity bill"
+        try? await UNUserNotificationCenter.current().add(
+          UNNotificationRequest(identifier: "trial", content: content, trigger: nil))
+      }
+      try? await Task.sleep(for: .seconds(abs(after)))
+      session.news.trial(1)
+    }
   }
 
   /// A finger that moves it holds its time, half a minute at most.
