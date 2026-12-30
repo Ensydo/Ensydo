@@ -1,0 +1,196 @@
+# Throwaway: real touches on a phone's list board and area board (XGaGiSrD).
+other section add "Website relaunch" "Waiting"
+other section add "Website relaunch" "Later"
+other list add "Alpha" --area "Studio Nordlicht"
+other add "Alpha task" --list "Alpha"
+other list add "Beta" --area "Studio Nordlicht"
+other add "Beta task" --list "Beta"
+other list add "Gamma" --area "Studio Nordlicht"
+other add "Gamma task" --list "Gamma"
+wait 3000
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 4000
+tap view-options
+wait 1200
+tap view-layout
+wait 900
+tap view-layout-board
+wait 1500
+back
+wait 1500
+shot list-start
+record start list
+flick 70%,60% 65%,60% 500
+wait 1300
+flick 70%,60% 55%,60% 200
+wait 1300
+flick 70%,60% 45%,60% 300
+wait 1300
+flick 80%,60% 20%,60% 80
+wait 1300
+flick 30%,60% 35%,60% 500
+wait 1300
+flick 70%,60% 65%,60% 500
+wait 1300
+flick 30%,60% 45%,60% 200
+wait 1300
+flick 30%,60% 55%,60% 300
+wait 1300
+flick 20%,60% 80%,60% 80
+wait 1300
+flick 70%,60% 55%,60% 200
+wait 1300
+flick 70%,60% 45%,60% 300
+wait 1300
+flick 80%,60% 20%,60% 80
+wait 1300
+flick 30%,60% 35%,60% 500
+wait 1300
+flick 70%,60% 65%,60% 500
+wait 1300
+flick 30%,60% 45%,60% 200
+wait 1300
+flick 30%,60% 55%,60% 300
+wait 1300
+flick 20%,60% 80%,60% 80
+wait 1300
+flick 70%,60% 55%,60% 200
+wait 1300
+flick 70%,60% 45%,60% 300
+wait 1300
+flick 80%,60% 20%,60% 80
+wait 1300
+flick 30%,60% 35%,60% 500
+wait 1300
+flick 70%,60% 65%,60% 500
+wait 1300
+flick 30%,60% 45%,60% 200
+wait 1300
+flick 30%,60% 55%,60% 300
+wait 1300
+flick 20%,60% 80%,60% 80
+wait 1300
+record stop
+shot list-flicks
+flick 70%,60% 45%,60% 120
+wait 1300
+record start list-drift
+flick 50%,75% 42%,40% 250
+wait 1300
+flick 50%,40% 58%,75% 250
+wait 1300
+flick 50%,75% 58%,40% 250
+wait 1300
+flick 50%,40% 42%,75% 250
+wait 1300
+flick 50%,75% 35%,40% 250
+wait 1300
+flick 50%,40% 65%,75% 250
+wait 1300
+flick 50%,75% 65%,40% 250
+wait 1300
+flick 50%,40% 35%,75% 250
+wait 1300
+flick 50%,75% 42%,30% 120
+wait 1300
+flick 50%,40% 42%,75% 800
+wait 1300
+record stop
+shot list-drift
+back
+wait 900
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Studio Nordlicht"
+wait 4000
+tap view-options
+wait 1200
+tap view-layout
+wait 900
+tap view-layout-board
+wait 1500
+back
+wait 1500
+shot area-start
+record start area
+flick 70%,60% 65%,60% 500
+wait 1300
+flick 70%,60% 55%,60% 200
+wait 1300
+flick 70%,60% 45%,60% 300
+wait 1300
+flick 80%,60% 20%,60% 80
+wait 1300
+flick 30%,60% 35%,60% 500
+wait 1300
+flick 70%,60% 65%,60% 500
+wait 1300
+flick 30%,60% 45%,60% 200
+wait 1300
+flick 30%,60% 55%,60% 300
+wait 1300
+flick 20%,60% 80%,60% 80
+wait 1300
+flick 70%,60% 55%,60% 200
+wait 1300
+flick 70%,60% 45%,60% 300
+wait 1300
+flick 80%,60% 20%,60% 80
+wait 1300
+flick 30%,60% 35%,60% 500
+wait 1300
+flick 70%,60% 65%,60% 500
+wait 1300
+flick 30%,60% 45%,60% 200
+wait 1300
+flick 30%,60% 55%,60% 300
+wait 1300
+flick 20%,60% 80%,60% 80
+wait 1300
+flick 70%,60% 55%,60% 200
+wait 1300
+flick 70%,60% 45%,60% 300
+wait 1300
+flick 80%,60% 20%,60% 80
+wait 1300
+flick 30%,60% 35%,60% 500
+wait 1300
+flick 70%,60% 65%,60% 500
+wait 1300
+flick 30%,60% 45%,60% 200
+wait 1300
+flick 30%,60% 55%,60% 300
+wait 1300
+flick 20%,60% 80%,60% 80
+wait 1300
+record stop
+shot area-flicks
+record start area-drift
+flick 50%,75% 42%,40% 250
+wait 1300
+flick 50%,40% 58%,75% 250
+wait 1300
+flick 50%,75% 58%,40% 250
+wait 1300
+flick 50%,40% 42%,75% 250
+wait 1300
+flick 50%,75% 35%,40% 250
+wait 1300
+flick 50%,40% 65%,75% 250
+wait 1300
+flick 50%,75% 65%,40% 250
+wait 1300
+flick 50%,40% 35%,75% 250
+wait 1300
+flick 50%,75% 42%,30% 120
+wait 1300
+flick 50%,40% 42%,75% 800
+wait 1300
+record stop
+shot area-drift

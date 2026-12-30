@@ -394,6 +394,7 @@ internal fun gentleFlicks(snap: TargetedFlingBehavior): TargetedFlingBehavior {
         val gentle = with(density) { FLICK.toPx()..QUICK.toPx() }
         object : TargetedFlingBehavior {
             override suspend fun ScrollScope.performFling(initialVelocity: Float, onRemainingDistanceUpdated: (Float) -> Unit): Float {
+                android.util.Log.w("FlickLook", "let go: speed=${(initialVelocity / density.density).toInt()}dp")
                 val speed = if (abs(initialVelocity) in gentle) gentle.endInclusive.withSign(initialVelocity) else initialVelocity
                 return with(snap) { performFling(speed, onRemainingDistanceUpdated) }
             }
@@ -416,6 +417,7 @@ private class ColumnSnap(
         state.layoutInfo.let { item.offset + item.size / 2f - (it.viewportStartOffset + it.viewportEndOffset) / 2f }
 
     fun rested() {
+        state.layoutInfo.visibleItemsInfo.minByOrNull { abs(away(it)) }?.let { android.util.Log.w("FlickLook", "list rests at ${it.index}") }
         from = state.layoutInfo.visibleItemsInfo.minByOrNull { abs(away(it)) }?.let { it.index to away(it) }
     }
 

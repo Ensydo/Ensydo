@@ -115,6 +115,9 @@ fun AreaBoard(
     val routines = board.routines.isNotEmpty()
     val first = if (routines) 1 else 0
     if (isPhone()) {
+        androidx.compose.runtime.LaunchedEffect(pager) {
+            androidx.compose.runtime.snapshotFlow { pager.isScrollInProgress }.collect { if (!it) android.util.Log.w("FlickLook", "area rests at ${pager.currentPage}") }
+        }
         HorizontalPager(
             pager,
             modifier.fillMaxWidth().testTag("board"),

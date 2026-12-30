@@ -379,6 +379,11 @@ step() {
       local from
       locate "$1" && from="$px $py" && x=$px y=$py && locate "$2" &&
         device input swipe "${from% *}" "${from#* }" "$px" "$py" "${3:-250}" && x=$px y=$py ;;
+    flick) # a finger's real touches, on the touch screen itself
+      local from
+      locate "$1" && from="$px,$py" && x=$px y=$py && locate "$2" &&
+        adb shell log -t FlickLook "step: $*" &&
+        fingers "${3:-250}" "$from:$px,$py" && x=$px y=$py ;;
     pinch) pinch "$1" "$2" "$3" "${4:-600}" ;;
     actions) access list | tee "$OUT/actions-$1.txt" ;;
     act) access run "$1" ;;

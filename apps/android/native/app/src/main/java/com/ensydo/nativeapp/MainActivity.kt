@@ -102,6 +102,11 @@ class MainActivity : ComponentActivity() {
         super.attachBaseContext(LegacyLanguage.wrap(newBase))
     }
 
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        android.util.Log.w("FlickLook", "touch ${ev.actionMasked} t=${ev.eventTime} x=${ev.x.toInt()} y=${ev.y.toInt()}")
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         LegacyLanguage.turned()
         super.onConfigurationChanged(newConfig)
