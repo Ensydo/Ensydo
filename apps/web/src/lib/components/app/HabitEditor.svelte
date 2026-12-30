@@ -54,7 +54,7 @@
   import ListIcon from './ListIcon.svelte';
   import SharedFaces from './SharedFaces.svelte';
   import { doingWith } from '#lib/shared-with.js';
-  import { showsAreas, sidebarAreas } from '#lib/areas.svelte.js';
+  import { showsAreas, sidebarAreas, takesRoutine } from '#lib/areas.svelte.js';
   import RoutineAmountPanel from './RoutineAmountPanel.svelte';
   import RoutineKindSwitch from './RoutineKindSwitch.svelte';
   import RoutineOftenPanel from './RoutineOftenPanel.svelte';
@@ -216,8 +216,10 @@
     go('reminders');
   }
 
+  /** The list picked (none: only the user's), also once it takes none any more, made view-only meanwhile */
+  const pickedList = $derived(lists.find((l) => l.id === listId && takesRoutine(l)) ?? null);
   /** A new habit going into a list (categories are the user's own, so they're not offered) */
-  const inList = $derived(creating && !!listId && lists.some((l) => l.id === listId));
+  const inList = $derived(creating && !!pickedList);
   /** People in a list other than the user who do routines there (agents and watchers left out) */
   const others = doingWith;
   /** The lists it can go in, under their areas (never an area as a place) */
@@ -255,7 +257,6 @@
   const showAmount = $derived(
     kind !== 'chore' || customOpen || !presetOf(kind, often) || !isOnce(amount),
   );
-  const pickedList = $derived(lists.find((l) => l.id === listId) ?? null);
   const pickedCategory = $derived(categories.find((c) => c.id === category) ?? null);
   /** Phones: back from a page, the row that opened it takes the focus (and scrolls into sight) */
   let shownPage: Page | null = null;
@@ -449,7 +450,7 @@
         >{m.habit_only_me()}</span
       >{/snippet}
     {@render choice(
-      listId === null,
+      !pickedList,
       () => {
         listId = null;
         go(null);

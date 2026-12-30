@@ -16,7 +16,7 @@ import {
   habitCards,
   routinesByList,
 } from './helpers';
-import { createHabit } from '@ensydo/kernel';
+import { createArea, createHabit, linkCode, setPlacement } from '@ensydo/kernel';
 import type { Locator, Page } from '@playwright/test';
 
 // The cards (their check, history and lines): Year, as before Table was the default
@@ -786,6 +786,52 @@ test('habits in a list: move one in (Each of us), rows above the tasks, leave an
   await move.getByTestId('habit-move-place').click();
   await expect(a.getByTestId('habit-move-lists').getByRole('menuitem').first()).toBeVisible();
   await expect(a.getByTestId('habit-move-me')).toHaveCount(0);
+  await ctx.close();
+});
+
+// An area holds lists alone: added on its page, a routine is the user's own.
+// @feature:habits.create
+test("a new habit on an area's page is the user's own: from the header +, the sidebar's New and H", async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-habits-new-in-area-${Date.now()}`, async (s) => {
+    const work = await createArea(s.engine, { name: 'Work', order: 'b0' });
+    const site = await s.list('Website', { tasks: ['Moodboard'] });
+    await setPlacement(s.engine, site.id, work);
+    const startDate = localDay(-3);
+    await createHabit(s.engine, { name: 'Water the plants', order: 'a0', startDate }, work);
+    s.open(`/l/${linkCode(work)}`);
+  });
+  const rows = a.getByTestId('list-habits').getByTestId('list-habit-name');
+  await expect(rows).toHaveText(['Water the plants']);
+  // Neither the heading's + nor a row to add one there
+  await expect(a.getByTestId('list-habits-add')).toHaveCount(0);
+  await expect(a.getByTestId('habit-add-row')).toHaveCount(0);
+  const editor = a.getByTestId('habit-editor');
+  const panel = a.getByTestId('habit-panel');
+  for (const [name, add] of [
+    ['Stretch', () => headerAdd(a, 'habit')],
+    [
+      'Walk',
+      async () => {
+        await a.getByTestId('sidebar-new').click();
+        await a.getByTestId('sidebar-new-routine').click();
+      },
+    ],
+    ['Read', () => a.keyboard.press('h')],
+  ] as const) {
+    await add();
+    await expect(editor.getByTestId('habit-row-list')).toContainText('Only me');
+    await editor.getByLabel('Name').fill(name);
+    await editor.getByRole('button', { name: 'Create routine' }).click();
+    // Seen at once, in its details; the area has the one it had.
+    await expect(panel.getByTestId('habit-title')).toHaveText(name);
+    await expect(rows).toHaveText(['Water the plants']);
+    await a.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+  }
   await ctx.close();
 });
 
