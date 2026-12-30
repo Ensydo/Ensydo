@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -239,6 +240,33 @@ class BoardComposeTest : NotesComposeTest() {
         // A short flick turns it too.
         swipe(0.6f, 0.5f)
         assertInTheMiddle(keys[2])
+    }
+
+    // A gentle flick turns one too, from the first column and from one between; a small slow nudge
+    // goes back (XGaGiSrD: from Compose's own speed only, a flick had to be hard).
+    // @feature:board.phone-swipe-columns
+    @Test
+    fun aGentleFlickTurnsOneColumnASlowNudgeNone() {
+        val keys = List(8) { "sec:p$it" }
+        page(threeColumns.copy(columns = keys.map { threeColumns.columns[1].copy(key = it) }))
+        rule.waitForIdle()
+        fun at() = rule.onNodeWithTag("board").getBoundsInRoot().let { board ->
+            val middle = (board.left + board.right) / 2
+            keys.indexOfFirst { count("column-$it") > 0 && rule.onNodeWithTag("column-$it").getBoundsInRoot().let { c -> c.left < middle && c.right > middle } }
+        }
+        fun flick(part: Float, ms: Long): Int {
+            rule.onNodeWithTag("board").performTouchInput { flickBy(part, ms) }
+            rule.waitForIdle()
+            return at()
+        }
+        assertEquals("a nudge on the first", 0, flick(0.05f, 500))
+        assertEquals("short and quick", 1, flick(0.25f, 120))
+        assertEquals("a nudge", 1, flick(0.05f, 500))
+        assertEquals("a nudge back", 1, flick(-0.05f, 500))
+        assertEquals("gentle", 2, flick(0.15f, 200))
+        assertEquals("gentler", 3, flick(0.25f, 300))
+        assertEquals("back", 2, flick(-0.15f, 200))
+        assertEquals("hard", 3, flick(0.6f, 60))
     }
 
     // Browse slid left offers the board's columns, as a list's sections (B7IuJ8sg).
@@ -681,4 +709,12 @@ class BoardComposeTest : NotesComposeTest() {
         assertEquals("k39", ui.flash?.first)
         assertEquals(null, ui.reveal)
     }
+}
+
+/** A finger to the left over [part] of the width (to the right below 0) in [ms], up on its way. */
+internal fun TouchInjectionScope.flickBy(part: Float, ms: Long) {
+    val moves = (ms / 10).toInt()
+    down(Offset(width * (if (part > 0) 0.8f else 0.2f), height * 0.9f))
+    repeat(moves) { moveBy(Offset(-width * part / moves, 0f), delayMillis = 10) }
+    up()
 }

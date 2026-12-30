@@ -102,6 +102,9 @@ together: a target with a space needs them. The list is checked before the emula
 | `account demo en\|de`                                | signed out, signs in to the store pictures' account, on its day (see below)   |
 | `account guest`                                      | another person, with nothing shared yet                                       |
 
+A short `swipe` can reach the app without any speed: on a slow emulator its finger may lift over 40 ms
+after its last move, which Android's apps read as a finger that stopped (XGaGiSrD).
+
 `<where>` is a testTag, a text or a content description in full (`nav-browse`), a part of one
 (`~Website`), a task by its title (`"row:Call the dentist"`, `"check:Call the dentist"` for its box), a
 place on the screen (`50%,80%`), or a way from where the finger was last (`+0%,-20%`). `[2]` after a

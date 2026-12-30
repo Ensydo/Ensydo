@@ -9,10 +9,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.board.flickBy
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.ListColumn
@@ -53,6 +55,30 @@ class AreaBoardLayoutComposeTest : NotesComposeTest() {
         assertTrue("${ops.left}", ops.left > site.right && ops.left < 412.dp)
         // Only a peek of it: the screen's edge cuts it.
         assertTrue("${ops.width}", ops.width < site.width / 4)
+    }
+
+    // As a list's board (BoardComposeTest): a gentle flick turns one column, a small slow nudge none (XGaGiSrD).
+    // @feature:areas.board
+    // @feature:board.phone-swipe-columns
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun onAPhoneAGentleFlickTurnsOneColumnASlowNudgeNone() {
+        board()
+        await { count("area-column-ops") > 0 }
+        fun inTheMiddle(id: String) = count("area-column-$id") > 0 &&
+            rule.onNodeWithTag("area-column-$id").getBoundsInRoot().let { it.left < 206.dp && it.right > 206.dp }
+        fun flick(part: Float, ms: Long) {
+            rule.onNodeWithTag("board").performTouchInput { flickBy(part, ms) }
+            rule.waitForIdle()
+        }
+        flick(0.05f, 500)
+        assertTrue("a nudge", inTheMiddle("site"))
+        flick(0.15f, 200)
+        assertTrue("gentle", inTheMiddle("ops"))
+        flick(-0.05f, 500)
+        assertTrue("a nudge back", inTheMiddle("ops"))
+        flick(-0.25f, 300)
+        assertTrue("back", inTheMiddle("site"))
     }
 
     // @feature:areas.board
