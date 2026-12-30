@@ -97,6 +97,8 @@ import com.ensydo.nativeapp.screens.list.headingText
 import com.ensydo.nativeapp.screens.list.sectionAt
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EmptyState
+import com.ensydo.nativeapp.ui.plusTarget
+import com.ensydo.nativeapp.ui.PlusSpot
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalWritten
@@ -667,7 +669,7 @@ private fun LazyListScope.upcoming(
     now: Long?,
     onOpenEvent: (String) -> Unit,
 ) {
-    if (model.empty) item(key = "empty") { EmptyState(stringResource(R.string.empty_all)) }
+    if (model.empty) item(key = "empty") { Box(Modifier.plusTarget(ui, PlusSpot.End, above = true)) { EmptyState(stringResource(R.string.empty_all)) } }
     for (part in model.parts) {
         val h = part.head
         val day = model.eventsOf(part)
