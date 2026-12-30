@@ -980,7 +980,7 @@ const PICNIC: DemoList = {
   ],
 };
 
-/** /dev/row-wrap: rows of a long list (eWoQgqwy), whose details went below every title */
+/** Rows of a long list (eWoQgqwy), whose details went below every title */
 const NOTE = 'What to do, in a few lines.';
 export const ROW_LISTS: DemoList[] = [
   {
@@ -1099,207 +1099,6 @@ const RICH_BELOW: DemoTask[] = RICH_TASKS.map((t) => ({
   tags: ['home', 'moving'],
   subtasks: ['Write it down'],
 }));
-
-/**
- * The list look lab (/dev/list-look): one busy, shared list where nearly every row carries
- * something: start dates (missed, today, later), deadlines, repeats, reminders, priorities, one to
- * four tags, people, subtasks, checklists, notes, comments, files, long titles and short ones.
- */
-const BUSY_NOTE = 'The details are in the description: what to check, who to ask.';
-export const BUSY_LISTS: DemoList[] = [
-  {
-    name: 'Busy week',
-    members: ['Ana', 'Ben', 'Mira'],
-    tasks: [
-      {
-        title: 'Send the signed contract back to the landlord',
-        in: -2,
-        priority: 3,
-        tags: ['legal', 'home'],
-        files: 1,
-        reminder: true,
-      },
-      { title: 'Pay the electricity bill', in: 0, repeat: 'monthly', tags: ['finance'] },
-      {
-        title: 'Book the car service',
-        in: 0,
-        deadline: 2,
-        tags: ['car', 'errand'],
-        comments: 1,
-      },
-    ],
-    sections: [
-      {
-        name: 'Launch',
-        tasks: [
-          {
-            title: 'Final review of the launch announcement',
-            in: 0,
-            priority: 3,
-            tags: ['launch', 'copy', 'marketing'],
-            assignee: 'Ana',
-            comments: 3,
-            body: BUSY_NOTE,
-            deadline: 1,
-          },
-          {
-            title: 'Landing page: hero copy, pricing table and the FAQ',
-            in: 1,
-            priority: 2,
-            tags: ['web', 'design', 'launch', 'copy'],
-            assignee: 'Mira',
-            subtasks: ['Hero copy', 'Pricing table', 'FAQ'],
-            files: 2,
-          },
-          {
-            title: 'Fix the sign-up email that lands in spam',
-            in: -1,
-            priority: 3,
-            tags: ['bug'],
-            assignee: 'Ben',
-            comments: 2,
-            reminder: true,
-          },
-          {
-            title: 'Press kit',
-            deadline: 5,
-            tags: ['marketing'],
-            checklist: [
-              { text: 'Logo pack', done: true },
-              { text: 'Screenshots', done: true },
-              { text: 'Founder photo' },
-              { text: 'Fact sheet' },
-            ],
-          },
-          {
-            title: 'Record the two-minute demo video for the website and the app stores',
-            in: 3,
-            time: '10:00',
-            tags: ['video', 'launch'],
-            assignee: 'Ana',
-            body: BUSY_NOTE,
-          },
-          { title: 'Status page', tags: ['web'], priority: 1 },
-          {
-            title: 'Write the release notes',
-            in: 2,
-            tags: ['docs'],
-            assignee: 'Ben',
-            comments: 1,
-            body: BUSY_NOTE,
-          },
-          {
-            title: 'Weekly metrics check-in',
-            in: 1,
-            time: '09:30',
-            repeat: 'weekly',
-            reminder: true,
-            tags: ['planning'],
-          },
-          {
-            title: 'Decide on the beta invite wave sizes',
-            note: true,
-            body: 'Wave 1: 200 people from the waitlist. Wave 2 a week later, if the error rate stays low.',
-          },
-        ],
-      },
-      {
-        name: 'Home',
-        tasks: [
-          {
-            title: 'Groceries for the weekend',
-            in: 0,
-            tags: ['errand'],
-            checklist: [
-              { text: 'Bread', done: true },
-              { text: 'Eggs' },
-              { text: 'Tomatoes' },
-              { text: 'Coffee beans' },
-              { text: 'Oat milk' },
-            ],
-          },
-          {
-            title: 'Call the plumber about the kitchen tap',
-            in: -3,
-            priority: 2,
-            tags: ['home'],
-            comments: 1,
-          },
-          {
-            title: 'Parent-teacher evening',
-            in: 4,
-            time: '18:00',
-            reminder: true,
-            tags: ['kids', 'family'],
-            assignee: 'Mira',
-          },
-          { title: 'Water the plants', in: 0, repeat: 'daily', tags: ['home'] },
-          {
-            title: 'Tax return: collect the receipts and the statements from both banks',
-            deadline: 9,
-            priority: 2,
-            tags: ['finance', 'legal'],
-            files: 4,
-            subtasks: ['Receipts', 'Bank A statements', 'Bank B statements', 'Donations'],
-            body: BUSY_NOTE,
-          },
-          { title: 'Fix the bike light', tags: ['errand'] },
-          {
-            title: 'Renew the passport',
-            deadline: -1,
-            priority: 3,
-            tags: ['legal', 'travel'],
-            files: 1,
-            reminder: true,
-          },
-          { title: 'Birthday present for Jonas', in: 6, tags: ['family'], priority: 1 },
-          { title: 'Return the library books', in: 2 },
-        ],
-      },
-      {
-        name: 'Waiting',
-        tasks: [
-          {
-            title: 'Quote from the electrician',
-            in: 5,
-            tags: ['home'],
-            assignee: 'Ben',
-            comments: 2,
-          },
-          {
-            title: 'Refund for the broken headphones',
-            in: -5,
-            tags: ['finance', 'errand'],
-            files: 1,
-            body: BUSY_NOTE,
-          },
-          {
-            title: 'Feedback from the accessibility audit on the checkout flow',
-            deadline: 12,
-            tags: ['research', 'web', 'ux'],
-            assignee: 'Mira',
-            comments: 4,
-          },
-          { title: 'Answer from the bank about the mortgage rate', in: 7, tags: ['finance'] },
-        ],
-      },
-      {
-        name: 'Someday',
-        tasks: [
-          { title: 'Learn to make proper sourdough' },
-          { title: 'Try climbing at the new gym', tags: ['health'] },
-          {
-            title: 'Read: The Design of Everyday Things',
-            tags: ['novel'],
-            checklist: [{ text: 'Part 1', done: true }, { text: 'Part 2' }, { text: 'Part 3' }],
-          },
-          { title: 'Plan a long weekend in Porto', tags: ['travel'], body: BUSY_NOTE },
-          { title: 'Sort the photos from last summer' },
-        ],
-      },
-    ],
-  },
-];
 
 /**
  * The islands lab (/dev/islands): colourful lists long enough to scroll under its floating surfaces in
@@ -1515,7 +1314,7 @@ const STAGED: Scenario[] = [
   ...(['desktop', 'phone'] as const).map((viewport): Scenario => ({
     id: viewport === 'phone' ? 'phone-row-wrap' : 'row-wrap',
     title: `Rows and their details (${viewport})`,
-    note: 'A long list (/dev/row-wrap): long and short titles, notes, comments, dates and tags in the rows’ details, which go beside the title or below it (lib/details-place.ts).',
+    note: 'A long list: long and short titles, notes, comments, dates and tags in the rows’ details, which go beside the title or below it (lib/details-place.ts).',
     list: 'Rows',
     lists: ROW_LISTS,
     listView: { group: 'section', sort: 'manual', dir: 'asc' },
@@ -2715,59 +2514,6 @@ const LABS: Scenario[] = [
     listLook: { layout: 'board' },
     task: 'Set up the new CMS',
     other: 'Call with Jonas',
-    viewport,
-    sequence: [],
-  })),
-  // The Pill plus lab (/dev/pill-plus, qmIbds9u): the demo lists on a phone, opening on the Inbox
-  {
-    id: 'phone-pill-plus',
-    title: 'Pill plus (phone)',
-    note: 'The demo lists and the Work area for /dev/pill-plus; opens on the Inbox.',
-    list: 'Inbox',
-    lists: WORK_AREA,
-    task: 'Packing list',
-    other: 'Reply to Anna',
-    viewport: 'phone',
-    prefs: { 'ensydo:phone-details': '"inline"' },
-    sequence: [],
-  },
-  // The text tuner (/dev/type-tune): the demo lists, its packing task with a description too, so
-  // a checklist and a description can be tuned against the rows
-  {
-    id: 'type-tune',
-    title: 'Text tuner',
-    note: 'The demo lists for /dev/type-tune; Pack the bag holds a checklist and a description.',
-    list: 'Lisbon in December',
-    lists: ISLAND_LISTS.map((l) => ({
-      ...l,
-      sections: l.sections?.map((sec) => ({
-        ...sec,
-        tasks: sec.tasks.map((t) =>
-          t.title === 'Pack the bag'
-            ? {
-                ...t,
-                body: 'Carry-on only, the airline allows 8 kg. Check the weather the day before: December can be wet.',
-              }
-            : t,
-        ),
-      })),
-    })),
-    task: 'Pack the bag',
-    other: 'Renew passport',
-    rowAt: 'center',
-    viewport: 'desktop',
-    sequence: [],
-  },
-  // The list look lab (/dev/list-look): a busy shared list, its rows tuned live (ListLookTuner)
-  ...(['desktop', 'phone'] as const).map((viewport): Scenario => ({
-    id: viewport === 'phone' ? 'phone-busy-list' : 'busy-list',
-    title: `A busy list (${viewport})`,
-    note: 'One shared list where nearly every row carries dates, deadlines, repeats, tags, people, counts and marks (/dev/list-look).',
-    list: 'Busy week',
-    lists: BUSY_LISTS,
-    listView: { group: 'section', sort: 'manual', dir: 'asc' },
-    task: 'Press kit',
-    other: 'Status page',
     viewport,
     sequence: [],
   })),

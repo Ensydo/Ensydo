@@ -21,7 +21,7 @@ describe('stageConfig: a stage of its own (a tab)', () => {
     });
   });
 
-  const lab = { scenario: 'header-pill', prefs: { 'ensydo:type-tune': '1' } };
+  const lab = { scenario: 'header-pill', prefs: { 'ensydo:accent': '1' } };
 
   it('keeps the config it was opened with as the app moves on and reloads', () => {
     at(`https://lab.example/?motion-stage&lab=${encodeURIComponent(JSON.stringify(lab))}`);

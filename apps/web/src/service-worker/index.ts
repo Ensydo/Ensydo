@@ -50,8 +50,7 @@ const PRECACHE = [
     .filter(
       (p) => !LATER.includes(`/${p.replace(/^\//, '')}`) && !OCR_FILE.test(p) && !ORT_FILE.test(p),
     ),
-  // (Not /dev/list-look's extra fonts: only that lab loads them, from the network.)
-  ...assets.map((f) => f.path).filter((p) => !p.includes('/lab-fonts/')),
+  ...assets.map((f) => f.path),
 ];
 
 /**

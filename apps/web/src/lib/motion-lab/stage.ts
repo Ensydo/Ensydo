@@ -42,11 +42,9 @@ import { flashTask } from '#lib/motion.svelte.js';
 import { revealTask } from '#lib/workspace/actions.svelte.js';
 import { undoable } from '#lib/undo.js';
 import { prefs } from '#lib/prefs.svelte.js';
-import { tunePlacing } from '#lib/details-place.js';
 import { segmentOf, type VIEW_PATHS } from '#lib/routes.js';
 import { DexieStorage, EnsydoDb } from '#lib/storage.js';
-import { HOLD_MAX_MS, afterMotion, holdForMotion, warmCards, warmed } from '#lib/calm.js';
-import { FrameMeter } from './frames';
+import { HOLD_MAX_MS, holdForMotion, warmCards, warmed } from '#lib/calm.js';
 import addShowcase from '#lib/showcase-add.js';
 import { HOLD_MS } from '#lib/mobile-nav/add-drag.svelte.js';
 import { localDate } from '#lib/dates.js';
@@ -58,7 +56,7 @@ import { MemoryServer } from './memory-server';
 import { openInWorker } from '#lib/open-worker.js';
 import { Probe, settled, type AnalyzeOptions, type Recording } from './probe';
 import { watchOverlaps, type OverlapReport } from './overlap-probe';
-import { stageConfig, stageKey } from './stage-env';
+import { stageConfig } from './stage-env';
 import {
   COLORFUL,
   DEMO_HABITS,
@@ -177,18 +175,11 @@ export interface MotionStage {
     start(): void;
     stop(): OverlapReport | null;
   };
-  /** /dev/calm: how smooth an action was */
-  frames: FrameMeter;
   /**
-   * /dev/calm: another device changes `count` tasks and pushes them (with `realistic`; before the
+   * Another device changes `count` tasks and pushes them (with `realistic`; before the
    * measuring starts, as that happens on the other device)
    */
   prepareSync(count: number, added?: number): Promise<void>;
-  /**
-   * /dev/calm: a sync landing: with `realistic`, this app's sync pulls what `prepareSync` pushed;
-   * without, `count` tasks are written to another list as a sync stores what it pulls.
-   */
-  syncBurst(count: number): Promise<void>;
   /**
    * With `realistic`: this app's sync pulls now, not first waiting for what moves (a sync whose
    * pull was under way when a motion began: sync-hold.spec)
@@ -461,19 +452,18 @@ export async function bootStage(app: {
   const config = stageConfig();
   const scenario = scenarioById(config.scenario);
   app.demo = true;
-  const cold = config.coldEditor || scenario.coldEditor;
+  const cold = scenario.coldEditor;
   if (cold) holdEditorPreload();
   // Its own database for each start: several stages on one page would seed over each other, and
   // a fixed name made a start wait for the delete of the last one's database, which the browser
   // holds back while any other tab still has it open (a lab and its "Open on its own" tab: the
   // stage never came up). Earlier starts' databases go a day later, unawaited.
-  const key = stageKey();
-  const name = `${STAGE_DB}${key ? `-${key}` : ''}-${Date.now()}`;
+  const name = `${STAGE_DB}-${Date.now()}`;
   void forgetOldStages();
   const db = new EnsydoDb(name);
   const userId = crypto.randomUUID();
   const masterKey = crypto.getRandomValues(new Uint8Array(32));
-  // /dev/calm: a server in memory (or none: every sync fails as offline)
+  // With `realistic`, a server in memory (or none: every sync fails as offline)
   const server = config.realistic ? new MemoryServer(userId) : null;
   const engine = await SyncEngine.create({
     storage: new DexieStorage(db),
@@ -506,8 +496,6 @@ export async function bootStage(app: {
       }
     : scenario.listView;
   if (listView) await updateList(engine, listId, { view: listView });
-  if (config.placing) tunePlacing(config.placing);
-  window.tunePlacing = tunePlacing;
   // (Read when the workspace starts, below: list IDs are only known now.)
   if (scenario.listLook)
     localStorage.setItem('ensydo:list-looks', JSON.stringify({ [listId]: scenario.listLook }));
@@ -797,28 +785,17 @@ export async function bootStage(app: {
           }
       }
       // What a task's card loads the first time it opens, so that isn't recorded as dropped frames
-      // (unless /dev/calm asks for it not to be loaded).
+      // (unless the scenario asks for it not to be loaded).
       if (!cold) await loadMarkdownEditor();
       // A task's details built ahead (WarmCard): as the app does it, before anyone taps.
       if (warmCards()) await Promise.race([warmed, new Promise((r) => setTimeout(r, 5000))]);
       await settled(titleOf, { still: 10, timeout: 5000 });
     })(),
-    frames: new FrameMeter(),
     async prepareSync(count, added) {
       if (remote) await remote.prepare(count, added);
     },
     async syncNow() {
       if (remote) await engine.sync();
-    },
-    async syncBurst(count) {
-      // As the app's sync does it (app.svelte.ts): with calm on, after the motion.
-      if (remote) return afterMotion().then(() => engine.sync());
-      const other = [...lists].find(([name]) => name !== scenario.list)?.[1] ?? listId;
-      for (let i = 0; i < count; i++)
-        await createItem(engine, other, {
-          title: `Synced ${++synced}`,
-          order: orderBetween(null, null),
-        });
     },
     setSpeed(speed) {
       prefs.animationSpeed.current = String(speed);

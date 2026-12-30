@@ -204,7 +204,7 @@ export function navMenu(p: {
   /** The open card's shape around the bar: as high as its items, the screen's width less margins */
   function cardShape(): Shape | null {
     if (!contentEl || !p.surface.barEl) return null;
-    // (Centred on the screen, not the bar: with + beside the pill, /dev/pill-plus, the bar is off
+    // (Centred on the screen, not the bar: with + beside the pill the bar is off
     // centre and the card grows more to its right.)
     const bar = p.surface.barEl;
     const dl = bar.getBoundingClientRect().left - (window.innerWidth - cardW) / 2;

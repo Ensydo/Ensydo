@@ -3,8 +3,6 @@
  * this window is the stage and its scenario. Kept apart from stage.ts, so the hooks don't load the
  * app's data layer, and from the scenarios (stage-prefs.ts): every start loads this module.
  */
-import type { placing, tunePlacing } from '#lib/details-place.js';
-
 export const STAGE_NAME = 'motion-stage';
 
 /** What the playground (or the check) asks the stage for */
@@ -15,12 +13,8 @@ export interface StageConfig {
   theme?: 'light' | 'dark';
   /** Work waits for animations (html[data-calm], calm.ts); on unless false, as in the app */
   calm?: boolean;
-  /** /dev/calm: false: no task's details built ahead (WarmCard.svelte, html[data-warm=off]) */
-  warm?: boolean;
-  /** /dev/calm: the editor isn't loaded in the background, so the first task opening loads it */
-  coldEditor?: boolean;
   /**
-   * /dev/calm: as much data as a real account (FILLER_*), and a sync server in memory with another
+   * As much data as a real account (FILLER_*), and a sync server in memory with another
    * device on it, so changes arrive through the app's real sync (stage.ts, memory-server.ts)
    */
   realistic?: boolean;
@@ -37,10 +31,8 @@ export interface StageConfig {
   accent?: string;
   /** A lab's device settings on top of the scenario's (e.g. `ensydo:accent`) */
   prefs?: Record<string, string>;
-  /** /dev/row-wrap: the list's view options over the scenario's (title lines, description) */
+  /** The list's view options over the scenario's (title lines, description) */
   listView?: { lines?: number; notes?: boolean };
-  /** /dev/row-wrap: where rows put their details (lib/details-place.ts `placing`) */
-  placing?: Partial<typeof placing>;
   /**
    * /dev/open: its tuning of the card over a task's row (`lift`, lib/float-card.ts) comes with
    * the settings below
@@ -63,15 +55,6 @@ declare global {
     motionStage?: import('./stage').MotionStage;
     /** Set by `pnpm motion:check` (init script) or read from the playground (its parent) */
     motionLabConfig?: StageConfig;
-    /** Several stages on one page (a lab's side by side): by their frame's `data-stage-config` */
-    motionLabConfigs?: Record<string, StageConfig>;
-    /**
-     * On the stage: this browser's own localStorage (the app's is the stage's, in memory), for
-     * what a lab keeps across stages (the text tuner's values)
-     */
-    deviceStorage?: Storage;
-    /** On the stage: other rules for the rows' details at once (/dev/row-wrap) */
-    tunePlacing?: typeof tunePlacing;
   }
 }
 
@@ -122,28 +105,16 @@ export function unmarkStage() {
   }
 }
 
-/** Which of several stages on one page this is (its frame's `data-stage-config`), if any */
-export function stageKey(): string | undefined {
-  try {
-    return (window.frameElement as HTMLElement | null)?.dataset.stageConfig;
-  } catch {
-    return undefined;
-  }
-}
-
 export function stageConfig(): StageConfig {
   try {
     if (window.motionLabConfig) return window.motionLabConfig;
-    const key = stageKey();
-    const own = key ? window.parent.motionLabConfigs?.[key] : undefined;
-    if (own) return own;
     if (window.parent !== window && window.parent.motionLabConfig)
       return window.parent.motionLabConfig;
   } catch {
     // Not the playground's frame.
   }
   const params = new URLSearchParams(location.search);
-  // A lab's stage opened as a page of its own (/dev/open's "Open on its own", the text tuner):
+  // A lab's stage opened as a page of its own (/dev/open's "Open on its own"):
   // its config in the URL, kept for the tab, as the app moves on to other URLs and reloads.
   const lab = params.get('lab') ?? (params.has('scenario') ? null : ownConfig());
   if (lab) {

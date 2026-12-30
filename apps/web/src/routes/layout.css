@@ -76,7 +76,7 @@
 :root {
   /* The base colour: plain white, the default. Every background follows it
      (cards, menus, the greys, the sidebar, the islands): they're steps of its lightness with its
-     own colour and hue, so a warmer or cooler base warms or cools them all (/dev/islands-tune).
+     own colour and hue, so a warmer or cooler base warms or cools them all.
      Page colours are written as exact 8-bit sRGB: a value between two steps is drawn rounded in
      GPU-painted layers (rows, the title) and unrounded where Chromium fills empty page, and a
      desktop colour pipeline (HDR, ICC profile, 10-bit) shows the two as faint boxes (seen on
@@ -284,9 +284,8 @@ html.dark[data-dark-bg='charcoal'] {
    clip-path cuts its own box-shadow; FloatTaskCard's stand-in). Float has no spread, so the
    drop-shadows draw it exactly (the opening card's shadow must match the
    one at rest): the same offsets and colours, half the blur (a drop-shadow's blur is a standard
-   deviation, a box-shadow's twice that). Change both together (islands-tune.test.ts checks). Tailwind's shadow-2xs…2xl point here too
-   (2xs–sm raised, md–2xl float), so `shadow-lg` in a component is this style. Change them here;
-   the islands tuner (/dev/islands-tune) sets --shadow-float to try others. */
+   deviation, a box-shadow's twice that). Change both together (shadows.test.ts checks). Tailwind's shadow-2xs…2xl point here too
+   (2xs–sm raised, md–2xl float), so `shadow-lg` in a component is this style. Change them here. */
 :root {
   --shadow-raised: 0 0 1px rgb(0 0 0 / 0.1), 0 1px 3px rgb(0 0 0 / 0.06);
   --shadow-float: 0 1px 2px rgb(0 0 0 / 0.12), 0 10px 20px rgb(0 0 0 / 0.11);
@@ -473,9 +472,8 @@ html[data-text='xlarge'] {
    then the details. Each as wide as its content, so the measuring sees their natural widths. */
 /* Beside the title: 8 px after its last word, the space before
    them (0.27em of Inter, as the row has one: it vanishes at a line start) and a margin. The same
-   8 px as details-place.ts measures and cuts with (`placing.gap`). */
-[data-details-place]:not([data-details-below], [data-details-row], [data-details-cut])
-  > [data-testid='task-meta'] {
+   8 px as details-place.ts measures and cuts with (`GAP`). */
+[data-details-place]:not([data-details-below], [data-details-cut]) > [data-testid='task-meta'] {
   margin-left: calc(8px - 0.27em);
 }
 [data-details-below] {
@@ -495,41 +493,6 @@ html[data-text='xlarge'] {
    a big list or board (2nbjFpRo, style-cost.test.ts). */
 [data-details-own-line][data-details-below][data-described] > [data-testid='task-meta'] {
   margin-top: 0.375rem;
-}
-/* Details kept in the title's row (details-place.ts `placing.mode`, only /dev/row-wrap tries them):
-   `truncate` cuts the title to one line before them, `side` puts them at the first line's end with
-   the title wrapping beside them. The description goes on a line of its own below. */
-[data-details-row] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  column-gap: 0.5rem;
-}
-[data-details-row] > [data-testid='task-title'] {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-[data-details-row='side'] > [data-testid='task-title'] {
-  flex: 1 1 0;
-}
-[data-details-row='truncate'] > [data-testid='task-title'] {
-  /* No room of its own to wrap on (the details would go to the next line): it takes what's left,
-     at most its own width. */
-  flex: 1 1 0;
-  max-width: fit-content;
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  -webkit-line-clamp: none;
-}
-[data-details-row] > [data-testid='task-meta'] {
-  flex: none;
-  height: 1lh;
-}
-[data-details-row] > [data-testid='task-description'] {
-  order: 1;
-  flex-basis: 100%;
 }
 /* A cut title with its details right after its … (details-place.ts `cutInline`/`cutNarrow`): its
    lines wrap as they would whole and `--cut-lines` of them are kept. The last kept one is drawn
@@ -624,7 +587,7 @@ html[data-text='xlarge'] {
   /* Phones: 7 px above and below, 16 px titles */
   --task-row-pt: round(0.4375rem, 1px);
   --task-row-pb: round(0.4375rem, 1px);
-  /* 1.4: a little air between rows and between a long title's lines (/dev/type-tune lab). */
+  /* 1.4: a little air between rows and between a long title's lines. */
   --row-title-lh: round(1.4 * 1rem, 1px);
   --row-line: calc(var(--row-title-lh) + 2 * round(0.25rem, 1px));
 }
@@ -637,7 +600,7 @@ html[data-density='roomy'] {
   --task-row-pb: round(0.625rem, 1px);
 }
 /* Desktop rows sit closer (34px at 17px text); phones keep room for the thumb. The
-   padding is 2.5 px above and below (/dev/type-tune): as 3 above and 2 below, so
+   padding is 2.5 px above and below: as 3 above and 2 below, so
    what's in a row rests on whole pixels too and a title gliding out of it (an opening card)
    starts and ends on one; drawn at rest, the two are the same pixels. */
 @media (min-width: 768px) {
@@ -2127,7 +2090,7 @@ html[data-done-out='none'] [data-testid='task'][data-checking] {
 .markdown-editor .tiptap {
   outline: none;
   /* 15 px on phones and desktops, as checklist lines (ChecklistRow): one size for an open task's
-     text (/dev/list-look) */
+     text */
   font-size: 0.9375rem;
   line-height: 1.5;
   min-height: inherit;
@@ -2137,7 +2100,7 @@ html[data-done-out='none'] [data-testid='task'][data-checking] {
 .markdown-editor.comment-field-touch .tiptap {
   font-size: max(1rem, 16px);
 }
-/* The gaps (F79WmKAu, picked in /dev/type-tune): 10 px between blocks, 4 px between a list's items,
+/* The gaps (F79WmKAu): 10 px between blocks, 4 px between a list's items,
    20 px above a heading at the 15 px text; in parts of the text's size so the Text size setting
    scales them. --md-text is that size in px, taken where it's set (a registered length computes
    `1em` there, so a heading's bigger em doesn't change it). */
@@ -2388,7 +2351,7 @@ a:where([data-pointer='mouse'] *):hover > .task-link {
   background: none;
   padding: 0;
 }
-/* ```mermaid blocks drawn as diagrams (Wg6OcCgl, as the /dev/diagram lab showed them): the same
+/* ```mermaid blocks drawn as diagrams (Wg6OcCgl): the same
    box in the editor (diagram-node-view) and read only (diagrams.ts), so nothing moves when the
    editor comes. Its Edit and Done buttons sit in its corner. */
 .markdown-editor .tiptap :is(.diagram-block, .diagram-static) {

@@ -10,7 +10,7 @@
   import CrashToast from '#lib/components/app/CrashToast.svelte';
   import AskedReportSheet from '#lib/components/app/AskedReportSheet.svelte';
   import { toastUncaught } from '#lib/crash.svelte.js';
-  import { mount, onMount, unmount } from 'svelte';
+  import { onMount } from 'svelte';
   import { isBundled } from '#lib/native/platform.js';
   import { blockTouchContextMenu } from '#lib/context-menu.js';
   import { wearGlass } from '#lib/glass.js';
@@ -64,46 +64,6 @@
     void import('#lib/scroll-chrome.js').then(({ wearScrollChrome }) => {
       if (!stopped) stopScrollChrome = wearScrollChrome(document);
     });
-    // The islands tuner (/dev/islands-tune, fqSwRzrC): a panel over the app, only while it's on,
-    // loaded apart (lab code stays out of the start)
-    let stopTuner = () => {};
-    let tunerOn = false;
-    try {
-      tunerOn = localStorage.getItem('ensydo:islands-tune') === '1';
-    } catch {
-      // (No storage: no tuner)
-    }
-    if (tunerOn)
-      void import('#lib/components/dev/IslandsTuner.svelte').then(({ default: Tuner }) => {
-        const tuner = mount(Tuner, { target: document.body });
-        stopTuner = () => void unmount(tuner);
-      });
-    // The text tuner (/dev/type-tune) the same way
-    let stopTypeTuner = () => {};
-    let typeTunerOn = false;
-    try {
-      typeTunerOn = localStorage.getItem('ensydo:type-tune') === '1';
-    } catch {
-      // (No storage: no tuner)
-    }
-    if (typeTunerOn)
-      void import('#lib/components/dev/TypeTuner.svelte').then(({ default: Tuner }) => {
-        const tuner = mount(Tuner, { target: document.body });
-        stopTypeTuner = () => void unmount(tuner);
-      });
-    // The list look tuner (/dev/list-look) the same way
-    let stopLookTuner = () => {};
-    let lookTunerOn = false;
-    try {
-      lookTunerOn = localStorage.getItem('ensydo:list-look') === '1';
-    } catch {
-      // (No storage: no tuner)
-    }
-    if (lookTunerOn)
-      void import('#lib/components/dev/ListLookTuner.svelte').then(({ default: Tuner }) => {
-        const tuner = mount(Tuner, { target: document.body });
-        stopLookTuner = () => void unmount(tuner);
-      });
     // Not under vite dev in an automated browser (motion:check): there the worker imports the
     // unbundled sources (paraglide's messages alone are ~8 MB with their source maps), and
     // Chromium can't keep that many script bytes for an incognito context, which every
@@ -142,9 +102,6 @@
     }
     return () => {
       stopModality();
-      stopTuner();
-      stopTypeTuner();
-      stopLookTuner();
       stopContextMenu();
       stopNear();
       stopIslands();

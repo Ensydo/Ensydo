@@ -1,7 +1,7 @@
 /**
  * Task and checklist checkboxes: an open one a thin outline, no fill (priority colours the line,
  * see priority.ts), a done one filled grey: what's finished stays quiet, the accent is for what's
- * open (Task Look Workbench, /dev/list-look). The line
+ * open (Task Look Workbench). The line
  * is an inset ring of 1.5 px, not a border: a border's width snaps to whole device pixels (1.5 px
  * drew as 1 at 100 % and 125 %), a ring's doesn't. Its hit area (the box's ::after) stays as it
  * was with the 2 px border: from inside a border it reached 2 px less far, and wider it covered the
