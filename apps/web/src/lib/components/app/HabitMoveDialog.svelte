@@ -121,6 +121,8 @@
     // (Only the habit opening reruns this: who's in the lists changing doesn't reset the picks.)
     if (h)
       untrack(() => {
+        // Who was invited when it was last open may have another role by now, or be gone: asked again.
+        invited = null;
         // In one of the user's lists (or dropped somewhere): In a list; else (Only me, or in a list
         // made for it) With people.
         way = preset !== undefined || realList(h.listId) ? 'list' : 'people';
@@ -128,7 +130,6 @@
         picked = h.listId ? peopleOf(h.listId) : [];
         watchers = h.listId ? watchersOf(h.listId) : [];
         mode = h.mode;
-        invited = null;
         byHand = { ticks: [], roles: [] };
         known = [...picked];
         adding = false;
