@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import {
+  addAttachment,
   createComment,
   createItem,
   createList,
@@ -26,12 +27,16 @@ const app = vi.hoisted(() => ({
   changed: () => {},
 }));
 const said = vi.hoisted(() => [] as string[]);
+const undos = vi.hoisted(() => [] as (() => Promise<void>)[]);
 vi.mock('./app.svelte', () => ({ app }));
 vi.mock('./feedback.svelte', () => ({
   feedback: {
     note: (text: string) => void said.push(text),
     warn: ({ message }: { message: string }) => void said.push(message),
-    undoable: (text: string) => void said.push(text),
+    undoable: (text: string, undo: () => Promise<void>) => {
+      said.push(text);
+      undos.push(undo);
+    },
   },
 }));
 vi.mock('./uploads.svelte', () => ({ startUpload: () => ({ progress() {}, done() {} }) }));
@@ -47,7 +52,7 @@ vi.mock('./drawing/editor.svelte', () => ({
 // (Excalidraw's own is in e2e/drawings.spec.ts.)
 vi.mock('./drawing/island', () => ({ merge: (...json: string[]) => json.join('+') }));
 
-const { attachFiles, sendWaitingFiles } = await import('./waiting-files');
+const { attachFiles, replacePicture, sendWaitingFiles } = await import('./waiting-files');
 const { openDrawing, sendWaitingDrawings } = await import('./drawing/drawings');
 const { countWaiting, ownerNow, refused } = await import('./waiting');
 
@@ -94,7 +99,7 @@ beforeEach(async () => {
   vi.stubGlobal('addEventListener', events.addEventListener.bind(events));
   vi.stubGlobal('removeEventListener', events.removeEventListener.bind(events));
   vi.stubGlobal('dispatchEvent', events.dispatchEvent.bind(events));
-  said.length = errors.length = 0;
+  said.length = errors.length = undos.length = 0;
   editor.edit = () => '{"elements":[]}';
   refused.clear();
   puts = [];
@@ -724,5 +729,153 @@ describe('a new task for a file whose own is gone', () => {
     expect(made).toHaveLength(1);
     expect(await filesOf(made[0]!)).toHaveLength(1);
     await other.delete();
+  });
+});
+
+describe('an edited picture', () => {
+  const png = (text: string) => new File([text], 'tap.png', { type: 'image/png' });
+  /** What the pictures of a record show, by their place (not the removed ones) */
+  async function shown(id = task) {
+    const p = (await engine.storage.get(id))?.payload;
+    if (p?.type !== 'item' && p?.type !== 'comment') return null;
+    return Promise.all(
+      attachmentsOf(p.fields.attachments).map(async (a) =>
+        new TextDecoder().decode(await decryptFile(stored.get(a.id)!, a.key)),
+      ),
+    );
+  }
+  async function original() {
+    await attachFiles(owner(), [png('plain')]);
+    const p = (await engine.storage.get(task))!.payload!;
+    if (p.type !== 'item') throw new Error('no task');
+    return attachmentsOf(p.fields.attachments)[0]!;
+  }
+  const replace = (a: Awaited<ReturnType<typeof original>>, text: string) =>
+    replacePicture(app.engine as SyncEngine, owner(), a, png(text));
+
+  /** Saves an edit with the server away, and waits until it was tried */
+  async function replaceOffline(a: Awaited<ReturnType<typeof original>>, text: string) {
+    answer = offline;
+    const before = said.length;
+    await replace(a, text);
+    await vi.waitFor(() => expect(said.length).toBeGreaterThan(before));
+  }
+
+  it('takes the original’s place, and Undo swaps them back', async () => {
+    await replace(await original(), 'marked');
+    await vi.waitFor(async () => expect(await countWaiting(db)).toBe(0));
+    expect(await shown()).toEqual(['marked']);
+    await undos[0]!();
+    expect(await shown()).toEqual(['plain']);
+  });
+
+  it('waits offline, also over a restart, and then takes the original’s place', async () => {
+    const a = await original();
+    answer = offline;
+    await replace(a, 'marked');
+    // Kept as soon as its editor is closed.
+    expect(await countWaiting(db)).toBe(1);
+    await vi.waitFor(() => expect(said.at(-1)).toContain('tap.png'));
+    expect(await shown()).toEqual(['plain']);
+    restart();
+    answer = () => {};
+    await sendWaitingFiles(never);
+    expect(await shown()).toEqual(['marked']);
+    expect(await countWaiting(db)).toBe(0);
+  });
+
+  it('isn’t attached twice when the page went away just after it was up', async () => {
+    const a = await original();
+    await replaceOffline(a, 'marked');
+    const [row] = await db.drafts.toArray();
+    answer = () => {};
+    online();
+    await vi.waitFor(async () => expect(await countWaiting(db)).toBe(0));
+    await db.drafts.put(row!);
+    restart();
+    await sendWaitingFiles(never);
+    expect(await shown()).toEqual(['marked']);
+    expect(await countWaiting(db)).toBe(0);
+  });
+
+  it('stays beside another edit of the same picture, whichever was first', async () => {
+    const a = await original();
+    await replaceOffline(a, 'mine a');
+    await replaceOffline(a, 'mine b');
+    expect(await countWaiting(db)).toBe(2);
+    answer = () => {};
+    // Another device's, as long and by the same name, came first.
+    await addAttachment(engine, task, {
+      name: 'tap.png',
+      type: 'image/png',
+      data: new TextEncoder().encode('theirs'),
+      addedAt: a.addedAt,
+      replaces: [a.id],
+    });
+    online();
+    await vi.waitFor(async () => expect(await countWaiting(db)).toBe(0));
+    expect((await shown())!.sort()).toEqual(['mine a', 'mine b', 'theirs']);
+  });
+
+  it("isn't kept in the account opened just as it was saved", async () => {
+    const a = await original();
+    const mine = app.engine;
+    const other = new EnsydoDb(`waiting-${n++}`);
+    // Another account is open by the time the task was read.
+    const saved = replace(a, 'marked');
+    app.engine = Object.create(engine) as SyncEngine;
+    app.db = other;
+    await saved;
+    expect(await countWaiting(other)).toBe(0);
+    app.engine = mine;
+    app.db = db;
+    expect(await countWaiting(db)).toBe(0);
+    expect(await shown()).toEqual(['plain']);
+    await other.delete();
+  });
+
+  it('waits where a tab on an older version leaves it alone', async () => {
+    await replaceOffline(await original(), 'marked');
+    const [row] = await db.drafts.toArray();
+    expect(row!.key).not.toMatch(/^file:/);
+  });
+
+  it('on a comment, follows it as its task moves, and Undo swaps them back there', async () => {
+    const comment = await createComment(engine, task, { body: 'Look', author: 'me' });
+    await addAttachment(engine, comment, {
+      name: 'tap.png',
+      type: 'image/png',
+      data: new TextEncoder().encode('plain'),
+      addedAt: '2026-01-01T00:00:00.000Z',
+    });
+    const p = (await engine.storage.get(comment))!.payload!;
+    if (p.type !== 'comment') throw new Error('no comment');
+    const [a] = attachmentsOf(p.fields.attachments);
+    answer = offline;
+    await replacePicture(app.engine as SyncEngine, { ...owner(), id: comment }, a!, png('marked'));
+    await vi.waitFor(() => expect(said).toHaveLength(1));
+    answer = () => {};
+    const other = await createList(engine, { name: 'Home', order: 'a1' });
+    const moved = await moveItem(engine, task, other);
+    online();
+    await vi.waitFor(async () => expect(await countWaiting(db)).toBe(0));
+    const there = (await engine.storage.all()).find(
+      (r) => r.payload?.type === 'comment' && r.payload.fields.item === moved,
+    )!;
+    expect(await shown(there.id)).toEqual(['marked']);
+    expect(await shown(moved)).toEqual([]);
+    await undos[0]!();
+    expect(await shown(there.id)).toEqual(['plain']);
+  });
+
+  it('follows its task into another list', async () => {
+    const a = await original();
+    await replaceOffline(a, 'marked');
+    answer = () => {};
+    const other = await createList(engine, { name: 'Home', order: 'a1' });
+    const moved = await moveItem(engine, task, other);
+    online();
+    await vi.waitFor(async () => expect(await countWaiting(db)).toBe(0));
+    expect(await shown(moved)).toEqual(['marked']);
   });
 });
