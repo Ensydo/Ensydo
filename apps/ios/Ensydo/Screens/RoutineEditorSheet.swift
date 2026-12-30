@@ -18,10 +18,12 @@ struct RoutineEditorSheet: View {
   private let id: String?
   /// A new one's list, until another is picked.
   private let list: String?
+  private let spot: RoutineSpot?
 
-  init(session: Session, id: String? = nil, list: String? = nil) {
+  init(session: Session, id: String? = nil, list: String? = nil, spot: RoutineSpot? = nil) {
     self.id = id
     self.list = list
+    self.spot = spot
     _editor = State(initialValue: RoutineEditor(session))
   }
 
@@ -57,7 +59,7 @@ struct RoutineEditorSheet: View {
     .interactiveDismissDisabled(editor.changed)
     .unsaved(editor.changed)
     .onAppear {
-      editor.start(id, list: list)
+      editor.start(id, list: list, spot: spot)
       if editor.missing { dismiss() }
     }
     .task(id: editor.page?.draft.list) { await editor.people(of: editor.page?.draft.list) }

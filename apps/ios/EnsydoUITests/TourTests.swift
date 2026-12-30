@@ -1735,6 +1735,61 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertEqual(stamps.frame.minY, spot.screenPoint.y, accuracy: 14, "it's at another time")
   }
 
+  // @feature:tasks.add-drag-plus
+  @MainActor func testDraggingThePlusAmongRoutines() {
+    let app = launch("-demo", "YES", "-routines", "YES")
+    func drag(_ plus: String, to end: XCUICoordinate) {
+      app.buttons[plus].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        .press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 12)
+    }
+    func add(_ name: String) {
+      let field = app.textFields["routine name"]
+      see(field, "the new routine's sheet")
+      look(1)
+      field.enter(name)
+      app.buttons["save routine"].tap()
+    }
+
+    // Between two of Today's circles.
+    let read = app.buttons["check Read"]
+    see(read, "the routines on Today")
+    look(1.5)
+    drag("add", to: read.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)))
+    add("Vitamins")
+    let vitamins = app.buttons["check Vitamins"]
+    see(vitamins, "the new circle")
+    look(1)
+    XCTAssertLessThan(vitamins.frame.minX, read.frame.minX, "it isn't before the one it was let go at")
+    XCTAssertGreaterThan(vitamins.frame.minX, app.buttons["check Stretch"].frame.minX, "it's the first")
+
+    // Between two rows of the Routines page.
+    app.buttons["routines-all"].tap()
+    let row = app.any("open Read")
+    see(row, "the Routines page")
+    look(1.5)
+    drag("add routine", to: row.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.1)))
+    add("Yoga")
+    let yoga = app.any("open Yoga")
+    see(yoga, "the new row")
+    look(1)
+    XCTAssertLessThan(yoga.frame.minY, row.frame.minY, "it isn't above the one it was let go at")
+    XCTAssertGreaterThan(yoga.frame.minY, app.any("open Vitamins").frame.minY, "it's too far up")
+
+    // Between two cards that stand side by side.
+    app.segment("Month").tap()
+    let card = app.any("open Read")
+    see(card, "the cards")
+    look(1.5)
+    let place = card.frame
+    drag("add routine", to: card.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)))
+    add("Piano")
+    let piano = app.any("open Piano")
+    see(piano, "the new card")
+    look(1)
+    XCTAssertEqual(piano.frame.minX, place.minX, accuracy: 4, "it isn't where it was let go")
+    XCTAssertEqual(piano.frame.minY, place.minY, accuracy: 4, "it isn't where it was let go")
+  }
+
   // @feature:views.smart-board
   @MainActor func testTodayAsABoard() {
     let app = launch("-demo", "YES")
