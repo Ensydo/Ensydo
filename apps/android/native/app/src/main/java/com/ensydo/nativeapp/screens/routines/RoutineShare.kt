@@ -169,7 +169,9 @@ fun ColumnScope.RoutineShareTabs(
  * instead"; and the button saying what Share does. A change sends new picks, built from [picks]
  * (the sheet's own, not the model's: it may be the last picks' while the core works) with each
  * person's core-given pick, to [onPicks], or a mode to [onMode]: the core answers with the sheet
- * for them. [onShare] (widen or not) shares as the sheet is; it waits while the model isn't [current].
+ * for them. Until who's in its list is known (`ready`), nobody can be picked: the picks would hold
+ * only them, and Share would take the others out. [onShare] (widen or not) shares as the sheet is;
+ * it waits while the model isn't [current].
  */
 // @feature:habits.share @feature:share.routines
 @Composable
@@ -185,6 +187,7 @@ fun RoutineShare(
     val c = LocalColors.current
     val nameOf: @Composable (SharePerson) -> String = { it.name.ifEmpty { stringResource(R.string.untitled) } }
     val untitled = stringResource(R.string.untitled)
+    val pick: (List<SharePick>) -> Unit = { if (model.ready) onPicks(it) }
     Column(modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp).testTag("routine-share")) {
         Column(
             Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
@@ -194,14 +197,14 @@ fun RoutineShare(
                 for (p in model.people) {
                     // Ticked or not as the picks are now (the core's pick in them), not as the last model said.
                     val ticked = picks.any { it.same(p.pick) }
-                    PersonRow(p, nameOf(p), model.via, onTick = {
+                    PersonRow(p, nameOf(p), model.via, enabled = model.ready, onTick = {
                         val rest = picks.filterNot { it.same(p.pick) }
-                        onPicks(if (ticked) rest else rest + p.pick)
+                        pick(if (ticked) rest else rest + p.pick)
                     }) { watches ->
-                        onPicks(picks.map { if (it.same(p.pick)) it.copy(watches = watches) else it })
+                        pick(picks.map { if (it.same(p.pick)) it.copy(watches = watches) else it })
                     }
                 }
-                SomeoneNew({ address -> onPicks(picks + SharePick(email = address)) }, tag = "routine-share")
+                SomeoneNew({ address -> pick(picks + SharePick(email = address)) }, tag = "routine-share", enabled = model.ready)
             }
             if (model.note.isNotEmpty()) Note(model.note, "routine-share-note")
             if (model.byEmail.isNotEmpty()) {
@@ -277,11 +280,11 @@ private fun actionLabel(a: ShareAction): String = when (a) {
 
 /** A person: their circle (an envelope for an address), name (· the list's when they're in it) and a check; ticked, Does it too | Watches under it. [onTick] flips them. */
 @Composable
-private fun PersonRow(p: SharePerson, name: String, via: String?, onTick: () -> Unit, onWatches: (Boolean) -> Unit) {
+private fun PersonRow(p: SharePerson, name: String, via: String?, enabled: Boolean, onTick: () -> Unit, onWatches: (Boolean) -> Unit) {
     val c = LocalColors.current
     Column(Modifier.fillMaxWidth().testTag("routine-share-person")) {
         Row(
-            Modifier.fillMaxWidth().toggleable(p.ticked, interactionSource = null, indication = FocusRing, role = Role.Checkbox) { onTick() }.testTag("routine-share-tick").padding(vertical = 4.dp),
+            Modifier.fillMaxWidth().toggleable(p.ticked, interactionSource = null, indication = FocusRing, enabled = enabled, role = Role.Checkbox) { onTick() }.testTag("routine-share-tick").padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
