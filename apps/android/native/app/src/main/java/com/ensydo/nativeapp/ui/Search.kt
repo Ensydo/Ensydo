@@ -491,7 +491,7 @@ fun FloatSearchContent(
     }
     // While it closes too: a second Back must not reach the page under it.
     // (And no longer takes it along: it goes from where it is.)
-    FollowBack(enabled = true, follow = { if (!closing) peek.follow(it) }, cancel = { if (!closing) peek.settle() }, follows = devOn(DevSwitches.PredictiveBack) || peek.style != null) { close() }
+    FollowBack(enabled = true, follow = { if (!closing) peek.follow(it) }, cancel = { if (!closing) peek.settle() }, follows = peek.style != null) { close() }
     // A page of filters goes back to the one before it first.
     BackHandler(enabled = page != null && !closing) { turn(page?.up) }
     // Nothing typed and no filter: the keyboard closed closes the search with it, so one Back does.

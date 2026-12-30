@@ -55,7 +55,7 @@ class PageStackTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private val nonces = mutableSetOf<Triple<Route, Long, Pair<String, Long>?>>()
 
-    private fun show(motion: Motion = Motion(), follows: Boolean = true, dev: DevState = DevState().withoutBackStyles().with(DevSwitches.PredictiveBack, follows)) {
+    private fun show(motion: Motion = Motion(), dev: DevState = trying("C")) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             root = LocalView.current
@@ -108,8 +108,8 @@ class PageStackTest : NotesComposeTest() {
     private fun drawn(route: Route) = rule.onNodeWithTag("page-${route.tag}").fetchSemanticsNode().boundsInRoot
 
     /** Today, scrolled, with a list over it (as an area's page opens one). */
-    private fun twoPages(motion: Motion = Motion(), follows: Boolean = true, dev: DevState = DevState().withoutBackStyles().with(DevSwitches.PredictiveBack, follows)) {
-        show(motion, follows, dev)
+    private fun twoPages(motion: Motion = Motion(), dev: DevState = trying("C")) {
+        show(motion, dev)
         rule.runOnUiThread { runBlocking { lists.getValue(Route.Today).scrollToItem(20) } }
         step()
         rule.runOnUiThread { nav.go(garden) }
@@ -124,7 +124,7 @@ class PageStackTest : NotesComposeTest() {
         twoPages()
         assertNull(below[Route.Today])
         gesture(1f)
-        assertEquals(412f * PEEK_SCALE, drawn(garden).width, 1f)
+        assertEquals(412f * 0.75f, drawn(garden).width, 1f)
         assertEquals(mapOf(Route.Today to true, garden to false), below)
         assertEquals(20, lists.getValue(Route.Today).firstVisibleItemIndex)
         // TalkBack reads only the page on top, and only its rows are the app's.
@@ -263,13 +263,13 @@ class PageStackTest : NotesComposeTest() {
     }
 
     @Test
-    fun withReducedMotionThePageStaysStill() = staysStill(Motion(reduced = true), follows = true)
+    fun withReducedMotionThePageStaysStill() = staysStill(Motion(reduced = true), trying("C"))
 
     @Test
-    fun withTheSwitchOffThePageStaysStill() = staysStill(Motion(), follows = false)
+    fun withoutAStyleThePageStaysStill() = staysStill(Motion(), DevState().withoutBackStyles())
 
-    private fun staysStill(motion: Motion, follows: Boolean) {
-        twoPages(motion, follows)
+    private fun staysStill(motion: Motion, dev: DevState) {
+        twoPages(motion, dev)
         gesture(1f)
         assertEquals(412f, drawn(garden).width, 0.01f)
         assertNull(below[Route.Today])
@@ -288,18 +288,16 @@ class PageStackTest : NotesComposeTest() {
             root = LocalView.current
             val scope = rememberCoroutineScope()
             cards = remember { BarCardState(scope).also { it.open(BarCard.Browse) } }
-            CompositionLocalProvider(LocalDev provides DevState().with(DevSwitches.PredictiveBack, follows)) {
-                FollowBack(true, { cards.back(peekProgress(it)) }, { cards.back(null) }) {
-                    open = false
-                    cards.close()
-                }
+            FollowBack(true, { cards.back(peekProgress(it)) }, { cards.back(null) }, follows) {
+                open = false
+                cards.close()
             }
         }
         repeat(4) { step(200) }
     }
 
     @Test
-    fun withTheSwitchOffTheBarsCardOnlyCloses() {
+    fun withoutAStyleTheBarsCardOnlyCloses() {
         barCard(follows = false)
         gesture(1f)
         assertEquals(1f, cards.e, 0f)
@@ -346,7 +344,7 @@ class PageStackTest : NotesComposeTest() {
 
     // @feature:views.phone-bar
     @Test
-    fun aStyleBeingTriedMovesThePageWithoutPredictiveBack() {
+    fun aStyleMovesThePageAwayFromTheEdgeSwiped() {
         twoPages(dev = trying("A"))
         gesture(0.3f)
         assertEquals("half of the maximum, which is half the width", 103f, left(garden), 1f)

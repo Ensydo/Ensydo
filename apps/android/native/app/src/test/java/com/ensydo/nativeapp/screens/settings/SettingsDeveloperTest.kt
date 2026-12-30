@@ -32,10 +32,8 @@ import com.ensydo.nativeapp.ui.DevSwitch
 import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.SlideTuning
-import com.ensydo.nativeapp.ui.LookPreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -272,25 +270,21 @@ class SettingsDeveloperTest : NotesComposeTest() {
         rule.runOnIdle { assertEquals(DevState(on = setOf("list-header=D", "list-header-button-dark=0")), store.state.value) }
     }
 
-    /** A preset sets the looks and nothing else, one's own change makes it a mix, Reset clears them (6XKp4yOX). */
+    /** Reset puts the looks back to the usual ones and leaves everything else (6XKp4yOX). */
     @Test
-    fun aPresetSetsTheLooksAndResetClearsThem() {
+    fun resetClearsTheLooksAndNothingElse() {
         val store = DevStore { prefs }
-        store.update { it.with(DevSwitches.BarLabels, true).with(DevSwitches.ListHeader, "A") }
+        store.update { it.with(DevSwitches.BarLabels, true) }
         rule.setContent {
             EnsydoTheme {
                 val dev = store.state.collectAsState().value ?: DevState()
                 LazyColumn { developer(dev, store::update) }
             }
         }
-        val rows = rule.onNode(hasScrollToNodeAction())
-        rows.performScrollToNode(hasTestTag("dev-looks"))
-        rule.onNodeWithTag("dev-preset-one").performScrollTo().performClick()
-        val one = LookPreset.all.first { it.key == "one" }
-        rule.runOnIdle { assertEquals(DevState(on = one.on + DevSwitches.BarLabels.name), store.state.value) }
-        rule.onNodeWithTag("dev-preset-now").assertTextEquals(one.desc)
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("dev-looks"))
+        rule.onNodeWithTag("dev-looks-reset").performScrollTo().assertIsNotEnabled()
         rule.onNodeWithTag("dev-islands-solid").performScrollTo().performClick()
-        rule.onNodeWithTag("dev-preset-now").assertTextEquals("A mix of your own.")
+        rule.runOnIdle { assertEquals(DevState(on = setOf(DevSwitches.BarLabels.name, "islands-solid")), store.state.value) }
         rule.onNodeWithTag("dev-looks-reset").performScrollTo().performClick()
         rule.runOnIdle { assertEquals(DevState(on = setOf(DevSwitches.BarLabels.name)), store.state.value) }
     }
@@ -307,22 +301,6 @@ class SettingsDeveloperTest : NotesComposeTest() {
         assertEquals(always + setOf("group-item-light", "group-item-light-tint", "group-item-dark", "group-item-dark-tint"), listed(off, "list-groups=D"))
         assertEquals(setOf("list-header-through", "glass-clear"), setOf("list-header-through", "glass-clear") intersect listed("list-header=F", "list-header-through=B"))
         assertEquals("not with another header", emptySet<String>(), setOf("list-header-through", "glass-clear") intersect listed("list-header=D", "list-header-through=B"))
-    }
-
-    /** What a preset sets is there: a switch of the group, on, with one of its options or a number in its range. */
-    @Test
-    fun everyPresetSetsWhatExists() {
-        for (p in LookPreset.all) {
-            val d = DevState(on = p.on)
-            assertEquals(p.name, p.on, d.of(DevSwitches.looks))
-            for (s in p.on) {
-                val switch = DevSwitches.looks.first { it.name == s.substringBefore('=') }
-                val range = switch.range
-                if (range != null) assertTrue("${p.name}: $s", d.value(switch)!! in range) else if (switch.options.isNotEmpty()) assertNotNull("${p.name}: $s", d.pick(switch)) else assertTrue(s, d.isOn(switch))
-                assertTrue("${p.name}: $s does something", d.lists(switch))
-            }
-        }
-        assertEquals(LookPreset.all.size, LookPreset.all.map { it.on }.toSet().size)
     }
 
     /** Dragged with a finger, the thumb keeps up though every step comes back as a new height. */

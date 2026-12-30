@@ -1,4 +1,4 @@
-# Developer on, for `glass` and `presets`: the app compiled, on Settings › Developer.
+# Developer on: the app compiled, on Settings › Developer.
 tap nav-browse
 wait 900
 tap account-open

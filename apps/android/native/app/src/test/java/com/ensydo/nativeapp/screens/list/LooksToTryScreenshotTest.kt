@@ -38,7 +38,6 @@ import com.ensydo.nativeapp.ui.LocalAppBehind
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.LocalPageGround
-import com.ensydo.nativeapp.ui.LookPreset
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.Txt
@@ -75,7 +74,7 @@ private fun Rows(ui: Chrome) = ListContent(
 
 private const val RENDER = "robolectric.pixelCopyRenderMode"
 
-/** The looks to try (6XKp4yOX) on a scrolled list with the bar over it: every preset and way to set islands apart, light and dark. */
+/** The looks to try (6XKp4yOX) on a scrolled list with the bar over it: every way to set islands apart, light and dark. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LooksToTryScreenshotTest {
@@ -122,7 +121,6 @@ class LooksToTryScreenshotTest {
     }
 
     private fun all(theme: String) {
-        for (p in LookPreset.all) capture(p.key, p.on, theme)
         for (look in DevSwitches.Islands.options) capture("islands-${look.lowercase()}", setOf("islands=$look"), theme)
         for (look in DevSwitches.HeaderThrough.options) capture("through-${look.lowercase()}", setOf("list-header=F", "list-header-through=$look", "glass-clear=60"), theme)
         capture("glass-islands", setOf("list-header=D", "glass-islands", "glass-clear=60"), theme)
