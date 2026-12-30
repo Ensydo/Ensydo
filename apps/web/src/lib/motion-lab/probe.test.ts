@@ -401,6 +401,63 @@ describe('analyze', () => {
     expect(analyze(stays, phone)).toMatchObject([{ kind: 'pop', key: 'nav:item:place:today' }]);
   });
 
+  it('takes a card’s whole row that left with its edge on a late first frame for gone, not a pop (AGvzrtMO)', () => {
+    // Browse closing (phone-undo › menu-again, recorded): its five lists at the card's foot are all
+    // it has here. The card's top edge starts down one vsync late, 165 px in that frame, and they
+    // are past the screen's foot at once, with none of them left to tell how far they went.
+    const phone = { x: 0, y: 58, w: 390, h: 786 };
+    const card = (y: number): Box => ({ x: 13, y, w: 364, h: 821 - y, o: 1 });
+    const cells = Object.fromEntries(
+      [27, 93, 158, 224, 289].map((x, i) => [
+        `nav:item:cell:${i}`,
+        { x, y: 698, w: 74, h: 52, o: 1 },
+      ]),
+    );
+    const open = { 'nav:surface': card(423), ...cells };
+    /** Open, then the card's top at each of these; the lists gone (but for `left`) from the first on */
+    const closing = (late: number, tops: number[], left: Record<string, Box> = {}): Frame[] => [
+      { t: 0, boxes: open },
+      { t: 17, boxes: open },
+      ...tops.map((y, i) => ({
+        t: 17 + late + i * 17,
+        boxes: { 'nav:surface': card(y), ...left },
+      })),
+    ];
+    const pops = (f: Frame[]) => analyze(f, phone).filter((x) => x.kind === 'pop');
+    expect(pops(closing(33, [588, 645, 682, 706]))).toEqual([]);
+    // The card shut in one frame, however late: nothing carried them.
+    expect(pops(closing(17, [757, 757, 757]))).toHaveLength(5);
+    expect(pops(closing(33, [757, 757, 757]))).toHaveLength(5);
+    // Nor did one that all but shut, and settles by a few px.
+    expect(pops(closing(33, [750, 757, 757]))).toHaveLength(5);
+    expect(pops(closing(33, [756.9, 757, 757]))).toHaveLength(5);
+    // The fastest close there is goes on by a fifth (`missed`): carried.
+    expect(pops(closing(33, [753, 814, 820]))).toEqual([]);
+    // The card moving down whole: they'd still be in it.
+    const whole = closing(33, [588, 645, 682]).map((f) => {
+      const y = f.boxes['nav:surface']!.y;
+      return { ...f, boxes: { ...f.boxes, 'nav:surface': { ...card(423), y } } };
+    });
+    expect(pops(whole)).toHaveLength(5);
+    // Anything else of the bar gone on that frame didn't ride on the card.
+    const button = { 'nav:button:add': { x: 160, y: 698, w: 52, h: 52, o: 1 } };
+    const bar = closing(33, [588, 645, 682]).map((f, i) =>
+      i < 2 ? { ...f, boxes: { ...f.boxes, ...button } } : f,
+    );
+    expect(pops(bar)).toMatchObject([{ key: 'nav:button:add' }]);
+    // Gone before it took them out of sight, or on a frame in time.
+    expect(pops(closing(33, [500, 570, 640]))).toHaveLength(5);
+    expect(pops(closing(17, [588, 645, 682]))).toHaveLength(5);
+    // The card standing still.
+    expect(pops(closing(33, [423, 423]))).toHaveLength(5);
+    // There at once as a card opens.
+    const opening = closing(17, [757, 757]).reverse();
+    expect(pops(opening.map((f, i) => ({ ...f, t: i * 17 })))).toHaveLength(5);
+    // One gone while its neighbours stay: a pop, wherever the card goes.
+    const { 'nav:item:cell:2': _gone, ...rest } = cells;
+    expect(pops(closing(33, [588, 645], rest))).toMatchObject([{ key: 'nav:item:cell:2' }]);
+  });
+
   it('takes the layer’s whole step for what carried an item off, also past a held frame (4skIKqmA)', () => {
     // phone-list-switch › go-recent (recorded): Go to's rows shifted as a recent list was picked,
     // then a long task held them (pending) before the close slid them down 267 px. The rows held
