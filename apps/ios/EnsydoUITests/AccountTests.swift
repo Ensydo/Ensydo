@@ -66,6 +66,11 @@ nonisolated final class AccountTests: XCTestCase {
     // What it changed is said at the top for a few seconds: a tap shows more.
     let news = app.buttons["own news"]
     XCTAssert(news.waitForExistence(timeout: 120), "nothing said what the other device changed")
+    // iOS's own banner about what's overdue can lie over it, and takes a tap while it leaves.
+    let banner = home.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS 'overdue'")).firstMatch
+    XCTAssert(banner.waitForNonExistence(timeout: 30), "iOS's banner stays")
+    Thread.sleep(forTimeInterval: 1)
     news.tap()
     // One look says both, that it opened and what it says.
     let said = app.buttons.matching(identifier: "news")
