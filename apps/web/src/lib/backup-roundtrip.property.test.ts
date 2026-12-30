@@ -70,6 +70,7 @@ const SEEDS: number[] = [
   5, // A comment changed, trashed and then deleted for good, which hadn't gone out: it stayed away
   1267242848, // A task duplicated, and the first deleted for good: it comes back beside it
   23, // Restored while the history of the last change was still being written
+  1355469209, // …a repeating one done once, and deleted for good: back beside the one that's done
   1341754020, // …duplicated, and the first deleted for good without a server: back beside it, too
   2147483635, // Deleted for good, unsent, and the friend had taken a file out since: it stays out
   961522412, // A routine deleted for good whose reminders were changed first: they stay as changed
