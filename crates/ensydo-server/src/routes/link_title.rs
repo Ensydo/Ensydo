@@ -91,8 +91,7 @@ async fn title(
 
 /// POST /api/link-title.
 pub(super) fn add(api: Api) -> Result<Api, BuildError> {
-    let clients = Client::public()
-        .and_then(|public| Ok((public, Client::trusted()?)))
+    let clients = Client::for_links()
         .inspect_err(|err| tracing::warn!(error = %err, "link titles: no outbound client"))
         .ok();
     let limits = Arc::new(Limits {

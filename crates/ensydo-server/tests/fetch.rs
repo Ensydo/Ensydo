@@ -471,3 +471,61 @@ async fn link_titles_take_http_only_and_limit_redirects_size_and_time() {
     );
     assert!(started.elapsed() < Duration::from_secs(2));
 }
+
+/// A host that keeps its connections open after an answer, but is just closing a connection
+/// when a second request arrives on it: what a server's idle timeout looks like to a client
+/// that reuses the connection at that moment.
+async fn closing_host(body: &'static str) -> std::net::SocketAddr {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut buf = [0u8; 8192];
+                // One read holds a whole request here: small, and written at once.
+                if socket.read(&mut buf).await.unwrap_or(0) == 0 {
+                    return;
+                }
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: {}\r\n\r\n",
+                    body.len()
+                );
+                let _ = socket.write_all((head + body).as_bytes()).await;
+                // The next request, or the client's close: either way it ends unanswered.
+                let _ = socket.read(&mut buf).await;
+            });
+        }
+    });
+    addr
+}
+
+#[tokio::test]
+async fn a_host_that_closes_idle_connections_is_still_reached() {
+    let clients = Clients::new().unwrap();
+    let allow = ["127.0.0.1".to_owned()];
+    let calendars = closing_host(ICS).await;
+    let pages = closing_host("<title>Hello</title>").await;
+    for time in 1..=3 {
+        let res = cal(&clients, &format!("http://{calendars}/cal.ics"), &allow).await;
+        assert_eq!(res.unwrap().body, ICS, "calendar, fetch {time}");
+        let opts = link_title::Options {
+            allow_hosts: &allow,
+            ..link_title::Options::default()
+        };
+        let title = fetch_link_title(
+            &clients.public,
+            &clients.trusted,
+            &format!("http://{pages}/"),
+            &opts,
+        )
+        .await;
+        assert_eq!(
+            title.unwrap().as_deref(),
+            Some("Hello"),
+            "title, fetch {time}"
+        );
+        // The first answer's connection is back in the client's hands by now.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
