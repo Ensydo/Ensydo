@@ -40,7 +40,8 @@ _Missing_, in this order:
 
 1. The calendar's Plan mode.
 2. Editing a picture before it's attached, and drawings.
-3. What the manifest calls `partial` or has no `ios` entry for, by how often it's used.
+3. Notes written with their looks, as on Android: they're shown so, but edited as Markdown.
+4. What the manifest calls `partial` or has no `ios` entry for, by how often it's used.
 
 ### 4. On a phone: TestFlight
 

@@ -40,25 +40,6 @@ public struct OwnLinks: Hashable, Sendable {
   }
 
   public func has(_ url: URL) -> Bool { parts(url) != nil }
-
-  /// The task a bare link to it is read as: one whose words are only its address or its code.
-  public func task(_ url: URL, words: String, in tasks: [LinkedTask]) -> LinkedTask? {
-    guard let (kind, code) = parts(url), kind == "t",
-      let task = tasks.first(where: { $0.code == code }), !task.title.isEmpty,
-      Self.bare(words) == Self.bare(url.absoluteString)
-        || words.trimmingCharacters(in: .whitespacesAndNewlines) == code
-    else { return nil }
-    return task
-  }
-
-  private static func bare(_ text: String) -> Substring {
-    var text = text.trimmingCharacters(in: .whitespacesAndNewlines)[...]
-    for scheme in ["https://", "http://"] where text.lowercased().hasPrefix(scheme) {
-      text = text.dropFirst(scheme.count)
-      break
-    }
-    return text.hasSuffix("/") ? text.dropLast() : text
-  }
 }
 
 extension Session {

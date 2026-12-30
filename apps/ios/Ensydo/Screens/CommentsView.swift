@@ -79,9 +79,7 @@ private struct CommentRow: View {
         if edited != nil {
           editor
         } else if !comment.body.isEmpty {
-          Text(Words.marked(comment.body, linking: linked, session.ownLinks))
-            .type(Typography.body).foregroundStyle(Tone.foreground)
-            .tint(Tone.link).textSelection(.enabled)
+          NoteView(markdown: comment.body, linked: linked)
         }
         if !comment.files.isEmpty {
           FilesView(files: comment.files, item: comment.id).padding(.top, 4)
