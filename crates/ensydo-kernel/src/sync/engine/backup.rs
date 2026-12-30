@@ -944,8 +944,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             if ready.is_empty() {
                 continue;
             }
+            // (Not `clock_past`, which leaves one whose stamps can't be read to the merge: a record
+            // that isn't on this device is stored without one. Opening it has refused such already.)
             for r in ready.values() {
                 self.hlc_receive(&max_t(&r.payload)?)?;
+            }
+            // On disk before they are (`clock_past`).
+            if self.clock_ahead() {
+                self.save_clock().await?;
             }
             // By ID: a storage transaction that's retried calls back again.
             let mut changed: IndexSet<String> = IndexSet::new();

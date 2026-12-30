@@ -743,6 +743,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::sync::engine::{BackupInfo, Rescued, RestoreOptions};
     use crate::sync::shell::{Received, SyncStatus};
     use crate::sync::storage::{Modify, Steps, StorageError};
     use crate::sync::transport::{FileRef, FileTransport, TransportError};
@@ -1017,6 +1018,13 @@ mod tests {
         run(SyncEngine::create(storage, Offline, Quiet, opts)).unwrap()
     }
 
+    /// The same, with the master key.
+    fn unlocked(storage: Memory) -> SyncEngine<Memory, Offline, Quiet> {
+        let engine = started(storage);
+        engine.unlock(zeroize::Zeroizing::new([1; 32]));
+        engine
+    }
+
     fn put(engine: &SyncEngine<Memory, Offline, Quiet>, id: &str, value: &Value) -> Result<()> {
         let r = RecordRef {
             space_id: "u".into(),
@@ -1148,6 +1156,153 @@ mod tests {
             }
         }
         assert!(stored > 0);
+    }
+
+    /// The same for changes from elsewhere brought to what a move here copied: `copy` (with what
+    /// else is here) gets `changed`, and `brought` tells the record that has it.
+    fn killed_while_bringing(
+        copy: &[(&str, Value)],
+        changed: impl Fn(&str) -> Value,
+        brought: impl Fn(&Obj) -> bool,
+    ) {
+        let theirs = Hlc::new("zzzzzz")
+            .unwrap()
+            .now(u64::try_from(Quiet.wall()).unwrap() + 60_000);
+        let mut stored = 0;
+        for writes in 0..8 {
+            let engine = unlocked(Memory::default());
+            for (id, payload) in copy {
+                let mut payload = payload.clone();
+                payload["t"] = json!(engine.now());
+                put(&engine, id, &payload).unwrap();
+            }
+            run(engine.add_rescued(vec![Rescued {
+                id: "old".into(),
+                space_id: "u".into(),
+                key_id: "master".into(),
+                payload: changed(&theirs).as_object().cloned().unwrap(),
+                synced: None,
+                at: 0.0,
+                context: None,
+                partial: Some(true),
+                local: None,
+                copies: None,
+            }]))
+            .unwrap();
+            engine.storage.room.set(Some(writes));
+            let _ = run(crate::moved::rejoin_moved(&engine, None));
+            let again = unlocked(engine.storage);
+            again.storage.room.set(None);
+            let records = again.storage.records.borrow();
+            let there = records.values().filter_map(|r| r.payload.as_ref());
+            // (A value brought over is stamped a step after both.)
+            if let Some(there) = there.into_iter().find(|p| brought(p)) {
+                stored += 1;
+                let (newest, next) = (max_t(there).unwrap(), again.now());
+                assert!(newest >= theirs);
+                assert!(
+                    next > newest,
+                    "after {writes} writes: {next}, stored {newest}"
+                );
+            }
+        }
+        assert!(stored > 0);
+    }
+
+    #[test]
+    fn an_edit_after_bringing_changes_to_a_moved_task_was_killed_is_stamped_after_them() {
+        let copy = json!({"type": "item", "fields": {"title": "a", "formerIds": ["old"]}});
+        killed_while_bringing(
+            &[("new", copy)],
+            |t| json!({"type": "item", "t": t, "fields": {"title": "b"}}),
+            |p| p["fields"]["title"] == "b",
+        );
+    }
+
+    #[test]
+    fn an_edit_after_bringing_check_ins_to_a_moved_routine_was_killed_is_stamped_after_them() {
+        let habit = json!({"type": "habit", "fields": {"title": "a", "formerIds": ["routine"]}});
+        let prefs =
+            json!({"type": "habitPrefs", "fields": {"habit": "new", "formerIds": ["routine"]}});
+        killed_while_bringing(
+            &[("new", habit), ("prefs", prefs)],
+            |t| {
+                let days = json!({"2023-11-14": {"t": t, "fields": {"count": 1}}});
+                let fields = json!({"habit": "routine", "user": "u", "year": 2023, "days": days});
+                json!({"type": "habitLog", "t": t, "fields": fields})
+            },
+            |p| p["type"] == "habitLog" && p["fields"]["habit"] == "new",
+        );
+    }
+
+    /// And for a backup made on a device whose clock ran ahead.
+    #[test]
+    fn an_edit_after_a_restore_was_killed_is_stamped_after_the_backup() {
+        let theirs = Hlc::new("zzzzzz")
+            .unwrap()
+            .now(u64::try_from(Quiet.wall()).unwrap() + 60_000);
+        let other = unlocked(Memory::default());
+        let task = json!({
+            "type": "item", "schema": PAYLOAD_SCHEMA, "t": theirs, "ts": {}, "fields": {"title": "a", "order": "a0"}
+        });
+        put(&other, "a", &task).unwrap();
+        let records = run(other.backup_records()).unwrap().records;
+        let backup = BackupInfo {
+            user_id: "u".into(),
+            spaces: IndexMap::new(),
+        };
+        let mut stored = 0;
+        for writes in 0..8 {
+            let engine = unlocked(Memory::default());
+            engine.now();
+            run(engine.save_clock()).unwrap();
+            engine.storage.room.set(Some(writes));
+            let _ = run(engine.restore_backup(&records, &backup, &RestoreOptions::default()));
+            let again = unlocked(engine.storage);
+            again.storage.room.set(None);
+            if again.storage.records.borrow().contains_key("a") {
+                stored += 1;
+                let next = again.now();
+                assert!(
+                    next > theirs,
+                    "after {writes} writes: {next}, stored {theirs}"
+                );
+            }
+        }
+        assert!(stored > 0);
+    }
+
+    /// A backup's record whose stamps can't be read isn't stored: it would go out with the next
+    /// sync, and no device could take it. The others come back.
+    #[test]
+    fn a_backups_record_that_cant_be_read_is_left_out() {
+        let task = json!({
+            "type": "item", "schema": PAYLOAD_SCHEMA, "t": "0000000rs000aa", "ts": {}, "fields": {"title": "a", "order": "a0"}
+        });
+        let backup = BackupInfo {
+            user_id: "u".into(),
+            spaces: IndexMap::new(),
+        };
+        for (name, value) in [
+            ("type", json!("unheard-of")),
+            ("t", json!("not a time")),
+            ("fields", json!([])),
+        ] {
+            let other = unlocked(Memory::default());
+            put(&other, "a", &task).unwrap();
+            put(&other, "b", &task).unwrap();
+            if let Some(b) = other.storage.records.borrow_mut().get_mut("b") {
+                b.payload.as_mut().unwrap()[name] = value;
+            }
+            let records = run(other.backup_records()).unwrap().records;
+            assert_eq!(records.len(), 2, "{name}");
+            let engine = unlocked(Memory::default());
+            let done = run(engine.restore_backup(&records, &backup, &RestoreOptions::default()));
+            let done = done.unwrap();
+            assert_eq!((done.restored, done.skipped), (1, 1), "{name}");
+            let stored = engine.storage.records.borrow();
+            assert_eq!(stored.keys().collect::<Vec<_>>(), ["a"], "{name}");
+        }
     }
 
     /// A task taken out of the trash whose comments couldn't be marked with it: they still lose

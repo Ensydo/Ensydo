@@ -642,6 +642,7 @@ async fn merge_kept<St: StorageAdapter, T: Transport, Sh: Shell>(
         .current_key_id(&to.space_id)
         .await?
         .unwrap_or_else(|| to.key_id.clone());
+    engine.clock_past(std::iter::once(&ready)).await?;
     let clock = engine.edit_clock();
     let mut next = |previous: &str| clock(previous);
     let r = RecordRef {
@@ -972,6 +973,7 @@ async fn bring_days<St: StorageAdapter, T: Transport, Sh: Shell>(
         id: id.clone(),
         key_id,
     };
+    engine.clock_past(std::iter::once(log)).await?;
     engine
         .write(&target, |cur| {
             let cur = cur.filter(|c| type_of(c) == "habitLog");
