@@ -240,7 +240,8 @@ quarter() {
 }
 case $part in
 tests-1)
-  tests="tap-plus testTapPlus 1500"
+  tests="tap-plus testTapPlus 1500
+swiped-undo testSwipedUndo 60"
   for _ in 1 2; do (while :; do :; done) & burners+=($!); done
   ;;
 tests-2)
