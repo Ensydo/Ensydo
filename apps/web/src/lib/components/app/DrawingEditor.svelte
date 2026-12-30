@@ -69,7 +69,8 @@
     timer = setTimeout(rested, Math.min(KEEP_MS, due - at));
   }
   function rested() {
-    if (!down) return keepNow();
+    // (Not for ever: the browser may not have said that it's up.)
+    if (!down || performance.now() > due + KEEP_MAX_MS) return keepNow();
     timer = setTimeout(rested, 250);
   }
 
