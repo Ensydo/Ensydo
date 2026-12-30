@@ -2784,6 +2784,80 @@ describe('SyncEngine', () => {
         expect(server.records.get(`${other}/${middle}`)?.ciphertext).toBeTruthy();
       });
 
+      it('what was moved offline into a list deleted for good stays where it was if the list has a new owner (AfgZ1ESQ)', async () => {
+        const { server, a, b, inbox, shared, fail } = await flakyDevices();
+        const other = await createList(b, { name: 'Other', order: 'a2' });
+        const task = await createItem(b, inbox, { title: 'mine', order: 'b0' });
+        const parent = await createItem(b, inbox, { title: 'whole', order: 'b1' });
+        const sub = await createItem(b, inbox, { title: 'part', order: 'a0', parent });
+        const twice = await createItem(b, inbox, { title: 'moved on', order: 'b2' });
+        await b.sync();
+        await moveItem(b, task, shared);
+        await moveTree(b, parent, shared);
+        await moveItem(b, await moveItem(b, twice, other), shared);
+        await purgeList(b, shared);
+        // Handed over on another device meanwhile. The first sync doesn't get through.
+        server.roles.set(shared, 'editor');
+        fail.push = true;
+        await expect(b.sync()).rejects.toThrow('network lost');
+        fail.push = false;
+        await b.sync();
+        await b.sync();
+        await a.sync();
+        expect(server.spaces.has(shared)).toBe(true);
+        expect((await b.storage.get(shared))?.payload?.type).toBe('list');
+        for (const id of [task, parent, sub, twice]) {
+          expect(server.records.get(`${inbox}/${id}`)?.ciphertext).toBeTruthy();
+          expect((await b.storage.get(id))?.payload).toBeTruthy();
+          expect((await a.storage.get(id))?.payload).toBeTruthy();
+        }
+        expect(await b.hasChangesToPush()).toBe(false);
+      });
+
+      it('what was moved into a list deleted for good is deleted only once the list is (AfgZ1ESQ)', async () => {
+        const { server, a, b, inbox, shared } = await flakyDevices();
+        const other = await createList(b, { name: 'Other', order: 'a2' });
+        const task = await createItem(b, inbox, { title: 'mine', order: 'b0' });
+        const twice = await createItem(b, inbox, { title: 'moved on', order: 'b1' });
+        const made = await createItem(b, inbox, { title: 'into a new list', order: 'b2' });
+        await b.sync();
+        await moveItem(b, task, shared);
+        await moveItem(b, await moveItem(b, twice, other), shared);
+        await purgeList(b, shared);
+        // And one this device made since: it's gone at once.
+        const own = await createList(b, { name: 'New', order: 'a3' });
+        await moveItem(b, made, own);
+        await purgeList(b, own);
+        const pushes = server.pushes.length;
+        await b.sync();
+        const sent = server.pushes.slice(pushes);
+        const list = sent.findIndex((p) => p.delete_spaces?.includes(shared));
+        const at = (id: string) => sent.findIndex((p) => p.purges?.some((x) => x.id === id));
+        expect(list).toBeGreaterThanOrEqual(0);
+        for (const id of [task, twice]) expect(at(id)).toBeGreaterThan(list);
+        await a.sync();
+        for (const id of [task, twice, made]) {
+          expect(server.records.get(`${inbox}/${id}`)?.ciphertext).toBeFalsy();
+          expect(await a.storage.get(id)).toBeUndefined();
+        }
+        expect(await b.hasChangesToPush()).toBe(false);
+        expect(await b.storage.getMeta('purges')).toBe('[]');
+      });
+
+      it('what was moved into a list deleted for good that the user was removed from stays where it was (AfgZ1ESQ)', async () => {
+        const { server, b, inbox, shared } = await flakyDevices();
+        const task = await createItem(b, inbox, { title: 'mine', order: 'b0' });
+        await b.sync();
+        await moveItem(b, task, shared);
+        await purgeList(b, shared);
+        server.roles.set(shared, 'gone');
+        await b.sync();
+        await b.sync();
+        expect(server.records.get(`${inbox}/${task}`)?.ciphertext).toBeTruthy();
+        expect((await b.storage.get(task))?.payload).toBeTruthy();
+        expect(await b.hasChangesToPush()).toBe(false);
+      });
+
       it("a list an older build kept after the user's removal doesn't stop the rest from syncing (0pTdpHbX)", async () => {
         const { server, a, b, list } = await twoDevices();
         const shared = await createList(a, { name: 'Shared', order: 'a1' });
