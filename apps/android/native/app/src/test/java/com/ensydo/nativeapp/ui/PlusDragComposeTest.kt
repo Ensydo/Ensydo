@@ -709,6 +709,30 @@ class PlusDragComposeTest : NotesComposeTest() {
         rule.onAllNodesWithTag("calendar-drop-chip", useUnmergedTree = true).assertCountEquals(0)
     }
 
+    /** A month's last week is beside +: straight along the bar onto one of its days, it goes there; onto the Inbox target, no day takes it. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun beside_plus_a_months_day_takes_it_too() {
+        calendar(CalendarRange.Month)
+        val plus = bounds("new-task")
+        val cells = rule.onAllNodesWithTag("calendar-month-day").fetchSemanticsNodes().map { it.boundsInRoot }
+        val at = cells.indexOfFirst { plus.center.y > it.top && plus.center.y < it.bottom }
+        assertTrue("a week beside +: $plus in ${cells.last()}", at >= 0)
+        drag(Offset(cells[at].center.x, plus.center.y))
+        assertNotNull(ui.plus.slot)
+        drop()
+        assertEquals(listOf(CalendarSpot(month.weeks[at / 7].days[at % 7].date, null)), spots)
+        assertEquals(0, taps)
+
+        drag(Offset(cells[at].center.x, plus.center.y))
+        assertNotNull(ui.plus.slot)
+        drag2(ui.plus.inbox!!.center)
+        assertNull(ui.plus.slot)
+        assertEquals(PlusOver.Inbox, ui.plus.over)
+        drop()
+        assertEquals(1, spots.size)
+    }
+
     /** The schedule has no hours to drop on: nothing is added, and it's no tap of + either. */
     // @feature:tasks.add-drag-plus
     @Test
