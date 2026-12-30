@@ -1,5 +1,5 @@
 import { HttpError, type SyncEngine } from '@ensydo/kernel';
-import { isPendingKey } from './drawing/drawing';
+import { isOpenKey, isPendingKey } from './drawing/drawing';
 import { sealed } from './sealed-store';
 import type { EnsydoDb } from './storage';
 
@@ -35,7 +35,7 @@ export async function waitingKeys(
 
 /** How many files only this device has yet: logging out would lose them. */
 export const countWaiting = async (db: EnsydoDb | null): Promise<number> =>
-  (await waitingKeys(db, (k) => isPendingKey(k) || isFileKey(k))).length;
+  (await waitingKeys(db, (k) => isPendingKey(k) || isOpenKey(k) || isFileKey(k))).length;
 
 /**
  * Whose file it is now. A task moved to another list is a new record that names the old one in

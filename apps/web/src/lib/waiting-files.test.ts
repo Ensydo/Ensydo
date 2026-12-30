@@ -3,6 +3,7 @@ import {
   createComment,
   createItem,
   createList,
+  decryptFile,
   generateKey,
   HttpError,
   MemoryStorage,
@@ -34,7 +35,14 @@ vi.mock('./uploads.svelte', () => ({ startUpload: () => ({ progress() {}, done()
 const errors = vi.hoisted(() => [] as unknown[]);
 vi.mock('./report', () => ({ reportError: (_: string, err: unknown) => void errors.push(err) }));
 
-vi.mock('./drawing/editor.svelte', () => ({ edit: () => Promise.resolve('{"elements":[]}') }));
+type Edit = (name: string, json: Promise<unknown>, readOnly: boolean, keep?: Keep) => unknown;
+type Keep = (json: string) => unknown;
+const editor = vi.hoisted(() => ({ edit: (() => undefined) as Edit }));
+vi.mock('./drawing/editor.svelte', () => ({
+  edit: (...a: Parameters<Edit>) => Promise.resolve(editor.edit(...a)),
+}));
+// (Excalidraw's own is in e2e/drawings.spec.ts.)
+vi.mock('./drawing/island', () => ({ merge: (...json: string[]) => json.join('+') }));
 
 const { attachFiles, sendWaitingFiles } = await import('./waiting-files');
 const { openDrawing, sendWaitingDrawings } = await import('./drawing/drawings');
@@ -52,6 +60,8 @@ let task: string;
 /** What `put` answers: up, or an error */
 let answer: () => void;
 let puts: string[];
+/** The files on the server, encrypted, by their ID */
+const stored = new Map<string, Uint8Array>();
 let n = 0;
 
 const online = () => dispatchEvent(new Event('online'));
@@ -82,13 +92,15 @@ beforeEach(async () => {
   vi.stubGlobal('removeEventListener', events.removeEventListener.bind(events));
   vi.stubGlobal('dispatchEvent', events.dispatchEvent.bind(events));
   said.length = errors.length = 0;
+  editor.edit = () => '{"elements":[]}';
   refused.clear();
   puts = [];
   answer = () => {};
   const files: FileTransport = {
-    put: async (_space, id) => {
+    put: async (_space, id, _item, data) => {
       answer();
       puts.push(id);
+      stored.set(id, data);
     },
     get: () => Promise.reject(new HttpError(404, 'not found')),
     delete: async () => {},
@@ -362,6 +374,96 @@ describe('a drawing that waits', () => {
     answer = () => {};
     await sendWaitingDrawings(never);
     expect(await filesOf(task)).toHaveLength(1);
+    expect(await countWaiting(db)).toBe(0);
+  });
+});
+
+describe('a drawing whose page goes away with the editor open (bYlq1O45)', () => {
+  const held = new Set<string>();
+  beforeEach(() => {
+    held.clear();
+    const request = async (name: string, ...rest: unknown[]) => {
+      const run = rest.at(-1) as (lock: object | null) => unknown;
+      if (held.has(name)) return run(null);
+      held.add(name);
+      try {
+        return await run({});
+      } finally {
+        held.delete(name);
+      }
+    };
+    vi.stubGlobal('navigator', { locks: { request } });
+  });
+  /** The drawings on the task, as they're on the server */
+  async function drawn() {
+    const p = (await engine.storage.get(task))?.payload;
+    const files = p?.type === 'item' ? Object.entries(p.fields.attachments ?? {}) : [];
+    return Promise.all(
+      files
+        .filter(([, a]) => !a.fields.deletedAt)
+        .map(async ([id, a]) =>
+          new TextDecoder().decode(await decryptFile(stored.get(id)!, a.fields.key)),
+        ),
+    );
+  }
+  /** Draws `scenes` and never closes the editor */
+  async function leaveOpen(...scenes: string[]) {
+    let keep: Keep | undefined;
+    editor.edit = (_n, _j, _r, k) => ((keep = k), new Promise(() => {}));
+    void openDrawing(owner(), null);
+    await vi.waitFor(() => expect(keep).toBeDefined());
+    for (const json of scenes) await keep!(json);
+  }
+  /** The page is gone, its locks with it, and opened again */
+  function newPage() {
+    held.clear();
+    restart();
+  }
+
+  it('is saved as it was last kept, once, and not while it is open', async () => {
+    await leaveOpen('one', 'one two');
+    expect(await countWaiting(db)).toBe(1);
+    // (Another tab's sync does the same.)
+    await sendWaitingDrawings(never);
+    expect(await drawn()).toEqual([]);
+    newPage();
+    await sendWaitingDrawings(never);
+    expect(await drawn()).toEqual(['one two']);
+    expect(await countWaiting(db)).toBe(0);
+    await sendWaitingDrawings(never);
+    expect(puts).toHaveLength(1);
+  });
+
+  it("isn't taken while it's open in a browser without locks", async () => {
+    vi.stubGlobal('navigator', {});
+    await leaveOpen('mine');
+    await sendWaitingDrawings(never);
+    expect(await drawn()).toEqual([]);
+    expect(await countWaiting(db)).toBe(1);
+  });
+
+  it('goes together with a version that waits already', async () => {
+    answer = offline;
+    vi.spyOn(Date.prototype, 'toISOString').mockReturnValue('2026-12-30T10:00:00.000Z');
+    await leaveOpen('left');
+    editor.edit = () => 'closed';
+    void openDrawing(owner(), null);
+    await vi.waitFor(() => expect(said).toHaveLength(1));
+    vi.restoreAllMocks();
+    answer = () => {};
+    newPage();
+    await sendWaitingDrawings(never);
+    expect(await drawn()).toEqual(['left+closed']);
+    expect(await countWaiting(db)).toBe(0);
+  });
+
+  it('is kept only until the editor closes', async () => {
+    editor.edit = async (_n, _j, _r, keep) => {
+      await keep!('half');
+      return 'whole';
+    };
+    await openDrawing(owner(), null);
+    expect(await drawn()).toEqual(['whole']);
     expect(await countWaiting(db)).toBe(0);
   });
 });
