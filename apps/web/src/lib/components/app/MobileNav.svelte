@@ -547,8 +547,7 @@
   /** + over the habits above the tasks (xE8ETN9X), or among the Routines page's (YwdvASCZ): the
    * outline is one spot, a new routine's */
   const habitDrop = $derived(
-    !!add.target &&
-      ('habits' in add.target || 'routine' in add.target || 'routineCategory' in add.target),
+    !!add.target && ('habits' in add.target || 'routine' in add.target || 'category' in add.target),
   );
   /** (A notebook and the Notes view make notes alone: New note is the one spot, GiCPzQ4c.) */
   const zones = $derived(
