@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -25,11 +25,16 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -40,15 +45,15 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.board.BoardCard
 import com.ensydo.nativeapp.screens.board.BoardCardView
 import com.ensydo.nativeapp.screens.board.BoardColumn
-import com.ensydo.nativeapp.screens.board.CARDS_PAD
-import com.ensydo.nativeapp.screens.board.CARD_GAP
+import com.ensydo.nativeapp.screens.board.ColumnCards
 import com.ensydo.nativeapp.screens.board.ColumnsJump
 import com.ensydo.nativeapp.screens.board.RoutinesColumn
 import com.ensydo.nativeapp.screens.board.columnGround
-import com.ensydo.nativeapp.screens.board.columnRoom
 import com.ensydo.nativeapp.screens.board.columnWidth as boardColumnWidth
+import com.ensydo.nativeapp.screens.board.inMiddle
 import com.ensydo.nativeapp.screens.board.isPhone
 import com.ensydo.nativeapp.screens.board.routineAddLabel
+import com.ensydo.nativeapp.screens.board.toMiddle
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.JumpEntry
 import com.ensydo.nativeapp.screens.list.ListOptions
@@ -70,10 +75,15 @@ import com.ensydo.nativeapp.ui.ListMark
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.PlusSpot
+import com.ensydo.nativeapp.ui.PlusTurns
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
+import com.ensydo.nativeapp.ui.plusGroupOf
+import com.ensydo.nativeapp.ui.plusTarget
+import com.ensydo.nativeapp.ui.rememberColumnRoom
 import com.ensydo.nativeapp.ui.turnTo
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -102,6 +112,8 @@ fun AreaBoard(
     routineTaps: RoutineTaps = RoutineTaps(),
     /** A phone's pages, given: an [AreaJump] beside the board turns them. */
     pager: PagerState = rememberAreaPager(board),
+    /** The page the board is on: + held near a column's end folds its header before the cards scroll. */
+    page: LazyListState? = null,
 ) {
     val cards = board.options.view.cards == true
     val lines = board.options.lines
@@ -111,36 +123,51 @@ fun AreaBoard(
     // The area's routines first while it has any (the web's `ListHabits` `column`, 3CA8rO8T).
     val routines = board.routines.isNotEmpty()
     val first = if (routines) 1 else 0
+    // + held at the board's side turns it, a list at a time.
+    val motion = LocalMotion.current
+    val turning = rememberCoroutineScope()
+    var at by remember { mutableStateOf(Rect.Zero) }
+    val sized = modifier.fillMaxWidth().onGloballyPositioned { at = it.boundsInRoot() }.testTag("board")
     if (isPhone()) {
+        PlusTurns(
+            ui, turning, { at },
+            can = { if (it < 0) pager.canScrollBackward else pager.canScrollForward },
+        ) { way -> pager.turnTo((pager.currentPage + way).coerceIn(0, pager.pageCount - 1), motion) }
         HorizontalPager(
             pager,
-            modifier.fillMaxWidth().testTag("board"),
+            sized,
             contentPadding = PaddingValues(horizontal = EDGE),
             pageSize = PeekPage,
             pageSpacing = EDGE,
             snapPosition = SnapPosition.Center,
             key = { if (it < first) ROUTINES else board.columns[it - first].id },
-        ) { page ->
-            if (page < first) {
-                RoutinesColumn(board.routines, addLabel, routineTaps, faces, ui, Modifier.fillMaxWidth())
+        ) { i ->
+            if (i < first) {
+                RoutinesColumn(board.routines, false, addLabel, routineTaps, faces, ui, Modifier.fillMaxWidth())
             } else {
-                ListColumn(board.columns[page - first], cards, lines, board.options.view, ui, onOpenList, onOpenTask, onCheck, Modifier.fillMaxWidth())
+                ListColumn(board.columns[i - first], cards, lines, board.options.view, ui, onOpenList, onOpenTask, onCheck, Modifier.fillMaxWidth(), page)
             }
         }
     } else {
         val width = boardColumnWidth(columnWidth ?: board.options.columnWidth)
+        val state = rememberLazyListState()
+        PlusTurns(
+            ui, turning, { at },
+            can = { if (it < 0) state.canScrollBackward else state.canScrollForward },
+        ) { way -> state.inMiddle()?.let { state.toMiddle((it + way).coerceIn(0, state.layoutInfo.totalItemsCount - 1), motion) } }
         LazyRow(
-            modifier.fillMaxWidth().testTag("board"),
+            sized,
+            state,
             contentPadding = PaddingValues(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (routines) {
                 item(key = ROUTINES, contentType = ROUTINES) {
-                    RoutinesColumn(board.routines, addLabel, routineTaps, faces, ui, Modifier.width(width))
+                    RoutinesColumn(board.routines, false, addLabel, routineTaps, faces, ui, Modifier.width(width))
                 }
             }
             items(board.columns, key = { it.id }, contentType = { "column" }) { col ->
-                ListColumn(col, cards, lines, board.options.view, ui, onOpenList, onOpenTask, onCheck, Modifier.width(width))
+                ListColumn(col, cards, lines, board.options.view, ui, onOpenList, onOpenTask, onCheck, Modifier.width(width), page)
             }
         }
     }
@@ -208,6 +235,7 @@ private fun ListColumn(
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     modifier: Modifier,
+    page: LazyListState?,
 ) {
     val c = LocalColors.current
     val name = column.name.ifEmpty { stringResource(R.string.untitled) }
@@ -217,12 +245,14 @@ private fun ListColumn(
     Column(modifier.fillMaxHeight().testTag("area-column-${column.id}")) {
         val list = rememberLazyListState()
         FingerScrolls(list) { ui.listDragging = it }
-        Column(if (cards) Modifier.columnGround(list, ground) else Modifier) {
+        val room = rememberColumnRoom(ui, column.id, list, page)
+        Column(if (cards) Modifier.columnGround(list, ground) { room.shiftAt(ui, Float.POSITIVE_INFINITY) } else Modifier) {
             PartHeadingRow(
                 PartHead.Section(column.id, name),
                 folded = false,
                 onTap = { onOpenList(column.id) },
-                modifier = Modifier.testTag("area-column-open-${column.id}"),
+                // A list with nothing in it takes + by its name; so does an empty section of one, below.
+                modifier = Modifier.plusTarget(ui, PlusSpot.Section("", column.id).takeIf { !column.hasSections && column.parts.all { it.cards.isEmpty() } }).testTag("area-column-open-${column.id}"),
                 background = ground,
                 lead = { ListMark(false, column.color, column.icon, size = headingIcon()) },
                 end = {
@@ -233,12 +263,7 @@ private fun ListColumn(
                     }
                 },
             )
-            LazyColumn(
-                Modifier.fillMaxWidth().weight(1f, fill = false),
-                state = list,
-                contentPadding = PaddingValues(start = if (cards) CARDS_PAD else 0.dp, end = if (cards) CARDS_PAD else 0.dp, bottom = (if (cards) CARDS_PAD else 0.dp) + columnRoom()),
-                verticalArrangement = Arrangement.spacedBy(if (cards) CARD_GAP else 0.dp),
-            ) {
+            ColumnCards(ui, room, list, cards, Modifier.weight(1f, fill = false)) {
                 for (part in column.parts) {
                     // A part's heading while the list has sections (the tasks without one: "No section").
                     if (column.hasSections) {
@@ -248,7 +273,7 @@ private fun ListColumn(
                                 head,
                                 folded = false,
                                 onTap = null,
-                                modifier = Modifier.testTag("area-section-${column.id}-${part.key}"),
+                                modifier = Modifier.plusTarget(ui, PlusSpot.Section(part.section.orEmpty(), column.id).takeIf { part.cards.isEmpty() }).testTag("area-section-${column.id}-${part.key}"),
                                 tone = tone,
                                 background = ground,
                                 end = { if (part.count > 0) Txt(part.count.toString(), Type.xs, c.mutedForeground) },
@@ -256,7 +281,7 @@ private fun ListColumn(
                         }
                     }
                     items(part.cards, key = { it.id }, contentType = { "card" }) { card ->
-                        BoardCardView(card, cards, lines, view, ui, onOpenTask, onCheck)
+                        BoardCardView(card, cards, lines, view, ui, onOpenTask, onCheck, plusGroupOf(part.head))
                     }
                 }
                 // The cards past the core's cap stay in the list: this opens it.

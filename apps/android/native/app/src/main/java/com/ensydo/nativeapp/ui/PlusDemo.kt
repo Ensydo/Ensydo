@@ -127,7 +127,7 @@ internal fun PlusDemoPlays(ui: Chrome, calm: Boolean, px: Float, home: () -> Rec
     LaunchedEffect(demo, demo.due && still) {
         if (!demo.due || !still) return@LaunchedEffect
         delay(CALM_MS)
-        // (No rows to part, as on a board: later.)
+        // (No rows to part: later.)
         if (home() == null || !ui.plusTeaches || ui.plus.at != null || ui.plusBounds.isEmpty() && ui.plusHeads.none { it.key !is PlusSpot.Routine }) return@LaunchedEffect
         demo.done()
         demo.playing = !reduced
