@@ -261,6 +261,38 @@ describe('Back', () => {
     expect(back).toHaveBeenCalledOnce();
   });
 
+  it('a step that changes while a busy one goes forward to its entry again takes its place (tC557qOX)', async () => {
+    const login = $state<{ on: 'form' | 'two-step' | null }>({ on: 'form' });
+    let busy = true;
+    mount(() =>
+      screenEntry(
+        () => login.on,
+        (on) => {
+          if (busy) return false;
+          login.on = on === 'two-step' ? 'form' : null;
+        },
+      ),
+    );
+    await settle();
+    expect(h.index).toBe(1);
+
+    go(-1);
+    // Back has landed, the way forward again hasn't: the server's answer comes now.
+    await vi.advanceTimersByTimeAsync(30);
+    expect(h.index).toBe(0);
+    busy = false;
+    login.on = 'two-step';
+    await settle();
+    expect([login.on, h.index]).toEqual(['two-step', 1]);
+    expect(h.page.state.layers).toHaveLength(1);
+
+    // Every Back does something.
+    await back();
+    expect([login.on, h.index]).toEqual(['form', 1]);
+    await back();
+    expect([login.on, h.index]).toEqual([null, 0]);
+  });
+
   it('counts an entry as a layer’s only while that is open or closing, not on Forward to it later (wfgdxuBA)', async () => {
     let leave = backEntry(() => {});
     await settle();
