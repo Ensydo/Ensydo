@@ -157,16 +157,27 @@ fn worked(task: &std::path::Path) -> Option<std::time::Duration> {
 /// in seconds would check the machine as well: CI's needs twice as long as another one for the same
 /// text. Three tries, since what disturbs one (a neighbour that takes the cache) can make the whole
 /// look slower; to let a quadratic reader pass, it would have to make the part take over twice as
-/// long.
+/// long. A reader that's as much slower on both isn't seen by that: the whole may take [`MOST`].
 #[cfg(test)]
 pub fn assert_linear(text: impl Fn(usize) -> String, read: fn(&str)) {
+    assert_linear_within(MOST, text, read);
+}
+
+/// The work a whole text may take: far over what any needs (the slowest took 2 s on CI's machines),
+/// so that it checks the reader and not the machine.
+#[cfg(test)]
+const MOST: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// [`assert_linear`], with the work the whole may take.
+#[cfg(test)]
+fn assert_linear_within(most: std::time::Duration, text: impl Fn(usize) -> String, read: fn(&str)) {
     let (part, whole) = (text(4), text(1));
     let start: String = whole.chars().take(20).collect();
     let times = whole.len() * 10 / part.len().max(1);
     assert!((35..=45).contains(&times), "{start:?} isn't four times it");
     let mut tries = vec![];
     for _ in 0..3 {
-        match growth(&start, &part, &whole, read) {
+        match growth(&start, &part, &whole, most, read) {
             None => return,
             Some(slow) => tries.push(slow),
         }
@@ -176,11 +187,13 @@ pub fn assert_linear(text: impl Fn(usize) -> String, read: fn(&str)) {
 
 /// One try of [`assert_linear`]: what `part` and `whole` took if `whole` took over six times as
 /// much (between the four of a linear reader and the sixteen of a quadratic one, nearer to four).
+/// Panics if `whole` took over `most` without that.
 #[cfg(test)]
 fn growth(
     start: &str,
     part: &str,
     whole: &str,
+    most: std::time::Duration,
     read: fn(&str),
 ) -> Option<(std::time::Duration, std::time::Duration)> {
     use std::sync::mpsc::{RecvTimeoutError, channel};
@@ -241,8 +254,12 @@ fn growth(
     let part = wait(STUCK);
     assert!(part <= STUCK, "a part of {start:?} alone took {part:?}");
     let limit = part * 3 + if tells { SLACK } else { LOOK * 2 };
-    let whole = wait(limit);
-    (whole > limit).then_some((part / 2, whole))
+    let whole = wait(limit.min(most));
+    if whole > limit {
+        return Some((part / 2, whole));
+    }
+    assert!(whole <= most, "the whole of {start:?} took {whole:?}");
+    None
 }
 
 #[cfg(all(test, feature = "screens"))]
@@ -282,6 +299,21 @@ mod tests {
             |part| "[".repeat(100_000 / part),
             |text| {
                 let _ = std::hint::black_box(plain_labels(text, "["));
+            },
+        );
+    }
+
+    /// And neither does one that's linear but slow.
+    #[test]
+    #[should_panic(expected = "the whole of")]
+    fn a_slow_reader_does_not_pass_though_it_is_linear() {
+        assert_linear_within(
+            std::time::Duration::from_millis(10),
+            |part| "[".repeat(4_000 / part),
+            |text| {
+                for i in 0..text.len() * 20_000 {
+                    std::hint::black_box(i);
+                }
             },
         );
     }
