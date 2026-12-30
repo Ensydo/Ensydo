@@ -42,6 +42,8 @@ public struct Upload: Hashable, Sendable, Identifiable {
   public let id: String
   public internal(set) var item: String
   public let file: Picked
+  /// The attachment whose place it takes: an edited picture's original.
+  var replaces: String?
   /// 0 to 1, of what the network has to send.
   public var share = 0.0
   /// Why it failed, the core's code; nil while it's under way. It stays, to be tried again.
@@ -165,6 +167,8 @@ public struct CommentFiles: Hashable, Sendable {
     let name: String
     let type: String
     let purpose: Purpose
+    /// `Upload.replaces`.
+    var replaces: String?
   }
 
   /// Keeps a photo or scan made here, there until it's attached (`offerLeft`).
@@ -172,16 +176,34 @@ public struct CommentFiles: Hashable, Sendable {
   nonisolated public func take(_ data: Data, name: String, type: String, for purpose: Purpose) async
     -> Picked?
   {
+    taken(Taken(name: name, type: type, purpose: purpose)) {
+      try data.write(to: $0, options: [.atomic, Transfers.protection])
+    }
+  }
+
+  nonisolated private func taken(_ what: Taken, _ write: (URL) throws -> Void) -> Picked? {
     let id = UUID().uuidString + ".taken"
     let note = note(id)
-    let made = keep(name, type, as: taken.appendingPathComponent(id)) { file in
+    let made = keep(what.name, what.type, as: taken.appendingPathComponent(id)) { file in
       // What it's for comes first: a photo never lies here without it.
-      try JSONEncoder().encode(Taken(name: name, type: type, purpose: purpose))
-        .write(to: note, options: [.atomic, Transfers.protection])
-      try data.write(to: file, options: [.atomic, Transfers.protection])
+      try JSONEncoder().encode(what).write(to: note, options: [.atomic, Transfers.protection])
+      try write(file)
     }
     if made == nil { try? FileManager.default.removeItem(at: note) }
     return made
+  }
+
+  /// `file` of a task or comment, edited: `write` puts the edited one where it's told. Kept as a
+  /// photo taken here is, until it has the original's place (`replace`).
+  // @feature:attachments.edit-picture
+  nonisolated public func edited(
+    _ file: Attachment, of item: String, _ write: @Sendable (URL) throws -> Void
+  ) async -> Picked? {
+    let to = PictureFormat(of: file.type, file.name)
+    let purpose = Purpose(task: item, comment: false)
+    // One of a task that isn't added yet is swapped on its card.
+    let replaces = purpose == .newTask ? nil : file.id
+    return taken(Taken(name: to.name, type: to.type, purpose: purpose, replaces: replaces), write)
   }
 
   /// Takes over a file that lies elsewhere in the app's reach, moved and not copied: it's either
@@ -222,9 +244,9 @@ public struct CommentFiles: Hashable, Sendable {
   @discardableResult
   func offerLeft() async -> [Picked] {
     let taken = taken
-    let left: [(Picked, Purpose)] = await Task.detached {
+    let left: [(Picked, Taken)] = await Task.detached {
       let names = (try? FileManager.default.contentsOfDirectory(atPath: taken.path)) ?? []
-      return names.filter { $0.hasSuffix(".json") }.compactMap { name -> (Picked, Purpose, Date)? in
+      return names.filter { $0.hasSuffix(".json") }.compactMap { name -> (Picked, Taken, Date)? in
         let note = taken.appendingPathComponent(name)
         let id = String(name.dropLast(5))
         let facts = try? FileManager.default.attributesOfItem(
@@ -239,20 +261,23 @@ public struct CommentFiles: Hashable, Sendable {
           let its = try? JSONDecoder().decode(Taken.self, from: data)
         else { return nil }
         return (
-          Picked(id: id, name: its.name, type: its.type, size: size), its.purpose,
+          Picked(id: id, name: its.name, type: its.type, size: size), its,
           facts?[.modificationDate] as? Date ?? .distantPast
         )
       }.sorted { $0.2 < $1.2 }.map { ($0.0, $0.1) }
     }.value
     var new: [Picked] = []
-    for (file, purpose) in left {
+    for (file, its) in left {
+      let purpose = its.purpose
       if purpose == .newTask {
         new.append(file)
       } else if purpose.comment {
         comments[purpose.task, default: CommentFiles()].files.append(file)
       } else {
         uploads.append(
-          Upload(id: UUID().uuidString, item: purpose.task, file: file, problem: "interrupted"))
+          Upload(
+            id: UUID().uuidString, item: purpose.task, file: file, replaces: its.replaces,
+            problem: "interrupted"))
       }
     }
     return new
@@ -319,18 +344,36 @@ public struct CommentFiles: Hashable, Sendable {
     let now = clock()
     problems[item] = nil
     for (i, file) in files.enumerated() {
-      let transfer = UUID().uuidString
-      uploads.append(Upload(id: transfer, item: item, file: file))
       let at = now.addingTimeInterval(Double(i) / 1000)
-      let taken = send([
-        "event": "attach", "item": .string(item), "transfer": .string(transfer),
-        "source": .string(file.id), "size": .int(file.size), "name": .string(file.name),
-        "kind": .string(file.type),
-        "addedAt": .string(at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))),
-      ])
-      if !taken { change(transfer) { $0.problem = "not_open" } }
+      start(
+        Upload(id: UUID().uuidString, item: item, file: file),
+        [
+          "event": "attach",
+          "addedAt": .string(at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))),
+        ])
     }
     tellBusy()
+  }
+
+  /// An edited picture takes the place of attachment `id`, which goes only once this one is there.
+  // @feature:attachments.edit-picture
+  public func replace(_ id: String, on item: String, with file: Picked) {
+    problems[item] = nil
+    start(
+      Upload(id: UUID().uuidString, item: item, file: file, replaces: id),
+      ["event": "replace", "id": .string(id)])
+    tellBusy()
+  }
+
+  private func start(_ upload: Upload, _ event: [String: JSON]) {
+    let file = upload.file
+    uploads.append(upload)
+    let taken = send(
+      event.merging([
+        "item": .string(upload.item), "transfer": .string(upload.id), "source": .string(file.id),
+        "size": .int(file.size), "name": .string(file.name), "kind": .string(file.type),
+      ]) { $1 })
+    if !taken { change(upload.id) { $0.problem = "not_open" } }
   }
 
   private func tellBusy() {
@@ -343,7 +386,12 @@ public struct CommentFiles: Hashable, Sendable {
   public func retry(_ upload: Upload) {
     guard upload.problem != nil, uploads.contains(where: { $0.id == upload.id }) else { return }
     uploads.removeAll { $0.id == upload.id }
-    attach([upload.file], to: upload.item)
+    // The original went meanwhile: what was made of it is a file of its own.
+    if let id = upload.replaces, upload.problem != "not_found" {
+      replace(id, on: upload.item, with: upload.file)
+    } else {
+      attach([upload.file], to: upload.item)
+    }
   }
 
   /// Stops one under way, or lets a failed one go.
@@ -358,6 +406,11 @@ public struct CommentFiles: Hashable, Sendable {
 
   public func remove(_ id: String, from item: String) {
     _ = send(["event": "remove", "item": .string(item), "id": .string(id)])
+  }
+
+  /// Undoes `replace`: `old` is back and `id`, the edited one, goes.
+  func putBack(_ old: String, for id: String, on item: String) {
+    _ = send(["event": "putBack", "item": .string(item), "id": .string(id), "old": .string(old)])
   }
 
   public func restore(_ id: String, to item: String) {
@@ -603,7 +656,7 @@ public struct CommentFiles: Hashable, Sendable {
     settle(transfer, result)
     guard let upload = uploads.first(where: { $0.id == transfer }) else { return }
     let code = result["code"]?.string
-    if result["outcome"] == "attached" || code == "cancelled" {
+    if result["outcome"] == "attached" || result["outcome"] == "replaced" || code == "cancelled" {
       uploads.removeAll { $0.id == transfer }
       drop([upload.file])
     } else {
