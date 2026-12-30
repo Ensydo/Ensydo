@@ -171,6 +171,7 @@ page-loading testAPageStillLoading 60
 paste-picture testPasteAPicture
 new-task-files testFilesOnANewTask 60
 edit-picture testEditPicture 110
+picture-restart testPictureSurvivesARestart 100
 drawing testDrawing 130
 saved-filter testSavedFilter 70
 formatted-notes testFormattedNotes 70
