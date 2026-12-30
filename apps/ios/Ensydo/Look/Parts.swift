@@ -383,10 +383,11 @@ extension View {
 }
 
 extension View {
-  /// Over the page, on iOS' own glass; before iOS 26 on its material.
+  /// Over the page, on iOS' own glass; before iOS 26 on its material. Not `interactive()` glass: on
+  /// a busy phone that took the touch of about one tap in thirty from the button on it.
   @ViewBuilder func floating(in shape: some Shape = Capsule()) -> some View {
     if #available(iOS 26, *) {
-      glassEffect(.regular.interactive(), in: shape)
+      glassEffect(.regular, in: shape)
     } else {
       background(.regularMaterial, in: shape)
         .shadow(color: .black.opacity(0.14), radius: 14, y: 5)
