@@ -52,6 +52,7 @@ class StuckHeadComposeTest : NotesComposeTest() {
     private lateinit var view: View
     private lateinit var state: LazyListState
     private var folded by mutableStateOf(emptySet<String>())
+    private var list by mutableStateOf(sampleDoneList)
     private val ui = Chrome()
 
     /** The laid-out px of the header with its status bar: where the titles stay is just above its end. */
@@ -66,7 +67,7 @@ class StuckHeadComposeTest : NotesComposeTest() {
                     CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) {
                         Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                             ListContent(
-                                ScreenState.Ready(sampleDoneList), folded, ui, PageHead("Work", LucidePaths.List, LocalColors.current.violet500), "route-list", state,
+                                ScreenState.Ready(list), folded, ui, PageHead("Work", LucidePaths.List, LocalColors.current.violet500), "route-list", state,
                                 {}, { _, _ -> }, {}, {}, {}, { folded = if (it in folded) folded - it else folded + it }, {},
                                 sections = SectionActions({ _, _ -> }, { _, _ -> }, {}), notesCore = FakeNotesCore(),
                             )
@@ -232,6 +233,20 @@ class StuckHeadComposeTest : NotesComposeTest() {
         assertEquals(before + at.bottom - line - 8, ui.plus.top, 1f)
         scrollTo(0)
         assertEquals(before, ui.plus.top, 1f)
+    }
+
+    /** Shown as a board while a title stays: none does any more, and + may go up to the header again. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun withoutTitlesNothingIsCovered() {
+        show()
+        val plain = ui.plus.top
+        scrollTo(330)
+        assertTrue(ui.plus.top > plain)
+        list = sampleDoneList.copy(board = true)
+        rule.waitForIdle()
+        assertEquals(0, rule.onAllNodes(stays).fetchSemanticsNodes().size)
+        assertEquals(plain, ui.plus.top, 1f)
     }
 
     @Test
