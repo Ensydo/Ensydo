@@ -66,11 +66,19 @@
     await tick();
     const e = cards.find((x) => x.key === key);
     cards = cards.map((x) => (x.key === key ? { ...x, open: false } : x));
+    // (Not when it was closed meanwhile, by Escape, a press beside it or another card: the chain
+    // stops there. The next card opened all the same and stayed, empty; AGvzrtMO.)
+    const goesOn = addBar.newCard?.key === key && addBar.chaining;
     if (addBar.newCard?.key === key) addBar.newCard = null;
     // (brA9mCfX, QAot4uCi) Shift+Enter added a task: the next one's card right below it, the two
     // handing over without motion and the list kept stepped back.
     if (again !== key || !e?.added) return;
     again = null;
+    if (!goesOn) {
+      going.delete(key);
+      addBar.chaining = false;
+      return;
+    }
     addBar.openNewCard(
       {
         section: e.place.section,
