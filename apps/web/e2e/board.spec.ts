@@ -1521,6 +1521,48 @@ test('phone board: a quick flick turns one column', async ({ browser }) => {
   await ctx.close();
 });
 
+// XGaGiSrD: as in the Android app, from the first column and from one between.
+// @feature:board.phone-swipe-columns
+test('phone board: a gentle flick turns one column, a small slow nudge none', async ({
+  browser,
+}) => {
+  const { ctx, a } = await longBoard(browser);
+  const board = a.getByTestId('board');
+  const middle = () =>
+    board.evaluate((el) => {
+      const off = [...el.querySelectorAll('[data-testid=column]')].map((c) => {
+        const r = c.getBoundingClientRect();
+        return Math.abs(r.left + r.width / 2 - 195);
+      });
+      return off.indexOf(Math.min(...off));
+    });
+  const cdp = await ctx.newCDPSession(a);
+  /** A finger to the left over this part of the screen (its events' own times, k7TdVTWu above); then where the board rests. */
+  const flick = async (part: number, ms: number) => {
+    const t0 = Date.now() / 1000;
+    const moves = ms / 10;
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', i: number) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x: 340 - (390 * part * i) / moves, y: 500 }],
+        timestamp: t0 + i * 0.01,
+      });
+    await touch('touchStart', 0);
+    for (let i = 1; i <= moves; i++) {
+      await touch('touchMove', i);
+      await a.waitForTimeout(10);
+    }
+    await touch('touchEnd', moves);
+    await a.waitForTimeout(900);
+    return middle();
+  };
+  expect(await flick(0.05, 500), 'a nudge').toBe(0);
+  expect(await flick(0.15, 200), 'gentle').toBe(1);
+  expect(await flick(0.05, 500), 'a nudge between').toBe(1);
+  expect(await flick(0.25, 120), 'short and quick').toBe(2);
+  await ctx.close();
+});
+
 test("phone board: a task's link scrolls the board to its column (far right, and in Completed)", async ({
   browser,
 }) => {
