@@ -160,6 +160,8 @@ export interface Restored {
    * trash or taken out of it (`QueuedPurge.trashed`)
    */
   deleted: Map<string, string>;
+  /** …and all of those, with the comments that went with their task (never in the trash themselves) */
+  queued: Set<string>;
 }
 
 /**
@@ -492,6 +494,7 @@ export function restoredTo(
     join: false,
     joined: new Set(),
     deleted: new Map(),
+    queued: new Set(),
   };
 }
 
@@ -555,7 +558,10 @@ export async function restore(
   const c = restoredTo(b, into.id, ids);
   expect([...c.left].filter((l) => !stayOut.includes(l))).toEqual([]);
   c.join = !!o.join;
-  for (const { id, trashed } of purges) if (trashed) c.deleted.set(id, trashed);
+  for (const { id, trashed } of purges) {
+    c.queued.add(id);
+    if (trashed) c.deleted.set(id, trashed);
+  }
   c.joined = new Set(
     Object.keys(ids.spaces).filter(
       (s) => s !== b.from && o.join && were.has(ids.spaces[s]!) && !again.has(ids.spaces[s]!),
@@ -807,7 +813,7 @@ export async function expectNewer(
     goes.difference(stays).union(others?.gone ?? new Set()),
     async (gone) => {
       const over = new Set<string>();
-      for (const r of now.filter((n) => c.deleted.has(n.id) && !here.has(n.id))) {
+      for (const r of now.filter((n) => c.queued.has(n.id) && !here.has(n.id))) {
         const last = await into.engine.storage.get(r.id);
         if (!last) continue;
         const is = values(last.payload);
