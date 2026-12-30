@@ -872,6 +872,7 @@ describe('a routine whose move was cut off, there twice until the next start', (
     synced: boolean,
     from: 'Home' | 'Only me' = 'Home',
     to: 'Flat' | 'Only me' = 'Flat',
+    before?: (a: SyncEngine, id: string, home: string) => Promise<void>,
   ) {
     const server = new FakeServer();
     const masterKey = await generateKey();
@@ -889,6 +890,7 @@ describe('a routine whose move was cut off, there twice until the next start', (
     const id = await routine(a, from === 'Home' ? home : null);
     await updateHabit(a, id, { reminders: ['08:00'], category: 'health' });
     await setCheckin(a, id, day, { count: 1 });
+    await before?.(a, id, home);
     if (synced) await a.sync();
     storage.left = 2;
     void moveHabit(a, id, to === 'Flat' ? flat : null);
@@ -907,7 +909,7 @@ describe('a routine whose move was cut off, there twice until the next start', (
     };
     /** Another member's app, which hadn't heard of the move. */
     const other = () => start(new MemoryStorage());
-    return { tab: a, home, flat, id, copy, again, other };
+    return { tab: a, storage, home, flat, id, copy, again, other };
   }
 
   for (const synced of [true, false]) {
@@ -964,7 +966,11 @@ describe('a routine whose move was cut off, there twice until the next start', (
 
   it("out of a list: stays there too where another member checked in since, whose days don't go along", async () => {
     for (const since of ['the same year', 'a new year', 'nothing'] as const) {
-      const c = await cutOff(true, 'Home', 'Only me');
+      // Her first day is in what the move copied.
+      const first = '2026-01-07';
+      const c = await cutOff(true, 'Home', 'Only me', (a, id, home) =>
+        annaChecksIn(a, id, home, first),
+      );
       const b = await c.other();
       await b.sync();
       const date = since === 'a new year' ? '2027-01-01' : '2026-01-08';
@@ -979,13 +985,39 @@ describe('a routine whose move was cut off, there twice until the next start', (
         if (since !== 'nothing')
           expect(await counts(d, c.id), since).toEqual({
             [FAKE_USER_ID]: { [day]: 1 },
-            [anna]: { [date]: 1 },
+            [anna]: { [first]: 1, [date]: 1 },
           });
       }
       await b.sync();
       expect((await counts(b, c.id))[anna], since).toEqual(
-        since === 'nothing' ? undefined : { [date]: 1 },
+        since === 'nothing' ? undefined : { [first]: 1, [date]: 1 },
       );
+    }
+  });
+
+  it("out of a list: stays there too while something in the list can't be read yet", async () => {
+    for (const what of ['a day more', 'a new year'] as const) {
+      const c = await cutOff(true, 'Home', 'Only me', (a, id, home) =>
+        annaChecksIn(a, id, home, '2026-01-07'),
+      );
+      const logs = await payloads(c.tab, 'habitLog');
+      const { id: her } = logs.find((r) => (r.payload as HabitLogPayload).fields.user === anna)!;
+      const hers = (await c.storage.get(her))!;
+      // Under a key of the list that this device doesn't have yet
+      const id = what === 'a day more' ? hers.id : 'her-new-year';
+      await c.storage.modify([id], (r) => ({
+        ...(r ?? { ...hers, id, payload: null, dirty: false, synced: null }),
+        pending: {
+          id,
+          space_id: c.home,
+          key_id: `${c.home}:99`,
+          seq: hers.seq + 1000,
+          ciphertext: new Uint8Array(64),
+        },
+      }));
+      const d = await c.again();
+      const ids = (await payloads(d, 'habit')).map((r) => r.id).sort();
+      expect(ids, what).toEqual([c.copy, c.id].sort());
     }
   });
 

@@ -894,7 +894,8 @@ impl CutMove {
     }
 
     /// Whether another member checked in to a routine since it was copied out of their list: their
-    /// check-ins don't follow it there (`bring_days`), so they'd be gone with the old one.
+    /// check-ins don't follow it there (`bring_days`), so they'd be gone with the old one. Something
+    /// in the list that can't be read yet (its key comes later) may be one.
     async fn others_checked_in<St: StorageAdapter, T: Transport, Sh: Shell>(
         &self,
         engine: &SyncEngine<St, T, Sh>,
@@ -906,6 +907,10 @@ impl CutMove {
         let copy = engine.storage.get(copy).await?;
         if !is_routine(&self.copied) || copy.is_none_or(|c| c.space_id != me) {
             return Ok(false);
+        }
+        let unread = engine.storage.pending().await?;
+        if unread.iter().any(|r| r.space_id == was.space_id) {
+            return Ok(true);
         }
         let logs = habits::logs_of(engine, &was.space_id, &was.id).await?;
         Ok(logs.iter().any(|now| {
