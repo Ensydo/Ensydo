@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.routines
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.assertIsEnabled
@@ -106,6 +107,30 @@ class RoutineShareComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("routine-share-go").assertIsNotEnabled()
         rule.onAllNodesWithTag("routine-share-tick")[1].performClick()
         assertEquals(listOf(listOf(SharePick(id = "sam"), SharePick(id = "kim"))), picks)
+    }
+
+    /** Picks made before the list's people are known would hold only the new one, and Share would take the others out (QTZysZZ4). */
+    // @feature:habits.share @feature:share.routines
+    @Test
+    fun nobody_is_picked_until_the_lists_people_are_known() {
+        val known = mutableStateOf(false)
+        val model = sheet(0)
+        rule.setContent {
+            EnsydoTheme {
+                RoutineShare(model.copy(ready = known.value), model.picks, true, onPicks = { picks += it }, onMode = {}, onShare = {})
+            }
+        }
+        rule.onAllNodesWithTag("routine-share-tick")[0].performClick()
+        assertEquals(emptyList<List<SharePick>>(), picks)
+        rule.onNodeWithTag("routine-share-someone-new").performScrollTo().performClick()
+        rule.onNodeWithTag("routine-share-new-email").performTextInput("ada@example.com")
+        rule.onNodeWithTag("routine-share-new-add").assertIsNotEnabled().performClick()
+        assertEquals(emptyList<List<SharePick>>(), picks)
+        // Known now: what was typed is still there.
+        known.value = true
+        rule.onNodeWithTag("routine-share-new-add").assertIsEnabled().performClick()
+        rule.onAllNodesWithTag("routine-share-tick")[0].performScrollTo().performClick()
+        assertEquals(listOf(listOf(SharePick(email = "ada@example.com")), listOf(SharePick(id = "sam"))), picks)
     }
 
     // @feature:habits.share
