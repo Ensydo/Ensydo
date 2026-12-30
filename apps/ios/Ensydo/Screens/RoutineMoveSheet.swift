@@ -5,6 +5,25 @@ import SwiftUI
 struct RoutineMoveSheet: View {
   let id: String
   let hub: ScreenHub
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text("Move to a list…").type(Typography.sheetTitle).foregroundStyle(Tone.foreground)
+        .accessibilityAddTraits(.isHeader)
+        .padding(.top, 28).padding(.bottom, 8).padding(.horizontal, 20)
+      RoutinePlaces(id: id, hub: hub)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .presentationDetents([.medium, .large])
+    .presentationDragIndicator(.visible)
+    .presentationBackground(Tone.card)
+  }
+}
+
+/// Where a routine can go, and the button that moves it and closes the sheet.
+struct RoutinePlaces: View {
+  let id: String
+  let hub: ScreenHub
   @State private var pick: RoutineMove.Pick?
   @State private var model: ScreenModel<RoutineMove>
   /// What was read last stays while the next pick is.
@@ -20,9 +39,6 @@ struct RoutineMoveSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text("Move to a list…").type(Typography.sheetTitle).foregroundStyle(Tone.foreground)
-        .accessibilityAddTraits(.isHeader)
-        .padding(.top, 28).padding(.bottom, 8).padding(.horizontal, 20)
       if let shown {
         ScrollView { places(shown).padding(.horizontal, 16).padding(.bottom, 12) }
           .scrollBounceBehavior(.basedOnSize)
@@ -31,10 +47,6 @@ struct RoutineMoveSheet: View {
         Spacer(minLength: 0)
       }
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .presentationDetents([.medium, .large])
-    .presentationDragIndicator(.visible)
-    .presentationBackground(Tone.card)
     .task(id: pick) {
       let model = ScreenModel<RoutineMove>(.routineMove(id, pick), hub)
       self.model = model
