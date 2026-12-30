@@ -16,9 +16,12 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Looked
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -33,8 +36,13 @@ open class RoutineSheetTest : NotesComposeTest() {
 
     private fun json(file: String) = JSONObject(javaClass.getResource("/$file.json")!!.readText())
 
+    /** How the core's writes ended. */
+    private val ends = MutableSharedFlow<String>(extraBufferCapacity = 4)
+
     /** The core's sample screens. */
     private val screens = object : ScreenSource {
+        override val checkins: Flow<String> get() = ends
+
         override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
             onChange()
             return AutoCloseable {}
@@ -81,6 +89,23 @@ open class RoutineSheetTest : NotesComposeTest() {
         assertEquals(0, count("routine-move"))
         assertEquals(0, count("routine-menu"))
         assertEquals(1, count("routine-details"))
+    }
+
+    /** Moved again while the first move was still being saved: both end at once, and its details follow it all the way (1gWBt7gI). */
+    // @feature:habits.move
+    @Test
+    fun movedTwiceInARowItsDetailsFollowBothMoves() {
+        show()
+        fun moved(id: String, to: String) =
+            assertTrue(ends.tryEmit("""{"call":"routineMoved","id":"$id","moved":"$to","name":"Read","list":null,"listName":null,"toast":false}"""))
+        rule.runOnUiThread {
+            moved("h", "h-a")
+            moved("h-a", "h-b")
+            // Both are here before the page is drawn again.
+            Thread.sleep(300)
+        }
+        rule.await { rule.waitForIdle(); open != "h" }
+        assertEquals("h-b", open)
     }
 
     /** Another routine's reminder tapped while Share is open: the first one's picks don't wait for it. */

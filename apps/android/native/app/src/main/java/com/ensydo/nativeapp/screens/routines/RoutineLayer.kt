@@ -10,6 +10,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.DisposableEffect
@@ -65,7 +66,16 @@ fun BoxScope.RoutineLayer(
     /** Outside the Routines page: its ⋯ has All routines, which goes there. */
     all: Boolean = false,
 ) {
-    val openNow by rememberUpdatedState(open)
+    // The routine open now: [open], and at once the one a move made of it, so the next move's end
+    // finds it before the page is drawn again (1gWBt7gI).
+    val openNow = remember { mutableStateOf(open) }
+    SideEffect { openNow.value = open }
+    val follow = { from: String?, to: String ->
+        if (openNow.value == from) {
+            openNow.value = to
+            onOpen(to)
+        }
+    }
     var ask by remember { mutableStateOf<DayAsk?>(null) }
     // The page's one toast (a check-in's, a write's or Share's), shown in its one host.
     var toast by remember { mutableStateOf<RoutineToast?>(null) }
@@ -89,14 +99,14 @@ fun BoxScope.RoutineLayer(
                 is CheckinEnd.Toast, is CheckinEnd.Set, is CheckinEnd.CategoryDeleted, CheckinEnd.Failed, CheckinEnd.NotYet, CheckinEnd.LeaveFailed -> toast = RoutineToast.Checkin(end)
                 // Left: its details close (`list-actions.svelte.ts` `confirmLeave`).
                 is CheckinEnd.Left -> {
-                    if (openNow == end.id) onOpen(null)
+                    if (openNow.value == end.id) onOpen(null)
                     toast = RoutineToast.Checkin(end)
                 }
                 // (the page opens its name: [RoutinesScreen])
                 is CheckinEnd.CategoryAdded -> {}
                 // A move makes a new routine: its details open that one (`habits.svelte.ts` `moveTo`).
                 is CheckinEnd.Moved -> {
-                    if (openNow == end.id) onOpen(end.moved)
+                    follow(end.id, end.moved)
                     if (end.toast) toast = RoutineToast.Checkin(end)
                 }
             }
@@ -113,7 +123,7 @@ fun BoxScope.RoutineLayer(
     LaunchedEffect(vm) {
         vm.shares.collect { end ->
             // A move makes a new routine: its details open that one (`habits.svelte.ts` `moveTo`).
-            if (end.moved != null && end.id != null && openNow == end.id) onOpen(end.moved)
+            if (end.moved != null && end.id != null) follow(end.id, end.moved)
             end.toast?.let { toast = RoutineToast.Shared(it) }
         }
     }
