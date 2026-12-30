@@ -5,7 +5,7 @@ import { test } from './helpers';
  * Mermaid diagrams in descriptions are other members' text (Wg6OcCgl): drawing one must never run
  * a script, load anything, link anywhere or restyle the app, whatever the text tries. The real
  * drawing path (lib/diagram-render.ts: strict Mermaid, then DOMPurify with our hooks) in a real
- * browser, through the diagram lab's probe; the drawn SVG is put in the page and watched.
+ * browser, through the motion lab's probe; the drawn SVG is put in the page and watched.
  */
 
 type Probe = {
@@ -106,7 +106,7 @@ function findings(page: Page, svg: string): Promise<string[]> {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/dev/diagram');
+  await page.goto('/dev/motion');
   await page.waitForFunction(() => 'diagramProbe' in window);
 });
 
@@ -141,7 +141,7 @@ test('hostile diagrams draw as plain shapes, or not at all', async ({ page }) =>
   await page.waitForTimeout(500);
   expect(seen).toEqual([]);
   // Nothing restyled the page around it.
-  await expect(page.getByRole('heading', { name: 'Diagram lab' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Motion lab' })).toBeVisible();
   expect(await page.evaluate(() => getComputedStyle(document.body).display)).not.toBe('none');
 });
 
