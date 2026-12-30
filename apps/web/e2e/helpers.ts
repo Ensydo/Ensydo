@@ -161,8 +161,11 @@ export const cardLeft = (page: Page) =>
       const raw = history.state?.['sveltekit:metadata']?.state;
       const flat = raw ? JSON.parse(raw) : null;
       if (!flat || !flat[flat[0].sheet]) return true;
-      return [...document.querySelectorAll('[data-testid=task-detail]')].some((e) =>
-        (e as HTMLElement).checkVisibility(),
+      // (A closing card still holds its details; it has given up its own test id by then.)
+      return [...document.querySelectorAll('[data-testid=task-detail]')].some(
+        (e) =>
+          !e.closest('[data-float-card]:not([data-testid])') &&
+          (e as HTMLElement).checkVisibility(),
       );
     },
     undefined,
