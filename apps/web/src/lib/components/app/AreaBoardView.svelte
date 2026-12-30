@@ -69,6 +69,7 @@
               <ChevronRight class="text-muted-foreground size-3.5 shrink-0" />
             </HeadingButton>
           </h2>
+          {#if !groups.length}<div data-add-start="" data-add-list={sub.id}></div>{/if}
           <!-- Room around the cards inside the scroller, as in BoardColumn, so their outline and
                the open one's ring aren't cut off. -->
           <div
@@ -87,6 +88,8 @@
                     <span class="font-normal">{g.tasks.length || ''}</span>
                   </h3>
                 {/if}
+                <!-- Where + dragged in opens its room while there's no card (drop-room) -->
+                <div data-add-start={g.section?.id ?? ''} data-add-list={sub.id}></div>
                 <ul>
                   <WindowedRows
                     items={config.sort === 'manual'

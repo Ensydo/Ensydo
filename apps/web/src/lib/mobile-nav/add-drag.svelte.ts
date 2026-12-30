@@ -12,6 +12,7 @@ import { fade } from 'svelte/transition';
 import { tick } from '#lib/haptics.js';
 import { tips } from '#lib/tips.svelte.js';
 import { calendarDrop } from '#lib/calendar-range.svelte.js';
+import type { BoardUi } from '#lib/workspace/board.svelte.js';
 import type { Tool } from '#lib/workspace/navigation.svelte.js';
 import { noteAt, SPOT_GAP, TASK_SHARE } from './add-spots.js';
 import { demoDone, tappedAdd } from './add-demo.js';
@@ -67,6 +68,8 @@ export function addDrag(p: {
   readonly droppable: boolean;
   /** Only notes are made here (a notebook, the Notes view): the outline is New note alone */
   readonly notesOnly?: boolean;
+  /** The board shown, if any: + held at the screen's side turns it by a column */
+  readonly board: Pick<BoardUi, 'boardEl' | 'edgeScroll'>;
   onadd: () => void;
   /** Let go in the list or on the Inbox: `note` when over the outline's New note spot */
   onaddat: (target: Exclude<DropTarget, { calendar: string }>, kind?: 'note') => void;
@@ -346,9 +349,29 @@ export function addDrag(p: {
   const EDGE_PX = 80;
   /** This drag has been above the list's bottom edge (where + starts) */
   let leftBottom = false;
+  /** How far the board was scrolled sideways when last aimed at */
+  let boardAt = 0;
+  /** At the screen's side: the board turns by a column, and what's under the finger with it. */
+  function turnBoard(x: number, y: number) {
+    const near = nearTargets(x, y) || !p.droppable;
+    const all = columns();
+    const shown = shownColumn(all);
+    // (Not on to the last one, Completed's: + doesn't go in there.)
+    const more = (x < innerWidth / 2 ? all.slice(0, shown) : all.slice(shown + 1)).some(
+      (el) => !el.matches('[data-testid=board-end]'),
+    );
+    const held = p.board.edgeScroll(near || !more ? null : x, true);
+    const left = p.board.boardEl?.scrollLeft ?? 0;
+    const turned = left !== boardAt;
+    boardAt = left;
+    if (turned && !near) aim(x, y);
+    if (held || turned) scrollFrame ||= requestAnimationFrame(edgeScroll);
+  }
   function edgeScroll() {
     scrollFrame = 0;
-    if (!drag || nearTargets(drag.x, drag.y)) return;
+    if (!drag) return;
+    turnBoard(drag.x, drag.y);
+    if (nearTargets(drag.x, drag.y)) return;
     const el = scroller ?? document.scrollingElement;
     if (!el) return;
     const r = scroller ? scroller.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
@@ -368,7 +391,7 @@ export function addDrag(p: {
     el.scrollTop += Math.sign(into) * Math.min(18, 2 + Math.abs(into) / 5);
     // What's under the finger changed with it.
     if (el.scrollTop !== from) aim(drag.x, drag.y);
-    scrollFrame = requestAnimationFrame(edgeScroll);
+    scrollFrame ||= requestAnimationFrame(edgeScroll);
   }
   /** The nearest thing that scrolls up and down under the finger, in the list */
   function scrollerAt(under: Element[]): HTMLElement | null {
@@ -435,6 +458,19 @@ export function addDrag(p: {
   const buzz = () => {
     if (!demo) tick();
   };
+  /** The board's columns, the one its Completed is in and its Add section's as well */
+  const columns = () =>
+    [...(p.board.boardEl?.children ?? [])].filter(
+      (el) => el.matches('[data-testid=board-end]') || el.querySelector('[data-board-column]'),
+    );
+  /** The one in the middle of the screen (the next ones peek in at its sides), in `all` */
+  function shownColumn(all: Element[]) {
+    const off = all.map((el) => {
+      const r = el.getBoundingClientRect();
+      return Math.abs(r.left + r.width / 2 - innerWidth / 2);
+    });
+    return off.indexOf(Math.min(...off));
+  }
   function aim(x: number, y: number) {
     const before = target;
     const noteBefore = note;
@@ -454,6 +490,10 @@ export function addDrag(p: {
       return;
     }
     target = null;
+    // On a board only into the column shown: held at the screen's side, + is over the next one's
+    // edge until the board has turned.
+    const all = columns();
+    const column = all[shownColumn(all)];
     // Just left its place: the drag's own tick marked the start, the first spot adds none.
     const fromHome = atHome;
     atHome = false;
@@ -507,9 +547,13 @@ export function addDrag(p: {
     // go among them (xE8ETN9X). The room opens inside the block, so the finger stays over it
     // there. Not in the demo: it shows adding a task.
     const habitsEl =
-      p.tool === 'tasks' && !demo ? under.find((el) => el.closest(HABITS)) : undefined;
+      p.tool !== 'tasks' || demo
+        ? undefined
+        : column
+          ? column.querySelector<HTMLElement>(HABITS)
+          : under.find((el) => el.closest(HABITS))?.closest<HTMLElement>(HABITS);
     if (habitsEl) {
-      const el = habitsEl.closest<HTMLElement>(HABITS)!;
+      const el = habitsEl;
       note = false;
       const spot = room.nearest(x, y, 'block');
       if (spot) target = spot.target;
@@ -531,7 +575,7 @@ export function addDrag(p: {
       return done();
     }
     if (!p.droppable) return done();
-    const best = room.nearest(x, y);
+    const best = room.nearest(x, y, 'tasks', column);
     if (!best) return done();
     target = best.target;
     note = !!p.notesOnly || noteAt(x, room.line!);
@@ -580,6 +624,7 @@ export function addDrag(p: {
   function endDrag(lifted = true) {
     /** Where the finger lifted (it was last seen) */
     const at = drag;
+    p.board.edgeScroll(null);
     addStart = null;
     scroller = null;
     pressed = false;
@@ -823,6 +868,7 @@ export function addDrag(p: {
       return to.cancel();
     }
     if (e && addStart?.id !== e.pointerId) return;
+    p.board.edgeScroll(null);
     addStep('+ cancelled', { dragging: !!drag, event: e?.type ?? 'call' });
     stopHold();
     addStart = null;

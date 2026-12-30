@@ -7,8 +7,10 @@ import { untrack } from 'svelte';
 import type { RoutineSpot } from '@ensydo/kernel';
 
 /** Where a new task dragged into a list goes: next to a task, or at the top of a section (`null`:
- * of a list with no tasks and no sections). */
-export type ListSpot = { task: string; before: boolean } | { section: string | null };
+ * of a list with no tasks and no sections, or a board's column of the tasks without one); `list`:
+ * the list it's in, on an area's board. */
+export type ListSpot =
+  { task: string; before: boolean } | { section: string | null; list?: string };
 
 /**
  * The room a new task dragged into the list makes for itself: the rows part at the spot nearest
@@ -43,7 +45,7 @@ export function dropRoom() {
   const gapMs = () => MOTION.move;
   /** What glides when the room moves (rows, and the sections around them) */
   const FLIP =
-    'main :is([data-testid=task], [data-section-id], [data-flip], [data-routine-group] > :is([data-habit-id], [data-routine-id]))';
+    'main :is([data-testid=task], [data-section-id], [data-flip], [data-testid=area-column-section], [data-routine-group] > :is([data-habit-id], [data-routine-id]))';
   /**
    * `change` moves the rows (a margin, at once); those that moved glide from
    * where they were to where they are now, by a transform. The room can move on every frame
@@ -204,8 +206,11 @@ export function dropRoom() {
   }
   const ROW = 'main [data-testid=task][data-task-id]';
   const HEADING = 'main [data-section-heading][data-section-id]';
-  /** The completed ones in their section at the end */
-  const DONE = '[data-testid=completed-section]';
+  /** A board: where a column's cards start, or a list's section's in an area's column (its value:
+   * the section) */
+  const START = 'main [data-add-start]';
+  /** The completed ones in their section at the end, a board's in their column */
+  const DONE = ':is([data-testid=completed-section], [data-testid=completed-column])';
   /** What an empty list says to start with (EmptyList) */
   const EMPTY = 'main [data-testid=empty-list]';
   /** The rows shown in `el`: not those the filter hides (OLyuWU5R: a section whose rows are all
@@ -274,6 +279,8 @@ export function dropRoom() {
       // Not among the completed ones: a new task isn't done (CvO3DsPp).
       if (el.closest(DONE)) continue;
       if (el.matches(HEADING)) {
+        // (A board's columns: below.)
+        if (el.closest('[data-board-column]')) continue;
         const own = rowsIn(el.nextElementSibling);
         // A section with rows: the room above its first one is the spot (that row's own).
         if (own.length) continue;
@@ -298,6 +305,16 @@ export function dropRoom() {
           { target: { task, before: false }, el, side: 'marginBottom', rows, by: el },
           laidTop(el) + el.offsetHeight,
         );
+    }
+    // A board's columns with no cards, and an area's lists and sections with none.
+    for (const el of document.querySelectorAll<HTMLElement>(START)) {
+      const among = el.closest('[data-testid=area-column-section], [data-board-column]');
+      if (among?.querySelector('[data-testid=task]:not([hidden])')) continue;
+      const { addStart, addList } = el.dataset;
+      const target = { section: addStart || null, ...(addList && { list: addList }) };
+      // (Aimed at right under its heading: the outline's middle may be past a short column's end.)
+      const start = laidTop(el) - roomAt(el, []).room / 2 - 1;
+      add({ target, el, side: 'paddingBottom', rows: [], by: el }, start);
     }
     const empty = document.querySelector<HTMLElement>(EMPTY);
     if (!list.length && empty?.offsetHeight)
@@ -463,7 +480,7 @@ export function dropRoom() {
     // an empty list's start, else the list's first.
     const like =
       s.rows[0] ??
-      (s.el.matches(EMPTY) ? s.el : null) ??
+      (s.el.matches(`${EMPTY}, ${START}`) ? s.el : null) ??
       (s.el.nextElementSibling instanceof HTMLElement ? s.el.nextElementSibling : null) ??
       document.querySelector<HTMLElement>('main [data-testid=task]') ??
       s.el;
@@ -473,16 +490,26 @@ export function dropRoom() {
 
   /**
    * The spot nearest (x, y) in the list (`routines`: among the Routines page's routines, `block`:
-   * those above the tasks): the room opens there and the outline moves to it. Null: none (nothing
-   * to drop among).
+   * those above the tasks), `within` a part of it (a board's column): the room opens there and the
+   * outline moves to it. Null: none (nothing to drop among).
    */
-  function nearest(x: number, y: number): (Spot & { target: ListSpot }) | null;
+  function nearest(
+    x: number,
+    y: number,
+    of?: 'tasks',
+    within?: Element | null,
+  ): (Spot & { target: ListSpot }) | null;
   function nearest(
     x: number,
     y: number,
     of: 'routines' | 'block',
   ): (Spot & { target: RoutineSpot }) | null;
-  function nearest(x: number, y: number, of: Among = 'tasks'): Spot | null {
+  function nearest(
+    x: number,
+    y: number,
+    of: Among = 'tasks',
+    within?: Element | null,
+  ): Spot | null {
     // The spot whose outline would be nearest the finger: in the finger's column (or the nearest
     // one, between a board's columns), among those in sight; the one it's at keeps it unless
     // another is clearly nearer, so it doesn't flip back and forth between two.
@@ -491,7 +518,7 @@ export function dropRoom() {
     let bestD = Infinity;
     for (const pass of [true, false]) {
       for (const s of all) {
-        if (!s.by.isConnected) continue;
+        if (!s.by.isConnected || (within && !within.contains(s.by))) continue;
         const mid = midOf(s);
         if (pass && !inSight(s, mid)) continue;
         const r = s.by.getBoundingClientRect();

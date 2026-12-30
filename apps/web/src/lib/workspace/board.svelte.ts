@@ -301,6 +301,7 @@ export class BoardUi {
   /** The board column a card is held below, which shows as the drop target. */
   belowColumn = $state<string | null>(null);
   #edgeTimer: ReturnType<typeof setInterval> | undefined;
+  #firstTimer: ReturnType<typeof setTimeout> | undefined;
   #edgeDir = 0;
   #slideFrame = 0;
 
@@ -333,9 +334,11 @@ export class BoardUi {
   /**
    * On phones a board shows one column at a time: holding a dragged card at the screen's left
    * or right edge slides to the column on that side (again every 700 ms while it stays there).
+   * + dragged in (`plus`): nearer the edge and held a little longer, as it starts out close to it.
+   * Whether it's at an edge.
    */
-  edgeScroll = (x: number | null) => {
-    const EDGE = 40;
+  edgeScroll = (x: number | null, plus = false): boolean => {
+    const EDGE = plus ? 32 : 40;
     const dir =
       x === null || !this.#ws.shell.phone || !this.boardEl
         ? 0
@@ -344,17 +347,19 @@ export class BoardUi {
           : x > innerWidth - EDGE
             ? 1
             : 0;
-    if (dir === this.#edgeDir) return;
+    if (dir === this.#edgeDir) return !!dir;
     this.#edgeDir = dir;
     clearInterval(this.#edgeTimer);
-    if (!dir) return;
+    clearTimeout(this.#firstTimer);
+    if (!dir) return false;
     const step = () => {
-      const column = this.boardEl?.querySelector<HTMLElement>('[data-testid=column]');
+      const column = this.boardEl?.querySelector<HTMLElement>('[data-board-column]');
       if (!column || !this.boardEl) return;
       this.#slide(this.boardEl, dir * (column.offsetWidth + 12));
     };
-    this.#edgeTimer = setInterval(step, 700);
-    setTimeout(() => this.#edgeDir === dir && step(), 250);
+    this.#edgeTimer = setInterval(step, plus ? 900 : 700);
+    this.#firstTimer = setTimeout(step, plus ? 450 : 250);
+    return true;
   };
 
   /**
