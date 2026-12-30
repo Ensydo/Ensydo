@@ -100,6 +100,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both crash-report -demo YES -crash sheet -tab inbox
   both get-started -demo YES -steps YES -tab inbox
   both settings -demo YES -tab lists -settings all
+  both search-commands -demo YES -tab search -search "go to"
   both settings-search -demo YES -tab lists -settings all -settingssearch time
   for page in account profile appearance notifications general calendars tags templates import todoist help about licenses; do
     both "settings-$page" -demo YES -tab lists -settings "$page"
@@ -187,6 +188,7 @@ list-new testNewList
 dragging testDragging
 selecting testSelecting
 finding testFindingAndJumping 70
+commands testCommands 60
 history testHistory 100
 settings-search testSettingsSearch
 settings-search-early testSettingsSearchFromTheStart
