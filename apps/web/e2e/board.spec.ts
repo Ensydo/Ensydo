@@ -1359,6 +1359,11 @@ test('board: the header above it scrolls it sideways (wheel, trackpad, swipe); t
   await setUp(a, `e2e-board-header-${Date.now()}`, async (s) =>
     s.open(await s.list('Project', { layout: 'board', sections: ['Doing', 'Done', 'Later'] })),
   );
+  // A touch screen is the primary pointer here, so the page opens in touch sizes and takes the
+  // mouse's (a lower header, everything under it moves up) at the first mouse move: Playwright
+  // presses right after that move, where the button no longer is by the release (AGvzrtMO).
+  await a.mouse.move(640, 400);
+  await expect(a.locator('html')).toHaveAttribute('data-pointer', 'mouse');
   // Tags, for filter chips.
   await a.getByRole('button', { name: 'Add a task to Doing' }).click();
   await a.getByTestId('new-task-card').getByLabel('Title').fill('Idea #work #home #errands');
