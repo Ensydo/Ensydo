@@ -18,6 +18,7 @@ tower-http.workspace = true
 http.workspace = true
 http-body.workspace = true
 http-body-util.workspace = true
+hyper.workspace = true
 hyper-util.workspace = true
 hyper-rustls.workspace = true
 # TLS to Postgres (db/tls.rs): tokio-postgres' TLS hook on rustls, the system's roots, and the
