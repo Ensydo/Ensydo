@@ -53,6 +53,7 @@ Needs the Apple account.
 - **Push.** Reminders are planned on the phone and need none, but iOS keeps only the next 64, and what another device changes arrives only when the app syncs. The server needs a third transport beside UnifiedPush and FCM (`crates/ensydo-server/src/push/wake.rs`): Apple's, with a content-free wake. iOS doesn't promise to deliver silent ones, so important changes need a visible notification that the phone fills in itself. Only a server with our key can send them; self-hosted ones need the push relay in the [roadmap](roadmap.md).
 - Passkeys and links that open the app (associated domains).
 - Crash reports, opt-in, as on Android.
+- Try once on the first real iPhone: change a reminder in the minute it's due. It must still come (YQCq19dX); so far only a stand-in for iOS' notifications has shown it.
 
 _Done when_ the owner has used it as their own app for two weeks without losing anything.
 
