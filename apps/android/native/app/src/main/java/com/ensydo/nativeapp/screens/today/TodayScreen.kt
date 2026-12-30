@@ -93,6 +93,8 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.PlusSpot
+import com.ensydo.nativeapp.ui.plusTarget
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalListMargin
@@ -558,7 +560,7 @@ private fun LazyListScope.today(
     // @feature:habits.today-strip
     val above = roomAbove(model, ROUTINES, noneDue, topped)
     if (circles == null) {
-        routineBlock(ROUTINES, model.routines, routinesFolded, routineTaps, faces, above = above, unfolded = routinesOpened, plus = ui, spots = { todaySpots(model.routines, it) }) {
+        routineBlock(ROUTINES, model.routines, routinesFolded, routineTaps, faces, above = above, unfolded = routinesOpened, plus = ui, spots = { todaySpots(model.routines, it) }, below = ::todayBelow) {
             RoutinesHead(routinesFolded, onFoldRoutines, routineTaps.add)
         }
     } else if (model.routines.isNotEmpty() || noneDue) {
@@ -567,7 +569,7 @@ private fun LazyListScope.today(
         }
     }
     // @feature:onboarding.empty-states
-    if (model.empty) item(key = "empty") { TodayEmpty(model.allDone, ui.newTask) }
+    if (model.empty) item(key = "empty") { Box(Modifier.plusTarget(ui, PlusSpot.End, above = true)) { TodayEmpty(model.allDone, ui.newTask) } }
     for (group in model.groups.subList(split, model.groups.size)) group(group, model.options.lines, ui, onOpenTask, onCheck, model.options.group != "list", dragOf?.invoke(group.key), reschedule, headTap(model, group), model.foldKey(group) in unfolded, roomAbove(model, group.key, noneDue, topped))
 }
 

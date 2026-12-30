@@ -5,7 +5,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::js::truthy;
 use crate::order::order_between;
 
 /// Where + was let go.
@@ -18,10 +17,11 @@ pub enum Spot {
         routine: String,
         /// Before it, else after it.
         before: bool,
-        /// On Today, which shows every list's routines in one row and doesn't say whose place it
-        /// is: the new one is the user's own, without a category, and only stands there.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        today: bool,
+        /// Shown among one category's routines, whoever's they are (empty: among those of none,
+        /// or on Today, which shows every list's in one row): the new one is the user's own, in
+        /// that category. None: in a list, whose the new one is too.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        category: Option<String>,
     },
     /// In a category, after its routines.
     In {
@@ -47,55 +47,46 @@ fn text<'a>(h: &'a Map<String, Value>, k: &str) -> Option<&'a str> {
 }
 
 /// The place `spot` stands for among `habits` (the view's, in its order); none when its routine
-/// is gone, or only watched: then the new one goes to the end, as from a tap on +.
+/// is gone: then the new one goes to the end, as from a tap on +. `lists`: those a new routine can
+/// go into; next to one in another list (archived, made for a routine, someone else's) it's the
+/// user's own.
 ///
-/// The neighbour is the next one of the same list or category even when a filter hides it, so
-/// the new routine is right next to the one it was let go by.
+/// Its order is between the two that stand there in the whole view, whatever their list or
+/// category: a group on screen can mix them, and one that a filter hides changes nothing.
 #[must_use]
-pub fn place_at(habits: &[Map<String, Value>], spot: &Spot) -> Option<Place> {
-    let mut own = habits.iter().filter(|h| !truthy(h.get("watching")));
-    let (list, category, before, after) = match spot {
+pub fn place_at(habits: &[Map<String, Value>], lists: &[String], spot: &Spot) -> Option<Place> {
+    let (list, category, next) = match spot {
         Spot::In { category } => {
-            let last =
-                own.rfind(|h| text(h, "listId").is_none() && text(h, "category") == Some(category));
-            (None, Some(category.as_str()), last, None)
+            let last = habits
+                .iter()
+                .rposition(|h| text(h, "category") == Some(category));
+            (
+                None,
+                Some(category.as_str()),
+                last.map_or(habits.len(), |i| i + 1),
+            )
         }
         Spot::Beside {
             routine,
             before,
-            today,
+            category,
         } => {
-            let by = own.clone().find(|h| text(h, "id") == Some(routine))?;
-            let list = text(by, "listId").filter(|_| !today);
-            let category = text(by, "category").filter(|_| !today && list.is_none());
-            let mut group = own.filter(|h| {
-                *today
-                    || match list {
-                        Some(l) => text(h, "listId") == Some(l),
-                        None => text(h, "listId").is_none() && text(h, "category") == category,
-                    }
-            });
-            let mut last = None;
-            let next = loop {
-                match group.next() {
-                    Some(h) if text(h, "id") == Some(routine) => break group.next(),
-                    Some(h) => last = Some(h),
-                    None => break None,
-                }
+            let at = habits.iter().position(|h| text(h, "id") == Some(routine))?;
+            let by = habits.get(at)?;
+            let list =
+                text(by, "listId").filter(|l| category.is_none() && lists.iter().any(|x| x == l));
+            let category = match category {
+                Some(c) => Some(c.as_str()).filter(|c| !c.is_empty()),
+                None => text(by, "category").filter(|_| list.is_none()),
             };
-            if *before {
-                (list, category, last, Some(by))
-            } else {
-                (list, category, Some(by), next)
-            }
+            (list, category, if *before { at } else { at + 1 })
         }
     };
-    let order =
-        |h: Option<&'_ Map<String, Value>>| h.and_then(|h| text(h, "order")).map(str::to_owned);
+    let order = |i: Option<usize>| i.and_then(|i| habits.get(i)).and_then(|h| text(h, "order"));
     Some(Place {
         list_id: list.map(str::to_owned),
         category: category.map(str::to_owned),
-        order: order_between(order(before).as_deref(), order(after).as_deref()).ok()?,
+        order: order_between(order(next.checked_sub(1)), order(Some(next))).ok()?,
     })
 }
 
@@ -111,22 +102,29 @@ mod tests {
             json!({ "id": "a", "listId": null, "category": "fit", "order": "a0" }),
             json!({ "id": "s", "listId": "home", "category": null, "order": "a1" }),
             json!({ "id": "n", "listId": null, "category": null, "order": "a2" }),
-            json!({ "id": "b", "listId": null, "category": "fit", "order": "a3" }),
-            json!({ "id": "t", "listId": "home", "category": null, "order": "a4" }),
-            json!({ "id": "w", "listId": null, "category": "fit", "order": "a5", "watching": true }),
+            json!({ "id": "f", "listId": "home", "category": "fit", "order": "a3" }),
+            json!({ "id": "o", "listId": "old", "category": null, "order": "a4" }),
+            json!({ "id": "w", "listId": "bobs", "category": "fit", "order": "a5", "watching": true }),
+            json!({ "id": "z", "listId": null, "category": "calm", "order": "a6" }),
         ]
         .into_iter()
         .map(|h| h.as_object().cloned().unwrap())
         .collect()
     }
 
-    fn beside(routine: &str, before: bool, today: bool) -> Option<Place> {
-        let spot = Spot::Beside {
-            routine: routine.into(),
-            before,
-            today,
-        };
-        place_at(&habits(), &spot)
+    fn at(spot: Value) -> Option<Place> {
+        let spot = serde_json::from_value(spot).unwrap();
+        place_at(&habits(), &["home".into()], &spot)
+    }
+
+    /// Shown in a list, or grouped by list.
+    fn beside(routine: &str, before: bool) -> Option<Place> {
+        at(json!({ "routine": routine, "before": before }))
+    }
+
+    /// Shown among `category`'s.
+    fn among(category: &str, routine: &str, before: bool) -> Option<Place> {
+        at(json!({ "routine": routine, "before": before, "category": category }))
     }
 
     fn place(list: Option<&str>, category: Option<&str>, order: &str) -> Option<Place> {
@@ -138,67 +136,54 @@ mod tests {
     }
 
     #[test]
-    fn next_to_a_routine_is_in_its_category_or_list() {
-        assert_eq!(beside("b", true, false), place(None, Some("fit"), "a1"));
-        assert_eq!(beside("a", true, false), place(None, Some("fit"), "Zz"));
-        assert_eq!(beside("s", false, false), place(Some("home"), None, "a2"));
-        assert_eq!(beside("n", false, false), place(None, None, "a3"));
-        // After the category's last: one the user only watches isn't among them.
-        assert_eq!(beside("b", false, false), place(None, Some("fit"), "a4"));
+    fn next_to_a_routine_is_in_its_list_right_there() {
+        assert_eq!(beside("s", true), place(Some("home"), None, "a0V"));
+        assert_eq!(beside("s", false), place(Some("home"), None, "a1V"));
+        // A list's routine is in the user's category too; the new one goes by its list.
+        assert_eq!(beside("f", true), place(Some("home"), None, "a2V"));
+        // Only me: the user's own, whatever stands between them.
+        assert_eq!(beside("a", true), place(None, Some("fit"), "Zz"));
+        assert_eq!(beside("n", false), place(None, None, "a2V"));
+        assert_eq!(beside("z", false), place(None, Some("calm"), "a7"));
     }
 
     #[test]
-    fn on_today_it_is_the_users_own_between_the_two_it_was_let_go_at() {
-        assert_eq!(beside("s", true, true), place(None, None, "a0V"));
-        assert_eq!(beside("s", false, true), place(None, None, "a1V"));
-        assert_eq!(beside("t", false, true), place(None, None, "a5"));
+    fn among_a_categorys_it_is_the_users_own_in_that_category() {
+        assert_eq!(among("fit", "a", false), place(None, Some("fit"), "a0V"));
+        assert_eq!(among("fit", "f", true), place(None, Some("fit"), "a2V"));
+        // One the user only watches stands there as well.
+        assert_eq!(among("fit", "w", true), place(None, Some("fit"), "a4V"));
+        assert_eq!(among("fit", "w", false), place(None, Some("fit"), "a5V"));
+        // No category, or Today: a shared list's routine doesn't share the new one.
+        assert_eq!(among("", "s", true), place(None, None, "a0V"));
+        assert_eq!(among("", "a", false), place(None, None, "a0V"));
+    }
+
+    #[test]
+    fn next_to_one_in_a_list_that_takes_none_it_is_the_users_own() {
+        assert_eq!(beside("o", true), place(None, None, "a3V"));
     }
 
     #[test]
     fn in_a_category_it_is_the_last() {
-        let at = |c: &str| place_at(&habits(), &Spot::In { category: c.into() });
-        assert_eq!(at("fit"), place(None, Some("fit"), "a4"));
-        assert_eq!(at("new"), place(None, Some("new"), "a0"));
+        let last = |c: &str| at(json!({ "category": c }));
+        assert_eq!(last("fit"), place(None, Some("fit"), "a5V"));
+        assert_eq!(last("calm"), place(None, Some("calm"), "a7"));
+        // One without any: after them all.
+        assert_eq!(last("new"), place(None, Some("new"), "a7"));
     }
 
     #[test]
-    fn a_routine_that_is_gone_or_only_watched_has_no_place() {
-        assert_eq!(beside("gone", true, false), None);
-        assert_eq!(beside("w", true, false), None);
+    fn a_routine_that_is_gone_has_no_place() {
+        assert_eq!(beside("gone", true), None);
     }
 
     #[test]
     fn two_with_the_same_order_still_take_one_after_the_first() {
         let mut two = habits();
-        two[3].insert("order".into(), "a0".into());
-        let at = place_at(
-            &two,
-            &Spot::Beside {
-                routine: "a".into(),
-                before: false,
-                today: false,
-            },
-        )
-        .unwrap();
+        two[1].insert("order".into(), "a0".into());
+        let spot = serde_json::from_value(json!({ "routine": "a", "before": false })).unwrap();
+        let at = place_at(&two, &[], &spot).unwrap();
         assert!(at.order.as_str() > "a0");
-    }
-
-    #[test]
-    fn a_spot_is_read_as_the_apps_send_it() {
-        let read = |v: Value| serde_json::from_value::<Spot>(v).unwrap();
-        assert_eq!(
-            read(json!({ "routine": "a", "before": true })),
-            Spot::Beside {
-                routine: "a".into(),
-                before: true,
-                today: false
-            }
-        );
-        assert_eq!(
-            read(json!({ "category": "fit" })),
-            Spot::In {
-                category: "fit".into()
-            }
-        );
     }
 }

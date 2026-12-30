@@ -49,7 +49,7 @@ together: a target with a space needs them. The list is checked before the emula
 | Step                                                 | What it does                                                                  |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `tap <where> [times]`, `hold <where> [ms]`           | a tap (or several, quickly), a long press                                     |
-| `aim <where>`                                        | finds it without touching: then `tap +0%,+0%` taps it at once                 |
+| `aim <where>`                                        | finds it without touching: then `tap +0%,+0%` taps it at once, `finger move aimed` goes there |
 | `reach <where>`                                      | scrolls down until it's on the screen (a small phone, large text)             |
 | `swipe <from> <to> [ms]`                             | a flick (250 ms)                                                              |
 | `finger down <where>`                                | puts a finger down and leaves it there: `shot` and `wait` work meanwhile      |
@@ -108,7 +108,8 @@ after its last move, which Android's apps read as a finger that stopped (XGaGiSr
 `<where>` is a testTag, a text or a content description in full (`nav-browse`), a part of one
 (`~Website`), a task by its title (`"row:Call the dentist"`, `"check:Call the dentist"` for its box), a
 place on the screen (`50%,80%`), or a way from where the finger was last (`+0%,-20%`). `[2]` after a
-target takes the second match, `@10%,50%` a place inside it. A tap waits up to 15 s for its target.
+target takes the second match, `@10%,50%` a place inside it. `aimed` is where `aim` last found something: for
+a held finger, since reading the tree takes seconds and holding + opens its menu. A tap waits up to 15 s for its target.
 
 `other` and `guest` take the CLI's commands for tasks, lists and sharing (`CLI` in `words.py`; `ensydo --help`), what
 they print is in the run's log. `"task:<title>"` stands for a task's ID: `other done "task:Call the dentist"`,

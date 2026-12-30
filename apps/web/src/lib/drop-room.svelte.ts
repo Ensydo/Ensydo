@@ -1,5 +1,6 @@
 import { glideToRest } from '#lib/composite.js';
 import { MOTION, reducedMotion } from '#lib/motion.svelte.js';
+import { spotsIn } from '#lib/routine-groups.js';
 import { cubicOut } from 'svelte/easing';
 import { fade } from 'svelte/transition';
 import { untrack } from 'svelte';
@@ -313,7 +314,8 @@ export function dropRoom() {
   /**
    * The Routines page's spots (YwdvASCZ): above each routine, under the last of each group (inside
    * its grid, as its padding: a grid's margins don't collapse, and a card in the other column
-   * doesn't move), and under the heading of a group shown with none (folded, or emptied).
+   * doesn't move), and under the heading of a group shown with none (folded, or emptied). Not
+   * among the ones shared with the user or with people: a new one is shared with nobody yet.
    */
   function measureRoutineSpots(): Spot[] {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
@@ -329,20 +331,22 @@ export function dropRoom() {
         (e): e is HTMLElement =>
           e instanceof HTMLElement && !!routineId(e) && !!e.getBoundingClientRect().height,
       );
-      if (!rows.length) continue;
+      const group = grid.dataset.routineGroup!;
+      const among = spotsIn(group);
+      if (!rows.length || !among) continue;
       rows.forEach((el, i) => {
         // The room's top: the bottom of the one above it in its column (a grid of two: not the
         // one beside it), else its own top.
         const prev = rows[i - 1];
         const top = laidTop(el);
         const above = prev && stacked(prev, el) ? laidTop(prev) + prev.offsetHeight : top;
-        const target = { routine: routineId(el)!, before: true };
+        const target = { routine: routineId(el)!, before: true, ...among };
         add({ target, el, side: 'marginTop', rows: [el], by: el }, above);
       });
       const last = rows.at(-1)!;
       add(
         {
-          target: { routine: routineId(last)!, before: false },
+          target: { routine: routineId(last)!, before: false, ...among },
           el: grid,
           side: 'paddingBottom',
           rows: [last],
@@ -389,7 +393,8 @@ export function dropRoom() {
         const target = {
           routine: routineId(open ?? by)!,
           before: before && !open,
-          ...(today && { today }),
+          // (Today shows every list's: the new one is the user's own.)
+          ...(today && { category: '' }),
         };
         const side = before ? 'marginTop' : 'paddingBottom';
         const scroller = scrolls(el, memo);

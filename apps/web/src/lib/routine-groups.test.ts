@@ -5,8 +5,13 @@ import {
   dropTarget,
   groupRoutines,
   listKey,
+  NO_CATEGORY,
+  ONLY_ME,
+  SHARED_WITH_ME,
   sharedWithMe,
+  spotsIn,
   stillThere,
+  WITH_PEOPLE,
   type Groupable,
   type ListFacts,
 } from './routine-groups';
@@ -149,5 +154,17 @@ describe('a dropped order held until it is saved', () => {
   });
   it('gives way once a move replaced one of them (its card would be missing)', () => {
     expect(stillThere(held, new Set(['run', 'brush-moved']))).toBe(false);
+  });
+});
+
+// @feature:tasks.add-drag-plus
+describe('spotsIn', () => {
+  it("a category's say it, the others leave it to the neighbour, shared ones take none", () => {
+    expect(spotsIn('fit')).toEqual({ category: 'fit' });
+    expect(spotsIn(NO_CATEGORY)).toEqual({ category: '' });
+    expect(spotsIn('list:home')).toEqual({});
+    expect(spotsIn(ONLY_ME)).toEqual({});
+    expect(spotsIn(SHARED_WITH_ME)).toBeNull();
+    expect(spotsIn(WITH_PEOPLE)).toBeNull();
   });
 });
