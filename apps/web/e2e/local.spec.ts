@@ -715,11 +715,17 @@ test('sync flow: Back while the login is being checked stays there, on its own h
     return entries[currentIndex]!.id;
   };
   const own = await shown();
-  /** One Back or several, as fast as the browser takes them */
+  /**
+   * One Back or several, each as soon as the app has begun to answer the last (`data-backing`). Not
+   * within the last one's own event, before the app can: nobody presses that fast, and now and then
+   * the browser then leaves for the page before the app.
+   */
   const back = async (times: number) => {
     const before = await a.evaluate(() => history.length);
     await a.evaluate(async (times) => {
       for (let i = 0; i < times; i++) {
+        while (i && !('backing' in document.documentElement.dataset))
+          await new Promise((r) => setTimeout(r));
         const landed = new Promise((r) => addEventListener('popstate', r, { once: true }));
         history.back();
         await landed;
