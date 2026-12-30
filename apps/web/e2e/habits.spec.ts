@@ -534,6 +534,7 @@ test('habits: dropped into a category, a routine stays there while an earlier ch
     new MutationObserver(look).observe(document.body, { childList: true, subtree: true });
   });
   const category = await heading.getAttribute('data-section-id');
+  await expect(page.locator('html[data-saving]')).toHaveCount(1);
   await release();
   await saved(page);
   await settled(page);
@@ -543,6 +544,55 @@ test('habits: dropped into a category, a routine stays there while an earlier ch
   // And it's saved there.
   await reload(page);
   await expect(inMorning).toHaveText([/Stretch/]);
+});
+
+// @feature:habits.categories
+test('habits: a category put back while a routine dropped into it is being saved, the page goes on showing changes (AGvzrtMO)', async ({
+  page,
+}) => {
+  await setUp(page, `e2e-habit-drop-lets-go-${Date.now()}`);
+  await page.goto('/routines');
+  const editor = page.getByTestId('habit-editor');
+  const card = (name: string) => page.getByTestId('habit').filter({ hasText: name });
+  const add = async (name: string) => {
+    await page.getByRole('button', { name: 'New routine' }).first().click();
+    await editor.getByLabel('Name').fill(name);
+    await editor.getByRole('button', { name: 'Create routine' }).click();
+  };
+  await add('Stretch');
+  await expect(card('Stretch')).toHaveCount(1);
+  await page.getByTestId('add-habit-category').click();
+  await page.getByLabel('Category name').fill('Morning');
+  await page.getByLabel('Category name').press('Enter');
+  const heading = page.getByTestId('section').filter({ hasText: 'Morning' });
+  await expect(heading).toHaveCount(1);
+  await saved(page);
+
+  const release = await holdWrites(page);
+  const from = (await card('Stretch').boundingBox())!;
+  const to = (await heading.boundingBox())!;
+  await page.mouse.move(from.x + 20, from.y + 14);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 40, to.y + to.height / 2, { steps: 12 });
+  const inMorning = page.locator('[data-section-id] + * [data-habit-grid]').getByTestId('habit');
+  await expect(inMorning).toHaveText([/Stretch/]);
+  await page.mouse.up();
+  await settled(page);
+  // The only category, picked up and let go: it stays where it is.
+  const at = (await heading.boundingBox())!;
+  await page.mouse.move(at.x + 40, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 40, at.y + at.height / 2 + 30, { steps: 8 });
+  // Folded while a category is dragged
+  await expect(inMorning).toHaveCount(0);
+  await page.mouse.up();
+  await expect(inMorning).toHaveText([/Stretch/]);
+  await settled(page);
+  await expect(page.locator('html[data-saving]')).toHaveCount(1);
+  await release();
+  await saved(page);
+  await add('Read');
+  await expect(card('Read')).toHaveCount(1);
 });
 
 // @feature:habits.in-list
