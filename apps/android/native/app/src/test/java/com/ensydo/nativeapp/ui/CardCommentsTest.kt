@@ -500,8 +500,9 @@ class CardCommentsTest {
             onEditing = { id, it -> edits = if (it == null) edits - id else edits + (id to it) },
         )
         val there = before.copy(comments = before.comments.map { it.copy(id = "${it.id}-there") }, former = listOf("t1"))
+        val core = FakeNotesCore()
         compose.setContent {
-            EnsydoTheme { CardCommentsSection("t2", there, "", actions, FakeNotesCore(), edits = edits) }
+            EnsydoTheme { CardCommentsSection("t2", there, "", actions, core, edits = edits) }
         }
         compose.await { compose.onAllNodesWithTag("comment-editor-c2-there").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
@@ -522,8 +523,10 @@ class CardCommentsTest {
         var comments by mutableStateOf(before)
         var edits by mutableStateOf(mapOf("c2" to CommentEdit("Booked", "Booked them.", "t1", "2026-12-16T11:00:00.000Z")))
         val actions = CommentActions({}, {}, { _, _, _ -> }, {}, {}, onEditing = { id, it -> edits = if (it == null) edits - id else edits + (id to it) })
+        // One core throughout, as the app has: with a new one the editor starts over, its field gone until that has read the text.
+        val core = FakeNotesCore()
         compose.setContent {
-            EnsydoTheme { CardCommentsSection(task, comments, "", actions, FakeNotesCore(), edits = edits) }
+            EnsydoTheme { CardCommentsSection(task, comments, "", actions, core, edits = edits) }
         }
         compose.await { compose.onAllNodesWithTag("comment-editor-c2").fetchSemanticsNodes().isNotEmpty() }
         task = "t2"
@@ -548,9 +551,10 @@ class CardCommentsTest {
         val edit = CommentEdit("Booked all.", "Booked them.", "t1", "2026-12-16T11:00:00.000Z")
         var edits by mutableStateOf(mapOf("c2" to edit))
         val actions = CommentActions({}, {}, { _, _, _ -> }, {}, {}, onEditing = { id, it -> edits = if (it == null) edits - id else edits + (id to it) })
+        val core = FakeNotesCore()
         val restore = StateRestorationTester(compose)
         restore.setContent {
-            EnsydoTheme { CardCommentsSection(task, comments, "", actions, FakeNotesCore(), edits = edits) }
+            EnsydoTheme { CardCommentsSection(task, comments, "", actions, core, edits = edits) }
         }
         compose.await { compose.onAllNodesWithTag("comment-editor-c2").fetchSemanticsNodes().isNotEmpty() }
         // The app's own memory of it is gone with its process; the screen's saved state isn't.
