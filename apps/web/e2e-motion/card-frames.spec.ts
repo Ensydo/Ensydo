@@ -310,7 +310,9 @@ async function onPhone<T>(
       const page = await within('newPage', 60_000, context.newPage());
       return { context, done, page, stage: await open(page) };
     } catch (err) {
-      const closed = /has been closed/.test(String(err));
+      // (openStage's error tells what the page said too: only Playwright's own counts.)
+      const cause = err instanceof Error && err.cause ? err.cause : err;
+      const closed = /has been closed/.test(String(cause));
       if (!ANDROID || !closed || attempt > 1) throw err;
       console.log(`card-frames: the browser closed while the stage loaded, launching it again`);
       await done().catch(() => {});
