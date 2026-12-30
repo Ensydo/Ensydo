@@ -244,6 +244,15 @@ tap() {
   dump > "$OUT/ui-missing.xml"
   return 1
 }
+# A quick swipe from $1,$2 to $3,$4, over content that takes taps. `input swipe` waits for the app after each
+# event and leaves out the moves its time has run out for: an app busy with the touch gets the finger's lift at
+# the far end with no move before it, which is a tap, as no real finger makes one. Here every move is sent, in
+# one shell on the device so they come quickly.
+swipe() {
+  local i n=6 events="input motionevent DOWN $1 $2;"
+  for i in $(seq 1 "$n"); do events+="input motionevent MOVE $(($1 + ($3 - $1) * i / n)) $(($2 + ($4 - $2) * i / n));"; done
+  adb shell "$events input motionevent UP $3 $4"
+}
 # Waits until the screen shows this text (up to $2 seconds, default 60), measured by the clock:
 # a dump can take seconds on the emulator. Stops early when the sign-in sheet shows its error.
 see() {
