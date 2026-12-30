@@ -136,14 +136,19 @@ class TurnOnBackupsRealCoreTest {
         assertNull(ui().backup.keyFor)
     }
 
-    /** A local profile with its recovery key noted, and a picked file whose first piece runs [onWrite]. */
-    private fun downloading(uri: Uri, onWrite: () -> Unit): AppViewModel {
+    /** A local profile with its recovery key noted, and a picked file whose first piece runs [onWrite], and its end [onClose]. */
+    private fun downloading(uri: Uri, onClose: () -> Unit = {}, onWrite: () -> Unit): AppViewModel {
         val zip = File(app.cacheDir, "download-${System.nanoTime()}.zip")
         shadowOf(app.contentResolver).registerOutputStreamSupplier(uri) {
             object : FileOutputStream(zip) {
                 override fun write(b: ByteArray, off: Int, len: Int) {
                     onWrite()
                     super.write(b, off, len)
+                }
+
+                override fun close() {
+                    onClose()
+                    super.close()
                 }
             }
         }
@@ -165,14 +170,24 @@ class TurnOnBackupsRealCoreTest {
     fun aLongDownloadShowsHowFarItIsUntilItsSaved() {
         assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
         val uri = Uri.parse("content://$AUTHORITY/long.zip")
-        val vm = downloading(uri) { ShadowSystemClock.advanceBy(BackupHold.STEP_MS, TimeUnit.MILLISECONDS) }
+        // A long save leaves the main thread the time to show it. This small file is saved in a few
+        // milliseconds, which a busy machine's main thread can miss as a whole, so its end waits.
+        val shown = CountDownLatch(1)
+        val vm = downloading(uri, onClose = { shown.await(10, TimeUnit.SECONDS) }) { ShadowSystemClock.advanceBy(BackupHold.STEP_MS, TimeUnit.MILLISECONDS) }
         val bars = mutableListOf<BackupProgress>()
-        val watch = CoroutineScope(Dispatchers.Unconfined).launch { vm.states.collect { s -> s.backup.progress?.let(bars::add) } }
+        val watch = CoroutineScope(Dispatchers.Unconfined).launch {
+            vm.states.collect { s ->
+                s.backup.progress?.let {
+                    bars += it
+                    shown.countDown()
+                }
+            }
+        }
         vm.downloadBackup(uri)
         until("the download") { vm.states.value.backup.done != null || vm.states.value.backup.failed }
         watch.cancel()
         val size = vm.states.value.backup.done!!
-        assertEquals("the copy to the picked file is part of it", BackupProgress(size, size), bars.last())
+        assertEquals("the copy to the picked file is part of it", BackupProgress(size, size), bars.lastOrNull())
         assertNull(vm.states.value.backup.progress)
     }
 
