@@ -44,14 +44,8 @@ export function pillSurface(p: {
   /** The buttons' row: the card's items sit right above it */
   let rowHeight = $state(0);
   let morph: Clip | null = null;
-  /** The pill's corners: --pill-radius (the islands set it), at most round */
-  const pillRadius = () => {
-    const round = (barEl?.offsetHeight ?? 64) / 2;
-    const set = parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue('--pill-radius'),
-    );
-    return Math.min(round, set || round);
-  };
+  /** The pill's corners: round */
+  const pillRadius = () => (barEl?.offsetHeight ?? 64) / 2;
   /** The surface at rest: the bar's pill */
   const pill = (): Box => ({
     top: '0px',
@@ -110,9 +104,8 @@ export function pillSurface(p: {
    */
   const rimOf = (s: Shape, room: Shape) => clipOf(s, room, -0.5);
   let clips: Clip[] = [];
-  /** The pill's edge (--pill-border): the edge layer shows it around the surface */
-  const edgeW = () =>
-    parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pill-border')) || 1;
+  /** The pill's edge: the edge layer shows it around the surface */
+  const EDGE = 1;
   /**
    * The surface goes to `to` from the shape it shows now (also from midway). It's laid out
    * at once in a box that holds both, and clipped from one shape to the other (with its edge, rim
@@ -133,7 +126,7 @@ export function pillSurface(p: {
     if (!el || !edge) return done?.();
     // (Closed while pulled down: from where it's pulled to.)
     pullEnd();
-    const w = edgeW();
+    const w = EDGE;
     const from = start ?? (clips.length ? shapeOf(edge, box) : null) ?? goal ?? to;
     for (const a of clips) a.cancel();
     clips = [];
@@ -239,7 +232,7 @@ export function pillSurface(p: {
     morph = null;
     goal = s;
     landed = false;
-    el.style.clipPath = clipOf(s, box, edgeW());
+    el.style.clipPath = clipOf(s, box, EDGE);
     edge.style.clipPath = clipOf(s, box);
     if (rimEl) rimEl.style.clipPath = rimOf(s, box);
     if (shadowEl) Object.assign(shadowEl.style, shadowOf(s));
