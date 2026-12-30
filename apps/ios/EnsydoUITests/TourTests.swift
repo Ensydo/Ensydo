@@ -32,7 +32,7 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:views.today
   // @feature:views.upcoming
   @MainActor func testTour() {
-    let app = launch("-demo", "YES")
+    let app = launch("-demo", "YES", "-toast", "30")
     let plants = app.buttons["check Water the plants"]
     see(plants, "the demo's Today")
     look(2)
@@ -294,7 +294,7 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:habits.page
   // @feature:habits.slips
   @MainActor func testRoutines() {
-    let app = launch("-demo", "YES", "-routines", "YES")
+    let app = launch("-demo", "YES", "-routines", "YES", "-toast", "30")
     let stretch = app.buttons["check Stretch"]
     see(stretch, "the routines on Today")
     look(1.5)
@@ -1248,8 +1248,8 @@ nonisolated final class TourTests: XCTestCase {
     // That toast gone, there's only one Undo to tap.
     look(max(0, 19 - Date().timeIntervalSince(restored)))
     app.buttons["purge Oat milk"].tap()
+    // Undo is there for 6 s: no pause before it.
     XCTAssert(past("Oat milk").waitForNonExistence(timeout: 15), "still shown")
-    look(0.8)
     app.buttons["undo"].tap()
     see(past("Oat milk"), "Undo")
     app.buttons["restore Oat milk"].tap()
@@ -1792,7 +1792,7 @@ nonisolated final class TourTests: XCTestCase {
 
   // @feature:habits.categories
   @MainActor func testRoutineCategory() {
-    let app = launch("-demo", "YES", "-routines", "YES", "-tab", "routines")
+    let app = launch("-demo", "YES", "-routines", "YES", "-tab", "routines", "-toast", "30")
     app.segment("Compact").tap()
     see(app.buttons["add category"], "Add category after the routines")
     look(1)
