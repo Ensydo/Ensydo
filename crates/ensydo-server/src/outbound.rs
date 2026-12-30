@@ -202,7 +202,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// file; give it a content-length).
 pub type Body = AxumBody;
 
-/// An HTTP(S) client: pooled connections, http and https, HTTP/1.1 (what Node's agents speak).
+/// An HTTP(S) client: pooled connections (except [`Client::for_links`]), http and https, HTTP/1.1 (what Node's agents speak).
 #[derive(Clone)]
 pub struct Client {
     hyper: Hyper<HttpsConnector<HttpConnector<Resolver>>, Body>,
@@ -218,7 +218,7 @@ impl fmt::Debug for Client {
 }
 
 impl Client {
-    fn new(allow_private: bool) -> Result<Self, OutboundError> {
+    fn new(allow_private: bool, reuse: bool) -> Result<Self, OutboundError> {
         let mut http = HttpConnector::new_with_resolver(Resolver { allow_private });
         // A connect that outlives its request (hyper finishes it in the background to fill the
         // pool) still ends: a black-holed host holds a socket this long, not the kernel's minutes.
@@ -236,8 +236,12 @@ impl Client {
             .https_or_http()
             .enable_http1()
             .wrap_connector(http);
+        let mut hyper = Hyper::builder(TokioExecutor::new());
+        if !reuse {
+            hyper.pool_max_idle_per_host(0);
+        }
         Ok(Self {
-            hyper: Hyper::builder(TokioExecutor::new()).build(https),
+            hyper: hyper.build(https),
             allow_private,
         })
     }
@@ -247,7 +251,7 @@ impl Client {
     /// # Errors
     /// The system's CA certificates can't be read.
     pub fn public() -> Result<Self, OutboundError> {
-        Self::new(false)
+        Self::new(false, true)
     }
 
     /// For hosts the operator named: any address.
@@ -255,7 +259,19 @@ impl Client {
     /// # Errors
     /// The system's CA certificates can't be read.
     pub fn trusted() -> Result<Self, OutboundError> {
-        Self::new(true)
+        Self::new(true, true)
+    }
+
+    /// For the links users give (calendars, pages): one as [`Client::public`], one as
+    /// [`Client::trusted`], and both with a new connection for each request. These hosts are
+    /// asked now and then, and many close an idle connection after a few seconds: a request
+    /// that went out on one just as it closed failed, and the user read that their calendar's
+    /// host couldn't be reached.
+    ///
+    /// # Errors
+    /// The system's CA certificates can't be read.
+    pub fn for_links() -> Result<(Self, Self), OutboundError> {
+        Ok((Self::new(false, false)?, Self::new(true, false)?))
     }
 
     /// Sends a request: the body sent and the answer's head received before `deadline`. The
