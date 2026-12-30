@@ -49,7 +49,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::hlc::Hlc;
-use crate::merge::{MergeError, Obj};
+use crate::merge::{MergeError, Obj, max_t};
 use crate::sodium::Key;
 use crate::sync::gate::{Gate, Lock};
 use crate::sync::shell::Shell;
@@ -799,6 +799,21 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             self.st().saved_clock = None;
         }
         Ok(saved?)
+    }
+
+    /// Before records from elsewhere are stored. Stamps from a clock that runs ahead: this one is
+    /// past them on disk before they are, or the app killed in between would stamp what's edited
+    /// next below them (8nq2R9Xq). (One that can't be read is the merge's to report.)
+    pub(crate) async fn clock_past(&self, payloads: impl Iterator<Item = &Obj>) -> Result<()> {
+        for payload in payloads {
+            if let Ok(newest) = max_t(payload) {
+                let _ = self.hlc_receive(&newest);
+            }
+        }
+        if self.clock_ahead() {
+            self.save_clock().await?;
+        }
+        Ok(())
     }
 
     /// `spaces`: the spaces the user is in, as of the last sync.
