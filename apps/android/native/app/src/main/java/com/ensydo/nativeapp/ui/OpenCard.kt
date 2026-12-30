@@ -81,6 +81,7 @@ private fun bundleOf(card: CardRequest) = Bundle().apply {
         putString("taskParent", it.parent)
     }
     putString("inSection", card.section)
+    putString("inList", card.list)
     putBoolean("note", card.note)
     putBoolean("pinned", card.pinned)
     putBoolean("inbox", card.inbox)
@@ -116,6 +117,7 @@ private fun cardIn(b: Bundle): CardRequest? {
         origin = CardOrigin.None,
         nonce = b.getLong("nonce"),
         section = b.getString("inSection"),
+        list = b.getString("inList"),
         at = b.getString("date")?.let { CalendarSpot(it, int("minute"), int("end"), b.getBoolean("quarter")) },
         note = b.getBoolean("note"),
         beside = b.getString("beside")?.let { id ->

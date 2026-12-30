@@ -54,12 +54,15 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalBarShape
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.Motion
 import com.ensydo.nativeapp.ui.devOn
 import com.ensydo.nativeapp.ui.endRoom
 import com.ensydo.nativeapp.ui.lucide.ArrowLeftToLine
 import com.ensydo.nativeapp.ui.lucide.ArrowRightToLine
 import com.ensydo.nativeapp.ui.lucide.ChevronsLeftRight
+import com.ensydo.nativeapp.ui.scrollTo
 import com.ensydo.nativeapp.ui.steppedBack
+import kotlin.math.abs
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -92,15 +95,16 @@ internal fun columnRoom(): Dp = endRoom(isPhone() && devOn(DevSwitches.JumpAbove
 /**
  * The grey box round a column with cards, whose last child is [list]. It ends with the last card, not
  * with the room under that ([columnRoom]), read as it's drawn; with more cards to come it runs on past
- * the column's end, so nothing is rounded there.
+ * the column's end, so nothing is rounded there. [more]: how much lower the last card is drawn (px), for the
+ * room + dragged over the column makes.
  */
-internal fun Modifier.columnGround(list: LazyListState, color: Color): Modifier =
+internal fun Modifier.columnGround(list: LazyListState, color: Color, more: () -> Float = { 0f }): Modifier =
     clip(RoundedCornerShape(topStart = CARDS_RADIUS, topEnd = CARDS_RADIUS)).drawBehind {
         val radius = CARDS_RADIUS.toPx()
         val info = list.layoutInfo
         val last = info.visibleItemsInfo.lastOrNull()
         val top = size.height - info.viewportSize.height
-        val end = when {
+        val end = more() + when {
             info.totalItemsCount == 0 -> top + CARDS_PAD.toPx()
             last == null || last.index < info.totalItemsCount - 1 -> size.height + radius
             else -> top + last.offset + last.size + CARDS_PAD.toPx()
@@ -137,13 +141,9 @@ internal fun RevealCard(ui: Chrome, board: BoardModel, state: LazyListState, dra
         if (id == null) return@LaunchedEffect
         val place = withTimeoutOrNull(REVEAL_MS) { snapshotFlow { cardPlace(now, id) }.filterNotNull().first() }
         if (place != null) {
-            val index = columnIndex(now, place.first)
             // (A frame first: the row may not be laid out yet.)
             withFrameNanos { }
-            val info = state.layoutInfo
-            val size = info.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: info.visibleItemsInfo.firstOrNull()?.size ?: 0
-            val offset = -((info.viewportSize.width - size) / 2 - info.beforeContentPadding)
-            if (motion.reduced) state.scrollToItem(index, offset) else state.animateScrollToItem(index, offset)
+            state.toMiddle(columnIndex(now, place.first), motion)
             // The column's own list is made as it comes into sight. (A card under the bar isn't seen.)
             val list = now.columns.getOrNull(place.first)?.let { drag.lists[it.key] }
             val shown = list?.layoutInfo
@@ -157,6 +157,22 @@ internal fun RevealCard(ui: Chrome, board: BoardModel, state: LazyListState, dra
         }
         ui.reveal = null
     }
+}
+
+/** Column [index] to the board's middle, in one move, where a swipe's snap leaves it. */
+internal suspend fun LazyListState.toMiddle(index: Int, motion: Motion) {
+    val info = layoutInfo
+    val size = info.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: info.visibleItemsInfo.firstOrNull()?.size ?: return
+    // (An item's offset 0 is at the row's padding.)
+    val offset = -((info.viewportSize.width - size) / 2 - info.beforeContentPadding)
+    if (motion.reduced) scrollToItem(index, offset) else animateScrollToItem(index, offset)
+}
+
+/** The column nearest the board's middle; null: nothing is laid out. */
+internal fun LazyListState.inMiddle(): Int? {
+    val info = layoutInfo
+    val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2
+    return info.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - middle) }?.index
 }
 
 /** The column and the place in it of task [id]'s card, or of the card it's a subtask on; null: it isn't on the board (yet). */
@@ -184,16 +200,11 @@ fun BoardJumpMenu(board: BoardModel, state: LazyListState, modifier: Modifier = 
     val scope = rememberCoroutineScope()
     // The board as it is now: a tap that lands after it changed goes by it, not the menu's.
     val now by rememberUpdatedState(board)
-    // To a column: in one move to the middle, where a swipe's snap leaves it ([center]); to the
-    // first or the last: to the board's end. Nothing while the row isn't laid out (it left the
-    // screen) or past its end.
+    // To a column ([center]: [toMiddle]); to the first or the last: to the board's end. Nothing while
+    // the row isn't laid out (it left the screen) or past its end.
     fun go(index: Int, center: Boolean) {
-        val info = state.layoutInfo
-        if (index !in 0 until info.totalItemsCount) return
-        val size = info.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: info.visibleItemsInfo.firstOrNull()?.size
-        // (An item's offset 0 is at the row's padding.)
-        val offset = if (center && size != null) -((info.viewportSize.width - size) / 2 - info.beforeContentPadding) else 0
-        scope.launch { if (motion.reduced) state.scrollToItem(index, offset) else state.animateScrollToItem(index, offset) }
+        if (index !in 0 until state.layoutInfo.totalItemsCount) return
+        scope.launch { if (center) state.toMiddle(index, motion) else state.scrollTo(index, motion) }
     }
     val untitled = stringResource(R.string.untitled)
     val noSection = if (board.hasSections) stringResource(R.string.no_section) else board.name
@@ -209,9 +220,7 @@ fun BoardJumpMenu(board: BoardModel, state: LazyListState, modifier: Modifier = 
     }
     // The column in the middle: marked (the web's `here`).
     fun here(): Int? {
-        val info = state.layoutInfo
-        val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2
-        val index = info.visibleItemsInfo.minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - middle) }?.index ?: return null
+        val index = state.inMiddle() ?: return null
         return now.columns.indices.firstOrNull { columnIndex(now, it) == index }
     }
     ColumnsJump(

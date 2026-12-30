@@ -132,12 +132,17 @@ fun TaskRow(
     plus: Boolean = false,
     /** The group of its view + dragged beside it adds in (null: none, but for [plus]). */
     plusGroup: PlusGroup? = null,
+    /** Half of the gap above and below it in a column of cards: + dragged between two parts them in its middle. */
+    above: Dp = 0.dp,
+    under: Dp = 0.dp,
     /** Under its parent, indented by whoever lays it out. */
     sub: Boolean = false,
     /** A page that mixes lists (Today, Upcoming, a view, an area): the bar of the list's colour at its start, where the list asks for it. */
     tinted: Boolean = LocalMixedLists.current,
     /** Which of its details show (a board's Cards show). */
     shows: RowShows = RowShows.All,
+    /** The copy of a card under the finger: the row itself says where it is, not this. */
+    copy: Boolean = false,
 ) {
     val takesPlus = plus || plusGroup != null && !task.done
     val c = LocalColors.current
@@ -244,18 +249,20 @@ fun TaskRow(
     }
 
     // Rows that leave the screen leave no bounds behind (the card's ride starts from the row on screen).
-    DisposableEffect(ui, task.id) { onDispose { ui.rowBounds.remove(task.id); ui.rowGrounds.remove(task.id); ui.rowLines.remove(task.id); ui.plusBounds.remove(task.id); ui.plusGroups.remove(task.id); ui.subBounds.remove(task.id) } }
+    if (!copy) DisposableEffect(ui, task.id) { onDispose { ui.rowBounds.remove(task.id); ui.rowGrounds.remove(task.id); ui.rowLines.remove(task.id); ui.plusBounds.remove(task.id); ui.plusGroups.remove(task.id); ui.subBounds.remove(task.id) } }
     val shift = LocalRowShift.current
-    SideEffect { ui.rowGrounds[task.id] = c.background }
-    val bounds = Modifier.onGloballyPositioned {
+    if (!copy) SideEffect { ui.rowGrounds[task.id] = c.background }
+    val (airAbove, airUnder) = with(LocalDensity.current) { above.toPx() to under.toPx() }
+    val bounds = if (copy) Modifier else Modifier.onGloballyPositioned {
         val r = it.boundsInRoot().translate(-shift(), 0f)
         val moved = ui.rowBounds.put(task.id, r) != r
         ui.rowLines[task.id] = lines
         // @feature:tasks.add-drag-plus
-        if (takesPlus) ui.plusBounds[task.id] = r else ui.plusBounds.remove(task.id)
+        val item = r.copy(top = r.top - airAbove, bottom = r.bottom + airUnder)
+        if (takesPlus) ui.plusBounds[task.id] = item else ui.plusBounds.remove(task.id)
         if (takesPlus && plusGroup != null) ui.plusGroups[task.id] = plusGroup else ui.plusGroups.remove(task.id)
-        if (sub) ui.subBounds[task.id] = r else ui.subBounds.remove(task.id)
-        ui.landings.forEach { it.came(task.id, r) }
+        if (sub) ui.subBounds[task.id] = item else ui.subBounds.remove(task.id)
+        ui.landings.forEach { it.came(task.id, item) }
         if (moved) ui.plus.rowMoved()
     }
     Box(

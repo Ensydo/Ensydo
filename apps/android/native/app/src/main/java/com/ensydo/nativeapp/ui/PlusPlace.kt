@@ -69,8 +69,18 @@ private const val ROW_WAIT_MS = 500L
  */
 // @feature:tasks.add-drag-plus
 @Stable
-class PlusPlace internal constructor(private val ui: Chrome, val drop: PlusDrop, internal val from: Rect, internal val home: Rect) {
+class PlusPlace internal constructor(
+    private val ui: Chrome,
+    val drop: PlusDrop,
+    internal val from: Rect,
+    internal val home: Rect,
+    /** The board's column it's in ([PlusRoom.key]); null: the page's list. */
+    internal val key: String? = ui.plusColumn?.key,
+) {
     internal val spot get() = drop.spot
+
+    /** The list it's in; null: not on screen (its column went by). */
+    internal val room: PlusRoom? get() = if (key != null) ui.plusColumns[key] else ui.plusRoom
 
     /** It's a new routine's: its editor's sheet is open, no card. */
     internal val routine get() = drop.spot is PlusSpot.Routine
@@ -183,7 +193,8 @@ class PlusPlace internal constructor(private val ui: Chrome, val drop: PlusDrop,
     /** [r] is where its gap was, or right below the row of the place before it (both may come at once). */
     internal fun isNear(r: Rect): Boolean {
         cell?.rect?.let { return abs(r.left - it.left) <= NEAR_DP * ui.plus.px && abs(r.top - it.top) <= NEAR_DP * ui.plus.px }
-        val top = ui.plusRoom?.top ?: return false
+        val room = room?.takeIf { it.mine(r) } ?: return false
+        val top = room.top
         return abs(r.top - (after?.row()?.bottom ?: (top + base()))) <= NEAR_DP * ui.plus.px
     }
 
@@ -196,7 +207,7 @@ class PlusPlace internal constructor(private val ui: Chrome, val drop: PlusDrop,
     /** Its row in the root (px), as far as the list is raised for it; null: its spot isn't on screen. */
     internal fun rect(): Rect? = bare()?.let { it.translate(0f, -ui.plusLift()) }
 
-    private fun bare(): Rect? = ui.plusRoom?.rect(ui, this)
+    private fun bare(): Rect? = room?.rect(ui, this)
 
     /** How far the list is drawn higher (px), so that the row stays in sight over the card and the keyboard. */
     internal fun lift(bare: Rect? = bare()): Float {
@@ -262,13 +273,16 @@ class PlusPlace internal constructor(private val ui: Chrome, val drop: PlusDrop,
 
     /** The gap closes onto the task's row, or onto nothing. */
     internal fun close() {
-        closedAt = ui.plusRoom?.shareAt(this) ?: 0f
+        closedAt = share()
         open = false
     }
 
-    /** Where the page's rows start and end (px in the root). */
-    internal val rowsFrom get() = ui.plus.left + ui.plus.side
-    internal val rowsTo get() = ui.plus.left + ui.plus.width - ui.plus.side
+    /** How far its gap is open (0 to 1). */
+    internal fun share(): Float = room?.shareAt(this) ?: 0f
+
+    /** Where its list's rows start and end (px in the root). */
+    internal val rowsFrom get() = room?.rowsFrom ?: (ui.plus.left + ui.plus.side)
+    internal val rowsTo get() = room?.rowsTo ?: (ui.plus.left + ui.plus.width - ui.plus.side)
 
     /** The card is through: the + [grows] in its corner, or is just there again, where the card went. */
     internal fun back(grows: Boolean) {
@@ -278,7 +292,10 @@ class PlusPlace internal constructor(private val ui: Chrome, val drop: PlusDrop,
     /** The card is gone from the screen, however it went. */
     internal fun gone() {
         // (The card went at once, not back to its place: the list sinks back without it.)
-        if ((ui.place ?: ui.landing) === this) ui.sinking = ui.plusLift()
+        if ((ui.place ?: ui.landing) === this) {
+            ui.sinking = ui.plusLift()
+            ui.sunkKey = key
+        }
         raised = { 0f }
         landed = true
         leaving = true
@@ -291,7 +308,7 @@ class PlusPlace internal constructor(private val ui: Chrome, val drop: PlusDrop,
         known = id
         val now = lift()
         val beside = Beside(id, before = false, group = (spot as? PlusSpot.Next)?.beside?.group)
-        return PlusPlace(ui, PlusDrop(PlusSpot.Next(beside), notes = drop.notes, tasks = drop.tasks), home, home).also {
+        return PlusPlace(ui, PlusDrop(PlusSpot.Next(beside), notes = drop.notes, tasks = drop.tasks), home, home, key).also {
             it.face = true
             it.cover = cover
             it.raised = { 1f }
@@ -309,6 +326,9 @@ internal val Chrome.places: List<PlusPlace> get() = place?.let { landings + it }
 /** How far the page's list is drawn higher for the place a card stands for (px). */
 internal fun Chrome.plusLift(): Float = max((place ?: landing)?.lift() ?: 0f, sinking)
 
+/** The list that is raised so: a board's column by its key, or the page's (null). */
+internal val Chrome.liftKey: String? get() = (place ?: landing).let { if (it != null) it.key else sunkKey }
+
 /** The + is in the card (or its place): the button isn't drawn. */
 internal val Chrome.plusAway: Boolean get() = card?.origin is CardOrigin.Spot || place?.routine == true
 
@@ -323,19 +343,19 @@ internal val Chrome.cardStands: Boolean get() = cardOver && (card?.origin as? Ca
 
 /** The places of the tasks being added ([Chrome.landings]) go over to their own rows: the gap closes onto it, it takes over lit, and the light fades. */
 @Composable
-internal fun PlaceGives(ui: Chrome, room: PlusRoom) {
+internal fun PlaceGives(ui: Chrome) {
     val motion = LocalMotion.current
     for (place in ui.landings) key(place) {
-        LaunchedEffect(ui, room, place) {
+        LaunchedEffect(ui, place) {
             try {
                 place.awaitRow(ui)
                 // (On the card's way there or after it: what follows waits for both.)
                 place.close()
                 if (place.row() == null) {
-                    snapshotFlow { place.row() != null || room.shareAt(place) == 0f }.first { it }
-                    if (place.row() != null) room.slower()
+                    snapshotFlow { place.row() != null || place.share() == 0f }.first { it }
+                    if (place.row() != null) place.room?.slower()
                 }
-                snapshotFlow { room.shareAt(place) == 0f && place.landed }.first { it }
+                snapshotFlow { place.share() == 0f && place.landed }.first { it }
                 val id = place.id()
                 if (id == null || place.row() == null) return@LaunchedEffect
                 val now = System.nanoTime()
@@ -374,7 +394,7 @@ private suspend fun PlusPlace.awaitRow(ui: Chrome) {
 // @feature:tasks.add-drag-plus
 @Composable
 internal fun PlaceRows(ui: Chrome, room: PlusRoom) {
-    for (p in ui.places.asReversed()) key(p) { if (p.routine) RoutinePlace(ui, room, p) else PlaceRow(ui, room, p) }
+    for (p in ui.places.asReversed()) if (p.key == room.key) key(p) { if (p.routine) RoutinePlace(ui, room, p) else PlaceRow(ui, room, p) }
 }
 
 @Composable

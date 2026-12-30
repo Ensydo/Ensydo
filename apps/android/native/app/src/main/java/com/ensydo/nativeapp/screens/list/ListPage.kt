@@ -629,6 +629,7 @@ fun ListContent(
                                 columnWidth = width,
                                 // @feature:board.habits-column
                                 routineTaps = routineTaps,
+                                takesRoutines = !model.inbox && !model.archived,
                                 state = boardState,
                                 page = listState,
                                 modifier = underHeader(linePx),

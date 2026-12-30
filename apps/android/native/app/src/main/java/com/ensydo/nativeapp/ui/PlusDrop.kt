@@ -63,8 +63,8 @@ sealed interface PlusSpot {
     /** Right above or below a row (`Place.beside`). */
     data class Next(val beside: Beside) : PlusSpot
 
-    /** At the end of section [id] (its heading, folded or empty too). */
-    data class Section(val id: String) : PlusSpot
+    /** At the end of section [id] (its heading, folded or empty too; "": no section), of [list] on an area's board, which has several (null: the list on screen). */
+    data class Section(val id: String, val list: String? = null) : PlusSpot
 
     /** At the end of the list's Pinned, added pinned (`Place.pinned`). */
     data object Pinned : PlusSpot
@@ -99,7 +99,11 @@ internal const val PLUS_UP = 3f
 
 /** How near an edge the list scrolls, and how near +'s place it doesn't (dp). */
 private const val EDGE = 72f
+
 private const val HOME_STILL = 48f
+
+/** How far beside a board's column the finger still counts as over it (dp): the gap between two, and the board's side. */
+private const val BESIDE_COLUMN = 16f
 
 /** + while it's dragged: the finger, and what letting go would do. */
 @Stable
@@ -215,7 +219,7 @@ internal fun plusSpotAt(spots: Map<PlusSpot, Float>, y: Float, top: Float = Floa
 /** The new task's (or [note]'s) card + let go on [spot] opens; it grows from there when it was dragged there ([origin]). */
 internal fun cardAt(spot: PlusSpot, note: Boolean = false, groups: Map<String, PlusGroup> = emptyMap(), origin: CardOrigin = CardOrigin.None): CardRequest = when (spot) {
     is PlusSpot.Next -> CardRequest(null, origin, beside = spot.beside.copy(group = groups[spot.beside.id]), note = note)
-    is PlusSpot.Section -> CardRequest(null, origin, section = spot.id, note = note)
+    is PlusSpot.Section -> CardRequest(null, origin, section = spot.id, list = spot.list, note = note)
     PlusSpot.Pinned -> CardRequest(null, origin, pinned = true, note = note)
     // (A routine's opens its editor: [plusDropsOn].)
     PlusSpot.End, is PlusSpot.Routine -> CardRequest(null, origin, note = note)
@@ -273,7 +277,7 @@ internal fun Chrome.plusTo(follow: Offset, home: Rect, from: Offset, px: Float) 
 }
 
 /** The finger is beside the list, over the open task or Browse's column: there + adds nothing. */
-private fun Chrome.plusBeside(finger: Offset): Boolean = listColumn?.contains(finger.x) == false
+internal fun Chrome.plusBeside(finger: Offset): Boolean = listColumn?.contains(finger.x) == false
 
 /** What letting go would do with the finger where it is (again while the list scrolls under it). */
 internal fun Chrome.plusAim() {
@@ -299,19 +303,28 @@ internal fun Chrome.plusAim() {
         return
     }
     d.slot = null
+    // On a board, the column under the finger.
+    val room = if (plusColumns.isEmpty()) plusRoom else plusColumns.values.mapNotNull { c -> c.off(p.x)?.let { c to it } }.minByOrNull { it.second }?.takeIf { it.second <= BESIDE_COLUMN * d.px }?.first
+    val column = room?.takeIf { it.key != null }
+    plusColumn = column
+    if (column == null && plusColumns.isNotEmpty()) {
+        d.drop = null
+        return
+    }
+    room?.tell(this)
     // (The demo shows adding a task.)
-    val spots = plusSpots(plusBounds, plusHeads, subBounds).let { all -> if (plusDemo.playing) all.filterKeys { it !is PlusSpot.Routine } else all }
+    val spots = (column?.spots(this) ?: plusSpots(plusBounds, plusHeads, subBounds)).let { all -> if (plusDemo.playing) all.filterKeys { it !is PlusSpot.Routine } else all }
     // The rows below the gap show lower than they are: over the gap, the spot stays.
-    val room = PLUS_ROOM_DP * d.px
+    val tall = PLUS_ROOM_DP * d.px
     val gap = d.drop?.let { spots[it.spot] }
     val y = when {
         gap == null || p.y <= gap -> p.y
-        p.y < gap + room -> gap
-        else -> p.y - room
+        p.y < gap + tall -> gap
+        else -> p.y - tall
     }
     // (Beside its tasks, a page's routines take only what's let go by them: on Today with none left,
-    // far below them it's a new task.)
-    val near = if (plusRoutines) Float.POSITIVE_INFINITY else room
+    // far below them it's a new task. A board's have a column of their own.)
+    val near = if (plusRoutines || column != null) Float.POSITIVE_INFINITY else tall
     val row = plusSpotAt(spots, y, d.top, d.home.bottom)?.takeUnless { it is PlusSpot.Routine && abs(spots.getValue(it) - y) > near }
     val spot = plusCellAt(if (plusDemo.playing) emptyMap() else plusCells, Offset(p.x, y), row?.let { abs(spots.getValue(it) - y) } ?: near, d.top, d.home.bottom) ?: row
     // At the same height (below one row, above the next) nothing changes.
@@ -335,6 +348,9 @@ private fun Chrome.plusSlot(finger: Offset?) {
     plus.slot = slot
 }
 
+/** [finger] is by +'s own place, where nothing scrolls or turns. */
+internal fun Chrome.plusHomeNear(finger: Offset): Boolean = plus.home.inflate(HOME_STILL * plus.px).contains(finger)
+
 /** How fast the list scrolls under + (-1 up to 1 down): faster nearer the header or the bar, not by +'s own place. */
 internal fun Chrome.plusScroll(): Float {
     val d = plus
@@ -343,7 +359,7 @@ internal fun Chrome.plusScroll(): Float {
     val edge = EDGE * d.px
     if (p.y < d.top + edge) return -((d.top + edge - p.y) / edge).coerceAtMost(1f)
     val from = d.home.bottom - edge
-    if (p.y <= from || d.home.inflate(HOME_STILL * d.px).contains(p)) return 0f
+    if (p.y <= from || plusHomeNear(p)) return 0f
     return ((p.y - from) / edge).coerceAtMost(1f)
 }
 
