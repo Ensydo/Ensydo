@@ -17,7 +17,7 @@ import {
   routinesByList,
 } from './helpers';
 import { createHabit } from '@ensydo/kernel';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 // The cards (their check, history and lines): Year, as before Table was the default
 test.beforeEach(habitCards);
@@ -544,6 +544,113 @@ test('habits: dropped into a category, a routine stays there while an earlier ch
   // And it's saved there.
   await reload(page);
   await expect(inMorning).toHaveText([/Stretch/]);
+});
+
+/** Drags a routine's card onto a heading of the Routines page, or onto what's left of its place */
+async function dragCard(page: Page, name: string, to: Locator) {
+  const from = (await page.getByTestId('habit').filter({ hasText: name }).boundingBox())!;
+  await page.mouse.move(from.x + 20, from.y + 14);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 30, from.y + 24, { steps: 3 });
+  const at = (await to.boundingBox())!;
+  await page.mouse.move(at.x + 40, at.y + at.height / 2, { steps: 12 });
+}
+/** The group the routine's card is in ('': no category), 'missing' without a card */
+const groupOf = (page: Page, name: string) =>
+  page.evaluate((name) => {
+    const cards = [...document.querySelectorAll('[data-habit-grid] > [data-habit-id]')];
+    const el = cards.find((c) => c.textContent?.includes(name));
+    return el ? el.closest('[data-routine-group]')!.getAttribute('data-routine-group') : 'missing';
+  }, name);
+
+// @feature:habits.categories
+test('habits: a routine dropped twice while the first drop is being saved ends where it was dropped last (1gWBt7gI)', async ({
+  page,
+}) => {
+  await setUp(page, `e2e-habit-drop-twice-${Date.now()}`);
+  await page.goto('/routines');
+  const editor = page.getByTestId('habit-editor');
+  const card = (name: string) => page.getByTestId('habit').filter({ hasText: name });
+  const heading = (name: string) => page.getByTestId('section').filter({ hasText: name });
+  for (const name of ['Read', 'Stretch']) {
+    await page.getByRole('button', { name: 'New routine' }).first().click();
+    await editor.getByLabel('Name').fill(name);
+    await editor.getByRole('button', { name: 'Create routine' }).click();
+    await expect(card(name)).toHaveCount(1);
+  }
+  for (const name of ['Morning', 'Evening']) {
+    await page.getByTestId('add-habit-category').click();
+    await page.getByLabel('Category name').fill(name);
+    await page.getByLabel('Category name').press('Enter');
+    await expect(heading(name)).toHaveCount(1);
+  }
+  const morning = (await heading('Morning').getAttribute('data-section-id'))!;
+  const evening = (await heading('Evening').getAttribute('data-section-id'))!;
+  const drop = async (name: string, to: string, id: string) => {
+    await dragCard(page, name, heading(to));
+    await expect.poll(() => groupOf(page, name)).toBe(id);
+    await page.mouse.up();
+    await settled(page);
+  };
+  await drop('Stretch', 'Morning', morning);
+  await saved(page);
+
+  // Into Evening and back to Morning, where it's still saved: the second drop counts too.
+  const release = await holdWrites(page);
+  await drop('Stretch', 'Evening', evening);
+  await drop('Stretch', 'Morning', morning);
+  await expect(page.locator('html[data-saving]')).toHaveCount(1);
+  await release();
+  await saved(page);
+  await settled(page);
+  expect(await groupOf(page, 'Stretch')).toBe(morning);
+  await reload(page);
+  await expect(card('Stretch')).toHaveCount(1);
+  expect(await groupOf(page, 'Stretch')).toBe(morning);
+});
+
+// @feature:habits.in-list
+test('habits: a routine dropped into a list and on into another while the first move is being saved ends in the last, once (1gWBt7gI)', async ({
+  page,
+  context,
+}) => {
+  await routinesByList({ context });
+  const lists: Record<string, string> = {};
+  await setUp(page, `e2e-habit-move-twice-${Date.now()}`, async (s) => {
+    for (const name of ['Home', 'Work', 'Trip']) lists[name] = (await s.list(name)).id;
+    for (const [i, name] of ['Home', 'Work', 'Trip'].entries())
+      await createHabit(
+        s.engine,
+        { name: `In ${name}`, order: `a${i}`, startDate: localDay(-3) },
+        lists[name],
+      );
+  });
+  await page.goto('/routines');
+  const card = (name: string) => page.getByTestId('habit').filter({ hasText: name });
+  await expect(card('In Home')).toHaveCount(1);
+  const drop = async (over: string) => {
+    await dragCard(page, 'In Home', card(over));
+    // (Its list left empty, the page moves up under the pointer: to where the card is now)
+    await expect(async () => {
+      const at = (await card(over).boundingBox())!;
+      await page.mouse.move(at.x + 40, at.y + at.height / 2, { steps: 4 });
+      expect(await groupOf(page, 'In Home')).toBe(await groupOf(page, over));
+    }).toPass();
+    await page.mouse.up();
+    await settled(page);
+  };
+  const home = await groupOf(page, 'In Home');
+  const release = await holdWrites(page);
+  await drop('In Work');
+  await drop('In Trip');
+  await expect(page.locator('html[data-saving]')).toHaveCount(1);
+  await release();
+  await saved(page);
+  await settled(page);
+  await reload(page);
+  await expect(page.getByTestId('habit')).toHaveCount(3);
+  expect(await groupOf(page, 'In Home')).toBe(await groupOf(page, 'In Trip'));
+  expect(await groupOf(page, 'In Home')).not.toBe(home);
 });
 
 // @feature:habits.categories
