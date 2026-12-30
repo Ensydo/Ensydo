@@ -622,7 +622,8 @@ nonisolated final class TourTests: XCTestCase {
 
   // @feature:capture.share-target
   @MainActor func testSharingToIt() throws {
-    let app = launch("-demo", "YES")
+    // "Saved" stays that long too: its 1.5 s can pass between two looks on a slow Mac.
+    let app = launch("-demo", "YES", "-toast", "5")
     see(app.buttons["check Water the plants"], "the demo's Today")
     let page = try SharingPage(title: "How to stop a dripping tap", picture: SharingPage.leak())
     defer { page.stop() }
@@ -652,9 +653,12 @@ nonisolated final class TourTests: XCTestCase {
       share.tap()
     }
     shareToEnsydo(safari)
+    // A refusal stays until it's closed, so it's told at once.
+    let said = safari.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier IN {'share saved', 'share refused'}")).firstMatch
+    seeIn(safari, said, "whether it's saved")
     let saved = safari.descendants(matching: .any)["share saved"].firstMatch
-    seeIn(safari, saved, "that it's saved")
-    look(0.5)
+    if !saved.exists { return XCTFail("it wasn't saved\n\(safari.debugDescription)") }
     XCTAssert(saved.waitForNonExistence(timeout: 15), "it doesn't close by itself")
     app.activate()
     // Its task's card opens.

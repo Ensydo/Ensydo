@@ -109,6 +109,13 @@ extension Session {
     /// Posted when something was shared while the app is on screen, once `listenForShares` was called.
     public nonisolated static let shareArrived = SharedInbox.arrived
     public nonisolated static func listenForShares() { SharedInbox.listen() }
+
+    #if DEBUG
+      /// `-toast`, for the share extension, which gets no launch arguments.
+      public nonisolated static func tellShares(savedStays seconds: Double?) {
+        if let group { SharedInbox.setSavedStays(seconds, in: group) }
+      }
+    #endif
   #endif
 
   /// When it was shared; a clock set back or a broken note doesn't date a task.
