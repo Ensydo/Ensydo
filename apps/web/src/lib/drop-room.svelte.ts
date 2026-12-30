@@ -367,7 +367,8 @@ export function dropRoom() {
   /**
    * That block's spots: above each routine and under the last (the block's own padding, as nothing
    * collapses with it). On Today the ones done today stand after the rest, whatever their order: a
-   * new one isn't done, so it goes no further down than the first of them. None while it's folded.
+   * new one isn't done, so it goes no further down than the first of them, after the last one still
+   * open (the done one's own order may be before all of these). None while it's folded.
    * Aimed at by the edge between two rows, not by where the outline shows: under the last one that
    * is past the block, over the tasks, and the end could never be reached.
    */
@@ -378,8 +379,18 @@ export function dropRoom() {
     for (const block of document.querySelectorAll<HTMLElement>(BLOCK)) {
       const today = !block.dataset.listId;
       const rows = [...block.querySelectorAll<HTMLElement>('[data-routine-id]')];
-      const add = (el: HTMLElement, by: HTMLElement, before: boolean, mid: number) => {
-        const target = { routine: routineId(by)!, before, ...(today && { today }) };
+      const add = (
+        el: HTMLElement,
+        by: HTMLElement,
+        before: boolean,
+        mid: number,
+        open?: HTMLElement,
+      ) => {
+        const target = {
+          routine: routineId(open ?? by)!,
+          before: before && !open,
+          ...(today && { today }),
+        };
         const side = before ? 'marginTop' : 'paddingBottom';
         const scroller = scrolls(el, memo);
         list.push({
@@ -394,8 +405,8 @@ export function dropRoom() {
         });
       };
       const done = today ? rows.findIndex((r) => r.dataset.done) : -1;
-      for (const row of done < 0 ? rows : rows.slice(0, done + 1))
-        add(row, row, true, laidTop(row));
+      for (const [i, row] of (done < 0 ? rows : rows.slice(0, done + 1)).entries())
+        add(row, row, true, laidTop(row), i === done ? rows[i - 1] : undefined);
       const last = rows.at(-1);
       if (last && done < 0) add(block, last, false, laidTop(block) + block.offsetHeight);
     }
@@ -456,8 +467,9 @@ export function dropRoom() {
   }
 
   /**
-   * The spot nearest (x, y) in the list (`routines`: among the Routines page's routines, `block`: those above the tasks): the room
-   * opens there and the outline moves to it. Null: none (nothing to drop among).
+   * The spot nearest (x, y) in the list (`routines`: among the Routines page's routines, `block`:
+   * those above the tasks): the room opens there and the outline moves to it. Null: none (nothing
+   * to drop among).
    */
   function nearest(x: number, y: number): (Spot & { target: ListSpot }) | null;
   function nearest(
