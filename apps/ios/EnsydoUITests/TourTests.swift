@@ -515,7 +515,17 @@ nonisolated final class TourTests: XCTestCase {
     row.tapAtRest()
     see(app.buttons["plan cancel"], "it waits")
     days.firstMatch.tapAtRest()
-    see(app.buttons[second].firstMatch, "the task on its day")
+    // A day with more than fits keeps the rest behind a count.
+    let placed = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", second))
+    let more = app.buttons.matching(NSPredicate(format: "label ENDSWITH ' more'")).firstMatch
+    if !placed.firstMatch.waitForExistence(timeout: 5) {
+      see(more, "the rest of the day")
+      more.tap()
+      see(placed.firstMatch, "the task on its day")
+      look(1)
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+      XCTAssert(placed.firstMatch.waitForNonExistence(timeout: 10), "the day is still there")
+    }
     look(1)
     app.buttons["plan done"].tapAtRest()
     see(app.buttons["add"], "the plus again")
