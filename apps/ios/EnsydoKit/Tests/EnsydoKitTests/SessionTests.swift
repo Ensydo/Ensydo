@@ -1221,6 +1221,67 @@ struct SessionTests {
     #expect(new.files == [size])
   }
 
+  // @feature:attachments.edit-picture
+  @Test func anEditedPictureIsPutBackWithUndo() async throws {
+    let s = try await started()
+    let id = try #require(await s.add("Paint the fence", from: .other))
+    s.files.attach(
+      [try #require(await s.files.take(Data([1]), name: "Fence.jpg", type: "image/jpeg"))], to: id)
+    let before = try await screen(s, .task(id), as: TaskCard.self) { $0.attachments.count == 1 }
+      .attachments[0]
+    let edited = try #require(await s.files.edited(before, of: id) { try Data([1, 2]).write(to: $0) })
+    s.files.replace(before.id, on: id, with: edited)
+    let after = try await screen(s, .task(id), as: TaskCard.self) { $0.attachments.first?.size == 2 }
+      .attachments
+    #expect(after.count == 1)
+    await until { s.undoable != nil }
+    let done = try #require(s.undoable)
+    #expect(done.lost == .picture(before.id, edited: after[0].id, item: id))
+    s.undo(done)
+    let back = try await screen(s, .task(id), as: TaskCard.self) { $0.attachments.first?.size == 1 }
+      .attachments
+    #expect(back.map(\.name) == ["Fence.jpg"])
+  }
+
+  // @feature:attachments.edit-picture
+  @Test func aPictureOfANewTaskIsEditedOnItsCard() async throws {
+    let s = try await started()
+    let new = NewTask(from: .other, s)
+    let one = try #require(await s.files.take(Data([1]), name: "1.jpg", type: "image/jpeg", for: .newTask))
+    let two = try #require(await s.files.take(Data([2]), name: "2.jpg", type: "image/jpeg", for: .newTask))
+    new.add([one, two])
+    await until { new.card?.attachments.count == 2 }
+    func edit(_ n: UInt8) async throws -> Picked {
+      let shown = try #require(new.card?.attachments.first)
+      let made = try #require(
+        await s.files.edited(shown, of: Files.Purpose.newTask.task) { try Data([1, n]).write(to: $0) })
+      new.swap(shown.id, for: made)
+      await until { new.card?.attachments.first?.id == made.id }
+      return made
+    }
+    func kept() -> Set<String> {
+      let all = (try? FileManager.default.contentsOfDirectory(atPath: s.files.taken.path)) ?? []
+      return Set(all.filter { $0.hasSuffix(".taken") })
+    }
+    let first = try await edit(1)
+    #expect(new.files == [first, two])
+    #expect(kept() == [one.id, two.id, first.id])
+    s.undo(try #require(s.undoable))
+    #expect(new.files == [one, two])
+    #expect(s.undoable == nil)
+    await until { kept() == [one.id, two.id] }
+    await until { new.card?.attachments.first?.id == one.id }
+
+    // The next one's Undo leads back to this one: the first of them goes.
+    let second = try await edit(2)
+    let third = try await edit(3)
+    await until { kept() == [two.id, second.id, third.id] }
+    // Added with it: nothing is left to undo.
+    #expect(new.takeFiles() == [third, two])
+    #expect(s.undoable == nil)
+    await until { kept() == [two.id, third.id] }
+  }
+
   // @feature:tasks.add-card-picks
   @Test func filesOfATaskNeverAddedWaitForTheNext() async throws {
     let s = try await started()

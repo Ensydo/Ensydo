@@ -138,7 +138,7 @@ public struct RoutineShareAsk: Hashable, Sendable, Identifiable {
     guard let email = json["email"]?.string else { return nil }
     switch json["ask"]?.string {
     case "keyChanged":
-      guard let fingerprint = json["fingerprint"]?.string else { return nil }
+      guard let fingerprint = json["fingerprint"]?.string, !fingerprint.isEmpty else { return nil }
       question = .keyChanged(email: email, fingerprint: fingerprint)
     case "noAccount":
       question = .noAccount(
