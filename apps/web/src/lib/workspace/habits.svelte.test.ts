@@ -507,6 +507,16 @@ describe('HabitUi.dropInto: dragged into another list on the Routines page (NATT
     expect(sharingChanges('flat', 'flat')).toBe(false);
   });
 
+  it('shows the copy and the old one going as one change', async () => {
+    const t = ready();
+    const edit = vi.fn(async (write: () => Promise<unknown>) => write());
+    Object.assign(t.ws.data, { edit });
+    const h = { id: 'h1', name: 'Stretch', listId: null, mode: 'together' } as Habit;
+    t.ui.dropInto(h, 'solo', { order: 'a3', category: null });
+    await new Promise((done) => setTimeout(done));
+    expect(edit).toHaveBeenCalledExactlyOnceWith(expect.any(Function), { oneChange: true });
+  });
+
   it('nobody else sees it either way: moved at once to where it was dropped', async () => {
     const t = ready();
     const h = { id: 'h1', name: 'Stretch', listId: null, mode: 'together' } as Habit;

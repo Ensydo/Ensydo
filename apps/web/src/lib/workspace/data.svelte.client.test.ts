@@ -44,7 +44,7 @@ vi.mock('#lib/calm.js', () => ({
 }));
 vi.mock('#lib/motion-label.js', () => ({ motionBusyFor: () => 0 }));
 vi.mock('#lib/motion.svelte.js', () => ({
-  editStarted: () => {},
+  editStarted: () => () => {},
   markDataChange: () => {},
   viewShown: () => {},
 }));
@@ -137,6 +137,7 @@ async function start() {
       await new Promise((done) => setTimeout(done, 50));
       fire.mockRestore();
     },
+    remove: (id: string) => storage.remove([id]),
     stop: () => {
       stop();
       db.close();
@@ -177,4 +178,83 @@ it('reads all again when the page is back from the back/forward cache', () =>
     Dexie.on.storagemutated.fire({ all: new RangeSet(-Infinity, [[]]) } as never);
     await vi.waitFor(() => expect(data.view.inbox?.id).toBe('mine'));
     expect(data.view.lists.map((l) => l.name)).toEqual(['Inbox', 'Work, renamed']);
+  }));
+
+const routine = (id: string, spaceId: string, formerIds: string[] = []): LocalRecord =>
+  ({
+    id,
+    spaceId,
+    seq: 1,
+    payload: { type: 'habit', fields: { name: 'Water', order: 'a0', formerIds }, hlc: {} },
+    dirty: 0,
+    deleted: false,
+  }) as unknown as LocalRecord;
+
+/** Longer than a change waits for its read */
+const reads = () => new Promise((done) => setTimeout(done, 150));
+
+/** The routines on the screen, each time they changed */
+function shownRoutines(data: InstanceType<typeof LocalData>) {
+  const seen: string[][] = [];
+  const stop = $effect.root(() => {
+    $effect(() => {
+      const ids = data.view.habits.map((h) => h.id);
+      if (String(ids) !== String(seen.at(-1))) seen.push(ids);
+    });
+  });
+  flushSync();
+  return { seen, stop };
+}
+
+it('shows an edit of several steps as one change: a routine moved is never there twice', () =>
+  open(async ({ data, put, remove }) => {
+    await put(routine('old', 'mine'));
+    await vi.waitFor(() => expect(data.view.habits.map((h) => h.id)).toEqual(['old']));
+    const { seen, stop } = shownRoutines(data);
+    await data.edit(
+      async () => {
+        await put(routine('copy', 'work', ['old']));
+        await reads();
+        await remove('old');
+        await reads();
+      },
+      { oneChange: true },
+    );
+    flushSync();
+    expect(seen).toEqual([['old'], ['copy']]);
+    // What changes after it shows as ever.
+    await put(routine('next', 'work'));
+    await vi.waitFor(() => expect(data.view.habits).toHaveLength(2));
+    stop();
+  }));
+
+it('shows what changed while an edit shown as one change wrote and failed', () =>
+  open(async ({ data, put }) => {
+    const failed = data.edit(
+      async () => {
+        await put(routine('new', 'work'));
+        throw new Error('full');
+      },
+      { oneChange: true },
+    );
+    await expect(failed).rejects.toThrow('full');
+    await vi.waitFor(() => expect(data.view.habits.map((h) => h.id)).toEqual(['new']));
+  }));
+
+it('holds changes back for a few seconds at most when such an edit never ends', () =>
+  open(async ({ data, put }) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    try {
+      const never = Promise.withResolvers<void>();
+      void data.edit(() => never.promise, { oneChange: true });
+      await Promise.resolve();
+      await put(routine('synced', 'work'));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(data.view.habits).toEqual([]);
+      await vi.advanceTimersByTimeAsync(5000);
+      await vi.waitFor(() => expect(data.view.habits.map((h) => h.id)).toEqual(['synced']));
+      never.resolve();
+    } finally {
+      vi.useRealTimers();
+    }
   }));

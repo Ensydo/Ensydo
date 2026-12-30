@@ -534,9 +534,12 @@ export class HabitUi {
     this.#back();
   };
 
-  #run<T>(fn: (engine: ReturnType<Workspace['data']['engine']>) => Promise<T>) {
+  #run<T>(
+    fn: (engine: ReturnType<Workspace['data']['engine']>) => Promise<T>,
+    options?: Parameters<Workspace['data']['edit']>[1],
+  ) {
     const { data } = this.#ws;
-    return data.edit(() => fn(data.engine()));
+    return data.edit(() => fn(data.engine()), options);
   }
 
   /**
@@ -706,14 +709,18 @@ export class HabitUi {
       // (archived routines too: they'd go to the trash with it)
       !this.all.some((x) => x.listId === from && x.id !== h.id);
     void this.#moveOpen(h, open, () =>
-      this.#run(async (e) => {
-        const id = await moveHabit(e, h.id, listId, mode);
-        if (emptied) await deleteList(e, from);
-        // Dropped somewhere: there (its category is the user's own, wherever it is).
-        if (place) await updateHabit(e, id, { ...place });
-        habitMoved(h.id, id);
-        return id;
-      }),
+      this.#run(
+        async (e) => {
+          const id = await moveHabit(e, h.id, listId, mode);
+          if (emptied) await deleteList(e, from);
+          // Dropped somewhere: there (its category is the user's own, wherever it is).
+          if (place) await updateHabit(e, id, { ...place });
+          habitMoved(h.id, id);
+          return id;
+        },
+        // (A copy, then the old one goes: never both on the screen.)
+        { oneChange: true },
+      ),
     );
     const list = this.lists.find((l) => l.id === listId);
     feedback.note(
@@ -794,16 +801,19 @@ export class HabitUi {
         .at(-1)?.order ?? null;
     const made = { listId: '' };
     const id = await this.#moveOpen(h, true, () =>
-      this.#run(async (e) => {
-        made.listId = await createList(e, {
-          name,
-          order: orderBetween(last, null),
-          forRoutine: true,
-        });
-        const id = await moveHabit(e, h.id, made.listId, mode);
-        habitMoved(h.id, id);
-        return id;
-      }),
+      this.#run(
+        async (e) => {
+          made.listId = await createList(e, {
+            name,
+            order: orderBetween(last, null),
+            forRoutine: true,
+          });
+          const id = await moveHabit(e, h.id, made.listId, mode);
+          habitMoved(h.id, id);
+          return id;
+        },
+        { oneChange: true },
+      ),
     );
     if (!id) return;
     const moved = { id, listId: made.listId };

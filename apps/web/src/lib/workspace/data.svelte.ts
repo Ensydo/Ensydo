@@ -70,6 +70,8 @@ function reportOverlay(err: unknown, kinds: string[]) {
 
 /** Local changes within this time are read back together */
 const READ_DELAY_MS = 30;
+/** An edit that shows as one change (`edit`'s `oneChange`) holds changes back this long at most */
+const ONE_CHANGE_MAX_MS = 5000;
 /** The longest the next part of what the later pass read waits for an idle moment (ms) */
 const LATER_PAUSE_MS = 1000;
 /** More changed records than this are read in steps (a pulled page; storage.getManyInSteps) */
@@ -243,6 +245,8 @@ export class LocalData {
   showNow: (changes: readonly ShownChange[]) => PendingEdit | null = () => null;
   /** These records are read again with the next read (an edit's changes go with it) */
   #readAgain: (ids: string[]) => void = () => {};
+  /** Holds back what changes in the database until what it returns is called (`oneChange`) */
+  #holdBack: () => () => void = () => () => {};
 
   constructor() {
     // Someone made a watcher, or no longer one: their routines are worked out again (the records
@@ -917,7 +921,25 @@ export class LocalData {
         await read('awaited');
         return this.loaded ? this.view : null;
       };
+      /** What changed while an edit that shows as one change writes: heard once it's done */
+      let heldBack: Record<string, unknown>[] | null = null;
+      this.#holdBack = () => {
+        const mine: Record<string, unknown>[] = (heldBack = []);
+        const release = () => {
+          clearTimeout(most);
+          if (heldBack !== mine) return;
+          heldBack = null;
+          if (!stopped) for (const parts of mine) changed(parts);
+        };
+        // (One that never ends mustn't keep a sync's changes off the screen.)
+        const most = setTimeout(release, ONE_CHANGE_MAX_MS);
+        return release;
+      };
       const changed = (parts: Record<string, unknown>) => {
+        if (heldBack) {
+          heldBack.push(parts);
+          return;
+        }
         // (`all`: the page is back from the back/forward cache, which heard of no change meanwhile.)
         if (parts.all) all = true;
         const spaces = !!parts.all || spacesIn(parts, db.name);
@@ -958,6 +980,7 @@ export class LocalData {
         this.readNow = async () => {};
         this.showNow = () => null;
         this.#readAgain = () => {};
+        this.#holdBack = () => () => {};
         this.loadCold = async () => {};
         this.include = async () => {};
         laterRun++;
@@ -1139,10 +1162,20 @@ export class LocalData {
    * at once, in the frame of the tap, on top of what's stored, until the read after the write has
    * it; a write that fails shows what's stored again (PendingChanges, gMAtEoIl). Only for an edit
    * whose changes it lists completely: what it leaves out shows with the read-back.
+   *
+   * `oneChange`: it writes in several steps that only make sense together (a routine's move: the
+   * copy, its days, then the old one goes). What changes in the database while it writes, other
+   * changes too, shows with its read-back, never a step alone (the routine was there twice for a
+   * moment). Only for one that writes locally and never waits for the network
+   * (so not with `long`).
    */
   edit = <T>(
     fn: () => Promise<T>,
-    { long = false, shows }: { long?: boolean; shows?: readonly ShownChange[] } = {},
+    {
+      long = false,
+      shows,
+      oneChange = false,
+    }: { long?: boolean; shows?: readonly ShownChange[]; oneChange?: boolean } = {},
   ): Promise<T | undefined> => {
     let phase = 'waiting';
     // (Rows marked meanwhile, its wait in the queue too, keep their marks until its read is
@@ -1165,7 +1198,13 @@ export class LocalData {
       try {
         phase = 'writing';
         this.#editedAt = performance.now();
-        const result = await fn();
+        const release = oneChange ? this.#holdBack() : null;
+        let result: T;
+        try {
+          result = await fn();
+        } finally {
+          release?.();
+        }
         this.#editedAt = performance.now();
         settle();
         phase = 'reading';

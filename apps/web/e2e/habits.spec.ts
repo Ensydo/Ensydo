@@ -691,10 +691,25 @@ test("a list's habits on the Habits page: dragged to reorder within the list, th
   const read = (await card('Read').boundingBox())!;
   await a.mouse.move(read.x + 10, read.y + read.height / 2, { steps: 12 });
   await expect(group.getByTestId('habit').filter({ hasText: 'Water the plants' })).toHaveCount(0);
+  // The move stores a copy under a new ID, then purges the old one: never both on the screen.
+  const most = await a.evaluateHandle(() => {
+    const seen = { ids: 0 };
+    const look = () => {
+      const cards = [...document.querySelectorAll<HTMLElement>('[data-testid=habit]')].filter((e) =>
+        e.textContent.includes('Water the plants'),
+      );
+      seen.ids = Math.max(seen.ids, new Set(cards.map((e) => e.dataset.habitId)).size);
+      requestAnimationFrame(look);
+    };
+    look();
+    return seen;
+  });
   await a.mouse.up();
   await expect(a.getByTestId('habit-move')).toHaveCount(0);
+  await saved(a);
   await expect.poll(names).toEqual(['Feed the cat']);
   await expect(card('Water the plants')).toBeVisible();
+  expect(await most.evaluate((seen) => seen.ids)).toBe(1);
   await reload(a);
   await expect.poll(names).toEqual(['Feed the cat']);
   await expect(card('Water the plants')).toBeVisible();
