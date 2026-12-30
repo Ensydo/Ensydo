@@ -373,8 +373,10 @@ struct AddSheet: View {
       if draft.checklist { checklist.padding(.horizontal, 12).padding(.top, 16) }
       if let card = new.card, AttachmentsView.shown(card, session.files) {
         AttachmentsView(
-          card: card, letGo: letGo, edited: FileEdits(picture: edited, drawing: redrawn))
-          .padding(.horizontal, 14).padding(.top, 24)
+          card: card, letGo: letGo,
+          edited: FileEdits(picture: edited, drawing: redrawn, writing: { copying = $0 })
+        )
+        .padding(.horizontal, 14).padding(.top, 24)
       }
     }
     .padding(.top, 20)
@@ -549,17 +551,18 @@ struct AddSheet: View {
   }
 
   // @feature:attachments.edit-picture
-  /// The task waits for it, as for what's being copied.
-  private func edited(_ file: Attachment, _ write: @escaping EditedWrite) async {
-    copying = true
-    defer { copying = false }
-    let item = Files.Purpose.newTask.task
-    session.files.forgetProblem(item)
-    guard let made = await session.files.edited(file, of: item, write) else {
-      return session.files.notEdited(item)
+  private func edited(_ file: Attachment, _ opened: URL) -> PictureDraft {
+    session.files.draft(of: file, on: Files.Purpose.newTask.task, from: opened) { made, saved in
+      guard let made else { return }
+      // Closed meanwhile, or the edits were never saved: with the original.
+      if gone {
+        session.leave([made], in: store)
+      } else if saved {
+        new.swap(file.id, for: made)
+      } else {
+        new.add([made])
+      }
     }
-    // Closed meanwhile: what's kept for the next time is the original.
-    if gone { session.files.letGo([made]) } else { new.swap(file.id, for: made) }
   }
 
   // @feature:attachments.drawing
