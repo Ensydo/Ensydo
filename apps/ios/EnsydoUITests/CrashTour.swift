@@ -34,4 +34,32 @@ nonisolated extension TourTests {
     offer.swipeDown()
     XCTAssert(offer.waitForNonExistence(timeout: 5), "the card can't be swiped away")
   }
+
+  /// A change from another device: a tap opens its line into the card, and either can be swiped away.
+  // @feature:updates.own-devices
+  // @feature:updates.card-swipe-away
+  @MainActor func testOwnNews() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES", "-ownnews", "YES", "-toast", "60", "-tab", "today"]
+    app.start()
+    let line = app.buttons["own news"]
+    let card = app.buttons["news"]
+    func swipeAway(_ element: XCUIElement) {
+      let start = element.coordinate(withNormalizedOffset: .init(dx: 0.4, dy: 0.5))
+      start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 160, dy: 0)))
+    }
+    XCTAssert(line.waitForExistence(timeout: 30), "the news isn't said")
+    line.tap()
+    XCTAssert(card.waitForExistence(timeout: 5), "a tap doesn't open the line")
+    XCTAssertFalse(line.exists, "the line stays beside its card")
+    swipeAway(card)
+    XCTAssert(card.waitForNonExistence(timeout: 5), "the card can't be swiped away")
+
+    app.terminate()
+    app.start()
+    XCTAssert(line.waitForExistence(timeout: 30), "the news isn't said")
+    swipeAway(line)
+    XCTAssert(line.waitForNonExistence(timeout: 5), "the line can't be swiped away")
+    XCTAssertFalse(card.exists, "a swipe opened it")
+  }
 }
