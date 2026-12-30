@@ -193,6 +193,30 @@ class RoutineDragComposeTest : NotesComposeTest() {
         assertTrue(routine("routine-name", "Snacks").bounds().top > heading("Health").bounds().top)
     }
 
+    /** An earlier change's groups come while the drop is still being written: it stays where it was let go, not back in its old place (AGvzrtMO). */
+    // @feature:habits.categories
+    @Test
+    fun aFiledRoutineStaysWhileAnEarlierChangesGroupsCome() {
+        store.hold()
+        var shown by mutableStateOf(model())
+        show { shown }
+        val target = heading("Health").bounds().center
+        val snacks = routine("routine-name", "Snacks")
+        snacks.holdAndMove(target)
+        snacks.letGo()
+        rule.waitForIdle()
+        assertEquals(listOf("s" to "health"), filed)
+        // Another routine got a new name before the drop.
+        shown = model().let { m -> m.copy(groups = m.groups.map { g -> g.copy(routines = g.routines.map { if (it.id == "r") it.copy(name = "Read more") else it }) }) }
+        rule.waitForIdle()
+        routine("routine-name", "Read more").assertExists()
+        rule.onNodeWithTag("routine-lifted").assertExists()
+        store.answer()
+        shown = model(none = false)
+        rule.waitForIdle()
+        rule.onNodeWithTag("routine-lifted").assertDoesNotExist()
+    }
+
     // @feature:habits.categories
     @Test
     fun droppedOnTheRoutinesWithoutACategoryItGoesOutOfItsOwn() {

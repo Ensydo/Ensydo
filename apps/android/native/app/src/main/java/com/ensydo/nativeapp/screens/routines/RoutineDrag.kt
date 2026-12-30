@@ -66,9 +66,12 @@ internal class RoutineDrag(
     var held by mutableStateOf<Routine?>(null)
         private set
 
-    /** The routine let go and filed: it stays where it was let go until the core's groups have it there ([settle]). */
+    /** The routine let go and filed: it stays where it was let go until the core's groups have it there ([shownIn]). */
     var dropped by mutableStateOf<Routine?>(null)
         private set
+
+    /** The group [dropped] was filed in. */
+    private var filedIn: String? = null
 
     /** The key of the group it would go to: one of its `drops`, under the finger. */
     var over by mutableStateOf<String?>(null)
@@ -150,6 +153,7 @@ internal class RoutineDrag(
         onFile(r.id, (groups.firstOrNull { it.key == to }?.head as? GroupHead.Category)?.id)
         val y = (finger.y - listTop).roundToInt()
         on = items().firstOrNull { y >= it.top && y < it.bottom }?.let { it.key to finger.y - it.top }
+        filedIn = to
         dropped = r
         held = null
         over = null
@@ -165,7 +169,13 @@ internal class RoutineDrag(
     /** [dropped]'s place scrolled away: its copy isn't there then, or it would take the touches of what it covers. */
     internal val outOfSight: Boolean by derivedStateOf { dropped != null && copyAt() == null }
 
-    /** The core's new groups are here, or the filing is written and brought none (refused). */
+    /** The core's new groups [now] are here: done once they have it there (ones from an earlier change don't yet, AGvzrtMO). */
+    internal fun shownIn(now: List<RoutineGroup>) {
+        val id = dropped?.id ?: return
+        if (now.any { g -> g.key == filedIn && g.routines.any { it.id == id } }) settle()
+    }
+
+    /** Its new groups are here, or the filing is written and brought none (refused). */
     internal fun settle() {
         if (dropped != null) cancel()
     }
@@ -261,7 +271,7 @@ internal fun RoutineDragLayer(drag: RoutineDrag, groups: List<RoutineGroup>, lis
     drag.groups = groups
     // In the same frame as its new place, so it isn't drawn twice.
     remember(groups) {
-        drag.settle()
+        drag.shownIn(groups)
         groups
     }
     val written by rememberUpdatedState(LocalWritten.current)
