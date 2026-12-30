@@ -1068,15 +1068,38 @@ class User:
         p.settle()
         self.checklist()
         self.write_notes()
+        # As the nightly's card was: notes and comments that fill it, so it scrolls.
+        for _ in range(20):
+            there = next((t["id"] for t in tasks_there() if t["title"] == title), None)
+            if there and any(t["id"] == there and t["checklist"] for t in tasks_there()):
+                break
+            time.sleep(1)
+        for word in ("Nuone", "Nutwo", "Nuthree"):
+            cli("edit", there, "--append", word)
+        for word in ("Coone", "Cotwo", "Cothree", "Cofour"):
+            cli("comment", there, word)
+        p.wait(lambda s: s.has("detail-chips"), 20)
+        time.sleep(3)
+        p.settle()
+        p.keep("setup")
         while time.monotonic() < until:
             try:
-                self.rename()
+                if self.random.random() < 0.6 and len(self.did) < 9:
+                    self.rename()
+                else:
+                    p.edit("card-title", 1)
             except Missed as why:
                 print("rename missed", why, flush=True)
             p.hide_keyboard()
             for _ in range(self.random.randint(2, 6)):
                 s = p.settle()
                 box = s.every("checklist-check-")[0]
+                band = min(n.top for n in map(s.find, ("detail-chips", "card-band")) if n)
+                if box.bottom - box.top < 100 or box.middle[1] >= band:
+                    print("the box is out of sight", box.middle, band, flush=True)
+                    p.keep("out-of-sight")
+                    p.drag((p.wide / 2, band - 60), (p.wide / 2, band - 260), ms=400)
+                    continue
                 before, tree = time.monotonic(), s.tree()
                 p.tap(box)
                 taps += 1
@@ -1096,7 +1119,7 @@ class User:
                         print(f"   again {again + 1} at {b.middle}: {bool(got)}", flush=True)
                         if got:
                             break
-                time.sleep(self.random.choice((0, 0, 0.2, 0.6, 1.5)))
+                time.sleep(self.random.choice((0, 0, 0.6, 1.5, 2.4)))
         raise Broken(f"{taps} taps, {lost} lost")
 
     def run(self, until, steps):
