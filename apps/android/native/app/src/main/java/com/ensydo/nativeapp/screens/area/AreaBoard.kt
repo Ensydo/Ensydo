@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Text
@@ -37,6 +38,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.board.TURN
+import com.ensydo.nativeapp.screens.board.gentleFlicks
 import com.ensydo.nativeapp.screens.board.BoardCard
 import com.ensydo.nativeapp.screens.board.BoardCardView
 import com.ensydo.nativeapp.screens.board.BoardColumn
@@ -119,6 +122,7 @@ fun AreaBoard(
             pageSize = PeekPage,
             pageSpacing = EDGE,
             snapPosition = SnapPosition.Center,
+            flingBehavior = gentleFlicks(PagerDefaults.flingBehavior(pager, snapPositionalThreshold = TURN)),
             key = { if (it < first) ROUTINES else board.columns[it - first].id },
         ) { page ->
             if (page < first) {

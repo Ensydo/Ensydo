@@ -6,6 +6,8 @@ import com.ensydo.nativeapp.ui.dragCopy
 import com.ensydo.nativeapp.ui.onlyDrawn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.TargetedFlingBehavior
 import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -110,6 +112,7 @@ import com.ensydo.nativeapp.ui.rememberHaptics
 import kotlinx.coroutines.flow.first
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 import kotlin.math.abs
+import kotlin.math.withSign
 import kotlinx.coroutines.delay
 
 /** A column's room: what the core's columns hold, and the Completed column after them. */
@@ -357,20 +360,45 @@ private val EDGE = 48.dp
 private const val SPEED = 18f
 
 /** How much of a column a slow pull goes to turn to the next one: the calendar's pages turn as early. */
-private const val TURN = 0.25f
+internal const val TURN = 0.25f
+
+/** A phone's flick this fast (a second) turns a column, however short: a small slow nudge stays below. */
+private val FLICK = 125.dp
+
+/** Compose's own limit for a snap: a fling below it goes to the nearest. */
+private val QUICK = 400.dp
 
 /**
  * The board's fling: it snaps a column to the middle. A quick swipe goes on to the next one (stock);
  * let go slowly, the column turns once it was pulled past a quarter ([TURN]), not only past half.
- * On a phone it turns one column however fast the swipe was; a tablet's, with several in sight, runs on.
+ * On a phone it turns one column however fast the swipe was, and for a gentle one too ([gentleFlicks]); a tablet's, with several in sight, runs on.
  */
 @Composable
 private fun rememberColumnFling(state: LazyListState): FlingBehavior {
-    val quick = with(LocalDensity.current) { 400.dp.toPx() }
+    val quick = with(LocalDensity.current) { QUICK.toPx() }
     val phone = isPhone()
     val provider = remember(state, quick, phone) { ColumnSnap(state, quick, one = phone) }
     LaunchedEffect(provider) { snapshotFlow { state.isScrollInProgress }.collect { if (!it) provider.rested() } }
-    return rememberSnapFlingBehavior(provider)
+    val snap = rememberSnapFlingBehavior(provider)
+    return if (phone) gentleFlicks(snap) else snap
+}
+
+/**
+ * [snap] on a phone's board: a gentle flick (from [FLICK]) turns a column too, as on the website (XGaGiSrD).
+ * Compose lets only one from [QUICK] turn, with no way to say otherwise: so it's told a gentle one was that fast.
+ */
+@Composable
+internal fun gentleFlicks(snap: TargetedFlingBehavior): TargetedFlingBehavior {
+    val density = LocalDensity.current
+    return remember(snap, density) {
+        val gentle = with(density) { FLICK.toPx()..QUICK.toPx() }
+        object : TargetedFlingBehavior {
+            override suspend fun ScrollScope.performFling(initialVelocity: Float, onRemainingDistanceUpdated: (Float) -> Unit): Float {
+                val speed = if (abs(initialVelocity) in gentle) gentle.endInclusive.withSign(initialVelocity) else initialVelocity
+                return with(snap) { performFling(speed, onRemainingDistanceUpdated) }
+            }
+        }
+    }
 }
 
 /** Below [quick] (px/s) a fling is a slow let-go: Compose's own limit for a snap. With [one] a fling goes no further than the next column. */
