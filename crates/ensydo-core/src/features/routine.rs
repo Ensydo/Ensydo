@@ -28,8 +28,9 @@ use std::rc::Rc;
 use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
+use ensydo_kernel::repo::gone::habit_here;
 use ensydo_kernel::repo::habits::{
-    checkin_log_id, create_habit, habit_of, habit_records_of, move_habit, set_checkin,
+    checkin_log_id, create_habit, habit_of, habit_records_of, join_habit, move_habit, set_checkin,
     set_habit_day, update_habit, update_habit_typed,
 };
 use ensydo_kernel::repo::iso_string;
@@ -611,15 +612,41 @@ struct Inputs {
     people: Option<Vec<String>>,
 }
 
-/// Handles an [`Event`]: queues the check-in on the engine.
+/// The routine an event is about.
+fn routine_in(event: &mut Event) -> Option<&mut String> {
+    match event {
+        Event::Checkin { id, .. }
+        | Event::Set { id, .. }
+        | Event::Join { id, .. }
+        | Event::Move { id, .. }
+        | Event::Share { id, .. }
+        | Event::File { id, .. }
+        | Event::Leave { id, .. }
+        | Event::Describe { id, .. } => Some(id),
+        Event::Save { draft, .. } => draft.id.as_mut(),
+        Event::Answer { .. } | Event::Category { .. } | Event::Shown { .. } => None,
+    }
+}
+
+/// `id`, or where the user moved that routine by the time the writes before this one are done
+/// ([`habit_here`]).
+async fn here(engine: &Engine, id: &str) -> Result<String, String> {
+    habit_here(engine, id).await.map_err(|e| e.to_string())
+}
+
+/// Handles an [`Event`]: queues the check-in on the engine. A routine the user has moved since
+/// the shell drew it (a move makes a new one) is the one it is now.
 pub fn update(
     checkins: &Checkins,
     screens: &Screens,
     sharing: &sharing::State,
     host: &mut sync::Host,
-    event: Event,
+    mut event: Event,
     fx: &mut Effects<'_>,
 ) {
+    if let Some(id) = routine_in(&mut event) {
+        *id = screens.routine_here(id);
+    }
     let (id, date, now, tap) = match event {
         Event::Checkin { id, date, now, tap } => (id, date, now, tap),
         Event::Set { id, now, set } => {
@@ -691,7 +718,7 @@ pub fn update(
         .and_then(Value::as_str)
         .filter(|l| !l.is_empty());
     let watching = shown.is_some_and(|h| ensydo_kernel::js::truthy(h.get("watching")));
-    let inputs = Inputs {
+    let mut inputs = Inputs {
         people: list.and_then(|l| screens.list_people(l)),
         me: cx.me.clone().unwrap_or_default(),
         today: cx.today.clone(),
@@ -721,7 +748,13 @@ pub fn update(
     host.run_task(now, fx, move |engine| async move {
         turn.wait().await;
         let done = match engine {
-            Some(engine) => checkin(engine, &inputs).await,
+            Some(engine) => match here(&engine, &inputs.id).await {
+                Ok(id) => {
+                    inputs.id = id;
+                    checkin(engine, &inputs).await
+                }
+                Err(e) => Err(e),
+            },
             None => Err("the engine isn't open".to_owned()),
         };
         match done {
@@ -930,7 +963,7 @@ fn set_routine(
 fn join_routine(
     checkins: &Checkins,
     host: &mut sync::Host,
-    id: String,
+    mut id: String,
     join: bool,
     now: i64,
     fx: &mut Effects<'_>,
@@ -939,11 +972,15 @@ fn join_routine(
     host.run_task(now, fx, move |engine| async move {
         turn.wait().await;
         let done = match engine {
-            Some(engine) => {
-                ensydo_kernel::repo::habits::join_habit(&engine, &id, Value::Bool(join), now as f64)
-                    .await
-                    .map_err(|e| e.to_string())
-            }
+            Some(engine) => match here(&engine, &id).await {
+                Ok(now_id) => {
+                    id = now_id;
+                    join_habit(&engine, &id, Value::Bool(join), now as f64)
+                        .await
+                        .map_err(|e| e.to_string())
+                }
+                Err(e) => Err(e),
+            },
             None => Err("the engine isn't open".to_owned()),
         };
         match done {
@@ -1379,6 +1416,7 @@ async fn write_description(
     text: String,
     was: Option<&str>,
 ) -> Result<Vec<String>, String> {
+    let id = &here(engine, id).await?;
     let stored = engine.storage.get(id).await.map_err(|e| e.to_string())?;
     let now = stored
         .as_ref()
@@ -1404,6 +1442,7 @@ async fn write_file(
     category: Option<&str>,
     last: Option<&str>,
 ) -> Result<Vec<String>, String> {
+    let id = &here(engine, id).await?;
     let order = order_between(last, None).map_err(|e| e.to_string())?;
     let mut changes = Obj::new();
     changes.insert("category".into(), category.map_or(Value::Null, Value::from));
@@ -1696,12 +1735,13 @@ fn move_routine(
         };
         match done {
             Ok(Moved {
+                from,
                 id: moved,
                 toast,
                 written,
             }) => vec![
                 Effect::Sync(SyncOp::Done {
-                    call: call(&id, Some(moved), toast, written),
+                    call: call(&from, Some(moved), toast, written),
                     error: None,
                 }),
                 Effect::Sync(SyncOp::PushSoon),
@@ -1736,6 +1776,8 @@ fn move_refused(
 
 /// How [`write_move`] went.
 struct Moved {
+    /// Its id before (not the one asked for, when a move before this one went first).
+    from: String,
     /// The routine's id now.
     id: String,
     /// It went to another place (not only its mode changed).
@@ -1770,6 +1812,7 @@ async fn write_move(
     now: i64,
 ) -> Result<Moved, String> {
     let truthy = |f: &Obj, k: &str| ensydo_kernel::js::truthy(f.get(k));
+    let id = &here(engine, id).await?;
     let h = habit_of(engine, id)
         .await
         .map_err(|e| e.to_string())?
@@ -1803,6 +1846,7 @@ async fn write_move(
     let mut seen = BTreeSet::new();
     written.retain(|w| seen.insert(w.clone()));
     Ok(Moved {
+        from: id.clone(),
         id: moved,
         toast,
         written,
@@ -1941,7 +1985,8 @@ fn share_routine(
     let (id, widen) = (sh.id.clone(), sh.widen);
     let done = {
         let (id, name, plan) = (id.clone(), name.clone(), plan.clone());
-        move |moved: Option<String>,
+        // `moved`: what it was, and is now.
+        move |moved: Option<(String, String)>,
               list: Option<(String, String)>,
               changes: Vec<PeopleChange>,
               invites: Vec<Invitee>,
@@ -1949,9 +1994,10 @@ fn share_routine(
               (toast, asks): (Option<ShareToast>, Vec<ShareAsk>),
               error: Option<String>| {
             let (list, list_name) = list.map_or((None, None), |(l, n)| (Some(l), Some(n)));
+            let (from, moved) = moved.unzip();
             Effect::Sync(SyncOp::Done {
                 call: Call::RoutineShared {
-                    id: id.clone(),
+                    id: from.unwrap_or_else(|| id.clone()),
                     moved,
                     name: name.clone(),
                     plan: Box::new(plan.clone()),
@@ -2061,8 +2107,10 @@ fn share_routine(
         let local = match &target {
             Target::Into(list) => write_move(&engine, &id, list.as_deref(), &mode, now)
                 .await
-                .map(|m| (m.id, list.clone(), m.written)),
-            Target::Stays(list) => Ok((id.clone(), Some(list.clone()), Vec::new())),
+                .map(|m| ((m.from, m.id), list.clone(), m.written)),
+            Target::Stays(list) => here(&engine, &id)
+                .await
+                .map(|id| ((id.clone(), id), Some(list.clone()), Vec::new())),
             Target::New => write_new(&engine, &id, &name, &mode, now)
                 .await
                 .map(|(list, moved, written)| (moved, Some(list), written)),
@@ -2317,7 +2365,8 @@ async fn write_new(
     name: &str,
     mode: &str,
     now: i64,
-) -> Result<(String, String, Vec<String>), String> {
+) -> Result<(String, (String, String), Vec<String>), String> {
+    let id = &here(engine, id).await?;
     let last = crate::features::lists::last_order(engine).await?;
     let order = order_between(last.as_deref(), None).map_err(|e| e.to_string())?;
     let mut values = Obj::new();
@@ -2329,7 +2378,7 @@ async fn write_new(
         .map_err(|e| e.to_string())?;
     let (moved, mut written) = move_writing(engine, id, Some(&list), mode, now).await?;
     written.push(list.clone());
-    Ok((list, moved, written))
+    Ok((list, (id.clone(), moved), written))
 }
 
 /// `updateHabit`, a description in `changes` over `was` when it's known.
@@ -2356,10 +2405,11 @@ async fn write_save(
 ) -> Result<(String, Vec<String>), String> {
     let id = match id {
         Some(id) => {
-            save_habit(engine, id, changes, was)
+            let id = here(engine, id).await?;
+            save_habit(engine, &id, changes, was)
                 .await
                 .map_err(|e| e.to_string())?;
-            id.to_owned()
+            id
         }
         None => create_habit(engine, changes, list)
             .await
@@ -2405,6 +2455,7 @@ fn refused(shown: Option<&Obj>, set: Set) -> Option<&'static str> {
     reason = "ms times are well within f64's integers"
 )]
 async fn write_set(engine: &Engine, id: &str, now: i64, set: Set) -> Result<Vec<String>, String> {
+    let id = &here(engine, id).await?;
     let at = |on: bool| -> Result<Value, String> {
         Ok(if on {
             json!(iso_string(now as f64).map_err(|e| e.to_string())?)

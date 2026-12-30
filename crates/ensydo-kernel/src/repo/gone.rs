@@ -1,13 +1,14 @@
 //! An edit of a task that has just gone: another device moved it to another list (a new record,
 //! which names the old one in `formerIds`), and that came with a sync between somebody asking for
-//! the edit and its write. The edit goes to where the task is now (xPVCgqqw).
+//! the edit and its write. The edit goes to where the task is now (xPVCgqqw). A routine's too, once
+//! this user moved it, on this device or another ([`habit_here`], 1gWBt7gI).
 
 use std::collections::BTreeMap;
 
-use super::{Result, fail, fields_of, truthy, type_of};
+use super::{Result, fail, fields_of, str_field, truthy, type_of};
 use crate::js::cmp_utf16;
 use crate::merge::Obj;
-use crate::moved::{former_ids, set_by_move};
+use crate::moved::{former_ids, former_ids_in, set_by_move};
 use crate::sorted::CollectSorted as _;
 use crate::sync::engine::{EngineError, SyncEngine};
 use crate::sync::shell::Shell;
@@ -133,6 +134,62 @@ pub async fn id_here<St: StorageAdapter, T: Transport, Sh: Shell>(
     Ok(find_item(engine, id)
         .await?
         .map_or_else(|| id.to_owned(), |r| r.id))
+}
+
+/// The ID of the routine that was `id` when an edit of it was asked for: `id` while there's a
+/// record of it (also one this device can't read yet), else the one this user moved it to. One
+/// that's nowhere stays.
+///
+/// Only this user's own habitPrefs say where it went: everyone who can edit a list can write any
+/// ID into a routine's `formerIds` there, and the edit would go to them.
+///
+/// # Errors
+/// The storage's.
+pub async fn habit_here<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+) -> Result<String> {
+    if engine.storage.get(id).await?.is_some() {
+        return Ok(id.to_owned());
+    }
+    let me = engine.personal_space();
+    let own = engine.storage.by_space(me).await?;
+    let to: Vec<String> = own
+        .iter()
+        .filter_map(|r| r.payload.as_ref())
+        .filter_map(|p| habit_moved_from(p, id))
+        .map(str::to_owned)
+        .collect();
+    if to.is_empty() {
+        return Ok(id.to_owned());
+    }
+    let spaces = engine.spaces().await?;
+    let viewed = |s: &str| {
+        spaces
+            .iter()
+            .any(|i| i.id == s && i.role == SpaceRole::Viewer)
+    };
+    let there = engine.storage.get_many(&to).await?;
+    Ok(there
+        .into_iter()
+        .flatten()
+        .filter(|r| r.payload.as_ref().is_some_and(|p| type_of(p) == "habit"))
+        .filter(|r| !viewed(&r.space_id))
+        // Moved at once on two devices: one that's still only this user's first, then the same one
+        // on every device (as `moved.rs` `routine_gone_to`).
+        .min_by(|a, b| {
+            (a.space_id != me)
+                .cmp(&(b.space_id != me))
+                .then_with(|| cmp_utf16(&a.id, &b.id))
+        })
+        .map_or_else(|| id.to_owned(), |r| r.id))
+}
+
+/// The routine that `p`, a record of the user's personal space, says they moved `id` to.
+pub(crate) fn habit_moved_from<'a>(p: &'a Obj, id: &str) -> Option<&'a str> {
+    (type_of(p) == "habitPrefs" && former_ids_in(p).any(|former| former == id))
+        .then(|| str_field(fields_of(p), "habit"))
+        .flatten()
 }
 
 /// What of `changes`, asked for the task `id`, is set on `record`, where it is now: all of it, but
