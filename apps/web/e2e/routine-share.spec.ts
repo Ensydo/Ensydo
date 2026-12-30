@@ -601,3 +601,56 @@ test("a routine's Share: someone invited stays when another is ticked before the
   await expect(sheet.getByTestId('habit-move-go')).toHaveText('Share with 2 people');
   await ctx.close();
 });
+
+// @feature:habits.share @feature:habits.watch
+test("a routine's Share opened again shows the role just given to someone invited (FKJsVtod)", async ({
+  browser,
+}) => {
+  test.slow(); // two users
+  const stamp = Date.now();
+  const bobCtx = await browser.newContext();
+  const bob = await bobCtx.newPage();
+  const bobName = `e2e-rrole-bob-${stamp}`;
+  await setUp(bob, bobName);
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-rrole-ann-${stamp}`, async (s) => {
+    // Bob is someone Ann shares a list with, so Share offers them.
+    await s.share(await s.list('Flat'), bob);
+    await createHabit(s.engine, { order: 'a0', startDate: localDay(-3), name: 'Sweep' });
+    s.open('/routines');
+  });
+  await card(a, 'Sweep').click();
+  const share = a.getByTestId('habit-detail').getByTestId('habit-share');
+  const sheet = a.getByTestId('habit-move');
+  await share.click();
+  await sheet.getByTestId('habit-share-person').filter({ hasText: bobName }).click();
+  const sent = invitationSent(a);
+  await sheet.getByTestId('habit-move-go').click();
+  await expect(sheet).toHaveCount(0);
+  await sent;
+  await saved(a);
+  await syncNow(a);
+
+  // Invited to do it too, not joined yet: from now on Bob only watches.
+  const role = sheet.getByTestId('habit-share-role').filter({ hasText: bobName });
+  await share.click();
+  await expect(role.getByTestId('habit-share-does')).toHaveAttribute('aria-checked', 'true');
+  await role.getByTestId('habit-share-watches').click();
+  const changed = a.waitForResponse(
+    (r) => /\/api\/spaces\/[^/]+\/members/.test(r.url()) && r.request().method() !== 'GET',
+  );
+  await sheet.getByTestId('habit-move-go').click();
+  expect((await changed).ok()).toBe(true);
+  await expect(sheet).toHaveCount(0);
+
+  const answered = a.waitForResponse(
+    (r) => /\/api\/spaces\/[^/]+\/members$/.test(r.url()) && r.request().method() === 'GET',
+  );
+  await share.click();
+  await answered;
+  await expect(role.getByTestId('habit-share-watches')).toHaveAttribute('aria-checked', 'true');
+  await expect(sheet.getByTestId('habit-move-go')).toBeDisabled();
+  await ctx.close();
+  await bobCtx.close();
+});
