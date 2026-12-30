@@ -124,6 +124,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
     shot picture-draw -demo YES -add "Paint the fence" -attach "$(cd "$out/.." && pwd)/fence.png" -editpicture draw
     rm "$out/../fence.png"
   }
+  both drawing -demo YES -add "Build a shed" -attach "$PWD/inspect/shed.excalidraw" -editpicture draw
   both comments -demo YES -card "Order internet for the new flat" -comments YES
   both calendar -demo YES -tab calendar
   both calendar-layers -demo YES -tab calendar -layers YES
@@ -165,6 +166,7 @@ reminder testReminder 120
 paste-picture testPasteAPicture
 new-task-files testFilesOnANewTask 50
 edit-picture testEditPicture 90
+drawing testDrawing 90
 saved-filter testSavedFilter 70
 formatted-notes testFormattedNotes 70
 routines testRoutines

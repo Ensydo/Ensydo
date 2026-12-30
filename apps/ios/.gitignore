@@ -6,6 +6,7 @@ EnsydoKit/Sources/ensydo_core_uniffiFFI/
 EnsydoKit/.build/
 build/
 # Written by scripts/build.sh
+Ensydo/drawing/
 Ensydo/glyphs.json
 Ensydo/licenses.json
 Ensydo/lucide.json

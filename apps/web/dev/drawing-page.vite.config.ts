@@ -6,6 +6,7 @@ import { excalidrawAssets } from './excalidraw-assets.js';
  * The native Android app's drawing page (Dm6amjU1): the web's drawing editor
  * (src/lib/drawing/island.ts) alone on a page, for the app's locked-down WebView (DrawingPage.kt).
  * The app's build runs it into its assets (apps/android/native/app/build.gradle, `DrawingAssets`).
+ * The iPhone app shows the same page (apps/ios/scripts/drawing.sh).
  */
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -40,5 +41,7 @@ export default defineConfig({
     assetsInlineLimit: 0,
     modulePreload: false,
     chunkSizeWarningLimit: 4000,
+    // What its packages' licenses say, for the iPhone app's list (apps/ios/scripts/licenses.ts).
+    license: process.env.DRAWING_LICENSES ? { fileName: 'license.json' } : false,
   },
 });

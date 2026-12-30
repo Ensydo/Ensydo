@@ -49,6 +49,7 @@ enum Icon: String, CaseIterable {
   case blur = "grid-3x3"
   case box = "square"
   case crop = "crop"
+  case drawing = "signature"
   case edit = "pencil"
   case feedback = "message-square-text"
   case file = "file"
