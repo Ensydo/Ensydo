@@ -6,6 +6,7 @@ import {
   groupRoutines,
   listKey,
   sharedWithMe,
+  stillThere,
   type Groupable,
   type ListFacts,
 } from './routine-groups';
@@ -138,5 +139,15 @@ describe('watched routines', () => {
   });
   it('show no list label: the list they are in is no list of the user’s', () => {
     expect(cardLabel('category', chores, f)).toBeNull();
+  });
+});
+
+describe('a dropped order held until it is saved', () => {
+  const held = { mine: ['run'], 'list:fam': ['brush'] };
+  it('shows while all its routines are there, whatever else came', () => {
+    expect(stillThere(held, new Set(['run', 'brush', 'new']))).toBe(true);
+  });
+  it('gives way once a move replaced one of them (its card would be missing)', () => {
+    expect(stillThere(held, new Set(['run', 'brush-moved']))).toBe(false);
   });
 });
