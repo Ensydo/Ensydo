@@ -839,7 +839,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 }
                 // A new task's picks (dates, tags, priority, assignee), the core's until ✓ adds them:
                 // on the app's scope, so taps still queued when ✓ closes the card are answered first.
-                val picks = remember { if (req.task == null) DraftPicks(vm.screens, cardList, vm.addedFrom(req.section, req.at, req.beside, req.pinned, req.inbox), scope, note = req.note) else null }
+                val picks = remember { if (req.task == null) DraftPicks(vm.screens, cardList, vm.addedFrom(req.section, req.at, req.beside, req.pinned, req.inbox, req.list), scope, note = req.note) else null }
                 DisposableEffect(picks) { onDispose { picks?.close() } }
                 // @feature:tasks.add-card-picks
                 // Its files, held until it's added; given up, they're kept with it for the next one.
@@ -908,7 +908,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     rowRect = { id -> ui.rowBounds[id] },
                     rowGround = { id -> ui.rowGrounds[id] },
                     rowLines = { id -> ui.rowLines[id] ?: 2 },
-                    onSave = { title -> vm.addTask(title, req.section, req.at, pinned = req.pinned, inbox = req.inbox) },
+                    onSave = { title -> vm.addTask(title, req.section, req.at, pinned = req.pinned, inbox = req.inbox, list = req.list) },
                     quickMarks = { text, kept ->
                         picks?.retitle(text, kept)
                         vm.quickMarks(text, kept, picks?.note ?: req.note, picks?.dated == true)
@@ -917,12 +917,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     mayAdd = { vm.canAdd(req.inbox) },
                     onSaveNew = { title, kept, draft ->
                         if (picks == null) {
-                            vm.addTask(title, req.section, req.at, kept, draft, req.note, req.beside, req.pinned, req.inbox, NewCard(stage, cardList))
+                            vm.addTask(title, req.section, req.at, kept, draft, req.note, req.beside, req.pinned, req.inbox, NewCard(stage, cardList), list = req.list)
                         } else {
                             // (In the app's scope: the task is added even if the card goes first.)
                             scope.async {
                                 val settled = draft.copy(picks = picks.settled())
-                                vm.addTask(title, req.section, req.at, kept, settled, req.note, req.beside, req.pinned, req.inbox, NewCard(stage, cardList))
+                                vm.addTask(title, req.section, req.at, kept, settled, req.note, req.beside, req.pinned, req.inbox, NewCard(stage, cardList), list = req.list)
                                     .also { if (it) (req.origin as? CardOrigin.Spot)?.place?.sent() }
                             }.await()
                         }

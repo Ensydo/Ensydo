@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListItemInfo
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -44,6 +45,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -90,17 +92,28 @@ import com.ensydo.nativeapp.screens.list.ViewConfig
 import com.ensydo.nativeapp.screens.routines.ListRoutine
 import com.ensydo.nativeapp.screens.routines.ListRoutineRow
 import com.ensydo.nativeapp.screens.routines.RoutineFaces
+import com.ensydo.nativeapp.screens.routines.RoutineSpot
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
 import com.ensydo.nativeapp.screens.routines.rememberRoutineFaces
+import com.ensydo.nativeapp.screens.routines.routineBelow
+import com.ensydo.nativeapp.screens.routines.routineSpots
+import com.ensydo.nativeapp.screens.today.todayBelow
+import com.ensydo.nativeapp.screens.today.todaySpots
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.FingerScrolls
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalBesideTask
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalColumns
+import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LocalRowSelection
 import com.ensydo.nativeapp.ui.LocalWritten
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.PlusGroup
+import com.ensydo.nativeapp.ui.PlusOutline
+import com.ensydo.nativeapp.ui.PlusRoom
+import com.ensydo.nativeapp.ui.PlusSpot
+import com.ensydo.nativeapp.ui.PlusTurns
 import com.ensydo.nativeapp.ui.RowShows
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
@@ -108,6 +121,11 @@ import com.ensydo.nativeapp.ui.barGrown
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Repeat
+import com.ensydo.nativeapp.ui.plusColumn
+import com.ensydo.nativeapp.ui.plusGroupOf
+import com.ensydo.nativeapp.ui.plusRoutine
+import com.ensydo.nativeapp.ui.plusTarget
+import com.ensydo.nativeapp.ui.rememberColumnRoom
 import com.ensydo.nativeapp.ui.rememberHaptics
 import kotlinx.coroutines.flow.first
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
@@ -163,6 +181,8 @@ fun BoardColumns(
     state: LazyListState = rememberLazyListState(),
     /** The page the board is on: its header folds before the cards scroll ([headerFirst]) and before a card behind the bar is shown. */
     page: LazyListState? = null,
+    /** + dragged among the routines makes a new one there (not in an archived list, nor the Inbox). */
+    takesRoutines: Boolean = routineTaps.add != null,
 ) {
     // Who checked in to the board's routines today: its list's people, watched once.
     val faces = rememberRoutineFaces(board.routines, routineTaps.screens)
@@ -274,6 +294,13 @@ fun BoardColumns(
             }
         }
     }
+    // + held at the board's side turns it too, a column at a time.
+    val motion = LocalMotion.current
+    PlusTurns(
+        ui, rememberCoroutineScope(),
+        board = { Rect(origin, state.layoutInfo.viewportSize.toSize()) },
+        can = { if (it < 0) state.canScrollBackward else state.canScrollForward },
+    ) { way -> state.inMiddle()?.let { state.toMiddle((it + way).coerceIn(shown.indices), motion) } }
     Box(
         modifier
             .fillMaxWidth()
@@ -294,8 +321,8 @@ fun BoardColumns(
         ) {
             items(shown, key = { it.key }, contentType = { if (it is Shown.Tasks) "column" else it.key }) { col ->
                 when (col) {
-                    Shown.Routines -> RoutinesColumn(board.routines, routineAddLabel(board.id, board.name), routineTaps, faces, ui, Modifier.width(width))
-                    is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, board.options.view, ui, onOpenTask, onCheck, drag, menus, onAddSection != null, Modifier.width(width), tone)
+                    Shown.Routines -> RoutinesColumn(board.routines, board.id.isEmpty(), routineAddLabel(board.id, board.name), routineTaps, faces, ui, Modifier.width(width), takesRoutines, page)
+                    is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, board.options.view, ui, onOpenTask, onCheck, drag, menus, onAddSection != null, Modifier.width(width), tone, page)
                     is Shown.End -> Column(Modifier.width(width).fillMaxHeight().testTag("board-end")) {
                         if (col.add && onAddSection != null) AddSection(onAddSection)
                         col.done?.let {
@@ -349,7 +376,7 @@ fun BoardColumns(
                     .background(LocalColors.current.background)
                     .onlyDrawn("lifted-${shownCard.id}"),
             ) {
-                BoardCardView(shownCard, cards, board.options.lines, board.options.view, ui, {}, { _, _ -> })
+                BoardCardView(shownCard, cards, board.options.lines, board.options.view, ui, {}, { _, _ -> }, copy = true)
             }
         }
     }
@@ -505,6 +532,7 @@ private fun TasksColumn(
     adds: Boolean,
     modifier: Modifier,
     tone: Color?,
+    page: LazyListState?,
 ) {
     val c = LocalColors.current
     // (Saved with the page: the column is where it was after a task, another page or a restart.)
@@ -514,36 +542,54 @@ private fun TasksColumn(
         onDispose { if (drag.lists[column.key] === list) drag.lists.remove(column.key) }
     }
     FingerScrolls(list) { drag.onScrolls(it) }
+    val room = rememberColumnRoom(ui, column.key, list, page)
     DisposableEffect(column.key) { onDispose { drag.bounds.remove(column.key) } }
     // The tasks without a section: named after the list while it has none, else "No section".
     val head = column.head ?: PartHead.Section("", if (board.hasSections) stringResource(R.string.no_section) else board.name)
     // The column's grey runs to its last card, one rounded box (the web's); the cards run on under the bottom bar.
     Column(modifier.fillMaxHeight().testTag("column-${column.key}")) {
-        Column(if (cards) Modifier.columnGround(list, c.cardsColumn) else Modifier) {
+        Column(if (cards) Modifier.columnGround(list, c.cardsColumn) { room.shiftAt(ui, Float.POSITIVE_INFINITY) } else Modifier) {
             // A section's column: its ⋯ (rename, move, delete) and its name edited in place, as a list's section heading.
             // @feature:board.columns
             val section = (column.head as? PartHead.Section)?.takeIf { menus != null }
             PartHeadingRow(
                 head, folded = false, onTap = null,
+                // An empty section takes + by its name: it has no card to go beside.
+                modifier = Modifier.plusTarget(ui, PlusSpot.Section(column.section.orEmpty()).takeIf { column.cards.isEmpty() && board.options.group == "section" }),
                 tone = tone.takeIf { head is PartHead.Section },
                 title = if (section != null && menus?.renaming == section.id) ({ SectionNameField(menus) { menus.renamed(section, it) } }) else null,
                 end = if (section != null && menus != null) ({ ColumnMenu(section, column.count, menus, adds) }) else null,
                 background = if (cards) c.cardsColumn else c.background,
             )
-            LazyColumn(
-                Modifier.fillMaxWidth().weight(1f, fill = false).onGloballyPositioned { drag.bounds[column.key] = Rect(it.positionInRoot(), it.size.toSize()) },
-                state = list,
-                contentPadding = PaddingValues(start = if (cards) CARDS_PAD else 0.dp, end = if (cards) CARDS_PAD else 0.dp, bottom = (if (cards) CARDS_PAD else 0.dp) + columnRoom()),
-                verticalArrangement = Arrangement.spacedBy(if (cards) CARD_GAP else 0.dp),
-            ) {
+            ColumnCards(ui, room, list, cards, Modifier.weight(1f, fill = false).onGloballyPositioned { drag.bounds[column.key] = Rect(it.positionInRoot(), it.size.toSize()) }) {
                 items(column.cards, key = { it.id }, contentType = { "card" }) { card ->
                     // The lifted card's place stays, faint, until the core's board has it elsewhere.
                     Box(Modifier.graphicsLayer { alpha = if ((drag.card ?: drag.dropped)?.id == card.id) 0.35f else 1f }) {
-                        BoardCardView(card, cards, lines, view, ui, onOpenTask, onCheck)
+                        BoardCardView(card, cards, lines, view, ui, onOpenTask, onCheck, plusGroupOf(column.head))
                     }
                 }
             }
         }
+    }
+}
+
+/** A column's [content], its cards in the grey ([cards]) or its rows, with the [room] they make for + dragged over them. */
+// @feature:tasks.add-drag-plus
+@Composable
+internal fun ColumnCards(ui: Chrome, room: PlusRoom, list: LazyListState, cards: Boolean, modifier: Modifier, content: LazyListScope.() -> Unit) {
+    val pad = if (cards) CARDS_PAD else 0.dp
+    val gap = if (cards) CARD_GAP else 0.dp
+    // (A page's outline is 8 dp from its edges; a column's as wide as its cards.)
+    val side = if (cards) CARDS_PAD - 8.dp else 0.dp
+    Box(modifier.fillMaxWidth()) {
+        LazyColumn(
+            Modifier.fillMaxWidth().plusColumn(ui, room, list, side, gap),
+            state = list,
+            contentPadding = PaddingValues(start = pad, end = pad, bottom = pad + columnRoom()),
+            verticalArrangement = Arrangement.spacedBy(gap),
+            content = content,
+        )
+        PlusOutline(ui, room, side)
     }
 }
 
@@ -557,14 +603,16 @@ internal fun routineAddLabel(id: String, name: String): String =
  * its heading a section's (a board's columns don't fold) with the + ([addLabel]) that makes one
  * in this list, and the list page's routine rows. With cards on, it stays rows on the page, no
  * grey and no cards (the web's `[data-board-column]:not([data-testid$='-habits'])`). Cards
- * aren't dropped here.
+ * aren't dropped here; + is, where it [takesPlus], for a new routine there.
  */
 // @feature:board.habits-column @feature:areas.board
 @Composable
-internal fun RoutinesColumn(routines: List<ListRoutine>, addLabel: String, taps: RoutineTaps, faces: RoutineFaces, ui: Chrome, modifier: Modifier) {
+internal fun RoutinesColumn(routines: List<ListRoutine>, today: Boolean, addLabel: String, taps: RoutineTaps, faces: RoutineFaces, ui: Chrome, modifier: Modifier, takesPlus: Boolean = false, page: LazyListState? = null) {
     val c = LocalColors.current
     val list = rememberLazyListState()
     FingerScrolls(list) { ui.listDragging = it }
+    val room = rememberColumnRoom(ui, "routines", list, page)
+    val plus = ui.takeIf { takesPlus }
     Column(modifier.fillMaxHeight().testTag("habits-column")) {
         Column {
             val add = taps.add
@@ -577,9 +625,12 @@ internal fun RoutinesColumn(routines: List<ListRoutine>, addLabel: String, taps:
                 iconColor = c.mutedForeground,
                 end = add?.let { a -> { HeadingIconButton(LucidePaths.Plus, addLabel, "list-habits-add", c.mutedForeground, a) } },
             )
-            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), list, contentPadding = PaddingValues(bottom = columnRoom())) {
+            ColumnCards(ui, room, list, cards = false, Modifier.weight(1f, fill = false)) {
                 items(routines, key = { it.id }, contentType = { "routine" }) { r ->
-                    ListRoutineRow(r, taps, faces[r.listId].orEmpty())
+                    // (A list's are in its order; Today's in the user's own, the done ones last.)
+                    val (before, after) = if (today) todaySpots(routines, r) else routineSpots(routines.map { it.id }, r.id)
+                    val below = if (today) todayBelow(r) else RoutineSpot.Beside(r.id, before = false)
+                    ListRoutineRow(r, taps, faces[r.listId].orEmpty(), Modifier.plusRoutine(plus, r.id, before, after), below = routineBelow(plus, below))
                 }
             }
         }
@@ -610,10 +661,15 @@ private fun ColumnMenu(section: PartHead.Section, count: Int, menus: SectionMenu
     }
 }
 
-/** A card: its task's row and its subtasks' under it, on white while the board shows cards (the web's `[data-board-card]`). */
+/**
+ * A card: its task's row and its subtasks' under it, on white while the board shows cards (the web's
+ * `[data-board-card]`). [plusGroup]: its column's, which + let go beside the card adds in. [copy]: the
+ * one under the finger, whose place on the board is another's.
+ */
 @Composable
-internal fun BoardCardView(card: BoardCard, cards: Boolean, lines: Int, view: ViewConfig, ui: Chrome, onOpenTask: (TaskRow) -> Unit, onCheck: (TaskRow, Boolean) -> Unit) {
+internal fun BoardCardView(card: BoardCard, cards: Boolean, lines: Int, view: ViewConfig, ui: Chrome, onOpenTask: (TaskRow) -> Unit, onCheck: (TaskRow, Boolean) -> Unit, plusGroup: PlusGroup? = null, copy: Boolean = false) {
     val c = LocalColors.current
+    val half = if (cards) CARD_GAP / 2 else 0.dp
     val shows = remember(view.card) { RowShows(view.shows("date"), view.shows("tags"), view.shows("people"), view.shows("counts")) }
     Column(
         Modifier
@@ -629,6 +685,11 @@ internal fun BoardCardView(card: BoardCard, cards: Boolean, lines: Int, view: Vi
             lines = lines,
             shows = shows,
             description = card.row.description,
+            plus = card.row.plus,
+            plusGroup = plusGroup.takeUnless { card.row.plus },
+            above = half,
+            under = if (card.subtasks.isEmpty()) half else 0.dp,
+            copy = copy,
         )
         // (By task: one ticked off keeps its own row while another before it goes.)
         for (sub in card.subtasks) key(sub.task.id) {
@@ -641,6 +702,9 @@ internal fun BoardCardView(card: BoardCard, cards: Boolean, lines: Int, view: Vi
                 shows = shows,
                 description = sub.description,
                 modifier = Modifier.padding(start = INDENT * sub.depth),
+                under = if (sub === card.subtasks.last()) half else 0.dp,
+                sub = true,
+                copy = copy,
             )
         }
     }
