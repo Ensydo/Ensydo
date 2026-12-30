@@ -4833,6 +4833,16 @@
         }
       }
     },
+    "Bold": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fett"
+          }
+        }
+      }
+    },
     "Bottom": {
       "localizations": {
         "de": {
@@ -7275,6 +7285,16 @@
         }
       }
     },
+    "Edit link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link bearbeiten"
+          }
+        }
+      }
+    },
     "Edit list": {
       "localizations": {
         "de": {
@@ -8359,6 +8379,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Passwort vergessen?"
+          }
+        }
+      }
+    },
+    "Format": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format"
           }
         }
       }
@@ -9451,6 +9481,16 @@
         }
       }
     },
+    "Italic": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kursiv"
+          }
+        }
+      }
+    },
     "Item": {
       "localizations": {
         "de": {
@@ -10253,6 +10293,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link"
+          }
+        }
+      }
+    },
+    "Link address": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkadresse"
           }
         }
       }
@@ -13935,6 +13985,16 @@
         }
       }
     },
+    "Remove link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link entfernen"
+          }
+        }
+      }
+    },
     "Remove reminder at %@": {
       "localizations": {
         "de": {
@@ -16005,6 +16065,16 @@
         }
       }
     },
+    "Strikethrough": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durchgestrichen"
+          }
+        }
+      }
+    },
     "Subtasks": {
       "localizations": {
         "de": {
@@ -16641,6 +16711,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Test-Erinnerung"
+          }
+        }
+      }
+    },
+    "Text": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text"
           }
         }
       }
