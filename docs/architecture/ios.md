@@ -36,6 +36,8 @@ What's typed in a card's "Add item" and "Add a subtask" and not added yet (`Card
 
 A start opens the view that was open last (`LastView`: its word in the user defaults, only ids and names of the app's own views, never a tag). A list or a filter waits for the core's Browse page, which has its name and icon; one that's gone gives Today. The welcome page forgets it.
 
+What Search offers with nothing typed (`Recents`: the tasks and places opened last, the last five searches) is one entry in the Keychain, as a search's words are content. It names its store: another profile's replaces it, and it goes with its profile's files.
+
 ## Reminders
 
 The core works out what there is to tell and when, 35 days ahead (`screens/alarms.rs`), and the session keeps that screen on show. `Reminders.swift` hands it to iOS, which fires it with the app closed and offline: a task's times, routines (those of one minute as one notification), the morning's overdue summary and calendars' events. Dates go by the clock on the wall, so they hold after a flight; a snooze and a timed event are at an instant.

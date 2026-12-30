@@ -286,7 +286,7 @@ export const FEATURES: Feature[] = [
   { id: 'search.open-shortcut', title: 'Open search with / or Ctrl/Cmd+K, and pull a phone list down to search', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
   { id: 'search.pull-hint', title: 'A list briefly shows the pull-down-to-search hint until it is learned', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
   // search.recent: on phones, the keyboard closed with nothing typed closes the search on the web and on Android; Android keeps it when something else took the keyboard (a turn, another app), which a browser doesn't tell. iOS: its system search has Cancel for that.
-  { id: 'search.recent', title: 'Recently changed tasks and recent searches when nothing is typed', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'search.recent', title: 'Recently changed tasks and recent searches when nothing is typed', web: 'done', android: 'done', ios: 'done' },
   // search.search: a swipe down closes it on the web and on Android; on iOS search is a page, with Back. The keyboard closed with something typed keeps it and its results, everywhere.
   { id: 'search.search', title: 'Search tasks by title, description, checklist, tags, comments and files with context per result', web: 'done', android: 'done', ios: 'done' },
   { id: 'sections.jump-outline', title: 'Jump to a section with the outline in the margin or the phone jump menu', web: 'done', android: 'done', ios: 'done' },
@@ -432,7 +432,7 @@ export const FEATURES: Feature[] = [
   { id: 'views.command-palette', title: 'Command palette to jump to views or act on the open task', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.completed-toggle', title: 'Show completed tasks in place, at the end, or hide them, per list or view', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.jump-menu', title: 'Jump menu: scroll to top, bottom, a section or a board column', web: 'done', android: 'done', ios: 'done' },
-  { id: 'views.jump-to-recent', title: 'Recent lists and tasks in Go to', web: 'done', android: 'done', ios: 'partial:EWmyD8lm' }, // iOS: since the app started
+  { id: 'views.jump-to-recent', title: 'Recent lists and tasks in Go to', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.kind-filter', title: 'Filter a view by type: tasks, notes, routines', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.layout-switch', title: 'Switch a list between list, board and notebook layouts (keys L and B)', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.layout-sync', title: 'A list\'s view type (list, board or notebook) follows you to your other devices; each member of a shared list keeps their own', web: 'done', android: 'done', ios: 'done' },

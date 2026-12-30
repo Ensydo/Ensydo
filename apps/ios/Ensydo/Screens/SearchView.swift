@@ -51,12 +51,13 @@ struct SearchView: View {
     ) {
       Text(Self.name($0))
     }
+    .onSubmit(of: .search) { remember() }
     .onAppear { if blank { typing = true } }
     .onChange(of: typing) { if !typing, blank { ways.leave(.search) } }
     .autocorrectionDisabled()
     .textInputAutocapitalization(.never)
-    .task(id: Asked(query: query, opened: blank ? card.opened : [])) {
-      await finder.run(query, opened: card.opened)
+    .task(id: Asked(query: query, opened: blank ? session.recents.tasks : [])) {
+      await finder.run(query, opened: session.recents.tasks)
     }
     .task { await finder.readCommands() }
   }
@@ -121,13 +122,17 @@ struct SearchView: View {
     switch command {
     case .newTask: return (String(localized: "New task"), .add)
     case .settings: return (String(localized: "Open Settings"), .settings)
+    case .go("today"): return to(String(localized: "Today"), .calendarCheck)
+    case .go("upcoming"): return to(String(localized: "Upcoming"), .calendarRange)
+    case .go("anytime"): return to(String(localized: "Anytime"), .area)
+    case .go("someday"): return to(String(localized: "Someday"), .someday)
+    case .go("habits"): return to(String(localized: "Routines"), .routines)
+    case .go("calendar"): return to(String(localized: "Calendar"), .calendar)
     case .go("updates"): return to(String(localized: "Updates"), .forYou)
     case .go("reminders"): return to(String(localized: "Reminders"), .bell)
     case .go("activity"): return to(String(localized: "Activity"), .activity)
     case .go("completed"): return to(String(localized: "Completed"), .completed)
-    case .go(let place):
-      guard let name = Choice.title(place), let icon = Choice.icon(place) else { return nil }
-      return to(name, icon)
+    case .go: return nil
     }
   }
 
@@ -141,10 +146,7 @@ struct SearchView: View {
     switch command {
     case .newTask: ways.start = inbox.map { .task($0) }
     case .settings: ways.start = .settings(.all)
-    case .go("reminders"): ways.open(.reminders)
-    case .go("activity"): ways.open(.activity)
-    case .go("completed"): ways.open(.completed)
-    case .go(let place): ways.go(MainTab(value: place))
+    case .go(let place): LastView(place).map(ways.go)
     }
   }
 
@@ -159,9 +161,10 @@ struct SearchView: View {
   // @feature:search.recent
   @ViewBuilder private func recent(_ found: SearchResults) -> some View {
     let few = more ? Int.max : Self.few
-    let places = ways.seen.compactMap(place)
+    let searches = session.recents.searches
+    let places = session.recents.places.compactMap(place)
     if !found.tasks.isEmpty { heading("Recent tasks") }
-    tasks(Array(found.tasks.prefix(few)), last: card.opened.first)
+    tasks(Array(found.tasks.prefix(few)), last: session.recents.tasks.first)
     if !places.isEmpty { heading("Recent lists") }
     ForEach(places.prefix(few), id: \.id) { place in
       row { place.mark } text: {
@@ -170,6 +173,10 @@ struct SearchView: View {
         go(place.id)
       }
       .accessibilityIdentifier("recent \(place.name)")
+    }
+    if more, !searches.isEmpty {
+      heading("Recent searches")
+      ForEach(searches, id: \.self) { again($0) }
     }
     if !found.tags.isEmpty { heading("Tags") }
     if more {
@@ -182,7 +189,8 @@ struct SearchView: View {
       .pageRow()
     }
     if !more,
-      found.tasks.count > few || places.count > few || found.tags.count > Self.tagsOnLine
+      found.tasks.count > few || places.count > few || !searches.isEmpty
+        || found.tags.count > Self.tagsOnLine
     {
       row { Glyph(.chevronDown, 18).foregroundStyle(Tone.mutedForeground) } text: {
         Text("Show more").type(Typography.row).foregroundStyle(Tone.mutedForeground)
@@ -191,6 +199,24 @@ struct SearchView: View {
       }
       .accessibilityIdentifier("show more")
     }
+  }
+
+  /// A search from before, typed again by a tap.
+  private func again(_ search: Recents.Search) -> some View {
+    let filters = search.filters.map { ($0.kind == .tag ? "#" : "") + Self.name($0) }
+    let name = (filters + [search.words]).filter { !$0.isEmpty }.joined(separator: " ")
+    return row { Glyph(.history, 18).foregroundStyle(Tone.mutedForeground) } text: {
+      Text(name).type(Typography.row).foregroundStyle(Tone.foreground).lineLimit(1)
+    } action: {
+      self.filters = search.filters
+      words = search.words
+    }
+    .accessibilityIdentifier("search again \(name)")
+  }
+
+  /// Something found was opened: the search is worth offering again.
+  private func remember() {
+    if !commandsOnly { session.recents.searched(.init(filters, words)) }
   }
 
   /// What the rows under it are, said quietly.
@@ -205,13 +231,13 @@ struct SearchView: View {
   }
 
   private struct Recent {
-    let id: Ways.Seen
+    let id: LastView
     let name: String
     let mark: AnyView
   }
 
   /// As it is now; none: it's gone or put away.
-  private func place(_ seen: Ways.Seen) -> Recent? {
+  private func place(_ seen: LastView) -> Recent? {
     func quiet(_ name: String, _ icon: Icon) -> Recent {
       Recent(
         id: seen, name: name,
@@ -219,17 +245,17 @@ struct SearchView: View {
     }
     let browse = session.browse.shown.model
     switch seen {
-    case .tab(.inbox):
+    case .inbox:
       return browse?.inbox.map {
         Recent(
           id: seen, name: $0.name,
           mark: AnyView(ListIconView(icon: $0.icon, color: Tone.inbox, size: 18)))
       }
-    case .tab(.today): return quiet(String(localized: "Today"), .calendarCheck)
-    case .tab(.upcoming): return quiet(String(localized: "Upcoming"), .calendarRange)
-    case .tab(.routines): return quiet(String(localized: "Routines"), .routines)
-    case .tab(.browse): return nil
-    case .assigned: return quiet(String(localized: "Assigned to me"), .assigned)
+    case .page(.today): return quiet(String(localized: "Today"), .calendarCheck)
+    case .page(.upcoming): return quiet(String(localized: "Upcoming"), .calendarRange)
+    case .page(.routines): return quiet(String(localized: "Routines"), .routines)
+    case .page(.assigned): return quiet(String(localized: "Assigned to me"), .assigned)
+    case .page: return nil
     case .list(let id):
       return browse?.place(id).map {
         Recent(
@@ -246,14 +272,14 @@ struct SearchView: View {
     }
   }
 
-  private func go(_ seen: Ways.Seen) {
+  private func go(_ seen: LastView) {
     let browse = session.browse.shown.model
     switch seen {
-    case .tab(let tab):
+    case .page(.assigned): ways.open(.assigned)
+    case .inbox, .page:
       // Browse isn't left on a search that's over.
       ways.leave(.search)
-      ways.tab = tab
-    case .assigned: ways.open(.assigned)
+      ways.go(seen)
     case .list(let id): browse?.place(id).map { ways.open(.list($0)) }
     case .filter(let id): browse?.filters.first { $0.id == id }.map { ways.open(.filter($0)) }
     }
@@ -288,6 +314,7 @@ struct SearchView: View {
           }
           .lineLimit(1)
         } action: {
+          remember()
           card.open(hit.row)
         }
         .accessibilityIdentifier("found \(hit.row.title)")
@@ -310,6 +337,7 @@ struct SearchView: View {
           }
           .lineLimit(1)
         } action: {
+          remember()
           ways.open(.list(.init(list)))
         }
       }
@@ -328,6 +356,7 @@ struct SearchView: View {
         Text(Words.time(event)).type(Typography.xs).monospacedDigit()
           .foregroundStyle(Tone.mutedForeground).lineLimit(1).layoutPriority(1)
       } action: {
+        remember()
         card.event = .init(id: event.key)
       }
       .accessibilityIdentifier("found \(event.title)")
@@ -348,7 +377,10 @@ struct SearchView: View {
 
   private func tagChips(_ found: SearchResults) -> some View {
     ForEach(found.tags, id: \.self) { tag in
-      chip { ways.open(.tag(tag)) } label: {
+      chip {
+        remember()
+        ways.open(.tag(tag))
+      } label: {
         TagLabel(tag: tag, color: found.tagColors?[tag])
       }
       .accessibilityIdentifier("tag \(tag)")
