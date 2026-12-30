@@ -143,6 +143,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   shot list-large-text -demo YES -list "Moving to the new flat"
   shot upcoming-large-text -demo YES -tab upcoming
   shot plan-large-text -demo YES -tab upcoming -upcoming day -planmode YES
+  shot week-large-text -demo YES -tab upcoming -upcoming week
   shot lists-large-text -demo YES -tab lists
   shot notifications-large-text -demo YES -tab lists -settings notifications
   shot recovery-key-large-text -demo YES -recoverykey YES
