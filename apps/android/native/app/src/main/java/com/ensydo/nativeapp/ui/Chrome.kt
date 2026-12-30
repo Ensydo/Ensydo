@@ -72,6 +72,9 @@ class Chrome {
     var plusDrops = false
     var plusToInbox = false
 
+    /** Taps on + count towards showing that it can be dragged ([PlusDemo]). */
+    var plusTeaches = false
+
     /** A note can be added there too (not in Today or Upcoming). */
     var plusNotes = true
 
@@ -236,6 +239,8 @@ class Chrome {
     val subBounds = HashMap<String, Rect>()
     /** The headings and empty lists on screen + dragged onto adds a task in (a section's end, Pinned, the list's end). */
     val plusHeads = HashMap<PlusSpot, Rect>()
+    /** The same where routines lie side by side: each spot's cell, as it's laid out ([PlusCell]). */
+    internal val plusCells = HashMap<PlusSpot.Routine, PlusCell>()
     /** The calendar's pages on screen, + dragged onto one of them adds at the time or day under the finger. */
     val plusSlots = LinkedHashSet<PlusSlots>()
     /** After how many lines each row cuts its title (0: never), for the card that grows out of it. */
