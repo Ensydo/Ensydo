@@ -43,10 +43,10 @@ picture() {
     status=1
   fi
 }
-# open_app <arguments of Launch, Ensydo/EnsydoApp.swift>
+# open_app <arguments of Launch, Ensydo/EnsydoApp.swift>; SETTLE: the seconds until its picture
 open_app() {
   xcrun simctl launch --terminate-running-process "$sim" com.ensydo.ios "$@" >/dev/null
-  sleep 5
+  sleep "${SETTLE:-5}"
 }
 # shot <name> <arguments>: one picture.
 shot() {
@@ -124,7 +124,8 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
     shot picture-draw -demo YES -add "Paint the fence" -attach "$(cd "$out/.." && pwd)/fence.png" -editpicture draw
     rm "$out/../fence.png"
   }
-  both drawing -demo YES -add "Build a shed" -attach "$PWD/inspect/shed.excalidraw" -editpicture draw
+  # Its page takes the simulator that long.
+  SETTLE=30 both drawing -demo YES -add "Build a shed" -attach "$PWD/inspect/shed.excalidraw" -editpicture draw
   both comments -demo YES -card "Order internet for the new flat" -comments YES
   both calendar -demo YES -tab calendar
   both calendar-layers -demo YES -tab calendar -layers YES

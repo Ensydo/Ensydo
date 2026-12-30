@@ -56,6 +56,8 @@ function start(port: MessagePort) {
         readOnly: m.readOnly,
         lang: m.lang === 'de' ? 'de-DE' : undefined,
         embedded: true,
+        // Not before: the app's own spinner stays until there's something to draw on.
+        onready: () => say({ t: 'opened' }),
         onchange: () => {
           // Excalidraw says so for a moved pointer too.
           if (m.readOnly || !island?.changed()) return;
@@ -69,7 +71,6 @@ function start(port: MessagePort) {
           timer = setTimeout(draft, Math.min(DRAFT_MS, due - at));
         },
       });
-      say({ t: 'opened' });
     } catch {
       // Not a drawing. Nothing of the error is said: it could quote the file.
       say({ t: 'failed' });
