@@ -20,6 +20,9 @@ name: Nightly
 # runs only seeds 1 to 4. A red run names its seed: replay it with
 # `ENSYDO_E2E_SEED=<seed> ENSYDO_E2E_STEPS=500 cargo test -p ensydo-sync-e2e --test convergence`
 # (TEST_DATABASE_URL set), see the test's header.
+# core-pairs: the kernel's two-device cases (crates/ensydo-kernel/tests/pairs.rs), all of them, where
+# CI runs only the quick ones. Nothing in it is random: a red run names the shortest cases, and
+# `ENSYDO_PAIRS_ONE="<case>" cargo test -p ensydo-kernel --test pairs one_by_hand` shows one.
 # web-user: random users of the web app (apps/web/e2e/random-user.ts, wfgdxuBA), one on a computer
 # and one on a phone, for 25 minutes each with a fresh seed; CI does the same 40 steps each time. A
 # red run names the seed, the step and the last things done, and uploads a screenshot: replay it with
@@ -283,6 +286,32 @@ jobs:
           export ENSYDO_E2E_SEED_BASE
           echo "seeds from $ENSYDO_E2E_SEED_BASE"
           cargo test --locked -p ensydo-sync-e2e --test convergence
+
+  core-pairs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    defaults:
+      run:
+        working-directory: crates
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache
+        timeout-minutes: 10
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+
+      # Optimised: several times as fast, and it's minutes of work.
+      - name: Every two actions, and the longer scripts
+        timeout-minutes: 60
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: '2'
+          CARGO_PROFILE_TEST_OPT_LEVEL: '2'
+          ENSYDO_PAIRS: single,added,edited,undone,three,between,four
+        run: cargo test --locked -p ensydo-kernel --test pairs
 
   # On the runner itself: Playwright's own server (dev/e2e-server.sh) builds the app and the Rust
   # server and runs them on the job's Postgres.

@@ -10,7 +10,10 @@ Part of [crates/AGENTS.md](../AGENTS.md), the Rust workspace's index. What each 
   `payload/`), with fixtures from TS in `fixtures/`.
 - `ensydo-kernel/`: the kernel, ported from the former TS core, one module per TS module (`keys.rs`,
   `legacy_labels.rs`; `sodium.rs` is libsodium's calls on RustCrypto), with fixtures from TS in
-  `fixtures/`. Randomness comes in through `random::Random`.
+  `fixtures/`. Randomness comes in through `random::Random`. `tests/pairs.rs` has two devices change
+  the same task offline and sync in every order (nothing random); what may come out of it by
+  decision is in `tests/pairs/known.rs`. nightly.yml's `core-pairs` runs all of it, with longer
+  scripts, CI the quick ones.
 - `ensydo-wasm/`: the kernel's WASM binding, the API of `@ensydo/kernel` (packages/kernel;
   [how](wasm-shim.md)); `shim/build.sh` builds it into `target/shim-pkg/`.
 - `ensydo-core/`: the core ([its pattern](core-pattern.md)): features as state machines,
