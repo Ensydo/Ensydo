@@ -43,6 +43,7 @@ public final class Driver: @unchecked Sendable {
   private let transfers: Transfers
   private let calendars: any CalendarNet
   private let passkeys: @Sendable (JSON) async -> JSON
+  private let models = ModelRequests()
   private let onNote: @Sendable (Note) -> Void
   private let onScreens: @Sendable ([JSON]) -> Void
 
@@ -122,7 +123,10 @@ public final class Driver: @unchecked Sendable {
   /// Stops: what the server or a computation still answers is dropped. A write under way is
   /// finished: it's a read and then a write, so its answers go in until the store has none open.
   public func close() {
-    queue.async { [self] in closing = true }
+    queue.async { [self] in
+      closing = true
+      models.close()
+    }
   }
 
   private struct Call {
@@ -175,6 +179,8 @@ public final class Driver: @unchecked Sendable {
             Call(id: id) { try $0.resolve(id: id, json: #"{"answer":"done"}"#, bytes: Data()) })
         case "calendar": calendar(id, effect)
         case "passkey": passkey(id, effect)
+        case "model":
+          models.begin((try? JSON(text: effect)) ?? .null, batch.bytes) { [self] in resolve(id, $0) }
         default: calls.append(Call(id: nil) { try $0.fail(id, "not supported: \(kind)") })
         }
       }
@@ -206,6 +212,7 @@ public final class Driver: @unchecked Sendable {
       ("access", "done"):
       onNote(.ended(feature: kind, call: op["call"] ?? .null, result: op["result"] ?? .null))
     case ("calendar", "wakeAt"): onNote(.calendarDue(at: op["at"]?.int))
+    case ("model", "cancel"): if let number = op["request"]?.int { models.cancel(number) }
     case (_, "warn"): onNote(.warning(op["message"]?.string ?? ""))
     default: break
     }
@@ -310,24 +317,32 @@ public final class Driver: @unchecked Sendable {
 
   static func request(_ effect: String, _ bytes: Data) -> ServerRequest? {
     guard let op = try? JSON(text: effect), op["op"] == "fetch",
-      let method = op["method"]?.string, let path = op["path"]?.string
+      let method = op["method"]?.string, let path = op["path"]?.string,
+      let body = try? body(op, bytes)
     else { return nil }
-    var body: Data?
-    if let at = op["body"]?["$bytes"]?.array {
-      guard at.count == 2, let from = at[0].int, let count = at[1].int, from >= 0, count >= 0,
-        from + count <= bytes.count
-      else { return nil }
-      let start = bytes.startIndex + Int(from)
-      body = bytes.subdata(in: start..<start + Int(count))
-    }
-    let headers = (op["headers"]?.array ?? []).compactMap { pair -> (String, String)? in
+    return ServerRequest(
+      method: method, path: path, headers: headers(op), body: body,
+      anonymous: op["anonymous"]?.bool == true, server: op["server"]?.string)
+  }
+
+  private struct Unreadable: Error {}
+
+  /// A request's body out of the batch's bytes; nil: it has none.
+  static func body(_ op: JSON, _ bytes: Data) throws -> Data? {
+    guard let at = op["body"]?["$bytes"]?.array else { return nil }
+    guard at.count == 2, let from = at[0].int, let count = at[1].int, from >= 0, count >= 0,
+      from + count <= bytes.count
+    else { throw Unreadable() }
+    let start = bytes.startIndex + Int(from)
+    return bytes.subdata(in: start..<start + Int(count))
+  }
+
+  static func headers(_ op: JSON) -> [(String, String)] {
+    (op["headers"]?.array ?? []).compactMap { pair in
       guard let p = pair.array, p.count == 2, let name = p[0].string, let value = p[1].string
       else { return nil }
       return (name, value)
     }
-    return ServerRequest(
-      method: method, path: path, headers: headers, body: body,
-      anonymous: op["anonymous"]?.bool == true, server: op["server"]?.string)
   }
 
   /// The login keys. Neither the effect (it holds the password) nor the answer is logged.
@@ -338,7 +353,7 @@ public final class Driver: @unchecked Sendable {
     }
   }
 
-  fileprivate static func failed(_ message: String) -> Message {
+  static func failed(_ message: String) -> Message {
     let answer: JSON = ["answer": "failed", "message": .string(message)]
     return Message(json: answer.text, bytes: Data())
   }
