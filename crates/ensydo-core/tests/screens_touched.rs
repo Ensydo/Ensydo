@@ -196,6 +196,13 @@ fn shown() -> Vec<ScreenKey> {
         ScreenKey::Tiles,
         ScreenKey::TodayCount,
         ScreenKey::Glance,
+        ScreenKey::GlanceList {
+            place: screens::glance_list::GlancePlace::List { id: "list1".into() },
+        },
+        ScreenKey::GlanceList {
+            place: screens::glance_list::GlancePlace::Upcoming,
+        },
+        ScreenKey::GlancePlaces,
         ScreenKey::Watch,
         ScreenKey::Archive,
         ScreenKey::Trash,
