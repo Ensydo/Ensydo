@@ -154,18 +154,49 @@ test.each([
   for (const view of VIEWS.filter((v) => v !== 'start')) expect(read(file)).toContain(line(view));
 });
 
-test('no app draws a view’s icon in another colour', () => {
-  /** The icons only the views have where they're drawn, and what a line drawing one must say. */
+/** Which view an icon stands for where a page or a row is drawn, by its name in each app. */
+const KOTLIN_ICONS: Record<string, string> = {
+  Inbox: 'inbox',
+  CalendarCheck: 'today',
+  CalendarRange: 'upcoming',
+  Layers: 'anytime',
+  Sofa: 'someday',
+  UserRoundCheck: 'assigned',
+  NotebookText: 'notes',
+};
+const SWIFT_ICONS: Record<string, string> = {
+  calendarCheck: 'today',
+  calendarRange: 'upcoming',
+  area: 'anytime',
+  someday: 'someday',
+  assigned: 'assigned',
+  description: 'notes',
+};
+
+test('Android: every page’s header and every row draws its view’s icon in its colour', () => {
   const wrong: string[] = [];
-  // Android: a page's header, and Browse's and the favourites' rows.
+  const seen = new Set<string>();
+  const head = new RegExp(
+    String.raw`PageHead\((?:[^()]|\([^()]*\))*?LucidePaths\.(${Object.keys(KOTLIN_ICONS).join('|')}),\s*([^\n,]+)`,
+    'g',
+  );
   for (const { path, text } of sources(ANDROID, '.kt')) {
-    for (const [head] of text.matchAll(
-      /PageHead\(stringResource\(R\.string\.(?:view_(?:today|upcoming|anytime|someday|assigned|notes)|list_inbox)\)[^\n]*/g,
-    ))
-      if (!/\b(?:c|LocalColors\.current)\.(?:view\(|inbox\b)/.test(head))
-        wrong.push(`${path}: ${head}`);
+    for (const [, icon, colour] of text.matchAll(head)) {
+      const view = KOTLIN_ICONS[icon!]!;
+      seen.add(view);
+      const right = view === 'inbox' ? ['.inbox'] : [`.view("${view}")`, '.view(kind.key)'];
+      if (
+        !right.some((r) =>
+          new RegExp(`^(?:c|LocalColors\\.current)${r.replace(/[.()]/g, '\\$&')}`).test(colour!),
+        )
+      )
+        wrong.push(`${path}: ${icon} in ${colour}`);
+    }
     if (/inbox\)? (?:-> )?c\.info\b/.test(text)) wrong.push(`${path}: the Inbox in \`info\``);
   }
+  // (The scan still finds the headers it is for.)
+  expect([...seen].sort()).toEqual(['inbox', ...VIEWS.filter((v) => v !== 'start')].sort());
+
   const rows = read(`${ANDROID}/ui/BrowseRows.kt`);
   for (const part of ['smartRows', 'viewRows']) {
     const from = rows.indexOf(`private val ${part}`);
@@ -174,17 +205,48 @@ test('no app draws a view’s icon in another colour', () => {
   }
   if (!read(`${ANDROID}/ui/BarPlaces.kt`).includes('mono ?: c.view(choice.value)'))
     wrong.push('BarPlaces.kt: PlaceMark');
-
-  // iPhone: every one of the views' glyphs that says its colour.
-  for (const { path, text } of sources(`${IOS}/Screens`, '.swift')) {
-    if (!/Browse|Favourites|Search|Gathered|Today|Upcoming|Calendar(Days)?View/.test(path))
-      continue;
-    for (const [glyph] of text.matchAll(
-      /Glyph\(\.(?:calendarCheck|calendarRange|assigned|someday|description), \d+\)\s*\.foregroundStyle\([^\n]*/g,
-    ))
-      if (!glyph.includes('Tone.view(')) wrong.push(`${path}: ${glyph}`);
-  }
-  if (!read(`${IOS}/Screens/BrowseView.swift`).includes('Tone.view(smart.view)'))
-    wrong.push('BrowseView.swift: Today and Upcoming');
   expect(wrong).toEqual([]);
+});
+
+test('iPhone: every page’s header and every row draws its view’s icon in its colour', () => {
+  const wrong: string[] = [];
+  const seen = new Set<string>();
+  const glyph = new RegExp(
+    String.raw`Glyph\((?:tabs == nil \? \.calendar : )?\.(${Object.keys(SWIFT_ICONS).join('|')}), \d+\)\s*\.foregroundStyle\(([^\n]*)`,
+    'g',
+  );
+  for (const { path, text } of sources(`${IOS}/Screens`, '.swift')) {
+    // The screens that draw views; elsewhere the same glyphs mean other things.
+    if (
+      !/^(?:Browse|Favourites|Gathered|Today|Upcoming|Calendar|CalendarDays)View\.swift$/.test(path)
+    )
+      continue;
+    for (const [, icon, colour] of text.matchAll(glyph)) {
+      const view = SWIFT_ICONS[icon!]!;
+      // Browse's New menu: an area to make, not Anytime.
+      if (path === 'BrowseView.swift' && icon === 'area') continue;
+      seen.add(view);
+      if (!colour!.startsWith(`Tone.view("${view}")`) && !colour!.startsWith('Tone.view(value)'))
+        wrong.push(`${path}: ${icon} in ${colour}`);
+    }
+  }
+  expect([...seen].sort()).toEqual(VIEWS.filter((v) => v !== 'start').sort());
+  expect(wrong).toEqual([]);
+
+  // Where the icon is a variable: Browse's Today and Upcoming, and search's recent places.
+  const browse = read(`${IOS}/Screens/BrowseView.swift`);
+  const smart = browse.slice(browse.indexOf('ForEach(browse.smart)'));
+  expect(/Glyph\(icon, \d+\)\.foregroundStyle\(([^\n]*)\)/.exec(smart)?.[1]).toBe(
+    'Tone.view(smart.view)',
+  );
+  const search = read(`${IOS}/Screens/SearchView.swift`);
+  expect(search).toMatch(
+    /func built\([^\n]*\n[^}]*?Glyph\(icon, 18\)\.foregroundStyle\(Tone\.view\(view\)\)/,
+  );
+  for (const [icon, view] of [
+    ['calendarCheck', 'today'],
+    ['calendarRange', 'upcoming'],
+    ['assigned', 'assigned'],
+  ])
+    expect(search).toContain(`.${icon}, "${view}")`);
 });

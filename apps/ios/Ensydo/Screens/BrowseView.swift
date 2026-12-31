@@ -221,7 +221,7 @@ struct BrowseView: View {
   /// What's done or put away, quiet at the end.
   private func past(_ name: String, _ icon: Icon, _ place: Place) -> some View {
     row(name, quiet: true) {
-      Glyph(icon, 20).foregroundStyle(Tone.view(smart.view))
+      Glyph(icon, 20).foregroundStyle(Tone.mutedForeground)
     } action: {
       ways.open(place)
     }
