@@ -109,6 +109,8 @@ extension Session {
     /// Posted when something was shared while the app is on screen, once `listenForShares` was called.
     public nonisolated static let shareArrived = SharedInbox.arrived
     public nonisolated static func listenForShares() { SharedInbox.listen() }
+    /// What a UI test says goes the same way.
+    public nonisolated static func listen(for name: Notification.Name) { SharedInbox.listen(for: name) }
 
     #if DEBUG
       /// `-toast`, for the share extension, which gets no launch arguments.
