@@ -12,6 +12,7 @@ const api = {
   confirm:
     vi.fn<(code: string) => Promise<{ codes: string[] } | 'wrong_code' | 'too_many_attempts'>>(),
   renew: vi.fn<() => Promise<string[]>>(),
+  isOn: vi.fn<() => Promise<boolean>>(),
 };
 const changed = vi.fn();
 let flow: InstanceType<typeof TwoStepFlow>;
@@ -21,6 +22,7 @@ beforeEach(() => {
   api.start.mockResolvedValue(setup);
   api.confirm.mockResolvedValue({ codes: ['demo-aaaa'] });
   api.renew.mockResolvedValue(['demo-bbbb']);
+  api.isOn.mockResolvedValue(false);
   flow = new TwoStepFlow(api, changed);
 });
 
@@ -75,6 +77,45 @@ describe('setting up two-factor authentication', () => {
     await flow.turnOn();
     expect([flow.view, flow.code, flow.error]).toEqual(['code', '123456', m.settings_offline()]);
     expect(changed).not.toHaveBeenCalled();
+    // It wasn't on yet: the same code again.
+    await flow.turnOn();
+    expect([flow.view, flow.codes]).toEqual(['codes', ['demo-aaaa']]);
+    expect(api.renew).not.toHaveBeenCalled();
+  });
+
+  it('turned on, but the answer was lost: shows new codes instead of calling the code wrong', async () => {
+    await toCode();
+    api.confirm.mockRejectedValueOnce(new Error('offline'));
+    await flow.turnOn();
+    api.isOn.mockResolvedValue(true);
+    await flow.turnOn();
+    expect(api.confirm).toHaveBeenCalledTimes(1);
+    expect([flow.view, flow.step, flow.codes, flow.error]).toEqual([
+      'codes',
+      3,
+      ['demo-bbbb'],
+      null,
+    ]);
+  });
+
+  it('closed after a lost answer: the row asks again whether it is on', async () => {
+    await toCode();
+    api.confirm.mockRejectedValueOnce(new Error('offline'));
+    await flow.turnOn();
+    flow.close();
+    expect(flow.open).toBe(false);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps no key and no codes once it has gone, but does while it is open', async () => {
+    await toCode();
+    await flow.turnOn();
+    flow.forget();
+    expect(flow.codes).toEqual(['demo-aaaa']);
+    flow.kept = true;
+    flow.finish();
+    flow.forget();
+    expect([flow.setup, flow.codes, flow.code]).toEqual([null, [], '']);
   });
 
   it('waits for six digits, and for the answer before it closes or goes back', async () => {

@@ -67,6 +67,7 @@ test('two-factor authentication is set up step by step, gets new backup codes an
     "Nothing was changed: confirm it's you to go on.",
   );
   await page.getByTestId('two-step-start').click();
+  await expect(dialog.getByPlaceholder('Password')).toBeFocused();
   await dialog.getByPlaceholder('Password').fill(PASSWORD);
   await dialog.getByRole('button', { name: 'Confirm' }).click();
 
@@ -86,7 +87,14 @@ test('two-factor authentication is set up step by step, gets new backup codes an
   await code.fill(wrongFor(key));
   await expect(dialog.getByRole('alert')).toContainText("That code doesn't match.");
   await expect(code).toHaveValue('');
+  await expect(code).toBeFocused();
+  // Asked who it is only now: the code goes through once that's answered.
+  signedInLongAgo(emailOf(user));
   await code.fill(codeFor(key));
+  await view(dialog, 'confirm');
+  await expect(dialog.getByPlaceholder('Password')).toBeFocused();
+  await dialog.getByPlaceholder('Password').fill(PASSWORD);
+  await page.keyboard.press('Enter');
 
   // Step 3: the codes, shown only now: nothing but Done closes it, and only with the box ticked.
   await expect(dialog.getByText('Step 3 of 3')).toBeVisible();
@@ -100,6 +108,7 @@ test('two-factor authentication is set up step by step, gets new backup codes an
   await dialog.getByTestId('two-step-codes-done').click();
   await expect(dialog).toHaveCount(0);
   await expect(row.getByTestId('two-step-state')).toContainText('On');
+  await expect(page.getByTestId('two-step-manage')).toBeFocused();
 
   // New backup codes: only the last view, without steps, and other codes.
   await page.getByTestId('two-step-manage').click();
@@ -186,6 +195,13 @@ test('phone: two-factor setup fills the screen; Back goes a step back, but not a
   await fits();
   await page.goBack();
   await view(dialog, 'codes');
+  // Settings under it goes, as a notification or a turned phone has it: the codes stay.
+  const codes = await savedCodes(dialog);
+  await page.setViewportSize({ width: 740, height: 360 });
+  await expect.poll(() => savedCodes(dialog)).toEqual(codes);
+  await page.setViewportSize(size);
+  await expect.poll(() => savedCodes(dialog)).toEqual(codes);
+  await fits();
   await dialog.getByTestId('two-step-kept').tap();
   await dialog.getByTestId('two-step-codes-done').tap();
   await expect(dialog).toHaveCount(0);

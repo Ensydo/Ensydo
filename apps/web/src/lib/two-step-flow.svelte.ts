@@ -1,5 +1,6 @@
 import type { TwoStepSetup } from '@ensydo/kernel';
 import { m } from './i18n';
+import { ReauthRequiredError } from './api';
 import { ReauthCancelled, withReauth } from './reauth.svelte';
 
 /** What the flow asks of the server (lib/api.ts; the lab's is made up) */
@@ -7,6 +8,8 @@ export interface TwoStepApi {
   start(): Promise<TwoStepSetup>;
   confirm(code: string): Promise<{ codes: string[] } | 'wrong_code' | 'too_many_attempts'>;
   renew(): Promise<string[]>;
+  /** Whether it's on */
+  isOn(): Promise<boolean>;
 }
 
 /** `confirm`: "Confirm it's you", when the server asks for it; `type`: step 1 without a camera */
@@ -40,6 +43,8 @@ export class TwoStepFlow {
   /** The question who you are, waiting for its answer */
   asking = $state(false);
   #answer: ((ok: boolean) => void) | null = null;
+  /** The answer to a first code was lost: it may be on, with codes nobody saw */
+  #unsure = false;
 
   readonly step = $derived(this.renewing ? null : STEP[this.view]);
   /** Not while the server turns it on (its answer has the codes), nor with codes to save */
@@ -47,7 +52,7 @@ export class TwoStepFlow {
 
   constructor(
     private readonly api: TwoStepApi,
-    /** It's on now, or has new codes */
+    /** It's on now, may be, or has new codes */
     private readonly changed: () => void = () => {},
   ) {}
 
@@ -81,7 +86,14 @@ export class TwoStepFlow {
     if (this.busy || this.code.length !== 6) return;
     let refused: string | null = null;
     const done = await this.#run(async () => {
-      const answer = await this.api.confirm(this.code);
+      // The server refuses a second first code: new backup codes instead of the lost ones.
+      if (this.#unsure && (await this.api.isOn())) return this.#show(await this.api.renew());
+      this.#unsure = true;
+      const answer = await this.api.confirm(this.code).catch((err: unknown) => {
+        if (err instanceof ReauthRequiredError) this.#unsure = false;
+        throw err;
+      });
+      this.#unsure = false;
       if (typeof answer !== 'string') return this.#show(answer.codes);
       refused = answer === 'wrong_code' ? m.two_step_wrong_code() : m.login_too_many();
     });
@@ -102,7 +114,7 @@ export class TwoStepFlow {
     answer?.(ok);
   }
 
-  /** Back, the button and the phone's: a step back, or closed on the first. */
+  /** Back, the button's and the phone's: a step back, or closed on the first. */
   back() {
     if (!this.closable) return;
     // Refused who you are after the code: `turnOn` goes back to it.
@@ -117,12 +129,18 @@ export class TwoStepFlow {
     this.open = false;
     this.error = null;
     this.answer(false);
+    if (this.#unsure) this.changed();
   }
 
   /** Done: only once the codes are saved */
   finish() {
     if (this.kept) this.open = false;
     else this.untold = true;
+  }
+
+  /** The dialog has gone from the screen: the key and the codes don't stay in memory. */
+  forget() {
+    if (!this.open && !this.busy) this.#reset(false);
   }
 
   #go(view: TwoStepView, forward = true) {
@@ -132,6 +150,8 @@ export class TwoStepFlow {
   }
 
   #show(codes: string[]) {
+    this.#unsure = false;
+    this.setup = null;
     this.codes = codes;
     this.kept = this.untold = false;
     this.#go('codes');
@@ -140,6 +160,7 @@ export class TwoStepFlow {
 
   #reset(renewing: boolean) {
     this.renewing = renewing;
+    this.#unsure = false;
     this.setup = null;
     this.codes = [];
     this.code = '';

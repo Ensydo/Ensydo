@@ -5,14 +5,13 @@
   import { Button } from '#lib/components/ui/button/index.js';
   import { intlLocale, m } from '#lib/i18n.js';
   import { ReauthCancelled, withReauth } from '#lib/reauth.svelte.js';
-  import { TwoStepFlow } from '#lib/two-step-flow.svelte.js';
+  import { twoStepChanges, twoStepSetup as flow } from '#lib/two-step-setup.svelte.js';
   import SettingsFold from './settings/SettingsFold.svelte';
-  import TwoStepDialog from './TwoStepDialog.svelte';
 
   /**
    * Settings › Sign-in › Two-step sign-in (nLGOWYoo), a row of SignInGroup, password accounts
    * only: after the password, the login asks for a code from an authenticator app (or a backup
-   * code). Set up, and new backup codes, in a dialog of their own (TwoStepDialog, RIDkUjjh); Manage
+   * code). Set up, and new backup codes, in a dialog of their own (MainApp's TwoStepDialog, RIDkUjjh); Manage
    * and Turn off here in place. Every change needs a fresh sign-in (the dialog or ReauthDialog asks).
    */
   let info = $state<TwoStepInfo | null>(null);
@@ -21,13 +20,6 @@
   let manage = $state(false);
   let working = $state(false);
   let failed = $state<string | null>(null);
-  const flow = new TwoStepFlow(
-    { start: api.startTwoStep, confirm: api.confirmTwoStep, renew: api.newBackupCodes },
-    () => {
-      manage = false;
-      void load();
-    },
-  );
   const busy = $derived(working || flow.busy);
   /** (The dialog says its own while it's open.) */
   const error = $derived(failed ?? (flow.open ? null : flow.error));
@@ -39,7 +31,10 @@
       failed = m.settings_offline();
     }
   }
-  $effect(() => void load());
+  $effect(() => {
+    if (twoStepChanges.count) manage = false;
+    void load();
+  });
 
   /** Runs a change that needs a fresh sign-in; false when it failed or was cancelled. */
   async function run(change: () => Promise<void>) {
@@ -100,6 +95,7 @@
   {#snippet action()}
     {#if info?.on}
       <Button
+        id="two-step-row"
         size="sm"
         variant="outline"
         disabled={busy}
@@ -108,6 +104,7 @@
       >
     {:else if info}
       <Button
+        id="two-step-row"
         size="sm"
         variant="outline"
         disabled={busy}
@@ -145,5 +142,3 @@
     </div>
   {/if}
 </SettingsFold>
-
-<TwoStepDialog {flow} />

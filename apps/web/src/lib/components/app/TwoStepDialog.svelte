@@ -52,7 +52,12 @@
     void flow.view;
     copied = false;
     scroller?.scrollTo(0, 0);
-    if (!typing) title?.focus({ preventScroll: true });
+    if (!typing) return title?.focus({ preventScroll: true });
+    // (After the focus trap, which gave it to the X as the last step's field went.)
+    const frame = requestAnimationFrame(() =>
+      scroller?.querySelector<HTMLElement>('input[autofocus]')?.focus({ preventScroll: true }),
+    );
+    return () => cancelAnimationFrame(frame);
   });
 
   async function copy(text: string) {
@@ -86,9 +91,14 @@
       if (!open && !checking) flow.close();
     }
   }
-  onBack={() => {
-    if (!checking) flow.back();
+  onBack={(outside) => {
+    // (Something opened from outside: all of it closes, unless there are codes to save.)
+    if (outside) flow.close();
+    else if (!checking) flow.back();
     return flow.open ? 'stay' : undefined;
+  }}
+  onOpenChangeComplete={(open) => {
+    if (!open) flow.forget();
   }}
 >
   <Dialog.Content
@@ -99,6 +109,13 @@
     onOpenAutoFocus={(e) => {
       e.preventDefault();
       if (!typing) title?.focus({ preventScroll: true });
+    }}
+    onCloseAutoFocus={(e) => {
+      // Set up, which opened it, is Manage by now.
+      const row = document.getElementById('two-step-row');
+      if (!row) return;
+      e.preventDefault();
+      row.focus();
     }}
     data-testid="two-step-dialog"
     data-view={flow.view}

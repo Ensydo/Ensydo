@@ -25,6 +25,7 @@
         return code === '000000' ? 'wrong_code' : { codes: codes('demo') };
       },
       renew: async () => codes('new'),
+      isOn: async () => on,
     },
     () => (on = true),
   );

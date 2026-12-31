@@ -22,7 +22,7 @@
     portalProps?: WithoutChildrenOrChild<ComponentProps<typeof DialogPortal>>;
     children: Snippet;
     showCloseButton?: boolean;
-    /** `steps`: a flow of steps, all in one size; on phones it fills the screen */
+    /** `steps`: a flow of steps, all in one size, over any other dialog; on phones it fills the screen */
     variant?: 'steps';
   } = $props();
 
@@ -44,7 +44,7 @@
     class={cn(
       'bg-popover text-popover-foreground ring-1 ring-outline grid max-w-[calc(100%_-_2rem)] gap-4 rounded-surface shadow-lg p-4 text-sm ring-1 sm:max-w-sm fixed top-1/2 left-1/2 z-(--z-overlay) w-full -translate-x-1/2 -translate-y-1/2 outline-none',
       variant === 'steps' &&
-        'h-dialog-steps flex flex-col gap-0 overflow-hidden p-0 max-sm:inset-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-none max-sm:rounded-none max-sm:pt-safe-top max-sm:pb-safe-bottom sm:max-w-md',
+        'z-(--z-toast) h-dialog-steps flex flex-col gap-0 overflow-hidden p-0 max-sm:inset-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-none max-sm:rounded-none max-sm:pt-safe-top max-sm:pb-safe-bottom sm:max-w-md',
       className,
     )}
     {...restProps}
