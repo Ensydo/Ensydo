@@ -187,7 +187,7 @@ routine-move testMoveRoutine
 routine-share testShareRoutine
 routine-category testRoutineCategory
 list-new testNewList
-dragging testDragging 80
+dragging testDragging 145
 selecting testSelecting 60
 finding testFindingAndJumping 80
 commands testCommands 60
