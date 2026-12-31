@@ -1,6 +1,6 @@
 // Writes Ensydo/licenses.json: the open-source packages in the app and their licenses' texts, for
 // Settings › About › Open-source licenses. Out of the native Android app's list (`pnpm
-// licenses:android`): the Rust core's crates, the same core here, and Lucide's icons; and those of
+// licenses:android`): the Rust core's crates, the same core here, Lucide's icons, and Mermaid with what it's built from; and those of
 // the drawing editor's page, once scripts/drawing.sh built it.
 // Run by scripts/build.sh: node apps/ios/scripts/licenses.ts
 import { createHash } from 'node:crypto';
@@ -24,9 +24,10 @@ const all = JSON.parse(
 /** Only in Android's core: the model that reads tasks on the device, and Linux's own numbers. */
 const androidOnly = /^cargo:(ort|ort-sys|linux-raw-sys)@/;
 const libraries = all.libraries.filter(
-  ({ uniqueId: id }) => /^(cargo:|rust:|npm:lucide-static@)/.test(id) && !androidOnly.test(id),
+  ({ uniqueId: id }) =>
+    /^(cargo:|rust:|npm:(?!@emoji-mart\/data@))/.test(id) && !androidOnly.test(id),
 );
-for (const kind of ['cargo:', 'rust:', 'npm:lucide-static@']) {
+for (const kind of ['cargo:', 'rust:', 'npm:lucide-static@', 'npm:mermaid@']) {
   if (!libraries.some((l) => l.uniqueId.startsWith(kind))) throw new Error(`no ${kind} package`);
 }
 /** Its paragraphs' lines joined: a phone breaks them where it needs to. */
@@ -59,6 +60,8 @@ if (existsSync(page)) {
     readFileSync(page, 'utf8'),
   ) as Bundled[]) {
     const id = `npm:${name}@${version}`;
+    // Mermaid is built from it too.
+    if (packages.some((p) => p.id === id)) continue;
     // Its package.json doesn't say.
     const license = identifier ?? (name === 'fuzzy' ? 'MIT' : null);
     if (!license) throw new Error(`${id} has no license`);
