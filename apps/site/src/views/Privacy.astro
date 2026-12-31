@@ -244,7 +244,7 @@ const t = pick<{
   de: {
     title: 'Datenschutzerklärung · Ensydo',
     description:
-      'Wie Ensydo mit deinen Daten umgeht: was Ende-zu-Ende verschlüsselt ist, was der Server weiß, wer beim Betrieb hilft, und deine Rechte.',
+      'Wie Ensydo mit deinen Daten umgeht: was Ende-zu-Ende-verschlüsselt ist, was der Server weiß, wer beim Betrieb hilft, und deine Rechte.',
     eyebrow: 'Datenschutz',
     h1: 'Datenschutzerklärung',
     lede: 'Ensydo verschlüsselt deine Aufgaben auf deinem Gerät, bevor sie es verlassen: Wir können sie nicht lesen. Hier steht in einfachen Worten, was wir sehen, wozu und wie lange.',
@@ -264,7 +264,7 @@ const t = pick<{
         h: 'Kurz gesagt',
         ul: [
           'Ohne Konto bleiben deine Aufgaben auf deinem Gerät. Zu uns kommt nur, was du uns selbst schickst (Feedback, ein Fehlerbericht), und die Android-App von außerhalb von Google Play und die Desktop-App fragen unseren Server nach neuen Versionen.',
-          'Mit Konto sind deine Aufgaben, Listen, Notizen und Dateien Ende-zu-Ende verschlüsselt: Nur du und die Leute, mit denen du eine Liste teilst, können sie lesen.',
+          'Mit Konto sind deine Aufgaben, Listen, Notizen und Dateien Ende-zu-Ende-verschlüsselt: Nur du und die Leute, mit denen du eine Liste teilst, können sie lesen.',
           'Der Server weiß, was er zum Synchronisieren, für Erinnerungen und zum Schutz der Konten braucht: deine E-Mail-Adresse, deine Geräte, in welchen Listen du bist, wie viel du speicherst und wann.',
           'Keine Werbung, kein Tracking, nichts wird verkauft. Diagnosedaten enthalten keine Aufgabeninhalte und lassen sich abschalten.',
         ],
@@ -298,7 +298,7 @@ const t = pick<{
           '<strong>Aktivität:</strong> wie viel du speicherst, wann deine Geräte synchronisieren und wann Erinnerungen fällig sind (nie, für welche Aufgabe).',
         ],
         after: [
-          'Die Web-App wird vom Server geladen: Du vertraust also darauf, dass wir ihren Code nicht verändern. Die Android-, Desktop-App und die Erweiterung installierst du dagegen aus ihren Stores oder unseren Downloads.',
+          'Die Web-App wird vom Server geladen: Du vertraust also darauf, dass wir ihren Code nicht verändern. Die Android-App, die Desktop-App und die Erweiterung installierst du dagegen aus ihren Stores oder unseren Downloads.',
         ],
       },
       {
@@ -336,14 +336,14 @@ const t = pick<{
         id: 'diagnostics',
         h: 'Diagnosedaten',
         p: [
-          'Bei Ensydo Sync sind Diagnosedaten <strong>an, bis du sie abschaltest</strong> (Einstellungen › Datenschutz & Sicherheit › Diagnosedaten senden). Sie enthalten Zeiten, Fehler, welche Ansichten sich öffnen, die App-Version, Name und Version deines Browsers und wann jede Anfrage kam, mit deiner Konto-ID, nie Aufgabeninhalte. Fehlerberichte gehen denselben Weg, nur mit eingeschalteten Diagnosedaten, ohne dein Konto, mit entfernten E-Mail-Adressen, IDs, Links und zitiertem Text. Sie liegen bis zu einem Monat im Monitoring-Dienst unseres Hosting-Anbieters (Scaleway Cockpit) in Amsterdam, Niederlande. Sind sie aus, wird nichts gesendet, außer einem Bericht, dem du zustimmst: Geht etwas schief, kann die App fragen, ob sie einen Bericht über diesen einen Fehler senden soll, und zeigt vorher genau, was drinsteht (der Fehler und die Codezeilen, aus denen er kam, wo in der App und in welcher Ansicht, App-Version und Plattform, wann es passierte und wie lange die App schon offen war). Er enthält nie Aufgabeninhalte, ist nicht mit dir oder deinem Konto verbunden (er geht auch ohne Konto) und wird genauso gespeichert. Einstellungen › Datenschutz & Sicherheit › Fragen, ob ein Bericht gesendet wird, schaltet die Frage ab. Schaltest du Einstellungen › Datenschutz & Sicherheit › Absturzberichte immer senden ein (aus, bis du es tust), wird ein solcher Bericht ohne Nachfrage gesendet: derselbe Bericht, nie mit Aufgabeninhalten, nicht mit dir verbunden. Die Browser-Erweiterung sendet nie welche.',
+          'Bei Ensydo Sync sind Diagnosedaten <strong>an, bis du sie abschaltest</strong> (Einstellungen › Datenschutz & Sicherheit › Diagnosedaten senden). Sie enthalten Zeiten, Fehler, welche Ansichten sich öffnen, die App-Version, Name und Version deines Browsers und wann jede Anfrage kam, mit deiner Konto-ID, nie Aufgabeninhalte. Fehlerberichte gehen denselben Weg, nur mit eingeschalteten Diagnosedaten, ohne dein Konto; E-Mail-Adressen, IDs, Links und zitierter Text sind entfernt. Sie liegen bis zu einem Monat im Monitoring-Dienst unseres Hosting-Anbieters (Scaleway Cockpit) in Amsterdam, Niederlande. Sind sie aus, wird nichts gesendet, außer einem Bericht, dem du zustimmst: Geht etwas schief, kann die App fragen, ob sie einen Bericht über diesen einen Fehler senden soll, und zeigt vorher genau, was drinsteht (der Fehler und die Codezeilen, aus denen er kam, wo in der App und in welcher Ansicht, App-Version und Plattform, wann es passierte und wie lange die App schon offen war). Er enthält nie Aufgabeninhalte, ist nicht mit dir oder deinem Konto verbunden (er geht auch ohne Konto) und wird genauso gespeichert. Einstellungen › Datenschutz & Sicherheit › Fragen, ob ein Bericht gesendet wird, schaltet die Frage ab. Schaltest du Einstellungen › Datenschutz & Sicherheit › Absturzberichte immer senden ein (aus, bis du es tust), wird ein solcher Bericht ohne Nachfrage gesendet: derselbe Bericht, nie mit Aufgabeninhalten, nicht mit dir verbunden. Die Browser-Erweiterung sendet nie welche.',
         ],
       },
       {
         id: 'feedback',
         h: 'Feedback',
         p: [
-          'Was du uns mit <em>Feedback senden</em> schreibst, ist nicht Ende-zu-Ende verschlüsselt: Wir lesen es, um dir zu antworten und Probleme zu beheben. Es enthält deinen Text, Angaben zu deinem Gerät, wenn du sie nicht ausschaltest (App-Version, Plattform, Gerätename, Sprache, letzte Fehler), einen Fehler oder ein Bildschirmfoto, wenn du sie anhängst, und die Adresse für unsere Antwort: die deines Kontos oder eine, die du eintippst. Es geht auch ohne Konto. Es liegt verschlüsselt auf unserem Server und wird 180 Tage nach der letzten Nachricht gelöscht.',
+          'Was du uns mit <em>Feedback senden</em> schreibst, ist nicht Ende-zu-Ende-verschlüsselt: Wir lesen es, um dir zu antworten und Probleme zu beheben. Es enthält deinen Text, Angaben zu deinem Gerät, wenn du sie nicht ausschaltest (App-Version, Plattform, Gerätename, Sprache, letzte Fehler), einen Fehler oder ein Bildschirmfoto, wenn du sie anhängst, und die Adresse für unsere Antwort: die deines Kontos oder eine, die du eintippst. Es geht auch ohne Konto. Es liegt verschlüsselt auf unserem Server und wird 180 Tage nach der letzten Nachricht gelöscht.',
         ],
       },
       {
@@ -368,7 +368,7 @@ const t = pick<{
         id: 'extension',
         h: 'Die Browser-Erweiterung',
         p: [
-          'Die Erweiterung liest eine Seite nur, wenn du sie speicherst: Titel, Adresse und den markierten Text oder Artikel. Sie schickt sie nur Ende-zu-Ende verschlüsselt an deinen Server, wie jede Aufgabe. Für ihr Popup behält sie die heutigen Aufgaben im Erweiterungsspeicher des Browsers, bis du dich abmeldest, und sendet keine Diagnosedaten.',
+          'Die Erweiterung liest eine Seite nur, wenn du sie speicherst: Titel, Adresse und den markierten Text oder Artikel. Sie schickt sie nur Ende-zu-Ende-verschlüsselt an deinen Server, wie jede Aufgabe. Für ihr Popup behält sie die heutigen Aufgaben im Erweiterungsspeicher des Browsers, bis du dich abmeldest, und sendet keine Diagnosedaten.',
         ],
       },
       {
@@ -396,14 +396,14 @@ const t = pick<{
         id: 'share',
         h: 'Wer sonst Daten bekommt',
         p: [
-          'Nur die oben genannten Dienstleister, jeder für seine Aufgabe: Scaleway (Hosting, Sicherungen, Diagnosedaten und Versand von E-Mails), Proton (E-Mails an uns), Google, Mozilla oder Apple (Push-Nachrichten), Google (Firebase-Wecksignale für die Play-App). Wir verkaufen keine Daten, zeigen keine Werbung und geben sie niemandem sonst, außer das Gesetz verlangt es.',
+          'Nur die oben genannten Dienstleister, jeder für seine Aufgabe: Scaleway (Hosting, Sicherungen, Diagnosedaten und Versand von E-Mails), Proton (E-Mails an uns), Google, Mozilla oder Apple (Push-Nachrichten), Google (Firebase-Wecksignale für die Play-App). Wir verkaufen keine Daten, zeigen keine Werbung und geben sie an niemanden sonst weiter, außer das Gesetz verlangt es.',
         ],
       },
       {
         id: 'bases',
         h: 'Rechtsgrundlagen',
         ul: [
-          '<strong>Vertrag</strong> (Art. 6 Abs. 1 lit. b DSGVO): dein Konto, Synchronisation, Teilen, Erinnerungen, E-Mails und Push-Nachrichten, die Kalender- und Link-Abrufe, um die du bittest.',
+          '<strong>Vertrag</strong> (Art. 6 Abs. 1 lit. b DSGVO): dein Konto, Synchronisierung, Teilen, Erinnerungen, E-Mails und Push-Nachrichten, die Kalender- und Link-Abrufe, um die du bittest.',
           '<strong>Berechtigtes Interesse</strong> (Art. 6 Abs. 1 lit. f DSGVO): Ratenbegrenzung und Sicherungen (den Dienst sicher und deine Daten wiederherstellbar halten), Antworten auf dein Feedback, Diagnosedaten (Fehler und langsame Stellen finden) sowie das Zählen von Besuchen auf ensydo.com und woher Registrierungen kamen (wissen, was funktioniert). Du kannst jederzeit widersprechen; bei Diagnosedaten genügt es, sie abzuschalten.',
           '<strong>Einwilligung</strong> (Art. 6 Abs. 1 lit. a DSGVO): optionale Funktionen, die du selbst einschaltest, etwa Titel für Links im Web und Nutzungsstatistiken, ein Bericht, den du zu senden zustimmst, wenn etwas schiefgeht, und Absturzberichte immer senden. Du kannst sie jederzeit wieder abschalten.',
         ],
@@ -413,7 +413,7 @@ const t = pick<{
         h: 'Wie lange wir Daten behalten',
         ul: [
           'Kontodaten: bis du dein Konto löschst.',
-          'IP-Adressen für die Ratenbegrenzung: bis ihr Zeitfenster endet, höchstens einen Tag (in Sicherungen als Hashes, 30 Tage).',
+          'IP-Adressen für die Ratenbegrenzung: bis ihr Zeitfenster endet, höchstens einen Tag (in Sicherungen als Hashes mit geheimem Schlüssel, 30 Tage).',
           'Diagnosedaten: bis zu einem Monat.',
           'Nutzungsstatistiken: 30 Tage.',
           'Feedback: 180 Tage nach der letzten Nachricht.',
@@ -432,7 +432,7 @@ const t = pick<{
         id: 'rights',
         h: 'Deine Rechte',
         p: [
-          `Du kannst Auskunft über deine Daten verlangen, ihre Berichtigung oder Löschung, eine Kopie zum Mitnehmen (Datenübertragbarkeit), und ihre Verarbeitung einschränken oder ihr widersprechen. Schreib an ${mail}. Vieles kannst du selbst in der App: Einstellungen › Sicherung & Export speichert deine Aufgaben als Datei, und dein Konto zu löschen löscht es. Außerdem kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren, etwa der an deinem Wohnort.`,
+          `Du kannst Auskunft über deine Daten verlangen, ihre Berichtigung oder Löschung, eine Kopie zum Mitnehmen (Datenübertragbarkeit), und ihre Verarbeitung einschränken oder ihr widersprechen. Schreib an ${mail}. Vieles kannst du selbst in der App: Einstellungen › Sicherung & Export speichert deine Aufgaben als Datei, und mit deinem Konto löschst du auch deine Daten. Außerdem kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren, etwa der an deinem Wohnort.`,
         ],
       },
       {

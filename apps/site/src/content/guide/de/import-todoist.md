@@ -37,7 +37,7 @@ Gerät spricht direkt mit Todoist: Das Token, das du einfügst, und alles, was g
 | Termine, Uhrzeiten                        | Termine und Uhrzeiten                                                                |
 | Wiederkehrende Termine                    | Wiederholungen: täglich, wöchentlich an gewählten Tagen, monatlich, jährlich, alle n |
 | `jeden!` bzw. `every!` (ab Erledigung)    | Wiederholungen, die ab dem Erledigen zählen                                          |
-| Deadlines                                 | Deadlines                                                                            |
+| Deadlines                                 | Fristen                                                                              |
 | Erinnerungen vorher oder zu einer Uhrzeit | Erinnerungen                                                                         |
 | Kommentare                                | Kommentare; angehängte Dateien als Links zur Kopie bei Todoist                       |
 | Im letzten Jahr erledigte Aufgaben        | Erledigte Aufgaben                                                                   |
