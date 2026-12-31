@@ -12,6 +12,7 @@
   import { addTaskToCalendar, type MenuDay, type TaskMenuModel } from '#lib/task-menu-model.js';
   import { MenuSheet, menuParts, type MenuKind } from './menu-sheet/index.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
+  import { mentionedIn, mentionsEntry } from '#lib/mentioned-in.svelte.js';
   import { rowMeta, type RowMetaPart } from '#lib/row-meta.svelte.js';
   import { app } from '#lib/app.svelte.js';
   import DueEditor from './DueEditor.svelte';
@@ -149,6 +150,11 @@
       link: shareUrl(ws.data.view.links, task.listId, task.id),
       duplicate: s.onduplicate,
       addToCalendar: task.start ? () => void addTaskToCalendar(task, ws.shell.phone) : undefined,
+      mentions: mentionsEntry(ws.data.view.links, task, () => {
+        const show = () => void (mentionedIn.task = task.id);
+        if (ws.shell.phone) void afterClose(show);
+        else show();
+      }),
       wontdo: s.onwontdo && !task.cancelled && !note ? s.onwontdo : undefined,
       // Opens it, where the steps come as drafts under its subtasks (Ask's flag).
       steps:

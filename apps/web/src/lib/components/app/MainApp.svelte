@@ -33,6 +33,7 @@
   const areaMoveDialogPart = part(() => import('./AreaMoveDialog.svelte'));
   const areaArchiveDialogPart = part(() => import('./AreaArchiveDialog.svelte'));
   const wontDoDialogPart = part(() => import('./WontDoDialog.svelte'));
+  const mentionedInPart = part(() => import('./MentionedIn.svelte'));
   const feedbackSheetPart = part(() => import('./feedback/FeedbackSheet.svelte'));
 </script>
 
@@ -62,6 +63,7 @@
   import type { Place } from '#lib/new-task.js';
   import type { NewCard } from '#lib/workspace/add-bar.svelte.js';
   import { ui } from '#lib/ui.svelte.js';
+  import { mentionedIn, readMentions } from '#lib/mentioned-in.svelte.js';
   import { sectionInSight } from '#lib/workspace/actions.svelte.js';
   import { provideWorkspace } from '#lib/workspace/workspace.svelte.js';
   import { TOOL_SWITCH_MS } from '#lib/workspace/shell.svelte.js';
@@ -388,7 +390,7 @@
   // in an idle moment: a tap right after the start came first, and the hot-path guard failed e2e on
   // it (qG079enN). Nor between a key typed right then and its frame (ASzexEQa): `betweenInputs`,
   // loaded here, not in the start. Once: the view keeps the index up to date task by task after
-  // that (hcelZL42).
+  // that (hcelZL42). After them, a piece at a time, what links to each task (dWSuNya2).
   const linkIndex = $derived(data.view.links);
   $effect(() => {
     if (!data.loaded) return;
@@ -396,7 +398,11 @@
     let stop: (() => void) | undefined;
     let gone = false;
     void import('#lib/between-inputs.js').then((m) => {
-      if (!gone) stop = m.betweenInputs(() => links.listOf(''));
+      if (!gone)
+        stop = m.betweenInputs(() => {
+          links.listOf('');
+          stop = readMentions(links, m.betweenInputs);
+        });
     });
     return () => {
       gone = true;
@@ -771,6 +777,11 @@
 <Lazy part={wontDoDialogPart} when={act.wontDoAsking !== null}>
   {#snippet children(WontDoDialog)}
     <WontDoDialog />
+  {/snippet}
+</Lazy>
+<Lazy part={mentionedInPart} when={mentionedIn.task !== null}>
+  {#snippet children(MentionedIn)}
+    <MentionedIn />
   {/snippet}
 </Lazy>
 <ActivityWatch />
