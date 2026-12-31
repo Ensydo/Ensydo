@@ -1662,6 +1662,30 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertEqual(stamps.frame.minY, spot.screenPoint.y, accuracy: 14, "it's at another time")
   }
 
+  // TRIAL: where the gap opens.
+  @MainActor private func gap(_ speed: CGFloat, list: Bool, y: CGFloat = 0.1) {
+    let app = list ? launch("-demo", "YES", "-list", "Groceries") : launch("-demo", "YES", "-routines", "YES")
+    if !list {
+      see(app.buttons["routines-all"], "Today")
+      look(1.5)
+      app.buttons["routines-all"].tap()
+    }
+    let row = app.any(list ? "open Coffee beans" : "open Read")
+    see(row, "the row")
+    look(1.5)
+    app.buttons[list ? "add" : "add routine"]
+      .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      .press(
+        forDuration: 0.5,
+        thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: y)),
+        withVelocity: XCUIGestureVelocity(speed), thenHoldForDuration: 6)
+    look(3)
+  }
+  @MainActor func testGapRoutinesSlow() { gap(XCUIGestureVelocity.slow.rawValue, list: false) }
+  @MainActor func testGapRoutinesCrawl() { gap(50, list: false) }
+  @MainActor func testGapListSlow() { gap(XCUIGestureVelocity.slow.rawValue, list: true) }
+  @MainActor func testGapListCrawl() { gap(50, list: true) }
+
   // @feature:tasks.add-drag-plus
   @MainActor func testDraggingThePlusAmongRoutines() {
     let app = launch("-demo", "YES", "-routines", "YES")

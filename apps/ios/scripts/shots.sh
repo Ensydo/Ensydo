@@ -239,7 +239,12 @@ quarter() {
       took[to] += $3 ? $3 : 40; if (to == quarter) print }'
 }
 case $part in
-tests-[1-4]) tests=$(quarter "${part#tests-}") ;;
+tests-1)
+  tests="g-routines-slow testGapRoutinesSlow 90
+g-routines-crawl testGapRoutinesCrawl 90
+g-list-slow testGapListSlow 90
+g-list-crawl testGapListCrawl 90"
+  ;;
 esac
 
 recorder=
