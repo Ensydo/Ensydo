@@ -43,6 +43,7 @@ import com.ensydo.nativeapp.MainActivity
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.capture.QuickAdds
+import com.ensydo.nativeapp.lock.AppLock
 import com.ensydo.nativeapp.ui.LegacyLanguage
 import java.util.Locale
 import java.util.UUID
@@ -148,6 +149,8 @@ class QuickAddActivity : Activity() {
         showOverLock()
         // EXPORTED: SystemUI sends the message, an app of its own to Android; no other app may send it.
         ContextCompat.registerReceiver(this, unlocked, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_EXPORTED)
+        // Asked with a text typed earlier: only by the open app (any app can start this activity), and asked again later.
+        if (shutFor(intent.getStringExtra(EXTRA_OFFERED))) return
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val speak = state == null && speakAtStart(intent)
         // Only from the app's own notification: any app can start this activity.
@@ -243,6 +246,20 @@ class QuickAddActivity : Activity() {
         out.putString(LINK, link)
         out.putBoolean(FILLED, filled)
         out.putString(ID, id)
+    }
+
+    // @feature:settings.app-lock
+    /** The app's lock is closed: the text of [offered] doesn't show, and the card goes. Adding a new task needs no unlocking. */
+    private fun shutFor(offered: String?): Boolean {
+        if (offered == null || !AppLock.of(this).shut()) return false
+        QuickAdds.notNow(offered)
+        finish()
+        return true
+    }
+
+    override fun onStart() {
+        super.onStart()
+        shutFor(offered)
     }
 
     override fun onResume() {

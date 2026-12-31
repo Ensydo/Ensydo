@@ -15,6 +15,7 @@ import androidx.compose.runtime.Immutable
 import com.ensydo.app.QuickAddActivity
 import com.ensydo.nativeapp.MainActivity
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.lock.AppLock
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.reminders.Notices
@@ -290,7 +291,7 @@ object QuickAddNotice {
         val b = Notification.Builder(c, channel(c))
             .setSmallIcon(R.drawable.ic_stat_ensydo)
             .setContentTitle(title)
-            .setContentText(line(c, failed, todayCount(c)))
+            .setContentText(line(c, failed, if (AppLock.of(c).hidesTasks()) null else todayCount(c)))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
