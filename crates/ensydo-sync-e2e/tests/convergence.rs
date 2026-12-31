@@ -417,6 +417,26 @@ fn full_devices_lose_nothing_saved() {
     }
 }
 
+/// The same with owners who keep changing whether someone may only look ([`lists::Run::roles`]):
+/// what a new viewer hadn't sent is in their drafts.
+#[test]
+fn changing_roles_loses_nothing_unsent() {
+    let steps = env_number("ENSYDO_E2E_STEPS").map_or(100, |n| usize::try_from(n).unwrap());
+    if let Some(seed) = env_number("ENSYDO_E2E_SEED") {
+        run_apps!(lists::Run::roles, seed, steps);
+        return;
+    }
+    let seeds = env_number("ENSYDO_E2E_LIST_SEEDS").unwrap_or(2);
+    let base = env_number("ENSYDO_E2E_SEED_BASE").unwrap_or(1);
+    let mut unsent = 0;
+    for seed in base..base + seeds {
+        let counts = run_apps!(lists::Run::roles, seed, steps);
+        unsent += counts.get(lists::UNSENT).unwrap_or(&0);
+    }
+    // A few seeds may miss it; that many can't, unless the simulation no longer gets there.
+    assert!(seeds < 20 || unsent > 0, "no viewer had anything unsent");
+}
+
 /// Runs of [`full_devices_lose_nothing_saved`] that once left a task in two lists: neither its move
 /// nor taking that back had room. As above, a changed simulation may not get there any more.
 #[test]

@@ -108,6 +108,9 @@ pub(super) struct Device {
     pub(super) master: Zeroizing<[u8; 32]>,
 }
 
+/// Counted for each change that hadn't left its device when its user was made a viewer.
+pub const UNSENT: &str = "unsent of one who may only look now";
+
 pub struct Run {
     server: Server,
     clock: Clock,
@@ -118,6 +121,8 @@ pub struct Run {
     wide: bool,
     /// Whether devices get full ([`Run::full`]).
     fills: bool,
+    /// Whether owners keep changing who may only look ([`Run::roles`]).
+    flips: bool,
     tasks: BTreeMap<String, Task>,
     /// Who could write where at the last look (user, space).
     writers: BTreeSet<(String, String)>,
@@ -446,6 +451,57 @@ impl Run {
         Some(run)
     }
 
+    /// Everyone has a list with someone else from the start, and its owner keeps changing whether
+    /// they may only look, also while their changes wait.
+    pub fn roles(seed: u64) -> Option<Self> {
+        let mut run = Self::start(seed, false)?;
+        run.flips = true;
+        run.share_first_lists();
+        Some(run)
+    }
+
+    /// Everyone's first list, with the next person in it.
+    fn share_first_lists(&mut self) {
+        for person in 0..self.accounts.len() {
+            let first = |r: &Self, p: usize| r.devices.iter().position(|d| d.person == p).unwrap();
+            let (owner, other) = (
+                first(self, person),
+                first(self, (person + 1) % self.accounts.len()),
+            );
+            let mut lists = self.devices[owner].lists().into_iter();
+            let list = lists.find(|(_, inbox)| !inbox).unwrap().0;
+            let email = self.accounts[self.devices[other].person].email.clone();
+            let invite = Sharing::Invite {
+                now: self.devices[owner].phone.now(),
+                list,
+                email,
+                role: Some(Role::Editor),
+                trusted_fingerprint: None,
+            };
+            let out = self.devices[owner].phone.sharing(&self.server, &invite);
+            assert!(matches!(out, Outcome::Invited { .. }), "{out:?}");
+            let now = self.devices[other].phone.now();
+            let receive = Sharing::ReceiveShares { now, ask: None };
+            let out = self.devices[other].phone.sharing(&self.server, &receive);
+            let Outcome::Received { invitations, .. } = out else {
+                panic!("{out:?}");
+            };
+            let accept = Sharing::Accept {
+                now,
+                share_id: invitations[0].share_id.clone(),
+                verified: false,
+                expected_fingerprint: None,
+                space_id: None,
+            };
+            let out = self.devices[other].sharing(&self.server, &accept);
+            assert!(matches!(out, Some(Outcome::Joined { .. })), "{out:?}");
+        }
+        for d in &mut self.devices {
+            assert_eq!(d.phone.sync(&self.server), None);
+        }
+        self.writers = self.members();
+    }
+
     fn start(seed: u64, wide: bool) -> Option<Self> {
         let server = Server::start_discoverable()?;
         replay_randomness(seed);
@@ -503,6 +559,7 @@ impl Run {
             devices,
             wide,
             fills: false,
+            flips: false,
             tasks: BTreeMap::new(),
             writers: BTreeSet::new(),
             shut_out: BTreeSet::new(),
@@ -945,6 +1002,10 @@ impl Run {
         let open: Vec<_> = all.iter().filter(|(_, i)| null(i, "deletedAt")).collect();
         let trashed: Vec<_> = all.iter().filter(|(_, i)| !null(i, "deletedAt")).collect();
         let picked = (!open.is_empty()).then(|| open[self.rng.below(open.len())].clone());
+        if self.flips && self.rng.chance(12) {
+            self.flip_role();
+            return;
+        }
         let mut roll = self.rng.below(100);
         // Moves and lists going meet what others did far away: more of them.
         if self.wide && self.rng.chance(12) {
@@ -1356,6 +1417,75 @@ impl Run {
                 }
             }
         }
+    }
+
+    /// Whether `person` changed something in `list` that hasn't left their device.
+    fn has_unsent(&self, person: usize, list: &str) -> bool {
+        let edits = |t: &Task| {
+            let edits = t.fields.values().chain(t.comments.values());
+            edits.flatten().any(|e| {
+                e.sure && !e.pushed && e.space == list && self.devices[e.phone].person == person
+            })
+        };
+        self.tasks.values().any(edits)
+    }
+
+    /// The owner of a shared list lets someone in it only look, or change it again.
+    fn flip_role(&mut self) {
+        let shared = self.server.text(
+            "select coalesce(string_agg(concat_ws(' ', o.user_id, m.space_id, m.user_id, m.role), \
+             ',' order by m.space_id, m.user_id), '') \
+             from space_members m join space_members o using (space_id) \
+             join spaces s on s.id = m.space_id \
+             where s.kind = 'list' and o.role = 'owner' and m.role <> 'owner'",
+        );
+        // In the run's own order: the IDs are other ones each time.
+        let mut shared: Vec<(usize, usize, String, bool)> = shared
+            .split(',')
+            .filter_map(|line| {
+                let [owner, list, user, role] = line.split(' ').collect::<Vec<_>>()[..] else {
+                    return None;
+                };
+                let person = |id: &str| self.accounts.iter().position(|a| a.user_id == id);
+                let looks = role == "viewer";
+                Some((person(owner)?, person(user)?, list.to_owned(), looks))
+            })
+            .collect();
+        shared.sort();
+        if shared.is_empty() {
+            return;
+        }
+        // Mostly someone whose changes there haven't been sent.
+        let waiting: Vec<_> = shared
+            .iter()
+            .filter(|(_, user, list, looks)| !looks && self.has_unsent(*user, list))
+            .cloned()
+            .collect();
+        if !waiting.is_empty() && self.rng.chance(70) {
+            shared = waiting;
+        }
+        let (owner, user, list, looks) = shared[self.rng.below(shared.len())].clone();
+        let theirs: Vec<usize> = (0..self.devices.len())
+            .filter(|d| self.devices[*d].person == owner)
+            .collect();
+        let d = theirs[self.rng.below(theirs.len())];
+        let event = Sharing::SetRole {
+            now: self.devices[d].phone.now(),
+            list: list.clone(),
+            user: self.accounts[user].user_id.clone(),
+            role: if looks { Role::Editor } else { Role::Viewer },
+        };
+        let out = match self.sharing(d, &event) {
+            None => "cut off".to_owned(),
+            Some(Outcome::Failed(f)) => format!("failed: {}", f.code),
+            Some(_) => "set".to_owned(),
+        };
+        let what = if looks { "change" } else { "only look" };
+        self.count(&format!("flip to {what}: {out}"));
+        self.say(
+            d,
+            &format!("flips a role in {} to {what}: {out}", short_id(&list)),
+        );
     }
 
     /// Something about who is in a list.
@@ -1866,7 +1996,7 @@ impl Run {
                     .collect()
             };
             for (name, e) in unsent_of_viewers(t) {
-                counted.push("unsent of one who may only look now");
+                counted.push(UNSENT);
                 if !kept.contains(&e.stamp) {
                     problems.push(format!(
                         "{key}: {name} is in no draft of its writer ({e:?})"
