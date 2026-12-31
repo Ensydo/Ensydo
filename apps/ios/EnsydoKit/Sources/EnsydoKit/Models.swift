@@ -657,6 +657,8 @@ public struct ListScreen: Hashable, Sendable, Decodable, Identifiable, Viewed {
     /// The list's first section, its last: nowhere further to move it.
     public let first: Bool?
     public let last: Bool?
+    /// Which of a shopping list's own groups the section is (`dairy`, `produce`, …).
+    public let group: String?
   }
   public struct Part: Hashable, Sendable, Decodable, Identifiable {
     public let key: String
@@ -687,6 +689,10 @@ public struct ListScreen: Hashable, Sendable, Decodable, Identifiable, Viewed {
   public let layout: String?
   /// It holds notes alone, whose rows carry their first lines (`isNotebook`).
   let notebook: Bool?
+  /// What's added goes under its group (`isShopping`).
+  let shopping: Bool?
+  /// What was ticked in a shopping list again and again and isn't on it now.
+  let often: [String]?
   /// The tour's first list.
   public let tour: Bool?
   /// Its routines; none while the filter hides them.

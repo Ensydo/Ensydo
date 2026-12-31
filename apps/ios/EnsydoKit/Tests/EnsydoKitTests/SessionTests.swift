@@ -3225,6 +3225,91 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:lists.shopping
+  @Test func aShoppingListSortsWhatIsAddedAndUndoPutsItBack() async throws {
+    let clock = Clock(Self.now)
+    let s = session(clock: { clock.now })
+    await s.start()
+    await s.startLocal()
+    let shop = try #require(await s.createList("Shop"))
+    await s.add("2 l milk", from: .list(shop))
+    await s.add("Flurbel", from: .list(shop))
+    let page = Listing<ListScreen>(shop, s.hub, kept: .init(suiteName: UUID().uuidString)!)
+    var run = Task { await page.run() }
+    defer { run.cancel() }
+    // As the page does with a new look.
+    func again() {
+      run.cancel()
+      run = Task { await page.run() }
+    }
+    func groups() -> [String: [String]] {
+      (page.shown.model?.parts ?? []).reduce(into: [:]) { all, part in
+        if let group = part.head?.group { all[group] = part.rows.map(\.task.title) }
+      }
+    }
+    func lookGroup() -> JSON? {
+      guard case .object(let view)? = page.look.view else { return nil }
+      return view["group"]
+    }
+    await until { page.shown.model?.parts.flatMap(\.rows).count == 2 }
+    #expect(page.shown.model?.canShop == true && page.shown.model?.isShopping == false)
+    page.choose("group", "due")
+    again()
+    await until { page.options?.group == "due" }
+
+    page.setShopping(true, in: s)
+    again()
+    await until { groups().count == 2 }
+    #expect(groups() == ["dairy": ["2 l milk"], "other": ["Flurbel"]])
+    #expect(page.shown.model?.isShopping == true && page.options?.group == "section")
+    #expect(s.undoable?.kind == "shopping" && s.undoable?.on == true)
+
+    // Undo: the groups are gone, and it's grouped as before.
+    s.undo(try #require(s.undoable))
+    await until { lookGroup() == "due" }
+    again()
+    await until { page.options?.group == "due" && page.shown.model?.isShopping == false }
+    #expect(page.options?.group == "due" && groups().isEmpty)
+
+    page.setShopping(true, in: s)
+    again()
+    await until { groups().count == 2 }
+    // The + on a board says no section, so the group is found; with one, the person's place wins.
+    await s.add("Butter", from: .list(shop))
+    await until { groups()["dairy"]?.count == 2 }
+    #expect(groups()["dairy"]?.contains("Butter") == true)
+    let other = try #require(
+      page.shown.model?.parts.first { $0.head?.group == "other" }?.head?.id)
+    await s.add("Cream", from: .section(other, list: shop))
+    await until { groups()["other"]?.count == 2 }
+    #expect(groups()["other"]?.contains("Cream") == true)
+
+    // Ticked off on a second day: offered, and one tap puts it back.
+    func butter() -> TaskRow? {
+      page.shown.model?.parts.flatMap(\.rows).first { $0.task.title == "Butter" }?.task
+    }
+    #expect(page.shown.model?.oftenBought == [])
+    s.complete([try #require(butter()).id])
+    await until { butter() == nil }
+    s.buyAgain("Butter", in: shop)
+    await until { butter() != nil }
+    clock.now += 86_400
+    s.complete([try #require(butter()).id])
+    await until { page.shown.model?.oftenBought == ["Butter"] }
+    #expect(page.shown.model?.oftenBought == ["Butter"])
+    s.buyAgain("Butter", in: shop)
+    await until { groups()["dairy"]?.contains("Butter") == true }
+    #expect(page.shown.model?.oftenBought == [])
+
+    // Off: what's in it stays where it is.
+    page.setShopping(false, in: s)
+    await until { s.undoable?.kind == "shopping" && s.undoable?.on == false }
+    #expect(s.undoable?.on == false)
+    await until { page.shown.model?.isShopping == false }
+    #expect(page.shown.model?.parts.compactMap(\.head?.name).contains("Dairy") == true)
+    #expect(s.problem == nil)
+  }
+
   @Test func aTaskIsDraggedWithinItsListAndToASection() async throws {
     let s = try await started()
     let home = try #require(await s.createList("Home"))

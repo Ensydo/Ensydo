@@ -458,6 +458,9 @@ enum Words {
     case "templateDeleted": String(localized: "Template \(listName(done)) deleted")
     case "taskPurged": String(localized: "Task deleted for good")
     case "listPurged": String(localized: "List deleted for good")
+    // @feature:lists.shopping
+    case "shopping":
+      done.on ? String(localized: "Shopping list on") : String(localized: "Shopping list off")
     case "sectionDeleted": String(localized: "Section deleted")
     case "calendarRemoved": String(localized: "Calendar removed")
     case "taskMade": String(localized: "Task added to the Inbox")
