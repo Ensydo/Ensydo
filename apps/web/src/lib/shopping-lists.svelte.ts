@@ -2,6 +2,7 @@ import { setShoppingWords, sortShopping, type LocalRecord, type SyncEngine } fro
 import type { Component } from 'svelte';
 import { part } from './lazy.svelte.js';
 import IconRoom from './components/app/IconRoom.svelte';
+import { unsortedLists } from './shopping-unsorted.js';
 import { german, type List, type Section } from './tasks.js';
 
 /**
@@ -20,10 +21,18 @@ export async function shoppingWords(engine: SyncEngine, wanted = false): Promise
   ready.add(engine);
 }
 
-/** Puts what came into shopping lists without a section under its group; how many it was. */
-export async function sortShoppingLists(engine: SyncEngine): Promise<number> {
+/**
+ * Puts what came into shopping lists without a section under its group; how many it was. Only the
+ * lists `records` (the view's) say need it (`unsortedLists`): it runs after each sync.
+ */
+export async function sortShoppingLists(
+  engine: SyncEngine,
+  records: LocalRecord[],
+): Promise<number> {
   await shoppingWords(engine);
-  return sortShopping(engine);
+  let sorted = 0;
+  for (const id of unsortedLists(records)) sorted += await sortShopping(engine, id);
+  return sorted;
 }
 
 /** Sorts what was just added while the words were still loading (with them, it's sorted as added) */
