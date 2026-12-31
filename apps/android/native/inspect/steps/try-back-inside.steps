@@ -21,6 +21,8 @@ tap "row:Team lunch"
 wait 1200
 tap when-chip
 wait 1200
+tap when-more
+wait 900
 tap tile-deadline
 wait 1200
 frames start inside-{}

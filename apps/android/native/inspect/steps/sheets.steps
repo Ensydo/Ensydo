@@ -23,6 +23,8 @@ shot menu-closed
 tap when-chip
 wait 1200
 shot when
+tap when-more
+wait 900
 record start when-pages
 tap tile-deadline
 wait 1200

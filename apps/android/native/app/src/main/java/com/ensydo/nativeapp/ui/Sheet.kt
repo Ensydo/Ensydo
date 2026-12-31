@@ -27,6 +27,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableIntStateOf
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -67,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.findRootCoordinates
@@ -83,6 +85,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.dates.pulls
 import com.ensydo.nativeapp.ui.tokens.Radii
 
 /** A rounded rect at a given place inside the shaped element (for clips that move every frame). */
@@ -193,6 +196,9 @@ fun EnsydoSheet(
     }
 }
 
+/** Where what's in a sheet puts what a drag on the sheet's handle moves first (a page that grows); null outside of one. */
+internal val LocalSheetPull = staticCompositionLocalOf<MutableState<NestedScrollConnection?>?> { null }
+
 /** Whether the sheet around is riding up or down now: then its place can't follow a height that changes frame by frame. */
 internal val LocalSheetRides = staticCompositionLocalOf { { false } }
 
@@ -268,8 +274,9 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
     val r = Radii.radius4xl
     // What a tap on the handle does: from half open it opens the sheet all the way.
     val handles = stringResource(if (state.currentValue == SheetValue.PartiallyExpanded) R.string.details_expand_sheet else R.string.settings_close)
+    val pull = remember { mutableStateOf<NestedScrollConnection?>(null) }
     val handle: @Composable (Modifier) -> Unit = { m ->
-        Box(m.fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
+        Box(m.then(pull.value?.let { Modifier.pulls(it) } ?: Modifier).fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
     }
     val tried = peek.style != null
     ModalBottomSheet(
@@ -296,7 +303,7 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
         Column(Modifier.clearOfSides().imePadding().semantics { testTagsAsResourceId = true }) {
             if (tried) SheetBack(peek, state, dismissible, onDismiss)
             if (!dismissible) handle(Modifier)
-            CompositionLocalProvider(LocalColors provides c) { content() }
+            CompositionLocalProvider(LocalColors provides c, LocalSheetPull provides pull) { content() }
         }
     }
 }

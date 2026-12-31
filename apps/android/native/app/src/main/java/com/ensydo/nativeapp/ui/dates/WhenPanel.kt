@@ -1,0 +1,214 @@
+package com.ensydo.nativeapp.ui.dates
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.CardRoom
+import com.ensydo.nativeapp.ui.Ease
+import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.Grip
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalMotion
+import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.lerpF
+import com.ensydo.nativeapp.ui.rememberHeld
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** Between it and the keyboard, and between it and the card. */
+private const val GAP = 8f
+
+/** At the window's sides, as the card's. */
+private const val SIDE = 6f
+
+/** As wide as a sheet gets. */
+private const val WIDEST = 640f
+
+/** What it and a card you can still read take of the window at the normal text size, and what a keyboard that isn't up yet will. */
+private const val NEEDS = 440f
+private const val KEYBOARD = 260f
+
+/**
+ * The When picker's small part over a new task's card: in the app's own window, not a sheet, because a
+ * sheet is a window that takes the focus, and the keyboard would close and come back. The card moves up
+ * for it ([cardLimit]).
+ */
+@Stable
+class WhenPanel {
+    var open by mutableStateOf(false)
+        private set
+
+    /** How far it's up: 0 behind the keyboard, 1 in its place; a little more as it's pulled on up. */
+    var up by mutableFloatStateOf(0f)
+    internal var height by mutableIntStateOf(0)
+
+    /** The new task's title, which gets the focus back when the panel's own field had it. */
+    val title = FocusRequester()
+    internal var typing = false
+
+    /** What the window has between its top and the keyboard, and that keyboard, in px (the card's layout says it). */
+    internal var room = 0f
+    internal var keyboard = 0f
+
+    /** Whether it fits over the keyboard with the card above it; else the sheet opens. */
+    fun fits(density: Float, fontScale: Float): Boolean = room - (if (keyboard > 0f) 0f else KEYBOARD * density) >= NEEDS * density * max(1f, fontScale)
+
+    fun show() {
+        open = true
+    }
+
+    /** It goes; the keyboard stays, with what's typed next going into the title. */
+    fun close() {
+        if (!open) return
+        if (typing) title.requestFocus()
+        open = false
+    }
+
+    /** Where a card's bottom edge may be at most: [free] without the panel. */
+    internal fun cardLimit(free: Float, h: Float, covered: Float, px: Float): Float =
+        if (up == 0f) free else min(free, lerpF(free, h - covered - (2 * GAP) * px - height, up.coerceAtMost(1f)))
+}
+
+/** [panel] as it's drawn, over the card: [onMore] opens the rest, in the sheet. [room]: the column the card is in. */
+// @feature:tasks.due-date
+@Composable
+fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit: (WhenEdit) -> Unit, read: suspend (String) -> WhenReading?, onMore: () -> Unit) {
+    val motion = LocalMotion.current
+    val shown = panel.open && model != null
+    LaunchedEffect(shown) {
+        // (Its height is known once it's drawn.)
+        if (shown) withFrameNanos { }
+        animate(panel.up, if (shown) 1f else 0f, animationSpec = motion.tween(EnsydoTokens.duration.open, easing = Ease.Sheet)) { v, _ -> panel.up = v }
+    }
+    val m = rememberHeld(shown, model)
+    if (m == null || (!shown && panel.up == 0f)) return
+    BackHandler(enabled = panel.open) { panel.close() }
+    // A tap beside it only closes it.
+    if (panel.open) {
+        Box(
+            Modifier.fillMaxSize().testTag("when-panel-beside").pointerInput(panel) {
+                awaitEachGesture {
+                    awaitFirstDown().consume()
+                    panel.close()
+                    do {
+                        val e = awaitPointerEvent()
+                        e.changes.forEach { it.consume() }
+                    } while (e.changes.any { it.pressed })
+                }
+            },
+        )
+    }
+    val focus = LocalFocusManager.current
+    val more = {
+        // The keyboard goes once, here: given back its focus the title would bring it up again under the sheet.
+        focus.clearFocus()
+        panel.typing = false
+        panel.close()
+        onMore()
+    }
+    val ime = WindowInsets.ime
+    val nav = WindowInsets.navigationBars
+    val px = LocalDensity.current.density
+    var travel by remember { mutableFloatStateOf(1f) }
+    // How far the finger has it from its place (+ down).
+    val pulled = remember { floatArrayOf(0f) }
+    val drag = rememberDraggableState { dy ->
+        pulled[0] += dy
+        val by = pulled[0]
+        panel.up = if (by >= 0f) (1f - by / travel).coerceAtLeast(0f) else 1f + min(-by / 4f, 16f * px) / travel
+    }
+    val c = LocalColors.current.greySheet
+    val shape = RoundedCornerShape(EnsydoTokens.radius.popover)
+    CompositionLocalProvider(LocalColors provides c) {
+        Column(
+            Modifier
+                .layout { measurable, k ->
+                    val left = room?.left ?: 0f
+                    val across = (room?.right ?: k.maxWidth.toFloat()) - left
+                    val w = min(across - 2 * SIDE * px, WIDEST * px).roundToInt().coerceAtLeast(1)
+                    val keys = ime.getBottom(this)
+                    val foot = max(keys, nav.getBottom(this)) + GAP * px
+                    val p = measurable.measure(Constraints(minWidth = w, maxWidth = w))
+                    panel.height = p.height
+                    // Out of sight it's behind the keyboard, or below the window.
+                    travel = p.height + if (keys > 0) GAP * px else foot
+                    layout(k.maxWidth, k.maxHeight) {
+                        p.placeWithLayer((left + (across - w) / 2f).roundToInt(), (k.maxHeight - foot - p.height).roundToInt()) { translationY = (1f - panel.up) * travel }
+                    }
+                }
+                .onFocusChanged { panel.typing = it.hasFocus }
+                .semantics {
+                    isTraversalGroup = true
+                    dismiss { panel.close(); true }
+                }
+                .testTag("when-panel")
+                .clip(shape)
+                .background(c.popover, shape)
+                // (A tap between its parts isn't one beside it.)
+                .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } }
+                .draggable(
+                    drag,
+                    Orientation.Vertical,
+                    enabled = panel.open,
+                    onDragStarted = { pulled[0] = 0f },
+                    onDragStopped = { velocity ->
+                        val v = velocity / 1000f
+                        val flick = 0.4f * px
+                        when {
+                            v < -flick || (v <= flick && pulled[0] < -40f * px) -> more()
+                            v > flick || pulled[0] > 0.3f * travel -> panel.close()
+                            else -> animate(panel.up, 1f, animationSpec = motion.tween(EnsydoTokens.duration.open, easing = Ease.Sheet)) { x, _ -> panel.up = x }
+                        }
+                    },
+                ),
+        ) {
+            Box(Modifier.fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
+            SheetHead(stringResource(R.string.`when`), onBack = null, tag = "when-page")
+            TypedAndQuick(m, onEdit, read, panel::close)
+            SmallRest(m, onEdit, onMore = more, onClose = panel::close)
+        }
+    }
+}

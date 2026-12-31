@@ -14,6 +14,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
@@ -31,9 +33,12 @@ import com.ensydo.nativeapp.ui.SheetPageBody
 import com.ensydo.nativeapp.ui.SheetPages
 import com.ensydo.nativeapp.ui.currentRowWords
 import com.ensydo.nativeapp.ui.is24Hour
+import com.ensydo.nativeapp.ui.say
 
 import com.ensydo.nativeapp.ui.lucide.Bell
+import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.CalendarX
+import com.ensydo.nativeapp.ui.lucide.ChevronUp
 import com.ensydo.nativeapp.ui.lucide.Clock
 import com.ensydo.nativeapp.ui.lucide.Hourglass
 import com.ensydo.nativeapp.ui.lucide.RefreshCw
@@ -64,18 +69,21 @@ private val REPEATS = listOf(
 /**
  * The dates of a task ([m]), as pages of its ⋯ menu's sheet or of one of their own, from [first]
  * on (the deadline's from the card's hourglass). Every tap is one [WhenEdit], saved at once, and
- * the page shows what the core's card says back. A time, a length, a deadline or a repeat leaves
- * nothing more to pick, so it goes one page back; days, reminders and the wheels stay.
+ * the page shows what the core's card says back. A quick day or a typed date is all most tasks need,
+ * so it closes the sheet; a time, a length, a deadline or a repeat leaves nothing more to pick, so it
+ * goes one page back; the calendar's days, reminders and the wheels stay.
  */
 // @feature:tasks.due-date
 fun whenPages(
     m: WhenModel,
     first: WhenPage,
     onEdit: (WhenEdit) -> Unit,
-    /** Reads a date typed in words (the core's `when_text`); null: no field (several tasks). */
+    /** Reads a date typed in words (the core's `when_text`); null: no field. */
     read: (suspend (String) -> WhenReading?)? = null,
     /** Works out the "Add custom…" reminder's wheel (the core's `reminder_other`); null: not offered. */
     other: OtherSource? = null,
+    /** When opens with everything on it, not only its quick days. */
+    full: Boolean = false,
 ): SheetPageBody = { nav ->
     var stack by rememberSaveable { mutableStateOf(listOf(first)) }
     val open = { p: WhenPage -> if (p !in stack) stack = stack + p }
@@ -85,7 +93,7 @@ fun whenPages(
         // (Its first, whatever [first] says by now: the sheet may be on its way out.)
         val own = if (p == stack.first()) nav else SheetNav({ up(p) }, { up(p) }, nav.close)
         when (p) {
-            WhenPage.Main -> MainPage(m, own, onEdit, read, open)
+            WhenPage.Main -> MainPage(m, own, onEdit, read, full, open)
             WhenPage.Time -> TimePage(m.pickerStart?.time, own, deadline = false, onEdit) { open(WhenPage.OtherTime) }
             WhenPage.OtherTime -> OtherTimePage(m.pickerStart?.time, own, deadline = false, onEdit)
             WhenPage.Duration -> LengthPage(m.length, own, leaving = stack.last() != p, onEdit)
@@ -102,14 +110,26 @@ fun whenPages(
     }
 }
 
-/** The start: typed, a quick day or one of the calendar, and what goes with it. */
+/**
+ * The start: typed or a quick day, which close it. That's all it opens with; the rest, the calendar
+ * and what goes with the day, comes as it's pulled up or by the row under the quick days.
+ */
 @Composable
-private fun ColumnScope.MainPage(m: WhenModel, nav: SheetNav, onEdit: (WhenEdit) -> Unit, read: (suspend (String) -> WhenReading?)?, open: (WhenPage) -> Unit) {
+private fun MainPage(m: WhenModel, nav: SheetNav, onEdit: (WhenEdit) -> Unit, read: (suspend (String) -> WhenReading?)?, startFull: Boolean, open: (WhenPage) -> Unit) {
     val c = LocalColors.current
     val words = currentRowWords()
-    SheetHead(stringResource(R.string.`when`), onBack = nav.back, tag = "when-page")
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-        TypedAndQuick(m, onEdit, read)
+    val focus = LocalFocusManager.current
+    val grow = rememberSheetGrow(startFull)
+    val more = {
+        focus.clearFocus()
+        grow.grow()
+    }
+    GrowingPage(
+        grow,
+        head = { SheetHead(stringResource(R.string.`when`), onBack = nav.back, tag = "when-page") },
+        top = { TypedAndQuick(m, onEdit, read, onSet = nav.close) },
+        small = { SmallRest(m, onEdit, more, nav.close) },
+    ) {
         // (Without a start none is marked: today's is only what a time would go with.)
         val start = m.pickerStart?.date?.takeIf { m.start != null }
         Calendar(selected = start, deadline = false, tag = "when-calendar", today = m.today, start = start, due = m.deadlineDue?.date) { onEdit(WhenEdit.Start(it)) }
@@ -138,6 +158,52 @@ private fun ColumnScope.MainPage(m: WhenModel, nav: SheetNav, onEdit: (WhenEdit)
             )
         }
     }
+}
+
+/** Under the quick days of the small picker: the way to the rest ([onMore]) with what's set there, and, with a date, "No date". */
+@Composable
+internal fun SmallRest(m: WhenModel, onEdit: (WhenEdit) -> Unit, onMore: () -> Unit, onClose: () -> Unit) {
+    val c = LocalColors.current
+    val view = LocalView.current
+    val none = stringResource(R.string.no_date)
+    Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        PickGroup(
+            listOf(
+                PickRow(
+                    "when-more",
+                    stringResource(R.string.when_more),
+                    note = setLine(m),
+                    noteTag = "when-more-set",
+                    icon = { Ico(LucidePaths.CalendarDays, c.mutedForeground, 20.dp) },
+                    end = { Ico(LucidePaths.ChevronUp, c.mutedForeground, 18.dp) },
+                    onClick = onMore,
+                ),
+            ),
+        )
+        if (m.start != null || m.someday) {
+            PickGroup(
+                listOf(
+                    PickRow("no-date", none, icon = { Ico(LucidePaths.CalendarX, c.mutedForeground, 20.dp) }) {
+                        onEdit(WhenEdit.NoStart)
+                        view.say(none)
+                        onClose()
+                    },
+                ),
+            )
+        }
+    }
+}
+
+/** What's set on the full page, in a line: the day and time, the repeat, the reminders, the deadline; null: nothing. */
+@Composable
+private fun setLine(m: WhenModel): String? {
+    val words = currentRowWords()
+    return listOfNotNull(
+        if (m.someday) stringResource(R.string.view_someday) else m.start?.let(words::due),
+        m.repeat?.let { repeatLabel(it) },
+        if (m.reminders.set.isEmpty()) null else stringResource(R.string.reminders) + ": " + remindersValue(m.reminders),
+        m.deadline?.let { stringResource(R.string.deadline) + ": " + words.deadline(it, m.countdown) },
+    ).joinToString(" · ").ifEmpty { null }
 }
 
 /** A row that opens a page, with what's set there. */
