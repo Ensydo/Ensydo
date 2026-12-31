@@ -162,6 +162,15 @@ fn a_link_that_comes_or_goes_tells_the_screen() {
         )),
     );
     assert!(!told(&out, &key()));
+    // Nor does the task's own: the card that shows them isn't drawn again when its time is set.
+    let timed = json!({ "kind": "task", "title": "Plan the route", "order": "b0",
+                        "start": { "date": "2026-12-20", "time": "18:00" } });
+    let out = change(
+        &mut core,
+        "taskTr1pPl4n",
+        Some(item("taskTr1pPl4n", &timed, 2)),
+    );
+    assert!(!told(&out, &key()));
     let out = change(&mut core, "plain", Some(titled("Pack", 3)));
     assert!(told(&out, &key()));
     assert_eq!(ids(&core), ["note", "done"]);
