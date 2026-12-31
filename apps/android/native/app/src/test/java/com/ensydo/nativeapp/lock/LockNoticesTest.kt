@@ -152,6 +152,8 @@ class LockNoticesTest {
         fun having(what: Regex) = files.filterValues { what.containsMatchIn(it) }.keys.toSortedSet().toList()
         // The quick-add bar (no count while hidden) and the backup's progress and "saved".
         assertEquals(listOf("BackupNotice.kt", "NoticeGroup.kt", "QuickAddNotice.kt"), having(Regex("""NotificationManager::class\.java\)\s*\.notify\(|\bnm\.notify\(|\.notifyAsPackage\(""")))
-        assertEquals(listOf("BackupNotice.kt", "MoveInWork.kt", "Notices.kt", "SyncNotice.kt"), having(Regex("""NoticeGroup\.post\([^\n]*plain = """)))
+        assertEquals(listOf("BackupNotice.kt", "MoveInWork.kt", "Notices.kt", "SyncNotice.kt"), having(Regex("""NoticeGroup\.post\((?:(?!\n\s*\n)[\s\S])*?\bplain = """)))
+        // A foreground service's notice goes past NoticeGroup too: none is used.
+        assertEquals(emptyList<String>(), having(Regex("""ForegroundInfo\(|\b(startForeground|setForeground(Async)?)\(""")))
     }
 }
