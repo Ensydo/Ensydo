@@ -22318,6 +22318,36 @@
           }
         }
       }
+    },
+    "Your tasks from a list you choose": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben aus einer Liste deiner Wahl"
+          }
+        }
+      }
+    },
+    "Open a list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Liste öffnen"
+          }
+        }
+      }
+    },
+    "Show a list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Liste anzeigen"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

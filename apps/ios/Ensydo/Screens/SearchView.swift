@@ -144,7 +144,7 @@ struct SearchView: View {
     typing = false
     ways.leave(.search)
     switch command {
-    case .newTask: ways.start = inbox.map { .task($0) }
+    case .newTask: ways.start = inbox.map { .task(.list($0)) }
     case .settings: ways.start = .settings(.all)
     case .go(let place): LastView(place).map(ways.go)
     }
