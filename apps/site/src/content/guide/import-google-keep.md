@@ -15,7 +15,8 @@ Keep, and nothing you already have in Ensydo.
 2. **Open the import in Ensydo.** **Settings › Import › Google Keep**, then **Choose…** and pick the
    zip, or all of them together. Ensydo shows what it found, and what stays out and why.
 3. **Bring them in.** The notes are there at once; their pictures follow in the background. With an
-   account, everything then syncs to your other devices like any other change.
+   account, everything then syncs to your other devices like any other change. **Open the list** takes
+   you to your notes.
 
 Your notes are in a new list called **Google Keep**. The ones you had archived are in a list of their
 own in the archive, **Google Keep archive**.
