@@ -232,8 +232,8 @@ fn brought_at(written: &str, newest: &str) -> Option<String> {
 /// holds as long as the value has that time, so whatever is written to the field later ends it.
 /// Not so the one of a task's notes, which merge: that says which versions of them came here
 /// ([`carried`]).
-/// `over`: when the value it replaced there was written ([`later_written`]); none where the copy
-/// had no value, or from an app that didn't note it yet.
+/// `over`: when the value it replaced there was written ([`later_written`]), '' where the
+/// copy had none; missing from an app that didn't note it yet, or not for those.
 pub(crate) const BROUGHT_AT: &str = "broughtAt";
 
 /// The entry of [`BROUGHT_AT`] for a value with the time `t` in the copy.
@@ -498,8 +498,9 @@ fn merge_into_moved_with(
             if strategy != Some(Strategy::Text)
                 && let Some(at) = &at
             {
-                let over = theirs.map(|_| written_at(copy, name));
-                marks.insert(name.clone(), brought_entry(at, &written, over.as_deref()));
+                // '' where the copy has none: nothing was chosen there.
+                let over = written_at(copy, name);
+                marks.insert(name.clone(), brought_entry(at, &written, Some(&over)));
             }
             if name == carried::NOTES
                 && let Some(entry) = carried::named(copy, kept, &time)?
