@@ -112,17 +112,25 @@ class TodayWidget : AppWidgetProvider() {
                 val ids = m.getAppWidgetIds(ComponentName(c, TodayWidget::class.java))
                 val lists = m.getAppWidgetIds(ComponentName(c, ListWidget::class.java))
                 if (ids.isEmpty() && lists.isEmpty()) return
+                nextDay(c)
                 if (ids.isNotEmpty()) {
                     val shown = shown(c)
-                    for (id in ids) m.updateAppWidget(id, views(c, id, shown))
+                    for (id in ids) draw { m.updateAppWidget(id, views(c, id, shown)) }
                 }
-                for (id in lists) m.updateAppWidget(id, ListWidget.views(c, id))
+                for (id in lists) draw { m.updateAppWidget(id, ListWidget.views(c, id)) }
                 @Suppress("DEPRECATION")
                 m.notifyAppWidgetViewDataChanged(ids + lists, R.id.widget_list)
-                nextDay(c)
             } catch (e: Exception) {
-                Log.w(TAG, "the widget couldn't be drawn: ${e::class.simpleName}")
+                Log.w(TAG, "the widgets couldn't be drawn: ${e::class.simpleName}")
             }
+        }
+
+        /** One that can't be drawn doesn't keep the others from it. */
+        private fun draw(one: () -> Unit) = try {
+            one()
+        } catch (e: Exception) {
+            Log.w(TAG, "a widget couldn't be drawn: ${e::class.simpleName}")
+            Unit
         }
 
         /** [update], from any thread. */
