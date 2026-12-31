@@ -1,0 +1,33 @@
+# A date typed in the When sheet and not set: a tap beside the sheet sets it, back and a swipe down drop it.
+tap "row:Seeded"
+wait 1200
+tap when-open
+wait 1200
+tap when-type
+wait 900
+type "friday 3pm"
+wait 1200
+shot typed
+tap 50%,12%
+wait 1500
+shot beside-sets
+tap when-chip
+wait 1200
+tap when-type
+wait 900
+type "someday"
+wait 1200
+back
+wait 900
+back
+wait 1500
+shot back-drops
+tap when-chip
+wait 1200
+tap when-type
+wait 900
+type "someday"
+wait 1200
+tap "Close"
+wait 1500
+shot handle-drops
