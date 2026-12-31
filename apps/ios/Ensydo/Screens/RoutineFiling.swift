@@ -1,6 +1,5 @@
 import EnsydoKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 // A routine held and dragged to another category on the Routines page (Android's RoutineDrag.kt):
 // let go over its heading or its routines, it goes there, as the last one. Where it can go says the
@@ -34,7 +33,7 @@ final class RoutineFiling {
     drag += 1
     let mine = drag
     (held, over) = (card, nil)
-    return CarriedRoutine { [weak self] in
+    return Carried { [weak self] in
       Task { @MainActor [weak self] in
         // Let go somewhere else, or never moved: iOS tells nobody, but it's done with it.
         guard let self, self.drag == mine else { return }
@@ -42,24 +41,6 @@ final class RoutineFiling {
       }
     }
   }
-}
-
-/// What iOS carries of a routine: nothing that a page's other drops, or another app, would take.
-nonisolated private final class CarriedRoutine: NSItemProvider, @unchecked Sendable {
-  private let gone: @Sendable () -> Void
-
-  init(gone: @escaping @Sendable () -> Void) {
-    self.gone = gone
-    super.init()
-    registerDataRepresentation(
-      forTypeIdentifier: UTType.data.identifier, visibility: .ownProcess
-    ) { done in
-      done(Data(), nil)
-      return nil
-    }
-  }
-
-  deinit { gone() }
 }
 
 extension RoutinesPage.Filing {
@@ -181,7 +162,7 @@ private struct TakesRoutine: ViewModifier {
   }
 
   private func place(_ here: RoutineFiling.Over) -> some View {
-    RowDrop(carried: UTType.data.identifier) { at in
+    RowDrop(carried: Carried.type) { at in
       guard let filing else { return }
       if at != nil {
         if filing.over != here { filing.over = here }

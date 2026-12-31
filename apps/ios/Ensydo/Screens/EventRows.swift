@@ -7,15 +7,26 @@ struct EventRows: View {
   let chips: [EventRow]
   let rows: [EventRow]
   let today: Bool
+  /// Of a day whose tasks can be dragged to another: what one gets here.
+  var part: DropPart?
+  /// Nothing of the day comes below them.
+  var last = false
 
   var body: some View {
-    ForEach(chips) { EventRowView(event: $0) }
+    ForEach(chips) { EventRowView(event: $0).takesTask(place($0)).pageRow() }
     ForEach(rows) { event in
       VStack(spacing: 0) {
         if today { NowAbove(event: event, rows: rows) }
         EventRowView(event: event)
       }
+      .takesTask(place(event))
       .pageRow()
+    }
+  }
+
+  private func place(_ event: EventRow) -> TaskPlace? {
+    part.map {
+      TaskPlace(part: $0, row: event.key, last: last && event.key == (rows.last ?? chips.last)?.key)
     }
   }
 }
