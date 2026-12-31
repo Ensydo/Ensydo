@@ -33,6 +33,7 @@
     hint,
     auto,
     spread = false,
+    titled = false,
   }: {
     id: string;
     label: string;
@@ -42,6 +43,8 @@
     auto?: string;
     /** Spread across the width (a popover, a phone's sheet) */
     spread?: boolean;
+    /** What it's in has the label as its title: here it's only for screen readers */
+    titled?: boolean;
   } = $props();
 
   /** The hue while the slider is dragged: shown at once, handed on when let go */
@@ -61,7 +64,7 @@
 </script>
 
 <div class="flex min-w-0 flex-col gap-2">
-  <span class="text-sm font-medium" id={`${id}-label`}>{label}</span>
+  <span class={titled ? 'sr-only' : 'text-sm font-medium'} id={`${id}-label`}>{label}</span>
   <div
     class={cn(
       'grid grid-cols-8 gap-2 py-1',
