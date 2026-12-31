@@ -37,6 +37,7 @@ struct WideButton: View {
   /// Only as wide as its words, on a card.
   var narrow = false
   let action: () -> Void
+  @Environment(\.onGround) private var onGround
 
   init(
     _ name: LocalizedStringKey, quiet: Bool = false, destructive: Bool = false,
@@ -49,6 +50,11 @@ struct WideButton: View {
     self.action = action
   }
 
+  private var ground: Color {
+    if quiet { return onGround ? Tone.cardsCard : Tone.fillQuiet }
+    return destructive ? Tone.destructive : Tone.primary
+  }
+
   var body: some View {
     Button(action: action) {
       Text(name).type(Typography.rowMedium)
@@ -57,8 +63,7 @@ struct WideButton: View {
         .padding(.horizontal, narrow ? 20 : 0)
         .frame(maxWidth: narrow ? nil : .infinity, minHeight: 48)
         .background(
-          quiet ? Tone.fillQuiet : destructive ? Tone.destructive : Tone.primary,
-          in: .rect(cornerRadius: Corner.control, style: .continuous))
+          ground, in: .rect(cornerRadius: Corner.control, style: .continuous))
         .contentShape(.rect)
     }
     .buttonStyle(Wide())

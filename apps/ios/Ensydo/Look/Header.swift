@@ -10,6 +10,8 @@ extension EnvironmentValues {
   @Entry var grounded = false
   /// Opened as the first page of a sheet: there's no way back in the bar, only out of it.
   @Entry var leaves: (@MainActor () -> Void)?
+  /// The lines a page's name may take.
+  @Entry var titleLines = 2
 }
 
 extension View {
@@ -93,7 +95,8 @@ private struct Header: ViewModifier {
   let mark: AnyView?
   var looking: Binding<String?>?
   var leave: (() -> Void)?
-  @Environment(Ways.self) private var ways
+  /// None before the app is open.
+  @Environment(Ways.self) private var ways: Ways?
   @Environment(\.grounded) private var grounded
   @Environment(\.leaves) private var leaves
   @State private var slide = Slide()
@@ -213,7 +216,7 @@ private struct Header: ViewModifier {
   }
 
   private var search: some View {
-    Button { ways.open(.search) } label: { Tool(.search) }
+    Button { ways?.open(.search) } label: { Tool(.search) }
       .buttonStyle(.plain).foregroundStyle(Tone.foreground)
       .accessibilityLabel("Search")
       .accessibilityIdentifier("search")
@@ -235,6 +238,7 @@ private struct Name: View {
   let buttons: Bool
   let slide: Slide
   @Environment(\.accessibilityReduceMotion) private var still
+  @Environment(\.titleLines) private var lines
   @ScaledMetric(relativeTo: .title2) private var size = Typography.header.size
 
   var body: some View {
@@ -314,12 +318,13 @@ private struct Name: View {
       .modifier(Placed(spot: spot, line: max(slide.line, 44)))
   }
 
-  /// As it is on the page: all of it, on two lines at most, the first where the short one's is.
+  /// As it is on the page: all of it, on `titleLines` at most, the first where the short
+  /// one's is.
   private func full(_ width: CGFloat, at spot: TitleGlide.Spot) -> some View {
     heading(
       HStack(alignment: .top, spacing: 10) {
         if let mark { mark.frame(height: slide.line) }
-        words.lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        words.lineLimit(lines).fixedSize(horizontal: false, vertical: true)
       }
     )
     .padding(.vertical, max(44 - slide.line, 0) / 2)
