@@ -26,6 +26,8 @@ import com.ensydo.nativeapp.reminders.PendingActions
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.screens.RealCore
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.routines.RoutineEditing
+import com.ensydo.nativeapp.screens.routines.RoutineEditorViewModel
 import com.ensydo.nativeapp.screens.settings.SettingsViewModel
 import com.ensydo.nativeapp.ui.account.DeviceName
 import com.ensydo.nativeapp.ui.account.DeviceRow
@@ -222,6 +224,48 @@ class AccountInboxTest {
         until("logged out") { vm.states.value.phase == Phase.SignedOut }
         assertNull(vm.states.value.logoutUnsynced)
         until("the store before gone") { !before.exists() }
+    }
+
+    // @feature:account.logout
+    /**
+     * A routine made offline in a list that another device deleted for good meanwhile is only on
+     * this phone: logging out asks about it as about a task, and goes on when confirmed.
+     */
+    @Test
+    fun logOutAsksAboutARoutineKeptFromAListThatsGone() {
+        assumeTrue(RealCore.available)
+        val vm = signedUp()
+        until("its Inbox") { vm.states.value.browse?.inbox != null && vm.states.value.syncStatus == "idle" }
+        // (On the server too: else it would come along with the new list.)
+        until("its Inbox there") { server.lists.size == 1 }
+        val had = server.lists.toSet()
+        vm.createList("Party", board = false, color = null, icon = null)
+        until("the list there") { (server.lists - had).size == 1 && vm.states.value.syncStatus == "idle" }
+        val party = (server.lists - had).single()
+
+        server.down = true
+        val editor = RoutineEditorViewModel(vm.routineEditor.screens, RoutineEditing.New(list = party))
+        until("the editor") { editor.state.value != null }
+        var saved = false
+        editor.save("Stretch", "") { saved = true }
+        until("the routine") { saved }
+        server.deleteList(party)
+        server.down = false
+        vm.sync()
+        until("the list gone") { vm.states.value.browse?.let { it.place(party) == null } == true && vm.states.value.syncStatus == "idle" }
+
+        vm.logout()
+        until("asked about the routine") { vm.states.value.logoutUnsynced != null }
+        assertEquals(1, vm.states.value.logoutUnsynced)
+        assertEquals(Phase.Ready, vm.states.value.phase)
+        vm.keepLoggedIn()
+        assertNull(vm.states.value.logoutUnsynced)
+        assertEquals(Phase.Ready, vm.states.value.phase)
+
+        vm.logout()
+        until("asked again") { vm.states.value.logoutUnsynced == 1 }
+        vm.logout(force = true)
+        until("logged out") { vm.states.value.phase == Phase.SignedOut }
     }
 
     // @feature:account.logout
@@ -1234,6 +1278,7 @@ private class NewAccountServer : AutoCloseable {
     /** The records pushed, by space and id, and the lists they made. */
     private val records = LinkedHashMap<Pair<Any?, Any?>, Map<String, Any?>>()
     val lists = CopyOnWriteArraySet<String>()
+    private val deleted = HashSet<String>()
 
     /** The files uploaded (sealed), by path. */
     val files = ConcurrentHashMap<String, ByteArray>()
@@ -1335,11 +1380,19 @@ private class NewAccountServer : AutoCloseable {
         )
     }
 
-    /** Keeps what's pushed; a space it doesn't know is a new list. */
+    /** Another device deletes list [id] for good. */
+    @Synchronized
+    fun deleteList(id: String) {
+        lists -= id
+        deleted += id
+        records.keys.removeAll { it.first == id }
+    }
+
+    /** Keeps what's pushed; a space it doesn't know is a new list, a deleted one's records are refused. */
     @Synchronized
     private fun push(ask: Map<*, *>): Map<String, Any?> {
-        val accepted = (ask["records"] as List<*>).map { r ->
-            val at = (r as Map<*, *>).entries.associate { (k, v) -> k as String to v }
+        val (refused, taken) = (ask["records"] as List<*>).map { r -> (r as Map<*, *>).entries.associate { (k, v) -> k as String to v } }.partition { it["space_id"] in deleted }
+        val accepted = taken.map { at ->
             val space = at["space_id"] as String
             if (space != USER && user == USER) lists += space
             seq++
@@ -1347,7 +1400,7 @@ private class NewAccountServer : AutoCloseable {
             records[space to at["id"]] = listOf("space_id", "id", "key_id", "ciphertext").associateWith { at[it] } + ("seq" to seq)
             mapOf("space_id" to space, "id" to at["id"], "seq" to seq)
         }
-        return mapOf("accepted" to accepted) + listOf("conflicts", "purged", "deleted_spaces").associateWith { emptyList<Any>() }
+        return mapOf("accepted" to accepted) + listOf("conflicts", "purged").associateWith { emptyList<Any>() } + ("deleted_spaces" to refused.map { it["space_id"] }.distinct())
     }
 
     /** The sync's MessagePack, always with the longest heads. */

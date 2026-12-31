@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Browser, type Page } from '@playwright/test';
 import {
   test,
   setUp,
@@ -8,6 +8,9 @@ import {
   saved,
   openHistory,
   deleteFromDetail,
+  headerAdd,
+  account,
+  loginScreen,
   toast,
 } from './helpers';
 
@@ -23,6 +26,38 @@ const describe = async (page: Page, title: string, body: string) => {
   await page.keyboard.press('Escape');
   await saved(page);
 };
+
+/** B made a routine in a list offline while A deleted that list for good; both synced since. */
+async function routineOfADeletedList(browser: Browser, user: string) {
+  const a = await (await browser.newContext()).newPage();
+  await setUp(a, user, async (s) => s.open(await s.list('Party')));
+
+  const ctxB = await browser.newContext({ serviceWorkers: 'block' });
+  const b = await ctxB.newPage();
+  await anotherDevice(b, user);
+  await b.getByTestId('list').filter({ hasText: 'Party' }).click();
+  await ctxB.setOffline(true);
+  await headerAdd(b, 'habit');
+  const editor = b.getByTestId('habit-editor');
+  await expect(editor.getByTestId('habit-row-list')).toContainText('Party');
+  await editor.getByLabel('Name').fill('Stretch');
+  await editor.getByRole('button', { name: 'Create routine' }).click();
+  await expect(b.getByTestId('list-habit').filter({ hasText: 'Stretch' })).toBeVisible();
+  await saved(b);
+
+  await a.getByRole('button', { name: 'List menu' }).last().click();
+  await a.getByRole('menuitem', { name: 'Delete' }).click();
+  await openHistory(a, 'Trash');
+  await a.getByRole('button', { name: 'Delete list for good' }).click();
+  await expect(toast(a, 'List deleted for good')).toBeHidden({ timeout: 10_000 });
+  await saved(a);
+  await syncNow(a);
+
+  await ctxB.setOffline(false);
+  await syncNow(b);
+  await expect(b.getByTestId('list').filter({ hasText: 'Party' })).toHaveCount(0);
+  return { a, b };
+}
 
 // @feature:history.drafts @feature:tasks.unsaved-drafts
 test('changes to a task deleted for good on another device meanwhile show in Drafts: Restore, Let go (W1W0v2AG)', async ({
@@ -166,4 +201,20 @@ test('a draft kept says so at once: Show opens it in History › Drafts (W1W0v2A
   await expect(b.getByTestId('draft')).toHaveCount(1);
   await b.waitForTimeout(2000);
   await expect(toast(b, 'were kept')).toHaveCount(0);
+});
+
+// @feature:history.drafts
+test('logging out asks about a routine kept from a list deleted for good, and goes on when confirmed', async ({
+  browser,
+}) => {
+  const { b } = await routineOfADeletedList(browser, `e2e-drafts-logout-${Date.now()}`);
+  const ask = b.getByRole('alertdialog');
+  await account(b, 'Log out');
+  await expect(ask).toContainText("1 change hasn't been synced yet");
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ask).toHaveCount(0);
+
+  await account(b, 'Log out');
+  await ask.getByRole('button', { name: 'Log out' }).click();
+  await expect(loginScreen(b)).toBeVisible();
 });
