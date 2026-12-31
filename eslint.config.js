@@ -124,6 +124,22 @@ export default defineConfig(
     },
   },
   {
+    // Playwright takes the promise itself for a yes and returns at once: the wait waits for nothing.
+    files: ['apps/**/*.ts', 'dev/**/*.ts', 'packages/**/*.ts'],
+    ignores: ['apps/web/src/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression[callee.property.name='waitForFunction'] > :matches(ArrowFunctionExpression, FunctionExpression)[async=true]:first-child",
+          message:
+            'waitForFunction does not wait for a promise: use expect.poll(() => page.evaluate(async …)).',
+        },
+      ],
+    },
+  },
+  {
     // The specs' `test` checks what every test must pass, the hot-path guard (qG079enN) and the
     // motion runtime's checks: e2e's from e2e/helpers.ts, e2e-motion's from e2e-motion/fixtures.ts.
     files: ['apps/web/e2e/**/*.spec.ts', 'apps/web/e2e-motion/**/*.spec.ts'],
