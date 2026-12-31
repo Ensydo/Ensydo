@@ -11,6 +11,7 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 
 use super::comments::{CommentValues, create_comment};
+use super::gone::find_item;
 use super::items::{MAX_FORMER_IDS, create_item, live_entries};
 use super::write::update_fields;
 use super::{Result, fail, fields_of, str_field, truthy, type_of};
@@ -256,7 +257,8 @@ pub struct Draft {
     pub kind: String,
     /// The list it was in.
     pub space_id: String,
-    /// The task's title (`None`: the record has none; a comment's: '').
+    /// The task's title (`None`: the record has none). A comment's: its task's, here or where it was
+    /// moved to, else ''.
     pub title: Option<Value>,
     /// When this device kept it (ms).
     pub at: f64,
@@ -337,13 +339,23 @@ pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
     }
     let mut left: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     // The tasks that were moved: their copy is here.
-    let mut moved: BTreeSet<&str> = BTreeSet::new();
+    let mut moved: BTreeMap<&str, &LocalRecord> = BTreeMap::new();
     for r in records {
         let Some(p) = r.payload.as_ref() else {
             continue;
         };
         if type_of(p) == "item" {
-            moved.extend(former_ids_in(p));
+            // (Of several the same one on every device, one in the trash last.)
+            let of = |r: &LocalRecord| {
+                let trashed = |p| truthy(fields_of(p).get("deletedAt"));
+                (r.payload.as_ref().is_some_and(trashed), r.id.clone())
+            };
+            for id in former_ids_in(p) {
+                let to = moved.entry(id).or_insert(r);
+                if of(r) < of(to) {
+                    *to = r;
+                }
+            }
         }
         if type_of(p) != "comment" || truthy(fields_of(p).get("deletedAt")) {
             continue;
@@ -359,7 +371,7 @@ pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
         }
     }
     // Only kept for a comment, and moved: with another draft it would be restored a second time.
-    let elsewhere = |k: &Rescued| k.context == Some(true) && moved.contains(k.id.as_str());
+    let elsewhere = |k: &Rescued| k.context == Some(true) && moved.contains_key(k.id.as_str());
     let parent_of = |k: &Rescued| -> Option<String> {
         if elsewhere(k) {
             return None;
@@ -413,7 +425,7 @@ pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
         // comment can't follow it there, and is a draft once that copy goes too.
         let nothing_of = |c: &Rescued| {
             c.context.unwrap_or(false)
-                && (!left.contains_key(c.id.as_str()) || moved.contains(c.id.as_str()))
+                && (!left.contains_key(c.id.as_str()) || moved.contains_key(c.id.as_str()))
         };
         if nothing_of(k) && all.iter().all(|c| nothing_of(c)) {
             continue;
@@ -453,7 +465,12 @@ pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
             title: if kind == "item" {
                 f.get("title").cloned()
             } else {
-                Some(json!(""))
+                let to = str_field(f, "item").and_then(|item| {
+                    let here = records.iter().find(|r| r.id == item && r.payload.is_some());
+                    here.or_else(|| moved.get(item).copied())
+                });
+                let title = to.and_then(|r| fields_of(r.payload.as_ref()?).get("title"));
+                Some(title.cloned().unwrap_or_else(|| json!("")))
             },
             at: k.at,
             changed_at,
@@ -757,9 +774,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> Restore<'_, St, T, Sh> {
 
 /// `restoreDraft`: makes a draft a task again (a new one): in the list it was in if that's still
 /// there and this user can write it, else in the Inbox (`inbox_id`), with the comments and
-/// subtasks kept with it. A comment kept on its own goes back on its task if that's still here,
-/// else on a task made for it. Then the draft is gone. `now`: the ISO time comments without one
-/// get. Returns the task's ID.
+/// subtasks kept with it. A comment kept on its own goes back on its task if that's still here
+/// or in a list it was moved to (not in the trash), else on a task made for it, called the same where that's known.
+/// Then the draft is gone. `now`: the ISO time comments without one get. Returns the task's ID.
 ///
 /// # Errors
 /// `No draft …`, also of one being restored already; the engine's; a file copy's other than a 404.
@@ -839,7 +856,9 @@ async fn look<'e, St: StorageAdapter, T: Transport, Sh: Shell>(
         (_, item) => item.and_then(Value::as_str),
     };
     let on = match on {
-        Some(on) => engine.storage.get(on).await?,
+        Some(on) if draft.kind == "item" => engine.storage.get(on).await?,
+        // Or where it was moved to.
+        Some(on) => find_item(engine, on).await?,
         None => None,
     };
     let on = on
@@ -847,7 +866,7 @@ async fn look<'e, St: StorageAdapter, T: Transport, Sh: Shell>(
             if draft.kind == "item" {
                 live(Some(on), "item", &space_id)
             } else {
-                on.payload.as_ref().is_some_and(|p| type_of(p) == "item") && !viewer(&on.space_id)
+                live(Some(on), "item", &on.space_id) && !viewer(&on.space_id)
             }
         })
         .map(|on| (on.id, on.space_id));
@@ -901,7 +920,9 @@ async fn restore_once<St: StorageAdapter, T: Transport, Sh: Shell>(
         let on = if let Some(on) = on {
             on
         } else {
-            let values = json!({ "title": "", "order": "a0" });
+            // (Its task may be in a list that can only be viewed: called the same.)
+            let title = restore.draft.title.clone().unwrap_or_else(|| json!(""));
+            let values = json!({ "title": title, "order": "a0" });
             let values = values.as_object().cloned().unwrap_or_default();
             create_item(engine, &restore.space_id, &values, None).await?
         };
@@ -912,7 +933,19 @@ async fn restore_once<St: StorageAdapter, T: Transport, Sh: Shell>(
         .chain(restore.draft.with.iter().cloned())
         .collect();
     engine.forget_rescued(&forget).await?;
+    look_at_task(engine, &restore.draft).await?;
     Ok(task)
+}
+
+/// A comment's draft is gone: what its task was kept for may be, too.
+async fn look_at_task<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    draft: &Draft,
+) -> Result<()> {
+    match draft.item.as_ref().and_then(Value::as_str) {
+        Some(item) => engine.look_at_moves(&[item.to_owned()]).await,
+        None => Ok(()),
+    }
 }
 
 /// `letGoDraft`: lets a draft go, with what was kept along with it: gone from this device for
@@ -931,6 +964,9 @@ pub async fn let_go_draft<St: StorageAdapter, T: Transport, Sh: Shell>(
         forget.extend(d.with.iter().cloned());
     }
     engine.forget_rescued(&forget).await?;
+    if let Some(d) = &draft {
+        look_at_task(engine, d).await?;
+    }
     let left = draft.map(|d| d.left).unwrap_or_default();
     let me = engine.personal_space();
     let own: Vec<String> = (engine.storage.get_many(&left).await?.into_iter().flatten())

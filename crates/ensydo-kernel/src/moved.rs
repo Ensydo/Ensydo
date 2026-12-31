@@ -1371,7 +1371,34 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         }
     }
     if !done.is_empty() {
-        engine.forget_brought(&done).await?;
+        // Of one with a comment written here that's still on it (it follows below, or later), the
+        // task stays kept.
+        let tasks: BTreeMap<&str, bool> = done
+            .iter()
+            .filter(|k| k.partial != Some(true) && k.context != Some(true))
+            .filter(|k| type_of(&k.payload) == "item")
+            .map(|k| {
+                (
+                    k.id.as_str(),
+                    truthy(fields_of(&k.payload).get("deletedAt")),
+                )
+            })
+            .collect_map();
+        let left: BTreeSet<&str> = all
+            .iter()
+            .filter_map(|r| engine.written_here(r, &tasks))
+            .collect_set();
+        let still: Vec<Rescued> = done
+            .iter()
+            .filter(|k| k.partial != Some(true) && k.context != Some(true))
+            .filter(|k| left.contains(k.id.as_str()))
+            .map(|k| Rescued {
+                context: Some(true),
+                ..k.clone()
+            })
+            .collect();
+        engine.forget_brought(&done, &still).await?;
+        on.extend(still);
     }
 
     // Check-ins of a routine that was moved on, which the move didn't know: the first of a year on
@@ -1540,7 +1567,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             .collect_set();
         on.retain(|k| !waiting.contains(k.id.as_str()));
         if !on.is_empty() {
-            engine.forget_brought(&on).await?;
+            engine.forget_brought(&on, &[]).await?;
         }
     }
     // Failed, so that the next sync looks at these again.

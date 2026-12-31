@@ -11519,7 +11519,7 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       await a.sync();
       await b.sync();
       const [d] = drafts(await b.rescued(), await b.storage.all());
-      expect(d).toMatchObject({ id: c, type: 'comment', item: x, title: '' });
+      expect(d).toMatchObject({ id: c, type: 'comment', item: x, title: 'x' });
       expect(d!.changes).toEqual([{ what: 'comment', body: 'one, edited' }]);
       expect(await restoreDraft(b, c, inbox)).toBe(x);
       await b.sync();
