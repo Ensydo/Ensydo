@@ -246,8 +246,19 @@ struct ViewItem: View {
 extension View {
   /// How the page is shown, over the button of its menu.
   func viewCard(of page: Listing<some Viewed>, open: Binding<Bool>) -> some View {
-    popover(isPresented: open, arrowEdge: .top) {
-      ViewCard(page: page).presentationCompactAdaptation(.popover)
+    modifier(ViewCardOver(page: page, open: open))
+  }
+}
+
+private struct ViewCardOver<Model: Viewed>: ViewModifier {
+  let page: Listing<Model>
+  @Binding var open: Bool
+  /// The page's: inside a popover it's always compact.
+  @Environment(\.horizontalSizeClass) private var room
+
+  func body(content: Content) -> some View {
+    content.popover(isPresented: $open, arrowEdge: .top) {
+      ViewCard(page: page, wide: room == .regular).presentationCompactAdaptation(.popover)
     }
   }
 }
@@ -255,6 +266,8 @@ extension View {
 /// How a page is shown.
 private struct ViewCard<Model: Viewed>: View {
   let page: Listing<Model>
+  /// There's room for several columns, so they have a width to choose.
+  let wide: Bool
   @State private var more = false
   @Environment(Session.self) private var session
 
@@ -365,6 +378,7 @@ private struct ViewCard<Model: Viewed>: View {
               .padding(.horizontal, 2)
           }
         }
+        if wide, page.isBoard || list?.isBoard == true { columnWidth(o) }
       }
       if page.isList {
         defaults(o)
@@ -376,6 +390,32 @@ private struct ViewCard<Model: Viewed>: View {
     .foregroundStyle(Tone.foreground)
     .tint(Tone.primary)
     .padding(16)
+  }
+
+  // @feature:board.column-width
+  /// The columns behind the card move with it; it's kept when the finger lifts.
+  private func columnWidth(_ o: ListOptions) -> some View {
+    let width = page.columnWidth(o)
+    let range = ListLook.columnWidths
+    let step = 8
+    return field("Column width") {
+      Slider(
+        value: .init(get: { Double(width) }, set: { page.dragColumnWidth(Int($0)) }),
+        in: Double(range.lowerBound)...Double(range.upperBound), step: Double(step)
+      ) {
+        Text("Column width")
+      } onEditingChanged: {
+        if !$0 { page.keepColumnWidth() }
+      }
+      .frame(minHeight: 44)
+      .padding(.horizontal, 2)
+      .accessibilityValue(Text(verbatim: "\(width)"))
+      .accessibilityAdjustableAction { way in
+        page.dragColumnWidth(width + (way == .increment ? 5 : -5) * step)
+        page.keepColumnWidth()
+      }
+      .accessibilityIdentifier("column width")
+    }
   }
 
   @ViewBuilder private func sorting(_ o: ListOptions) -> some View {
@@ -498,12 +538,13 @@ private struct ViewCard<Model: Viewed>: View {
     }
   }
 
-  /// Nil for one iOS has nothing to choose for: a board's.
+  /// Nil for one iOS has nothing to choose for.
   private static func changed(_ option: String) -> String? {
     switch option {
     case "sort": String(localized: "Sort")
     case "group": String(localized: "Group")
     case "titleLines": String(localized: "Title lines")
+    case "columnWidth": String(localized: "Column width")
     case "description": String(localized: "Description")
     default: nil
     }

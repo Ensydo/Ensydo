@@ -50,6 +50,17 @@ public struct Board: Hashable, Sendable, Decodable, Identifiable {
     let name: String
   }
 
+  /// The section whose column is nearest `middle`, from the first column's edge, where + adds; nil:
+  /// that column is no section's. Only the tasks' columns count: over the routines' it's the first
+  /// of them, over the finished ones' the last.
+  public func section(at middle: Double, width: Double, gap: Double) -> String? {
+    guard !columns.isEmpty else { return nil }
+    let place = width > 0 ? Int(((middle - width / 2) / (width + gap)).rounded()) : 0
+    let nearest = place - (routines.isEmpty ? 0 : 1)
+    let key = columns[min(max(nearest, 0), columns.count - 1)].key
+    return key.kind == "section" ? key.id : nil
+  }
+
   public let id: String
   public let name: String
   public let options: ListOptions
