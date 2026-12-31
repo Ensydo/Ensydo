@@ -18,16 +18,17 @@ extension View {
   /// `heading`: the page begins with one, which brings room of its own.
   /// `staying`: under the name, and below the bar while the page scrolls; `below` goes away.
   /// `finds`: Search is among the buttons.
+  /// `pulls`: off where the page itself doesn't scroll, so it can't be pulled down to Search.
   /// `fixed`: the page scrolls in a part of its own, so its name is in the bar from the start.
   func header(
     _ title: String, about: String? = nil, root: Bool = false, heading: Bool = false,
-    fixed: Bool = false, finds: Bool = true, tools: (some View)?, staying: AnyView? = nil,
+    fixed: Bool = false, finds: Bool = true, pulls: Bool = true, tools: (some View)?, staying: AnyView? = nil,
     below: AnyView? = nil, @ViewBuilder mark: () -> some View
   ) -> some View {
     modifier(
       Header(
         title: title, about: about.flatMap { $0.isEmpty ? nil : $0 }, root: root,
-        heading: heading, fixed: fixed, finds: finds,
+        heading: heading, fixed: fixed, finds: finds, pulls: pulls,
         tools: tools.map { AnyView($0.foregroundStyle(Tone.foreground)) }, kept: staying,
         below: below, mark: Header.some(mark())))
   }
@@ -86,6 +87,7 @@ private struct Header: ViewModifier {
   let heading: Bool
   let fixed: Bool
   let finds: Bool
+  var pulls = true
   let tools: AnyView?
   /// Under the name, and there while the page scrolls.
   let kept: AnyView?
@@ -118,6 +120,7 @@ private struct Header: ViewModifier {
       } action: {
         if !fixed { slide.y = $1 }
       }
+      .modifier(PullsSearch(page: title, offers: finds && pulls && !fixed && !grounded))
       .safeAreaInset(edge: .top, spacing: 0) { parts }
       .modifier(Edge(hidden: solid))
       .navigationTitle(title)
