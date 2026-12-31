@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
@@ -28,6 +29,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PickGroup
 import com.ensydo.nativeapp.ui.PickPage
 import com.ensydo.nativeapp.ui.PickRow
+import com.ensydo.nativeapp.ui.SheetDone
 import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.SheetNav
 import com.ensydo.nativeapp.ui.SheetPageBody
@@ -86,6 +88,8 @@ fun whenPages(
     /** When opens with everything on it, not only its quick days. */
     full: Boolean = false,
 ): SheetPageBody = { nav ->
+    // Here, not on its page: another page over that one takes nothing from it.
+    val typed = rememberTypedDate()
     var stack by rememberSaveable { mutableStateOf(listOf(first)) }
     val open = { p: WhenPage -> if (p !in stack) stack = stack + p }
     // One page back from [p]: nothing more when it's on its way out already (a second tap).
@@ -94,7 +98,7 @@ fun whenPages(
         // (Its first, whatever [first] says by now: the sheet may be on its way out.)
         val own = if (p == stack.first()) nav else SheetNav({ up(p) }, { up(p) }, nav.close)
         when (p) {
-            WhenPage.Main -> MainPage(m, own, onEdit, read, full, open)
+            WhenPage.Main -> MainPage(m, own, onEdit, read, typed, full, open)
             WhenPage.Time -> TimePage(m.pickerStart?.time, own, deadline = false, onEdit) { open(WhenPage.OtherTime) }
             WhenPage.OtherTime -> OtherTimePage(m.pickerStart?.time, own, deadline = false, onEdit)
             WhenPage.Duration -> LengthPage(m.length, own, leaving = stack.last() != p, onEdit)
@@ -113,10 +117,12 @@ fun whenPages(
 
 /**
  * The start: typed or a quick day, which close it. That's all it opens with; the rest, the calendar
- * and what goes with the day, comes as it's pulled up or by the row under the quick days.
+ * and what goes with the day, comes as it's pulled up or by the row under the quick days,
+ * and with it Done, which closes it. The pages under this one have only the arrow back: a pick there goes
+ * back by itself, and one of two ways out would be to guess.
  */
 @Composable
-private fun MainPage(m: WhenModel, nav: SheetNav, onEdit: (WhenEdit) -> Unit, read: (suspend (String) -> WhenReading?)?, startFull: Boolean, open: (WhenPage) -> Unit) {
+private fun MainPage(m: WhenModel, nav: SheetNav, onEdit: (WhenEdit) -> Unit, read: (suspend (String) -> WhenReading?)?, typed: TypedDate, startFull: Boolean, openPage: (WhenPage) -> Unit) {
     val c = LocalColors.current
     val words = currentRowWords()
     val focus = LocalFocusManager.current
@@ -125,17 +131,31 @@ private fun MainPage(m: WhenModel, nav: SheetNav, onEdit: (WhenEdit) -> Unit, re
         focus.clearFocus()
         grow.grow()
     }
+    // What's picked on another page goes with the date that's been typed.
+    val open = { p: WhenPage ->
+        typed.take(onEdit)
+        openPage(p)
+    }
+    // A day picked after one was typed is the one meant.
+    val pick = { edit: WhenEdit ->
+        typed.text = ""
+        onEdit(edit)
+    }
     // Pulled up, too: the keyboard would lie over what came.
     LaunchedEffect(grow.open) { if (grow.open) focus.clearFocus() }
     GrowingPage(
         grow,
-        head = { SheetHead(stringResource(R.string.`when`), onBack = nav.back, tag = "when-page") },
-        top = { TypedAndQuick(m, onEdit, read, onSet = nav.close) },
+        head = {
+            SheetHead(stringResource(R.string.`when`), onBack = nav.back, tag = "when-page", end = {
+                if (grow.showsFull) SheetDone("when-done", Modifier.graphicsLayer { alpha = grow.fullSeen }) { if (typed.text.isBlank()) nav.close() else typed.asked = true }
+            })
+        },
+        top = { TypedAndQuick(m, onEdit, read, onSet = nav.close, typed) },
         small = { SmallRest(m, onEdit, more, nav.close) },
     ) {
         // (Without a start none is marked: today's is only what a time would go with.)
         val start = m.pickerStart?.date?.takeIf { m.start != null }
-        Calendar(selected = start, deadline = false, tag = "when-calendar", today = m.today, start = start, due = m.deadlineDue?.date) { onEdit(WhenEdit.Start(it)) }
+        Calendar(selected = start, deadline = false, tag = "when-calendar", today = m.today, start = start, due = m.deadlineDue?.date) { pick(WhenEdit.Start(it)) }
         Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val none = stringResource(R.string.value_none)
             val can = m.pickerStart != null
@@ -155,7 +175,7 @@ private fun MainPage(m: WhenModel, nav: SheetNav, onEdit: (WhenEdit) -> Unit, re
             PickGroup(
                 listOf(
                     PickRow("no-date", stringResource(R.string.no_date), checked = m.start == null && !m.someday, icon = { Ico(LucidePaths.CalendarX, c.mutedForeground, 20.dp) }) {
-                        onEdit(WhenEdit.NoStart)
+                        pick(WhenEdit.NoStart)
                     },
                 ),
             )
@@ -226,7 +246,8 @@ private fun ColumnScope.DeadlinePage(m: WhenModel, nav: SheetNav, onEdit: (WhenE
         onEdit(WhenEdit.Deadline(date))
         nav.done()
     }
-    SheetHead(stringResource(R.string.deadline), onBack = nav.back, tag = "deadline-page")
+    // (Opened by itself it has no way back, so it gets Done.)
+    SheetHead(stringResource(R.string.deadline), onBack = nav.back, tag = "deadline-page", end = if (nav.back == null) ({ SheetDone("deadline-done", onClick = nav.close) }) else null)
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         DeadlineQuick(m, ::pick)
         Calendar(selected = m.deadlineDue?.date, deadline = true, tag = "deadline-calendar", today = m.today, start = m.start?.let { m.pickerStart?.date }, due = m.deadlineDue?.date, onPick = ::pick)

@@ -42,6 +42,11 @@ class WhenScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("when-dark", WhenPage.Main)
 
+    /** At the largest letters Done still stands beside the title. */
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xxhdpi", fontScale = 2f)
+    fun largestText() = capture("when-largest-text-light", WhenPage.Main)
+
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun deadline() = capture("when-deadline-light", WhenPage.Deadline)
