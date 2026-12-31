@@ -109,11 +109,6 @@ enum Words {
     return whole.formatted(.units(allowed: units, width: .abbreviated))
   }
 
-  /// So many minutes, as a length is said.
-  static func minutes(_ count: Int) -> String {
-    Duration.seconds(count * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
-  }
-
   /// "Tomorrow, 12:30".
   static func due(_ fact: DateFact) -> String {
     [day(fact), fact.time.map(time)].compactMap { $0 }.joined(separator: ", ")
