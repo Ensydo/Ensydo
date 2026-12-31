@@ -292,10 +292,9 @@ export class BatchActions {
             if (t.listId === listId) {
               await updateItem(engine(), t.id, { section });
             } else {
-              const copy = await this.#ws.act.moveTree(t.id, listId, null, (_, to, place) => {
-                // (One that went along with another already, unknown to the screen: from there.)
-                if (place && !was.has(to)) was.set(to, place);
-              });
+              const { id: copy, was: from } = await this.#ws.act.moveTree(t.id, listId, null);
+              // (One that went along with another already, unknown to the screen: from there.)
+              for (const [to, place] of from) if (!was.has(to)) was.set(to, place);
               await updateItem(engine(), copy, { section });
               now.push({ from: t, id: copy });
               continue;
@@ -351,10 +350,17 @@ export class BatchActions {
       ];
       picked.clear();
       for (const t of all) markLeaving(t.id);
+      const trashed = new Set<string>();
       await this.#edit(async () => {
-        for (const t of pickedTasks) await trashTree(engine(), t.id);
+        for (const t of pickedTasks)
+          for (const id of await trashTree(engine(), t.id)) trashed.add(id);
       });
-      undoable(m.toast_batch_trashed({ count: all.length }), () => restore(this.#ws.data, all), {
+      const back = () =>
+        restore(
+          this.#ws.data,
+          [...trashed].map((id) => ({ id })),
+        );
+      undoable(m.toast_batch_trashed({ count: all.length }), back, {
         short: m.undo_n_trashed({ count: all.length }),
       });
     },

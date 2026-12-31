@@ -1,4 +1,4 @@
-import type { ItemFields, ItemValues, SyncEngine } from '@ensydo/kernel';
+import type { ItemValues, SyncEngine } from '@ensydo/kernel';
 import { tagKey } from '#lib/tasks.js';
 import type { Workspace } from './workspace.svelte.js';
 
@@ -128,25 +128,4 @@ export async function undoEach(changes: Undos[]): Promise<void> {
     } catch {
       // (This one wasn't stored, or its Undo wasn't, and it said so: the others still go back.)
     }
-}
-
-/**
- * The same for a repeating task that moved on: what `undoComplete` gets as the fields before, the
- * ones changed again since as they are now (it clears what isn't there).
- */
-export async function completeBack(
-  engine: Stored,
-  id: string,
-  before: ItemFields,
-): Promise<() => Promise<ItemFields>> {
-  const left = (await storedOrNone(engine, [id])).get(id);
-  return async () => {
-    const now = (await stored(engine, [id])).get(id);
-    if (!left || !now) return before;
-    const rule = untouched(left, now, 'repeat');
-    const kept = (['start', 'deadline', 'repeat', 'repeatEnd', 'snoozedUntil'] as const).filter(
-      (k) => (k === 'repeat' || k === 'repeatEnd' ? !rule : !untouched(left, now, k)),
-    );
-    return { ...before, ...Object.fromEntries(kept.map((k) => [k, now[k]])) };
-  };
 }

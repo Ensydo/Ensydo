@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  intoNotebook,
   isNotebook,
   NOTEBOOK_VIEW,
   presetLook,
@@ -33,12 +32,6 @@ describe('notebooks', () => {
     const view = { group: 'due' as const, sort: 'due' as const, dir: 'asc' as const };
     const looks = withLook({}, 'L', { view });
     expect(lookOf(withLook(looks, 'L', presetLook('board', looks.L)), list).view).toEqual(view);
-  });
-
-  it('a task moved into a notebook becomes a note; notes and other lists stay as they are', () => {
-    expect(intoNotebook({ kind: 'task' }, true)).toEqual({ kind: 'note' });
-    expect(intoNotebook({ kind: 'note' }, true)).toBeNull();
-    expect(intoNotebook({ kind: 'task' }, false)).toBeNull();
   });
 
   // @feature:views.layout-sync

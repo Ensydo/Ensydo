@@ -85,7 +85,12 @@ async function setUp() {
     data: {
       view: { subtasks: new Map(), tasks: new Map(), lists: [] },
       engine: () => engine,
-      edit: <T>(fn: () => Promise<T>) => fn(),
+      // (Says so when it can't write, as the real one does.)
+      edit: <T>(fn: () => Promise<T>) =>
+        fn().catch((err: unknown) => {
+          ws.data.notSaved(err);
+          throw err;
+        }),
       // (Not kept for the next start here, and no other tab does it.)
       keepAct: () => () => false,
       notSaved: vi.fn(),

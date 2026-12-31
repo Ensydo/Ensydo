@@ -3,13 +3,15 @@
 //! (`repo/write.ts`), [`lists`] (`repo/lists.ts`), [`items`] (`repo/items.ts`), [`complete`]
 //! (`repo/complete.ts`), [`comments`], [`trash`], [`settings`], [`marks`], [`attachments`],
 //! [`calendars`], [`filters`], [`shown`], [`subtask_sections`], [`drafts`], [`templates`] and
-//! [`habits`]; [`typed_edits`] is the web app's `kept-edits.ts`. The other module of `repo/`
+//! [`habits`]; [`acts`] is what the apps' core and the web app share of a user's action and its Undo;
+//! [`typed_edits`] is the web app's `kept-edits.ts`. The other module of `repo/`
 //! (moved) isn't ported yet.
 //!
 //! Tested by `packages/kernel/test/sync/engine.test.ts` and the repo's tests on the WASM shim.
 //! Payloads are JSON objects ([`Obj`]), as the engine keeps them; values a TS caller leaves
 //! `undefined` are simply absent.
 
+pub mod acts;
 pub mod attachments;
 pub mod calendars;
 pub mod checklist;

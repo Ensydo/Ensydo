@@ -1,4 +1,4 @@
-import type { ListView, Task } from '@ensydo/kernel';
+import type { ListView } from '@ensydo/kernel';
 import type { ListLook, ListLooks } from './list-looks.js';
 
 /**
@@ -33,13 +33,6 @@ export function presetLook(preset: Preset, was: ListLook | undefined): ListLook 
     notebook: false,
     ...(was?.notebook ? { view: undefined } : {}),
   };
-}
-
-/**
- * What an item moved into a list becomes: a task moved into a notebook turns into a note. Its dates stay in the record, so turning it back into a task restores them.
- */
-export function intoNotebook(task: Pick<Task, 'kind'>, notebook: boolean): { kind: 'note' } | null {
-  return notebook && task.kind !== 'note' ? { kind: 'note' } : null;
 }
 
 /**

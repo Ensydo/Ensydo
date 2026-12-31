@@ -213,6 +213,18 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     cancelled: bool,
     zone: &impl Zone,
 ) -> Result<Option<String>> {
+    let (_, copy) = complete_from(engine, id, now, cancelled, zone).await?;
+    Ok(copy)
+}
+
+/// [`complete_item`], with the task's fields it completed it from.
+pub(super) async fn complete_from<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    now: f64,
+    cancelled: bool,
+    zone: &impl Zone,
+) -> Result<(Obj, Option<String>)> {
     let first = item_here(engine, id).await?;
     let f = first
         .payload
@@ -222,20 +234,21 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         .unwrap_or_default();
     let Some(on) = moves_on(&f, now, zone)? else {
         update_item(engine, &first.id, done_changes(now, cancelled)?).await?;
-        return Ok(None);
+        return Ok((f, None));
     };
     let mut record = first.clone();
     let mut looks = 0;
     loop {
         let done = move_on(engine, &record, &on, now, cancelled).await;
         if !went(&done, &mut looks) {
-            return done.map(Some);
+            return done.map(|copy| (f, Some(copy)));
         }
         // It went just before the write. Where it is now it may be moved on already (ticked on the
         // other device, then moved): not once more, the occurrence that was ticked is done.
         record = item_here(engine, id).await?;
         if moved_on(&first, &record) {
-            return done_there(engine, &[&first.id, &record.id], &first, &on).await;
+            let copy = done_there(engine, &[&first.id, &record.id], &first, &on).await?;
+            return Ok((f, copy));
         }
     }
 }

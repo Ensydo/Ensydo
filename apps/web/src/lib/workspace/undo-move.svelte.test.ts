@@ -99,7 +99,7 @@ async function screen(engine: Engine) {
       alongMove: (_id: string, move: () => Promise<string | undefined>) => move(),
     },
     shell: {},
-    nav: { isNotebook: () => false },
+    nav: { isNotebook: (_id?: string) => false },
     model: { listNames: new Map() },
     data: {
       view: { lists: [], tasks, subtasks },
@@ -183,6 +183,30 @@ describe('Undo of a move to another list', () => {
     expect(await at(a, 'low')).toMatchObject({ listId: shared, parent: under.id, section: 's2' });
   });
 
+  // @feature:tasks.move
+  it('out of a notebook again: a task as before, for whom it was', async () => {
+    const { a, shared, third } = await devices();
+    people.set(shared, ['ann']);
+    const x = await createItem(a, shared, { title: 'x', order: 'a0', assignee: 'ann' });
+    await createItem(a, shared, { title: 'sub', order: 'a0', parent: x, kind: 'note' });
+    const { ws, shown } = await screen(a);
+    ws.nav.isNotebook = (id?: string) => id === third;
+    const kinds = async () =>
+      Object.fromEntries(
+        (await a.storage.all()).flatMap((r) =>
+          r.payload?.type === 'item'
+            ? [[r.payload.fields.title, r.payload.fields.kind ?? 'task']]
+            : [],
+        ),
+      );
+    await ws.act.move(shown('x'), third);
+    expect(await kinds()).toEqual({ x: 'note', sub: 'note' });
+    expect(await at(a, 'x')).toMatchObject({ listId: third, assignee: null });
+    await offered.undo!();
+    expect(await kinds()).toEqual({ x: 'task', sub: 'note' });
+    expect(await at(a, 'x')).toMatchObject({ listId: shared, assignee: 'ann' });
+  });
+
   it('leaves one alone that another device has moved on since', async () => {
     const { a, b, shared, priv, third } = await devices();
     for (const title of ['x', 'y']) await createItem(a, shared, { title, order: 'a0' });
@@ -235,6 +259,42 @@ describe('Undo of a move to another list', () => {
     expect(back).toMatchObject({ listId: shared, parent: null });
     expect(await at(a, 'y')).toMatchObject({ listId: shared, parent: back.id, section: 's1' });
   });
+});
+
+// @feature:tasks.delete
+describe('Undo of a delete', () => {
+  it.each(['one', 'several'] as const)(
+    'brings back what it took, a subtask the screen has not shown yet too (%s)',
+    async (how) => {
+      const { a, b, shared } = await devices();
+      const x = await createItem(a, shared, { title: 'x', order: 'a0' });
+      const old = { title: 'old', order: 'a0', parent: x, deletedAt: '2029-12-01T09:00:00.000Z' };
+      await createItem(a, shared, old);
+      await a.sync();
+      await b.sync();
+      const { ws, shown, batch } = await screen(a);
+      const data = ws.data as unknown as Record<string, unknown>;
+      data.updateItems = (updates: Parameters<typeof updateItems>[1]) => updateItems(a, updates);
+      data.keepAct = () => () => false;
+      await createItem(b, shared, { title: 'new', order: 'a1', parent: x });
+      await b.sync();
+      await a.sync();
+      ws.sel.pickedTasks = [shown('x')];
+      const trashed = async () =>
+        (await a.storage.all())
+          .flatMap((r) =>
+            r.payload?.type === 'item' && r.payload.fields.deletedAt
+              ? [r.payload.fields.title]
+              : [],
+          )
+          .sort();
+      offered.undo = undefined;
+      await (how === 'one' ? ws.act.remove(shown('x')) : batch.actions.ondelete());
+      expect(await trashed()).toEqual(['new', 'old', 'x']);
+      await offered.undo!();
+      expect(await trashed()).toEqual(['old']);
+    },
+  );
 });
 
 // @feature:tasks.batch-actions @feature:tasks.due-date

@@ -485,6 +485,10 @@ export const findReminder: typeof types.findReminder = /* @__PURE__ */ port(
   'findReminder',
 );
 export const fingerprint: typeof types.fingerprint = /* @__PURE__ */ port('keys.ts', 'fingerprint');
+export const finishItem: typeof types.finishItem = /* @__PURE__ */ port(
+  'repo/acts.ts',
+  'finishItem',
+);
 export const fireTimes: typeof types.fireTimes = /* @__PURE__ */ port('reminders.ts', 'fireTimes');
 export const firstDay: typeof types.firstDay = /* @__PURE__ */ port('habits.ts', 'firstDay');
 export const foldAreas: typeof types.foldAreas = /* @__PURE__ */ port('nesting.ts', 'foldAreas');
@@ -784,6 +788,10 @@ export const moveItem: typeof types.moveItem = /* @__PURE__ */ port('repo/items.
 export const moveListLayouts: typeof types.moveListLayouts = /* @__PURE__ */ port(
   'repo/marks.ts',
   'moveListLayouts',
+);
+export const moveToList: typeof types.moveToList = /* @__PURE__ */ port(
+  'repo/acts.ts',
+  'moveToList',
 );
 export const moveTree: typeof types.moveTree = /* @__PURE__ */ port('repo/items.ts', 'moveTree');
 export const movedRecordId: typeof types.movedRecordId = /* @__PURE__ */ port(
@@ -1480,6 +1488,10 @@ export const unbindDevice: typeof types.unbindDevice = /* @__PURE__ */ port(
 export const undoComplete: typeof types.undoComplete = /* @__PURE__ */ port(
   'repo/complete.ts',
   'undoComplete',
+);
+export const undoFinish: typeof types.undoFinish = /* @__PURE__ */ port(
+  'repo/acts.ts',
+  'undoFinish',
 );
 export const unlockFromSession: typeof types.unlockFromSession = /* @__PURE__ */ port(
   'account.ts',

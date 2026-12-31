@@ -869,6 +869,7 @@ pub(super) async fn change(
         if failed.is_none() {
             let to = MoveTo {
                 list: &to,
+                parent: None,
                 members: members.get(&to).map(Vec::as_slice),
                 notebook: lists.0.get(&to).is_some_and(|l| l.notebook),
             };

@@ -35,6 +35,7 @@ import {
   deleteComment,
   descendantIds,
   editComment,
+  moveToList,
   moveTree,
   purgeItems,
   restoreItem,
@@ -499,7 +500,10 @@ class Simulation {
       const to = this.rand.pick(this.lists.filter((l) => l !== x?.record.spaceId));
       if (!x || !to) return;
       const moved: string[] = [];
-      await moveTree(d.engine, x.record.id, to, null, this.follow(d, to, moved));
+      // As the apps do it; the first device is an older one, which moves without what Undo needs.
+      const follow = this.follow(d, to, moved);
+      if (d === this.devices[0]) await moveTree(d.engine, x.record.id, to, null, follow);
+      else await moveToList(d.engine, x.record.id, { list: to }, [], follow);
       this.log(d, `move ${moved.join(',')} to ${this.lists.indexOf(to)}`);
     } else if (roll < 71) {
       // Make it a subtask of another task in its list (not of its own subtasks), or top-level again

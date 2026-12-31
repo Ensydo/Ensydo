@@ -1,7 +1,6 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- Maps, Sets and Dates here are built fresh and never mutated. */
 import { saving } from '#lib/saving.js';
 import { guide } from '#lib/guide.svelte.js';
-import { intoNotebook } from './notebooks.js';
 import type { TaskKey } from '#lib/task-keys.js';
 import { actionLabel } from '#lib/telemetry-span.js';
 import { viewInset } from '#lib/glass.js';
@@ -14,26 +13,26 @@ import { attachFiles } from '#lib/waiting-files.js';
 import { stored } from '#lib/stored.svelte.js';
 import { rememberTask } from '#lib/nav.svelte.js';
 import {
+  type BeforeMove,
   completeChanges,
-  completeItem,
   createItem,
   descendantIds,
   duplicateItem,
+  finishItem,
   itemPayload,
   newIdNow,
   newRecord,
   type Due,
   itemChanges,
-  type ItemFields,
   type ItemValues,
-  moveTree,
+  moveToList,
   orderAtEnd,
   orderBetween,
   skipChanges,
   skipItem,
   takeBackCopy,
   trashTree,
-  undoComplete,
+  undoFinish,
   updateChecklist,
   updateItem,
   updateItems,
@@ -78,7 +77,7 @@ import { keptDrafts } from '#lib/kept-draft.svelte.js';
 import { keptEdits } from '#lib/kept-edits.js';
 import { reportAddLoss } from '#lib/add-trail.js';
 import type { NewTask } from '#lib/new-task.js';
-import { completeBack, putBack, undoItems } from './put-back.js';
+import { putBack, undoItems } from './put-back.js';
 import { NOTE_PREFIX } from './views.js';
 import type { Workspace } from './workspace.svelte.js';
 
@@ -369,7 +368,7 @@ function letGo(els: HTMLElement[]) {
 }
 
 /** Undo for trashing: the tasks come back, their rows unfolding, and are lit once they're there. */
-export async function restore(data: Workspace['data'], tasks: Task[]) {
+export async function restore(data: Workspace['data'], tasks: readonly Pick<Task, 'id'>[]) {
   for (const t of tasks) markMoving(t.id, QUICK_MARK_MS);
   // One write for all of them (a batch's Undo too), not one edit per task.
   await data.updateItems(tasks.map((t) => ({ id: t.id, changes: { deletedAt: null } })));
@@ -426,20 +425,6 @@ export class TaskActions {
   get #update() {
     return this.#ws.data.updateItem;
   }
-  /**
-   * A task's stored fields (`view` can lag behind the last edit), read before it's ticked: if that
-   * fails (a full disk closed the database), it isn't ticked, and says so.
-   */
-  async #fields(id: string): Promise<ItemFields | null> {
-    const rec = await this.#engine()
-      .storage.get(id)
-      .catch((err: unknown) => {
-        this.#ws.data.notSaved(err);
-        throw err;
-      });
-    return rec?.payload?.type === 'item' ? rec.payload.fields : null;
-  }
-
   /**
    * At the end of its list's tasks without a section, or of its section, then shown. `into`: called
    * with its id before the list is read again (a new task's card shrinking into its row).
@@ -681,13 +666,6 @@ export class TaskActions {
       }, checkPauseMs()),
     );
     markMoving(task.id);
-    // What Undo puts back if it moves on (the deadline, snooze and checklist move on too).
-    const before = await this.#fields(task.id).catch((e) => {
-      clearTimeout(buzz);
-      // (Left marked, its row stayed faded out in its place: an empty space in the list.)
-      checking.delete(task.id);
-      throw e;
-    });
     // Unchecked again only once the list shows it done (or a repeating one moved on): at once,
     // its completed copy (repeating) with the read-back.
     const now = new Date();
@@ -697,8 +675,8 @@ export class TaskActions {
       clearTimeout(shown);
       checking.delete(task.id);
     };
-    const copy = await this.#edit(
-      async () => (elsewhere() ? null : completeItem(engine(), task.id, now)),
+    const done = await this.#edit(
+      async () => (elsewhere() ? null : finishItem(engine(), task.id, now)),
       { shows: [{ id: task.id, fields: (f) => completeChanges(f, now).changes }] },
     )
       .catch((e) => {
@@ -707,7 +685,7 @@ export class TaskActions {
         throw e;
       })
       .finally(() => (shown = setTimeout(() => checking.delete(task.id), 400)));
-    if (!copy || !task.start || !before) {
+    if (!done?.copy) {
       // Open again, it slides back from Completed.
       const reopen = () => {
         undone();
@@ -717,13 +695,10 @@ export class TaskActions {
       return reopen;
     }
     // A repeating task moved on; Undo puts it back and drops the completed copy.
-    // From storage: `view` hasn't caught up with the edit yet.
-    const rec = await engine().storage.get(task.id);
-    const next = rec?.payload?.type === 'item' ? (rec.payload.fields.start ?? null) : null;
-    const was = await completeBack(engine(), task.id, before);
+    const next = done.left?.start ?? null;
     const back = () => {
       undone();
-      return this.#edit(async () => undoComplete(engine(), task.id, await was(), copy));
+      return this.#edit(() => undoFinish(engine(), [done]));
     };
     if (undo) {
       const label = next ? dueLabel(next, this.#ws.nav.today) : m.toast_soon();
@@ -767,14 +742,13 @@ export class TaskActions {
     if (closingFirst.has(task.id)) return;
     await this.#closeFirst(task.id);
     markMoving(task.id);
-    const before = await this.#fields(task.id);
     const now = new Date();
     const closed = { completedAt: now.toISOString(), cancelled: true };
-    const copy = await this.#edit(
+    const done = await this.#edit(
       () =>
         repeating && series
           ? updateItem(engine(), task.id, closed).then(() => null)
-          : completeItem(engine(), task.id, now, true),
+          : finishItem(engine(), task.id, now, true),
       {
         shows: [
           {
@@ -784,17 +758,15 @@ export class TaskActions {
         ],
       },
     );
-    if (!copy || !task.start || !before) {
+    if (!done?.copy) {
       const reopen = () => this.change(task.id, { completedAt: null });
       if (undo) undoable(m.toast_wontdo(), reopen);
       return reopen;
     }
     // This occurrence was given up and the task moved on: Undo puts it back, the copy dropped.
-    const was = await completeBack(engine(), task.id, before);
-    const back = () => this.#edit(async () => undoComplete(engine(), task.id, await was(), copy));
+    const back = () => this.#edit(() => undoFinish(engine(), [done]));
     if (!undo) return back;
-    const rec = await engine().storage.get(task.id);
-    const next = rec?.payload?.type === 'item' ? (rec.payload.fields.start ?? null) : null;
+    const next = done.left?.start ?? null;
     const label = next ? dueLabel(next, this.#ws.nav.today) : m.toast_soon();
     undoable(m.toast_wontdo_next({ next: label }), back, {
       short: m.toast_wontdo(),
@@ -908,7 +880,11 @@ export class TaskActions {
     // moment until the trash landed, everything below jumped down by a row and up again, and the
     // card shrank into that row before it went (1z9VTC32).
     let elsewhere = () => false;
-    const write = this.#edit(async () => (elsewhere() ? undefined : trashTree(engine(), task.id)));
+    let trashed = all.map((t) => t.id);
+    const write = this.#edit(async () => {
+      // (Subtasks the screen didn't have yet too, and not those in the trash before.)
+      if (!elsewhere()) trashed = await trashTree(engine(), task.id);
+    });
     elsewhere = this.#ws.data.keepAct({ id: task.id, op: 'trash' }, write);
     await write;
     if (all.some((t) => t.id === this.#ws.sel.selectedId)) this.#ws.sel.selectedId = null;
@@ -916,87 +892,62 @@ export class TaskActions {
       as?.message ?? m.toast_task_trashed(),
       () => {
         as?.undo();
-        return restore(this.#ws.data, all);
+        return restore(
+          this.#ws.data,
+          trashed.map((id) => ({ id })),
+        );
       },
       as ? {} : { short: m.undo_trashed() },
     );
   };
 
   /**
-   * Assignees a move left behind (the list it went to doesn't have them), by the copy's ID, so
-   * Undo's move back assigns them again.
+   * What moves to other lists changed besides, by the copies' IDs: assignees who aren't in the
+   * list, tasks a notebook made notes. A later move takes it back where it can (moveToList).
    */
-  #unassigned = new Map<string, { assignee: string; assignedBy: string | null }>();
-  /** Tasks a move into a notebook made notes moved out again, tasks again */
-  readonly #madeNotes = new Set<string>();
+  readonly #left = new Map<string, BeforeMove>();
 
   /**
-   * Moves a task with its subtasks to another list. Moving makes copies with new IDs, so the
-   * subtasks are pointed at their parent's copy. Assignees who aren't in that list are dropped
-   * (core's moveItem); moved back where they are, they're assigned again.
-   * Another device may have moved a task meanwhile, before the screen shows it: `was` is where
-   * this move took it from, which Undo puts it back to (moveBack), not where the screen had it.
+   * Moves a task with its subtasks to another list (the core's moveToList: into a notebook they
+   * become notes, assignees who aren't in that list are dropped). `sections`: where each goes
+   * there, by its ID now. Gives its new ID, and where each one was, by the copies' IDs (empty if
+   * it was gone already): another device may have moved a task meanwhile, before the screen shows
+   * it, and Undo puts it back where this move took it from (moveBack).
    */
   moveTree = async (
     id: string,
     listId: string,
     parent: string | null,
-    /** Called with each task's ID before and after the move, and where it was. */
-    moved?: (from: string, to: string, was: Place | undefined) => Promise<void> | void,
-  ): Promise<string> => {
-    const engine = this.#engine();
+    sections: Iterable<readonly [id: string, section: string | null]> = [],
+  ): Promise<{ id: string; was: Map<string, Place> }> => {
     // Each row leaves this list, and comes in where it's shown now.
     markMoving(id, QUICK_MARK_MS);
-    const members = app.membersOf(listId).map((u) => u.id);
-    return moveTree(
-      engine,
+    const earlier = new Map(this.#left);
+    for (const [of, section] of sections) earlier.set(of, { ...earlier.get(of), section });
+    const gone: string[] = [];
+    const { id: copy, tree } = await moveToList(
+      this.#engine(),
       id,
-      listId,
-      parent,
-      async (from, to) => {
+      {
+        list: listId,
+        parent,
+        members: app.membersOf(listId).map((u) => u.id),
+        notebook: this.#ws.nav.isNotebook(listId),
+      },
+      [...earlier],
+      (from, to) => {
         markMoving(from, QUICK_MARK_MS);
         markMoving(to, QUICK_MARK_MS);
-        const left = this.#unassigned.get(from);
-        this.#unassigned.delete(from);
-        // (Core deletes the originals after this.)
-        const original = await engine.storage.get(from);
-        const old = original?.payload?.type === 'item' ? original.payload.fields : undefined;
-        const now = (await engine.storage.get(to))?.payload;
-        const assignee = now?.type === 'item' ? (now.fields.assignee ?? null) : null;
-        if (old?.assignee && !assignee)
-          this.#unassigned.set(to, {
-            assignee: old.assignee,
-            assignedBy: old.assignedBy ?? null,
-          });
-        else if (left && !assignee && members.includes(left.assignee))
-          await updateItem(engine, to, left);
-        // (1Gbh2nbZ) Into a notebook a task becomes a note (its dates stay in
-        // the record); moved out again (Undo), it's the task it was.
-        if (now?.type === 'item') {
-          const into = this.#ws.nav.isNotebook(listId);
-          const turned = intoNotebook({ kind: now.fields.kind ?? 'task' }, into);
-          const was = this.#madeNotes.delete(from);
-          if (turned) {
-            await updateItem(engine, to, turned);
-            this.#madeNotes.add(to);
-          } else if (was && into) this.#madeNotes.add(to);
-          else if (was && now.fields.kind === 'note')
-            await updateItem(engine, to, { kind: 'task' });
-        }
-        await moved?.(
-          from,
-          to,
-          original && old
-            ? {
-                listId: original.spaceId,
-                parent: old.parent ?? null,
-                section: old.section ?? null,
-              }
-            : undefined,
-        );
+        gone.push(from);
       },
-      members,
     );
+    for (const from of gone) this.#left.delete(from);
+    const was = new Map<string, Place>();
+    for (const [to, { section = null, parent = null, ...left }] of tree?.was ?? []) {
+      was.set(to, { listId: tree!.list, parent, section });
+      if (Object.keys(left).length) this.#left.set(to, left);
+    }
+    return { id: copy, was };
   };
 
   /**
@@ -1008,16 +959,8 @@ export class TaskActions {
   moveBack = async (id: string, was: ReadonlyMap<string, Place>): Promise<string | undefined> => {
     const place = was.get(id);
     if (!place || !(await this.#engine().storage.get(id))) return undefined;
-    // Each one its own section (not taking along the ones put back with none).
-    const into = (to: string, section: string | null) =>
-      updateItems(this.#engine(), [{ id: to, changes: { section } }], { along: false });
-    const back = await this.moveTree(id, place.listId, place.parent, async (from, to) => {
-      const at = from === id ? undefined : was.get(from);
-      // (A copy has none; one that was in this list already has the one it was moved into.)
-      if (at && (at.section || from === to)) await into(to, at.section);
-    });
-    await into(back, place.section);
-    return back;
+    const sections = [...was].map(([id, { section }]) => [id, section] as const);
+    return (await this.moveTree(id, place.listId, place.parent, sections)).id;
   };
 
   /**
@@ -1132,15 +1075,14 @@ export class TaskActions {
     // They leave this list at once (moveTree marks them again as it goes).
     for (const t of tree) markMoving(t.id, QUICK_MARK_MS);
     // Where they were, by the copies' IDs, for Undo
-    const was = new Map<string, Place>();
+    let was: ReadonlyMap<string, Place> = new Map();
     const id = await sel.alongMove(task.id, () =>
       this.#edit(
         async () => {
-          const copy = await this.moveTree(task.id, listId, null, (_, to, place) => {
-            if (place) was.set(to, place);
-          });
-          if (section !== undefined) await updateItem(this.#engine(), copy, { section });
-          return copy;
+          const moved = await this.moveTree(task.id, listId, null);
+          was = moved.was;
+          if (section !== undefined) await updateItem(this.#engine(), moved.id, { section });
+          return moved.id;
         },
         // In the other list at once, under their old IDs: the copies come with the read-back.
         {

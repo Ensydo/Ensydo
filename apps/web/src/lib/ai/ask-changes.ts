@@ -4,7 +4,7 @@
  * after it). What was done is kept sealed as the last Ask change (store.ts), which "Undo last Ask
  * change" puts back for 24 h, field by field.
  */
-import { itemChanges, updateItems, type Due, type ItemValues, type Task } from '@ensydo/kernel';
+import { itemChanges, type Due, type ItemValues, type Task } from '@ensydo/kernel';
 import { app } from '../app.svelte';
 import { taskNow } from '../tasks';
 import type { Place } from '../workspace/actions.svelte';
@@ -127,27 +127,18 @@ async function write(
     const was = back?.get(w.id)?.moved;
     // Where it was (another device may have moved it before the screen shows that)
     let place: Place | undefined;
-    const subs: [string, string | null][] = [];
-    let first = true;
+    let subs: [string, string | null][] = [];
+    // Back where it was: each in its section again.
+    const sections = was
+      ? [[t.id, was.section] as const, ...was.subs].filter(([, section]) => section)
+      : [];
     const copy = await ws.data.edit(async () => {
-      const engine = ws.data.engine();
       // (Another device's move may be here before the screen shows it.)
-      if (back && !(await engine.storage.get(t.id))) return undefined;
-      const to = await ws.act.moveTree(t.id, list.after as string, null, async (from, to, at) => {
-        // (The task itself comes first.)
-        if (first) place = at;
-        else subs.push([to, at?.section ?? null]);
-        first = false;
-        // Back where it was: each subtask in its section again.
-        const section = was?.subs.find(([sub]) => sub === from)?.[1];
-        if (section)
-          await updateItems(engine, [{ id: to, changes: { section } }], { along: false });
-      });
-      if (was?.section)
-        await updateItems(engine, [{ id: to, changes: { section: was.section } }], {
-          along: false,
-        });
-      return to;
+      if (back && !(await ws.data.engine().storage.get(t.id))) return undefined;
+      const to = await ws.act.moveTree(t.id, list.after as string, null, sections);
+      place = to.was.get(to.id);
+      subs = [...to.was].flatMap(([id, at]) => (id === to.id ? [] : [[id, at.section]]));
+      return to.id;
     });
     if (!copy) continue;
     // Open in the details, they follow it to its copy.

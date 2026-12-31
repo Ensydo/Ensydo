@@ -706,8 +706,8 @@ add's parser for nothing).
   The bulk bar's Done, Delete, Date and Move, and the card's ✓ and the row's tick, go to the
   `batch` feature
   (`{"feature":"batch","event":"complete"|"reopen"|"wontDo"|"trash"|"restore"|"date"|"move","now":…,"ids":[…]}`,
-  `features/batch.rs`): the kernel's `complete_item`, `trash_tree`, `update_items` and
-  `move_tree` on each, as the web's `BatchActions` runs them. Reopen clears `completedAt` on the
+  `features/batch.rs`): the kernel's `finish` and `move_to_list` (`repo/acts.rs`, with their
+  Undo), `trash_tree` and `update_items` on each, the functions the web's `BatchActions` calls. Reopen clears `completedAt` on the
   done ones (which ends a won't do). Restore (the Trash's) clears `deletedAt` on the trashed
   ones, each alone, with no Undo. WontDo closes them as the web's `wontDo` does: a done one
   only turns won't do, an open repeating one gives up this occurrence, or with `series: true`

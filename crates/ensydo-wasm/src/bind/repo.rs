@@ -1,5 +1,5 @@
 //! The repo layer's core (`repo/write.ts`, `repo/lists.ts`, `repo/items.ts`,
-//! `repo/complete.ts`) and what it calls of `members.ts`, `repo/trash.ts`
+//! `repo/complete.ts`), `repo/acts.rs` and what it calls of `members.ts`, `repo/trash.ts`
 //! and `order.ts`, on `ensydo-kernel`'s `repo`. The engine argument is the WASM engine
 //! (`bind/sync.rs`); payloads and values cross as JSON. What a JS callback (`moved`, `ids`)
 //! throws reaches the caller as the same value. `now` defaults to the host's clock, as
@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::repo::items::{self, AlongTask, CopyIds, Moved, RandomIds};
-use ensydo_kernel::repo::{self, complete, lists, write};
+use ensydo_kernel::repo::{self, acts, complete, lists, write};
 use ensydo_kernel::sync::engine::EngineError;
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -842,4 +842,87 @@ pub fn skip_item(engine: &SyncEngineJs, id: String, now: &JsValue) -> js_sys::Pr
             .map_err(on(&e))?;
         Ok(skipped.into())
     })
+}
+
+// ---- repo/acts.rs
+
+/// A value of `repo/acts.rs` as JS keeps it for the Undo.
+fn kept_out(value: &impl serde::Serialize) -> Result<JsValue, EngineError> {
+    let value = serde_json::to_value(value).map_err(|e| EngineError::Other(e.to_string()))?;
+    json_out(&value).map_err(|_| EngineError::Other("not a JSON value".to_owned()))
+}
+
+/// What [`kept_out`] gave, given back.
+fn kept_in<T: serde::de::DeserializeOwned>(value: &JsValue) -> Result<T, JsValue> {
+    serde_json::from_value(json_in(value)?).map_err(|e| plain(e.to_string()))
+}
+
+/// `finishItem(engine, id, now = currentDate(), cancelled = false)`: `{ id, was, copy, left }`.
+#[wasm_bindgen(js_name = "repo_acts__finishItem")]
+pub fn finish_item(
+    engine: &SyncEngineJs,
+    id: String,
+    now: &JsValue,
+    cancelled: &JsValue,
+) -> js_sys::Promise {
+    let now = date_ms(now);
+    let cancelled = cancelled.is_truthy();
+    run(engine, |e| async move {
+        let done = acts::finish(&e, &id, now, cancelled, &JsZone)
+            .await
+            .map_err(on(&e))?;
+        kept_out(&done).map_err(on(&e))
+    })
+}
+
+/// `undoFinish(engine, done)`: `done` as `finishItem` gave them.
+#[wasm_bindgen(js_name = "repo_acts__undoFinish")]
+pub fn undo_finish(engine: &SyncEngineJs, done: &JsValue) -> Result<js_sys::Promise, JsValue> {
+    let done: Vec<acts::Finished> = kept_in(done)?;
+    Ok(run(engine, |e| async move {
+        acts::undo_finish(&e, done, &mut Vec::new())
+            .await
+            .map_err(on(&e))?;
+        Ok(JsValue::UNDEFINED)
+    }))
+}
+
+/// `moveToList(engine, id, { list, parent?, members?, notebook? }, earlier?, moved?)`:
+/// `{ id, tree }`.
+#[wasm_bindgen(js_name = "repo_acts__moveToList")]
+pub fn move_to_list(
+    engine: &SyncEngineJs,
+    id: String,
+    to: &JsValue,
+    earlier: &JsValue,
+    moved: JsValue,
+) -> Result<js_sys::Promise, JsValue> {
+    let list = get(to, "list")?.as_string().unwrap_or_default();
+    let parent = opt_string(&get(to, "parent")?);
+    let members = opt_strings(&get(to, "members")?);
+    let notebook = get(to, "notebook")?.is_truthy();
+    let earlier: Vec<(String, Obj)> = if earlier.is_undefined() {
+        Vec::new()
+    } else {
+        kept_in(earlier)?
+    };
+    let moved = moved.dyn_into::<js_sys::Function>().ok();
+    Ok(run(engine, |e| async move {
+        let mut moved = JsMoved {
+            f: moved,
+            engine: e.clone(),
+        };
+        let to = acts::MoveTo {
+            list: &list,
+            parent: parent.as_deref(),
+            members: members.as_deref(),
+            notebook,
+        };
+        let (copy, tree) = acts::move_to_list(&e, &id, &to, &earlier, &mut moved)
+            .await
+            .map_err(on(&e))?;
+        let tree = kept_out(&tree).map_err(on(&e))?;
+        object(&[("id", copy.into()), ("tree", tree)])
+            .map_err(|_| (e.clone(), EngineError::Other("not an object".to_owned())))
+    }))
 }

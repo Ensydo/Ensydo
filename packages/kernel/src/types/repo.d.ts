@@ -50,6 +50,14 @@ export {
   undoComplete,
 } from './repo/complete';
 export {
+  type Finished,
+  finishItem,
+  undoFinish,
+  type BeforeMove,
+  type MovedTree,
+  moveToList,
+} from './repo/acts';
+export {
   createList,
   listPayload,
   type ListValues,

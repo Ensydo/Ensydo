@@ -1,8 +1,9 @@
 //! Bulk actions on the tasks selected (wACw0oRv): the bulk bar's Done, Delete, Date and Move, as
 //! the web's `workspace/batch.svelte.ts` `BatchActions.actions` runs them (`ondone` through
-//! `TaskActions.completeAll`, `ondelete`, `ondue` with a start, `onmove`), through the kernel's
-//! `complete_item`, `trash_tree`, `update_items` and `move_tree`. The shell sends the ids of the selection's
-//! screen ([`crate::screens::selection`]); the screens follow the writes as they follow any.
+//! `TaskActions.completeAll`, `ondelete`, `ondue` with a start, `onmove`), through the same kernel
+//! functions as the web: [`ensydo_kernel::repo::acts`] (finishing and moving, forward and back),
+//! `trash_tree` and `update_items`. The shell sends the ids of the selection's screen
+//! ([`crate::screens::selection`]); the screens follow the writes as they follow any.
 //!
 //! Each runs as a task on the engine and ends in one [`SyncOp::Done`] for [`Call::Batch`] with the
 //! records it wrote (the screens read those again), then a push soon when it wrote any.
@@ -10,11 +11,10 @@
 //! Undo (YAFjltcK), as the web's toasts do it (`feedback.svelte.ts`, `actions.svelte.ts`): an
 //! action that wrote ends with an [`Undoable`], the toast the shell shows and the number its Undo
 //! sends back ([`Event::Undo`]). The core keeps the action's inverse, not a copy of the tasks: a
-//! Done the tasks it completed (`completedAt` cleared, or the kernel's `undo_complete` for a
-//! repeating one, with the fields that puts back), a Delete the ids it trashed (`deletedAt`
+//! Done the tasks it finished (the kernel's `undo_finish`), a Delete the ids it trashed (`deletedAt`
 //! cleared), a Date, Pin, Priority, Turn into or Move within the list the fields as they were (the web's
-//! `back` and `sectionsBack`), a Move to another list where each copy came from (`moveTree` back, the sections,
-//! the notes and the assignees put back).
+//! `back` and `sectionsBack`), a Move to another list where each copy came from (the kernel's
+//! `move_to_list` back, with the sections, the notes and the assignees).
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -26,13 +26,15 @@ use ensydo_kernel::js::truthy;
 use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
+use ensydo_kernel::repo::acts::{Finished, finish, move_to_list, not_changed_since, undo_finish};
+pub(crate) use ensydo_kernel::repo::acts::{MoveTo, Tree, as_was};
 use ensydo_kernel::repo::comments::comments_of;
-use ensydo_kernel::repo::complete::{complete_item, skip_changes, skip_item, undo_complete};
+use ensydo_kernel::repo::complete::{skip_changes, skip_item};
 use ensydo_kernel::repo::gone::{id_here, ids_here};
 use ensydo_kernel::repo::habits::{create_habit, update_habit};
 use ensydo_kernel::repo::items::{
-    Moved, RandomIds, Restored, descendant_ids, duplicate_item, item_changes, move_tree,
-    restore_item, trash_tree, update_items, with_subtasks_along,
+    Moved, Restored, descendant_ids, duplicate_item, item_changes, restore_item, trash_tree,
+    update_items, with_subtasks_along,
 };
 use ensydo_kernel::repo::settings::{
     default_reminder, settings_fields, settings_record_id, update_settings_with,
@@ -698,9 +700,8 @@ pub enum Toast {
 /// One action's inverse.
 #[derive(Debug, Clone)]
 enum Back {
-    /// Done: each task with the fields `undo_complete` puts back and its completed copy, or
-    /// none (`completedAt` cleared).
-    Complete(Vec<(String, Obj, Option<String>)>),
+    /// Done: each task finished.
+    Complete(Vec<Finished>),
     /// Delete: the ids trashed (each with its subtasks).
     Trash(Vec<String>),
     /// Restore into the Inbox: the ids there, which go to its trash. Not back into the deleted
@@ -717,7 +718,7 @@ enum Back {
     /// A Move of some within their list and some from others.
     Both(Vec<(String, Obj)>, Vec<Tree>),
     /// Won't do: the fields to put back (a done one, a series) and the ones closed as a Done is.
-    Closed(Vec<(String, Obj)>, Vec<(String, Obj, Option<String>)>),
+    Closed(Vec<(String, Obj)>, Vec<Finished>),
     /// A tag renamed or removed: each task's tags as they were, and the tag colours before and
     /// after when they changed.
     Tags(Vec<(String, Obj)>, Option<(Obj, Obj)>),
@@ -731,21 +732,6 @@ type Kept = (u64, Back, Left);
 
 /// Each task's fields as an action left them.
 type Left = BTreeMap<String, Obj>;
-
-/// A task moved to another list with its subtasks: where it was, and each copy with the
-/// fields it had there.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Tree {
-    /// The top copy.
-    pub(crate) copy: String,
-    /// The list it was in.
-    pub(crate) list: String,
-    /// Its parent there.
-    parent: Option<String>,
-    /// Each copy, with its `section` (and `kind` when it became a note, its `assignee` and
-    /// `assignedBy`) as the original had them.
-    was: Vec<(String, Obj)>,
-}
 
 /// A task or a note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -2260,7 +2246,7 @@ async fn run(
                     if truthy(before.get("completedAt")) {
                         return Ok(());
                     }
-                    back.push(close(engine, id, before, now, false, at.tz, wrote).await?);
+                    back.push(close(engine, &id, now, false, at.tz, wrote).await?);
                     Ok(())
                 };
                 if let Err(e) = done.await {
@@ -2269,7 +2255,11 @@ async fn run(
                 }
             }
             let moved_on = match back.as_slice() {
-                [(id, _, Some(_))] => Some(fields(engine, id).await.unwrap_or_default()),
+                [
+                    Finished {
+                        id, copy: Some(_), ..
+                    },
+                ] => Some(fields(engine, id).await.unwrap_or_default()),
                 _ => None,
             };
             let toast = Toast::Done {
@@ -2326,7 +2316,7 @@ async fn run(
                         // Undo: reopened (which ends the won't do).
                         (closed, one("completedAt", Value::Null))
                     } else {
-                        back.push(close(engine, id, before, now, true, at.tz, wrote).await?);
+                        back.push(close(engine, &id, now, true, at.tz, wrote).await?);
                         return Ok(());
                     };
                     write(engine, vec![(id.clone(), changes)], wrote).await?;
@@ -2339,7 +2329,14 @@ async fn run(
                 }
             }
             let moved_on = match (fields_back.as_slice(), back.as_slice()) {
-                ([], [(id, _, Some(_))]) => Some(fields(engine, id).await.unwrap_or_default()),
+                (
+                    [],
+                    [
+                        Finished {
+                            id, copy: Some(_), ..
+                        },
+                    ],
+                ) => Some(fields(engine, id).await.unwrap_or_default()),
                 _ => None,
             };
             let toast = Toast::WontDo {
@@ -2586,6 +2583,7 @@ async fn run(
                     let before = trees.len();
                     let to = MoveTo {
                         list: &list_id,
+                        parent: None,
                         members: members.as_deref(),
                         notebook,
                     };
@@ -3232,29 +3230,21 @@ async fn trash_routine(engine: &Engine, id: &str, now: f64) -> Result<(), String
         .map_err(|e| e.to_string())
 }
 
-/// Closes a task (`cancelled`: as won't do), a repeating one moved on: what its Undo puts back.
+/// Closes a task (`cancelled`: as won't do), a repeating one moved on: what its Undo needs.
 async fn close(
     engine: &Engine,
-    id: String,
-    before: Obj,
+    id: &str,
     now: f64,
     cancelled: bool,
     tz: &Tz,
     wrote: &mut Vec<String>,
-) -> Result<(String, Obj, Option<String>), String> {
-    let copy = complete_item(engine, &id, now, cancelled, tz)
+) -> Result<Finished, String> {
+    let done = finish(engine, id, now, cancelled, tz)
         .await
         .map_err(|e| e.to_string())?;
-    wrote.push(id.clone());
-    wrote.extend(copy.clone());
-    // What `undo_complete` puts back, when it moved on; else nothing.
-    let kept = if copy.is_some() {
-        // One it hasn't got too, so that one set since is known (`still_left`).
-        as_was(&before, COMPLETE_BACK.iter())
-    } else {
-        Obj::new()
-    };
-    Ok((id, kept, copy))
+    wrote.push(done.id.clone());
+    wrote.extend(done.copy.clone());
+    Ok(done)
 }
 
 /// A task of a bulk action failed after `done` others were written: those keep their toast and
@@ -3270,24 +3260,11 @@ fn stopped(engine: &Engine, done: usize, error: String) -> Result<(), String> {
     Ok(())
 }
 
-/// The fields a repeating task's Done changes, as `undo_complete` puts them back.
-const COMPLETE_BACK: [&str; 6] = [
-    "start",
-    "deadline",
-    "repeat",
-    "repeatEnd",
-    "snoozedUntil",
-    "checklist",
-];
-
 /// What a Skip's Undo puts back, as the web's `skip` does: the dates and the rule, never
 /// `occurrence` (its merge would move the task on again, as `undo_complete` knows) nor the
 /// checklist (written whole, it would drop lines edited since). `repeatEnd` goes with `repeat`,
 /// or writing the rule alone would clear its end.
 const SKIP_BACK: [&str; 4] = ["start", "deadline", "repeat", "repeatEnd"];
-
-/// What a move to another list may change on a copy, as its Undo puts back.
-const MOVE_BACK: [&str; 4] = ["section", "kind", "assignee", "assignedBy"];
 
 /// Each task's `key` as it is, to be written back.
 fn was_of(tasks: &[(String, Obj)], key: &str) -> Vec<(String, Obj)> {
@@ -3297,49 +3274,27 @@ fn was_of(tasks: &[(String, Obj)], key: &str) -> Vec<(String, Obj)> {
         .collect()
 }
 
-/// `task`'s `keys` as they are (missing: null), to be written back.
-pub(crate) fn as_was<'k>(
-    task: &Obj,
-    keys: impl Iterator<Item = &'k (impl AsRef<str> + 'k + ?Sized)>,
-) -> Obj {
-    keys.map(|k| {
-        let k = k.as_ref();
-        (k.to_owned(), task.get(k).cloned().unwrap_or(Value::Null))
-    })
-    .collect()
-}
-
 /// A task's fields as stored where it is now, in the trash too.
 async fn fields_here(engine: &Engine, id: &str) -> Result<Option<Obj>, String> {
-    let id = id_here(engine, id).await.map_err(|e| e.to_string())?;
-    let record = engine.storage.get(&id).await.map_err(|e| e.to_string())?;
-    Ok(record
-        .and_then(|r| r.payload)
-        .and_then(|p| p.get("fields").and_then(Value::as_object).cloned()))
+    let fields = ensydo_kernel::repo::acts::fields_here(engine, id).await;
+    fields.map_err(|e| e.to_string())
 }
 
 /// The fields `back` puts back, as the action that has just ended left them. One that can't be
-/// read is left out: its Undo then puts back everything.
+/// read is left out: its Undo then puts back everything. (What finished or moved to another list
+/// knows it itself: [`Finished`], [`Tree`].)
 async fn left_by(engine: &Engine, back: &Back) -> Left {
-    let (fields, done, trees) = match back {
-        Back::Fields(f) | Back::Tags(f, _) => (f.as_slice(), &[][..], &[][..]),
-        Back::Both(f, trees) => (f.as_slice(), &[][..], trees.as_slice()),
-        Back::Closed(f, done) => (f.as_slice(), done.as_slice(), &[][..]),
-        Back::Complete(done) => (&[][..], done.as_slice(), &[][..]),
-        Back::Moved(trees) => (&[][..], &[][..], trees.as_slice()),
-        Back::Trash(_) | Back::Restored(_) | Back::Created(_) | Back::Routine(..) => {
-            return Left::new();
-        }
+    let fields = match back {
+        Back::Fields(f) | Back::Tags(f, _) | Back::Both(f, _) | Back::Closed(f, _) => f.as_slice(),
+        Back::Complete(_)
+        | Back::Moved(_)
+        | Back::Trash(_)
+        | Back::Restored(_)
+        | Back::Created(_)
+        | Back::Routine(..) => &[],
     };
-    let done = done.iter().map(|(id, was, _)| (id, was));
-    let moved = trees.iter().flat_map(|t| &t.was).map(|(id, was)| (id, was));
     let mut left = Left::new();
-    for (id, was) in fields
-        .iter()
-        .map(|(id, was)| (id, was))
-        .chain(done)
-        .chain(moved)
-    {
+    for (id, was) in fields {
         if let Ok(Some(now)) = fields_here(engine, id).await {
             left.insert(id.clone(), as_was(&now, was.keys()));
         }
@@ -3365,87 +3320,18 @@ async fn still_left(engine: &Engine, back: Back, left: &Left) -> Result<Back, St
         }
         Ok::<_, String>(kept)
     };
-    let done = async |done: Vec<(String, Obj, Option<String>)>| {
-        let mut kept = Vec::with_capacity(done.len());
-        for (id, was, copy) in done {
-            let was = match (left.get(&id), fields_here(engine, &id).await?) {
-                (Some(left), Some(now)) => {
-                    // `undo_complete` clears what isn't given: what stays is given as it is now.
-                    // The checklist it merges by line itself.
-                    let checklist = was.get("checklist").cloned();
-                    let mut all = as_was(&now, was.keys());
-                    all.extend(not_changed_since(was, left, &now));
-                    all.extend(checklist.map(|c| ("checklist".to_owned(), c)));
-                    all
-                }
-                (Some(_), None) => continue,
-                _ => was,
-            };
-            kept.push((id, was, copy));
-        }
-        Ok::<_, String>(kept)
-    };
-    let trees = async |mut trees: Vec<Tree>| {
-        for (id, was) in trees.iter_mut().flat_map(|t| &mut t.was) {
-            if let (Some(left), Some(now)) = (left.get(id), fields_here(engine, id).await?) {
-                let changed = |key: &str| !same(left, &now, key);
-                // Not its section: one of the list it's moved back out of.
-                if changed("kind") {
-                    was.remove("kind");
-                }
-                if changed("assignee") {
-                    was.remove("assignee");
-                    was.remove("assignedBy");
-                }
-            }
-        }
-        Ok::<_, String>(trees)
-    };
     Ok(match back {
         Back::Fields(f) => Back::Fields(fields(f).await?),
-        Back::Both(f, t) => Back::Both(fields(f).await?, trees(t).await?),
-        Back::Moved(t) => Back::Moved(trees(t).await?),
+        Back::Both(f, trees) => Back::Both(fields(f).await?, trees),
         Back::Tags(f, colors) => Back::Tags(fields(f).await?, colors),
-        Back::Closed(f, d) => Back::Closed(fields(f).await?, done(d).await?),
-        Back::Complete(d) => Back::Complete(done(d).await?),
-        Back::Trash(_) | Back::Restored(_) | Back::Created(_) | Back::Routine(..) => back,
+        Back::Closed(f, done) => Back::Closed(fields(f).await?, done),
+        Back::Complete(_)
+        | Back::Moved(_)
+        | Back::Trash(_)
+        | Back::Restored(_)
+        | Back::Created(_)
+        | Back::Routine(..) => back,
     })
-}
-
-/// Whether field `key` is the same in both (missing: null).
-fn same(a: &Obj, b: &Obj, key: &str) -> bool {
-    a.get(key).unwrap_or(&Value::Null) == b.get(key).unwrap_or(&Value::Null)
-}
-
-/// Of the fields `was` (before an action), those to put back: the ones that are `now` still as
-/// the action `left` them. Tags changed since keep that change: only the action's own is taken
-/// back.
-fn not_changed_since(was: Obj, left: &Obj, now: &Obj) -> Obj {
-    let changed = |key: &str| !same(left, now, key);
-    // Writing a rule without its end would clear that one: they go together.
-    let rule = changed("repeat") || (left.contains_key("repeatEnd") && changed("repeatEnd"));
-    let start = was.contains_key("start") && changed("start");
-    was.into_iter()
-        .filter_map(|(key, was)| match key.as_str() {
-            "tags" if changed("tags") => {
-                let before = strings(&one("tags", was), "tags");
-                let (left, mut tags) = (strings(left, "tags"), strings(now, "tags"));
-                let has =
-                    |tags: &[String], tag: &str| tags.iter().any(|t| tag_key(t) == tag_key(tag));
-                tags.retain(|t| has(&before, t) || !has(&left, t));
-                for tag in before {
-                    if !has(&left, &tag) && !has(&tags, &tag) {
-                        tags.push(tag);
-                    }
-                }
-                Some((key, Value::from(tags)))
-            }
-            "repeat" | "repeatEnd" => (!rule).then_some((key, was)),
-            // A date that stays keeps what it came with.
-            "reminders" | "someday" | "evening" | "snoozedUntil" if start => None,
-            _ => (!changed(&key)).then_some((key, was)),
-        })
-        .collect()
 }
 
 /// Puts back what an action did, from its inverse; `wrote` gets the records written.
@@ -3458,10 +3344,10 @@ async fn undo(
 ) -> Result<(), String> {
     let engine = engine.as_ref();
     match back {
-        Back::Complete(tasks) => complete_back(engine, tasks, wrote).await,
+        Back::Complete(tasks) => unfinish(engine, tasks, wrote).await,
         Back::Closed(fields, tasks) => {
             put_back(engine, fields, wrote).await?;
-            complete_back(engine, tasks, wrote).await
+            unfinish(engine, tasks, wrote).await
         }
         Back::Trash(ids) => untrash(engine, ids, wrote).await,
         Back::Restored(ids) => {
@@ -3517,35 +3403,14 @@ async fn untrash(engine: &Engine, ids: Vec<String>, wrote: &mut Vec<String>) -> 
     put_back(engine, restore, wrote).await
 }
 
-/// Undoes a Done (or a Won't do closed as one): the plain ones reopened, in one write, then
-/// each that moved on put back by the kernel's `undo_complete`.
-async fn complete_back(
+/// Undoes a Done (or a Won't do closed as one).
+async fn unfinish(
     engine: &Engine,
-    tasks: Vec<(String, Obj, Option<String>)>,
+    done: Vec<Finished>,
     wrote: &mut Vec<String>,
 ) -> Result<(), String> {
-    // The plain ones first, in one write; then each that moved on.
-    let (moved_on, plain): (Vec<_>, Vec<_>) =
-        tasks.into_iter().partition(|(_, _, copy)| copy.is_some());
-    let reopen = plain
-        .into_iter()
-        .map(|(id, ..)| {
-            let mut c = Obj::new();
-            c.insert("completedAt".into(), Value::Null);
-            (id, c)
-        })
-        .collect();
-    put_back(engine, reopen, wrote).await?;
-    for (id, before, copy) in moved_on.into_iter().rev() {
-        let Some(copy) = copy else { continue };
-        let id = id_here(engine, &id).await.map_err(|e| e.to_string())?;
-        undo_complete(engine, &id, &before, &copy)
-            .await
-            .map_err(|e| e.to_string())?;
-        wrote.push(id);
-        wrote.push(copy);
-    }
-    Ok(())
+    let undone = undo_finish(engine, done, wrote).await;
+    undone.map_err(|e| e.to_string())
 }
 
 /// Writes `updates` as they're given (no subtasks along), in one write.
@@ -3569,16 +3434,6 @@ async fn put_back(
     Ok(())
 }
 
-/// Where [`move_to`] moves a task.
-pub(crate) struct MoveTo<'a> {
-    /// The list.
-    pub(crate) list: &'a str,
-    /// Its members, whom a task may stay assigned to.
-    pub(crate) members: Option<&'a [String]>,
-    /// It's a notebook: a task becomes a note there (1Gbh2nbZ).
-    pub(crate) notebook: bool,
-}
-
 /// The ids of the comments on `tasks`: a move takes them along under new ids, and a screen shows
 /// only what it's told of. (Can't be read: they show with the next read of everything; the move
 /// itself is done.)
@@ -3598,57 +3453,25 @@ pub(crate) async fn move_to(
     trees: &mut Vec<Tree>,
     wrote: &mut Vec<String>,
 ) -> Result<(), String> {
-    // What the Undo puts back on each copy: read before the originals are gone.
-    let mut was = BTreeMap::new();
+    // (Read before the originals are gone.)
+    let mut going = vec![id.to_owned()];
     let along = descendant_ids(engine, id).await;
-    for one in std::iter::once(id.to_owned()).chain(along.map_err(|e| e.to_string())?) {
-        if let Some(f) = fields(engine, &one).await? {
-            was.insert(one, as_was(&f, MOVE_BACK.iter()));
-        }
-    }
-    let gone = comments_on(engine, was.keys().cloned().collect()).await;
+    going.extend(along.map_err(|e| e.to_string())?);
+    let gone = comments_on(engine, going).await;
     let mut moved = Pairs(Vec::new());
-    let copy = move_tree(
-        engine,
-        id,
-        to.list,
-        None,
-        &mut moved,
-        to.members,
-        &mut RandomIds(&engine.shell),
-    )
-    .await
-    .map_err(|e| e.to_string())?;
+    let (copy, tree) = move_to_list(engine, id, to, &[], &mut moved)
+        .await
+        .map_err(|e| e.to_string())?;
     wrote.extend(moved.0.iter().cloned());
     wrote.extend(gone);
     wrote.extend(comments_on(engine, moved.copies()).await);
-    trees.push(Tree {
+    // (Its original was gone by then: back to where it was, at least.)
+    trees.push(tree.unwrap_or_else(|| Tree {
         copy: copy.clone(),
         list,
         parent: text(f, "parent").map(str::to_owned),
-        was: moved
-            .0
-            .chunks(2)
-            .filter_map(|p| match p {
-                [from, to] => Some((to.clone(), was.remove(from)?)),
-                _ => None,
-            })
-            .collect(),
-    });
-    if to.notebook {
-        let mut notes = Vec::new();
-        for to in moved.0.iter().skip(1).step_by(2) {
-            let task = fields(engine, to).await?;
-            if task.is_some_and(|f| text(&f, "kind") != Some("note")) {
-                notes.push((to.clone(), one("kind", Value::from("note"))));
-            }
-        }
-        if !notes.is_empty() {
-            update_items(engine, notes, false)
-                .await
-                .map_err(|e| e.to_string())?;
-        }
-    }
+        was: Vec::new(),
+    }));
     if put.is_empty() {
         return Ok(());
     }
@@ -3690,53 +3513,19 @@ pub(crate) async fn move_back(
         };
         let gone = comments_on(engine, tree.was.iter().map(|(id, _)| id.clone()).collect()).await;
         let mut moved = Pairs(Vec::new());
-        move_tree(
-            engine,
-            &tree.copy,
-            &tree.list,
-            parent.as_deref(),
-            &mut moved,
-            members.as_deref(),
-            &mut RandomIds(&engine.shell),
-        )
-        .await
-        .map_err(|e| e.to_string())?;
+        let to = MoveTo {
+            list: &tree.list,
+            parent: parent.as_deref(),
+            members: members.as_deref(),
+            // (It goes back as it was, a task in a notebook too.)
+            notebook: false,
+        };
+        move_to_list(engine, &tree.copy, &to, &tree.was, &mut moved)
+            .await
+            .map_err(|e| e.to_string())?;
         wrote.extend(moved.0.iter().cloned());
         wrote.extend(gone);
         wrote.extend(comments_on(engine, moved.copies()).await);
-        let back: BTreeMap<&str, &str> = moved
-            .0
-            .chunks(2)
-            .filter_map(|p| match p {
-                [from, to] => Some((from.as_str(), to.as_str())),
-                _ => None,
-            })
-            .collect();
-        let mut updates = Vec::new();
-        for (copy, mut was) in tree.was {
-            let Some(&to) = back.get(copy.as_str()) else {
-                continue;
-            };
-            let Some(now) = fields(engine, to).await? else {
-                continue;
-            };
-            // Only what differs; an assignee only when they're a member here.
-            let assignee = text(&was, "assignee").map(str::to_owned);
-            let keeps = assignee.is_none_or(|a| members.as_ref().is_some_and(|m| m.contains(&a)));
-            if !keeps || text(&now, "assignee").is_some() {
-                was.remove("assignee");
-                was.remove("assignedBy");
-            }
-            was.retain(|k, v| now.get(k).unwrap_or(&Value::Null) != v);
-            if !was.is_empty() {
-                updates.push((to.to_owned(), was));
-            }
-        }
-        if !updates.is_empty() {
-            update_items(engine, updates, false)
-                .await
-                .map_err(|e| e.to_string())?;
-        }
     }
     Ok(())
 }
