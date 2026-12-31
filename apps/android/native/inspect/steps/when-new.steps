@@ -1,0 +1,35 @@
+# When in a new task: its small part stands over the keyboard, which stays open through a quick day and
+# a typed one; the whole sheet sends it away, once. Recorded, to see that nothing jumps.
+tap new-task
+wait 1500
+type "Call the plumber"
+wait 600
+shot typed
+record start when-new
+wait 600
+tap when-open
+wait 1200
+shot small
+tap pick-tomorrow
+wait 1500
+shot picked
+tap when-chip
+wait 1200
+shot small-again
+tap when-type
+wait 900
+type "friday 3pm"
+wait 1200
+shot date-typed
+tap when-typed
+wait 1500
+shot typed-picked
+tap when-chip
+wait 1200
+tap when-more
+wait 1500
+shot whole
+back
+wait 1500
+record stop
+shot whole-closed

@@ -241,6 +241,20 @@ class CardMenuAllTest {
         node("done").assertExists()
     }
 
+    /** A quick day in When is all most tasks need: it closes the menu, When's page with it (cCs95fCa). */
+    // @feature:tasks.due-date
+    @Test
+    fun aQuickDayInWhensPageClosesTheMenu() {
+        show()
+        tap("when")
+        assertEquals("small", 0, compose.onAllNodes(androidx.compose.ui.test.hasTestTag("tile-time")).fetchSemanticsNodes().size)
+        page("pick-today").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("edit"), calls)
+        page("when-page").assertDoesNotExist()
+        assertEquals(emptyList<String>(), tags())
+    }
+
     /** One rule for every sub-menu (wM1LjWFu): it's a page of the menu, and its arrow and the back gesture lead back to it. */
     // @feature:tasks.context-menu
     @Test
@@ -330,7 +344,7 @@ class CardMenuAllTest {
         show(null)
         tap("day-evening")
         tap("priority-3")
-        for ((id, tag, pick) in listOf(Triple("tags", "tags-page", "tag-option"), Triple("assign", "assign-page", "assign-u2"), Triple("when", "when-page", "no-date"))) {
+        for ((id, tag, pick) in listOf(Triple("tags", "tags-page", "tag-option"), Triple("assign", "assign-page", "assign-u2"))) {
             tap(id)
             page(pick).performScrollTo().performClick()
             compose.waitForIdle()
@@ -338,7 +352,7 @@ class CardMenuAllTest {
             page(tag).assertDoesNotExist()
         }
         tap("drawing")
-        assertEquals(listOf("day:evening", "draft:3", "tag-option", "assign-u2", "edit", "drawing"), calls)
+        assertEquals(listOf("day:evening", "draft:3", "tag-option", "assign-u2", "drawing"), calls)
         compose.onNodeWithTag("detail-more").performClick()
         compose.waitForIdle()
         tap("attach")

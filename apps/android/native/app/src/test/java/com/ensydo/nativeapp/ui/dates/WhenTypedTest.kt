@@ -94,14 +94,13 @@ class WhenTypedTest : NotesComposeTest() {
     }
 
     @Test
-    fun doneSetsWhatTheTextReadsAndThePageStays() {
+    fun doneSetsWhatTheTextReadsAndClosesIt() {
         show()
         rule.onNodeWithTag("when-type").performTextInput("every fri 3pm {next fri}")
         rule.onNodeWithTag("when-typed").assertTextContains("Tomorrow", substring = true)
         rule.onNodeWithTag("when-type").performImeAction()
         assertEquals(listOf<WhenEdit>(WhenEdit.Typed("every fri 3pm {next fri}")), sent)
-        assertEquals(false, closed)
-        rule.onNodeWithTag("pick-today").assertIsDisplayed()
+        assertEquals(true, closed)
     }
 
     // @feature:tasks.someday
@@ -112,18 +111,16 @@ class WhenTypedTest : NotesComposeTest() {
         rule.onNodeWithTag("when-typed").assertTextContains("Someday", substring = true)
         rule.onNodeWithTag("when-type").performImeAction()
         assertEquals(listOf<WhenEdit>(WhenEdit.Typed("some")), sent)
-        assertEquals(false, closed)
-        rule.onNodeWithTag("pick-today").assertIsDisplayed()
+        assertEquals(true, closed)
     }
 
     @Test
-    fun aTapOnTheReadingSetsIt() {
+    fun aTapOnTheReadingSetsItAndClosesIt() {
         show()
         rule.onNodeWithTag("when-type").performTextInput("every fri 3pm {next fri}")
         rule.onNodeWithTag("when-typed").performClick()
         assertEquals(listOf<WhenEdit>(WhenEdit.Typed("every fri 3pm {next fri}")), sent)
-        assertEquals(false, closed)
-        rule.onNodeWithTag("pick-today").assertIsDisplayed()
+        assertEquals(true, closed)
     }
 
     @Test
