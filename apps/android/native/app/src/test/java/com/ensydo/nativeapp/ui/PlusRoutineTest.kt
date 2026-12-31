@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.routines.sampleListRoutines
 import com.ensydo.nativeapp.screens.area.sampleAreaList
@@ -34,6 +35,7 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.routines.GroupHead
 import com.ensydo.nativeapp.screens.routines.RoutineEditing
+import com.ensydo.nativeapp.screens.routines.RoutineEditorHost
 import com.ensydo.nativeapp.screens.routines.RoutineSpot
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
 import com.ensydo.nativeapp.screens.routines.RoutinesContent
@@ -42,6 +44,7 @@ import com.ensydo.nativeapp.screens.routines.RoutinesView
 import com.ensydo.nativeapp.screens.routines.sampleRoutines
 import com.ensydo.nativeapp.screens.today.TodayContent
 import com.ensydo.nativeapp.screens.today.sampleTodayWithRoutines
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -60,9 +63,17 @@ class PlusRoutineTest : NotesComposeTest() {
     private var today by mutableStateOf(sampleTodayWithRoutines)
     private var folded by mutableStateOf(emptySet<String>())
     private var taps = 0
+    private val editor = RoutineEditorHost(object : ScreenSource {
+        override fun watch(key: String, onChange: () -> Unit) = AutoCloseable {}
+        override fun read(key: String): String? = null
+        override fun send(event: () -> JSONObject) = Unit
+    })
 
     private fun onPage(route: Route, content: @Composable () -> Unit) {
-        ui.openRoutineEditor = { opened += it as RoutineEditing.New }
+        // (As App.kt has it.)
+        editor.opened = { opened += it as RoutineEditing.New; ui.routineOpened(it) }
+        editor.ended = ui::routineEnded
+        ui.openRoutineEditor = editor::open
         ui.plusDropsOn(route)
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -219,6 +230,75 @@ class PlusRoutineTest : NotesComposeTest() {
         val last = today.routines.last { !it.done }
         val at = routine(last.id)
         assertEquals(RoutineSpot.Beside(last.id, before = false, category = ""), letGo(Offset(at.right + at.width / 2f, at.center.y)))
+    }
+
+    /** Today's circles a, b and c by the screen's order, those in [done] ticked, in the core's: the done ones last. */
+    private fun abc(vararg done: String, ids: List<String> = listOf("a", "b", "c")) {
+        val some = today.routines.first()
+        val (ticked, open) = ids.map { some.copy(id = it, name = it, done = it in done, fraction = if (it in done) 1.0 else 0.0) }.partition { it.done }
+        today = today.copy(routines = open + ticked)
+        // (Noticed in this step, drawn from the next on.)
+        step()
+    }
+
+    /** The circles as they stand, from the left. */
+    private fun circles(): List<String> = today.routines.map { it.id }.sortedBy { routine(it).left }
+
+    /** A circle ticked since stays where it is, though the core has it last: the new one still stands where + was let go (g2TSR48S). */
+    // @feature:tasks.add-drag-plus
+    // @feature:habits.today-strip
+    @Test
+    fun by_a_circle_after_one_just_ticked_the_new_one_stands_there() {
+        abc()
+        todays(circles = true)
+        abc("a")
+        step(400)
+        assertEquals("the ticked one stays", listOf("a", "b", "c"), circles())
+        assertEquals(RoutineSpot.Beside("b", before = true, category = ""), letGo(routine("b").center))
+        editor.closed(editor.open.value!!)
+        abc("a", ids = listOf("a", "n", "b", "c"))
+        step(1_000)
+        assertEquals(listOf("a", "n", "b", "c"), circles())
+        // The next new one, last, isn't it, though ticking b puts it right before b in the core's.
+        abc("b", ids = listOf("a", "n", "b", "c", "x"))
+        step(1_000)
+        assertEquals(listOf("a", "n", "b", "c", "x"), circles())
+    }
+
+    /** Closed unsaved, or opened from elsewhere since: the next new one isn't the one let go there. */
+    // @feature:tasks.add-drag-plus
+    // @feature:habits.today-strip
+    @Test
+    fun where_plus_was_let_go_is_forgotten_with_its_editor() {
+        abc()
+        todays(circles = true)
+        letGo(routine("b").center)
+        assertEquals("b", ui.routineBeside?.routine)
+        editor.close()
+        assertNull(ui.routineBeside)
+        ui.openRoutineEditor(RoutineEditing.New(spot = RoutineSpot.Beside("b", before = true)))
+        editor.closed(editor.open.value!!)
+        assertEquals("until it's there", "b", ui.routineBeside?.routine)
+        // (The hold menu's Routine opens the host itself.)
+        editor.open(RoutineEditing.New())
+        assertNull(ui.routineBeside)
+    }
+
+    /** The other way round: one unticked since stands last, though the core has it first again. */
+    // @feature:tasks.add-drag-plus
+    // @feature:habits.today-strip
+    @Test
+    fun with_a_circle_just_unticked_the_new_one_stands_where_it_was_let_go() {
+        abc("a")
+        todays(circles = true)
+        abc()
+        step(400)
+        assertEquals("the unticked one stays", listOf("b", "c", "a"), circles())
+        assertEquals(RoutineSpot.Beside("b", before = true, category = ""), letGo(routine("b").center))
+        editor.closed(editor.open.value!!)
+        abc(ids = listOf("a", "n", "b", "c"))
+        step(1_000)
+        assertEquals(listOf("n", "b", "c", "a"), circles())
     }
 
     // @feature:tasks.add-drag-plus

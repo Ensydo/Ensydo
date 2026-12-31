@@ -19,6 +19,7 @@ import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.onboarding.GetStartedViewModel
 import com.ensydo.nativeapp.screens.routines.RoutineEditing
+import com.ensydo.nativeapp.screens.routines.RoutineSpot
 import com.ensydo.nativeapp.screens.tags.TagPage
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.Inbox
@@ -188,6 +189,8 @@ class Chrome {
     var openRoutines: (() -> Unit)? = null
     /** Opens the routine editor's sheet: a new routine, or one to edit. */
     var openRoutineEditor: (RoutineEditing) -> Unit = {}
+    /** The routine the new one is being made by (+ let go there, or TalkBack's Add a routine below), until its circle in Today stands there ([routineOpened]). */
+    var routineBeside: RoutineSpot.Beside? = null
 
     /** Opens the saved filter editor (App.kt), on a filter's id or a new one (null). */
     var openFilterEditor: (String?) -> Unit = {}
