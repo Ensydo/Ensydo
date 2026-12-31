@@ -2,16 +2,16 @@
 # Runs the built app in the booted simulator and records it (K5EMCfye): screenshots of each screen
 # in light and dark, and an MP4 of each UI test (EnsydoUITests), into <out>. Needs build.sh first.
 #
-#   apps/ios/scripts/shots.sh <out> [pictures|tests|tests-1|tests-2|tests-3|tests-4]
+#   apps/ios/scripts/shots.sh <out> [pictures|tests|tests-1|tests-2|tests-3|tests-4|tests-5]
 #
-# tests-1 to tests-4 are each a quarter of the tests, for four machines.
+# tests-1 to tests-5 are each a fifth of the tests, for five machines.
 set -euo pipefail
-out=${1:?usage: shots.sh <out> [pictures|tests|tests-1|tests-2|tests-3|tests-4]}
+out=${1:?usage: shots.sh <out> [pictures|tests|tests-1|tests-2|tests-3|tests-4|tests-5]}
 part=${2:-all}
 case $part in
-all | pictures | tests | tests-[1-4]) ;;
+all | pictures | tests | tests-[1-5]) ;;
 *)
-  echo "no part \"$part\": pictures, tests or tests-1 to tests-4" >&2
+  echo "no part \"$part\": pictures, tests or tests-1 to tests-5" >&2
   exit 1
   ;;
 esac
@@ -236,14 +236,14 @@ own-news testOwnNews 90
 swiped-undo testSwipedUndo 60
 title testTitleMoves 110
 upcoming-stays testUpcomingStays"
-# The longest first, each to the quarter that has least to do so far: a new test joins one by itself.
-quarter() {
-  sort -k3,3nr -k2,2 <<<"$tests" | awk -v quarter="$1" '
-    { to = 1; for (i = 2; i <= 4; i++) if (took[i] < took[to]) to = i
-      took[to] += $3 ? $3 : 40; if (to == quarter) print }'
+# The longest first, each to the part that has least to do so far: a new test joins one by itself.
+fifth() {
+  sort -k3,3nr -k2,2 <<<"$tests" | awk -v fifth="$1" '
+    { to = 1; for (i = 2; i <= 5; i++) if (took[i] < took[to]) to = i
+      took[to] += $3 ? $3 : 40; if (to == fifth) print }'
 }
 case $part in
-tests-[1-4]) tests=$(quarter "${part#tests-}") ;;
+tests-[1-5]) tests=$(fifth "${part#tests-}") ;;
 esac
 
 recorder=
