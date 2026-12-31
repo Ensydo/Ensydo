@@ -70,6 +70,7 @@ fn view_of(records: Vec<Record>) -> ViewData {
             me: Some("u1"),
             watched: &watched,
             owners: &ListOwners::default(),
+            german: false,
         },
     )
 }

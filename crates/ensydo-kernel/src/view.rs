@@ -17,7 +17,9 @@ use crate::links::{LinkSource, LinkTask};
 use crate::merge::max_t;
 use crate::repeat::join_repeat;
 use crate::repo::gone::habit_moved_from;
+use crate::repo::shopping::is_shopping;
 use crate::schema::is_personal_only;
+use crate::shopping::shown_name;
 use crate::tags::unique_tags;
 use crate::task_tree::shown_parent;
 
@@ -141,6 +143,9 @@ pub struct ViewOptions<'a> {
     /// `watched()`: the lists this user only watches, with whose track an Each-of-us habit there
     /// shows.
     pub watched: &'a IndexMap<String, Option<String>>,
+    /// The app speaks German: a shopping list's groups are named in it
+    /// ([`crate::shopping::shown_name`]).
+    pub german: bool,
     /// Whose each list is: which of those marked as the Inbox is the user's.
     pub owners: &'a ListOwners,
 }
@@ -564,13 +569,19 @@ fn comment_of(r: &Record, task: &str) -> Obj {
 }
 
 /// A section as shown.
-fn section_of(r: &Record) -> Obj {
+fn section_of(r: &Record, german: bool) -> Obj {
     let f = fields_of(r);
     let mut o = Obj::new();
     o.insert("id".into(), r.id.clone().into());
     o.insert("listId".into(), r.space_id.clone().into());
     copy(&mut o, f, "name");
     copy(&mut o, f, "order");
+    if let Some(group) = f.get("group").and_then(Value::as_str) {
+        if let Some(name) = f.get("name").and_then(Value::as_str) {
+            o.insert("name".into(), shown_name(group, name, german).into());
+        }
+        o.insert("group".into(), group.into());
+    }
     o
 }
 
@@ -591,6 +602,10 @@ fn list_meta_of(r: &Record) -> Obj {
     o.insert("kind".into(), or(f, "kind", "list".into()));
     o.insert("view".into(), or_null(f, "view"));
     o.insert("forRoutine".into(), or(f, "forRoutine", false.into()));
+    // Only on those that are one, as `group` on a section.
+    if is_shopping(f) {
+        o.insert("shopping".into(), true.into());
+    }
     o
 }
 
@@ -836,21 +851,22 @@ impl ViewBuilder {
         mut fields: Obj,
         parent: Option<String>,
         inbox: Option<&str>,
+        german: bool,
     ) -> Obj {
         fields.insert("inbox".into(), inbox.is_some().into());
         if let Some(name) = inbox {
             fields.insert("name".into(), name.into());
         }
         fields.insert("parent".into(), parent.map_or(Value::Null, Value::String));
-        fields.insert("sections".into(), self.sections(id));
+        fields.insert("sections".into(), self.sections(id, german));
         fields
     }
 
     /// A list's sections, by order.
-    fn sections(&self, list: &str) -> Value {
+    fn sections(&self, list: &str, german: bool) -> Value {
         let mut sections: Vec<Obj> = self
             .records(under(&self.index.sections_of, list))
-            .map(section_of)
+            .map(|r| section_of(r, german))
             .collect();
         sort_shared(&mut sections, by_order);
         Value::Array(sections.into_iter().map(Value::Object).collect())
@@ -895,7 +911,7 @@ impl ViewBuilder {
         for (id, meta) in &metas {
             let parent = parents.get(*id).cloned().flatten();
             let inbox = inboxes.contains(*id).then_some(options.inbox_name);
-            let fields = self.list_fields(id, meta.clone(), parent, inbox);
+            let fields = self.list_fields(id, meta.clone(), parent, inbox, options.german);
             let tasks = under(&self.index.tasks_of, id).filter_map(|t| out.tasks.get(t));
             let (open, done, trashed) = buckets(tasks);
             out.all_lists.insert(
@@ -1338,6 +1354,7 @@ mod unit {
             me: None,
             watched: &watched,
             owners: &ListOwners::default(),
+            german: false,
         };
         let view = project(
             [
@@ -1384,6 +1401,7 @@ mod unit {
             me: None,
             watched: &watched,
             owners: &ListOwners::default(),
+            german: false,
         };
         let view = project([task], &options);
         let tags = view.tasks.get("t").and_then(|t| t.get("tags"));
@@ -1405,6 +1423,7 @@ mod unit {
             me: None,
             watched: &watched,
             owners: &ListOwners::default(),
+            german: false,
         };
         let view = project([note], &options);
         let n = view.tasks.get("n");

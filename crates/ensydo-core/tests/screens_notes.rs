@@ -53,6 +53,7 @@ fn the_notes_view_is_the_webs() {
             me: Some("u1"),
             watched: &watched,
             owners: &ListOwners::default(),
+            german: false,
         },
     );
     let cx = Cx {
