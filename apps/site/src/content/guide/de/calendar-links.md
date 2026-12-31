@@ -121,7 +121,7 @@ die sich ohne Anmeldung öffnen.
 - **„Unter diesem Link ist kein Kalender.“** Wahrscheinlich hast du den Link einer Webseite kopiert
   (Outlooks HTML-Link, Nextclouds öffentlichen Link). Kopier stattdessen den ICS- oder Abo-Link.
 - **„Der Server des Kalenders hat abgelehnt (HTTP 401).“** (oder 403) Der Link braucht eine Anmeldung
-  oder wurde zurückgesetzt oder nicht mehr veröffentlicht. Erstell einen neuen Link und füg den hinzu.
+  oder wurde zurückgesetzt oder wird nicht mehr veröffentlicht. Erstell einen neuen Link und füg den hinzu.
 - **Termine ändern sich nicht:** Ensydo ruft alle ein, zwei Stunden ab, solange es offen ist; öffne
   den Kalender unter **Einstellungen › Kalender** und wähl **Jetzt aktualisieren**, um sofort
   abzurufen. Manche Dienste aktualisieren ihre Links außerdem langsamer (Proton bis zu 8 Stunden).

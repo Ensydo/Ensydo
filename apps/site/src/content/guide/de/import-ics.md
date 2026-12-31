@@ -38,9 +38,9 @@ verschlüsselt; so wie sie sind, gehen sie nie an einen Server.
 | Aufgaben und Unteraufgaben       | Aufgaben und Unteraufgaben                                                                                                    |
 | Titel und Beschreibung           | Titel und Beschreibung (mit dem Link und dem Ort der Aufgabe)                                                                 |
 | Startdatum                       | Startdatum                                                                                                                    |
-| Fälligkeitsdatum                 | Deadline                                                                                                                      |
+| Fälligkeitsdatum                 | Frist                                                                                                                         |
 | Zeitzonen                        | Uhrzeiten in der Zeitzone deines Geräts                                                                                       |
-| Erinnerungen                     | Erinnerungen vor dem Start oder vor der Deadline                                                                              |
+| Erinnerungen                     | Erinnerungen vor dem Start oder vor der Frist                                                                                 |
 | Wiederholungen                   | Wiederholungen: täglich, wöchentlich an gewählten Tagen, monatlich, jährlich, alle n, eine Anzahl Mal oder bis zu einem Datum |
 | Priorität (1–9)                  | Hoch (1–4), Mittel (5), Niedrig (6–9)                                                                                         |
 | Kategorien                       | Tags                                                                                                                          |
