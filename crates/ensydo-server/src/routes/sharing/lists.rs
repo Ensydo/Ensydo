@@ -183,19 +183,30 @@ pub(super) async fn members(
             "groups": groups.iter().map(Uuid::to_string).collect::<Vec<_>>(),
         }));
     }
-    let groups: Vec<String> = db
+    let mut groups = Vec::new();
+    let mut viewer_groups = Vec::new();
+    for r in &db
         .query(
-            "select group_id from space_groups where space_id = $1 order by created_at, group_id",
+            "select group_id, role from space_groups where space_id = $1
+             order by created_at, group_id",
             &[&space],
         )
         .await?
-        .iter()
-        .map(|r| r.try_get::<_, Uuid>("group_id").map(|g| g.to_string()))
-        .collect::<Result<_, _>>()?;
+    {
+        let group = r.try_get::<_, Uuid>("group_id")?.to_string();
+        if viewer_of(r.try_get("role")?).is_some() {
+            viewer_groups.push(group.clone());
+        }
+        groups.push(group);
+    }
     let mut out = Map::new();
     out.insert("members".into(), Value::Array(members));
     if !groups.is_empty() {
         out.insert("groups".into(), json!(groups));
+    }
+    // The ones whose people join to look (TZUZD20X).
+    if !viewer_groups.is_empty() {
+        out.insert("viewerGroups".into(), json!(viewer_groups));
     }
     if !all {
         out.insert("invited".into(), json!([]));
@@ -237,7 +248,7 @@ pub(super) async fn members(
             "invitedBy".into(),
             json!(r.try_get::<_, Uuid>("invited_by")?.to_string()),
         );
-        if role.as_deref() == Some("viewer") {
+        if viewer_of(role.as_deref()).is_some() {
             u.insert("role".into(), json!("viewer"));
         }
         // Because of a group: whoever sends the invitation again says so again. Not one that came
@@ -271,15 +282,52 @@ pub(super) struct ShareRequest {
     pub version: Option<i64>,
 }
 
+/// A stored role as an invitation carries it: `viewer`, or none for the usual editor.
+pub(super) fn viewer_of(role: Option<&str>) -> Option<&'static str> {
+    (role == Some("viewer")).then_some("viewer")
+}
+
+/// The role an invitation of `to` to `space` gets (TZUZD20X): what its sender asks for, but a
+/// viewer whatever they ask when the group it's for joins to look, or when the address was invited
+/// to look before it had an account. An open invitation to look stays one, unless the list's owner
+/// says `editor`. So an app from before (it says no role) lets nobody do more than was meant.
+pub(super) async fn invited_role(
+    tx: &impl GenericClient,
+    space: Uuid,
+    to: Uuid,
+    group: Option<Uuid>,
+    asked: Option<&str>,
+    by_owner: bool,
+) -> Result<Option<&'static str>, ApiError> {
+    if asked == Some("viewer") {
+        return Ok(Some("viewer"));
+    }
+    let raises = by_owner && asked == Some("editor");
+    let capped = tx
+        .query_opt(
+            "select 1 from space_groups
+               where space_id = $1 and group_id = $3 and role = 'viewer'
+             union all select 1 from pending_shares p join users u on u.email_hmac = p.email_hmac
+               where p.space_id = $1 and u.id = $2 and p.role = 'viewer' and p.expires_at > now()
+             union all select 1 from space_shares
+               where space_id = $1 and to_user = $2 and kind = 'invite' and role = 'viewer'
+                 and not $4
+             limit 1",
+            &[&space, &to, &group, &raises],
+        )
+        .await?;
+    Ok(capped.map(|_| "viewer"))
+}
+
 /// `share`: passes a list key to another user: an invitation (an owner or editor, to someone
 /// not in the list yet; replaces an earlier one), a new key version (the owner, to a member), or
-/// the key of the sender's profile space.
+/// the key of the sender's profile space. Returns the role an invitation got (`viewer` or none).
 pub(super) async fn share(
     db: &mut deadpool_postgres::Object,
     space: Uuid,
     from: Uuid,
     req: &ShareRequest,
-) -> Result<(), ApiError> {
+) -> Result<Option<&'static str>, ApiError> {
     // Share box v2 only (oy3ABmLw): `isShareBox`.
     if super::super::checks::first_byte(&req.sealed) != Some(2) {
         return Err(refused(StatusCode::UPGRADE_REQUIRED, "update"));
@@ -359,17 +407,23 @@ pub(super) async fn share(
     if req.kind == "invite" && membership.role == "editor" {
         let other = tx
             .query_opt(
-                "select 1 from space_shares where space_id = $1 and to_user = $2
+                "select role from space_shares where space_id = $1 and to_user = $2
                    and kind = 'invite' and from_user <> $3",
                 &[&space, &req.to, &from],
             )
             .await?;
-        if other.is_some() {
+        if let Some(other) = other {
             pending_done(&*tx, space, req.to).await?;
             tx.commit().await?;
-            return Ok(());
+            return Ok(viewer_of(other.try_get("role")?));
         }
     }
+    let role = if req.kind == "invite" {
+        let by_owner = membership.role == "owner";
+        invited_role(&*tx, space, req.to, req.group, req.role, by_owner).await?
+    } else {
+        None
+    };
     if req.kind != "key" {
         tx.execute(
             "delete from space_shares where space_id = $1 and to_user = $2 and kind = $3",
@@ -377,7 +431,6 @@ pub(super) async fn share(
         )
         .await?;
     }
-    let role = (req.role == Some("viewer")).then_some("viewer");
     tx.execute(
         "insert into space_shares (space_id, from_user, to_user, kind, sealed, group_id, role)
          values ($1, $2, $3, $4, $5, $6, $7)",
@@ -415,7 +468,7 @@ pub(super) async fn share(
         pending_done(&*tx, space, req.to).await?;
     }
     tx.commit().await?;
-    Ok(())
+    Ok(role)
 }
 
 /// `inviterMayInvite`: for a share `sh`, not an invitation, or one whose sender may still invite.
@@ -593,14 +646,24 @@ pub(super) async fn join_space(
             group = None;
         }
     }
-    tx.execute(
-        "insert into space_members (space_id, user_id, role, direct)
-         values ($1, $2, $3, $4)
-         on conflict (space_id, user_id) do update
-           set direct = space_members.direct or excluded.direct",
-        &[&space, &user, &role, &group.is_none()],
-    )
-    .await?;
+    // Joining again (through another group, or directly) never changes the role: whoever may only
+    // look stays that until the owner says otherwise. An agent joins with no more than its person
+    // may.
+    let joined = tx
+        .query_one(
+            "insert into space_members (space_id, user_id, role, direct)
+             values ($1, $2, case when exists (select 1 from users a
+                 join space_members m on m.user_id = a.owner_id and m.space_id = $1
+                 where a.id = $2 and m.role = 'viewer') then 'viewer' else $3 end, $4)
+             on conflict (space_id, user_id) do update
+               set direct = space_members.direct or excluded.direct
+             returning role",
+            &[&space, &user, &role, &group.is_none()],
+        )
+        .await?;
+    if joined.try_get::<_, &str>("role")? == "viewer" {
+        agents_look(tx, space, user).await?;
+    }
     match group {
         Some(g) => {
             tx.execute(
@@ -952,6 +1015,50 @@ pub(super) async fn make_owner(
     Ok(members)
 }
 
+/// The agents of someone who may only look: no more than they may.
+pub(super) async fn agents_look(
+    tx: &impl GenericClient,
+    space: Uuid,
+    user: Uuid,
+) -> Result<(), ApiError> {
+    tx.execute(
+        "update space_members set role = 'viewer'
+         where space_id = $1 and role = 'editor'
+           and user_id in (select id from users where owner_id = $2)",
+        &[&space, &user],
+    )
+    .await?;
+    Ok(())
+}
+
+/// Withdraws the invitations to a list that `user` sent (it gets a new key if anyone had one).
+/// Returns whom they were for.
+pub(super) async fn withdraw_sent(
+    tx: &impl GenericClient,
+    space: Uuid,
+    user: Uuid,
+) -> Result<Vec<Uuid>, ApiError> {
+    let gone = tx
+        .query(
+            "delete from space_shares
+             where space_id = $1 and from_user = $2 and kind = 'invite'
+             returning to_user",
+            &[&space, &user],
+        )
+        .await?;
+    tx.execute(
+        "delete from pending_shares where space_id = $1 and from_user = $2",
+        &[&space, &user],
+    )
+    .await?;
+    if !gone.is_empty() {
+        mark_rekey(tx, space).await?;
+    }
+    gone.iter()
+        .map(|r| r.try_get("to_user").map_err(Into::into))
+        .collect()
+}
+
 /// `setRole`: the owner makes a member, or someone invited, an editor or a viewer. A member who
 /// becomes a viewer loses the invitations they sent (and the list gets a new key). Returns the
 /// members to notify.
@@ -977,6 +1084,18 @@ pub(super) async fn set_role(
     if mine.role != "owner" {
         return Err(refused(StatusCode::FORBIDDEN, "not_owner"));
     }
+    // An agent acts for its person: no more than they may.
+    let above = tx
+        .query_opt(
+            "select 1 from users a join space_members m
+               on m.user_id = a.owner_id and m.space_id = $1 and m.role = 'viewer'
+             where a.id = $2",
+            &[&space, &user],
+        )
+        .await?;
+    if role == "editor" && above.is_some() {
+        return Err(refused(StatusCode::CONFLICT, "agent_follows_person"));
+    }
     let member = tx
         .execute(
             "update space_members set role = $1
@@ -985,14 +1104,7 @@ pub(super) async fn set_role(
         )
         .await?;
     if role == "viewer" {
-        // Their agents act for them: no more than they may.
-        tx.execute(
-            "update space_members set role = 'viewer'
-             where space_id = $1 and role = 'editor'
-               and user_id in (select id from users where owner_id = $2)",
-            &[&space, &user],
-        )
-        .await?;
+        agents_look(&*tx, space, user).await?;
     }
     let invited = if member > 0 {
         0
@@ -1009,26 +1121,9 @@ pub(super) async fn set_role(
         return Err(refused(StatusCode::CONFLICT, "not_member"));
     }
     let mut withdrawn = Vec::new();
+    // Who may only look invites nobody any more.
     if member > 0 && role == "viewer" {
-        let gone = tx
-            .query(
-                "delete from space_shares
-                 where space_id = $1 and from_user = $2 and kind = 'invite'
-                 returning to_user",
-                &[&space, &user],
-            )
-            .await?;
-        tx.execute(
-            "delete from pending_shares where space_id = $1 and from_user = $2",
-            &[&space, &user],
-        )
-        .await?;
-        if !gone.is_empty() {
-            mark_rekey(&*tx, space).await?;
-        }
-        for r in &gone {
-            withdrawn.push(r.try_get::<_, Uuid>("to_user")?);
-        }
+        withdrawn = withdraw_sent(&*tx, space, user).await?;
     }
     let mut notify = member_ids(&*tx, space).await?;
     tx.commit().await?;

@@ -1862,6 +1862,216 @@ with_db!(
     }
 );
 
+// "Can look" for groups and people invited by email (TZUZD20X).
+with_db!(
+    a_group_can_be_given_a_list_to_look_at_only,
+    async |url: String| {
+        let w = world(&url);
+        let people = [
+            w.user("ann").await,
+            w.user("bob").await,
+            w.user("cy").await,
+            w.user("dan").await,
+            w.user("eve").await,
+        ];
+        let [ann, bob, cy, dan, eve] = &people;
+        let (family, club) = (w.group(ann, &[bob, dan]).await, w.group(ann, &[dan]).await);
+        let list = w.list(ann).await;
+        let link = format!("/api/spaces/{list}/groups");
+        let to =
+            |group: Uuid, role: &str| Some(json!({ "group": group.to_string(), "role": role }));
+        let a = w.call(ann, "POST", &link, to(family, "viewer")).await;
+        assert_eq!(
+            (a.status, a.json()),
+            (StatusCode::OK, json!({ "role": "viewer" }))
+        );
+
+        // An app that says nothing of the role, or `editor`: a viewer all the same.
+        let share = json!({ "to": bob.sid, "kind": "invite", "sealed": SEALED,
+            "group": family.to_string(), "role": "editor" });
+        let shares = format!("/api/spaces/{list}/shares");
+        w.ok(ann, "POST", &shares, Some(share)).await;
+        assert_eq!(w.shares(bob).await[0]["role"], "viewer");
+        w.join(bob, list).await;
+        assert_eq!(w.role(list, bob).await, "viewer");
+        // Someone new in the group: in the bundle too.
+        w.invite_to_group(ann, family, eve, &[list]).await;
+        assert_eq!(
+            w.groups(eve).await["invites"][0]["shares"][0]["role"],
+            "viewer"
+        );
+        w.join_group(eve, family).await;
+        assert_eq!(w.role(list, eve).await, "viewer");
+        assert_eq!(
+            w.members(ann, list).await["viewerGroups"],
+            json!([family.to_string()])
+        );
+        let groups = w.groups(bob).await;
+        assert_eq!(groups["groups"][0]["spaces"][0]["role"], "viewer");
+
+        // Sharing it with the group again doesn't raise it, and a viewer shares and invites nobody.
+        let a = w.call(ann, "POST", &link, to(family, "editor")).await;
+        assert_eq!(a.json(), json!({ "role": "viewer" }));
+        let refused = async |who: &User, method: &str, path: &str, body: Value| {
+            let a = w.call(who, method, path, Some(body)).await;
+            assert!(
+                a.status.is_client_error(),
+                "{method} {path}: {} {}",
+                a.status,
+                a.body
+            );
+        };
+        let bobs = w.group(bob, &[]).await;
+        refused(bob, "POST", &link, json!({ "group": bobs.to_string() })).await;
+        let new = json!({ "email": "new@example.com" });
+        refused(bob, "POST", &format!("/api/spaces/{list}/pending"), new).await;
+        let familys = format!("{link}/{family}");
+        refused(bob, "PUT", &familys, json!({ "role": "editor" })).await;
+
+        // Dan comes in through both groups: he stays what he was, whatever the other group may do.
+        w.invite(ann, list, dan, Some(family)).await;
+        w.join(dan, list).await;
+        w.share_with_group(ann, list, club, &[]).await;
+        assert_eq!(w.role(list, dan).await, "viewer");
+        w.invite(ann, list, cy, None).await;
+        w.join(cy, list).await;
+        assert_eq!(w.role(list, cy).await, "editor");
+        refused(cy, "PUT", &familys, json!({ "role": "editor" })).await;
+
+        // The owner lets the family change it, then only look again: who is there only through it.
+        let role = |role: &str| Some(json!({ "role": role }));
+        w.ok(ann, "PUT", &familys, role("editor")).await;
+        for who in [bob, dan, eve] {
+            assert_eq!(w.role(list, who).await, "editor");
+        }
+        let fay = w.user("fay").await;
+        w.invite(bob, list, &fay, None).await;
+        w.ok(ann, "PUT", &familys, role("viewer")).await;
+        for (who, now) in [
+            (bob, "viewer"),
+            (dan, "viewer"),
+            (eve, "viewer"),
+            (cy, "editor"),
+        ] {
+            assert_eq!(w.role(list, who).await, now);
+        }
+        assert!(w.shares(&fay).await.is_empty());
+        assert!(w.rekey_at(list).await.is_some());
+        // The other group doesn't raise whom the family brought to look.
+        w.ok(ann, "PUT", &format!("{link}/{club}"), role("editor"))
+            .await;
+        assert_eq!(w.role(list, dan).await, "viewer");
+    }
+);
+
+with_db!(
+    an_address_can_be_invited_to_look_only,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let list = w.list(&ann).await;
+        w.invite(&ann, list, &cy, None).await;
+        w.join(&cy, list).await;
+        let path = format!("/api/spaces/{list}/pending");
+        let to = |role: Option<&str>| {
+            let mut body = json!({ "email": bob.email });
+            if let Some(role) = role {
+                body["role"] = json!(role);
+            }
+            Some(body)
+        };
+        let noted = async |by: &User, role: Option<&str>| {
+            let a = w.call(by, "POST", &path, to(role)).await;
+            assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+            let pending = w.members(&ann, list).await["pending"][0].clone();
+            assert_eq!(a.json()["role"], pending["role"]);
+            (
+                pending["id"].as_str().unwrap().to_owned(),
+                pending["role"] == "viewer",
+            )
+        };
+        assert!(noted(&ann, Some("viewer")).await.1);
+        // Again without a role, or by an editor: still to look. Only the owner raises it.
+        assert!(noted(&ann, None).await.1);
+        assert!(noted(&cy, Some("editor")).await.1);
+        assert!(!noted(&ann, Some("editor")).await.1);
+        let (id, _) = noted(&ann, None).await;
+        let one = format!("{path}/{id}");
+        let look = json!({ "role": "viewer" });
+        let a = w.call(&cy, "PUT", &one, Some(look.clone())).await;
+        assert_eq!(a.status, StatusCode::FORBIDDEN);
+        w.ok(&ann, "PUT", &one, Some(look)).await;
+        // The app that sends the invitation says an editor: the server knows better.
+        let share = json!({ "to": bob.sid, "kind": "invite", "sealed": SEALED, "role": "editor" });
+        let shares = format!("/api/spaces/{list}/shares");
+        w.ok(&ann, "POST", &shares, Some(share.clone())).await;
+        assert_eq!(w.shares(&bob).await[0]["role"], "viewer");
+        assert_eq!(w.members(&ann, list).await["pending"], json!([]));
+        // Sent again without a role it stays; an editor doesn't raise it; the owner does.
+        w.invite(&ann, list, &bob, None).await;
+        w.ok(&cy, "POST", &shares, Some(share.clone())).await;
+        assert_eq!(w.shares(&bob).await[0]["role"], "viewer");
+        w.ok(&ann, "POST", &shares, Some(share)).await;
+        assert_eq!(w.shares(&bob).await[0]["role"], Value::Null);
+        // A group's people have each list's role, not one of the group's.
+        let group = w.group(&ann, &[]).await;
+        let a = w
+            .call(
+                &ann,
+                "POST",
+                &format!("/api/groups/{group}/pending"),
+                to(Some("viewer")),
+            )
+            .await;
+        assert_eq!(a.status, StatusCode::BAD_REQUEST);
+    }
+);
+
+with_db!(
+    an_agent_may_never_do_more_than_its_person,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, bot) = (
+            w.user("ann").await,
+            w.user("bob").await,
+            w.user("bot").await,
+        );
+        let list = w.list(&ann).await;
+        let member = |u: &User| format!("/api/spaces/{list}/members/{}", u.sid);
+        let role = |role: &str| Some(json!({ "role": role }));
+        w.invite(&ann, list, &bob, None).await;
+        w.join(&bob, list).await;
+        w.invite(&ann, list, &bot, None).await;
+        let own = format!(
+            "update users set owner_id = '{}' where id = '{}'",
+            bob.sid, bot.sid
+        );
+        w.sql(&own).await;
+        w.ok(&ann, "PUT", &member(&bob), role("viewer")).await;
+        w.join(&bot, list).await;
+        assert_eq!(w.role(list, &bot).await, "viewer");
+        let a = w.call(&ann, "PUT", &member(&bot), role("editor")).await;
+        assert_eq!(a.status, StatusCode::CONFLICT, "{}", a.body);
+        // Raising the person doesn't raise the agent by itself; the owner may then.
+        w.ok(&ann, "PUT", &member(&bob), role("editor")).await;
+        assert_eq!(w.role(list, &bot).await, "viewer");
+        w.ok(&ann, "PUT", &member(&bot), role("editor")).await;
+        assert_eq!(w.role(list, &bot).await, "editor");
+        // Joining again never changes a role.
+        w.ok(&ann, "PUT", &member(&bob), role("viewer")).await;
+        let group = w.group(&ann, &[&bob]).await;
+        w.share_with_group(&ann, list, group, &[]).await;
+        w.sql(&format!(
+            "insert into space_shares (space_id, from_user, to_user, kind, sealed, group_id)
+             values ('{list}', '{}', '{}', 'invite', '{SEALED}', '{group}')",
+            ann.sid, bob.sid
+        ))
+        .await;
+        w.join(&bob, list).await;
+        assert_eq!(w.role(list, &bob).await, "viewer");
+    }
+);
+
 // The server refuses a handover told with an older key than the newest the owner sent (CmUuvtst).
 with_db!(
     a_handover_with_an_old_key_is_refused,
@@ -2226,6 +2436,17 @@ impl World {
         };
         let list = find(&find(&all["groups"], group).unwrap()["spaces"], list).unwrap();
         list["missing"].as_array().unwrap().clone()
+    }
+
+    async fn role(&self, list: Uuid, user: &User) -> String {
+        let db = self.pool.get().await.unwrap();
+        db.query_one(
+            "select role from space_members where space_id = $1 and user_id = $2",
+            &[&list, &user.id],
+        )
+        .await
+        .unwrap()
+        .get(0)
     }
 
     async fn no_new_keys_needed(&self) {
@@ -4094,7 +4315,7 @@ with_db!(
         let from = &ann.email;
         let list_mail = format!("{from} invited you to a list");
         assert_eq!(subjects(&bob, 1).await, [list_mail]);
-        let watch = format!("{from} invited you to watch");
+        let watch = format!("{from} wants to show you something");
         assert_eq!(subjects(&cy, 1).await, [watch]);
         let german = format!("{from} hat dich zu einer Liste eingeladen");
         assert_eq!(subjects(&dan, 1).await, [german]);

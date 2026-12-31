@@ -141,7 +141,7 @@ async fn mail_invitation(
     let Some(email) = lists::open_email(&state.data_key, sealed.as_deref())? else {
         return Ok(());
     };
-    // (6p0xZrPZ) A viewer is invited to watch (a routine), not to a list to work in.
+    // (6p0xZrPZ) A viewer is invited to look, not to a list to work in.
     let what = if viewer {
         InviteWhat::Watch
     } else {
@@ -169,7 +169,7 @@ async fn mail_pending(
     via: Via,
     token: Option<String>,
     locale: String,
-    group: bool,
+    what: InviteWhat,
 ) -> Result<(), ApiError> {
     let (Some(mail), Some(from_email)) = (&state.mail, &from.email) else {
         return Ok(());
@@ -194,10 +194,9 @@ async fn mail_pending(
         return Ok(());
     }
     let app_url = &state.config.app_url;
-    let join = if group {
-        JoinWhat::Group
-    } else {
-        JoinWhat::List
+    let join = match what {
+        InviteWhat::Group => JoinWhat::Group,
+        InviteWhat::List | InviteWhat::Watch => JoinWhat::List,
     };
     let sent = match account {
         Account::None => {
@@ -209,14 +208,7 @@ async fn mail_pending(
             locale,
             email,
             ..
-        } => {
-            let what = if group {
-                InviteWhat::Group
-            } else {
-                InviteWhat::List
-            };
-            send_invitation(mail, app_url, &email, from_email, &locale, what).await
-        }
+        } => send_invitation(mail, app_url, &email, from_email, &locale, what).await,
         // No confirmation link: it would confirm the address for whoever signed up with it.
         Account::Some { locale, email, .. } => {
             send_share_notice(mail, app_url, &email, from_email, &locale, join).await
@@ -367,10 +359,7 @@ impl ShareBody {
             .group
             .map(|g| checks::body_uuid(&g, "group"))
             .transpose()?;
-        let role = self
-            .role
-            .map(|r| checks::pick(&r, &["editor", "viewer"], "role"))
-            .transpose()?;
+        let role = checks::role(self.role.as_deref())?;
         Ok(ShareRequest {
             to,
             kind,
@@ -405,18 +394,13 @@ pub(super) async fn share(
             "too_many_profile_shares",
         ));
     }
-    {
+    let role = {
         let mut db = state.pool.get().await?;
-        lists::share(&mut db, space, user.id, &req).await?;
-    }
+        lists::share(&mut db, space, user.id, &req).await?
+    };
     notify(&state, &[req.to], None).await;
     if req.kind == "invite" {
-        let job = mail_invitation(
-            Arc::clone(&state),
-            user.clone(),
-            req.to,
-            req.role == Some("viewer"),
-        );
+        let job = mail_invitation(Arc::clone(&state), user.clone(), req.to, role.is_some());
         in_background("invitation", job);
     }
     Ok(no_content())
@@ -428,6 +412,8 @@ pub(super) struct PendingBody {
     email: String,
     #[serde(default, deserialize_with = "present")]
     locale: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    role: Option<String>,
 }
 
 /// `invitePending`: invites an address to a list or a group by email, with the same answer
@@ -440,6 +426,7 @@ async fn invite_pending(
 ) -> Result<Response, ApiError> {
     let email = schema::email(&body.email)?;
     let locale = schema::locale(body.locale.as_deref())?.map(str::to_owned);
+    let role = checks::role(body.role.as_deref())?;
     let me = &caller.session.user;
     let Some(via) = pending::pending_via(&state.config, state.mail.is_some()) else {
         return Err(refused(StatusCode::CONFLICT, "no_mail"));
@@ -454,9 +441,9 @@ async fn invite_pending(
     {
         return Err(refused(StatusCode::TOO_MANY_REQUESTS, "too_many_invites"));
     }
-    let token = {
+    let (token, role) = {
         let mut db = state.pool.get().await?;
-        pending::create_pending(&mut db, &state.data_key, target, me, &email, via).await?
+        pending::create_pending(&mut db, &state.data_key, target, me, &email, via, role).await?
     };
     // Without user discovery the invitee's devices are woken for the request (theirs only),
     // after the answer.
@@ -473,17 +460,29 @@ async fn invite_pending(
             }
         });
     }
+    let what = match (target, role) {
+        (Target::Group(_), _) => InviteWhat::Group,
+        (Target::Space(_), Some(_)) => InviteWhat::Watch,
+        (Target::Space(_), None) => InviteWhat::List,
+    };
+    let locale = locale.unwrap_or_else(|| "en".into());
     let job = mail_pending(
         Arc::clone(state),
         me.clone(),
         email,
         via,
         token,
-        locale.unwrap_or_else(|| "en".into()),
-        matches!(target, Target::Group(_)),
+        locale,
+        what,
     );
     in_background("pending invitation", job);
-    Ok(Json(json!({ "via": via.as_str() })).into_response())
+    // The role noted: an app that asked for a viewer knows from it that the server heard it (one
+    // from before doesn't say).
+    Ok(match role {
+        Some(role) => Json(json!({ "via": via.as_str(), "role": role })),
+        None => Json(json!({ "via": via.as_str() })),
+    }
+    .into_response())
 }
 
 /// POST /api/spaces/:id/pending: invites an address nobody with a confirmed email and a key uses
@@ -560,6 +559,27 @@ pub(super) struct RoleBody {
     role: String,
 }
 
+impl RoleBody {
+    fn check(&self) -> Result<&'static str, ApiError> {
+        checks::pick(&self.role, &["editor", "viewer"], "role")
+    }
+}
+
+/// PUT /api/spaces/:id/pending/:pending: the owner says how an address invited by email joins
+/// (TZUZD20X).
+pub(super) async fn set_pending_role(
+    State(state): State<AppRef>,
+    caller: Caller,
+    Path((id, pending_id)): Path<(String, String)>,
+    JsonBody(body): JsonBody<RoleBody>,
+) -> Result<Response, ApiError> {
+    let role = body.check()?;
+    let (space, id) = (path_id(&id)?, path_id(&pending_id)?);
+    let db = state.pool.get().await?;
+    pending::set_pending_role(&**db, space, caller.session.user.id, id, role).await?;
+    Ok(no_content())
+}
+
 /// PUT /api/spaces/:id/members/:user: the owner makes someone an editor or a viewer (6p0xZrPZ).
 pub(super) async fn set_role(
     State(state): State<AppRef>,
@@ -567,7 +587,7 @@ pub(super) async fn set_role(
     Path((id, user)): Path<(String, String)>,
     JsonBody(body): JsonBody<RoleBody>,
 ) -> Result<Response, ApiError> {
-    let role = checks::pick(&body.role, &["editor", "viewer"], "role")?;
+    let role = body.check()?;
     let (space, user) = (path_id(&id)?, path_id(&user)?);
     let users = {
         let mut db = state.pool.get().await?;
@@ -768,6 +788,11 @@ pub(crate) fn add(api: Api) -> Result<Api, BuildError> {
             "DELETE /api/spaces/:id/pending/:pending",
             withdraw_space_pending,
         )?
+        .route_with_limit(
+            "PUT /api/spaces/:id/pending/:pending",
+            1024,
+            set_pending_role,
+        )?
         .route(
             "DELETE /api/spaces/:id/members/:user",
             remove_member,
@@ -798,6 +823,7 @@ pub(crate) fn add(api: Api) -> Result<Api, BuildError> {
         .route_with_limit("POST /api/groups/:id/owner", 1024, groups::make_owner)?
         .route("DELETE /api/groups/:id", groups::end)?
         .route_with_limit("POST /api/spaces/:id/groups", 1024, groups::link)?
+        .route_with_limit("PUT /api/spaces/:id/groups/:group", 1024, groups::set_role)?
         .route("DELETE /api/spaces/:id/groups/:group", groups::unlink_route)?
         // Read-only links.
         .route("GET /api/spaces/:id/link", view_links::link_of)?

@@ -489,6 +489,11 @@ const SEED: [table: string, rows: Row[]][] = [
     [{ id: GI1, group_id: GR1, from_user: U1, to_user: U3, sealed: 'sealed-gi', _since: 57 }],
   ],
   ['space_groups', [{ space_id: L1, group_id: GR1, added_by: U1, created_at: at, _since: 57 }]],
+  // Shared with a group to look only (071, TZUZD20X)
+  [
+    'space_groups',
+    [{ space_id: L2, group_id: GR1, added_by: U1, role: 'viewer', created_at: at, _since: 71 }],
+  ],
   ['space_member_groups', [{ space_id: L1, user_id: U5, group_id: GR1, _since: 57 }]],
   ['space_group_optouts', [{ space_id: L1, user_id: U2, group_id: GR1, _since: 57 }]],
   [
@@ -853,6 +858,19 @@ const SEED: [table: string, rows: Row[]][] = [
         created_at: at,
         expires_at: '2026-10-15T12:00:00Z',
         _since: 58,
+      },
+      {
+        // To look only (071, TZUZD20X)
+        id: '00000000-0000-4000-8000-0000000000f5',
+        space_id: L1,
+        from_user: U1,
+        email_enc: bytes('sealed looking'),
+        email_hmac: bytes('hmac looking'),
+        via: 'email',
+        role: 'viewer',
+        created_at: at,
+        expires_at: '2026-10-15T12:00:00Z',
+        _since: 71,
       },
     ],
   ],
