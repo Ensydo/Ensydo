@@ -74,10 +74,10 @@ nonisolated extension TourTests {
     drag(200)
     drag(180)
     XCTAssertEqual(title.frame.minY, begin.minY, accuracy: 1, "it isn't back")
-    // Pulled down past the top.
+    // Pulled down past the top, not so far that Search opens.
     let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
     from.press(
-      forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 160)),
+      forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 110)),
       withVelocity: 120, thenHoldForDuration: 0.5)
     Thread.sleep(forTimeInterval: 1)
     XCTAssertEqual(title.frame.minY, begin.minY, accuracy: 1, "it isn't back from the pull")

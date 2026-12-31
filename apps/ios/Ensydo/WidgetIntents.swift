@@ -9,6 +9,8 @@ import OSLog
 enum WidgetAsks {
   /// The widget's name with iOS.
   nonisolated static let today = "today"
+  /// And the control's.
+  nonisolated static let add = "new-task"
 
   enum Place: Equatable {
     case today, newTask
@@ -97,4 +99,31 @@ struct OpenTaskIntent: AppIntent {
     WidgetAsks.open?(.task(id, of: store))
     return .result()
   }
+}
+
+/// The control's, in Control Center, on the lock screen or on the Action button. iOS opens an app
+/// from a control only by an `OpenIntent`, which has to say what it opens.
+/// https://developer.apple.com/documentation/widgetkit/creating-controls-to-perform-actions-across-the-system
+// @feature:capture.quick-settings-tile
+struct AddFromControlIntent: OpenIntent {
+  static let title: LocalizedStringResource = "New task"
+  static let isDiscoverable = false
+
+  @Parameter(title: "Page") var target: ControlPage
+
+  init() { target = .newTask }
+
+  @MainActor func perform() async throws -> some IntentResult {
+    WidgetAsks.open?(.newTask)
+    return .result()
+  }
+}
+
+nonisolated enum ControlPage: String, AppEnum {
+  case newTask
+
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Page"
+  static let caseDisplayRepresentations: [ControlPage: DisplayRepresentation] = [
+    .newTask: "New task"
+  ]
 }
