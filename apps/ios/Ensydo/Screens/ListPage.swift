@@ -125,7 +125,7 @@ struct ListPage: View {
         await session.tick(at: model.shown.model?.nextDayAt)
       }
     }
-    // One the core left as it was, or couldn't write.
+    // One that stays, that the core left as it was, or couldn't write.
     .task(id: dropped) {
       guard dropped != nil else { return }
       await model.written()
@@ -163,22 +163,21 @@ struct ListPage: View {
         }
         ListRoutines(list: list)
         // One run of headings and rows, so a row can be dragged from section to section.
-        let lines = dropped ?? list.lines(folded: model.folded)
-        ForEach(lines + [.end]) { one in
+        let lines = dropped ?? list.lines(folded: model.folded) + [.end]
+        ForEach(lines) { one in
           // All or none: a List lets nothing go at the place of a row that can't be moved itself.
           line(one, in: list).moveDisabled(picking.on || area || !list.sorts)
         }
         .onMove { from, to in
-          guard let from = from.first, let (drop, page) = list.dropping(
-              from, before: min(to, lines.count), of: lines)
-          else { return }
+          guard let from = from.first else { return }
+          let (drop, page) = list.letGo(from, before: to, of: lines)
           dropped = page
-          session.drop(drop, in: list.id)
+          if let drop { session.drop(drop, in: list.id) }
         }
         // @feature:tasks.add-drag-plus
         .dropDestination(for: String.self) { items, to in
           guard items.first == AddedFrom.plus else { return }
-          spot = list.adding(before: to, of: lines)
+          spot = list.adding(before: to, of: lines.filter { $0 != .end })
         }
         PageEdge(Jump.bottom)
       } else {
