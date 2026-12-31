@@ -577,7 +577,7 @@ export class SyncLoop {
       name: 'shopping lists',
       when: (c) => !!c.records?.some(isShoppingList),
       run: async (c) => {
-        if (await sortShoppingLists(c.engine)) this.app.changed();
+        if (await sortShoppingLists(c.engine, c.records!)) this.app.changed();
       },
     },
     {

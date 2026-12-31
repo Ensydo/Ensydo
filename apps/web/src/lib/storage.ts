@@ -827,9 +827,14 @@ export class DexieStorage implements StorageAdapter {
     // (The tag is a hash: what counts is the record's own parent.)
     return this.readAll(s, rows).filter(mine);
   }
-  async bySpace(spaceId: string) {
+  async bySpace(spaceId: string, pause?: () => Promise<void>) {
     const s = await this.sealer();
-    return this.readAll(s, await this.db.records.where('spaceId').equals(spaceId).toArray());
+    const rows = await this.db.records.where('spaceId').equals(spaceId).toArray();
+    return this.readAllInSteps(s, rows, pause);
+  }
+  /** What a list's whole history is read with ("You often buy"): nobody waits for it */
+  bySpaceInSteps(spaceId: string) {
+    return this.bySpace(spaceId, pauseForPage);
   }
   async listRecords() {
     // Every space's ID from the index alone, then those records: a list's ID is its space's.
