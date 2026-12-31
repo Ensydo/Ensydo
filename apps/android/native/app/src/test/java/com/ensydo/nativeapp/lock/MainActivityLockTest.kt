@@ -9,19 +9,25 @@ import android.view.View
 import androidx.lifecycle.ViewModelProvider
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.MainActivity
+import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.core.MoveGate
+import com.ensydo.nativeapp.screens.RealCore
 import com.ensydo.shared.Vault
 import java.io.File
+import java.net.ServerSocket
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import javax.crypto.KeyGenerator
+import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -139,5 +145,85 @@ class MainActivityLockTest {
         assertEquals("Buy oat milk", vm.quickAddAsk.value?.text)
         assertEquals(false, held(at).containsKey("held"))
         at.pause().stop().destroy()
+    }
+
+    private fun until(what: String, test: () -> Boolean) {
+        val end = System.currentTimeMillis() + 20_000
+        while (!test()) {
+            check(System.currentTimeMillis() < end) { "never: $what" }
+            settle()
+        }
+    }
+
+    /** A server that keeps what it was asked and knows no code. */
+    private class Asked : AutoCloseable {
+        private val socket = ServerSocket(0)
+        val url = "http://127.0.0.1:${socket.localPort}"
+        val posts = CopyOnWriteArrayList<String>()
+
+        init {
+            thread(isDaemon = true) {
+                runCatching {
+                    while (true) socket.accept().use { s ->
+                        val from = s.getInputStream().bufferedReader()
+                        val head = generateSequence { from.readLine()?.ifEmpty { null } }.toList()
+                        val length = head.firstNotNullOfOrNull { Regex("content-length: *(\\d+)", RegexOption.IGNORE_CASE).matchEntire(it) }?.groupValues?.get(1)?.toInt() ?: 0
+                        val body = CharArray(length).also { var n = 0; while (n < length) n += from.read(it, n, length - n).also { r -> check(r > 0) } }
+                        if (head.first().startsWith("POST")) posts += "${head.first().split(' ')[1]} ${String(body)}"
+                        s.getOutputStream().write("HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}".toByteArray())
+                    }
+                }
+            }
+        }
+
+        override fun close() = socket.close()
+    }
+
+    /**
+     * Signing in through the browser with this phone's tasks waiting and the lock on at once: the way
+     * back is behind the lock, which asks first; then the sign-in that was started goes on.
+     */
+    // @feature:account.app-handoff
+    @Test
+    fun aBrowserSignInGoesOnOnceItsOpen() = Asked().use { server ->
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        val at = Robolectric.buildActivity(MainActivity::class.java, Intent(app, MainActivity::class.java)).setup()
+        lock.open()
+        val vm = ViewModelProvider(at.get())[AppViewModel::class.java]
+        val now = { vm.states.value }
+        until("signed out") { now().phase == Phase.SignedOut }
+        vm.getStarted()
+        until("its Inbox") { now().phase == Phase.Ready && now().inboxId != null }
+        vm.startSyncing()
+        until("the tasks aside") { now().phase == Phase.SignedOut && now().localMoving && !now().signingIn && !now().localMoveBusy }
+
+        vm.signInWithBrowser(server.url)
+        var page: Uri? = null
+        until("the browser") {
+            generateSequence { shadowOf(app).nextStartedActivity }.mapNotNull { it.data }.firstOrNull { it.path == "/app-signin" }?.let { page = it }
+            page != null
+        }
+        val state = Uri.parse("https://x/?${page!!.encodedFragment}").getQueryParameter("s")
+        at.pause().stop()
+        settle()
+
+        at.newIntent(Intent(Intent.ACTION_VIEW, Uri.parse("com.ensydo.app://auth?code=c1&state=$state"), app, MainActivity::class.java))
+        at.restart().start().resume()
+        settle()
+        assertTrue(lock.locked.value)
+        assertEquals(emptyList<String>(), server.posts.filter { it.startsWith("/api/auth/app-token") })
+        assertTrue(now().browserAsked)
+
+        lock.open()
+        until("the code sent") { server.posts.any { it.startsWith("/api/auth/app-token") && "\"c1\"" in it } }
+        // (This server knows no code: said on the sign-in, not that none was waiting.)
+        until("answered") { !now().signingIn }
+        assertEquals("expired", now().signInError)
+        assertTrue(now().localMoving)
+        assertEquals(1, server.posts.count { it.startsWith("/api/auth/app-token") })
+        at.pause().stop().destroy()
+        Unit
     }
 }
