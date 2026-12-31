@@ -113,7 +113,7 @@ struct BoardView: View {
 
   @ViewBuilder private func heading(_ column: Board.Column, _ board: Board) -> some View {
     if let head = board.head(column) {
-      Heading(title: Words.name(head.name ?? ""), hint: "\(column.count)", mark: { EmptyView() }) {
+      Heading(title: Words.name(head.name ?? ""), hint: "\(column.count)", mark: { ShoppingMark(group: head.group) }) {
         SectionMenu(id: head.id ?? "", head: head, sideways: true)
       }
     } else if let key = column.key.group {
