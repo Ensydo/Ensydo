@@ -568,6 +568,7 @@ public final class Session {
   @ObservationIgnored let glancing: Glancing?
   @ObservationIgnored private let glance: ScreenModel<Glance>
   @ObservationIgnored private var glanced: Task<Void, Never>?
+  @ObservationIgnored let placed: PlacedLists?
   /// Whose tasks it shows: the store that's open, a restored one's too before it's kept.
   @ObservationIgnored private var glancingAt: String?
   @ObservationIgnored var ticking: Task<Void, Never>?
@@ -717,7 +718,9 @@ public final class Session {
     invitations = ScreenModel(.page(.invitations), hub)
     alarms = ScreenModel(.alarms, hub)
     glance = ScreenModel(.glance, hub)
-    glancing = widget.map(Glancing.init)
+    let glancing = widget.map(Glancing.init)
+    self.glancing = glancing
+    placed = glancing.map { [hub] in PlacedLists($0, hub) }
     newsCenter = notices
     reminders = notices.map { 
       Reminders(
@@ -1429,6 +1432,7 @@ public final class Session {
     if case .done(_, nil) = await run(["feature": "sync", "event": "sync", "now": now], call: "sync") {
       first.synced()
       guide.synced()
+      placed?.synced()
       tips.again()
       backUpIfDue()
       return true
@@ -1602,6 +1606,7 @@ public final class Session {
     newsing = Task { [screen = news.screen] in await screen.run() }
     if reminders != nil { alarming = Task { [alarms] in await alarms.run() } }
     if glancing != nil { glanced = Task { [glance] in await glance.run() } }
+    placed?.open(profile.store, whole: profile.server == nil)
     if profile.server != nil {
       // Shown while signed in, whatever page is open: by it the core knows the app itself is in
       // front, and gives the account its profile (`in_front_for_account`).
@@ -1786,6 +1791,7 @@ public final class Session {
     alarming?.cancel()
     glanced?.cancel()
     glancingAt = nil
+    placed?.close()
     fronting?.cancel()
     // One on its way out for good stays: its Undo can't be pressed any more.
     purging = []
@@ -2062,8 +2068,9 @@ public final class Session {
     }
     if let glancing {
       // A repeating task's next day is in the widget.
-      await briefly(.seconds(3)) { [glance] in
+      await briefly(.seconds(3)) { [glance, placed] in
         await glance.written()
+        await placed?.written()
         await glancing.done()
       }
     }
@@ -2072,7 +2079,7 @@ public final class Session {
   }
 
   /// Goes on once it's done or `time` is over.
-  private func briefly(_ time: Duration, _ does: @escaping @MainActor () async -> Void) async {
+  func briefly(_ time: Duration, _ does: @escaping @MainActor () async -> Void) async {
     await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
       let once = Once(done)
       Task {
