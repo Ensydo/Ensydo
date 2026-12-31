@@ -56,6 +56,7 @@
   const whyLeft: Record<KeepLeftWhy, () => string> = {
     trashed: m.import_keep_left_trashed,
     empty: m.import_keep_left_empty,
+    twice: m.import_keep_left_twice,
     broken: m.import_keep_left_broken,
     tooLong: m.import_keep_left_too_long,
     filesOff: m.import_keep_left_files_off,
@@ -165,11 +166,7 @@
   onchange={picked}
 />
 <SettingsGroup title="Google Keep">
-  <SettingsRow
-    label={m.import_file()}
-    desc={m.import_keep_desc()}
-    class="max-sm:flex-col max-sm:items-stretch max-sm:gap-3"
-  >
+  <SettingsRow label={m.import_file()} desc={m.import_keep_desc()} stacks>
     <Button
       size="sm"
       class="shrink-0 max-sm:w-full"
@@ -189,10 +186,7 @@
 <ImportProgressBar testid="{testid}-progress" />
 {#if preview && count && !brought}
   <SettingsGroup testid="{testid}-preview" note={m.import_keep_adds()}>
-    <SettingsRow
-      label={m.import_keep_found({ count })}
-      class="max-sm:flex-col max-sm:items-stretch max-sm:gap-3"
-    >
+    <SettingsRow label={m.import_keep_found({ count })} stacks>
       <Button size="sm" class="shrink-0 max-sm:w-full" onclick={() => void run()} disabled={busy}>
         {running ? m.import_running() : m.import_keep_go()}
       </Button>

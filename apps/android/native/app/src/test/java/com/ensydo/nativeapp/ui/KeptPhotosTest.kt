@@ -133,6 +133,25 @@ class KeptPhotosTest : NotesComposeTest() {
         assertEquals(1, hub.kept.value.size)
     }
 
+    // @feature:import.google-keep
+    @Test
+    fun signingOutStopsAnImportsPictures() {
+        val hub = FilesHub()
+        val a = actions(hub).also { it.sweep(now = 1) }
+        val all = listOf("a", "b", "c").map { KeepAttach("note-$it", "Keep/$it", it, "image/png", "2020-01-01T00:00:00.000Z") }
+        val opened = mutableListOf<String>()
+        // While the second is copied.
+        val open = { entry: String ->
+            opened += entry
+            if (entry == "Keep/b") a.forget()
+            entry.byteInputStream()
+        }
+        runBlocking { a.attachImported(all, open) {} }
+        assertEquals(listOf("Keep/a", "Keep/b"), opened)
+        assertFalse("nothing of it stays", a.unsent())
+        assertTrue(sent.isEmpty())
+    }
+
     /** What [a] keeps of an import of [names], all for one note; the start's sweep is done. Returns how many it couldn't keep. */
     private fun import(a: AttachActions, vararg names: String): Int {
         val all = names.mapIndexed { i, name -> KeepAttach("note", "Keep/$name", name, "image/webp", "2020-01-01T00:00:00.00${i}Z") }

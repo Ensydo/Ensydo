@@ -18,6 +18,7 @@
     <string name="import_keep_left">Was draußen bleibt</string>
     <string name="import_keep_left_trashed">Im Papierkorb von Keep</string>
     <string name="import_keep_left_empty">Notizen ohne Inhalt</string>
+    <string name="import_keep_left_twice">Dieselbe Notiz mehr als einmal</string>
     <string name="import_keep_left_broken">Nicht lesbare Notizen</string>
     <string name="import_keep_left_too_long">Zu lang für eine Notiz</string>
     <string name="import_keep_left_files_off">Bilder und Dateien: Nur ein Server kann sie aufbewahren</string>

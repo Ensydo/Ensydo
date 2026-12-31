@@ -1384,18 +1384,20 @@ fn keeps_notes_come_into_lists_of_their_own() {
     };
     assert_eq!((&a.item, &a.list), (&old, &archive));
     assert_eq!(a.entry, "Takeout/Keep/1.jpg");
-    assert_eq!(a.added_at, "2020-09-13T12:26:40.001Z");
+    // The note's own moment, and which file it is.
+    let digits = a.added_at.strip_prefix("2020-09-13T12:26:40.001").unwrap();
+    assert!(digits.len() == 13 && digits.ends_with('Z'), "{digits}");
 }
 
 #[test]
 fn importing_keep_again_brings_only_whats_new() {
     let mut w = World::new("me", NOON, &[], &json!(null), None);
-    keep(&mut w, takeout(&[]));
+    let first = keep(&mut w, takeout(&[]));
     let (old, _) = w.task("Old");
     // The picture came in; the note was changed and one put into the trash since.
     w.records.get_mut(&old).unwrap().payload.as_mut().unwrap()["fields"]["attachments"] = json!({
         "f1": { "t": "00000000100aadev1", "fields": { "name": "1.jpg",
-            "addedAt": "2020-09-13T12:26:40.001Z", "deletedAt": "2026-12-01T00:00:00.000Z" } },
+            "addedAt": first.attach[0].added_at, "deletedAt": "2026-12-01T00:00:00.000Z" } },
     });
     let (plan, _) = w.task("Plan");
     let fields = &mut w.records.get_mut(&plan).unwrap().payload.as_mut().unwrap()["fields"];
@@ -1419,6 +1421,47 @@ fn importing_keep_again_brings_only_whats_new() {
         assert_eq!(&w.records[id], r);
     }
     assert!(others(&w).iter().all(|r| before.contains_key(&r.id)));
+}
+
+/// Pictures added to a note in Keep, or taken off it, since the last import: the new ones come,
+/// the ones here don't come twice, and they stay in their order.
+#[test]
+fn a_picture_is_the_same_wherever_it_is_on_its_note() {
+    let with = |pictures: &[&str]| {
+        let paths: Vec<Value> = pictures.iter().map(|p| json!({ "filePath": p })).collect();
+        let mut input = takeout(&[("album", json!({ "title": "Album", "attachments": paths }))]);
+        for name in ["1.jpg", "2.jpg", "3.jpg"] {
+            input.entries.push(ensydo_kernel::keep::KeepEntry {
+                name: format!("Takeout/Keep/{name}"),
+                size: Some(5),
+            });
+        }
+        input
+    };
+    // Brings `pictures` in and attaches what comes; which ones came.
+    let bring = |w: &mut World, pictures: &[&str]| -> Vec<String> {
+        let made = keep(w, with(pictures));
+        let (album, _) = w.task("Album");
+        let mine = made.attach.iter().filter(|a| a.item == album);
+        let mine: Vec<_> = mine.collect();
+        let times: Vec<&str> = mine.iter().map(|a| a.added_at.as_str()).collect();
+        assert!(times.is_sorted(), "{times:?}");
+        let fields = &mut w.records.get_mut(&album).unwrap().payload.as_mut().unwrap()["fields"];
+        if fields["attachments"].is_null() {
+            fields["attachments"] = json!({});
+        }
+        for a in &mine {
+            fields["attachments"][&a.name] = json!({ "t": "00000000100aadev1", "fields": {
+                "name": a.name, "addedAt": a.added_at, "deletedAt": null } });
+        }
+        mine.iter().map(|a| a.name.clone()).collect()
+    };
+    let mut w = World::new("me", NOON, &[], &json!(null), None);
+    assert_eq!(bring(&mut w, &["1.jpg", "2.jpg"]), ["1.jpg", "2.jpg"]);
+    assert!(bring(&mut w, &["2.jpg", "1.jpg"]).is_empty());
+    // The first one taken off, another in the place of the second.
+    assert_eq!(bring(&mut w, &["2.jpg", "3.jpg"]), ["3.jpg"]);
+    assert!(bring(&mut w, &["3.jpg"]).is_empty());
 }
 
 /// Deleting the lists undoes an import; importing again leaves what's in the trash there.
