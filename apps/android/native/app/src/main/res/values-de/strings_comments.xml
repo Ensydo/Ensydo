@@ -8,6 +8,7 @@
     <string name="comment_edit">Kommentar bearbeiten</string>
     <string name="comment_delete">Kommentar löschen</string>
     <string name="toast_comment_deleted">Kommentar gelöscht</string>
+    <string name="comment_gone">Dieser Kommentar wurde nicht gefunden. Es wurde nichts geändert.</string>
     <string name="comment_placeholder">Kommentar schreiben</string>
     <string name="comment_send">Kommentar senden</string>
     <string name="comment_reply">Antworten…</string>

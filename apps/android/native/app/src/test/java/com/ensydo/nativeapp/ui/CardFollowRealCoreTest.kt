@@ -282,6 +282,11 @@ class CardFollowRealCoreTest {
         comment(vm, there, null)
         vm.undo(vm.undoToast.value!!)
         comment(vm, there) { it.body == "oat milk" }
+
+        // One that's nowhere is said not to be found, never that it was deleted.
+        vm.deleteComment(id, shown.copy(id = "nowhere", at = "2020-01-01T10:00:00.000Z"))
+        until("that it wasn't found") { vm.undoToast.value?.kind == "commentGone" }
+        comment(vm, there) { it.body == "oat milk" }
     }
 
     /** The id of the one task in [list], once it's there. */

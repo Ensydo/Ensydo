@@ -1153,7 +1153,12 @@ impl Run {
         if !mine.is_empty() && self.rng.chance(50) {
             let (id, body) = mine[self.rng.below(mine.len())].clone();
             if self.rng.chance(25) {
-                let e = Event::Comments(Comments::Delete { now, id, on: None });
+                let e = Event::Comments(Comments::Delete {
+                    now,
+                    id,
+                    was: None,
+                    on: None,
+                });
                 self.act(d, e, &format!("deletes comment {body}"), true);
             } else {
                 let was = Some(body.clone());
