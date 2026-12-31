@@ -16,9 +16,9 @@ extension XCUIElement {
 }
 
 extension XCUIElement {
-  /// Taps it once it stands still, as a person does: a tap goes where it was found, and what's
-  /// still sliding in is elsewhere by then. Gives where it was tapped.
-  @MainActor @discardableResult func tapAtRest() -> CGRect {
+  /// Waits until it stands still, as a person does: a tap goes where it was found, and what's
+  /// still sliding in is elsewhere by then. Gives where it stands.
+  @MainActor @discardableResult func rest() -> CGRect {
     var last = frame
     for _ in 0..<40 {
       Thread.sleep(forTimeInterval: 0.2)
@@ -26,8 +26,14 @@ extension XCUIElement {
       if now == last { break }
       last = now
     }
-    tap()
     return last
+  }
+
+  /// Taps it once it stands still. Gives where it was tapped.
+  @MainActor @discardableResult func tapAtRest() -> CGRect {
+    let there = rest()
+    tap()
+    return there
   }
 }
 
