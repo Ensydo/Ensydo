@@ -122,3 +122,37 @@ test('import: a progress bar, still there after Settings is closed and opened ag
   await expect(tasks(a).first()).toHaveText('Task 0');
   await ctx.close();
 });
+
+// @feature:import.merge-choice
+test(
+  'import on a narrow phone in German: both answers for a list with the same name fit (NRcqH8CU)',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 320, height: 740 },
+    });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-import-narrow-${Date.now()}`, async (s) => {
+      await s.list('Groceries');
+    });
+    // German, as chosen in Settings (setUp waits for the English Inbox).
+    await a.evaluate(() => localStorage.setItem('ensydo:language', 'de'));
+    await a.goto('/settings/import');
+    await a.getByTestId('import-source-ticktick').click();
+    await a.getByTestId('import-file').setInputFiles({
+      name: 'backup.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(csv([row('', 'Groceries', 'Milk', 't1')])),
+    });
+    const answers = a
+      .getByTestId('import-preview')
+      .getByRole('radiogroup', { name: 'Groceries' })
+      .getByRole('radio');
+    await expect(answers).toHaveText(['Beide behalten', 'Zu meiner hinzufügen']);
+    for (const answer of await answers.all())
+      expect(await answer.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await ctx.close();
+  },
+);
