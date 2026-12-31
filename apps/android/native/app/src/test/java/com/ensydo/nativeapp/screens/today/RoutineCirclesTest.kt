@@ -20,6 +20,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.screens.routines.ListRoutine
+import com.ensydo.nativeapp.screens.routines.RoutineSpot
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
@@ -114,6 +116,25 @@ class RoutineCirclesTest : NotesComposeTest() {
         val (r1, r2) = sampleTodayRoutines
         val new = r2.copy(id = "new")
         assertEquals(listOf(r1.id, r2.id, "new"), steady(listOf(r1.id, r2.id), listOf(r2, new, r1.copy(done = true))).map { it.id })
+    }
+
+    /** The one made where + was let go stands there, whatever was ticked since; any other new one as the core has it (g2TSR48S). */
+    // @feature:habits.today-strip
+    @Test
+    fun aNewCircleStandsWhereThePlusWasLetGo() {
+        val some = sampleTodayRoutines.first()
+        fun now(vararg ids: String) = ids.map { some.copy(id = it) }
+        fun order(before: String, now: List<ListRoutine>, by: RoutineSpot.Beside?) = steady(before.map { "$it" }, now, by).joinToString("") { it.id }
+        fun by(id: String, before: Boolean) = RoutineSpot.Beside(id, before, category = "")
+        // a and b ticked, let go before c.
+        assertEquals("abnc", order("abc", now("n", "c", "a", "b"), by("c", before = true)))
+        // b ticked, let go before c and after it.
+        assertEquals("abnc", order("abc", now("a", "n", "c", "b"), by("c", before = true)))
+        assertEquals("abcn", order("abc", now("a", "c", "n", "b"), by("c", before = false)))
+        // One that came in from another device isn't by it in the core's order.
+        assertEquals("abcn", order("abc", now("b", "c", "n", "a"), by("b", before = true)))
+        // The one it was let go by is gone.
+        assertEquals("anb", order("abc", now("a", "n", "b"), by("c", before = true)))
     }
 
     // @feature:habits.today-strip
