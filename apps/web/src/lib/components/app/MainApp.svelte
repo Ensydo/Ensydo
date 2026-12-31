@@ -50,7 +50,7 @@
   import { usedColors } from '#lib/lists.js';
   import { prefs } from '#lib/prefs.svelte.js';
   import { remPx } from '#lib/root-style.js';
-  import { sidebarScale, sidebarWidth } from '#lib/sidebar-width.js';
+  import { shownWidth, sidebarScale, sidebarWidth } from '#lib/sidebar-width.js';
   import { sectionGroups, type Task } from '#lib/tasks.js';
   import { prepareListsLater } from '#lib/search-warm.js';
 
@@ -205,7 +205,7 @@
   const sidebarOut = $derived(shell.mdUp && sidebarPref.current);
   /** Desktop: the sidebar's width (its edge drags: SidebarHandle), this device's */
   let sidebarW = $state(sidebarWidth(prefs.sidebarWidth.current));
-  /** Large text in the browser: as much wider (read once, it's set before the app starts) */
+  /** Large text in the browser: as much wider (read once: a change in Settings shows here after a reload) */
   const sidebarBy = sidebarScale(remPx());
   let sidebarDragging = $state(false);
   // The tool changing, before the page updates: the details panel's coming and going sees it
@@ -421,7 +421,7 @@
      or in the side panel. -->
 <SidebarUI.Provider
   class="overflow-hidden pt-safe-top pr-safe-right pl-safe-left"
-  style="--sidebar-width: {sidebarW * sidebarBy}px;"
+  style="--sidebar-width: {shownWidth(sidebarW, sidebarBy)}px;"
   bind:open={() => sidebarPref.current, (v) => (sidebarPref.current = v)}
 >
   <Guard where="sidebar">
@@ -574,7 +574,7 @@
 {#if !phone}<UndoDock
     phone={false}
     lift={sel.picked.size ? 56 : 0}
-    left={sidebarOut ? sidebarW * sidebarBy : STRIP}
+    left={sidebarOut ? shownWidth(sidebarW, sidebarBy) : STRIP}
   />{/if}
 
 <!-- Phones: Undo and notes are a card above the nav bar (MobileNav, UndoCard; ScOtX8Qb). While a task

@@ -103,3 +103,46 @@ test('a wide window with large text: the sidebar is as much wider, its edge foll
   await a.reload();
   await expect.poll(width).toBe(before + 100);
 });
+
+// @feature:views.sidebar
+test('the outline before the app loads has the app’s sidebar, at any text size', async ({
+  browser,
+}) => {
+  const c = await browser.newContext({
+    viewport: { width: 1700, height: 950 },
+    serviceWorkers: 'block',
+  });
+  const a = await c.newPage();
+  await list(a, 'outline');
+  let go = () => {};
+  let held = Promise.resolve();
+  await a.route('**/*.js', async (r) => {
+    await held;
+    await r.continue();
+  });
+  for (const [browserPx, own, kept] of [
+    [16, 'normal', 300],
+    [16, 'xlarge', 270],
+    [20, 'normal', 290],
+    [32, 'normal', 270],
+    [32, 'large', 400],
+  ] as const) {
+    await textSize(a, browserPx);
+    await a.evaluate(
+      ([own, kept]) => {
+        localStorage.setItem('ensydo:text-size', JSON.stringify(own));
+        localStorage.setItem('ensydo:sidebar-w', JSON.stringify(kept));
+      },
+      [own, kept] as const,
+    );
+    held = new Promise((done) => (go = done));
+    await a.reload({ waitUntil: 'commit' });
+    const outline = a.locator('#boot-shell .bs-side');
+    await expect(outline).toBeVisible();
+    const before = (await box(outline)).width;
+    go();
+    const side = a.locator('[data-slot=sidebar-container]');
+    await expect(side).toBeVisible();
+    expect((await box(side)).width, `${browserPx} px, ${own}, ${kept}`).toBe(before);
+  }
+});
