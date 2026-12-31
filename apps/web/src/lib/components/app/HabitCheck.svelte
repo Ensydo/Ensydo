@@ -20,8 +20,9 @@
    * `sm`: about as big as a task's checkbox (rows beside tasks), `md`: a habit's card.
    * Routines (4hmBGNL8): amounts fill it by fraction too ("12 / 20 pages"); Avoid's ring logs a
    * slip (asked first: HabitUi.tap) and fills calm orange with the day's slips. A touch long press
-   * opens the day's Add sheet (`onhold`). `ring`: Today's circles, a ring that fills round the
-   * routine's icon (`children`; RoutineCircle). What a tap does is the caller's (`ontap`, HabitUi.tap).
+   * opens the day's Add sheet (`onhold`; from Today's circles the details). `ring`: Today's circles,
+   * a ring that fills round the routine's icon (`children`; RoutineCircle). What a tap does is the
+   * caller's (`ontap`, HabitUi.tap).
    */
   let {
     habit,
@@ -36,7 +37,7 @@
     today: string;
     /** A tap; false when it only asked (a slip, who did it): no bounce then */
     ontap: () => boolean | void;
-    /** A long press (touch): the day's Add sheet */
+    /** A long press (touch): the day's Add sheet, or the details */
     onhold?: () => void;
     size?: 'sm' | 'md' | 'lg' | 'ring';
     children?: Snippet;

@@ -56,6 +56,21 @@ describe('steadyOrder', () => {
     expect(ids(steadyOrder(['a', 'b'], of('b', 'n', 'a')))).toBe('abn');
     expect(ids(steadyOrder(['a', 'b'], of('n', 'b', 'a')))).toBe('nab');
   });
+  it('puts one where + was let go, whatever the stored order', () => {
+    const drop = (before: string, now: string, routine: string, left: boolean) =>
+      ids(
+        steadyOrder([...before], of(...now), (r) =>
+          r.id === 'n' ? { routine, before: left } : null,
+        ),
+      );
+    // b ticked while shown: stored last, shown between.
+    expect(drop('abc', 'ancb', 'c', true)).toBe('abnc');
+    // b done when it opened and unticked since: shown last, stored between.
+    expect(drop('acb', 'abnc', 'b', false)).toBe('acbn');
+    expect(drop('acb', 'abnc', 'c', true)).toBe('ancb');
+    // Beside one gone since: after the one it follows.
+    expect(drop('ab', 'anb', 'x', true)).toBe('anb');
+  });
   it('leaves out the ones gone', () => {
     expect(ids(steadyOrder(['a', 'b', 'c'], of('c', 'a')))).toBe('ac');
   });

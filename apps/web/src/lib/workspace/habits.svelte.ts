@@ -528,7 +528,14 @@ export class HabitUi {
       spot,
     );
     this.create(place?.listId, place?.category, place?.order);
+    this.#dropped = place && 'routine' in spot ? { order: place.order, spot } : null;
   };
+
+  /** The last routine + was let go beside, and the place the new one is stored at */
+  #dropped: { order: string; spot: { routine: string; before: boolean } } | null = null;
+
+  /** Beside which routine + was let go for `h` (known by its place: it's new when this is asked) */
+  droppedBy = (h: Habit) => (this.#dropped?.order === h.order ? this.#dropped.spot : null);
 
   /**
    * Phones: Habit from what the blue + offers when held (iDxDy60T): once its sheet has gone, a new
