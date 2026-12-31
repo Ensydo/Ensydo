@@ -25,15 +25,12 @@ struct EnsydoApp: App {
             if Launch.ownNews, let task = await session.add(NewsDesk.sample, from: .other) {
               session.news.sampleOwn(task)
             }
-            switch Launch.link {
+            switch Launch.links.first {
             case "comment": HomeActions.shared.link = await session.demoCommentLink()
-            case let path?:
-              Task {
-                try? await Task.sleep(for: .seconds(Launch.linkIn))
-                HomeActions.shared.link = URL(string: "https://app.ensydo.com\(path)")
-              }
-            case nil: break
+            case "diagram": HomeActions.shared.link = await session.demoDiagramLink()
+            default: Launch.follow(0)
             }
+            Launch.followOthers()
             Launch.filled = true
             Launch.tellFilled()
             if Launch.startSync { _ = await session.startSyncing() }
@@ -211,10 +208,26 @@ enum Launch {
   static let list = UserDefaults.standard.string(forKey: "list")
   static let tag = UserDefaults.standard.string(forKey: "tag")
   static let card = UserDefaults.standard.string(forKey: "card")
-  /// `-demo YES -link /settings/tags`: opened with a link to that; `-link comment`: to a comment.
-  static let link = UserDefaults.standard.string(forKey: "link")
-  /// `-linkin 15`: that link comes so many seconds later, with something open already.
-  static let linkIn = UserDefaults.standard.double(forKey: "linkin")
+  /// `-demo YES -link /settings/tags`: opened with a link to that; `-link comment`: to a comment;
+  /// `-link diagram`: to a task with a diagram. `-link comment,/upcoming`: the next one comes when the
+  /// UI test says so, with something open already.
+  static let links = (UserDefaults.standard.string(forKey: "link") ?? "").split(separator: ",").map(String.init)
+  private static var followed = 0
+  static func follow(_ at: Int) {
+    guard links.indices.contains(at) else { return }
+    HomeActions.shared.link = URL(string: "https://app.ensydo.com\(links[at])")
+  }
+  static func followOthers() {
+    guard links.count > 1 else { return }
+    let next = Notification.Name("com.ensydo.ios.next-link")
+    Session.listen(for: next)
+    NotificationCenter.default.addObserver(forName: next, object: nil, queue: .main) { _ in
+      MainActor.assumeIsolated {
+        followed += 1
+        follow(followed)
+      }
+    }
+  }
   /// `-demo YES -routines YES`: the demo with routines too.
   static let routines = UserDefaults.standard.bool(forKey: "routines")
   /// `-tab routines -routinesview week`: how the Routines page is shown; the table without it.
