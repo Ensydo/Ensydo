@@ -366,6 +366,23 @@ class ListWidgetTest {
         assertNull(off { WidgetPlaces.of(c, w) })
     }
 
+    @Test
+    fun aRemovedWidgetsListIsntKept() {
+        val gone = placed(shop, groceries())
+        placed(home, model("Home", listOf(task("call")), day(today, at(0))))
+        off { WidgetPlaces.put(c, gone, shop) }
+        ListWidget().onReceive(c, Intent(AppWidgetManager.ACTION_APPWIDGET_DELETED).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, gone))
+        until { off { GlanceBook.load(c, shop) } == null }
+        assertNull(off { WidgetPlaces.of(c, gone) })
+        assertNotNull(off { GlanceBook.load(c, home) })
+    }
+
+    @Test
+    fun whileTheAppHasTheCoreItSaysItCouldnt() {
+        // (`live` is set: the app is open.)
+        assertFalse(off { ReminderActions.widgets(c) })
+    }
+
     /** The frame with its first rows, as the launcher puts them together. */
     private fun picture(widget: Int, name: String) {
         val v = drawn(widget)

@@ -173,7 +173,8 @@ pub(super) fn concerns(view: &ViewData, cx: &Cx, place: &GlancePlace, t: &Obj) -
     }
 }
 
-/// The widget of `place`; `None` when its list is gone: deleted, or not shared any more.
+/// The widget of `place`; `None` when its list is gone: deleted, archived (out of the lists a task
+/// can go to) or not shared any more.
 pub(super) fn build(
     rows: &Rows<'_>,
     view: &ViewData,
@@ -191,7 +192,7 @@ pub(super) fn build(
         (GlancePlace::Upcoming, _) => None,
         (_, id) => {
             let f = &view.all_lists.get(id?)?.fields;
-            if truthy(f.get("deletedAt")) {
+            if truthy(f.get("deletedAt")) || truthy(f.get("archivedAt")) {
                 return None;
             }
             Some(f)
@@ -227,6 +228,13 @@ pub(super) fn build(
 /// Today's: the Today widget's rows.
 fn today(view: &ViewData, settings: Option<&Obj>, cx: &Cx) -> GlanceList {
     let g = super::glance::build(view, settings, cx);
+    let due = super::glance::due(view, cx);
+    let until = |day: &str| {
+        due.iter()
+            .filter_map(|t| first(t))
+            .take_while(|d| text(d, "date") <= day)
+            .count()
+    };
     GlanceList {
         place: GlancePlace::Today,
         name: None,
@@ -238,6 +246,7 @@ fn today(view: &ViewData, settings: Option<&Obj>, cx: &Cx) -> GlanceList {
             .days
             .into_iter()
             .map(|d| GlanceListDay {
+                more: until(&d.date).saturating_sub(d.rows.len()),
                 date: d.date,
                 items: d
                     .rows
@@ -250,7 +259,6 @@ fn today(view: &ViewData, settings: Option<&Obj>, cx: &Cx) -> GlanceList {
                         late: r.late,
                     })
                     .collect(),
-                more: 0,
             })
             .collect(),
         time_format: g.time_format,
@@ -291,7 +299,7 @@ fn list_lines<'v>(rows: &Rows<'_>, view: &'v ViewData, cx: &Cx, id: &str) -> Opt
     )
 }
 
-/// Upcoming as it is on `day`, by date.
+/// Upcoming as it is on `day`: pinned tasks first, as on its page, then by date.
 fn upcoming_lines<'v>(view: &'v ViewData, day: &str) -> Lines<'v> {
     let mut tasks: Vec<&Obj> = view
         .lists
@@ -302,6 +310,9 @@ fn upcoming_lines<'v>(view: &'v ViewData, day: &str) -> Lines<'v> {
         .filter(|t| !is_note(t) && in_upcoming(t, day))
         .collect();
     sort_tasks(view, &mut tasks, Sorting::Due, Dir::Asc, day);
+    let (mut pinned, tasks): (Vec<_>, Vec<_>) =
+        tasks.into_iter().partition(|t| truthy(t.get("pinnedAt")));
+    pinned.sort_by(|a, b| cmp_utf16(text(a, "pinnedAt"), text(b, "pinnedAt")));
     let mut keyed: Vec<_> = tasks
         .into_iter()
         .map(|t| {
@@ -320,7 +331,7 @@ fn upcoming_lines<'v>(view: &'v ViewData, day: &str) -> Lines<'v> {
         (Some((a, _)), Some((b, _))) => cmp_utf16(a, b),
         _ => Ordering::Equal,
     });
-    keyed
+    pinned.into_iter().map(|t| (t, None)).chain(keyed).collect()
 }
 
 /// A day's lines as items: the first [`MAX_ROWS`] tasks, a heading where it changes.
