@@ -9,7 +9,7 @@ struct CompletedView: View {
 
   private var wontdo: Bool { list.look.wontdo }
   private var name: String {
-    wontdo ? String(localized: "Won’t do") : String(localized: "Completed")
+    wontdo ? String(localized: "wontdo.page") : String(localized: "Completed")
   }
 
   var body: some View {
@@ -18,7 +18,7 @@ struct CompletedView: View {
         if page.hasWontdo == true || wontdo {
           Picker("Shows", selection: .init(get: { wontdo }, set: { list.show(wontdo: $0) })) {
             Text("Completed").tag(false)
-            Text("Won’t do").tag(true)
+            Text("wontdo.page").tag(true)
           }
           .pickerStyle(.segmented)
           .padding(.horizontal, 16)
