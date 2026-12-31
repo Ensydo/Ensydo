@@ -476,12 +476,14 @@
                     data-testid="settings-profile-card"
                     onclick={() => show('profile')}
                   >
-                    <MemberAvatar
-                      userId={app.me?.id}
-                      email={app.me?.email ?? ''}
-                      class="size-11"
-                      fallbackClass="text-base font-medium"
-                    />
+                    <span class="contents" aria-hidden="true">
+                      <MemberAvatar
+                        userId={app.me?.id}
+                        email={app.me?.email ?? ''}
+                        class="size-11"
+                        fallbackClass="text-base font-medium"
+                      />
+                    </span>
                     <!-- (Leaves the Sync button its room; the chevron stays at the end) -->
                     <span class={cn('flex min-w-0 flex-1 flex-col', app.local && 'pe-16')}>
                       <span class="truncate font-medium">{m.settings_profile()}</span>
@@ -601,12 +603,14 @@
                       data-testid="settings-profile-card"
                       onclick={() => show('profile')}
                     >
-                      <MemberAvatar
-                        userId={app.me?.id}
-                        email={app.me?.email ?? ''}
-                        class="size-8"
-                        fallbackClass="text-xs font-medium"
-                      />
+                      <span class="contents" aria-hidden="true">
+                        <MemberAvatar
+                          userId={app.me?.id}
+                          email={app.me?.email ?? ''}
+                          class="size-8"
+                          fallbackClass="text-xs font-medium"
+                        />
+                      </span>
                       <span
                         class={cn(
                           'flex min-w-0 flex-1 flex-col leading-tight',

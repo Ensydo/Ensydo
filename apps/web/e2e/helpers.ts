@@ -1357,7 +1357,7 @@ export const openHistory = async (
 export const settingsTab = (page: Page, name: string) =>
   page
     .getByRole('tab', { name })
-    .and(page.locator(name === 'Profile' ? '*' : ':not(#settings-tab-profile)'))
+    .and(page.locator(name.startsWith('Profile') ? '*' : ':not(#settings-tab-profile)'))
     .click();
 /** The sync state: on desktop the account's badge at the top of the sidebar. */
 export const syncStatus = (page: Page) => page.locator('[data-testid=sync-status]:visible').first();

@@ -437,10 +437,12 @@
   {/if}
 {/snippet}
 
+<!-- (On a heading that folds, the heading's own name says it.) -->
 {#snippet faint()}
   {#if hint}
     <span
       class="text-subtle-foreground min-w-0 shrink-[9] truncate text-sm font-normal"
+      aria-hidden={ontoggle ? true : undefined}
       data-testid="group-hint">{hint}</span
     >
   {/if}

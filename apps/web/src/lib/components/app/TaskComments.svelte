@@ -830,10 +830,11 @@
         class="{surface} hover:bg-accent active:bg-accent absolute inset-x-0 bottom-0 flex gap-2.5 pt-3 pb-2 text-left"
         data-testid="comments-latest"
         data-sticky-bottom
-        aria-label={m.comments_show({ count: task.comments.length })}
         onclick={showLatest}
       >
-        <MemberAvatar userId={latest.author} {email} class="mt-0.5 size-6" />
+        <span class="contents" aria-hidden="true">
+          <MemberAvatar userId={latest.author} {email} class="mt-0.5 size-6" />
+        </span>
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="flex items-center gap-1.5 text-xs">
             <span class="font-medium"

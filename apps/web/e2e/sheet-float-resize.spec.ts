@@ -19,7 +19,7 @@ test(
     await a.getByRole('button', { name: 'Add a task' }).click();
     const draft = a.getByTestId('new-task-card');
     await draft.getByLabel('Title').fill('Buy stamps');
-    await draft.getByRole('button', { name: 'When', exact: true }).tap();
+    await draft.getByRole('button', { name: /^When\b/ }).tap();
     const menu = a.getByTestId('due-editor');
     await expect(menu).toHaveAttribute('data-state', 'open');
     // Resting: its bottom doesn't move any more.

@@ -258,7 +258,10 @@ test("the date menu's Cancel puts back what the menu changed, and only that", as
     return list.tasks['Rent']!;
   });
   await tasks(page).getByTestId('task-title').click();
-  await page.getByTestId('task-detail').getByRole('button', { name: 'When', exact: true }).click();
+  await page
+    .getByTestId('task-detail')
+    .getByRole('button', { name: /^When\b/ })
+    .click();
   await page.getByTestId('due-editor').locator('[data-row=repeat]').click();
   await page.getByTestId('repeat-unit').getByRole('radio', { name: 'Week', exact: true }).click();
   await t.ends({ repeat: { freq: 'weekly' } });
@@ -300,7 +303,10 @@ test("the date menu's Cancel puts back each selected task's own dates", async ({
       .getByTestId('task-title')
       .filter({ hasText: title })
       .click({ modifiers: ['ControlOrMeta'] });
-  await page.getByTestId('batch-bar').getByRole('button', { name: 'When', exact: true }).click();
+  await page
+    .getByTestId('batch-bar')
+    .getByRole('button', { name: /^When\b/ })
+    .click();
   await page.getByTestId('due-editor').locator('[data-row=deadline]').click();
   for (const n of [3, 4]) {
     await pickDay(page.locator('[data-due-panel]'), localDay(n));

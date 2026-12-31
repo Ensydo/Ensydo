@@ -6,6 +6,7 @@
   import { tip } from '#lib/tip.js';
   import { slowed } from '#lib/animation-speed.js';
   import { m } from '#lib/i18n.js';
+  import { named } from '#lib/named.js';
   import Bell from '@lucide/svelte/icons/bell';
   import Check from '@lucide/svelte/icons/check';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
@@ -141,6 +142,17 @@
     at?: Element | null;
   } = $props();
   const label = $derived(iconOnly && focus === 'deadline' ? m.deadline() : m.when());
+  /** What the button shows is set, for its name ("When: Today, 3:00 PM") */
+  const set = $derived.by(() => {
+    if (iconOnly) return text;
+    const parts: string[] = [];
+    if (given) parts.push(dueLabel(given, today, duration));
+    else if (someday) parts.push(m.view_someday());
+    if (deadline) parts.push(m.deadline_label({ when: deadlineLabel(deadline, today) }));
+    if (repeat) parts.push(m.repeats());
+    if (anyReminder) parts.push(m.reminders());
+    return parts.join(', ');
+  });
 
   // Phones get a bottom sheet (same breakpoint as the task details sheet).
   const phone = new IsMobile(640);
@@ -717,7 +729,7 @@
     {...props}
     variant={!given && !someday && !deadline ? 'muted' : 'ghost'}
     size={triggerSize ?? (iconOnly && !text ? 'icon-sm' : 'sm')}
-    aria-label={label}
+    aria-label={named(label, set)}
     {...tip(iconOnly ? label : undefined)}
     data-kind={iconOnly ? focus : 'start'}
     class={cn(!iconOnly && '-ml-2', triggerClass)}
@@ -734,11 +746,11 @@
         <span class="text-muted-foreground" aria-hidden="true">→</span>
         <!-- (In the chip's own colour, which TaskDetailFooter picks: VBFnoNnj) -->
         <Hourglass />
-        <span data-testid="when-deadline">{deadlineLabel(deadline, today)}</span>
+        <span data-testid="when-deadline" aria-hidden="true">{deadlineLabel(deadline, today)}</span>
       {/if}
     {:else if deadline}
       <Hourglass />
-      <span data-testid="when-deadline">{dueByLabel(deadline, today)}</span>
+      <span data-testid="when-deadline" aria-hidden="true">{dueByLabel(deadline, today)}</span>
     {:else}
       <CalendarDays />{m.when()}
     {/if}

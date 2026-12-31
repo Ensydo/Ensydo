@@ -39,8 +39,10 @@
           data-testid="start-fold"
         >
           <span class="flex-1 text-start font-medium">{m.start_title()}</span>
-          <span class="text-primary-text font-medium tabular-nums" data-testid="start-progress"
-            >{progress}</span
+          <span
+            class="text-primary-text font-medium tabular-nums"
+            aria-hidden="true"
+            data-testid="start-progress">{progress}</span
           >
           <ChevronUp class="size-4" />
         </RowButton>

@@ -86,7 +86,7 @@ test('phones: a tapped mark stays text and the keyboard stays up', async ({ brow
   await marks.tap();
   await expect(marks).toHaveCount(0);
   await expect(title).toBeFocused();
-  await expect(sheet.getByRole('button', { name: 'When', exact: true })).not.toHaveText(/Mon/);
+  await expect(sheet.getByRole('button', { name: /^When\b/ })).not.toHaveText(/Mon/);
   await ctx.close();
 });
 
