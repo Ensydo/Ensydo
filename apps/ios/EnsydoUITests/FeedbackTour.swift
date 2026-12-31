@@ -1,3 +1,4 @@
+import Vision
 import XCTest
 
 /// Settings › Feedback in the demo, which sends nothing: what's written waits in its thread.
@@ -57,5 +58,53 @@ nonisolated extension TourTests {
       app.descendants(matching: .any).matching(
         NSPredicate(format: "label CONTAINS 'Screenshot'")).firstMatch.exists,
       "the picture isn't with it")
+  }
+
+  /// The one the app takes itself: grey, with a switch for the text, and the form's only after Done.
+  // @feature:feedback.screenshot-take
+  @MainActor func testFeedbackTakesAScreenshot() throws {
+    /// What can be read in the picture as it's shown.
+    func read(_ picture: XCUIElement) throws -> String {
+      let request = VNRecognizeTextRequest()
+      request.minimumTextHeight = 0.005
+      let image = try XCTUnwrap(picture.screenshot().image.cgImage)
+      try VNImageRequestHandler(cgImage: image).perform([request])
+      return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+        .joined(separator: "\n")
+    }
+    let app = XCUIApplication()
+    // Settings open over Browse.
+    app.launchArguments = ["-demo", "YES", "-tab", "lists", "-settings", "yourfeedback", "-feedback", "YES"]
+    app.start()
+    let take = app.buttons["take screenshot"]
+    XCTAssert(take.waitForExistence(timeout: 20), "no form")
+    take.tap()
+    let picture = app.any("feedback picture")
+    XCTAssert(picture.waitForExistence(timeout: 30), "nothing was taken")
+    let text = app.switches["show own text"]
+    XCTAssertEqual(text.value as? String, "0", "the text shows at first")
+    Thread.sleep(forTimeInterval: 2)
+    let grey = try read(picture)
+    XCTAssert(grey.contains("Upcoming"), "the app's own text is gone: \(grey)")
+    XCTAssertFalse(
+      grey.localizedCaseInsensitiveContains("Groceries"), "a list's name can be read: \(grey)")
+    text.switches.firstMatch.tap()
+    let on = NSPredicate(format: "value == '1'")
+    wait(for: [XCTNSPredicateExpectation(predicate: on, object: text)], timeout: 5)
+    Thread.sleep(forTimeInterval: 2)
+    let full = try read(picture)
+    XCTAssert(
+      full.localizedCaseInsensitiveContains("Groceries"), "the lists' names don't show: \(full)")
+    text.switches.firstMatch.tap()
+    app.buttons["Cancel"].firstMatch.tap()
+    XCTAssert(take.waitForExistence(timeout: 10), "it's the form's without Done")
+
+    take.tap()
+    XCTAssert(picture.waitForExistence(timeout: 30), "nothing was taken again")
+    Thread.sleep(forTimeInterval: 1)
+    app.buttons["blacked out"].tap()
+    XCTAssert(app.buttons["black out"].waitForExistence(timeout: 15), "it isn't in the form")
+    XCTAssertFalse(take.exists)
+    Thread.sleep(forTimeInterval: 1)
   }
 }
