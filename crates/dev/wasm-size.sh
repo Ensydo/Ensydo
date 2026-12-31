@@ -15,7 +15,7 @@ while read -r probe budget; do
   [[ -z "$probe" || "$probe" == \#* ]] && continue
   crate=${probe%%/*}
   example=${probe#*/}
-  cargo build --quiet --release --target "$target" -p "$crate" --example "$example"
+  cargo --config ensydo-wasm/shim/size.toml build --quiet --release --target "$target" -p "$crate" --example "$example"
   file="$dir/$target/release/examples/$example.wasm"
   raw=$(wc -c <"$file")
   gz=$(gzip -9 -c "$file" | wc -c)
