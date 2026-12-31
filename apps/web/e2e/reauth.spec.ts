@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { expect, type Page } from '@playwright/test';
 import {
   account,
@@ -9,12 +8,12 @@ import {
   ownAddress,
   settingsTab,
   setUp,
+  signedInLongAgo,
   signUpWithCode,
   syncNow,
   tasks,
   test,
   serverCli,
-  emailHmacHex,
 } from './helpers';
 
 /*
@@ -32,36 +31,8 @@ const port = 8790 + instance * 10;
 const passkeyOrigin =
   process.env.E2E_BASE_URL?.replace('127.0.0.1', 'localhost') ?? `http://localhost:${port}`;
 
-const databaseUrl =
-  process.env.E2E_DATABASE_URL ??
-  `postgres://ensydo:ensydo@127.0.0.1:55432/ensydo_e2e${instance ? `_${instance}` : ''}`;
-
 /** The server's admin command line, on the e2e database (admin.spec.ts). */
 const cli = (...args: string[]) => serverCli([...args]);
-
-/** Every session of `email` signed in an hour ago, as if the user had been on for a while. */
-function signedInLongAgo(email: string) {
-  const script = `
-    import postgres from 'postgres';
-    const sql = postgres(process.env.DATABASE_URL, { onnotice: () => {} });
-    await sql\`update sessions set authed_at = now() - interval '1 hour'
-      where user_id = (select id from users where email_hmac = decode(\${process.argv[1]}, 'hex'))\`;
-    await sql.end();`;
-  execFileSync(
-    'pnpm',
-    [
-      '--filter',
-      '@ensydo/web',
-      'exec',
-      'node',
-      '--input-type=module',
-      '-e',
-      script,
-      emailHmacHex(email),
-    ],
-    { env: { ...process.env, DATABASE_URL: databaseUrl } },
-  );
-}
 
 /** Chromium's virtual authenticator: a platform passkey with PRF. */
 async function authenticator(page: Page) {

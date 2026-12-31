@@ -36,15 +36,15 @@
     <string name="calendar_event_answer_organizer">organisiert</string>
     <string name="calendar_event_make_task">Aufgabe daraus machen</string>
     <string name="calendar_event_task_made">Aufgabe im Eingang angelegt</string>
-    <string name="calendar_event_task_show">Zeigen</string>
+    <string name="calendar_event_task_show">Anzeigen</string>
     <string name="calendar_event_add_to_calendar">Zum Kalender hinzufügen</string>
     <!-- What the calendar shows (the web's CalendarLayers, phone sheet) -->
-    <string name="calendar_layers">Im Kalender zeigen</string>
+    <string name="calendar_layers">Im Kalender anzeigen</string>
     <!-- Android only: switches in the calendar's menu, done tasks and declined events. -->
     <string name="calendar_completed">Erledigte</string>
     <string name="calendar_declined">Abgelehnte</string>
     <!-- Android only: the handle that puts the switch between views away in Month, for TalkBack. -->
-    <string name="calendar_show_views">Ansichten zeigen</string>
+    <string name="calendar_show_views">Ansichten anzeigen</string>
     <string name="calendar_hide_views">Ansichten ausblenden</string>
     <string name="calendar_lists">Listen</string>
     <string name="calendar_habits">Routinen</string>
@@ -52,9 +52,9 @@
     <string name="calendar_deadlines">Fristen</string>
     <string name="area_default">Persönlich</string>
     <string name="area_shared_with_you">Mit dir geteilt</string>
-    <string name="calendar_show_all_in">Alle %1$s zeigen</string>
+    <string name="calendar_show_all_in">Alle %1$s anzeigen</string>
     <string name="calendar_hide_all_in">Alle %1$s ausblenden</string>
-    <string name="show_row_only">Nur das zeigen</string>
+    <string name="show_row_only">Nur das anzeigen</string>
     <string name="show_row_hidden">%1$d ausgeblendet</string>
     <string name="show_status_show_all">Alle an</string>
     <string name="show_status_hide_all">Alle aus</string>

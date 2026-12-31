@@ -52,6 +52,7 @@ exception. Headings:
 - **`<h3>` inside a panel**: `text-sm font-medium`.
 
 Muted text has three steps: `text-foreground`, `text-muted-foreground`, `text-subtle-foreground`.
+Days of other months in the calendar are `text-other-month`.
 Not `/60`, `/70`, `opacity-70` on text: opacity is for states (disabled, fading out).
 
 ## Colour
@@ -87,7 +88,7 @@ buttons). A task's checkbox uses `rounded-tick` (32% of its size, the same in th
 ## Measures
 
 Sizes several places share that are no step of the spacing (kit.css "Measures"): `max-h-menu` (60vh),
-`max-h-popover` (70vh), `max-h-dialog` / `-dialog-tall` / `-dialog-full` (85, 90, 92dvh) and
+`max-h-popover` (70vh), `max-h-dialog` / `-dialog-tall` / `-dialog-full` (85, 90, 92dvh), `h-dialog-steps` (a dialog of steps) and
 `max-h-menu-full` for what floats and scrolls; `border-mark` and `ring-mark` (1.5 px) for a line that
 marks something; `size-tick` for a row's checkbox on phones; `min-h-check-line` for a checklist's line there; `h-bar-thin` (3 px);
 `leading-event` / `-event-phone` and `h-event-phone` for a calendar's bars; `stroke-bold` for the icon in a filled button.

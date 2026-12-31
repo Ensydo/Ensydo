@@ -160,7 +160,7 @@ for (const scheme of ['light'] as ('light' | 'dark')[]) {
       await a
         .getByTestId('inline-detail')
         .filter({ visible: true })
-        .getByRole('button', { name: 'When', exact: true })
+        .getByRole('button', { name: /^When\b/ })
         .click();
       await expectWhole(a, 'when', scheme);
       await close(a);

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { createHabit } from '@ensydo/kernel';
-import { clippedEdges, localDay, reload, settled, setUp, test } from './helpers';
+import { clippedEdges, localDay, settled, setUp, test, todayAsBoard } from './helpers';
 
 // 3CA8rO8T: on a board (Today's, a list's), the habits are its first column, built as its other
 // columns are, and checked in from there ..
@@ -39,13 +39,7 @@ for (const phone of [false, true])
       s.open('/today');
     });
     // Today as a board (kept on this device, Sk7dTdLv).
-    await a.evaluate(() =>
-      localStorage.setItem(
-        'ensydo:list-looks',
-        JSON.stringify({ 'view:today': { layout: 'board' } }),
-      ),
-    );
-    await reload(a);
+    await todayAsBoard(a);
     const tap = (el: Locator) => (phone ? el.tap() : el.click());
 
     // Today: Habits is the first column, before the tasks' (no block above the board any more).

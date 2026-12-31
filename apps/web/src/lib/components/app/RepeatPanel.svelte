@@ -101,11 +101,11 @@
   const days = $derived(value?.freq === 'weekly' ? ruleDays(value, start) : []);
   const startDay = $derived(value ? monthDay(value, start) : 1);
 
-  const STEP = {
-    daily: m.repeat_step_days,
-    weekly: m.repeat_step_weeks,
-    monthly: m.repeat_step_months,
-    yearly: m.repeat_step_years,
+  const EVERY = {
+    daily: m.repeat_every_days,
+    weekly: m.repeat_every_weeks,
+    monthly: m.repeat_every_months,
+    yearly: m.repeat_every_years,
   };
   function step(by: number) {
     if (!value) return;
@@ -247,11 +247,10 @@
 
     {#if !workdays}
       <div
-        class={cn('flex items-center gap-2.5 text-meta', large && 'text-row')}
+        class={cn('flex items-center text-meta', large && 'text-row')}
         role="group"
         aria-label={m.interval()}
       >
-        <span>{m.repeat_every()}</span>
         <span class="bg-fill-quiet flex items-center rounded-control">
           <WhenButton
             look="step"
@@ -262,11 +261,12 @@
           >
             <Minus />
           </WhenButton>
+          <!-- The whole phrase: "Every day", not "Every 1 day". Wide enough that + stays put. -->
           <span
-            class="min-w-6 text-center font-semibold tabular-nums"
+            class={cn('min-w-32 text-center font-semibold tabular-nums', large && 'min-w-40')}
             data-testid="repeat-interval"
           >
-            {value.interval}
+            {EVERY[value.freq]({ count: value.interval })}
           </span>
           <WhenButton
             look="step"
@@ -278,7 +278,6 @@
             <Plus />
           </WhenButton>
         </span>
-        <span>{STEP[value.freq]({ count: value.interval })}</span>
       </div>
     {/if}
 

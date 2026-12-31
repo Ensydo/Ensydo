@@ -190,15 +190,15 @@ const de: Record<keyof typeof en, string> = {
   welcome: 'Öffne diese Aufgabe und lies die Beschreibung',
   'welcome.body':
     'Eine **Aufgabe** hat einen Titel, eine Beschreibung in Markdown und Felder für Datum, Priorität, Tags und mehr. Die Stecknadel hält sie oben in ihrer Liste.',
-  'welcome.cl1': 'Hake diese Zeile ab: eine Checkliste ist eine schnelle Liste in einer Aufgabe',
+  'welcome.cl1': 'Hake diese Zeile ab: Eine Checkliste ist eine schnelle Liste in einer Aufgabe',
   'welcome.cl2': 'Dann diese',
   'welcome.cl3': 'Klicke auf den Text einer Zeile, um sie zu ändern',
   where: 'Wo ist was?',
   'where.body':
     'Desktop: die Seitenleiste, oben mit dem Umschalter **Listen**, **Routinen** und **Kalender**. Handy: In **Übersicht** findest du Listen, Routinen und Kalender. Strg/⌘+K findet alles.',
-  routines: 'Verfolge eine Gewohnheit in Routinen',
+  routines: 'Halte in Routinen fest, was du regelmäßig tust',
   'routines.body':
-    'Eine Routine ist etwas zum **Tun**, **Vermeiden** oder eine **Pflicht**, die du täglich festhältst, mit Serie. **Routinen** findest du in der Seitenleiste, am Handy in der Übersicht.',
+    'Eine Routine hältst du täglich fest, mit Serie: etwas zum **Tun**, zum **Lassen** oder eine **Hausarbeit**. **Routinen** findest du in der Seitenleiste, am Handy in der Übersicht.',
   nested: 'Listen liegen in Bereichen',
   'nested.body':
     'Diese Listen liegen im Bereich *Rundgang*. Ziehe eine Liste in der Seitenleiste auf einen anderen Bereich oder wähle in ihrem Menü **In Bereich verschieben**.',
@@ -240,7 +240,7 @@ const de: Record<keyof typeof en, string> = {
   'sec.views': 'Heute, Heute Abend, Irgendwann',
   evening: 'Heute Abend: etwas für nach der Arbeit',
   'evening.body':
-    '*Heute* hat einen Teil **Heute Abend**. Drücke `E` oder schreibe beim Anlegen "heute Abend".',
+    '*Heute* hat einen Teil **Heute Abend**. Drücke `E` oder schreibe beim Anlegen „heute Abend“.',
   someday: 'Irgendwann: Ukulele lernen',
   'someday.body':
     '**Irgendwann** parkt eine Aufgabe außerhalb von *Heute* und *Jederzeit*, bis sie ein Datum bekommt.',
@@ -255,15 +255,15 @@ const de: Record<keyof typeof en, string> = {
     'Ziehst du einen Block, ändert sich seine Uhrzeit. Ziehe an der Unterkante, um die Dauer zu ändern.',
   cal2: 'Mittagessen mit Sam',
   'cal2.body': 'Eine einfache Aufgabe mit Uhrzeit und einer Stunde Dauer.',
-  cal3: 'Plan: zieh eine Aufgabe ohne Uhrzeit auf den Tag',
+  cal3: 'Planen: Zieh eine Aufgabe ohne Uhrzeit auf den Tag',
   'cal3.body':
-    'Öffne **Plan** in der Kalender-Leiste: Dort steht, was noch einzuplanen ist. Lege eine Aufgabe auf den Tag, um ihr eine Uhrzeit zu geben.',
+    'Öffne **Planen** in der Kalender-Leiste: Dort steht, was noch einzuplanen ist. Lege eine Aufgabe auf den Tag, um ihr eine Uhrzeit zu geben.',
 
   'list.organising': 'Ordnen',
   'list.organising.body':
     'Tags, Prioritäten, Unteraufgaben, Checklisten, Anheften und erledigte Aufgaben.',
   'sec.tags': 'Tags und Priorität',
-  tag1: 'Viele Aufgaben können denselben Tag haben: klicke auf #tour',
+  tag1: 'Viele Aufgaben können denselben Tag haben: Klicke auf #tour',
   'tag1.body':
     'Füge einen Tag in der Aufgabe hinzu oder tippe `#zuhause` in den Titel. Ein Tag zeigt seine Aufgaben aus allen Listen.',
   tag2: 'Hohe Priorität mit Tag und Datum',
@@ -277,13 +277,13 @@ const de: Record<keyof typeof en, string> = {
   'sec.subtasks': 'Unteraufgaben und Checklisten',
   subs: 'Wochenendausflug planen (mit Unteraufgaben)',
   'subs.body':
-    '**Unteraufgaben** sind echte Aufgaben mit eigenen Daten und Tags, unter dieser eingerückt.',
+    '**Unteraufgaben** sind echte Aufgaben mit eigenem Datum und eigenen Tags, unter dieser eingerückt.',
   sub1: 'Zugfahrkarte buchen',
   sub2: 'Tasche packen',
   sub3: 'Wetter prüfen',
   checklist: 'Einkaufsliste (eine Checkliste, keine Unteraufgaben)',
   'checklist.body':
-    'Eine **Checkliste** sind nur Zeilen zum Abhaken, ohne Daten. Füge eine mit `X` hinzu.',
+    'Eine **Checkliste** sind nur Zeilen zum Abhaken, ohne Datum. Füge eine mit `X` hinzu.',
   'checklist.cl1': 'Hafermilch',
   'checklist.cl2': 'Brot',
   'checklist.cl3': 'Tomaten',
@@ -330,13 +330,13 @@ const de: Record<keyof typeof en, string> = {
   'card2.body':
     'Spalten sind Abschnitte: Benenne sie um oder füge mit dem + am rechten Rand weitere hinzu.',
   card3: 'Daran arbeite ich',
-  'card3.body': 'Daten und Prioritäten funktionieren auch hier.',
+  'card3.body': 'Datum und Priorität funktionieren auch hier.',
   card4: 'Fertige Karten sammeln sich in der letzten Spalte',
   'card4.body': 'Erledigte Aufgaben lassen sich in den Ansichtseinstellungen der Liste ausblenden.',
 
-  'list.keys': 'Tastatur & Schnelleingabe',
+  'list.keys': 'Tastatur & Schnell hinzufügen',
   'list.keys.body': 'Tastenkürzel, die Befehlspalette und eine Aufgabe in einer Zeile tippen.',
-  'list.quick': 'Schnelleingabe',
+  'list.quick': 'Schnell hinzufügen',
   'list.quick.body': 'Eine ganze Aufgabe in einer Zeile, mit Datum, Tags und allem.',
   'sec.keyboard': 'Tastatur und Befehlspalette',
   palette: 'Drücke Strg/⌘+K und tippe ein paar Buchstaben',
@@ -350,15 +350,15 @@ const de: Record<keyof typeof en, string> = {
   keys: 'Öffne eine Aufgabe und drücke C, S, ⇧S oder 0–3',
   'keys.body':
     '`C` erledigt, `S` heute, `⇧S` morgen, `E` heute Abend, `W` Wann, `⇧W` Frist, `0`–`3` Priorität, `M` verschiebt. `?` zeigt alle Tastenkürzel.',
-  'sec.quick': 'Schnelleingabe',
-  quick1: 'Aufgabe anlegen: "Mama anrufen morgen 17 Uhr #zuhause !hoch {Freitag}"',
+  'sec.quick': 'Schnell hinzufügen',
+  quick1: 'Aufgabe anlegen: „Mama anrufen morgen 17 Uhr #zuhause !hoch {Freitag}“',
   'quick1.body':
     'Schreibe Datum oder Uhrzeit, `#tag`, `!hoch`, `!mittel` oder `!niedrig`, `~Liste` und eine Frist in Klammern: `{Freitag}`.',
-  quick2: 'Aufgabe anlegen: "Miete zahlen jeden Monat"',
-  'quick2.body': 'Auch Wiederholungen gehen: "jeden Montag", "alle 2 Wochen", "täglich".',
-  quick3: 'Aufgabe anlegen: "Kino heute Abend ~Rundgang"',
+  quick2: 'Aufgabe anlegen: „Miete zahlen jeden Monat“',
+  'quick2.body': 'Auch Wiederholungen gehen: „jeden Montag“, „alle 2 Wochen“, „täglich“.',
+  quick3: 'Aufgabe anlegen: „Kino heute Abend ~Rundgang“',
   'quick3.body':
-    '"heute Abend" legt sie in *Heute Abend*. `~Rundgang` legt sie in eine Liste nach Namen.',
+    '„heute Abend“ legt sie in *Heute Abend*. `~Rundgang` legt sie in eine Liste nach Namen.',
 
   filter: filterNames.de,
 };
@@ -400,13 +400,13 @@ export const showcaseTouch: Record<ShowcaseLocale, Partial<Record<ShowcaseKey, s
       'Eine Aufgabe mit **Startdatum** erscheint an diesem Tag in *Heute*. Ändere es mit dem Chip **Wann** in der offenen Aufgabe.',
     'deadline.body':
       'Die **Frist** ist vom Start unabhängig: Der Start sagt, wann du anfängst, die Frist, wann es zu spät ist. Setze sie über **Wann**.',
-    'evening.body': '*Heute* hat einen Teil **Heute Abend**. Schreibe beim Anlegen "heute Abend".',
+    'evening.body': '*Heute* hat einen Teil **Heute Abend**. Schreibe beim Anlegen „heute Abend“.',
     'checklist.body':
-      'Eine **Checkliste** sind nur Zeilen zum Abhaken, ohne Daten. Füge eine über **⋯** hinzu.',
+      'Eine **Checkliste** sind nur Zeilen zum Abhaken, ohne Datum. Füge eine über **⋯** hinzu.',
     'pinned.body': 'Hefte eine Aufgabe über **⋯** an: Sie steht immer zuerst.',
     'note.body':
       'Notizen sind zum Aufbewahren: Ideen, Protokolle, ein Rezept. Sie haben Tags und eine Beschreibung, aber nichts zu erledigen.',
-    tag1: 'Viele Aufgaben können denselben Tag haben: tippe auf #tour',
+    tag1: 'Viele Aufgaben können denselben Tag haben: Tippe auf #tour',
     'tag2.body':
       'Die **Priorität** hat vier Stufen. Das Kästchen ist danach gefärbt, und Ansichten können danach sortieren.',
   },

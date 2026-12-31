@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { CARD_MOVE_KEYS, MOVE_KEYS } from '#lib/move-key.js';
+  import { named } from '#lib/named.js';
   import { oneLine } from '#lib/one-line.js';
   import { areaLabel } from '#lib/areas.svelte.js';
   import { actionLabel } from '#lib/telemetry-span.js';
   import { ROW_TITLE } from '#lib/task-title.js';
-  import { plainTitle } from '#lib/links.js';
   import { tip } from '#lib/tip.js';
   import { SectionIcon } from '#lib/section-icon.js';
   import {
@@ -33,7 +34,7 @@
   import { unreadComments, type Task } from '#lib/tasks.js';
   import { taskMenu, type TaskMenuActions } from '#lib/task-menu.svelte.js';
   import TitleText from './TitleText.svelte';
-  import { titleParts } from '#lib/links.js';
+  import { plainTitle, titleParts } from '#lib/links.js';
   import { app } from '#lib/app.svelte.js';
   import { checking, flashing, flashLit, foldHidden, taskMotion } from '#lib/motion.svelte.js';
   import { untrack } from 'svelte';
@@ -463,8 +464,10 @@
 {@render row(menu ? { oncontextmenu: openMenu } : {})}
 
 {#snippet row(props: Record<string, unknown>)}
+  <!-- (listitem said outright: a long list draws its rows in blocks, WindowedRows.) -->
   <li
     {...props}
+    role="listitem"
     class={cn(
       // Cards scroll the board sideways and are dragged as a whole; rows swipe sideways.
       'group relative rounded-md',
@@ -608,7 +611,6 @@
       onclick={(e) => {
         // The row's empty space opens the task too, beside the title's paragraph as well (the
         // title is the button for the keyboard). Its buttons, links and fields do their own thing.
-        // (Only inside the row: the row's own sortable item is a [role=button] too.)
         const own = (el: Element | null) =>
           !!el && el !== e.currentTarget && e.currentTarget.contains(el);
         const t = e.target as Element;
@@ -648,11 +650,14 @@
                   if (menu) taskMenu.current = { ...menu, task, ontoggle, close: true, ...at };
                 }
               : undefined}
-            aria-label={task.cancelled
-              ? m.wontdo_reopen()
-              : task.completedAt
-                ? m.mark_not_done()
-                : m.mark_done()}
+            aria-label={named(
+              task.cancelled
+                ? m.wontdo_reopen()
+                : task.completedAt
+                  ? m.mark_not_done()
+                  : m.mark_done(),
+              hasLinks ? plainTitle(task.title) : task.title,
+            )}
             class={cn(
               // Done tasks are muted, checkbox included.
               TASK_CHECKBOX,
@@ -764,6 +769,11 @@
               caretAt = clickedAt(e, e.currentTarget as HTMLElement);
               onselect(e);
             }}
+            aria-keyshortcuts={!sortable || task.parent
+              ? undefined
+              : card
+                ? CARD_MOVE_KEYS
+                : MOVE_KEYS}
             data-testid="task-title"
             data-title-area={inline ? undefined : ''}
           >
@@ -856,6 +866,7 @@
                 />{:else if said}<CalendarDays class="size-3 opacity-70" aria-hidden="true" />{/if}
               {#if task.reminders.length || task.deadlineReminders.length}<Bell
                   class="size-3 opacity-70"
+                  aria-label={m.reminder()}
                 />{/if}
               {said}
             </span>
@@ -886,6 +897,7 @@
             >
               {#if !showStart && task.deadlineReminders.length}<Bell
                   class="size-3 opacity-70"
+                  aria-label={m.reminder()}
                 />{/if}
               <Hourglass class="size-3" aria-hidden="true" />
               {countdown}
@@ -912,6 +924,7 @@
             {:else}
               <span
                 class="text-muted-foreground flex shrink-0 items-center gap-0.5 text-row-meta md:text-xs tabular-nums"
+                role="img"
                 aria-label={m.checklist_progress({ done, total })}
                 data-testid="checklist-count"
               >
@@ -1003,6 +1016,7 @@
                 {@const unread = app.guest ? 0 : unreadComments(task, app.me?.id).length}
                 <span
                   class="flex shrink-0 items-center"
+                  role="img"
                   aria-label={unread
                     ? m.comments_badge_unread({ count: task.comments.length, unread })
                     : m.comments_badge({ count: task.comments.length })}

@@ -4,6 +4,7 @@
  * Inbox target and the Cancel target, which show their own. Over the middle of a tall
  * row (and past the list's end, over the header) there was none, so letting go added nothing.
  */
+import { byFrame } from './by-frame';
 import { expect, test } from './fixtures';
 import { openStage, PHONE } from './stage';
 
@@ -115,6 +116,9 @@ test('phone: + let go into the list keeps its outline rounded as it hands over t
   for (let i = 1; i <= 30; i++) await finger.move(x0 - 4 * i, y0 - 8 * i);
   await page.waitForTimeout(400);
   await expect(page.locator('[data-probe=add-ghost]')).toBeVisible();
+  // Its landing goes on by the frames drawn, not by the clock: a busy runner drew two or three of
+  // its 360 ms, too few to judge by. (The empty delay animation before it stays as it is.)
+  await byFrame(page, '[data-probe=add-ghost]');
   // Every frame from letting go until the outline is gone: is it drawn with corners?
   await page.evaluate(() => {
     const seen: string[] = [];
@@ -138,6 +142,11 @@ test('phone: + let go into the list keeps its outline rounded as it hands over t
   const frames = await page.evaluate(
     () => (window as unknown as { ghostFrames: string[] }).ghostFrames,
   );
-  expect(frames.filter((f) => f.startsWith('landing')).length).toBeGreaterThan(3);
-  expect(frames, 'frames drawn square as it lands').not.toContain('landing:square');
+  // (Square first: a few frames are enough to show that one.)
+  const drawn = frames.join(' ');
+  expect(frames, `frames drawn square as it lands: ${drawn}`).not.toContain('landing:square');
+  expect(
+    frames.filter((f) => f.startsWith('landing')).length,
+    `frames seen as it lands: ${drawn}`,
+  ).toBeGreaterThan(3);
 });

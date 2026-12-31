@@ -35,7 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -70,7 +69,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isUnspecified
@@ -2445,7 +2443,7 @@ private fun TitleField(
             marks.isNotEmpty() -> marked
             else -> VisualTransformation.None
         }
-        BasicTextField(
+        TextInput(
             value = value,
             onValueChange = { typed ->
                 val (next, moved) = editTitle(title, oneLine(title, typed.text), pieces)
@@ -2454,7 +2452,6 @@ private fun TitleField(
                 onTitle(next)
             },
             textStyle = Type.cardTitle.copy(color = if (done) c.mutedForeground else c.foreground),
-            cursorBrush = SolidColor(c.primary),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onSave() }),
             visualTransformation = transformation,

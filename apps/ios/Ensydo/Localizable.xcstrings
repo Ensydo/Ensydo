@@ -206,7 +206,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ bekommen den neuen Schlüssel bei ihrer nächsten Synchronisierung."
+            "value": "Den neuen Schlüssel gibt es für %@ bei der nächsten Synchronisierung."
           }
         }
       }
@@ -366,7 +366,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ verliert, was nur über %2$@ kam; jede Liste bekommt einen neuen Schlüssel."
+            "value": "%@ verliert, was nur über %@ kam; jede Liste bekommt einen neuen Schlüssel."
           }
         }
       }
@@ -466,7 +466,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur %@ lädt Personen ein und entfernt sie, als Besitzer der Gruppe."
+            "value": "Die Gruppe gehört %@. Niemand sonst lädt Leute ein oder entfernt sie."
           }
         }
       }
@@ -536,7 +536,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ machen dann mit und haken selbst ab."
+            "value": "Dann auch mit eigenem Haken dabei: %@."
           }
         }
       }
@@ -546,7 +546,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ sehen sie und ihren Verlauf."
+            "value": "Zu sehen ist sie dann auch für %@, samt Verlauf."
           }
         }
       }
@@ -556,7 +556,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ sehen „%@“ und die Check-ins in ihrer App. Abhaken oder ändern können sie hier nichts."
+            "value": "Für %@ sind „%@“ und die Check-ins dann in der App zu sehen. Abhaken oder ändern geht dort nicht."
           }
         }
       }
@@ -889,13 +889,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Checklisten-Punkt"
+                  "value": "%lld Checklistenpunkt"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Checklisten-Punkte"
+                  "value": "%lld Checklistenpunkte"
                 }
               }
             }
@@ -1049,13 +1049,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Seit %lld Tag fällig"
+                  "value": "%lld Tag überfällig"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Seit %lld Tagen fällig"
+                  "value": "%lld Tage überfällig"
                 }
               }
             }
@@ -1471,7 +1471,7 @@
         }
       }
     },
-    "%lld months": {
+    "%lld more changes": {
       "localizations": {
         "de": {
           "variations": {
@@ -1479,13 +1479,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Monat"
+                  "value": "%lld weitere Änderung"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Monate"
+                  "value": "%lld weitere Änderungen"
                 }
               }
             }
@@ -1497,13 +1497,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld month"
+                  "value": "%lld more change"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld months"
+                  "value": "%lld more changes"
                 }
               }
             }
@@ -1511,22 +1511,42 @@
         }
       }
     },
-    "%lld more changes": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld weitere Änderungen"
-          }
-        }
-      }
-    },
     "%lld new changes since you last looked": {
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld neue Änderungen seit deinem letzten Blick"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld neue Änderung seit deinem letzten Blick"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld neue Änderungen seit deinem letzten Blick"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new change since you last looked"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new changes since you last looked"
+                }
+              }
+            }
           }
         }
       }
@@ -2531,13 +2551,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Nicht gemacht"
+                  "value": "Verworfen"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Aufgaben nicht gemacht"
+                  "value": "%lld Aufgaben verworfen"
                 }
               }
             }
@@ -2843,46 +2863,6 @@
         }
       }
     },
-    "%lld years": {
-      "localizations": {
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Jahr"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Jahre"
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld year"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld years"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "%lld yes": {
       "localizations": {
         "de": {
@@ -2988,7 +2968,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Checkliste ist für schnelle Haken. Braucht ein Schritt ein eigenes Datum, eine Erinnerung oder eine Person, nimm eine Unteraufgabe."
+            "value": "Eine Checkliste ist zum schnellen Abhaken. Braucht ein Schritt ein eigenes Datum, eine Erinnerung oder eine Person, nimm eine Unteraufgabe."
           }
         }
       }
@@ -3128,7 +3108,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Erinnerung am letzten Tag, an dem eine Routine ihre Serie hält"
+            "value": "Eine Erinnerung am letzten Tag, an dem du die Serie einer Routine noch halten kannst"
           }
         }
       }
@@ -3158,7 +3138,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Unteraufgabe kann ein eigenes Datum, eine Erinnerung und eine Person haben. Für schnelle Haken nimm die Checkliste."
+            "value": "Eine Unteraufgabe kann ein eigenes Datum, eine Erinnerung und eine Person haben. Zum schnellen Abhaken nimm die Checkliste."
           }
         }
       }
@@ -3238,7 +3218,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle Aktivität"
+            "value": "Alle Aktivitäten"
           }
         }
       }
@@ -3618,7 +3598,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zu meiner"
+            "value": "Zu meiner hinzufügen"
           }
         }
       }
@@ -3628,7 +3608,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lege deine erste Aufgabe an"
+            "value": "Leg deine erste Aufgabe an"
           }
         }
       }
@@ -3784,7 +3764,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nach dem Passwort zusätzlich ein 6-stelliger Code aus einer Authenticator-App auf deinem Handy. Passkeys brauchen das nicht: sie sind schon zwei Faktoren."
+            "value": "Nach dem Passwort zusätzlich ein 6-stelliger Code aus einer Authenticator-App auf deinem Handy. Passkeys brauchen das nicht: Sie sind schon zwei Faktoren."
           }
         }
       }
@@ -4414,7 +4394,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Frag den Admin deines Servers, es zurückzusetzen."
+            "value": "Bitte den Admin deines Servers, es zurückzusetzen."
           }
         }
       }
@@ -4514,7 +4494,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mindestens 8 Zeichen. Es entsperrt auch deine Aufgaben, bewahre es am besten in einem Passwort-Manager auf."
+            "value": "Mindestens 8 Zeichen. Es entsperrt auch deine Aufgaben, bewahre es am besten in einem Passwortmanager auf."
           }
         }
       }
@@ -4544,7 +4524,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Höchstens %@ pro Monat"
+            "value": "Höchstens %@ im Monat"
           }
         }
       }
@@ -4804,7 +4784,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aufhören"
+            "value": "Lassen"
           }
         }
       }
@@ -4874,7 +4854,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird gesichert …"
+            "value": "Wird gesichert…"
           }
         }
       }
@@ -4957,13 +4937,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Bestwert: %lld Tag"
+                  "value": "Rekord: %lld Tag"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Bestwert: %lld Tage"
+                  "value": "Rekord: %lld Tage"
                 }
               }
             }
@@ -5204,7 +5184,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buttons in den Aufgabendetails"
+            "value": "Knöpfe in den Aufgabendetails"
           }
         }
       }
@@ -5334,7 +5314,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das lässt sich gerade nicht speichern. Versuch es gleich noch mal."
+            "value": "Das lässt sich gerade nicht speichern. Versuch es gleich noch einmal."
           }
         }
       }
@@ -5364,7 +5344,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Karten in Spalten, die du verschiebst, etwa Offen → In Arbeit → Erledigt. Für Projekte mit Phasen. Das lässt sich jederzeit unter Ansicht ändern."
+            "value": "Karten, die du zwischen Spalten verschiebst, etwa Offen → In Arbeit → Erledigt. Für Projekte mit Phasen. Das lässt sich jederzeit unter Ansicht ändern."
           }
         }
       }
@@ -5614,7 +5594,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird geprüft …"
+            "value": "Wird geprüft…"
           }
         }
       }
@@ -5664,7 +5644,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nochmal wählen, um sie auszuschließen"
+            "value": "Noch einmal wählen, um sie auszuschließen"
           }
         }
       }
@@ -5684,7 +5664,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buttons wählen"
+            "value": "Knöpfe wählen"
           }
         }
       }
@@ -5724,7 +5704,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aufgabe"
+            "value": "Hausarbeit"
           }
         }
       }
@@ -5754,7 +5734,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kopf frei.\nEnsydo behält die Liste."
+            "value": "Kopf frei.\nEnsydo merkt sich den Rest."
           }
         }
       }
@@ -6194,7 +6174,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schwärzen hat nicht geklappt. Versuch es nochmal oder entferne den Screenshot."
+            "value": "Schwärzen hat nicht geklappt. Versuch es noch einmal oder entferne den Screenshot."
           }
         }
       }
@@ -6204,7 +6184,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gerade ließ er sich nicht prüfen. Versuch es später noch mal."
+            "value": "Gerade ließ er sich nicht prüfen. Versuch es später noch einmal."
           }
         }
       }
@@ -6344,7 +6324,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine Schlüssel konnten nicht gespeichert werden: Der Server hat nicht geantwortet. Versuch es gleich noch mal."
+            "value": "Deine Schlüssel konnten nicht gespeichert werden: Der Server hat nicht geantwortet. Versuch es gleich noch einmal."
           }
         }
       }
@@ -6565,6 +6545,16 @@
         }
       }
     },
+    "day": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag"
+          }
+        }
+      }
+    },
     "day.free": {
       "localizations": {
         "de": {
@@ -6686,7 +6676,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daten, Dauern, Wiederholungen und Erinnerungen"
+            "value": "Datum, Dauer, Wiederholungen und Erinnerungen"
           }
         }
       }
@@ -7266,7 +7256,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erledigt: du meldest dich jetzt mit %@ an."
+            "value": "Erledigt: Du meldest dich jetzt mit %@ an."
           }
         }
       }
@@ -8276,7 +8266,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle hier bekommen, was mit der Gruppe geteilt ist. Nur du lädst Personen ein und entfernst sie."
+            "value": "Alle hier bekommen, was mit der Gruppe geteilt ist. Nur du lädst Leute ein und entfernst sie."
           }
         }
       }
@@ -8316,7 +8306,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jeder hat seine eigene Spur, nebeneinander. Mit Freunden 3× die Woche laufen."
+            "value": "Jeder hat seinen eigenen Stand, nebeneinander. Mit Freunden 3× die Woche laufen."
           }
         }
       }
@@ -8543,6 +8533,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Assigned"
+          }
+        }
+      }
+    },
+    "filter.me": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dir"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You"
           }
         }
       }
@@ -9490,9 +9496,39 @@
     "In %lld days": {
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In %lld Tagen"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In %lld Tag"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In %lld Tagen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In %lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In %lld days"
+                }
+              }
+            }
           }
         }
       }
@@ -9613,16 +9649,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Indigo"
-          }
-        }
-      }
-    },
-    "Interval": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Intervall"
           }
         }
       }
@@ -10002,7 +10028,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Du trittst der Gruppe von %@ bei …"
+            "value": "Du trittst der Gruppe von %@ bei…"
           }
         }
       }
@@ -10012,7 +10038,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Du trittst der Liste von %@ bei …"
+            "value": "Du trittst der Liste von %@ bei…"
           }
         }
       }
@@ -10042,7 +10068,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur diesen"
+            "value": "Nur dieses Mal"
           }
         }
       }
@@ -10392,7 +10418,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zuletzt offen"
+            "value": "Zuletzt geöffnet"
           }
         }
       }
@@ -10608,7 +10634,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loslassen"
+            "value": "Verwerfen"
           }
         }
       }
@@ -11178,7 +11204,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Backup erstellen"
+            "value": "Sicherung erstellen"
           }
         }
       }
@@ -12188,7 +12214,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Niemand mit der bestätigten E-Mail %@ nutzt Ensydo hier bisher."
+            "value": "Hier nutzt noch niemand mit der bestätigten E-Mail-Adresse %@ Ensydo."
           }
         }
       }
@@ -12408,7 +12434,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In dieser Liste ist noch niemand sonst: sobald du sie teilst, sehen ihre Mitglieder die Routine und ihren Verlauf."
+            "value": "In dieser Liste ist noch niemand sonst: Sobald du sie teilst, sehen ihre Mitglieder die Routine und ihren Verlauf."
           }
         }
       }
@@ -12478,7 +12504,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht alle konnten eingeladen werden: teile sie gleich noch einmal mit ihnen."
+            "value": "Nicht alle konnten eingeladen werden: Teile sie gleich noch einmal mit ihnen."
           }
         }
       }
@@ -12748,7 +12774,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nichts als nicht gemacht markiert."
+            "value": "Nichts verworfen."
           }
         }
       }
@@ -12828,7 +12854,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Woche gibt es nichts zu erinnern."
+            "value": "Diese Woche stehen keine Erinnerungen an."
           }
         }
       }
@@ -12928,7 +12954,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus. Nur die Personen oben können sie öffnen."
+            "value": "Aus. Nur die Leute oben können sie öffnen."
           }
         }
       }
@@ -12998,7 +13024,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Am Datum"
+            "value": "An einem Datum"
           }
         }
       }
@@ -13198,7 +13224,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einmal weniger"
+            "value": "Eins weniger"
           }
         }
       }
@@ -13238,7 +13264,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Spur: jeder Check-in zählt, egal von wem. Hund ausführen, Blumen gießen."
+            "value": "Ein gemeinsamer Stand: Jeder Check-in zählt, egal von wem. Hund ausführen, Blumen gießen."
           }
         }
       }
@@ -13338,7 +13364,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur du siehst sie dann. Die Spur, die du jetzt siehst, kommt mit."
+            "value": "Nur du siehst sie dann. Der Stand, den du jetzt siehst, kommt mit."
           }
         }
       }
@@ -13459,6 +13485,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open-Source-Lizenzen"
+          }
+        }
+      }
+    },
+    "often.every": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abstand"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every"
           }
         }
       }
@@ -13674,7 +13716,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Füge eine Liste aus Notizen, Notion, Obsidian, einer E-Mail… ein: eine Aufgabe pro Zeile. Einrücken für Unteraufgaben, - [ ] und - [x] für offen und erledigt, # Überschriften für Abschnitte. Daten, #Tags und !Priorität gehen wie beim schnellen Hinzufügen."
+            "value": "Füge eine Liste aus Notizen, Notion, Obsidian, einer E-Mail… ein: eine Aufgabe pro Zeile. Einrücken für Unteraufgaben, - [ ] und - [x] für offen und erledigt, # Überschriften für Abschnitte. Datumsangaben, #Tags und !Priorität gehen wie beim schnellen Hinzufügen."
           }
         }
       }
@@ -13754,7 +13796,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wen du hinzufügst, kann seine Listen und ihre Aufgaben sehen und bearbeiten."
+            "value": "Alle, die du hinzufügst, können die Listen des Bereichs und ihre Aufgaben sehen und bearbeiten."
           }
         }
       }
@@ -13764,7 +13806,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wen du hinzufügst, kann ihre Aufgaben sehen und bearbeiten."
+            "value": "Alle, die du hinzufügst, können die Aufgaben der Liste sehen und bearbeiten."
           }
         }
       }
@@ -14116,7 +14158,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Voriger Monat"
+            "value": "Vorheriger Monat"
           }
         }
       }
@@ -14406,7 +14448,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erinnerungen gehören nur dir: die anderen stellen ihre eigenen ein."
+            "value": "Erinnerungen gehören nur dir: Die anderen stellen ihre eigenen ein."
           }
         }
       }
@@ -14936,7 +14978,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird wiederhergestellt …"
+            "value": "Wird wiederhergestellt…"
           }
         }
       }
@@ -15006,7 +15048,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ungefähr wie viel Text deine Anhänge enthalten: eine Aufgabe mit ihnen braucht mehr Platz, verschlüsselt"
+            "value": "Ungefähr wie viel Text deine Anhänge enthalten: Eine Aufgabe mit ihnen braucht mehr Platz, verschlüsselt"
           }
         }
       }
@@ -15156,7 +15198,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beispiellisten, um alles auszuprobieren. Mit einem Tipp wieder weg."
+            "value": "Beispiellisten, um alles auszuprobieren. Einmal tippen, und sie sind wieder weg."
           }
         }
       }
@@ -15336,7 +15378,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Symbole suchen"
+            "value": "Symbole durchsuchen"
           }
         }
       }
@@ -15696,7 +15738,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einstellungen › Datenschutz & Sicherheit › Konto löschen entfernt dein Konto und alles, was nur du hast. Geteilte Listen gehen an ein anderes Mitglied oder werden gelöscht. Deine Kommentare in Listen anderer bleiben, als die eines gelöschten Kontos. Die Sicherungen des Servers behalten deine verschlüsselten Daten, bis sie ersetzt werden. Kannst du dich nicht anmelden, frag, wer den Server betreibt."
+            "value": "Einstellungen › Datenschutz & Sicherheit › Konto löschen entfernt dein Konto und alles, was nur du hast. Geteilte Listen gehen an ein anderes Mitglied oder werden gelöscht. Deine Kommentare in Listen anderer bleiben, als die eines gelöschten Kontos. Die Sicherungen des Servers behalten deine verschlüsselten Daten, bis sie ersetzt werden. Kannst du dich nicht anmelden, frag die Person, die den Server betreibt."
           }
         }
       }
@@ -15846,7 +15888,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entwürfe zeigen"
+            "value": "Entwürfe anzeigen"
           }
         }
       }
@@ -15856,7 +15898,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ zeigen"
+            "value": "%@ anzeigen"
           }
         }
       }
@@ -15876,7 +15918,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle %@ zeigen"
+            "value": "Alle %@ anzeigen"
           }
         }
       }
@@ -15886,7 +15928,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle Tipps wieder zeigen"
+            "value": "Alle Tipps wieder anzeigen"
           }
         }
       }
@@ -15896,7 +15938,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erledigte zeigen"
+            "value": "Erledigte anzeigen"
           }
         }
       }
@@ -15906,7 +15948,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im Kalender zeigen"
+            "value": "Im Kalender anzeigen"
           }
         }
       }
@@ -15916,7 +15958,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zeigen"
+            "value": "Anzeigen"
           }
         }
       }
@@ -15926,7 +15968,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fortschritt der Listen in der Übersicht zeigen"
+            "value": "Fortschritt der Listen in der Übersicht anzeigen"
           }
         }
       }
@@ -15936,7 +15978,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld weitere zeigen"
+            "value": "%lld weitere anzeigen"
           }
         }
       }
@@ -15946,7 +15988,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mehr zeigen"
+            "value": "Mehr anzeigen"
           }
         }
       }
@@ -15956,7 +15998,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auf der Seite zeigen"
+            "value": "Auf der Seite anzeigen"
           }
         }
       }
@@ -15966,7 +16008,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur das zeigen"
+            "value": "Nur das anzeigen"
           }
         }
       }
@@ -15986,7 +16028,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anzahl der Aufgaben in der Übersicht zeigen"
+            "value": "Anzahl der Aufgaben in der Übersicht anzeigen"
           }
         }
       }
@@ -16006,7 +16048,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listenfarbe an ihren Aufgaben in Heute und anderen gemischten Ansichten zeigen"
+            "value": "Farbe der Liste an ihren Aufgaben anzeigen, in Heute und anderen gemischten Ansichten"
           }
         }
       }
@@ -16096,7 +16138,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur dieses Mal nicht machen (weiter zum nächsten) oder die ganze Serie?"
+            "value": "Nur dieses Mal verwerfen (weiter zum nächsten) oder die ganze Serie?"
           }
         }
       }
@@ -16236,7 +16278,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Geschlummert, war %@"
+            "value": "Geschlummert, war um %@"
           }
         }
       }
@@ -16296,7 +16338,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einige davon ließen sich nicht hinzufügen; die anderen sind schon in deinem Konto. Alle bleiben auch auf diesem iPhone: versuch es noch einmal, oder behalte oder lösche sie."
+            "value": "Einige davon ließen sich nicht hinzufügen; die anderen sind schon in deinem Konto. Alle bleiben auch auf diesem iPhone: Versuch es noch einmal, oder behalte oder lösche sie."
           }
         }
       }
@@ -16346,7 +16388,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Etwas kaputt, fehlt oder ist seltsam? Sag es uns hier: Ein Mensch liest jede Nachricht und antwortet in der App."
+            "value": "Etwas ist kaputt, fehlt oder ist seltsam? Sag es uns hier: Ein Mensch liest jede Nachricht und antwortet in der App."
           }
         }
       }
@@ -16456,7 +16498,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synchronisieren starten hat nicht geklappt. Deine Aufgaben sind alle noch auf diesem iPhone."
+            "value": "„Synchronisieren starten“ hat nicht geklappt. Deine Aufgaben sind alle noch auf diesem iPhone."
           }
         }
       }
@@ -16526,7 +16568,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Konto wird noch geladen… Deine Aufgaben bleiben auf diesem iPhone: versuch es gleich noch einmal."
+            "value": "Dein Konto wird noch geladen… Deine Aufgaben bleiben auf diesem iPhone: Versuch es gleich noch einmal."
           }
         }
       }
@@ -16616,7 +16658,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@“ nicht mehr zuschauen?"
+            "value": "Bei „%@“ nicht mehr zuschauen?"
           }
         }
       }
@@ -16796,7 +16838,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Sync stoppt, deine Aufgaben bleiben auf deinen Geräten. Die verschlüsselte Kopie auf dem Server bleibt bis %@, damit ein Abo dort weitermacht, wo du warst, dann wird sie gelöscht. Es wird nichts abgebucht."
+            "value": "Der Sync stoppt, deine Aufgaben bleiben auf deinen Geräten. Die verschlüsselte Kopie auf dem Server bleibt bis %@, damit du mit einem Tarif dort weitermachst, wo du warst, dann wird sie gelöscht. Es wird nichts abgebucht."
           }
         }
       }
@@ -16816,7 +16858,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synchronisiert gerade …"
+            "value": "Wird synchronisiert…"
           }
         }
       }
@@ -17346,7 +17388,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Ersatzcode geht nicht: er ist falsch oder schon benutzt."
+            "value": "Dieser Ersatzcode geht nicht: Er ist falsch oder schon benutzt."
           }
         }
       }
@@ -17356,7 +17398,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Code passt nicht. Prüfe, ob die Uhrzeit deines Handys stimmt, und nimm den neuesten Code."
+            "value": "Der Code passt nicht. Prüfe, ob die Uhrzeit deines iPhones stimmt, und nimm den neuesten Code."
           }
         }
       }
@@ -17586,7 +17628,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das ist nicht derselbe Schlüssel. Prüfe ihn und versuche es noch einmal."
+            "value": "Das ist nicht derselbe Schlüssel. Prüf ihn und versuch es noch einmal."
           }
         }
       }
@@ -17606,7 +17648,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das ist nicht dein Wiederherstellungsschlüssel. Prüf ihn und versuch es noch mal, oder erstell unter Einstellungen › Datenschutz & Sicherheit einen neuen."
+            "value": "Das ist nicht dein Wiederherstellungsschlüssel. Prüf ihn und versuch es noch einmal, oder erstell unter Einstellungen › Datenschutz & Sicherheit einen neuen."
           }
         }
       }
@@ -17906,7 +17948,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wer den Server betreibt, sichert, was er hat, meist täglich für 30 Tage."
+            "value": "Wer den Server betreibt, sichert dessen Daten, meist täglich, und hebt sie 30 Tage auf."
           }
         }
       }
@@ -17976,7 +18018,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Server hat das nicht angenommen. Prüf die E-Mail-Adresse oder versuch es später noch mal."
+            "value": "Der Server hat das nicht angenommen. Prüf die E-Mail-Adresse oder versuch es später noch einmal."
           }
         }
       }
@@ -18026,7 +18068,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ihr Schlüssel hat sich seit dem letzten Mal geändert: nimm nur an, wenn du sicher bist, dass sie es ist."
+            "value": "Der Schlüssel dieser Person hat sich seit dem letzten Mal geändert: Nimm nur an, wenn du sicher bist, dass sie es ist."
           }
         }
       }
@@ -18036,7 +18078,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ihr Schlüssel hat sich seit dem letzten Teilen geändert."
+            "value": "Der Schlüssel dieser Person hat sich seit dem letzten Teilen geändert."
           }
         }
       }
@@ -18106,7 +18148,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Person bekommt einen Link, um sich mit dieser Adresse anzumelden. Danach bekommt sie die Einladung zur Gruppe von selbst."
+            "value": "Die Person bekommt einen Link, um sich mit dieser Adresse zu registrieren. Danach bekommt sie die Einladung zur Gruppe von selbst."
           }
         }
       }
@@ -18116,7 +18158,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Person bekommt einen Link, um sich mit dieser Adresse anzumelden. Danach bekommt sie die Einladung zur Liste von selbst."
+            "value": "Die Person bekommt einen Link, um sich mit dieser Adresse zu registrieren. Danach bekommt sie die Einladung zur Liste von selbst."
           }
         }
       }
@@ -18126,7 +18168,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Person lädt ab dann Personen ein, entfernt sie und kann die Gruppe auflösen. Du bleibst drin, und was du mit ihr geteilt hast, bleibt deins."
+            "value": "Ab dann lädt die Person andere ein, entfernt sie und kann die Gruppe auflösen. Du bleibst drin, und was du mit ihr geteilt hast, bleibt deins."
           }
         }
       }
@@ -18156,7 +18198,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sie bleiben auf diesem Gerät und werden jede Stunde noch einmal versucht. Alles andere wird synchronisiert."
+            "value": "Sie bleiben auf diesem Gerät und werden jede Stunde noch einmal gesendet. Alles andere wird synchronisiert."
           }
         }
       }
@@ -18526,7 +18568,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Server kann keine E-Mails senden. Schick der Person seine Adresse zum Anmelden und lade sie danach noch einmal ein:"
+            "value": "Dieser Server kann keine E-Mails senden. Schick der Person seine Adresse zum Registrieren und lade sie danach noch einmal ein:"
           }
         }
       }
@@ -18976,7 +19018,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nochmal versuchen"
+            "value": "Noch einmal versuchen"
           }
         }
       }
@@ -19376,7 +19418,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktualisier die App, damit sie weiter synchronisiert."
+            "value": "Aktualisiere die App, damit sie weiter synchronisiert."
           }
         }
       }
@@ -19406,7 +19448,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird aktualisiert …"
+            "value": "Wird aktualisiert…"
           }
         }
       }
@@ -19596,7 +19638,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warte auf den Agenten …"
+            "value": "Warte auf den Agenten…"
           }
         }
       }
@@ -20012,7 +20054,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wer fragt oder dessen Schlüssel hat sich geändert, seit das angezeigt wurde: prüfe es noch einmal, bevor du annimmst."
+            "value": "Die anfragende Person oder ihr Schlüssel hat sich geändert, seit das angezeigt wurde: Prüfe es noch einmal, bevor du annimmst."
           }
         }
       }
@@ -20152,7 +20194,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht machen"
+            "value": "Verwerfen"
           }
         }
       }
@@ -20172,7 +20214,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht gemacht. Als Nächstes: %@"
+            "value": "Verworfen. Als Nächstes: %@"
           }
         }
       }
@@ -20488,7 +20530,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine Änderungen von %@"
+            "value": "Geändert: %@"
           }
         }
       }
@@ -20518,7 +20560,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine Änderungen an Aufgaben, die inzwischen auf einem anderen Gerät endgültig gelöscht oder weggeschoben wurden. Sie sind nur auf diesem iPhone, bis du sie wiederherstellst oder loslässt."
+            "value": "Deine Änderungen an Aufgaben, die inzwischen auf einem anderen Gerät endgültig gelöscht oder in eine Liste verschoben wurden, die du nicht bearbeiten kannst. Sie sind nur auf diesem iPhone, bis du sie wiederherstellst oder verwirfst."
           }
         }
       }
@@ -20638,7 +20680,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein kostenloser Test ist vorbei. Deine Änderungen bleiben auf diesem Gerät; die Kopie auf dem Server wird am %@ gelöscht."
+            "value": "Deine kostenlose Testphase ist vorbei. Deine Änderungen bleiben auf diesem Gerät; die Kopie auf dem Server wird am %@ gelöscht."
           }
         }
       }
@@ -20968,7 +21010,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Du bist nicht dabei. Mach mit, um deine eigene Spur zu bekommen."
+            "value": "Du bist nicht dabei. Mach mit, um deinen eigenen Stand zu bekommen."
           }
         }
       }
@@ -21304,7 +21346,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Menschen"
+            "value": "Personen"
           }
         },
         "en": {
@@ -21419,6 +21461,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Monat in Folge"
+          }
+        }
+      }
+    },
+    "month": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monat"
           }
         }
       }
@@ -21835,6 +21887,16 @@
         }
       }
     },
+    "week": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Woche"
+          }
+        }
+      }
+    },
     "weeks": {
       "localizations": {
         "de": {
@@ -21940,7 +22002,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In eine Liste verschieben …"
+            "value": "In eine Liste verschieben…"
           }
         }
       }
@@ -22017,6 +22079,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zum Kalender hinzufügen"
+          }
+        }
+      }
+    },
+    "another list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "einer anderen Liste"
+          }
+        }
+      }
+    },
+    "a deleted section": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gelöschter Abschnitt"
+          }
+        }
+      }
+    },
+    "none": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ohne"
+          }
+        }
+      }
+    },
+    "iPhone app": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone-App"
+          }
+        }
+      }
+    },
+    "1 backup code left": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch 1 Ersatzcode"
+          }
+        }
+      }
+    },
+    "(you)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(du)"
+          }
+        }
+      }
+    },
+    "via AI app": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "über KI-App"
+          }
+        }
+      }
+    },
+    "task.done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erledigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "task.unassigned": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht zugewiesen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unassigned"
+          }
+        }
+      }
+    },
+    "wontdo.page": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verworfen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Won’t do"
+          }
+        }
+      }
+    },
+    "history.movedTo %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach %@ verschoben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved to %@"
+          }
+        }
+      }
+    },
+    "history.wontdo": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verworfen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Won’t do"
+          }
+        }
+      }
+    },
+    "export.action": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export"
+          }
+        }
+      }
+    },
+    "“%@” → “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ → „%2$@“"
           }
         }
       }

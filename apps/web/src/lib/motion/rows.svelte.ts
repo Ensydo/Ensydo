@@ -8,6 +8,7 @@ import { slowed } from '#lib/animation-speed.js';
 import { labeled, labelMotion } from '#lib/motion-label.js';
 import { reducedMotion, labMs, MOTION, DONE_MS } from './tokens';
 import { positionHolds, holdPosition } from './layers.svelte';
+import { appLeaves } from './runtime/app-leaves';
 import { CURVES, REST, shut } from './runtime/plan';
 import { play, settle, type Playing } from './runtime/play';
 import { motionIn } from './runtime/transitions';
@@ -185,7 +186,7 @@ function endOutro(el: HTMLElement) {
 }
 /** The view `node` was in is gone (an outro), or it's back in one (an intro: no longer marked) */
 export function viewLeft(node: Element, options?: { direction?: 'in' | 'out' | 'both' }) {
-  if (options?.direction === 'out') return leftView.has(node);
+  if (options?.direction === 'out') return appLeaves() || leftView.has(node);
   leftView.delete(node);
   return false;
 }

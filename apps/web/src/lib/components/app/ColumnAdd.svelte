@@ -2,6 +2,7 @@
   import { m } from '#lib/i18n.js';
   import Plus from '@lucide/svelte/icons/plus';
   import { addKey } from '#lib/add-key.svelte.js';
+  import { named } from '#lib/named.js';
   import { Kbd } from '#lib/components/ui/kbd/index.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
 
@@ -32,7 +33,7 @@
 <button
   type="button"
   class="text-muted-foreground hover:text-foreground focus-ring mx-1 -mt-1 flex h-8.5 w-[calc(100%-0.5rem)] shrink-0 items-center gap-2.5 rounded-control px-2 text-sm"
-  aria-label={m.add_to_section({ name })}
+  aria-label={named(m.board_add_task(), m.add_to_section({ name }))}
   data-column-add
   data-empty={empty || undefined}
   data-dragging={drag.dragging || undefined}
@@ -41,5 +42,6 @@
 >
   <Plus class="size-4" />
   {m.board_add_task()}
-  {#if addKey.hint}<Kbd variant="quiet" class="pointer-coarse:hidden">T</Kbd>{/if}
+  {#if addKey.hint}<Kbd variant="quiet" class="pointer-coarse:hidden" aria-hidden="true">T</Kbd
+    >{/if}
 </button>

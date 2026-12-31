@@ -294,7 +294,7 @@
                   'flex size-5 items-center justify-center rounded-full text-micro font-medium tabular-nums',
                   day === cal.today
                     ? 'bg-today text-white'
-                    : day.slice(0, 7) !== anchor.slice(0, 7) && 'text-subtle-foreground',
+                    : day.slice(0, 7) !== anchor.slice(0, 7) && 'text-other-month',
                 )}>{Number(day.slice(8))}</span
               >
             </span>

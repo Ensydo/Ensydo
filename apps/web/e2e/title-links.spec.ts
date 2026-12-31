@@ -41,7 +41,7 @@ test('a link in the title: editing it keeps the link as its text, and a button b
   await expect(title).toBeFocused();
 
   // The date button below: its editor opens, the card stays.
-  await card.getByRole('button', { name: 'When', exact: true }).click();
+  await card.getByRole('button', { name: /^When\b/ }).click();
   await expect(a.getByTestId('when-type')).toBeVisible();
   await expect(card).toBeVisible();
   await a.keyboard.press('Escape');

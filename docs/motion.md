@@ -128,6 +128,7 @@ frame, so `overlayOpen()` and focus handling don't count what is leaving. Params
 | `sheet` | 2.5 rem from its `side` with a fade (`by` px: by its own size, no fade, `sheet` curve)                              |
 | `scrim` | a fade over `pop`'s times (overlays, the file viewer)                                                               |
 | `rise`  | a dock or bar up from 12 px                                                                                         |
+| `step`  | the next step of a dialog in place of the last: in from its `side`, nothing goes out (`/dev/two-step`)              |
 
 Reduced motion turns every preset into a fade. Other helpers on the runtime that a Svelte transition or a
 call site can build on: `uncover`/`coverRow`/`revealRow`/`coverOut` (a clip uncovering or covering),

@@ -27,6 +27,7 @@
   const shareDialogPart = part(() => import('./ShareDialog.svelte'));
   const syncNeededPart = part(() => import('./SyncNeededSheet.svelte'));
   const leaveListDialogPart = part(() => import('./LeaveListDialog.svelte'));
+  const twoStepDialogPart = part(() => import('./TwoStepDialog.svelte'));
   const recoveryCheckDialogPart = part(() => import('./RecoveryCheckDialog.svelte'));
   const trashListDialogPart = part(() => import('./TrashListDialog.svelte'));
   const areaMoveDialogPart = part(() => import('./AreaMoveDialog.svelte'));
@@ -103,6 +104,7 @@
   import { feedback } from '#lib/feedback.svelte.js';
   import { afterClose } from '#lib/back.svelte.js';
   import Lazy from './Lazy.svelte';
+  import { twoStepShown } from '#lib/two-step-shown.svelte.js';
   import { syncFlow } from '#lib/sync-flow.svelte.js';
   import { mod, tip } from '#lib/tip.js';
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
@@ -735,6 +737,11 @@
 <Lazy part={recoveryCheckDialogPart} when={ui.recoveryCheck}>
   {#snippet children(RecoveryCheckDialog)}
     <RecoveryCheckDialog />
+  {/snippet}
+</Lazy>
+<Lazy part={twoStepDialogPart} when={twoStepShown.flow?.open ?? false}>
+  {#snippet children(TwoStepDialog)}
+    {#if twoStepShown.flow}<TwoStepDialog flow={twoStepShown.flow} />{/if}
   {/snippet}
 </Lazy>
 <PasskeyStep />

@@ -121,7 +121,7 @@
       else if (!found.has(id)) found.set(id, null);
     if (!found.size) return [];
     const name = (id: string) =>
-      id === me ? m.comment_you() : app.nameOf(id, found.get(id) ?? null) || m.comment_someone();
+      id === me ? m.filter_you() : app.nameOf(id, found.get(id) ?? null) || m.comment_someone();
     const people = [...found.keys()]
       .map((id) => ({
         id,

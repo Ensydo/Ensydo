@@ -119,6 +119,9 @@ html[data-font-scale] {
   --max-height-dialog: 85dvh;
   --max-height-dialog-tall: 90dvh;
   --max-height-dialog-full: 92dvh;
+  /* A dialog of steps (Dialog.Content variant="steps"): as tall as its tallest step, in German too,
+     so nothing jumps between them */
+  --height-dialog-steps: min(35rem, 92dvh);
   --max-height-menu-full: calc(100dvh - 1rem);
   /* A line that marks (today, a drop target, what's chosen): between a hairline and a border */
   --border-width-mark: 1.5px;
@@ -210,8 +213,21 @@ html[data-font-scale] {
   --today: var(--primary-text);
   /* The Inbox's icon when it has no colour of its own */
   --inbox: var(--info);
+  /* The built-in views' icons, the same wherever a view is drawn in colour, in every app: the
+     sidebar, Browse, page headers, search, the watch (WTXPwQcz). `pnpm tokens:android` and
+     apps/ios/scripts/tokens.ts take them to the apps (packages/release view-colours.test.ts). */
+  --view-today: var(--color-amber-500);
+  --view-upcoming: var(--color-red-500);
+  --view-anytime: var(--color-teal-600);
+  --view-someday: var(--color-stone-500);
+  --view-assigned: var(--color-violet-500);
+  --view-start: var(--color-purple-500);
+  --view-notes: var(--color-sky-600);
   /* Text a step quieter than muted (hints, empty states, the third line) */
   --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  /* Days of the months before and after, in a calendar: back from this month's, still readable
+     (the owner's pick, bOl5nuCD) */
+  --other-month: oklch(0.521 0 0);
   /* A quiet fill: a segmented control's track, a kbd, a chip on a card */
   --fill-quiet: color-mix(in oklab, var(--foreground) 6%, transparent);
   /* The edge of what floats (menus, popovers, cards): a ring in this colour */
@@ -245,12 +261,16 @@ html[data-font-scale] {
   --habit-neutral-on: oklch(0.99 0 0);
 }
 .dark {
+  --other-month: var(--subtle-foreground);
   --state: oklch(0.9 0.01 260);
   --state-foreground: var(--background);
   --link: oklch(0.76 0.12 252);
   --success: oklch(0.765 0.177 163.2);
   --warning: oklch(0.828 0.189 84.4);
   --info: oklch(0.707 0.165 254.6);
+  --view-anytime: var(--color-teal-500);
+  --view-someday: var(--color-stone-400);
+  --view-notes: var(--color-sky-500);
   --scrim: rgb(0 0 0 / 0.5);
   /* A layer over the track, not the page colour: it stands out on any surface (cards and sheets
      are lighter than the page; wyFI8Gfl: it was 1.05:1 on a card) */
@@ -264,7 +284,15 @@ html[data-font-scale] {
   --color-info: var(--info);
   --color-today: var(--today);
   --color-inbox: var(--inbox);
+  --color-view-today: var(--view-today);
+  --color-view-upcoming: var(--view-upcoming);
+  --color-view-anytime: var(--view-anytime);
+  --color-view-someday: var(--view-someday);
+  --color-view-assigned: var(--view-assigned);
+  --color-view-start: var(--view-start);
+  --color-view-notes: var(--view-notes);
   --color-subtle-foreground: var(--subtle-foreground);
+  --color-other-month: var(--other-month);
   --color-fill-quiet: var(--fill-quiet);
   --color-outline: var(--outline);
   --color-state: var(--state);

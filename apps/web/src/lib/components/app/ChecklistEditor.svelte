@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { announce } from '#lib/announce.js';
+  import { refocusMoved } from '#lib/move-key.js';
+  import { lightPlugins } from '#lib/dnd.js';
   import { untrack } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { m } from '#lib/i18n.js';
@@ -52,7 +55,7 @@
       taskId: string,
       change: ChecklistChange,
       lines: Record<string, Partial<ChecklistValues>>,
-    ) => void;
+    ) => Promise<unknown> | undefined;
     /** The red x: the caller deletes it and offers Undo. */
     ondelete: (item: ChecklistItem) => void;
   } = $props();
@@ -62,13 +65,27 @@
    * them at once (typing straight on mustn't land in the line above).
    */
   let added = $state<ChecklistItem[]>([]);
+  /**
+   * Where moved lines go, before the write comes back through the view: the next key press, or a
+   * line added meanwhile, goes by the order shown. `writing`: until its own write is back. (A line
+   * moved down and up again gets the order it had, which the view still has: let go by that, the
+   * first move's write, still on its way, showed the line where it no longer was.)
+   */
+  const placed = new SvelteMap<string, { order: string; writing: boolean }>();
   const all = $derived.by(() => {
     const known = new Set(items.map((i) => i.id));
     const extra = added.filter((i) => !known.has(i.id));
-    if (!extra.length) return items;
-    return [...items, ...extra].sort((a, b) =>
-      a.order < b.order ? -1 : a.order > b.order ? 1 : 0,
-    );
+    if (!extra.length && !placed.size) return items;
+    return [...items, ...extra]
+      .map((i) => (placed.has(i.id) ? { ...i, order: placed.get(i.id)!.order } : i))
+      .sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
+  });
+  $effect(() => {
+    for (const [id, { order, writing }] of placed) {
+      const i = items.find((x) => x.id === id);
+      if ((!writing && i?.order === order) || (!i && added.every((x) => x.id !== id)))
+        placed.delete(id);
+    }
   });
   // Once there, they're the view's (which also knows when they're deleted again).
   $effect(() => {
@@ -122,6 +139,25 @@
   /** IDs of the open lines while dragging, and until the new order is saved */
   let dragIds = $state<string[] | null>(null);
   let dragging = false;
+  /** Puts an open line at `to` among them; false: it's there already */
+  function moveLine(id: string, to: number): boolean {
+    const updates = reorder(open, id, to);
+    if (!updates.length) return false;
+    const write = onchange(
+      taskId,
+      { op: 'move', line: id, to },
+      Object.fromEntries(updates.map((u) => [u.id, { order: u.order }])),
+    );
+    const now = updates.map((u) => [u.id, { order: u.order, writing: !!write }] as const);
+    for (const [line, place] of now) placed.set(line, place);
+    // Back in the view (or not stored), unless the line has moved on since.
+    const back = () => {
+      for (const [line, place] of now) if (placed.get(line) === place) placed.delete(line);
+    };
+    // (Not stored: whoever writes it says so.)
+    void write?.then(back, back);
+    return true;
+  }
   const shownOpen = $derived.by(() => {
     if (!dragIds) return open;
     const byId = new Map(open.map((i) => [i.id, i]));
@@ -151,6 +187,7 @@
       untrack(addTyped);
       // Its lines the view didn't have yet aren't this task's.
       added = [];
+      placed.clear();
     }
     Object.assign(at, { task, last });
   });
@@ -216,6 +253,7 @@
 >
   <!-- Checked lines are sortables too (disabled): every row needs the provider. -->
   <DragDropProvider
+    plugins={lightPlugins}
     onDragStart={() => {
       dragLabel('checklist-drag', true);
       dragging = true;
@@ -232,15 +270,7 @@
         dragIds = null;
         return;
       }
-      const to = dragIds.indexOf(id);
-      const updates = reorder(open, id, to);
-      if (updates.length === 0) dragIds = null;
-      else
-        onchange(
-          taskId,
-          { op: 'move', line: id, to },
-          Object.fromEntries(updates.map((u) => [u.id, { order: u.order }])),
-        );
+      if (!moveLine(id, dragIds.indexOf(id))) dragIds = null;
     }}
   >
     <ul class="flex flex-col">
@@ -259,6 +289,12 @@
             else void add('', item).then((id) => (focusId = id));
           }}
           onempty={() => removeLine(item)}
+          onarrow={(step) => {
+            const to = open.findIndex((x) => x.id === item.id) + step;
+            if (!open[to] || !moveLine(item.id, to)) return;
+            announce(m.moved_place({ n: to + 1, count: open.length }));
+            refocusMoved(`[data-line-id="${CSS.escape(item.id)}"] textarea`);
+          }}
           onbackspace={() => {
             const i = open.findIndex((x) => x.id === item.id);
             removeLine(item);

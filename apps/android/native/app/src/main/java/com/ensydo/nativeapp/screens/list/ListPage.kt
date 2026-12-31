@@ -1168,7 +1168,7 @@ internal fun PartHeadingRow(
 @Composable
 internal fun sectionTone(color: String?, inbox: Boolean = false): Color? {
     val c = LocalColors.current
-    return c.tone(color)?.fill ?: if (inbox) c.info else null
+    return c.tone(color)?.fill ?: if (inbox) c.inbox else null
 }
 
 /**

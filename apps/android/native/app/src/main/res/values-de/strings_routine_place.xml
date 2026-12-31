@@ -8,9 +8,9 @@
     <string name="habit_category_none">Keine</string>
     <string name="habit_who_counts">Wer zählt?</string>
     <string name="habit_mode_together">Gemeinsam</string>
-    <string name="habit_mode_together_desc">Eine Spur: jeder Check-in zählt, egal von wem. Hund ausführen, Blumen gießen.</string>
+    <string name="habit_mode_together_desc">Ein gemeinsamer Stand: Jeder Check-in zählt, egal von wem. Hund ausführen, Blumen gießen.</string>
     <string name="habit_mode_each">Jeder für sich</string>
-    <string name="habit_mode_each_desc">Jeder hat seine eigene Spur, nebeneinander. Mit Freunden 3× die Woche laufen.</string>
+    <string name="habit_mode_each_desc">Jeder hat seinen eigenen Stand, nebeneinander. Mit Freunden 3× die Woche laufen.</string>
     <string name="routine_who">Wer</string>
     <string name="who_anyone">Wer gerade kann</string>
     <string name="who_turns">Abwechselnd</string>

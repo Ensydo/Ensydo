@@ -24,6 +24,29 @@
     /** At the field's end, e.g. a button */
     end?: Snippet;
   } = $props();
+
+  /** The option the arrow keys are on, for a screen reader. bits-ui looks for it before the new
+   * results are on the page and names one that's gone: read from the page once they are. */
+  let active = $state<string>();
+  /** The list it filters (bits-ui names the box inside it, which is no listbox) */
+  let list = $state<string>();
+  $effect(() => {
+    const root = ref?.closest('[data-command-root]');
+    if (!root) return;
+    const read = () => {
+      list = root.querySelector('[data-command-list]')?.id || undefined;
+      active = root.querySelector('[data-command-item][data-selected]')?.id || undefined;
+    };
+    const seen = new MutationObserver(read);
+    seen.observe(root, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['data-selected'],
+    });
+    read();
+    return () => seen.disconnect();
+  });
 </script>
 
 <div data-slot="command-input-wrapper" class={cn('p-1 pb-0', wrapperClass)}>
@@ -44,7 +67,13 @@
       {...restProps}
     >
       {#snippet child({ props })}
-        <InputGroup.Input {...props} bind:value bind:ref />
+        <InputGroup.Input
+          {...props}
+          aria-controls={list}
+          aria-activedescendant={active}
+          bind:value
+          bind:ref
+        />
       {/snippet}
     </CommandPrimitive.Input>
     <InputGroup.Addon>

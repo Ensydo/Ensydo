@@ -1,0 +1,181 @@
+import QuartzCore
+import SwiftUI
+
+extension View {
+  /// `-touches YES`, for the tests and in the simulator only: what became of each touch, in
+  /// `/tmp/ensydo-touches.json`. A busy Mac hands a touch over late, or holds the app up while one is
+  /// down, and a test can't tell that from a fault of the app's. Times only, nothing of what's shown.
+  func logsTouches() -> some View {
+    #if targetEnvironment(simulator)
+      background { if UserDefaults.standard.bool(forKey: "touches") { TouchLog() } }
+    #else
+      self
+    #endif
+  }
+
+  /// `-stirrows YES`, for the tests and in the simulator only: `move` runs while every second finger
+  /// is down, the one that chooses in a menu which the first has opened.
+  func stirsRows(_ move: @escaping () -> Void) -> some View {
+    #if targetEnvironment(simulator)
+      onChange(of: Stir.touches) { _, now in if now > 0, now.isMultiple(of: 2) { move() } }
+    #else
+      self
+    #endif
+  }
+}
+
+/// `-stir YES`, for the tests and in the simulator only: whatever looks at it is drawn again while a
+/// finger is down and again just after it's up, as a sync may do at any time.
+enum Stir {
+  static func look() {
+    #if targetEnvironment(simulator)
+      if on { _ = shared.count }
+    #endif
+  }
+
+  #if targetEnvironment(simulator)
+    private static let on = UserDefaults.standard.bool(forKey: "stir")
+    private static let rows = UserDefaults.standard.bool(forKey: "stirrows")
+    fileprivate static var touches: Int { shared.touches }
+    private static let shared = Count()
+
+    @Observable fileprivate final class Count {
+      var count = 0
+      var touches = 0
+    }
+
+    fileprivate static func soon() {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+        if on { shared.count += 1 }
+        if rows { shared.touches += 1 }
+      }
+    }
+
+    /// Before the menu has taken the choice.
+    fileprivate static func after() {
+      guard on else { return }
+      shared.count += 1
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { shared.count += 1 }
+    }
+  #endif
+}
+
+#if targetEnvironment(simulator)
+  private struct TouchLog: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView { Listener() }
+    func updateUIView(_: UIView, context: Context) {}
+
+    /// By the device's clock, in seconds. EnsydoUITests/Touches.swift reads it.
+    struct Entry: Codable {
+      /// When the system had it.
+      let down: Double
+      /// When it reached the app.
+      let reached: Double
+      /// What it landed on, as the class of the view.
+      let on: String?
+      /// When it was let go.
+      var up: Double?
+      /// When iOS took it for a drag.
+      var lifted: Double?
+      /// When a list was first told of what's dragged.
+      var carried: Double?
+      /// The longest the main thread stood still until it was let go.
+      var stall = 0.0
+    }
+
+    final class Listener: UIView {
+      private var log: [Entry] = []
+      private var beat: Timer?
+      private var last = 0.0
+      private var written = 0.0
+      private var lists: [UICollectionView] = []
+
+      override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard let window else { return }
+        window.addGestureRecognizer(Ear(self))
+        write()
+      }
+
+      func began(_ touch: UITouch) {
+        let now = CACurrentMediaTime()
+        // Swift.: a view has a `type` of its own here (Look).
+        let on = touch.view.map { String(String(describing: Swift.type(of: $0)).prefix(60)) }
+        log.append(Entry(down: touch.timestamp, reached: now, on: on))
+        if let window { lists = Self.lists(in: window) }
+        last = now
+        Stir.soon()
+        beat?.invalidate()
+        let beat = Timer(timeInterval: 0.02, repeats: true) { [weak self] _ in
+          MainActor.assumeIsolated { self?.look() }
+        }
+        RunLoop.main.add(beat, forMode: .common)
+        self.beat = beat
+        write()
+      }
+
+      func ended(_ touch: UITouch, lifted: Bool) {
+        guard let at = log.indices.last else { return }
+        if lifted { log[at].lifted = CACurrentMediaTime() } else { log[at].up = touch.timestamp }
+        Stir.after()
+        write()
+      }
+
+      private func look() {
+        guard let at = log.indices.last else { return }
+        let now = CACurrentMediaTime()
+        log[at].stall = max(log[at].stall, now - last - 0.02)
+        last = now
+        let carried = log[at].carried == nil && lists.contains { $0.hasActiveDrop }
+        if carried { log[at].carried = now }
+        // Let go: what the test does next holds the main thread up too.
+        let over = log[at].carried != nil && !lists.contains { $0.hasActiveDrop }
+        if over || log[at].up != nil || now - log[at].reached > 30 { beat?.invalidate() }
+        if carried || over || now - written > 0.5 { write() }
+      }
+
+      private func write() {
+        written = CACurrentMediaTime()
+        try? JSONEncoder().encode(log).write(
+          to: URL(filePath: "/tmp/ensydo-touches.json"), options: .atomic)
+      }
+
+      private static func lists(in view: UIView) -> [UICollectionView] {
+        (view as? UICollectionView).map { [$0] } ?? view.subviews.flatMap { lists(in: $0) }
+      }
+    }
+
+    /// Hears every touch and takes none.
+    private final class Ear: UIGestureRecognizer, UIGestureRecognizerDelegate {
+      private weak var listener: TouchLog.Listener?
+
+      init(_ listener: TouchLog.Listener) {
+        self.listener = listener
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesEnded = false
+        delegate = self
+      }
+
+      override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let touch = touches.first { listener?.began(touch) }
+      }
+
+      override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let touch = touches.first { listener?.ended(touch, lifted: false) }
+        state = .failed
+      }
+
+      override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let touch = touches.first { listener?.ended(touch, lifted: true) }
+        state = .failed
+      }
+
+      func gestureRecognizer(
+        _: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer
+      ) -> Bool { true }
+      override func canPrevent(_: UIGestureRecognizer) -> Bool { false }
+      override func canBePrevented(by _: UIGestureRecognizer) -> Bool { false }
+    }
+  }
+#endif

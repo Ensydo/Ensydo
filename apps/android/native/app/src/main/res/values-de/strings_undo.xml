@@ -7,14 +7,14 @@
     <string name="toast_task_trashed">Aufgabe in den Papierkorb verschoben</string>
     <string name="toast_section_deleted">Abschnitt gelöscht; seine Aufgaben bleiben in der Liste</string>
     <string name="toast_moved_to">Verschoben nach %1$s</string>
-    <string name="toast_another_list">eine andere Liste</string>
+    <string name="toast_another_list">einer anderen Liste</string>
     <plurals name="toast_batch_done">
         <item quantity="one">%d Aufgabe erledigt</item>
         <item quantity="other">%d Aufgaben erledigt</item>
     </plurals>
     <plurals name="toast_batch_trashed">
-        <item quantity="one">%d Aufgabe in den Papierkorb gelegt</item>
-        <item quantity="other">%d Aufgaben in den Papierkorb gelegt</item>
+        <item quantity="one">%d Aufgabe in den Papierkorb verschoben</item>
+        <item quantity="other">%d Aufgaben in den Papierkorb verschoben</item>
     </plurals>
     <plurals name="toast_batch_moved">
         <item quantity="one">%1$d Aufgabe nach %2$s verschoben</item>
@@ -32,11 +32,11 @@
         <item quantity="one">In eine Aufgabe umgewandelt</item>
         <item quantity="other">%d Einträge in Aufgaben umgewandelt</item>
     </plurals>
-    <string name="toast_wontdo">Nicht gemacht</string>
-    <string name="toast_wontdo_next">Nicht gemacht. Als Nächstes: %1$s</string>
+    <string name="toast_wontdo">Verworfen</string>
+    <string name="toast_wontdo_next">Verworfen. Als Nächstes: %1$s</string>
     <plurals name="toast_batch_wontdo">
-        <item quantity="one">%d Aufgabe nicht gemacht</item>
-        <item quantity="other">%d Aufgaben nicht gemacht</item>
+        <item quantity="one">%d Aufgabe verworfen</item>
+        <item quantity="other">%d Aufgaben verworfen</item>
     </plurals>
     <string name="toast_task_duplicated">Aufgabe dupliziert</string>
     <plurals name="toast_batch_duplicated">
@@ -44,7 +44,7 @@
         <item quantity="other">%d Aufgaben dupliziert</item>
     </plurals>
     <string name="duplicate_files_left">Die Kopie hat keine Dateien: Sie lassen sich nur online kopieren.</string>
-    <string name="undo_show_in">In %1$s zeigen</string>
+    <string name="undo_show_in">In %1$s anzeigen</string>
     <string name="undo_make_task">Zur Aufgabe machen</string>
     <string name="leave_again">Noch einmal zurück schließt Ensydo</string>
 </resources>

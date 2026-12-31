@@ -42,6 +42,31 @@ export const checks = (area: string, name: string) =>
   process.env.AXE === 'all' || MAIN.has(`${area}/${name}`);
 
 /**
+ * Whether what a control shows is in its name once the parts hidden from screen readers on purpose
+ * are left out: an avatar's initials, a count the name says in words. axe counts those as part of
+ * the visible label (`label-content-name-mismatch`), though nobody would say them to press it.
+ * Progress shown as "1/3" is in the name as "1 of 3".
+ */
+const namedAsShown = (page: Page, target: string) =>
+  page
+    .locator(target)
+    .first()
+    .evaluate((el) => {
+      const shown = el.cloneNode(true) as Element;
+      for (const x of shown.querySelectorAll('[aria-hidden=true], .sr-only')) x.remove();
+      const name = el.getAttribute('aria-label') ?? '';
+      const text = (shown.textContent ?? '').replace(/(\d+)\/(\d+)/g, (as, done, total) =>
+        new RegExp(`(?<!\\d)${done} (of|von) ${total}(?!\\d)`).test(name) ? '' : as,
+      );
+      const plain = (s: string) =>
+        s
+          .normalize('NFKD')
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}]/gu, '');
+      return plain(name).includes(plain(text));
+    });
+
+/**
  * Runs axe on the page as it is now: every rule, or only `color-contrast` (the one rule the
  * theme changes, so the second theme of a screen needs no more).
  */
@@ -49,6 +74,11 @@ export async function axe(page: Page, only?: 'color-contrast'): Promise<AxeFindi
   let builder = new AxeBuilder({ page }).options({ resultTypes: ['violations'] });
   builder = only ? builder.withRules([only]) : builder.withTags(TAGS);
   const { violations } = await builder.analyze();
+  for (const v of violations) {
+    if (v.id !== 'label-content-name-mismatch') continue;
+    const fine = await Promise.all(v.nodes.map((n) => namedAsShown(page, String(n.target[0]))));
+    v.nodes = v.nodes.filter((_, i) => !fine[i]);
+  }
   return violations.map((v) => ({
     rule: v.id,
     impact: v.impact ?? 'unknown',

@@ -37,7 +37,7 @@ struct TodayView: View {
         viewing: Launch.view && Launch.list == nil),
       below: PageFilter.below(
         model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
-    ) { Glyph(.calendarCheck, 30).foregroundStyle(Tints.color("amber")) }
+    ) { Glyph(.calendarCheck, 30).foregroundStyle(Tone.view("today")) }
     .addButton(from: .today, spot: $spot) { model.filter.keep($0) }
     .jumps(model.isBoard ? nil : model.shown.model.map(headings), finding: finding)
     .selecting(picking)
@@ -215,7 +215,7 @@ struct TodayView: View {
 
   /// Everything overdue to another day, in one go.
   private var reschedule: some View {
-    Menu {
+    HeldMenu {
       Button("Today") { session.reschedule(to: .today) }
       Button("Tomorrow") { session.reschedule(to: .tomorrow) }
       Button("Next week") { session.reschedule(to: .nextWeek) }

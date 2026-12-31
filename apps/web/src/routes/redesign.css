@@ -13,8 +13,9 @@
    - Section headings and a notebook's column are written as the list's own text; a section's count
      is in its ⋯ menu.
    - The open list in the sidebar is a pill with a strong tint of its colour (see "The open list in
-     the sidebar" below); the sidebar's icons are an even soft colour, its list names a step quieter;
-     area headings are small capitals with their icon in the area's colour. */
+     the sidebar" below); the sidebar's icons are always in their own colours, its rows'
+     names a step quieter until the pointer is over it; an area's heading is its name as typed,
+     semibold, with its icon in the area's colour. */
 
 /* (The sidebar's `[data-held][data-held]` and `[data-menu-held][data-menu-held]`, lib/sidebar-held.ts:
    doubled to keep the rules as specific as the `:has()` they replace.) */
@@ -42,10 +43,7 @@ html {
      panel's) */
   --rd-sheet-ring:
     0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 16px -6px rgb(0 0 0 / 0.1);
-  /* The sidebar's greys: the icons' lightness and chroma, the lists' names (read where the sidebar
-     colour is painted, below) */
-  --rd-even-l: 0.5;
-  --rd-even-c: 0.03;
+  /* The rows' names in the sidebar at rest (read where they are painted, below) */
   --rd-even-text: color-mix(in oklab, var(--foreground) 60%, var(--sidebar, var(--background)));
 }
 html.dark {
@@ -600,21 +598,14 @@ html
   }
 }
 
-/* ---- Sidebar colour. The top (the account row, the tool switcher, New task) is in colour; the
-   open list keeps its mark; the area holding the open list keeps its normal colours
-   (`data-open-area` on its heading, `data-open-lists` on its lists). The sidebar's icons are an
-   even soft colour until the pointer is over it (not the phone's Browse column: every list is in
-   full colour there, qfewFTE8): every icon in the
-   hue of its row (`--rd-h`) at one lightness and a little chroma (--rd-even-l, --rd-even-c on the
-   root, none without a hue, a third of it for the gray tones), and the lists' names a step quieter
-   (--rd-even-text). */
+/* ---- Sidebar colour. The icons keep their colours all the time, the pointer over the sidebar or
+   not, as in the Android app (pZ51NLXn). Only the rows' names are a step quieter (--rd-even-text)
+   until the pointer is over it, and with them an icon that has no colour of its own (not in the
+   phone's Browse column, qfewFTE8). */
 
-/* The views and the Inbox have their own colours on every icon (and give the sidebar colour its
-   hues); every list's hue is its own `tint-h-*` (none: an uncoloured list, which stays grey) */
+/* The views and the Inbox have their own colours (kit.css) on every icon; a list's is its own
+   `tint-h-*` (none: an uncoloured list, which stays grey) */
 html :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse']) {
-  & [data-sidebar='menu-button'] {
-    --rd-h: var(--tint-h);
-  }
   & [data-testid='view'] svg {
     color: var(--rd-view, var(--muted-foreground));
   }
@@ -622,55 +613,30 @@ html :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='br
     color: var(--inbox);
   }
   & [data-view-id='today'] {
-    --rd-view: var(--color-amber-500);
-    --rd-view-h: 75;
+    --rd-view: var(--view-today);
   }
   & [data-view-id='upcoming'] {
-    --rd-view: var(--color-red-500);
-    --rd-view-h: 25;
+    --rd-view: var(--view-upcoming);
   }
   & [data-view-id='notes'] {
-    --rd-view: var(--color-sky-600);
-    --rd-view-h: 235;
+    --rd-view: var(--view-notes);
   }
   & [data-view-id='anytime'] {
-    --rd-view-h: 185;
+    --rd-view: var(--view-anytime);
+  }
+  & [data-view-id='someday'] {
+    --rd-view: var(--view-someday);
   }
   & [data-view-id='assigned'] {
-    --rd-view-h: 290;
-  }
-  & li[data-inbox] {
-    --rd-view-h: 255;
-  }
-  & :is([data-testid='view'], li[data-inbox]) [data-sidebar='menu-button'] {
-    --rd-h: var(--rd-view-h, -1);
-  }
-}
-html.dark
-  :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse'])
-  [data-view-id='notes'] {
-  --rd-view: var(--color-sky-500);
-}
-
-/* The icon colour (`--rd-ic`) */
-html :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse']) {
-  & [data-sidebar='menu-button'],
-  & [data-testid='sidebar-new-row'] {
-    --rd-ic: oklch(
-      var(--rd-even-l)
-        calc(
-          var(--rd-even-c) * min(1, var(--tint-s, 1) * 4) * clamp(0, calc(var(--rd-h, -1) + 1), 1)
-        )
-        var(--rd-h, 0)
-    );
+    --rd-view: var(--view-assigned);
   }
 }
 
-/* The lists' names, until the pointer comes over the sidebar; the open list and its area stay as
-   they are. A menu opened from the sidebar (a list's or an area's ⋯, a row's right-click, the
+/* The rows' names, until the pointer comes over the sidebar; the open list and the areas' names
+   stay as they are. A menu opened from the sidebar (a list's or an area's ⋯, a row's right-click, the
    account's) counts as the pointer still over it: an open menu takes the page's pointer events
-   (pointer-events: none on the body), so :hover drops and the sidebar went to its even colours
-   while the pointer stayed on it. */
+   (pointer-events: none on the body), so :hover drops and the names went quiet while
+   the pointer stayed on it. */
 html
   [data-slot='sidebar-container'][data-probe='sidebar']:not(
     [data-hover],
@@ -679,43 +645,9 @@ html
   [data-sidebar='menu-button']:not(
     [data-active='true'],
     [data-testid='sidebar-add'] *,
-    [data-open-area] *
+    [data-testid='area'] *
   ) {
   color: var(--rd-even-text) !important;
-}
-
-/* Paint the icons (an area's icon is a glyph on a square: the square takes the colour, the
-   glyph stays light). The rows: not the open list, not New task; not the open list's area. (A
-   menu opened from it: as over it, above.) */
-html
-  [data-slot='sidebar-container'][data-probe='sidebar']:not(
-    [data-hover],
-    [data-menu-held][data-menu-held]
-  ) {
-  &
-    [data-sidebar='menu-button']:not(
-      [data-active='true'],
-      [data-testid='sidebar-add'] *,
-      [data-open-area] *
-    )
-    :is(svg, [aria-hidden='true']),
-  & [data-testid='area']:not([data-open-area]) svg,
-  & [data-testid='sidebar-new-row'] svg {
-    color: var(--rd-ic) !important;
-    filter: none;
-  }
-  & [data-testid='area']:not([data-open-area]) [data-testid='area-icon'] {
-    background: var(--rd-ic) !important;
-    color: var(--background) !important;
-  }
-  & [data-testid='area']:not([data-open-area]) [data-testid='area-icon'] svg,
-  &
-    [data-sidebar='menu-button']:not([data-active='true'], [data-open-area] *)
-    [data-testid='area-icon']
-    svg {
-    color: var(--background) !important;
-    filter: none;
-  }
 }
 
 html
@@ -753,19 +685,14 @@ html :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='br
     transition: color 0.15s;
   }
 }
-/* Small caps on the lists' axes: the icon over the lists' icons, the text over their titles; in
-   the desktop sidebar and in Browse the lists sit flush with the heading and the places above
-   (data-area-flush; Browse, qvCM9l7U). Their grey: not brightened on hover, a
-   step quieter at rest with the lists' names (the sidebar colour's rules above win); a hover
-   shows only the row's own wash. */
+/* On the lists' axes: the icon over the lists' icons, the text over their titles; in the desktop
+   sidebar and in Browse the lists sit flush with the heading and the places above (data-area-flush;
+   Browse, qvCM9l7U). The name as typed, the lists' size, semibold, in the text's colour, as in the
+   Android app (pZ51NLXn; SidebarMenuButton's `heading`). */
 html
   :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse'])
   [data-testid='area'] {
   & > :is([data-testid='area-name'], div) {
-    font-size: 0.6875rem;
-    font-weight: 650;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
     padding-inline-start: calc(0.75rem + round(0.5rem, 1px));
   }
 }
@@ -775,29 +702,50 @@ html
   > :is([data-testid='area-name'], div) {
   padding-inline-start: round(0.5rem, 1px);
 }
-html
-  :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse'])
-  [data-testid='area']
-  > :is([data-testid='area-name'], div) {
-  color: var(--muted-foreground) !important;
+/* The developer switch "Sidebar: indent an area's lists" (VwWMHI3u): a list's icon starts under its
+   area's name, one icon and one gap further in; the row's own ground stays full width, as the
+   Android app's Browse has it (BrowseEdge.STEP). */
+html {
+  --rd-lists-step: calc(round(0.5rem, 1px) + round(up, 1rem, 2px));
+}
+html :is([data-lists-step] [data-sidebar='menu-button'], [data-lists-step-row]) {
+  padding-inline-start: calc(round(0.5rem, 1px) + var(--rd-lists-step));
+}
+@media (min-width: 768px) {
+  /* Folded to the strip, the icons are back on the one axis (moved, not laid out again) */
+  html[data-islands]:not([data-glass-phone])
+    [data-slot='sidebar-container'][data-probe='sidebar']
+    [data-lists-step]
+    [data-sidebar='menu-button']
+    > :is(svg, [aria-hidden='true']):first-child {
+    transition:
+      translate var(--motion-panel) var(--ease-in-out),
+      color 0.2s,
+      filter 0.2s;
+  }
+  html[data-islands]:not([data-glass-phone])
+    :is(
+      [data-slot='sidebar'][data-state='collapsed']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek]),
+      [data-slot='sidebar'][data-state='expanded']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not(
+          [data-hover],
+          [data-held][data-held]
+        ):where(html[data-redesign-under] *)
+    )
+    [data-lists-step]
+    [data-sidebar='menu-button']
+    > :is(svg, [aria-hidden='true']):first-child {
+    translate: calc(-1 * var(--rd-lists-step)) 0;
+  }
 }
 
 /* The other tools' sidebars (Calendar, Habits: their area headings are show/hide switches,
-   ShowRow): the same heading as in Tasks. Small caps in the muted grey, the area's 20px square on
+   ShowRow): the same heading as in Tasks. The area's 20px square on
    the 16px icons' axis, the fold chevron only on hover. */
 html [data-slot='sidebar-container'][data-probe='sidebar'] [data-show-heading] {
-  & [data-show-label] {
-    font-size: 0.6875rem;
-    font-weight: 650;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
-    color: var(--muted-foreground);
-  }
   & [data-testid='area-icon'] {
     margin-inline: calc((round(up, 1rem, 2px) - 1.25rem) / 2);
-  }
-  & [data-show-label] {
-    transition: color 0.15s;
   }
 }
 /* (Touch screens have no hover: their chevron stays, as Tasks' does) */
@@ -812,17 +760,6 @@ html:not([data-pointer='touch'])
     opacity: 1;
   }
 }
-/* (At rest a step quieter, as Tasks' headings and lists' names are, above) */
-html
-  [data-slot='sidebar-container'][data-probe='sidebar']:not(
-    [data-hover],
-    [data-menu-held][data-menu-held]
-  )
-  [data-show-heading]
-  [data-show-label] {
-  color: var(--rd-even-text);
-}
-
 /* ================================================================== Section headings */
 
 /* A list's heading reaches as far right as its rows' hover (wash and ⋯ hang 1.75rem beyond the

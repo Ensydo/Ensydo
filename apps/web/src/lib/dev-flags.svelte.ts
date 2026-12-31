@@ -58,3 +58,10 @@ export const meaningScoresFlag = devFlag(
   'Search shows each related task’s score next to what it matched by (a debug option for tuning which related tasks come).',
   'ult3oach',
 );
+// Not a feature in the making either: the owner compares the two (VwWMHI3u).
+export const listsStepFlag = devFlag(
+  'lists-step',
+  'Sidebar: indent an area’s lists',
+  'In the sidebar and in Browse on phones, a list’s icon starts under its area’s name, as in the Android app’s Browse. With no areas nothing changes.',
+  'VwWMHI3u',
+);

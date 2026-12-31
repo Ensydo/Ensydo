@@ -27,7 +27,7 @@ export { AMOUNT_UNITS, MAX_DAY_AMOUNT, ONCE, ROUTINE_KINDS, WHO_MODES };
  */
 import { type HabitData, type HabitDays, type WeekStart } from './habits';
 import type { HabitAmount, HabitFields, HabitGoal } from './schema';
-/** build = Do (Tun), avoid = Avoid (Aufhören), chore = Chore (Aufgabe) */
+/** build = Do (Tun), avoid = Avoid (Lassen), chore = Chore (Hausarbeit) */
 export type RoutineKind = (typeof ROUTINE_KINDS)[number];
 export type Period = 'day' | 'week' | 'month';
 /** How often, as the apps use it (stored loosely as `HabitOftenFields`). */

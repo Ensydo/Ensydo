@@ -184,7 +184,7 @@ test(
       const [e, c, t, foot] = await Promise.all([
         expand.boundingBox(),
         card.boundingBox(),
-        card.getByLabel('Title').boundingBox(),
+        card.getByLabel('Title', { exact: true }).boundingBox(),
         card.locator('[data-detail-foot]').boundingBox(),
       ]);
       // In the title row: level with the title's first line, above the bottom row, at the card's

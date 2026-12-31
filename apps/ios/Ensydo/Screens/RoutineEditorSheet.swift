@@ -18,10 +18,12 @@ struct RoutineEditorSheet: View {
   private let id: String?
   /// A new one's list, until another is picked.
   private let list: String?
+  private let spot: RoutineSpot?
 
-  init(session: Session, id: String? = nil, list: String? = nil) {
+  init(session: Session, id: String? = nil, list: String? = nil, spot: RoutineSpot? = nil) {
     self.id = id
     self.list = list
+    self.spot = spot
     _editor = State(initialValue: RoutineEditor(session))
   }
 
@@ -57,7 +59,7 @@ struct RoutineEditorSheet: View {
     .interactiveDismissDisabled(editor.changed)
     .unsaved(editor.changed)
     .onAppear {
-      editor.start(id, list: list)
+      editor.start(id, list: list, spot: spot)
       if editor.missing { dismiss() }
     }
     .task(id: editor.page?.draft.list) { await editor.people(of: editor.page?.draft.list) }
@@ -280,6 +282,15 @@ private struct OftenPart: View {
     .animation(.snappy, value: page)
   }
 
+  /// The unit after its number: "day" after 1, else "days".
+  private func unitName(_ unit: String, _ n: Int) -> LocalizedStringKey {
+    switch unit {
+    case "week": n == 1 ? "week" : "weeks"
+    case "month": n == 1 ? "month" : "months"
+    default: n == 1 ? "day" : "days"
+    }
+  }
+
   @ViewBuilder private var custom: some View {
     let panel = page.panel
     VStack(alignment: .leading, spacing: 16) {
@@ -293,17 +304,15 @@ private struct OftenPart: View {
       }
       switch page.draft.often {
       case .every(let n, let unit, let done):
-        Field("Every") {
+        Field("often.every") {
           HStack(spacing: 8) {
             NumberField(value: n, range: panel.minEvery...panel.maxEvery) { editor.change(.every($0)) }
-            Menu {
-              Picker("Interval", selection: Binding { unit } set: { editor.change(.unit($0)) }) {
-                Text("days").tag("day")
-                Text("weeks").tag("week")
-                Text("months").tag("month")
+            HeldMenu {
+              Picker("Unit", selection: Binding { unit } set: { editor.change(.unit($0)) }) {
+                ForEach(["day", "week", "month"], id: \.self) { Text(unitName($0, n)).tag($0) }
               }
             } label: {
-              Drop(unit == "week" ? "weeks" : unit == "month" ? "months" : "days")
+              Drop(unitName(unit, n))
             }
           }
         }
@@ -342,7 +351,7 @@ private struct OftenPart: View {
               editor.change(.count($0))
             }
             if panel.shape != "days" {
-              Menu {
+              HeldMenu {
                 Picker("Per", selection: Binding { per } set: { editor.change(.per($0)) }) {
                   Text("a day").tag("day")
                   Text("a week").tag("week")

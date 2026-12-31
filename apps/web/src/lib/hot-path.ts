@@ -40,11 +40,14 @@ declare global {
  */
 const WINDOW_MAX_MS = 1000;
 
-/** Where an event happened, short: `button "Save"`, `li[data-testid=task-row]` */
+/**
+ * Where an event happened, short: `button "Save"`, `li[data-testid=task-row]`. A name with
+ * what it's for (lib/named: "Mark as done: …") only up to there: never a task's title.
+ */
 function where(target: EventTarget | null): string {
   if (!(target instanceof Element)) return target === window ? 'window' : 'document';
   const id = target.getAttribute('data-testid');
-  const label = target.getAttribute('aria-label') ?? '';
+  const label = id ? '' : (target.getAttribute('aria-label') ?? '').split(':')[0]!;
   return `${target.localName}${id ? `[data-testid=${id}]` : ''}${label ? ` "${label.slice(0, 40)}"` : ''}`;
 }
 

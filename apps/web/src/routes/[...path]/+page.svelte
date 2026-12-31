@@ -1,3 +1,9 @@
+<script module lang="ts">
+  import { part } from '#lib/lazy.svelte.js';
+
+  const reauthPart = part(() => import('#lib/components/app/ReauthDialog.svelte'));
+</script>
+
 <script lang="ts">
   import { syncStatus } from '#lib/trial-status.js';
   import { billing } from '#lib/billing.svelte.js';
@@ -9,7 +15,8 @@
   import LogoutDialog from '#lib/components/app/LogoutDialog.svelte';
   import AppHandoffDialog from '#lib/components/app/AppHandoffDialog.svelte';
   import DeviceLinkDialog from '#lib/components/app/DeviceLinkDialog.svelte';
-  import ReauthDialog from '#lib/components/app/ReauthDialog.svelte';
+  import Lazy from '#lib/components/app/Lazy.svelte';
+  import { reauth } from '#lib/reauth.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import Guard from '#lib/components/app/Guard.svelte';
   import { isBundled, isDesktop } from '#lib/native/platform.js';
@@ -17,9 +24,9 @@
   import { hiddenSince } from '#lib/visibility.js';
   import { reportError } from '#lib/report.js';
   import { reloadOnUpdate, resetApp } from '#lib/update.js';
-  import { part } from '#lib/lazy.svelte.js';
   import type { Component } from 'svelte';
   import { MOTION, reducedMotion } from '#lib/motion.svelte.js';
+  import { appLeavesNow } from '#lib/motion/runtime/app-leaves.js';
   import { play, type Playing } from '#lib/motion/runtime/play.js';
   import { CURVES, REST } from '#lib/motion/runtime/plan.js';
 
@@ -113,6 +120,14 @@
   import('#lib/components/app/MainApp.svelte')
     .then((mod) => (MainApp = mod.default))
     .catch((err: unknown) => startFailed('app chunk', err));
+
+  // The app goes: at once, before the page below is updated, so the next one to open is a new one.
+  let shown = false;
+  $effect.pre(() => {
+    const ready = app.screen === 'ready';
+    if (shown && !ready) appLeavesNow();
+    shown = ready;
+  });
 
   /**
    * The screens before the app (a first visit, signing in, the passphrase, the recovery key) load
@@ -339,7 +354,10 @@
 
   <LogoutDialog />
   <DeviceLinkDialog />
-  <ReauthDialog />
+  <!-- (Its part didn't load: as if it was closed, or whoever asked would wait for ever.) -->
+  <Lazy part={reauthPart} when={reauth.asking} keys={{ cancel: () => reauth.done(false) }}>
+    {#snippet children(ReauthDialog: Component)}<ReauthDialog />{/snippet}
+  </Lazy>
   <AppHandoffDialog />
   {#if JoinAsk}<JoinAsk />{/if}
 </Guard>

@@ -55,7 +55,7 @@ const SHOTS: { scene: string; caption: Record<Lang, string> }[] = [
   { scene: 'habits', caption: { en: 'Build good routines', de: 'Routinen aufbauen' } },
   {
     scene: 'list-dark',
-    caption: { en: 'End-to-end encrypted', de: 'Ende-zu-Ende verschlüsselt' },
+    caption: { en: 'End-to-end encrypted', de: 'Ende-zu-Ende-verschlüsselt' },
   },
 ];
 

@@ -115,7 +115,7 @@ struct GetStarted: View {
         } else {
           Text(words.title).type(Typography.rowMedium).strikethrough()
             .foregroundStyle(Tone.mutedForeground)
-            .accessibilityValue(step.state == "skipped" ? Text("Skipped") : Text("Done"))
+            .accessibilityValue(step.state == "skipped" ? Text("Skipped") : Text("notice.done"))
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)

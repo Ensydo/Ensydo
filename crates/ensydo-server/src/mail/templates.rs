@@ -62,7 +62,7 @@ pub fn email_code_mail(app_url: &Url, code: &str, purpose: CodePurpose, locale: 
             button: None,
             notes: vec![
                 "Er gilt 15 Minuten.".into(),
-                "Wenn du ihn nicht angefordert hast, ignoriere diese E-Mail: ohne den Code passiert nichts.".into(),
+                "Wenn du ihn nicht angefordert hast, ignoriere diese E-Mail: Ohne den Code passiert nichts.".into(),
             ],
             footer: format!("Von Ensydo auf {host}, weil jemand diese Adresse eingegeben hat."),
         };
@@ -70,7 +70,7 @@ pub fn email_code_mail(app_url: &Url, code: &str, purpose: CodePurpose, locale: 
             subject: format!("{code} ist dein Ensydo-Code"),
             text: format!(
                 "Dein Code {why}:\n\n{code}\n\nGib ihn dort ein, wo du ihn angefordert hast. Er gilt 15 \
-                 Minuten. Wenn du ihn nicht angefordert hast, ignoriere diese E-Mail: ohne den Code passiert nichts."
+                 Minuten. Wenn du ihn nicht angefordert hast, ignoriere diese E-Mail: Ohne den Code passiert nichts."
             ),
             html: mail_html(&content),
         }
@@ -130,21 +130,21 @@ pub fn email_have_account_mail(app_url: &Url, locale: &str) -> MailParts {
     if de(locale) {
         let content = MailContent {
             lang: "de".into(),
-            preview: "Melde dich stattdessen an: diese Adresse hat schon ein Konto.".into(),
+            preview: "Melde dich stattdessen an: Diese Adresse hat schon ein Konto.".into(),
             heading: "Du hast schon ein Konto".into(),
-            paragraphs: vec!["Jemand wollte mit dieser Adresse ein Ensydo-Konto anlegen, aber sie hat schon eines. Melde dich stattdessen an; hast du das Passwort vergessen, schickt „Passwort vergessen?\" auf der Anmeldeseite einen Link zum Zurücksetzen.".into()],
+            paragraphs: vec!["Jemand wollte mit dieser Adresse ein Ensydo-Konto anlegen, aber sie hat schon eines. Melde dich stattdessen an; hast du das Passwort vergessen, schickt „Passwort vergessen?“ auf der Anmeldeseite einen Link zum Zurücksetzen.".into()],
             code: None,
             button: Some(MailButton { label: "Anmelden".into(), href: link.clone() }),
             notes: vec!["Warst du das nicht, ignoriere diese E-Mail.".into()],
             footer: format!(
-                "Von Ensydo auf {host}, weil sich jemand mit dieser Adresse anmelden wollte."
+                "Von Ensydo auf {host}, weil jemand mit dieser Adresse ein Konto anlegen wollte."
             ),
         };
         MailParts {
             subject: "Du hast schon ein Ensydo-Konto".into(),
             text: format!(
                 "Jemand wollte mit dieser Adresse ein Ensydo-Konto anlegen, aber sie hat schon eines. Melde \
-                 dich stattdessen an; hast du das Passwort vergessen, schickt „Passwort vergessen?\" auf der \
+                 dich stattdessen an; hast du das Passwort vergessen, schickt „Passwort vergessen?“ auf der \
                  Anmeldeseite einen Link zum Zurücksetzen.\n\n{link}\n\nWarst du das nicht, ignoriere \
                  diese E-Mail."
             ),
@@ -268,7 +268,7 @@ pub fn sign_in_added_mail(app_url: &Url, locale: &str, notice: &SignInAddedNotic
     }
     let ways = ways.join(", ");
     let now = if german {
-        format!("Dein Konto meldet sich an mit: {ways}.")
+        format!("Du kannst dich jetzt anmelden mit: {ways}.")
     } else {
         format!("Your account signs in with: {ways}.")
     };
@@ -284,7 +284,7 @@ pub fn sign_in_added_mail(app_url: &Url, locale: &str, notice: &SignInAddedNotic
         (false, true) => (
             "A new way to sign in to your Ensydo account",
             "Check that it was you.",
-            "If this wasn't you, remove it in Settings › External access, sign out your other devices in Settings › Privacy & security and change your password.",
+            "If this wasn't you, remove it in Settings › API keys & agents, sign out your other devices in Settings › Privacy & security and change your password.",
             "Review agents and API keys",
             format!("Sent by Ensydo on {host} because a sign-in method was added to your account."),
         ),
@@ -300,7 +300,7 @@ pub fn sign_in_added_mail(app_url: &Url, locale: &str, notice: &SignInAddedNotic
         (true, true) => (
             "Eine neue Anmeldemöglichkeit für dein Ensydo-Konto",
             "Prüfe, ob du das warst.",
-            "Wenn du das nicht warst, entferne es unter Einstellungen › Externer Zugriff, melde unter Einstellungen › Datenschutz & Sicherheit deine anderen Geräte ab und ändere dein Passwort.",
+            "Wenn du das nicht warst, entferne es unter Einstellungen › API-Schlüssel & Agenten, melde unter Einstellungen › Datenschutz & Sicherheit deine anderen Geräte ab und ändere dein Passwort.",
             "Agenten und API-Schlüssel ansehen",
             format!(
                 "Von Ensydo auf {host}, weil deinem Konto eine Anmeldemöglichkeit hinzugefügt wurde."
@@ -529,13 +529,13 @@ pub fn join_invitation_mail(
             preview: "Ende-zu-Ende-verschlüsselte Aufgaben, die du teilen kannst. Erstelle dein Konto.".into(),
             heading: format!("{from} hat dich zu Ensydo eingeladen"),
             paragraphs: vec![
-                "Ensydo ist eine Aufgaben-App für dich und die Menschen, mit denen du Listen teilst. Alles ist Ende-zu-Ende-verschlüsselt: Nicht einmal der Admin des Servers kann deine Aufgaben lesen.".into(),
+                "Ensydo ist eine Aufgaben-App für dich und die Leute, mit denen du Listen teilst. Alles ist Ende-zu-Ende-verschlüsselt: Nicht einmal der Admin des Servers kann deine Aufgaben lesen.".into(),
                 format!("{from} lädt dich ein, auf {host} mitzumachen."),
             ],
             code: None,
             button: Some(MailButton { label: "Konto erstellen".into(), href: link.to_string() }),
             notes: vec![
-                "Der Link funktioniert einmal, 14 Tage lang, mit jeder E-Mail-Adresse.".into(),
+                "Der Link gilt 14 Tage und nur einmal, mit jeder E-Mail-Adresse.".into(),
                 "Wenn du damit nicht gerechnet hast, ignoriere diese E-Mail: Ohne den Link passiert nichts.".into(),
             ],
             footer: format!("Von Ensydo auf {host}, im Auftrag von {from}."),
@@ -543,7 +543,7 @@ pub fn join_invitation_mail(
         let text = format!(
             "{from} hat dich zu Ensydo auf {host} eingeladen: Ende-zu-Ende-verschlüsselte Aufgaben, \
              die du teilen kannst.\n\nKonto erstellen: {link}\n\n\
-             Der Link funktioniert einmal, 14 Tage lang, mit jeder E-Mail-Adresse. Wenn du damit nicht \
+             Der Link gilt 14 Tage und nur einmal, mit jeder E-Mail-Adresse. Wenn du damit nicht \
              gerechnet hast, ignoriere diese E-Mail: Ohne den Link passiert nichts."
         );
         (
@@ -631,7 +631,7 @@ pub fn two_step_changed_mail(
         let base = if on {
             "Für dein Ensydo-Konto wurde die Zwei-Faktor-Authentifizierung eingeschaltet: Die Anmeldung mit deinem Passwort fragt jetzt auch nach einem Code aus deiner Authenticator-App"
         } else {
-            "Für dein Ensydo-Konto wurde die Zwei-Faktor-Authentifizierung ausgeschaltet: Dein Passwort allein meldet wieder an"
+            "Für dein Ensydo-Konto wurde die Zwei-Faktor-Authentifizierung ausgeschaltet: Zum Anmelden reicht wieder dein Passwort"
         };
         (
             if on {
@@ -722,7 +722,7 @@ pub fn password_reset_mail(app_url: &Url, email: &str, token: &str, locale: &str
 
     let (subject, body, content) = if german {
         let p = "Jemand (hoffentlich du) möchte das Passwort deines Ensydo-Kontos zurücksetzen.";
-        let n1 = "Der Link funktioniert einmal, eine Stunde lang. Halte deinen Wiederherstellungsschlüssel bereit: Ohne ihn kann niemand deine Aufgaben je wieder öffnen.";
+        let n1 = "Der Link gilt eine Stunde und nur einmal. Halte deinen Wiederherstellungsschlüssel bereit: Ohne ihn kann niemand deine Aufgaben je wieder öffnen.";
         let n2 =
             "Wenn du das nicht warst, ignoriere diese E-Mail; dein Passwort bleibt, wie es ist.";
         (

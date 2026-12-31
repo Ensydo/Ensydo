@@ -49,7 +49,8 @@ struct SmartBoardView<Model: Viewed>: View {
       HStack(alignment: .top, spacing: 12) {
         if !board.routines.isEmpty {
           BoardRoutines(
-            routines: board.routines, today: board.today, framed: board.options.cards)
+            routines: board.routines, today: board.today, framed: board.options.cards,
+            spot: { RoutineSpot.today(before: $0, of: board.routines)?.spot })
         }
         ForEach(board.columns) { column in
           let name = Self.name(column)

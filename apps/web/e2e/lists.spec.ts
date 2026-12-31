@@ -577,12 +577,12 @@ test('phone: bottom navigation, drawer, settings sheet, quick switcher, new-task
   await expect(sheet.getByRole('checkbox', { name: 'Mark as done' })).toHaveCount(1);
   // ⋯ holds the priority, even with nobody to assign.
   await expect(sheet.getByRole('button', { name: 'More' })).toBeVisible();
-  await expect(sheet.getByRole('button', { name: 'When', exact: true })).toHaveText(/Today/);
+  await expect(sheet.getByRole('button', { name: /^When\b/ })).toHaveText(/Today/);
   // A send button adds it (closing the sheet keeps it as a draft: kept-draft.spec).
   await expect(sheet.getByTestId('draft-send')).toBeDisabled();
   // The chips line up as in an open task's sheet, with the checkbox; nobody to assign in a list
   // of one's own.
-  const chipX = (await sheet.getByRole('button', { name: 'When', exact: true }).boundingBox())!.x;
+  const chipX = (await sheet.getByRole('button', { name: /^When\b/ }).boundingBox())!.x;
   const boxX = (await sheet.getByRole('checkbox', { name: 'Mark as done' }).boundingBox())!.x;
   // (The chip's box starts at its padding, a few px before its outline.)
   expect(Math.abs(chipX - boxX)).toBeLessThan(6);
@@ -591,7 +591,7 @@ test('phone: bottom navigation, drawer, settings sheet, quick switcher, new-task
   await newTitle.pressSequentially('Buy stamps tomorro');
   await newTitle.evaluate((el) => (el.dataset.same = '1'));
   await newTitle.press('w');
-  await expect(sheet.getByRole('button', { name: 'When', exact: true })).toHaveText(/Tomorrow/);
+  await expect(sheet.getByRole('button', { name: /^When\b/ })).toHaveText(/Tomorrow/);
   await expect(sheet.getByTestId('field-marks').locator('mark')).toHaveText('tomorrow');
   await expect(newTitle).toHaveAttribute('data-same', '1');
   await expect(newTitle).toBeFocused();

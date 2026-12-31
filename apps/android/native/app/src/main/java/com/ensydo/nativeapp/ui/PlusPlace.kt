@@ -38,6 +38,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.screens.routines.RoutineEditing
+import com.ensydo.nativeapp.screens.routines.RoutineSpot
 import com.ensydo.nativeapp.R
 import kotlin.math.abs
 import kotlin.math.max
@@ -337,8 +339,14 @@ internal val Chrome.liftKey: String? get() = (place ?: landing).let { if (it != 
 /** The + is in the card (or its place): the button isn't drawn. */
 internal val Chrome.plusAway: Boolean get() = card?.origin is CardOrigin.Spot || place?.routine == true
 
+/** The routine editor opened on [editing]. */
+internal fun Chrome.routineOpened(editing: RoutineEditing) {
+    routineBeside = (editing as? RoutineEditing.New)?.spot as? RoutineSpot.Beside
+}
+
 /** The routine editor closed: the place + was let go on for it gets its row, or goes back into the +. */
 internal fun Chrome.routineEnded(saved: Boolean) {
+    if (!saved) routineBeside = null
     val p = place?.takeIf { it.routine } ?: return
     if (saved) p.saved() else p.home()
 }

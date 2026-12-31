@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appLeaves } from '#lib/motion/runtime/app-leaves.js';
   import Bell from '@lucide/svelte/icons/bell';
   import Monitor from '@lucide/svelte/icons/monitor';
   import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -6,7 +7,12 @@
   import X from '@lucide/svelte/icons/x';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { CURVES, REST } from '#lib/motion/runtime/plan.js';
-  import { motionIn, motionOut, preset, type Preset } from '#lib/motion/runtime/transitions.js';
+  import {
+    motionIn,
+    motionOutGlobal,
+    preset,
+    type Preset,
+  } from '#lib/motion/runtime/transitions.js';
   import { ACTIVITY_MS, activityCards } from '#lib/activity-card.svelte.js';
   import { m } from '#lib/i18n.js';
   import { MOTION, reducedMotion } from '#lib/motion.svelte.js';
@@ -88,8 +94,8 @@
   }
   function popOut(node: Element) {
     const flung = swipe.fling(node);
-    if (flung) return flung;
-    return reducedMotion() ? { duration: 0 } : motionOut(node, { preset: POP });
+    if (flung && !appLeaves()) return flung;
+    return reducedMotion() ? { duration: 0 } : motionOutGlobal(node, { preset: POP });
   }
 </script>
 

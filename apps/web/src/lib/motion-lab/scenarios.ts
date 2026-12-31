@@ -166,6 +166,8 @@ export type MotionAction =
   /** A list: clicks (taps) the row of the habit named `task` above its tasks: its details open in
    * place (the details card beside the list, a sheet on phones), or close */
   | 'list-habit-open'
+  /** Today: clicks (taps) the circle of the routine named `task`: a check-in, or takes it back */
+  | 'routine-check'
   /** Habits: the card of `task` held by its name and dragged onto the card of `other` (in another
    * category), then dropped: the cards make room and it lands among them */
   | 'habit-drag'
@@ -326,6 +328,7 @@ export const ACTION_LABELS: Record<MotionAction, string> = {
   'sidebar-tool': 'Tasks or Habits in the sidebar',
   'habit-open': 'Open or close a habit',
   'list-habit-open': 'Open or close a list’s habit',
+  'routine-check': 'Check in a routine in Today, or take it back',
   'habit-drag': 'Drag a habit into another category',
   'habit-drag-out': 'Drag a habit out of all categories',
   'priority-key': '3 (high priority)',
@@ -406,7 +409,13 @@ export interface Scenario {
   /** Another view instead of the list (its name in VIEW_PATHS: `habits`, `calendar`; the stage opens its path) */
   view?: string;
   /** Habits in lists (by name), after the demo habits: shared with the list */
-  habitsIn?: { list: string; name: string; mode?: 'together' | 'each' }[];
+  habitsIn?: {
+    list: string;
+    name: string;
+    mode?: 'together' | 'each';
+    /** Counted in a unit instead of times (`step`: what a tap adds) */
+    amount?: { target: number; unit: string; step: number };
+  }[];
   /** Every demo habit in a category: the others in a "Morning" one before Evening */
   habitsCategorized?: boolean;
   /** How the list groups and sorts (its view settings), when not by hand */
@@ -535,6 +544,7 @@ export const actionsFor = (viewport: Scenario['viewport']): MotionAction[] =>
         'reveal',
         'reveal-back',
         'list-habit-open',
+        'routine-check',
         'checklist-check',
         'checklist-fold',
         'checklist-drag',
@@ -570,6 +580,7 @@ export const actionsFor = (viewport: Scenario['viewport']): MotionAction[] =>
         'sidebar-tool',
         'habit-open',
         'list-habit-open',
+        'routine-check',
         'filter-field',
         'outline-jump',
         'due-open',
@@ -2010,6 +2021,31 @@ const STAGED: Scenario[] = [
     sequence: ['list-habit-open', 'close-escape', 'list-habit-open', 'close-escape'],
   },
   {
+    id: 'today-routines',
+    title: 'Today: a routine’s circle',
+    note: 'The routines as circles above Today’s tasks (g2TSR48S): a click on a circle fills it with its tick, another takes it back; its name says how far it is for a moment in the same place, and no circle, name or task moves. The name opens the details in a sheet, Escape closes it.',
+    list: 'Groceries',
+    view: 'today',
+    task: 'Stretch',
+    other: 'Bread',
+    viewport: 'desktop',
+    sequence: ['routine-check', 'routine-check', 'list-habit-open', 'close-escape'],
+  },
+  {
+    id: 'today-routine-amount',
+    title: 'Today: a routine counted in pages',
+    note: 'A click on its circle fills the ring by a part and says "5 / 20 pages" on two lines where its short name was: the row keeps its height, and no name or task moves (g2TSR48S).',
+    list: 'Groceries',
+    habitsIn: [
+      { list: 'Groceries', name: 'Novel', amount: { target: 20, unit: 'pages', step: 5 } },
+    ],
+    view: 'today',
+    task: 'Novel',
+    other: 'Bread',
+    viewport: 'desktop',
+    sequence: ['routine-check', 'routine-check'],
+  },
+  {
     id: 'phone-habits-stuck',
     title: 'Phone: a task under habits whose heading sticks',
     note: 'The list scrolled so the habits’ heading sticks with two habits under it; a task below opens and closes: the habits scroll on under their heading, never above it, and step back with the rows (93Qnlj35, gSNpy43O).',
@@ -2659,7 +2695,14 @@ export const SMOKE: Record<string, readonly string[]> = {
   'islands and panes': ['panel-snap', 'pane', 'phone-section-pill'],
   'list switching': ['list-switch', 'phone-list-switch'],
   calendar: ['calendar-plan', 'phone-calendar-plan'],
-  habits: ['habits', 'habit-drag', 'phone-habit-drag', 'phone-list-habit'],
+  habits: [
+    'habits',
+    'habit-drag',
+    'phone-habit-drag',
+    'phone-list-habit',
+    'today-routines',
+    'today-routine-amount',
+  ],
   activity: ['activity', 'phone-activity'],
 };
 const smoke = new Set(Object.values(SMOKE).flat());

@@ -1,5 +1,7 @@
 import { reorder, type Section, type Task } from '#lib/tasks.js';
 import { PINNED } from '#lib/arrange.js';
+import type { MoveDir } from '#lib/move-key.js';
+import { REFUSES_DROPS } from './group-drop.js';
 
 /** The drag group of tasks without a section (an empty ID counts as none for dnd-kit). */
 export const NO_SECTION = 'no-section';
@@ -77,6 +79,63 @@ export function nestTargetFor(
   const ids = Object.values(dragIds).find((g) => g.includes(id));
   const i = ids?.indexOf(id) ?? -1;
   return i > 0 ? ids![i - 1]! : null;
+}
+
+const withAt = (ids: string[], at: number, id: string) => [
+  ...ids.slice(0, at),
+  id,
+  ...ids.slice(at),
+];
+
+/**
+ * The drag order after a key moved a task (lib/keys-only), null: it can't go that way. `order`:
+ * the groups a task can stand in as shown, top to bottom or left to right (no folded one: the task
+ * would be gone from the page). `hides`: tasks the page filter hides, stepped past as if not there.
+ *
+ * In a list (`board` false) up and down go on into the group above or below; on a board they stay
+ * in the column, and left and right go to the next one, at the same height. `sorted`: a place in a
+ * group isn't the user's to choose there (dragged, the task takes its neighbour's date or
+ * priority; by key that would change it unseen), so up and down only go to the next group. Out of
+ * Pinned and into it goes the menu's Pin.
+ */
+export function keyMove(
+  ids: DragIds,
+  order: readonly string[],
+  id: string,
+  dir: MoveDir,
+  {
+    board = false,
+    sorted = false,
+    hides = () => false,
+  }: { board?: boolean; sorted?: boolean; hides?: (id: string) => boolean } = {},
+): DragIds | null {
+  const from = order.find((k) => ids[k]?.includes(id));
+  if (!from || from === DONE) return null;
+  const list = ids[from]!;
+  const rest = list.filter((x) => x !== id);
+  const seen = list.filter((x) => x === id || !hides(x));
+  const at = seen.indexOf(id);
+  const step = dir === 'up' || dir === 'left' ? -1 : 1;
+  const sideways = dir === 'left' || dir === 'right';
+  if (sideways && !board) return null;
+  const pinned = from === PINNED;
+  const past = seen[at + step];
+  if (!sideways && (!sorted || pinned) && past)
+    return { ...ids, [from]: withAt(rest, rest.indexOf(past) + (step > 0 ? 1 : 0), id) };
+  if (pinned || (!sideways && board)) return null;
+  const takes = order.filter((k) => k === from || (ids[k] && k !== DONE && !REFUSES_DROPS.has(k)));
+  const to = takes[takes.indexOf(from) + step];
+  if (!to) return null;
+  const into = ids[to]!;
+  const beside = into.filter((x) => !hides(x))[at];
+  const place = sideways
+    ? beside
+      ? into.indexOf(beside)
+      : into.length
+    : step < 0
+      ? into.length
+      : 0;
+  return { ...ids, [from]: rest, [to]: withAt(into, place, id) };
 }
 
 /** Moves a task to the end of a group (held below a board column), out of the others. */

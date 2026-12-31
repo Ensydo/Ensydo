@@ -4,25 +4,25 @@ description: Deine Woche mit deinen Aufgaben darin, deine anderen Kalender daneb
 order: 4
 shot: calendar-desktop
 device: browser
-alt: Eine Woche im Kalender mit Aufgaben mit Uhrzeit, Deadlines und den Listen, die zu sehen sind
+alt: Eine Woche im Kalender mit Aufgaben mit Uhrzeit, Fristen und den Listen, die zu sehen sind
 ---
 
 Der **Kalender** zeigt deine Tage mit deinen Aufgaben darin: Aufgaben mit Uhrzeit als Blöcke in den
-Stunden, Aufgaben ohne Uhrzeit und Deadlines in einer Zeile darüber. Termine aus deinen anderen
+Stunden, Aufgaben ohne Uhrzeit und Fristen in einer Zeile darüber. Termine aus deinen anderen
 Kalendern stehen daneben.
 
 ## Was er zeigt
 
 - **Aufgaben mit Uhrzeit** als Blöcke. Die **Dauer** einer Aufgabe bestimmt, wie lang der Block ist.
-- **Aufgaben ohne Uhrzeit** und **Deadlines** in der Zeile über den Stunden: zwei pro Tag, dann
+- **Aufgaben ohne Uhrzeit** und **Fristen** in der Zeile über den Stunden: zwei pro Tag, dann
   „+n“. Das klappt die Zeile auf.
 - **Wiederkehrende Aufgaben** mit ihren nächsten Terminen, blasser.
 - **Termine aus anderen Kalendern** (siehe unten). Termine über mehrere Tage sind ein Balken, der
   über alle diese Tage reicht.
 
-Was zu sehen ist, wählst du unter **Im Kalender zeigen**: am Computer in der Spalte neben dem
+Was zu sehen ist, wählst du unter **Im Kalender anzeigen**: am Computer in der Spalte neben dem
 Kalender, auf dem Handy im Fenster, das du über den Monatsnamen öffnest. Jede Liste, deine
-Deadlines, deine Routinen und jeder Kalender haben dort ein Kästchen.
+Fristen, deine Routinen und jeder Kalender haben dort ein Kästchen.
 
 ## Aufgaben anlegen und verschieben
 

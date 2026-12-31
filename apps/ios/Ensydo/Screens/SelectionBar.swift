@@ -68,13 +68,13 @@ private struct SelectionBar: View {
           .disabled(model?.open == 0)
           .accessibilityLabel("Complete")
           .accessibilityIdentifier("selection done")
-        Menu { places(model?.listId) } label: { icon(.move) }
+        HeldMenu { places(model?.listId) } label: { icon(.move) }
           .accessibilityLabel("Move")
           .accessibilityIdentifier("selection move")
         Button { tagging = true } label: { icon(.tag) }
           .accessibilityLabel("Tags")
           .accessibilityIdentifier("selection tags")
-        Menu { more(model) } label: { icon(.more) }
+        HeldMenu { more(model) } label: { icon(.more) }
           .accessibilityLabel("More")
           .accessibilityIdentifier("selection more")
       }

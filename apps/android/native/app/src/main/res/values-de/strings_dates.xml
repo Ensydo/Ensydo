@@ -36,10 +36,10 @@
     <string name="repeat_next_workday_after_done">Nächster Termin: der nächste Werktag nach dem Abhaken</string>
     <string name="repeat_on_day_n">Am %1$s.</string>
     <string name="repeat_monthly_last">Am Monatsletzten</string>
-    <string name="repeat_every">Alle</string>
+    <string name="repeat_every">Abstand</string>
     <string name="repeat_ends">Endet</string>
     <string name="repeat_end_never">Nie</string>
-    <string name="repeat_end_date">Am Datum</string>
+    <string name="repeat_end_date">An einem Datum</string>
     <string name="repeat_end_after_count">Nach Anzahl</string>
     <string name="repeat_end_on">Am %1$s</string>
     <string name="repeat_end_times">Mal</string>
@@ -82,10 +82,6 @@
         <item quantity="one">Monat</item>
         <item quantity="other">Monate</item>
     </plurals>
-    <plurals name="repeat_step_years">
-        <item quantity="one">Jahr</item>
-        <item quantity="other">Jahre</item>
-    </plurals>
     <plurals name="repeat_end_after">
         <item quantity="one">Nach %1$d Mal</item>
         <item quantity="other">Nach %1$d Mal</item>
@@ -114,7 +110,7 @@
     <string name="repeat_with_until">%1$s, bis %2$s</string>
     <string name="repeat_with_paused">%1$s, pausiert</string>
     <string name="repeat_end_date_label">Letzter Tag</string>
-    <string name="interval">Intervall</string>
+    <string name="interval">Abstand</string>
     <plurals name="repeat_with_left">
         <item quantity="one">%1$s, noch %2$d Mal</item>
         <item quantity="other">%1$s, noch %2$d Mal</item>

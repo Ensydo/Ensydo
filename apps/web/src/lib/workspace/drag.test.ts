@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { reorder } from '#lib/tasks.js';
-import { liftSubtask, pinnedBetween, staysNested, withDone } from './drag.js';
+import { PINNED } from '#lib/arrange.js';
+import type { MoveDir } from '#lib/move-key.js';
+import {
+  DONE,
+  NO_SECTION,
+  keyMove,
+  liftSubtask,
+  pinnedBetween,
+  staysNested,
+  withDone,
+  type DragIds,
+} from './drag.js';
 
 describe('pinnedBetween', () => {
   const now = Date.parse('2026-10-29T12:00:00.000Z');
@@ -95,5 +106,75 @@ describe('withDone', () => {
   it('takes one dragged in from another section', () => {
     const z = t('z', 'a0');
     expect(ids(withDone([a, b, z, c], [x], { id: 'z', stored: [a, b, c] }))).toBe('axbzc');
+  });
+});
+
+describe('keyMove', () => {
+  const ids = {
+    [PINNED]: ['p1', 'p2'],
+    [NO_SECTION]: ['a', 'b'],
+    s1: [],
+    s2: ['c'],
+    [DONE]: ['d'],
+  };
+  const order = [PINNED, NO_SECTION, 's1', 's2'];
+  const move = (id: string, dir: MoveDir, how = {}, all: DragIds = ids, keys = order) =>
+    keyMove(all, keys, id, dir, how);
+
+  it('up and down: one place among the tasks of its section', () => {
+    expect(move('a', 'down')![NO_SECTION]).toEqual(['b', 'a']);
+    expect(move('b', 'up')![NO_SECTION]).toEqual(['b', 'a']);
+  });
+
+  it("over a section's edge into the next one, an empty one too", () => {
+    expect(move('b', 'down')).toEqual({ ...ids, [NO_SECTION]: ['a'], s1: ['b'] });
+    expect(move('c', 'up')).toEqual({ ...ids, s1: ['c'], s2: [] });
+  });
+
+  it('nowhere past the ends, into Pinned, out of it or into Completed', () => {
+    expect(move('c', 'down')).toBeNull();
+    expect(move('a', 'up')).toBeNull();
+    expect(move('p2', 'down')).toBeNull();
+    expect(move('d', 'up')).toBeNull();
+    expect(move('p2', 'up')![PINNED]).toEqual(['p2', 'p1']);
+  });
+
+  it('nothing happens to a task that is not in the order (a subtask)', () => {
+    expect(move('sub', 'down')).toBeNull();
+  });
+
+  it('sorted: straight to the next group, never past a neighbour whose date it would take', () => {
+    expect(move('a', 'down', { sorted: true })).toEqual({ ...ids, [NO_SECTION]: ['b'], s1: ['a'] });
+    const days = { overdue: ['x'], '2026-12-31': ['y', 'z'], '2027-01-01': [] };
+    const shown = Object.keys(days);
+    expect(move('y', 'up', { sorted: true }, days, shown)).toBeNull();
+    expect(move('x', 'down', { sorted: true }, days, shown)!['2026-12-31']).toEqual([
+      'x',
+      'y',
+      'z',
+    ]);
+  });
+
+  it('steps past tasks the page filter hides, and lands beside the ones shown', () => {
+    const all = { a: ['1', 'x', '2', 'y'], b: ['z', '3'] };
+    const hides = (id: string) => 'xyz'.includes(id);
+    const at = (id: string, dir: MoveDir, how = {}) =>
+      move(id, dir, { hides, ...how }, all, ['a', 'b']);
+    expect(at('1', 'down')!.a).toEqual(['x', '2', '1', 'y']);
+    expect(at('2', 'up')!.a).toEqual(['2', '1', 'x', 'y']);
+    expect(at('2', 'down')).toEqual({ a: ['1', 'x', 'y'], b: ['2', 'z', '3'] });
+    expect(at('1', 'right', { board: true })!.b).toEqual(['z', '1', '3']);
+    expect(at('2', 'right', { board: true })!.b).toEqual(['z', '3', '2']);
+  });
+
+  it('a board: up and down stay in the column, left and right keep the height', () => {
+    const board = { a: ['1', '2', '3'], b: ['4'], c: ['5', '6', '7'] };
+    const at = (id: string, dir: MoveDir) => move(id, dir, { board: true }, board, ['a', 'b', 'c']);
+    expect(at('3', 'down')).toBeNull();
+    expect(at('2', 'up')!.a).toEqual(['2', '1', '3']);
+    expect(at('3', 'right')).toEqual({ ...board, a: ['1', '2'], b: ['4', '3'] });
+    expect(at('4', 'right')).toEqual({ ...board, b: [], c: ['4', '5', '6', '7'] });
+    expect(at('1', 'left')).toBeNull();
+    expect(move('a', 'right')).toBeNull();
   });
 });

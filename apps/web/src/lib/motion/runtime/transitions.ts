@@ -10,6 +10,7 @@
 import { slowed } from '../../animation-speed';
 import { rootNumber } from '../../root-style';
 import { MOTION, reducedMotion } from '../tokens';
+import { appLeaves } from './app-leaves';
 import { CURVES, REST, type Curve, type Frame, type Track } from './plan';
 import { ownerOf, play, type Target } from './play';
 
@@ -56,10 +57,12 @@ const rem = () => rootNumber('font-size') || 16;
  * - `sheet`: the UI kit's sheets, 2.5 rem from the edge they sit on (`side`) with a fade, both
  *   ways, on `ease` (`slide-in-from-*-10`); `by` (px) for a sheet that comes by its own size.
  * - `scrim`: a fade over `pop`'s times on `ease`: the UI kit's overlays, the file viewer.
+ * - `step`: the next step of a flow in place, 40 px from `side` (right: on, left: back), a third
+ *   visible from the start, so no frame is empty; the last one is simply gone.
  * - `rise`: a dock or bar coming up from below by a few px.
  */
 export function preset(
-  name: 'fade' | 'pop' | 'sheet' | 'scrim' | 'rise',
+  name: 'fade' | 'pop' | 'sheet' | 'scrim' | 'step' | 'rise',
   opts: { side?: Side; by?: number } = {},
 ): Preset {
   switch (name) {
@@ -106,6 +109,13 @@ export function preset(
         outMs: MOTION.popOut,
         curve: CURVES.ease,
         outCurve: CURVES.ease,
+      };
+    case 'step':
+      return {
+        away: { ...REST, opacity: 0.35, ...off(opts.side ?? 'right', 40) },
+        inMs: MOTION.sheet,
+        outMs: 0,
+        curve: CURVES.sheet,
       };
     case 'rise':
       return {
@@ -193,3 +203,10 @@ export const motionIn = (node: Element, p: MotionParams) => run(node, 'in', p);
 
 /** `out:motionOut={{ preset: preset('pop', { side }) }}` */
 export const motionOut = (node: Element, p: MotionParams) => run(node, 'out', p);
+
+/**
+ * `motionOut` for what goes with the page around it too (`out:motionOutGlobal|global={…}`): when
+ * that's the whole app, at once (app-leaves.ts). A dialog over the app keeps its own fade.
+ */
+export const motionOutGlobal = (node: Element, p: MotionParams) =>
+  appLeaves() ? { duration: 0 } : motionOut(node, p);

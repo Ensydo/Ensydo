@@ -10,7 +10,7 @@ import type { Attachment } from 'svelte/attachments';
  * - `data-held`: something in it has the keyboard's focus (not the open list's own row; the
  *   open tool too: folded there, the switcher is hidden and the focus was lost, pozF2KcF), a row's
  *   menu is open, or the account menu is: a board slid under it stays out over the page.
- * - `data-menu-held`: a row's menu or a popup of one of its buttons is open: its colours stay as
+ * - `data-menu-held`: a row's menu or a popup of one of its buttons is open: its names stay as
  *   under the pointer.
  * - `data-hover`: the pointer is over it. (`:hover` in those rules had Chrome restyle all of the
  *   element the pointer came into, the whole list moving in from the sidebar.)

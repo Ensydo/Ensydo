@@ -3,7 +3,7 @@
   import { ticked } from '#lib/motion.svelte.js';
   import { onActivate } from '#lib/activate.js';
   import { spanBars } from '#lib/calendar-layout.js';
-  import { addDays } from '#lib/dates.js';
+  import { addDays, fullDate } from '#lib/dates.js';
   import { calendarDot } from '#lib/calendars.js';
   import { intlLocale, m } from '#lib/i18n.js';
   import { cn } from '#lib/utils.js';
@@ -215,8 +215,10 @@
                 class={cn(
                   'pointer-events-auto rounded-full px-1.5 text-xs font-semibold tabular-nums hover:underline',
                   day === cal.today && 'bg-today text-white',
-                  other && day !== cal.today && 'text-subtle-foreground',
+                  other && day !== cal.today && 'text-other-month',
                 )}
+                aria-label={fullDate(day)}
+                aria-current={day === cal.today ? 'date' : undefined}
                 data-testid="calendar-month-date"
                 data-day={day}
                 onclick={() => {

@@ -5,7 +5,7 @@
     <string name="calendars_link">Kalender-Link (ICS)</string>
     <string name="calendars_link_hint">Google: Einstellungen › dein Kalender › Privatadresse im iCal-Format. Outlook: Einstellungen › Kalender › Freigegebene Kalender › Veröffentlichen, ICS-Link. iCloud: Kalenderinformationen › Öffentlicher Kalender.</string>
     <string name="calendars_name">Name</string>
-    <string name="calendars_checking">Wird geprüft …</string>
+    <string name="calendars_checking">Wird geprüft…</string>
     <string name="calendars_none">Noch keine Kalender.</string>
     <string name="calendars_show">Anzeigen</string>
     <string name="calendars_in_today">In Heute und Demnächst</string>
@@ -15,7 +15,7 @@
     <string name="calendars_removed">Kalender entfernt</string>
     <string name="calendars_updated">Aktualisiert %1$s</string>
     <string name="calendars_never">Noch nicht abgerufen</string>
-    <string name="calendars_loading">Wird aktualisiert …</string>
+    <string name="calendars_loading">Wird aktualisiert…</string>
     <string name="calendars_failed">Nicht aktualisiert: %1$s</string>
     <string name="calendars_direct_title">Von dieser App abgerufen</string>
     <string name="calendars_direct">Diese App ruft Kalender direkt bei ihrem Anbieter ab: Sie laufen nicht über den Ensydo-Server.</string>

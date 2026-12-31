@@ -5,8 +5,15 @@ import SwiftUI
 @Observable
 final class OpenRoutine {
   struct ID: Identifiable, Hashable { let id: String }
+  /// A new one, made where the plus was let go; nil: as if it were tapped.
+  struct New: Identifiable, Hashable {
+    let id = UUID()
+    let spot: RoutineSpot?
+  }
   var routine: ID?
+  var new: New?
   func open(_ id: String) { routine = ID(id: id) }
+  func add(at spot: RoutineSpot?) { new = New(spot: spot) }
 }
 
 /// The routines due today as circles above Today's tasks (Android's RoutineCircles): a tap checks
@@ -16,6 +23,7 @@ struct RoutineCircles: View {
   /// `2026-12-23`
   let today: String
   @Environment(Ways.self) private var ways
+  @Environment(OpenRoutine.self) private var open
   @Environment(\.dynamicTypeSize) private var type
   @State private var width: CGFloat = 0
   /// The core puts done ones last, but a circle doesn't move under the finger.
@@ -38,6 +46,11 @@ struct RoutineCircles: View {
           let each = pitch - Self.gap
           ForEach(steady) { RoutineCircle(routine: $0, today: today, width: each) }
           NewCircle(width: each)
+        }
+        .takesPlus(between: steady.count, pitch: pitch, gap: Self.gap, high: 48) {
+          RoutineSpot.today(before: $0, of: steady)?.at ?? $0
+        } letGo: {
+          open.add(at: RoutineSpot.today(before: $0, of: steady)?.spot)
         }
         .padding(.horizontal, Self.inset)
       }
@@ -111,7 +124,7 @@ private struct RoutineCircle: View {
         .onLongPressGesture { open.open(routine.id) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Words.ring(name, kind: routine.kind, more: routine.more == true))
-        .accessibilityValue(far ?? (done ? String(localized: "Done") : ""))
+        .accessibilityValue(far ?? (done ? String(localized: "notice.done") : ""))
         .accessibilityAddTraits(done ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, check)
         .accessibilityAction(named: "Open details") { open.open(routine.id) }
@@ -223,6 +236,7 @@ struct NoneDue: View {
   @State private var all: ScreenModel<Tiles>
   @AppStorage("routine-hint-closed", store: Launch.looks) private var closed = false
   @Environment(Ways.self) private var ways
+  @Environment(OpenRoutine.self) private var open
 
   init(hub: ScreenHub, spaced: Bool) {
     self.spaced = spaced
@@ -255,6 +269,7 @@ struct NoneDue: View {
               .accessibilityLabel("Hide")
             }
           }
+          .takesPlus { open.add(at: nil) }
           .padding(.leading, 8).padding(.trailing, 4)
           .padding(.bottom, -6)
         }

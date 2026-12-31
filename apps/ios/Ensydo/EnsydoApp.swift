@@ -11,6 +11,8 @@ struct EnsydoApp: App {
   var body: some Scene {
     WindowGroup {
       RootView()
+        .logsTouches()
+        .hearsFingers()
         .environment(session)
         .task {
           await session.start()

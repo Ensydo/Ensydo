@@ -916,7 +916,6 @@
                 id="cat:{g.category.id}"
                 index={shownCategories.indexOf(g.category)}
                 button="[data-section-toggle]"
-                keyboard={false}
               >
                 {#snippet children(handle)}{@render categoryGroup(
                     g,

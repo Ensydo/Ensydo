@@ -400,6 +400,7 @@ async function seed(
         order: habitOrder,
         startDate: new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10),
         mode: h.mode ?? 'together',
+        ...(h.amount ? { amount: h.amount } : {}),
       },
       lists.get(h.list) ?? null,
     );
@@ -1032,7 +1033,7 @@ export async function bootStage(app: {
           // Down from the open card's grip (Search's has none: its top), slowly, held still before
           // letting go (no flick): a little springs back, 60% of the card's height closes it
           // (lib/sheet's settleSheet).
-          const card = document.querySelector('[role=menu][data-testid^=nav-menu-]');
+          const card = document.querySelector('[data-testid^=nav-menu-]');
           const grip = document.querySelector('[data-testid=nav-grip]')?.getBoundingClientRect();
           const top = grip?.height ? grip : card?.getBoundingClientRect();
           if (!top || !card) return null;
@@ -1415,6 +1416,13 @@ export async function bootStage(app: {
             [...document.querySelectorAll('main [data-testid=list-habit] button')].find(
               (b) => b.textContent?.trim() === scenario.task,
             ) ?? null,
+          );
+        case 'routine-check':
+          return middleOf(
+            // (By its label: its text says how far it is for a moment.)
+            [...document.querySelectorAll('[data-testid=today-habits] [data-testid=list-habit]')]
+              .find((c) => c.querySelector(`[aria-label="${scenario.task}"]`))
+              ?.querySelector('[data-testid=habit-check]') ?? null,
           );
         case 'habit-open':
           return middleOf(

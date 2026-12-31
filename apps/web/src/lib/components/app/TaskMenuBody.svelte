@@ -281,7 +281,6 @@
 )}
   <P.Item
     class={cn(tile, on && 'bg-accent ring-state/40 ring-1 ring-inset')}
-    aria-pressed={on || undefined}
     disabled={!onSelect}
     {...keyTip(text, TASK_KEYS[id].show)}
     data-testid={testid}
@@ -300,6 +299,8 @@
   >
     {@render icon()}
     <span class="max-w-full truncate">{text}</span>
+    <!-- (A menu item has no pressed state) -->
+    {#if on}<span class="sr-only">{m.settings_value_on()}</span>{/if}
     {@render badge(TASK_KEYS[id].show, 'left-1/2 top-1.5 translate-x-3.5')}
   </P.Item>
 {/snippet}

@@ -280,6 +280,8 @@ test('Search with nothing typed: recently changed tasks first, then tag chips, a
   await expect(a.getByTestId('search-more-tags')).toHaveText('Show 4 more');
   await a.getByTestId('search-more-tags').click();
   await expect(a.getByTestId('tag-view')).toHaveCount(16);
+  // The list stays where it was scrolled to.
+  expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   // Opened again: a few again.
   await a.keyboard.press('Escape');
   await a.getByTestId('sidebar-search').click();
@@ -826,7 +828,7 @@ test(
 
     // The details' title wraps too, and stays one line: Enter finishes it.
     await row.getByTestId('task-title').click();
-    const title = a.getByTestId('task-detail').getByLabel('Title');
+    const title = a.getByTestId('task-detail').getByLabel('Title', { exact: true });
     await expect(title).toHaveValue(long);
     expect(await height(title)).toBeGreaterThan(40);
     await a.screenshot({ path: test.info().outputPath('list.png') });
@@ -1185,7 +1187,7 @@ test('selected tasks dragged into another section move together; the bar sets ta
       return note.y + note.height;
     })
     .toBeLessThanOrEqual(barTop);
-  await bar.getByRole('button', { name: 'When', exact: true }).click();
+  await bar.getByRole('button', { name: /^When\b/ }).click();
   await a.getByRole('button', { name: 'Tomorrow' }).first().click();
   await a.keyboard.press('Escape');
   await a.keyboard.press('Escape');
@@ -1667,7 +1669,7 @@ test("desktop: a chip's x clears the date, deadline or priority", async ({ brows
   await tasks(a).filter({ hasText: 'Pay rent' }).getByTestId('task-title').click();
   const detail = a.getByTestId('task-detail');
   const chips = detail.getByTestId('detail-chips');
-  await expect(chips.getByRole('button', { name: 'When', exact: true })).toContainText('Tomorrow');
+  await expect(chips.getByRole('button', { name: /^When\b/ })).toContainText('Tomorrow');
 
   const clearDue = chips.getByTestId('clear-due');
   await clearDue.hover();

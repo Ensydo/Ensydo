@@ -237,6 +237,10 @@
 
   /** Under "Profile" on its card (the card keeps its name; who you are goes below). */
   const myName = $derived(app.nameOf(app.me?.id, app.me?.email ?? '') || app.me?.email || '');
+  /** The profile's tab as it's read: with whose it is, as it's shown */
+  const profileTab = $derived(
+    [m.settings_profile(), app.local ? m.local_only_here() : myName].filter(Boolean).join(', '),
+  );
   // Read once, as Settings is built (the pages and the label under the list show it).
   loadAppVersion();
 </script>
@@ -467,17 +471,19 @@
                     id="settings-tab-profile"
                     aria-controls="settings-profile"
                     aria-selected={active === 'profile'}
-                    aria-label={m.settings_profile()}
+                    aria-label={profileTab}
                     look="card"
                     data-testid="settings-profile-card"
                     onclick={() => show('profile')}
                   >
-                    <MemberAvatar
-                      userId={app.me?.id}
-                      email={app.me?.email ?? ''}
-                      class="size-11"
-                      fallbackClass="text-base font-medium"
-                    />
+                    <span class="contents" aria-hidden="true">
+                      <MemberAvatar
+                        userId={app.me?.id}
+                        email={app.me?.email ?? ''}
+                        class="size-11"
+                        fallbackClass="text-base font-medium"
+                      />
+                    </span>
                     <!-- (Leaves the Sync button its room; the chevron stays at the end) -->
                     <span class={cn('flex min-w-0 flex-1 flex-col', app.local && 'pe-16')}>
                       <span class="truncate font-medium">{m.settings_profile()}</span>
@@ -591,18 +597,20 @@
                       id="settings-tab-profile"
                       aria-controls="settings-profile"
                       aria-selected={active === 'profile'}
-                      aria-label={m.settings_profile()}
+                      aria-label={profileTab}
                       look="rail-card"
                       current={active === 'profile'}
                       data-testid="settings-profile-card"
                       onclick={() => show('profile')}
                     >
-                      <MemberAvatar
-                        userId={app.me?.id}
-                        email={app.me?.email ?? ''}
-                        class="size-8"
-                        fallbackClass="text-xs font-medium"
-                      />
+                      <span class="contents" aria-hidden="true">
+                        <MemberAvatar
+                          userId={app.me?.id}
+                          email={app.me?.email ?? ''}
+                          class="size-8"
+                          fallbackClass="text-xs font-medium"
+                        />
+                      </span>
                       <span
                         class={cn(
                           'flex min-w-0 flex-1 flex-col leading-tight',

@@ -21,7 +21,7 @@ verschlüsselt; so wie sie sind, gehen sie nie an einen Server.
    Eine Datei, die kein Kalender ist oder nur Termine enthält, wird in einer Meldung genannt; die
    anderen Dateien werden trotzdem gelesen.
 3. **Entscheide bei Listen, die du schon hast.** Aus einer Datei wird eine Liste mit dem Namen des
-   Kalenders (oder der Datei). Hast du schon eine Liste mit diesem Namen, wähl **Zu meiner** oder
+   Kalenders (oder der Datei). Hast du schon eine Liste mit diesem Namen, wähl **Zu meiner hinzufügen** oder
    **Beide behalten**.
 4. **Importieren.** Mit einem Konto wird danach alles mit deinen anderen Geräten synchronisiert,
    wie jede andere Änderung auch.
@@ -38,9 +38,9 @@ verschlüsselt; so wie sie sind, gehen sie nie an einen Server.
 | Aufgaben und Unteraufgaben       | Aufgaben und Unteraufgaben                                                                                                    |
 | Titel und Beschreibung           | Titel und Beschreibung (mit dem Link und dem Ort der Aufgabe)                                                                 |
 | Startdatum                       | Startdatum                                                                                                                    |
-| Fälligkeitsdatum                 | Deadline                                                                                                                      |
+| Fälligkeitsdatum                 | Frist                                                                                                                         |
 | Zeitzonen                        | Uhrzeiten in der Zeitzone deines Geräts                                                                                       |
-| Erinnerungen                     | Erinnerungen vor dem Start oder vor der Deadline                                                                              |
+| Erinnerungen                     | Erinnerungen vor dem Start oder vor der Frist                                                                                 |
 | Wiederholungen                   | Wiederholungen: täglich, wöchentlich an gewählten Tagen, monatlich, jährlich, alle n, eine Anzahl Mal oder bis zu einem Datum |
 | Priorität (1–9)                  | Hoch (1–4), Mittel (5), Niedrig (6–9)                                                                                         |
 | Kategorien                       | Tags                                                                                                                          |

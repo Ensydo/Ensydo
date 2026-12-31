@@ -1353,7 +1353,12 @@ export const openHistory = async (
   await page.getByRole('tab', { name: tab }).click();
   await expect(page.getByRole('tab', { name: tab, selected: true })).toBeVisible();
 };
-export const settingsTab = (page: Page, name: string) => page.getByRole('tab', { name }).click();
+/** (The profile's tab has the account's name in its own, "Profile, e2e-calendars-…": only by "Profile".) */
+export const settingsTab = (page: Page, name: string) =>
+  page
+    .getByRole('tab', { name })
+    .and(page.locator(name.startsWith('Profile') ? '*' : ':not(#settings-tab-profile)'))
+    .click();
 /** The sync state: on desktop the account's badge at the top of the sidebar. */
 export const syncStatus = (page: Page) => page.locator('[data-testid=sync-status]:visible').first();
 /** What a pull from scratch says, with the page's session (spaces, roles, marks, records). */
@@ -1979,8 +1984,8 @@ export async function addTask(page: Page, title: string) {
     }
     await expect(card).toBeVisible({ timeout: 1000 });
   }).toPass();
-  await card.getByLabel('Title').fill(title);
-  await card.getByLabel('Title').press('Enter');
+  await card.getByLabel('Title', { exact: true }).fill(title);
+  await card.getByLabel('Title', { exact: true }).press('Enter');
   await expect(card).toHaveCount(0);
 }
 
@@ -2483,3 +2488,38 @@ export const keptComments = (page: Page) =>
     }
     return keys.filter((k) => k.startsWith('comment:'));
   });
+
+/** Every session of `email` signed in an hour ago, as if the user had been on for a while. */
+export function signedInLongAgo(email: string) {
+  const script = `
+    import postgres from 'postgres';
+    const sql = postgres(process.env.DATABASE_URL, { onnotice: () => {} });
+    await sql\`update sessions set authed_at = now() - interval '1 hour'
+      where user_id = (select id from users where email_hmac = decode(\${process.argv[1]}, 'hex'))\`;
+    await sql.end();`;
+  execFileSync(
+    'pnpm',
+    [
+      '--filter',
+      '@ensydo/web',
+      'exec',
+      'node',
+      '--input-type=module',
+      '-e',
+      script,
+      emailHmacHex(email),
+    ],
+    { env: { ...process.env, DATABASE_URL: e2eDatabaseUrl() } },
+  );
+}
+
+/** Today as a board, kept on this device (Sk7dTdLv): its routines are a column of rows there */
+export async function todayAsBoard(page: Page) {
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'ensydo:list-looks',
+      JSON.stringify({ 'view:today': { layout: 'board' } }),
+    ),
+  );
+  await reload(page);
+}

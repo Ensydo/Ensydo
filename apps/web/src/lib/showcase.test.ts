@@ -112,9 +112,9 @@ describe('the showcase project', () => {
         .filter((l) => l.parent === made.area)
         .sort((a, b) => (a.order < b.order ? -1 : 1));
       const last = kids.at(-1)!;
-      expect(last.name).toBe(locale === 'en' ? 'Quick add' : 'Schnelleingabe');
+      expect(last.name).toBe(locale === 'en' ? 'Quick add' : 'Schnell hinzufügen');
       expect(last.sections.map((s) => s.name)).toEqual([
-        locale === 'en' ? 'Quick add' : 'Schnelleingabe',
+        locale === 'en' ? 'Quick add' : 'Schnell hinzufügen',
       ]);
       const texts = [...view.tasks.values()].map((t) => `${t.title}\n${t.body}`).join('\n');
       expect(texts).not.toMatch(/Ctrl|Strg|⌘|Keyboard|Tastatur|Shift\+T|[Cc]lick|[Kk]lick/);

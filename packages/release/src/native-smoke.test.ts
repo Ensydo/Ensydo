@@ -308,6 +308,56 @@ describe("the native smoke's root", () => {
   });
 });
 
+/** Runs `script` with lib.sh sourced, for the app com.example.ours. */
+function sourced(script: string) {
+  return spawnSync('bash', ['-c', `set -euo pipefail; . "$1"; ${script}`, 'bash', lib], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      ANDROID_HOME: dir,
+      OUT: dir,
+      SMOKE_APP_ID: 'com.example.ours',
+      SMOKE_CLI: 'true',
+      SMOKE_HOST_SERVER: 'http://127.0.0.1:1',
+      SMOKE_APP_SERVER: 'http://127.0.0.1:1',
+    },
+  });
+}
+
+describe("the native smoke's hangs and crashes", () => {
+  // "Messages isn't responding" lay over the sign-in, and the smoke didn't find its field.
+  it('turns the dialogs of hung apps off before our app is on the phone', () => {
+    expect(held('', 'hide_dialogs').join('\n')).toContain(
+      'shell settings put global hide_error_dialogs 1',
+    );
+    const smoke = readFileSync(join(lib, '../smoke.sh'), 'utf8').split('\n');
+    const at = (line: string) => smoke.indexOf(line);
+    expect(at('hide_dialogs')).toBeGreaterThan(at('boot_emulator'));
+    expect(at('hide_dialogs')).toBeLessThan(at('install_app "$APK"'));
+  });
+
+  // Without the dialogs only the log tells of them.
+  it.each([
+    ['our app', 'com.example.ours', 0],
+    ['a process of our app', 'com.example.ours:sync', 0],
+    ['another app', 'com.google.android.apps.messaging', 1],
+    ['an app whose name starts like ours', 'com.example.oursother', 1],
+    ['an app whose name goes on from ours', 'com.example.ours.other', 1],
+  ])('reads from the log that %s hung or crashed', (_, app, status) => {
+    const log = join(dir, 'logcat.txt');
+    for (const line of [
+      `E ActivityManager: ANR in ${app}`,
+      `E ActivityManager: ANR in ${app} (${app}/.MainActivity)`,
+      `F DEBUG   : pid: 4711, tid: 4720, name: tokio-worker  >>> ${app} <<<`,
+    ]) {
+      writeFileSync(log, `12-31 01:32:46.100  4711  4720 ${line}\n`);
+      const run = sourced(`app_died "${log}"`);
+      expect([line, run.status]).toEqual([line, status]);
+      expect(run.stdout.includes(line)).toBe(status === 0);
+    }
+  });
+});
+
 /** Runs `script` with an adb whose tunnels are `list`; the calls it got. */
 function held(list: string, script = 'hold_tunnel') {
   const bin = join(dir, 'platform-tools');

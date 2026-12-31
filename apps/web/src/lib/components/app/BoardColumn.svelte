@@ -126,9 +126,8 @@
   {:else if group.section}
     {@const section = group.section}
     {@const at = list!.sections.findIndex((s) => s.id === section.id)}
-    <!-- The handle (a button to drag, dnd-kit) is named by the section alone, not by the buttons
-         inside it as well (⋯, +). -->
-    <div {@attach handle} data-column-handle aria-label={name}>
+    <!-- Dragged by its heading; the section's menu has the same for the keyboard (Move left). -->
+    <div {@attach handle} data-column-handle class="cursor-pointer">
       <SectionHeader
         {section}
         count={group.tasks.length}

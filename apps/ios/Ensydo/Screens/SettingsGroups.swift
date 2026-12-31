@@ -360,7 +360,7 @@ private struct GroupPage: View {
       if who.canWithdraw {
         withdraw(who.email ?? who.said) { await session.sharing.remove(who.id, fromGroup: id) }
       } else if who.canManage {
-        Menu {
+        HeldMenu {
           Button { ask(.owner(who)) } label: { Text("Make owner") }
           Button(role: .destructive) { ask(.remove(who)) } label: { Text("Remove \(who.said)") }
         } label: {

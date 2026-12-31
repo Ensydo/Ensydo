@@ -205,7 +205,6 @@
     <string name="often_per_month">a month</string>
     <string name="unit_days">days</string>
     <string name="unit_weeks">weeks</string>
-    <string name="unit_months">months</string>
     <string name="often_after_done">After it\'s done</string>
     <string name="repeat_mode">Repeat from</string>
     <string name="amount_target">Target</string>

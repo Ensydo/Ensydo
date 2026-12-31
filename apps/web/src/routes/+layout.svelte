@@ -56,6 +56,20 @@
     const stopNear = trackNear();
     // Focus marks only after Tab or the arrow keys (focus-modality.ts)
     const stopModality = trackModality();
+    // Tabs and choices as one Tab stop each, loaded with the first Tab (choice-keys.ts)
+    let stopChoices = () => {};
+    const firstTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      removeEventListener('keydown', firstTab, true);
+      void import('#lib/choice-keys.js').then(
+        ({ choiceKeys }) => {
+          if (!stopped) stopChoices = choiceKeys(document);
+        },
+        // (Not there, a release came meanwhile: the next Tab asks again.)
+        () => addEventListener('keydown', firstTab, true),
+      );
+    };
+    addEventListener('keydown', firstTab, true);
     const stopGlass = wearGlass(document);
     const stopIslands = wearIslands(document);
     // The phone chrome's fade while a finger scrolls (Te60Nzzu), loaded apart: not needed to start
@@ -102,6 +116,8 @@
     }
     return () => {
       stopModality();
+      removeEventListener('keydown', firstTab, true);
+      stopChoices();
       stopContextMenu();
       stopNear();
       stopIslands();

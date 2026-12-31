@@ -18,7 +18,7 @@ test('search finds a task by its comments, also one written after a search', asy
   // Searched once before the comment exists: what search keeps of a task must not go stale.
   await a.getByTestId('sidebar-search').click();
   await field.fill('zoe');
-  await expect(popup.getByText('No tasks found.')).toBeVisible();
+  await expect(popup.getByRole('listbox').getByText('No tasks found.')).toBeVisible();
   await a.keyboard.press('Escape');
   await expect(popup).toBeHidden();
 

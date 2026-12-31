@@ -108,7 +108,7 @@ pub fn invitation_mail(app_url: &Url, from: &str, locale: &str, what: InviteWhat
             format!("{from} lädt dich zum Zuschauen ein"),
             format!(
                 "{from} möchte, dass du in deiner Ensydo-App siehst, wie es läuft. \
-                 Du siehst es und die Check-ins, kannst aber nicht einchecken oder es ändern.\n\n\
+                 Du siehst es und die Check-ins, abhaken oder ändern kannst du nichts.\n\n\
                  Öffne Ensydo, um anzunehmen: {link}\n\n\
                  Es ist Ende-zu-Ende-verschlüsselt, deshalb kann diese E-Mail nicht sagen, was es ist."
             ),
@@ -117,7 +117,7 @@ pub fn invitation_mail(app_url: &Url, from: &str, locale: &str, what: InviteWhat
                 format!("{from} lädt dich zum Zuschauen ein"),
                 vec![
                     format!("{from} möchte, dass du in deiner Ensydo-App siehst, wie es läuft."),
-                    "Du siehst es und die Check-ins, kannst aber nicht einchecken oder es ändern."
+                    "Du siehst es und die Check-ins, abhaken oder ändern kannst du nichts."
                         .to_string(),
                 ],
                 "Ensydo öffnen und annehmen",
@@ -238,7 +238,7 @@ pub fn share_join_mail(
                 "{from} möchte in Ensydo auf {host} eine Liste mit dir teilen: Ende-zu-Ende-\
                  verschlüsselte Aufgaben, die du teilen kannst.\n\nErstelle dein Konto mit dieser \
                  E-Mail-Adresse, dann wartet die Liste darauf, dass du sie annimmst: {link}\n\n\
-                 Der Link funktioniert 14 Tage lang. Listen sind Ende-zu-Ende-verschlüsselt, deshalb kann \
+                 Der Link gilt 14 Tage. Listen sind Ende-zu-Ende-verschlüsselt, deshalb kann \
                  diese E-Mail nicht sagen, welche. Wenn du damit nicht gerechnet hast, ignoriere diese \
                  E-Mail: Ohne den Link passiert nichts."
             ),
@@ -282,7 +282,7 @@ pub fn share_join_mail(
                 "{from} möchte dich in Ensydo auf {host} zu einer Gruppe hinzufügen: Ende-zu-Ende-\
                  verschlüsselte Aufgaben, die du teilen kannst.\n\nErstelle dein Konto mit dieser \
                  E-Mail-Adresse, dann wartet die Gruppe darauf, dass du sie annimmst: {link}\n\n\
-                 Der Link funktioniert 14 Tage lang. Gruppen sind Ende-zu-Ende-verschlüsselt, deshalb kann \
+                 Der Link gilt 14 Tage. Gruppen sind Ende-zu-Ende-verschlüsselt, deshalb kann \
                  diese E-Mail nicht sagen, welche. Wenn du damit nicht gerechnet hast, ignoriere diese \
                  E-Mail: Ohne den Link passiert nichts."
             ),
@@ -303,10 +303,10 @@ pub fn share_join_mail(
     let german = lang == "de";
     let (intro, days, ignore, footer) = if german {
         (
-            "Ensydo ist eine Aufgaben-App für dich und die Menschen, mit denen du Listen teilst. \
+            "Ensydo ist eine Aufgaben-App für dich und die Leute, mit denen du Listen teilst. \
              Alles ist Ende-zu-Ende-verschlüsselt: Nicht einmal der Admin des Servers kann deine \
              Aufgaben lesen.",
-            "Der Link funktioniert 14 Tage lang.",
+            "Der Link gilt 14 Tage.",
             "Wenn du damit nicht gerechnet hast, ignoriere diese E-Mail: Ohne den Link passiert nichts.",
             format!("Von Ensydo auf {host}, im Auftrag von {from}."),
         )

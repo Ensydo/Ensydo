@@ -94,6 +94,16 @@ class CardFactsTest {
         assertEquals("Tomorrow, 16:30", words.span(start, null, null))
     }
 
+    @Test
+    fun germanWritesADaySmallInsideASentence() {
+        val german = RowWords("Heute", "Morgen", "Gestern", { "" }, Locale.GERMAN, hours24 = true)
+        val tomorrow = DateFact("2026-12-16", "09:00", 1, "tomorrow")
+        assertEquals("morgen, 09:00", german.dueInText(tomorrow))
+        assertEquals("Morgen, 09:00", german.due(tomorrow))
+        assertEquals("Freitag", german.dueInText(DateFact("2026-12-18", null, 3, "weekday")))
+        assertEquals("Tomorrow, 09:00", words.dueInText(tomorrow))
+    }
+
     // @feature:tasks.assign
     @Test
     fun parsesWhoItsAssignedTo() {

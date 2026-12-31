@@ -9,14 +9,14 @@
     <string name="groups_create">Erstellen</string>
     <string name="groups_member">Mitglied</string>
     <string name="groups_people">Personen</string>
-    <string name="groups_people_note_owner">Alle hier bekommen, was mit der Gruppe geteilt ist. Nur du lädst Personen ein und entfernst sie.</string>
-    <string name="groups_people_note">Die Gruppe gehört %1$s: Nur %1$s lädt Personen ein und entfernt sie.</string>
+    <string name="groups_people_note_owner">Alle hier bekommen, was mit der Gruppe geteilt ist. Nur du lädst Leute ein und entfernst sie.</string>
+    <string name="groups_people_note">Die Gruppe gehört %1$s: Nur %1$s lädt Leute ein und entfernt sie.</string>
     <string name="groups_invite">Einladen</string>
     <string name="groups_invite_email">E-Mail der Person, die du einlädst</string>
     <string name="groups_already_member">Die Person ist schon in dieser Gruppe.</string>
     <string name="groups_full">Die Gruppe ist voll: Mit den Einladungen hat sie 50 Personen.</string>
     <string name="groups_make_owner_title">%1$s zum Besitzer von %2$s machen?</string>
-    <string name="groups_make_owner_desc">Ab dann lädt %1$s Personen ein, entfernt sie und kann die Gruppe auflösen. Du bleibst drin, und was du mit ihr geteilt hast, bleibt deins.</string>
+    <string name="groups_make_owner_desc">Ab dann lädt %1$s Leute ein, entfernt sie und kann die Gruppe auflösen. Du bleibst drin, und was du mit ihr geteilt hast, bleibt deins.</string>
     <string name="groups_remove_title">%1$s aus %2$s entfernen?</string>
     <string name="groups_remove_desc">%1$s verliert, was %1$s nur über %2$s hat; jede Liste bekommt einen neuen Schlüssel.</string>
     <string name="groups_name">Name der Gruppe</string>
@@ -34,7 +34,7 @@
     <string name="groups_end_title">%1$s auflösen?</string>
     <string name="groups_end_desc">Alle behalten, was mit ihnen geteilt ist, als normale Freigaben.</string>
     <string name="groups_owner_leave_hint">Um die Gruppe zu verlassen, mach zuerst jemand anderen zum Besitzer.</string>
-    <string name="groups_new_email_desc">Die Person bekommt einen Link, um sich mit dieser Adresse anzumelden. Danach bekommt sie die Einladung zur Gruppe von selbst.</string>
+    <string name="groups_new_email_desc">Die Person bekommt einen Link, um sich mit dieser Adresse zu registrieren. Danach bekommt sie die Einladung zur Gruppe von selbst.</string>
     <string name="groups_new_admin_desc">Auf diesem Server kommt man nur mit Einladung rein: Der Admin entscheidet. Sobald die Person dabei ist, bekommt sie die Einladung zur Gruppe von selbst.</string>
     <string name="share_withdraw_label">Einladung an %1$s zurückziehen</string>
     <plurals name="groups_people_count">

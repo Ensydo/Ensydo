@@ -8,6 +8,7 @@ import { labeled, labelMotion } from '#lib/motion-label.js';
 import { reducedMotion, MOTION } from './tokens';
 import { holdPosition } from './layers.svelte';
 import { liftOut, flushLifts, revealRow, coverRow } from './rows.svelte';
+import { appLeaves } from './runtime/app-leaves';
 import { CURVES, REST } from './runtime/plan';
 import { ownerOf, play, settleOwn, transformOf } from './runtime/play';
 import { glideScroll } from '#lib/scroll-motion.svelte.js';
@@ -351,7 +352,7 @@ export function lineMotion(node: Element, id?: string, options?: { direction?: s
   // (Without parameters, Svelte passes an empty object.)
   const moved =
     typeof id === 'string' ? movingLines.has(id) : performance.now() - lineMovedAt < 1500;
-  if (!moved || reducedMotion()) return { duration: 0 };
+  if (!moved || appLeaves() || reducedMotion()) return { duration: 0 };
   // Together: the line folding away from one part and the one unfolding in the other start in the
   // same frame, so what follows both (the rest of the card) takes both offsets, which cancel out:
   // it stays where it is. (Alone, the second replaced the first's and the rest of the card dipped
@@ -407,12 +408,12 @@ export function foldBlock(
   params?: { still?: Element | null } | null,
   options?: { direction?: string },
 ) {
-  if (reducedMotion()) return { duration: 0 };
+  if (appLeaves() || reducedMotion()) return { duration: 0 };
   return foldAround(node as HTMLElement, options?.direction === 'out', false, params?.still);
 }
 
 /** As `foldBlock`, for blocks that fold in the same frame (a drag's empty groups, GroupDrop) */
 export function foldTogether(node: Element, _params?: unknown, options?: { direction?: string }) {
-  if (reducedMotion()) return { duration: 0 };
+  if (appLeaves() || reducedMotion()) return { duration: 0 };
   return foldAround(node as HTMLElement, options?.direction === 'out', true);
 }

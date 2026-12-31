@@ -26,10 +26,10 @@ extension Choice {
       ListIconView(icon: icon ?? .lucide("list-filter"), color: Tone.mutedForeground, size: 20)
     default:
       switch value {
-      case "anytime": Glyph(.area, 20).foregroundStyle(Tone.anytime)
-      case "someday": Glyph(.someday, 20).foregroundStyle(Tone.someday)
-      case "notes": Glyph(.description, 20).foregroundStyle(Tone.notes)
-      default: Glyph(.assigned, 20).foregroundStyle(Tone.pin)
+      case "anytime": Glyph(.area, 20).foregroundStyle(Tone.view(value))
+      case "someday": Glyph(.someday, 20).foregroundStyle(Tone.view(value))
+      case "notes": Glyph(.description, 20).foregroundStyle(Tone.view(value))
+      default: Glyph(.assigned, 20).foregroundStyle(Tone.view(value))
       }
     }
   }
@@ -100,7 +100,7 @@ struct FavouritesRow: View {
   }
 
   private func cell(_ one: Choice) -> some View {
-    Menu {
+    HeldMenu {
       Button { ways.open(.favourite(one)) } label: {
         Label { Text("Change") } icon: { Icon.edit.image() }
       }

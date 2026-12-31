@@ -304,9 +304,7 @@
       {#if !shell.phone && (group.section || (!empty && !flat))}
         <li class="list-none" data-flip="add:{key}">
           <AddRow
-            label={group.section
-              ? m.add_to_section({ name: group.section.name || m.untitled() })
-              : undefined}
+            section={group.section ? group.section.name || m.untitled() : undefined}
             fallback={!group.section}
             adding={!!addBar.newCard &&
               !addBar.newCard.floating &&
@@ -369,7 +367,7 @@
         {#if !shell.phone}
           <div data-flip="add:{PINNED}">
             <AddRow
-              label={m.add_to_section({ name: m.group_pinned() })}
+              section={m.group_pinned()}
               adding={!!addBar.newCard && !addBar.newCard.floating && !!addBar.newCard.pinned}
               onopen={() => {
                 if (lists.collapsed.current.includes(pinnedFold)) lists.toggleCollapsed(pinnedFold);
@@ -398,7 +396,6 @@
           id={group.section.id}
           index={drag.columnOrder.indexOf(group.section.id)}
           button="[data-section-toggle]"
-          keyboard={false}
         >
           {#snippet children(handle)}
             {@render body(group, handle)}

@@ -175,6 +175,17 @@ tunnel_lost() { [[ $app_server != http://127.0.0.1:* || -n ${tunnel_off:-} ]] ||
 # How often the app was without the tunnel so far: what it said meanwhile ("offline") was so.
 tunnel_losses() { if [ -f "$OUT/tunnel-lost" ]; then wc -l < "$OUT/tunnel-lost"; else echo 0; fi; }
 
+# No "isn't responding" or crash dialogs: on a slow emulator one of a preinstalled app ("Messages isn't
+# responding") came up over the sign-in. They're off for our app too, so its hang or crash is read from
+# the log at the end (app_died).
+hide_dialogs() { device settings put global hide_error_dialogs 1; }
+# Whether our app (or a process of its own, app:name) hung or crashed in native code (Rust), by the log
+# in file $1; prints what Android said about it. A crash in Kotlin is smoke.sh's "FATAL EXCEPTION".
+app_died() {
+  local app="${PKG//./\\.}(:[^ ]+)?"
+  grep -A 30 -E "ANR in $app( |\$)|>>> $app <<<" "$1"
+}
+
 # Installs the APK ($1).
 install_app() {
   # The screen stays on: an app off screen stops polling, and smoke.sh's step 4 waits for a poll.

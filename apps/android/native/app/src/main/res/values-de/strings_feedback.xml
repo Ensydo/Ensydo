@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="feedback_send">Feedback senden</string>
-    <string name="feedback_card_desc">Etwas kaputt, fehlt oder ist seltsam? Sag es uns hier: Ein Mensch liest jede Nachricht und antwortet in der App.</string>
+    <string name="feedback_card_desc">Etwas ist kaputt, fehlt oder ist seltsam? Sag es uns hier: Ein Mensch liest jede Nachricht und antwortet in der App.</string>
     <string name="feedback_placeholder">Was ist passiert, oder was fehlt?</string>
     <string name="feedback_device">Geräteinfos mitschicken</string>
     <string name="feedback_see_sent">Ansehen, was gesendet wird</string>
@@ -22,7 +22,7 @@
     <string name="feedback_email_placeholder">E-Mail, falls du die Antwort auch dort möchtest</string>
     <string name="feedback_send_go">Senden</string>
     <string name="feedback_thanks">Danke! Wir antworten hier.</string>
-    <string name="feedback_refused">Der Server hat das nicht angenommen. Prüf die E-Mail-Adresse oder versuch es später noch mal.</string>
+    <string name="feedback_refused">Der Server hat das nicht angenommen. Prüf die E-Mail-Adresse oder versuch es später noch einmal.</string>
     <string name="feedback_reply_app">Wir antworten hier in der App.</string>
     <string name="feedback_thanks_where">Unter Einstellungen › Feedback findest du den Verlauf.</string>
     <string name="feedback_saved">Gespeichert. Es wird gesendet, sobald du online bist.</string>
@@ -45,12 +45,12 @@
     <string name="feedback_screenshot_failed">Das Bild ließ sich nicht lesen.</string>
     <string name="feedback_redact">Privates schwärzen</string>
     <string name="feedback_redact_hint">Zieh über alles Private, um es zu schwärzen. Nur diese Fassung wird gesendet.</string>
-    <string name="feedback_redact_failed">Schwärzen hat nicht geklappt. Versuch es nochmal oder entferne den Screenshot.</string>
+    <string name="feedback_redact_failed">Schwärzen hat nicht geklappt. Versuch es noch einmal oder entferne den Screenshot.</string>
     <string name="feedback_never_sent_shot">Der Screenshot geht so raus, wie du ihn siehst, ohne das Geschwärzte. Sonst wird nichts von deinen Aufgaben, Listen, Tags, Kommentaren, Dateien oder Schlüsseln gesendet.</string>
     <string name="feedback_only_message_shot">Nur deine Nachricht und der Screenshot. Keine Geräteinfos.</string>
     <string name="feedback_take_screenshot">Screenshot machen</string>
     <string name="feedback_take_hint">Der Text deiner Aufgaben und Listen wird ausgegraut, und du siehst alles vor dem Senden.</string>
     <string name="feedback_take_failed">Der Screenshot hat nicht geklappt.</string>
     <string name="feedback_redact_hint_greyed">Deine eigenen Texte sind ausgegraut. Zieh über alles andere Private, um es zu schwärzen. Nur diese Fassung wird gesendet.</string>
-    <string name="feedback_show_text">Text von Aufgaben und Listen zeigen</string>
+    <string name="feedback_show_text">Text von Aufgaben und Listen anzeigen</string>
 </resources>

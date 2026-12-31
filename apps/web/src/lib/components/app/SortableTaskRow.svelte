@@ -1,6 +1,4 @@
 <script lang="ts" module>
-  import { draggableAttrs } from '#lib/dnd.js';
-
   /**
    * Rows whose sortable isn't made yet (by their element), and what makes it. A press or focus on
    * one makes its own at once (flushSync), before the event reaches the row: dnd-kit's sensors
@@ -128,7 +126,6 @@
   $effect(() => {
     if (live && node) waiting.delete(node);
   });
-  const attrs = draggableAttrs(() => {});
 </script>
 
 {#if live}
@@ -138,7 +135,6 @@
   {...rest}
   sortable={{
     attach: (el) => {
-      attrs(el);
       if (node !== el) {
         if (node) waiting.delete(node);
         node = el;

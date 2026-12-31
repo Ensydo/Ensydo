@@ -29,13 +29,13 @@
     <string name="background_charcoal">Kohle</string>
     <string name="background_ash">Asche</string>
     <string name="settings_section_sidebar">Übersicht</string>
-    <string name="settings_counts">Anzahl der Aufgaben in der Übersicht zeigen</string>
-    <string name="settings_progress">Fortschritt der Listen in der Übersicht zeigen</string>
+    <string name="settings_counts">Anzahl der Aufgaben in der Übersicht anzeigen</string>
+    <string name="settings_progress">Fortschritt der Listen in der Übersicht anzeigen</string>
     <string name="settings_gestures">Gesten</string>
     <string name="settings_swipe_desc">Was Wischen über eine Aufgabe auf Touchscreens tut.</string>
     <string name="settings_swipe_right">Nach rechts wischen</string>
     <string name="settings_swipe_left">Nach links wischen</string>
-    <!-- Notifications (NotificationsPage.svelte) and Language & region (GeneralPage.svelte). -->
+    <!-- Notifications (NotificationsPage.svelte) and Language &amp; region (GeneralPage.svelte). -->
     <string name="settings_notifications">Benachrichtigungen</string>
     <string name="settings_value_on">An</string>
     <string name="settings_value_off">Aus</string>
@@ -53,14 +53,14 @@
     <string name="nudge_daily">Jeden Tag</string>
     <string name="nudge_weekdays">Montag bis Freitag</string>
     <string name="streak_setting">Serie</string>
-    <string name="streak_setting_desc">Eine Erinnerung am letzten Tag, an dem eine Routine ihre Serie hält</string>
+    <string name="streak_setting_desc">Eine Erinnerung am letzten Tag, an dem du die Serie einer Routine noch halten kannst</string>
     <string name="settings_activity">Aktivität in geteilten Listen</string>
     <string name="settings_activity_desc">Wird gezeigt, solange die App offen ist. Es wird auf diesem Gerät ermittelt, deshalb erfährt der Server nie, wen es betrifft.</string>
     <string name="notify_assigned">Mir wird eine Aufgabe zugewiesen</string>
     <string name="notify_comments">Kommentare zu Aufgaben, denen ich folge</string>
     <string name="notify_comments_desc">Aufgaben, die dir oder von dir zugewiesen sind, die du erstellt oder kommentiert hast</string>
     <string name="notify_completed">Eine Aufgabe, der ich folge, ist erledigt</string>
-    <string name="notify_all">Alle Aktivität</string>
+    <string name="notify_all">Alle Aktivitäten</string>
     <string name="notify_all_desc">Jede neue Aufgabe, jeder Kommentar und jedes Erledigen durch andere</string>
     <string name="settings_own_devices">Deine anderen Geräte</string>
     <string name="notify_own_devices">Änderungen von meinen anderen Geräten</string>
@@ -85,7 +85,7 @@
     <string name="ai_meaning">Suche nach Bedeutung</string>
     <string name="settings_calendars">Kalender</string>
     <string name="calendars_desc">Zeigt Termine aus anderen Kalendern neben deinen Aufgaben. Links werden verschlüsselt gespeichert, wie deine Aufgaben.</string>
-    <string name="settings_agents">API-Schlüssel &amp; Agents</string>
+    <string name="settings_agents">API-Schlüssel &amp; Agenten</string>
     <string name="settings_agents_desc">Agenten (etwa ein KI-Assistent) arbeiten in den Listen, zu denen du sie hinzufügst, unter eigenem Namen und ohne eigenes Konto. Du kannst ihnen Aufgaben zuweisen. Mit API-Schlüsseln melden sich deine eigenen Skripte als du an.</string>
     <string name="settings_templates">Vorlagen</string>
     <string name="settings_templates_desc">Eine Vorlage enthält die Abschnitte und offenen Aufgaben einer Liste. Datumsangaben verschieben sich auf den Tag, an dem du sie nutzt. Wähl sie beim Erstellen einer Liste oder hier.</string>
@@ -112,7 +112,7 @@
     <string name="settings_get_apps_desc">Android, Desktop und die Browser-Erweiterung, auf ensydo.com.</string>
     <string name="settings_tips">Tipps beim Arbeiten</string>
     <string name="settings_tips_desc">Ab und zu ein Tipp, wie das, was du gerade getan hast, schneller geht</string>
-    <string name="settings_tips_reset">Alle Tipps wieder zeigen</string>
+    <string name="settings_tips_reset">Alle Tipps wieder anzeigen</string>
     <string name="settings_tips_reset_done">Tipps kommen wieder</string>
     <string name="settings_close">Schließen</string>
     <string name="settings_time_format">Zeitformat</string>

@@ -71,7 +71,7 @@ struct BrowseView: View {
         ForEach(browse.smart) { smart in
           if let (at, title, icon) = Self.page(smart.view) {
             row(title, count: smart.count) {
-              Glyph(icon, 20).foregroundStyle(Tone.mutedForeground)
+              Glyph(icon, 20).foregroundStyle(Tone.view(smart.view))
             } action: {
               ways.tab = at
             }
@@ -81,7 +81,7 @@ struct BrowseView: View {
         // @feature:settings.notes-view
         if notes {
           row(String(localized: "Notes")) {
-            Glyph(.description, 20).foregroundStyle(Tone.mutedForeground)
+            Glyph(.description, 20).foregroundStyle(Tone.view("notes"))
           } action: {
             ways.open(.notes)
           }
@@ -91,7 +91,7 @@ struct BrowseView: View {
         }
         if let mine = browse.smart.first(where: { $0.view == "assigned" }) {
           row(String(localized: "Assigned to me"), count: mine.count) {
-            Glyph(.assigned, 20).foregroundStyle(Tone.mutedForeground)
+            Glyph(.assigned, 20).foregroundStyle(Tone.view("assigned"))
           } action: {
             ways.open(.assigned)
           }
@@ -412,7 +412,7 @@ struct BrowseView: View {
         Button { ways.open(.list(place)) } label: { name }
           .buttonStyle(.plain)
           .accessibilityIdentifier("area \(place.name)")
-        Menu { items(area, place) } label: {
+        HeldMenu { items(area, place) } label: {
           Glyph(.more, 16).foregroundStyle(Tone.subtleForeground)
             .frame(width: 44, height: 44).contentShape(.rect)
         }

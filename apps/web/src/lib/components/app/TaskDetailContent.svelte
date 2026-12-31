@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { named } from '#lib/named.js';
   import { untrack } from 'svelte';
   import { TASK_CHECKBOX } from '#lib/checkbox.js';
   import { isApart } from '@ensydo/kernel';
@@ -214,7 +215,10 @@
                     bind:checked={
                       () => !!sub.completedAt, (v) => p.ontogglesubtask?.(sub, v === true)
                     }
-                    aria-label={sub.completedAt ? m.mark_not_done() : m.mark_done()}
+                    aria-label={named(
+                      sub.completedAt ? m.mark_not_done() : m.mark_done(),
+                      sub.title,
+                    )}
                     class={TASK_CHECKBOX}
                   />
                 {/if}

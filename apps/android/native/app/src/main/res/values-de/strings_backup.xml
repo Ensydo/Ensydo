@@ -8,7 +8,7 @@
     <string name="local_backup_key_saved">Ich habe ihn gespeichert</string>
     <string name="backup_row">Verschlüsselte Sicherungsdatei</string>
     <string name="backup_download_go">Herunterladen</string>
-    <string name="backup_running">Wird gesichert …</string>
+    <string name="backup_running">Wird gesichert…</string>
     <string name="backup_failed">Die Sicherung hat nicht geklappt.</string>
     <string name="backup_done">Gesichert (%1$s).</string>
     <string name="local_recovery_new">Neuer Wiederherstellungsschlüssel</string>
@@ -19,7 +19,7 @@
     <string name="local_restore_desc">Wähle eine Sicherungsdatei (ensydo-backup-….zip, aus Einstellungen › Sicherung &amp; Export) und gib ihren Wiederherstellungsschlüssel ein. Ihre Aufgaben werden auf diesem Gerät eingerichtet, ohne Konto.</string>
     <string name="backup_pick">Sicherungsdatei wählen</string>
     <string name="backup_file_info">Sicherung vom %1$s</string>
-    <string name="backup_restoring">Wird wiederhergestellt …</string>
+    <string name="backup_restoring">Wird wiederhergestellt…</string>
     <string name="backup_restore_run">Wiederherstellen</string>
     <string name="backup_not_backup">Das ist keine Sicherung dieser App.</string>
     <string name="backup_too_new">Diese Sicherung stammt von einer neueren Version der App. Aktualisiere die App zuerst.</string>
@@ -28,7 +28,7 @@
     <string name="backup_restore_failed">Die Wiederherstellung hat nicht geklappt.</string>
     <string name="backup_restored">Wiederhergestellt: %1$d neu oder neuer als hier.</string>
     <string name="backup_restored_drafts">In den Entwürfen: %1$d, die du endgültig gelöscht hattest.</string>
-    <string name="backup_restored_drafts_show">Entwürfe zeigen</string>
+    <string name="backup_restored_drafts_show">Entwürfe anzeigen</string>
     <string name="backup_restored_skipped">Ausgelassen (nicht lesbar, oder Listen, die du nicht bearbeiten kannst): %1$d.</string>
     <string name="backup_skipped">Ausgelassen, weil sie nicht lesbar waren: %1$d.</string>
     <string name="backup_with_files">Anhänge mitsichern</string>
@@ -51,5 +51,5 @@
     <string name="channel_backup_running">Laufende Sicherungen</string>
     <string name="backup_saved">Sicherung gespeichert</string>
     <string name="backup_failed_title">Sicherung fehlgeschlagen</string>
-    <string name="backup_failed_body">In den Einstellungen unter Sicherung erneut versuchen.</string>
+    <string name="backup_failed_body">Versuch es in den Einstellungen unter „Sicherung &amp; Export“ noch einmal.</string>
 </resources>

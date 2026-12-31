@@ -253,7 +253,7 @@ private fun kindsLabel(chip: KindsChip?): String = when (chip) {
 private fun personLabel(p: PersonOption, pick: FilterPick?): String {
     val out = pick == FilterPick.Out
     return when {
-        p.me -> stringResource(if (out) R.string.filter_not_you else R.string.comment_you)
+        p.me -> stringResource(if (out) R.string.filter_not_you else R.string.filter_you)
         p.nobody -> stringResource(if (out) R.string.filter_assignee_any else R.string.filter_assignee_none)
         else -> p.name.ifEmpty { stringResource(R.string.comment_someone) }.let { if (out) stringResource(R.string.filter_not, it) else it }
     }

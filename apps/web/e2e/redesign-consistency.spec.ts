@@ -10,16 +10,27 @@ import { localDay, setUp, tasks, test, viewChoice, viewOptions } from './helpers
 test.use({ viewport: { width: 1280, height: 800 } });
 
 const sidebar = (page: Page) => page.locator('[data-slot=sidebar-container][data-probe=sidebar]');
-/** The views' icons and a list's name in the sidebar: what its colour (even at rest, full over it) paints */
+/** The sidebar's colours: the views' icons, a list's icon and its area's tile (the same at rest
+ * and over it), and a list's name (quieter at rest) */
 const paint = (page: Page) =>
-  sidebar(page).evaluate((sb) => ({
-    icons: ['today', 'upcoming', 'notes'].map(
-      (v) => getComputedStyle(sb.querySelector(`[data-view-id=${v}] svg`)!).color,
-    ),
-    name: getComputedStyle(
-      [...sb.querySelectorAll('[data-testid=list-name]')].find((n) => n.textContent === 'Garden')!,
-    ).color,
-  }));
+  sidebar(page).evaluate((sb) => {
+    const garden = [...sb.querySelectorAll('[data-testid=list]')].find(
+      (l) => l.querySelector('[data-testid=list-name]')?.textContent === 'Garden',
+    )!;
+    return {
+      icons: [
+        '[data-view-id=today]',
+        '[data-view-id=upcoming]',
+        '[data-view-id=notes]',
+        'li[data-inbox]',
+      ].map((v) => getComputedStyle(sb.querySelector(`${v} svg`)!).color),
+      name: getComputedStyle(garden.querySelector('[data-testid=list-name]')!).color,
+      listIcon: getComputedStyle(garden.querySelector('svg')!).color,
+      area: getComputedStyle(
+        sb.querySelector('[data-testid=area]:not([data-open-area]) [data-testid=area-icon]')!,
+      ).backgroundColor,
+    };
+  });
 /** The colours once their transitions (0.2 s) have ended */
 const settledPaint = async (page: Page) => {
   await expect
@@ -35,9 +46,16 @@ test(
     await setUp(page, `e2e-rd-menu-${Date.now()}`, async (s) => {
       const home = await createArea(s.engine, { name: 'Home', order: 'a0' });
       const open = await s.list('Errands', { tasks: ['Milk'] });
+      // (Another area: with one place for lists, areas have no headings)
+      await setPlacement(
+        s.engine,
+        open.id,
+        await createArea(s.engine, { name: 'Work', order: 'b0' }),
+      );
       // (Garden's name is measured: Chores', hovered, has the row's own hover colour)
       for (const name of ['Chores', 'Garden']) {
         const other = await s.list(name, { tasks: ['Vacuum'] });
+        await s.set(other, { color: 'green' });
         await setPlacement(s.engine, other.id, home);
       }
       s.open(open);
@@ -45,12 +63,17 @@ test(
     const chores = sidebar(page).getByTestId('list').filter({ hasText: 'Chores' });
     await expect(chores).toBeVisible();
 
-    // At rest (the pointer over the list) and over the sidebar: two different looks.
+    // At rest (the pointer over the list) and over the sidebar: two different looks for the lists'
+    // names, and every icon in its own colour in both (pZ51NLXn).
     await page.mouse.move(700, 500);
     const rest = await settledPaint(page);
     await chores.hover();
     const over = await settledPaint(page);
-    expect(over).not.toEqual(rest);
+    expect(over.name).not.toEqual(rest.name);
+    for (const part of ['icons', 'listIcon', 'area'] as const)
+      expect(over[part], part).toEqual(rest[part]);
+    expect(rest.listIcon).not.toBe(rest.name);
+    expect(new Set(rest.icons).size).toBe(rest.icons.length);
 
     // Its ⋯ menu open, the pointer gone over to the menu's items (outside the sidebar): still the
     // look it had when the menu opened. The same with its right-click menu.
@@ -130,7 +153,10 @@ test(
     };
 
     // The date's own button in the panel, as the screenshots open it.
-    await detail.getByRole('button', { name: 'When', exact: true }).first().click();
+    await detail
+      .getByRole('button', { name: /^When\b/ })
+      .first()
+      .click();
     const editor = page.locator('[data-testid=due-editor]:not([data-due-panel])');
     await expect(editor).toBeVisible();
     await inside(editor);
@@ -188,7 +214,15 @@ test(
       sb.getByTestId('area-name').filter({ hasText: 'Home' }).locator('span.truncate'),
       sb.getByTestId('area').filter({ hasText: 'Home' }).getByTestId('fold-area'),
     );
-    expect(lists.transform).toBe('uppercase');
+    // As typed, in the lists' size and the text's colour, as in the Android app (pZ51NLXn).
+    expect(lists.transform).toBe('none');
+    expect(lists.spacing).toBe('normal');
+    expect(lists.colour).toBe(await sb.evaluate((el) => getComputedStyle(el).color));
+    const listName = await sb
+      .getByTestId('list-name')
+      .filter({ hasText: 'Chores' })
+      .evaluate((el) => getComputedStyle(el).fontSize);
+    expect(lists.size).toBe(listName);
 
     for (const tool of ['calendar', 'habits'] as const) {
       await page.getByTestId(`tool-${tool}`).click();

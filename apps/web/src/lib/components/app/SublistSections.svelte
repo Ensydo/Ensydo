@@ -22,7 +22,9 @@
     >
       <ListIcon list={sub} />
       {sub.name || m.untitled()}
-      <span class="text-muted-foreground text-xs font-normal">{top.length || ''}</span>
+      <span class="text-muted-foreground text-xs font-normal" aria-hidden="true"
+        >{top.length || ''}</span
+      >
       <ChevronRight class="text-muted-foreground size-3.5" />
     </HeadingButton>
   </h2>

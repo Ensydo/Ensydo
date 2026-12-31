@@ -304,7 +304,7 @@
   "reset_revoked_keys": "API keys revoked: {n}",
   "reset_revoked_agents": "Agents signed out: {n}",
   "reset_revoked_passkeys": "Passkeys removed: {n}",
-  "reset_revoked_how": "Create new keys and reconnect your agents in Settings › External access.",
+  "reset_revoked_how": "Create new keys and reconnect your agents in Settings › API keys & agents.",
   "reset_revoked_passkeys_how": "Add your passkeys again in Settings › Privacy & security.",
   "settings_account": "Password",
   "settings_account_desc": "Logged in as {email}.",
@@ -625,7 +625,6 @@
   "unit": "Unit",
   "unit_days": "days",
   "unit_weeks": "weeks",
-  "unit_months": "months",
   "repeat_on_schedule": "On schedule",
   "repeat_after_completion": "{every} after completion",
   "repeat_mode": "Repeat from",
@@ -722,21 +721,6 @@
       "match": {
         "countPlural=one": "month",
         "countPlural=other": "months"
-      }
-    }
-  ],
-  "repeat_step_years": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "year",
-        "countPlural=other": "years"
       }
     }
   ],
@@ -1182,7 +1166,6 @@
   "share_withdraw": "Withdraw",
   "share_withdraw_label": "Withdraw the invitation to {email}",
   "share_role_label": "{name}: {role}",
-  "share_details_label": "Details of {name}",
   "share_security_code": "Security code",
   "share_security_hint": "Same code on their phone (Settings › Profile)? Then it's really them.",
   "share_key_changed_short": "Their key changed since you last shared with them.",
@@ -1469,7 +1452,7 @@
   "new_menu_filter": "Filter",
   "add_kind_ask": "Ask",
   "add_drag_hint": "Or drag + into the list",
-  "add_hold_ask_soon": "Ask answers questions about your tasks and turns what you write into tasks, with an AI model you pick. It comes with Settings › Assist.",
+  "add_hold_ask_soon": "Ask answers questions about your tasks and turns what you write into tasks, with an AI model you pick. It comes with Settings › Assist & search.",
   "toast_batch_done": [
     {
       "declarations": [
@@ -2008,6 +1991,7 @@
   "size_mb": "{n} MB",
   "size_gb": "{n} GB",
   "view_habits": "Routines",
+  "routine_circle_new": "New",
   "habit_new": "New routine",
   "habit_edit": "Edit routine",
   "habit_description_add": "Add description",
@@ -2810,6 +2794,8 @@
   "shortcut_tomorrow": "Set the open task's date to tomorrow",
   "shortcut_priority": "Set the open task's priority (0 none, 1 low, 2 medium, 3 high)",
   "shortcut_move": "Move the open task to a list",
+  "shortcut_move_place": "Move up or down",
+  "shortcut_move_column": "Move a card to the next column",
   "shortcut_commands": "Command palette: search, go to, and act on the open task",
   "repeat_ends": "Ends",
   "calendar_go_today": "Go to today",
@@ -3219,6 +3205,7 @@
   "filter_kind_all": "Show all types",
   "filter_kind_hide": "Hide {name}",
   "filter_kind_show": "Show {name}",
+  "filter_you": "You",
   "filter_not_you": "Not you",
   "filter_assignee_any": "Assigned",
   "filter_exclude_hint": "Choose again to leave them out",
@@ -3583,8 +3570,8 @@
   "privacy_lists_text": "To the server a list is a random ID: it never sees its name or contents. It knows who is a member now and with which role, who invited whom (also the email address of someone without an account) until the invitation is answered or expires, who is in which group and which lists a group shares, how many encrypted entries and files the list has, how big they are, which entries are in the trash and since when (so it can delete them after 30 days), and when each file was added. Of former members it keeps only who left a list their group still shares, and who left by deleting their account, until the list has a new key. For a list's read-only link it keeps a hash of the link, its expiry and how often it was opened, never the part after the # that opens it.",
   "privacy_diag_title": "Diagnostics",
   "privacy_diag_none": "This server collects none.",
-  "privacy_diag_off": "Off unless you turn on Send diagnostics (Settings › Privacy).",
-  "privacy_diag_on": "On until you turn off Send diagnostics (Settings › Privacy).",
+  "privacy_diag_off": "Off unless you turn on Send diagnostics (Settings › Privacy & security).",
+  "privacy_diag_on": "On until you turn off Send diagnostics (Settings › Privacy & security).",
   "privacy_diag_what": "They hold timings, errors, screens, the app version, your browser's name and version and when each request was made, with your account ID, never task details.",
   "privacy_diag_errors": "Error reports go the same way, or when you agree to one or turn on Always send crash reports: without your account, with emails, IDs, links and quoted text removed.",
   "privacy_diag_usage": "Anonymous usage statistics only if you say yes on a device: which features it uses, under a random ID, never what you write, not tied to your account, kept 30 days.",
@@ -3601,7 +3588,7 @@
   "privacy_import_title": "Imports",
   "privacy_import_text": "Importing from another app (Settings › Import) happens on your device. For Todoist, your device fetches your account straight from Todoist with the API token you paste; this server never sees the token or what's read, and the token isn't saved.",
   "privacy_link_titles_title": "Titles for links",
-  "privacy_link_titles_text": "Only if you turn on Titles for links (Settings › Privacy): links you type on the web are fetched by the server, unencrypted, and only the page's title is passed to your device, without being stored or logged. The Android app reads titles by default, itself and without the server; its Settings › Privacy & security turns that off.",
+  "privacy_link_titles_text": "Only if you turn on Titles for links (Settings › Privacy & security): links you type on the web are fetched by the server, unencrypted, and only the page's title is passed to your device, without being stored or logged. The Android app reads titles by default, itself and without the server; its Settings › Privacy & security turns that off.",
   "privacy_backup_title": "Backups",
   "privacy_device_title": "On your devices",
   "privacy_device_text": "Your devices keep an encrypted copy of your data, so the app works offline. The app opens it without asking, and in a browser its key lies next to it, so the device's own encryption and screen lock matter. Signing out deletes it from that device.",
@@ -4104,18 +4091,27 @@
   "two_step_method": "Authenticator app",
   "two_step_off": "Off",
   "two_step_set_up": "Set up",
-  "two_step_scan": "Scan this with your authenticator app (Google Authenticator, Aegis, 1Password, …).",
+  "two_step_scan": "Scan this with your authenticator app",
+  "two_step_scan_desc": "That's an app that makes sign-in codes. If you have none, install one first, for example Google Authenticator, Aegis or 1Password.",
+  "two_step_qr": "QR code with the key for your authenticator app",
   "two_step_open_app": "Open in authenticator app",
-  "two_step_or_type": "Or type this key into it:",
-  "two_step_copy": "Copy",
+  "two_step_no_scan": "Can't scan it?",
+  "two_step_next": "Next",
+  "two_step_type": "Type this key into your app",
+  "two_step_type_desc": "Choose “Enter a setup key” there, or something like it.",
+  "two_step_copy_key": "Copy key",
   "two_step_copied": "Copied",
-  "two_step_first_code": "The code it shows now",
+  "two_step_scan_instead": "Scan instead",
+  "two_step_code": "Enter the app's code",
+  "two_step_code_desc": "Your authenticator app shows six digits. They change every 30 seconds.",
   "two_step_turn_on": "Turn on",
   "two_step_wrong_code": "That code doesn't match. Check that your phone's time is right, then try the newest code.",
-  "two_step_codes_title": "Two-factor authentication is on",
-  "two_step_codes_desc": "Keep these backup codes somewhere safe, apart from your phone. Each works once, in place of a code, if you lose the phone. They're shown only now.",
+  "two_step_codes_title": "Save your backup codes",
+  "two_step_codes_desc": "Two-factor authentication is on. If you lose your phone, each code gets you in once. They're shown only now.",
+  "two_step_codes_new_desc": "The old codes no longer work. If you lose your phone, each new code gets you in once. They're shown only now.",
   "two_step_copy_codes": "Copy codes",
-  "two_step_codes_kept": "I've kept them",
+  "two_step_codes_kept": "I've saved my backup codes.",
+  "two_step_codes_tick": "Tick the box first.",
   "two_step_on_desc": [
     {
       "declarations": [
@@ -4653,10 +4649,10 @@
   "ask_with": "With {name} · {model}",
   "ask_setup_title": "Choose a model first",
   "ask_setup_text": "Ask answers with a model you choose: Ollama or LM Studio on your computer, or a cloud API with your own key. Ensydo never runs one.",
-  "ask_setup_open": "Set up in Settings › Assist",
+  "ask_setup_open": "Set up in Settings › Assist & search",
   "ask_error_unreachable": "Couldn’t reach {host}. Is it running, and does it allow this app?",
-  "ask_error_key": "{name} didn’t take the key. Check it in Settings › Assist.",
-  "ask_error_model": "{name} doesn’t know the model “{model}”. Pick another in Settings › Assist.",
+  "ask_error_key": "{name} didn’t take the key. Check it in Settings › Assist & search.",
+  "ask_error_model": "{name} doesn’t know the model “{model}”. Pick another in Settings › Assist & search.",
   "ask_error_rate": "{name} is busy, or the key’s limit is reached. Try again in a moment.",
   "ask_error_answer": "The answer couldn’t be read: {message}",
   "ask_error_server": "{name} answered with an error: {message}",
@@ -4670,7 +4666,7 @@
   "ai_consent_home_this": "Ask sends your question and your tasks to {name} on this computer. Nothing goes to Ensydo’s servers.",
   "ai_consent_home_network": "Ask sends your question and your tasks to {name} at {host}, a computer on your network. Nothing goes to Ensydo’s servers.",
   "ai_consent_home_elsewhere": "Ask sends your question and your tasks to {name} at {host}. Nothing goes to Ensydo’s servers.",
-  "ai_consent_log": "This device keeps each request for 30 days, in Settings › Assist › What was sent.",
+  "ai_consent_log": "This device keeps each request for 30 days, in Settings › Assist & search › What was sent.",
   "ai_consent_send": "Send",
   "ai_consent_cancel": "Cancel",
   "ask_changes_apply": [
@@ -4945,5 +4941,10 @@
   "search_or_ask": "Search or ask",
   "assistant_title": "Assistant",
   "assistant_field": "Ask or tell it what to do…",
-  "assistant_demo": "Demo"
+  "assistant_demo": "Demo",
+  "moved_place": "Moved to place {n} of {count}",
+  "moved_place_in": "Moved to {section}, place {n} of {count}",
+  "move_only_one": "Several tasks are selected. Clear the selection to move one with the keyboard.",
+  "search_results": "Results",
+  "search_result_count": "Results: {n}"
 }

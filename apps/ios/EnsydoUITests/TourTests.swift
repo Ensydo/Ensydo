@@ -670,6 +670,7 @@ nonisolated final class TourTests: XCTestCase {
         forDuration: 1.2, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)),
         withVelocity: .slow, thenHoldForDuration: 0.5)
       look(2)
+      Touch.tell("a task of the calendar", Touch.all.last)
     }
     let first = task.frame
     let time = task.value as? String
@@ -709,6 +710,7 @@ nonisolated final class TourTests: XCTestCase {
       thenDragTo: chip.withOffset(CGVector(dx: right ? from.width : -from.width, dy: 0)),
       withVelocity: .slow, thenHoldForDuration: 0.5)
     look(2)
+    Touch.tell("a task of the month", Touch.all.last)
     XCTAssertNotEqual(today.value as? String, was, "it's still today")
     see(app.segment("Month"), "the month still open")
   }
@@ -760,6 +762,7 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertEqual(title.label, "How to stop a dripping tap", "the link's words, not its Markdown")
     // Its title is all link: a tap asks what to do.
     title.tap()
+    Touch.tell("the link in the title", Touch.all.last)
     see(app.buttons["Open link"], "the link's menu")
     look(1)
     app.buttons["Edit title"].firstMatch.tap()
@@ -1524,9 +1527,7 @@ nonisolated final class TourTests: XCTestCase {
       let row = app.descendants(matching: .any)["open \(title)"].firstMatch
       let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
       let end = start.withOffset(CGVector(dx: 0, dy: y - row.frame.midY))
-      // Held longer first, its menu opens instead. Long at the end: on a busy Mac the row was
-      // lifted only six seconds after the touch, and iOS lets it follow the finger up to two later.
-      start.press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 12)
+      start.drag(title, to: end)
       look(2.5)
     }
     drag("Oat milk", to: basil.frame.maxY + 14)
@@ -1554,6 +1555,31 @@ nonisolated final class TourTests: XCTestCase {
     heading.tap()
     see(basil, "the section's task")
     look(1)
+
+    // Sorted by title a task has no other place in its section: let go elsewhere, it goes back.
+    app.buttons["list menu"].tap()
+    app.buttons["view options"].tap()
+    see(app.buttons["view sort"], "the view options")
+    app.buttons["view sort"].tap()
+    app.buttons["Title"].tap()
+    closeOptions(app)
+    let coffee = app.buttons["check Coffee beans"]
+    XCTAssertLessThan(coffee.frame.minY, milk.frame.minY, "it isn't sorted by title")
+    drag("Coffee beans", to: milk.frame.maxY + 4)
+    XCTAssertLessThan(coffee.frame.minY, milk.frame.minY, "it didn't go back")
+
+    // Nor does the empty room under the last one move anything.
+    func order() -> [String] {
+      ["Coffee beans", "Oat milk", "Sourdough", "Basil"].map { ($0, app.buttons["check \($0)"].frame.minY) }
+        .sorted { $0.1 < $1.1 }.map(\.0)
+    }
+    let before = order()
+    let room = app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: 120, dy: basil.frame.maxY + 40))
+    let up = milk.frame.maxY - basil.frame.maxY - 36
+    room.drag("the empty room", to: room.withOffset(CGVector(dx: 0, dy: up)))
+    look(2.5)
+    XCTAssertEqual(order(), before, "the empty room moved something")
   }
 
   // @feature:views.browse-favourites
@@ -1696,10 +1722,9 @@ nonisolated final class TourTests: XCTestCase {
     let basil = app.descendants(matching: .any)["open Basil"].firstMatch
     see(milk, "the list")
     look(1)
-    func drag(in app: XCUIApplication, to end: XCUICoordinate) {
-      let plus = app.buttons["add"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-      // As a row's drag: a busy Mac may lift it only seconds after the touch.
-      plus.press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 12)
+    func drag(in app: XCUIApplication, to end: XCUICoordinate, list: Bool) {
+      app.buttons["add"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        .drag("the plus", to: end, list: list)
     }
     func add(_ title: String, in app: XCUIApplication) {
       let field = app.field("new task")
@@ -1711,7 +1736,7 @@ nonisolated final class TourTests: XCTestCase {
 
     // Above the last one of the list.
     let last = milk.frame.minY < basil.frame.minY ? basil : milk
-    drag(in: app, to: last.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.1)))
+    drag(in: app, to: last.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.1)), list: true)
     add("Rye bread", in: app)
     let bread = app.descendants(matching: .any)["open Rye bread"].firstMatch
     see(bread, "the new task")
@@ -1727,12 +1752,67 @@ nonisolated final class TourTests: XCTestCase {
     see(hours, "the hours")
     look(1)
     let spot = hours.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
-    drag(in: days, to: spot)
+    drag(in: days, to: spot, list: false)
     add("Buy stamps", in: days)
     let stamps = days.buttons["Buy stamps"].firstMatch
     see(stamps, "the new task on its day")
     look(1)
     XCTAssertEqual(stamps.frame.minY, spot.screenPoint.y, accuracy: 14, "it's at another time")
+  }
+
+  // @feature:tasks.add-drag-plus
+  @MainActor func testDraggingThePlusAmongRoutines() {
+    let app = launch("-demo", "YES", "-routines", "YES")
+    func drag(_ plus: String, to end: XCUICoordinate) {
+      app.buttons[plus].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        .drag("the plus of routines", to: end, list: false)
+    }
+    func add(_ name: String) {
+      let field = app.textFields["routine name"]
+      see(field, "the new routine's sheet")
+      look(1)
+      field.enter(name)
+      app.buttons["save routine"].tap()
+    }
+
+    // Between two of Today's circles.
+    let read = app.buttons["check Read"]
+    see(read, "the routines on Today")
+    look(1.5)
+    drag("add", to: read.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)))
+    add("Vitamins")
+    let vitamins = app.buttons["check Vitamins"]
+    see(vitamins, "the new circle")
+    look(1)
+    XCTAssertLessThan(vitamins.frame.minX, read.frame.minX, "it isn't before the one it was let go at")
+    XCTAssertGreaterThan(vitamins.frame.minX, app.buttons["check Stretch"].frame.minX, "it's the first")
+
+    // Between two rows of the Routines page.
+    app.buttons["routines-all"].tap()
+    let row = app.any("open Read")
+    see(row, "the Routines page")
+    look(1.5)
+    drag("add routine", to: row.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.1)))
+    add("Yoga")
+    let yoga = app.any("open Yoga")
+    see(yoga, "the new row")
+    look(1)
+    XCTAssertLessThan(yoga.frame.minY, row.frame.minY, "it isn't above the one it was let go at")
+    XCTAssertGreaterThan(yoga.frame.minY, app.any("open Vitamins").frame.minY, "it's too far up")
+
+    // Between two cards that stand side by side.
+    app.segment("Month").tap()
+    let card = app.any("open Read")
+    see(card, "the cards")
+    look(1.5)
+    let place = card.frame
+    drag("add routine", to: card.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)))
+    add("Piano")
+    let piano = app.any("open Piano")
+    see(piano, "the new card")
+    look(1)
+    XCTAssertEqual(piano.frame.minX, place.minX, accuracy: 4, "it isn't where it was let go")
+    XCTAssertEqual(piano.frame.minY, place.minY, accuracy: 4, "it isn't where it was let go")
   }
 
   // @feature:views.smart-board
@@ -1891,6 +1971,55 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["Activity"].firstMatch, "the other's menu")
     look(1)
     XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mentioned in'")).firstMatch.exists)
+  }
+
+  /// A choice in a menu counts, also when the page behind it is drawn again while the finger is on it.
+  @MainActor func testMenuWhileThePageChanges() {
+    let app = launch("-demo", "YES", "-list", "Groceries", "-stir", "YES", "-toast", "1")
+    see(app.descendants(matching: .any)["open Oat milk"].firstMatch, "the list")
+    func choose(_ name: String, _ hold: TimeInterval, open: () -> Void) {
+      open()
+      let item = app.buttons[name]
+      see(item, name)
+      look(0.6)
+      let spot = item.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+      if hold == 0 { spot.tap() } else { spot.press(forDuration: hold) }
+      let took = item.waitForNonExistence(timeout: 5)
+      Touch.tell("\(name), held \(hold) s, taken \(took)", Touch.all.last)
+      XCTAssert(took, "\(name), held \(hold) s, wasn't taken")
+      look(0.6)
+    }
+    for hold in [0, 0.25] {
+      choose("Save as template", hold) { app.buttons["list menu"].tap() }
+    }
+  }
+
+  /// A choice in a task's menu is that task's, once, also when the rows move while the finger is on it.
+  @MainActor func testMenuWhileTheRowsMove() {
+    let app = launch("-demo", "YES", "-list", "Groceries", "-stirrows", "YES", "-toast", "1")
+    func rows(_ title: String) -> XCUIElementQuery {
+      app.descendants(matching: .any).matching(identifier: "open \(title)")
+    }
+    let milk = rows("Oat milk").firstMatch
+    let basil = rows("Basil").firstMatch
+    see(milk, "the list")
+    see(basil, "its last task")
+    let others = ["Coffee beans", "Sourdough", "Basil"]
+    let one = rows("Oat milk").count
+    let before = others.map { rows($0).count }
+    XCTAssert(milk.frame.minY < basil.frame.minY, "Basil isn't below")
+
+    milk.press(forDuration: 1.2)
+    let item = app.buttons["Duplicate"]
+    see(item, "Duplicate")
+    look(0.6)
+    item.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).press(forDuration: 0.4)
+    XCTAssert(item.waitForNonExistence(timeout: 5), "Duplicate wasn't taken")
+    // Long enough for a second one to show too.
+    look(3)
+    XCTAssert(basil.frame.minY < milk.frame.minY, "the rows didn't move")
+    XCTAssertEqual(rows("Oat milk").count, 2 * one, "not one copy")
+    XCTAssertEqual(others.map { rows($0).count }, before, "another task was copied")
   }
 
   // @feature:history.completed

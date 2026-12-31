@@ -4,6 +4,7 @@
 
   let {
     ref = $bindable(null),
+    children,
     tall = false,
     class: className,
     ...restProps
@@ -19,9 +20,12 @@
   data-slot="command-list"
   class={cn(
     'no-scrollbar max-h-72 scroll-py-1 outline-none overflow-x-hidden overflow-y-auto',
-    tall &&
-      'max-h-[min(36rem,65dvh)] [scrollbar-width:auto]! [&::-webkit-scrollbar]:block!',
+    tall && 'max-h-[min(36rem,65dvh)] [scrollbar-width:auto]! [&::-webkit-scrollbar]:block!',
     className,
   )}
   {...restProps}
-/>
+>
+  <!-- (The field's aria-controls and aria-activedescendant come from the viewport: without one, a
+       screen reader isn't told which result the arrow keys are on.) -->
+  <CommandPrimitive.Viewport>{@render children?.()}</CommandPrimitive.Viewport>
+</CommandPrimitive.List>

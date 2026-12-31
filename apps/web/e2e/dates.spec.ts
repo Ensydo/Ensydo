@@ -34,7 +34,7 @@ async function start(browser: Browser, name: string, options = {}) {
   const views = a.getByTestId('view');
   const inbox = a.getByTestId('list').filter({ hasText: 'Inbox' });
   // Everything about time is in one menu, opened from the date button.
-  const dateButton = detail.getByRole('button', { name: 'When', exact: true });
+  const dateButton = detail.getByRole('button', { name: /^When\b/ });
   const menu = a.getByTestId('due-editor');
   const done = () => menu.getByTestId('when-done').click();
 
@@ -289,10 +289,10 @@ test('start dates, deadlines, reminders, Today, Upcoming', async ({ browser }) =
   // Removing the due date removes the reminder.
   await a.getByTestId('view').filter({ hasText: 'Today' }).click();
   await tasks(a).filter({ hasText: 'Pay rent' }).getByTestId('task-title').click();
-  await detail.getByRole('button', { name: 'When', exact: true }).click();
+  await detail.getByRole('button', { name: /^When\b/ }).click();
   await a.getByTestId('due-editor').getByRole('button', { name: 'Clear dates' }).click();
   // No date: just the calendar icon in the footer.
-  await expect(detail.getByRole('button', { name: 'When', exact: true })).toHaveText(/^\s*$/);
+  await expect(detail.getByRole('button', { name: /^When\b/ })).toHaveText(/^\s*$/);
   await syncNow(a);
   await expect
     .poll(
@@ -333,11 +333,12 @@ test('repeats: every 2 weeks, after completion, a number of times', async ({ bro
   await menu.getByRole('button', { name: /^Repeat/ }).click();
   await rep.unit('Week').click();
   await rep.more.click();
-  await expect(menu.getByTestId('repeat-interval')).toHaveText('2');
+  await expect(menu.getByTestId('repeat-interval')).toHaveText('Every 2 weeks');
   await closeWhenPanel(a);
   await expect(menu.getByTestId('repeat-value')).toHaveText('Every 2 weeks');
   await menu.getByRole('button', { name: /^Repeat/ }).click();
   await rep.less.click();
+  await expect(menu.getByTestId('repeat-interval')).toHaveText('Every week');
   await closeWhenPanel(a);
   await expect(menu.getByTestId('repeat-value')).toHaveText('Weekly');
   await done();
@@ -609,7 +610,7 @@ test('Someday, and search across lists and descriptions', async ({ browser }) =>
   const field = popup.getByTestId('search-input');
   await expect(field).toBeFocused();
   await field.fill('nothing like this');
-  await expect(popup.getByText('No tasks found.')).toBeVisible();
+  await expect(popup.getByRole('listbox').getByText('No tasks found.')).toBeVisible();
   await field.fill('muller');
   await expect(popup.getByTestId('search-task')).toHaveText([/Dentist/]);
   // Found in the description: that bit of it shows under the title, the word marked as written.
@@ -652,7 +653,7 @@ test('time picker: wheels on a phone, Exact minutes, 12-hour format from Setting
   await a.getByTestId('new-task-sheet').getByLabel('Title').press('Enter');
   await tasks(a).filter({ hasText: 'Dentist' }).getByTestId('task-title').click();
   const sheet = a.getByTestId('task-sheet');
-  await sheet.getByRole('button', { name: 'When', exact: true }).click();
+  await sheet.getByRole('button', { name: /^When\b/ }).click();
   await a.locator('[data-row=time]').click();
   const wheel = a.getByTestId('time-wheel');
   // No typing on phones: all day or at a time, then suggestions and wheels.
@@ -709,7 +710,7 @@ test('time picker: wheels on a phone, Exact minutes, 12-hour format from Setting
   await a.getByTestId('new-task-sheet').getByLabel('Title').fill('Haircut');
   await a.getByTestId('new-task-sheet').getByLabel('Title').press('Enter');
   await tasks(a).filter({ hasText: 'Haircut' }).getByTestId('task-title').click();
-  await sheet.getByRole('button', { name: 'When', exact: true }).click();
+  await sheet.getByRole('button', { name: /^When\b/ }).click();
   await a.locator('[data-row=time]').click();
   await timed.getByRole('radio', { name: 'Time' }).click();
   await shows('18', '45');
@@ -728,7 +729,10 @@ test('time picker: wheels on a phone, Exact minutes, 12-hour format from Setting
   await a.keyboard.press('Escape');
   await expect(tasks(a).filter({ hasText: 'Dentist' }).getByTestId('due')).toContainText('6:45 PM');
   await tasks(a).filter({ hasText: 'Dentist' }).getByTestId('task-title').click();
-  await a.getByTestId('task-detail').getByRole('button', { name: 'When', exact: true }).click();
+  await a
+    .getByTestId('task-detail')
+    .getByRole('button', { name: /^When\b/ })
+    .click();
   await a.locator('[data-row=time]').click();
   await expect(
     a.getByRole('listbox', { name: 'AM or PM' }).getByRole('option', { selected: true }),
@@ -751,11 +755,11 @@ test('This Evening from the date menu shows under its own heading in Today', asy
   await add('Watch film');
   await tasks(a).filter({ hasText: 'Water plants' }).getByTestId('task-title').click();
   const detail = a.getByTestId('task-detail');
-  await detail.getByRole('button', { name: 'When', exact: true }).click();
+  await detail.getByRole('button', { name: /^When\b/ }).click();
   await a.getByTestId('due-editor').getByRole('button', { name: 'Today', exact: true }).click();
   await expect(a.getByTestId('due-editor')).toBeHidden();
   await tasks(a).filter({ hasText: 'Watch film' }).getByTestId('task-title').click();
-  await detail.getByRole('button', { name: 'When', exact: true }).click();
+  await detail.getByRole('button', { name: /^When\b/ }).click();
   await a.getByTestId('pick-evening').click();
   await expect(a.getByTestId('due-editor')).toBeHidden();
 
@@ -769,7 +773,7 @@ test('This Evening from the date menu shows under its own heading in Today', asy
 
   // Moving it to another day ends This Evening.
   await tasks(a).filter({ hasText: 'Watch film' }).getByTestId('task-title').click();
-  await detail.getByRole('button', { name: 'When', exact: true }).click();
+  await detail.getByRole('button', { name: /^When\b/ }).click();
   await a.getByTestId('due-editor').getByRole('button', { name: 'Tomorrow', exact: true }).click();
   await expect(a.getByTestId('due-editor')).toBeHidden();
   await expect(a.getByTestId('group').filter({ hasText: 'This Evening' })).toHaveCount(0);
@@ -791,10 +795,10 @@ test('This Evening offers the evening for a reminder, a tap each (pGAmkgPe)', as
   await tasks(a).filter({ hasText: 'Watch film' }).getByTestId('task-title').click();
   const detail = a.getByTestId('task-detail');
   const menu = a.getByTestId('due-editor');
-  await detail.getByRole('button', { name: 'When', exact: true }).click();
+  await detail.getByRole('button', { name: /^When\b/ }).click();
   await a.getByTestId('pick-evening').click();
   await expect(menu).toBeHidden();
-  await detail.getByRole('button', { name: 'When', exact: true }).click();
+  await detail.getByRole('button', { name: /^When\b/ }).click();
   await menu.getByRole('button', { name: /^Reminder/ }).click();
   // Not 9:00 or days before: the evening's hours, earliest first, said as just the time.
   const choices = menu.locator('button[aria-pressed]').filter({ hasText: /^\s*\d{1,2}:00/ });
@@ -829,15 +833,13 @@ test('a task open in Today stays where it is when its date is removed, until it 
 
   await tasks(a).filter({ hasText: 'Two' }).getByTestId('task-title').click();
   const detail = a.getByTestId('task-detail');
-  await detail.getByRole('button', { name: 'When', exact: true }).click();
+  await detail.getByRole('button', { name: /^When\b/ }).click();
   await a
     .getByTestId('due-editor')
     .getByRole('button', { name: 'Clear dates' })
     .dispatchEvent('click');
   // Still open, in its place, without a date; the rows around it are the same ones.
-  await expect(detail.getByRole('button', { name: 'When', exact: true })).not.toContainText(
-    'Today',
-  );
+  await expect(detail.getByRole('button', { name: /^When\b/ })).not.toContainText('Today');
   await expect(detail.getByLabel('Title')).toHaveValue('Two');
   // (Its row too, under its card.)
   await expect(tasks(a).getByTestId('task-title')).toHaveText(['Three', 'Two', 'One']);

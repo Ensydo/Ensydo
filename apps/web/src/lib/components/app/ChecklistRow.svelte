@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { MOVE_KEYS, onMoveKey } from '#lib/move-key.js';
+  import { named } from '#lib/named.js';
   import { lineMotion } from '#lib/motion.svelte.js';
   import { TASK_CHECKBOX } from '#lib/checkbox.js';
   import { m } from '#lib/i18n.js';
@@ -15,6 +17,7 @@
   import type { ChecklistItem } from '#lib/checklist.js';
   import { oneLine } from '#lib/one-line.js';
   import { holdUnsaved } from '#lib/unsaved.js';
+  import { tick } from 'svelte';
 
   let {
     item,
@@ -27,6 +30,7 @@
     onenter,
     onbackspace,
     onempty,
+    onarrow,
   }: {
     item: ChecklistItem;
     /** Its place among the open lines, for dragging; checked lines can't be dragged. */
@@ -45,6 +49,8 @@
     onbackspace: () => void;
     /** Left empty: it goes without a trace */
     onempty: () => void;
+    /** Alt and an arrow key: one place up or down */
+    onarrow?: (step: 1 | -1) => void;
   } = $props();
 
   const sortable = createSortable({
@@ -90,6 +96,8 @@
   let pending: ((text: string) => void) | null = null;
   /** Removed already (Backspace, the x): leaving it then changes nothing */
   let gone = false;
+  /** Being put elsewhere by a key, which takes the focus off it: not left, so an empty one stays */
+  let moving = false;
   $effect(() => {
     if (!editing) draft = item.text;
   });
@@ -114,6 +122,7 @@
     sortable.isDragging && 'opacity-40',
   )}
   data-testid="checklist-item"
+  data-line-id={item.id}
   in:lineMotion|global={item.id}
   out:lineMotion|global={item.id}
   data-hold-drag
@@ -167,7 +176,7 @@
         flush();
         ontoggle(v === true);
       }}
-      aria-label={item.done ? m.mark_not_done() : m.mark_done()}
+      aria-label={named(item.done ? m.mark_not_done() : m.mark_done(), item.text)}
       class={cn(TASK_CHECKBOX, 'mt-[0.53125rem] md:mt-[0.5rem]')}
     />
     <ChecklistField
@@ -195,9 +204,16 @@
       onblur={() => {
         editing = false;
         flush();
-        if (!draft.trim() && !gone) onempty();
+        if (!draft.trim() && !gone && !moving) onempty();
       }}
+      aria-keyshortcuts={onarrow ? MOVE_KEYS : undefined}
       onkeydown={(e) => {
+        if (onarrow) {
+          moving = true;
+          void tick().then(() => (moving = false));
+          if (onMoveKey(onarrow)(e)) return;
+          moving = false;
+        }
         if (e.key === 'Enter' && !e.isComposing) {
           e.preventDefault();
           flush();
@@ -226,7 +242,7 @@
     </ChecklistButton>
     {#if !item.done}
       <!-- Mouse: the grip at the right, on hover (touch screens hold the line instead). -->
-      <ChecklistButton look="grip" aria-label={m.drag_reorder()} data-grip>
+      <ChecklistButton look="grip" tabindex={-1} aria-label={m.drag_reorder()} data-grip>
         <GripVertical class="size-4" />
       </ChecklistButton>
     {/if}

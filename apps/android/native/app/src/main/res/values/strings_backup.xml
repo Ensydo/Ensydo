@@ -52,5 +52,5 @@
     <string name="channel_backup_running">Running backups</string>
     <string name="backup_saved">Backup saved</string>
     <string name="backup_failed_title">Backup failed</string>
-    <string name="backup_failed_body">Open the app\'s Settings › Backup to try again.</string>
+    <string name="backup_failed_body">Open the app\'s Settings › Backup &amp; export to try again.</string>
 </resources>

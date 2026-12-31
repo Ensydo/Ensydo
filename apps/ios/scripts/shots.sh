@@ -2,16 +2,16 @@
 # Runs the built app in the booted simulator and records it (K5EMCfye): screenshots of each screen
 # in light and dark, and an MP4 of each UI test (EnsydoUITests), into <out>. Needs build.sh first.
 #
-#   apps/ios/scripts/shots.sh <out> [pictures|tests|tests-1|tests-2|tests-3|tests-4]
+#   apps/ios/scripts/shots.sh <out> [pictures|tests|tests-1|tests-2|tests-3|tests-4|tests-5]
 #
-# tests-1 to tests-4 are each a quarter of the tests, for four machines.
+# tests-1 to tests-5 are each a fifth of the tests, for five machines.
 set -euo pipefail
-out=${1:?usage: shots.sh <out> [pictures|tests|tests-1|tests-2|tests-3|tests-4]}
+out=${1:?usage: shots.sh <out> [pictures|tests|tests-1|tests-2|tests-3|tests-4|tests-5]}
 part=${2:-all}
 case $part in
-all | pictures | tests | tests-[1-4]) ;;
+all | pictures | tests | tests-[1-5]) ;;
 *)
-  echo "no part \"$part\": pictures, tests or tests-1 to tests-4" >&2
+  echo "no part \"$part\": pictures, tests or tests-1 to tests-5" >&2
   exit 1
   ;;
 esac
@@ -188,13 +188,15 @@ routine-move testMoveRoutine
 routine-share testShareRoutine
 routine-category testRoutineCategory
 list-new testNewList
-dragging testDragging 80
+dragging testDragging 145
 selecting testSelecting 60
 finding testFindingAndJumping 80
 commands testCommands 60
 mentioned-in testMentionedIn 60
 searching-again testSearchingAgain 50
 history testHistory 100
+menu-held testMenuWhileThePageChanges
+menu-moved testMenuWhileTheRowsMove 150
 settings-search testSettingsSearch
 settings-search-early testSettingsSearchFromTheStart
 areas testAreas 130
@@ -226,6 +228,7 @@ favourites testFavourites
 holding testHoldingATask 540
 holding-add testHoldingAdd
 dragging-add testDraggingThePlus 110
+dragging-add-routine testDraggingThePlusAmongRoutines 150
 template testListFromATemplate 110
 notes testNotes
 notebook testNotebook 60
@@ -233,16 +236,19 @@ upcoming-calendar testUpcomingAsCalendar 60
 tip testTipFromHelp
 crash testCrashReport
 own-news testOwnNews 90
+swiped-undo testSwipedUndo 60
 title testTitleMoves 110
 upcoming-stays testUpcomingStays"
-# The longest first, each to the quarter that has least to do so far: a new test joins one by itself.
-quarter() {
-  sort -k3,3nr -k2,2 <<<"$tests" | awk -v quarter="$1" '
-    { to = 1; for (i = 2; i <= 4; i++) if (took[i] < took[to]) to = i
-      took[to] += $3 ? $3 : 40; if (to == quarter) print }'
+# The longest first, each to the part that has least to do so far: a new test joins one by itself.
+fifth() {
+  sort -k3,3nr -k2,2 <<<"$tests" | awk -v fifth="$1" '
+    { to = 1; for (i = 2; i <= 5; i++) if (took[i] < took[to]) to = i
+      took[to] += $3 ? $3 : 40; if (to == fifth) print }'
 }
 case $part in
-tests-[1-4]) tests=$(quarter "${part#tests-}") ;;
+# Only on this try-out branch.
+tests-1) tests=$(grep -E ' test(GoogleKeep|MentionedIn|LengthAndOwnReminder)( |$)' <<<"$tests") ;;
+tests-[1-5]) tests=$(fifth "${part#tests-}") ;;
 esac
 
 recorder=
@@ -305,6 +311,8 @@ record_each() {
       test=${line#*TourTests }
       test=${test%%]*}
       name=$(awk -v test="$test" '$2 == test { print $1 }' <<<"$tests")
+      # The last test's touches: this one may launch the app without the log.
+      rm -f /tmp/ensydo-touches.json
       # Emptied here, not by the job: it would still hold the last one's words for a moment.
       : >"$recorder_says"
       xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$name.mp4" </dev/null 2>"$recorder_says" &
@@ -312,7 +320,7 @@ record_each() {
       ;;
     *"Test Case "*" passed ("* | *"Test Case "*" failed ("*)
       echo "$line"
-      case $line in *" failed ("*) stacks "$name" ;; esac
+      case $line in *" failed ("*) python3 scripts/touches.py "$name" || true ;; esac
       stop_recording
       ;;
     # What went wrong, in the job's log too, at once: the videos may never get uploaded.

@@ -9,7 +9,7 @@
     <string name="notice_sync_none">Deine Listen werden nicht synchronisiert</string>
     <string name="notice_sync_paused">Synchronisierung pausiert</string>
     <string name="notice_sync_paused_play">Die Synchronisierung ist für dieses Konto pausiert. Deine Änderungen bleiben auf diesem Gerät.</string>
-    <string name="notice_trial_paused_play">Dein kostenloser Test ist vorbei. Deine Änderungen bleiben auf diesem Gerät; die Kopie auf dem Server wird am %1$s gelöscht.</string>
+    <string name="notice_trial_paused_play">Deine kostenlose Testphase ist vorbei. Deine Änderungen bleiben auf diesem Gerät; die Kopie auf dem Server wird am %1$s gelöscht.</string>
     <string name="notice_trial_ends">Deine kostenlose Synchronisierung endet am %1$s</string>
     <string name="notice_trial_ends_play">Deine Aufgaben bleiben auch danach auf deinen Geräten.</string>
     <string name="notice_payment_failed">Deine Zahlung ist fehlgeschlagen</string>
@@ -43,11 +43,11 @@
     <string name="plan_e2e">Ende-zu-Ende-verschlüsselt</string>
     <string name="plan_e2e_desc">Nur du und die Leute, mit denen du teilst, können deine Aufgaben, Listen und Routinen lesen.</string>
     <string name="plan_trial_after_title">Wenn die Testphase endet</string>
-    <string name="plan_trial_after">Der Sync stoppt, deine Aufgaben bleiben auf deinen Geräten. Die verschlüsselte Kopie auf dem Server bleibt bis %1$s, damit ein Abo dort weitermacht, wo du warst, dann wird sie gelöscht. Es wird nichts abgebucht.</string>
+    <string name="plan_trial_after">Der Sync stoppt, deine Aufgaben bleiben auf deinen Geräten. Die verschlüsselte Kopie auf dem Server bleibt bis %1$s, damit du mit einem Tarif dort weitermachst, wo du warst, dann wird sie gelöscht. Es wird nichts abgebucht.</string>
     <string name="plan_trial_after_short">Der Sync stoppt, deine Aufgaben bleiben auf deinen Geräten. Es wird nichts abgebucht.</string>
     <string name="sync_trial_go">%1$d Tage kostenlos testen</string>
     <string name="sync_trial_note_play">Kostenlos bis %1$s, ohne Karte. Wir schreiben dir, bevor es endet.</string>
-    <string name="trial_offer_failed">Die Testphase konnte nicht starten. Versuch es noch mal.</string>
+    <string name="trial_offer_failed">Die kostenlose Testphase ließ sich nicht starten. Versuch es noch einmal.</string>
     <plurals name="trial_days_left">
         <item quantity="one">noch 1 Tag</item>
         <item quantity="other">noch %1$d Tage</item>

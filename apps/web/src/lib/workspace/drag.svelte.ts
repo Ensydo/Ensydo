@@ -17,8 +17,9 @@ import {
 } from '#lib/arrange.js';
 import { lightPlugins } from '#lib/dnd.js';
 import { tick as buzz } from '#lib/haptics.js';
-import { dayLabel } from '#lib/dates.js';
+import { dayInText, dayLabel } from '#lib/dates.js';
 import { m } from '#lib/i18n.js';
+import type { MoveDir } from '#lib/move-key.js';
 import { priority as priorityOf } from '#lib/priority.js';
 import { plainTitle } from '#lib/links.js';
 import { slowed } from '#lib/animation-speed.js';
@@ -38,6 +39,7 @@ import {
   moveToStart,
   nestTargetFor,
   crossesSections,
+  keyMove,
   liftSubtask,
   intoOtherSection,
   staysNested,
@@ -1105,7 +1107,7 @@ export class Drag {
       await ws.act.change(task.id, changes);
       const day = date === null ? '' : dayLabel(date, today);
       return undoable(
-        date === null ? m.drop_no_date() : m.drop_day({ day }),
+        date === null ? m.drop_no_date() : m.drop_day({ day: dayInText(date, today) }),
         () => ws.act.change(task.id, was),
         date === null ? {} : { short: m.undo_moved(), line: day },
       );
@@ -1200,7 +1202,87 @@ export class Drag {
     requestAnimationFrame(frame);
   }
 
+  /**
+   * The groups a key can move `id` into, by their keys, as shown: top to bottom, or left to right.
+   * Only what's on the page (a drag brings up the empty ones, a key would send the task out of
+   * sight), and nothing folded. Grouped by list, only its own: another list has other readers and
+   * another key, which is for the menu's Move to.
+   */
+  #keyOrder(id: string): string[] {
+    const { nav, model, lists } = this.#ws;
+    const folded = (key: string) => !nav.board && lists.collapsed.current.includes(key);
+    if (this.groupMode) {
+      const { group } = model.config;
+      const of = nav.list?.id ?? model.configKind;
+      return (nav.list ? this.#viewGroups : this.shownSmartGroups)
+        .filter((g) =>
+          group === 'list'
+            ? g.tasks.some((t) => t.id === id)
+            : g.label === null || !folded(`${of}:${group}:${g.key}`),
+        )
+        .map((g) => g.key);
+    }
+    const groups = nav.board ? this.orderedBoardGroups : this.orderedGroups;
+    return [
+      PINNED,
+      ...groups.filter((g) => !g.section || !folded(g.section.id)).map((g) => groupKey(g)),
+    ];
+  }
+
+  /**
+   * A task moved with the keyboard (lib/keys-only), saved as the same move made by dragging. Where
+   * it is afterwards: its place there among the tasks shown, and the group's name if it's another
+   * one; null: it stayed. 'many': it's one of several selected, which keys don't move.
+   */
+  moveByKey = async (
+    id: string,
+    dir: MoveDir,
+  ): Promise<{ n: number; count: number; group: string | null } | 'many' | null> => {
+    const { model, data, nav, filter } = this.#ws;
+    if (this.#withOthers(id)) return 'many';
+    if (this.dragging || this.dragIds) return null;
+    const ids = this.#idsOf(model.groups);
+    const next = keyMove(ids, this.#keyOrder(id), id, dir, {
+      board: nav.board,
+      sorted: model.config.sort !== 'manual',
+      hides: filter.hides,
+    });
+    if (!next) return null;
+    const placeIn = (all: DragIds) => {
+      const key = Object.keys(all).find((k) => all[k]!.includes(id));
+      return key === undefined ? null : { key, at: all[key]!.indexOf(id) };
+    };
+    const was = placeIn(ids)!;
+    const drop = ++this.#drops;
+    this.moved = id;
+    this.dragIds = next;
+    this.#startIds = ids;
+    this.#startIndex = was.at;
+    if (this.groupMode) await this.#groupDropped(id, next, ids);
+    else this.#dropped(id, next);
+    if (drop !== this.#drops) return null;
+    this.#startIds = null;
+    await data.landed();
+    // (As after a drag: what was saved shows, also where that isn't the order asked for.)
+    if (drop === this.#drops && !this.dragging) this.dragIds = null;
+    const now = placeIn(this.#idsOf(model.groups));
+    if (!now || (now.key === was.key && now.at === was.at)) return null;
+    const section = model.groups.find((g) => groupKey(g) === now.key)?.section;
+    const name = this.groupMode
+      ? this.#viewGroups.find((g) => g.key === now.key)?.label
+      : section
+        ? section.name || m.untitled()
+        : m.no_section();
+    const seen = this.#idsOf(model.groups)[now.key]!.filter((x) => x === id || !filter.hides(x));
+    return {
+      n: seen.indexOf(id) + 1,
+      count: seen.length,
+      group: now.key === was.key ? null : (name ?? null),
+    };
+  };
+
   /** Dragging tasks within and between sections, in the list and on the board. */
+
   readonly dnd: ComponentProps<typeof DragDropProvider> = {
     plugins: lightPlugins,
     onDragStart: (e, manager) => {

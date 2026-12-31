@@ -1,6 +1,6 @@
 <script lang="ts">
   import { areaLabel } from '#lib/areas.svelte.js';
-  import { flushSync, tick, untrack } from 'svelte';
+  import { flushSync, tick, untrack, type ComponentProps } from 'svelte';
   import { m } from '#lib/i18n.js';
   import * as Command from '#lib/components/ui/command/index.js';
   import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -328,6 +328,18 @@
     if (n !== untrack(() => shown) && related.settled(open && !filterMenu ? relatedText(n) : null))
       shown = n;
   });
+  let paletteApi = $state<ComponentProps<typeof Command.Root>['api']>(null);
+  // The palette selects its first row as the text changes, before the rows do: when that row goes
+  // with the new text or filters, nothing was selected (AGvzrtMO). Only then: a row chosen that
+  // removes itself ("Show more") must not take the list back to the top.
+  $effect(() => {
+    void shown;
+    void filters.length;
+    void tick().then(() => {
+      const rows = paletteApi?.getValidItems() ?? [];
+      if (!rows.some((r) => r.hasAttribute('data-selected'))) paletteApi?.updateSelectedToIndex(0);
+    });
+  });
   /**
    * Typed: the tasks the words find (through the filters), and apart from them, under a heading of
    * their own at the end (ult3oach), the related tasks they don't.
@@ -385,6 +397,15 @@
   );
   const appActions = $derived(
     typed || commandsOnly || picking ? [] : commands.filter((c) => c.group === 'app'),
+  );
+  const foundCount = $derived(
+    foundTags.length +
+      foundLists.length +
+      foundHabits.length +
+      foundTasks.length +
+      nearTasks.length +
+      foundEvents.length +
+      foundCommands.length,
   );
   const none = $derived(
     (typed || commandsOnly) &&
@@ -870,6 +891,7 @@
 
 {#snippet results()}
   <Command.List
+    aria-label={m.search_results()}
     tall={!phone}
     class={cn('flex-1', phone ? 'max-h-none px-2 pb-4' : 'px-1 pb-2')}
     data-sheet-scroll
@@ -990,7 +1012,19 @@
 {/snippet}
 
 {#snippet palette()}
-  <Command.Root shouldFilter={false} loop sheet={phone} class={cn(phone && 'min-h-0 flex-1')}>
+  <!-- How many were found, for a screen reader: the field keeps the focus -->
+  <div role="status" class="sr-only" data-testid="search-status">
+    {#if none}{m.search_none()}{:else if typed && !picking}{m.search_result_count({
+        n: foundCount,
+      })}{/if}
+  </div>
+  <Command.Root
+    bind:api={paletteApi}
+    shouldFilter={false}
+    loop
+    sheet={phone}
+    class={cn(phone && 'min-h-0 flex-1')}
+  >
     <Command.Input
       placeholder={m.search_placeholder()}
       aria-label={m.view_search()}

@@ -29,22 +29,25 @@ export interface AxeFinding {
  * match an attribute's start). Keep this short; an entry goes when its task lands.
  */
 export const KNOWN: { rule: string; html?: string; task: string }[] = [
-  // Rows across the app: the row a button with controls inside, small inline targets, wrappers
-  // between a list and its items.
-  { rule: 'nested-interactive', task: 'bOl5nuCD' },
+  // Small inline targets: what they look like is the design's.
   { rule: 'target-size', task: 'bOl5nuCD' },
-  { rule: 'list', task: 'bOl5nuCD' },
   // The colours are chosen design values, not a derived palette.
   { rule: 'color-contrast', task: 'tZaNhhnQ' },
-  { rule: 'label-content-name-mismatch', task: 'L22w05x9' },
-  // Menu and widget roles, element by element.
-  { rule: 'aria-allowed-attr', html: 'data-tip="Checklist"', task: 'THFMQleI' },
-  { rule: 'aria-required-children', html: 'data-nav-card="places"', task: 'THFMQleI' },
-  { rule: 'aria-required-children', html: 'data-slot="dropdown-menu-conten', task: 'THFMQleI' },
-  { rule: 'aria-required-parent', html: 'fs-row', task: 'THFMQleI' },
-  { rule: 'aria-required-attr', html: 'role="separator"', task: 'THFMQleI' },
-  { rule: 'aria-required-attr', html: 'data-testid="search-input"', task: 'THFMQleI' },
-  { rule: 'scrollable-region-focusable', html: 'data-slot="command-list"', task: 'THFMQleI' },
+  // The account menu has the theme's switch and Sync now among its items.
+  { rule: 'aria-required-children', html: 'data-testid="account-menu"', task: 'THFMQleI' },
+  // Routines, while they're redesigned: their cards and days.
+  { rule: 'nested-interactive', html: 'data-testid="habit"', task: 'bOl5nuCD' },
+  { rule: 'label-content-name-mismatch', html: 'data-testid="habit"', task: 'L22w05x9' },
+  {
+    rule: 'label-content-name-mismatch',
+    html: 'aspect-square items-center justify-center rounded-full tabular-nums',
+    task: 'L22w05x9',
+  },
+  {
+    rule: 'label-content-name-mismatch',
+    html: 'h-9 min-w-0 flex-1 cursor-pointer',
+    task: 'L22w05x9',
+  },
 ];
 
 /** The KNOWN entry that covers element `i` of a finding, if any. */
