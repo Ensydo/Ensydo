@@ -58,7 +58,8 @@ struct SearchView: View {
     .autocorrectionDisabled()
     .textInputAutocapitalization(.never)
     .task(id: Asked(query: query, opened: blank ? session.recents.tasks : [])) {
-      await finder.run(query, opened: session.recents.tasks)
+      await finder.run(
+        query, opened: session.recents.tasks, words: commandsOnly ? "" : words, by: session.meaning)
     }
     .task { await finder.readCommands() }
   }
@@ -81,9 +82,11 @@ struct SearchView: View {
         lists(found)
         tasks(found.tasks)
         events(found.events)
+        related(found.related ?? [])
       }
       if !found.recent, found.tasks.isEmpty, found.lists.isEmpty, found.tags.isEmpty,
-        found.events.isEmpty, found.options.isEmpty, commands.isEmpty
+        found.events.isEmpty, found.related?.isEmpty != false, found.options.isEmpty,
+        commands.isEmpty
       {
         nothing
       }
@@ -291,6 +294,12 @@ struct SearchView: View {
     case .list(let id): browse?.place(id).map { ways.open(.list($0)) }
     case .filter(let id): browse?.filters.first { $0.id == id }.map { ways.open(.filter($0)) }
     }
+  }
+
+  // @feature:search.by-meaning
+  @ViewBuilder private func related(_ found: [SearchResults.Related]) -> some View {
+    if !found.isEmpty { heading("Related") }
+    tasks(found.map(SearchResults.TaskHit.init))
   }
 
   /// `last`: the one opened last, which says so in place of its list.

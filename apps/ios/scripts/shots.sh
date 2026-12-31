@@ -114,6 +114,9 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   for page in account profile appearance notifications general calendars tags templates import todoist ai help about licenses; do
     both "settings-$page" -demo YES -tab lists -settings "$page"
   done
+  for state in absent reading failed; do
+    both "settings-meaning-$state" -demo YES -tab lists -settings ai -meaning "$state"
+  done
   both settings-google -demo YES -tab lists -settings google -importfile "$PWD/EnsydoUITests/takeout.zip"
   both settings-pasted -demo YES -tab lists -settings pasted -importtext $'# Packing\n\n## Clothes\n- Rain jacket !high\n- Hiking boots tomorrow\n  - Fresh laces\n\n## Papers\n- [x] Passport\n- Train tickets friday 9am #travel'
   both settings-data -demo YES -tab lists -settings data
@@ -166,6 +169,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   shot recovery-key-large-text -demo YES -recoverykey YES
   shot usage-offer-large-text -demo YES -usageoffer YES -tab inbox
   shot settings-ai-large-text -demo YES -tab lists -settings ai
+  shot settings-meaning-large-text -demo YES -tab lists -settings ai -meaning absent
   shot ask-large-text -demo YES -asks YES -asking YES
   shot crash-offer-large-text -demo YES -crash YES -tab inbox
   shot crash-report-large-text -demo YES -crash sheet -tab inbox
@@ -173,6 +177,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   shot today-german -demo YES -AppleLanguages "(de)" -AppleLocale de_DE
   shot card-german -demo YES -card "Order internet for the new flat" -AppleLanguages "(de)" -AppleLocale de_DE
   shot settings-ai-german -demo YES -tab lists -settings ai -AppleLanguages "(de)" -AppleLocale de_DE
+  shot settings-meaning-german -demo YES -tab lists -settings ai -meaning reading -AppleLanguages "(de)" -AppleLocale de_DE
   shot ask-german -demo YES -asks YES -asking YES -AppleLanguages "(de)" -AppleLocale de_DE
   shot routine-german -demo YES -routines YES -routine Stretch -AppleLanguages "(de)" -AppleLocale de_DE
   xcrun simctl terminate "$sim" com.ensydo.ios || true
@@ -249,6 +254,7 @@ crash-switches testCrashReportSwitches
 own-news testOwnNews 90
 ask testAsk 215
 ask-steps testSuggestSteps 100
+meaning testMeaning 60
 title testTitleMoves 110
 upcoming-stays testUpcomingStays"
 # The longest first, each to the part that has least to do so far: a new test joins one by itself.

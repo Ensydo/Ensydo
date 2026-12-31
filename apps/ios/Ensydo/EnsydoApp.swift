@@ -7,6 +7,7 @@ struct EnsydoApp: App {
   @UIApplicationDelegateAdaptor private var app: AppDelegate
   @State private var session = Launch.session()
   @Environment(\.scenePhase) private var scene
+  @AppStorage(DevSwitch.meaning, store: Launch.looks) private var finds = Launch.meaning != nil
 
   var body: some Scene {
     WindowGroup {
@@ -30,6 +31,18 @@ struct EnsydoApp: App {
           }
         }
         .onChange(of: scene, initial: true) { if scene != .inactive { session.visible(scene == .active) } }
+        // @feature:search.by-meaning
+        .onChange(of: finds, initial: true) {
+          if let sample = Launch.meaning.flatMap(Launch.sampleMeaning) {
+            session.meaning.sample(sample)
+          } else {
+            session.meaning.offer(finds)
+          }
+        }
+        .onReceive(
+          NotificationCenter.default.publisher(
+            for: UIApplication.didReceiveMemoryWarningNotification)
+        ) { _ in session.meaning.trim() }
         // Midnight, a flight, the clock set: days are told anew.
         .onReceive(
           NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
@@ -266,6 +279,18 @@ enum Launch {
   static let importText = demo ? UserDefaults.standard.string(forKey: "importtext") : nil
   /// `-asks YES`: Ask's developer switch is on, unless it was switched here.
   static let asks = UserDefaults.standard.bool(forKey: "asks")
+  /// `-meaning YES`: search by meaning's developer switch is on, unless it was switched here.
+  /// `absent`, `downloading`, `reading` and `failed`: with that made up, for how it looks.
+  static let meaning = UserDefaults.standard.string(forKey: "meaning")
+  static func sampleMeaning(_ name: String) -> MeaningStatus? {
+    switch name {
+    case "absent": .absent(auto: true, bytes: 75_700_000)
+    case "downloading": .downloading(percent: 42)
+    case "reading": .indexing(done: 1200, of: 3400)
+    case "failed": .failed(.download)
+    default: nil
+    }
+  }
   /// `-asks YES -asking YES`: Ask is open.
   static let asking = UserDefaults.standard.bool(forKey: "asking")
   /// `-demo YES -tab lists -settings yourfeedback -feedback YES`: being written, with the picture

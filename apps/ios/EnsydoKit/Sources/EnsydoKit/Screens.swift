@@ -75,6 +75,8 @@ public enum ScreenKey: Hashable, Sendable {
   case selection([String])
   /// What's typed; the tasks opened last here come first while nothing is.
   case search(String, opened: [String] = [])
+  /// The same with the tasks found by meaning (`MeaningModel.search`).
+  case related(String, JSON)
   case archive
   case trash
   /// What this phone kept of tasks gone elsewhere.
@@ -221,6 +223,8 @@ public enum ScreenKey: Hashable, Sendable {
       opened.isEmpty
         ? ["screen": "search", "query": .string(query)]
         : ["screen": "search", "query": .string(query), "opened": .array(opened.map { .string($0) })]
+    case .related(let query, let related):
+      ["screen": "search", "query": .string(query), "related": related]
     }
   }
 }
@@ -399,6 +403,10 @@ public final class Finder {
   public private(set) var found: SearchResults?
   public private(set) var commands = SearchCommands([])
   @ObservationIgnored private let hub: ScreenHub
+  /// Before the words are searched by meaning, as one more letter may come; and how long the list
+  /// stays as it was until the related tasks are in, at most.
+  static let pause = Duration.milliseconds(100)
+  static let hold = Duration.milliseconds(400)
 
   public init(_ hub: ScreenHub) { self.hub = hub }
 
@@ -409,11 +417,48 @@ public final class Finder {
     await screen.run()
   }
 
-  /// Until it's cancelled: in a `.task(id:)` of the text.
-  public func run(_ query: String, opened: [String]) async {
+  /// Until it's cancelled: in a `.task(id:)` of the text. `words`: what's typed of it besides the
+  /// filters, to find related tasks by.
+  // @feature:search.by-meaning
+  public func run(
+    _ query: String, opened: [String], words: String = "", by meaning: MeaningModel? = nil
+  ) async {
     let blank = query.allSatisfy(\.isWhitespace)
-    let screen = ScreenModel<SearchResults>(.search(query, opened: blank ? opened : []), hub)
-    screen.onModel = { [weak self] in self?.found = $0 }
+    let plain = ScreenKey.search(query, opened: blank ? opened : [])
+    let words = words.trimmingCharacters(in: .whitespaces)
+    guard let meaning, meaning.searchable, words.count >= MeaningModel.least else {
+      return await show(plain)
+    }
+    let asking = Task { () -> JSON? in
+      try? await Task.sleep(for: Self.pause)
+      return Task.isCancelled ? nil : await meaning.search(words)
+    }
+    let holding = Task {
+      try? await Task.sleep(for: Self.hold)
+      if !Task.isCancelled { await show(plain) }
+    }
+    await withTaskCancellationHandler {
+      let related = await asking.value
+      guard !Task.isCancelled else { return }
+      if let related {
+        // The plain one stays until this one is there.
+        await show(.related(query, related)) { holding.cancel() }
+      } else {
+        holding.cancel()
+        await show(plain)
+      }
+    } onCancel: {
+      asking.cancel()
+      holding.cancel()
+    }
+  }
+
+  private func show(_ key: ScreenKey, first: (() -> Void)? = nil) async {
+    let screen = ScreenModel<SearchResults>(key, hub)
+    screen.onModel = { [weak self] in
+      first?()
+      self?.found = $0
+    }
     await screen.run()
   }
 }

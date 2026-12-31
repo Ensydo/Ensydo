@@ -282,7 +282,7 @@ export const FEATURES: Feature[] = [
   { id: 'reminders.snooze', title: 'Snooze a reminder or mark Done from the notification', web: 'done', android: 'done', ios: 'done' },
   { id: 'reminders.streak', title: 'Reminder on the last day to keep a routine streak', web: 'done', android: 'done', ios: 'done' },
   { id: 'reminders.swipe', title: 'Swipe a reminder row for Seen and Snooze', web: 'done', android: 'done', ios: 'done' },
-  { id: 'search.by-meaning', title: 'Search also finds related tasks by meaning, on a model on this device', web: 'done', android: 'gap:rOhEQvBu', ios: 'gap:rOhEQvBu' },
+  { id: 'search.by-meaning', title: 'Search also finds related tasks by meaning, on a model on this device', web: 'done', android: 'gap:rOhEQvBu', ios: 'partial:rOhEQvBu' },
   { id: 'search.events', title: 'Search finds calendar events', web: 'done', android: 'done', ios: 'done' },
   { id: 'search.filters', title: 'Filter search with chips: tag, list, person, status (#tag in:list @person is:done)', web: 'done', android: 'done', ios: 'done' },
   { id: 'search.older-done', title: 'Search older completed tasks too', web: 'done', android: 'done', ios: 'done' },
