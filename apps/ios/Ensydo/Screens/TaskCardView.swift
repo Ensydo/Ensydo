@@ -13,6 +13,10 @@ final class OpenCard {
     let does: Does
   }
   var held: Held?
+  /// The comment a link asked for, until the card shows it.
+  // @feature:comments.links
+  struct Aim: Hashable { let task, code: String }
+  var aim: Aim?
   /// The notebook on screen: its notes stay notes.
   var notebook: String?
   /// The day whose sheet is open, `YYYY-MM-DD`.
@@ -28,6 +32,10 @@ final class OpenCard {
   }
   func open(_ task: TaskRow) { self.task = ID(id: task.id) }
   func open(note id: String) { task = ID(id: id) }
+  func open(_ task: String, comment: String?) {
+    aim = comment.map { Aim(task: task, code: $0) }
+    self.task = ID(id: task)
+  }
 }
 
 /// A task's card, a sheet: everything about it, edited where it stands. There's no Save: a change
@@ -55,6 +63,8 @@ struct TaskCardView: View {
   @State private var copying = false
   /// Counts up: a comment is to be typed.
   @State private var commenting = 0
+  /// The comment a link led to, for a moment.
+  @State private var lit: String?
   /// The event for another calendar, as its sheet shows.
   @State private var event: TaskEvent?
   /// Whom it can be given to.
@@ -106,6 +116,7 @@ struct TaskCardView: View {
       ScrollView {
         if let card = model.shown.model {
           content(card).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { text = $0 }
+            .modifier(Aiming(card: card, scroller: scroller, whole: $whole, lit: $lit))
             .task {
               guard Launch.comments else { return }
               whole = true
@@ -391,7 +402,7 @@ struct TaskCardView: View {
         )
         .padding(.horizontal, 14).padding(.top, 24)
       }
-      CommentsView(card: card, writing: commenting).padding(.horizontal, 14).padding(.top, 24).id("comments")
+      CommentsView(card: card, writing: commenting, lit: lit).padding(.horizontal, 14).padding(.top, 24).id("comments")
     }
     .padding(.bottom, 8)
     .frame(maxWidth: .infinity, alignment: .leading)
