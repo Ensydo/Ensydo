@@ -205,6 +205,10 @@ nonisolated final class IpadTests: XCTestCase {
     }
     seeIn(safari, safari.buttons["ShareButton"].firstMatch, "Safari's Share")
     safari.buttons["ShareButton"].firstMatch.tap()
+    // Once, on a slow machine, Safari opened nothing at all.
+    if !safari.otherElements["ActivityListView"].waitForExistence(timeout: 30) {
+      safari.buttons["ShareButton"].firstMatch.tap()
+    }
     shareToEnsydo(safari)
     seeIn(
       safari, safari.descendants(matching: .any)["share refused"].firstMatch, "that it can't take it")
