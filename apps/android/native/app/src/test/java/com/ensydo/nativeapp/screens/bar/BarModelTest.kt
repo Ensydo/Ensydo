@@ -115,10 +115,12 @@ class BarModelTest {
         runBlocking { withTimeout(5_000) { vm.state.first { it != null } } }
         vm.shown("garden")
         vm.shown("today")
-        val want = JSONArray(listOf("today", "garden")).toString()
-        runBlocking { withTimeout(5_000) { while (store.recent.size < 2 || JSONObject(source.keys.last()).optJSONArray("recent")?.toString() != want) delay(5) } }
+        // (Both: for a moment a key can have the new list with the place shown before.)
+        val want = JSONArray(listOf("today", "garden")).toString() to "today"
+        val last = { JSONObject(source.keys.last()).let { it.optJSONArray("recent")?.toString() to it.optString("current") } }
+        runBlocking { withTimeout(5_000) { while (store.recent.size < 2 || last() != want) delay(5) } }
         assertEquals(listOf("today", "garden"), store.recent)
-        assertEquals("today", JSONObject(source.keys.last()).getString("current"))
+        assertEquals(want, last())
         assertEquals("the favourites stay", listOf("trip"), store.favourites)
     }
 
