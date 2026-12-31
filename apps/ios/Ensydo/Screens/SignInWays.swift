@@ -22,21 +22,21 @@ struct WaysSheet: View {
         // @feature:account.login-passkey
         if session.usesPasskeys(server) {
           way(
-            .passkey, .key, "Passkey", "Your face, fingerprint or passcode instead of a password.",
+            .passkey, .key, "Passkey", Text("Your face, fingerprint or passcode instead of a password."),
             id: "sign in with a passkey")
         }
         // @feature:account.app-handoff
         if let server, Session.signsInWithBrowser(server) {
           way(
             .browser, .website, "Use the browser",
-            "Logged in on this iPhone’s browser? One tap there.", id: "sign in with the browser")
+            Text("Logged in on this iPhone’s browser? One tap there."), id: "sign in with the browser")
         }
         // @feature:account.login-other-server
         way(
           .server, .server, "Another server",
           other
-            ? LocalizedStringKey(stringLiteral: server.map(SignInView.name) ?? "")
-            : "Only if you run your own or were given an address.",
+            ? Text(verbatim: server.map(SignInView.name) ?? "")
+            : Text("Only if you run your own or were given an address."),
           id: "another server")
       }
       PrivacyLink(server: server).frame(maxWidth: .infinity)
@@ -44,7 +44,7 @@ struct WaysSheet: View {
   }
 
   private func way(
-    _ way: SignInView.Way, _ icon: Icon, _ name: LocalizedStringKey, _ about: LocalizedStringKey,
+    _ way: SignInView.Way, _ icon: Icon, _ name: LocalizedStringKey, _ about: Text,
     id: String
   ) -> some View {
     Button {
@@ -55,7 +55,7 @@ struct WaysSheet: View {
         Glyph(icon, 20).foregroundStyle(Tone.foreground).frame(width: 24)
         VStack(alignment: .leading, spacing: 2) {
           Text(name).type(Typography.rowMedium).foregroundStyle(Tone.foreground)
-          Text(about).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
+          about.type(Typography.xs).foregroundStyle(Tone.mutedForeground)
         }
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)

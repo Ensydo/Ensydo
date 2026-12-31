@@ -516,8 +516,6 @@ struct SignInView: View {
         back(to: .logIn)
       case .code(backup: false) where why == "wrong_code", .mailed where why == "wrong_code":
         flow.form.code = ""
-        // VoiceOver says what was wrong first.
-        if !UIAccessibility.isVoiceOverRunning { focus = CodeBoxes.id }
       case .link(let reset): go(.unlock(reset: reset))
       case .signUp where why == "email_taken":
         // The next sign-up may be on another server.
@@ -602,7 +600,7 @@ struct SignInView: View {
       String(localized: "Another account’s data is kept apart on this phone now. Log in once more.")
     case "email_taken": String(localized: "There’s already an account with this email.")
     case "signup_disabled": String(localized: "This server doesn’t allow creating accounts.")
-    case "invite_only": String(localized: "New accounts need an invitation")
+    case "invite_only": String(localized: "New accounts need an invitation.")
     case "not_an_invitation":
       String(localized: "That isn’t an invitation’s link. Copy the whole link and paste it again.")
     case "invalid_invite":

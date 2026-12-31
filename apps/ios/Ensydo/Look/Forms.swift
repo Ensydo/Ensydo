@@ -11,10 +11,13 @@ extension EnvironmentValues {
 /// A page to fill in, its name at the top; the way back is in the bar.
 struct FormPage<Content: View>: View {
   let title: String
+  /// The first page, with no way back in its bar.
+  let root: Bool
   @ViewBuilder let content: Content
 
-  init(_ title: String, @ViewBuilder content: () -> Content) {
+  init(_ title: String, root: Bool = false, @ViewBuilder content: () -> Content) {
     self.title = title
+    self.root = root
     self.content = content()
   }
 
@@ -31,7 +34,7 @@ struct FormPage<Content: View>: View {
     .scrollBounceBehavior(.basedOnSize)
     .scrollDismissesKeyboard(.interactively)
     .background(Tone.ground.ignoresSafeArea())
-    .header(title, finds: false) {}
+    .header(title, root: root, finds: false) {}
     .environment(\.grounded, true)
     .environment(\.onGround, true)
     // Nobody finds out here what a cut off name would have said.
@@ -205,6 +208,9 @@ struct CodeBoxes: View {
   private let focus: FocusState<String?>.Binding
   /// The code that went off already.
   @State private var sent: String?
+  /// They're off while the server looks at a code.
+  @State private var asked = false
+  @Environment(\.isEnabled) private var enabled
 
   private static let count = 6
   static let id = "code"
@@ -233,6 +239,8 @@ struct CodeBoxes: View {
         .foregroundStyle(.clear)
         .tint(.clear)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Nobody sees where the caret is: once there's a digit, a tap leaves it at the end.
+        .allowsHitTesting(text.isEmpty)
         .accessibilityLabel(Text(name))
         .accessibilityIdentifier(Self.id)
     }
@@ -246,11 +254,18 @@ struct CodeBoxes: View {
       sent = digits
       full()
     }
+    .onChange(of: enabled) {
+      // Emptied after a wrong code: the next one can be typed. VoiceOver says what was wrong first.
+      if enabled && asked && text.isEmpty && !UIAccessibility.isVoiceOverRunning {
+        focus.wrappedValue = Self.id
+      }
+      asked = !enabled && text.count == Self.count
+    }
   }
 
   private func box(_ at: Int) -> some View {
     let digits = Array(text.prefix(Self.count))
-    let next = focus.wrappedValue == Self.id && at == min(digits.count, Self.count - 1)
+    let next = focus.wrappedValue == Self.id && at == digits.count
     return Text(verbatim: at < digits.count ? String(digits[at]) : " ")
       .type(Typography.title).monospacedDigit()
       .foregroundStyle(Tone.foreground)
@@ -259,8 +274,7 @@ struct CodeBoxes: View {
       .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.control, style: .continuous))
       .overlay {
         if next {
-          RoundedRectangle(cornerRadius: Corner.control, style: .continuous)
-            .strokeBorder(Tone.primary, lineWidth: 2)
+          Capsule().fill(Tone.primary).frame(width: 2, height: 24)
         }
       }
   }
