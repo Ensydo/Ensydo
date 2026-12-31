@@ -180,6 +180,7 @@ struct CalendarDaysView: View {
       Glyph(.calendarRange, 30).foregroundStyle(Tone.view("upcoming"))
     }
     .addButton(from: .calendar(date: day, minute: nil), spot: $spot) { _ in }
+    .keys([.later, .earlier]) { act, _ in go(act == .later ? 1 : -1) }
     .task(id: from) { [from] in await page.run(.calendarDays(from: from, count: count)) }
     .task(id: page.shown?.changesAt) {
       guard let at = page.shown?.changesAt else { return }

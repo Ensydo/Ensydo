@@ -39,6 +39,7 @@ struct SmartBoardView<Model: Viewed>: View {
       }
     }
     .animation(.snappy, value: page.board)
+    .addsBelow { [page, from] in page.board?.adding(below: $0, of: from) }
   }
 
   private func columns(_ board: SmartBoard) -> some View {

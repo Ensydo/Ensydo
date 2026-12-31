@@ -82,6 +82,7 @@ struct BoardView: View {
     .columns(of: page, model.shown?.options)
     .jumps(columns: jumps, to: $at)
     .animation(.snappy, value: model.shown)
+    .addsBelow { [model] in model.shown?.adding(below: $0) }
     .task(id: page.look) { await model.run(page.look) }
     .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.midX } action: { _, middle in
       sight.middle = middle
