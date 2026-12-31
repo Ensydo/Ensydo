@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { named } from '#lib/named.js';
   import { reveal } from '#lib/scroll-motion.svelte.js';
   import { cn } from '#lib/utils.js';
   import { m } from '#lib/i18n.js';
@@ -317,7 +318,8 @@
       </h2>
     {:else}
       <!-- The name's button takes the row; ⋯ and + after it. -->
-      <h2 class="flex min-w-0 flex-1">
+      <!-- (Named by the section: a screen reader's list of headings read "Show or hide …" for each) -->
+      <h2 class="flex min-w-0 flex-1" aria-label={hint ? `${label}, ${hint}` : label}>
         <SectionToggle
           {ghost}
           {warn}
@@ -385,7 +387,7 @@
       <Button
         variant={ontoggle ? 'quiet' : 'ghost'}
         size="icon-xs"
-        aria-label={labels?.menu ?? m.section_menu()}
+        aria-label={named(labels?.menu ?? m.section_menu(), label)}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         onclick={openSheet}
@@ -411,7 +413,7 @@
             variant="ghost"
             size="icon-xs"
             reveal="menu"
-            aria-label={labels?.menu ?? m.section_menu()}
+            aria-label={named(labels?.menu ?? m.section_menu(), label)}
           >
             <Ellipsis class="size-section-mark" />
           </Button>

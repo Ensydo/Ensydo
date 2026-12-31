@@ -1182,7 +1182,6 @@
   "share_withdraw": "Zurückziehen",
   "share_withdraw_label": "Einladung an {email} zurückziehen",
   "share_role_label": "{name}: {role}",
-  "share_details_label": "Details zu {name}",
   "share_security_code": "Sicherheitscode",
   "share_security_hint": "Derselbe Code auf ihrem Handy (Einstellungen › Profil)? Dann ist es wirklich die Person.",
   "share_key_changed_short": "Der Schlüssel dieser Person hat sich seit dem letzten Teilen geändert.",
@@ -4807,5 +4806,9 @@
   "search_or_ask": "Suchen oder fragen",
   "assistant_title": "Assistent",
   "assistant_field": "Frag oder sag, was er tun soll…",
-  "assistant_demo": "Demo"
+  "assistant_demo": "Demo",
+  "moved_place": "Verschoben auf Platz {n} von {count}",
+  "moved_place_in": "Verschoben nach {section}, Platz {n} von {count}",
+  "search_results": "Ergebnisse",
+  "search_result_count": "Ergebnisse: {n}"
 }

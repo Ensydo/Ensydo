@@ -56,6 +56,7 @@
     {#if cal.sidebarOut}
       <!-- The column has the small month. -->
       <h2
+        aria-level={1}
         class="text-xl font-semibold title-lg first-letter:uppercase"
         data-testid="calendar-title"
       >
@@ -65,6 +66,7 @@
       <Popover.Root bind:open={cal.monthOpen}>
         <Popover.Trigger variant="heading" class="-ml-1.5" aria-label={m.calendar_jump()}>
           <h2
+            aria-level={1}
             class="text-xl font-semibold title-lg first-letter:uppercase"
             data-testid="calendar-title"
           >

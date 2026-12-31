@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { named } from '#lib/named.js';
   import { reloadPage } from '#lib/native/platform.js';
   import { tip } from '#lib/tip.js';
   import { m } from '#lib/i18n.js';
@@ -171,7 +172,7 @@
 
 {#snippet headButton(props: Record<string, unknown>)}
   <SidebarAccountButton
-    aria-label={m.account()}
+    aria-label={named(m.account(), onopen ? first : name)}
     {...tip(app.local ? name : `${name} · ${labels[shown.current]}`, undefined, 'bottom')}
     data-testid="sidebar-account"
     {...props}
@@ -213,7 +214,7 @@
     <Sidebar.MenuItem>
       <Sidebar.MenuButton
         size="lg"
-        aria-label={m.account()}
+        aria-label={named(m.account(), name)}
         aria-haspopup="dialog"
         data-testid="drawer-account"
         onclick={openSheet}

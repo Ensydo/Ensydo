@@ -479,13 +479,15 @@
 {:else}
   {#each chunks as chunk, i (i)}
     {#if near.has(i) || kept.has(i)}
+      <!-- (A block is only how it's drawn: its rows are the list's own.) -->
       <li
+        role="none"
         class="list-none"
         data-rows-chunk={i}
         data-rows-late={late.has(i) || undefined}
         {@attach watch(i, rowsIn(chunk))}
       >
-        <ul>
+        <ul role="none">
           {#each i === 0 ? firstChunk : chunk.rows as { item, index } (item.id)}
             {@render row(item, index)}
           {/each}

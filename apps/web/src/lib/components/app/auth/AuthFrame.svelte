@@ -262,7 +262,7 @@
 
 <!-- Wider screens: the card is an island on the app's page, the sidebar's material (its colour,
      corners, rim and shadow: islands.css), so the screens before the app look like the app. -->
-<div
+<main
   class="auth-page relative flex min-h-dvh flex-col overflow-x-clip sm:items-center sm:justify-center sm:overflow-clip sm:p-6 sm:pt-safe-or-6 sm:pb-safe-or-6"
 >
   <!-- The mark blind-stamped into the page's bottom right corner, partly off it; on phones
@@ -291,7 +291,7 @@
       {/if}
     </div>
   </svelte:element>
-</div>
+</main>
 {@render overlay?.()}
 
 <style>
