@@ -38,11 +38,9 @@ wait 1500
 app start
 wait 2500
 shot asked
-# (The first Back takes the keyboard away.)
-back
-wait 800
-back
-wait 1500
+# (One Back on Android 16, two before it, where the first takes only the keyboard away.)
+back app-lock-unlock
+wait 500
 shot cover
 # (On Android 11 the buttons `turn` adds start the activity again, which asks once more: a no again.
 # Nothing of the app may show either way.)
@@ -79,10 +77,8 @@ app home
 wait 1500
 app start
 wait 2500
-back
-wait 800
-back
-wait 1500
+back app-lock-unlock
+wait 500
 shot cover-over-sheet
 tap app-lock-unlock
 wait 2000
@@ -97,8 +93,6 @@ app kill
 wait 1500
 app start
 wait 4000
-back
-wait 800
-back
-wait 1500
+back app-lock-unlock
+wait 500
 shot cover-after-kill
