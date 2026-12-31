@@ -1073,6 +1073,10 @@ public struct Settings: Hashable, Sendable, Decodable {
     public let planHours: [PlanDay?]
     /// Now and then a tip shows.
     public let tips: Bool
+    /// The tips known on any of the user's devices, each with when.
+    let tipsSeen: [String: JSON]?
+    /// The plus was dragged into a list on one of them.
+    public var knowsPlusDrag: Bool { tipsSeen?["add-drag"]?.string?.isEmpty == false }
     /// After a crash, ask whether to send its report, or send it without asking.
     public let askReports: Bool
     public let alwaysReports: Bool
