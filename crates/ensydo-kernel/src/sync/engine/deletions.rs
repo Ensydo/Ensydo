@@ -332,6 +332,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         joined: Vec::new(),
                         restored: false,
                         undone: undone.map(str::to_owned),
+                        unsent: r.seq == 0,
                         trashed: r
                             .payload
                             .as_ref()
@@ -1288,6 +1289,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .collect())
     }
 
+    /// The IDs of what this device knows was deleted for good lately.
+    pub(crate) async fn purged_ids(&self) -> Result<BTreeSet<String>> {
+        let log = self.deletion_log::<Purge>(meta::PURGE_LOG).await?;
+        Ok(log.into_iter().map(|p| p.id).collect_set())
+    }
+
     /// `addToLog`: adds entries to a deletion log (the newest time wins for an ID), pruning old
     /// ones. `id_of` is the entry's `id`.
     pub(crate) async fn add_to_log<E: Serialize + DeserializeOwned + Clone>(
@@ -1358,7 +1365,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
             let undone: BTreeSet<String> = queued
                 .iter()
-                .filter(|p| p.undone.is_some())
+                .filter(|p| p.undone.is_some() || p.unsent)
                 .map(|p| p.purge.id.clone())
                 .collect_set();
             let purges: Vec<Purge> = {
@@ -1538,8 +1545,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .filter(|p| {
                     sent_purges.contains(p.id.as_str()) && !refused.contains(p.space_id.as_str())
                 })
-                // An undone copy that wasn't there: another device may still make one, and a
-                // restored server isn't to lose that.
+                // One that wasn't there (an undone tick's copy, or a move's that was taken back
+                // before it was sent): another device may still make it, and a restored server
+                // isn't to lose that.
                 .filter(|p| !undone.contains(&p.id) || res.purged.iter().any(|r| r.id == p.id))
                 .cloned()
                 .collect();

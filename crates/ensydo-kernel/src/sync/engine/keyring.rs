@@ -742,6 +742,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                                 joined: Vec::new(),
                                 restored: false,
                                 undone: None,
+                                unsent: false,
                                 trashed: None,
                                 gone_with: None,
                             });
