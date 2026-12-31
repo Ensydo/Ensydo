@@ -56,6 +56,7 @@ struct TaskRowView: View {
   var onFold: () -> Void = {}
   /// Ticked here, until the core's screen says so.
   @State private var ticked = false
+  @State private var stir = 0
   /// The box's place: as high as the title's first line with the air around it.
   @ScaledMetric(relativeTo: .body) private var place = 30.0
 
@@ -64,6 +65,7 @@ struct TaskRowView: View {
   private var selected: Bool { selecting && picking?.ids.contains(task.id) == true }
 
   var body: some View {
+    let _ = stir
     HStack(alignment: .top, spacing: 0) {
       if selecting {
         SelectionMark(on: selected).frame(width: place, height: place, alignment: .leading)
@@ -146,6 +148,9 @@ struct TaskRowView: View {
     .onChange(of: session.problem) { if session.problem != nil { ticked = false } }
     .modifier(TaskSwipes(task: task, done: done, toggle: toggle))
     .modifier(Holding(task: selecting ? nil : task, own: menu))
+    .onReceive(NotificationCenter.default.publisher(for: .init("stir"))) { _ in
+      if UserDefaults.standard.string(forKey: "stir") == "row" { stir += 1 }
+    }
     .pageRow()
   }
 

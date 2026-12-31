@@ -32,7 +32,13 @@ struct ListTools: View {
     let _ = stir
     Group {
       if list.area != true {
-        Menu { items } label: { Tool(.more) }
+        Group {
+          if UserDefaults.standard.bool(forKey: "heldmenu") {
+            HeldMenu { items } label: { Tool(.more) }
+          } else {
+            Menu { items } label: { Tool(.more) }
+          }
+        }
           .buttonStyle(.plain)
           .accessibilityLabel("More")
           .accessibilityIdentifier("list menu")

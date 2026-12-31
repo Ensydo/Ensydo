@@ -1917,7 +1917,9 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:history.trash
   @MainActor func testMenuStirred() {
     let stir = ProcessInfo.processInfo.environment["STIR"] ?? "no"
-    let app = launch("-demo", "YES", "-list", "Groceries", "-stir", stir)
+    let app = launch("-demo", "YES", "-list", "Groceries", "-stir", stir,
+      "-heldmenu", ProcessInfo.processInfo.environment["HELD"] ?? "NO")
+    if stir == "row" { return stirredRow(app) }
     see(app.buttons["list menu"], "the list")
     let open = app.buttons["list menu"].coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
     let item = app.buttons["Save as template"]
@@ -1929,6 +1931,8 @@ nonisolated final class TourTests: XCTestCase {
           continue
         }
         look(0.6)
+        let export = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Export'")).firstMatch
+        print(" | MENU round \(round) hold \(hold) says \(export.exists ? export.label : "none")")
         let spot = item.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
         if hold == 0 { spot.tap() } else { spot.press(forDuration: hold) }
         let took = item.waitForNonExistence(timeout: 4)
@@ -1939,6 +1943,28 @@ nonisolated final class TourTests: XCTestCase {
         }
         look(0.4)
       }
+    }
+  }
+
+  @MainActor private func stirredRow(_ app: XCUIApplication) {
+    let row = app.descendants(matching: .any)["open Oat milk"].firstMatch
+    see(row, "the row")
+    let item = app.buttons.matching(NSPredicate(format: "label IN {'Pin', 'Unpin'}")).firstMatch
+    for round in 0..<8 {
+      row.press(forDuration: 1.2)
+      guard item.waitForExistence(timeout: 10) else {
+        print(" | ROW round \(round): didn't open")
+        continue
+      }
+      look(0.6)
+      item.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap()
+      let took = item.waitForNonExistence(timeout: 4)
+      Touch.tell("row round \(round) took \(took)", Touch.all.last)
+      if !took {
+        app.coordinate(withNormalizedOffset: .init(dx: 0.1, dy: 0.95)).tap()
+        _ = item.waitForNonExistence(timeout: 4)
+      }
+      look(0.6)
     }
   }
 

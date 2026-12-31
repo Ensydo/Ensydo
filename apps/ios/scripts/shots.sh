@@ -298,15 +298,16 @@ record_each() {
 # TRIAL, never to land: a list's menu while its page is drawn again.
 go() {
   echo " | TURN $*"
-  TEST_RUNNER_STIR=$1 xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
+  TEST_RUNNER_STIR=$1 TEST_RUNNER_HELD=$2 xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
     -only-testing:EnsydoUITests/TourTests/testMenuStirred 2>&1 | tee -a "$out/tests.log" | grep " | \|error:\|Test Case.*\(passed\|failed\)" || true
 }
 if [ "$part" = tests-1 ]; then
-  go same; go text
+  go text NO; go text YES; go same YES
 else
+  go row NO
   burners=(); for _ in 1 2 3 4 5 6; do (while :; do :; done) & burners+=($!); done
-  go same; go text
+  go text YES; go same YES
   kill "${burners[@]}" || true
 fi
 exit 0
