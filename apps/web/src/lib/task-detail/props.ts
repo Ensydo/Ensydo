@@ -45,7 +45,7 @@ export type TaskDetailProps = {
    * One change to a line of a saved task's checklist, as the core's `checklist` Events (DR-2);
    * none: the lines change through `onchecklist` (a draft's).
    */
-  onchecklistchange?: (id: string, change: ChecklistChange) => void;
+  onchecklistchange?: (id: string, change: ChecklistChange) => Promise<unknown> | undefined;
   /**
    * A saved task's notes made a checklist, or its checklist notes, as the core's `Mode` Event
    * (DR-2); `text`: what the notes become. None: through `onchange` and `onchecklist` (a draft's).
