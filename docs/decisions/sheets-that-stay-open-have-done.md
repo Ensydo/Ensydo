@@ -7,6 +7,11 @@
   **Why:** nothing in such a sheet said that a tap was already saved, or how to go on. Swiping it down
   or tapping beside it felt like cancelling.
 
+- **An amount typed for a routine** counts on Done and on a tap beside the sheet, as a date typed in
+  When does. Back, Escape, the dialog's X, a swipe down and Skip drop it.
+
+  **Why:** Done and going on elsewhere mean "that's it"; the others turn back.
+
 - **No Done** where a pick closes the sheet, on a page with a way back, in a form with its own Save or
   Add, and in a menu or card under its button.
 
