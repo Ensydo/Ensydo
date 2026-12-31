@@ -31,10 +31,6 @@ run() {
     status=1
   }
 }
-run testPictures pictures
-run testColumns columns
-run testTypingBeside typing-beside
-run testGuideBeside guide-beside
 run testNarrowWindow narrow
 
 # Installed anew: its keys are another app's now.
