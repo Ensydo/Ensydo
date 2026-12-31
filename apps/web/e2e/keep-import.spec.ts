@@ -86,7 +86,9 @@ test('import from Google Keep: preview, what stays out, notes, pictures, and a s
   // The same file with a new note: only that one comes.
   await file.setInputFiles(takeout({ 'Takeout/Keep/New.json': note(9, { title: 'New' }) }));
   await preview.getByRole('button', { name: 'Bring them in' }).click();
-  await expect(done).toHaveText(/^\s*Brought in: 1 note. 3 were here already./);
+  await expect(done).toHaveText(
+    /^\s*Brought in: 1 note. 3 were here already, or are in the trash./,
+  );
   await page.keyboard.press('Escape');
 
   await page.getByTestId('list').filter({ hasText: 'Google Keep' }).click();

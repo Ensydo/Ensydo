@@ -62,7 +62,8 @@ pub struct KeepMade {
 struct Here {
     id: String,
     list: String,
-    /// In the trash, or in a list where this user can't write: nothing is added to it.
+    /// In the trash (or its list is), or in a list where this user can't write: nothing is added
+    /// to it.
     closed: bool,
     /// When each of its files was added, removed ones too.
     files: BTreeSet<String>,
@@ -91,6 +92,16 @@ fn before(
         last: BTreeMap::new(),
         shared,
     };
+    let trashed: BTreeSet<String> = records
+        .iter()
+        .filter(|r| r.id == r.space_id)
+        .filter(|r| {
+            r.payload
+                .as_ref()
+                .is_some_and(|p| type_of(p) == "list" && truthy(fields_of(p).get("deletedAt")))
+        })
+        .map(|r| r.id.clone())
+        .collect();
     for r in records {
         let Some(p) = &r.payload else { continue };
         let f = fields_of(p);
@@ -113,7 +124,9 @@ fn before(
                         .map(str::to_owned)
                         .collect();
                     let here = Here {
-                        closed: truthy(f.get("deletedAt")) || closed.contains(&r.space_id),
+                        closed: truthy(f.get("deletedAt"))
+                            || closed.contains(&r.space_id)
+                            || trashed.contains(&r.space_id),
                         files,
                         id: r.id.clone(),
                         list: r.space_id.clone(),
@@ -165,9 +178,10 @@ fn orders_after(last: Option<&str>, n: usize) -> Result<Vec<String>> {
         .map_err(|e| fail(e.to_string()))
 }
 
-/// When a note's file at `at` counts as added.
-fn added_at(note: &KeepNote, at: usize, now: u64) -> Result<String> {
-    let ms = note.created.min(now).saturating_add(at as u64);
+/// When the note's file at `place` counts as added: the same in every import, so it says which
+/// file it is.
+fn added_at(note: &KeepNote, place: usize) -> Result<String> {
+    let ms = note.created.saturating_add(place as u64);
     #[expect(clippy::cast_precision_loss, reason = "ms since 1970 fit an f64")]
     iso_string(ms as f64)
 }
@@ -271,8 +285,8 @@ pub async fn import_keep<St: StorageAdapter, T: Transport, Sh: Shell>(
 
     let mut made = KeepMade::default();
     let mut attach = |note: &KeepNote, item: &str, list: &str, had: &BTreeSet<String>| {
-        for (i, p) in note.pictures.iter().enumerate() {
-            let added_at = added_at(note, i, at)?;
+        for p in &note.pictures {
+            let added_at = added_at(note, p.place)?;
             if !had.contains(&added_at) {
                 made.attach.push(KeepAttach {
                     item: item.to_owned(),

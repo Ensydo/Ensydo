@@ -85,8 +85,18 @@ describe('zipEntries', () => {
       ).rejects.toThrow(NotZipError);
   });
 
+  it('refuses a list of contents that breaks off, not leaving files out unsaid', async () => {
+    const bytes = zipSync({ 'a.txt': strToU8('a'), 'b.txt': strToU8('b') });
+    // The second entry of the list isn't one any more.
+    const second = new TextDecoder('latin1').decode(bytes).lastIndexOf('b.txt') - 46;
+    bytes[second] = 0;
+    await expect(zipEntries(new File([bytes as Uint8Array<ArrayBuffer>], 'x.zip'))).rejects.toThrow(
+      NotZipError,
+    );
+  });
+
   it('unpacks no more than the limit, whatever size an entry claims', async () => {
-    const bomb = zipSync({ 'a.json': new Uint8Array(50 * MB) });
+    const bomb = zipSync({ 'a.json': new Uint8Array(5 * MB) });
     expect(bomb.length).toBeLessThan(MB);
     const said = await zipEntries(blob(bomb));
     expect(await unzipEntry(blob(bomb), said[0]!, MB)).toBeNull();

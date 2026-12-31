@@ -33,12 +33,12 @@
         <item quantity="other">Brought in: %d notes.</item>
     </plurals>
     <plurals name="import_keep_already">
-        <item quantity="one">%d was here already.</item>
-        <item quantity="other">%d were here already.</item>
+        <item quantity="one">%d was here already, or is in the trash.</item>
+        <item quantity="other">%d were here already, or are in the trash.</item>
     </plurals>
     <plurals name="import_keep_files_coming">
-        <item quantity="one">%d picture or file goes up in the background.</item>
-        <item quantity="other">%d pictures and files go up in the background.</item>
+        <item quantity="one">%d picture or file follows in the background.</item>
+        <item quantity="other">%d pictures and files follow in the background.</item>
     </plurals>
     <plurals name="import_keep_files_failed">
         <item quantity="one">%d picture or file didn\'t come in: it can\'t be read, or there\'s no room for it. Import the file again to try once more.</item>

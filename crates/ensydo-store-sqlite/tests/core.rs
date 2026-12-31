@@ -349,6 +349,7 @@ fn a_file_attached_on_sqlite_opens_again_after_a_restart() {
         name: FileName("gate.txt".into()),
         kind: String::new(),
         added_at: None,
+        once: false,
     }));
     let [(FilesCall::Attach { .. }, Outcome::Attached { id })] = &shell.files_done[..] else {
         panic!("not attached: {:?}", shell.files_done)

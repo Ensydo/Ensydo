@@ -15,6 +15,8 @@ const END: u32 = 0x0605_4b50;
 const END_64_AT: u32 = 0x0706_4b50;
 const END_64: u32 = 0x0606_4b50;
 const ENTRY: u32 = 0x0201_4b50;
+/// What may follow the last file of the list.
+const SIGNATURE: u32 = 0x0505_4b50;
 const LOCAL: u32 = 0x0403_4b50;
 const UNKNOWN: u64 = 0xffff_ffff;
 
@@ -40,6 +42,8 @@ pub struct ZipFileEntry {
     pub packed: u64,
     /// Deflated; else stored as it is.
     pub deflated: bool,
+    /// Whether it can be unpacked: not encrypted, nor packed in another way.
+    pub readable: bool,
 }
 
 fn bytes<const N: usize>(b: &[u8], at: usize) -> Option<[u8; N]> {
@@ -104,8 +108,8 @@ pub fn zip_list_place(tail: Vec<u8>, size: u64) -> Option<ZipPlace> {
     (place.length <= MAX_LIST && place.from.checked_add(place.length)? <= size).then_some(place)
 }
 
-/// The files in a zip's `list` of contents ([`zip_list_place`]), in its order: no folders, and
-/// none that can't be unpacked (encrypted, or packed in another way). None when it's broken.
+/// The files in a zip's `list` of contents ([`zip_list_place`]), in its order: no folders. None
+/// when it's broken, also when only a part of it can be read.
 #[uniffi::export]
 #[must_use]
 #[expect(
@@ -130,16 +134,19 @@ pub fn zip_files(list: Vec<u8>) -> Option<Vec<ZipFileEntry>> {
             at: u64::from(u32_at(head, 42)?),
             packed: u64::from(u32_at(head, 20)?),
             deflated: u16_at(head, 10)? == 8,
+            readable: false,
         };
         big_numbers(list.get(extra..comment)?, &mut entry);
         let stored = u16_at(head, 10)? == 0 && entry.size == entry.packed;
         let encrypted = u16_at(head, 8)? & 1 == 1;
-        if !encrypted && (entry.deflated || stored) && !entry.name.ends_with('/') {
+        entry.readable = !encrypted && (entry.deflated || stored);
+        if !entry.name.ends_with('/') {
             out.push(entry);
         }
         at = next;
     }
-    Some(out)
+    // (A signature may follow the files.)
+    (at == list.len() || u32_at(&list, at) == Some(SIGNATURE)).then_some(out)
 }
 
 /// Takes the numbers over 4 GB from the entry's extra field, where they stand in a fixed order.
@@ -196,7 +203,7 @@ pub fn zip_head_place(entry: ZipFileEntry, size: u64) -> Option<ZipPlace> {
     reason = "uniffi hands a record and a shell's bytes over by value"
 )]
 pub fn zip_data_place(entry: ZipFileEntry, head: Vec<u8>, size: u64) -> Option<ZipPlace> {
-    if u32_at(&head, 0) != Some(LOCAL) {
+    if !entry.readable || u32_at(&head, 0) != Some(LOCAL) {
         return None;
     }
     let names = u16_at(&head, 26)?.checked_add(u16_at(&head, 28)?)?;
@@ -311,12 +318,13 @@ mod tests {
                 packed: 5_000_000_000,
                 at: 6_000_000_000,
                 deflated: true,
+                readable: true,
             }]
         );
     }
 
     #[test]
-    fn only_files_that_can_be_unpacked_are_listed() {
+    fn the_files_say_whether_they_can_be_unpacked() {
         let list = [
             listed("Takeout/", [0; 3], 0, 0, &[]),
             listed("a.json", [9, 5, 0], 8, 0, &[]),
@@ -327,13 +335,21 @@ mod tests {
             listed("../../b.png", [9, 5, 80], 8, 0, &[]),
         ]
         .concat();
-        let names = |files: Vec<ZipFileEntry>| -> Vec<String> {
-            files.into_iter().map(|f| f.name).collect()
-        };
-        assert_eq!(
-            names(zip_files(list.clone()).unwrap()),
-            ["a.json", "b.png", "../../b.png"]
+        let files = zip_files(list.clone()).unwrap();
+        assert_eq!(files.len(), 6);
+        let (yes, no): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| f.readable);
+        let names: Vec<_> = yes.into_iter().map(|f| f.name).collect();
+        assert_eq!(names, ["a.json", "b.png", "../../b.png"]);
+        let mut head = LOCAL.to_le_bytes().to_vec();
+        head.extend([0; 26]);
+        assert!(
+            no.into_iter()
+                .all(|f| zip_data_place(f, head.clone(), 1000).is_none())
         );
+        // A signature after the files is none; anything else is a list that breaks off.
+        let after = |more: &[u8]| zip_files([&list, more].concat()).map(|f| f.len());
+        assert_eq!(after(&SIGNATURE.to_le_bytes()), Some(6));
+        assert_eq!(after(b"more"), None);
         // Cut off anywhere it's broken or shorter, never a panic.
         for cut in 0..list.len() {
             let _ = zip_files(list[..cut].to_vec());
