@@ -1671,8 +1671,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "{count} was here already.",
-        "countPlural=other": "{count} were here already."
+        "countPlural=one": "{count} was here already, or is in the trash.",
+        "countPlural=other": "{count} were here already, or are in the trash."
       }
     }
   ],

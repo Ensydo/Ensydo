@@ -15,6 +15,7 @@ import com.ensydo.nativeapp.core.attached
 import com.ensydo.nativeapp.picture.PictureDoc
 import com.ensydo.nativeapp.picture.PictureFormat
 import com.ensydo.nativeapp.screens.settings.KeepAttach
+import com.ensydo.nativeapp.screens.settings.KeepTakeout
 import java.io.File
 import java.io.InputStream
 import java.time.Instant
@@ -27,6 +28,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -206,25 +209,61 @@ class AttachActions(
     /**
      * The [all] pictures and files of an import go on their notes: each is first kept on this device as a taken one
      * ([open] reads it by its place in the import; [kept] tells how many are), then they go up behind, one at a time.
-     * Returns how many couldn't be kept. One whose upload fails stays, as a photo's does.
+     * Returns how many couldn't be kept. One whose upload fails stays, as a photo's does, and goes up after a later
+     * sync ([sendImported]). One that waits here from an import before isn't brought twice.
      */
     suspend fun attachImported(all: List<KeepAttach>, open: (String) -> InputStream, kept: (Int) -> Unit): Int {
         // After the start's sweep, which would take them for ones an earlier run left.
         swept.await()
-        val own = all.mapIndexed { i, f ->
-            withContext(io) { taken.copy(f.name, f.item) { open(f.entry) } }.also { kept(i + 1) }
+        val waiting = withContext(io) { taken.leftovers().mapNotNullTo(HashSet()) { (file, item) -> taken.imported(file)?.let { item to it.addedAt } } }
+        var failed = 0
+        val own = all.mapIndexedNotNull { i, f ->
+            val file = if (!waiting.add(f.item to f.addedAt)) null else withContext(io) {
+                val from = TakenFiles.Imported(f.addedAt, f.kind)
+                if (taken.fits(KeepTakeout.MAX_FILE)) taken.copy(f.name, f.item, imported = from) { open(f.entry) } else null
+            }.also { if (it == null) failed++ }
+            kept(i + 1)
+            file?.let { f.item to it }
         }
+        scope.launch(io) { importing.withLock { own.forEach { (item, file) -> attachImported(item, file) } } }
+        return failed
+    }
+
+    /** Only one of an import's files goes up at a time. */
+    private val importing = Mutex()
+
+    /** How often each of an import's files was sent again by itself, by path. */
+    private val sentAgain = ConcurrentHashMap<String, Int>()
+
+    /** Attaches an import's kept [file] to [item], and waits for the end; false when it's kept for later. */
+    private suspend fun attachImported(item: String, file: File): Boolean {
+        // (Gone: signed out meanwhile.)
+        if (!file.isFile) return true
+        ready()
+        val over = CompletableDeferred<Unit>()
+        attachTaken(item, file, System.currentTimeMillis()) { over.complete(Unit) }
+        over.await()
+        return files.kept.value.none { it.path == file.path }
+    }
+
+    /**
+     * After a sync, or at the start: the files an import brought that didn't go up go now, one at a time, until one
+     * fails again. One that failed [TRIES] times waits for a tap on its card, as does one the server refused.
+     */
+    fun sendImported() {
+        if (files.kept.value.none { it.imported }) return
         scope.launch(io) {
-            own.zip(all).forEach { (file, f) ->
-                // (Gone: signed out meanwhile.)
-                if (file?.isFile != true) return@forEach
-                ready()
-                val over = CompletableDeferred<Unit>()
-                attachTaken(f.item, file, System.currentTimeMillis(), import = f) { over.complete(Unit) }
-                over.await()
+            if (!importing.tryLock()) return@launch
+            try {
+                for (k in files.kept.value.filter { it.imported }) {
+                    if (sentAgain.merge(k.path, 1, Int::plus)!! > TRIES) continue
+                    val file = taken.own((files.claim(k.path) ?: continue).path) ?: continue
+                    if (!attachImported(k.item, file)) break
+                }
+            } finally {
+                importing.unlock()
             }
         }
-        return own.count { it == null }
     }
 
     /** The toast for a new task's file that didn't attach ([e]: an attach's end), as the web warns (`#attach`); null for any other end. */
@@ -436,7 +475,7 @@ class AttachActions(
                     file.path in inComments() -> Unit
                     // @feature:comments.add
                     CommentFiles.taskOf(item) != null -> attachTaken(item, file, now)
-                    !DraftFiles.isKey(item) -> files.keep(KeptFile(file.path, item, file.name))
+                    !DraftFiles.isKey(item) -> files.keep(KeptFile(file.path, item, file.name, imported = taken.imported(file) != null))
                     !drafts.knows(item) -> staged(file)?.let { cards.getOrPut(item, ::mutableListOf).add(it) }
                 }
             }
@@ -447,7 +486,12 @@ class AttachActions(
                 val task = CommentFiles.taskOf(p.item)
                 if (task != null) forComment(task, listOf(forComposer(p)), null) else files.keep(KeptFile(p.id, p.item, p.name, picked = p))
             }
-        }.also { it.invokeOnCompletion { swept.complete(Unit) } }
+        }.also {
+            it.invokeOnCompletion {
+                swept.complete(Unit)
+                sendImported()
+            }
+        }
     }
 
     /**
@@ -535,19 +579,21 @@ class AttachActions(
      * A taken file: attached as a picked one, deleted only once it's attached. When it isn't (the
      * upload failed, there's no server or no core) it's kept, and its card offers to try again.
      */
-    private fun attachTaken(item: String, file: File, now: Long, i: Int = 0, fromCard: Boolean = false, staged: String? = null, import: KeepAttach? = null, over: () -> Unit = {}) {
+    private fun attachTaken(item: String, file: File, now: Long, i: Int = 0, fromCard: Boolean = false, staged: String? = null, over: () -> Unit = {}) {
         if (DraftFiles.isKey(item)) return stageTaken(item, file, now)
         CommentFiles.taskOf(item)?.let { task -> return takenForComment(task, file) }
         val edited = taken.replaces(file)
         // @feature:attachments.drawing
         val drawing = edited?.takeIf { it.type == DRAWING_TYPE }?.let { drawings.sent(item, it.id, file) }
         // Not a file that's gone meanwhile (discarded): no row for it; nor a drawing with a newer version.
-        val keep = {
-            scope.launch(io) { if (drawing?.old == true) taken.discard(file) else if (file.isFile) files.keep(KeptFile(file.path, item, file.name)) }
+        // @feature:import.google-keep
+        val import = taken.imported(file)
+        fun keep(again: Boolean = false) {
+            if (drawing?.old == true) taken.discard(file) else if (file.isFile) files.keep(KeptFile(file.path, item, file.name, imported = again && import != null))
         }
         val uri = runCatching { share(file) }.getOrNull()
         if (uri == null) {
-            keep()
+            scope.launch(io) { keep() }
             staged?.let { previews()?.dropStaged(it) }
             drawing?.let { drawings.ended(it, null) }
             files.unreadable(item)
@@ -556,11 +602,11 @@ class AttachActions(
         val size = file.length()
         // @feature:attachments.edit-picture
         val kind = edited?.type ?: import?.kind?.ifEmpty { null } ?: mimeOf(file.name)
-        sendAttach(item, uri, file.name, size, kind, now, i, fromCard = fromCard, edited = edited, staged = staged, addedAt = import?.addedAt, after = { end ->
+        sendAttach(item, uri, file.name, size, kind, now, i, fromCard = fromCard, edited = edited, staged = staged, import = import, after = { end ->
             val attached = end?.takeIf { it.attached }
-            if (attached != null) scope.launch(io) { taken.discard(file) } else keep()
+            // (Its file first: whoever waits for the end finds it gone or kept.)
+            scope.launch(io) { if (attached != null) taken.discard(file) else keep(again = end?.code !in REFUSED) }.invokeOnCompletion { over() }
             drawing?.let { drawings.ended(it, attached?.id) }
-            over()
         })
     }
 
@@ -587,7 +633,7 @@ class AttachActions(
     }
 
     /** Sends a file's attach (the [i]th picked at [now]); [after] runs once it has ended (with its end), or when no core took it (null). */
-    private fun sendAttach(item: String, uri: Uri, name: String, size: Long, kind: String, now: Long, i: Int, after: (FilesNote.Done?) -> Unit, fromCard: Boolean = false, edited: TakenFiles.Replaces? = null, staged: String? = null, addedAt: String? = null) {
+    private fun sendAttach(item: String, uri: Uri, name: String, size: Long, kind: String, now: Long, i: Int, after: (FilesNote.Done?) -> Unit, fromCard: Boolean = false, edited: TakenFiles.Replaces? = null, staged: String? = null, import: TakenFiles.Imported? = null) {
         val transfer = files.transferName()
         // @feature:tasks.add-card-picks
         // A new task's file ([staged] on its card): its card's preview is its upload's from the first frame.
@@ -600,7 +646,7 @@ class AttachActions(
         files.started(Upload(transfer, item, name, source = uri.toString().takeIf { kind.startsWith("image/") && kind != "image/svg+xml" }))
         val sent = send {
             // An edited picture takes its original's place (and its time); the core removes the original once it's there.
-            (if (edited != null) event("replace").put("id", edited.id) else event("attach").put("addedAt", addedAt ?: Instant.ofEpochMilli(now + i).toString()))
+            (if (edited != null) event("replace").put("id", edited.id) else event("attach").put("addedAt", import?.addedAt ?: Instant.ofEpochMilli(now + i).toString()).apply { if (import != null) put("once", true) })
                 .put("now", now).put("item", item).put("transfer", transfer)
                 .put("source", uri.toString()).put("size", size).put("name", name).put("kind", kind)
         }
@@ -818,6 +864,9 @@ class AttachActions(
          * Not `file_io`: it's also a cloud's file read offline, a full disk, and a core that closes while it reads.
          */
         private val REFUSED = setOf("cancelled", "no_access", TOO_LARGE, "quota", "too_many_files")
+
+        /** How often an import's file is sent again by itself in one run ([sendImported]). */
+        private const val TRIES = 5
 
         /** A drawing's type (the core's `DRAWING_TYPE`) and its name's end. */
         const val DRAWING_TYPE = "application/vnd.excalidraw+json"

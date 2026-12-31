@@ -21,7 +21,8 @@ Your notes are in a new list called **Google Keep**. The ones you had archived a
 own in the archive, **Google Keep archive**.
 
 > **Importing again is fine.** A later export adds only the notes that are new since then. What's
-> already here stays as it is, with your changes; a note you deleted here stays deleted.
+> already here stays as it is, with your changes. A note you deleted here stays deleted as long as it's
+> in the trash; once the trash no longer has it, an import brings it back.
 
 ## What comes over
 
