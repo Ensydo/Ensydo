@@ -422,8 +422,8 @@ private struct Tabs: View {
     .environment(routine)
     .environment(favourites)
     .sheet(item: $card.task) {
-      TaskCardView(id: $0.id, hub: session.hub).environment(card).says(above: 72, news: true)
-        .tint(Tone.primaryText)
+      TaskCardView(id: $0.id, hub: session.hub).environment(card).environment(ways)
+        .says(above: 72, news: true).tint(Tone.primaryText)
     }
     .sheet(item: $card.held) {
       HeldTaskSheet($0, hub: session.hub).says().tint(Tone.primaryText)

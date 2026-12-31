@@ -48,6 +48,9 @@ nonisolated extension TourTests {
 
   /// The developer switches: in About, with seven taps on the version.
   @MainActor private func showSwitches(_ app: XCUIApplication) {
+    // At the list's end: it isn't there at all until it's scrolled to.
+    see(app.buttons["settings general"], "Settings")
+    for _ in 0..<6 where !app.buttons["settings about"].isHittable { app.swipeUp(velocity: .slow) }
     tap(app.buttons["settings about"], "About", in: app)
     let version = app.any("about version")
     see(version, "the version")
