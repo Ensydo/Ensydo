@@ -87,11 +87,13 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
     for (const [i, item] of split.items.entries())
       changes[await newId()] = { text: item.text, done: item.done ? now : null, order: orders[i]! };
     setMode(id, true, was, split.body, changes);
-    // (Another task shown by now, its own description stays.)
-    if (p.task.id === id) edit.wrote(split.body);
+    // Another task shown by now: its own description stays. The details may also be closed (it's
+    // written all the same): the task is gone from the props then (AfgZ1ESQ).
+    const shown = () => (p.task as DetailProps['task'] | undefined)?.id === id;
+    if (shown()) edit.wrote(split.body);
     // Straight to writing the next line.
     await tick();
-    if (p.task.id !== id) return;
+    if (!shown()) return;
     const add = d.root?.querySelector<HTMLTextAreaElement>('[data-testid=checklist-add]');
     add?.focus();
     // The first checklist: what it is, and when a subtask fits better (Qa09AQO3).
