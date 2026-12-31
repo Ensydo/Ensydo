@@ -12,6 +12,7 @@ import {
   emailOf,
   invitationSent,
   routinesByList,
+  todayAsBoard,
 } from './helpers';
 
 // The cards (faces, lines): Year, as before Table was the default
@@ -42,8 +43,11 @@ test('share a routine: the Share button, faces on cards and lists, headings and 
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const a = await ctx.newPage();
   await setUp(a, `e2e-rshare-ann-${stamp}`, async (s) => {
-    // Errands comes first in the sidebar, but nobody else is in it.
-    await s.list('Errands');
+    // Errands comes first in the sidebar, but nobody else is in it. (Its task gives Today's board
+    // a column.)
+    await s.list('Errands', {
+      tasks: [{ title: 'Post', start: { date: localDay(0), time: null } }],
+    });
     const flat = await s.list('Flat');
     await s.share(flat, bob);
     const day = { order: 'a0', startDate: localDay(-3) };
@@ -154,9 +158,11 @@ test('share a routine: the Share button, faces on cards and lists, headings and 
   ).toBeVisible();
   await expect(a.getByTestId('habits-list-heading').filter({ hasText: 'Read' })).toHaveCount(0);
 
-  // Today: a shared routine's row has its people after its list's name; the user's own none.
+  // Today as a board: a shared routine's row has its people after its list's name; the user's own
+  // none.
   await saved(a);
   await a.goto('/today');
+  await todayAsBoard(a);
   const today = a.getByTestId('today-habits');
   const row = (name: string) => today.getByTestId('list-habit').filter({ hasText: name });
   await expect(
