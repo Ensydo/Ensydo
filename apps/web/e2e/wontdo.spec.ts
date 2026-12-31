@@ -118,6 +118,44 @@ test("won't do on a phone: the dialog's first tap answers it, with the card open
 });
 
 // @feature:tasks.wont-do
+test(
+  'a confirm dialog on a phone stands as far from the left edge as from the right, inside the screen',
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ hasTouch: true, viewport: { width: 360, height: 800 } });
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-confirm-edges-${Date.now()}`, async (s) => {
+      await s.tasks(s.inbox, [waterPlants]);
+    });
+    await touchAgain(a);
+    await tasks(a).filter({ hasText: 'Water plants' }).getByTestId('task-title').tap();
+    await a.getByTestId('task-detail').getByTestId('detail-more').tap();
+    await a.getByTestId('more-expand').waitFor();
+    if (!(await a.getByTestId('wontdo').isVisible())) await a.getByTestId('more-expand').tap();
+    await a.getByTestId('wontdo').tap();
+    const dialog = a.getByTestId('wontdo-dialog');
+    await expect(dialog).toBeVisible();
+    // The phones, then a tablet and a computer, where it's a box in the middle.
+    for (const width of [320, 360, 412, 768, 1280]) {
+      await a.setViewportSize({ width, height: 800 });
+      // Before: as wide as the screen, from the left inset on, so its right edge was cut off.
+      await expect
+        .poll(
+          () =>
+            dialog.evaluate((el) => {
+              const { left, right } = el.getBoundingClientRect();
+              const after = document.documentElement.clientWidth - right;
+              return { even: Math.abs(left - after) < 1, inside: left > 0 && after > 0 };
+            }),
+          { message: `at ${width} px` },
+        )
+        .toEqual({ even: true, inside: true });
+    }
+    await ctx.close();
+  },
+);
+
+// @feature:tasks.wont-do
 test("won't do on a desktop: letter shortcuts don't reach the task behind the dialog (eCzIJd9X)", async ({
   browser,
 }) => {
