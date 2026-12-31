@@ -34,7 +34,7 @@ class CommentChangesTest {
         changes.saving("c2", CommentEdit("bread", "rolls", "t1"))
         val said = failed("c1", "edit", "storage")
         assertEquals("notSaved", said.toast.kind)
-        assertEquals(CommentEdit("oat milk", "milk", "t1", again = true), said.edit)
+        assertEquals(CommentEdit("oat milk", "milk", "t1", again = 1), said.edit)
         // Another's isn't touched.
         assertEquals("bread", failed("c2", "edit", "comment_gone").edit?.body)
         // One failure, once.
@@ -42,12 +42,34 @@ class CommentChangesTest {
     }
 
     @Test
-    fun anUndoThatFailedStaysOffered() {
+    fun anUndoThatFailedSaysSoAndStaysOffered() {
         changes.restoring(deleted)
-        assertEquals(deleted, failed("c1", "restore", "storage").toast)
-        // Nothing there to put back: that's said instead.
+        val said = failed("c1", "restore", "storage")
+        assertEquals("notSaved", said.toast.kind)
+        assertEquals(deleted, said.then)
+        // Nothing there to put back: only that's said.
         changes.restoring(deleted)
-        assertEquals("commentGone", failed("c1", "restore", "comment_gone").toast.kind)
+        val gone = failed("c1", "restore", "comment_gone")
+        assertEquals("commentGone", gone.toast.kind)
+        assertNull(gone.then)
+    }
+
+    @Test
+    fun anothersUndoComesBackAfterTheNote() {
+        // Its own delete's doesn't: nothing was deleted.
+        assertNull(changes.failed(CommentChange("c1", "delete"), "storage", up = deleted).then)
+        assertEquals(deleted, changes.failed(CommentChange("c2", "delete"), "storage", up = deleted).then)
+        // A Delete forever went through as its toast went.
+        assertNull(changes.failed(CommentChange("c2", "delete"), "storage", up = deleted.copy(kind = "taskPurged", call = "purge")).then)
+    }
+
+    @Test
+    fun anEditThatFailedWaitsForTheOneBegunSince() {
+        assertNull(changes.next("c1"))
+        changes.waits("c1", CommentEdit("oat milk", "milk", "t1", again = 1))
+        assertNull(changes.next("c2"))
+        assertEquals("oat milk", changes.next("c1")?.body)
+        assertNull(changes.next("c1"))
     }
 
     @Test
