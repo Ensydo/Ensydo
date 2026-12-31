@@ -150,7 +150,14 @@ fn changed(
     }
     let mut to: Vec<(String, Option<Value>)> = Vec::new();
     for (k, v) in fields {
-        to.push((k.clone(), Some(v.clone())));
+        let mut v = v.clone();
+        if k == SHOPPING {
+            // Never a lower round than it has by now: a sync may have brought a newer one since the
+            // list was read, and its groups' IDs are used up.
+            let round = round_of(fields).max(round_of(fields_of(cur)));
+            v = json!({ "on": is_shopping(fields), "round": round });
+        }
+        to.push((k.clone(), Some(v)));
     }
     let mut stamp = |p: &str| {
         if how == How::Set {
@@ -927,9 +934,7 @@ async fn set_on<St: StorageAdapter, T: Transport, Sh: Shell>(
     let next = engine.edit_clock();
     let write = |cur: Option<&Obj>, r: &RecordRef| {
         let change = if r.id == shop.list_id {
-            // The round it has by now: a sync may have brought a newer one since it was read.
-            let round = cur.map_or(0, |c| round_of(fields_of(c)));
-            (SHOPPING, json!({ "on": on, "round": round }))
+            (SHOPPING, json!({ "on": on }))
         } else {
             ("deletedAt", deleted_at.clone())
         };
@@ -992,11 +997,8 @@ pub async fn undo_shopping_on<St: StorageAdapter, T: Transport, Sh: Shell>(
     }
     let live = |id: &&str| shop.sections.iter().any(|s| s.0 == *id);
     let was_on = done.get("before").cloned().unwrap_or(Value::Null);
-    // The round stays used up.
-    let before = json!({
-        "on": was_on.get("on") == Some(&Value::Bool(true)),
-        "round": round_of(&shop.fields),
-    });
+    // The round stays used up ([`changed`]).
+    let before = json!({ "on": was_on.get("on") == Some(&Value::Bool(true)) });
     let deleted_at = json!(iso_string(now)?);
     let mut list = fields(&[(SHOPPING, before)]);
     list.extend(texts("off").iter().map(|f| ((*f).to_owned(), json!("off"))));
