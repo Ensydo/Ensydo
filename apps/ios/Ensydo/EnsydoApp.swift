@@ -25,6 +25,7 @@ struct EnsydoApp: App {
             }
             switch Launch.link {
             case "comment": HomeActions.shared.link = await session.demoCommentLink()
+            case "diagram": HomeActions.shared.link = await session.demoDiagramLink()
             case let path?:
               Task {
                 try? await Task.sleep(for: .seconds(Launch.linkIn))
@@ -207,7 +208,8 @@ enum Launch {
   static let list = UserDefaults.standard.string(forKey: "list")
   static let tag = UserDefaults.standard.string(forKey: "tag")
   static let card = UserDefaults.standard.string(forKey: "card")
-  /// `-demo YES -link /settings/tags`: opened with a link to that; `-link comment`: to a comment.
+  /// `-demo YES -link /settings/tags`: opened with a link to that; `-link comment`: to a comment;
+  /// `-link diagram`: to a task with a diagram.
   static let link = UserDefaults.standard.string(forKey: "link")
   /// `-linkin 15`: that link comes so many seconds later, with something open already.
   static let linkIn = UserDefaults.standard.double(forKey: "linkin")
