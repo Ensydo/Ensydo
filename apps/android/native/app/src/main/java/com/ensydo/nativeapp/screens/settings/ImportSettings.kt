@@ -79,7 +79,7 @@ internal val importPage: SettingsPage = { a ->
  * Google Keep ([KeepImportPage]), Todoist or pasted text. Back from a source goes back to the sources.
  */
 @Composable
-fun ImportSettings(vm: ImportViewModel) {
+fun ImportSettings(vm: ImportViewModel, onOpenList: (String) -> Unit) {
     var source by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = source != null) { source = null }
     val running by vm.run.running.collectAsState()
@@ -101,7 +101,7 @@ fun ImportSettings(vm: ImportViewModel) {
         }
         ImportRun.KEEP -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             SourceBack { source = null }
-            KeepImportPage(vm.keep, vm.run)
+            KeepImportPage(vm.keep, vm.run, onOpenList)
         }
         else -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             SourceBack { source = null }
