@@ -71,6 +71,13 @@ enum FocusLog {
     #endif
   }
 
+  /// Who hears a connected keyboard's keys took the focus (Look/Keys.swift).
+  static func keys() {
+    #if targetEnvironment(simulator)
+      say("taken for the page's keys")
+    #endif
+  }
+
   enum Paste: String {
     case offered = "pasting: iOS would paste"
     case refused = "pasting: iOS found nothing to paste"

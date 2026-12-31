@@ -32,6 +32,15 @@ enum Sheets {
     for _ in 0..<first { top = top?.presentedViewController }
     return top.map { !$0.isBeingDismissed } ?? false
   }
+
+  /// The one in front is on its way out.
+  static var leaving: Bool {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+    var top = scene?.keyWindow?.rootViewController?.presentedViewController
+    while let next = top?.presentedViewController { top = next }
+    return top?.isBeingDismissed ?? false
+  }
 }
 
 extension View {

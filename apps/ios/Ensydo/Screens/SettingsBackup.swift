@@ -81,8 +81,10 @@ struct BackupPage: View {
       case .folder: choosing = true
       case .replace, nil: break
       }
-    } content: { keySheet($0) }
-    .sheet(isPresented: $restoring) { RestoreSheet(merge: true, showDrafts: showDrafts) }
+    } content: { keySheet($0).escapes() }
+    .sheet(isPresented: $restoring) {
+      RestoreSheet(merge: true, showDrafts: showDrafts).escapes()
+    }
     .confirmationDialog(
       "\(unsynced ?? 0) changes haven’t been synced yet",
       isPresented: Binding { unsynced != nil } set: { if !$0 { unsynced = nil } },
