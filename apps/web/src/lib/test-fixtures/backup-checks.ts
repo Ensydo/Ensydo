@@ -328,9 +328,9 @@ export async function allTakenOut(engines: SyncEngine[]) {
   return out;
 }
 
-/** A task's name, under this ID of it */
+/** A task's name or a comment's text, under this ID of it */
 export const titled = (id: string, r: LocalRecord) => {
-  const title = values(r.payload).get('title');
+  const title = values(r.payload).get(typeOf(r) === 'comment' ? 'body' : 'title');
   return title ? `${id} ${title.value}` : '';
 };
 
@@ -414,6 +414,10 @@ export async function expectFiles(
   return n;
 }
 
+/** The texts in a value's JSON, whole: `text-m1` isn't in `text-m12`. */
+// (Its line breaks as spaces: `\\ntext-m1` is no word of its own.)
+const tokens = (json: string) => json.replaceAll('\\n', ' ').match(/\b[a-z]+-[a-z]\d+\b/g) ?? [];
+
 /**
  * Every text somebody wrote (random-account.ts gives each its own token), but the history's and
  * those of files and checklist lines taken out of a task: a move leaves them behind.
@@ -424,9 +428,7 @@ export const texts = (records: LocalRecord[]) => {
   return new Set(
     records
       .filter((r) => typeOf(r) !== 'log')
-      // (Its line breaks as spaces: `\\ntext-m1` is no word of its own.)
-      .map((r) => JSON.stringify(r.payload, live).replaceAll('\\n', ' '))
-      .flatMap((l) => l.match(/\b[a-z]+-[a-z]\d+\b/g) ?? []),
+      .flatMap((r) => tokens(JSON.stringify(r.payload, live))),
   );
 };
 
@@ -456,7 +458,7 @@ export async function expectSynced(
   restored?: LocalRecord[],
   may = new Set<string>(),
   /** Which of those that went may, too */
-  replaced?: (gone: string[]) => Promise<Set<string>>,
+  replaced?: () => Promise<Set<string>>,
 ) {
   const before = texts(restored ?? (await all(user.engine)));
   const device = await user.device();
@@ -470,7 +472,7 @@ export async function expectSynced(
   expectEqual((await all(device)).map(whole), here.map(whole));
   const now = texts(here);
   const gone = [...before].filter((t) => !now.has(t) && !may.has(t));
-  const newer = gone.length ? await replaced?.(gone) : undefined;
+  const newer = gone.length ? await replaced?.() : undefined;
   expect(gone.filter((t) => !newer?.has(t))).toEqual([]);
 }
 
@@ -656,8 +658,8 @@ export async function expectNewer(
     gone: Set<string>;
     twice: Set<string>;
     mayLack?: (r: LocalRecord, file: string) => Promise<boolean>;
-    /** Whether someone gave the task the name it has here, under an ID it had before */
-    called?: (r: LocalRecord) => boolean;
+    /** Whether someone gave the task or comment the name or text it has here, under this ID of it */
+    called?: (id: string, r: LocalRecord) => boolean;
     /** Lists that may be there twice */
     lists?: (r: LocalRecord) => boolean;
     /** Records someone had deleted for good, or whose month in the trash was over */
@@ -811,7 +813,7 @@ export async function expectNewer(
     into,
     now,
     goes.difference(stays).union(others?.gone ?? new Set()),
-    async (gone) => {
+    async () => {
       const over = new Set<string>();
       for (const r of now.filter((n) => c.queued.has(n.id) && !here.has(n.id))) {
         const last = await into.engine.storage.get(r.id);
@@ -823,20 +825,33 @@ export async function expectNewer(
           const end = entryEnd(k);
           const at = end && out.has(without.get(end) ?? '') ? is.get(end)!.time : '';
           if ((is.get(k)?.time ?? '') > was.time || at > was.time)
-            for (const t of gone) if (was.value.includes(t)) over.add(t);
+            for (const t of tokens(was.value)) over.add(t);
         }
       }
       // …or, deleted for good after it was renamed, comes back under a new ID with that name (one
-      // that someone gave it, not just any newer one).
-      const again = (await all(into.engine)).flatMap((r) =>
+      // that someone gave it, not just any newer one); the same for a comment that was edited.
+      const last = await all(into.engine);
+      const again = last.flatMap((r) =>
         ((fieldsOf(r).formerIds as string[]) ?? []).map((id) => [id, r] as const),
       );
       const by = new Map(again);
-      for (const r of now.filter((n) => !here.has(n.id) && by.has(n.id))) {
-        const was = values(r.payload).get('title');
-        const is = values(by.get(r.id)!.payload).get('title');
-        if (was && is && is.time > was.time && others?.called?.(by.get(r.id)!))
-          for (const t of gone) if (was.value.includes(t)) over.add(t);
+      // (A comment doesn't say which one it was: it's on its task, with the text it had.)
+      const nowOf = (r: LocalRecord) => {
+        if (typeOf(r) !== 'comment') return by.get(r.id);
+        const item = fieldsOf(r).item as string;
+        const task = by.get(item)?.id ?? item;
+        return last.find(
+          (n) => typeOf(n) === 'comment' && fieldsOf(n).item === task && others?.called?.(r.id, n),
+        );
+      };
+      for (const r of now.filter((n) => !here.has(n.id))) {
+        const to = nowOf(r);
+        if (!to) continue;
+        const were = [r.id, ...((fieldsOf(to).formerIds as string[]) ?? [])];
+        if (!were.some((id) => others?.called?.(id, to))) continue;
+        const text = typeOf(r) === 'comment' ? 'body' : 'title';
+        const [was, is] = [r, to].map((x) => values(x.payload).get(text));
+        if (was && is && is.time > was.time) for (const t of tokens(was.value)) over.add(t);
       }
       return over;
     },
