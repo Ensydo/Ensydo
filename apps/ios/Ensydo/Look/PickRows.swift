@@ -261,8 +261,8 @@ struct TapBeside: UIViewRepresentable {
       while let now = one, !(now is UIViewController) { one = now.next }
       guard var sheet = one as? UIViewController else { return false }
       while let over = sheet.parent { sheet = over }
-      // Not while another one stands over it.
-      guard sheet.presentedViewController == nil,
+      // Not while another one stands over it, nor once it's on its way out.
+      guard sheet.presentedViewController == nil, !sheet.isBeingDismissed,
         let shown = sheet.presentationController?.presentedView ?? sheet.view
       else { return false }
       return !shown.bounds.contains(touch.location(in: shown))

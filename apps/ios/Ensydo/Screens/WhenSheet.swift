@@ -43,7 +43,7 @@ struct WhenSheet: View {
       content($0)
     }
     // It goes on with the task: a date typed by then is meant. Pulled down it isn't.
-    .background(TapBeside { typed.take(edit) })
+    .background(TapBeside { typed.leave(edit) })
   }
 
   private var deadline: DateFact? { dates.chip?.deadline }
@@ -230,6 +230,14 @@ final class TypedDate {
   /// Sets what it reads as and empties it, without closing anything; nothing while it isn't a date.
   func take(_ edit: (WhenEdit) -> Void) {
     guard !isEmpty, reading != nil else { return }
+    edit(.typed(text))
+    text = ""
+  }
+
+  /// The same as the picker closes for good: what isn't read yet goes to the core as it is, which
+  /// reads it again and sets nothing where it's no date.
+  func leave(_ edit: (WhenEdit) -> Void) {
+    guard !isEmpty, read?.text != text else { return take(edit) }
     edit(.typed(text))
     text = ""
   }

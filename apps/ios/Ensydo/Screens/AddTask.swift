@@ -345,6 +345,8 @@ struct AddSheet: View {
       }
     }
     .onDisappear(perform: keep)
+    // A tap beside the page is one beside its small When too.
+    .background(TapBeside { if planning { leaveTyped() } })
     .unsaved(ready || copying)
     .onChange(of: text) {
       if !blank { failed = false }
@@ -499,7 +501,11 @@ struct AddSheet: View {
             Priorities(on: card.row.priority) { new.pick(.priority($0)) }
           }
           Button("Deadline", systemImage: "hourglass") { plan(.deadline) }
-          Button("Someday", systemImage: "sofa") { new.pick(.when(.someday)) }
+          Button("Someday", systemImage: "sofa") {
+            // Picked after a date was typed, it's the one meant.
+            typed.text = ""
+            new.pick(.when(.someday))
+          }
         } label: {
           BandIcon(icon: .more)
         }
@@ -564,7 +570,7 @@ struct AddSheet: View {
   /// its own, there's the sheet.
   private func plan(_ page: WhenPage) {
     if planning, page == .main {
-      takeTyped()
+      leaveTyped()
       return closePart()
     }
     guard page == .main, !size.isAccessibilitySize, room != .compact, partFits else {
@@ -582,6 +588,7 @@ struct AddSheet: View {
 
   /// Going on with the task or to the sheet: a date typed by then is meant.
   private func takeTyped() { typed.take { new.pick(.when($0)) } }
+  private func leaveTyped() { typed.leave { new.pick(.when($0)) } }
 
   private func closePart() {
     typed.text = ""
@@ -721,7 +728,7 @@ struct AddSheet: View {
     NoteEditor.settle()
     guard ready else { return dismiss() }
     if planning {
-      takeTyped()
+      leaveTyped()
       closePart()
     }
     let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
