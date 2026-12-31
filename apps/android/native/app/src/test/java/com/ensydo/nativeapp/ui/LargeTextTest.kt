@@ -133,7 +133,7 @@ class LargeTextTest : NotesComposeTest() {
         }
     }
 
-    private fun showWhen(page: WhenPage) = show { Column { WhenContent(WhenModel.parse(JSONObject(sampleCard)), page, {}, {}, read = { null }, other = { _, _, _ -> null }) } }
+    private fun showWhen(page: WhenPage, full: Boolean = true) = show { Column { WhenContent(WhenModel.parse(JSONObject(sampleCard)), page, {}, {}, read = { null }, other = { _, _, _ -> null }, full = full) } }
 
     /** The last of View options can be scrolled above the bar's +, which lies over the card. */
     private fun assertViewOptionsClear() {
@@ -163,6 +163,19 @@ class LargeTextTest : NotesComposeTest() {
             rule.onNodeWithTag("tile-$tile").performScrollTo().assertIsDisplayed()
             assertWhole("tile-$tile")
         }
+    }
+
+    // @feature:tasks.due-date
+    @Test
+    @Config(qualifiers = SMALL_GERMAN, fontScale = 2f)
+    fun `the small date sheet is whole in German`() {
+        showWhen(WhenPage.Main, full = false)
+        for (day in listOf("today", "evening", "tomorrow", "next-week")) {
+            rule.onNodeWithTag("pick-$day").performScrollTo()
+            assertWhole("pick-$day")
+        }
+        rule.onNodeWithTag("when-more").performScrollTo()
+        assertWhole("when-more")
     }
 
     // @feature:tasks.due-date

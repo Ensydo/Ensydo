@@ -4,6 +4,8 @@ tap "row:Call the dentist"
 wait 1000
 tap when-chip
 wait 1000
+tap when-more
+wait 900
 reach tile-repeat
 tap tile-repeat
 wait 800

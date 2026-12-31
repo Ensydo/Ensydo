@@ -59,6 +59,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
@@ -111,6 +112,8 @@ import com.ensydo.nativeapp.screens.share.ShareRequestsViewModel
 import com.ensydo.nativeapp.ui.dates.WhenEdit
 import com.ensydo.nativeapp.ui.account.RecoveryCheckHost
 import com.ensydo.nativeapp.ui.dates.WhenPage
+import com.ensydo.nativeapp.ui.dates.WhenPanel
+import com.ensydo.nativeapp.ui.dates.WhenPanelLayer
 import com.ensydo.nativeapp.ui.dates.WhenSheet
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.tips.TipHost
@@ -756,6 +759,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 first = WhenPage.Main,
                 onEdit = selection::editWhen,
                 onDismiss = { bulkDates = false },
+                read = vm::readWhen,
             )
             PageSheet(
                 bulkPriority,
@@ -870,6 +874,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 val body = card?.body
                 // The When picker over the card, and the page it opened on.
                 var whenPage by remember { mutableStateOf<WhenPage?>(null) }
+                // A new task's small part of it, over the keyboard, and whether the sheet is the rest of that.
+                val whenPanel = remember { if (req.task == null) WhenPanel() else null }
+                var whenFull by remember { mutableStateOf(false) }
+                val focus = LocalFocusManager.current
+                val window = LocalDensity.current
                 // The chips' sheets (the web's tag and assignee chips open them): this task's, the
                 // core's batch `tag` and `assign` with its id; Assign only where the list allows it.
                 var cardTags by remember(req.task?.id) { mutableStateOf(false) }
@@ -904,7 +913,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     req = req,
                     room = room,
                     slides = slides,
-                    backOff = ui.barCard != null || ui.holdMenu || ui.headerMenu != null || picked != null || ui.cardOver,
+                    backOff = ui.barCard != null || ui.holdMenu || ui.headerMenu != null || picked != null || ui.cardOver || whenPanel?.open == true,
+                    whenPanel = whenPanel,
                     kept = kept,
                     startMore = req.more,
                     shut = afterCard != null || linkWaits || gone,
@@ -961,7 +971,16 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     },
                     onUncheck = { id -> vm.setDone(id, false) },
                     dates = card?.dates ?: picks?.card?.dates,
-                    onWhen = { whenPage = it },
+                    onWhen = { page ->
+                        whenFull = false
+                        if (page == WhenPage.Main && whenPanel?.fits(window.density, window.fontScale) == true) {
+                            whenPanel.show()
+                        } else {
+                            // (A new task's keyboard would come back as the sheet goes.)
+                            if (whenPanel != null) focus.clearFocus()
+                            whenPage = page
+                        }
+                    },
                     pages = taskPages(
                         vm, req.task, picks, card, if (req.task == null) goesTo else cardList, state.browse,
                         assigns = cardPeople?.takeIf { it.list == goesTo }?.canAssign == true,
@@ -1139,6 +1158,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         )
                     }
                 }
+                if (whenPanel != null) {
+                    WhenPanelLayer(whenPanel, columns.cardRoom(px, w, beside = false), picks?.card?.dates, onEdit = { picks?.editWhen(it) }, read = vm::readWhen) {
+                        whenFull = true
+                        whenPage = WhenPage.Main
+                    }
+                }
                 WhenSheet(
                     model = card?.dates ?: picks?.card?.dates,
                     visible = whenPage != null,
@@ -1147,6 +1172,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onDismiss = { whenPage = null },
                     read = vm::readWhen,
                     other = vm::reminderOther,
+                    full = whenFull,
                 )
             }
         }

@@ -27,6 +27,8 @@ shot tiny-card
 tap when-chip
 wait 1300
 shot tiny-when
+tap when-more
+wait 900
 swipe 50%,80% 50%,30%
 wait 900
 shot tiny-when-end
