@@ -1166,9 +1166,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             if st.moves_to_check.is_empty() {
                 return true;
             }
-            std::mem::take(&mut st.moves_to_check).into_iter().collect()
+            let ids: Vec<String> = std::mem::take(&mut st.moves_to_check).into_iter().collect();
+            st.moves_looked_at.extend(ids.iter().cloned());
+            ids
         };
-        if let Err(e) = Box::pin(crate::moved::rejoin_moved(self, Some(&ids))).await {
+        let looked = Box::pin(crate::moved::rejoin_moved(self, Some(&ids))).await;
+        self.st().moves_looked_at.retain(|id| !ids.contains(id));
+        if let Err(e) = looked {
             // Kept and left where they are: looked at again with the next sync that finds something.
             self.st().moves_to_check.extend(ids);
             self.shell.warn(&format!(
@@ -1182,6 +1186,86 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .warn(&format!("the moves looked at stay noted: {e}"));
         }
         true
+    }
+
+    /// [`Self::rejoin_moved`] for the push that follows, which sends only the copies this has looked
+    /// at. What the user does looks at moves too, and may be in the middle of it: this doesn't take
+    /// that as done, or the push would send a copy just before it's joined to another device's, and
+    /// the task would be in the list twice (5bWC3Ssr). Nor is a copy that waits from before (a sync
+    /// that was cut off, a start of the app since) taken as looked at: this looks at what it was made
+    /// of. `wait`: other copies aren't sent yet.
+    pub(crate) async fn rejoin_before_push(&self, wait: bool) -> Result<bool> {
+        let mut looked = None;
+        let mut from = Vec::new();
+        if wait {
+            let mut made = self.made_here().await?;
+            // (What they were made of is among the moves to check since they waited.)
+            made.append(&mut self.st().copies_waited);
+            let ids: Vec<String> = made.iter().cloned().collect();
+            for r in self.storage.get_many(&ids).await?.iter().flatten() {
+                if r.seq == 0 {
+                    from.extend(crate::moved::former_ids(r).last().map(str::to_owned));
+                }
+            }
+            looked = Some(made);
+        }
+        {
+            let mut st = self.st();
+            st.copies_looked_at = looked;
+            st.moves_to_check.extend(from);
+            let looking = st.moves_looked_at.clone();
+            st.moves_to_check.extend(looking);
+        }
+        Ok(self.rejoin_moved().await)
+    }
+
+    /// Of `dirty`, the copies moves here made since the sync last looked ([`Self::rejoin_before_push`]),
+    /// those of a move that isn't through included, and what is on one of them. The next look is at
+    /// them.
+    pub(crate) async fn copies_to_look_at(
+        &self,
+        dirty: &[LocalRecord],
+    ) -> Result<BTreeSet<String>> {
+        let mut waiting = BTreeSet::new();
+        let Some(looked) = self.st().copies_looked_at.clone() else {
+            return Ok(waiting);
+        };
+        let new = |r: &&LocalRecord| r.seq == 0 && !looked.contains(&r.id);
+        if !dirty.iter().any(|r| new(&r)) {
+            return Ok(waiting);
+        }
+        // In this order: a move is among the purges before it's forgotten as begun.
+        let mut made = crate::repo::items::copies_being_made(self).await?;
+        made.extend(self.made_here().await?);
+        for r in dirty.iter().filter(new) {
+            // One a look makes isn't noted as begun: known by its ID.
+            if made.contains(&r.id) || crate::moved::made_by_a_look(r)? {
+                let from = crate::moved::former_ids(r).map(str::to_owned);
+                self.st().moves_to_check.extend(from);
+                waiting.insert(r.id.clone());
+            }
+        }
+        self.st()
+            .copies_waited
+            .extend((waiting.iter().filter(|id| !made.contains(*id))).cloned());
+        // What is on what is on them too, in whatever order they are here.
+        let mut on: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        if !waiting.is_empty() {
+            for r in dirty {
+                if let Some(under) = crate::moved::ref_of(r) {
+                    on.entry(under).or_default().push(&r.id);
+                }
+            }
+        }
+        let mut next: Vec<String> = waiting.iter().cloned().collect();
+        while let Some(id) = next.pop() {
+            for id in on.remove(id.as_str()).unwrap_or_default() {
+                if waiting.insert(id.to_owned()) {
+                    next.push(id.to_owned());
+                }
+            }
+        }
+        Ok(waiting)
     }
 
     /// Finishes the moves cut off before this start ([`crate::repo::items::finish_cut_moves`]),

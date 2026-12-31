@@ -1139,6 +1139,14 @@ async fn in_trash<St: StorageAdapter, T: Transport, Sh: Shell>(
     Ok(false)
 }
 
+/// The copies of the moves that have begun and aren't through.
+pub(crate) async fn copies_being_made<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+) -> Result<BTreeSet<String>> {
+    let cut = engine.queue::<CutMove>(meta::CUT_MOVES).await?;
+    Ok(cut.into_iter().flat_map(|m| m.copies).collect())
+}
+
 /// Finishes the moves the app was closed in the middle of, once their copies were written: those
 /// noted at this start, or after a pull those that waited for one (`waited`, by their copies).
 /// Another tab may be in the middle of one: its own purge then finds nothing left to do, and it

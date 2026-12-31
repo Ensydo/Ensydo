@@ -398,6 +398,16 @@ pub(crate) struct State {
     pub open_chunks: BTreeMap<String, String>,
     pub flush_next: bool,
     pub moves_to_check: IndexSet<String>,
+    /// Those of them a look has taken and isn't through with ([`SyncEngine::rejoin_moved`])
+    pub moves_looked_at: BTreeSet<String>,
+    /// What moves here had made when the running sync last looked at them after a pull: other
+    /// copies wait for its next look before they go out ([`SyncEngine::copies_to_look_at`]). None:
+    /// nothing waits.
+    pub copies_looked_at: Option<BTreeSet<String>>,
+    /// Those a push left for that look that no queue here names ([`crate::moved::made_by_a_look`]).
+    pub copies_waited: BTreeSet<String>,
+    /// A push left copies for that look.
+    pub copies_wait: bool,
     /// The copies of each move cut off before this start that is finished after the next pull
     /// ([`crate::repo::items::finish_cut_moves`]).
     pub cut_moves: Vec<Vec<String>>,
