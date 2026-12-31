@@ -102,6 +102,11 @@ const never: [RegExp, string][] = [
   [/Ende-zu-Ende verschlüsselt/, 'Ende-zu-Ende-verschlüsselt'],
   [/\bSynchronisation\b/, 'Synchronisierung'],
   [/\bBackup/, 'Sicherung'],
+  [/\bButtons?\b/, 'Knopf'],
+  [/\bBestwert/, 'Rekord'],
+  [/\bSpur\b/, 'Stand'],
+  [/\bMenschen\b/, 'Leute, Personen'],
+  [/\bnicht gemacht\b(?! hat)/i, 'verworfen'],
 ];
 
 /** Other apps' own words: what German says otherwise, and where (a part of the text or its key). */
