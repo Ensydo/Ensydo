@@ -87,9 +87,11 @@ fun whenPages(
     other: OtherSource? = null,
     /** When opens with everything on it, not only its quick days. */
     full: Boolean = false,
+    /** What the typed date's field starts with. */
+    words: String = "",
 ): SheetPageBody = { nav ->
     // Here, not on its page: another page over that one takes nothing from it.
-    val typed = rememberTypedDate()
+    val typed = rememberTypedDate(words)
     var stack by rememberSaveable { mutableStateOf(listOf(first)) }
     val open = { p: WhenPage -> if (p !in stack) stack = stack + p }
     // One page back from [p]: nothing more when it's on its way out already (a second tap).
