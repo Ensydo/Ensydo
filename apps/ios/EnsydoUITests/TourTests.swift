@@ -78,7 +78,9 @@ nonisolated final class TourTests: XCTestCase {
     look(1.2)
     app.buttons["when"].tap()
     see(app.buttons["pick tomorrow"], "the When sheet")
+    XCTAssertFalse(app.staticTexts["month"].exists, "the When sheet isn't small")
     look(1.2)
+    app.buttons["when more"].tap()
     // A swipe over the days: the next month, and back.
     let month = app.staticTexts["month"]
     see(month, "the month's name")
@@ -90,9 +92,9 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertNotEqual(month.label, was, "a swipe didn't turn the month")
     left.press(forDuration: 0.05, thenDragTo: right)
     XCTAssert(month.wait(for: \.label, toEqual: was, timeout: 10), "not back in this month")
+    // A quick day closes it, pulled up too.
     app.buttons["pick tomorrow"].tap()
-    look(1)
-    closeSheet(app, "When")
+    XCTAssert(month.waitForNonExistence(timeout: 15), "When is still open")
     look(1)
     // A line of its checklist, swiped away and back with Undo.
     app.buttons["Make a checklist"].tap()
@@ -2208,13 +2210,58 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(head.waitForNonExistence(timeout: 15), "\(title) is still open")
   }
 
+  // @feature:tasks.due-date
+  // @feature:tasks.add-card-picks
+  @MainActor func testWhenOverTheKeyboard() {
+    let app = launch("-demo", "YES", "-tab", "today")
+    app.buttons["add"].firstMatch.tap()
+    let field = app.field("new task")
+    see(field, "quick add")
+    field.enter("Call the plumber")
+    let keyboard = app.keyboards.firstMatch
+    see(keyboard, "the keyboard")
+
+    // Its small When stands over the keyboard, and a day in it sets it and closes it.
+    app.buttons["when"].tap()
+    let part = app.staticTexts["when part"]
+    see(part, "the small When")
+    let more = app.buttons["when more"]
+    XCTAssert(keyboard.exists, "the keyboard went away")
+    XCTAssertLessThanOrEqual(more.frame.maxY, keyboard.frame.minY, "When is under the keyboard")
+    XCTAssert(field.isHittable, "the title is covered")
+    look(1.5)
+    app.buttons["pick tomorrow"].tap()
+    XCTAssert(part.waitForNonExistence(timeout: 15), "When is still open")
+    XCTAssert(keyboard.exists, "the keyboard went away with it")
+    // Still in the title.
+    app.typeText(" soon")
+    XCTAssertEqual(field.value as? String, "Call the plumber soon")
+    look(1.5)
+
+    // Typed: the keyboard goes to its field and back to the title.
+    app.buttons["when"].firstMatch.tap()
+    see(part, "the small When again")
+    let words = app.textFields["when-type"]
+    words.tap()
+    words.typeText("friday 3pm")
+    see(app.buttons["when-typed"], "what it reads as")
+    XCTAssert(keyboard.exists, "the keyboard went away for the date")
+    look(1.2)
+    words.typeText("\n")
+    XCTAssert(part.waitForNonExistence(timeout: 15), "a typed date leaves When open")
+    XCTAssert(keyboard.exists, "the keyboard went away with the date")
+    app.typeText("!")
+    XCTAssertEqual(field.value as? String, "Call the plumber soon!")
+    look(1.2)
+  }
+
   // @feature:tasks.duration
   // @feature:reminders.set
   @MainActor func testLengthAndOwnReminder() {
     let app = launch(
       "-demo", "YES", "-card", "Order internet for the new flat", "-when", "main")
-    see(app.buttons["pick tomorrow"], "the When sheet")
-    app.buttons["pick tomorrow"].tap()
+    see(app.buttons["when more"], "the When sheet")
+    app.buttons["when more"].tap()
 
     // At nine, for an hour and a quarter, typed.
     app.buttons["tile time"].tap()
@@ -2281,7 +2328,8 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["pick tomorrow"], "the When sheet")
     look(0.8)
     app.buttons["pick tomorrow"].tap()
-    closeSheet(app, "When")
+    XCTAssert(
+      app.staticTexts["sheet title"].waitForNonExistence(timeout: 15), "When is still open")
     look(1.2)
     XCTAssertEqual(count.label, "2 selected")
 

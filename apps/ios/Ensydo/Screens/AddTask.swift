@@ -249,6 +249,11 @@ struct AddSheet: View {
   /// Closed: what comes back is kept for the next time.
   @State private var gone = false
   @State private var dating: WhenPage?
+  /// The sheet with the dates opens whole.
+  @State private var grown = false
+  /// The small When is open over the keyboard; the keyboard is on its field.
+  @State private var planning = false
+  @State private var typingDate = false
   @State private var tagging = false
   @State private var assigning = false
   @State private var attaching: AttachWay?
@@ -261,6 +266,8 @@ struct AddSheet: View {
   @State private var content: CGFloat = 110
   @State private var foot: CGFloat = 60
   @FocusState private var focus: Field?
+  @Environment(\.dynamicTypeSize) private var size
+  @Environment(\.verticalSizeClass) private var room
   /// The keyboard is on the note, which SwiftUI's focus doesn't know.
   @State private var noting = false
 
@@ -275,7 +282,7 @@ struct AddSheet: View {
 
   private var blank: Bool { text.allSatisfy(\.isWhitespace) }
   private var ready: Bool { !blank || written.filled || !new.files.isEmpty }
-  private var fit: CGFloat { min(content + foot, 600) }
+  private var fit: CGFloat { min(content + foot, planning ? 760 : 600) }
 
   /// With the line still in "Add item".
   private var written: NewTask.Draft {
@@ -294,6 +301,13 @@ struct AddSheet: View {
         if session.guide.beat == .add { GuideTyping(text: $text, when: new.card?.when.chip) }
         facts
         band
+        if planning, let card = new.card {
+          WhenPart(
+            dates: Dates(card), typing: $typingDate, edit: { new.pick(.when($0)) },
+            close: closePart, more: { open(.main, grown: true) }
+          )
+          .transition(.opacity)
+        }
       }
       .background(Tone.card)
       .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { foot = $0 }
@@ -329,8 +343,11 @@ struct AddSheet: View {
       if !blank { failed = false }
       new.retitle(text)
     }
-    .sheet(item: $dating, onDismiss: { focus = .title }) { page in
-      if let card = new.card { WhenSheet(Dates(card), first: page) { new.pick(.when($0)) } }
+    // The keyboard went with it, once: it comes back with a tap on the title.
+    .sheet(item: $dating) { page in
+      if let card = new.card {
+        WhenSheet(Dates(card), first: page, grown: grown) { new.pick(.when($0)) }
+      }
     }
     .sheet(isPresented: $tagging, onDismiss: { focus = .title }) {
       TagSheet(draft: new.card?.row.tags ?? [], hub: session.hub) { new.pick(.tag($0, add: $1)) }
@@ -536,7 +553,26 @@ struct AddSheet: View {
       .accessibilityIdentifier(id ?? "quick \(action.rawValue)")
   }
 
-  private func plan(_ page: WhenPage) { dating = page }
+  /// The small When comes over the keyboard, which stays. Where it doesn't fit, or for a page of
+  /// its own, there's the sheet.
+  private func plan(_ page: WhenPage) {
+    guard page == .main, !size.isAccessibilitySize, room != .compact else { return open(page) }
+    if planning { closePart() } else { withAnimation(.snappy) { planning = true } }
+  }
+
+  private func closePart() {
+    // The title takes the keyboard over before the field that had it is gone.
+    if typingDate { focus = .title }
+    withAnimation(.snappy) { planning = false }
+  }
+
+  private func open(_ page: WhenPage, grown whole: Bool = false) {
+    (planning, typingDate) = (false, false)
+    focus = nil
+    noting = false
+    grown = whole
+    dating = page
+  }
 
   // @feature:tasks.add-card-picks
   private func got(_ files: [Picked]) {
@@ -657,6 +693,7 @@ struct AddSheet: View {
     guard !closing, !copying else { return }
     NoteEditor.settle()
     guard ready else { return dismiss() }
+    if planning { closePart() }
     let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
     var rest = written
     rest.unnamed = String(localized: "Unnamed task")

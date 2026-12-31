@@ -9,9 +9,9 @@ enum WhenPage: String, Identifiable, Hashable {
 }
 
 /// The dates of a task, or of those selected: a date typed in words, the quick days, a month, then
-/// the time, length, deadline, repeat and reminders on pages of their own. Every tap
-/// is saved at once and the sheet shows what the core says back; a pick with nothing left to pick
-/// goes one page back (Android's WhenPages.kt).
+/// the time, length, deadline, repeat and reminders on pages of their own. It opens small. Every tap
+/// is saved at once and the sheet shows what the core says back; a quick day or a typed date closes
+/// it, and a pick with nothing left to pick goes one page back (Android's WhenPages.kt).
 struct WhenSheet: View {
   let dates: Dates
   let first: WhenPage
@@ -19,15 +19,23 @@ struct WhenSheet: View {
   let edit: (WhenEdit) -> Void
   @Environment(\.dismiss) private var dismiss
   @State private var path: [WhenPage] = []
+  @State private var sheet: SmallSheet
 
-  init(_ dates: Dates, first: WhenPage = .main, edit: @escaping (WhenEdit) -> Void) {
+  /// `grown`: the whole of it at once, for who asked for more in a small one.
+  init(
+    _ dates: Dates, first: WhenPage = .main, grown: Bool = false,
+    edit: @escaping (WhenEdit) -> Void
+  ) {
     self.dates = dates
     self.first = first
     self.edit = edit
+    _sheet = State(initialValue: SmallSheet(grown: grown))
   }
 
   var body: some View {
-    PickPages(first: first, path: $path, title: title) { content($0) }
+    PickPages(first: first, path: $path, small: first == .main ? sheet : nil, title: title) {
+      content($0)
+    }
   }
 
   private var deadline: DateFact? { dates.chip?.deadline }
@@ -57,7 +65,7 @@ struct WhenSheet: View {
 
   @ViewBuilder private func content(_ page: WhenPage) -> some View {
     switch page {
-    case .main: MainPage(dates: dates, edit: edit, close: { dismiss() }, show: show)
+    case .main: MainPage(dates: dates, sheet: sheet, edit: edit, close: { dismiss() }, show: show)
     case .time:
       TimePage(time: dates.picker.start?.time, deadline: false, edit: edit, done: { done(page) }) {
         show(.otherTime)
@@ -101,27 +109,102 @@ struct WhenSheet: View {
 
 // MARK: The first page
 
+/// It opens small: the typing field, the quick days and a row for the rest. Pulled up, the month and
+/// the other dates come in the row's place.
 private struct MainPage: View {
   let dates: Dates
+  let sheet: SmallSheet
   let edit: (WhenEdit) -> Void
   let close: () -> Void
   let show: (WhenPage) -> Void
+
+  var body: some View {
+    let pulled = sheet.pulled
+    WhenTop(
+      dates: dates, typing: Binding { sheet.typing } set: { sheet.typing = $0 }, edit: edit,
+      close: close)
+    ZStack(alignment: .top) {
+      WhenRest(dates: dates, edit: edit, close: close) { withAnimation(.snappy) { sheet.grown = true } }
+        .endsSmall(sheet)
+        .seen(1 - pulled)
+      VStack(alignment: .leading, spacing: 10) {
+        WholeWhen(dates: dates, edit: edit, show: show)
+      }
+      .seen(pulled)
+    }
+    .animation(.snappy(duration: 0.2), value: pulled)
+  }
+}
+
+extension View {
+  /// One of two that stand in the same place.
+  fileprivate func seen(_ much: Double) -> some View {
+    opacity(much).allowsHitTesting(much > 0.5).accessibilityHidden(much <= 0.5)
+  }
+}
+
+/// A small When over the keyboard, in a new task: the keyboard and the text above it stay.
+struct WhenPart: View {
+  let dates: Dates
+  @Binding var typing: Bool
+  let edit: (WhenEdit) -> Void
+  let close: () -> Void
+  /// The whole sheet.
+  let more: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(spacing: 12) {
+        Text("When").type(Typography.section).foregroundStyle(Tone.foreground)
+          .accessibilityAddTraits(.isHeader)
+          .accessibilityIdentifier("when part")
+        Spacer(minLength: 0)
+        Button(action: close) {
+          Glyph(.close, 20).foregroundStyle(Tone.mutedForeground)
+            .frame(width: 44, height: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close")
+        .accessibilityIdentifier("close when")
+      }
+      .padding(.leading, 8)
+      WhenTop(dates: dates, typing: $typing, edit: edit, close: close)
+      WhenRest(dates: dates, edit: edit, close: close, more: more)
+    }
+    .padding(.horizontal, 12)
+    .padding(.top, 4)
+    .padding(.bottom, 12)
+    .background(Tone.ground, in: .rect(cornerRadius: Corner.popover, style: .continuous))
+    .padding(.horizontal, 8)
+    .padding(.bottom, 8)
+    .accessibilityElement(children: .contain)
+    .accessibilityAction(.escape, close)
+  }
+}
+
+/// A date typed in words, and the quick days: either sets it and closes.
+private struct WhenTop: View {
+  let dates: Dates
+  /// The keyboard is on its field.
+  @Binding var typing: Bool
+  let edit: (WhenEdit) -> Void
+  let close: () -> Void
   @Environment(Session.self) private var session
   @State private var typed = ""
   /// The reading with the text it was read from: it counts only while that's what's typed.
   @State private var read: (text: String, reading: WhenReading?)?
-
-  private var start: TaskCard.Picker.Due? { dates.picker.start }
-  private var none: String { String(localized: "None") }
+  @FocusState private var focused: Bool
 
   var body: some View {
     TextField(
       "fri 3pm, every mon, someday…", text: $typed, prompt: .quiet("fri 3pm, every mon, someday…")
     )
     .type(Typography.input)
+    .focused($focused)
     .submitLabel(.done)
     .autocorrectionDisabled()
     .onSubmit(apply)
+    .onChange(of: focused) { typing = focused }
     .padding(.horizontal, 14)
     .frame(minHeight: 44)
     .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.control, style: .continuous))
@@ -132,6 +215,107 @@ private struct MainPage: View {
       if !Task.isCancelled { read = (typed, reading) }
     }
     if typed.trimmingCharacters(in: .whitespaces).isEmpty { quick } else { reading }
+  }
+
+  private func set(_ to: WhenEdit, _ name: String) {
+    edit(to)
+    AccessibilityNotification.Announcement(String(localized: "Set to \(name)")).post()
+    close()
+  }
+
+  private func apply() {
+    guard let read, read.text == typed, let reading = read.reading else { return }
+    set(.typed(typed), Words.reading(reading))
+  }
+
+  private var quick: some View {
+    QuickRow {
+      ForEach(dates.picker.quick) { day in
+        QuickTile(label: Words.quickTile(day.kind), on: day.on, deadline: false) {
+          set(.quick(day.date, evening: day.kind == "evening"), Words.quickTile(day.kind))
+        } mark: {
+          Glyph(Words.icon(day.kind), 20)
+        }
+        .accessibilityIdentifier("pick \(day.kind)")
+      }
+    }
+  }
+
+  /// In the quick days' place, at their height.
+  @ViewBuilder private var reading: some View {
+    if let read, read.text == typed {
+      if let reading = read.reading {
+        Button(action: apply) {
+          HStack(spacing: 10) {
+            Glyph(reading.someday ? .someday : .calendar, 18)
+            Text(Words.reading(reading)).type(Typography.bodyMedium).lineLimit(1)
+            Spacer(minLength: 0)
+          }
+          .foregroundStyle(Tone.primaryText)
+          .padding(.horizontal, 14)
+          .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+          .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.control, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("when-typed")
+      } else {
+        Text("No date in that").type(Typography.body).foregroundStyle(Tone.mutedForeground)
+          .padding(.horizontal, 14).frame(minHeight: 56)
+      }
+    } else {
+      Color.clear.frame(height: 56)
+    }
+  }
+}
+
+/// Under the small part's quick days: what else is set and the way to it, and no date at all.
+private struct WhenRest: View {
+  let dates: Dates
+  let edit: (WhenEdit) -> Void
+  let close: () -> Void
+  let more: () -> Void
+
+  var body: some View {
+    VStack(spacing: 10) {
+      PickGroup {
+        PickRow("Date, time, repeat…", .calendar, note: summary, up: true, id: "when more", tap: more)
+      }
+      if dates.chip?.start != nil || dates.chip?.someday == true {
+        PickGroup {
+          PickRow("No date", .noDate, id: "no date") {
+            edit(.noStart)
+            AccessibilityNotification.Announcement(String(localized: "No date")).post()
+            close()
+          }
+        }
+      }
+    }
+  }
+
+  /// What the whole sheet has set, in a line.
+  private var summary: String? {
+    func named(_ name: String, _ value: String) -> String { "\(name): \(value)" }
+    let all = [
+      dates.chip.flatMap(Words.start), dates.picker.repeat.map(Words.repeats),
+      dates.reminders.isEmpty
+        ? nil : named(String(localized: "Reminders"), Words.remindersSet(dates.reminders)),
+      dates.chip.flatMap(Words.deadline).map { named(String(localized: "Deadline"), $0) },
+    ].compactMap { $0 }
+    return all.isEmpty ? nil : all.joined(separator: " · ")
+  }
+}
+
+/// The rest of the whole sheet. A day of the month leaves it open: a time may follow.
+private struct WholeWhen: View {
+  let dates: Dates
+  let edit: (WhenEdit) -> Void
+  let show: (WhenPage) -> Void
+
+  private var start: TaskCard.Picker.Due? { dates.picker.start }
+  private var none: String { String(localized: "None") }
+  private var someday: Bool { dates.chip?.someday == true }
+
+  var body: some View {
     // Without a start none is marked: today is only what a time would go with.
     MonthGrid(
       selected: dates.many || dates.chip?.start != nil ? start?.date : nil,
@@ -169,53 +353,6 @@ private struct MainPage: View {
         "No date", .noDate, checked: !dates.many && dates.chip?.start == nil && !someday,
         id: "no date"
       ) { edit(.noStart) }
-    }
-  }
-
-  private var someday: Bool { dates.chip?.someday == true }
-
-  private func apply() {
-    guard let read, read.text == typed, read.reading != nil else { return }
-    edit(.typed(typed))
-    close()
-  }
-
-  private var quick: some View {
-    QuickRow {
-      ForEach(dates.picker.quick) { day in
-        QuickTile(label: Words.quickTile(day.kind), on: day.on, deadline: false) {
-          edit(.quick(day.date, evening: day.kind == "evening"))
-        } mark: {
-          Glyph(Words.icon(day.kind), 20)
-        }
-        .accessibilityIdentifier("pick \(day.kind)")
-      }
-    }
-  }
-
-  /// In the quick days' place, at their height.
-  @ViewBuilder private var reading: some View {
-    if let read, read.text == typed {
-      if let reading = read.reading {
-        Button(action: apply) {
-          HStack(spacing: 10) {
-            Glyph(reading.someday ? .someday : .calendar, 18)
-            Text(Words.reading(reading)).type(Typography.bodyMedium).lineLimit(1)
-            Spacer(minLength: 0)
-          }
-          .foregroundStyle(Tone.primaryText)
-          .padding(.horizontal, 14)
-          .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-          .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.control, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("when-typed")
-      } else {
-        Text("No date in that").type(Typography.body).foregroundStyle(Tone.mutedForeground)
-          .padding(.horizontal, 14).frame(minHeight: 56)
-      }
-    } else {
-      Color.clear.frame(height: 56)
     }
   }
 }
@@ -768,6 +905,23 @@ private struct QuickRow<Tiles: View>: View {
   }
 }
 
+/// How a quick day looks, chosen or not: only here.
+private struct TileLook {
+  let fill: Color
+  let text: Color
+  let mark: Color
+
+  init(on: Bool, deadline: Bool) {
+    if on && deadline {
+      (fill, text, mark) = (Tone.destructive, Tone.onDestructive, Tone.onDestructive.opacity(0.8))
+    } else if on {
+      (fill, text, mark) = (Tone.accent, Tone.foreground, Tone.primaryText)
+    } else {
+      (fill, text, mark) = (Tone.cardsCard, Tone.foreground, Tone.mutedForeground)
+    }
+  }
+}
+
 /// A day at one tap.
 private struct QuickTile<Mark: View>: View {
   let label: String
@@ -777,22 +931,20 @@ private struct QuickTile<Mark: View>: View {
   @ViewBuilder let mark: Mark
 
   var body: some View {
-    let red = on && deadline
+    let look = TileLook(on: on, deadline: deadline)
     Button(action: tap) {
       VStack(spacing: 2) {
         // A deadline's hint stands under its day.
-        if !deadline { mark.foregroundStyle(on ? Tone.primaryText : Tone.mutedForeground) }
+        if !deadline { mark.foregroundStyle(look.mark) }
         Text(label).type(Typography.meta).lineLimit(1).minimumScaleFactor(0.7)
-          .foregroundStyle(red ? Tone.onDestructive : Tone.foreground)
-        if deadline {
-          mark.foregroundStyle(red ? Tone.onDestructive.opacity(0.8) : Tone.mutedForeground)
-        }
+          .foregroundStyle(look.text)
+        if deadline { mark.foregroundStyle(look.mark) }
       }
       .padding(.horizontal, 4)
       .frame(maxWidth: .infinity, minHeight: 56, maxHeight: .infinity)
       .contentShape(.rect)
     }
-    .buttonStyle(PickPress(fill: red ? Tone.destructive : on ? Tone.accent : Tone.cardsCard))
+    .buttonStyle(PickPress(fill: look.fill))
     .accessibilityAddTraits(on ? .isSelected : [])
   }
 }
