@@ -127,7 +127,8 @@ struct RoutineCardView: View {
     )
     .contentShape(.rect)
     .onTapGesture(perform: show)
-    .opacity(filing?.held?.id == card.id ? 0.3 : 1)
+    .toldApart(card, on: beside)
+    .opacity(filing?.moving?.id == card.id ? 0.3 : 1)
   }
 
   // MARK: What it is
