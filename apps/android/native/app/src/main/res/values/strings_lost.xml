@@ -25,7 +25,7 @@
     <string name="lost_group">Tasks this phone can’t open</string>
     <string name="lost_group_note">This phone lost the key to these. You can open them from the start screen, when nobody is logged in.</string>
     <string name="lost_said_closed_title">Your older tasks are still locked</string>
-    <string name="lost_said_closed_text">This log-in doesn’t open the tasks this phone kept from before. They’re still here, under Settings › Your data.</string>
+    <string name="lost_said_closed_text">This log-in doesn’t open the tasks this phone kept from before. They’re still here, under Settings › Backup &amp; export.</string>
     <string name="lost_said_old_title">Your tasks are back</string>
     <string name="lost_said_old_text">What the older app kept on this phone isn’t here yet. It comes in the next time you log in.</string>
     <string name="lost_goes_too">This also deletes tasks of yours on this phone that it can’t open right now.</string>

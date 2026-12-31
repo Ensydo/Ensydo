@@ -33,11 +33,11 @@ export const COMMAND_GROUPS: CommandGroup[] = [
       { usage: ['login <server> <email>'], text: 'log in and unlock this device' },
       {
         usage: ['login <server> --agent <code>'],
-        text: "pair this machine as an agent (code from the app's Settings → External access; it sees the lists its owner adds it to)",
+        text: "pair this machine as an agent (code from the app's Settings → API keys & agents; it sees the lists its owner adds it to)",
       },
       {
         usage: ['login <server> --key <key>'],
-        text: `log in as yourself with an API key (Settings → External access; it opens all your lists), or as an agent with an agent key (each machine gets a login of its own); --key - takes it from ${ENV}API_KEY or stdin, off the command line`,
+        text: `log in as yourself with an API key (Settings → API keys & agents; it opens all your lists), or as an agent with an agent key (each machine gets a login of its own); --key - takes it from ${ENV}API_KEY or stdin, off the command line`,
       },
       {
         usage: ['signup <server> <email>'],

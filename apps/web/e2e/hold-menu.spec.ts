@@ -148,12 +148,12 @@ test('phone, hold menu: held + slides onto Note and lets go: a note; Task; Routi
   await expect(name).toHaveCount(0);
   await expect(a.getByTestId('section-name').filter({ hasText: 'Garden' })).toHaveCount(1);
 
-  // Ask: a stub sheet until Settings › Assist.
+  // Ask: a stub sheet until Settings › Assist & search.
   finger = await holdAndSlide(a);
   await finger.lift();
   await menu.getByTestId('hold-ask').tap();
   await expect(a.getByTestId('hold-ask-soon')).toBeVisible();
-  await expect(a.getByTestId('hold-ask-soon')).toContainText('Settings › Assist');
+  await expect(a.getByTestId('hold-ask-soon')).toContainText('Settings › Assist & search');
   await a.goBack();
   await expect(a.getByTestId('hold-ask-soon')).toBeHidden();
 

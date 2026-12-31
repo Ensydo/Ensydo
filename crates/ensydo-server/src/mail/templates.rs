@@ -284,7 +284,7 @@ pub fn sign_in_added_mail(app_url: &Url, locale: &str, notice: &SignInAddedNotic
         (false, true) => (
             "A new way to sign in to your Ensydo account",
             "Check that it was you.",
-            "If this wasn't you, remove it in Settings › External access, sign out your other devices in Settings › Privacy & security and change your password.",
+            "If this wasn't you, remove it in Settings › API keys & agents, sign out your other devices in Settings › Privacy & security and change your password.",
             "Review agents and API keys",
             format!("Sent by Ensydo on {host} because a sign-in method was added to your account."),
         ),

@@ -19,7 +19,7 @@ With the account's email and password. The password comes from `ENSYDO_PASSWORD`
 ensydo signup https://app.ensydo.com agent@example.com   # if sign-up is open; or: login
 ```
 
-**Agents** don't need an account: make one in the app (Settings → External access) or with `ensydo agent add <name>`, and pair the agent's machine with the code it shows: `ensydo login https://app.ensydo.com --agent <code>`. It then sees only the lists its owner adds it to, and joins them by itself.
+**Agents** don't need an account: make one in the app (Settings → API keys & agents) or with `ensydo agent add <name>`, and pair the agent's machine with the code it shows: `ensydo login https://app.ensydo.com --agent <code>`. It then sees only the lists its owner adds it to, and joins them by itself.
 
 The first login of a new account creates its keys and prints the recovery key (also saved as `recovery-key`). Everything lives in `~/.config/ensydo/` (`ENSYDO_HOME` to change it): `session.json` (server, account, session token), `ensydo.db` (the local copy, decrypted) and the lock. The session appears under Devices in the app; ending it there locks the CLI out.
 

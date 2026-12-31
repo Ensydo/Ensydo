@@ -45,7 +45,7 @@ class PrivacyNoteComposeTest : NotesComposeTest() {
         rule.onNodeWithText("This server is run by Ada Lovelace.").assertExists()
         rule.onNodeWithTag("privacy-operator-email").assertExists()
         rule.onNodeWithText("This server collects none.").assertDoesNotExist()
-        rule.onNodeWithText("On until you turn off Send diagnostics (Settings › Privacy).").assertExists()
+        rule.onNodeWithText("On until you turn off Send diagnostics (Settings › Privacy & security).").assertExists()
         rule.onNodeWithText("On Android the phone sets reminders itself. The server only wakes the app to sync, through UnifiedPush, with no content and no IDs.").assertExists()
         rule.onNodeWithText("Emails").assertDoesNotExist()
     }

@@ -51,7 +51,7 @@ nothing leaves the device (the privacy text: "Without an account, your tasks sta
 counts data as optional when users can use the app without providing it.
 
 Diagnostics are **on by default** on app.ensydo.com (`TELEMETRY_DEFAULT`, `/api/instance` says
-`"telemetry":"on"`) and can be turned off in _Settings › Privacy_. Play's form asks whether users
+`"telemetry":"on"`) and can be turned off in _Settings › Privacy & security_. Play's form asks whether users
 can choose: they can, so **Optional**.
 
 Usage statistics are **off until the user says yes** on a device (asked once, after the first day;
@@ -102,7 +102,7 @@ Not declared, and why:
 - **Foreground service** (`FOREGROUND_SERVICE_DATA_SYNC`): only for builds of the Capacitor app that are
   still on a track; the native app has neither the permission nor such a service. _Network processing › Backing up,
   restoring_. Description as submitted: "The user turns on backups of their tasks into a
-  folder they picked (Settings › Your data › Backup). The app then writes an encrypted backup file
+  folder they picked (Settings › Backup & export › Backup). The app then writes an encrypted backup file
   there when the user taps "Back up now" and automatically once a day while the app is in use.
   Writing the file can take a while for large accounts with attachments, so a foreground service
   with a progress notification keeps the app running until the file is complete, also when the user
