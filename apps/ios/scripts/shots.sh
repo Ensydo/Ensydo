@@ -231,6 +231,7 @@ upcoming-calendar testUpcomingAsCalendar 60
 tip testTipFromHelp
 crash testCrashReport
 own-news testOwnNews 90
+swiped-undo testSwipedUndo 60
 title testTitleMoves 110
 upcoming-stays testUpcomingStays"
 # The longest first, each to the quarter that has least to do so far: a new test joins one by itself.
