@@ -22,21 +22,26 @@ export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PA
 # connection terminated: write failed"). What's asked in between ends with "device offline" or "no
 # devices/emulators found" before it reached the device, so it's safe to ask again, taps too: twice,
 # once the device is back.
-# When it drops while the device answers, adb ends without a word and half the answer. A tap may have
-# gone through by then and isn't repeated; what changes nothing, or the same however often it's asked
-# (`asks_only`), is. The device ends such an answer with its exit code, so half a one is told from a "no".
+# When it drops while the device answers, adb ends without a word and half the answer. What changes
+# nothing, or the same however often it's asked (`asks_only`), is asked again. The device ends such an
+# answer with its exit code, so half a one is told from a "no". A tap, a key or a swipe may have gone
+# through by then: the device notes each (`on_device_once`), so asked again it does it only if it
+# hadn't begun. Anything else isn't repeated.
 adb() {
   local try code err out='' ask='' why='' mark
   if asks_only "$@"; then
     out=$(mktemp)
-    [ "$1" != shell ] || ask=1
+    [ "$1" != shell ] || ask="${*:2}"
+  elif [[ "$*" == "shell input "* ]]; then
+    out=$(mktemp)
+    ask=$(on_device_once "/data/local/tmp/smoke-once-$$-${out##*.}" "${*:2}")
   fi
   err=$(mktemp)
   for try in 1 2 3; do
     code=0
     if [ -n "$ask" ]; then
       # shellcheck disable=SC2016 # the device's $?
-      command adb shell "${*:2}"'; printf "smoke-exit:%s" $?' > "$out" 2> "$err" || code=$?
+      command adb shell "$ask"'; printf "smoke-exit:%s" $?' > "$out" 2> "$err" || code=$?
       mark=$(tail -c 16 "$out" | tr -d '\0' | sed -n 's/.*\(smoke-exit:[0-9][0-9]*\)$/\1/p')
       if [ -n "$mark" ]; then
         truncate -s "-${#mark}" "$out"
@@ -73,6 +78,14 @@ adb() {
     rm -f "$out"
   fi
   return "$code"
+}
+# $2 for the device's shell, run at most once however often it's asked: whoever makes the directory $1
+# runs it and leaves its exit code there; asked again, it only tells that, once the first is through.
+# The device hangs up on the shell of a lost connection: that one finishes what it began all the same.
+on_device_once() {
+  cat << EOF
+trap "" HUP; n=$1; if mkdir \$n 2> /dev/null; then echo \$\$ > \$n/pid; ($2); echo \$? > \$n/code; fi; while [ ! -s \$n/code ] && kill -0 \$(cat \$n/pid) 2> /dev/null; do sleep 0.1; done; c=\$(cat \$n/code); (exit \${c:-1})
+EOF
 }
 # Whether this adb call may be repeated after half an answer: it only asks, or does the same again.
 asks_only() {
