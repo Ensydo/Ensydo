@@ -64,7 +64,8 @@ export declare function setCheckin(
 /**
  * Sets a day of the track the user sees (`ResolvedHabit.data`, the view's `Habit.data`): a
  * Together habit's count is everyone's, so the user's own becomes what's left of it after the
- * others' (never below 0). `own` (an Undo's, `dayAsItWas`): the user's own, as it was.
+ * others' (never below 0). `own` and `tapped` (an Undo's, `dayAsItWas`): the user's own before the
+ * tap and after it; what the tap changed is taken back.
  */
 export declare function setHabitDay(
   engine: SyncEngine,
@@ -72,7 +73,7 @@ export declare function setHabitDay(
     data: HabitData;
   },
   date: string,
-  change: CheckinChange & { own?: number },
+  change: CheckinChange & { own?: number; tapped?: number },
 ): Promise<void>;
 /** Joins an Each-of-us habit (or leaves it: the user's check-ins stay, for when they're back). */
 export declare const joinHabit: (engine: SyncEngine, id: string, on: boolean) => Promise<void>;

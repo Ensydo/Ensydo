@@ -41,8 +41,15 @@ export const habitIcon = (h: Pick<Habit, 'icon' | 'color'>) => ({
 });
 
 /** A day's check-in as a tap or the Add sheet writes it: how much, skipped, and for chores whom
- * it's credited to (`for`, null: the user); `own`: an Undo's, the user's part of it */
-export type CheckinChange = { count: number; skipped: boolean; for?: string | null; own?: number };
+ * it's credited to (`for`, null: the user); `own`, `tapped`: an Undo's, the user's part of it
+ * before the tap and after it */
+export type CheckinChange = {
+  count: number;
+  skipped: boolean;
+  for?: string | null;
+  own?: number;
+  tapped?: number;
+};
 
 /**
  * How the Habits page shows the habits: a card each with its history (a year grid, the last 7

@@ -99,7 +99,9 @@
           "kind": "slipLogged",
           "undo": {
             "count": 0.0,
-            "skipped": false
+            "skipped": false,
+            "own": 0.0,
+            "tapped": 1.0
           }
         }
       }

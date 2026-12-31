@@ -30,10 +30,14 @@ pub struct Change {
         with = "for_user"
     )]
     pub for_user: Option<Option<String>>,
-    /// An Undo's in a Together routine, where `count` is everyone's: the user's own then, which is
-    /// all it puts back (what others checked in since stays).
+    /// An Undo's: the user's own count before the tap (in a Together routine `count` is
+    /// everyone's), which is all it puts back: what others checked in since stays.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own: Option<f64>,
+    /// An Undo's: the user's own count the tap left. When the day has another by then (their other
+    /// device checked in too), only what the tap changed is taken back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tapped: Option<f64>,
 }
 
 // Counts come from JSON numbers and the routine's, never NaN: equal to themselves.
@@ -41,7 +45,7 @@ impl Eq for Change {}
 
 impl Change {
     /// The change as `setHabitDay` takes it, in the web's key order (`count`, `skipped`, `for`,
-    /// `own`).
+    /// `own`, `tapped`).
     #[must_use]
     pub fn to_obj(&self) -> Obj {
         let mut o = Obj::new();
@@ -52,6 +56,9 @@ impl Change {
         }
         if let Some(own) = self.own {
             o.insert("own".into(), number(own));
+        }
+        if let Some(tapped) = self.tapped {
+            o.insert("tapped".into(), number(tapped));
         }
         o
     }
@@ -172,6 +179,7 @@ pub fn tap_change(h: &Obj, date: &str) -> Change {
             skipped: false,
             for_user: None,
             own: None,
+            tapped: None,
         };
     }
     let need = day_progress(&t, date).need;
@@ -185,6 +193,7 @@ pub fn tap_change(h: &Obj, date: &str) -> Change {
         skipped: false,
         for_user: (t.routine.kind == Kind::Chore).then_some(None),
         own: None,
+        tapped: None,
     }
 }
 
@@ -210,6 +219,7 @@ pub fn cycle_day(h: &Obj, date: &str) -> Change {
         skipped,
         for_user,
         own: None,
+        tapped: None,
     }
 }
 
@@ -293,9 +303,10 @@ pub fn turn_after(
     turn_of(&by_person, &t.routine, people)
 }
 
-/// The day as the habit has it, as a toast's Undo writes it back: its count and skip, whom the
-/// user `me`'s own check-in was for when it's `credited` ("Done by you"; else left as it is
-/// then), and in a Together routine how much of the count was theirs.
+/// The day as the habit has it before a tap on its ring ([`tap_change`]), as the toast's Undo
+/// writes it back: its count and skip, whom the user `me`'s own check-in was for when it's
+/// `credited` ("Done by you"; else left as it is then), and the user's own count before and after
+/// the tap. In a Together routine what the others have on the day isn't the user's.
 #[must_use]
 pub fn day_as_it_was(h: &Obj, date: &str, me: &str, credited: bool) -> Change {
     let day_in = |days: Option<&'_ Value>| days.and_then(|d| d.get(date)).cloned();
@@ -304,27 +315,30 @@ pub fn day_as_it_was(h: &Obj, date: &str, me: &str, credited: bool) -> Change {
             .and_then(Value::as_f64)
             .unwrap_or(0.0)
     };
+    let skip_in = |day: Option<&Value>| truthy(day.and_then(|d| d.get("skipped")));
     let day = day_in(h.get("data").and_then(|d| d.get("checkins")));
     let people = h.get("byPerson").and_then(Value::as_object);
+    let mine = day_in(people.and_then(|b| b.get(me)));
     let count = count_in(day.as_ref());
     let together =
         truthy(h.get("listId")) && h.get("mode").and_then(Value::as_str) == Some("together");
+    let others: Vec<Value> = people
+        .into_iter()
+        .flatten()
+        .filter(|(id, _)| together && *id != me)
+        .filter_map(|(_, days)| day_in(Some(days)))
+        .collect();
     // What the others hadn't: the user's own there may lack a tap that is still being saved.
-    let own = together.then(|| {
-        let others = people.into_iter().flatten().filter(|(id, _)| *id != me);
-        let theirs: f64 = others.map(|(_, days)| count_in(days.get(date))).sum();
-        (count - theirs).max(0.0)
-    });
+    let theirs: f64 = others.iter().map(|d| count_in(Some(d))).sum();
+    let own = |count: f64| (count - theirs).max(0.0);
+    let skipped = skip_in(day.as_ref())
+        && (skip_in(mine.as_ref()) || !others.iter().any(|d| skip_in(Some(d))));
     Change {
         count,
-        skipped: truthy(day.as_ref().and_then(|d| d.get("skipped"))),
-        for_user: credited.then(|| {
-            day_in(people.and_then(|b| b.get(me)))?
-                .get("for")?
-                .as_str()
-                .map(str::to_owned)
-        }),
-        own,
+        skipped,
+        for_user: credited.then(|| mine?.get("for")?.as_str().map(str::to_owned)),
+        own: Some(own(count)),
+        tapped: Some(own(tap_change(h, date).count)),
     }
 }
 
@@ -359,6 +373,7 @@ pub fn set_to(n: f64) -> Change {
         skipped: false,
         for_user: None,
         own: None,
+        tapped: None,
     }
 }
 
@@ -396,6 +411,7 @@ pub fn less(h: &Obj, date: &str) -> Change {
         skipped,
         for_user: None,
         own: None,
+        tapped: None,
     }
 }
 
@@ -408,6 +424,7 @@ pub fn skip_keeping(h: &Obj, date: &str) -> Change {
         skipped: !skipped,
         for_user: None,
         own: None,
+        tapped: None,
     }
 }
 
@@ -419,6 +436,7 @@ pub fn skip_day(h: &Obj, date: &str) -> Change {
         skipped: !day_of(h, date).1,
         for_user: None,
         own: None,
+        tapped: None,
     }
 }
 

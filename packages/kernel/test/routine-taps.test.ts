@@ -123,7 +123,7 @@ describe('a chore in a shared list', () => {
     await setCheckin(a, id, day, { count: 1, for: sam });
     const before = (await habitOf(a, id))!;
     const was = dayAsItWas(before, day, me, true);
-    expect(was).toEqual({ count: 1, skipped: false, for: sam, own: 1 });
+    expect(was).toEqual({ count: 1, skipped: false, for: sam, own: 1, tapped: 2 });
     expect(await tap(a, id)).toEqual({
       write: { count: 2, skipped: false, for: null },
       toast: true,
@@ -165,7 +165,62 @@ describe('a chore in a shared list', () => {
     // Two taps in a row, the first not saved yet: undoing the second leaves the first.
     const h = await withSam(1);
     const tapped = { ...h, data: { ...h.data, checkins: { [day]: { count: 3, skipped: false } } } };
-    expect(dayAsItWas(tapped, day, me)).toEqual({ count: 3, skipped: false, own: 2 });
+    expect(dayAsItWas(tapped, day, me)).toEqual({
+      count: 3,
+      skipped: false,
+      own: 2,
+      tapped: 0,
+    });
+  });
+
+  it.each(['together', 'each'] as const)(
+    'its Undo leaves what the user checked in on another device meanwhile (%s)',
+    async (mode) => {
+      const { a, open, list } = await world();
+      const amount = { unit: 'times' as const, target: 5, step: 1 };
+      const id = await createHabit(a, { ...plain, amount, mode }, list);
+      await a.sync();
+      const b = await open();
+      await b.sync();
+      const was = dayAsItWas((await habitOf(a, id))!, day, me, true);
+      await tap(a, id);
+      await a.sync();
+      await b.sync();
+      await tap(b, id);
+      await b.sync();
+      await a.sync();
+      expect(await dayIn(a, id)).toMatchObject({ count: 2 });
+      await setHabitDay(a, (await habitOf(a, id))!, day, was);
+      await a.sync();
+      await b.sync();
+      for (const e of [a, b]) expect(await dayIn(e, id)).toMatchObject({ count: 1 });
+
+      // Skipped on the other one since: it stays skipped.
+      const now = dayAsItWas((await habitOf(a, id))!, day, me, true);
+      await tap(a, id);
+      await a.sync();
+      await b.sync();
+      await setCheckin(b, id, day, { skipped: true });
+      await b.sync();
+      await a.sync();
+      await setHabitDay(a, (await habitOf(a, id))!, day, now);
+      expect(await dayIn(a, id)).toMatchObject({ count: 1, skipped: true });
+    },
+  );
+
+  it('its Undo doesn’t make someone else’s skipped day the user’s', async () => {
+    const { a, list } = await world();
+    const id = await createHabit(a, plain, list);
+    const h = (await habitOf(a, id))!;
+    const skip = { [day]: { count: 0, skipped: true } };
+    const with_ = (byPerson: typeof h.byPerson) => ({
+      ...h,
+      byPerson,
+      data: { ...h.data, checkins: skip },
+    });
+    expect(dayAsItWas(with_({ [sam]: skip }), day, me).skipped).toBe(false);
+    expect(dayAsItWas(with_({ [sam]: skip, [me]: skip }), day, me).skipped).toBe(true);
+    expect(dayAsItWas(with_({}), day, me).skipped).toBe(true);
   });
 
   it('on someone else’s turn asks who did it, with whose turn is next for each answer', async () => {
@@ -177,6 +232,11 @@ describe('a chore in a shared list', () => {
     expect(await dayIn(a, id)).toMatchObject({ count: 0 });
     expect(turnAfter(h, day, sam, me, people)).toBe(me);
     expect(turnAfter(h, day, me, me, people)).toBe(sam);
-    expect(dayAsItWas(h, day, me)).toEqual({ count: 0, skipped: false, own: 0 });
+    expect(dayAsItWas(h, day, me)).toEqual({
+      count: 0,
+      skipped: false,
+      own: 0,
+      tapped: 1,
+    });
   });
 });

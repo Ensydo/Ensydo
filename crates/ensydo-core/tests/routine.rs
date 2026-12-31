@@ -514,7 +514,8 @@ fn avoid_asks_before_a_slip_and_its_toast_undoes_it() {
             count: 0.0,
             skipped: false,
             for_user: None,
-            own: None
+            own: Some(0.0),
+            tapped: Some(1.0)
         }
     );
     w.tap("a", TODAY, Tap::Undo { change: undo });
@@ -722,7 +723,8 @@ fn the_event_as_json() {
                 count: 1.0,
                 skipped: false,
                 for_user: Some(None),
-                own: None
+                own: None,
+                tapped: None
             }
         }
     );

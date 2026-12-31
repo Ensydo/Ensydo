@@ -402,6 +402,16 @@ pub async fn set_checkin<St: StorageAdapter, T: Transport, Sh: Shell>(
     date: &str,
     change: &Obj,
 ) -> Result<()> {
+    write_day(engine, id, date, &|_| change.clone()).await
+}
+
+/// [`set_checkin`], with the change worked out from what the user's own day has when it's written.
+async fn write_day<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    date: &str,
+    change: &dyn Fn(Option<&Obj>) -> Obj,
+) -> Result<()> {
     let (record, key_id) = habit_ref(engine, id).await?;
     let id = record.id.as_str();
     let user = engine.personal_space().to_owned();
@@ -414,7 +424,6 @@ pub async fn set_checkin<St: StorageAdapter, T: Transport, Sh: Shell>(
         id: log_id,
         key_id,
     };
-    let list = pairs(change);
     engine
         .write(&r, |cur| {
             let log = match cur {
@@ -434,13 +443,15 @@ pub async fn set_checkin<St: StorageAdapter, T: Transport, Sh: Shell>(
                 .and_then(Value::as_object)
                 .cloned()
                 .unwrap_or_default();
-            let entry = match days.get(date).and_then(Value::as_object) {
-                Some(old) => set_entry(old, &list, &mut |p| next(p))?,
+            let old = days.get(date).and_then(Value::as_object);
+            let change = change(old.and_then(|e| e.get("fields")?.as_object()));
+            let entry = match old {
+                Some(old) => set_entry(old, &pairs(&change), &mut |p| next(p))?,
                 // Every value stamped `t` (zeros too: they outvote older counts).
                 None => {
                     let mut e = Obj::new();
                     e.insert("t".into(), json!(next("")));
-                    e.insert("fields".into(), Value::Object(change.clone()));
+                    e.insert("fields".into(), Value::Object(change));
                     e
                 }
             };
@@ -477,7 +488,9 @@ pub async fn checkin_log_id<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// `setHabitDay`: sets a day of the track the user sees (`habit`: the `ResolvedHabit` with
 /// `id`, `listId`, `mode`, `byPerson` and `data`): a Together habit's count is everyone's, so
 /// the user's own becomes what's left of it after the others' (never below 0). An Undo says what
-/// the user's own was (`own`, [`day_as_it_was`](crate::routine_taps::day_as_it_was)): that then.
+/// the user's own was before the tap and after it (`own` and `tapped`,
+/// [`day_as_it_was`](crate::routine_taps::day_as_it_was)): that day is back then, or, when another
+/// device of theirs checked in since, the day without what the tap changed.
 ///
 /// # Errors
 /// As [`set_checkin`].
@@ -498,8 +511,22 @@ pub async fn set_habit_day<St: StorageAdapter, T: Transport, Sh: Shell>(
     let (id, habit) = (here.as_str(), now.as_ref().unwrap_or(habit));
     let mut change = change.clone();
     if let Some(own) = change.shift_remove("own") {
+        let tapped = change.shift_remove("tapped").map(|t| to_number(Some(&t)));
+        let was = to_number(Some(&own));
         change.insert("count".into(), own);
-        return set_checkin(engine, id, date, &change).await;
+        return write_day(engine, id, date, &|day| {
+            let now = day.map(|d| (to_number(d.get("count")), truthy(d.get("skipped"))));
+            match (tapped, now) {
+                #[expect(clippy::float_cmp, reason = "the count as it was written, exactly")]
+                (Some(tapped), Some((count, skipped))) if skipped || count != tapped => {
+                    let mut less = Obj::new();
+                    less.insert("count".into(), num_value((count + was - tapped).max(0.0)));
+                    less
+                }
+                _ => change.clone(),
+            }
+        })
+        .await;
     }
     let Some(count) = change.get("count").filter(|_| {
         truthy(habit.get("listId")) && habit.get("mode").and_then(Value::as_str) == Some("together")
