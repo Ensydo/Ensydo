@@ -15,7 +15,7 @@ ganz oben, und die Seite **Routinen** zeigt alle mit ihrem Verlauf.
 Wenn du eine Routine anlegst, wählst du unter **Wie oft**:
 
 - **Einmal am Tag**, zum Beispiel 20 Seiten lesen.
-- **Mehrmals am Tag**, zum Beispiel sechs Gläser Wasser. Jeder Tipp zählt eins.
+- **Mehrmals am Tag**, zum Beispiel sechs Gläser Wasser. Jedes Tippen zählt eins.
 - **Pro Woche**, zum Beispiel dreimal laufen. An welchen Tagen, ist egal.
 - **An Tagen**, zum Beispiel Sport am Montag, Mittwoch und Freitag.
 
@@ -39,9 +39,9 @@ Eine Routine kann in einer geteilten [Liste](/de/guide/lists/) stehen, dann sehe
 Mitglieder sie. Wenn du eine Routine in eine Liste verschiebst, wählst du unter **Wer zählt?**,
 wessen Check-ins zählen:
 
-- **Gemeinsam:** Jeder Check-in zählt, auf einer gemeinsamen Spur. Mit dem Hund rausgehen: Wer es
-  gemacht hat, hakt ab.
-- **Jeder für sich:** Wer mitmacht, hat seine eigene Spur, nebeneinander. Mitglieder können
+- **Gemeinsam:** Ein gemeinsamer Stand: Jeder Check-in zählt, egal von wem. Mit dem Hund rausgehen:
+  Wer es gemacht hat, hakt ab.
+- **Jeder für sich:** Wer mitmacht, hat seinen eigenen Stand, nebeneinander. Mitglieder können
   **mitmachen** und wieder **aussteigen**. Wer aussteigt, behält seine Check-ins für den Fall, dass er
   zurückkommt.
 

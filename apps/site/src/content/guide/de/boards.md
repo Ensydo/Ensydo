@@ -7,7 +7,7 @@ device: browser
 alt: Eine Arbeitsliste als Board mit den Spalten Zu erledigen, In Arbeit und Wartet
 ---
 
-Jede Liste kannst du als **Board** zeigen: Ihre Abschnitte werden zu Spalten, ihre Aufgaben zu
+Jede Liste kannst du als **Board** anzeigen: Ihre Abschnitte werden zu Spalten, ihre Aufgaben zu
 Karten. Es bleibt dieselbe Liste mit denselben Aufgaben, nur nebeneinander angeordnet. Du kannst
 also jederzeit hin und her wechseln, wie es gerade zum Projekt passt.
 
