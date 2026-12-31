@@ -270,18 +270,16 @@ jobs:
       - name: CPUs
         run: dev/runner-cpus.sh >> "$GITHUB_ENV"
 
-      - name: Download the images
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-images
-
-      # Built once by `test-image`: compose finds it (`mock` and `e2e` are ensydo-e2e-runner).
+      # The test image is built once by `test-image`: compose finds it (`mock` and `e2e` are
+      # ensydo-e2e-runner). Not actions/download-artifact: a download that crawls is started again.
       # (The steps of .github/actions/stack, written out: code scanning flags a local action that
       # runs after checking out a computed commit in a scheduled workflow.)
-      - name: Download the test image
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: test-image
+      - name: Download the images and the test image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dev/download-artifact.sh release-images
+          dev/download-artifact.sh test-image
 
       - name: Start the stack
         run: |
@@ -355,18 +353,16 @@ jobs:
       - name: CPUs
         run: dev/runner-cpus.sh >> "$GITHUB_ENV"
 
-      - name: Download the images
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-images
-
-      # Built once by `test-image`: compose finds it (`mock` and `e2e` are ensydo-e2e-runner).
+      # The test image is built once by `test-image`: compose finds it (`mock` and `e2e` are
+      # ensydo-e2e-runner). Not actions/download-artifact: a download that crawls is started again.
       # (The steps of .github/actions/stack, written out: code scanning flags a local action that
       # runs after checking out a computed commit in a scheduled workflow.)
-      - name: Download the test image
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: test-image
+      - name: Download the images and the test image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dev/download-artifact.sh release-images
+          dev/download-artifact.sh test-image
 
       - name: Start the stack
         run: |

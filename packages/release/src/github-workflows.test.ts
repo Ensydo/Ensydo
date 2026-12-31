@@ -785,6 +785,13 @@ describe('the release workflow (P0eiKjae)', () => {
     expect(job('site')).not.toMatch(/e2e\.Dockerfile/);
     expect(job('test-image')).toMatch(/file: dev\/e2e\.Dockerfile/);
   });
+  // actions/download-artifact sits out a crawling download until the job's time limit (xDzlhfj8).
+  it('starts a crawling download of the test image again', () => {
+    for (const name of ['e2e', 'site']) {
+      expect(job(name), name).toMatch(/^ {10}dev\/download-artifact\.sh test-image$/m);
+      expect(job(name), name).not.toMatch(/^ {10}name: (?:test|release)-images?$/m);
+    }
+  });
   it('publishes the images the gates tested, not a rebuild', () => {
     expect(job('images')).not.toMatch(/build-push-action|docker buildx build/);
     expect(job('images')).toMatch(/FROM ensydo:ci\\nENV ENSYDO_VERSION/);
