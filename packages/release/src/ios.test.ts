@@ -44,7 +44,12 @@ function placeholders(text: string): string[] {
 test('every translation of the iOS app takes what its source takes', () => {
   type Texts = { stringUnit?: { value: string }; variations?: Record<string, Texts> };
   const wrong: string[] = [];
-  for (const name of ['Ensydo/Localizable', 'Ensydo/InfoPlist', 'EnsydoShare/Localizable']) {
+  for (const name of [
+    'Ensydo/Localizable',
+    'Ensydo/InfoPlist',
+    'EnsydoShare/Localizable',
+    'EnsydoWidget/Localizable',
+  ]) {
     const { strings } = JSON.parse(
       readFileSync(join(root, `apps/ios/${name}.xcstrings`), 'utf8'),
     ) as { strings: Record<string, { localizations?: Record<string, Texts> }> };
@@ -119,6 +124,7 @@ test('every UI test of the iOS tour is one its workflow runs', () => {
 test.each([
   ['Ensydo', 10],
   ['EnsydoShare', 1],
+  ['EnsydoWidget', 0],
 ])('the iOS privacy manifest of %s says it once each, with a purpose, and no tracking', (of, n) => {
   const manifest = readFileSync(join(root, `apps/ios/${of}/PrivacyInfo.xcprivacy`), 'utf8');
   expect(manifest).toMatch(/<key>NSPrivacyTracking<\/key>\s*<false\/>/);

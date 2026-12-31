@@ -527,6 +527,16 @@ private struct Tabs: View {
     guard let action = HomeActions.shared.wanted else { return }
     let inbox = session.browse.shown.model?.inbox?.id
     if action == .newTask, inbox == nil { return }
+    // One that's gone since the widget was drawn, or another profile's, opens nothing.
+    // @feature:capture.today-widget
+    if case .task(let id, let store) = action {
+      let shows = await session.shows(id, of: store)
+      if Task.isCancelled { return }
+      guard shows else {
+        HomeActions.shared.wanted = nil
+        return
+      }
+    }
     if session.hasUnsaved {
       guard case .task = ways.start else {
         HomeActions.shared.wanted = nil
@@ -545,6 +555,7 @@ private struct Tabs: View {
     case .today:
       ways.tab = .today
       ways.pages[.today] = []
+    case .task(let id, _): card.task = .init(id: id)
     }
   }
 

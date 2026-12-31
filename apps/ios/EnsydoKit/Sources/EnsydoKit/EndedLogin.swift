@@ -77,6 +77,8 @@ extension Session {
   func letGo(_ profile: Profile) async -> Bool {
     lettingGo = true
     defer { lettingGo = false }
+    // Kept with the other changes until the next log-in.
+    await writeTicks()
     pauseSync()
     do { try keepEnded(profile) } catch {
       goOnSyncing()
@@ -102,6 +104,8 @@ extension Session {
     close()
     // Plaintext of what was picked or opened: not only once this store opens again.
     Files.sweep(files.folder)
+    // The widget says to log in.
+    glancing?.clear()
     try? keys.delete(Self.profile)
     try? keys.delete(Self.leaving)
     try? keys.delete(Self.over)
