@@ -62,6 +62,6 @@ export const meaningScoresFlag = devFlag(
 export const listsStepFlag = devFlag(
   'lists-step',
   'Sidebar: indent an area’s lists',
-  'In the sidebar and in Browse on phones, a list’s icon starts under its area’s name, as in the Android app’s Browse. Lists without an area stay where they are.',
+  'In the sidebar and in Browse on phones, a list’s icon starts under its area’s name, as in the Android app’s Browse. With no areas nothing changes.',
   'VwWMHI3u',
 );

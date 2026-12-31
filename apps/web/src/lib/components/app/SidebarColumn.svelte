@@ -908,6 +908,8 @@
                 {#if l}
                   <div
                     class="bg-sidebar text-sidebar-foreground flex h-8 items-center gap-2 rounded-md px-2 text-sm shadow-md"
+                    data-testid="list-drag"
+                    data-lists-step-row={(headings && listsStepFlag.on()) || undefined}
                   >
                     <ListIcon list={l} />
                     <span class="truncate">{l.name || m.untitled()}</span>
