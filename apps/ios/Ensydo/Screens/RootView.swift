@@ -349,6 +349,7 @@ private struct Tabs: View {
   @State private var routine = OpenRoutine()
   @State private var favourites = Favourites(kept: Launch.looks)
   @State private var stack = Stack()
+  @State private var pull = PullToSearch(kept: Launch.looks, hints: Launch.pullHint)
 
   var body: some View {
     let hub = session.hub
@@ -393,6 +394,14 @@ private struct Tabs: View {
         show: showGuided)
     }
     .overlay { TipHost(covered: covered) }
+    .overlay { PullField() }
+    .onAppear {
+      pull.calm = {
+        !covered && stack.open.count <= 1 && !session.guide.running && session.tips.next == nil
+          && ways.tip == nil && UIApplication.shared.applicationState == .active
+      }
+    }
+    .onChange(of: covered) { if covered { pull.back() } }
     .onChange(of: ways.tab) { if ways.tab == .routines { session.guide.went() } }
     // @feature:views.jump-to-recent
     .onAppear { ways.recents = session.recents }
@@ -417,6 +426,7 @@ private struct Tabs: View {
     .environment(card)
     .environment(routine)
     .environment(favourites)
+    .environment(pull)
     .sheet(item: $card.task) {
       TaskCardView(id: $0.id, hub: session.hub).environment(card).says(above: 72, news: true)
         .tint(Tone.primaryText)

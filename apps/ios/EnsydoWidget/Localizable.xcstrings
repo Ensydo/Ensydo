@@ -270,6 +270,26 @@
           }
         }
       }
+    },
+    "Page": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite"
+          }
+        }
+      }
+    },
+    "Opens Ensydo to type a new task.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet Ensydo, um eine neue Aufgabe zu tippen."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
