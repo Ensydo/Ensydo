@@ -44,7 +44,7 @@
   {#if (children.length || away.length) && !act.foldedSubtasks.current.includes(task.id)}
     <li class="list-none">
       {#if children.length}
-        <ul class={card ? 'ml-4' : 'ml-6'} data-testid="subtasks">
+        <ul role="list" class={card ? 'ml-4' : 'ml-6'} data-testid="subtasks">
           {#each children as child (child.id)}
             <!-- Value by value, as in TaskRows (QxXEvNR6) -->
             {@const subtasks = act.subtaskInfo(child)}

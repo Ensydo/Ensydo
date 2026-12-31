@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { named } from '#lib/named.js';
   import { addDays, linkCode, localDate, randomUuid } from '@ensydo/kernel';
   import { onMount } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
@@ -293,7 +294,7 @@
             <TaskCheckbox
               {checked}
               onchange={() => !checked && tick(row.id)}
-              aria-label={m.mark_done()}
+              aria-label={named(m.mark_done(), row.title)}
               class={cn(
                 TASK_CHECKBOX,
                 row.priority &&

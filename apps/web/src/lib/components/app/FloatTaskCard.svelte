@@ -626,6 +626,8 @@
    * as its top edge was dragged up (this card's, while it's open), px (ASjd9HR9)
    */
   const TALL_MIN = 160;
+  /** Its height as it is, for a screen reader on an edge: measured there, not in every open */
+  let ownTall = $state(TALL_MIN);
   let draggedTall = $state<number | null>(null);
   const tall = $derived(nextTo ? (draggedTall ?? prefs.boardCardHeight.current) : null);
   let raised = $state(0);
@@ -4567,12 +4569,13 @@
           role="separator"
           aria-orientation={across ? 'horizontal' : 'vertical'}
           aria-label={across ? m.detail_height() : m.detail_width()}
-          aria-valuenow={across ? (tall === null ? undefined : tallPx(tall)) : width}
+          aria-valuenow={across ? (tall === null ? ownTall : tallPx(tall)) : width}
           aria-valuemin={across ? TALL_MIN : WIDE.min}
           aria-valuemax={across ? undefined : WIDE.max}
           tabindex="0"
           data-testid={edge === 'out' ? 'card-resize' : `card-resize-${edge}`}
           onpointerdown={(e) => resize(e, edge)}
+          onfocus={() => (ownTall = card?.offsetHeight ?? TALL_MIN)}
           onkeydown={(e) => resizeKey(e, edge)}
           ondblclick={() => resetEdge(edge)}
         >

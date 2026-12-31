@@ -1353,7 +1353,12 @@ export const openHistory = async (
   await page.getByRole('tab', { name: tab }).click();
   await expect(page.getByRole('tab', { name: tab, selected: true })).toBeVisible();
 };
-export const settingsTab = (page: Page, name: string) => page.getByRole('tab', { name }).click();
+/** (The profile's tab has the account's name in its own, "Profile, e2e-calendars-…": only by "Profile".) */
+export const settingsTab = (page: Page, name: string) =>
+  page
+    .getByRole('tab', { name })
+    .and(page.locator(name === 'Profile' ? '*' : ':not(#settings-tab-profile)'))
+    .click();
 /** The sync state: on desktop the account's badge at the top of the sidebar. */
 export const syncStatus = (page: Page) => page.locator('[data-testid=sync-status]:visible').first();
 /** What a pull from scratch says, with the page's session (spaces, roles, marks, records). */

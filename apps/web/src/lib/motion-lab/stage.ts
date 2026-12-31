@@ -1032,7 +1032,7 @@ export async function bootStage(app: {
           // Down from the open card's grip (Search's has none: its top), slowly, held still before
           // letting go (no flick): a little springs back, 60% of the card's height closes it
           // (lib/sheet's settleSheet).
-          const card = document.querySelector('[role=menu][data-testid^=nav-menu-]');
+          const card = document.querySelector('[data-testid^=nav-menu-]');
           const grip = document.querySelector('[data-testid=nav-grip]')?.getBoundingClientRect();
           const top = grip?.height ? grip : card?.getBoundingClientRect();
           if (!top || !card) return null;

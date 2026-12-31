@@ -181,8 +181,10 @@
 </script>
 
 <!-- A click beside the tasks folds a task open in place back into its row. -->
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<!-- (No landmark: it stands in the page's own <main>, SidebarInset, and two of them, one in the other,
+     are two "main" stops for a screen reader.) -->
 <main
+  role="none"
   class="relative flex min-h-0 min-w-0 flex-1 flex-col"
   data-dim-rows={dimmed || undefined}
   onpointerdowncapture={(e) => {
