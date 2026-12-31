@@ -35,7 +35,10 @@ import com.ensydo.nativeapp.watch.WatchLink
 import com.ensydo.nativeapp.watch.WatchModel
 import com.ensydo.nativeapp.watch.WatchView
 import com.ensydo.nativeapp.widget.GlanceBook
+import com.ensydo.nativeapp.widget.GlanceChoices
 import com.ensydo.nativeapp.widget.GlanceModel
+import com.ensydo.nativeapp.widget.ListGlance
+import com.ensydo.nativeapp.widget.WidgetPlaces
 import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -716,19 +719,68 @@ object ReminderActions {
         // (The caller arms, with the core closed.)
         if (kept) Notices.settle(c)
         glance(d, notes.deadline, notes.stop)?.let { GlanceBook.save(c, session.userId, it) }
+        GlanceBook.saveLists(c, session.userId, lists(c, d, notes.deadline, notes.stop), whole = session.local)
         return kept
     }
 
     /** The Today widget's tasks as the core has them now; null when they aren't worked out in time, or once [stop] says so. */
     // @feature:capture.today-widget
-    internal fun glance(d: Driver, deadline: Long, stop: () -> Boolean = { false }): String? {
-        d.send { AppViewModel.event("screens", "show").put("key", JSONObject(GlanceModel.KEY)) }
+    internal fun glance(d: Driver, deadline: Long, stop: () -> Boolean = { false }): String? =
+        shown(d, mapOf(GlanceModel.KEY to { GlanceModel.parse(it) != null }), deadline, stop)[GlanceModel.KEY]
+
+    /** The list widgets' screens as the core has them now, by their keys, and the lists to [choices] from; without those not worked out in time. */
+    // @feature:capture.list-widget
+    internal fun lists(c: Context, d: Driver, deadline: Long, stop: () -> Boolean = { false }, choices: Boolean = false): Map<String, String> {
+        val keys = LinkedHashMap<String, (JSONObject) -> Boolean>()
+        for (p in WidgetPlaces.chosen(c)) keys[p.key] = { ListGlance.parse(it) != null }
+        if (choices) keys[GlanceChoices.KEY] = { GlanceChoices.parse(it) != null }
+        return shown(d, keys, deadline, stop)
+    }
+
+    /** Shows the screens [keys] and waits, within a step and [deadline], for each to be ready. */
+    private fun shown(d: Driver, keys: Map<String, (JSONObject) -> Boolean>, deadline: Long, stop: () -> Boolean): Map<String, String> {
+        for (k in keys.keys) d.send { AppViewModel.event("screens", "show").put("key", JSONObject(k)) }
         val until = minOf(System.nanoTime() + STEP_MS * 1_000_000, deadline)
-        while (System.nanoTime() < until && !stop() && !d.dead) {
-            d.screen(GlanceModel.KEY)?.takeIf { GlanceModel.parse(JSONObject(it)) != null }?.let { return it }
-            Thread.sleep(POLL_MS)
+        val ready = LinkedHashMap<String, String>()
+        while (ready.size < keys.size && System.nanoTime() < until && !stop() && !d.dead) {
+            for ((k, isReady) in keys) if (k !in ready) d.screen(k)?.takeIf { isReady(JSONObject(it)) }?.let { ready[k] = it }
+            if (ready.size < keys.size) Thread.sleep(POLL_MS)
         }
-        return null
+        return ready
+    }
+
+    /**
+     * What the list widgets show and the lists to choose from, worked out now with a core of its
+     * own: a widget is placed with the app closed. The app's core, when it's open, keeps them
+     * itself ([com.ensydo.nativeapp.widget.ListGlanceWatch]). Off the main thread.
+     */
+    // @feature:capture.list-widget
+    fun widgets(c: Context) {
+        OffMain.check("ReminderActions.widgets")
+        val deadline = System.nanoTime() + BUDGET_MS * 1_000_000
+        if (live != null) return
+        actionWaiting.incrementAndGet()
+        val locked = try {
+            gate.tryLock(GATE_WAIT_MS, TimeUnit.MILLISECONDS)
+        } finally {
+            actionWaiting.decrementAndGet()
+        }
+        if (!locked) return
+        try {
+            // The app may have opened while this waited.
+            if (live != null) return
+            val session = DeviceKeys(c).session() ?: return
+            val notes = Notes(deadline)
+            val d = open(c, session, notes) ?: return
+            try {
+                GlanceBook.saveLists(c, session.userId, lists(c, d, deadline, notes.stop, choices = true), whole = session.local)
+            } finally {
+                d.closeAndWait(closing)
+            }
+        } finally {
+            gate.unlock()
+        }
+        TodayWidget.update(c)
     }
 
     /**
