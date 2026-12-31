@@ -57,7 +57,8 @@ const round = (n: number) => Math.round(n * 1e4) / 1e4;
  * finger sweeps over the rows. Started over from the same place each time, at rest, they never got
  * anywhere: this one keeps the speed and starts at once. By `translate`, onto what
  * holds it there (a new task's card holds the rows below it by their own `translate`, VHHP5Im1).
- * `_keyframe` is kept for its callers: the runtime writes the keyframes.
+ * `_keyframe` is kept for its callers: the runtime writes the keyframes. `axis`: sideways (`tx`)
+ * the same, for what stands side by side.
  */
 export function glideToRest(
   el: Element,
@@ -65,13 +66,14 @@ export function glideToRest(
   by: number,
   _keyframe: (px: number) => Keyframe,
   duration: number,
+  axis: 'tx' | 'ty' = 'ty',
 ) {
   const target = el as HTMLElement;
   const was = ownerOf(target);
   const track: Track = {
     key: 'glide-to-rest',
     kind: 'move',
-    from: { ...REST, ty: by },
+    from: { ...REST, [axis]: by },
     to: REST,
     duration,
     delay: 0,
@@ -81,9 +83,9 @@ export function glideToRest(
   if (was) {
     const t = was.playing.time();
     const d = sample(was.track, t);
-    speed = velocity(was.track, t).y;
-    const from = Math.round((by + d.ty) * 100) / 100;
-    track.from = { ...REST, ty: from };
+    speed = velocity(was.track, t)[axis === 'tx' ? 'x' : 'y'];
+    const from = Math.round((by + d[axis]) * 100) / 100;
+    track.from = { ...REST, [axis]: from };
     // As two glides added up: what's left of the one under way, on its own time (it ends when it
     // would have), and the new move's, on its curve. Taken over as one curve through those points;
     // one curve from here to rest lagged behind the rows' (fab-follow: the + outline 68 px behind
@@ -92,7 +94,8 @@ export function glideToRest(
       const N = 32;
       const left = Array.from(
         { length: N + 1 },
-        (_, i) => sample(was.track, t + (duration * i) / N).ty + by * (1 - CURVES.inOut.y(i / N)),
+        (_, i) =>
+          sample(was.track, t + (duration * i) / N)[axis] + by * (1 - CURVES.inOut.y(i / N)),
       );
       const p = left.map((l) => 1 - l / from);
       p[0] = 0;
@@ -115,7 +118,7 @@ export function glideToRest(
     }
   }
   // (Where it ends already, at rest: nothing to play; one still going ends there.)
-  if (Math.abs(track.from.ty) < 0.5 && Math.abs(speed) < 0.01) {
+  if (Math.abs(track.from[axis]) < 0.5 && Math.abs(speed) < 0.01) {
     if (was) settle(target);
     return null;
   }

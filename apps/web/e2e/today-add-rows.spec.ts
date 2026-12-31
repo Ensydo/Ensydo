@@ -4,8 +4,8 @@ import { test, setUp, localDay, viewChoice, viewOptions } from './helpers';
 import type { SeededList } from './seed';
 
 // UHUnulWx ("Add a task" showed up under Today's Routines and nowhere else; Routines
-// should say "Add a routine", and every other part but the Schedule should have its own). Desktop
-// Today: Routines ends with Add a routine; each group a new task stays in (grouped by list: each
+// should add a routine, and every other part but the Schedule should have its own). Desktop
+// Today: Routines ends with the circle that makes a new one (g2TSR48S); each group a new task stays in (grouped by list: each
 // list's) ends with its own Add a task, which writes the new task there; Overdue has none (a new
 // task can't be overdue), nor is there one between Routines and the groups.
 
@@ -14,7 +14,7 @@ const shown = (row: Locator) =>
   expect.poll(() => row.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
 
 // @feature:views.today
-test("desktop Today: Routines' row adds a routine, each list's group its own task, Overdue none", async ({
+test("desktop Today: Routines' last circle adds a routine, each list's group its own task, Overdue none", async ({
   browser,
 }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -42,9 +42,9 @@ test("desktop Today: Routines' row adds a routine, each list's group its own tas
   await viewChoice(a, 'Group', 'List');
   await a.keyboard.press('Escape');
 
-  // Routines: Add a routine, no Add a task; and none loose in the view (it sat under Routines).
-  const addRoutine = routines.getByTestId('habit-add-row');
-  await expect(addRoutine).toHaveText('Add a routine');
+  // Routines: New routine, no Add a task; and none loose in the view (it sat under Routines).
+  const addRoutine = routines.getByRole('listitem').last().getByRole('button');
+  await expect(addRoutine).toHaveAccessibleName('New routine');
   await expect(routines.getByTestId('add-row')).toHaveCount(0);
   await expect(view.locator(':scope > [data-add-row]')).toHaveCount(0);
 
@@ -60,9 +60,7 @@ test("desktop Today: Routines' row adds a routine, each list's group its own tas
   const late = view.getByTestId('task').filter({ hasText: 'Late one' });
   await expect(view.getByTestId('group-part').filter({ has: late })).toHaveCount(0);
 
-  // The pointer over Routines shows its row; a click starts a new routine.
-  await routines.getByText('Drink water').hover();
-  await shown(addRoutine);
+  // A click there starts a new routine.
   await addRoutine.click();
   const editor = a.getByTestId('habit-editor');
   await expect(editor).toBeVisible();

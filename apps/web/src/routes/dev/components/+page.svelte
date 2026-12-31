@@ -36,6 +36,11 @@
   } from '#lib/components/ui/heading-button/index.js';
   import { IconTile } from '#lib/components/ui/icon-tile/index.js';
   import { BubbleButton } from '#lib/components/ui/bubble-button/index.js';
+  import {
+    RoutineCircle,
+    RoutineCircleName,
+    RoutineCircleNew,
+  } from '#lib/components/ui/routine-circle/index.js';
   import { RowButton } from '#lib/components/ui/row-button/index.js';
   import { RowIconButton } from '#lib/components/ui/row-icon-button/index.js';
   import { SwipeButton } from '#lib/components/ui/swipe-button/index.js';
@@ -452,6 +457,11 @@
     {/each}
     <HeadingButton><Inbox class="size-4" />HeadingButton</HeadingButton>
     <HeadingButton quiet>HeadingButton quiet</HeadingButton>
+    <HeadingButton section
+      >HeadingButton section<ChevronRight
+        class="text-muted-foreground size-section-icon"
+      /></HeadingButton
+    >
     <div class="bg-popover rounded-surface p-1">
       {#each ['row', 'lines', 'menu', 'pick', 'back', 'up'] as const as size (size)}
         <TouchRow {size}><Inbox class="size-4" />TouchRow {size}</TouchRow>
@@ -725,6 +735,17 @@
       <SidebarFoldButton class="right-9" aria-label="Sidebar.FoldButton"
         ><ChevronRight class="size-4" /></SidebarFoldButton
       >
+    </div>
+    <div class="flex gap-0.5">
+      {#each [0, 0.4, 1] as fraction (fraction)}
+        <div class="text-primary flex w-24 flex-col items-center">
+          <RoutineCircle {fraction} done={fraction === 1} aria-label="RoutineCircle {fraction}"
+            ><Inbox class="size-5" /></RoutineCircle
+          >
+          <RoutineCircleName name="Routine Circle Name" open={fraction === 0.4} />
+        </div>
+      {/each}
+      <div class="flex w-24"><RoutineCircleNew name="New" /></div>
     </div>
     <div class="flex items-center gap-3">
       <IconTile aria-label="IconTile"><Inbox class="size-5" /></IconTile>

@@ -1,5 +1,7 @@
 import { glideToRest } from '#lib/composite.js';
 import { MOTION, reducedMotion } from '#lib/motion.svelte.js';
+import { play, settle } from '#lib/motion/runtime/play.js';
+import { CURVES, REST } from '#lib/motion/runtime/plan.js';
 import { spotsIn } from '#lib/routine-groups.js';
 import { cubicOut } from 'svelte/easing';
 import { fade } from 'svelte/transition';
@@ -12,6 +14,10 @@ import type { RoutineSpot } from '@ensydo/kernel';
 export type ListSpot =
   { task: string; before: boolean } | { section: string | null; list?: string };
 
+/** What moves aside for the room: `marginLeft`, one of those standing side by side (Today's routine
+ * circles), with the ones after it */
+type Side = 'marginTop' | 'marginBottom' | 'paddingBottom' | 'marginLeft';
+
 /**
  * The room a new task dragged into the list makes for itself: the rows part at the spot nearest
  * the pointer and an outline (the ghost) shows there, gliding with the room as it moves. Phones'
@@ -21,16 +27,15 @@ export type ListSpot =
 export function dropRoom() {
   /** The line where the dragged task would go, in screen coordinates */
   let line = $state<{ top: number; left: number; width: number } | null>(null);
-  /** The ghost's height (a row's or card's), and whether it's a board's card */
-  let ghost = $state({ height: 44, card: false });
+  /** The ghost's height (a row's or card's), and whether it's a board's card or a circle */
+  let ghost = $state({ height: 44, card: false, round: false });
   /** The spot the room is at, while it's open */
   let atSpot: Spot | null = null;
   /** The room the new task gets in the list: a one-line row's (or card's) height, with the
    * space rows keep around them on both sides. */
   let room = 44;
   /** The row or heading moved aside to make room, and how (the habits block: its own padding) */
-  let gapAt: { el: HTMLElement; side: 'marginTop' | 'marginBottom' | 'paddingBottom' } | null =
-    null;
+  let gapAt: { el: HTMLElement; side: Side } | null = null;
   /** The cards beside it in a grid's row, given the same room (else they stretched with it) */
   let besides: HTMLElement[] = [];
   const clearBesides = () => {
@@ -46,6 +51,9 @@ export function dropRoom() {
   /** What glides when the room moves (rows, and the sections around them) */
   const FLIP =
     'main :is([data-testid=task], [data-section-id], [data-flip], [data-testid=area-column-section], [data-routine-group] > :is([data-habit-id], [data-routine-id]))';
+  /** Routines side by side: Today's circles (TodayRoutines) */
+  const ACROSS = '[data-routine-row]';
+  const slideX = (px: number) => ({ transform: px ? `translateX(${px}px)` : 'none' });
   /**
    * `change` moves the rows (a margin, at once); those that moved glide from
    * where they were to where they are now, by a transform. The room can move on every frame
@@ -61,15 +69,27 @@ export function dropRoom() {
       return r.bottom > -200 && r.top < innerHeight + 200;
     });
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
-    const before = new Map(els.map((e) => [e, e.getBoundingClientRect().top]));
+    const before = new Map(els.map((e) => [e, e.getBoundingClientRect()]));
     change();
     if (reducedMotion()) return;
     // (The glides running are the same before and after: the difference is the change's.)
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
-    const moved = new Map(els.map((e) => [e, before.get(e)! - e.getBoundingClientRect().top]));
+    const moved = new Map(
+      els.map((e) => {
+        const [was, now] = [before.get(e)!, e.getBoundingClientRect()];
+        return [e, { x: was.left - now.left, y: was.top - now.top }];
+      }),
+    );
     for (const e of els) {
       const outer = e.parentElement?.closest<HTMLElement>(FLIP);
-      const dy = moved.get(e)! - (outer ? (moved.get(outer) ?? 0) : 0);
+      const by = (outer && moved.get(outer)) ?? { x: 0, y: 0 };
+      const dx = moved.get(e)!.x - by.x;
+      const dy = moved.get(e)!.y - by.y;
+      // (Circles part sideways, everything else up and down; never both at once.)
+      if (Math.abs(dx) >= 0.5 && e.closest(ACROSS)) {
+        glideToRest(e, 'transform', dx, slideX, gapMs(), 'tx');
+        continue;
+      }
       if (Math.abs(dy) < 0.5) continue;
       // (In and out from rest: eased out, its first frame was a 10 px step.)
       // (By transform, as the rows' own moves: their `translate` is a hold's, a new task's card
@@ -99,6 +119,12 @@ export function dropRoom() {
       top -= style.transform === 'none' ? 0 : new DOMMatrix(style.transform).m42;
     }
     return top;
+  }
+  /** The same from the left: a circle glides sideways as the ones before it part */
+  function laidLeft(el: HTMLElement) {
+    const { transform } = getComputedStyle(el);
+    const glide = transform === 'none' ? 0 : new DOMMatrix(transform).m41;
+    return el.getBoundingClientRect().left - glide;
   }
   /** `a` is right above `b`: it ends before `b` starts, in the same column */
   function stacked(a: HTMLElement, b: HTMLElement) {
@@ -159,6 +185,12 @@ export function dropRoom() {
    * around it
    */
   function roomAt(el: HTMLElement, rows: HTMLElement[]) {
+    const row = el.closest(ACROSS);
+    // Among circles: one of them, as wide as its cell with the gap after it.
+    if (row) {
+      const room = el.offsetWidth + (parseFloat(getComputedStyle(row).columnGap) || 0);
+      return { height: roundOf(el), card: false, round: true, room };
+    }
     const card = !!el.closest('[data-board-column]');
     // (Both in px: registered lengths, layout.css.)
     const style = getComputedStyle(el);
@@ -166,23 +198,22 @@ export function dropRoom() {
     const height = px('--row-line') + px('--task-row-pt') + px('--task-row-pb');
     // (Cards keep a little space between them.)
     const space = card && rows[0] ? parseFloat(getComputedStyle(rows[0]).marginBottom) || 0 : 0;
-    return { height, card, room: height + 2 * space + 2 * GHOST_INSET };
+    return { height, card, round: false, room: height + 2 * space + 2 * GHOST_INSET };
   }
+  /** How big a circle is in its cell (the last one's, + New, is in its button) */
+  const roundOf = (cell: HTMLElement) =>
+    cell.querySelector<HTMLElement>('.rounded-full')?.offsetHeight ?? cell.offsetWidth;
   /** Opens the room above `el` (or below it); `rows` are the rows it's among, for the sizes. */
-  function openGap(
-    el: HTMLElement,
-    side: 'marginTop' | 'marginBottom' | 'paddingBottom',
-    rows: HTMLElement[],
-  ) {
+  function openGap(el: HTMLElement, side: Side, rows: HTMLElement[]) {
     if (gapAt?.el === el && gapAt?.side === side) return;
     flipGap(() => {
       if (gapAt) gapAt.el.style[gapAt.side] = '';
       clearBesides();
       const size = roomAt(el, rows);
-      ghost = { height: size.height, card: size.card };
+      ghost = { height: size.height, card: size.card, round: size.round };
       room = size.room;
       // The habits block: the room at its end, inside it (its own padding: nothing collapses).
-      if (side === 'paddingBottom') el.style[side] = `${room}px`;
+      if (side === 'paddingBottom' || side === 'marginLeft') el.style[side] = `${room}px`;
       else setRoom(el, side);
       gapAt = { el, side };
     });
@@ -245,10 +276,11 @@ export function dropRoom() {
   interface Spot {
     target: ListSpot | RoutineSpot;
     el: HTMLElement;
-    side: 'marginTop' | 'marginBottom' | 'paddingBottom';
+    side: Side;
     rows: HTMLElement[];
     /** The row or heading it's by, for which column it's in */
     by: HTMLElement;
+    /** Side by side: `mid` is from the left, and the scroller's place sideways */
     mid: number;
     scroller: HTMLElement | null;
     from: number;
@@ -399,6 +431,11 @@ export function dropRoom() {
     const memo = new Map<HTMLElement, HTMLElement | null>();
     const list: Spot[] = [];
     for (const block of document.querySelectorAll<HTMLElement>(BLOCK)) {
+      const across = block.querySelector<HTMLElement>(ACROSS);
+      if (across) {
+        list.push(...measureAcross(across));
+        continue;
+      }
       const today = !block.dataset.listId;
       const rows = [...block.querySelectorAll<HTMLElement>('[data-routine-id]')];
       const add = (
@@ -435,10 +472,46 @@ export function dropRoom() {
     }
     return list;
   }
+  /**
+   * Today's routines side by side: a new one takes the place of any still open one, or of what
+   * comes after the last of them (one done, or + New): not further, as it isn't done. They stay
+   * where they were when one is done, so open ones may stand after it. Aimed at by its own middle.
+   */
+  function measureAcross(row: HTMLElement): Spot[] {
+    const cells = [...row.children].filter((e): e is HTMLElement => e instanceof HTMLElement);
+    const opened = cells.map((c) => !!routineId(c) && !c.dataset.done);
+    const last = opened.lastIndexOf(true);
+    // (All done: the new one comes first, before them.)
+    const at = cells.flatMap((_, i) =>
+      (last < 0 ? i === 0 : opened[i] || i === last + 1) ? [i] : [],
+    );
+    return at.map((i) => {
+      const el = cells[i]!;
+      const after = last >= 0 && i === last + 1;
+      return {
+        // (Today shows every list's: the new one is the user's own.)
+        target: { routine: routineId(after ? cells[last]! : el)!, before: !after, category: '' },
+        el,
+        side: 'marginLeft',
+        rows: [el],
+        by: el,
+        mid: laidLeft(el) + el.offsetWidth / 2,
+        scroller: row,
+        from: row.scrollLeft,
+      };
+    });
+  }
   /** Where a spot's outline is now (the list may have scrolled since it was measured) */
-  const midOf = (s: Spot) => s.mid - ((s.scroller?.scrollTop ?? scrollY) - s.from);
+  const midOf = (s: Spot) =>
+    s.mid -
+    ((s.side === 'marginLeft' ? s.scroller!.scrollLeft : (s.scroller?.scrollTop ?? scrollY)) -
+      s.from);
   /** Whether a spot's outline would be on screen, within what scrolls it */
   function inSight(s: Spot, mid: number) {
+    if (s.side === 'marginLeft') {
+      const row = s.scroller!.getBoundingClientRect();
+      return mid >= row.left && mid <= row.right;
+    }
     const r = s.scroller?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
     return mid >= Math.max(0, r.top) && mid <= Math.min(innerHeight, r.bottom);
   }
@@ -471,6 +544,13 @@ export function dropRoom() {
   /** Where the outline is: its room's middle, as the rows are laid out (not where they glide) */
   function lineAt(s: Pick<Spot, 'el' | 'rows'>) {
     const { el, side } = gapAt!;
+    if (side === 'marginLeft') {
+      const { height } = ghost;
+      const face = el.querySelector<HTMLElement>('.rounded-full') ?? el;
+      const top = laidTop(el) + (face.getBoundingClientRect().top - el.getBoundingClientRect().top);
+      const left = laidLeft(el) - room + (el.offsetWidth - height) / 2;
+      return { top: top + height / 2, left, width: height };
+    }
     const top =
       side === 'marginTop'
         ? laidTop(el) - room / 2
@@ -523,8 +603,9 @@ export function dropRoom() {
         const mid = midOf(s);
         if (pass && !inSight(s, mid)) continue;
         const r = s.by.getBoundingClientRect();
-        const dx = Math.max(0, r.left - x, x - r.right);
-        const d = 10 * dx + Math.abs(mid - y) - (s === atSpot ? 6 : 0);
+        const dx = s.side === 'marginLeft' ? 0 : Math.max(0, r.left - x, x - r.right);
+        const off = s.side === 'marginLeft' ? mid - x : mid - y;
+        const d = 10 * dx + Math.abs(off) - (s === atSpot ? 6 : 0);
         if (d < bestD) [best, bestD] = [s, d];
       }
       if (best) break;
@@ -553,10 +634,12 @@ export function dropRoom() {
    * started over at each move, it ran ahead of the rows and over them).
    */
   let ghostEl = $state<HTMLElement>();
-  let ghostWas: number | null = null;
+  let ghostWas: { top: number; left: number; round: boolean } | null = null;
   $effect.pre(() => {
     void spot;
-    ghostWas = ghostEl ? ghostEl.getBoundingClientRect().top : null;
+    const r = ghostEl?.getBoundingClientRect();
+    // (`data-round`: as it's drawn still, not as it's about to be.)
+    ghostWas = r ? { top: r.top, left: r.left, round: 'round' in ghostEl!.dataset } : null;
   });
   $effect(() => {
     void spot;
@@ -565,8 +648,28 @@ export function dropRoom() {
     const was = ghostWas;
     untrack(() => {
       // (The glides running are the same before and after: the difference is the move's.)
-      const dy = was - el.getBoundingClientRect().top;
-      if (Math.abs(dy) < 0.5 || reducedMotion()) return;
+      const r = el.getBoundingClientRect();
+      if (reducedMotion()) return;
+      // From a row to a circle or back it's another shape: it comes in there, it doesn't glide.
+      if (was.round !== ghost.round) {
+        settle(el);
+        play(el, {
+          key: 'add-ghost',
+          kind: 'enter',
+          from: { ...REST, opacity: 0 },
+          to: REST,
+          duration: MOTION.fade,
+          delay: 0,
+          curve: CURVES.out,
+        });
+        return;
+      }
+      const [dx, dy] = [was.left - r.left, was.top - r.top];
+      if (ghost.round) {
+        if (Math.abs(dx) >= 0.5) glideToRest(el, 'transform', dx, slideX, gapMs(), 'tx');
+        return;
+      }
+      if (Math.abs(dy) < 0.5) return;
       glideToRest(
         el,
         'transform',
