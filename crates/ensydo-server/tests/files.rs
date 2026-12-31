@@ -1102,6 +1102,44 @@ async fn a_file_copied_for_two_records_stays_while_either_is_there() {
     db.finish().await;
 }
 
+/// A task moved to the same list on two devices before they heard of each other is there twice,
+/// and both name the same file. It stays while either is there, whichever goes first.
+#[tokio::test]
+async fn the_file_of_a_task_moved_twice_stays_while_either_copy_is_there() {
+    let Some(db) = Db::new().await else { return };
+    let (files, dir) = files();
+    let m = Moved::new(&db, &files).await;
+    // Both at once, or one after the other's was pushed; and which copy is deleted first.
+    for (at_once, first) in [(true, 0), (true, 1), (false, 0), (false, 1)] {
+        let copies = [new_id(), new_id()];
+        let moved = async |item| {
+            copy_file_to(&db.pool, &files, m.to(item)).await.unwrap();
+            db.record(m.list, item, true).await;
+        };
+        if at_once {
+            tokio::join!(moved(copies[0]), moved(copies[1]));
+        } else {
+            moved(copies[0]).await;
+            moved(copies[1]).await;
+            // The last one has the row, and it goes on standing for the first.
+            let stands_for = db.stands_for(m.list, m.file).await;
+            assert_eq!(stands_for, (copies[1], vec![copies[0]]));
+        }
+        db.age("25 hours").await;
+        assert_eq!(db.clean(&files).await, 0);
+        db.record(m.list, copies[first], false).await;
+        assert_eq!(db.clean(&files).await, 0, "{at_once} {first}");
+        let there = get_file(&db.pool, &files, m.list, m.file, m.user).await;
+        assert!(there.is_ok());
+        db.record(m.list, copies[1 - first], false).await;
+        assert_eq!(db.clean(&files).await, 1);
+        assert!(db.rows(m.list).await.is_empty());
+        assert_eq!(db.rows(m.other).await, [m.file]);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
 #[tokio::test]
 async fn a_file_goes_with_the_last_of_its_records() {
     let Some(db) = Db::new().await else { return };
