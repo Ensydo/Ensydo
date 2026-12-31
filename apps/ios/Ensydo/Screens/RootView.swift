@@ -393,15 +393,7 @@ private struct Tabs: View {
         covered: covered, browsing: ways.tab == .browse, page: ways.pages[ways.tab]?.count ?? 0,
         show: showGuided)
     }
-    .overlay { TipHost(covered: covered) }
-    .overlay { PullField() }
-    .onAppear {
-      pull.calm = {
-        !covered && stack.open.count <= 1 && !session.guide.running && session.tips.next == nil
-          && ways.tip == nil && UIApplication.shared.applicationState == .active
-      }
-    }
-    .onChange(of: covered) { if covered { pull.back() } }
+    .modifier(Pulling(pull: pull, covered: covered, calm: calm))
     .onChange(of: ways.tab) { if ways.tab == .routines { session.guide.went() } }
     // @feature:views.jump-to-recent
     .onAppear { ways.recents = session.recents }
@@ -426,7 +418,6 @@ private struct Tabs: View {
     .environment(card)
     .environment(routine)
     .environment(favourites)
-    .environment(pull)
     .sheet(item: $card.task) {
       TaskCardView(id: $0.id, hub: session.hub).environment(card).says(above: 72, news: true)
         .tint(Tone.primaryText)
@@ -586,6 +577,12 @@ private struct Tabs: View {
     session.crash != nil && !session.saying && session.settings.shown.model != nil
   }
 
+  /// Nothing is over the page, or about to be.
+  private func calm() -> Bool {
+    !covered && stack.open.count <= 1 && !session.guide.running && session.tips.next == nil
+      && ways.tip == nil && UIApplication.shared.applicationState == .active
+  }
+
   private var covered: Bool {
     card.task != nil || card.held != nil || card.day != nil || routine.routine != nil
       || ways.start != nil
@@ -618,6 +615,23 @@ private struct Tabs: View {
 
   private func label(_ name: LocalizedStringKey, _ icon: Icon) -> some View {
     Label { Text(name) } icon: { icon.image() }
+  }
+}
+
+/// What's drawn over the pages and their bar: a tip, and the field a page pulled down brings. One
+/// modifier, for the compiler gives up on a longer chain around the tabs.
+private struct Pulling: ViewModifier {
+  let pull: PullToSearch
+  let covered: Bool
+  let calm: () -> Bool
+
+  func body(content: Content) -> some View {
+    content
+      .overlay { TipHost(covered: covered) }
+      .overlay { PullField() }
+      .onAppear { pull.calm = calm }
+      .onChange(of: covered) { if covered { pull.back() } }
+      .environment(pull)
   }
 }
 
