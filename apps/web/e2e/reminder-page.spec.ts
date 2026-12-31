@@ -21,7 +21,10 @@ test('reminder page: a set chip tapped again takes it away; Other… starts on t
     ]),
   );
   await tasks(a).filter({ hasText: 'Renew passport' }).getByTestId('task-title').click();
-  await a.getByTestId('task-detail').getByRole('button', { name: 'When', exact: true }).click();
+  await a
+    .getByTestId('task-detail')
+    .getByRole('button', { name: /^When\b/ })
+    .click();
   const menu = a.getByTestId('due-editor');
   await menu.locator('[data-row=reminder]').click();
   const start = menu.getByTestId('reminders-start');

@@ -508,7 +508,7 @@ export class RandomUser {
       ['in 3 days', 3],
     ] as const);
     this.#told('for', words, task.title);
-    await this.#press(this.#detail.getByRole('button', { name: 'When', exact: true }));
+    await this.#press(this.#detail.getByRole('button', { name: /^When\b/ }));
     const type = this.page.getByTestId('due-editor').getByTestId('when-type');
     await type.fill(words, { timeout: PRESS });
     await expect(this.page.getByTestId('when-typed')).toBeVisible({ timeout: PRESS });

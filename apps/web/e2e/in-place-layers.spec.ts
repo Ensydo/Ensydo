@@ -181,7 +181,7 @@ test(
           a
             .getByTestId('inline-detail')
             .filter({ visible: true })
-            .getByRole('button', { name: 'When', exact: true })
+            .getByRole('button', { name: /^When\b/ })
             .click(),
       ],
     ];

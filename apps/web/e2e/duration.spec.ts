@@ -12,9 +12,9 @@ test('a timed task has a duration, set on the date menu’s Time page', async ({
 
   const menu = a.getByTestId('due-editor');
   const lengths = menu.getByRole('radiogroup', { name: 'Duration' });
-  await detail.getByRole('button', { name: 'When', exact: true }).click();
+  await detail.getByRole('button', { name: /^When\b/ }).click();
   await menu.getByRole('button', { name: 'Today', exact: true }).click();
-  await detail.getByRole('button', { name: 'When', exact: true }).click();
+  await detail.getByRole('button', { name: /^When\b/ }).click();
   // Without a time its lengths are days: a task over several days (vIohy5ee).
   await menu.getByRole('button', { name: /^Start time/ }).click();
   await expect(lengths.getByRole('radio', { name: '2 days', exact: true })).toBeVisible();
@@ -37,7 +37,7 @@ test('a timed task has a duration, set on the date menu’s Time page', async ({
   await expect(menu).toBeHidden();
 
   // Reopened, it is still there and checked; change it.
-  await detail.getByRole('button', { name: 'When', exact: true }).click();
+  await detail.getByRole('button', { name: /^When\b/ }).click();
   await expect(menu.getByTestId('time-value')).toHaveText(/^10:00( AM)? · 1 h$/);
   await menu.getByRole('button', { name: /^Start time/ }).click();
   await expect(lengths.getByRole('radio', { name: '1 h', exact: true })).toHaveAttribute(

@@ -449,7 +449,9 @@ test('phone: Search floats by the thumb with the cursor in its field, choosing o
     await field.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
   ).toBeGreaterThanOrEqual(16);
   await field.fill('zzz nothing');
-  await expect(search.getByText('No tasks found.')).toBeVisible();
+  await expect(search.getByRole('paragraph').getByText('No tasks found.')).toBeVisible();
+  // Read out too, as the cursor stays in the field
+  await expect(search.getByTestId('search-status')).toHaveText('No tasks found.');
   await a.keyboard.press('Escape');
   await expect(search).toBeHidden();
   // The header has no sync state (5SmQWt3w): only the title and ⋯.
@@ -2851,7 +2853,7 @@ test("phone: the new task's card in place is the task's card: no kind chip, no p
   await sheet.getByTestId('more-expand').tap();
   await a.getByTestId('detail-convert').tap();
   await expect(sheet).toHaveCount(0);
-  await expect(card.getByRole('button', { name: 'When', exact: true })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: /^When\b/ })).toHaveCount(0);
   await title.fill('Bruno likes carrots');
   await title.press('Enter');
   await expect(card).toHaveCount(0);
