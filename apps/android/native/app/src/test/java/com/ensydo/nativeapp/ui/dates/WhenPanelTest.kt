@@ -287,4 +287,34 @@ class WhenPanelTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(emptyList<WhenEdit>(), sent)
     }
+
+    /** The back gesture's finger goes down beside the panel before the system takes it away. */
+    @Test
+    fun theBackGestureFromTheEdgeDropsIt() {
+        show()
+        open()
+        rule.onNodeWithTag("when-type").performTextInput("some")
+        rule.waitForIdle()
+        rule.onRoot().performTouchInput { down(Offset(5f, 300f)); moveBy(Offset(60f, 0f)); cancel() }
+        rule.waitForIdle()
+        assertTrue("back closes it, not the finger", there())
+        androidx.test.espresso.Espresso.pressBack()
+        rule.waitForIdle()
+        assertFalse(there())
+        assertEquals(emptyList<WhenEdit>(), sent)
+    }
+
+    @Test
+    fun aTapOnItAsItGoesDoesNothing() {
+        show()
+        open()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { panel.close() }
+        rule.mainClock.advanceTimeBy(48)
+        assertTrue("still going", there())
+        rule.onNodeWithTag("pick-tomorrow").performTouchInput { down(center); up() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(emptyList<WhenEdit>(), sent)
+    }
 }
