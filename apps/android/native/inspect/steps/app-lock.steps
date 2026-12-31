@@ -28,12 +28,12 @@ key ENTER
 wait 2500
 shot on
 # Another app and back: asked, a no leaves the cover.
-app home
+app leave
 wait 1500
 key APP_SWITCH
 wait 2000
 shot recents
-app home
+app leave
 wait 1500
 app start
 wait 2500
@@ -73,7 +73,7 @@ wait 1500
 type "Half a task"
 wait 800
 shot typed
-app home
+app leave
 wait 1500
 app start
 wait 2500
@@ -87,7 +87,7 @@ key ENTER
 wait 2500
 shot typed-kept
 # Ended by Android in the background: it asks again.
-app home
+app leave
 wait 1500
 app kill
 wait 1500
