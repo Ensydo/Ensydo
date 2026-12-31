@@ -150,6 +150,8 @@ class ShareLinkComposeTest : NotesComposeTest() {
     fun a_choice_says_what_it_is_for_and_its_menu_which_is_on() {
         show(Fake(model()))
         tap("share-link-start")
+        // (How this device shows the list is read off the main thread: "List" until then.)
+        shows("Board")
         val said = rule.onNode(hasTestTag("share-link-layout") and inSight).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].first()
         assertEquals("Board", said.substringAfter(": "))
         tap("share-link-layout")
