@@ -53,7 +53,7 @@ struct SignInView: View {
     _form = State(
       initialValue: SignInForm(
         server: again?.server.absoluteString ?? Self.firstServer,
-        email: Launch.signIn == "mailed" ? "ana@example.com" : again?.email ?? ""))
+        email: ["mailed", "sent"].contains(Launch.signIn) ? "ana@example.com" : again?.email ?? ""))
   }
 
   /// The step the simulator's scripts ask for.
