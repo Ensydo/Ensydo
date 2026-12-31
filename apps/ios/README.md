@@ -114,8 +114,8 @@ swiftc -frontend -parse -swift-version 6 <file>            # on Linux: only the 
 Two workflows run on GitHub's Macs, started by hand on your branch (Actions › Run workflow). They
 aren't part of the merge gate, so look at them yourself.
 
-- **iOS app** (`ios.yml`): builds the app once, then takes the pictures and runs each quarter of the UI
-  tests on a Mac of its own. The artifacts `ios-pictures` and `ios-tests-1` to `ios-tests-4` hold the
+- **iOS app** (`ios.yml`): builds the app once, then takes the pictures and runs each fifth of the UI
+  tests on a Mac of its own. The artifacts `ios-pictures` and `ios-tests-1` to `ios-tests-5` hold the
   pictures, videos and logs, `ios-build` the build's log and `ios-app` the app for another simulator. It also runs by itself when `apps/ios`
   changes on `main` or `next`; on `next` not for a commit whose run by hand was green in every job at
   the first attempt (`packages/release/src/same-tree.ts`).
@@ -125,7 +125,7 @@ aren't part of the merge gate, so look at them yourself.
 Both for the same commit: start only **iOS app**, with `what` set to `both`
 (`gh workflow run ios.yml --ref <branch> -f what=both`), so that the app is built once.
 
-A UI test that takes over a minute gets its seconds in the list in `scripts/shots.sh`: the quarters are
+A UI test that takes over a minute gets its seconds in the list in `scripts/shots.sh`: the parts are
 made about as long as each other by them.
 
 A run takes around 40 minutes and Macs are few: parse the files and run the tests above first, and
