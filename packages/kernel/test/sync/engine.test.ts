@@ -38,6 +38,7 @@ import {
   markSeen,
   markLooked,
   registerDevice,
+  setChecklistMode,
   updateChecklist,
   setAttachmentDeleted,
   PRUNED,
@@ -9467,6 +9468,248 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     await b.sync();
     for (const e of [a, b]) await e.sync();
     for (const e of [a, b]) expect((await fieldsOf(e, copy)).body).toBe('one\ntwo\nthree');
+  });
+
+  it('brings a line written before a move there and back once, though it also comes by the copy between (2YpxOSV5)', async () => {
+    const { server, engines, from, to } = await devices(3);
+    const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    for (const e of engines) await e.sync();
+    await updateItem(b, x, { body: 'one' });
+    const there = await moveTree(a, x, to);
+    const inner = server.transport();
+    let back = '';
+    let between = false;
+    (a as unknown as { transport: Transport }).transport = {
+      ...inner,
+      push: async (req) => {
+        if (!back && req.purges?.length) {
+          // B's line reaches the server before the task's move, which A undoes meanwhile.
+          await b.sync();
+          back = await moveTree(a, there, from);
+        } else if (back && !between && req.records.some((r) => r.id === back)) {
+          // The others know the first copy only: C writes in it, B brings its line there.
+          between = true;
+          // The first one's purge got through, its place back in the list not yet.
+          const { space_id, id, seq } = [...server.records.values()].find((r) => r.id === x)!;
+          await inner.push({ records: [], purges: [{ space_id, id, base_seq: seq }] });
+          await c.sync();
+          await changeChecklist(c, there, { op: 'add', text: 'two', line: 'l1' });
+          await updateItem(b, x, { priority: 1 });
+          await b.sync();
+          await c.sync();
+          await b.sync();
+          await updateItem(a, back, { body: 'one\nthree' });
+        }
+        return inner.push(req);
+      },
+    };
+    for (const e of [a, b, c, a, b, c]) await e.sync();
+    expect(between).toBe(true);
+    for (const e of engines) {
+      const lines = ((await fieldsOf(e, back)).body ?? '').split('\n');
+      expect(lines.sort()).toEqual(['- [ ] two', 'one', 'three']);
+    }
+  });
+
+  it('brings a line written before a move over once, though two devices do and both write on below it (2YpxOSV5)', async () => {
+    const { server, engines, from, to } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await a.sync();
+    await b.sync();
+    await updateItem(b, x, { body: 'one' });
+    await b.sync();
+    const copy = await moveTree(a, x, to);
+    const inner = server.transport();
+    let wrote = false;
+    (a as unknown as { transport: Transport }).transport = {
+      ...inner,
+      push: async (req) => {
+        // A brought B's line over and writes on; B, which brings it over too, is first.
+        if (!wrote && (await fieldsOf(a, copy)).body === 'one') {
+          wrote = true;
+          // Kept on this device until the task is synced.
+          expect(await a.storage.getMeta('carriedTexts')).toContain('"one"');
+          await updateItem(a, copy, { body: 'one\nthree' });
+          if (!server.pushes.some((p) => p.records.some((r) => r.id === copy)))
+            await inner.push({ ...req, purges: [] });
+          const there = [...server.records.values()].find((r) => r.id === x)!;
+          await inner.push({
+            records: [],
+            purges: [{ space_id: there.space_id, id: x, base_seq: there.seq }],
+          });
+          await updateItem(b, x, { priority: 1 });
+          await b.sync();
+          await updateItem(b, copy, { body: 'one\n\ntwo' });
+          await b.sync();
+        }
+        return inner.push(req);
+      },
+    };
+    for (const e of [a, b, a, b]) await e.sync();
+    expect(wrote).toBe(true);
+    for (const e of engines) {
+      const lines = ((await fieldsOf(e, copy)).body ?? '').split('\n').filter(Boolean);
+      expect(lines.sort()).toEqual(['one', 'three', 'two']);
+      expect((await e.storage.getMeta('carriedTexts')) ?? '[]').toBe('[]');
+    }
+  });
+
+  it('brings a line over once where a third device merges what two brought (2YpxOSV5)', async () => {
+    const { server, engines, from, to } = await devices(3);
+    const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    for (const e of engines) await e.sync();
+    await updateItem(b, x, { body: 'one' });
+    await b.sync();
+    const copy = await moveTree(a, x, to);
+    const inner = server.transport();
+    let wrote = false;
+    (a as unknown as { transport: Transport }).transport = {
+      ...inner,
+      push: async (req) => {
+        if (!wrote && (await fieldsOf(a, copy)).body === 'one') {
+          wrote = true;
+          await updateItem(a, copy, { body: 'one\nthree' });
+          if (!server.pushes.some((p) => p.records.some((r) => r.id === copy)))
+            await inner.push({ ...req, purges: [] });
+          const there = [...server.records.values()].find((r) => r.id === x)!;
+          await inner.push({
+            records: [],
+            purges: [{ space_id: there.space_id, id: x, base_seq: there.seq }],
+          });
+          await updateItem(b, x, { priority: 1 });
+          await b.sync();
+          await updateItem(b, copy, { body: 'one\n\ntwo' });
+          await b.sync();
+          // C has B's and writes on too, before A's arrives.
+          await c.sync();
+          await updateItem(c, copy, { body: 'one\n\ntwo\n\nfour' });
+        }
+        return inner.push(req);
+      },
+    };
+    for (const e of [a, c, b, a, c, b]) await e.sync();
+    expect(wrote).toBe(true);
+    for (const e of engines) {
+      const lines = ((await fieldsOf(e, copy)).body ?? '').split('\n').filter(Boolean);
+      expect(lines.sort()).toEqual(['four', 'one', 'three', 'two']);
+    }
+  });
+
+  it('brings a line and the last switch of a checklist over once, though two devices do (2YpxOSV5, TnEimPdQ)', async () => {
+    const { server, engines, from, to } = await devices(3);
+    const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+    const later = () => new Promise((r) => setTimeout(r, 5));
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await setChecklistMode(a, x, { on: true });
+    await changeChecklist(a, x, { op: 'add', text: 'box', line: 'l1' });
+    await setChecklistMode(a, x, { on: false });
+    for (let i = 0; i < 2; i++) for (const e of engines) await e.sync();
+    const copy = await moveTree(a, x, to);
+    await later();
+    // C's switch is older than B's last one, which leaves it as the copy has it.
+    await setChecklistMode(c, x, { on: true });
+    await later();
+    await setChecklistMode(b, x, { on: true });
+    await setChecklistMode(b, x, { on: false });
+    await updateItem(b, x, { body: `${(await fieldsOf(b, x)).body}\none` });
+    await b.sync();
+    const inner = server.transport();
+    let wrote = false;
+    (a as unknown as { transport: Transport }).transport = {
+      ...inner,
+      push: async (req) => {
+        const { body } = await fieldsOf(a, copy);
+        // As above: A brought it over and writes on; B, which brings it over too, is first.
+        if (!wrote && body?.includes('one')) {
+          wrote = true;
+          await updateItem(a, copy, { body: `${body}\nthree` });
+          if (!server.pushes.some((p) => p.records.some((r) => r.id === copy)))
+            await inner.push({ ...req, purges: [] });
+          const there = [...server.records.values()].find((r) => r.id === x)!;
+          await inner.push({
+            records: [],
+            purges: [{ space_id: there.space_id, id: x, base_seq: there.seq }],
+          });
+          await updateItem(b, x, { priority: 1 });
+          await b.sync();
+          await updateItem(b, copy, { body: `${(await fieldsOf(b, copy)).body}\n\ntwo` });
+          await b.sync();
+        }
+        return inner.push(req);
+      },
+    };
+    for (let i = 0; i < 3; i++) for (const e of [a, b, c]) await e.sync();
+    expect(wrote).toBe(true);
+    for (const e of engines) {
+      const { body, checklistMode } = await fieldsOf(e, copy);
+      expect(checklistMode ?? false).toBe(false);
+      const lines = (body ?? '').split('\n').filter(Boolean);
+      expect(lines.sort()).toEqual(['- [ ] box', 'one', 'three', 'two']);
+    }
+  });
+
+  it('brings a line and the last switch of a checklist over, though the task was turned on there before (2YpxOSV5, TnEimPdQ)', async () => {
+    const { engines, from, to } = await devices(3);
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const later = () => new Promise((r) => setTimeout(r, 5));
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await setChecklistMode(a, x, { on: true });
+    await changeChecklist(a, x, { op: 'add', text: 'box', line: 'l1' });
+    for (let i = 0; i < 2; i++) for (const e of engines) await e.sync();
+    await setChecklistMode(a, x, { on: false });
+    const copy = await moveTree(a, x, to);
+    await a.sync();
+    await setChecklistMode(a, copy, { on: true });
+    await updateItem(a, copy, { body: `${(await fieldsOf(a, copy)).body ?? ''}\nthree` });
+    await later();
+    await setChecklistMode(b, x, { on: false });
+    await updateItem(b, x, { body: `${(await fieldsOf(b, x)).body}\none` });
+    for (let i = 0; i < 3; i++) for (const e of [b, ...engines]) await e.sync();
+    for (const e of engines) {
+      const { body, checklistMode } = await fieldsOf(e, copy);
+      expect(checklistMode ?? false).toBe(false);
+      const lines = (body ?? '').split('\n').filter(Boolean);
+      expect(lines.sort()).toEqual(['- [ ] box', 'one', 'three']);
+    }
+  });
+
+  it('keeps no text it brought over to a task whose list goes (2YpxOSV5)', async () => {
+    const { server, engines, from, to } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await a.sync();
+    await b.sync();
+    await updateItem(b, x, { body: 'one' });
+    await b.sync();
+    const copy = await moveTree(a, x, to);
+    const inner = server.transport();
+    let kept = false;
+    (a as unknown as { transport: Transport }).transport = {
+      ...inner,
+      push: async (req) => {
+        if ((await fieldsOf(a, copy)).body === 'one') {
+          kept = true;
+          throw new TypeError('offline');
+        }
+        return inner.push(req);
+      },
+    };
+    await a.sync().catch(() => undefined);
+    expect(kept).toBe(true);
+    expect(await a.storage.getMeta('carriedTexts')).toContain('"one"');
+    await a.deleteSpace(to);
+    expect(await a.storage.getMeta('carriedTexts')).toBe('[]');
+  });
+
+  it('keeps no text it brought over once it is signed out (2YpxOSV5)', async () => {
+    const { engines } = await devices();
+    const [a] = engines as [SyncEngine];
+    await a.storage.setMeta('carriedTexts', '[{"hash":"h","spaceId":"s","text":"one"}]');
+    await a.storage.clear();
+    expect(await a.storage.getMeta('carriedTexts')).toBeFalsy();
   });
 
   it('an undo stays when the answer to the push of what it undid was lost', async () => {

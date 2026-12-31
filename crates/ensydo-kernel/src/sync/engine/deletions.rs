@@ -21,7 +21,7 @@ use super::{
 use crate::ids::new_id;
 use crate::keys::record_ids;
 use crate::merge::{Obj, merge_base, payloads_equal, time_of};
-use crate::moved::{changed_since, former_ids_in, rescued_ids};
+use crate::moved::{CarriedText, changed_since, former_ids_in, rescued_ids};
 use crate::repo::trash::only_taken_back;
 use crate::repo::{fields_of, str_field, type_of};
 use crate::sync::shell::{Shell, ShellRandom};
@@ -128,7 +128,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         copied: &[LocalRecord],
         copies: &[String],
     ) -> Result<()> {
-        self.purge_as(ids, copied, copies, None).await
+        self.purge_as(ids, copied, copies, None).await?;
+        // Not after a move: its copy names what the task did, and joining it to another device's
+        // (`moved/join.rs`) comes right after.
+        if copies.is_empty() {
+            // They're deleted: where this fails, the next sync does it.
+            let _ = self.drop_carried_texts().await;
+        }
+        Ok(())
     }
 
     /// Deletes the finished `copy` of a tick undone at `at`, here now, elsewhere with the next
@@ -696,6 +703,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             } else {
                 Ok(())
             }
+        })
+        .await?;
+        self.update_queue::<CarriedText>(meta::CARRIED_TEXTS, |mut list| {
+            list.retain(|t| t.space_id != space_id);
+            list
         })
         .await?;
         self.let_in(space_id).await

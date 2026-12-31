@@ -229,7 +229,9 @@ export const ChecklistEntrySchema = stamped({
 /**
  * When a value brought over to a moved task was written: `t` is the time it got in the copy, and it
  * holds as long as the value has that one (moved.rs `brought`). `over`: when the value it replaced
- * there was written (moved/later.rs).
+ * there was written (moved/later.rs). The entry of a task's notes, which merge, says something else:
+ * which versions of them were brought over, each a property of its own (the text's hash, and when it
+ * was written; moved/carried.rs). They stay when the notes are edited.
  */
 export const BroughtEntrySchema = stamped({ at: v.string(), over: v.optional(v.string()) });
 
