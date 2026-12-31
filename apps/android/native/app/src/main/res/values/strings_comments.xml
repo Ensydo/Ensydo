@@ -8,6 +8,7 @@
     <string name="comment_edit">Edit comment</string>
     <string name="comment_delete">Delete comment</string>
     <string name="toast_comment_deleted">Comment deleted</string>
+    <string name="comment_gone">This comment couldn’t be found. Nothing was changed.</string>
     <string name="comment_placeholder">Add a comment</string>
     <string name="comment_send">Send comment</string>
     <string name="comment_reply">Reply…</string>
