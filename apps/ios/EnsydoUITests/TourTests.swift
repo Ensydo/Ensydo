@@ -1767,6 +1767,33 @@ nonisolated final class TourTests: XCTestCase {
     print(" | TOTAL \(env["ON"] ?? "row") held \(env["HELD"] ?? "NO") without listener \(env["NOEAR"] ?? "NO"): \(lost) of \(taps) lost")
   }
 
+  /// TRIAL, never to land: a row lifted and dragged, while something happens in the app.
+  @MainActor func testTrialLift() {
+    let env = ProcessInfo.processInfo.environment
+    let mode = env["ATLIFT"] ?? "NO"
+    var lost = 0
+    let turns = 6
+    for turn in 0..<turns {
+      let app = launch("-demo", "YES", "-list", "Groceries", "-atlift", mode)
+      let row = app.descendants(matching: .any)["open Oat milk"].firstMatch
+      see(row, "the list")
+      let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+      let before = Touch.all.count
+      start.press(
+        forDuration: 0.5, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 169)),
+        withVelocity: .slow, thenHoldForDuration: 6)
+      look(0.6)
+      let touch = Touch.all.dropFirst(before).last
+      Touch.tell("lift \(turn), at lift \(mode)", touch)
+      if touch?.carried == nil {
+        lost += 1
+        print(" | NEVER CARRIED at \(Date.now)")
+        for line in touch?.by ?? [] { print(" |   \(line)") }
+      }
+    }
+    print(" | TOTAL at lift \(mode), load \(env["LOAD"] ?? "0"): \(lost) of \(turns) never carried")
+  }
+
   /// TRIAL, never to land: quick taps in the plus's menu, as testHoldingAdd's, each in a new start.
   @MainActor func testTrialPlusMenu() {
     let env = ProcessInfo.processInfo.environment

@@ -53,7 +53,7 @@ enum Stir {
 
   static func look() {
     #if targetEnvironment(simulator)
-      if on { _ = shared.count }
+      if on || UserDefaults.standard.string(forKey: "atlift") == "rows" { _ = shared.count }
     #endif
   }
 
@@ -66,6 +66,21 @@ enum Stir {
     @Observable fileprivate final class Count {
       var count = 0
       var touches = 0
+    }
+
+    /// TRIAL: `-atlift rows|data|block`: what happens just as something is lifted.
+    fileprivate static func lifted() {
+      switch UserDefaults.standard.string(forKey: "atlift") {
+      case "rows":
+        for turn in 0..<15 {
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.1 * Double(turn)) { shared.count += 1 }
+        }
+      case "data":
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { shared.touches += 2 }
+      case "block":
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { Thread.sleep(forTimeInterval: 2) }
+      default: break
+      }
     }
 
     fileprivate static func soon() {
@@ -144,6 +159,7 @@ enum Stir {
       func ended(_ touch: UITouch, lifted: Bool) {
         guard let at = log.indices.last else { return }
         Stir.down = false
+        if lifted { Stir.lifted() }
         if lifted { log[at].lifted = CACurrentMediaTime() } else { log[at].up = touch.timestamp }
         var by: [String] = []
         by.append("what it was on is still in a window: \(touch.view?.window != nil)")

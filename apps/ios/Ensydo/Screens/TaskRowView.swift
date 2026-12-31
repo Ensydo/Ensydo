@@ -166,6 +166,7 @@ struct Holding: ViewModifier {
   var own = true
 
   func body(content: Content) -> some View {
+    let _ = Stir.look()
     let _ = Stir.drew("a row")
     if own {
       if UserDefaults.standard.bool(forKey: "heldrows") {
