@@ -5869,6 +5869,16 @@
         }
       }
     },
+    "Copy a link in this comment": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einen Link in diesem Kommentar kopieren"
+          }
+        }
+      }
+    },
     "Copy codes": {
       "localizations": {
         "de": {
@@ -5905,6 +5915,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link kopieren"
+          }
+        }
+      }
+    },
+    "Copy link in this comment": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link in diesem Kommentar kopieren"
           }
         }
       }
@@ -17097,6 +17117,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Link ist abgelaufen oder wurde schon benutzt. Zeig auf dem anderen Gerät einen neuen."
+          }
+        }
+      }
+    },
+    "That list or task isn’t shared with you, or it’s gone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Liste oder Aufgabe ist nicht mit dir geteilt oder gelöscht."
           }
         }
       }
