@@ -143,7 +143,7 @@ internal fun rememberSignInFields(state: UiState): SignInFields {
     return fields
 }
 
-/** Which server it is, once that's another than Ensydo's own: only then is a server named at all. */
+/** Which server it is, once that's another than Ensydo's own: only then is a server named at all. Plain http is said. */
 @Composable
 private fun ServerLine(server: String, enabled: Boolean, onChange: () -> Unit) {
     if (server == DEFAULT_SERVER) return
@@ -155,7 +155,7 @@ private fun ServerLine(server: String, enabled: Boolean, onChange: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Ico(LucidePaths.Server, c.mutedForeground, 16.dp)
-        Txt(server.substringAfter("://"), Type.row, c.foreground, Modifier.weight(1f), maxLines = atLarge(3, 2))
+        Txt(server.removePrefix("https://"), Type.row, c.foreground, Modifier.weight(1f), maxLines = atLarge(3, 2))
         Txt(change, Type.rowSemibold, c.foreground)
     }
 }
@@ -189,7 +189,8 @@ internal fun SignInBody(
 ) {
     val join = state.join.takeIf { up }
     val busy = state.signingIn
-    val server = fields.server
+    // (The one the page names, also when another was chosen for the log-in since.)
+    val server = join?.server ?: fields.server
     val ready = !busy && server.isNotBlank() && fields.email.isNotBlank() && fields.password.isNotEmpty()
     val send = { if (up) onSignUp(server, fields.email, fields.password) else onSubmit(server, fields.email, fields.password) }
     var more by rememberSaveable { mutableStateOf(false) }
@@ -216,7 +217,7 @@ internal fun SignInBody(
         },
         tag = if (up) "signup-page" else "login-page",
         onBack = onBack,
-        backEnabled = !(up && join == null && busy),
+        backEnabled = !(up && join == null && busy && !state.askingSignUp),
         // @feature:account.sign-up-invite-only
         sub = if (join != null) stringResource(R.string.join_sub, join.host) else if (up) stringResource(R.string.signup_sub) else null,
         subTag = "join-sub".takeIf { join != null },
