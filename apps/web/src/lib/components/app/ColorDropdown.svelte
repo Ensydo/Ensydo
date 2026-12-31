@@ -19,12 +19,15 @@
     label,
     value,
     onchange,
+    named = false,
     testid,
   }: {
     id: string;
     label: string;
     value: string | null;
     onchange: (color: string | null) => void;
+    /** The row it's in says the label already */
+    named?: boolean;
     testid?: string;
   } = $props();
 
@@ -36,12 +39,13 @@
   );
 </script>
 
-{#snippet swatches(spread: boolean)}
+{#snippet swatches(sheet: boolean)}
   <ColorSwatches
     {id}
     {label}
     {value}
-    {spread}
+    spread={sheet}
+    titled={sheet}
     onchange={(c) => {
       onchange(c);
       // A custom colour stays open for its hue.
@@ -68,7 +72,7 @@
 {/snippet}
 
 <div class="flex items-center gap-3">
-  <span class="text-sm font-medium">{label}</span>
+  {#if !named}<span class="text-sm font-medium">{label}</span>{/if}
   {#if phone}
     {@render trigger({
       'aria-haspopup': 'dialog',

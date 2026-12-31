@@ -269,7 +269,11 @@
           <h2 class="min-w-0 flex-1 truncate text-base font-semibold">{shown.name}</h2>
           <SheetDone onclick={() => (openId = null)} />
         </div>
-        <div class="min-h-0 overflow-y-auto overscroll-contain px-3 pb-safe-5" data-sheet-scroll>
+        <!-- (pt-1: room for the edge of the first card) -->
+        <div
+          class="-mt-1 min-h-0 overflow-y-auto overscroll-contain px-3 pt-1 pb-safe-5"
+          data-sheet-scroll
+        >
           <CalendarSettingsDetail calendar={shown} onremoved={() => (openId = null)} />
         </div>
       {/key}
