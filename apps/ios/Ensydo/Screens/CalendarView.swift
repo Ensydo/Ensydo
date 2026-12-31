@@ -53,7 +53,7 @@ struct CalendarView: View {
     .background(Tone.background.ignoresSafeArea())
     .header(
       Words.month(of: shownMonth + "-01"), about: String(shownMonth.prefix(4)), root: tabs != nil,
-      tools: tools, staying: tabs
+      pulls: false, tools: tools, staying: tabs
     ) {
       Glyph(tabs == nil ? .calendar : .calendarRange, 30).foregroundStyle(Tone.view("upcoming"))
     }
