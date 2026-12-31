@@ -60,6 +60,53 @@ enum Stir {
   #endif
 }
 
+/// With `-touches YES`, for the tests and in the simulator only: when a field was to have the focus, had
+/// it and lost it, and when the keyboard came and went, in `/tmp/ensydo-focus.json`. A missing keyboard
+/// says so whether the app never asked or iOS took it away. Times only, no field's words.
+enum FocusLog {
+  static func asked() {
+    #if targetEnvironment(simulator)
+      say("asked for")
+    #endif
+  }
+
+  #if targetEnvironment(simulator)
+    /// By the device's clock, in seconds. scripts/focus.py reads it.
+    private struct Entry: Codable {
+      let at: Double
+      let what: String
+    }
+
+    private static let on = UserDefaults.standard.bool(forKey: "touches")
+    private static var log: [Entry] = []
+    private static var hearing: [any NSObjectProtocol] = []
+
+    fileprivate static func hear() {
+      guard on, hearing.isEmpty else { return }
+      let said: [(Notification.Name, String)] = [
+        (UITextField.textDidBeginEditingNotification, "field has it"),
+        (UITextView.textDidBeginEditingNotification, "field has it"),
+        (UITextField.textDidEndEditingNotification, "field lost it"),
+        (UITextView.textDidEndEditingNotification, "field lost it"),
+        (UIResponder.keyboardDidShowNotification, "keyboard is up"),
+        (UIResponder.keyboardDidHideNotification, "keyboard is gone"),
+      ]
+      hearing = said.map { name, what in
+        NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+          MainActor.assumeIsolated { say(what) }
+        }
+      }
+    }
+
+    private static func say(_ what: String) {
+      guard on else { return }
+      log.append(Entry(at: CACurrentMediaTime(), what: what))
+      try? JSONEncoder().encode(log).write(
+        to: URL(filePath: "/tmp/ensydo-focus.json"), options: .atomic)
+    }
+  #endif
+}
+
 #if targetEnvironment(simulator)
   private struct TouchLog: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView { Listener() }
@@ -94,6 +141,7 @@ enum Stir {
         super.didMoveToWindow()
         guard let window else { return }
         window.addGestureRecognizer(Ear(self))
+        FocusLog.hear()
         write()
       }
 
