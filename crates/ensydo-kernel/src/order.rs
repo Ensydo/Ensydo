@@ -14,224 +14,152 @@ type Result<T> = core::result::Result<T, OrderError>;
 /// `BASE_62_DIGITS`
 const DIGITS: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const ZERO: u16 = b'0' as u16;
+/// The last digit, and the head of the longest keys above.
+const TOP: u16 = b'z' as u16;
+/// The heads: `A` to `Z` below, `a` to `z` above.
+const FIRST: u16 = b'A' as u16;
+const LAST_BELOW: u16 = b'Z' as u16;
+const FIRST_ABOVE: u16 = b'a' as u16;
 
 type Key = Vec<u16>;
 
 fn utf16(s: &str) -> Key {
-    s.encode_utf16().collect()
+    let mut k = Key::with_capacity(s.len());
+    for unit in s.encode_utf16() {
+        k.push(unit);
+    }
+    k
 }
 
 fn text(k: &[u16]) -> String {
     String::from_utf16_lossy(k)
 }
 
-fn err(message: String) -> OrderError {
-    OrderError(message)
+/// An error about `key`. Compiled once, as the steps below are: they're in every app's core.
+#[cold]
+#[inline(never)]
+fn invalid(what: &str, key: &[u16]) -> OrderError {
+    OrderError([what, &text(key)].concat())
 }
 
 /// `getDigitIndex(digits)[c]`: a byte table, so a character outside the digits reads 0. Past
 /// a byte JS reads `undefined`: an error here.
-fn index_of(c: u16) -> Result<i64> {
+fn index_of(c: u16) -> Result<usize> {
     if c > 255 {
-        return Err(err(format!("invalid order key digit: {}", text(&[c]))));
+        return Err(invalid("invalid order key digit: ", &[c]));
     }
-    Ok(DIGITS
-        .iter()
-        .position(|d| u16::from(*d) == c)
-        .and_then(|i| i64::try_from(i).ok())
-        .unwrap_or(0))
+    let at = DIGITS.iter().position(|d| u16::from(*d) == c);
+    Ok(at.unwrap_or(0))
 }
 
-/// `digits[i]`, an error where JS would read `undefined` (a key that isn't one).
-fn digit(i: i64) -> Result<u16> {
-    usize::try_from(i)
-        .ok()
-        .and_then(|i| DIGITS.get(i))
-        .map(|d| u16::from(*d))
-        .ok_or_else(|| err(format!("invalid order key digit: {i}")))
+/// `digits[i]`, for the `i` that are one.
+fn digit(i: usize) -> u16 {
+    DIGITS.get(i).map_or(TOP, |d| u16::from(*d))
 }
 
-fn last(k: &[u16]) -> Option<u16> {
-    k.last().copied()
-}
-
-/// `midpoint(a, b, digits)`
-fn midpoint(a: &[u16], b: Option<&[u16]>, depth: usize) -> Result<Key> {
-    if depth > 10_000 {
-        return Err(err("order key too long".into()));
-    }
-    if let Some(b) = b
-        && a >= b
-    {
-        return Err(err(format!("{} >= {}", text(a), text(b))));
-    }
-    if last(a) == Some(ZERO) || b.is_some_and(|b| last(b) == Some(ZERO)) {
-        return Err(err("trailing zero".into()));
-    }
-    if let Some(b) = b.filter(|b| !b.is_empty()) {
-        let mut n = 0;
-        while Some(a.get(n).copied().unwrap_or(ZERO)) == b.get(n).copied() {
-            n += 1;
+/// `midpoint(a, b, digits)`, put after what's in `out`.
+fn midpoint(out: &mut Key, mut a: &[u16], mut b: Option<&[u16]>) -> Result<()> {
+    for _ in 0..=10_000 {
+        if let Some(b) = b
+            && a >= b
+        {
+            return Err(invalid(&[&text(a), " >= "].concat(), b));
         }
-        if n > 0 {
-            let mut out: Key = b.get(..n).unwrap_or_default().to_vec();
-            out.extend(midpoint(
-                a.get(n..).unwrap_or_default(),
-                Some(b.get(n..).unwrap_or_default()),
-                depth + 1,
-            )?);
-            return Ok(out);
+        if a.last() == Some(&ZERO) || b.is_some_and(|b| b.last() == Some(&ZERO)) {
+            return Err(invalid("trailing zero", &[]));
         }
+        let mut digit_b = DIGITS.len();
+        if let Some(to) = b {
+            // What both start with (`a` as if zeros came after it) stays.
+            let padded = a.iter().chain(std::iter::repeat(&ZERO));
+            let same = to.iter().zip(padded).take_while(|(b, a)| a == b).count();
+            let (start, rest) = to.split_at_checked(same).unwrap_or((to, &[]));
+            if same > 0 {
+                out.extend_from_slice(start);
+                a = a.get(same..).unwrap_or_default();
+                b = Some(rest);
+                continue;
+            }
+            // (Not empty: it's after `a`.)
+            digit_b = index_of(to.first().copied().unwrap_or(ZERO))?;
+        }
+        let digit_a = a.first().map_or(Ok(0), |c| index_of(*c))?;
+        if digit_b > digit_a + 1 {
+            out.push(digit((digit_a + digit_b).div_ceil(2)));
+            return Ok(());
+        }
+        if let Some([first, _, ..]) = b {
+            out.push(*first);
+            return Ok(());
+        }
+        out.push(digit(digit_a));
+        a = a.get(1..).unwrap_or_default();
+        b = None;
     }
-    let digit_a = a.first().map_or(Ok(0), |c| index_of(*c))?;
-    // An empty `b` reads `undefined` in JS: no digit is more than one past `digit_a` then.
-    let digit_b = match b {
-        None => 62,
-        Some(b) => b.first().map_or(Ok(-1), |c| index_of(*c))?,
+    Err(invalid("order key too long", &[]))
+}
+
+/// `getIntegerPart(key)`, by `getIntegerLength(head)`, and what comes after it.
+fn split(key: &[u16]) -> Result<(&[u16], &[u16])> {
+    let head = key.first().copied().unwrap_or(0);
+    let len = match u8::try_from(head) {
+        Ok(h @ b'a'..=b'z') => h - b'a',
+        Ok(h @ b'A'..=b'Z') => b'Z' - h,
+        _ if key.is_empty() => return Err(invalid("invalid order key head: undefined", &[])),
+        _ => return Err(invalid("invalid order key head: ", &[head])),
     };
-    if digit_b - digit_a > 1 {
-        // Math.round(0.5 * (a + b)): halves round up.
-        let sum = digit_a + digit_b;
-        let mid = sum.div_euclid(2) + i64::from(sum.rem_euclid(2) == 1);
-        return Ok(vec![digit(mid)?]);
-    }
-    if let Some(b) = b.filter(|b| b.len() > 1) {
-        return Ok(b.get(..1).unwrap_or_default().to_vec());
-    }
-    let mut out = vec![digit(digit_a)?];
-    out.extend(midpoint(a.get(1..).unwrap_or_default(), None, depth + 1)?);
-    Ok(out)
+    key.split_at_checked(usize::from(len) + 2)
+        .ok_or_else(|| invalid("invalid order key: ", key))
 }
 
-/// `getIntegerLength(head)`
-fn integer_length(head: Option<u16>) -> Result<usize> {
-    let h = head.unwrap_or(0);
-    if (u16::from(b'a')..=u16::from(b'z')).contains(&h) {
-        Ok(usize::from(h - u16::from(b'a')) + 2)
-    } else if (u16::from(b'A')..=u16::from(b'Z')).contains(&h) {
-        Ok(usize::from(u16::from(b'Z') - h) + 2)
-    } else {
-        let head = head.map_or_else(|| "undefined".to_owned(), |h| text(&[h]));
-        Err(err(format!("invalid order key head: {head}")))
-    }
-}
-
-/// `getIntegerPart(key)`
-fn integer_part(key: &[u16]) -> Result<&[u16]> {
-    let n = integer_length(key.first().copied())?;
-    key.get(..n)
-        .ok_or_else(|| err(format!("invalid order key: {}", text(key))))
-}
-
-/// `"A" + digits[0].repeat(26)`: the smallest integer part.
-fn smallest() -> Key {
-    let mut k = vec![u16::from(b'A')];
-    k.extend([ZERO; 26]);
-    k
+/// Whether it's `"A" + digits[0].repeat(26)`: the smallest integer part.
+fn is_smallest(int: &[u16]) -> bool {
+    int.len() == 27 && int.first() == Some(&FIRST) && int.iter().skip(1).all(|d| *d == ZERO)
 }
 
 /// `validateOrderKey(key)`
 fn validate(key: &[u16]) -> Result<()> {
-    if key == smallest().as_slice() {
-        return Err(err(format!("invalid order key: {}", text(key))));
-    }
-    let i = integer_part(key)?;
-    if last(key.get(i.len()..).unwrap_or_default()) == Some(ZERO) {
-        return Err(err(format!("invalid order key: {}", text(key))));
+    if is_smallest(key) || split(key)?.1.last() == Some(&ZERO) {
+        return Err(invalid("invalid order key: ", key));
     }
     Ok(())
 }
 
-/// `validateInteger(int)`
-fn validate_integer(int: &[u16]) -> Result<()> {
-    if int.len() == integer_length(int.first().copied())? {
-        Ok(())
-    } else {
-        Err(err(format!(
-            "invalid integer part of order key: {}",
-            text(int)
-        )))
-    }
-}
-
-/// `incrementInteger(x)`: `None` past the largest.
-fn increment_integer(x: &[u16]) -> Result<Option<Key>> {
-    validate_integer(x)?;
-    let (head, rest) = x
-        .split_first()
-        .ok_or_else(|| err("invalid order key: ".into()))?;
-    let mut digs = rest.to_vec();
-    let mut carry = true;
-    for d in digs.iter_mut().rev() {
-        let next = index_of(*d)? + 1;
-        if next == 62 {
-            *d = ZERO;
-        } else {
-            *d = digit(next)?;
-            carry = false;
-            break;
+/// `incrementInteger(x)` (`up`) and `decrementInteger(x)`, for an integer part ([`split`]):
+/// `None` past the largest and before the smallest.
+fn step(x: &[u16], up: bool) -> Result<Option<Key>> {
+    let mut out = x.to_vec();
+    let (from, to) = if up { (TOP, ZERO) } else { (ZERO, TOP) };
+    for d in out.iter_mut().skip(1).rev() {
+        let i = index_of(*d)?;
+        // (A character that isn't a digit reads 0, as the zero does.)
+        if i == index_of(from)? {
+            *d = to;
+            continue;
         }
-    }
-    if !carry {
-        let mut out = vec![*head];
-        out.extend(digs);
+        *d = digit(if up { i + 1 } else { i - 1 });
         return Ok(Some(out));
     }
-    if *head == u16::from(b'Z') {
-        return Ok(Some(vec![u16::from(b'a'), ZERO]));
-    }
-    if *head == u16::from(b'z') {
+    // All of them went over: the head is the next one, with a digit more or less.
+    let Some(head) = out.first_mut() else {
+        return Ok(None);
+    };
+    if *head == if up { TOP } else { FIRST } {
         return Ok(None);
     }
-    let h = head + 1;
-    if h > u16::from(b'a') {
-        digs.push(ZERO);
+    if up && *head == LAST_BELOW {
+        return Ok(Some(vec![FIRST_ABOVE, ZERO]));
+    }
+    if !up && *head == FIRST_ABOVE {
+        return Ok(Some(vec![LAST_BELOW, TOP]));
+    }
+    *head = if up { *head + 1 } else { *head - 1 };
+    // Above, a later letter has more digits; below, an earlier one.
+    if up == (*head >= FIRST_ABOVE) {
+        out.push(to);
     } else {
-        digs.pop();
+        out.pop();
     }
-    let mut out = vec![h];
-    out.extend(digs);
-    Ok(Some(out))
-}
-
-/// `decrementInteger(x)`: `None` before the smallest.
-fn decrement_integer(x: &[u16]) -> Result<Option<Key>> {
-    validate_integer(x)?;
-    let (head, rest) = x
-        .split_first()
-        .ok_or_else(|| err("invalid order key: ".into()))?;
-    let top = u16::from(b'z');
-    let mut digs = rest.to_vec();
-    let mut borrow = true;
-    for d in digs.iter_mut().rev() {
-        let prev = index_of(*d)? - 1;
-        if prev == -1 {
-            *d = top;
-        } else {
-            *d = digit(prev)?;
-            borrow = false;
-            break;
-        }
-    }
-    if !borrow {
-        let mut out = vec![*head];
-        out.extend(digs);
-        return Ok(Some(out));
-    }
-    if *head == u16::from(b'a') {
-        return Ok(Some(vec![u16::from(b'Z'), top]));
-    }
-    if *head == u16::from(b'A') {
-        return Ok(None);
-    }
-    let h = head - 1;
-    if h < u16::from(b'Z') {
-        digs.push(top);
-    } else {
-        digs.pop();
-    }
-    let mut out = vec![h];
-    out.extend(digs);
     Ok(Some(out))
 }
 
@@ -252,55 +180,37 @@ pub fn generate_key_between(a: Option<&str>, b: Option<&str>) -> Result<String> 
         (Some(a), Some(b)) if a > b => (Some(b), Some(a)),
         other => other,
     };
-    let out = match (&a, &b) {
-        (None, None) => vec![u16::from(b'a'), ZERO],
+    let (mut out, after, before) = match (&a, &b) {
+        (None, None) => return Ok("a0".to_owned()),
         (None, Some(b)) => {
-            let ib = integer_part(b)?;
-            let fb = b.get(ib.len()..).unwrap_or_default();
-            if ib == smallest().as_slice() {
-                let mut out = ib.to_vec();
-                out.extend(midpoint(&[], Some(fb), 0)?);
-                out
-            } else if ib < b.as_slice() {
-                ib.to_vec()
-            } else {
-                decrement_integer(ib)?.ok_or_else(|| err("cannot decrement any more".into()))?
-            }
-        }
-        (Some(a), None) => {
-            let ia = integer_part(a)?;
-            let fa = a.get(ia.len()..).unwrap_or_default();
-            match increment_integer(ia)? {
-                Some(i) => i,
-                None => {
-                    let mut out = ia.to_vec();
-                    out.extend(midpoint(fa, None, 0)?);
-                    out
-                }
-            }
-        }
-        (Some(a), Some(b)) => {
-            let ia = integer_part(a)?;
-            let fa = a.get(ia.len()..).unwrap_or_default();
-            let ib = integer_part(b)?;
-            let fb = b.get(ib.len()..).unwrap_or_default();
-            if ia == ib {
-                let mut out = ia.to_vec();
-                out.extend(midpoint(fa, Some(fb), 0)?);
-                out
-            } else {
-                let i = increment_integer(ia)?
-                    .ok_or_else(|| err("cannot increment any more".into()))?;
-                if i.as_slice() < b.as_slice() {
-                    i
+            let (ib, fb) = split(b)?;
+            if !is_smallest(ib) {
+                let int = if fb.is_empty() {
+                    step(ib, false)?.ok_or_else(|| invalid("cannot decrement any more", &[]))?
                 } else {
-                    let mut out = ia.to_vec();
-                    out.extend(midpoint(fa, None, 0)?);
-                    out
+                    ib.to_vec()
+                };
+                return Ok(text(&int));
+            }
+            (ib.to_vec(), &[][..], Some(fb))
+        }
+        (Some(a), b) => {
+            let (ia, fa) = split(a)?;
+            let same = match b {
+                Some(b) => Some(split(b)?).filter(|(ib, _)| *ib == ia),
+                None => None,
+            };
+            if same.is_none() {
+                match step(ia, true)? {
+                    Some(i) if b.as_ref().is_none_or(|b| i < *b) => return Ok(text(&i)),
+                    None if b.is_some() => return Err(invalid("cannot increment any more", &[])),
+                    _ => {}
                 }
             }
+            (ia.to_vec(), fa, same.map(|(_, fb)| fb))
         }
     };
+    midpoint(&mut out, after, before)?;
     Ok(text(&out))
 }
 
