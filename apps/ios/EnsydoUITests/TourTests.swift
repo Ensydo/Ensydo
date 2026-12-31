@@ -1857,6 +1857,34 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  /// What links to a task is in its menu, and opens from there; without any, so is no item.
+  // @feature:tasks.mentioned-in
+  @MainActor func testMentionedIn() {
+    let app = launch("-demo", "YES", "-mentions", "YES", "-tab", "inbox")
+    let item = app.buttons["Mentioned in (3)"].firstMatch
+    let keys = app.descendants(matching: .any)["open Pick up the keys"].firstMatch
+    for _ in 0..<4 where !(keys.exists && keys.isHittable) { app.swipeUp() }
+    keys.tap()
+    see(app.buttons["more"], "its card")
+    app.buttons["more"].tap()
+    see(item, "what links to it")
+    look(1)
+    item.tap()
+    let meeting = app.buttons["mention Meet the landlord"]
+    see(meeting, "the open one")
+    see(app.buttons["mention Handover checklist"], "the note")
+    XCTAssertEqual(app.buttons["mention Call the landlord"].value as? String, "Done")
+    look(2)
+    // Its card is there instead; nothing links to that one.
+    meeting.tap()
+    see(app.textViews.matching(NSPredicate(format: "value == 'Meet the landlord'")).firstMatch, "its card")
+    look(2)
+    app.buttons["more"].tap()
+    see(app.buttons["Activity"].firstMatch, "the other's menu")
+    look(1)
+    XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mentioned in'")).firstMatch.exists)
+  }
+
   // @feature:history.completed
   // @feature:history.archive
   // @feature:history.trash

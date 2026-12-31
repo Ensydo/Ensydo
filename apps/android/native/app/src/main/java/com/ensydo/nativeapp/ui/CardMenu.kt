@@ -49,6 +49,8 @@ data class CardMenuEntry(
     val page: SheetPageBody? = null,
     /** The menu stays open and shows what it changed (wM1LjWFu); else a tap closes it, as the work goes on in the task. */
     val stays: Boolean = false,
+    /** One of the card's `moreEntries` that can come a frame late: after the card's own, so it moves none of them. */
+    val late: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -69,11 +71,13 @@ fun CardMoreSheet(
     title: String? = null,
     /** What its Set rows show and do. */
     set: MenuSet = MenuSet(),
+    /** Opens another task from a page of it ([SheetNav.openTask]). */
+    onOpenTask: (id: String) -> Unit = {},
 ) {
     val held = rememberHeld(visible, entries)
     val heldSet = rememberHeld(visible, set)
     EnsydoSheet(visible = visible, onDismiss = onDismiss) {
-        CardMenuPages(held, onPick, title?.ifEmpty { null } ?: stringResource(heading), headingTag, heldSet, onDismiss)
+        CardMenuPages(held, onPick, title?.ifEmpty { null } ?: stringResource(heading), headingTag, heldSet, onDismiss, onOpenTask)
     }
 }
 
@@ -94,6 +98,7 @@ internal fun CardMenuPages(
     headingTag: String,
     set: MenuSet = MenuSet(),
     onDismiss: () -> Unit = {},
+    onOpenTask: (id: String) -> Unit = {},
 ) {
     val entries = withMore(all, stringResource(R.string.more))
     // The entries whose pages are open; they stay while those slide out.
@@ -122,7 +127,7 @@ internal fun CardMenuPages(
         val scrolls = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)
         if (page != CardMenuPage.Menu) {
             val id = if (page == CardMenuPage.Sub) shown else deep
-            val nav = SheetNav({ up(page) }, { up(page) }, onDismiss)
+            val nav = SheetNav({ up(page) }, { up(page) }, onDismiss, onOpenTask)
             val body = pageOf(id)
             val from = entry(id)
             if (body != null) {

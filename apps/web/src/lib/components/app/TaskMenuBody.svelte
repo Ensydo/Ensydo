@@ -40,6 +40,7 @@
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import Bell from '@lucide/svelte/icons/bell';
   import BellOff from '@lucide/svelte/icons/bell-off';
+  import Quote from '@lucide/svelte/icons/quote';
   import History from '@lucide/svelte/icons/history';
   import ListPlus from '@lucide/svelte/icons/list-plus';
   import CircleSlash from '@lucide/svelte/icons/circle-slash';
@@ -226,6 +227,7 @@
       menu.addToCalendar ||
       menu.follow ||
       menu.activity ||
+      menu.mentions ||
       menu.wontdo ||
       menu.skip ||
       menu.convert ||
@@ -626,7 +628,7 @@
         <P.Item onSelect={menu.steps} data-testid="more-steps"
           ><ListPlus /> {m.steps_suggest()}</P.Item
         >
-        {#if menu.addToCalendar || menu.follow || menu.activity || menu.wontdo || menu.skip || menu.convert || menu.sections?.list.length || menu.unnest}
+        {#if menu.addToCalendar || menu.follow || menu.activity || menu.mentions || menu.wontdo || menu.skip || menu.convert || menu.sections?.list.length || menu.unnest}
           <P.Separator />
         {/if}
       {/if}
@@ -651,7 +653,13 @@
           {@render shortcut('activity')}
         </P.Item>
       {/if}
-      {#if (menu.addToCalendar || menu.follow || menu.activity) && (menu.wontdo || menu.skip || menu.convert || menu.sections?.list.length || menu.unnest)}
+      {#if menu.mentions}
+        {@const mentions = menu.mentions}
+        <P.Item onSelect={() => setTimeout(mentions.open, 0)} data-testid="more-mentions"
+          ><Quote /> {m.mentioned_in_count({ count: mentions.count })}</P.Item
+        >
+      {/if}
+      {#if (menu.addToCalendar || menu.follow || menu.activity || menu.mentions) && (menu.wontdo || menu.skip || menu.convert || menu.sections?.list.length || menu.unnest)}
         <P.Separator />
       {/if}
       {#if menu.wontdo}

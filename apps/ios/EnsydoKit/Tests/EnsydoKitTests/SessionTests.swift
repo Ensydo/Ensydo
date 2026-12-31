@@ -1035,6 +1035,24 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:tasks.mentioned-in
+  @Test func whatLinksToATask() async throws {
+    let s = try await started()
+    await s.fillDemoMentions()
+    await s.add("Nothing to do with it", from: .other)
+    let inbox = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
+    let list = try await screen(s, .list(inbox.id), as: ListScreen.self) { !$0.parts.isEmpty }
+    let keys = try #require(list.parts.flatMap(\.rows).first { $0.task.title == "Pick up the keys" }?.task.id)
+    let page = try await screen(s, .page(.mentions(keys)), as: Mentions.self) {
+      $0.tasks.count == 3 && $0.tasks.last?.done == true
+    }
+    #expect(page.tasks.map(\.title) == ["Handover checklist", "Meet the landlord", "Call the landlord"])
+    #expect(page.tasks.map(\.note) == [true, false, false])
+    #expect(page.tasks.allSatisfy { $0.listId == inbox.id && $0.listName == "Inbox" })
+    let none = try await screen(s, .page(.mentions(page.tasks[1].id)), as: Mentions.self)
+    #expect(none.tasks.isEmpty)
+  }
+
   /// A write is a read and then a write: closing right after the tap must not cut it in half.
   @Test func closingFinishesTheWriteUnderWay() async throws {
     let s = try await started()
