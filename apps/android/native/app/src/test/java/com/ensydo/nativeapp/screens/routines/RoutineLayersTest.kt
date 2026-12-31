@@ -107,6 +107,18 @@ class RoutineLayersTest : NotesComposeTest() {
 
     // @feature:habits.sidebar
     @Test
+    fun relevantTodayStartsWhereTheOtherRowsDo() {
+        var sheet by mutableStateOf(true)
+        rule.setContent { EnsydoTheme { Column(Modifier.verticalScroll(rememberScrollState())) { RoutineLayers(sampleLayers, {}, {}, sheet = sheet) } } }
+        fun left(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x
+        assertEquals(left("Relevant today"), left("Only me"), 0.5f)
+        sheet = false
+        rule.waitForIdle()
+        assertEquals(left("Relevant today"), left("Only me"), 0.5f)
+    }
+
+    // @feature:habits.sidebar
+    @Test
     fun anAreaHeadingFoldsItsListsAway() {
         var folded by mutableStateOf(emptySet<String>())
         // Scrolled as the sheet does (as the test above).
