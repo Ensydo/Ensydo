@@ -134,6 +134,8 @@ fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit:
     if (m == null || (!shown && panel.up == 0f)) return
     BackHandler(enabled = panel.open) { panel.close() }
     val typed = rememberTypedDate()
+    // Opened again before it was down: what was typed the last time was dropped.
+    LaunchedEffect(panel.open) { if (panel.open) typed.text = "" }
     val edit by rememberUpdatedState(onEdit)
     // A tap beside it only closes it, and goes on with the task: a date typed by then is meant.
     if (panel.open) {
@@ -141,7 +143,7 @@ fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit:
             Modifier.fillMaxSize().testTag("when-panel-beside").pointerInput(panel) {
                 awaitEachGesture {
                     awaitFirstDown().consume()
-                    typed.take { edit(it) }
+                    typed.leave { edit(it) }
                     panel.close()
                     do {
                         val e = awaitPointerEvent()
