@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use ensydo_core::features::batch::Event as BatchEvent;
-use ensydo_core::features::comments::{Event as CommentsEvent, Written};
+use ensydo_core::features::comments::{Event as CommentsEvent, GONE, Written};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::search::AgoUnit;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
@@ -356,6 +356,18 @@ fn wrote(notes: &[SyncOp]) -> Vec<String> {
     }
 }
 
+/// Whether a comments call ended with [`GONE`], nothing written.
+fn gone(notes: &[SyncOp]) -> bool {
+    let said = matches!(
+        notes.first(),
+        Some(SyncOp::Done {
+            call: Call::Batch { ids, .. },
+            error: Some(e),
+        }) if ids.is_empty() && e == GONE
+    );
+    said && !pushes(notes)
+}
+
 /// Whether the call asked for a push.
 fn pushes(notes: &[SyncOp]) -> bool {
     notes.iter().any(|n| matches!(n, SyncOp::PushSoon))
@@ -457,6 +469,7 @@ fn a_deleted_comment_comes_back_on_undo() {
     let delete = |id: &str| CommentsEvent::Delete {
         now: NOON,
         id: id.into(),
+        was: None,
         on: None,
     };
     assert_eq!(wrote(&w.comments(delete("c1"))), vec!["c1"]);
@@ -476,6 +489,7 @@ fn a_deleted_comment_comes_back_on_undo() {
     let restore = CommentsEvent::Restore {
         now: NOON + 1000,
         id: "c1".into(),
+        was: None,
         on: None,
     };
     assert_eq!(wrote(&w.comments(restore.clone())), vec!["c1"]);
@@ -593,7 +607,12 @@ fn the_events_read_as_the_shell_writes_them() {
         let id = "c1".to_owned();
         assert_eq!(
             e,
-            Event::Comments(CommentsEvent::Delete { now: NOON, id, on })
+            Event::Comments(CommentsEvent::Delete {
+                now: NOON,
+                id,
+                was: None,
+                on
+            })
         );
     }
 }
@@ -725,27 +744,52 @@ fn an_edit_of_a_comment_whose_task_has_just_moved_reaches_it() {
         w.comments(CommentsEvent::Delete {
             now: NOON,
             id: "c1".into(),
+            was: None,
             on: on(at),
         });
         assert!(w.fields(&mine)["deletedAt"].is_string());
         w.comments(CommentsEvent::Restore {
             now: NOON,
             id: "c1".into(),
+            was: None,
             on: on(at),
         });
         assert!(w.fields(&mine)["deletedAt"].is_null());
-        // Of two written at the same moment, the one that says what was edited; without that, none.
+        // Of two written at the same moment, the one that says what was shown. Without that it
+        // can't be told, and that's said.
         let fourth = find(&w, "u1", twice, "from u1");
-        let delete = CommentsEvent::Delete {
+        let fifth = find(&w, "u1", twice, "another");
+        let delete = |id: &str, was: Option<&str>| CommentsEvent::Delete {
             now: NOON,
-            id: "c4".into(),
+            id: id.into(),
+            was: was.map(str::to_owned),
             on: on(twice),
         };
-        assert!(wrote(&w.comments(delete)).is_empty());
+        assert!(gone(&w.comments(delete("c4", None))));
+        let notes = w.comments(delete("c5", Some("another")));
+        assert_eq!(wrote(&notes), vec![fifth.clone()]);
+        assert!(w.fields(&fifth)["deletedAt"].is_string());
+        assert!(w.fields(&fourth)["deletedAt"].is_null());
+        let notes = w.comments(CommentsEvent::Restore {
+            now: NOON,
+            id: "c5".into(),
+            was: Some("another".into()),
+            on: on(twice),
+        });
+        assert_eq!(wrote(&notes), vec![fifth.clone()]);
+        assert!(w.fields(&fifth)["deletedAt"].is_null());
         assert_eq!(wrote(&w.comments(edit("c4", on(twice)))), vec![fourth]);
-        // One that's nowhere is nothing: someone else's of that moment stays as it was.
-        assert!(wrote(&w.comments(edit("c9", on("2026-12-16T08:00:00.000Z")))).is_empty());
-        assert!(wrote(&w.comments(edit("c9", None))).is_empty());
+        // One that's nowhere is said to be: someone else's of that moment stays as it was.
+        assert!(gone(
+            &w.comments(edit("c9", on("2026-12-16T08:00:00.000Z")))
+        ));
+        assert!(gone(&w.comments(edit("c9", None))));
+        assert!(gone(&w.comments(CommentsEvent::Restore {
+            now: NOON,
+            id: "c9".into(),
+            was: None,
+            on: None,
+        })));
         find(&w, "u2", at, "from u2");
         assert!(!w.records.contains_key("c1"));
     }

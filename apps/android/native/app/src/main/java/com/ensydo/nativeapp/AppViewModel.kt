@@ -627,7 +627,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // A deleted comment's or a removed calendar's Undo restores it (comments.rs, the
         // calendar feature: the shell's toast).
         if (t.restore.isNotEmpty()) {
-            d.send { event(t.call, "restore").put("now", at).put("id", t.restore).apply { if (t.line.isNotEmpty()) put("line", t.line) }.putWritten(t.on, t.at) }
+            d.send { event(t.call, "restore").put("now", at).put("id", t.restore).apply { if (t.line.isNotEmpty()) put("line", t.line) }.putWritten(t.on, t.at, t.was) }
             return
         }
         undoing = t
@@ -4483,6 +4483,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                             undoing = null
                         } else if (editDidNotFit(note.call, note.error)) {
                             _undo.value = UndoToast(undo = 0, kind = "notSavedFull", count = 0, call = note.call, note = true)
+                        } else if (note.error == COMMENT_GONE) {
+                            // @feature:comments.reply-edit-delete
+                            // In place of "Comment deleted", which it wasn't.
+                            _undo.value = UndoToast(undo = 0, kind = "commentGone", count = 0, call = note.call, note = true)
                         }
                         if (note.call == "sync") {
                             syncDone(false)
@@ -6283,8 +6287,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun deleteComment(taskId: String, comment: CardComment) {
         if (unlockedAs == null) return
         val at = now()
-        driver?.send { event("comments", "delete").put("now", at).put("id", comment.id).putWritten(taskId, comment.at) }
-        _undo.value = UndoToast(undo = 0, kind = "commentDeleted", count = 1, call = "comments", restore = comment.id, on = taskId, at = comment.at)
+        driver?.send { event("comments", "delete").put("now", at).put("id", comment.id).putWritten(taskId, comment.at, comment.body) }
+        _undo.value = UndoToast(undo = 0, kind = "commentDeleted", count = 1, call = "comments", restore = comment.id, on = taskId, at = comment.at, was = comment.body)
     }
 
     /** Removes external calendar [id] (the calendar feature's `remove`), with the web's toast; its Undo puts it back. */

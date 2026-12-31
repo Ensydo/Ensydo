@@ -109,6 +109,7 @@ fun undoText(t: UndoToast): String? {
             pluralStringResource(R.plurals.toast_batch_unnested, t.count, t.count)
         }
         "commentDeleted" -> stringResource(R.string.toast_comment_deleted)
+        "commentGone" -> stringResource(R.string.comment_gone)
         // @feature:history.trash
         "taskPurged", "listPurged" -> stringResource(R.string.toast_purged)
         "trashEmptied" -> stringResource(R.string.toast_trash_emptied)
