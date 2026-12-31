@@ -612,6 +612,20 @@ network_back() {
   done
   echo "the phone's network didn't come back in 30 s" >&2
 }
+# Leaves the app with Home and opens it again as the launcher does, just as it was.
+leave_and_return() {
+  local front
+  adb shell input keyevent KEYCODE_HOME
+  for _ in $(seq 1 40); do
+    front=$(adb shell dumpsys activity activities | grep -m1 topResumedActivity || true)
+    [[ $front == */* && $front != *"$PKG"* ]] && break
+    sleep 0.5
+  done
+  [[ $front == */* && $front != *"$PKG"* ]] || { echo "Home didn't leave the app: $front" >&2; return 1; }
+  # (The launcher is in front before Android is done putting the app away.)
+  sleep 2
+  adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n "$PKG/.MainActivity" > /dev/null
+}
 # Sends the app to the background and ends its process, as Android does to an app in the
 # background (not a force-stop: that would take its alarms and jobs away, as no user does).
 kill_app() {
