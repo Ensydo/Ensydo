@@ -919,7 +919,7 @@
                 onclick={subtasks.ontoggle}
               >
                 <ChevronRight class="size-3 motion-chevron {subtasks.folded ? '' : 'rotate-90'}" />
-                <span aria-hidden="true">{done}/{total}</span>
+                {done}/{total}
               </button>
             {:else}
               <span
