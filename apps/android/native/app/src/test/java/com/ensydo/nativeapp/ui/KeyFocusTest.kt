@@ -6,6 +6,7 @@ import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -79,12 +80,12 @@ class KeyFocusTest : NotesComposeTest() {
     private fun list() = show {
         val input = LocalInputModeManager.current
         val touch = object : InputModeManager {
-            override val inputMode = InputMode.Touch
+            override val inputMode get() = if (touched) InputMode.Touch else input.inputMode
             override fun requestInputMode(inputMode: InputMode) = false
         }
-        CompositionLocalProvider(LocalPageFocus provides rememberPageFocus(), LocalInputModeManager provides if (touched) touch else input) {
+        CompositionLocalProvider(LocalPageFocus provides rememberPageFocus(), LocalInputModeManager provides touch) {
             Box(Modifier.fillMaxSize()) {
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 64.dp)) {
                     items(listOf("a", "b", "c"), key = { it }) { id -> Box(Modifier.fillMaxWidth().height(48.dp).tap { open = TaskRow(id, id, done = false, listId = "inbox") }.testTag("row-$id")) }
                 }
                 open?.let { task -> key(task.id) {
@@ -157,6 +158,23 @@ class KeyFocusTest : NotesComposeTest() {
         rule.runOnUiThread { open = TaskRow("b", "b", done = false, listId = "inbox") }
         rule.waitForIdle()
         assertEquals(null, focused())
+    }
+
+    // @feature:tasks.open-details
+    @Test
+    fun theFirstKeyAfterAFingerGoesToTheCardNotTheVeil() {
+        touched = true
+        list()
+        rule.runOnUiThread { open = TaskRow("b", "b", done = false, listId = "inbox") }
+        rule.waitForIdle()
+        // Android hands the window's focus out anew as a key ends the touch mode.
+        rule.runOnUiThread {
+            touched = false
+            view.clearFocus()
+            view.requestFocus()
+        }
+        rule.waitForIdle()
+        assertEquals("card-check", focused())
     }
 
     // @feature:calendar.views
