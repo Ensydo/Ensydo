@@ -10,7 +10,7 @@ import {
   type Task,
   type View,
 } from '@ensydo/kernel';
-import { m } from './i18n';
+import { getLocale, m } from './i18n';
 
 export type {
   Calendar,
@@ -79,6 +79,8 @@ export async function inboxFor(
 
 /** The Inbox's name, in the app's language */
 export const inboxName = () => m.list_inbox();
+/** Whether the app speaks German: a shopping list's groups are named in its language */
+export const german = () => getLocale() === 'de';
 
 /**
  * The view of these records, built at once (`ViewBuilder` keeps one up to date). `spaces`: the
@@ -87,7 +89,7 @@ export const inboxName = () => m.list_inbox();
 export const project = (
   records: Iterable<LocalRecord>,
   spaces: readonly SpaceInfo[] | null = null,
-): View => projectView(records, { inboxName, spaces: () => spaces });
+): View => projectView(records, { inboxName, german, spaces: () => spaces });
 
 /**
  * A list as `project` shows it, from its own space's records only (its tasks, sections and

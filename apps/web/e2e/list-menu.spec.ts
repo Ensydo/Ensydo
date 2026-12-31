@@ -11,7 +11,7 @@ const rows = (page: Page) =>
   page
     .getByRole('menu')
     .last()
-    .locator('[role=menuitem], [role=separator]')
+    .locator('[role=menuitem], [role=menuitemcheckbox], [role=separator]')
     .evaluateAll((els) =>
       // (A line at the start or end, or next to another, is hidden: the Separator components.)
       els
@@ -46,6 +46,7 @@ test('list menus: the same groups in the sidebar and the header, Move to area, n
     .toEqual([
       'Open in new tab',
       'Edit',
+      'Shopping list',
       'Share…',
       'Copy link',
       'Move to area',
@@ -64,6 +65,7 @@ test('list menus: the same groups in the sidebar and the header, Move to area, n
       'Filter tasks F',
       'Edit',
       'Add description',
+      'Shopping list',
       'Share…',
       'Copy link',
       'Move to area',

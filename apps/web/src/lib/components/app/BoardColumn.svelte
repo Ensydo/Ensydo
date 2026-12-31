@@ -7,6 +7,7 @@
   import { sortTasks } from '#lib/arrange.js';
   import { m } from '#lib/i18n.js';
   import { groupLook } from '#lib/group-look.js';
+  import { groupIcon } from '#lib/shopping-lists.svelte.js';
   import { slowed } from '#lib/animation-speed.js';
   import { CLOSE_MS } from '#lib/motion.svelte.js';
   import type { Section, Task } from '#lib/tasks.js';
@@ -125,11 +126,13 @@
     />
   {:else if group.section}
     {@const section = group.section}
-    {@const at = list!.sections.findIndex((s) => s.id === section.id)}
+    {@const at = model.sections.findIndex((s) => s.id === section.id)}
     <!-- Dragged by its heading; the section's menu has the same for the keyboard (Move left). -->
     <div {@attach handle} data-column-handle class="cursor-pointer">
       <SectionHeader
         {section}
+        icon={groupIcon(list!, section)}
+        iconClass="text-muted-foreground"
         count={group.tasks.length}
         collapsed={false}
         bind:renaming={
@@ -141,7 +144,7 @@
         horizontal
         tint={list!.color}
         onmove={(dir) => void lists.moveSection(section, dir)}
-        canmove={[at > 0, at < list!.sections.length - 1]}
+        canmove={[at > 0, at < model.sections.length - 1]}
         onaddbeside={lists.canAddSection
           ? (dir) => void lists.addSection({ section, dir })
           : undefined}

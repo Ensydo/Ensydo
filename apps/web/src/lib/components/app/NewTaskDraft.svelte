@@ -122,7 +122,11 @@
   let kind = $state<'task' | 'note'>(untrack(() => startKind));
   /** A save not done after this long is taken for stuck (what was written is kept meanwhile) */
   const SAVE_STUCK_MS = 10_000;
-  const firstSection = (id: string) => lists.find((l) => l.id === id)?.sections[0]?.id ?? null;
+  /** A list's first section; none for a shopping list, which finds the group itself (MwduwHc4) */
+  const firstSection = (id: string) => {
+    const l = lists.find((l) => l.id === id);
+    return (!l?.shopping && l?.sections[0]?.id) || null;
+  };
   /**
    * The lists a task can go into, which "~name" names: never an area (it holds lists, no tasks),
    * so with an area and a list of one name, "~name" is the list; nor one made for a routine.
