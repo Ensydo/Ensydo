@@ -63,6 +63,8 @@ struct Edit {
     pushed: bool,
     /// Its user could write there: it must not get lost.
     sure: bool,
+    /// Its user was made one who can only look before it was sent: it's in their drafts.
+    viewed: bool,
     /// How often a repeating task had moved on then.
     occurrence: u64,
     /// The lists whose copies of the task had it at the last look before one was deleted for
@@ -547,6 +549,14 @@ impl Run {
             .collect()
     }
 
+    /// Whether the server lets `user` only look at `space`.
+    fn may_only_look(&self, user: &str, space: &str) -> bool {
+        self.server.count(&format!(
+            "select count(*) from space_members \
+             where user_id = '{user}' and space_id = '{space}' and role = 'viewer'"
+        )) == 1
+    }
+
     /// Whether the server lets `person` write in `space` (their own new list isn't there yet).
     fn may_write(&self, person: usize, space: &str) -> bool {
         let user = &self.accounts[person].user_id;
@@ -567,6 +577,11 @@ impl Run {
         let people: Vec<usize> = self.devices.iter().map(|d| d.person).collect();
         let lost: BTreeSet<_> = before.difference(&self.writers).cloned().collect();
         self.shut_out.extend(lost.iter().cloned());
+        let viewed: BTreeSet<_> = lost
+            .iter()
+            .filter(|(user, space)| self.may_only_look(user, space))
+            .cloned()
+            .collect();
         self.watch(&records);
         for (d, held) in self.devices.iter().zip(&records) {
             let comments = held.iter().filter_map(|(id, r)| {
@@ -597,7 +612,9 @@ impl Run {
                 .filter(|e| !e.pushed)
             {
                 // Lost first: what this very step pushed was pushed before nobody else's step.
-                if lost.contains(&(users[people[e.phone]].clone(), e.space.clone())) {
+                let there = (users[people[e.phone]].clone(), e.space.clone());
+                if lost.contains(&there) {
+                    e.viewed = e.sure && viewed.contains(&there);
                     e.sure = false;
                 }
                 // (Not the activity log's entry of it, which may stay here a while.)
@@ -681,6 +698,7 @@ impl Run {
             space: space.to_owned(),
             pushed: false,
             sure: sure.get(space).copied().unwrap_or(true),
+            viewed: false,
             occurrence: 0,
             held: BTreeSet::new(),
         };
@@ -1513,6 +1531,7 @@ impl Run {
                 seen: Some(fields(&item.payload)["title"].clone()),
                 phone: d,
                 sure: sure && self.may_write(self.devices[d].person, &now.space),
+                viewed: false,
                 space: now.space,
                 pushed: false,
                 occurrence: 0,
@@ -1846,6 +1865,14 @@ impl Run {
                     })
                     .collect()
             };
+            for (name, e) in unsent_of_viewers(t) {
+                counted.push("unsent of one who may only look now");
+                if !kept.contains(&e.stamp) {
+                    problems.push(format!(
+                        "{key}: {name} is in no draft of its writer ({e:?})"
+                    ));
+                }
+            }
             let kept_on = |e: &Edit| e.sure && !self.let_go.contains(&e.stamp);
             let sure = t.fields.values().flatten().any(kept_on);
             if copies.is_empty() {
@@ -2083,6 +2110,27 @@ fn has_edit(p: &Obj, e: &Edit) -> bool {
     holds || line.is_some_and(|line| notes_of(&f).any(|l| l == line))
 }
 
+/// The last changes of a task that hadn't left their device when their user was made one who can
+/// only look, by what they changed.
+fn unsent_of_viewers(t: &Task) -> Vec<(String, &Edit)> {
+    let fields = t.fields.iter().map(|(name, e)| ((*name).to_owned(), e));
+    let comments = t.comments.iter().map(|(name, e)| (name.clone(), e));
+    let last = |edits: &[Edit], e: &Edit| {
+        !edits
+            .iter()
+            .any(|o| o.phone == e.phone && o.stamp > e.stamp)
+    };
+    fields
+        .chain(comments)
+        .flat_map(|(name, edits)| {
+            edits
+                .iter()
+                .filter(|e| e.viewed && !e.pushed && last(edits, e))
+                .map(move |e| (name.clone(), e))
+        })
+        .collect()
+}
+
 /// A problem when what's there now of something given `edits` is none of what may be: the last
 /// one by its time for a task never moved; else one nobody replaced having seen it.
 fn missing(
@@ -2155,6 +2203,7 @@ fn an_edit_that_was_sent_waits_nowhere() {
         space: String::new(),
         pushed: false,
         sure: true,
+        viewed: false,
         occurrence: 0,
         held: BTreeSet::new(),
     };
