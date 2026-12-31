@@ -1,0 +1,22 @@
+# Switches the app's lock on in Settings, for the scripts that need it; the phone has a PIN then.
+outside pin
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+reach settings-section-privacy
+tap settings-section-privacy
+wait 1500
+reach settings-app-lock
+tap settings-app-lock
+wait 2500
+type "1234"
+key ENTER
+wait 2500
+shot on
+back
+wait 900
+back
+wait 900
