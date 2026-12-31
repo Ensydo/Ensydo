@@ -10,9 +10,17 @@ import Synchronization
 struct HeldMenu<Items: View, Label: View>: View {
   @ViewBuilder let items: Items
   @ViewBuilder let label: Label
+  /// What a tap does; the menu is there when it's held.
+  var primaryAction: (() -> Void)?
 
   var body: some View {
-    Held { Menu { items } label: { label } }
+    Held {
+      if let primaryAction {
+        Menu { items } label: { label } primaryAction: { primaryAction() }
+      } else {
+        Menu { items } label: { label }
+      }
+    }
   }
 }
 
