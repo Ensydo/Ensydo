@@ -24,6 +24,7 @@ enum Tone {
   static let viewStart = Color(light: 0xFFAD46FF, dark: 0xFFAD46FF)
   static let viewNotes = Color(light: 0xFF0084D1, dark: 0xFF00A6F4)
   static let subtleForeground = Color(light: 0xB3737373, dark: 0xB39E9EA5)
+  static let otherMonth = Color(light: 0xFF696969, dark: 0xB39E9EA5)
   static let fillQuiet = Color(light: 0x0F0A0A0A, dark: 0x0FEBEBED)
   static let outline = Color(light: 0x1A0A0A0A, dark: 0x1AEBEBED)
   static let state = Color(light: 0xFF2B2E33, dark: 0xFFDADEE5)
