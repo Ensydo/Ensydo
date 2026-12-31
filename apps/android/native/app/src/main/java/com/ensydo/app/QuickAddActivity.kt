@@ -356,7 +356,8 @@ class QuickAddActivity : Activity() {
         stopListening()
         val i = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val more = body.text.toString().trim()
-        if (link.isNotEmpty() || more.isNotEmpty()) {
+        // (While the app is locked a title too: a share is kept at once, a draft would wait for the unlocking in memory alone.)
+        if (link.isNotEmpty() || more.isNotEmpty() || AppLock.of(this).shut() && text().isNotBlank()) {
             // The app's own share: the task is made with its link and description and opened.
             i.setAction(Intent.ACTION_SEND)
                 .setType("text/plain")

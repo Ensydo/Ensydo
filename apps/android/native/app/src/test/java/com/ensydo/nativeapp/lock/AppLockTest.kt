@@ -216,6 +216,19 @@ class AppLockTest {
         assertTrue(after.locked.value)
     }
 
+    /** Long after the photo, in the middle of using the app. */
+    @Test
+    fun aNotificationTappedAfterThePhotosWayBackAsksNothing() {
+        val lock = on()
+        lock.leavesForResult()
+        lock.left(window)
+        lock.came(window)
+        lock.resumed()
+        now += 20 * 60_000
+        lock.newIntent()
+        assertFalse(lock.locked.value)
+    }
+
     @Test
     fun aNotificationTappedWithinTheTimeChosenAsksNothing() {
         val lock = on(LockAfter.OneMinute)
