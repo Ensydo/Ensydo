@@ -806,10 +806,20 @@ const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-
   }
   .sheet {
     --fold: 44px;
-    background: var(--brand-gradient);
+    clip-path: none;
     color: var(--brand-ink);
     border-radius: 20px;
     padding: 30px clamp(20px, 3vw, 36px) 128px;
+  }
+  /* The fill has the fold's clip, not the sheet: a clip is a stacking context, and the text
+     couldn't rise above the phone's shadow */
+  .sheet::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--brand-gradient);
+    clip-path: polygon(0 0, calc(100% - var(--fold)) 0, 100% var(--fold), 100% 100%, 0 100%);
   }
   .highlights {
     list-style: none;
