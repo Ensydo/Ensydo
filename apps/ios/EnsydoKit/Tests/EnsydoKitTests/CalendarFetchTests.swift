@@ -208,7 +208,12 @@ final class TinyHost: @unchecked Sendable {
     Thread.detachNewThread { [self] in
       while true {
         let one = accept(fd, nil, nil)
-        guard one >= 0 else { return }
+        guard one >= 0 else {
+          // Only here, where nothing takes from it any more: once closed, its number can be the
+          // next host's, whose requests this one would then answer.
+          close(fd)
+          return
+        }
         guard let said = answer(whole ? Self.request(one) : Self.path(one)) else {
           lock.withLock { silent.append(one) }
           continue
@@ -246,8 +251,8 @@ final class TinyHost: @unchecked Sendable {
     lock.withLock {
       guard open else { return }
       open = false
+      // Ends the `accept`, and with it the thread.
       shutdown(socket, Int32(SHUT_RDWR))
-      close(socket)
       silent.forEach { close($0) }
     }
   }
