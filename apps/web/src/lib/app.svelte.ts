@@ -655,6 +655,13 @@ class App {
     const { stopBackground } = await import('./native/background-lock');
     this.goOn = await stopBackground();
   }
+  /** The popup's queue, before a sign-out; one that hangs doesn't keep the user from leaving. */
+  private async applyLeftQueue() {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<void>((done) => (timer = setTimeout(done, 5_000)));
+    await Promise.race([this.applyNativeQueue(), late]);
+    clearTimeout(timer);
+  }
   private letBackground() {
     this.goOn?.();
     this.goOn = null;
@@ -741,10 +748,11 @@ class App {
     try {
       // Edits still in the queue are stored with the profile (9iibZyYQ).
       await storePending();
-      await this.engine?.flushHistory();
       // So is what the popup queued: it goes with the snapshot (forget).
       await this.stopBackground();
-      await this.applyNativeQueue();
+      await this.applyLeftQueue();
+      // After both: their history is stored too.
+      await this.engine?.flushHistory();
       await this.loop.running?.catch(() => {});
       const me = this.me!;
       this.stop();
@@ -765,12 +773,13 @@ class App {
       // Edits still in the queue are stored first, so the last sync takes them and the count of
       // changes not synced yet has them (9iibZyYQ).
       await storePending();
-      await this.engine?.flushHistory();
       // The extension's background page too: it doesn't open the database again once that's
       // deleted. What it hadn't applied yet of what the popup queued is applied here instead, so
       // the sync and the count below have it.
       await this.stopBackground();
-      await this.applyNativeQueue();
+      await this.applyLeftQueue();
+      // After both, so the last sync takes their history along.
+      await this.engine?.flushHistory();
       // A sync still going (the start's) may write after this one's push, in its housekeeping:
       // this one starts once it's over.
       await this.loop.running?.catch(() => {});
@@ -784,7 +793,11 @@ class App {
       // Files that aren't up yet are lost with it as well (waiting.ts).
       const changes = this.local ? 1 : await this.unsynced();
       // So does what the popup queued and couldn't be applied yet.
-      const queued = (await native.queue()).length;
+      // (Unreadable: something may be in it, so it asks; `force` still gets through.)
+      const queued = await native.queue().then(
+        (entries) => entries.length,
+        () => 1,
+      );
       const unsynced = changes + queued + (this.local ? 0 : await countWaiting(this.db));
       if (unsynced > 0 && !force) {
         this.logoutPending = unsynced;
