@@ -173,13 +173,21 @@ look() {
   xcrun simctl io "$sim" screenshot "$out/$name-dark.png" 2>/dev/null
   xcrun simctl ui "$sim" appearance light
 }
-# screens <file>: every one it lists.
+# screens <file>: every one it lists. Two that look the same: one of them didn't open.
 screens() {
+  local seen="" sum same
   while IFS='|' read -r name arguments; do
     case $name in '' | '#'*) continue ;; esac
     # The list's words, as a shell would split them.
     eval "words=($arguments)"
     look "$name" "${words[@]+"${words[@]}"}" </dev/null
+    sum=$(shasum "$out/$name-light.png" | cut -d ' ' -f 1)
+    same=$(grep -m1 "^$sum " <<<"$seen" | cut -d ' ' -f 2 || true)
+    if [ -n "$same" ]; then
+      echo "error: the picture of $name is the one of $same: it didn't open" >&2
+      status=1
+    fi
+    seen+="$sum $name"$'\n'
   done <"$1"
 }
 xcrun simctl ui "$sim" appearance light
@@ -205,7 +213,7 @@ swift inspect/backup.swift "$(xcrun simctl get_app_container "$sim" com.ensydo.i
 
 # No server: a cold start shows the same Today.
 kill "$(cat "$server/server.pid")"
-look today-offline
+look today-offline -tab today
 echo "inspected after $SECONDS s"
 crashes
 exit "$status"
