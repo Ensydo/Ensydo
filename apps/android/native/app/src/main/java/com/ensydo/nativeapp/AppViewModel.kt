@@ -4559,6 +4559,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         }
                         // An Add of a profile's tasks that failed for now tries once more.
                         localMove.synced()
+                        attachments.sendImported()
                         accountInbox()
                         uploadReminders()
                         wakeOnce()

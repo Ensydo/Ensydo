@@ -108,7 +108,7 @@ class KeepImportComposeTest : NotesComposeTest() {
         assertFalse(opened.single().isOpen)
         await { shown("import-keep-done") }
         node("import-keep-done").assertTextEquals(
-            "Brought in: 4 notes. 1 was here already. 1 picture or file goes up in the background. " +
+            "Brought in: 4 notes. 1 was here already, or is in the trash. 1 picture or file follows in the background. " +
                 "1 picture or file didn't come in: it can't be read, or there's no room for it. Import the file again to try once more.",
         )
         assertFalse(shown("import-keep-progress"))

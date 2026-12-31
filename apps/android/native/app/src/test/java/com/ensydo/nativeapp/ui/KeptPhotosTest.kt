@@ -133,6 +133,74 @@ class KeptPhotosTest : NotesComposeTest() {
         assertEquals(1, hub.kept.value.size)
     }
 
+    /** What [a] keeps of an import of [names], all for one note; the start's sweep is done. Returns how many it couldn't keep. */
+    private fun import(a: AttachActions, vararg names: String): Int {
+        val all = names.mapIndexed { i, name -> KeepAttach("note", "Keep/$name", name, "image/webp", "2020-01-01T00:00:00.00${i}Z") }
+        return runBlocking { a.attachImported(all, { it.byteInputStream() }) {} }
+    }
+
+    // @feature:import.google-keep
+    @Test
+    fun anImportsPicturesGoUpByThemselvesAfterASyncAsTheImportSaidThem() {
+        val hub = FilesHub()
+        val a = actions(hub).also { it.sweep(now = 1) }
+        assertEquals(0, import(a, "a", "b"))
+        attached(hub, "failed", "unreachable")
+        attached(hub, "failed", "unreachable")
+        assertEquals(2, hub.kept.value.count { it.imported })
+        // One at a time, and no more once one fails.
+        a.sendImported()
+        a.sendImported()
+        assertEquals(3, sent.size)
+        attached(hub, "attached")
+        assertEquals(4, sent.size)
+        attached(hub, "failed", "unreachable")
+        assertEquals(4, sent.size)
+        // After a restart too: with its own time and type, and only once on its note.
+        val next = FilesHub()
+        actions(next).sweep(now = 5)
+        val again = sent.last()
+        assertEquals(5, sent.size)
+        assertEquals("2020-01-01T00:00:00.001Z", again.getString("addedAt"))
+        assertEquals("image/webp", again.getString("kind"))
+        assertTrue(again.getBoolean("once"))
+        // Refused: that needs a tap.
+        attached(next, "failed", "quota")
+        assertEquals(listOf(false), next.kept.value.map { it.imported })
+    }
+
+    // @feature:import.google-keep
+    @Test
+    fun aSecondImportLeavesOutThePicturesThatWaitHere() {
+        val hub = FilesHub()
+        val a = actions(hub).also { it.sweep(now = 1) }
+        assertEquals(0, import(a, "a"))
+        // While it goes up, and once that failed; the new one comes.
+        assertEquals(0, import(a, "a", "b"))
+        attached(hub, "failed", "unreachable")
+        attached(hub, "failed", "unreachable")
+        assertEquals(0, import(a, "a", "b"))
+        assertEquals(listOf("a", "b"), sent.map { it.getString("name") })
+        assertEquals(listOf("a", "b"), hub.kept.value.map { it.name })
+    }
+
+    // @feature:import.google-keep
+    @Test
+    fun anImportsPictureThatKeepsFailingWaitsForATap() {
+        val hub = FilesHub()
+        val a = actions(hub).also { it.sweep(now = 1) }
+        import(a, "a")
+        attached(hub, "failed", "unreachable")
+        repeat(9) {
+            val before = sent.size
+            a.sendImported()
+            if (sent.size > before) attached(hub, "failed", "unreachable")
+        }
+        assertEquals(1 + 5, sent.size)
+        a.retry(hub.kept.value.single().path, now = 9)
+        assertEquals("2020-01-01T00:00:00.000Z", sent.last().getString("addedAt"))
+    }
+
     // @feature:capture.share-target
     // A kept share's files wait for the start's sweep, which would take them for an earlier run's.
     @Test

@@ -155,6 +155,7 @@ export const payloadFixtures: Fixture[] = [
       completedBy: id(51),
       cancelled: false,
       occurrence: 4,
+      importedFrom: 'keep:1766000000000000',
       formerIds: [id(60), id(61)],
       broughtAt: { title: { t: hlc(9), fields: { at: hlc(7), later: 'kept' } } },
       estimate: { minutes: 30 },

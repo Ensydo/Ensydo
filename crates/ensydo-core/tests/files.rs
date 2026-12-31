@@ -505,6 +505,7 @@ impl World {
             name: FileName("gate.txt".into()),
             kind: String::new(),
             added_at: None,
+            once: false,
         });
     }
 
@@ -610,6 +611,7 @@ fn json_shapes() {
             name: FileName("a.txt".into()),
             kind: String::new(),
             added_at: None,
+            once: false,
         })
     );
     assert!(!format!("{event:?}").contains("a.txt"), "{event:?}");
@@ -853,6 +855,7 @@ fn an_added_at_given_to_attach_is_the_entrys_and_the_cards() {
         name: FileName("edited.png".into()),
         kind: "image/png".into(),
         added_at: Some(AT.into()),
+        once: false,
     });
     w.upload(200, b"");
     let id = attached(&w);
@@ -896,6 +899,33 @@ fn an_added_at_given_to_attach_is_the_entrys_and_the_cards() {
         assert_eq!(card.attachments[0].id, id);
         assert_eq!(card.attachments[0].added_at.as_deref(), Some(AT));
     }
+}
+
+/// An import's picture that's here already, as the app ended before it was told (qBqE1nsP).
+#[test]
+fn an_imports_file_goes_on_its_note_once() {
+    const AT: &str = "2020-09-13T12:26:40.001Z";
+    let mut w = World::with_task();
+    w.disk.insert(SRC.into(), b"pixels".to_vec());
+    let event = |now: i64, transfer: &str, once: bool| FilesEvent::Attach {
+        now,
+        item: TASK.into(),
+        transfer: transfer.into(),
+        source: FileSource(SRC.into()),
+        size: 6,
+        name: FileName("1.png".into()),
+        kind: "image/png".into(),
+        added_at: Some(AT.into()),
+        once,
+    };
+    w.files_event(event(w.now, T1, true));
+    w.upload(200, b"");
+    let id = attached(&w);
+    let before = w.records.clone();
+    w.files.clear();
+    w.files_event(event(w.now, "again", true));
+    assert_eq!(attached(&w), id);
+    assert_eq!((&w.records, w.uploads.len()), (&before, 1));
 }
 
 #[test]
@@ -1119,6 +1149,7 @@ fn attaching_to_an_unknown_item_fails_before_reading() {
         name: FileName("a".into()),
         kind: String::new(),
         added_at: None,
+        once: false,
     });
     assert_eq!(failed(w.outcome()).code, "failed");
     assert!(!w.seen.iter().any(|s| matches!(s, Seen::Read(..))));
@@ -1576,6 +1607,7 @@ fn names_and_bytes_stay_out_of_debug() {
         name: FileName("secret-plan.txt".into()),
         kind: String::new(),
         added_at: None,
+        once: false,
     };
     let opened = Outcome::Opened {
         file: "x.plain".into(),
@@ -3071,6 +3103,7 @@ fn a_local_profile_refuses_a_file_that_turns_out_over_100_mib() {
         name: FileName("big.bin".into()),
         kind: String::new(),
         added_at: None,
+        once: false,
     });
     assert_eq!(failed(w.outcome()).code, "too_large");
     assert!(w.temps().is_empty(), "{:?}", w.temps());
@@ -3090,6 +3123,7 @@ fn a_local_profile_refuses_a_file_over_100_mib_before_reading_it() {
         name: FileName("big.bin".into()),
         kind: String::new(),
         added_at: None,
+        once: false,
     });
     assert_eq!(failed(w.outcome()).code, "too_large");
     // Nothing read or written (only the temporary's name made sure of).

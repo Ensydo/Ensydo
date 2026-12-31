@@ -1654,8 +1654,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "{count} war schon da.",
-        "countPlural=other": "{count} waren schon da."
+        "countPlural=one": "{count} war schon da oder liegt im Papierkorb.",
+        "countPlural=other": "{count} waren schon da oder liegen im Papierkorb."
       }
     }
   ],
