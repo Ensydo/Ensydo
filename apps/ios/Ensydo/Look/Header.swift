@@ -118,6 +118,7 @@ private struct Header: ViewModifier {
       } action: {
         if !fixed { slide.y = $1 }
       }
+      .modifier(PullsSearch(page: title, on: finds && !fixed && !grounded))
       .safeAreaInset(edge: .top, spacing: 0) { parts }
       .modifier(Edge(hidden: solid))
       .navigationTitle(title)
