@@ -35,6 +35,7 @@ pub mod hlc;
 pub mod ids;
 mod invite_times;
 pub mod js;
+pub mod keep;
 pub mod keys;
 pub mod late_lines;
 pub mod legacy_labels;

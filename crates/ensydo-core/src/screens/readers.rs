@@ -68,6 +68,11 @@ macro_rules! screen_readers {
                     "the file couldn't be read";
             }
             core_maybe {
+                /// A Google Takeout file read for Settings › Import (`{"files":[{"name":…,
+                /// "text":…}],"entries":[{"name":…,"size":…}],"words":{…},"maxFileBytes":…}`):
+                /// what it holds of Google Keep and what can't come in; none without notes.
+                fn import_keep($crate::features::import::KeepInput),
+                    "the notes couldn't be read";
                 /// The routine editor (`{"op":"start","id":…,"now":…}` or `{"op":"change",
                 /// "draft":…,"change":…}`); none for a routine that isn't there or that the user
                 /// only watches.
