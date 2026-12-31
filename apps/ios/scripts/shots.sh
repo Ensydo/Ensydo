@@ -165,8 +165,7 @@ fi
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`, and the seconds of one that takes
 # longer than most.
 tests="keys testKeys 170
-dragging-parts testDraggingToAnotherPart 175
-routing testFilingRoutines 135"
+dragging-parts testDraggingToAnotherPart 175"
 # The longest first, each to the quarter that has least to do so far: a new test joins one by itself.
 quarter() {
   sort -k3,3nr -k2,2 <<<"$tests" | awk -v quarter="$1" '
