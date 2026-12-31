@@ -362,10 +362,11 @@ no_keys() {
   device getevent -pl
   return 1
 }
-# Whether the on-screen keyboard is up now.
+# Whether the on-screen keyboard is up now. Asked as in hide_keyboard. It's called in conditions, where
+# `set -e` doesn't count: a question that fails ends the run itself, or it would read as "not up".
 keyboard_now() {
   local ime
-  ime=$(adb shell dumpsys input_method)
+  ime=$(adb shell "set -o pipefail; dumpsys input_method | { grep mInputShown= || true; }") || { echo "couldn't ask whether the keyboard is up" >&2; exit 1; }
   [[ $ime == *mInputShown=true* ]]
 }
 # Whether the on-screen keyboard comes up within $1 seconds (default 20).
