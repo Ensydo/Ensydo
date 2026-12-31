@@ -4,8 +4,8 @@
 //! Reading every task the first time can be done in steps ([`Mentions::read`]), ahead of being
 //! asked.
 
-use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use serde_json::Value;
 
@@ -17,7 +17,8 @@ use crate::view::ViewData;
 /// A link to a task: the address of its server (`https://ensydo.example`) and the code in it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Link {
-    origin: String,
+    /// (Shared by the links after one address, or a note could make many copies of a long one.)
+    origin: Arc<str>,
     code: String,
 }
 
@@ -44,18 +45,9 @@ fn ends(c: char) -> bool {
     c.is_whitespace() || "<>()[]\"?#".contains(c)
 }
 
-/// The address that ends `before` a task link's `/t/`: from its last `http(s)://`, with nothing
-/// after it that ends an address; or a Markdown link's without a scheme, which the apps open as
-/// https (`safeHref`).
-fn address(before: &str) -> Option<Cow<'_, str>> {
-    let own = before.rsplit(ends).next()?;
-    if !own.contains("://") {
-        let linked = before.strip_suffix(own)?.ends_with("](");
-        return (linked && own.split('/').next()?.contains('.'))
-            .then(|| Cow::Owned(format!("https://{own}")));
-    }
-    let at = before.rfind("://")?;
-    let scheme = before.get(..at)?;
+/// The server a link in `word` leads to, whose `://` is at `at`.
+fn server_at(word: &str, at: usize) -> Option<Arc<str>> {
+    let scheme = word.get(..at)?;
     let len = ["https", "http"]
         .iter()
         .find(|s| {
@@ -66,14 +58,42 @@ fn address(before: &str) -> Option<Cow<'_, str>> {
                 .is_some_and(|end| end.eq_ignore_ascii_case(s))
         })?
         .len();
-    let url = before.get(at.checked_sub(len)?..)?;
-    (!url.contains(ends)).then_some(Cow::Borrowed(url))
+    origin_of(word.get(at.checked_sub(len)?..)?).map(Arc::from)
 }
 
-/// Adds the task links in `text` to `out`.
+/// Adds the task links in `text` to `out`. It goes through the text once, however it's made: a
+/// shared list's note is somebody else's text.
 fn links_in(text: &str, out: &mut BTreeSet<Link>) {
-    for (at, slash) in text.match_indices("/t/") {
-        let Some(rest) = text.get(at.saturating_add(slash.len())..) else {
+    let mut start = 0_usize;
+    for part in text.split_inclusive(ends) {
+        let before = text.get(..start).unwrap_or_default();
+        start = start.saturating_add(part.len());
+        let word = part.strip_suffix(ends).unwrap_or(part);
+        if word.contains("/t/") {
+            links_in_word(word, before.ends_with("]("), out);
+        }
+    }
+}
+
+/// Adds the task links in `word`, which nothing in it ends: each is on the server of the last
+/// `http(s)://` before it, or, `linked` from Markdown without a scheme, on the one it starts with,
+/// which the apps open as https (`safeHref`).
+fn links_in_word(word: &str, linked: bool, out: &mut BTreeSet<Link>) {
+    let mut origin = word
+        .split('/')
+        .next()
+        .filter(|host| linked && host.contains('.'))
+        .and_then(|host| origin_of(&format!("https://{host}")))
+        .map(Arc::from);
+    let mut schemes = word.match_indices("://").map(|(at, _)| at).peekable();
+    for (at, slash) in word.match_indices("/t/") {
+        while let Some(scheme) = schemes.next_if(|s| s.saturating_add(3) <= at) {
+            origin = server_at(word, scheme);
+        }
+        let Some(origin) = &origin else {
+            continue;
+        };
+        let Some(rest) = word.get(at.saturating_add(slash.len())..) else {
             continue;
         };
         let end = rest
@@ -87,12 +107,9 @@ fn links_in(text: &str, out: &mut BTreeSet<Link>) {
         // (A `_` can end a word in italics.)
         let after = after.trim_start_matches('_');
         let goes_on = after.starts_with(|c: char| c.is_alphanumeric() || "-%/".contains(c));
-        if code.is_empty() || goes_on {
-            continue;
-        }
-        if let Some(origin) = text.get(..at).and_then(address).and_then(|a| origin_of(&a)) {
+        if !code.is_empty() && !goes_on {
             out.insert(Link {
-                origin,
+                origin: Arc::clone(origin),
                 code: code.to_owned(),
             });
         }
@@ -202,7 +219,10 @@ impl Mentions {
         if self.from.is_empty() {
             return Vec::new();
         }
-        let origins: Vec<String> = servers.iter().filter_map(|s| origin_of(s)).collect();
+        let origins: Vec<Arc<str>> = servers
+            .iter()
+            .filter_map(|s| origin_of(s).map(Arc::from))
+            .collect();
         let former = view
             .tasks
             .get(id)
@@ -221,13 +241,19 @@ impl Mentions {
                 if index.task(&code, view).as_deref() != Some(id) {
                     continue;
                 }
+                let wanted: Vec<_> = origins
+                    .iter()
+                    .map(|origin| Link {
+                        origin: Arc::clone(origin),
+                        code: code.clone(),
+                    })
+                    .collect();
                 found.extend(ids.iter().filter(|from| {
                     from.as_str() != id
-                        && self.of.get(*from).is_some_and(|links| {
-                            links
-                                .iter()
-                                .any(|l| l.code == code && origins.contains(&l.origin))
-                        })
+                        && self
+                            .of
+                            .get(*from)
+                            .is_some_and(|links| wanted.iter().any(|l| links.contains(l)))
                 }));
             }
         }
@@ -373,6 +399,21 @@ mod tests {
             put(&mut view, &format!("n{i}"), &json!({ "body": body }));
         }
         assert_eq!(found(&view, A), Vec::<String>::new());
+    }
+
+    /// (How long a long note takes is tests/mentions_scale.rs.)
+    #[test]
+    fn links_after_one_long_address_share_it() {
+        let host = "x".repeat(200_000);
+        let codes: String = (0..1000).map(|i| format!("/t/{i}.")).collect();
+        let mut out = BTreeSet::new();
+        links_in(&format!("https://{host}{codes}"), &mut out);
+        assert_eq!(out.len(), 1000);
+        let first = out.first().map(|l| Arc::clone(&l.origin));
+        assert!(
+            out.iter()
+                .all(|l| first.as_ref().is_some_and(|f| Arc::ptr_eq(f, &l.origin)))
+        );
     }
 
     #[test]
