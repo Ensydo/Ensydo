@@ -135,7 +135,6 @@ nonisolated final class IpadTests: XCTestCase {
     row(app, with: "Zebra").tap()
     holds(title, "Zebra", "the first task")
     let comment = app.field("add comment")
-    app.buttons["quick comment"].tap()
     see(comment, "the comment field")
     comment.tap()
     comment.typeText("They come on")

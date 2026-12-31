@@ -155,6 +155,7 @@ One, two or three columns by the window's width, as in the Android app (`Columns
 | 1200 or more | Browse (302), the page, and the open task. No tab bar: Browse has all of it. The page's row in Browse is on `fillQuiet`, and there's no way back beside it |
 
 - **Ground:** `cardsColumn` under all of them, no lines between them. The task is an island on it: `card`, corner 24, 10 from the top and the list, 12 from the right and the bottom.
+- **On that ground** Browse's tiles are on `fillQuiet`, as `chip` would hardly show, and their second line may take two. In dark the card's band is lighter than the card, not darker: the ground's colour would end the island above it.
 - **Rows** are 660 wide at most and stay in the middle of a wide page, with the title and the buttons above them.
 - **The open task's row** is on `fillQuiet`. Another task takes its place at once, another page closes it. What was being typed is saved.
 - **It comes** 28 from the right, fading in, in 220 ms. Reduce Motion: at once.

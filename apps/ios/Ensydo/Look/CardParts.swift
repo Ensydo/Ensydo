@@ -187,6 +187,11 @@ struct CardBand<Place: View, Tools: View>: View {
   let done: () -> Void
   @ViewBuilder let place: Place
   @ViewBuilder let tools: Tools
+  @Environment(\.besideList) private var beside
+
+  /// Darker than the card would be the ground's colour, and the island beside a list would seem to
+  /// end above it.
+  private var ground: Color { Color(light: 0x08000000, dark: beside ? 0x0FEBEBED : 0x1A000000) }
 
   var body: some View {
     HStack(spacing: 0) {
@@ -222,7 +227,7 @@ struct CardBand<Place: View, Tools: View>: View {
     .padding(.leading, 13)
     .padding(.trailing, 11)
     .frame(minHeight: 60)
-    .background { Color(light: 0x08000000, dark: 0x1A000000).ignoresSafeArea(edges: .bottom) }
+    .background { ground.ignoresSafeArea(edges: .bottom) }
   }
 }
 
