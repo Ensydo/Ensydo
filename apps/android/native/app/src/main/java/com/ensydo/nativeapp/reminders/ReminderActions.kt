@@ -752,27 +752,30 @@ object ReminderActions {
     /**
      * What the list widgets show and the lists to choose from, worked out now with a core of its
      * own: a widget is placed with the app closed. The app's core, when it's open, keeps them
-     * itself ([com.ensydo.nativeapp.widget.ListGlanceWatch]). Off the main thread.
+     * itself ([com.ensydo.nativeapp.widget.ListGlanceWatch]). Off the main thread. False when it
+     * couldn't now (the app or another action is at it, no core): what's kept is as it was.
      */
     // @feature:capture.list-widget
-    fun widgets(c: Context) {
+    fun widgets(c: Context): Boolean {
         OffMain.check("ReminderActions.widgets")
         val deadline = System.nanoTime() + BUDGET_MS * 1_000_000
-        if (live != null) return
+        if (live != null) return false
         actionWaiting.incrementAndGet()
         val locked = try {
             gate.tryLock(GATE_WAIT_MS, TimeUnit.MILLISECONDS)
         } finally {
             actionWaiting.decrementAndGet()
         }
-        if (!locked) return
+        if (!locked) return false
+        val kept: Boolean
         try {
             // The app may have opened while this waited.
-            if (live != null) return
-            val session = DeviceKeys(c).session() ?: return
-            val notes = Notes(deadline)
-            val d = open(c, session, notes) ?: return
-            try {
+            if (live != null) return false
+            val session = DeviceKeys(c).session() ?: return false
+            // (The app opening doesn't wait for this: its core keeps them itself.)
+            val notes = Notes(deadline, { appWaiting.get() > 0 })
+            val d = open(c, session, notes) ?: return false
+            kept = try {
                 GlanceBook.saveLists(c, session.userId, lists(c, d, deadline, notes.stop, choices = true), whole = session.local)
             } finally {
                 d.closeAndWait(closing)
@@ -781,6 +784,7 @@ object ReminderActions {
             gate.unlock()
         }
         TodayWidget.update(c)
+        return kept
     }
 
     /**

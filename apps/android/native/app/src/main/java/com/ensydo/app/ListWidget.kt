@@ -52,7 +52,10 @@ class ListWidget : AppWidgetProvider() {
             AppWidgetManager.ACTION_APPWIDGET_UPDATE -> later { TodayWidget.update(c) }
             AppWidgetManager.ACTION_APPWIDGET_DELETED -> {
                 val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-                later { WidgetPlaces.remove(c, intArrayOf(id)) }
+                later {
+                    WidgetPlaces.remove(c, intArrayOf(id))
+                    GlanceBook.prune(c)
+                }
             }
             else -> super.onReceive(context, intent)
         }
