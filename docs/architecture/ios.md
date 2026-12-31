@@ -34,6 +34,8 @@ Later starts unlock with what's on the device and open the app; the sync runs be
 
 "Continue with the browser" (`BrowserSignIn.swift`, the [hand-off](auth.md)) opens the server's `app-signin` page in iOS's sign-in browser (`ASWebAuthenticationSession`), which gives the `com.ensydo.app` address it ends on to this app only. The core keeps the login secret in memory, so the sign-in's store stays open meanwhile; without the browser's key the new session ends and the password is asked for. app.ensydo.com answers only through a link that opens the app, which needs an associated domain: the button isn't shown for it yet.
 
+Passkeys (`Passkeys.swift` in the kit, `SystemPasskeys.swift` in the app) are the core's events; the app only shows iOS's sheet for the core's request and hands back the answer, whose PRF secrets open the data. iOS lets an app use a domain's passkeys only if the app is signed for it (`webcredentials:`) and the domain's server names the app (`apple-app-site-association`). No server is on that list yet (`SystemPasskeys.servers`), so logging in with one, adding one, and using one to confirm or in a reset aren't shown; the settings list and remove them. A self-hosted server's never can be on it: there the browser's sign-in takes the passkey.
+
 A new device's code is scanned in Settings › Account (`CodeScanner.swift`, VisionKit; the simulator has none) or its link pasted, whose secret then leaves the clipboard. The recovery key is handed on as a PDF of one page, or as text to what takes only that (`RecoveryKeyFile.swift`).
 
 `close()` lets a write that's under way finish (it's a read and then a write), and drops what the server still answers.

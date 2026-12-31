@@ -264,6 +264,56 @@ struct MailedCodeTests {
     try await wait("the list with the new password") { lists(third) == [list] }
   }
 
+  // @feature:account.reset-recovery-key
+  // @feature:account.unlock-passkey
+  @Test(arguments: [SoftPasskeys.Prf.always, .none])
+  func aPasskeyOpensTheTasksInAReset(_ prf: SoftPasskeys.Prf) async throws {
+    let port = try #require(server?.port)
+    // A passkey is for a name, not for 127.0.0.1.
+    let origin = try #require(URL(string: "http://localhost:\(port)"))
+    let sheet = SoftPasskeys(origin: origin.absoluteString)
+    let device = Device()
+    let one = await device.session()
+    one.passkeySheet = sheet
+    #expect(await one.signUp(server: origin, email: email, password: password) == .mailedCode)
+    let sent = try await code(to: email)
+    #expect(await one.signUp(server: origin, email: email, password: password, code: sent) == .signedIn)
+    #expect(await one.addPasskey() == .success(true))
+    let list = try #require(await one.createList("Stays"))
+    #expect(await one.sync())
+
+    let phone = await Device().session()
+    phone.passkeySheet = sheet
+    #expect(await phone.forgotPassword(server: origin, email: email) == nil)
+    // The second mail says that a passkey was added.
+    let mailed = try await self.link(after: 2)
+    let link = PasswordReset(server: origin, email: mailed.email, token: mailed.token)
+    #expect(
+      try await phone.checkReset(link).get()
+        == ResetCheck(hasData: true, passkeys: true, twoStep: false, step: .key))
+    await sheet.fail("cancelled")
+    #expect(await phone.openReset(link)?.code == "cancelled")
+    // Not opened, nothing is set.
+    #expect(
+      await phone.resetPassword(link, to: next, .passkey) == ResetProblem(code: "keys_required", step: .key))
+    await sheet.set(prf)
+    if prf == .none {
+      #expect(await phone.openReset(link)?.code == "passkey_cant_unlock")
+      #expect(phone.phase == .welcome)
+      return
+    }
+    #expect(await phone.openReset(link) == nil)
+    #expect(await phone.resetPassword(link, to: next, .passkey) == nil)
+    #expect(phone.phase == .open)
+    #expect(phone.newRecoveryKey == nil)
+    #expect(await phone.sync())
+    try await wait("the list from before") { lists(phone) == [list] }
+    let third = await Device().session()
+    #expect(await third.signIn(server: origin, email: email, password: next) == .signedIn)
+    #expect(await third.sync())
+    try await wait("the list with the new password") { lists(third) == [list] }
+  }
+
   // @feature:account.start-over
   @Test func withoutTheRecoveryKeyTheAccountStartsOver() async throws {
     let server = try #require(server)

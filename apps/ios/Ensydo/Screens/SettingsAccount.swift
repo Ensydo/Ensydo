@@ -26,11 +26,13 @@ struct SecurityPage: View {
   /// Said under the sign-in rows once something changed.
   @State private var done: String?
   @State private var problem: String?
+  @State private var passkeys = PasskeyList()
 
   var body: some View {
     List {
       if session.server != nil {
         signIn
+        PasskeysGroup(list: passkeys)
         recovery
         signedIn
         SettingsGroup(
@@ -44,6 +46,7 @@ struct SecurityPage: View {
         safetyCode
         reports
       } else {
+        if Launch.samplePasskeys != nil { PasskeysGroup(list: passkeys) }
         SettingsGroup { Text("Diagnostics: off.").foregroundStyle(Tone.foreground) }
       }
       // @feature:tasks.link-titles
@@ -81,6 +84,7 @@ struct SecurityPage: View {
     .settingsList()
     .task { await load() }
     .refreshable { await load() }
+    .passkeyQuestions(passkeys, session)
     .sheet(item: $sheet) { sheet in
       switch sheet {
       case .email:
@@ -327,8 +331,9 @@ struct SecurityPage: View {
     async let reports = session.reports()
     async let steps: Void = loadTwoStep()
     async let list: Void = loadDevices()
+    async let keys: Void = passkeys.load(session)
     (confirmed, safety, (diagnostics, usage)) = await (email, code, reports)
-    _ = await (steps, list)
+    _ = await (steps, list, keys)
   }
 
   private func loadTwoStep() async {
@@ -753,7 +758,7 @@ private struct ChangePasswordSheet: View {
   }
 }
 
-/// The password again, before a change to how the user signs in or to their keys.
+/// The password again, or a passkey, before a change to how the user signs in or to their keys.
 // @feature:account.reauth
 struct ReauthForm: View {
   let done: () -> Void
@@ -775,22 +780,43 @@ struct ReauthForm: View {
       .onAppear { focus = "password" }
       // Closed meanwhile: what waited for the password isn't wanted any more.
       .onDisappear { asking?.cancel() }
+    if session.usesPasskeys(session.server) {
+      TextAction("Use a passkey") {
+        ask { await session.confirmWithPasskey() } else: { code in
+          switch code {
+          case "cancelled": nil
+          case "unreachable", "too_many_attempts": passkeyWords(code)
+          default: String(localized: "That passkey didn’t work. Try again?")
+          }
+        }
+      }
+      .disabled(busy)
+      .frame(maxWidth: .infinity)
+    }
   }
 
   private func confirm() {
-    guard !busy, !password.isEmpty else { return }
+    guard !password.isEmpty else { return }
+    ask { await session.confirmPassword(password) } else: { code in
+      switch code {
+      case "invalid_credentials", "wrong_password":
+        String(localized: "That’s not your password.")
+      default: accountWords(code)
+      }
+    }
+  }
+
+  private func ask(
+    _ call: @escaping () async -> String?, else words: @escaping (String) -> String?
+  ) {
+    guard !busy else { return }
     busy = true
     problem = nil
     asking = Task {
-      let end = await session.confirmPassword(password)
+      let end = await call()
       guard !Task.isCancelled else { return }
       busy = false
-      switch end {
-      case nil: done()
-      case "invalid_credentials", "wrong_password":
-        problem = String(localized: "That’s not your password.")
-      case .some(let code): problem = accountWords(code)
-      }
+      if let end { problem = words(end) } else { done() }
     }
   }
 }

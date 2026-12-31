@@ -179,6 +179,14 @@ struct SignInView: View {
     FormButton("Log in", busy: busy, action: sendLogIn)
       .disabled(!filled)
       .accessibilityIdentifier("sign in now")
+    // @feature:account.login-passkey
+    if let url = Self.url(server), session.usesPasskeys(url) {
+      WideButton("Log in with a passkey", quiet: true) {
+        send { await session.signIn(passkeyAt: url) }
+      }
+      .disabled(busy)
+      .accessibilityIdentifier("sign in with a passkey")
+    }
     if let url = Self.url(server), Session.signsInWithBrowser(url) {
       VStack(spacing: 8) {
         WideButton("Continue with the browser", quiet: true) { throughBrowser(url) }
@@ -522,6 +530,8 @@ struct SignInView: View {
         go(.mailed)
       }
     case .needsRecoveryKey(let reset): go(.unlock(reset: reset))
+    // The user closed iOS's passkey sheet.
+    case .failed("cancelled"): break
     case .failed(let why):
       let said = words(why)
       switch step {
@@ -570,9 +580,14 @@ struct SignInView: View {
       default: String(localized: "That code doesn’t match. Try the newest one.")
       }
     case "handoff_no_key":
-      String(
-        localized:
-          "The browser didn’t hand over the key to your data. Log in with your password instead.")
+      session.usesPasskeys(Self.url(server))
+        ? String(
+          localized:
+            "The browser didn’t hand over the key to your data. Log in with your password or a passkey instead."
+        )
+        : String(
+          localized:
+            "The browser didn’t hand over the key to your data. Log in with your password instead.")
     case "other_login", "no_sign_in": String(localized: "That sign-in expired. Try again.")
     case "browser": String(localized: "The browser didn’t open. Log in with your password instead.")
     case "expired": String(localized: "That took too long. Sign in with your password again.")
@@ -613,6 +628,10 @@ struct SignInView: View {
     case "password_login_disabled":
       String(localized: "This server doesn’t allow logging in with a password.")
     case "blocked": String(localized: "This account is blocked. Ask the server’s admin.")
+    case "passkey_cant_unlock" where reset != nil:
+      String(localized: "That passkey can’t unlock. Use your recovery key.")
+    case "unknown_passkey", "wrong_passkey", "passkey_cant_unlock", "none", "failed":
+      passkeyWords(why) ?? why
     default:
       reset == nil
         ? String(localized: "Couldn’t log you in. Try again. (\(why))")

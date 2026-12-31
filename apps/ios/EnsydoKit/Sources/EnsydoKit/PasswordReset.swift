@@ -58,6 +58,13 @@ public struct ResetCheck: Hashable, Sendable {
   public let passkeys: Bool
   public var twoStep: Bool
   public let step: ResetStep
+
+  public init(hasData: Bool, passkeys: Bool, twoStep: Bool, step: ResetStep) {
+    self.hasData = hasData
+    self.passkeys = passkeys
+    self.twoStep = twoStep
+    self.step = step
+  }
 }
 
 /// Why a step of a reset didn't work.
@@ -75,6 +82,8 @@ public enum ResetWay: Hashable, Sendable {
   case nothingToOpen
   /// The recovery key opens them, and the password does from then on.
   case recoveryKey(String)
+  /// A passkey opened them (`openReset`), and the password does from then on too.
+  case passkey
   /// They're deleted, on the server and here.
   // @feature:account.start-over
   case startOver
@@ -119,8 +128,27 @@ extension Session {
     else { return .failure(resetProblem(end)) }
     return .success(
       ResetCheck(
-        hasData: result["hasData"]?.bool == true, passkeys: result["passkeys"]?.bool == true,
+        hasData: result["hasData"]?.bool == true, passkeys: (result["passkeys"]?.int ?? 0) > 0,
         twoStep: result["twoStep"]?.bool == true, step: step))
+  }
+
+  /// One of the account's passkeys opens the data instead of the recovery key; nil once it did, and
+  /// `resetPassword` goes on with `.passkey`.
+  // @feature:account.reset-recovery-key
+  public func openReset(_ link: PasswordReset) async -> ResetProblem? {
+    guard phase == .welcome, !signingIn else { return ResetProblem(code: "busy", step: nil) }
+    signingIn = true
+    defer { signingIn = false }
+    if let problem = await prepare(link, fresh: false) { return problem }
+    let end = await run(
+      [
+        "feature": "account", "event": "resetPasskey", "now": now, "token": .string(link.token),
+        "email": .string(link.email), "serverHost": .string(link.server.host()?.lowercased() ?? ""),
+      ], call: "resetPasskey")
+    guard case .account(_, let result) = end, result["outcome"] == "resetPasskeyOpened" else {
+      return resetProblem(end)
+    }
+    return nil
   }
 
   /// Sets the new password and signs in with it; nil once the account is open here.
@@ -141,7 +169,7 @@ extension Session {
         "feature": "account", "event": "resetPassword", "now": now, "token": .string(link.token),
         "email": .string(link.email), "password": .string(password), "recoveryKey": JSON(key),
         "startOver": .bool(over),
-        "code": JSON(code.map { $0.filter { !$0.isWhitespace } }), "passkey": false,
+        "code": JSON(code.map { $0.filter { !$0.isWhitespace } }), "passkey": .bool(way == .passkey),
       ], call: "resetPassword")
     guard case .account(_, let result) = end, result["outcome"] == "signedIn" else {
       return resetProblem(end, setting: true)
