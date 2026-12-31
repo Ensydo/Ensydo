@@ -5234,6 +5234,15 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
     }
 
+    /** List [id], tapped in a widget: opened as its link is, once the app is open. */
+    // @feature:capture.list-widget
+    fun openList(id: String, fresh: Boolean = false) {
+        viewModelScope.launch {
+            val ready = _states.first { it.phase != Phase.Starting && !it.signingIn }
+            if (ready.phase == Phase.Ready) links.openList(id, fresh)
+        }
+    }
+
     /** What a link does once [UiState.linkAsk] got its yes. */
     private var linkYes: (suspend () -> Unit)? = null
 
