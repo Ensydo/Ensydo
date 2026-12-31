@@ -89,7 +89,7 @@ struct NewRecoveryKeyPage: View {
 
   var body: some View {
     NavigationStack {
-      FormPage(String(localized: "Save your recovery key")) {
+      FormPage(String(localized: "Save your recovery key"), root: true) {
         RecoveryKeySteps(
           key: key,
           about:
