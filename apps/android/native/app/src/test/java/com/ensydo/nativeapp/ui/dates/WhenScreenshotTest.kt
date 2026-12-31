@@ -19,12 +19,12 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WhenScreenshotTest {
-    private fun capture(name: String, page: WhenPage, card: String = sampleCard) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, page: WhenPage, card: String = sampleCard, full: Boolean = true) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             val c = LocalColors.current
             val model = WhenModel.parse(JSONObject(card))
             Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.BottomCenter) {
-                WhenContent(model, page, {}, {}, Modifier.background(c.popover), other = { _, _, _ -> null })
+                WhenContent(model, page, {}, {}, Modifier.background(c.popover), other = { _, _, _ -> null }, full = full)
             }
         }
     }
@@ -93,4 +93,21 @@ class WhenScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
     fun durationLargeText() = capture("when-duration-large-text-light", WhenPage.Duration, daysCard)
+
+    /** As it opens: the quick days, the way to the rest, and "No date" with a date set. */
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun small() = capture("when-small-light", WhenPage.Main, full = false)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun smallDark() = capture("when-small-dark", WhenPage.Main, full = false)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun smallEmpty() = capture("when-small-empty-light", WhenPage.Main, emptyCard, full = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xxhdpi", fontScale = 1.5f)
+    fun smallLargeText() = capture("when-small-large-text-light", WhenPage.Main, reminderCard, full = false)
 }
