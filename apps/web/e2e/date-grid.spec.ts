@@ -54,7 +54,7 @@ for (const phone of [false])
       await tasks(a).filter({ hasText: 'Dentist' }).getByTestId('task-title').click();
       const when = a
         .getByTestId(phone ? 'task-sheet' : 'task-detail')
-        .getByRole('button', { name: 'When', exact: true });
+        .getByRole('button', { name: /^When\b/ });
       const menu = a.getByTestId('due-editor');
       await when.click();
 
@@ -116,7 +116,7 @@ test('date grid: the arrows move between days and Enter picks one (6qxV6akX)', a
   await setUp(a, `e2e-grid-keys-${Date.now()}`);
   await addTask(a, 'Dentist');
   await tasks(a).filter({ hasText: 'Dentist' }).getByTestId('task-title').click();
-  const when = a.getByTestId('task-detail').getByRole('button', { name: 'When', exact: true });
+  const when = a.getByTestId('task-detail').getByRole('button', { name: /^When\b/ });
   const menu = a.getByTestId('due-editor');
   await when.click();
   const day = (d: string) => menu.locator(`[data-bits-day][data-value="2026-09-${d}"]`);

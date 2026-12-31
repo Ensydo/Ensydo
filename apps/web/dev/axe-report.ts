@@ -40,7 +40,7 @@ export const KNOWN: { rule: string; html?: string; task: string }[] = [
   // Menu and widget roles, element by element.
   { rule: 'aria-allowed-attr', html: 'data-tip="Checklist"', task: 'THFMQleI' },
   { rule: 'aria-required-children', html: 'data-nav-card="places"', task: 'THFMQleI' },
-  { rule: 'aria-required-children', html: 'data-slot="dropdown-menu-conten', task: 'THFMQleI' },
+  { rule: 'aria-required-children', html: 'data-testid="account-menu"', task: 'THFMQleI' },
   { rule: 'aria-required-parent', html: 'fs-row', task: 'THFMQleI' },
   { rule: 'aria-required-attr', html: 'role="separator"', task: 'THFMQleI' },
   { rule: 'aria-required-attr', html: 'data-testid="search-input"', task: 'THFMQleI' },

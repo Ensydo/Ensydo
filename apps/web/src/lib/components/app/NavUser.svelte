@@ -150,6 +150,7 @@
 {#snippet menu()}
   <DropdownMenu.Content
     round
+    data-testid="account-menu"
     class="w-72"
     side={head ? 'bottom' : 'right'}
     align={head ? 'start' : 'end'}
@@ -180,6 +181,7 @@
     <!-- (The sync badge only when something's wrong or a sync runs long (over a second, EArr3Juj): the name is beside it, a badge at rest read as a notice. The state is on the picture's box all the same; none in local mode.) -->
     <span
       class="flex shrink-0"
+      aria-hidden="true"
       data-testid={app.local ? undefined : 'sync-status'}
       data-state={shown.current}
     >

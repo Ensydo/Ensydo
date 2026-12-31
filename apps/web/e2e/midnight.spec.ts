@@ -73,7 +73,7 @@ for (const timers of ['running', 'frozen', 'hidden'] as const) {
     await tasks(a).filter({ hasText: 'Call the bank' }).getByTestId('task-title').click();
     const detail = a.getByTestId('task-detail');
     const menu = a.getByTestId('due-editor');
-    await detail.getByRole('button', { name: 'When', exact: true }).click();
+    await detail.getByRole('button', { name: /^When\b/ }).click();
     await expect(menu.getByTestId('pick-today')).toBeVisible();
     await a.keyboard.press('Escape');
     await expect(menu).toBeHidden();
@@ -102,7 +102,7 @@ for (const timers of ['running', 'frozen', 'hidden'] as const) {
     await expect(habit.getByTestId('habit-check')).toHaveAttribute('data-done', 'true');
 
     // The date menu's Today is today.
-    await detail.getByRole('button', { name: 'When', exact: true }).click();
+    await detail.getByRole('button', { name: /^When\b/ }).click();
     await menu.getByTestId('pick-today').click();
     await expect(menu).toBeHidden();
     const bank = tasks(a).filter({ hasText: 'Call the bank' });

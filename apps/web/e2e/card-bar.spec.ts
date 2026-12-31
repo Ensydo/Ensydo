@@ -28,7 +28,7 @@ test('phone: a card in place holds its buttons and ✓; the bar steps aside and 
   await expect(draft).toBeVisible();
   await expect(bar(a)).toBeHidden();
   await expect(draft.getByTestId('detail-save')).toBeVisible();
-  await expect(draft.getByRole('button', { name: 'When', exact: true })).toBeVisible();
+  await expect(draft.getByRole('button', { name: /^When\b/ })).toBeVisible();
   await draft.getByLabel('Title').fill('Walk the dog');
   await draft.getByTestId('detail-save').tap();
   await expect(draft).toHaveCount(0);
@@ -43,7 +43,7 @@ test('phone: a card in place holds its buttons and ✓; the bar steps aside and 
   await expect(card).toBeVisible();
   await expect(bar(a)).toBeHidden();
   for (const b of [
-    card.getByRole('button', { name: 'When', exact: true }),
+    card.getByRole('button', { name: /^When\b/ }),
     card.getByTestId('detail-place'),
     card.getByTestId('detail-more'),
     card.getByTestId('detail-save'),

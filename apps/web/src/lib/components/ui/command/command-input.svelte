@@ -28,10 +28,13 @@
   /** The option the arrow keys are on, for a screen reader. bits-ui looks for it before the new
    * results are on the page and names one that's gone: read from the page once they are. */
   let active = $state<string>();
+  /** The list it filters (bits-ui names the box inside it, which is no listbox) */
+  let list = $state<string>();
   $effect(() => {
     const root = ref?.closest('[data-command-root]');
     if (!root) return;
     const read = () => {
+      list = root.querySelector('[data-command-list]')?.id || undefined;
       active = root.querySelector('[data-command-item][data-selected]')?.id || undefined;
     };
     const seen = new MutationObserver(read);
@@ -64,7 +67,13 @@
       {...restProps}
     >
       {#snippet child({ props })}
-        <InputGroup.Input {...props} aria-activedescendant={active} bind:value bind:ref />
+        <InputGroup.Input
+          {...props}
+          aria-controls={list}
+          aria-activedescendant={active}
+          bind:value
+          bind:ref
+        />
       {/snippet}
     </CommandPrimitive.Input>
     <InputGroup.Addon>

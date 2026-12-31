@@ -11,7 +11,7 @@ async function openWhen(page: Page, user: string) {
   await page.getByRole('button', { name: 'Add a task' }).click();
   const draft = page.getByTestId('new-task-card');
   await draft.getByLabel('Title').fill('Buy stamps');
-  await draft.getByRole('button', { name: 'When', exact: true }).tap();
+  await draft.getByRole('button', { name: /^When\b/ }).tap();
   const menu = page.getByTestId('due-editor');
   await expect(menu).toHaveAttribute('data-state', 'open');
   // Resting: no animation left in it
@@ -177,7 +177,10 @@ test(
     await setUp(a, `e2e-when-grow-${Date.now()}`);
     await addTask(a, 'Water plants');
     await tasks(a).filter({ hasText: 'Water plants' }).getByTestId('task-title').click();
-    await a.getByTestId('task-detail').getByRole('button', { name: 'When', exact: true }).click();
+    await a
+      .getByTestId('task-detail')
+      .getByRole('button', { name: /^When\b/ })
+      .click();
     await a.locator('[data-row=repeat]').click();
     const page = a.locator('[data-due-panel]');
     await expect(page.getByTestId('repeat-unit')).toBeVisible();
@@ -200,7 +203,10 @@ test('desktop: a time wheel moves when dragged with the mouse, not only scrolled
   await setUp(a, `e2e-when-drag-${Date.now()}`);
   await addTask(a, 'Call the bank');
   await tasks(a).filter({ hasText: 'Call the bank' }).getByTestId('task-title').click();
-  await a.getByTestId('task-detail').getByRole('button', { name: 'When', exact: true }).click();
+  await a
+    .getByTestId('task-detail')
+    .getByRole('button', { name: /^When\b/ })
+    .click();
   await a.locator('[data-row=time]').click();
   await a.getByTestId('start-timed').getByRole('radio', { name: 'Time' }).click();
   const hour = a.getByTestId('time-wheel').getByRole('listbox', { name: 'Hour' });
@@ -226,7 +232,10 @@ test('desktop: a chip’s dropdown closes on a click in the main menu, and anoth
   await setUp(a, `e2e-when-drop-${Date.now()}`);
   await addTask(a, 'Pay rent');
   await tasks(a).filter({ hasText: 'Pay rent' }).getByTestId('task-title').click();
-  await a.getByTestId('task-detail').getByRole('button', { name: 'When', exact: true }).click();
+  await a
+    .getByTestId('task-detail')
+    .getByRole('button', { name: /^When\b/ })
+    .click();
   const dropdowns = a.locator('[data-due-panel]');
   await a.locator('[data-row=deadline]').click();
   await expect(dropdowns).toHaveAttribute('data-panel', 'deadline');
