@@ -2523,3 +2523,63 @@ export async function todayAsBoard(page: Page) {
   );
   await reload(page);
 }
+
+/** `RANDOM_TRACE`: every write to the page's local database is remembered, as it's stored. */
+export async function rememberWrites(page: Page) {
+  await page.addInitScript(() => {
+    const rows: { at: number; op: string; store: string; v: unknown }[] = [];
+    (window as unknown as { __rows: typeof rows }).__rows = rows;
+    const of = IDBObjectStore.prototype;
+    for (const op of ['put', 'add', 'delete'] as const) {
+      const was = of[op] as (...a: unknown[]) => IDBRequest;
+      (of as unknown as Record<string, unknown>)[op] = function (
+        this: IDBObjectStore,
+        ...a: unknown[]
+      ) {
+        if (this.name === 'records' || this.name === 'meta')
+          rows.push({ at: Date.now(), op, store: this.name, v: a[0] });
+        return was.apply(this, a);
+      };
+    }
+  });
+}
+
+/** What {@link rememberWrites} kept since the page was loaded, opened: a line for each write. */
+export async function writes(page: Page): Promise<string[]> {
+  const { key } = await rawLocal(page);
+  const rows = await page.evaluate(() =>
+    (
+      window as unknown as { __rows: { at: number; op: string; store: string; v: unknown }[] }
+    ).__rows.map((r) => ({
+      ...r,
+      v:
+        r.v && typeof r.v === 'object' && !Array.isArray(r.v)
+          ? Object.fromEntries(
+              Object.entries(r.v).map(([k, v]) => [
+                k,
+                v instanceof Uint8Array ? { u8: [...v] } : v,
+              ]),
+            )
+          : r.v,
+    })),
+  );
+  const c = await localCrypto();
+  const k = c.key(key!);
+  return rows.map(({ at, op, store, v }) => {
+    let said: unknown = v;
+    try {
+      if (store === 'records' && op !== 'delete') {
+        const row = bytesBack(v as Record<string, unknown>);
+        said = isSealedRow(row) ? c.openRecord(k, row) : row;
+      } else if (store === 'meta' && op !== 'delete') {
+        const m = v as { key: string; value: unknown };
+        if (m.key === 'localKey') said = 'localKey';
+        else if (typeof m.value === 'string' && c.isSealedString(m.value))
+          said = { key: m.key, value: c.openString(k, 'meta', m.key, m.value) };
+      }
+    } catch (e) {
+      said = `not opened: ${String(e)}`;
+    }
+    return `${new Date(at).toISOString().slice(14, 23)} ${op} ${store} ${JSON.stringify(said)}`;
+  });
+}

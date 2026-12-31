@@ -43,6 +43,10 @@ jobs:
           docker exec e2e pnpm exec playwright test settings.spec.ts phone.spec.ts row-hover.spec.ts safe-area-bottom.spec.ts routine-share.spec.ts sidebar-hover.spec.ts \
             --workers=2 --retries=0 --repeat-each=40 --reporter=line --output=/tmp/beside > beside.log 2>&1 &
           sleep 20
+          for f in helpers.ts random-together.spec.ts; do
+            curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/apps/web/e2e/$f" -o "/tmp/$f"
+            docker cp "/tmp/$f" "e2e:/repo/apps/web/e2e/$f"
+          done
           rc=0
           docker exec -e RANDOM_SEED=1 -e RANDOM_TRACE=1 e2e pnpm exec playwright test random-together.spec.ts \
             --workers=1 --retries=0 --repeat-each=12 --reporter=list --trace=off --output=/tmp/together > together.log 2>&1 || rc=$?
