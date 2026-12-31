@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from '@playwright/test';
+import { type Browser, expect, type Locator, type Page } from '@playwright/test';
 import { createArea, DEFAULT_AREA, SHARED_WITH_YOU, setPlacement } from '@ensydo/kernel';
 import { reload, setUp, syncNow, tasks, test, toast } from './helpers';
 
@@ -63,7 +63,7 @@ test('lists nested in lists become an area; lists move between areas; a new area
   ]);
   await expect(listsIn(a, workArea)).toHaveText(['Q4']);
   // Under their heading, an area's lists sit flush with it in the desktop sidebar (the
-  // redesign: small caps on the lists' axes), the area's icon over the lists' icons.
+  // redesign: the heading on the lists' axes), the area's icon over the lists' icons.
   const axis = (el: Element) => {
     const b = el.getBoundingClientRect();
     return b.x + b.width / 2;
@@ -330,20 +330,19 @@ test('areas: every user has a "Personal" area; a new area starts empty', async (
     /bg-tint tint-h-185/,
   );
   await expect(head.getByTestId('area-icon')).toHaveClass(/tint-h-185/);
-  // Its glyph is in the page's colour on its square (redesign.css: the square takes the colour,
-  // the glyph stays light): light in light mode, near black in dark mode.
-  const glyph = () =>
-    head.getByTestId('area-icon').evaluate((el) => {
-      const probe = document.createElement('span');
-      probe.style.color = 'var(--background)';
-      document.body.append(probe);
-      const page = getComputedStyle(probe).color;
-      probe.remove();
-      return { glyph: getComputedStyle(el).color, page };
+  // In the sidebar, the pointer elsewhere, the square and its glyph are painted as in the editor
+  // (redesign.css leaves them in their colours, pZ51NLXn): in light and in dark mode.
+  const inEditor = a.getByTestId('list-icon-button').getByTestId('area-icon');
+  const paint = (icon: Locator) =>
+    icon.evaluate((el) => {
+      const { color, backgroundColor } = getComputedStyle(el);
+      return { glyph: getComputedStyle(el.querySelector('svg')!).color, color, backgroundColor };
     });
-  await expect.poll(async () => ((g) => g.glyph === g.page)(await glyph())).toBe(true);
+  const same = async () =>
+    expect(await paint(head.getByTestId('area-icon'))).toEqual(await paint(inEditor));
+  await expect(same).toPass();
   await a.evaluate(() => document.documentElement.classList.add('dark'));
-  await expect.poll(async () => ((g) => g.glyph === g.page)(await glyph())).toBe(true);
+  await expect(same).toPass();
   await a.evaluate(() => document.documentElement.classList.remove('dark'));
   await a.getByRole('dialog').getByLabel('Name').fill('Home');
   await a.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
