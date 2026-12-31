@@ -37,6 +37,19 @@ def shell(command, **more):
     return adb("shell", command, **more)
 
 
+def keyboard_to_come(ime):
+    """Whether the keyboard will still come up for the focused field, from what `dumpsys input_method` says.
+
+    A menu over the field takes its input away (a start with inputType 0). When it has closed, Android gives the field its
+    input back and asks for the keyboard in one step: from then on mInputShown says whether it comes."""
+    starts = re.search(r"mStartInputHistory:\n(.*?)\n *mSoftInputShowHideHistory:", ime, re.S)
+    kinds = re.findall(r"inputType=0x([0-9a-f]+)", starts[1]) if starts else []
+    shown = re.search(r"mInputShown=(true|false)", ime)
+    if not kinds or not shown:
+        raise RuntimeError(f"dumpsys input_method doesn't say it: {ime[:400]}")
+    return int(kinds[-1], 16) == 0 or shown[1] == "true"
+
+
 class Node:
     def __init__(self, line, parent, window):
         _, _, box, self.flags, self.tag, self.text, self.desc = line.split("\t")
@@ -302,6 +315,10 @@ class Phone:
         if self.last and self.last.keyboard:
             self.key(BACK)
             self.wait(lambda s: not s.keyboard, 4)
+
+    def keyboard_to_come(self):
+        # (CRITICAL: without what the app and the keyboard say of themselves, which can take seconds.)
+        return keyboard_to_come(shell("dumpsys input_method --dump-priority CRITICAL", check=True))
 
     def back_gesture(self):
         self.drag((1, self.high * 0.45), (self.wide * 0.45, self.high * 0.47), ms=160)
