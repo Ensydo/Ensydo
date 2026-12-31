@@ -6,13 +6,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Um Fotos aufzunehmen und Dokumente für eine Aufgabe zu scannen."
+            "value": "Um Fotos aufzunehmen und Dokumente für eine Aufgabe zu scannen, und um den Code eines Geräts zu scannen, das du entsperrst."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To take photos and scan documents for a task."
+            "value": "To take photos and scan documents for a task, and to scan the code of a device you unlock."
           }
         }
       }

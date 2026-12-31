@@ -381,6 +381,9 @@ private struct UnlockDeviceSheet: View {
   @State private var done = false
   @State private var problem: String?
   @State private var busy = false
+  @State private var scanning = false
+  /// The clipboard as it was when the link came out of it.
+  @State private var pasted: Int?
   @FocusState private var focus: String?
 
   var body: some View {
@@ -393,40 +396,79 @@ private struct UnlockDeviceSheet: View {
         FormButton("Done") { dismiss() }
       } else if let ask {
         FormText(
-          "A device signed in to your account showed this link. Only go on if it’s yours and in front of you: it gets full access to your data."
+          "A device signed in to your account showed this code. Only go on if it’s yours and in front of you: it gets full access to your data."
         )
         FormButton("Unlock it", busy: busy) { unlock(ask) }
           .accessibilityIdentifier("unlock it")
       } else {
-        FormText("On the new device, tap Copy link under the code, then paste it here.")
+        if CodeScanner.possible {
+          FormText(
+            "A new device of yours shows a QR code when it asks to be unlocked. Scan it here, or paste its link."
+          )
+          WideButton("Scan the code", quiet: !link.isEmpty, action: scan)
+        } else {
+          FormText("On the new device, tap Copy link under the code, then paste it here.")
+        }
         FormCard {
           FormField("Link", $link, .server, id: "link", focus: $focus).onSubmit(read)
           FormError(words: problem)
         }
-        FormButton("Continue", action: read).disabled(link.isEmpty)
-          .onAppear { focus = "link" }
+        if !CodeScanner.possible {
+          FormButton("Continue", action: read).disabled(link.isEmpty).onAppear { focus = "link" }
+        } else if !link.isEmpty {
+          FormButton("Continue", action: read)
+        }
       }
     }
     .interactiveDismissDisabled(busy)
+    .onChange(of: link) { old, new in
+      // Many letters at once aren't typed.
+      if new.count > old.count + 8 { pasted = UIPasteboard.general.changeCount }
+    }
+    .fullScreenCover(isPresented: $scanning) {
+      CodeScanner(close: { scanning = false }) { end in
+        scanning = false
+        switch end {
+        case .read(let code): read(code)
+        case .failed: noCamera()
+        }
+      }
+    }
   }
 
-  private func read() {
-    guard !link.isEmpty else { return }
+  private func scan() {
+    problem = nil
+    focus = nil
+    Task { if await CodeScanner.allowed() { scanning = true } else { noCamera() } }
+  }
+
+  private func noCamera() {
+    problem = String(localized: "The camera didn’t start. Paste the link instead.")
+  }
+
+  private func read() { if !link.isEmpty { read(link) } }
+
+  private func read(_ link: String) {
     problem = nil
     switch session.otherDevice(link) {
     case .asks(let device):
       focus = nil
-      link = ""
+      // It holds the secret that opens the answer: not left lying there. Never read, which iOS asks
+      // about; what was copied since stays.
+      if let pasted, pasted == UIPasteboard.general.changeCount { UIPasteboard.general.items = [] }
+      pasted = nil
+      self.link = ""
       ask = device
     case .otherServer(let host):
       problem = String(
         localized:
-          "This link is for \(host), but this iPhone is logged in to \(session.server?.host() ?? ""). Open it on a device logged in to \(host)."
+          "This code is for \(host), but this iPhone is logged in to \(session.server?.host() ?? ""). Open it on a device logged in to \(host)."
       )
     case .notALink:
       problem = String(
         localized:
-          "That isn’t a link for unlocking a device. Paste the one the new device shows.")
+          "That isn’t a code for unlocking a device. Scan the code the new device shows, or paste its link."
+      )
     }
   }
 
@@ -439,7 +481,7 @@ private struct UnlockDeviceSheet: View {
       case .success(false):
         again(
           String(
-            localized: "That link has expired or was used. Show a new one on the other device."))
+            localized: "That code has expired or was used. Show a new one on the other device."))
       case .failure(let error): again(accountWords(error.code))
       }
       busy = false
@@ -858,7 +900,7 @@ private struct TwoStepSheet: View {
           Pasteboard.secret(codes.joined(separator: "\n"))
           copied = true
         }
-        ShareWide(name: "Save or print", text: codes.joined(separator: "\n"), title: "Backup codes")
+        ShareWide(name: "Save or print", item: codes.joined(separator: "\n"), title: "Backup codes")
       }
     }
     WideButton("I’ve kept them") { dismiss() }

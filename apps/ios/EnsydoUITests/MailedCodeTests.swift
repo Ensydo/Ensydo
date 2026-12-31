@@ -128,4 +128,141 @@ nonisolated final class MailedCodeTests: XCTestCase {
     see(app.staticTexts["Done: you log in with \(next) now."], "that it moved")
     picture("change-email-done")
   }
+
+  /// The newest link for a new password mailed to `address`, once there are `count` of them; https,
+  /// as a person's is, and to the server's address the app was given.
+  @MainActor private func resetLink(in mails: String, to address: String, count: Int) throws -> String {
+    let folder = URL(filePath: mails).appending(path: address)
+    for _ in 0..<60 {
+      let all = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+        .filter { $0.pathExtension == "txt" }
+        .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        .compactMap { try? String(contentsOf: $0, encoding: .utf8) }
+        .compactMap { $0.firstMatch(of: /http:\/\/[^\/\s]+(\/reset-password#\S+)/)?.output.1 }
+      if all.count >= count, let last = all.last { return String(last) }
+      Thread.sleep(forTimeInterval: 1)
+    }
+    XCTFail("no link mailed to \(address)")
+    return ""
+  }
+
+  // @feature:account.forgot-password
+  // @feature:account.reset-recovery-key
+  // @feature:account.start-over
+  /// A forgotten password twice: the recovery key brings the tasks back, and without it the account
+  /// starts over empty, with a key of its own.
+  @MainActor func testForgottenPassword() throws {
+    let env = ProcessInfo.processInfo.environment
+    guard let server = env["ENSYDO_MAIL_SERVER"], let mails = env["ENSYDO_MAILS"] else {
+      throw XCTSkip("no server that mails")
+    }
+    let host = try XCTUnwrap(URLComponents(string: server))
+    let origin = try "https://\(XCTUnwrap(host.host)):\(XCTUnwrap(host.port))"
+    var app = XCUIApplication()
+    /// A phone that knows nothing: every start of a throwaway profile is an empty one.
+    func start(_ step: String) {
+      app.terminate()
+      app = XCUIApplication()
+      app.launchArguments = [
+        "-fresh", "YES", "-signin", step, "-server", server, "-typedpassword", "YES",
+      ]
+      app.launch()
+    }
+    func see(_ e: XCUIElement, _ what: String) { seePastQuestions(e, what, in: app) }
+    func picture(_ name: String) {
+      let picture = XCTAttachment(screenshot: app.screenshot())
+      picture.name = name
+      picture.lifetime = .keepAlways
+      add(picture)
+    }
+    func fill(_ field: XCUIElement, _ text: String, _ what: String) {
+      see(field, what)
+      field.tap()
+      field.enter(text)
+    }
+    let address = "ios-reset-\(Int.random(in: 100_000...999_999))@example.test"
+    /// From "Forgot password?" to the page that asks for the key.
+    func follow(_ count: Int) throws {
+      start("forgot")
+      fill(app.textFields["email"], address, "the email field")
+      picture("reset-ask-\(count)")
+      app.buttons["Send link"].tap()
+      let field = app.textFields["reset link"]
+      see(field, "the field for the link")
+      picture("reset-sent-\(count)")
+      // Not in what a failure says: the link opens the account.
+      let link = try origin + resetLink(in: mails, to: address, count: count)
+      field.tap()
+      field.typeText(link)
+      field.typeText("\n")
+      see(app.field("recovery key"), "the field for the recovery key")
+      picture("reset-key-\(count)")
+    }
+    func newPassword(_ password: String) {
+      fill(app.secureTextFields["new password"], password, "the new password's field")
+      picture("reset-password")
+      app.buttons["set password"].tap()
+    }
+
+    start("signup")
+    fill(app.textFields["email"], address, "the email field")
+    fill(app.secureTextFields["password"], "a long Enough one 42", "the password field")
+    app.buttons["sign up now"].tap()
+    fill(app.textFields["code"], try code(in: mails, to: address), "the field for the code")
+    app.textFields["code"].typeText("\n")
+    let shown = app.any("key")
+    see(shown, "the recovery key")
+    answerPasswordQuestion(in: app)
+    let key = try XCTUnwrap(shown.value as? String)
+    see(app.buttons["key saved"], "that the key is saved")
+    app.buttons["key saved"].tap()
+    let typed = app.field("recovery key")
+    see(typed, "the field for the key")
+    typed.tap()
+    typed.typeText(key)
+    app.buttons["key done"].tap()
+    let browse = app.tabBars.buttons["Browse"]
+    see(browse, "the app itself")
+    app.buttons["add"].firstMatch.tap()
+    let task = app.field("new task")
+    see(task, "quick add")
+    task.enter("Kept through a reset")
+    task.typeText("\n")
+    see(app.buttons["check Kept through a reset"], "the new task")
+    browse.tap()
+    see(app.buttons["account"], "the account's button")
+    app.buttons["account"].tap()
+    see(app.staticTexts["Everything is on the server."], "that it's synced")
+
+    // With the key: one that isn't it first.
+    try follow(1)
+    let asked = app.field("recovery key")
+    asked.tap()
+    asked.typeText("ABCD")
+    app.buttons["Continue"].tap()
+    see(app.staticTexts["problem"], "that it's not the key")
+    asked.tap()
+    asked.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + key)
+    app.buttons["Continue"].tap()
+    newPassword("another Long one 43")
+    see(app.buttons["check Kept through a reset"], "the task from before")
+    picture("reset-done")
+
+    // And without it.
+    try follow(2)
+    app.buttons["I don’t have my recovery key"].tap()
+    let understood = app.switches["understood"]
+    see(understood, "what goes")
+    XCTAssertFalse(app.buttons["start over"].isEnabled, "it starts over unasked")
+    // The row is a switch to iOS too, but only the one in it turns.
+    understood.switches.firstMatch.tap()
+    XCTAssert(
+      app.buttons["start over"].wait(for: \.isEnabled, toEqual: true, timeout: 10),
+      "understood, and still off")
+    picture("reset-start-over")
+    app.buttons["start over"].tap()
+    newPassword("a third Long one 44")
+    see(app.any("key"), "the new recovery key")
+    XCTAssertNotEqual(app.any("key").value as? String == key, true, "the old key is shown again")
+  }
 }
