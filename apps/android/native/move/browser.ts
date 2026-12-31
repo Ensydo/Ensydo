@@ -18,6 +18,10 @@ if (!device) throw new Error('no emulator');
 const chrome: BrowserContext = await device.launchBrowser();
 chrome.setDefaultTimeout(90_000);
 let page: Page | undefined;
+/** As old-app.ts: a lost connection to the emulator before the page was touched ends it with this code,
+ *  and ways.sh may start it again. */
+const LOST_BEFORE_START = 75;
+let started = false;
 try {
   if (what === 'approve') {
     const asked = (p: Page) => p.url().includes('/app-signin');
@@ -54,7 +58,10 @@ try {
     page = chrome.pages()[0] ?? (await chrome.newPage());
     say('ready');
     await page.goto(rest[0]!);
-    await page.getByTestId('reset-key').locator('input, textarea').first().fill(rest[1]!);
+    const key = page.getByTestId('reset-key').locator('input, textarea').first();
+    await key.waitFor();
+    started = true;
+    await key.fill(rest[1]!);
     await page.locator('button[type=submit]').click();
     await page.locator('#password').fill(process.env.ENSYDO_NEW_PASSWORD!);
     const saved = page.waitForResponse(
@@ -68,6 +75,15 @@ try {
   }
   say(`${what} done`);
 } catch (e) {
+  if (
+    what === 'reset' &&
+    !started &&
+    /has been closed|device offline|ECONNRESET|socket hang up/i.test(String(e))
+  ) {
+    // (Closing would wait for a device that isn't there.)
+    console.error(`the connection was lost before the page was touched: ${(e as Error).name}`);
+    process.exit(LOST_BEFORE_START);
+  }
   await device.screenshot({ path: `${OUT}/browser-failed.png` }).catch(() => {});
   throw e;
 } finally {
