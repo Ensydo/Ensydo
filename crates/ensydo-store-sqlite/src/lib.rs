@@ -357,11 +357,26 @@ impl SqliteReader {
     }
 
     /// A row opened, read as `withStart` reads it.
-    fn open_row(&self, (mut row, n): (SealedRow, Vec<u8>)) -> Result<LocalRecord> {
+    fn open_row(&self, row: (SealedRow, Vec<u8>)) -> Result<LocalRecord> {
+        with_start(self.open_stored(row)?).map_err(failed)
+    }
+
+    /// A row opened, just as it's stored.
+    fn open_stored(&self, (mut row, n): (SealedRow, Vec<u8>)) -> Result<LocalRecord> {
         row.n = n
             .try_into()
             .map_err(|_| failed("The local record's nonce isn't one"))?;
-        with_start(self.key.open_record(&row).map_err(failed)?).map_err(failed)
+        self.key.open_record(&row).map_err(failed)
+    }
+
+    /// The record `id` just as it's stored.
+    fn as_stored(&self, id: &str) -> Result<Option<LocalRecord>> {
+        let mut query = self
+            .db
+            .prepare_cached(&format!("{SELECT} where id = ?"))
+            .map_err(failed)?;
+        let row = query.query_row([id], sealed).optional().map_err(failed)?;
+        row.map(|row| self.open_stored(row)).transpose()
     }
 
     /// `get`

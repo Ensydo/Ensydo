@@ -1,0 +1,17 @@
+{
+  "item": {
+    "kind": "task",
+    "body": "",
+    "priority": 0,
+    "someday": false,
+    "evening": false,
+    "cancelled": false,
+    "checklistMode": false,
+    "reminders": [],
+    "deadlineReminders": [],
+    "tags": []
+  },
+  "list": {
+    "description": ""
+  }
+}

@@ -10,6 +10,7 @@ use serde_json::Value;
 use crate::js::{Hlc, Num, Record};
 
 mod content;
+mod empty;
 mod item;
 mod key;
 mod list;
@@ -17,6 +18,7 @@ mod log;
 mod people;
 
 pub use content::*;
+pub use empty::*;
 pub use item::*;
 pub use key::*;
 pub use list::*;
@@ -186,14 +188,15 @@ pub const PAYLOAD_TYPES: [&str; 32] = [
     "log",
 ];
 
-/// `parsePayload`: a record's plaintext JSON as a [`Payload`].
+/// `parsePayload`: a record's plaintext JSON as a [`Payload`], each null field that has an empty
+/// value with that ([`fill_empty`]).
 ///
 /// # Errors
 /// [`PayloadError::Unsupported`] for another schema version or an unknown type (a newer
 /// client's: keep the record), [`PayloadError::Invalid`] for anything else that doesn't parse,
 /// timestamps more than a year ahead of `now` (ms, TS's `Date.now()`) included.
 pub fn parse_payload(json: &str, now: i64) -> Result<Payload, PayloadError> {
-    let raw: Value = serde_json::from_str(json)?;
+    let mut raw: Value = serde_json::from_str(json)?;
     if let Some(schema) = raw.get("schema").and_then(Value::as_f64) {
         #[expect(
             clippy::cast_precision_loss,
@@ -211,6 +214,9 @@ pub fn parse_payload(json: &str, now: i64) -> Result<Payload, PayloadError> {
     {
         let shown = kind.map_or_else(|| "undefined".to_owned(), Value::to_string);
         return Err(PayloadError::Unsupported(format!("type {shown}")));
+    }
+    if let Value::Object(payload) = &mut raw {
+        fill_empty(payload);
     }
     let _ahead = crate::js::hlc::Ahead::of(now);
     Ok(serde_json::from_value(raw)?)
@@ -346,12 +352,12 @@ mod tests {
         assert!(item("").is_ok());
         assert!(item(r#","body":"text""#).is_ok());
         assert!(item(r#","completedAt":null,"deletedAt":null"#).is_ok());
-        // `body: v.optional(v.string())` refuses `null`, as do the other plain optionals.
+        // `occurrence: v.optional(…)` refuses `null`, as do the other plain optionals without an
+        // empty value (`empty_value`; tests/fixtures.rs has those with one).
         for extra in [
-            r#","body":null"#,
-            r#","priority":null"#,
-            r#","tags":null"#,
-            r#","someday":null"#,
+            r#","occurrence":null"#,
+            r#","checklist":null"#,
+            r#","formerIds":null"#,
         ] {
             assert!(
                 matches!(item(extra), Err(PayloadError::Invalid(_))),
@@ -359,7 +365,6 @@ mod tests {
             );
         }
         for (type_, fields) in [
-            ("list", r#"{"name":"n","order":"a","description":null}"#),
             ("list", r#"{"name":"n","order":"a","inbox":null}"#),
             (
                 "contact",

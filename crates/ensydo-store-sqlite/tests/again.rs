@@ -16,6 +16,7 @@ use std::task::{Context, Poll, Waker};
 
 use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::hlc::{HlcParts, format_hlc};
+use ensydo_kernel::js::canonical_json;
 use ensydo_kernel::keys::seal_key;
 use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_kernel::random::Random;
@@ -263,6 +264,106 @@ fn a_deleted_record_the_old_app_changed_since_comes_back() {
     let (store, done) = second(&dir, &[was("two")], &[]).unwrap();
     assert_eq!(done, NOTHING);
     assert_eq!(fields(&store, "a")["title"], "two");
+}
+
+/// A record as an app before this one had it, with nulls for empty values: what the first move
+/// stored of it, and noted.
+fn moved_before(dir: &Dir, rows: &[Value]) {
+    let file = rusqlite::Connection::open(dir.file("native.db")).unwrap();
+    for row in rows {
+        let id = row["id"].as_str().unwrap();
+        let object = |name: &str| row[name].as_object().cloned();
+        let of = |name: &str| row[name].as_str().unwrap().to_owned();
+        let r = LocalRecord {
+            payload: object("payload"),
+            synced: object("synced"),
+            ..dir.native().get(id).unwrap().unwrap()
+        };
+        let mut put = |_: Option<LocalRecord>, _: &str| Ok(Some(r.clone()));
+        dir.native().modify(&[id.to_owned()], &mut put).unwrap();
+        let held = json!([
+            of("spaceId"),
+            of("keyId"),
+            row["seq"],
+            row["dirty"],
+            row["payload"],
+            row["synced"]
+        ]);
+        let digest = key().seen_digest(id, &canonical_json(&held)).unwrap();
+        let noted = file
+            .execute(
+                "update moved_rows set digest = ? where id = ?",
+                rusqlite::params![digest.as_slice(), id],
+            )
+            .unwrap();
+        assert_eq!(noted, 1);
+    }
+}
+
+/// A task with nulls for empty values, at the server and here.
+fn with_nulls(id: &str) -> Value {
+    let fields = json!({ "title": id, "body": null, "priority": null });
+    let mut r = item(id, 4, false, 1, fields);
+    r["payload"]["ts"]["title"] = at(0).into();
+    r["synced"] = r["payload"].clone();
+    r["synced"].as_object_mut().unwrap().remove("t");
+    r
+}
+
+/// A null read as the empty value is no change of either app.
+#[test]
+fn a_null_for_an_empty_value_is_no_change_since_the_last_move() {
+    let dir = Dir::new("nulls");
+    let all = ["gone", "stays", "old", "native", "purged"].map(with_nulls);
+    first(&dir, &all, &[]);
+    moved_before(&dir, &all);
+    dir.native().remove(&["gone".into()]).unwrap();
+    edit(&dir, "native", |r| set(r, "title", "now".into(), 5));
+
+    let mut old = with_nulls("old");
+    old["payload"]["fields"]["title"] = "now".into();
+    old["payload"]["ts"]["title"] = at(6).into();
+    let rows = [
+        with_nulls("gone"),
+        with_nulls("stays"),
+        old,
+        with_nulls("native"),
+    ];
+    let purge = [json!({ "space_id": "L", "id": "purged" })];
+    let (store, done) = second(&dir, &rows, &[meta("purges", &text_of(&purge))]).unwrap();
+    assert_eq!((done.left_out, done.apart), (1, 0));
+    assert!(store.get("gone").unwrap().is_none());
+    for (id, title) in [("stays", "stays"), ("old", "now"), ("native", "now")] {
+        let fields = fields(&store, id);
+        let want = json!({ "title": title, "body": "", "priority": 0 });
+        assert_eq!(fields, want, "{id}");
+    }
+    // Untouched here too: its deletion goes out.
+    assert_eq!(list(&store, "purges"), purge);
+}
+
+/// The same in a list whose deletion waits to be sent, in either app.
+#[test]
+fn a_null_for_an_empty_value_does_not_keep_a_deleted_list() {
+    for native_deleted in [true, false] {
+        let dir = Dir::new(&format!("null-list-{native_deleted}"));
+        let all = [with_nulls("a"), with_nulls("b")];
+        first(&dir, &all, &[]);
+        moved_before(&dir, &all);
+        let queue = text_of(&["L".into()]);
+        let (store, done) = if native_deleted {
+            let native = dir.native();
+            native.remove(&["a".into(), "b".into()]).unwrap();
+            native.set_meta("spaceDeletes", &queue).unwrap();
+            drop(native);
+            second(&dir, &all, &[]).unwrap()
+        } else {
+            second(&dir, &[], &[meta("spaceDeletes", &queue)]).unwrap()
+        };
+        assert_eq!(done.apart, 0);
+        assert_eq!(list(&store, "spaceDeletes"), ["L"], "{native_deleted}");
+        assert_eq!(ids(&store).is_empty(), native_deleted);
+    }
 }
 
 fn text_of(v: &[Value]) -> String {
