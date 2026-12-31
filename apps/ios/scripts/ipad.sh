@@ -32,6 +32,7 @@ run() {
   }
 }
 run testNarrowWindow narrow
+run testWindowsButtons buttons
 
 # Installed anew: its keys are another app's now.
 xcrun simctl uninstall "$sim" com.ensydo.ios
