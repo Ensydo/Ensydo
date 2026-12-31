@@ -1,6 +1,7 @@
 import EnsydoKit
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// Takes the plus, or something else that's dragged in the app, on a part of a List's row, laid over it. There SwiftUI's `onDrop` is told where
 /// the plus is, but not that it was let go: the List keeps that for itself. iOS asks the innermost
@@ -8,6 +9,8 @@ import UIKit
 struct RowDrop: UIViewRepresentable {
   /// The type of what it takes; nil: the plus.
   var carried: String?
+  /// It's told where that is, but doesn't take it.
+  var refuses = false
   /// Where the plus is; nil: it left.
   let over: (CGPoint?) -> Void
   let letGo: (CGPoint) -> Void
@@ -18,6 +21,7 @@ struct RowDrop: UIViewRepresentable {
 
   func updateUIView(_ place: Place, context: Context) {
     place.carried = carried
+    place.refuses = refuses
     place.over = over
     place.letGo = letGo
     place.ended = ended
@@ -25,6 +29,7 @@ struct RowDrop: UIViewRepresentable {
 
   final class Place: UIView, UIDropInteractionDelegate {
     var carried: String?
+    var refuses = false
     var over: (CGPoint?) -> Void = { _ in }
     var letGo: (CGPoint) -> Void = { _ in }
     var ended: () -> Void = {}
@@ -56,7 +61,7 @@ struct RowDrop: UIViewRepresentable {
       _: UIDropInteraction, sessionDidUpdate session: any UIDropSession
     ) -> UIDropProposal {
       over(session.location(in: self))
-      return UIDropProposal(operation: .move)
+      return UIDropProposal(operation: refuses ? .cancel : .move)
     }
 
     func dropInteraction(_: UIDropInteraction, sessionDidExit _: any UIDropSession) { over(nil) }
@@ -75,4 +80,24 @@ struct RowDrop: UIViewRepresentable {
       }
     }
   }
+}
+
+/// What iOS carries of a task or a routine: nothing that a page's other drops, or another app,
+/// would take. What it is, the page's own drag knows.
+nonisolated final class Carried: NSItemProvider, @unchecked Sendable {
+  static let type = UTType.data.identifier
+  private let gone: @Sendable () -> Void
+
+  /// `gone`: iOS is done with it, let go somewhere or not. That can be much later than the drag's
+  /// end, but it's told of one that was never over a place that takes it, too.
+  init(gone: @escaping @Sendable () -> Void) {
+    self.gone = gone
+    super.init()
+    registerDataRepresentation(forTypeIdentifier: Self.type, visibility: .ownProcess) { done in
+      done(Data(), nil)
+      return nil
+    }
+  }
+
+  deinit { gone() }
 }
