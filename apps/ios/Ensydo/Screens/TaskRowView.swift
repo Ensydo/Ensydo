@@ -166,8 +166,13 @@ struct Holding: ViewModifier {
   var own = true
 
   func body(content: Content) -> some View {
+    let _ = Stir.drew("a row")
     if own {
-      content.contextMenu { if let task { TaskMenu(task: task) } }
+      if UserDefaults.standard.bool(forKey: "heldrows") {
+        Held { content.contextMenu { if let task { TaskMenu(task: task) } } }
+      } else {
+        content.contextMenu { if let task { TaskMenu(task: task) } }
+      }
     } else {
       content
     }

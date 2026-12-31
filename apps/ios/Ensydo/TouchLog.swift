@@ -1,5 +1,6 @@
 import QuartzCore
 import SwiftUI
+import UIKit
 
 extension View {
   /// `-touches YES`, for the tests and in the simulator only: what became of each touch, in
@@ -30,6 +31,25 @@ enum Stir {
   /// TRIAL: when the plus was drawn again.
   static var drawn: [(what: String, at: Double)] = []
   static func drew(_ what: String) { drawn.append((what, CACurrentMediaTime())) }
+  static var down = false
+
+  /// TRIAL: who tells an open menu of new lines.
+  static func watchMenus() {
+    let selector = #selector(UIContextMenuInteraction.updateVisibleMenu(_:))
+    guard let method = class_getInstanceMethod(UIContextMenuInteraction.self, selector) else { return }
+    typealias Call = @convention(c) (AnyObject, Selector, AnyObject) -> Void
+    let old = unsafeBitCast(method_getImplementation(method), to: Call.self)
+    let new: @convention(block) (AnyObject, AnyObject) -> Void = { one, block in
+      MainActor.assumeIsolated {
+        drew("MENU UPDATED")
+        if down {
+          for line in Thread.callStackSymbols.prefix(24) { drew("  \(line)") }
+        }
+      }
+      old(one, selector, block)
+    }
+    method_setImplementation(method, imp_implementationWithBlock(new))
+  }
 
   static func look() {
     #if targetEnvironment(simulator)
@@ -100,6 +120,7 @@ enum Stir {
         super.didMoveToWindow()
         guard let window else { return }
         window.addGestureRecognizer(Ear(self))
+        Stir.watchMenus()
         write()
       }
 
@@ -109,6 +130,7 @@ enum Stir {
         log.append(Entry(down: touch.timestamp, reached: now, on: on))
         if let window { lists = Self.lists(in: window) }
         last = now
+        Stir.down = true
         Stir.soon()
         beat?.invalidate()
         let beat = Timer(timeInterval: 0.02, repeats: true) { [weak self] _ in
@@ -121,14 +143,16 @@ enum Stir {
 
       func ended(_ touch: UITouch, lifted: Bool) {
         guard let at = log.indices.last else { return }
+        Stir.down = false
         if lifted { log[at].lifted = CACurrentMediaTime() } else { log[at].up = touch.timestamp }
         var by: [String] = []
+        by.append("what it was on is still in a window: \(touch.view?.window != nil)")
         for one in touch.gestureRecognizers ?? [] {
           let kind = String(describing: Swift.type(of: one)).prefix(70)
           let view = one.view.map { String(describing: Swift.type(of: $0)).prefix(50) } ?? "none"
           by.append("state \(one.state.rawValue) \(kind) name \(one.name ?? "none") on \(view)")
         }
-        for one in Stir.drawn where one.at > log[at].reached - 3 {
+        for one in Stir.drawn where one.at > log[at].reached - 1 {
           by.append("drawn \(one.what) at \(Int((one.at - log[at].reached) * 1000)) ms")
         }
         by.append("over at \(Int((CACurrentMediaTime() - log[at].reached) * 1000)) ms")

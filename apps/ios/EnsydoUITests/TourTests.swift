@@ -1717,6 +1717,56 @@ nonisolated final class TourTests: XCTestCase {
     }
   }
 
+  /// TRIAL, never to land: a held menu's line tapped at a person's pace. Sent through the home
+  /// screen's app, a tap doesn't wait a minute for this app's animations.
+  @MainActor func testTrialQuickTaps() {
+    let env = ProcessInfo.processInfo.environment
+    let app = launch(
+      "-demo", "YES", "-list", "Groceries", "-heldrows", env["HELD"] ?? "NO", "-plusway",
+      env["HELD"] == "YES" ? "asisheld" : "asis")
+    let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    func spot(_ frame: CGRect) -> XCUICoordinate {
+      home.coordinate(withNormalizedOffset: .zero)
+        .withOffset(CGVector(dx: frame.midX, dy: frame.midY))
+    }
+    let row = app.descendants(matching: .any)["open Oat milk"].firstMatch
+    see(row, "the list")
+    let plus = env["ON"] == "plus"
+    let held = plus ? app.buttons["add"] : row
+    let line = app.buttons[plus ? "Section" : "Priority"].firstMatch
+    let after = app.buttons[plus ? "Cancel" : "High"].firstMatch
+    let end = spot(CGRect(x: 4, y: app.frame.height * 0.75, width: 0, height: 0))
+    var lost = 0
+    var taps = 0
+    let until = Date.now.addingTimeInterval(Double(env["SECONDS"] ?? "") ?? 400)
+    while Date.now < until {
+      spot(held.frame).press(forDuration: 1.2)
+      guard line.waitForExistence(timeout: 6) else {
+        print(" | the menu didn't open")
+        continue
+      }
+      Thread.sleep(forTimeInterval: [0.2, 0.6, 1.2][taps % 3])
+      let at = spot(line.frame)
+      let before = Touch.all.count
+      at.tap()
+      taps += 1
+      let took = after.waitForExistence(timeout: 4)
+      let touch = Touch.all.dropFirst(before).last
+      if !took { lost += 1 }
+      if !took || taps < 4 {
+        Touch.tell("tap \(taps), taken \(took), on \(touch?.on ?? "nothing")", touch)
+        for one in touch?.by ?? [] { print(" |   \(one)") }
+      }
+      if plus, took {
+        spot(after.frame).tap()
+      } else {
+        for _ in 0..<3 where line.exists || after.exists { end.tap(); look(0.7) }
+      }
+      look(0.7)
+    }
+    print(" | TOTAL \(env["ON"] ?? "row") held \(env["HELD"] ?? "NO"): \(lost) of \(taps) lost")
+  }
+
   /// TRIAL, never to land: quick taps in the plus's menu, as testHoldingAdd's, each in a new start.
   @MainActor func testTrialPlusMenu() {
     let env = ProcessInfo.processInfo.environment
