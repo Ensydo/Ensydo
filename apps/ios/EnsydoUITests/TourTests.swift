@@ -1580,6 +1580,7 @@ nonisolated final class TourTests: XCTestCase {
     room.drag("the empty room", to: room.withOffset(CGVector(dx: 0, dy: up)))
     look(2.5)
     XCTAssertEqual(order(), before, "the empty room moved something")
+    XCTFail("TRIAL: red on purpose, for what it saves")
   }
 
   // @feature:views.browse-favourites
