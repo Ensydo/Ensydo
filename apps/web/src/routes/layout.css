@@ -1960,7 +1960,7 @@ html[data-done-out='none'] [data-testid='task'][data-checking] {
   [data-slot='alert-dialog-content'] {
     inset: auto var(--sheet-float-inset) var(--sheet-float-bottom) var(--sheet-float-inset) !important;
     translate: none !important;
-    width: 100% !important;
+    width: auto !important;
     max-width: none !important;
     max-height: calc(100dvh - env(safe-area-inset-top) - 2rem - var(--sheet-float-bottom));
     overflow-y: auto;
