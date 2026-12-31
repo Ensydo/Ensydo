@@ -21,7 +21,7 @@ verschlüsselt; so wie sie sind, gehen sie nie an einen Server.
    Eine Datei, die kein Kalender ist oder nur Termine enthält, wird in einer Meldung genannt; die
    anderen Dateien werden trotzdem gelesen.
 3. **Entscheide bei Listen, die du schon hast.** Aus einer Datei wird eine Liste mit dem Namen des
-   Kalenders (oder der Datei). Hast du schon eine Liste mit diesem Namen, wähl **Zu meiner** oder
+   Kalenders (oder der Datei). Hast du schon eine Liste mit diesem Namen, wähl **Zu meiner hinzufügen** oder
    **Beide behalten**.
 4. **Importieren.** Mit einem Konto wird danach alles mit deinen anderen Geräten synchronisiert,
    wie jede andere Änderung auch.

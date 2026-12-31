@@ -25,7 +25,7 @@ Tipp die E-Mail-Adresse ein und tipp auf **Hinzufügen**. Der Eingang lässt sic
   **Einladungen** in der Seitenleiste, und wählt **Annehmen** oder **Ablehnen**.
 - **Die Person hat noch keins:** Wähl **Per E-Mail einladen**. Sie bekommt einen Link zum
   Registrieren, und die Einladung zur Liste erreicht sie, sobald sie ein Konto hat. Auf einem
-  Server, auf den man nur per Einladung kommt, bittet der Button stattdessen den Admin des Servers,
+  Server, auf den man nur per Einladung kommt, bittet der Knopf stattdessen den Admin des Servers,
   die Person einzuladen. Der Link gilt 14 Tage.
 - Bis die Person annimmt, steht sie im Dialog als eingeladen, und du kannst die Einladung
   **Zurückziehen**.

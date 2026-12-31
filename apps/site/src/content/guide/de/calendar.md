@@ -20,7 +20,7 @@ Kalendern stehen daneben.
 - **Termine aus anderen Kalendern** (siehe unten). Termine über mehrere Tage sind ein Balken, der
   über alle diese Tage reicht.
 
-Was zu sehen ist, wählst du unter **Im Kalender zeigen**: am Computer in der Spalte neben dem
+Was zu sehen ist, wählst du unter **Im Kalender anzeigen**: am Computer in der Spalte neben dem
 Kalender, auf dem Handy im Fenster, das du über den Monatsnamen öffnest. Jede Liste, deine
 Fristen, deine Routinen und jeder Kalender haben dort ein Kästchen.
 

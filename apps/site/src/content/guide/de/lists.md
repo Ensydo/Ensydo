@@ -59,8 +59,8 @@ Handy öffnet sie sich direkt an ihrer Stelle.
 
 - Mit **Anheften** bleibt eine Aufgabe oben in ihrer Liste, egal wie sortiert ist.
 - **Erledigte** Aufgaben verlassen die Liste und warten eine Weile unter **Erledigt**. Nimm den
-  Haken wieder raus, dann ist die Aufgabe zurück. **Nicht machen** schließt eine Aufgabe, ohne dass sie
-  als erledigt zählt.
+  Haken wieder raus, dann ist die Aufgabe zurück. **Verwerfen** schließt eine Aufgabe, ohne dass sie als
+  erledigt zählt.
 - **Notizen** sind Einträge ohne Kästchen, für Dinge, die du aufheben statt erledigen willst: Ideen,
   ein Protokoll, ein Rezept. Wo eine Aufgabe ihr Kästchen hat, zeigt eine Notiz eine Seite mit
   Eselsohr. Notizen haben eine Beschreibung, Tags, eine Priorität und Kommentare, aber keine
