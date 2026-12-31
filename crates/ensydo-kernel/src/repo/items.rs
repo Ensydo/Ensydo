@@ -137,6 +137,7 @@ pub async fn create_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         })
     };
     engine.write_many(&refs, write, true).await?;
+    engine.wrote_beside(placed.sections.iter().map(|(r, _)| r.id.clone()));
     Ok(id)
 }
 

@@ -6,7 +6,7 @@
 
 mod words;
 
-pub use words::Words;
+pub use words::{WordList, Words, word_list};
 
 use crate::matching::fold;
 

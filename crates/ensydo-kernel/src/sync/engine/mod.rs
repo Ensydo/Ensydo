@@ -340,9 +340,12 @@ pub(crate) struct SyncRun {
 #[derive(Default)]
 pub(crate) struct State {
     pub master_key: Option<Key>,
-    /// The shopping lists' words and whether the app speaks German, once the shell gave them
-    /// ([`SyncEngine::set_shopping_words`]).
-    pub shopping: Option<(Rc<crate::shopping::Words>, bool)>,
+    /// The shopping lists' words, once the shell gave them ([`SyncEngine::set_shopping_words`]).
+    pub shopping: Option<crate::shopping::WordList>,
+    /// Whether the app speaks German ([`SyncEngine::set_german`]).
+    pub german: bool,
+    /// Records shopping lists wrote beside what was asked for ([`SyncEngine::take_beside`]).
+    pub beside: BTreeSet<String>,
     /// `running`: the sync running now.
     pub running: Option<Rc<SyncRun>>,
     pub again: bool,
