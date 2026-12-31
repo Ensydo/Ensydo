@@ -50,6 +50,10 @@ struct TaskCardView: View {
   @State private var tagging = false
   /// What happened to it.
   @State private var looking = false
+  /// What links to it, and the one tapped there: its card opens once that sheet is gone.
+  @State private var mentions: Turning<Mentions>
+  @State private var mentioning = false
+  @State private var mentioned: String?
   @State private var assigning = false
   @State private var attaching: AttachWay?
   @State private var copying = false
@@ -92,6 +96,7 @@ struct TaskCardView: View {
     self.id = id
     _model = State(initialValue: ScreenModel(.task(id), hub))
     _others = State(initialValue: Assignees(hub))
+    _mentions = State(initialValue: Turning(hub))
     _lines = State(initialValue: CardLines(id, hub))
   }
 
@@ -157,6 +162,12 @@ struct TaskCardView: View {
     .presentationDragIndicator(.visible)
     .presentationBackground(Tone.card)
     .task { await model.run() }
+    // Every task is read for it the first time: after the card is there.
+    .task(id: model.shown.model == nil) {
+      guard model.shown.model != nil else { return }
+      try? await Task.sleep(for: .milliseconds(300))
+      if !Task.isCancelled { await mentions.run(.mentions(id)) }
+    }
     .task(id: model.shown.model?.row.listId) { await others.run(model.shown.model?.row.listId) }
     .onChange(of: model.shown.model, initial: true) { old, new in
       if let new { follow(new, first: old == nil) }
@@ -209,6 +220,16 @@ struct TaskCardView: View {
       AddToCalendar(event: event) { self.event = nil }.ignoresSafeArea()
     }
     .sheet(isPresented: $looking) { TaskActivitySheet(id, hub: session.hub) }
+    .sheet(
+      isPresented: $mentioning,
+      onDismiss: {
+        guard let other = mentioned else { return }
+        mentioned = nil
+        open.open(note: other)
+      }
+    ) {
+      MentionsSheet(tasks: mentions.shown?.tasks ?? []) { mentioned = $0 }
+    }
     .sheet(isPresented: $tagging) { TagSheet(tasks: [id], hub: session.hub).says() }
     .sheet(isPresented: $assigning) {
       AssignSheet(people: others.people, current: model.shown.model?.assignee?.id) {
@@ -843,6 +864,10 @@ struct TaskCardView: View {
       }
     }
     Button("Activity", systemImage: "clock.arrow.circlepath") { looking = true }
+    // @feature:tasks.mentioned-in
+    if let count = mentions.shown?.tasks.count, count > 0 {
+      Button("Mentioned in (\(count))", systemImage: "text.quote") { mentioning = true }
+    }
     // @feature:tasks.follow
     if others.canFollow {
       Button(
