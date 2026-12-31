@@ -327,7 +327,10 @@ describe('the native queue', () => {
 
   it('adds a page once, also when the app closed before it was noted and it was moved since', async () => {
     const id = '11111111-1111-4111-8111-111111111111';
-    queue.push({ qid: 'q1', at, type: 'add', id, title: 'A page' });
+    queue.push(
+      { qid: 'q1', at, type: 'add', id, title: 'A page' },
+      { qid: 'q2', at, type: 'edit', itemId: id, start: '2030-01-07' },
+    );
     const set = e.storage.setMeta.bind(e.storage);
     e.storage.setMeta = async (key, value) => {
       if (key === 'nativeApplied') throw new Error('the app was closed');
@@ -336,10 +339,27 @@ describe('the native queue', () => {
     await expect(applyQueue(e, false)).rejects.toThrow('the app was closed');
     e.storage.setMeta = set;
     const moved = await moveTree(e, id, work);
-    expect(await applyQueue(e, false)).toBe(1);
-    expect(acked).toEqual(['q1']);
+    expect(await applyQueue(e, false)).toBe(2);
+    expect(acked).toEqual(['q1', 'q2']);
     const items = (await records()).filter((r) => r.payload?.type === 'item');
     expect(items.map((r) => r.id)).toEqual([moved]);
+    expect((await item(e, moved)).start).toEqual({ date: '2030-01-07', time: null });
+    // Its Undo, after the move: into the trash.
+    queue.splice(0, 2, { qid: 'q3', at, type: 'trash', itemId: id });
+    expect(await applyQueue(e, false)).toBe(1);
+    expect((await item(e, moved)).deletedAt).toBeTruthy();
+  });
+
+  it('adds a page the first time without reading every record, also over marks it cannot read', async () => {
+    await e.storage.setMeta('addsBegun', '{oops');
+    let reads = 0;
+    const { all } = e.storage;
+    e.storage.all = () => (reads++, all.call(e.storage));
+    const id = '11111111-1111-4111-8111-111111111111';
+    queue.push({ qid: 'q1', at, type: 'add', id, title: 'A page' });
+    expect(await applyQueue(e, false)).toBe(1);
+    expect(reads).toBe(0);
+    expect((await item(e, id)).title).toBe('A page');
   });
 
   it("saves the extension's page as it is, under its ID, then edits or trashes it", async () => {

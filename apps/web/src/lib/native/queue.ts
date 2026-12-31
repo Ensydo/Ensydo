@@ -1,4 +1,5 @@
 import {
+  addedAs,
   changeItem,
   completeItem,
   createItem,
@@ -104,8 +105,9 @@ async function apply(
   if (e.type === 'add') {
     return add(engine, local, e, await lists());
   }
-  const record = await engine.storage.get(e.itemId);
-  const p = record?.payload;
+  // Moved to another list since: what's written to its old ID goes to where it is.
+  const here = await addedAs(engine, e.itemId);
+  const p = here === undefined ? undefined : (await engine.storage.get(here))?.payload;
   if (!p) return 'wait';
   if (e.type === 'edit' || e.type === 'trash') {
     if (p.type !== 'item' || p.fields.deletedAt) return 'done';

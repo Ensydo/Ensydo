@@ -757,6 +757,21 @@ describe('acts the page went away with', () => {
     });
   });
 
+  it('on a task moved on since: done there, but put into a section it opens no done one', async () => {
+    const other = await createList(engine, { name: 'Other', order: 'b' });
+    await completeItem(engine, id);
+    const was = await now();
+    const page = new KeptEdits();
+    page.noteFields(DB, id, was, { section: 's1', completedAt: null, priority: 3 }, never);
+    const moved = await moveTree(engine, id, other);
+    await twice(page);
+    const p = (await engine.storage.get(moved))?.payload;
+    if (p?.type !== 'item') throw new Error('gone');
+    expect(p.fields.priority).toBe(3);
+    expect(p.fields.completedAt).toBeTruthy();
+    expect(p.fields.section ?? null).toBeNull();
+  });
+
   it('a sent comment follows its task to another list, once', async () => {
     const old = '00000000-0000-4000-8000-0000000000ee';
     const { spaceId } = (await engine.storage.get(id))!;

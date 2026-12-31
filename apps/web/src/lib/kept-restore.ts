@@ -53,6 +53,7 @@ export async function restoreKept(
   engine: SyncEngine,
   drafts?: SavedDrafts,
 ): Promise<void> {
+  nowhere.set(engine, new Set());
   let failed: unknown;
   /** Tasks with an act that failed: what was done to them after it waits for it */
   const waiting = new Set<string>();
@@ -111,7 +112,7 @@ async function restoreActs(
     }
     try {
       const saved = act.op === 'new' && act.drafted;
-      const there = async () => !!(await addedAs(engine, act.id));
+      const there = async () => !!(await recordOf(engine, act.id));
       // Its files are only in what was saved of it: that opens as the next new task, whole.
       if (saved && act.files && (await drafts?.hasFiles(...saved)) && !(await there())) continue;
       passed.set(act.id, [
@@ -142,9 +143,18 @@ async function restoreActs(
   if (failed) throw failed;
 }
 
+/** Fields a move to another list sets anew: changes made to them before it don't apply there */
+const PLACE = new Set(['section', 'parent', 'order', 'assignee', 'assignedBy']);
+
+/** Tasks this restore found neither under their ID nor moved: finding that out reads every record */
+const nowhere = new WeakMap<SyncEngine, Set<string>>();
+
 /** The task `id`, or the one it was moved to since (what's written to `id` goes there too) */
 async function recordOf(engine: SyncEngine, id: string) {
+  const there = await engine.storage.get(id);
+  if (there || nowhere.get(engine)?.has(id)) return there;
   const here = await addedAs(engine, id);
+  if (here === undefined) nowhere.get(engine)?.add(id);
   return here === undefined ? undefined : engine.storage.get(here);
 }
 
@@ -212,7 +222,12 @@ async function redo(
   }
   if (act.op === 'set') {
     const is = (field: string, to: unknown) => same((now as Fields)[field], to);
-    const left = Object.entries(act.to).filter(([f, to]) => is(f, to) || untouched(f));
+    // Where it was moved on, its old place there means nothing, nor does opening it for a section.
+    const moved = record!.id !== act.id;
+    const placed = (f: string) => PLACE.has(f) || (f === 'completedAt' && 'section' in act.to);
+    const left = Object.entries(act.to).filter(
+      ([f, to]) => !(moved && placed(f)) && (is(f, to) || untouched(f)),
+    );
     const changes = left.filter(([f, to]) => !is(f, to));
     if (changes.length) await updateItem(engine, act.id, Object.fromEntries(changes));
     return left;
