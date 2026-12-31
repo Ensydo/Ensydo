@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { announce } from '#lib/announce.js';
+  import { MOVE_KEYS, onMoveKey, refocusMoved } from '#lib/move-key.js';
+  import { named } from '#lib/named.js';
   import { colorVars } from '#lib/colors.js';
   import { overlaySource } from '#lib/workspace/drag.js';
   import { scrollFade } from '#lib/scroll-fade.js';
@@ -29,7 +32,7 @@
   import { inApp } from '#lib/link.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import { DragDropProvider, DragOverlay } from '@dnd-kit/svelte';
-  import { calmPlugins } from '#lib/dnd.js';
+  import { lightPlugins } from '#lib/dnd.js';
   import type { Component, Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { listsStepFlag } from '#lib/dev-flags.svelte.js';
@@ -265,6 +268,19 @@
     onmove: (list, to, before, index) => onmovearea(list, to, before, index),
   });
   const shownIn = (g: AreaGroup<List>) => areaDnd.shownIn(g);
+  /** Alt and an arrow key: the list goes one place up or down in its area, and says where to */
+  function moveInArea(g: AreaGroup<List>, from: number, step: 1 | -1) {
+    const lists = g.lists.map((x) => x.list);
+    const list = lists[from];
+    const to = from + step;
+    if (!list || !lists[to]) return;
+    // (Its place is everyone's who sees it: only for who can change the list.)
+    const role = app.spaces.find((s) => s.id === list.id)?.role ?? 'owner';
+    if (role !== 'owner' && role !== 'editor') return;
+    onmovearea(list, g.key, lists, to);
+    announce(m.moved_place({ n: to + 1, count: lists.length }));
+    refocusMoved(`[data-testid=areas] [data-list-id="${CSS.escape(list.id)}"] a`);
+  }
   /** Whether this area holds the open list (or is itself open), for the
    * sidebar colour modes that keep it in its normal colours */
   const holdsOpen = (g: AreaGroup<List>) =>
@@ -297,6 +313,8 @@
   attach?: Attachment<HTMLElement>,
   isDragging = false,
   shownName?: string,
+  /** Alt and an arrow key on its link: up or down among its area's lists */
+  onarrow?: (step: 1 | -1) => void,
 )}
   {@const quickAdd = list.inbox && !touch && variant === 'desktop'}
   {@const due = lateNow(list.open)}
@@ -330,7 +348,13 @@
         style="padding-right: {rest}rem !important; --cut: {cut}rem"
       >
         {#snippet child({ props })}
-          <a {...props} {...linkTo(list.id)} title={shownName || list.name || m.untitled()}>
+          <a
+            {...props}
+            {...linkTo(list.id)}
+            title={shownName || list.name || m.untitled()}
+            aria-keyshortcuts={onarrow ? MOVE_KEYS : undefined}
+            onkeydown={onarrow && onMoveKey(onarrow)}
+          >
             <ListIcon
               {list}
               class={list.inbox && !list.color
@@ -386,7 +410,11 @@
         >
           <DropdownMenu.Trigger>
             {#snippet child({ props })}
-              <Sidebar.MenuAction aria-label={m.list_menu()} showOnHover {...props}>
+              <Sidebar.MenuAction
+                aria-label={named(m.list_menu(), shownName || list.name)}
+                showOnHover
+                {...props}
+              >
                 <Ellipsis />
               </Sidebar.MenuAction>
             {/snippet}
@@ -531,7 +559,7 @@
     {#if a && !touch}
       <!-- New list in this area, as the area menu's New list here; left of the ⋯ -->
       <Sidebar.MenuAction
-        aria-label={m.area_new_list()}
+        aria-label={named(m.area_new_list(), name)}
         {...tip(m.area_new_list(), undefined, 'right')}
         showOnHover
         class="right-8"
@@ -552,7 +580,7 @@
         <DropdownMenu.Trigger>
           {#snippet child({ props })}
             <Sidebar.MenuAction
-              aria-label={m.area_menu()}
+              aria-label={named(m.area_menu(), name)}
               showOnHover
               data-testid="area-menu"
               {...props}
@@ -608,7 +636,9 @@
           {#if dnd}
             <AreaSortable id={x.list.id} index={i} group={g.key}>
               {#snippet children(attach, isDragging)}
-                {@render listItem(x.list, attach, isDragging, x.name)}
+                {@render listItem(x.list, attach, isDragging, x.name, (step) =>
+                  moveInArea(g, i, step),
+                )}
               {/snippet}
             </AreaSortable>
           {:else}
@@ -751,7 +781,7 @@
               <DropdownMenu.Trigger>
                 {#snippet child({ props })}
                   <Sidebar.MenuAction
-                    aria-label={m.filter_menu()}
+                    aria-label={named(m.filter_menu(), f.name)}
                     showOnHover
                     data-testid="filter-menu"
                     {...props}
@@ -896,7 +926,7 @@
         <!-- Lists move by dragging on the desktop only (phones: Arrange). -->
         {#if variant === 'desktop'}
           <DragDropProvider
-            plugins={calmPlugins}
+            plugins={lightPlugins}
             onDragStart={areaDnd.onDragStart}
             onDragOver={areaDnd.onDragOver}
             onDragEnd={areaDnd.onDragEnd}

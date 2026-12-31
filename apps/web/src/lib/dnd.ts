@@ -170,15 +170,12 @@ export function wholeElementSensors(button: string) {
         return !!control && control !== source.element;
       },
     }),
-    KeyboardSensor,
   ];
 }
 
 /**
- * What dnd-kit's Accessibility plugin would put on an element dragged by keyboard too: a tab
- * stop, a button role and "draggable". The list's and board's drag area go without that plugin:
- * it went over every registered row each time one more came, which took over a minute to open a
- * list of 10 000 tasks (docs/performance.md). Returns an attachment that adds them, then `attach`.
+ * What dnd-kit's Accessibility plugin would put on a grip dragged by keyboard too: a tab stop, a
+ * button role and "draggable". Returns an attachment that adds them, then `attach`.
  */
 export function draggableAttrs(
   attach: (node: HTMLElement) => void | (() => void),
@@ -226,12 +223,17 @@ class CalmDrag extends Plugin<DragDropManager> {
 const chromium = () => typeof navigator !== 'undefined' && 'userAgentData' in navigator;
 
 /** dnd-kit's plugins, with nothing that restyles the whole page (CalmDrag). */
-export const calmPlugins: PluginsFn = (defaults) =>
+const calmPlugins: PluginsFn = (defaults) =>
   chromium()
     ? [...defaults.filter((p) => p !== Cursor && p !== PreventSelection), CalmDrag]
     : defaults;
 
-/** The drag area of a list or a board: those without Accessibility (see above). */
+/**
+ * The drag areas of lists, boards, checklists and the sidebar: those without Accessibility. It
+ * made every row a button around its own buttons, explained in English only, and went over every
+ * registered row each time one more came, which took over a minute to open a list of 10 000 tasks
+ * (docs/performance.md). The keyboard moves things there with Alt and an arrow key (lib/keys-only).
+ */
 export const lightPlugins: PluginsFn = (defaults) =>
   calmPlugins(defaults).filter((p) => p !== Accessibility);
 type PluginsFn = Extract<
@@ -281,5 +283,4 @@ export const checklistSensors = [
       return !!target.closest('button, input:focus, a[href]');
     },
   }),
-  KeyboardSensor,
 ];
