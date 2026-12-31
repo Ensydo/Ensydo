@@ -424,7 +424,10 @@ test('sync flow: logged out before the added tasks were sent, the next login goe
   await expect(a.getByTestId('undo-dock')).toContainText('Added to your account');
   await expect.poll(() => refused).toBeGreaterThan(0);
   await account(a, 'Log out');
+  // (The page starts over a moment after the app is gone from it.)
+  const startsOver = a.waitForEvent('load');
   await a.getByRole('alertdialog').getByRole('button', { name: 'Log out' }).click();
+  await startsOver;
   await expect(a.getByTestId('sidebar-account')).toHaveCount(0);
   await a.unrouteAll();
   // (The account's data on this device is gone, the local profile isn't.)

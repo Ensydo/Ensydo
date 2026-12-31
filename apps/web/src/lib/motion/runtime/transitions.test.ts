@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MOTION } from '../tokens';
 import { CURVES, REST, checkPlan, sample } from './plan';
+import { appLeaves, appLeavesNow } from './app-leaves';
 import { preset, trackFor } from './transitions';
 
 describe('motion transitions', () => {
@@ -62,5 +63,13 @@ describe('motion transitions', () => {
         expect(away, `${name} ${dir}`).toEqual({ ...REST, opacity: 0 });
         expect(t.duration).toBe(MOTION.fade);
       }
+  });
+
+  it('the app going: outros asked for in that update take no time, later ones play (AGvzrtMO)', async () => {
+    expect(appLeaves()).toBe(false);
+    appLeavesNow();
+    expect(appLeaves()).toBe(true);
+    await Promise.resolve();
+    expect(appLeaves()).toBe(false);
   });
 });

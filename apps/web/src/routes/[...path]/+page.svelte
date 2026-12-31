@@ -26,6 +26,7 @@
   import { reloadOnUpdate, resetApp } from '#lib/update.js';
   import type { Component } from 'svelte';
   import { MOTION, reducedMotion } from '#lib/motion.svelte.js';
+  import { appLeavesNow } from '#lib/motion/runtime/app-leaves.js';
   import { play, type Playing } from '#lib/motion/runtime/play.js';
   import { CURVES, REST } from '#lib/motion/runtime/plan.js';
 
@@ -119,6 +120,14 @@
   import('#lib/components/app/MainApp.svelte')
     .then((mod) => (MainApp = mod.default))
     .catch((err: unknown) => startFailed('app chunk', err));
+
+  // The app goes: at once, before the page below is updated, so the next one to open is a new one.
+  let shown = false;
+  $effect.pre(() => {
+    const ready = app.screen === 'ready';
+    if (shown && !ready) appLeavesNow();
+    shown = ready;
+  });
 
   /**
    * The screens before the app (a first visit, signing in, the passphrase, the recovery key) load

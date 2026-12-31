@@ -8,7 +8,7 @@
   import { floatAdded, rowRoom } from '#lib/float-new.svelte.js';
   import NewTaskDraft from './NewTaskDraft.svelte';
   import { rowOf } from './FloatTaskCard.svelte';
-  import { motionIn, motionOut, preset } from '#lib/motion/runtime/transitions.js';
+  import { motionIn, motionOutGlobal, preset } from '#lib/motion/runtime/transitions.js';
   import { prefs } from '#lib/prefs.svelte.js';
 
   /**
@@ -92,7 +92,7 @@
   /** The floating card's scrim going: it fades, and a tap meanwhile reaches the page under it */
   function scrimOut(node: HTMLElement) {
     node.style.pointerEvents = 'none';
-    return motionOut(node, { preset: preset('fade') });
+    return motionOutGlobal(node, { preset: preset('fade') });
   }
 </script>
 
