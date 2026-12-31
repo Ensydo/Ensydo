@@ -73,6 +73,9 @@ class RealCore(private val records: Map<String, JSONObject>) : AutoCloseable {
     /** A new task's checklist button (`Core.draft_checklist`). */
     fun draftChecklist(input: String): String = core.draftChecklist(input)
 
+    /** What's in a Google Keep Takeout (`Core.import_keep`). */
+    fun importKeep(input: String): String? = core.importKeep(input)
+
     /** The model the core published for [key]. */
     fun screen(key: String): String = requireNotNull(core.screen(key)) { "no model for $key" }
 
