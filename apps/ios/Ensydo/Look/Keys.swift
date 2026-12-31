@@ -239,7 +239,7 @@ struct KeyLevel: ViewModifier {
     }
     switch kind {
     case .pages: key("Close", .escape, []) { desk?.run(.close) }
-    case .sheet: key("Close", .escape, []) { if !front.forms.any { dismiss() } }
+    case .sheet: key("Close", .escape, []) { if !front.forms.any, !front.stays { dismiss() } }
     case .keeps:
       key("Close", .escape, []) { dismiss() }
       // @feature:keys.title-fields
@@ -265,11 +265,19 @@ final class Front {
   /// Its own: what's half typed below it isn't lost by closing it.
   let forms = SheetForms()
 
-  /// iOS shows sheets one over the other, each from the one below.
   var now: Bool {
-    guard let view, let window = view.window, var top = window.rootViewController else { return false }
-    while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+    guard let view, let top else { return false }
     return top.viewIfLoaded.map(view.isDescendant) ?? false
+  }
+
+  /// A finger can't pull the sheet away now either (`interactiveDismissDisabled`).
+  var stays: Bool { top?.isModalInPresentation ?? false }
+
+  /// iOS shows sheets one over the other, each from the one below.
+  private var top: UIViewController? {
+    guard var top = view?.window?.rootViewController else { return nil }
+    while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+    return top
   }
 }
 

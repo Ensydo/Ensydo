@@ -17,7 +17,7 @@ final class RoutineFiling {
   fileprivate(set) var over: Over?
   var page: RoutinesPage?
   /// Which drag it is: the end of an earlier one is told late.
-  @ObservationIgnored fileprivate private(set) var drag = 0
+  fileprivate private(set) var drag = 0
 
   func filings(of card: RoutineCard) -> [RoutinesPage.Filing] { page?.filings(of: card) ?? [] }
 

@@ -33,6 +33,8 @@ struct RowDrop: UIViewRepresentable {
     var over: (CGPoint?) -> Void = { _ in }
     var letGo: (CGPoint) -> Void = { _ in }
     var ended: () -> Void = {}
+    /// Of the drag that came over it: by its end `ended` may be the next one's.
+    private var ending: (() -> Void)?
 
     override init(frame: CGRect) {
       super.init(frame: frame)
@@ -65,9 +67,14 @@ struct RowDrop: UIViewRepresentable {
     }
 
     func dropInteraction(_: UIDropInteraction, sessionDidExit _: any UIDropSession) { over(nil) }
+    func dropInteraction(_: UIDropInteraction, sessionDidEnter _: any UIDropSession) {
+      ending = ended
+    }
+
     func dropInteraction(_: UIDropInteraction, sessionDidEnd _: any UIDropSession) {
       over(nil)
-      ended()
+      ending?()
+      ending = nil
     }
 
     func dropInteraction(_: UIDropInteraction, performDrop session: any UIDropSession) {

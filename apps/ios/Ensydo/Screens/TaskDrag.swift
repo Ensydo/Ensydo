@@ -17,7 +17,7 @@ final class TaskDrag {
   private(set) var moves = false
   private(set) var over: DropPart?
   /// Which drag it is: the end of an earlier one is told late.
-  @ObservationIgnored private(set) var drag = 0
+  private(set) var drag = 0
 
   func takes(_ part: DropPart?) -> Bool { part != nil && held != nil && held?.from != part }
 
