@@ -2051,6 +2051,37 @@ fn when_typed_text_sets_what_it_reads_as_on_each() {
     assert_eq!(w.fields("a")["start"], start("2026-12-20")["start"]);
 }
 
+// @feature:tasks.date-picker-type
+#[test]
+fn when_a_typed_repeat_goes_to_each_and_undo_puts_a_repeating_ones_own_back() {
+    let monthly = json!({
+        "start": { "date": "2026-12-20", "time": null },
+        "repeat": { "freq": "monthly", "interval": 1 },
+        "repeatEnd": { "until": "2027-12-31" }
+    });
+    let mut w = world(
+        &[
+            list("l1"),
+            item("r", "l1", &monthly),
+            item("b", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(when(
+        &["r", "b"],
+        &json!({ "edit": "typed", "text": "every monday" }),
+    ));
+    done_well(&notes);
+    for id in ["r", "b"] {
+        assert_eq!(w.fields(id)["repeat"]["freq"], json!("weekly"), "{id}");
+    }
+    done_well(&undo(&mut w, &undoable(&notes)));
+    for key in ["start", "repeat", "repeatEnd"] {
+        assert_eq!(w.fields("r")[key], monthly[key], "{key}");
+    }
+    assert_eq!(w.fields("b")["repeat"], Value::Null);
+}
+
 #[test]
 fn when_clear_takes_every_date_away() {
     let mut w = world(
