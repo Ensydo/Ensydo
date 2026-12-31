@@ -148,6 +148,11 @@ enum Launch {
   static let guide =
     UserDefaults.standard.object(forKey: "guide") == nil
     ? !(demo || fresh || server != nil) : UserDefaults.standard.bool(forKey: "guide")
+  /// `-pullhint YES` or `NO`: a page that opens shows that it can be pulled down to Search; else
+  /// where the guide may come.
+  static let pullHint =
+    UserDefaults.standard.object(forKey: "pullhint") == nil
+    ? guide : UserDefaults.standard.bool(forKey: "pullhint")
   /// `-settings all -settingssearch <words>`: with its search open.
   static let settingsSearch = UserDefaults.standard.string(forKey: "settingssearch")
   /// `-usageoffer YES`: the question about usage statistics.

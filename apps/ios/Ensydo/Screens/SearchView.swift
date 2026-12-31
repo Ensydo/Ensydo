@@ -41,6 +41,7 @@ struct SearchView: View {
         if let found = finder.found { results(found) }
       }
     }
+    .modifier(EndsWithField(blank: blank))
     .page()
     .scrollDismissesKeyboard(.immediately)
     .navigationTitle("Search")
@@ -53,7 +54,6 @@ struct SearchView: View {
     }
     .onSubmit(of: .search) { remember() }
     .onAppear { if blank { typing = true } }
-    .onChange(of: typing) { if !typing, blank { ways.leave(.search) } }
     .autocorrectionDisabled()
     .textInputAutocapitalization(.never)
     .task(id: Asked(query: query, opened: blank ? session.recents.tasks : [])) {
@@ -550,5 +550,32 @@ struct SearchView: View {
         }
       return RelativeDateTimeFormatter().localizedString(from: past)
     }
+  }
+}
+
+/// The field put away with nothing in it is the way back.
+private struct EndsWithField: ViewModifier {
+  let blank: Bool
+  @State private var ended = false
+  /// iOS' own word: what the page asked for is false for a moment as it opens.
+  @Environment(\.isSearching) private var searching
+  @Environment(\.dismiss) private var dismiss
+  @Environment(Ways.self) private var ways
+
+  func body(content: Content) -> some View {
+    content
+      .onChange(of: searching) { was, now in ended = was && !now && blank }
+      .task(id: ended) {
+        guard ended else { return }
+        // At once, while iOS still closes the field, the page would stay up.
+        for wait in [350, 500] {
+          try? await Task.sleep(for: .milliseconds(wait))
+          if Task.isCancelled { return }
+          // Not under a page opened from it.
+          guard ways.pages[ways.tab]?.last == .search else { break }
+          dismiss()
+        }
+        ended = false
+      }
   }
 }
