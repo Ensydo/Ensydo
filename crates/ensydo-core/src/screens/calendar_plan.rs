@@ -86,7 +86,9 @@ pub(super) fn build(view: &ViewData, cx: &Cx, layers: &Layers<'_>) -> CalendarPl
         if !layers.shown(&format!("list:{id}")) {
             continue;
         }
-        let Some(list) = view.all_lists.get(id) else {
+        // Nothing in a list the user may only look at is theirs to schedule.
+        let Some(list) = (view.all_lists.get(id)).filter(|l| !truthy(l.fields.get("lookOnly")))
+        else {
             continue;
         };
         for t in list.open.iter().filter_map(|id| view.tasks.get(id)) {

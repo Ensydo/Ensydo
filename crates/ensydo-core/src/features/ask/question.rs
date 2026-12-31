@@ -22,7 +22,7 @@ use super::steps::{cut, one_line, text};
 use crate::features::account::Sensitive;
 use crate::screens::Cx;
 use crate::screens::members::person_known;
-use crate::screens::quick_add::targets;
+use crate::screens::quick_add::readable;
 use crate::screens::row::list_name;
 
 /// The most tasks sent (`MAX_TASKS`).
@@ -358,7 +358,7 @@ pub(super) fn others(view: &ViewData, cx: &Cx, list: &str) -> Vec<String> {
 
 /// The request for `question` after the `earlier` ones of the conversation (`askRequest`).
 pub(super) fn ask(view: &ViewData, cx: &Cx, question: &str, earlier: Vec<Exchange>) -> Asked {
-    let lists: Vec<(String, String)> = targets(view)
+    let lists: Vec<(String, String)> = readable(view)
         .into_iter()
         .map(|l| (list_name(view, &l.id), l.id))
         .map(|(name, id)| (id, name))

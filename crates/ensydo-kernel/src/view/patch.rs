@@ -380,11 +380,12 @@ impl ViewBuilder {
         if live.me.as_deref() != options.me || live.watched != *options.watched {
             dirty.all_habits = true;
             live.me = options.me.map(str::to_owned);
-            // The tasks of a list that may only be looked at now, or be changed again.
+            // A list that may only be looked at now, or be changed again, and its tasks.
             let (was, is) = (&live.watched, options.watched);
             for list in (was.keys().filter(|l| !is.contains_key(*l)))
                 .chain(is.keys().filter(|l| !was.contains_key(*l)))
             {
+                dirty.list_fields.insert(list.clone());
                 (dirty.tasks).extend(under(&self.index.tasks_of, list).cloned());
             }
             live.watched = options.watched.clone();
@@ -669,7 +670,8 @@ impl ViewBuilder {
                 continue;
             };
             let inbox = (live.inboxes.contains(id)).then_some(live.inbox_name.as_str());
-            let fields = self.list_fields(id, meta, parent, inbox);
+            let look_only = live.watched.contains_key(id);
+            let fields = self.list_fields(id, meta, parent, inbox, look_only);
             let trashed = |f: &Obj| truthy(f.get("deletedAt"));
             match view.all_lists.get_mut(id) {
                 Some(l) => {

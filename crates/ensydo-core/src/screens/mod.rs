@@ -937,6 +937,11 @@ pub enum Waiting {
         /// Which start it's for.
         generation: u32,
     },
+    /// What the engine has to tell of lists the user may only look at ([`Screens::looked`]).
+    Looked {
+        /// Which start it's for.
+        generation: u32,
+    },
     /// A kept draft's list's records, for its history ([`Screens::draft_logs`]).
     DraftLogs {
         /// Which start it's for.
@@ -985,6 +990,9 @@ pub struct Screens {
     spaces_read: bool,
     /// What the engine kept (its stored `rescued`), read while Drafts shows.
     rescued: Vec<ensydo_kernel::sync::engine::Rescued>,
+    /// What couldn't go out of lists the user may only look at now, until they were told (the
+    /// engine's stored `lookOnly`), read with [`Self::rescued`].
+    looked: Vec<ensydo_kernel::sync::engine::LookOnly>,
     /// [`Self::rescued`] was asked for and answered since the start.
     rescued_read: bool,
     /// The history of the drafts' lists, by list, read with [`Self::rescued`] (the view keeps
@@ -1731,24 +1739,25 @@ impl Screens {
                     emails: &self.emails,
                     shared: &shared,
                 };
-                let (d, unnamed) = drafts::build(v, cx, &self.rescued, &names, || {
-                    self.builder
-                        .ids()
-                        .filter_map(|id| {
-                            let r = self.builder.get(id)?;
-                            r.payload.as_ref().filter(|p| drafts::reads(p))?;
-                            let (rev, seq) = self.revs.get(id).copied().unwrap_or_default();
-                            Some(feed::history_record(
-                                &r.id,
-                                &r.space_id,
-                                r.payload.clone(),
-                                rev,
-                                seq,
-                            ))
-                        })
-                        .chain(self.draft_logs.values().flatten().cloned())
-                        .collect()
-                });
+                let (d, unnamed) =
+                    drafts::build(v, cx, &self.rescued, &self.looked, &names, || {
+                        self.builder
+                            .ids()
+                            .filter_map(|id| {
+                                let r = self.builder.get(id)?;
+                                r.payload.as_ref().filter(|p| drafts::reads(p))?;
+                                let (rev, seq) = self.revs.get(id).copied().unwrap_or_default();
+                                Some(feed::history_record(
+                                    &r.id,
+                                    &r.space_id,
+                                    r.payload.clone(),
+                                    rev,
+                                    seq,
+                                ))
+                            })
+                            .chain(self.draft_logs.values().flatten().cloned())
+                            .collect()
+                    });
                 self.note_lists(key, unnamed);
                 Screen::Drafts(Box::new(d))
             }

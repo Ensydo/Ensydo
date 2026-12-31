@@ -1249,3 +1249,36 @@ fn the_card_the_list_and_search_ask_once_for_someone_who_left() {
         "invited": [],
     })));
 }
+
+/// Made a viewer while changes waited: Drafts say what became of them until the banner is closed.
+// @feature:share.look-only
+#[test]
+fn what_became_of_changes_in_a_list_to_look_at_is_told_until_it_is_closed() {
+    let mut w = world();
+    let told = json!({ "spaceId": "l1", "kept": ["t1", "c1"], "back": true,
+        "lost": { "s1": "section", "h1": "habit", "h2": "habit", "x": "newer" } });
+    w.meta.insert("lookOnly".into(), json!([told]).to_string());
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Drafts,
+    }));
+    w.settle();
+    let looked = w.screen(&ScreenKey::Drafts)["looked"].clone();
+    assert_eq!(
+        looked,
+        json!([{ "list": { "name": "Home" }, "kept": 2, "back": true,
+            "lost": ["routines", "sections", "other"], "told": told }])
+    );
+
+    // More came since: only what was told is.
+    let more = json!({ "spaceId": "l1", "kept": ["t2"], "back": false, "lost": {} });
+    w.meta
+        .insert("lookOnly".into(), json!([told, more]).to_string());
+    w.history(HistoryEvent::LookOnlyTold {
+        now: NOON,
+        told: serde_json::from_value(looked[0]["told"].clone()).unwrap(),
+    });
+    w.settle();
+    let left = w.screen(&ScreenKey::Drafts)["looked"].clone();
+    assert_eq!(left.as_array().unwrap().len(), 1);
+    assert_eq!(left[0]["told"], more);
+}

@@ -697,7 +697,16 @@ fn tasks_of_a_list_one_may_only_look_at_are_marked_and_in_no_today() {
         .as_object()
         .cloned(),
     };
+    let list = |id: &str| Record {
+        id: id.into(),
+        space_id: id.into(),
+        payload: json!({ "type": "list", "t": "1", "fields": { "name": id, "order": id } })
+            .as_object()
+            .cloned(),
+    };
     let records = [
+        list("seen"),
+        list("own"),
         item("late", "seen", "2026-10-01", Value::Null),
         item("later", "seen", "2026-11-01", Value::Null),
         item(
@@ -739,6 +748,14 @@ fn tasks_of_a_list_one_may_only_look_at_are_marked_and_in_no_today() {
     assert_eq!(delta.tasks.len(), 3);
     assert_eq!(planned(&b), ["mine"]);
     assert_eq!(b.view().tasks["late"].get("lookOnly"), Some(&json!(true)));
+    assert!(delta.lists.contains("seen"));
+    let marked = |b: &ViewBuilder| -> Vec<String> {
+        (b.view().all_lists.iter())
+            .filter(|(_, l)| l.fields.contains_key("lookOnly"))
+            .map(|(id, _)| id.clone())
+            .collect()
+    };
+    assert_eq!(marked(&b), ["seen"]);
     same(
         b.view(),
         &project(records.clone(), &options(&viewed)),
@@ -747,5 +764,6 @@ fn tasks_of_a_list_one_may_only_look_at_are_marked_and_in_no_today() {
     // May change it again.
     b.apply([], [], &options(&none));
     assert_eq!(planned(&b).len(), 4);
+    assert!(marked(&b).is_empty());
     same(b.view(), &project(records, &options(&none)), "editor");
 }

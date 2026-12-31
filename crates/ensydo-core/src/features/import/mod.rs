@@ -372,6 +372,11 @@ fn is_area(f: &Obj) -> bool {
     str_of(f, "kind") == "area"
 }
 
+/// Only looked at: nothing can be imported into it.
+fn look_only(f: &Obj) -> bool {
+    f.contains_key("lookOnly")
+}
+
 fn for_routine(f: &Obj) -> bool {
     f.get("forRoutine").and_then(Value::as_bool) == Some(true)
 }
@@ -383,7 +388,7 @@ fn clashes(lists: &[TodoistList], view: &ViewData) -> Vec<Clash> {
         .lists
         .iter()
         .filter_map(|id| fields(view, id))
-        .filter(|f| !is_area(f) && !for_routine(f))
+        .filter(|f| !is_area(f) && !for_routine(f) && !look_only(f))
         .map(|f| key_of(str_of(f, "name")))
         .collect();
     let mut out: Vec<Clash> = Vec::new();
@@ -476,13 +481,14 @@ struct TodoistPlan {
 
 fn todoist_plan(view: &ViewData, lists: Vec<TodoistList>, merge: &[String]) -> TodoistPlan {
     // Not areas: an area and a list may have the same name (conflicts); nor lists made for a
-    // routine, which aren't lists to the user; nor the Inbox.
+    // routine, which aren't lists to the user, nor ones they may only look at; nor the Inbox.
     let mut by_name: BTreeMap<String, String> = BTreeMap::new();
     for id in &view.lists {
         if let Some(f) = fields(view, id)
             && f.get("inbox").and_then(Value::as_bool) != Some(true)
             && !is_area(f)
             && !for_routine(f)
+            && !look_only(f)
         {
             by_name.insert(key_of(str_of(f, "name")), id.clone());
         }

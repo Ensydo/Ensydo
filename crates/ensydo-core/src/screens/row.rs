@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use ensydo_kernel::areas::{
-    AreaList, DEFAULT_AREA, LabelGroup, ListLabel, SHARED_WITH_YOU, area_groups, list_labels,
+    DEFAULT_AREA, LabelGroup, ListLabel, SHARED_WITH_YOU, area_groups, list_labels,
 };
 use ensydo_types::protocol::{SpaceInfo, SpaceRole};
 use indexmap::IndexMap;
@@ -203,6 +203,9 @@ pub struct TaskRow {
     #[cfg(feature = "markdown")]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub title_links: Vec<crate::markdown::TitleLink>,
+    /// Its list may only be looked at (a viewer): no circle to tick, no swipes, no menu, no drag.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub look_only: bool,
     /// Its list's icon and colour, for the list after the task's facts (`TaskRow.svelte`'s
     /// `ListIcon` in views that mix lists); `None` where the screen doesn't give it, or the list
     /// isn't known.
@@ -266,13 +269,10 @@ pub(super) struct Looks {
 }
 
 /// Each list's label, by its id, in the sidebar's order: its area as the sidebar groups them
-/// (`areas.svelte.ts` `sidebarAreas`: not a routine's list, nor one the user only watches;
+/// (`areas.svelte.ts` `sidebarAreas`: not a routine's list;
 /// `spaces` say which they own and which others are in) and its name there (`listLabels`).
 pub(super) fn labelled_lists(view: &ViewData, spaces: &[SpaceInfo]) -> IndexMap<String, ListLabel> {
-    let area_lists: Vec<AreaList> = listed_lists(view)
-        .into_iter()
-        .filter(|l| role_in(spaces, &l.id) != SpaceRole::Viewer)
-        .collect();
+    let area_lists = listed_lists(view);
     let groups = area_groups(
         &area_lists,
         &mut |id| role_in(spaces, id) == SpaceRole::Owner,
@@ -568,6 +568,7 @@ pub fn task_row_on(
         attachments: count(t.get("attachments")),
         id,
         list_id,
+        look_only: truthy(t.get("lookOnly")),
         list_mark: None,
         tint: None,
         area: None,

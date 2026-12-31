@@ -428,33 +428,27 @@ fn an_archived_area_is_empty_and_an_old_parent_list_is_no_area() {
     );
 }
 
-// As the web's `listedList`: a list the user only watches (a viewer: someone's routine) isn't
-// on the page, filed in the area or not.
+// As the web's `listedList`: a list made for a routine isn't on the page, filed in the area or not.
+// One the user may only look at is, when it's filed there (TZUZD20X).
 // @feature:areas.page
+// @feature:share.look-only
 #[test]
-fn a_watched_list_is_left_out() {
+fn a_look_only_list_shows_and_a_routines_is_left_out() {
     let records = vec![
         area_rec("home", "a"),
         in_area("chores", "a", "home", &json!({})),
-        in_area("watched", "b", "home", &json!({})),
-        rec(
-            "loose",
-            "loose",
-            &payload(
-                "list",
-                &json!({ "name": "loose", "order": "c", "deletedAt": null }),
-            ),
-        ),
-        task("w1", "watched", "a", &json!({})),
+        in_area("looked", "b", "home", &json!({})),
+        in_area("gym", "c", "home", &json!({ "forRoutine": true })),
+        task("w1", "looked", "a", &json!({})),
     ];
     let spaces = [
-        space("watched", SpaceRole::Viewer, 2),
-        space("loose", SpaceRole::Viewer, 2),
+        space("looked", SpaceRole::Viewer, 2),
+        space("gym", SpaceRole::Viewer, 2),
     ];
     let a = page_with(records, &spaces, "home").unwrap();
     assert_eq!(
         parts(&a).into_iter().map(|(id, _)| id).collect::<Vec<_>>(),
-        vec!["chores".to_owned()]
+        vec!["chores".to_owned(), "looked".to_owned()]
     );
 }
 

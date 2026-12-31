@@ -58,6 +58,10 @@ pub struct Place {
     /// Its sections in their order, for Move to's second step (`MoveToMenu.svelte`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<Section>,
+    /// The user may only look at it (`onlyLooks`): Move to and the other pickers of a list to put
+    /// something in leave it out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub look_only: bool,
     /// Where Arrange may drag it (area-drag's `mayGo`); always among its own area's lists.
     #[serde(default, skip_serializing_if = "Reach::is_own")]
     pub reach: Reach,
@@ -357,8 +361,8 @@ fn truthy(o: &Obj, key: &str) -> bool {
     ensydo_kernel::js::truthy(o.get(key))
 }
 
-/// The lists the sidebar lists (`listedList`: not one made for a routine; the core doesn't know
-/// the watched ones), for `areaGroups`.
+/// The lists the sidebar lists (`listedList`: not one made for a routine), for `areaGroups`. One the
+/// user may only look at is there ([`Place::look_only`]).
 pub(crate) fn listed_lists(view: &ViewData) -> Vec<AreaList> {
     view.lists
         .iter()
@@ -375,6 +379,15 @@ pub(crate) fn listed_lists(view: &ViewData) -> Vec<AreaList> {
             deleted: truthy(f, "deletedAt"),
         })
         .collect()
+}
+
+/// Whether list `id` is one to add tasks to or move them into (the web's `changeable`): not one made
+/// for a routine, nor one the user may only look at.
+pub(crate) fn changeable(view: &ViewData, id: &str) -> bool {
+    !view
+        .all_lists
+        .get(id)
+        .is_some_and(|l| truthy(&l.fields, "forRoutine") || truthy(&l.fields, "lookOnly"))
 }
 
 /// The real lists in the sidebar's order, each with its name as shown in its area
@@ -442,6 +455,7 @@ pub fn build_with(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Browse {
             color: stored("color"),
             marked: stored("tint").is_some(),
             sections: fields.map(sections_of).unwrap_or_default(),
+            look_only: fields.is_some_and(|f| truthy(f, "lookOnly")),
             reach: Reach::Own,
             asks: Vec::new(),
         }

@@ -166,6 +166,8 @@ export interface List {
    * its routine shows on the Routines page
    */
   forRoutine: boolean;
+  /** This user may only look at it (`ViewOptions.watched`): no place to add or move anything to */
+  lookOnly?: true;
 }
 /** Someone's profile: what they chose to show others (all optional) */
 export interface Profile {

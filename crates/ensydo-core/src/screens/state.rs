@@ -1214,6 +1214,15 @@ impl Screens {
         if self.cx.is_none() || !self.shown.contains_key(&ScreenKey::Drafts) {
             return;
         }
+        // (First, so that Drafts' first model has it: a store answers in order.)
+        fx.ask(
+            Effect::Storage(StorageOp::GetMeta {
+                key: ensydo_kernel::sync::engine::meta::LOOK_ONLY.to_owned(),
+            }),
+            crate::Waiting::Screens(Waiting::Looked {
+                generation: self.generation,
+            }),
+        );
         fx.ask(
             Effect::Storage(StorageOp::GetMeta {
                 key: ensydo_kernel::sync::engine::meta::RESCUED.to_owned(),

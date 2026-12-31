@@ -17,6 +17,7 @@
 //!
 //! [`sharing::Event::Members`]: crate::features::sharing::Event::Members
 
+use ensydo_kernel::js::truthy;
 use ensydo_kernel::tasks::Obj;
 use ensydo_kernel::view::ViewData;
 use ensydo_types::protocol::SpaceRole;
@@ -58,13 +59,13 @@ pub enum Fetch {
 pub enum RowRole {
     /// "Owner".
     Owner,
-    /// "Can edit".
+    /// "Can change".
     Editor,
-    /// "Watches".
+    /// "Can look", or "Watches" in a routine's list ([`MembersScreen::routine`]).
     Viewer,
     /// "Invited".
     Invited,
-    /// "Invited to watch".
+    /// "Invited to look", or "Invited to watch" to a routine's list.
     InvitedToWatch,
 }
 
@@ -102,7 +103,7 @@ pub struct PersonRow {
     /// "Make owner" is offered (`canHandTo`).
     pub can_make_owner: bool,
     /// "Can change" and "Can look" are offered (TZUZD20X): the owner's say, about anyone but
-    /// themselves.
+    /// themselves; not in a routine's list, where the routine's Share asks.
     pub can_set_role: bool,
     /// "Remove" (a member) or "Withdraw" (an invitation) is offered (`removable`).
     pub can_remove: bool,
@@ -146,7 +147,10 @@ pub struct MembersScreen {
     pub can_invite: bool,
     /// The user may leave the list (anyone but its owner).
     pub can_leave: bool,
-    /// The user only watches it (a viewer): leaving it is "Stop watching" (LeaveListDialog).
+    /// It's a list made for a routine (`forRoutine`): its people do it too or watch, rather than
+    /// change or look.
+    pub routine: bool,
+    /// The user only watches a routine's list: leaving it is "Stop watching" (LeaveListDialog).
     pub watching: bool,
     /// The owner's name, for the leave question ("{owner} can invite you again"); none when the
     /// server's answer names no owner (or no name for them).
@@ -184,6 +188,10 @@ pub fn build(
         .and_then(|m| m.role)
         .unwrap_or(SpaceRole::Owner);
     let owner = role == SpaceRole::Owner;
+    let routine = view
+        .all_lists
+        .get(list)
+        .is_some_and(|l| truthy(l.fields.get("forRoutine")));
     let removable = |m: &Member| {
         Some(m.id.as_str()) != me
             && (owner
@@ -217,7 +225,10 @@ pub fn build(
                 && Some(m.id.as_str()) != me
                 && !agent
                 && m.role != Some(SpaceRole::Owner),
-            can_set_role: owner && Some(m.id.as_str()) != me && m.role != Some(SpaceRole::Owner),
+            can_set_role: owner
+                && !routine
+                && Some(m.id.as_str()) != me
+                && m.role != Some(SpaceRole::Owner),
             can_remove: removable(m),
             avatar: avatar(profile, &m.id, m.email.as_deref()),
             fingerprint: fingerprint(&m.public_key, m.kem_public_key.as_deref()),
@@ -240,7 +251,7 @@ pub fn build(
             via: x.via.clone(),
             can_withdraw: owner || (me.is_some() && x.invited_by.as_deref() == me),
             looks: x.looks,
-            can_set_role: owner,
+            can_set_role: owner && !routine,
         })
         .collect();
     // LeaveListDialog's owner: `app.nameOf(o.id, o.email)`, the address's name when no profile.
@@ -255,7 +266,8 @@ pub fn build(
         fetch,
         can_invite: role != SpaceRole::Viewer,
         can_leave: !owner,
-        watching: role == SpaceRole::Viewer,
+        routine,
+        watching: routine && role == SpaceRole::Viewer,
         owner_name,
         people,
         pending,

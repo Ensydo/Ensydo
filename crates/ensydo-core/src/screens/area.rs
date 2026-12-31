@@ -121,6 +121,9 @@ pub struct AreaColumn {
     /// when the column holds them all.
     #[serde(default)]
     pub more: u32,
+    /// The user may only look at it ([`super::list::ListScreen::look_only`]): nothing is added to it here.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub look_only: bool,
 }
 
 /// The most cards an area board's column carries (the rest open with its list): about the
@@ -155,7 +158,7 @@ pub(super) fn is_area(view: &ViewData, id: &str) -> bool {
     })
 }
 
-/// Area `id`'s lists among `all` (the sidebar's: [`listed`]), in its order: as the web's `sidebarAreas`
+/// Area `id`'s lists among `all` (the sidebar's: [`listed_lists`]), in its order: as the web's `sidebarAreas`
 /// groups them, a list shared with the user alone and not filed is Shared with you's, and one
 /// with no area goes to the first area not shared with others (`spaces`: the stored roles).
 /// `None` when it isn't an area.
@@ -191,17 +194,9 @@ fn members<'a>(
     )
 }
 
-/// The lists as the sidebar has them (the web's `listedList`): not one made for a routine, nor
-/// one the user only watches (a viewer: a routine shared with them, on the Routines page).
-fn listed(view: &ViewData, spaces: &[SpaceInfo]) -> Vec<AreaList> {
-    let mut all = listed_lists(view);
-    all.retain(|l| role_in(spaces, &l.id) != SpaceRole::Viewer);
-    all
-}
-
 /// The ids of area `id`'s lists; `None` when it isn't an area.
 pub(super) fn lists_of(view: &ViewData, spaces: &[SpaceInfo], id: &str) -> Option<Vec<String>> {
-    let all = listed(view, spaces);
+    let all = listed_lists(view);
     Some(
         members(view, &all, spaces, id)?
             .into_iter()
@@ -279,7 +274,7 @@ pub(super) fn build_with(
             .and_then(|p| view.tasks.get(p.as_str()))
             .is_some_and(|p| !truthy(p.get("completedAt")))
     };
-    let all = listed(view, spaces);
+    let all = listed_lists(view);
     let (lists, mut done_total) =
         list_parts(rows, view, &members(view, &all, spaces, id)?, shown, None);
     let area = view.all_lists.get(id)?;
@@ -449,7 +444,7 @@ pub(super) fn add_lists(
     if l.layout == Layout::Board {
         return;
     }
-    let all = listed(view, spaces);
+    let all = listed_lists(view);
     let Some(members) = members(view, &all, spaces, &l.id) else {
         return;
     };
@@ -537,7 +532,7 @@ pub(super) fn build_board_with(
     id: &str,
     look: &ListLook,
 ) -> Option<AreaBoardScreen> {
-    let all = listed(view, spaces);
+    let all = listed_lists(view);
     let members = members(view, &all, spaces, id)?;
     let area = view.all_lists.get(id)?;
     let (config, _, options) = arranged(&area.fields, look);
@@ -579,6 +574,7 @@ pub(super) fn build_board_with(
                 sections: b.sections,
                 columns,
                 more,
+                look_only: b.look_only,
             })
         })
         .collect();

@@ -458,8 +458,9 @@ fn the_invitations_come_from_the_server_once_shown() {
     assert!(!bob.key_changed, "a new key isn't a changed one");
     assert_eq!(carol.name, "carol.miller", "no profile: her address's name");
     assert_eq!(carol.email.as_deref(), Some("carol.miller@example.com"));
-    assert_eq!(carol.kind, InviteKind::Watch);
-    assert!(carol.opens_routines);
+    // Someone's list to look at (TZUZD20X): it's among the lists, not on the Routines page.
+    assert_eq!(carol.kind, InviteKind::Look);
+    assert!(!carol.opens_routines);
     // Showing it again doesn't ask again; a sync does.
     s.event(Event::Screens(screens::Event::Hide {
         key: ScreenKey::Invitations,
@@ -818,7 +819,7 @@ fn guess_name_takes_the_first_name_like_part() {
 
 /// What the native app's invitation tests draw (apps/android/native/app/src/test/resources/
 /// invitations.json, written anew with `UPDATE_FIXTURES=1`): the core's screen with Bob's
-/// invitation (his profile names him) and Carol's to watch a list (none: her address's name),
+/// invitation (his profile names him) and Carol's to a list to look at (none: her address's name),
 /// while the user's profile has no name.
 #[test]
 #[expect(

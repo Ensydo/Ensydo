@@ -237,6 +237,7 @@ fn span_item(s: &Span) -> MonthItem {
         free: s.free,
         done: false,
         due: false,
+        look_only: s.look_only,
     }
 }
 
@@ -321,6 +322,7 @@ mod tests {
                 free: false,
                 done: false,
                 due: false,
+                look_only: false,
             },
         }
     }

@@ -951,8 +951,36 @@ fn the_leave_question_names_the_owner() {
     s.members = (200, people);
     s.show();
     let m = s.screen();
-    assert!(m.can_leave && m.watching);
+    // A list to look at is left; only a routine is watched.
+    assert!(m.can_leave && !m.watching && !m.routine);
     assert_eq!(m.owner_name.as_deref(), Some("Bob Builder"));
+}
+
+#[test]
+fn a_routines_list_is_watched_and_its_share_asks_the_roles() {
+    let mut s = Shell::new();
+    s.records.push(record(
+        "l1",
+        "l1",
+        &json!({ "type": "list", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "name": "Read", "order": "a", "forRoutine": true } }),
+    ));
+    let mut s = s.start();
+    s.members = (200, alice_owns());
+    s.show();
+    let m = s.screen();
+    assert!(m.routine && !m.watching);
+    assert!(m.people.iter().all(|p| !p.can_set_role));
+    assert!(m.pending.iter().all(|p| !p.can_set_role));
+
+    let mut people = alice_owns();
+    people["members"][0]["role"] = json!("viewer");
+    people["members"][1]["role"] = json!("owner");
+    s.members = (200, people);
+    s.event(Event::Screens(screens::Event::Hide { key: key() }));
+    s.show();
+    let m = s.screen();
+    assert!(m.can_leave && m.watching);
 }
 
 // @feature:share.look-only

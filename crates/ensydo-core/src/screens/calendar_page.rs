@@ -58,6 +58,9 @@ pub struct MonthItem {
     pub done: bool,
     /// A deadline that is due today or past (the today colour).
     pub due: bool,
+    /// The task's list may only be looked at: no circle to tick, nothing to drag.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub look_only: bool,
 }
 
 /// A bar across days in a week: an all-day event, an event of a day or more, a task over
@@ -87,6 +90,9 @@ pub struct MonthBar {
     pub color: Option<String>,
     /// An event marked free.
     pub free: bool,
+    /// The task's list may only be looked at ([`MonthItem::look_only`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub look_only: bool,
 }
 
 /// A day in the grid.
@@ -321,6 +327,7 @@ pub(super) struct Span {
     pub(super) title: String,
     pub(super) color: Option<String>,
     pub(super) free: bool,
+    pub(super) look_only: bool,
 }
 
 /// `spanBars` over a week.
@@ -379,6 +386,7 @@ pub(super) fn span_bars(spans: &[Span], days: &[String]) -> Vec<MonthBar> {
                 title: s.title.clone(),
                 color: s.color.clone(),
                 free: s.free,
+                look_only: s.look_only,
             }
         })
         .collect()
@@ -524,6 +532,7 @@ pub(super) fn collect(
                 title: title_of(t),
                 color: color_of(t),
                 free: false,
+                look_only: truthy(t.get("lookOnly")),
             })
         })
         .collect();
@@ -550,6 +559,7 @@ pub(super) fn collect(
             title: o.title.clone(),
             color: Some(e.color.clone()).filter(|c| !c.is_empty()),
             free: o.free,
+            look_only: false,
         });
     }
 
@@ -566,6 +576,7 @@ pub(super) fn collect(
         free: false,
         done: truthy(t.get("completedAt")),
         due: false,
+        look_only: truthy(t.get("lookOnly")),
     };
     let mut starts: Vec<(&str, Untimed)> = Vec::new();
     for t in &all {
@@ -650,6 +661,7 @@ pub(super) fn collect(
                     free: o.free,
                     done: e.declined,
                     due: false,
+                    look_only: false,
                 },
             });
         }
@@ -814,6 +826,7 @@ mod tests {
                 title: String::new(),
                 color: None,
                 free: false,
+                look_only: false,
             })
             .collect();
         for w in fx["bars"].as_array().into_iter().flatten() {

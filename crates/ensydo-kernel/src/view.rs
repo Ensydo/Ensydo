@@ -139,7 +139,7 @@ pub struct ViewOptions<'a> {
     /// `me()`: the user's ID (by default [`ViewBuilder::personal_guess`]).
     pub me: Option<&'a str>,
     /// `watched()`: the lists this user may only look at, with whose track an Each-of-us habit
-    /// there shows. Their tasks are marked `lookOnly`.
+    /// there shows. They and their tasks are marked `lookOnly`.
     pub watched: &'a IndexMap<String, Option<String>>,
     /// Whose each list is: which of those marked as the Inbox is the user's.
     pub owners: &'a ListOwners,
@@ -839,14 +839,18 @@ impl ViewBuilder {
     }
 
     /// A list as shown, but its tasks: its own fields, the Inbox's name (`inbox`: it counts as
-    /// it), its parent and sections.
+    /// it), its parent and sections, and whether it may only be looked at (`look_only`).
     fn list_fields(
         &self,
         id: &str,
         mut fields: Obj,
         parent: Option<String>,
         inbox: Option<&str>,
+        look_only: bool,
     ) -> Obj {
+        if look_only {
+            fields.insert("lookOnly".into(), true.into());
+        }
         fields.insert("inbox".into(), inbox.is_some().into());
         if let Some(name) = inbox {
             fields.insert("name".into(), name.into());
@@ -905,7 +909,8 @@ impl ViewBuilder {
         for (id, meta) in &metas {
             let parent = parents.get(*id).cloned().flatten();
             let inbox = inboxes.contains(*id).then_some(options.inbox_name);
-            let fields = self.list_fields(id, meta.clone(), parent, inbox);
+            let look_only = options.watched.contains_key(*id);
+            let fields = self.list_fields(id, meta.clone(), parent, inbox, look_only);
             let tasks = under(&self.index.tasks_of, id).filter_map(|t| out.tasks.get(t));
             let (open, done, trashed) = buckets(tasks);
             out.all_lists.insert(

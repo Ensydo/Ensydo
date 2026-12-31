@@ -42,7 +42,9 @@ use crate::features::sync::Call as SyncCall;
 pub enum InviteKind {
     /// A list, to edit.
     List,
-    /// A list, to watch only (its routines show on the Routines page, 6p0xZrPZ).
+    /// A list, to look at only (TZUZD20X).
+    Look,
+    /// A list made for one routine, to watch only (it shows on the Routines page, 6p0xZrPZ).
     Watch,
     /// A list made for one routine.
     Routine,
@@ -363,12 +365,11 @@ pub fn build(
         .map(|i| {
             let (name, shown_email, avatar) =
                 members::person_named(view, &i.from.id, i.from.email.as_deref());
-            let kind = if i.viewer {
-                InviteKind::Watch
-            } else if i.routine {
-                InviteKind::Routine
-            } else {
-                InviteKind::List
+            let kind = match (i.routine, i.viewer) {
+                (true, true) => InviteKind::Watch,
+                (true, false) => InviteKind::Routine,
+                (false, true) => InviteKind::Look,
+                (false, false) => InviteKind::List,
             };
             InvitationRow {
                 share_id: i.share_id.clone(),
@@ -382,7 +383,7 @@ pub fn build(
                 fingerprint: i.from.fingerprint.clone(),
                 key_changed: i.key_status == sharing::KeyState::Changed,
                 can_accept: i.name.is_some(),
-                opens_routines: kind != InviteKind::List,
+                opens_routines: i.routine,
             }
         })
         .collect();

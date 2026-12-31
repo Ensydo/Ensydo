@@ -318,6 +318,9 @@ pub(super) fn build(records: &[&Record], options: &ViewOptions<'_>) -> ViewData 
         if is_inbox {
             fields.insert("name".into(), options.inbox_name.into());
         }
+        if options.watched.contains_key(*id) {
+            fields.insert("lookOnly".into(), true.into());
+        }
         fields.insert(
             "parent".into(),
             parents

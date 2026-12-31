@@ -5,6 +5,7 @@
 use ensydo_kernel::quickadd::{
     self, Due, ListName, Span, date_spans, parse_marks, parse_note_marks, parse_quick_add,
 };
+use ensydo_kernel::tasks::Obj;
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 
@@ -108,14 +109,26 @@ pub(crate) fn has_note_prefix(text: &str) -> bool {
         .is_some_and(|p| p.eq_ignore_ascii_case("note:"))
 }
 
-/// The lists "~name" can name: not areas, not routines' (`targets` of `NewTaskDraft.svelte`).
+/// The lists "~name" can name, and a task can go into: not areas, not routines', nor ones the user
+/// may only look at (`targets` of `NewTaskDraft.svelte`).
 pub(crate) fn targets(view: &ViewData) -> Vec<ListName> {
+    lists_where(view, |f| !f.contains_key("lookOnly"))
+}
+
+/// The lists tasks are read from (what Ask knows): the [`targets`], and those the user may only
+/// look at.
+pub(crate) fn readable(view: &ViewData) -> Vec<ListName> {
+    lists_where(view, |_| true)
+}
+
+fn lists_where(view: &ViewData, keep: impl Fn(&Obj) -> bool) -> Vec<ListName> {
     view.lists
         .iter()
         .filter_map(|id| view.all_lists.get(id).map(|l| (id, &l.fields)))
         .filter(|(_, f)| {
             f.get("kind").and_then(serde_json::Value::as_str) != Some("area")
                 && f.get("forRoutine").and_then(serde_json::Value::as_bool) != Some(true)
+                && keep(f)
         })
         .map(|(id, f)| ListName {
             id: id.clone(),

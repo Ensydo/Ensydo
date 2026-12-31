@@ -16,6 +16,7 @@ use ensydo_kernel::repo::attachments::delete_removed_files;
 use ensydo_kernel::repo::drafts::{is_draft, let_go_draft, restore_draft};
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::trash::{purge_expired, purge_items, purge_list, trashed_of};
+use ensydo_kernel::sync::engine::LookOnly;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use serde::{Deserialize, Serialize};
 
@@ -69,6 +70,15 @@ pub enum Event {
         /// The draft.
         id: String,
     },
+    /// The user closed the banner that said what became of their changes in a list they may only
+    /// look at now ([`crate::screens::drafts::Looked`]): it isn't shown again
+    /// (`forgetLookOnly`).
+    LookOnlyTold {
+        /// The time (ms).
+        now: i64,
+        /// What it told.
+        told: LookOnly,
+    },
     /// The daily clean-up: what's been in the trash longer than its 30 days is deleted for good
     /// (`purgeExpired`), then, with a server, the files of attachments removed over an hour ago
     /// (`deleteRemovedFiles`). Once a day at most, however often it's sent. The shell sends it
@@ -100,6 +110,7 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
         | Event::PurgeList { now, .. }
         | Event::RestoreDraft { now, .. }
         | Event::LetGoDraft { now, .. }
+        | Event::LookOnlyTold { now, .. }
         | Event::CleanUp { now } => *now,
     };
     // After a Restore asked for before it: that one's still in the trash until it's written.
@@ -146,7 +157,10 @@ fn named(event: &Event) -> &[String] {
     match event {
         Event::PurgeItems { ids, .. } => ids,
         Event::PurgeList { id, .. } => std::slice::from_ref(id),
-        Event::RestoreDraft { .. } | Event::LetGoDraft { .. } | Event::CleanUp { .. } => &[],
+        Event::RestoreDraft { .. }
+        | Event::LetGoDraft { .. }
+        | Event::LookOnlyTold { .. }
+        | Event::CleanUp { .. } => &[],
     }
 }
 
@@ -198,6 +212,11 @@ async fn run(engine: &Rc<Engine>, event: &Event) -> Result<Vec<String>, String> 
         Event::LetGoDraft { id, .. } => {
             let_go_draft(engine, id).await.map_err(err)?;
             Ok(vec![id.clone()])
+        }
+        Event::LookOnlyTold { told, .. } => {
+            let told = std::slice::from_ref(told);
+            engine.forget_look_only(told).await.map_err(err)?;
+            Ok(Vec::new())
         }
         // ([`update`] runs it: it ends without a `Done`.)
         Event::CleanUp { .. } => Ok(Vec::new()),

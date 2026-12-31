@@ -571,6 +571,7 @@ mod tests {
             color: None,
             marked: false,
             sections: Vec::new(),
+            look_only: false,
             reach: browse::Reach::Own,
             asks: Vec::new(),
         }

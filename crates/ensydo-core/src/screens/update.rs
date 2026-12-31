@@ -528,6 +528,22 @@ pub fn resolve(
                 crate::Waiting::Screens(Waiting::Load { generation }),
             );
         }
+        (Waiting::Looked { generation }, answer) => {
+            // (A read that failed keeps what was read before.)
+            let (true, Answer::Meta { value }) = (generation == s.generation, answer) else {
+                return Ok(());
+            };
+            let looked: Vec<ensydo_kernel::sync::engine::LookOnly> = value
+                .filter(|v| !v.is_empty())
+                .and_then(|v| serde_json::from_str(&v).ok())
+                .unwrap_or_default();
+            if looked != s.looked {
+                s.looked = looked;
+                if s.rescued_read {
+                    s.refresh(fx);
+                }
+            }
+        }
         (Waiting::Rescued { generation }, answer) => {
             // (A read that failed keeps what was read before.)
             if generation != s.generation {
@@ -779,7 +795,9 @@ pub(crate) fn follow(s: &mut Screens, fx: &mut Effects<'_>, wrote: Vec<String>) 
                 if key == name)
         })
     };
-    if wrote_meta(ensydo_kernel::sync::engine::meta::RESCUED, fx) {
+    if wrote_meta(ensydo_kernel::sync::engine::meta::RESCUED, fx)
+        || wrote_meta(ensydo_kernel::sync::engine::meta::LOOK_ONLY, fx)
+    {
         s.read_rescued(fx);
     }
     // Whose the lists are, as soon as a pull stored it: a call that syncs within itself (handing

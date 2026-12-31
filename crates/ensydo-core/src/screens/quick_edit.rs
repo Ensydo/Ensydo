@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::Cx;
+use super::browse::changeable;
 use super::list::sections_of;
 use super::row::list_name;
 use crate::features::when::next_weekday;
@@ -113,12 +114,7 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> QuickEdit {
             options: view
                 .lists
                 .iter()
-                .filter(|l| {
-                    !view
-                        .all_lists
-                        .get(*l)
-                        .is_some_and(|l| truthy(l.fields.get("forRoutine")))
-                })
+                .filter(|l| changeable(view, l))
                 .map(|l| QuickOption {
                     id: format!("l:{l}"),
                     name: Some(list_name(view, l)),

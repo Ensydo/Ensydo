@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 
 use ensydo_kernel::repo::drafts::{Draft, draft_fate, drafts};
-use ensydo_kernel::sync::engine::Rescued;
+use ensydo_kernel::sync::engine::{LookOnly, Rescued};
 use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_kernel::view::ViewData;
 use ensydo_kernel::zone::Zone as _;
@@ -128,6 +128,63 @@ pub struct DraftRow {
     pub changes: Vec<DraftChange>,
 }
 
+/// Changes of a kind no draft shows, which aren't kept (`lookOnlyNotice`), as the shell words them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Lost {
+    /// Routines.
+    Routines,
+    /// Check-ins.
+    Checkins,
+    /// Sections.
+    Sections,
+    /// The list's name and settings.
+    List,
+    /// Something else.
+    Other,
+}
+
+/// A list the user may only look at now, with changes made here that couldn't go out: the shell's
+/// banner until it's closed ([`crate::features::history::Event::LookOnlyTold`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Looked {
+    /// Its name; none: the shell's "Untitled".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list: Option<DraftList>,
+    /// How many changes are in Drafts.
+    pub kept: usize,
+    /// What isn't kept, in the order it's said.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<Lost>,
+    /// What was moved or deleted there is back where it was.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub back: bool,
+    /// What was told, for the event that says so.
+    pub told: LookOnly,
+}
+
+fn looked(view: &ViewData, l: &LookOnly) -> Looked {
+    let lost: BTreeSet<Lost> = l
+        .lost
+        .values()
+        .map(|t| match t.as_str() {
+            "habit" => Lost::Routines,
+            "habitLog" => Lost::Checkins,
+            "section" => Lost::Sections,
+            "list" => Lost::List,
+            _ => Lost::Other,
+        })
+        .collect();
+    Looked {
+        list: list_of(view, &l.space_id),
+        kept: l.kept.len(),
+        lost: lost.into_iter().collect(),
+        back: l.back,
+        told: l.clone(),
+    }
+}
+
 /// History's Drafts.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -137,6 +194,9 @@ pub struct Drafts {
     pub inbox: Option<String>,
     /// Newest first.
     pub drafts: Vec<DraftRow>,
+    /// What to tell of lists the user may only look at now.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub looked: Vec<Looked>,
 }
 
 /// The records a draft reads of the view's: the comments left on it, and the tasks that were moved
@@ -178,14 +238,17 @@ pub(super) fn build(
     view: &ViewData,
     cx: &Cx,
     rescued: &[Rescued],
+    looks: &[LookOnly],
     names: &Names<'_>,
     records: impl FnOnce() -> Vec<LocalRecord>,
 ) -> (Drafts, BTreeSet<String>) {
     let mut lists = BTreeSet::new();
+    let looked = looks.iter().map(|l| looked(view, l)).collect();
     if rescued.iter().all(|k| k.partial.unwrap_or(false)) {
         let none = Drafts {
             inbox: view.inbox.clone(),
             drafts: Vec::new(),
+            looked,
         };
         return (none, lists);
     }
@@ -197,6 +260,7 @@ pub(super) fn build(
     let drafts = Drafts {
         inbox: view.inbox.clone(),
         drafts,
+        looked,
     };
     (drafts, lists)
 }

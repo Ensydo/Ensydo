@@ -76,6 +76,9 @@ pub struct BoardScreen {
     pub id: String,
     /// Its name (the Inbox's in the app's language).
     pub name: String,
+    /// The user may only look at it ([`super::list::ListScreen::look_only`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub look_only: bool,
     /// View options as they apply: a grouping the board doesn't offer is by section; `doneMode`
     /// is `section` while the Completed chip is on (the Completed column open), else `off`.
     pub options: ListOptions,
@@ -332,6 +335,7 @@ pub(super) fn build_with(
         routines: routines_column(view, cx, id, look),
         id: id.to_owned(),
         name: text(f, "name").unwrap_or_default(),
+        look_only: truthy(f.get("lookOnly")),
         options: ListOptions {
             group,
             ..ListOptions::of_list(

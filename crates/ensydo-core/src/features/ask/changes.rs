@@ -38,7 +38,7 @@ use crate::features::sharing;
 use crate::features::sync::Engine;
 use crate::screens::Cx;
 use crate::screens::list::is_notebook;
-use crate::screens::quick_add::targets;
+use crate::screens::quick_add::readable;
 use crate::screens::row::list_name;
 
 /// The meta key of the last change's undo record.
@@ -218,7 +218,7 @@ pub(super) struct Lists(BTreeMap<String, ListOf>);
 
 impl Lists {
     pub(super) fn of(view: &ViewData, cx: &Cx) -> Self {
-        let lists = targets(view).into_iter().map(|l| {
+        let lists = readable(view).into_iter().map(|l| {
             let mut users = cx.people.get(&l.id).cloned().unwrap_or_default();
             if let Some(me) = &cx.me {
                 users.remove(me);

@@ -586,6 +586,7 @@ pub fn json(screen: &Screen, window: Window) -> Option<serde_json::Result<String
             move_targets: l.move_targets.clone(),
             notify: l.notify.clone(),
             member: l.member,
+            look_only: l.look_only,
             tour: l.tour,
             link: l.link,
             notebook: l.notebook,

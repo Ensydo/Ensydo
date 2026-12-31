@@ -23,7 +23,7 @@
       "shareId": "s2",
       "spaceId": "l2",
       "list": null,
-      "kind": "watch",
+      "kind": "look",
       "name": "carol.miller",
       "email": "carol.miller@example.com",
       "shownEmail": "carol.miller@example.com",
@@ -35,7 +35,7 @@
       "fingerprint": "9234 2a00 b7b7 38e5 542e f9c6 06eb 586d",
       "keyChanged": false,
       "canAccept": false,
-      "opensRoutines": true
+      "opensRoutines": false
     }
   ],
   "requests": [],

@@ -699,6 +699,9 @@ pub struct ListScreen {
     /// Delete (`ListMenuItems.svelte`'s `owner`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub member: bool,
+    /// The user may only look at it (a viewer, TZUZD20X): nothing here adds, edits, ticks or moves.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub look_only: bool,
     /// It's a tour's project (the synced `showcases` has it): its banner ends the tour
     /// (`ShowcaseBanner.svelte`, [`crate::features::lists::Event::EndTour`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1073,7 +1076,8 @@ pub(super) fn build_with(
         description: text(f, "description").filter(|d| !d.is_empty()),
         inbox: truthy(f.get("inbox")),
         can_add_section: !truthy(f.get("inbox"))
-            && f.get("kind").and_then(Value::as_str) != Some("area"),
+            && f.get("kind").and_then(Value::as_str) != Some("area")
+            && !truthy(f.get("lookOnly")),
         icon: ListIcon::of(text(f, "icon").as_deref(), truthy(f.get("inbox"))),
         color: text(f, "color").filter(|c| !c.is_empty()),
         archived: truthy(f.get("archivedAt")),
@@ -1102,6 +1106,7 @@ pub(super) fn build_with(
         area: false,
         notify: None,
         member: false,
+        look_only: truthy(f.get("lookOnly")),
         tour: false,
         link: false,
         notebook,

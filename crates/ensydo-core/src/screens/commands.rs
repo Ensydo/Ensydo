@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::Cx;
+use super::browse::changeable;
 use super::row::list_name;
 
 /// The smart views kept out of the navigation, Go to and the palette for now (the web's
@@ -172,13 +173,13 @@ fn to_monday(today: &str) -> i64 {
     }
 }
 
-/// Task `id`'s commands (`taskCommands`): none for a note, or one not there or in the trash.
+/// Task `id`'s commands (`taskCommands`): none for a note, one that may only be looked at, or one not there or in the trash.
 fn of_task(view: &ViewData, cx: &Cx, id: &str) -> Vec<Command> {
     let Some(t) = view.tasks.get(id) else {
         return Vec::new();
     };
     let kind = t.get("kind").and_then(Value::as_str).unwrap_or("task");
-    if kind != "task" || truthy(t.get("deletedAt")) {
+    if kind != "task" || truthy(t.get("deletedAt")) || truthy(t.get("lookOnly")) {
         return Vec::new();
     }
     let date = |day: Day, days: i64| Command::Date {
@@ -209,11 +210,7 @@ fn of_task(view: &ViewData, cx: &Cx, id: &str) -> Vec<Command> {
     list.extend((0..=3).map(|level| Command::Priority { level }));
     let own = t.get("listId").and_then(Value::as_str);
     for l in &view.lists {
-        let routine = view
-            .all_lists
-            .get(l)
-            .is_some_and(|l| truthy(l.fields.get("forRoutine")));
-        if Some(l.as_str()) != own && !routine {
+        if Some(l.as_str()) != own && changeable(view, l) {
             list.push(Command::Move {
                 list_id: l.clone(),
                 name: list_name(view, l),
