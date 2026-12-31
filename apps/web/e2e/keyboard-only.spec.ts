@@ -394,6 +394,28 @@ test('search says how many it found, and which result the arrows are on', async 
   await expect(a.getByTestId('search-status')).toHaveText('No tasks found.');
 });
 
+// @feature:search.search
+test('search keeps a result chosen when the chosen one goes with the next letter (AGvzrtMO)', async ({
+  browser,
+}) => {
+  const a = await newPage(browser);
+  await setUp(a, `e2e-searchgone-${Date.now()}`, async (s) => {
+    await s.list('Pain relief');
+    s.open(await s.list('House', { tasks: ['Paint wall', 'Paint door'] }));
+  });
+  await a.keyboard.press('Control+k');
+  await expect(a.getByTestId('search-input')).toBeFocused();
+  await a.keyboard.type('Pain');
+  await expect(a.locator('[data-command-item]').first()).toContainText('Pain relief');
+  await a.keyboard.press('Home');
+  const chosen = a.locator('[data-command-item][data-selected]');
+  await expect(chosen).toContainText('Pain relief');
+  // The list doesn't match any more, the tasks do: the first of them is chosen.
+  await a.keyboard.type('t');
+  await expect(chosen).toContainText('Paint');
+  await expect(a.locator('[data-command-item]').first()).toHaveAttribute('data-selected');
+});
+
 // @feature:tasks.due-date
 test('a set date and a menu item that is on say so', async ({ browser }) => {
   const a = await newPage(browser);
