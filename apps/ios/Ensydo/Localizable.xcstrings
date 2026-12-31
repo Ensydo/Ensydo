@@ -3043,6 +3043,26 @@
         }
       }
     },
+    "Add your passkeys again on the web, in Settings › Privacy & security.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füg deine Passkeys im Web unter Einstellungen › Datenschutz & Sicherheit wieder hinzu."
+          }
+        }
+      }
+    },
+    "Agents signed out: %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgemeldete Agenten: %lld"
+          }
+        }
+      }
+    },
     "All activity": {
       "localizations": {
         "de": {
@@ -3069,6 +3089,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle Routinen sind ausgeblendet"
+          }
+        }
+      }
+    },
+    "all your tasks, notes and routines": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "alle deine Aufgaben, Notizen und Routinen"
           }
         }
       }
@@ -3119,6 +3149,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "API-Schlüssel & Agenten"
+          }
+        }
+      }
+    },
+    "API keys revoked: %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widerrufene API-Schlüssel: %lld"
           }
         }
       }
@@ -5349,6 +5389,16 @@
         }
       }
     },
+    "Checking the link…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link wird geprüft…"
+          }
+        }
+      }
+    },
     "Checking…": {
       "localizations": {
         "de": {
@@ -5899,6 +5949,16 @@
         }
       }
     },
+    "Copy the link from the email and paste it here. Have your recovery key ready.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiere den Link aus der E-Mail und füge ihn hier ein. Halte deinen Wiederherstellungsschlüssel bereit."
+          }
+        }
+      }
+    },
     "Copy your key now: it’s shown only this once. Run this where your script runs:": {
       "localizations": {
         "de": {
@@ -6165,6 +6225,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Liste erstellen"
+          }
+        }
+      }
+    },
+    "Create new keys and reconnect your agents in Settings › API keys & agents.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstell unter Einstellungen › API-Schlüssel & Agenten neue Schlüssel und verbinde deine Agenten wieder."
           }
         }
       }
@@ -6627,6 +6697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mein Konto löschen"
+          }
+        }
+      }
+    },
+    "Delete my data and start over": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meine Daten löschen und neu anfangen"
           }
         }
       }
@@ -8425,6 +8505,46 @@
         }
       }
     },
+    "For %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für %@."
+          }
+        }
+      }
+    },
+    "For %@. Your tasks are deleted as soon as the new password is set.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für %@. Deine Aufgaben werden gelöscht, sobald das neue Passwort festgelegt ist."
+          }
+        }
+      }
+    },
+    "For %@. Your tasks are locked with your old password: the recovery key opens them, and from then on your new password does.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für %@. Deine Aufgaben sind mit deinem alten Passwort verschlossen: Der Wiederherstellungsschlüssel öffnet sie, und ab dann dein neues Passwort."
+          }
+        }
+      }
+    },
+    "For %@. Your tasks stay.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für %@. Deine Aufgaben bleiben."
+          }
+        }
+      }
+    },
     "For you": {
       "localizations": {
         "de": {
@@ -9057,6 +9177,16 @@
         }
       }
     },
+    "I already have the link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich habe den Link schon"
+          }
+        }
+      }
+    },
     "I can’t find it": {
       "localizations": {
         "de": {
@@ -9067,12 +9197,42 @@
         }
       }
     },
+    "I don’t have my recovery key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich habe meinen Wiederherstellungsschlüssel nicht"
+          }
+        }
+      }
+    },
+    "I found my recovery key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich habe meinen Wiederherstellungsschlüssel gefunden"
+          }
+        }
+      }
+    },
     "I saved it": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Ich habe ihn gespeichert"
+          }
+        }
+      }
+    },
+    "I understand my tasks are gone for good.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich verstehe, dass meine Aufgaben für immer weg sind."
           }
         }
       }
@@ -9107,12 +9267,12 @@
         }
       }
     },
-    "If there’s an account for %@, a link is on its way. It works once and expires after an hour. Have your recovery key ready when you open it.": {
+    "If there’s an account for %@, a link is on its way. It works once and expires after an hour. Copy it and paste it here, with your recovery key ready.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wenn es ein Konto für %@ gibt, ist ein Link unterwegs. Er gilt einmal und läuft nach einer Stunde ab. Halt deinen Wiederherstellungsschlüssel bereit, wenn du ihn öffnest."
+            "value": "Wenn es ein Konto für %@ gibt, ist ein Link unterwegs. Er funktioniert einmal und läuft nach einer Stunde ab. Kopiere ihn und füge ihn hier ein, und halte deinen Wiederherstellungsschlüssel bereit."
           }
         }
       }
@@ -10395,6 +10555,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Linkadresse"
+          }
+        }
+      }
+    },
+    "Link from the email": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link aus der E-Mail"
           }
         }
       }
@@ -11929,12 +12099,12 @@
         }
       }
     },
-    "No recovery key and no other device? Then nobody can open your tasks again. On the web you can start over with an empty account.": {
+    "No recovery key and no other device? Then nobody can open your tasks again. You can reset your password and start over with an empty account.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kein Wiederherstellungsschlüssel und kein anderes Gerät? Dann kann niemand deine Aufgaben wieder öffnen. Im Web kannst du mit einem leeren Konto neu anfangen."
+            "value": "Kein Wiederherstellungsschlüssel und kein anderes Gerät? Dann kann niemand deine Aufgaben wieder öffnen. Du kannst dein Passwort zurücksetzen und mit einem leeren Konto neu anfangen."
           }
         }
       }
@@ -13301,6 +13471,16 @@
         }
       }
     },
+    "Passkeys removed: %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernte Passkeys: %lld"
+          }
+        }
+      }
+    },
     "Password": {
       "localizations": {
         "de": {
@@ -14433,6 +14613,16 @@
         }
       }
     },
+    "Reset your password on %@?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Passwort auf %@ zurücksetzen?"
+          }
+        }
+      }
+    },
     "Restore": {
       "localizations": {
         "de": {
@@ -15113,6 +15303,16 @@
         }
       }
     },
+    "Send a new link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuen Link senden"
+          }
+        }
+      }
+    },
     "Send a report?": {
       "localizations": {
         "de": {
@@ -15239,6 +15439,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hier gibst du ihr ein Datum, auf Wunsch mit Uhrzeit, Wiederholung oder Erinnerung."
+          }
+        }
+      }
+    },
+    "Set a new password": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues Passwort festlegen"
+          }
+        }
+      }
+    },
+    "Set password": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwort festlegen"
           }
         }
       }
@@ -16089,6 +16309,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Begonnen am %@"
+          }
+        }
+      }
+    },
+    "Starting over deletes for good:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu anfangen löscht endgültig:"
           }
         }
       }
@@ -17043,6 +17273,16 @@
         }
       }
     },
+    "That didn’t work. Try again. (%@)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das hat nicht geklappt. Versuch es noch mal. (%@)"
+          }
+        }
+      }
+    },
     "That doesn’t look like a Google Tasks export (the zip from takeout.google.com with Tasks selected).": {
       "localizations": {
         "de": {
@@ -17099,6 +17339,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das ist kein Einladungslink. Kopiere den ganzen Link und füge ihn noch einmal ein."
+          }
+        }
+      }
+    },
+    "That isn’t the link from the email. Copy the whole link and paste it again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist nicht der Link aus der E-Mail. Kopiere den ganzen Link und füge ihn noch mal ein."
           }
         }
       }
@@ -17499,6 +17749,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das andere Gerät ist entsperrt."
+          }
+        }
+      }
+    },
+    "The password reset removed ways into your account that someone else may have added.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim Zurücksetzen des Passworts wurden Zugänge zu deinem Konto entfernt, die jemand anderes angelegt haben könnte."
           }
         }
       }
@@ -18019,6 +18279,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieser Link ist für %1$@, aber dieses iPhone ist bei %2$@ angemeldet. Öffne ihn auf einem Gerät, das bei %3$@ angemeldet ist."
+          }
+        }
+      }
+    },
+    "This link is for another server than %@. Continue only if you asked for it there.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Link ist für einen anderen Server als %@. Mach nur weiter, wenn du ihn dort angefordert hast."
+          }
+        }
+      }
+    },
+    "This link was used or has expired. Send a new one.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Link wurde schon benutzt oder ist abgelaufen. Fordere einen neuen an."
           }
         }
       }
@@ -18679,6 +18959,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zwei-Faktor-Authentifizierung ist an"
+          }
+        }
+      }
+    },
+    "Two-factor authentication is on: the code from your authenticator app too.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Zwei-Faktor-Authentifizierung ist an: Gib auch den Code aus deiner Authenticator-App ein."
           }
         }
       }
@@ -19689,6 +19979,16 @@
         }
       }
     },
+    "Without your recovery key or a passkey, nobody can open them again: not you, not the server’s admin. They were encrypted on your devices, and only those keys open them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne deinen Wiederherstellungsschlüssel oder einen Passkey kann sie niemand wieder öffnen: weder du noch der Admin des Servers. Sie wurden auf deinen Geräten verschlüsselt, und nur diese Schlüssel öffnen sie."
+          }
+        }
+      }
+    },
     "Won’t do": {
       "localizations": {
         "de": {
@@ -19875,6 +20175,16 @@
         }
       }
     },
+    "You keep your account and email, empty. Lists you shared stay with the people you shared them with.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du behältst dein Konto und deine E-Mail, leer. Geteilte Listen bleiben bei den Leuten, mit denen du sie geteilt hast."
+          }
+        }
+      }
+    },
     "You leave what you have only through %@.": {
       "localizations": {
         "de": {
@@ -19971,6 +20281,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Agenten konnten nicht geladen werden. Bist du offline?"
+          }
+        }
+      }
+    },
+    "your attachments": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "deine Anhänge"
           }
         }
       }
@@ -20205,6 +20525,16 @@
         }
       }
     },
+    "Your keys were changed on another device in the meantime. Send yourself a new link.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Schlüssel wurden inzwischen auf einem anderen Gerät geändert. Schick dir einen neuen Link."
+          }
+        }
+      }
+    },
     "Your keys were changed on another device in the meantime. Try again.": {
       "localizations": {
         "de": {
@@ -20241,6 +20571,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Listen, ein Kalender und mehr: alles in der Übersicht. Tippe darauf und sieh dich um."
+          }
+        }
+      }
+    },
+    "your lists, tags and settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "deine Listen, Tags und Einstellungen"
           }
         }
       }
@@ -20291,6 +20631,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine neue Liste kann nicht synchronisiert werden: Du hast das Listen-Limit dieses Servers erreicht."
+          }
+        }
+      }
+    },
+    "Your new password is set": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein neues Passwort ist festgelegt"
+          }
+        }
+      }
+    },
+    "Your new password is set. Log in with it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein neues Passwort ist festgelegt. Melde dich damit an."
           }
         }
       }
@@ -20391,6 +20751,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Aufgaben sind nur auf diesem iPhone. Mit Sync kommen sie auf deinen Computer."
+          }
+        }
+      }
+    },
+    "Your tasks can’t be recovered": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Aufgaben lassen sich nicht wiederherstellen"
           }
         }
       }
