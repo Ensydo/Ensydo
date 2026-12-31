@@ -508,6 +508,9 @@ pub mod meta {
     pub const MOVES_TO_CHECK: &str = "movesToCheck";
     /// Copies of tasks moved twice at once here (`purge`), until the look at them went through.
     pub const MADE_TWICE: &str = "madeTwice";
+    /// Versions of notes this device brought over to a moved task, until it's synced
+    /// (`moved/carried.rs`, 2YpxOSV5).
+    pub const CARRIED_TEXTS: &str = "carriedTexts";
     /// The moves under way: one still there at a start was cut off, and is finished then
     /// (`repo/items.rs`, mpSMH99I).
     pub const CUT_MOVES: &str = "cutMoves";
