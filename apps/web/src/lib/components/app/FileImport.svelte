@@ -178,11 +178,7 @@
 <FilePick bind:ref={fileInput} {accept} {multiple} data-testid="{testid}-file" onchange={picked} />
 <!-- The file and what it is in one row, its button beside it (not a lone button in a card). -->
 <SettingsGroup {title}>
-  <SettingsRow
-    label={m.import_file()}
-    desc={note}
-    class="max-sm:flex-col max-sm:items-stretch max-sm:gap-3"
-  >
+  <SettingsRow label={m.import_file()} desc={note} stacks>
     <!-- The screen's one action: the accent -->
     <Button
       size="sm"
@@ -206,7 +202,7 @@
     <SettingsRow
       label={m.import_found({ lists: lists.length, tasks: taskCount })}
       desc={shownClashes.length ? m.import_clash_desc() : undefined}
-      class="max-sm:flex-col max-sm:items-stretch max-sm:gap-3"
+      stacks
     >
       <Button
         size="sm"
