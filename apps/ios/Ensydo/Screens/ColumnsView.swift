@@ -36,6 +36,8 @@ struct ColumnsView<Pages: View>: View {
   /// How much larger than usual the text is.
   @ScaledMetric(relativeTo: .body) private var hundred = 100.0
   @State private var window = CGSize.zero
+  /// Today comes by itself, as Browse got its own column: the open task stays.
+  @State private var falling = false
 
   private static var pad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
@@ -53,12 +55,14 @@ struct ColumnsView<Pages: View>: View {
     let columns = shared(window, beside: ways.aside)
     return ZStack(alignment: .topLeading) {
       // The whole window, whatever the keyboard takes of it.
-      Color.clear.ignoresSafeArea()
+      Color.clear
         .onGeometryChange(for: CGSize.self) { $0.size } action: {
           settle(in: $0)
           if window == .zero { card.measured() }
           window = $0
         }
+        // Around what's measured: outside it, the size is still without them.
+        .ignoresSafeArea()
       if window != .zero {
         HStack(spacing: 0) {
           if ways.aside {
@@ -81,12 +85,13 @@ struct ColumnsView<Pages: View>: View {
       }
     }
     .background { Tone.cardsColumn.ignoresSafeArea() }
-    .task(id: [window.width, window.height, hundred]) {
+    .task(id: [window.width, window.height, CGFloat(hundred)]) {
       while Sheets.up(), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
       if !Task.isCancelled { settle(in: window) }
     }
     // Another page is about something else than the task beside the last one.
     .onChange(of: Seen(tab: ways.tab, pages: ways.pages[ways.tab] ?? [], task: card.task)) { was, now in
+      if falling { return falling = false }
       guard card.beside, was.tab != now.tab || was.pages != now.pages, was.task == now.task,
         card.task == now.task
       else { return }
@@ -94,7 +99,9 @@ struct ColumnsView<Pages: View>: View {
     }
     // Beside Browse there's no page of its own, only those it opens.
     .onChange(of: ways.aside && ways.empty, initial: true) {
-      if ways.aside, ways.empty { ways.tab = .today }
+      guard ways.aside, ways.empty else { return }
+      falling = ways.tab != .today
+      ways.tab = .today
     }
   }
 
@@ -106,8 +113,10 @@ struct ColumnsView<Pages: View>: View {
 
   /// Not while a sheet is up: Browse would go with its own.
   private func settle(in window: CGSize) {
-    guard window.width > 0, !Sheets.up() else { return }
+    guard window.width > 0 else { return }
     let count = shared(window).count
+    if card.narrow != (count == 1) { card.narrow = count == 1 }
+    guard !Sheets.up() else { return }
     card.wide = count > 1
     if ways.aside != (count == 3) { ways.aside = count == 3 }
   }
@@ -127,6 +136,8 @@ private struct TaskBeside: View {
           // Another task is another card, which is there at once.
           TaskCardView(id: id, hub: hub).id(id).transition(.identity)
         }
+        // In a window that became narrow it's over the pages, which can't say anything then.
+        .says(above: 72, news: true, on: card.narrow)
         .tint(Tone.primaryText)
         .environment(\.besideList, true)
         .clipShape(.rect(cornerRadius: 24, style: .continuous))

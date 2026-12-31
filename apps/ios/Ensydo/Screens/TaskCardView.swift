@@ -18,6 +18,8 @@ final class OpenCard {
   /// It stands beside the list, not over it as a sheet. It stays what it was opened as, however the
   /// window changes: what's being typed in it, and what it opened, stay with it.
   private(set) var beside = false
+  /// The window has one column by now: what stands beside the list there fills it.
+  var narrow = false
   /// The window's size is known: one asked for before that (a notification's) goes beside too.
   func measured() { if wide, task != nil { beside = true } }
   /// Writes what's typed in the one beside the list, before another comes or it closes.
@@ -1137,7 +1139,8 @@ private struct CheckLine: View {
     }
     .onChange(of: line.text) { typed.follow(line.text, typing: typing) }
     .onChange(of: typing) { if !typing { save() } }
-    .onDisappear { if typing { save() } }
+    // Also when another task took the card's place: the field isn't left then.
+    .onDisappear { save() }
     // Emptied it may be about to get other words: it goes only once it's left.
     .onChange(of: scene) { if scene != .active, typing, !blank { save() } }
     .task(id: typed.text) {
