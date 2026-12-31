@@ -45,7 +45,7 @@ class JoinComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("signin-email").assertTextContains("bob@example.com")
         rule.onNodeWithTag("signin-password").performTextInput("correct horse")
         rule.onNodeWithTag("signup-submit").performClick()
-        rule.onNodeWithTag("signin-mode").assertTextContains("I already have an account").performClick()
+        rule.onNodeWithTag("signin-mode").assertTextContains("Already have an account? Log in").performScrollTo().performClick()
         assertEquals(
             listOf(
                 "signUp:https://tasks.example.org:8443:bob@example.com:correct horse",

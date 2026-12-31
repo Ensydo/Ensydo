@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import com.ensydo.nativeapp.Join
 import com.ensydo.nativeapp.Phase
@@ -22,8 +21,8 @@ import org.robolectric.annotation.GraphicsMode
 class SignUpScreenshotTest {
     private val state = UiState(phase = Phase.SignedOut, signingUp = true)
 
-    private fun capture(name: String, body: @Composable ColumnScope.() -> Unit) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme { SheetSurface { body() } }
+    private fun capture(name: String, body: @Composable () -> Unit) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme { body() }
     }
 
     // @feature:account.sign-up

@@ -2,6 +2,7 @@ package com.ensydo.shared
 
 import android.app.Activity
 import android.os.Build
+import android.os.CancellationSignal
 import androidx.credentials.CreateCredentialResponse
 import androidx.credentials.CreatePublicKeyCredentialRequest
 import androidx.credentials.CreatePublicKeyCredentialResponse
@@ -68,16 +69,16 @@ object Passkeys {
     /**
      * Signs in (or unlocks) with a passkey, from WebAuthn's request options (JSON). `immediate`:
      * only if one is on this phone already, without offering other devices or a QR code; for
-     * asking right when the sign-in screen opens.
+     * asking right when the sign-in screen opens. [cancel] takes the sheet away again.
      */
-    fun get(activity: Activity, request: String, immediate: Boolean, executor: Executor, done: (Result) -> Unit) {
+    fun get(activity: Activity, request: String, immediate: Boolean, executor: Executor, cancel: CancellationSignal?, done: (Result) -> Unit) {
         CredentialManager.create(activity).getCredentialAsync(
             activity,
             GetCredentialRequest(
                 listOf(GetPublicKeyCredentialOption(request)),
                 preferImmediatelyAvailableCredentials = immediate,
             ),
-            null,
+            cancel,
             executor,
             object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
                 override fun onResult(result: GetCredentialResponse) {

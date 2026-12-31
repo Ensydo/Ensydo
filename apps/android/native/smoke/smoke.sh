@@ -88,7 +88,7 @@ finish() {
 }
 trap finish EXIT
 
-# 1. Sign in. The first start has no session: the start screen, whose Log in opens the sign-in sheet.
+# 1. Sign in. The first start has no session: the start screen, whose Log in opens the log-in page.
 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
 sign_in 01-sign-in "Task from the CLI"
 shot 02-list-synced
@@ -313,9 +313,8 @@ sync_job_is 0
 # A second account, made in the app: the server's methods, then (this server mails no code) the
 # sign-up itself, and its recovery key shown once.
 open_sign_in
-fill signin-server "$app_server"
-# The switch asks the server typed, so it comes second, and the keyboard covers it (m6z6i52m).
-hide_keyboard
+# The switch asks the server used, so it comes second.
+use_server
 tap signin-mode
 new_email="smoke-new-$(date +%s)-$RANDOM@example.test"
 fill signin-email "$new_email"

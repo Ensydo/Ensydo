@@ -9,7 +9,7 @@
     <string name="login_email_taken">Mit dieser E-Mail gibt es schon ein Konto.</string>
     <string name="login_signup_disabled">Auf diesem Server kann man kein Konto erstellen.</string>
     <string name="login_invalid_invite">Dieser Einladungslink funktioniert nicht mehr.</string>
-    <string name="login_invite_only">Neue Konten brauchen eine Einladung</string>
+    <string name="login_invite_only">Neue Konten brauchen eine Einladung.</string>
     <string name="signup_code_title">Schau in deine E-Mails</string>
     <string name="signup_code_sub">Wir haben einen 6-stelligen Code an %1$s geschickt. Gib ihn hier ein, um weiterzumachen.</string>
     <string name="signup_code_none">Keine E-Mail?</string>

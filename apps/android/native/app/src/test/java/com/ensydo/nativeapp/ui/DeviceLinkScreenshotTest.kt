@@ -41,7 +41,7 @@ class DeviceLinkScreenshotTest {
     private fun dark(x: Int, y: Int) = finder(x, y) ?: (((x * 7 + y * 13) xor (x * y)) % 3 == 0)
 
     private fun capture(name: String, shown: LinkShown) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme { SheetSurface { DeviceLinkBody(shown, DeviceLinkActions()) } }
+        EnsydoTheme { DeviceLinkBody(shown, DeviceLinkActions()) }
     }
 
     // @feature:account.unlock-other-device

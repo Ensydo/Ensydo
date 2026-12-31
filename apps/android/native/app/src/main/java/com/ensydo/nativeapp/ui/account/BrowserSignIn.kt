@@ -14,7 +14,7 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 
 /**
- * The sign-in sheet's "Continue with the browser" (the web's LoginScreen, `browser-login`): the
+ * The log-in page's "Continue with the browser" for an app installed from a signed-in browser (the web's LoginScreen, `browser-login`): the
  * system browser, already signed in and unlocked there, signs this app in after one tap, with a
  * session of its own and the data's key (account.app-handoff).
  */
@@ -22,13 +22,13 @@ import com.ensydo.nativeapp.ui.Type
 @Composable
 internal fun BrowserSignInButton(enabled: Boolean, onClick: () -> Unit) {
     Column {
-        SecondaryButton(stringResource(R.string.login_browser), "signin-browser", enabled = enabled, lines = 2, onClick = onClick)
+        SecondaryButton(stringResource(R.string.login_browser), "signin-browser", enabled = enabled, lines = 2, onPage = true, onClick = onClick)
         Txt(
             stringResource(R.string.login_browser_hint),
             Type.xs,
             LocalColors.current.mutedForeground,
-            Modifier.padding(horizontal = 20.dp, vertical = 2.dp).testTag("signin-browser-hint"),
-            maxLines = 2,
+            Modifier.padding(horizontal = 12.dp, vertical = 2.dp).testTag("signin-browser-hint"),
+            maxLines = Int.MAX_VALUE,
         )
     }
 }

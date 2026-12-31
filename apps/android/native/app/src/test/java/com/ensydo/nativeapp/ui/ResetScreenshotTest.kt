@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import com.ensydo.nativeapp.Forgot
 import com.ensydo.nativeapp.Phase
@@ -25,8 +24,8 @@ class ResetScreenshotTest {
     private val state = UiState(phase = Phase.SignedOut)
     private val reset = Reset("https://app.ensydo.com", "tok", "ada@example.com")
 
-    private fun capture(name: String, body: @Composable ColumnScope.() -> Unit) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme { SheetSurface { body() } }
+    private fun capture(name: String, body: @Composable () -> Unit) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme { body() }
     }
 
     // @feature:account.forgot-password

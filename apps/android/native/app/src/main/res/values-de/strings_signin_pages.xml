@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sign-in's pages (ui/SignInPages.kt), the app's own words; what the web says too is in the files of its features. -->
+<resources>
+    <string name="start_account">Anmelden oder Konto erstellen</string>
+    <string name="signin_more">Weitere Wege zum Anmelden</string>
+    <string name="signin_new_here">Neu hier?</string>
+    <string name="signin_have_account">Schon ein Konto?</string>
+    <string name="signin_passkey_desc">Fingerabdruck, Gesicht oder Displaysperre statt Passwort.</string>
+    <string name="signin_browser">Über den Browser</string>
+    <string name="signin_server">Anderer Server</string>
+    <string name="signin_server_desc">Nur wenn du einen eigenen betreibst oder eine Adresse bekommen hast.</string>
+    <string name="signin_server_sub">Nur wenn du oder jemand, den du kennst, Ensydo auf einem eigenen Server betreibt.</string>
+    <string name="signin_server_address">Serveradresse</string>
+    <string name="signin_server_change">Ändern</string>
+    <string name="signin_server_use">Diesen Server verwenden</string>
+    <string name="signin_server_default">Zurück zu Ensydos Server</string>
+    <string name="signin_server_none">Unter dieser Adresse ist kein Ensydo. Prüf sie und versuch es noch einmal.</string>
+    <string name="signin_server_plain">Diese Adresse ist nicht verschlüsselt. Über das Internet verbindet sich Ensydo nur mit https.</string>
+    <string name="signin_browser_title">Im Browser abschließen</string>
+    <string name="signin_browser_sub">Bestätige dort, dass du es bist. Dann öffnet sich diese App von selbst.</string>
+    <string name="signin_browser_again">Browser noch einmal öffnen</string>
+    <string name="signup_sub">Um Ensydo auf mehreren Geräten zu nutzen und Listen zu teilen.</string>
+    <string name="signin_backup_title">Ersatzcode nehmen</string>
+</resources>
