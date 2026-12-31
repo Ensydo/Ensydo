@@ -1,7 +1,10 @@
 package com.ensydo.nativeapp.ui
 
+import android.app.Activity
 import android.app.Application
 import android.os.Looper
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +27,7 @@ import androidx.test.espresso.Espresso
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.RecoverAsk
 import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -55,6 +59,10 @@ class SignInPagesRealCoreTest : NotesComposeTest() {
     private lateinit var vm: AppViewModel
     private var open by mutableStateOf(false)
 
+    /** Signed in, and the recovery key is asked for. */
+    private var keyAsked by mutableStateOf(false)
+    private lateinit var activity: Activity
+
     @Before
     fun setUp() {
         assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
@@ -63,9 +71,10 @@ class SignInPagesRealCoreTest : NotesComposeTest() {
         vm = AppViewModel(app).also { store.put("vm", it) }
         await { vm.states.value.phase == Phase.SignedOut }
         rule.setContent {
+            activity = LocalActivity.current!!
             val state by vm.states.collectAsState()
             EnsydoTheme {
-                SignInPages(vm, state, visible = true, open = open, onOpen = { open = it }) {
+                SignInPages(vm, if (keyAsked) state.copy(recoverKey = RecoverAsk(false)) else state, visible = true, open = open, onOpen = { open = it }) {
                     StartScreen(busy = false, error = null, actions = StartActions(onStart = {}, onSync = {}, onLogin = { open = true }))
                 }
             }
@@ -106,6 +115,29 @@ class SignInPagesRealCoreTest : NotesComposeTest() {
         await { !open }
         await { count("login-page") == 0 }
         shows("start-go")
+    }
+
+    /** The key's page keeps the window out of screenshots, and leaving it doesn't end that for the app's lock. */
+    // @feature:account.unlock-recovery-key
+    // @feature:settings.app-lock
+    @Test
+    fun leavingTheRecoveryKeyKeepsTheLocksFlag() {
+        fun secret() = activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+        open = true
+        shows("login-page")
+        assertFalse(secret())
+        keyAsked = true
+        shows("recover-page")
+        assertTrue(secret())
+        rule.runOnUiThread { SecretWindow.set(activity.window, "lock", true) }
+        keyAsked = false
+        await { count("recover-page") == 0 }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        assertTrue(secret())
+        // Only the lock's reason is left: the page's own went with it.
+        rule.runOnUiThread { SecretWindow.set(activity.window, "lock", false) }
+        assertFalse(secret())
     }
 
     // @feature:account.forgot-password
