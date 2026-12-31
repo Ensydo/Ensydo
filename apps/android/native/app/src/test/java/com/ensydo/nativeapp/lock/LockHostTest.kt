@@ -3,10 +3,23 @@ package com.ensydo.nativeapp.lock
 import android.app.Activity
 import android.app.Dialog
 import android.app.KeyguardManager
+import android.app.assist.AssistStructure
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
+import android.view.ViewStructure
+import android.view.WindowManager
+import android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import android.widget.EditText
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.ComposeView
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Appearance
 import java.io.File
@@ -27,19 +40,22 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 
 /** An activity as MainActivity uses [LockHost], with a field in place of the app. */
 class LockedActivity : ComponentActivity() {
     val lock = next
     var opened = 0
     val host = LockHost(this, { opened++ }) { true }
+    internal val shade by lazy { AppShade(this) }
     val field by lazy { EditText(this).apply { id = View.generateViewId() } }
 
     override fun onCreate(state: android.os.Bundle?) {
         super.onCreate(state)
         lock.came(this)
-        setContentView(field)
-        host.attach(lock, field, LockGate(lifecycle), CoverLook(MutableStateFlow(Appearance())) { _, _ -> })
+        shade.addView(field)
+        setContentView(shade)
+        host.attach(lock, shade, LockGate(lifecycle), CoverLook(MutableStateFlow(Appearance())) { _, _ -> })
     }
 
     override fun onStart() {
@@ -117,11 +133,13 @@ class LockHostTest {
     fun aLockedStartShowsTheCoverAndNothingOfTheApp() {
         val a = start().get()
         assertNotNull(a.cover)
-        assertEquals(View.INVISIBLE, a.field.visibility)
+        assertTrue(a.shade.shut)
+        assertEquals(0f, a.shade.alpha)
         assertEquals(0, a.opened)
         a.answers(a.page(), Activity.RESULT_OK)
         until { a.cover == null }
-        assertEquals(View.VISIBLE, a.field.visibility)
+        assertFalse(a.shade.shut)
+        assertEquals(1f, a.shade.alpha)
         assertEquals(1, a.opened)
         assertFalse(a.lock.locked.value)
     }
@@ -179,6 +197,10 @@ class LockHostTest {
         val a = at.get()
         assertNull(a.cover)
         a.field.setText("Buy oat mi")
+        // Many of the app's fields save, and close, as the cursor leaves them.
+        var left = 0
+        assertTrue(a.field.requestFocus())
+        a.field.setOnFocusChangeListener { _, has -> if (!has) left++ }
         runBlocking { a.lock.set(LockSetting()) {} }
         settle()
         at.pause().stop()
@@ -186,13 +208,85 @@ class LockHostTest {
         at.start()
         // Before a frame of the app is drawn.
         assertNotNull(a.cover)
-        assertEquals(View.INVISIBLE, a.field.visibility)
+        assertTrue(a.shade.shut)
+        assertEquals(0f, a.shade.alpha)
         at.resume()
         settle()
+        // Neither a keyboard nor the phone's own types into it meanwhile.
+        val key = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_L)
+        assertTrue(a.window.decorView.dispatchKeyEvent(key))
+        assertTrue(a.window.attributes.flags and FLAG_ALT_FOCUSABLE_IM != 0)
         a.answers(a.page(), Activity.RESULT_OK)
         until { a.cover == null }
+        assertEquals(0, left)
+        assertTrue(a.field.isFocused)
+        assertEquals(0, a.window.attributes.flags and FLAG_ALT_FOCUSABLE_IM)
         assertEquals("Buy oat mi", a.field.text.toString())
-        assertEquals(View.VISIBLE, a.field.visibility)
+        assertFalse(a.shade.shut)
+        assertEquals(1f, a.shade.alpha)
+    }
+
+    /** The same with the app's real fields, which are Compose's: closed with the app in front, or as it's come back to. */
+    @Test
+    @Config(sdk = [28, 34])
+    fun aComposeFieldKeepsTheCursor() {
+        val at = start(null)
+        val a = at.get()
+        val cursor = FocusRequester()
+        val had = mutableListOf<Boolean>()
+        val app = ComposeView(a)
+        a.shade.addView(app)
+        app.setContent { BasicTextField("Buy oat mi", {}, Modifier.focusRequester(cursor).onFocusChanged { had += it.isFocused }) }
+        settle()
+        cursor.requestFocus()
+        settle()
+        assertEquals(true, had.last())
+        had.clear()
+        runBlocking { a.lock.set(LockSetting()) {} }
+        a.lock.screenOff()
+        settle()
+        assertTrue(a.shade.shut)
+        at.pause().stop()
+        now += 1
+        at.start().resume()
+        settle()
+        a.lock.open()
+        until { a.cover == null }
+        assertEquals(emptyList<Boolean>(), had)
+    }
+
+    /** The cursor stays in the app's field, so the cover's button doesn't get the keyboard's Enter. */
+    @Test
+    fun enterOnAKeyboardAsks() {
+        val a = start(null).get()
+        a.field.requestFocus()
+        runBlocking { a.lock.set(LockSetting()) {} }
+        a.lock.screenOff()
+        settle()
+        assertNull(a.page())
+        a.window.decorView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+        settle()
+        assertNotNull(a.page())
+    }
+
+    /** The assistant ("what's on my screen?") reads views that aren't drawn as well. */
+    @Test
+    fun theAssistantIsToldNothing() {
+        val a = start(null).get()
+        var told = 0
+        a.shade.addView(object : View(a) {
+            override fun dispatchProvideStructure(structure: ViewStructure) {
+                told++
+            }
+        })
+        val into = ReflectionHelpers.newInstance(Class.forName("android.app.assist.AssistStructure\$ViewNodeBuilder")) as ViewStructure
+        ReflectionHelpers.setField(into, "mNode", ReflectionHelpers.callConstructor(AssistStructure.ViewNode::class.java))
+        fun ask() = a.shade.dispatchProvideStructure(into)
+        ask()
+        assertEquals(1, told)
+        a.shade.shut = true
+        ask()
+        assertEquals(1, told)
     }
 
     /** Sheets, menus and viewers are windows of their own, above the activity's. */
@@ -208,8 +302,11 @@ class LockHostTest {
         val late = Dialog(a).apply { setContentView(View(a)); show() }
         a.host.focusChanged()
         assertEquals(listOf(View.INVISIBLE, View.INVISIBLE), listOf(open, late).map { it.window!!.decorView.visibility })
+        fun secret() = listOf(open, late).map { (it.window!!.decorView.layoutParams as WindowManager.LayoutParams).flags and FLAG_SECURE != 0 }
+        assertEquals(listOf(true, true), secret())
         a.lock.open()
         until { a.cover == null }
+        assertEquals(listOf(false, false), secret())
         assertEquals(listOf(View.VISIBLE, View.VISIBLE), listOf(open, late).map { it.window!!.decorView.visibility })
         assertTrue(open.isShowing && late.isShowing)
         open.dismiss()
@@ -218,9 +315,21 @@ class LockHostTest {
 
     @Test
     fun backLeavesTheAppAndDoesntOpenIt() {
-        val a = start().get()
+        val at = start()
+        val a = at.get()
+        // It opens, the app adds a way back of its own, and it's locked again before the cover went.
+        var app = 0
+        a.lock.open()
+        a.onBackPressedDispatcher.addCallback(a, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                app++
+            }
+        })
+        a.lock.screenOff()
+        settle()
         a.onBackPressedDispatcher.onBackPressed()
         settle()
+        assertEquals(0, app)
         assertFalse(a.isFinishing)
         assertTrue(a.lock.locked.value)
         assertNotNull(a.cover)
