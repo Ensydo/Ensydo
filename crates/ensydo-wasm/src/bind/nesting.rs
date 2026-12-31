@@ -10,8 +10,8 @@ use std::rc::{Rc, Weak};
 use ensydo_kernel::account::IncomingShare;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::nesting::{
-    self as kernel, AreaValues, FoldList, FoldTarget, MembersResponse, NestedList, NestingState,
-    PendingInvite, Person, RemoveError, ShareKeyRequest, ShareKind, Sharer,
+    self as kernel, AreaValues, FoldList, FoldTarget, LinkRole, MembersResponse, NestedList,
+    NestingState, PendingInvite, Person, RemoveError, ShareKeyRequest, ShareKind, Sharer,
 };
 use ensydo_kernel::sharing::{SharingError, UserInfo};
 use ensydo_kernel::sync::engine::EngineError;
@@ -149,7 +149,7 @@ fn version_js(version: u64) -> JsValue {
 }
 
 /// A role as TS's string.
-fn role_name(role: SpaceRole) -> &'static str {
+pub(super) fn role_name(role: SpaceRole) -> &'static str {
     match role {
         SpaceRole::Owner => "owner",
         SpaceRole::Editor => "editor",
@@ -158,7 +158,7 @@ fn role_name(role: SpaceRole) -> &'static str {
 }
 
 /// A role from TS's string (anything else: `None`).
-fn role_in(value: &JsValue) -> Option<SpaceRole> {
+pub(super) fn role_in(value: &JsValue) -> Option<SpaceRole> {
     match value.as_string()?.as_str() {
         "owner" => Some(SpaceRole::Owner),
         "editor" => Some(SpaceRole::Editor),
@@ -193,6 +193,7 @@ fn pending_in(value: &JsValue) -> Result<PendingInvite, JsValue> {
     Ok(PendingInvite {
         email: get(value, "email")?.as_string().unwrap_or_default(),
         invited_by: get(value, "invitedBy")?.as_string(),
+        role: role_in(&get(value, "role")?),
         user: if user.is_object() {
             Some(user_in(&user)?)
         } else {
@@ -209,6 +210,7 @@ fn members_in(value: &JsValue) -> Result<MembersResponse, JsValue> {
     Ok(MembersResponse {
         members: people("members")?,
         groups: strings(&get(value, "groups")?)?,
+        viewer_groups: strings(&get(value, "viewerGroups")?)?,
         invited: people("invited")?,
         pending: items(&get(value, "pending")?)?
             .iter()
@@ -331,10 +333,18 @@ impl Sharer for JsSharer {
         self.has("linkGroup")
     }
 
-    async fn link_group(&self, space_id: &str, group_id: &str) -> Result<(), EngineError> {
-        self.api("linkGroup", &[&space_id.into(), &group_id.into()])
+    async fn link_group(
+        &self,
+        space_id: &str,
+        group_id: &str,
+        role: LinkRole,
+    ) -> Result<LinkRole, EngineError> {
+        let role = role.map_or(JsValue::UNDEFINED, |r| role_name(r).into());
+        let args = [space_id.into(), group_id.into(), role];
+        let got = self
+            .api("linkGroup", &[&args[0], &args[1], &args[2]])
             .await?;
-        Ok(())
+        Ok(role_in(&got))
     }
 
     fn refused(&self, err: &SharingError) -> bool {

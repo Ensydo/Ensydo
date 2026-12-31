@@ -3,6 +3,8 @@
 //! (`NewGroupSchema`, `GroupNamesSchema`, …) are the server's; their limits are
 //! here.
 
+use ensydo_types::protocol::SpaceRole;
+
 use crate::account::IncomingShare;
 use crate::share_requests::ShareRequest;
 use crate::sharing::UserInfo;
@@ -40,6 +42,8 @@ pub struct GroupSpace {
     pub id: String,
     /// `addedBy`: who shared it with the group.
     pub added_by: Option<String>,
+    /// `role`: `viewer` when the group's people only look at it (TZUZD20X), else none.
+    pub role: Option<SpaceRole>,
     /// The group's people still to invite there (not in it, not invited, never left it).
     pub missing: Vec<String>,
 }

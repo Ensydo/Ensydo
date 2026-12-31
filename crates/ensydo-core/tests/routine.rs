@@ -3183,6 +3183,8 @@ struct Server {
     changed: Vec<(Method, String, Value)>,
     /// It can't invite by email (open sign-up without SMTP).
     no_mail: bool,
+    /// It notes what an address invited by email may do (TZUZD20X); one from before doesn't.
+    notes_roles: bool,
     /// The user's agents (`GET /agents`): each one's id and public key.
     agents: Vec<Value>,
 }
@@ -3300,7 +3302,17 @@ impl Server {
                 let members: Vec<Value> = std::iter::once(in_list(&me, "owner"))
                     .chain(members)
                     .collect();
-                ok(json!({ "members": members, "invited": invited, "pending": [] }))
+                let pending: Vec<Value> = self
+                    .pending
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (l, _))| l == list)
+                    .map(|(i, (_, p))| {
+                        json!({ "id": format!("p{i}"), "email": p["email"],
+                        "via": "email", "invitedBy": ME })
+                    })
+                    .collect();
+                ok(json!({ "members": members, "invited": invited, "pending": pending }))
             }
             (Method::Post, "shares") => {
                 self.shares.push((list.to_owned(), sent()));
@@ -3312,7 +3324,15 @@ impl Server {
             },
             (Method::Post, "pending") => {
                 self.pending.push((list.to_owned(), sent()));
+                if self.notes_roles && sent()["role"] == "viewer" {
+                    return ok(json!({ "via": "email", "role": "viewer" }));
+                }
                 ok(json!({ "via": "email" }))
+            }
+            (Method::Delete, w) if w.starts_with("pending/p") => {
+                let i: usize = w.trim_start_matches("pending/p").parse().unwrap();
+                self.pending.remove(i);
+                ok(json!({}))
             }
             (Method::Put | Method::Delete, w) if w.starts_with("members/") => {
                 self.changed.push((*method, path.clone(), sent()));
@@ -4849,6 +4869,7 @@ fn a_lists_invitation_by_email_notes_the_address_and_syncs_it_before_the_server_
         list: garden.clone(),
         email: "new@example.com".into(),
         locale: Some("en".into()),
+        role: None,
     }));
     w.settle();
     assert!(w.sharing.iter().any(|e| matches!(
@@ -4875,6 +4896,59 @@ fn a_lists_invitation_by_email_notes_the_address_and_syncs_it_before_the_server_
         json!(garden)
     );
     assert!(!noted.dirty, "pushed: {noted:?}");
+}
+
+// @feature:share.look-only
+#[test]
+fn an_address_is_invited_to_look_only_where_the_server_notes_that() {
+    use ensydo_core::features::sharing::{Event as SharingEvent, Role, SharingOp};
+    let invite = |notes_roles: bool| {
+        let mut w = World::new(&[]);
+        let garden = w.list("Garden");
+        w.server = Some(Server {
+            notes_roles,
+            ..Server::default()
+        });
+        w.event(Event::Sharing(SharingEvent::InviteByEmail {
+            now: NOW,
+            list: garden,
+            email: "New@example.com".into(),
+            locale: None,
+            role: Some(Role::Viewer),
+        }));
+        w.settle();
+        let noted = w
+            .records
+            .values()
+            .filter_map(|r| r.payload.as_ref())
+            .find(|p| p["type"] == "invited" && p["fields"]["email"] == "new@example.com")
+            .cloned();
+        let result = w.sharing.iter().find_map(|e| match e {
+            Effect::Sharing(SharingOp::Done { result, .. }) => Some(result.clone()),
+            _ => None,
+        });
+        (w, noted, result.expect("told"))
+    };
+    let (mut w, noted, result) = invite(true);
+    assert!(
+        matches!(result, SharingOutcome::InvitedByEmail { .. }),
+        "{result:?}"
+    );
+    assert_eq!(w.server().pending[0].1["role"], "viewer");
+    assert!(noted.is_some(), "the address noted");
+
+    // From before the role: it noted someone who may change the list. That's taken back, and
+    // without the note no device ever sends the address the list's keys.
+    let (mut w, noted, result) = invite(false);
+    let SharingOutcome::Failed(why) = result else {
+        panic!("not refused: {result:?}");
+    };
+    assert_eq!(
+        serde_json::to_value(&why).unwrap()["code"],
+        "look_only_unsupported"
+    );
+    assert!(w.server().pending.is_empty(), "withdrawn");
+    assert!(noted.is_none_or(|p| p["fields"]["done"] == true));
 }
 
 impl World {

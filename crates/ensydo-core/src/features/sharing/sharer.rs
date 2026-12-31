@@ -6,7 +6,8 @@ use std::rc::Rc;
 
 use ensydo_kernel::account::{AccountApi as _, IncomingShare};
 use ensydo_kernel::nesting::{
-    MembersResponse, NestingState, PendingInvite, Person, ShareKeyRequest, ShareKind, Sharer,
+    LinkRole, MembersResponse, NestingState, PendingInvite, Person, ShareKeyRequest, ShareKind,
+    Sharer,
 };
 use ensydo_kernel::sharing::SharingError;
 use ensydo_kernel::sync::engine::{EngineError, SyncEngine};
@@ -40,6 +41,32 @@ fn role_name(role: SpaceRole) -> &'static str {
     }
 }
 
+/// A role from the API's name for it (anything else: `None`).
+pub(crate) fn role_of(json: &Value) -> Option<SpaceRole> {
+    serde_json::from_value(json.clone()).ok()
+}
+
+/// `linkGroup`: shares a list with a group, its people to do what `role` says. The role the link
+/// has on the server (`None` from one before the role).
+pub(crate) async fn link_group(
+    api: &Api,
+    space_id: &str,
+    group_id: &str,
+    role: LinkRole,
+) -> Result<LinkRole, EngineError> {
+    let mut body = serde_json::Map::new();
+    body.insert("group".into(), json!(group_id));
+    if let Some(role) = role {
+        body.insert("role".into(), json!(role_name(role)));
+    }
+    let path = format!("/spaces/{}/groups", enc(space_id));
+    let answer = api
+        .ok(Method::Post, &path, Some(&Value::Object(body)))
+        .await
+        .map_err(Failure::into_engine)?;
+    Ok(answer.get("role").and_then(role_of))
+}
+
 /// The strings of an array (what isn't one is left out).
 fn strings(value: Option<&Value>) -> Vec<String> {
     value
@@ -55,9 +82,7 @@ fn strings(value: Option<&Value>) -> Vec<String> {
 fn person_of(json: &Value) -> Person {
     Person {
         user: user_of(json),
-        role: json
-            .get("role")
-            .and_then(|r| serde_json::from_value(r.clone()).ok()),
+        role: json.get("role").and_then(role_of),
         direct: json.get("direct").and_then(Value::as_bool),
         groups: strings(json.get("groups")),
         invited_by: json
@@ -80,6 +105,7 @@ fn pending_of(json: &Value) -> PendingInvite {
             .get("invitedBy")
             .and_then(Value::as_str)
             .map(str::to_owned),
+        role: json.get("role").and_then(role_of),
         user: json.get("user").filter(|u| u.is_object()).map(user_of),
     }
 }
@@ -95,6 +121,7 @@ pub(crate) fn members_of(json: &Value) -> MembersResponse {
     MembersResponse {
         members: list("members").iter().map(person_of).collect(),
         groups: strings(json.get("groups")),
+        viewer_groups: strings(json.get("viewerGroups")),
         invited: list("invited").iter().map(person_of).collect(),
         pending: list("pending").iter().map(pending_of).collect(),
     }
@@ -277,15 +304,13 @@ impl Sharer for CoreSharer {
         true
     }
 
-    async fn link_group(&self, space_id: &str, group_id: &str) -> Result<(), EngineError> {
-        let body = json!({ "group": group_id });
-        self.call(
-            Method::Post,
-            &format!("/spaces/{}/groups", enc(space_id)),
-            Some(&body),
-        )
-        .await
-        .map(drop)
+    async fn link_group(
+        &self,
+        space_id: &str,
+        group_id: &str,
+        role: LinkRole,
+    ) -> Result<LinkRole, EngineError> {
+        link_group(&self.api, space_id, group_id, role).await
     }
 
     fn refused(&self, err: &SharingError) -> bool {

@@ -3495,7 +3495,7 @@ export type AppType = HonoBase<
                   };
                 };
                 output: {
-                  role: 'viewer';
+                  role: 'editor' | 'viewer';
                 };
                 outputFormat: 'json';
                 status: ContentfulStatusCode;

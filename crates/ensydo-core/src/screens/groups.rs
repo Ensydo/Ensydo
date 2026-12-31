@@ -216,6 +216,8 @@ fn group_row(view: &ViewData, g: &Group, me: &str) -> GroupRow {
                     email: p.email.clone(),
                     via: p.via.clone(),
                     can_withdraw: true,
+                    looks: false,
+                    can_set_role: false,
                 })
                 .collect()
         } else {
@@ -254,6 +256,8 @@ pub struct LinkedGroup {
     pub people: Vec<String>,
     /// The first two other members' circles.
     pub faces: Vec<Avatar>,
+    /// Its people only look at the list (TZUZD20X).
+    pub looks: bool,
 }
 
 /// A group of the user's the list isn't shared with: the sheet's "Add {group}".
@@ -329,6 +333,7 @@ pub(super) fn build_share(
                     .take(2)
                     .map(|p| members::person_named(view, &p.id, p.email.as_deref()).2)
                     .collect(),
+                looks: g.spaces.iter().any(|s| s.id == list && s.looks),
             })
             .collect(),
         addable: if can_invite {

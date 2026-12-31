@@ -58,6 +58,10 @@ export const sealGroupName: typeof types.sealGroupName = /* @__PURE__ */ port(
   'groups.ts',
   'sealGroupName',
 );
+export const setGroupRole: typeof types.setGroupRole = /* @__PURE__ */ port(
+  'groups.ts',
+  'setGroupRole',
+);
 export const shareWithGroup: typeof types.shareWithGroup = /* @__PURE__ */ port(
   'groups.ts',
   'shareWithGroup',

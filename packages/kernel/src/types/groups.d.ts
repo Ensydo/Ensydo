@@ -1,7 +1,7 @@
 import { MAX_GROUP_NAME } from '../data/groups';
 export { MAX_GROUP_NAME };
 import { type Sharer } from './nesting';
-import type { PendingInviteResult, UserInfo } from './protocol';
+import type { MemberRole, PendingInviteResult, UserInfo } from './protocol';
 import type { GroupInfo, GroupInvite, GroupRequest, GroupsResponse } from './protocol-groups';
 import { type ShareRequestApi } from './share-requests';
 import type { List } from './view';
@@ -44,10 +44,15 @@ export interface GroupsApi {
   remove(groupId: string, userId: string): Promise<void>;
   makeOwner(groupId: string, userId: string): Promise<void>;
   end(groupId: string): Promise<void>;
-  /** Shares a list with everyone in the group (notes the link). */
-  link(spaceId: string, groupId: string): Promise<void>;
+  /**
+   * Shares a list with everyone in the group (notes the link), to do there what `role` says. The
+   * role the link has on the server: nothing from one that doesn't know roles (TZUZD20X).
+   */
+  link(spaceId: string, groupId: string, role?: MemberRole): Promise<MemberRole | null | void>;
   /** Stops sharing a list with the group (its owner). */
   unlink(spaceId: string, groupId: string): Promise<void>;
+  /** The list's owner says what the group's people may do in it. */
+  setRole(spaceId: string, groupId: string, role: MemberRole): Promise<void>;
   /**
    * The owner invites an address without an account (or a confirmed email and a key) yet: a
    * pending share for the group. How it went out, as for a list's.
@@ -137,7 +142,8 @@ export declare function acceptGroupInvitation(
 ): Promise<boolean>;
 /**
  * Shares a list (or an area, with the lists inside it) with everyone in a group: notes it, then
- * invites the group's people not in it yet.
+ * invites the group's people not in it yet. `role` `viewer`: they only look at it; throws
+ * `look_only_unsupported` when the server can't note that.
  */
 export declare function shareWithGroup(
   s: Sharer,
@@ -145,7 +151,20 @@ export declare function shareWithGroup(
   lists: NestedList[],
   list: NestedList,
   group: Group,
+  role?: MemberRole,
 ): Promise<number>;
+/**
+ * The owner of a list says whether a group it's shared with may change it or only look at it, also
+ * in their lists inside it that are shared with the group (TZUZD20X).
+ */
+export declare function setGroupRole(
+  s: Sharer,
+  api: GroupsApi,
+  lists: NestedList[],
+  listId: string,
+  group: Group,
+  role: MemberRole,
+): Promise<void>;
 /**
  * Keeps what's shared with groups in step with their people (after a sync that changed groups):
  * someone in a group and not yet in a list shared with it (`missing`: not invited, never left

@@ -27,27 +27,29 @@
 use std::cell::RefCell;
 
 use ensydo_kernel::groups::{
-    GroupsApi, accept_group_invitation, complete_pending_group_invites, create_group,
-    expected_group_invitation, invite_pending_to_group, invite_to_group, join_expected_group,
-    keep_groups_in_step, leave_group, open_group_name, owned_in_group, read_groups, rename_group,
-    share_with_group, withdraw_pending_from_group,
+    GroupsApi, LOOK_ONLY_REFUSED, accept_group_invitation, complete_pending_group_invites,
+    create_group, expected_group_invitation, invite_pending_to_group, invite_to_group,
+    join_expected_group, keep_groups_in_step, leave_group, open_group_name, owned_in_group,
+    read_groups, rename_group, set_group_role, share_with_group, withdraw_pending_from_group,
 };
+use ensydo_kernel::nesting::LinkRole;
 use ensydo_kernel::protocol_groups::{
     GroupInfo, GroupInvite, GroupInvited, GroupPerson, GroupSpace, GroupsResponse, PendingInvite,
 };
 use ensydo_kernel::sharing::{KeyStatus, check_key, trust_contact};
 use ensydo_kernel::sync::engine::EngineError;
 use ensydo_kernel::sync::transport::{Method, encode_uri_component as enc};
+use ensydo_types::protocol::SpaceRole;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::boundary::Effect;
 use crate::feature::Effects;
 use crate::features::account::api::{Api, Failure, requests_from, shares_from, user_of};
-use crate::features::sharing::sharer::CoreSharer;
+use crate::features::sharing::sharer::{CoreSharer, link_group, role_of};
 use crate::features::sharing::{
-    self, KeyState, Request, Sender, ShownRequest, account_failure, fingerprint_of, lists_of,
-    sharing_failure, user_for,
+    self, KeyState, Request, Role, Sender, ShownRequest, account_failure, every_list_of,
+    fingerprint_of, lists_of, sharing_failure, user_for,
 };
 use crate::features::sync::{Engine, Host};
 
@@ -177,6 +179,22 @@ pub enum Event {
         group: String,
         /// The list or area.
         list: String,
+        /// To look only (`viewer`, TZUZD20X); none: to change it. A server that can't note it
+        /// refuses with `look_only_unsupported`: nobody was invited then.
+        #[serde(default)]
+        role: Option<Role>,
+    },
+    /// The list's owner says what a group's people may do in it, and in the lists inside it that
+    /// are shared with the group (`setGroupRole`, TZUZD20X); syncs after.
+    SetRole {
+        /// The time.
+        now: i64,
+        /// The group.
+        group: String,
+        /// The list or area.
+        list: String,
+        /// The role.
+        role: Role,
     },
     /// The list's owner stops sharing it with a group (`unshareFromGroup`): who had it only
     /// through the group leaves it; syncs after.
@@ -259,6 +277,7 @@ impl Event {
             | Self::Owned { now, .. }
             | Self::Leave { now, .. }
             | Self::Share { now, .. }
+            | Self::SetRole { now, .. }
             | Self::Unshare { now, .. }
             | Self::AcceptInvitation { now, .. }
             | Self::DeclineInvitation { now, .. }
@@ -281,6 +300,7 @@ impl Event {
             Self::Owned { group, .. } => (CallKind::Owned, Some(group)),
             Self::Leave { group, .. } => (CallKind::Leave, Some(group)),
             Self::Share { group, .. } => (CallKind::Share, Some(group)),
+            Self::SetRole { group, .. } => (CallKind::SetRole, Some(group)),
             Self::Unshare { group, .. } => (CallKind::Unshare, Some(group)),
             Self::AcceptInvitation { group, .. } => (CallKind::AcceptInvitation, Some(group)),
             Self::DeclineInvitation { .. } => (CallKind::DeclineInvitation, None),
@@ -295,7 +315,9 @@ impl Event {
                 _ => None,
             },
             list: match self {
-                Self::Share { list, .. } | Self::Unshare { list, .. } => Some(list.clone()),
+                Self::Share { list, .. }
+                | Self::SetRole { list, .. }
+                | Self::Unshare { list, .. } => Some(list.clone()),
                 _ => None,
             },
             invite: match self {
@@ -337,6 +359,8 @@ pub enum CallKind {
     Leave,
     /// [`Event::Share`]
     Share,
+    /// [`Event::SetRole`]
+    SetRole,
     /// [`Event::Unshare`]
     Unshare,
     /// [`Event::AcceptInvitation`]
@@ -382,7 +406,7 @@ pub struct Call {
     /// [`Event::Load`]'s `ask`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<u32>,
-    /// The list or area it was about ([`Event::Share`], [`Event::Unshare`]).
+    /// The list or area it was about ([`Event::Share`], [`Event::SetRole`], [`Event::Unshare`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list: Option<String>,
     /// The invitation or request it answered ([`CallKind::answers`]).
@@ -440,6 +464,9 @@ pub struct Person {
 pub struct Space {
     /// The list.
     pub id: String,
+    /// The group's people only look at it (TZUZD20X).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub looks: bool,
 }
 
 /// An invitation to a group by email that waits for an account.
@@ -683,10 +710,36 @@ impl GroupsApi for Server<'_> {
             .map_err(Failure::into_engine)
     }
 
-    async fn link(&self, space_id: &str, group_id: &str) -> Result<(), EngineError> {
-        let path = format!("/spaces/{}/groups", enc(space_id));
-        self.ok(Method::Post, &path, &json!({ "group": group_id }))
+    async fn link(
+        &self,
+        space_id: &str,
+        group_id: &str,
+        role: LinkRole,
+    ) -> Result<LinkRole, EngineError> {
+        link_group(self.0, space_id, group_id, role).await
+    }
+
+    async fn unlink(&self, space_id: &str, group_id: &str) -> Result<(), EngineError> {
+        let path = format!("/spaces/{}/groups/{}", enc(space_id), enc(group_id));
+        self.0
+            .ok(Method::Delete, &path, None)
             .await
+            .map(drop)
+            .map_err(Failure::into_engine)
+    }
+
+    async fn set_role(
+        &self,
+        space_id: &str,
+        group_id: &str,
+        role: SpaceRole,
+    ) -> Result<(), EngineError> {
+        let path = format!("/spaces/{}/groups/{}", enc(space_id), enc(group_id));
+        self.0
+            .ok(Method::Put, &path, Some(&json!({ "role": role })))
+            .await
+            .map(drop)
+            .map_err(Failure::into_engine)
     }
 
     async fn invite_pending(
@@ -767,6 +820,7 @@ fn group_of(json: &Value) -> (GroupInfo, Vec<Option<String>>) {
             .map(|s| GroupSpace {
                 id: text(s, "id").unwrap_or_default(),
                 added_by: text(s, "addedBy"),
+                role: s.get("role").and_then(role_of),
                 missing: items(s, "missing")
                     .iter()
                     .filter_map(|m| m.as_str().map(str::to_owned))
@@ -1051,7 +1105,10 @@ fn shown(g: &GroupInfo, name: Option<String>, via: &[Option<String>]) -> Group {
         spaces: g
             .spaces
             .iter()
-            .map(|s| Space { id: s.id.clone() })
+            .map(|s| Space {
+                id: s.id.clone(),
+                looks: s.role == Some(SpaceRole::Viewer),
+            })
             .collect(),
         pending: g
             .pending
@@ -1067,7 +1124,10 @@ fn shown(g: &GroupInfo, name: Option<String>, via: &[Option<String>]) -> Group {
 }
 
 fn engine_failure(err: &EngineError) -> Failure {
-    Failure::from_engine(err)
+    match err {
+        EngineError::Other(m) if m == LOOK_ONLY_REFUSED => Failure::code(LOOK_ONLY_REFUSED),
+        _ => Failure::from_engine(err),
+    }
 }
 
 /// A conflict the server gives no code of its own: the web's `AlreadyMemberError`.
@@ -1273,7 +1333,10 @@ async fn run(s: &CoreSharer, event: Event) -> Result<Outcome, Failure> {
             Ok(Outcome::Left { kept })
         }
         Event::Share {
-            group: id, list, ..
+            group: id,
+            list,
+            role,
+            ..
         } => {
             let g = group(api, &id).await?;
             let lists = lists_of(s).await?;
@@ -1281,7 +1344,21 @@ async fn run(s: &CoreSharer, event: Event) -> Result<Outcome, Failure> {
                 .iter()
                 .find(|l| l.id == list)
                 .ok_or_else(|| Failure::code("no_such_list"))?;
-            share_with_group(s, &server, &lists, list, &g)
+            share_with_group(s, &server, &lists, list, &g, role.map(Into::into))
+                .await
+                .map_err(|e| engine_failure(&e))?;
+            sync_after(s).await;
+            Ok(Outcome::Done)
+        }
+        Event::SetRole {
+            group: id,
+            list,
+            role,
+            ..
+        } => {
+            let g = group(api, &id).await?;
+            let lists = every_list_of(s).await?;
+            set_group_role(s, &server, &lists, &list, &g, role.into())
                 .await
                 .map_err(|e| engine_failure(&e))?;
             sync_after(s).await;
@@ -1290,8 +1367,10 @@ async fn run(s: &CoreSharer, event: Event) -> Result<Outcome, Failure> {
         Event::Unshare {
             group: id, list, ..
         } => {
-            let path = format!("/spaces/{}/groups/{}", enc(&list), enc(&id));
-            api.ok(Method::Delete, &path, None).await?;
+            server
+                .unlink(&list, &id)
+                .await
+                .map_err(|e| engine_failure(&e))?;
             sync_after(s).await;
             Ok(Outcome::Done)
         }

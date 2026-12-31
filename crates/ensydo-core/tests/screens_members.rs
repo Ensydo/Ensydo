@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 
-use ensydo_core::features::sharing::{Call, Event as SharingEvent, Outcome, SharingOp};
+use ensydo_core::features::sharing::{Call, Event as SharingEvent, Outcome, Role, SharingOp};
 use ensydo_core::features::sync::Event as SyncEvent;
 use ensydo_core::screens::members::{
     Fetch, MembersScreen, RowRole, auto_person_color, display_name, initials,
@@ -953,6 +953,41 @@ fn the_leave_question_names_the_owner() {
     let m = s.screen();
     assert!(m.can_leave && m.watching);
     assert_eq!(m.owner_name.as_deref(), Some("Bob Builder"));
+}
+
+// @feature:share.look-only
+#[test]
+fn the_owner_says_what_an_invited_address_may_do() {
+    let mut s = Shell::started();
+    let mut people = alice_owns();
+    people["pending"][0]["role"] = json!("viewer");
+    s.members = (200, people.clone());
+    s.show();
+    let row = &s.screen().pending[0];
+    assert!(row.looks && row.can_set_role, "{row:?}");
+    s.event(Event::Sharing(SharingEvent::SetInviteRole {
+        now: T0,
+        list: "l1".into(),
+        pending: "p1".into(),
+        role: Role::Editor,
+    }));
+    assert!(s.calls.contains(&"Put /spaces/l1/pending/p1".to_owned()));
+    assert!(
+        s.done
+            .iter()
+            .any(|d| matches!(d, (Call::SetInviteRole { .. }, Outcome::RoleSet))),
+        "{:?}",
+        s.done
+    );
+    // Bob, an editor, may invite but not say that.
+    people["members"][0]["role"] = json!("editor");
+    people["members"][1]["role"] = json!("owner");
+    let mut s = Shell::started();
+    s.members = (200, people);
+    s.show();
+    let m = s.screen();
+    assert!(m.pending.iter().all(|p| !p.can_set_role));
+    assert!(m.people.iter().all(|p| !p.can_set_role));
 }
 
 #[test]

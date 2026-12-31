@@ -21,13 +21,14 @@ use crate::js::stringify;
 use crate::keys::fingerprint;
 use crate::members::vouch_for_self;
 use crate::nesting::{
-    MembersResponse, NestedList, NestingState, ShareKeyRequest, ShareKind as KeyKind, Sharer,
-    invite_to_list, invited_done, invited_here, make_owner, note_invited,
+    LinkRole, MembersResponse, NestedList, NestingState, ShareKeyRequest, ShareKind as KeyKind,
+    Sharer, invite_to_list, invited_done, invited_here, linked_as, make_owner, note_invited,
+    role_in, sublists_deep,
 };
 use crate::pq::{self, Recipient};
 use crate::protocol_groups::{GroupInfo, GroupInvite, GroupRequest, GroupsResponse};
 use crate::quickadd::text::trim;
-use crate::repo::Result;
+use crate::repo::{Result, fail};
 use crate::share_requests::{
     ShareRequestApi, accept_share_request, expected_done, expected_invite,
 };
@@ -79,11 +80,22 @@ pub trait GroupsApi {
     /// # Errors
     /// What the call threw.
     async fn remove(&self, group_id: &str, user_id: &str) -> Result<()>;
-    /// `link(spaceId, groupId)`: shares a list with everyone in the group.
+    /// `link(spaceId, groupId, role)`: shares a list with everyone in the group, and says which
+    /// role the link has on the server ([`Sharer::link_group`]).
     ///
     /// # Errors
     /// What the call threw.
-    async fn link(&self, space_id: &str, group_id: &str) -> Result<()>;
+    async fn link(&self, space_id: &str, group_id: &str, role: LinkRole) -> Result<LinkRole>;
+    /// `unlink(spaceId, groupId)`: stops sharing a list with the group.
+    ///
+    /// # Errors
+    /// What the call threw.
+    async fn unlink(&self, space_id: &str, group_id: &str) -> Result<()>;
+    /// `setRole(spaceId, groupId, role)`: the list's owner says what the group's people may do.
+    ///
+    /// # Errors
+    /// What the call threw.
+    async fn set_role(&self, space_id: &str, group_id: &str, role: SpaceRole) -> Result<()>;
     /// What `invitePending` answers (`PendingInviteResult | null`), as the shell has it.
     type Pending;
     /// `invitePending(groupId, email, locale?)`.
@@ -472,7 +484,7 @@ impl<S: Sharer, A: GroupsApi> Sharer for ForGroup<'_, S, A> {
         }
         let linked = self.linked.borrow().contains(space_id);
         if !linked {
-            self.api.link(space_id, self.group_id).await?;
+            link_as(self.api, space_id, self.group_id, req.role, true).await?;
             self.linked.borrow_mut().insert(space_id.to_owned());
         }
         match &self.send {
@@ -488,7 +500,7 @@ impl<S: Sharer, A: GroupsApi> Sharer for ForGroup<'_, S, A> {
                     kind: KeyKind::Invite,
                     sealed: req.sealed.clone(),
                     group: Some(self.group_id.to_owned()),
-                    role: None,
+                    role: req.role,
                     version: None,
                 };
                 self.s.share_key(space_id, &tagged).await
@@ -525,8 +537,8 @@ impl<S: Sharer, A: GroupsApi> Sharer for ForGroup<'_, S, A> {
     fn has_link_group(&self) -> bool {
         self.s.has_link_group()
     }
-    async fn link_group(&self, space_id: &str, group_id: &str) -> Result<()> {
-        self.s.link_group(space_id, group_id).await
+    async fn link_group(&self, space_id: &str, group_id: &str, role: LinkRole) -> Result<LinkRole> {
+        self.s.link_group(space_id, group_id, role).await
     }
     fn refused(&self, err: &SharingError) -> bool {
         self.s.refused(err)
@@ -600,7 +612,7 @@ pub async fn invite_to_group<S: Sharer>(
         if !may_invite(role(&sp.id)) || shares.borrow().iter().any(|(id, _)| *id == sp.id) {
             continue;
         }
-        invite_to_list(&bundle, lists, list, user, None).await?;
+        invite_to_list(&bundle, lists, list, user, sp.role).await?;
     }
     let Sending::Keep(shares) = bundle.send else {
         return Ok(());
@@ -618,23 +630,83 @@ pub async fn invite_to_group<S: Sharer>(
 }
 
 /// `shareWithGroup(s, api, lists, list, group)`: shares a list (or an area, with the lists inside
-/// it) with everyone in a group: notes it, then invites the group's people not in it yet.
+/// it) with everyone in a group: notes it, then invites the group's people not in it yet. `role`
+/// `viewer`: they only look at it (TZUZD20X).
 pub async fn share_with_group<S: Sharer>(
     s: &S,
     api: &impl GroupsApi,
     lists: &[NestedList],
     list: &NestedList,
     group: &GroupInfo,
+    role: LinkRole,
 ) -> Result<u32> {
     // The list must be on the server before it can be shared.
     s.engine().sync().await?;
-    api.link(&list.id, &group.id).await?;
+    let before = group.spaces.iter().any(|sp| sp.id == list.id);
+    let role = link_as(api, &list.id, &group.id, role, before).await?;
     let people: Vec<String> = group.members.iter().map(|m| m.user.id.clone()).collect();
-    invite_missing(s, api, lists, list, group, &people, true).await
+    invite_missing(s, api, lists, list, group, &people, true, role).await
+}
+
+/// `setGroupRole(s, api, lists, listId, group, role)`: the owner of a list shared with a group says
+/// whether its people may change it or only look at it (TZUZD20X), also in the lists inside it
+/// that the owner owns and that are shared with the group. Those go first, as in
+/// [`crate::nesting::set_role`].
+///
+/// # Errors
+/// The server's.
+pub async fn set_group_role<S: Sharer>(
+    s: &S,
+    api: &impl GroupsApi,
+    lists: &[NestedList],
+    list_id: &str,
+    group: &GroupInfo,
+    role: SpaceRole,
+) -> Result<()> {
+    for sub in sublists_deep(lists, list_id) {
+        if sub.shared_parent == sub.parent
+            && group.spaces.iter().any(|sp| sp.id == sub.id)
+            && role_in(s.engine(), &sub.id).await? == SpaceRole::Owner
+        {
+            api.set_role(&sub.id, &group.id, role).await?;
+        }
+    }
+    api.set_role(list_id, &group.id, role).await
+}
+
+/// What [`share_with_group`] fails with when the server can't share a list with a group to look at
+/// only (one from before the role), or it's shared with it for changing already.
+pub const LOOK_ONLY_REFUSED: &str = "look_only_unsupported";
+
+/// Shares a list with a group as `role` says, or not at all: a server from before the role would
+/// let its people change a list they were meant to look at, so the link it made goes again. One
+/// that was there `before` stays: people may be in the list through it. Returns the link's role:
+/// one that was there keeps its own, whatever is asked for now.
+async fn link_as(
+    api: &impl GroupsApi,
+    space: &str,
+    group: &str,
+    role: LinkRole,
+    before: bool,
+) -> Result<LinkRole> {
+    let role = role.filter(|r| *r == SpaceRole::Viewer);
+    let got = api.link(space, group, role).await?;
+    if linked_as(role, got) {
+        return Ok(got.filter(|r| *r == SpaceRole::Viewer));
+    }
+    if got.is_none() && !before {
+        api.unlink(space, group).await?;
+    }
+    Err(fail(LOOK_ONLY_REFUSED))
 }
 
 /// `inviteMissing(…)`: invites the given people of a group to a list shared with it, as the
-/// group's. One who can't be invited (in it meanwhile, no connection) is left for the next round.
+/// group's, to do what its link says (`role`). One who can't be invited (in it meanwhile, no
+/// connection) is left for the next round.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a list, a group and whom of it, how"
+)]
 async fn invite_missing<S: Sharer>(
     s: &S,
     api: &impl GroupsApi,
@@ -643,6 +715,7 @@ async fn invite_missing<S: Sharer>(
     group: &GroupInfo,
     people: &[String],
     first_use: bool,
+    role: LinkRole,
 ) -> Result<u32> {
     let mut linked: BTreeSet<String> = group.spaces.iter().map(|sp| sp.id.clone()).collect_set();
     linked.insert(list.id.clone());
@@ -665,7 +738,7 @@ async fn invite_missing<S: Sharer>(
             continue;
         }
         // In it meanwhile, or no connection: the next round sees what's still missing.
-        if invite_to_list(&tagged, lists, list, &person.user, None)
+        if invite_to_list(&tagged, lists, list, &person.user, role)
             .await
             .is_ok()
         {
@@ -704,7 +777,8 @@ pub async fn keep_groups_in_step<S: Sharer>(
             let Some(list) = lists.iter().find(|l| l.id == sp.id) else {
                 continue;
             };
-            invited += invite_missing(s, api, lists, list, group, &sp.missing, false).await?;
+            invited +=
+                invite_missing(s, api, lists, list, group, &sp.missing, false, sp.role).await?;
         }
     }
     Ok(invited)
