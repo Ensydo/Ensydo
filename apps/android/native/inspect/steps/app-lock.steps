@@ -1,5 +1,8 @@
 # The app's lock (3etOF200): switched on, left and come back to, turned, ended, a notification tapped
 # while it's locked, something half typed, a sheet open under it. The phone's PIN answers.
+# (Turned before the lock is on: Android 15's own PIN sheet crashes when the phone turns under it.)
+turn side
+turn upright
 other add "Ring the doorbell" --start soon:9 --remind 0
 outside pin
 # (Seen on the way back into the app, as from Android's settings.)
@@ -36,6 +39,9 @@ wait 1500
 app start
 wait 2500
 shot asked
+# (The first Back takes the keyboard away.)
+back
+wait 800
 back
 wait 1500
 shot cover
@@ -67,6 +73,8 @@ wait 1500
 app start
 wait 2500
 back
+wait 800
+back
 wait 1500
 shot cover-over-sheet
 tap app-lock-unlock
@@ -82,6 +90,8 @@ app kill
 wait 1500
 app start
 wait 4000
+back
+wait 800
 back
 wait 1500
 shot cover-after-kill
