@@ -1353,6 +1353,10 @@ fun TaskCardOverlay(
             if (e.closesCard) closeWith(leaving = e.destructive) { e.onClick() } else e.onClick()
         },
         onDismiss = { moreOpen = false },
+        onOpenTask = { id ->
+            moreOpen = false
+            openThroughClose.value(id)
+        },
     )
     // The same pages as sheets of their own: from a chip, the band or a key.
     val up = geo.phase != CardPhase.Closing

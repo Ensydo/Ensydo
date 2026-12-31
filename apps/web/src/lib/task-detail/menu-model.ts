@@ -5,6 +5,7 @@ import { addDays, deadlineLabel, dueLabel } from '#lib/dates.js';
 import { formatDateTime } from '#lib/format.svelte.js';
 import { shareUrl } from '#lib/routes.js';
 import { addTaskToCalendar, type MenuDay, type TaskMenuModel } from '#lib/task-menu-model.js';
+import { mentionedIn, mentionsEntry } from '#lib/mentioned-in.svelte.js';
 import type { DetailProps } from './props.js';
 import type { DetailState } from './state.svelte.js';
 import type { EditBuffer } from './edit-buffer.svelte.js';
@@ -129,6 +130,13 @@ export function detailMenu(
     activity: d.events.length
       ? { count: d.events.length, open: then(() => (d.activityOpen = true)) }
       : undefined,
+    mentions: p.draft
+      ? undefined
+      : mentionsEntry(
+          d.ws.data.view.links,
+          task,
+          then(() => void (mentionedIn.task = task.id)),
+        ),
     wontdo:
       !p.draft && !note && !task.cancelled
         ? () => {

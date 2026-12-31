@@ -2,6 +2,7 @@
 //! filters when first asked, as the TS does.
 
 use ensydo_kernel::links::{self, LinkSource, LinkTask};
+use ensydo_kernel::mentions::Mentions;
 use wasm_bindgen::prelude::*;
 
 use crate::convert::get;
@@ -106,6 +107,8 @@ pub(crate) struct State {
     pub(crate) inner: links::LinkIndex,
     /// What it reads.
     pub(crate) source: Source,
+    /// What links to each of a view's tasks.
+    pub(crate) mentions: Mentions,
 }
 
 /// `links.ts` `LinkIndex`
@@ -127,7 +130,7 @@ impl LinkIndex {
     /// Runs `f` on the index and what it reads.
     fn with<T>(&self, f: impl FnOnce(&mut links::LinkIndex, &Source) -> T) -> T {
         let mut state = self.state.borrow_mut();
-        let State { inner, source } = &mut *state;
+        let State { inner, source, .. } = &mut *state;
         f(inner, source)
     }
 }
@@ -145,6 +148,7 @@ impl LinkIndex {
                 lists,
                 filters: filters.map_or_else(|| js_sys::Array::new().into(), JsValue::from),
             }),
+            mentions: Mentions::default(),
         })))
     }
 
@@ -213,5 +217,36 @@ impl LinkIndex {
     #[wasm_bindgen(js_name = "listOf")]
     pub fn list_of(&mut self, task: &str) -> JsValue {
         or_null(self.with(|inner, source| inner.list_of(task, source)))
+    }
+
+    /// `readMentions(count)`
+    #[wasm_bindgen(js_name = "readMentions")]
+    pub fn read_mentions(&mut self, count: usize) -> bool {
+        let State {
+            source, mentions, ..
+        } = &mut *self.state.borrow_mut();
+        match source {
+            Source::View(v) => mentions.read(v.borrow().view(), count),
+            Source::Js(_) => true,
+        }
+    }
+
+    /// `mentionsOf(taskId, servers)`
+    #[wasm_bindgen(js_name = "mentionsOf")]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "wasm-bindgen hands a JS array over as a Vec"
+    )]
+    pub fn mentions_of(&mut self, task: &str, servers: Vec<String>) -> Vec<String> {
+        let State {
+            inner,
+            source,
+            mentions,
+        } = &mut *self.state.borrow_mut();
+        let Source::View(v) = source else {
+            return Vec::new();
+        };
+        let servers: Vec<&str> = servers.iter().map(String::as_str).collect();
+        mentions.to(task, &servers, v.borrow().view(), inner)
     }
 }
