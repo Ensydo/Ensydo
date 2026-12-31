@@ -95,6 +95,16 @@ private struct CommentRow: View {
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("comment \(comment.body)")
     .unsaved(edited?.changed ?? false)
+    // An edit that couldn't be saved is in its field again, but not over one begun since.
+    .onChange(of: session.unsavedComments[comment.id], initial: true) { _, again in
+      guard let again else { return }
+      if edited == nil {
+        var typed = Typed(again.over)
+        typed.text = again.text
+        edited = typed
+      }
+      session.reopened(comment.id)
+    }
   }
 
   // @feature:comments.reply-edit-delete
