@@ -1049,26 +1049,36 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if tasks.is_empty() {
             return Ok(Vec::new());
         }
-        let device = self.device();
-        let sent_from_here =
-            |p: &Obj| crate::hlc::parse_hlc(&time_of(p, "body")).is_ok_and(|t| t.device == device);
         let ids: Vec<String> = tasks.keys().map(|id| (*id).to_owned()).collect();
         let below = self.storage.children_of(&ids).await?;
         Ok(below
             .iter()
             .filter(|r| !going.contains(&r.id))
-            .filter_map(|r| {
-                let p = r.payload.as_ref()?;
-                if type_of(p) != "comment" || set(p, "deletedAt") {
-                    return None;
-                }
-                let on = str_field(fields_of(p), "item")?;
-                let trashed = *tasks.get(on)?;
-                // (Not one only sent again as it was, `touch`.)
-                let unsent = r.dirty && !r.synced.as_ref().is_some_and(|was| as_base(p, was));
-                (unsent || !trashed && sent_from_here(p)).then(|| on.to_owned())
-            })
+            .filter_map(|r| self.written_here(r, &tasks))
+            .map(str::to_owned)
             .collect())
+    }
+
+    /// The task of `r`, a comment written here, if that keeps it (`tasks`: each task, and whether
+    /// it's in the trash).
+    pub(crate) fn written_here<'r>(
+        &self,
+        r: &'r LocalRecord,
+        tasks: &BTreeMap<&str, bool>,
+    ) -> Option<&'r str> {
+        let p = r.payload.as_ref()?;
+        if type_of(p) != "comment" || !fields_of(p).get("deletedAt").is_none_or(Value::is_null) {
+            return None;
+        }
+        let on = str_field(fields_of(p), "item")?;
+        let trashed = *tasks.get(on)?;
+        // (Not one only sent again as it was, `touch`.)
+        let unsent = r.dirty && !r.synced.as_ref().is_some_and(|was| as_base(p, was));
+        let sent_from_here = || {
+            let t = crate::hlc::parse_hlc(&time_of(p, "body"));
+            t.is_ok_and(|t| t.device == self.device())
+        };
+        (unsent || !trashed && sent_from_here()).then_some(on)
     }
 
     /// `forgetRescued`: lets kept records go (rescued): brought over, or let go of by the user.
@@ -1084,8 +1094,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 
     /// As [`Self::forget_rescued`], for what was brought over: only as it was then. What a sync (also
     /// of another tab) kept of the same record meanwhile stays, and is looked at next: its version
-    /// counts as seen, so it wouldn't be kept again.
-    pub(crate) async fn forget_brought(&self, brought: &[Rescued]) -> Result<()> {
+    /// counts as seen, so it wouldn't be kept again. `still`: what stays in place of one of them.
+    pub(crate) async fn forget_brought(
+        &self,
+        brought: &[Rescued],
+        still: &[Rescued],
+    ) -> Result<()> {
         let mut newer: Vec<Rescued> = Vec::new();
         self.update_queue::<Rescued>(meta::RESCUED, |mut list| {
             list.retain(|k| !brought.contains(k));
@@ -1094,6 +1108,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .filter(|k| brought.iter().any(|b| b.id == k.id && b.local == k.local))
                 .cloned()
                 .collect();
+            let stay = still
+                .iter()
+                .filter(|s| !newer.iter().any(|k| replaces(k, s)));
+            list.extend(stay.cloned());
             list
         })
         .await?;

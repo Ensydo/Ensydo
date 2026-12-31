@@ -137,11 +137,11 @@ describe('restoring drafts', () => {
     await both();
     const task = await restoreDraft(b, comment, inbox);
     expect(task).not.toBe(pack);
-    expect(await tasks(b, inbox)).toEqual({ '': ['socks and a hat'] });
+    expect(await tasks(b, inbox)).toEqual({ Pack: ['socks and a hat'] });
     expect(await tasks(b, list)).toEqual({ Pack: [] });
     await both();
     await both();
-    expect(await tasks(a, inbox)).toEqual({ '': ['socks and a hat'] });
+    expect(await tasks(a, inbox)).toEqual({ Pack: ['socks and a hat'] });
   });
 
   it('a task of a list that can only be viewed by now comes back in the Inbox, with the comments left on it', async () => {
