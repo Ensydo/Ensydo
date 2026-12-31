@@ -207,7 +207,7 @@ private struct MissedLine<Count: View>: View {
         .buttonStyle(.plain)
         .accessibilityValue(missed.seen ? "" : String(localized: "New"))
         .accessibilityIdentifier("missed \(one.subject?.title ?? "")")
-        Menu {
+        HeldMenu {
           if !missed.seen { seen }
           if one.snoozable { snooze }
           Button(action: open) {

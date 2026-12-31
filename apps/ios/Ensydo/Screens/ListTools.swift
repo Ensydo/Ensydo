@@ -27,9 +27,10 @@ struct ListTools: View {
   private var name: String { list.name.isEmpty ? String(localized: "Untitled") : list.name }
 
   var body: some View {
+    let _ = Stir.look()
     Group {
       if list.area != true {
-        Menu { items } label: { Tool(.more) }
+        HeldMenu { items } label: { Tool(.more) }
           .buttonStyle(.plain)
           .accessibilityLabel("More")
           .accessibilityIdentifier("list menu")
@@ -152,7 +153,7 @@ struct ListTools: View {
       Button { routine = true } label: { label("New routine", .routines) }
     }
     if let areas = list.moveTargets, !areas.isEmpty {
-      Menu {
+      HeldMenu {
         ForEach(areas) { to in
           Toggle(
             area(to.name),
@@ -188,7 +189,7 @@ struct ListTools: View {
       label("Save as template", .template)
     }
     // @feature:lists.export
-    Menu {
+    HeldMenu {
       Button("Export as JSON") { save(as: "json") }
       Button("Export as CSV") { save(as: "csv") }
     } label: {
@@ -431,7 +432,7 @@ private struct ViewCard<Model: Viewed>: View {
     _ word: @escaping (String) -> (String, Icon), id: String, pick: @escaping (String) -> Void
   ) -> some View {
     let (text, icon) = word(now)
-    return Menu {
+    return HeldMenu {
       Picker(name, selection: .init(get: { now }, set: { if $0 != now { pick($0) } })) {
         ForEach(all, id: \.self) { one in
           let (text, icon) = word(one)
