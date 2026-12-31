@@ -327,6 +327,47 @@ struct SessionTests {
     #expect(Listing(home, s.hub, kept: kept).folded.isEmpty)
   }
 
+  // @feature:tasks.drag-reorder
+  @Test func whatCantBeMovedStays() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    for title in ["One", "Two"] { await s.add(title, from: .list(home)) }
+    let at = try await screen(s, .list(home), as: ListScreen.self) { $0.lines.count == 2 }
+    let shown = at.lines + [.end]
+    // By hand it goes anywhere, also below the empty room at the end.
+    for to in [2, 3] {
+      let (drop, then) = at.letGo(0, before: to, of: shown)
+      #expect(drop?.place == .end)
+      #expect(then.map(\.id) == [shown[1].id, shown[0].id, shown[2].id])
+    }
+    // The empty room is no task: the page has it where it was let go, and nothing else happens.
+    let (none, then) = at.letGo(2, before: 0, of: shown)
+    #expect(none == nil)
+    #expect(then == [shown[2], shown[0], shown[1]])
+    // Until it's back, a task still goes where the finger says.
+    #expect(at.letGo(1, before: 3, of: then).0 == at.letGo(0, before: 3, of: shown).0)
+    #expect(at.letGo(3, before: 0, of: shown) == (nil, shown))
+    #expect(at.letGo(0, before: 4, of: shown) == (nil, shown))
+
+    // Sorted by title there's no other place in its section.
+    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let list = Listing(home, s.hub, kept: kept)
+    let first = Task { await list.run() }
+    await until { list.shown.model != nil }
+    list.choose("sort", "title")
+    first.cancel()
+    await first.value
+    let run = Task { await list.run() }
+    defer { run.cancel() }
+    await until { list.shown.model?.options.sort == "title" }
+    let sorted = try #require(list.shown.model)
+    #expect(sorted.options.sort == "title")
+    let rows = sorted.lines + [.end]
+    let (stays, moved) = sorted.letGo(0, before: 2, of: rows)
+    #expect(stays == nil)
+    #expect(moved == [rows[1], rows[0], rows[2]])
+  }
+
   // @feature:tasks.add-drag-plus
   @Test func thePlusAddsWhereItsLetGoInAList() async throws {
     let s = try await started()
