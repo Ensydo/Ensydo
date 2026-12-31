@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.screens.onboarding
 
 import android.text.format.DateUtils
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
@@ -48,6 +47,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.OutlinedButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.TextButton
+import com.ensydo.nativeapp.ui.SecretWindow
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
@@ -131,7 +131,7 @@ private fun Store(lost: Aside.Lost, among: List<Aside.Lost>, problem: LostData.K
 @Composable
 private fun RecoveryKeyField(lost: Aside.Lost, among: List<Aside.Lost>, wrong: Boolean, enabled: Boolean, on: LostActions) {
     val n = lost.n
-    Secret()
+    Secret(n)
     // Not kept in the activity's saved state: that goes to the disk.
     var typed by remember { mutableStateOf("") }
     val open = {
@@ -160,11 +160,11 @@ private fun RecoveryKeyField(lost: Aside.Lost, among: List<Aside.Lost>, wrong: B
 
 /** A recovery key is typed here: kept out of screenshots and the recent apps while it shows. */
 @Composable
-private fun Secret() {
+private fun Secret(n: Int) {
     val window = LocalActivity.current?.window ?: return
     DisposableEffect(window) {
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+        SecretWindow.set(window, "lost-key-$n", true)
+        onDispose { SecretWindow.set(window, "lost-key-$n", false) }
     }
 }
 

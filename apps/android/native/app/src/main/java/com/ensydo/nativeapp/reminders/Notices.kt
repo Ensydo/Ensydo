@@ -214,7 +214,7 @@ object Notices {
                 openAt(c, OldIntents.TASK, a.id, id) { TapSeen.reminders(it, listOf(a.id), a.at) },
             )
             .setDeleteIntent(AlarmReceiver.seen(c, listOf(a.id), a.at, id))
-            .addAction(Notification.Action.Builder(null, c.getString(R.string.notif_done), AlarmReceiver.done(c, a, id)).build())
+            .addAction(Notification.Action.Builder(null, c.getString(R.string.notif_done), AlarmReceiver.done(c, a, id)).addExtras(Bundle().apply { putBoolean(NoticeGroup.EXTRA_DONE, true) }).build())
         val words = RowWords.of(c, a.timeFormat)
         decorate(c, b, a, line(c, a, words))
         sub(c, a)?.let(b::setSubText)
@@ -365,7 +365,7 @@ object Notices {
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(open(c, 0))
-        return NoticeGroup.post(c, TAG_TEST, 0, b)
+        return NoticeGroup.post(c, TAG_TEST, 0, b, plain = true)
     }
 
     /** The test notification's tag. */

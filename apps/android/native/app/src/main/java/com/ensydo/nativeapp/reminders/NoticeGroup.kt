@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.capture.OldIntents
+import com.ensydo.nativeapp.lock.AppLock
 import com.ensydo.shared.Alarms
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -85,11 +86,68 @@ object NoticeGroup {
     @Synchronized
     fun shown(c: Context): List<Up> = shown(c.getSystemService(NotificationManager::class.java))
 
-    /** Shows [b] in the group; whether it could. Off the main thread. */
+    /** Set on a notice's [Notification.Action] that must not run while the app's lock keeps the tasks out of the notices. */
+    internal const val EXTRA_DONE = "com.ensydo.nativeapp.done"
+
+    /** Says nothing of the user's: as it is, or made so by [quiet]. */
+    private const val EXTRA_PLAIN = "com.ensydo.nativeapp.plain"
+
+    private fun plain(n: Notification) = n.extras.getBoolean(EXTRA_PLAIN)
+
+    /**
+     * What's left of [n] while the app's lock keeps the tasks out of the notices ([AppLock.hidesTasks]):
+     * made anew of what is known to say nothing, so that nothing added to a notice later slips through.
+     * Its title is what it says on the phone's lock screen, else the app's name.
+     */
+    private fun quiet(c: Context, n: Notification): Notification.Builder {
+        val b = Notification.Builder(c, n.channelId)
+            .setSmallIcon(R.drawable.ic_stat_ensydo)
+            .setContentTitle(n.publicVersion?.let(::title)?.ifEmpty { null } ?: c.getString(R.string.app_name))
+            .setWhen(n.`when`)
+            .setShowWhen(true)
+            .setAutoCancel(n.flags and Notification.FLAG_AUTO_CANCEL != 0)
+            .setOnlyAlertOnce(n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+            .setCategory(n.category)
+            .setContentIntent(n.contentIntent)
+            .setDeleteIntent(n.deleteIntent)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+        for (a in n.actions.orEmpty()) if (!a.extras.getBoolean(EXTRA_DONE)) b.addAction(a)
+        // What the notice is of, for [Notices.settle]: IDs and days, shown to nobody.
+        val ours = Bundle(n.extras)
+        for (k in n.extras.keySet()) if (!k.startsWith("com.ensydo.")) ours.remove(k)
+        ours.putBoolean(EXTRA_PLAIN, true)
+        return b.addExtras(ours)
+    }
+
+    /** The app's lock came on, or keeps the tasks out of the notices now: those on screen lose what they say, without a sound. */
+    // @feature:settings.app-lock
     @Synchronized
-    fun post(c: Context, tag: String, id: Int, b: Notification.Builder): Boolean {
+    fun hideShown(c: Context) {
+        if (!AppLock.of(c).hidesTasks()) return
         val nm = c.getSystemService(NotificationManager::class.java)
-        val n = b.setGroup(GROUP).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+        for (up in shown(nm)) {
+            if (plain(up.notification)) continue
+            val b = quiet(c, up.notification).setOnlyAlertOnce(true).setGroup(GROUP).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+            try {
+                nm.notify(up.tag, up.id, b.build())
+            } catch (e: SecurityException) {
+                Log.w(TAG, "a notification couldn't be hidden: ${e::class.simpleName}")
+                nm.cancel(up.tag, up.id)
+            }
+        }
+        cancel(c)
+    }
+
+    /**
+     * Shows [b] in the group; whether it could. Every notice that says something of the user's comes
+     * by here, where the app's lock takes it out; [plain]: this one says nothing of theirs. Off the main thread.
+     */
+    @Synchronized
+    fun post(c: Context, tag: String, id: Int, b: Notification.Builder, plain: Boolean = false): Boolean {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        if (plain) b.addExtras(Bundle().apply { putBoolean(EXTRA_PLAIN, true) })
+        val said = if (!plain && AppLock.of(c).hidesTasks()) quiet(c, b.build()) else b
+        val n = said.setGroup(GROUP).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
             .addExtras(Bundle().apply { putLong(EXTRA_POST, System.nanoTime()) }).build()
         val up = Up(tag, id, n, System.currentTimeMillis())
         return try {
@@ -98,7 +156,7 @@ object NoticeGroup {
             fresh += Fresh(up, SystemClock.elapsedRealtime())
             val rest = shown(nm).filterNot { it.tag == tag && it.id == id }
             look(c)
-            summary(c, nm, title(n), rest.size)
+            summary(c, nm, said(c, n), rest.size)
             true
         } catch (e: SecurityException) {
             // No permission to post notifications.
@@ -122,13 +180,16 @@ object NoticeGroup {
         // None listed yet: the summary came with them, and [look] sees to it.
         if (rest.all { up -> fresh.any { it.up === up } }) return
         try {
-            summary(c, nm, title(newest.notification), rest.size - 1)
+            summary(c, nm, said(c, newest.notification), rest.size - 1)
         } catch (e: SecurityException) {
             Log.w(TAG, "the summary couldn't show: ${e::class.simpleName}")
         }
     }
 
     private fun title(n: Notification) = n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+
+    /** [n]'s title for the summary; the app's name for one that still says more than the lock lets it. */
+    private fun said(c: Context, n: Notification) = if (plain(n) || !AppLock.of(c).hidesTasks()) title(n) else c.getString(R.string.app_name)
 
     private fun summary(c: Context, nm: NotificationManager, title: String, more: Int) {
         Notices.channels(c)

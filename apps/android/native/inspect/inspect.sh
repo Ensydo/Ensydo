@@ -276,6 +276,15 @@ outside() {
       device input keyevent KEYCODE_WAKEUP
       device wm dismiss-keyguard && sleep 1 && device input text 1234 && device input keyevent KEYCODE_ENTER && sleep 1 &&
         device locksettings clear --old 1234 ;;
+    # The phone has the PIN 1234, or none, without being locked now.
+    pin) device locksettings set-pin 1234 ;;
+    no-pin) device locksettings clear --old 1234 ;;
+    # Android's own page to add a fingerprint; then the emulator's sensor is touched, by a finger it knows or not.
+    enroll) device am start -W -a android.settings.FINGERPRINT_ENROLL ;;
+    finger) adb emu finger touch 1 && sleep 1 && adb emu finger remove ;;
+    wrong-finger) adb emu finger touch 9 && sleep 1 && adb emu finger remove ;;
+    # The notifications as Android has them, with their words, into notices.txt.
+    notices) device dumpsys notification --noredact > "$OUT/notices.txt" ;;
   esac
 }
 

@@ -1,0 +1,12 @@
+# A phone with a PIN and a fingerprint: Android's own pages, seen once (app-lock.steps runs without).
+outside pin
+outside enroll
+wait 4000
+shot enroll-1
+type "1234"
+key ENTER
+wait 4000
+shot enroll-2
+swipe 50%,80% 50%,20%
+wait 1500
+shot enroll-3
