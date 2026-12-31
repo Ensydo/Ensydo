@@ -195,6 +195,7 @@ keys-list testKeysOnAList 60
 diagram testDiagrams 120
 list-new testNewList
 dragging testDragging 80
+dragging-parts testDraggingToAnotherPart 110
 selecting testSelecting 60
 finding testFindingAndJumping 80
 commands testCommands 60
