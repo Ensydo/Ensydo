@@ -261,6 +261,8 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
             dismiss()
         }
     }
+    // Caught on its way down and pulled up again: what closes it next is another touch, or back.
+    LaunchedEffect(state) { snapshotFlow { state.targetValue == SheetValue.Hidden }.collect { going -> if (!going) tap.last = false } }
     val asked = remember { sheetsAsked.intValue }
     if (dismissible) LaunchedEffect(sheetsAsked.intValue) { if (sheetsAsked.intValue != asked) onDismiss() }
     // One that comes to rest hidden while it's still up would stay an invisible window over the app, or
