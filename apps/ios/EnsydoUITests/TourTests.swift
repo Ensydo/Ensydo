@@ -2373,9 +2373,17 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(head.waitForNonExistence(timeout: 15), "\(title) is still open")
   }
 
-  // @feature:tasks.duration
-  // @feature:reminders.set
-  @MainActor func testLengthAndOwnReminder() {
+  // Eight times the same, only on this try-out branch.
+  @MainActor func testLength1() { lengthAndOwnReminder() }
+  @MainActor func testLength2() { lengthAndOwnReminder() }
+  @MainActor func testLength3() { lengthAndOwnReminder() }
+  @MainActor func testLength4() { lengthAndOwnReminder() }
+  @MainActor func testLength5() { lengthAndOwnReminder() }
+  @MainActor func testLength6() { lengthAndOwnReminder() }
+  @MainActor func testLength7() { lengthAndOwnReminder() }
+  @MainActor func testLength8() { lengthAndOwnReminder() }
+
+  @MainActor private func lengthAndOwnReminder() {
     let app = launch(
       "-demo", "YES", "-card", "Order internet for the new flat", "-when", "main")
     see(app.buttons["pick tomorrow"], "the When sheet")

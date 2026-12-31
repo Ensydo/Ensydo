@@ -247,7 +247,7 @@ fifth() {
 }
 case $part in
 # Only on this try-out branch.
-tests-1) tests=$(grep -E ' test(GoogleKeep|MentionedIn|LengthAndOwnReminder)( |$)' <<<"$tests") ;;
+tests-1) tests=$(for i in 1 2 3 4 5 6 7 8; do echo "length-$i testLength$i"; done) ;;
 tests-[1-5]) tests=$(fifth "${part#tests-}") ;;
 esac
 
