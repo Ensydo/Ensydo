@@ -34,7 +34,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +55,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import com.ensydo.nativeapp.DateFact
@@ -152,10 +150,21 @@ internal class TypedDate(text: String) {
         onEdit(WhenEdit.Typed(text))
         text = ""
     }
+
+    /** The same as the picker closes for good: what isn't read yet goes to the core as it is, which reads it again and sets nothing where it's no date. */
+    fun leave(onEdit: (WhenEdit) -> Unit) {
+        if (text.isNotBlank() && current == null) {
+            onEdit(WhenEdit.Typed(text))
+            text = ""
+        } else {
+            take(onEdit)
+        }
+    }
 }
 
+/** (Not kept when Android ends the app: what's around isn't either, and the next picker may be another task's.) */
 @Composable
-internal fun rememberTypedDate(words: String = ""): TypedDate = rememberSaveable(saver = Saver<TypedDate, String>({ it.text }, { TypedDate(it) })) { TypedDate(words) }
+internal fun rememberTypedDate(words: String = ""): TypedDate = remember { TypedDate(words) }
 
 /**
  * The start in one tap: a date typed in words ([reader]), whose reading takes the quick days' place

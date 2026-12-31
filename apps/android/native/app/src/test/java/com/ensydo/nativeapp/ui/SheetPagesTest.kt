@@ -35,12 +35,14 @@ class SheetPagesTest : NotesComposeTest() {
     private var stack by mutableStateOf(listOf(P.One))
     private var first = 400
     private lateinit var backs: OnBackPressedDispatcher
+    private val stays = mutableMapOf<P, () -> Boolean>()
 
     private fun show(reduced: Boolean = false, dev: DevState = DevState()) {
         rule.setContent {
             backs = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             androidx.compose.runtime.CompositionLocalProvider(LocalMotion provides Motion(reduced), LocalDev provides dev) {
                 SheetPages(stack, { stack = stack.dropLast(1) }, Modifier.testTag("pages")) { p ->
+                    stays[p] = LocalPageStays.current
                     Box(Modifier.fillMaxWidth().height(if (p == P.One) first.dp else 200.dp).testTag(p.name)) {
                         if (p != P.Three) {
                             var text by rememberSaveable { mutableStateOf("") }
@@ -74,6 +76,19 @@ class SheetPagesTest : NotesComposeTest() {
         assertEquals(0f, left(P.Two))
         assertEquals(200, height())
         rule.onNodeWithTag("One").assertDoesNotExist()
+    }
+
+    @Test
+    fun aPageSlidingOffKnowsIt() {
+        stack = listOf(P.One, P.Two)
+        show()
+        rule.waitForIdle()
+        assertTrue("shown", stays.getValue(P.Two)())
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { backs.onBackPressed() }
+        rule.mainClock.advanceTimeBy(100)
+        rule.onNodeWithTag("Two").assertExists()
+        assertEquals("the one going, the one coming", false to true, stays.getValue(P.Two)() to stays.getValue(P.One)())
     }
 
     @Test
