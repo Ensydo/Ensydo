@@ -1556,6 +1556,63 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:tasks.drag-reorder
+  @MainActor func testDraggingToAnotherPart() {
+    func drag(_ title: String, to other: String, in app: XCUIApplication) {
+      let (row, end) = (app.any("open \(title)"), app.any("open \(other)"))
+      let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+      // As in `testDragging`.
+      start.press(
+        forDuration: 0.5,
+        thenDragTo: start.withOffset(CGVector(dx: 0, dy: end.frame.midY - row.frame.midY)),
+        withVelocity: .slow, thenHoldForDuration: 12)
+      look(2.5)
+    }
+    let app = launch("-demo", "YES", "-tab", "today", "-toast", "30")
+    let (plants, evening) = (app.any("open Water the plants"), app.staticTexts["This Evening"].firstMatch)
+    see(plants, "Today")
+    for _ in 0..<4 where !app.any("open Call Grandma").isHittable { app.swipeUp(velocity: .slow) }
+    look(1)
+    XCTAssertLessThan(plants.frame.minY, evening.frame.minY)
+    drag("Water the plants", to: "Call Grandma", in: app)
+    XCTAssertGreaterThan(plants.frame.minY, evening.frame.minY, "it isn't this evening's")
+    see(app.staticTexts["Moved to This Evening"], "what the drop did")
+    app.buttons["undo"].tap()
+    look(2)
+    XCTAssertLessThan(plants.frame.minY, evening.frame.minY, "Undo left it in the evening")
+
+    // Held for its menu only, it doesn't keep the plus from the list afterwards.
+    plants.press(forDuration: 1.2)
+    let menu = app.buttons["Delete"].firstMatch
+    see(menu, "its menu")
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+    XCTAssert(menu.waitForNonExistence(timeout: 10), "the menu stayed")
+    look(1)
+    app.buttons["add"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+      forDuration: 0.5, thenDragTo: plants.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.1)),
+      withVelocity: .slow, thenHoldForDuration: 12)
+    see(app.field("new task"), "the new task where the plus was let go")
+
+    // Beside its sheet, which closes it.
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+    XCTAssert(app.field("new task").waitForNonExistence(timeout: 10), "the new task stayed")
+
+    app.tabBars.buttons["Upcoming"].tap()
+    let (dentist, books) = (app.any("open Dentist"), app.any("open Return the library books"))
+    see(dentist, "Upcoming")
+    for _ in 0..<4 where !books.isHittable { app.swipeUp(velocity: .slow) }
+    look(1)
+    let moving = app.any("open Fix the bike light")
+    XCTAssertLessThan(moving.frame.minY, books.frame.minY)
+    // Let go on its own day, nothing changes, and the next drag works.
+    let was = dentist.frame.minY
+    drag("Dentist", to: "Fix the bike light", in: app)
+    XCTAssertEqual(dentist.frame.minY, was, accuracy: 2, "let go on its own day, the page changed")
+    drag("Dentist", to: "Return the library books", in: app)
+    XCTAssertGreaterThan(dentist.frame.minY, moving.frame.minY, "it's still tomorrow's")
+    look(1)
+  }
+
   // @feature:views.browse-favourites
   // @feature:views.anytime
   // @feature:views.someday
