@@ -63,6 +63,7 @@ use crate::screens::quick_edit::quick_date;
 use crate::screens::row::{DateFact, date_fact, fact_on, list_name};
 use crate::screens::smart_board::SmartOf;
 use crate::screens::today as today_screen;
+use crate::screens::when_text::{TypedWhen, read_when};
 use crate::screens::zone::Tz;
 use crate::screens::{Screen, Screens};
 
@@ -329,7 +330,8 @@ pub enum Event {
         notebooks: Vec<String>,
     },
     /// When: one tap in the When picker, made to each of them as the task card's picker makes it
-    /// to one (`when::changes`: a day keeps each one's own time), in one write (`ondue`).
+    /// to one (`when::changes`: a day keeps each one's own time; typed text sets what it reads as),
+    /// in one write (`ondue`).
     When {
         /// The time (ms).
         now: i64,
@@ -1031,6 +1033,14 @@ pub fn update(
         Event::Reschedule { .. } => today_screen::overdue_picks(screens.view(), &cx),
         _ => Vec::new(),
     };
+    // Typed text is read here, as for one task: text that isn't all date changes nothing.
+    let typed = match &event {
+        Event::When {
+            edit: when::Edit::Typed { text },
+            ..
+        } => read_when(text, now, &cx),
+        _ => None,
+    };
     let last_routine = match &event {
         Event::ToRoutine { .. } => screens
             .view()
@@ -1083,6 +1093,7 @@ pub fn update(
                     column,
                     unnest,
                     overdue,
+                    typed,
                     last_routine,
                 };
                 match run(&engine, event, &at, &people, &mut wrote).await {
@@ -1407,6 +1418,8 @@ struct At<'a> {
     unnest: Unnest,
     /// A Reschedule's tasks: those Today shows overdue ([`today_screen::overdue_picks`]).
     overdue: Vec<String>,
+    /// What a When's typed text reads as.
+    typed: Option<TypedWhen>,
     /// A ToRoutine's: the order of the user's last routine.
     last_routine: Option<String>,
 }
@@ -3057,7 +3070,11 @@ async fn run(
                     continue;
                 };
                 let task = when::as_viewed(&stored);
-                if let Some(changes) = when::changes(&task, &edit, at.today) {
+                let changes = match &at.typed {
+                    Some(typed) => when::typed_changes(&task, typed, at.today),
+                    None => when::changes(&task, &edit, at.today),
+                };
+                if let Some(changes) = changes {
                     let changes = when::written(&task, changes, &reminder);
                     back.push((id.clone(), as_was(&stored, changes.keys())));
                     updates.push((id, changes));
