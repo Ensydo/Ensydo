@@ -8217,12 +8217,12 @@
         }
       }
     },
-    "Encrypted on your device. Privacy": {
+    "Encrypted on your device.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auf deinem Gerät verschlüsselt. Datenschutz"
+            "value": "Auf deinem Gerät verschlüsselt."
           }
         }
       }
