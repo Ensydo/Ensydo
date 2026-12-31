@@ -63,7 +63,6 @@ import com.ensydo.nativeapp.ui.ListMark
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalWritten
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.HeldSheet
@@ -72,6 +71,7 @@ import com.ensydo.nativeapp.ui.lucide.GripVertical
 import com.ensydo.nativeapp.ui.lucide.Layers
 import com.ensydo.nativeapp.ui.lucide.Users
 import com.ensydo.nativeapp.ui.PICK_GAP
+import com.ensydo.nativeapp.ui.SheetDone
 import com.ensydo.nativeapp.ui.SheetHead
 import kotlinx.coroutines.delay
 
@@ -122,11 +122,7 @@ internal fun ArrangeBody(browse: BrowseModel, onMove: (ArrangeMove) -> Unit, onD
     }
 
     Column(Modifier.fillMaxWidth().navigationBarsPadding().testTag("arrange-sheet")) {
-        SheetHead(stringResource(R.string.arrange_title), end = {
-            TextButton(onClick = onDone, modifier = Modifier.testTag("arrange-done")) {
-                Txt(stringResource(R.string.action_done), Type.rowMedium, c.primaryText)
-            }
-        })
+        SheetHead(stringResource(R.string.arrange_title), end = { SheetDone("arrange-done", onClick = onDone) })
         Column(
             Modifier
                 .fillMaxWidth()
