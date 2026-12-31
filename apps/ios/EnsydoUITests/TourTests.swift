@@ -1735,6 +1735,32 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertEqual(stamps.frame.minY, spot.screenPoint.y, accuracy: 14, "it's at another time")
   }
 
+  // @feature:onboarding.plus-drag-demo
+  @MainActor func testThePlusShowsItsDrag() {
+    // The third tap is still to come.
+    let app = launch("-demo", "YES", "-list", "Groceries", "-add-demo", "2", "-plusstays", "60")
+    let plus = app.buttons["add"]
+    see(plus, "the list")
+    look(1)
+    let home = plus.frame
+    plus.tap()
+    let field = app.field("new task")
+    see(field, "the new task's sheet")
+    field.enter("Rye bread")
+    field.typeText("\n")
+    let up = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in plus.exists && plus.frame.midY < home.midY - 200 }, object: nil)
+    XCTAssertEqual(XCTWaiter.wait(for: [up], timeout: 30), .completed, "it didn't go up")
+    look(1)
+    // Touched there it goes back, and adds nothing.
+    plus.tap()
+    let back = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in abs(plus.frame.midY - home.midY) < 2 }, object: nil)
+    XCTAssertEqual(XCTWaiter.wait(for: [back], timeout: 15), .completed, "it didn't go back")
+    XCTAssertFalse(field.exists, "it opened the new task's sheet")
+    look(1)
+  }
+
   // @feature:tasks.add-drag-plus
   @MainActor func testDraggingThePlusAmongRoutines() {
     let app = launch("-demo", "YES", "-routines", "YES")
@@ -1871,6 +1897,14 @@ nonisolated final class TourTests: XCTestCase {
       "it's still in the section")
     app.swipeRight()
     see(peaches, "the task without a section")
+
+    // @feature:board.open-card
+    look(1)
+    peaches.tap()
+    see(app.buttons["close card"], "the card's sheet")
+    look(1)
+    app.buttons["close card"].tap()
+    see(peaches, "the board again")
   }
 
   /// Taps a line of a held task's menu, once more if nothing came of it. While that menu is open iOS
@@ -2694,6 +2728,45 @@ nonisolated final class TourTests: XCTestCase {
     app.buttons["undo"].tap()
     see(menu, "it's back")
     look(1)
+  }
+
+  // @feature:habits.categories
+  @MainActor func testFilingRoutines() {
+    let app = launch("-demo", "YES", "-routines", "YES", "-tab", "routines")
+    app.segment("Compact").tap()
+    see(app.buttons["add category"], "Add category after the routines")
+    look(1)
+    app.buttons["add category"].tap()
+    let field = app.alerts.textFields.firstMatch
+    see(field, "its name")
+    field.typeText("Evening")
+    app.alerts.buttons["Add"].tap()
+    let evening = app.buttons["category Evening"]
+    see(evening, "the category")
+    look(1)
+    let (read, stretch) = (app.any("open Read"), app.any("open Stretch"))
+    func drag(to end: XCUIElement) {
+      read.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(
+        forDuration: 0.8,
+        thenDragTo: end.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)),
+        withVelocity: .slow, thenHoldForDuration: 12)
+      look(1.5)
+    }
+    drag(to: evening)
+    XCTAssertGreaterThan(read.frame.minY, evening.frame.minY, "it isn't in the category")
+    // On a routine without one, it's out again.
+    drag(to: stretch)
+    XCTAssertLessThan(read.frame.minY, evening.frame.minY, "it's still in the category")
+
+    // By its name on a card as well.
+    app.segment("Week").tap()
+    see(read, "the cards")
+    look(1)
+    for _ in 0..<4 where !evening.isHittable { app.swipeUp(velocity: .slow) }
+    look(1)
+    drag(to: evening)
+    for _ in 0..<3 where !read.exists { app.swipeUp(velocity: .slow) }
+    XCTAssertGreaterThan(read.frame.minY, evening.frame.minY, "the card isn't in the category")
   }
 
   // @feature:habits.create

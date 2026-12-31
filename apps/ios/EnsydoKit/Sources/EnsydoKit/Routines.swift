@@ -147,6 +147,8 @@ public struct RoutineCard: Hashable, Sendable, Decodable, Identifiable {
   public let month: [RoutineDayMark]?
   public let year: [RoutineDayMark]?
   public let often: RoutineOften
+  /// The keys of the groups that it can be put in; nil: none.
+  let drops: [String]?
 }
 
 public struct RoutinesPage: Hashable, Sendable, Decodable {
@@ -210,6 +212,40 @@ public struct RoutinesPage: Hashable, Sendable, Decodable {
   /// The table's days, or a week's; today the last.
   public let days: [Day]
   public let month: Month?
+}
+
+// @feature:habits.categories
+extension RoutinesPage {
+  /// Where a routine can be put, by its group's key: in a category, or out of its own.
+  public struct Filing: Hashable, Sendable, Identifiable {
+    public let key: String
+    /// Nil: in none.
+    public let category: String?
+    /// The category's name; nil: "No category", or among those shared with the user.
+    public let name: String?
+    public let shared: Bool
+    public var id: String { key }
+  }
+
+  /// Where `routine` can go, in the page's order.
+  public func filings(of routine: RoutineCard) -> [Filing] {
+    guard let drops = routine.drops else { return [] }
+    return groups.filter { drops.contains($0.key) }.map {
+      let category = $0.kind.type == "category"
+      return Filing(
+        key: $0.key, category: category ? $0.kind.id : nil,
+        name: category ? $0.kind.name ?? "" : nil, shared: $0.kind.type == "shared")
+    }
+  }
+
+  /// The first category's key while `routine` can go out of its own and no routine without one
+  /// shows where that is: it's above that category then.
+  public func noneAbove(for routine: RoutineCard) -> String? {
+    guard routine.drops?.contains("") == true,
+      !groups.contains(where: { $0.key.isEmpty && !$0.routines.isEmpty })
+    else { return nil }
+    return groups.first { $0.kind.type == "category" }?.key
+  }
 }
 
 public struct RoutineDetails: Hashable, Sendable, Decodable {

@@ -81,6 +81,7 @@ struct RoutineCardView: View {
   let dense: Bool
   let show: () -> Void
   @Environment(\.colorScheme) private var scheme
+  @Environment(RoutineFiling.self) private var filing: RoutineFiling?
 
   var body: some View {
     let ink = RoutineInk(card.color)
@@ -100,6 +101,8 @@ struct RoutineCardView: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default, show)
         .accessibilityIdentifier("open \(card.name)")
+        .contentShape(.rect)
+        .lifts(card)
         if card.takesPart {
           // Its circle at the days' right edge; the room for a finger reaches past it.
           RoutineRing(card: card, today: page.today, side: 28).padding(-8)
@@ -120,6 +123,7 @@ struct RoutineCardView: View {
     )
     .contentShape(.rect)
     .onTapGesture(perform: show)
+    .opacity(filing?.held?.id == card.id ? 0.3 : 1)
   }
 
   // MARK: What it is
@@ -295,6 +299,7 @@ struct RoutineBrief: View {
   let card: RoutineCard
   let today: String
   let show: () -> Void
+  @Environment(RoutineFiling.self) private var filing: RoutineFiling?
 
   var body: some View {
     let ink = RoutineInk(card.color)
@@ -320,7 +325,9 @@ struct RoutineBrief: View {
       .accessibilityAddTraits(.isButton)
       .accessibilityAction(.default, show)
       .accessibilityIdentifier("open \(card.name)")
+      .lifts(card)
     }
+    .opacity(filing?.held?.id == card.id ? 0.3 : 1)
     .padding(.leading, 5)
     .padding(.trailing, 16)
     .pageRow()
