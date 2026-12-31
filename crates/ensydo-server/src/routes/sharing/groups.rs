@@ -10,7 +10,7 @@
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use http::StatusCode;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -19,15 +19,18 @@ use tokio_postgres::GenericClient;
 use tokio_postgres::Row;
 use uuid::Uuid;
 
-use super::lists::{drop_agents, join_space, mark_rekey, membership, open_email, refused};
+use super::lists::{
+    agents_look, drop_agents, invited_role, join_space, mark_rekey, membership, open_email,
+    refused, viewer_of, withdraw_sent,
+};
 use super::pending::{group_requests, pending_group_done, pending_of_group};
-use super::{Limits, MAX_SHARE_SEALED};
+use super::{Limits, MAX_SHARE_SEALED, RoleBody};
 use crate::config::discovery_on;
 use crate::data_key::DataKey;
 use crate::error::ApiError;
 use crate::http::{AppRef, Caller, JsonBody, no_content};
 use crate::routes::changes::notify;
-use crate::routes::checks::{self, body_uuid, path_id};
+use crate::routes::checks::{self, body_uuid, path_id, present};
 
 /// protocol-groups.ts `MAX_GROUP_SEALED`: the longest sealed group name (base64).
 const MAX_GROUP_SEALED: usize = 2048;
@@ -441,11 +444,12 @@ async fn invite_to_group(
         if there.is_some() {
             continue;
         }
+        let role = invited_role(&*tx, *space, req.to, Some(group), None, false).await?;
         tx.execute(
             "insert into space_shares
-               (space_id, from_user, to_user, kind, sealed, group_id, group_invite_id)
-             values ($1, $2, $3, 'invite', $4, $5, $6)",
-            &[space, &by, &req.to, sealed, &group, &invite],
+               (space_id, from_user, to_user, kind, sealed, group_id, group_invite_id, role)
+             values ($1, $2, $3, 'invite', $4, $5, $6, $7)",
+            &[space, &by, &req.to, sealed, &group, &invite, &role],
         )
         .await?;
     }
@@ -718,13 +722,15 @@ async fn end_group(
 
 /// `linkSpace`: shares a list with everyone in a group (a member of both who may invite to the
 /// list): notes the link, and the group as a reason for those of its members already in the
-/// list. The app then invites the others (`missing`). Returns who to notify.
+/// list. The app then invites the others (`missing`), with `role` (TZUZD20X); linking it again
+/// doesn't change that. Returns who to notify, and the link's role (`viewer` or none).
 async fn link_space(
     db: &mut deadpool_postgres::Object,
     space: Uuid,
     group: Uuid,
     by: Uuid,
-) -> Result<Vec<Uuid>, ApiError> {
+    role: Option<&str>,
+) -> Result<(Vec<Uuid>, Option<&'static str>), ApiError> {
     let tx = db.transaction().await?;
     group_of(&*tx, group, by).await?;
     tx.execute("select 1 from spaces where id = $1 for update", &[&space])
@@ -736,11 +742,18 @@ async fn link_space(
         return Err(refused(StatusCode::FORBIDDEN, "not_owner"));
     }
     tx.execute(
-        "insert into space_groups (space_id, group_id, added_by) values ($1, $2, $3)
+        "insert into space_groups (space_id, group_id, added_by, role) values ($1, $2, $3, $4)
          on conflict do nothing",
-        &[&space, &group, &by],
+        &[&space, &group, &by, &viewer_of(role)],
     )
     .await?;
+    let link = tx
+        .query_one(
+            "select role from space_groups where space_id = $1 and group_id = $2",
+            &[&space, &group],
+        )
+        .await?;
+    let role = viewer_of(link.try_get("role")?);
     tx.execute(
         "insert into space_member_groups (space_id, user_id, group_id)
          select m.space_id, m.user_id, $2 from space_members m
@@ -751,6 +764,67 @@ async fn link_space(
     )
     .await?;
     let notify = to_notify(&*tx, group).await?;
+    tx.commit().await?;
+    Ok((notify, role))
+}
+
+/// The list's owner says what a group's people may do in it (TZUZD20X): whoever joins through it
+/// from now on, who is invited through it, and who is in the list only through it. Someone added
+/// directly keeps their role, and nobody becomes an editor whom another group brought to look.
+/// Returns who to notify.
+async fn set_group_role(
+    db: &mut deadpool_postgres::Object,
+    space: Uuid,
+    group: Uuid,
+    by: Uuid,
+    role: &str,
+) -> Result<Vec<Uuid>, ApiError> {
+    let tx = db.transaction().await?;
+    lock_group(&*tx, group).await?;
+    tx.execute("select 1 from spaces where id = $1 for update", &[&space])
+        .await?;
+    let Some(m) = membership(&*tx, space, by, &["list"]).await? else {
+        return Err(not_found());
+    };
+    if m.role != "owner" {
+        return Err(refused(StatusCode::FORBIDDEN, "not_owner"));
+    }
+    let stored = viewer_of(Some(role));
+    let linked = tx
+        .execute(
+            "update space_groups set role = $3 where space_id = $1 and group_id = $2",
+            &[&space, &group, &stored],
+        )
+        .await?;
+    if linked == 0 {
+        return Err(not_found());
+    }
+    tx.execute(
+        "update space_shares set role = $3
+         where space_id = $1 and group_id = $2 and kind = 'invite'",
+        &[&space, &group, &stored],
+    )
+    .await?;
+    let changed = tx
+        .query(
+            "update space_members m set role = $3
+             where m.space_id = $1 and not m.direct and m.role <> 'owner' and m.role <> $3
+               and exists (select 1 from space_member_groups r
+                 where r.space_id = $1 and r.user_id = m.user_id and r.group_id = $2)
+               and ($3 = 'viewer' or not exists (select 1 from space_member_groups r
+                 join space_groups sg on sg.space_id = r.space_id and sg.group_id = r.group_id
+                 where r.space_id = $1 and r.user_id = m.user_id and sg.role = 'viewer'))
+             returning m.user_id",
+            &[&space, &group, &role],
+        )
+        .await?;
+    let mut notify = to_notify(&*tx, group).await?;
+    if stored.is_some() {
+        for user in ids(&changed, "user_id")? {
+            agents_look(&*tx, space, user).await?;
+            notify.extend(withdraw_sent(&*tx, space, user).await?);
+        }
+    }
     tx.commit().await?;
     Ok(notify)
 }
@@ -885,7 +959,7 @@ async fn list_groups(
             )
             .await?,
             db.query(
-                "select sg.group_id, sg.space_id, sg.added_by from space_groups sg
+                "select sg.group_id, sg.space_id, sg.added_by, sg.role from space_groups sg
                  join space_members me on me.space_id = sg.space_id and me.user_id = $2
                  join spaces s on s.id = sg.space_id and s.deleted_at is null
                  where sg.group_id = any($1) order by sg.created_at, sg.space_id",
@@ -950,11 +1024,20 @@ async fn list_groups(
                 })
                 .map(|m| m.try_get::<_, Uuid>("user_id").map(|u| u.to_string()))
                 .collect::<Result<_, _>>()?;
-            shared.push(json!({
-                "id": space.to_string(),
-                "addedBy": s.try_get::<_, Option<Uuid>>("added_by")?.map(|u| u.to_string()),
-                "missing": missing,
-            }));
+            let mut link = Map::new();
+            link.insert("id".into(), json!(space.to_string()));
+            link.insert(
+                "addedBy".into(),
+                json!(
+                    s.try_get::<_, Option<Uuid>>("added_by")?
+                        .map(|u| u.to_string())
+                ),
+            );
+            link.insert("missing".into(), json!(missing));
+            if let Some(role) = viewer_of(s.try_get("role")?) {
+                link.insert("role".into(), json!(role));
+            }
+            shared.push(Value::Object(link));
         }
         let mut info = Map::new();
         info.insert("id".into(), json!(id.to_string()));
@@ -1013,7 +1096,7 @@ async fn invites_to(
     let invites = ids(&rows, "invite_id")?;
     let shares = db
         .query(
-            "select sh.id, sh.space_id, sh.sealed, sh.group_invite_id from space_shares sh
+            "select sh.id, sh.space_id, sh.sealed, sh.group_invite_id, sh.role from space_shares sh
              join spaces s on s.id = sh.space_id and s.deleted_at is null
              where sh.to_user = $1 and sh.group_invite_id = any($2)
              order by sh.created_at, sh.id",
@@ -1029,13 +1112,19 @@ async fn invites_to(
             if sh.try_get::<_, Option<Uuid>>("group_invite_id")? != Some(invite) {
                 continue;
             }
-            carried.push(json!({
+            let mut share = json!({
                 "id": sh.try_get::<_, Uuid>("id")?.to_string(),
                 "spaceId": sh.try_get::<_, Uuid>("space_id")?.to_string(),
                 "kind": "invite",
                 "sealed": sh.try_get::<_, String>("sealed")?,
                 "from": from,
-            }));
+            });
+            if let (Some(role), Some(share)) =
+                (viewer_of(sh.try_get("role")?), share.as_object_mut())
+            {
+                share.insert("role".into(), json!(role));
+            }
+            carried.push(share);
         }
         out.push(json!({
             "id": invite.to_string(),
@@ -1310,9 +1399,12 @@ pub(in crate::routes) async fn end(
 #[derive(Deserialize)]
 pub(in crate::routes) struct SpaceGroupBody {
     group: String,
+    #[serde(default, deserialize_with = "present")]
+    role: Option<String>,
 }
 
-/// POST /api/spaces/:id/groups: shares a list with everyone in a group.
+/// POST /api/spaces/:id/groups: shares a list with everyone in a group. To look only: answers
+/// with the role, so the app knows the server noted it (one from before doesn't).
 pub(in crate::routes) async fn link(
     State(state): State<AppRef>,
     caller: Caller,
@@ -1320,10 +1412,31 @@ pub(in crate::routes) async fn link(
     JsonBody(body): JsonBody<SpaceGroupBody>,
 ) -> Result<Response, ApiError> {
     let group = body_uuid(&body.group, "group")?;
+    let role = checks::role(body.role.as_deref())?;
     let space = path_id(&id)?;
+    let (users, role) = {
+        let mut db = state.pool.get().await?;
+        link_space(&mut db, space, group, caller.session.user.id, role).await?
+    };
+    notify(&state, &users, Some(caller.session.id)).await;
+    Ok(match role {
+        Some(role) => Json(json!({ "role": role })).into_response(),
+        None => no_content(),
+    })
+}
+
+/// PUT /api/spaces/:id/groups/:group: the list's owner says what the group's people may do.
+pub(in crate::routes) async fn set_role(
+    State(state): State<AppRef>,
+    caller: Caller,
+    Path((id, group)): Path<(String, String)>,
+    JsonBody(body): JsonBody<RoleBody>,
+) -> Result<Response, ApiError> {
+    let role = body.check()?;
+    let (space, group) = (path_id(&id)?, path_id(&group)?);
     let users = {
         let mut db = state.pool.get().await?;
-        link_space(&mut db, space, group, caller.session.user.id).await?
+        set_group_role(&mut db, space, group, caller.session.user.id, role).await?
     };
     notify(&state, &users, Some(caller.session.id)).await;
     Ok(no_content())

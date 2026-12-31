@@ -46,5 +46,11 @@ export const GroupInviteSchema = v.object({
 /** POST /api/groups/:id/owner: hands the group to another member. */
 export const GroupOwnerSchema = v.object({ to: UuidSchema });
 
-/** POST /api/spaces/:id/groups: shares an area or list with everyone in a group. */
-export const SpaceGroupSchema = v.object({ group: UuidSchema });
+/**
+ * POST /api/spaces/:id/groups: shares an area or list with everyone in a group. `role`: to look
+ * only (TZUZD20X); the server then answers with the role it noted.
+ */
+export const SpaceGroupSchema = v.object({
+  group: UuidSchema,
+  role: v.optional(v.picklist(['editor', 'viewer'])),
+});

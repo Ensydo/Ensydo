@@ -17,7 +17,7 @@ pub enum InviteWhat {
     List,
     /// A group: `GROUP_INVITE_TEXTS`.
     Group,
-    /// Watching someone's routine: `WATCH_INVITE_TEXTS`.
+    /// To look only: a routine or a list (TZUZD20X; the server can't tell which).
     Watch,
 }
 
@@ -85,18 +85,18 @@ pub fn invitation_mail(app_url: &Url, from: &str, locale: &str, what: InviteWhat
         ),
         (InviteWhat::Watch, false) => (
             "en",
-            format!("{from} invited you to watch"),
+            format!("{from} wants to show you something"),
             format!(
-                "{from} wants you to watch how they're doing, in your Ensydo app. \
-                 You see it and its check-ins; you can't check in or change it.\n\nOpen it to accept: {link}\n\n\
+                "{from} wants to show you a list or a routine in your Ensydo app. \
+                 You see everything in it; you can't change it.\n\nOpen it to accept: {link}\n\n\
                  It's end-to-end encrypted, so this email can't say what it is."
             ),
             (
                 "Open Ensydo to accept the invitation.".to_string(),
-                format!("{from} invited you to watch"),
+                format!("{from} wants to show you something"),
                 vec![
-                    format!("{from} wants you to watch how they're doing, in your Ensydo app."),
-                    "You see it and its check-ins; you can't check in or change it.".to_string(),
+                    format!("{from} wants to show you a list or a routine in your Ensydo app."),
+                    "You see everything in it; you can't change it.".to_string(),
                 ],
                 "Open Ensydo to accept",
                 "It's end-to-end encrypted, so this email can't say what it is.".to_string(),
@@ -105,19 +105,19 @@ pub fn invitation_mail(app_url: &Url, from: &str, locale: &str, what: InviteWhat
         ),
         (InviteWhat::Watch, true) => (
             "de",
-            format!("{from} lädt dich zum Zuschauen ein"),
+            format!("{from} möchte dir etwas zeigen"),
             format!(
-                "{from} möchte, dass du in deiner Ensydo-App siehst, wie es läuft. \
-                 Du siehst es und die Check-ins, kannst aber nicht einchecken oder es ändern.\n\n\
+                "{from} möchte dir in deiner Ensydo-App eine Liste oder Routine zeigen. \
+                 Du siehst alles darin, kannst aber nichts ändern.\n\n\
                  Öffne Ensydo, um anzunehmen: {link}\n\n\
                  Es ist Ende-zu-Ende-verschlüsselt, deshalb kann diese E-Mail nicht sagen, was es ist."
             ),
             (
                 "Öffne Ensydo, um die Einladung anzunehmen.".to_string(),
-                format!("{from} lädt dich zum Zuschauen ein"),
+                format!("{from} möchte dir etwas zeigen"),
                 vec![
-                    format!("{from} möchte, dass du in deiner Ensydo-App siehst, wie es läuft."),
-                    "Du siehst es und die Check-ins, kannst aber nicht einchecken oder es ändern."
+                    format!("{from} möchte dir in deiner Ensydo-App eine Liste oder Routine zeigen."),
+                    "Du siehst alles darin, kannst aber nichts ändern."
                         .to_string(),
                 ],
                 "Ensydo öffnen und annehmen",

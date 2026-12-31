@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use tokio_postgres::GenericClient;
 use uuid::Uuid;
 
-use super::lists::{membership, open_email, refused};
+use super::lists::{membership, open_email, refused, viewer_of};
 use crate::auth::{User, hash_token, new_token};
 use crate::config::{Config, Signup};
 use crate::data_key::DataKey;
@@ -67,23 +67,27 @@ pub(super) enum Target {
 fn upsert(column: &str) -> String {
     format!(
         "insert into pending_shares ({column}, from_user, email_enc, email_hmac, via, token_hash,
-           expires_at)
-         values ($1, $2, $3, $4, $5, $6, now() + $7::bigint * interval '1 millisecond')
+           expires_at, role)
+         values ($1, $2, $3, $4, $5, $6, now() + $7::bigint * interval '1 millisecond', $8)
          on conflict ({column}, email_hmac) do update set from_user = excluded.from_user,
            via = excluded.via, token_hash = excluded.token_hash, expires_at = excluded.expires_at,
            created_at = now(),
+           role = case when excluded.role is not null or $9 then excluded.role
+             else pending_shares.role end,
            accepted_at = case when pending_shares.from_user = excluded.from_user
              then pending_shares.accepted_at end,
            accepted_by = case when pending_shares.from_user = excluded.from_user
              then pending_shares.accepted_by end,
            declined_at = case when pending_shares.from_user = excluded.from_user
              then pending_shares.declined_at end
-         returning id"
+         returning role"
     )
 }
 
 /// `createPending` / `createPendingGroup`: stores (or renews) a pending share. `Via::Email`
-/// comes with a sign-up link token (only its hash is stored), which is returned.
+/// comes with a sign-up link token (only its hash is stored), which is returned, with the role
+/// noted (`viewer` or none). `role`: how the address joins a list (TZUZD20X); without one, or an
+/// `editor` not said by the list's owner, an address invited to look before stays that.
 pub(super) async fn create_pending(
     db: &mut deadpool_postgres::Object,
     key: &DataKey,
@@ -91,7 +95,8 @@ pub(super) async fn create_pending(
     from: &User,
     email: &str,
     via: Via,
-) -> Result<Option<String>, ApiError> {
+    role: Option<&str>,
+) -> Result<(Option<String>, Option<&'static str>), ApiError> {
     let hmac = key.email_lookup(email)?;
     let token = (via == Via::Email).then(new_token);
     let token_hash = token.as_deref().map(hash_token);
@@ -100,6 +105,7 @@ pub(super) async fn create_pending(
         .email
         .as_deref()
         .is_some_and(|e| e.to_lowercase() == email);
+    let mut raises = false;
     let column = match target {
         Target::Space(space) => {
             let Some(m) = membership(&***db, space, from.id, &["list"]).await? else {
@@ -124,6 +130,7 @@ pub(super) async fn create_pending(
             if member.is_some() {
                 return Err(refused(StatusCode::CONFLICT, "already_member"));
             }
+            raises = m.role == "owner" && role == Some("editor");
             "space_id"
         }
         Target::Group(_) => {
@@ -132,6 +139,10 @@ pub(super) async fn create_pending(
             }
             if self_invite {
                 return Err(refused(StatusCode::BAD_REQUEST, "self"));
+            }
+            // What a group's people may do is each list's.
+            if role.is_some() {
+                return Err(refused(StatusCode::BAD_REQUEST, "wrong_kind"));
             }
             "group_id"
         }
@@ -175,21 +186,52 @@ pub(super) async fn create_pending(
     }
     tx.execute("delete from pending_shares where expires_at < now()", &[])
         .await?;
-    tx.query_one(
-        &upsert(column),
-        &[
-            &id,
-            &from.id,
-            &sealed,
-            &hmac,
-            &via.as_str(),
-            &token_hash,
-            &PENDING_TTL_MS,
-        ],
-    )
-    .await?;
+    let row = tx
+        .query_one(
+            &upsert(column),
+            &[
+                &id,
+                &from.id,
+                &sealed,
+                &hmac,
+                &via.as_str(),
+                &token_hash,
+                &PENDING_TTL_MS,
+                &viewer_of(role),
+                &raises,
+            ],
+        )
+        .await?;
+    let noted = viewer_of(row.try_get("role")?);
     tx.commit().await?;
-    Ok(token)
+    Ok((token, noted))
+}
+
+/// The list's owner says how an address invited by email joins it (TZUZD20X).
+pub(super) async fn set_pending_role(
+    db: &impl GenericClient,
+    space: Uuid,
+    by: Uuid,
+    id: Uuid,
+    role: &str,
+) -> Result<(), ApiError> {
+    let Some(m) = membership(db, space, by, &["list"]).await? else {
+        return Err(refused(StatusCode::NOT_FOUND, "not_found"));
+    };
+    if m.role != "owner" {
+        return Err(refused(StatusCode::FORBIDDEN, "not_owner"));
+    }
+    let set = db
+        .execute(
+            "update pending_shares set role = $3
+             where id = $1 and space_id = $2 and expires_at > now()",
+            &[&id, &space, &viewer_of(Some(role))],
+        )
+        .await?;
+    if set == 0 {
+        return Err(refused(StatusCode::NOT_FOUND, "not_found"));
+    }
+    Ok(())
 }
 
 /// `withdrawPending`: the list's owner, or whoever sent it.
@@ -354,7 +396,7 @@ async fn pending_rows(
     discovery: bool,
 ) -> Result<Vec<Value>, ApiError> {
     let query = format!(
-        "select p.id, p.email_enc, p.via, p.from_user, {expires} as expires_at,
+        "select p.id, p.email_enc, p.via, p.from_user, p.role, {expires} as expires_at,
            u.id as user_id, u.email_enc as user_email, k.public_key, k.kem_public_key
          from pending_shares p
          left join lateral (
@@ -391,6 +433,9 @@ async fn pending_rows(
             "expiresAt".into(),
             json!(r.try_get::<_, String>("expires_at")?),
         );
+        if let Some(role) = viewer_of(r.try_get("role")?) {
+            p.insert("role".into(), json!(role));
+        }
         if let (Some(id), Some(public_key)) = (user_id, public_key) {
             let user_email: Option<Vec<u8>> = r.try_get("user_email")?;
             p.insert(
@@ -485,7 +530,7 @@ async fn requests(
     let query = format!(
         "select p.id, p.{column} as target, f.id as from_id, f.email_enc as from_email,
            k.public_key, k.kem_public_key, {expires} as expires_at,
-           p.accepted_by is not distinct from me.id as accepted
+           p.accepted_by is not distinct from me.id as accepted, p.role
          from pending_shares p join users me on me.id = $1 and me.email_hmac = p.email_hmac
          join users f on f.id = p.from_user join user_keys k on k.user_id = f.id
          {target}
@@ -515,6 +560,9 @@ async fn requests(
             "expiresAt".into(),
             json!(r.try_get::<_, String>("expires_at")?),
         );
+        if let Some(role) = viewer_of(r.try_get("role")?) {
+            req.insert("role".into(), json!(role));
+        }
         if r.try_get::<_, bool>("accepted")? {
             req.insert("accepted".into(), json!(true));
         }

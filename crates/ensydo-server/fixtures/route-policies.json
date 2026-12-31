@@ -157,6 +157,10 @@
     "access": "signedIn",
     "scope": "owner"
   },
+  "PUT /api/spaces/:id/pending/:pending": {
+    "access": "signedIn",
+    "scope": "owner"
+  },
   "DELETE /api/spaces/:id/members/:user": {
     "access": "signedIn",
     "scope": "member"
@@ -227,6 +231,10 @@
   },
   "POST /api/spaces/:id/groups": {
     "access": "signedIn"
+  },
+  "PUT /api/spaces/:id/groups/:group": {
+    "access": "signedIn",
+    "scope": "owner"
   },
   "DELETE /api/spaces/:id/groups/:group": {
     "access": "signedIn"

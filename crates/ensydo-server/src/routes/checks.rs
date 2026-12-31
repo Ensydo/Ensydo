@@ -124,6 +124,16 @@ pub fn key_version(value: Option<f64>) -> Result<Option<i64>, ApiError> {
     }
 }
 
+/// Someone's role in a list they're invited to, if the app says one.
+///
+/// # Errors
+/// Another role.
+pub fn role(value: Option<&str>) -> Result<Option<&'static str>, ApiError> {
+    value
+        .map(|r| pick(r, &["editor", "viewer"], "role"))
+        .transpose()
+}
+
 /// `v.picklist(options)` on a string.
 ///
 /// # Errors

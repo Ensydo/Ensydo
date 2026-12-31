@@ -590,6 +590,29 @@ describe('viewers (6p0xZrPZ)', () => {
   });
 });
 
+describe('invited to look only (TZUZD20X)', () => {
+  it("keeps an address's role when the app that sends the invitation says none", async () => {
+    const [ann, bob] = [await user(), await user()];
+    for (const u of [ann, bob])
+      expect((await u.json('/api/identity', 'PUT', { publicKey: u.publicKey })).status).toBe(204);
+    const list = randomUUID();
+    await ann.json('/api/sync/push', 'POST', { records: [rec(list, list)] });
+    const pending = `/api/spaces/${list}/pending`;
+    const asked = await ann.json(pending, 'POST', { email: bob.email, role: 'viewer' });
+    expect(await asked.json()).toMatchObject({ role: 'viewer' });
+    expect((await ann.json(pending, 'POST', { email: bob.email, role: 'owner' })).status).toBe(400);
+    const invitation = { to: bob.id, kind: 'invite', sealed };
+    expect((await ann.json(`/api/spaces/${list}/shares`, 'POST', invitation)).status).toBe(204);
+    const { shares } = (await (await bob.request('/api/shares')).json()) as {
+      shares: IncomingShare[];
+    };
+    expect(shares).toEqual([expect.objectContaining({ kind: 'invite', role: 'viewer' })]);
+    await bob.request(`/api/shares/${shares[0]!.id}/accept`, { method: 'POST' });
+    const write = await bob.json('/api/sync/push', 'POST', { records: [rec(list, randomUUID())] });
+    expect(write.status).toBe(403);
+  });
+});
+
 describe('roles and invitations (xqd1w7ju, 9aexvhIh)', () => {
   const invite = (c: Client, list: string, to: string, role?: 'viewer') =>
     c.json(`/api/spaces/${list}/shares`, 'POST', {

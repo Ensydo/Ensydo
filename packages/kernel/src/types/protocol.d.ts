@@ -328,6 +328,8 @@ export interface MembersResponse {
   })[];
   /** (gpdH6hma) The groups the list is shared with */
   groups?: string[];
+  /** (TZUZD20X) Those of `groups` whose people join to look only */
+  viewerGroups?: string[];
   /**
    * Invited, not accepted yet; `invitedBy`: who sent it (editors invite too); `role`: to read only
    * (6p0xZrPZ), else as an editor; `groups`: the group it was sent for, if any;
@@ -353,12 +355,16 @@ export interface PendingInvite {
   via: 'email' | 'admin';
   invitedBy: string;
   expiresAt: string;
+  /** (TZUZD20X) Joins the list to look only */
+  role?: 'viewer';
   /** The account to send the invitation to, once it has a confirmed email and a key */
   user?: UserInfo;
 }
 /** POST /api/spaces/:id/pending: how it went out (the same whether an account exists or not). */
 export interface PendingInviteResult {
   via: 'email' | 'admin';
+  /** (TZUZD20X) Noted to look only; an older server doesn't say it, and would invite an editor */
+  role?: 'viewer';
 }
 /** A member's role the owner can give: everything but owner (that's a hand-over) */
 export type MemberRole = v.InferOutput<typeof RoleRequestSchema>['role'];
@@ -383,6 +389,8 @@ export interface ShareRequest {
   spaceId: string;
   from: UserInfo;
   expiresAt: string;
+  /** (TZUZD20X) To look only */
+  role?: 'viewer';
   accepted?: true;
 }
 /** GET /api/shares */

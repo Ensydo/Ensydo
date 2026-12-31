@@ -49,6 +49,8 @@ export interface GroupInfo {
     id: string;
     addedBy: string | null;
     missing: string[];
+    /** (TZUZD20X) The group's people join it to look only */
+    role?: 'viewer';
   }[];
   /**
    * The owner's invitations by email to people without an account (or a confirmed email and a

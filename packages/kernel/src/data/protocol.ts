@@ -188,6 +188,8 @@ export const PendingInviteSchema = v.object({
   email: v.pipe(v.string(), v.trim(), v.toLowerCase(), v.maxLength(254), v.email()),
   /** The emails' language, when the invitee has no account to take it from */
   locale: v.optional(v.picklist(['en', 'de'])),
+  /** (TZUZD20X) Joins the list to look only; the server says the role it noted in its answer. */
+  role: v.optional(v.picklist(['editor', 'viewer'])),
 });
 
 /**
@@ -211,8 +213,8 @@ export const ShareRequestSchema = v.object({
    */
   group: v.optional(UuidSchema),
   /**
-   * (6p0xZrPZ) An invitation's role: `viewer` joins to read only (watching a routine); left out,
-   * an editor.
+   * (6p0xZrPZ) An invitation's role: `viewer` joins to read only; left out, an editor. A viewer
+   * whatever it says when the group or the address was invited to look (TZUZD20X).
    */
   role: v.optional(v.picklist(['editor', 'viewer'])),
   /** A key share's version, so the server can refuse a handover with an older one (CmUuvtst). */

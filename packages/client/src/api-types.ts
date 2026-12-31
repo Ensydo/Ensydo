@@ -2580,6 +2580,7 @@ export type AppType = HonoBase<
                   json: {
                     email: string;
                     locale?: 'en' | 'de' | undefined;
+                    role?: 'editor' | 'viewer' | undefined;
                   };
                 } & {
                   param: {
@@ -2597,6 +2598,7 @@ export type AppType = HonoBase<
                   json: {
                     email: string;
                     locale?: 'en' | 'de' | undefined;
+                    role?: 'editor' | 'viewer' | undefined;
                   };
                 } & {
                   param: {
@@ -2614,6 +2616,7 @@ export type AppType = HonoBase<
                   json: {
                     email: string;
                     locale?: 'en' | 'de' | undefined;
+                    role?: 'editor' | 'viewer' | undefined;
                   };
                 } & {
                   param: {
@@ -2622,6 +2625,7 @@ export type AppType = HonoBase<
                 };
                 output: {
                   via: 'email' | 'admin';
+                  role?: 'viewer' | undefined;
                 };
                 outputFormat: 'json';
                 status: ContentfulStatusCode;
@@ -2712,6 +2716,39 @@ export type AppType = HonoBase<
         };
       } & {
         '/spaces/:id/pending/:pending': {
+          $put:
+            | {
+                input: {
+                  json: {
+                    role: 'editor' | 'viewer';
+                  };
+                } & {
+                  param: {
+                    id: string;
+                    pending: string;
+                  };
+                };
+                output: null;
+                outputFormat: 'body';
+                status: 204;
+              }
+            | {
+                input: {
+                  json: {
+                    role: 'editor' | 'viewer';
+                  };
+                } & {
+                  param: {
+                    id: string;
+                    pending: string;
+                  };
+                };
+                output: {
+                  error: string;
+                };
+                outputFormat: 'json';
+                status: 404 | 403;
+              };
           $delete:
             | {
                 input: {
@@ -3450,6 +3487,24 @@ export type AppType = HonoBase<
                 input: {
                   json: {
                     group: string;
+                    role?: 'editor' | 'viewer' | undefined;
+                  };
+                } & {
+                  param: {
+                    id: string;
+                  };
+                };
+                output: {
+                  role: 'viewer';
+                };
+                outputFormat: 'json';
+                status: ContentfulStatusCode;
+              }
+            | {
+                input: {
+                  json: {
+                    group: string;
+                    role?: 'editor' | 'viewer' | undefined;
                   };
                 } & {
                   param: {
@@ -3464,6 +3519,7 @@ export type AppType = HonoBase<
                 input: {
                   json: {
                     group: string;
+                    role?: 'editor' | 'viewer' | undefined;
                   };
                 } & {
                   param: {
@@ -3479,6 +3535,39 @@ export type AppType = HonoBase<
         };
       } & {
         '/spaces/:id/groups/:group': {
+          $put:
+            | {
+                input: {
+                  json: {
+                    role: 'editor' | 'viewer';
+                  };
+                } & {
+                  param: {
+                    id: string;
+                    group: string;
+                  };
+                };
+                output: null;
+                outputFormat: 'body';
+                status: 204;
+              }
+            | {
+                input: {
+                  json: {
+                    role: 'editor' | 'viewer';
+                  };
+                } & {
+                  param: {
+                    id: string;
+                    group: string;
+                  };
+                };
+                output: {
+                  error: string;
+                };
+                outputFormat: 'json';
+                status: 404 | 403;
+              };
           $delete:
             | {
                 input: {
