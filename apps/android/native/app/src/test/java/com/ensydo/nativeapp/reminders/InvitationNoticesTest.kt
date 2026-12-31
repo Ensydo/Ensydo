@@ -59,7 +59,7 @@ class InvitationNoticesTest {
         tell("l1")
         val n = shown().single()
         assertEquals("Neue Einladung", n.extras.getString(Notification.EXTRA_TITLE))
-        assertEquals("Öffne Ensydo, um zu sehen, von wem sie ist.", n.extras.getString(Notification.EXTRA_TEXT))
+        assertEquals("In Ensydo siehst du, von wem sie ist.", n.extras.getString(Notification.EXTRA_TEXT))
     }
 
     // @feature:share.invitation-notices

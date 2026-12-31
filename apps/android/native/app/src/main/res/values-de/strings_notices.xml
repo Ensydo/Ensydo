@@ -21,7 +21,7 @@
     <string name="lock_activity">Neue Aktivität</string>
     <string name="channel_invitations">Einladungen</string>
     <string name="notif_invitation">Neue Einladung</string>
-    <string name="notif_invitation_open">Öffne Ensydo, um zu sehen, von wem sie ist.</string>
+    <string name="notif_invitation_open">In Ensydo siehst du, von wem sie ist.</string>
     <string name="channel_downloads">Downloads</string>
     <string name="download_saved">In Downloads gespeichert · Tippen zum Öffnen</string>
     <string name="lock_download">Download abgeschlossen</string>
