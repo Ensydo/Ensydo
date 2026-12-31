@@ -280,6 +280,8 @@ test('Search with nothing typed: recently changed tasks first, then tag chips, a
   await expect(a.getByTestId('search-more-tags')).toHaveText('Show 4 more');
   await a.getByTestId('search-more-tags').click();
   await expect(a.getByTestId('tag-view')).toHaveCount(16);
+  // The list stays where it was scrolled to.
+  expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   // Opened again: a few again.
   await a.keyboard.press('Escape');
   await a.getByTestId('sidebar-search').click();
