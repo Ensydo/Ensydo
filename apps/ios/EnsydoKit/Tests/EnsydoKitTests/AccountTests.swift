@@ -1111,6 +1111,139 @@ struct AccountTests {
     again.close()
   }
 
+  // MARK: Continue with the browser
+
+  /// The browser's half: signed in as `web`, it says yes to `page` and seals the data's key to the
+  /// app's. The address it goes back to.
+  private func answers(_ page: URL, _ web: Device, sealing: Bool = true) async throws -> URL {
+    let server = try #require(server)
+    let fragment = try #require(page.fragment)
+    let asked = try #require(URLComponents(string: "?\(fragment)")?.queryItems)
+    func part(_ name: String) throws -> String {
+      let one = asked.first { $0.name == name }
+      return try #require(one?.value)
+    }
+    let kept = try #require(web.keys.read("profile"))
+    let token = try #require(
+      (JSONSerialization.jsonObject(with: kept) as? [String: Any])?["token"] as? String)
+    func send(_ method: String, _ path: String, _ body: [String: String]) async throws -> [String: Any] {
+      var ask = URLRequest(url: server.appending(path: "api/\(path)"))
+      ask.httpMethod = method
+      ask.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+      ask.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      ask.httpBody = try JSONEncoder().encode(body)
+      let (data, answer) = try await URLSession.shared.data(for: ask)
+      try #require((200..<300).contains((answer as? HTTPURLResponse)?.statusCode ?? 0))
+      return (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+    }
+    let told = try await send(
+      "POST", "auth/app-handoff", ["challenge": part("c"), "state": part("s")])
+    let link = try #require(told["link"] as? String)
+    if sealing {
+      // The browser has the app's key from the page. Here a server that knows only that answers.
+      let key = try part("k")
+      let (stand, heard) = try answering(200, #"{"publicKey":"\#(key)"}"#)
+      try move(web, to: stand)
+      let one = await web.session()
+      let ask = DeviceAsk(
+        server: stand.absoluteString, id: link, keyHash: try keyHash(key), secret: nil)
+      #expect(await one.unlock(ask) == .success(true))
+      one.close()
+      // Matched outside the check: what it was sent has keys in it, and a failed check is logged.
+      let put = heard.text.firstMatch(of: /"sealed":"([^"]+)"/)?.output.1
+      let sealed = try #require(put)
+      _ = try await send("PUT", "links/\(link)", ["sealed": String(sealed)])
+    }
+    let redirect = try #require(told["redirect"] as? String)
+    return try #require(URL(string: redirect))
+  }
+
+  /// A device key's hash as a link carries it (the kernel's `device_link_key_hash`).
+  private func keyHash(_ key: String) throws -> String {
+    let python = Process()
+    python.executableURL = URL(filePath: "/usr/bin/env")
+    python.arguments = [
+      "python3", "-c",
+      """
+      import sys, base64, hashlib
+      k = base64.urlsafe_b64decode(sys.argv[1] + '=' * (-len(sys.argv[1]) % 4))
+      h = hashlib.blake2b(b'ensydo device link key v2\\0' + k, digest_size=32).digest()
+      print(base64.urlsafe_b64encode(h).decode().rstrip('='), end='')
+      """, key,
+    ]
+    let out = Pipe()
+    python.standardOutput = out
+    try python.run()
+    let hash = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    python.waitUntilExit()
+    return hash
+  }
+
+  // @feature:account.app-handoff
+  @Test func theBrowserSignsTheAppIn() async throws {
+    let server = try #require(server)
+    let web = Device()
+    let made = await web.session()
+    #expect(await made.signUp(server: server, email: email, password: password) == .signedIn)
+    let list = try #require(await made.createList("From the browser"))
+    #expect(await made.sync())
+    made.close()
+
+    let phone = Device()
+    let app = await phone.session()
+    let page = try await app.startBrowser(server: server).get()
+    #expect(page.absoluteString.hasPrefix("\(server.absoluteString)/app-signin#"))
+    let back = try await answers(page, web)
+    #expect(back.scheme == Session.browserScheme)
+    #expect(await app.finishBrowser(back) == .signedIn)
+    #expect(app.phase == .open)
+    #expect(app.email == email)
+    try await wait("the list") { lists(app).contains(list) }
+    app.close()
+    // Open again at the next start.
+    let again = await phone.session()
+    #expect(again.phase == .open)
+    #expect(again.email == email)
+    // Used up, and nothing waits any more.
+    #expect(await again.finishBrowser(back) == .failed("expired"))
+    again.close()
+  }
+
+  // @feature:account.app-handoff
+  @Test func aBrowserThatCannotOpenTheDataSignsNobodyIn() async throws {
+    let server = try #require(server)
+    let web = Device()
+    let made = await web.session()
+    #expect(await made.signUp(server: server, email: email, password: password) == .signedIn)
+    made.close()
+
+    let phone = Device()
+    let app = await phone.session()
+    let page = try await app.startBrowser(server: server).get()
+    let back = try await answers(page, web, sealing: false)
+    #expect(await app.finishBrowser(back) == .failed("handoff_no_key"))
+    #expect(app.phase == .welcome)
+    #expect(phone.files.isEmpty)
+
+    // Another sign-in's answer isn't this one's.
+    _ = try await app.startBrowser(server: server).get()
+    #expect(await app.finishBrowser(back) == .failed("other_login"))
+    // Closed in the browser: nothing stays.
+    _ = try await app.startBrowser(server: server).get()
+    await app.cancelSignIn()
+    #expect(phone.files.isEmpty)
+    #expect(await app.finishBrowser(back) == .failed("expired"))
+    // And the password still works.
+    #expect(await app.signIn(server: server, email: email, password: password) == .signedIn)
+    app.close()
+  }
+
+  // @feature:account.app-handoff
+  @Test func theBrowserIsOfferedWhereItCanComeBack() throws {
+    #expect(!Session.signsInWithBrowser(try #require(URL(string: "https://app.ensydo.com"))))
+    #expect(Session.signsInWithBrowser(try #require(URL(string: "https://tasks.example.org"))))
+  }
+
   // @feature:account.remove-ended
   @Test func anEndedLoginsDataCanBeRemoved() async throws {
     let server = try #require(server)

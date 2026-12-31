@@ -2843,12 +2843,12 @@
         }
       }
     },
-    "A device signed in to your account showed this link. Only go on if it’s yours and in front of you: it gets full access to your data.": {
+    "A device signed in to your account showed this code. Only go on if it’s yours and in front of you: it gets full access to your data.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Gerät, das bei deinem Konto angemeldet ist, hat diesen Link gezeigt. Mach nur weiter, wenn es deins ist und vor dir liegt: Es bekommt vollen Zugriff auf deine Daten."
+            "value": "Ein Gerät, das bei deinem Konto angemeldet ist, hat diesen Code gezeigt. Mach nur weiter, wenn es deins ist und vor dir liegt: Es bekommt vollen Zugriff auf deine Daten."
           }
         }
       }
@@ -2899,6 +2899,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein neues Gerät von dir zeigt einen Link, wenn es entsperrt werden möchte. Füge ihn hier ein."
+          }
+        }
+      }
+    },
+    "A new device of yours shows a QR code when it asks to be unlocked. Scan it here, or paste its link.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein neues Gerät von dir zeigt einen QR-Code, wenn es entsperrt werden möchte. Scanne ihn hier oder füge seinen Link ein."
           }
         }
       }
@@ -3029,6 +3039,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Konto bei %@"
+          }
+        }
+      }
+    },
+    "Account: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto: %@"
           }
         }
       }
@@ -5899,6 +5919,16 @@
         }
       }
     },
+    "Continue with the browser": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit dem Browser weiter"
+          }
+        }
+      }
+    },
     "Continue without them": {
       "localizations": {
         "de": {
@@ -6325,6 +6355,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erstellt %@ · nie benutzt"
+          }
+        }
+      }
+    },
+    "Created: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstellt: %@"
           }
         }
       }
@@ -7807,16 +7847,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ensydo-Wiederherstellungsschlüssel"
-          }
-        }
-      }
-    },
-    "Ensydo recovery key\n\n%@\n\nIf you forget your password, this key is the only way to get your data back. Nobody else can, not even the server’s admin.\nKeep it somewhere safe, e.g. in a password manager.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ensydo-Wiederherstellungsschlüssel\n\n%@\n\nWenn du dein Passwort vergisst, kommst du nur mit diesem Schlüssel wieder an deine Daten. Sonst kann das niemand, auch nicht der Admin des Servers.\nBewahre ihn sicher auf, z. B. in einem Passwortmanager."
           }
         }
       }
@@ -9331,6 +9361,16 @@
         }
       }
     },
+    "If you forget your password, this key is the only way to get your data back. Nobody else can, not even the server’s admin.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn du dein Passwort vergisst, kommst du nur mit diesem Schlüssel wieder an deine Daten. Sonst kann das niemand, auch nicht der Admin des Servers."
+          }
+        }
+      }
+    },
     "If you had an account, log in again to get everything that was synced. The rest can’t be opened.": {
       "localizations": {
         "de": {
@@ -10003,6 +10043,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weiter bearbeiten"
+          }
+        }
+      }
+    },
+    "Keep it somewhere safe, e.g. in a password manager.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewahre ihn sicher auf, z. B. in einem Passwortmanager."
           }
         }
       }
@@ -11059,6 +11109,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Angemeldet auf"
+          }
+        }
+      }
+    },
+    "Logged in on this iPhone’s browser? One tap there": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Browser dieses iPhones angemeldet? Ein Tipp dort"
           }
         }
       }
@@ -15131,6 +15191,16 @@
         }
       }
     },
+    "Scan the code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code scannen"
+          }
+        }
+      }
+    },
     "Scan this with a device where you’re logged in to Ensydo, or copy the link and open it there. That device asks before it unlocks this one.": {
       "localizations": {
         "de": {
@@ -17301,6 +17371,16 @@
         }
       }
     },
+    "That code has expired or was used. Show a new one on the other device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Code ist abgelaufen oder wurde schon benutzt. Zeig auf dem anderen Gerät einen neuen."
+          }
+        }
+      }
+    },
     "That code has run out, or the server can’t be reached.": {
       "localizations": {
         "de": {
@@ -17431,12 +17511,12 @@
         }
       }
     },
-    "That isn’t a link for unlocking a device. Paste the one the new device shows.": {
+    "That isn’t a code for unlocking a device. Scan the code the new device shows, or paste its link.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das ist kein Link zum Entsperren eines Geräts. Füge den ein, den das neue Gerät zeigt."
+            "value": "Das ist kein Code zum Entsperren eines Geräts. Scanne den Code, den das neue Gerät zeigt, oder füge seinen Link ein."
           }
         }
       }
@@ -17491,16 +17571,6 @@
         }
       }
     },
-    "That link has expired or was used. Show a new one on the other device.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Link ist abgelaufen oder wurde schon benutzt. Zeig auf dem anderen Gerät einen neuen."
-          }
-        }
-      }
-    },
     "That picture couldn’t be used. Try another one.": {
       "localizations": {
         "de": {
@@ -17517,6 +17587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieser Wiederherstellungsschlüssel öffnet diese Sicherung nicht."
+          }
+        }
+      }
+    },
+    "That sign-in expired. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Anmeldung ist abgelaufen. Versuch es noch einmal."
           }
         }
       }
@@ -17641,6 +17721,26 @@
         }
       }
     },
+    "The browser didn’t hand over the key to your data. Log in with your password instead.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Browser hat den Schlüssel zu deinen Daten nicht übergeben. Melde dich stattdessen mit deinem Passwort an."
+          }
+        }
+      }
+    },
+    "The browser didn’t open. Log in with your password instead.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Browser ist nicht aufgegangen. Melde dich stattdessen mit deinem Passwort an."
+          }
+        }
+      }
+    },
     "The calendar is too large (over 10 MB).": {
       "localizations": {
         "de": {
@@ -17667,6 +17767,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Server des Kalenders hat zu lange gebraucht."
+          }
+        }
+      }
+    },
+    "The camera didn’t start. Paste the link instead.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kamera ist nicht gestartet. Füge stattdessen den Link ein."
           }
         }
       }
@@ -18231,6 +18341,16 @@
         }
       }
     },
+    "This code is for %@, but this iPhone is logged in to %@. Open it on a device logged in to %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Code ist für %1$@, aber dieses iPhone ist bei %2$@ angemeldet. Öffne ihn auf einem Gerät, das bei %3$@ angemeldet ist."
+          }
+        }
+      }
+    },
     "This drawing couldn’t be opened.": {
       "localizations": {
         "de": {
@@ -18417,16 +18537,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das ist keine Sicherung dieser App."
-          }
-        }
-      }
-    },
-    "This link is for %@, but this iPhone is logged in to %@. Open it on a device logged in to %@.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dieser Link ist für %1$@, aber dieses iPhone ist bei %2$@ angemeldet. Öffne ihn auf einem Gerät, das bei %3$@ angemeldet ist."
           }
         }
       }
@@ -20499,6 +20609,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Ersatzcodes"
+          }
+        }
+      }
+    },
+    "Your backups open only with this key. Nobody can reset it or open them without it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Sicherungen lassen sich nur mit diesem Schlüssel öffnen. Niemand kann ihn zurücksetzen oder sie ohne ihn öffnen."
           }
         }
       }

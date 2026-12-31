@@ -1,3 +1,4 @@
+import AuthenticationServices
 import CoreImage.CIFilterBuiltins
 import EnsydoKit
 import SwiftUI
@@ -26,6 +27,7 @@ struct SignInView: View {
   // Not private: the steps of a reset are in ResetSteps.swift.
   @Environment(Session.self) var session
   @Environment(\.dismiss) var dismiss
+  @Environment(\.webAuthenticationSession) private var browser
   @State var step: Step
   @State var form: SignInForm
   @State var key = ""
@@ -175,6 +177,16 @@ struct SignInView: View {
     FormButton("Log in", busy: busy, action: sendLogIn)
       .disabled(!filled)
       .accessibilityIdentifier("sign in now")
+    if let url = Self.url(server), Session.signsInWithBrowser(url) {
+      VStack(spacing: 8) {
+        WideButton("Continue with the browser", quiet: true) { throughBrowser(url) }
+          .disabled(busy)
+        Text("Logged in on this iPhone’s browser? One tap there").type(Typography.xs)
+          .foregroundStyle(Tone.mutedForeground).multilineTextAlignment(.center)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      .frame(maxWidth: .infinity)
+    }
     VStack(spacing: 0) {
       TextAction("No account yet? Create one", action: wantAccount)
       privacyLink
@@ -243,6 +255,35 @@ struct SignInView: View {
   private func sendLogIn() {
     guard filled, let url = Self.url(server) else { return }
     send { await session.signIn(server: url, email: email, password: password) }
+  }
+
+  /// Signed in by the system's browser, where the account may be open already.
+  // @feature:account.app-handoff
+  private func throughBrowser(_ url: URL) {
+    guard !busy else { return }
+    problem = nil
+    note = nil
+    focus = nil
+    working = true
+    Task {
+      defer { working = false }
+      switch await session.startBrowser(server: url) {
+      case .failure(let error): problem = words(error.code)
+      case .success(let page):
+        do {
+          let back = try await browser.authenticate(
+            using: page, callbackURLScheme: Session.browserScheme)
+          let end = await session.finishBrowser(back)
+          // Its other words are about a password.
+          ended(end == .failed("expired") ? .failed("other_login") : end)
+        } catch {
+          await session.cancelSignIn()
+          if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
+            problem = words("browser")
+          }
+        }
+      }
+    }
   }
 
   /// To sign-up, if this server takes new accounts; else it's said here.
@@ -526,6 +567,12 @@ struct SignInView: View {
         String(localized: "That backup code doesn’t work: it’s wrong or used already.")
       default: String(localized: "That code doesn’t match. Try the newest one.")
       }
+    case "handoff_no_key":
+      String(
+        localized:
+          "The browser didn’t hand over the key to your data. Log in with your password instead.")
+    case "other_login", "no_sign_in": String(localized: "That sign-in expired. Try again.")
+    case "browser": String(localized: "The browser didn’t open. Log in with your password instead.")
     case "expired": String(localized: "That took too long. Sign in with your password again.")
     case "code_required" where reset != nil:
       String(localized: "Two-factor authentication is on: the code from your authenticator app too.")

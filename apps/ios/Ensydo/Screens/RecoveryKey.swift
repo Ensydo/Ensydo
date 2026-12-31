@@ -10,6 +10,7 @@ struct RecoveryKeySteps: View {
   /// Takes the key as typed; what went wrong, in words.
   let save: (String) async -> String?
 
+  @Environment(Session.self) private var session
   @State private var typing = false
   @State private var typed = ""
   @State private var problem: String?
@@ -39,7 +40,7 @@ struct RecoveryKeySteps: View {
           copied = false
         }
         // Files, a password manager, the printer: iOS has them all behind one button.
-        ShareWide(name: "Save or print", text: file, title: "Ensydo recovery key")
+        ShareWide(name: "Save or print", item: file, title: "Ensydo recovery key")
       }
     }
     WideButton("I saved it") {
@@ -77,12 +78,7 @@ struct RecoveryKeySteps: View {
   }
 
   /// What's handed on: the key with what it's good for.
-  private var file: String {
-    String(
-      localized:
-        "Ensydo recovery key\n\n\(key)\n\nIf you forget your password, this key is the only way to get your data back. Nobody else can, not even the server’s admin.\nKeep it somewhere safe, e.g. in a password manager."
-    )
-  }
+  private var file: RecoveryKeyFile { RecoveryKeyFile(key: key, account: session.email) }
 }
 
 /// A new account's first page: its recovery key, before any task.
