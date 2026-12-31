@@ -123,6 +123,24 @@ fn what_no_draft_can_hold_is_named() {
     assert!(told(&a).is_empty());
 }
 
+/// Closing the notice says nothing twice, though more came in the same list since it showed.
+#[test]
+fn what_came_since_the_notice_is_told_alone() {
+    let (srv, a) = setup();
+    let (l, _, _) = one_task(&srv, &a);
+    let of = |kept: &[&str]| LookOnly {
+        space_id: l.clone(),
+        kept: kept.iter().map(|s| (*s).to_owned()).collect(),
+        ..LookOnly::default()
+    };
+    let store = serde_json::to_string(&[of(&["x", "y"])]).unwrap();
+    run(a.storage.set_meta("lookOnly", &store)).unwrap();
+    run(a.forget_look_only(&[of(&["x"])])).unwrap();
+    assert_eq!(told(&a), [of(&["y"])]);
+    run(a.forget_look_only(&told(&a))).unwrap();
+    assert!(told(&a).is_empty());
+}
+
 /// The list stays on the screen while the connection is gone right after its name was taken back.
 #[test]
 fn a_renamed_list_stays_here_until_the_servers_version_comes() {
@@ -693,6 +711,7 @@ fn check_ins_are_named_and_not_kept() {
 fn nothing_is_written_where_one_may_only_look() {
     let (srv, a) = setup();
     let (l, _, t) = one_task(&srv, &a);
+    let t2 = task(&a, &l, json!({"title": "v2", "order": "a1"}));
     let old = comment(&a, &t, "from before");
     let values = obj(json!({
         "name": "Run", "order": "a0", "goal": {"per": "day", "count": 1}, "startDate": "2025-12-01",
@@ -711,7 +730,6 @@ fn nothing_is_written_where_one_may_only_look() {
         ..CommentValues::default()
     };
     let at = RecordRef {
-    let t2 = task(&a, &l, json!({"title": "v2", "order": "a1"}));
         space_id: l.clone(),
         id: uuid(77),
         key_id: key_id(&l),

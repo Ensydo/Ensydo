@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const apiFetch = vi.fn(async () => Response.json({ providers: [] }));
 vi.mock('./native/platform', () => ({ apiFetch, isBundled: true }));
 
-const { getAuthMethods, getMe, knownAuthMethods } = await import('./api');
+const { getAuthMethods, getMe, invitePending, knownAuthMethods } = await import('./api');
 
 describe('getAuthMethods', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -72,5 +72,44 @@ describe('getMe', () => {
     apiFetch.mockResolvedValueOnce(Response.json({ id: 'u1' }));
     expect(await getMe()).toEqual({ id: 'u1' });
     vi.unstubAllGlobals();
+  });
+});
+
+// @feature:share.look-only
+describe('inviting an address to look at a list', () => {
+  const pending = [{ id: 'p1', email: 'Bea@Example.org' }];
+  /** The calls made, with the server answering the invitation with `answer` */
+  async function invited(answer: Response) {
+    const calls: string[] = [];
+    apiFetch.mockImplementation((async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      calls.push(`${method} ${new URL(String(input), 'https://x.example').pathname}`);
+      if (method === 'POST') return answer;
+      return Response.json(method === 'GET' ? { members: [], pending } : {});
+    }) as typeof apiFetch);
+    const sent = await invitePending('l1', 'bea@example.org', 'viewer').then(
+      (r) => r,
+      (err: Error) => err.name,
+    );
+    return { sent, calls };
+  }
+  afterEach(() => apiFetch.mockImplementation(async () => Response.json({ providers: [] })));
+
+  it('holds when the server says so', async () => {
+    const { sent, calls } = await invited(Response.json({ sent: 'email', role: 'viewer' }));
+    expect(sent).toMatchObject({ role: 'viewer' });
+    expect(calls).toEqual(['POST /api/spaces/l1/pending']);
+  });
+
+  it('is taken back when the server noted no role, or its answer can’t be read', async () => {
+    for (const answer of [Response.json({ sent: 'email' }), new Response('<html>')]) {
+      const { sent, calls } = await invited(answer);
+      expect(sent).toBe('LookOnlyUnsupportedError');
+      expect(calls).toEqual([
+        'POST /api/spaces/l1/pending',
+        'GET /api/spaces/l1/members',
+        'DELETE /api/spaces/l1/pending/p1',
+      ]);
+    }
   });
 });

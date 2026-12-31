@@ -50,6 +50,9 @@ pub struct BinList {
     /// left (`leaveTrashed`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub owned: bool,
+    /// The user may only look at it (TZUZD20X): no restoring it, nor out of the Archive.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub look_only: bool,
 }
 
 /// A task in the Trash, in a list that isn't (`view.trashedTasks`).
@@ -66,7 +69,7 @@ pub struct BinTask {
     pub list: Option<String>,
     /// Whole days until it's deleted for good.
     pub days_left: u32,
-    /// The user may delete it for good: not a viewer of its list (`canPurgeTask`).
+    /// The user may delete it for good, and restore it: not a viewer of its list (`canPurgeTask`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub can_purge: bool,
 }
@@ -151,6 +154,7 @@ pub fn build(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo], which: Which) -> Bi
                 tasks: u32::try_from(tasks).unwrap_or(u32::MAX),
                 days_left,
                 owned: which == Which::Trash && role_in(spaces, id) == SpaceRole::Owner,
+                look_only: role_in(spaces, id) == SpaceRole::Viewer,
             }
         })
         .collect::<Vec<BinList>>();

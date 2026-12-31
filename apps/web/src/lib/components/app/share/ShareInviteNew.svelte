@@ -84,9 +84,16 @@
       if (invite) sent = await invite(to);
       else {
         // Only addresses noted here get the list's keys once their account is ready (cyy6scp7).
-        await data.edit(() => noteInvited(data.engine(), id, to));
+        // To look only: once the server says so (as core's invite by email). One it noted as to
+        // change, which couldn't be taken back, then never gets the keys (TZUZD20X).
+        const note = () => data.edit(() => noteInvited(data.engine(), id, to));
+        if (as !== 'viewer') await note();
         await app.syncNow(); // the list must exist on the server first
         sent = await api.invitePending(id, to, as);
+        if (sent && as === 'viewer') {
+          await note();
+          void app.syncNow();
+        }
       }
       if (!sent) mode = null;
       else {

@@ -136,7 +136,7 @@ struct BinView: View {
     line(
       name, about, opens: opens,
       restore: which == .trash ? "Restore list \(name)" : "Take \(name) out of the archive",
-      icon: which == .trash ? .restore : .unarchive
+      icon: which == .trash ? .restore : .unarchive, may: one.lookOnly != true
     ) {
       ListIconView(icon: one.icon, color: Tone.list(one.color), size: 20)
     } back: {
@@ -155,7 +155,7 @@ struct BinView: View {
     let place = one.list.map { String(localized: "In \($0)") } ?? String(localized: "In a list")
     return line(
       title, place + " · " + Self.left(one.daysLeft), restore: "Restore task \(title)",
-      icon: .restore
+      icon: .restore, may: one.canPurge == true
     ) {
       // Under the lists' names.
       Color.clear.frame(width: 20, height: 1)
@@ -176,6 +176,7 @@ struct BinView: View {
 
   private func line(
     _ name: String, _ about: String?, opens: (() -> Void)? = nil, restore: LocalizedStringKey, icon: Icon,
+    may: Bool,
     @ViewBuilder mark: () -> some View, back: @escaping () -> Void,
     @ViewBuilder purge: () -> some View
   ) -> some View {
@@ -193,13 +194,15 @@ struct BinView: View {
       .accessibilityAction { opens?() }
       .accessibilityIdentifier("past \(name)")
       HStack(spacing: 0) {
-        Button(action: back) {
-          Glyph(icon, 20).foregroundStyle(Tone.mutedForeground)
-            .frame(width: 44, height: 44).contentShape(.rect)
+        if may {
+          Button(action: back) {
+            Glyph(icon, 20).foregroundStyle(Tone.mutedForeground)
+              .frame(width: 44, height: 44).contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(restore)
+          .accessibilityIdentifier("restore \(name)")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(restore)
-        .accessibilityIdentifier("restore \(name)")
         purge()
       }
     }

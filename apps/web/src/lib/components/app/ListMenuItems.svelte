@@ -68,7 +68,9 @@
 
   /** A list moves to an area; an area doesn't move. */
   const isArea = $derived(list.kind === 'area');
-  const areaChoices = $derived(lists.filter((l) => l.kind === 'area'));
+  const areaChoices = $derived(
+    lists.filter((l) => l.kind === 'area' && ws.lists.takesList(l, list)),
+  );
   /** The area it shows in (one with no area of its own shows in the first: sidebarAreas) */
   const here = $derived(
     sidebarAreas(ws.data.view.lists).find((g) => g.lists.some((x) => x.list.id === list.id))?.key,

@@ -94,7 +94,8 @@ export class ListActions {
   creatingIn = $state<string | null>(null);
   /** Where the New list dialog's Area starts: the area it was made from or the one shown */
   get newListArea(): string {
-    return this.creatingIn ?? (this.#ws.nav.list?.kind === 'area' ? this.#ws.nav.list.id : '');
+    const id = this.creatingIn ?? (this.#ws.nav.list?.kind === 'area' ? this.#ws.nav.list.id : '');
+    return onlyLooks(id) ? '' : id;
   }
   /** Collapsed sections and groups, per device. */
   readonly collapsed = stored<string[]>('ensydo:collapsed-sections', []);
@@ -463,6 +464,13 @@ export class ListActions {
   } | null>(null);
 
   /**
+   * Whether `list` may go into `area` (core's move_targets): a list of this user's own not into one
+   * they may only look at, whose people would get it.
+   */
+  takesList = (area: Pick<List, 'id'>, list: Pick<List, 'id' | 'parent'>) =>
+    !onlyLooks(area.id) || list.parent === area.id || !this.ownsList(list);
+
+  /**
    * Puts a list into an area (an area's ID, or DEFAULT_AREA / SHARED_WITH_YOU: no area), at
    * `index` among `lists`, the lists shown there now. A move that changes who sees the list asks
    * first (docs/decisions, q4).
@@ -474,7 +482,8 @@ export class ListActions {
       return a && (app.spaces.find((s) => s.id === a.id)?.members ?? 1) > 1 ? a : undefined;
     };
     const mine = (app.spaces.find((s) => s.id === l.id)?.role ?? 'owner') === 'owner';
-    if (mine && l.parent !== parent) {
+    // (Where it may not go there's nothing to ask: the kernel refuses it, which is said.)
+    if (mine && l.parent !== parent && !(parent && onlyLooks(parent))) {
       const into = sharedArea(parent);
       if (into && l.sharedParent !== into.id) {
         this.areaMove = { list: l, place, lists, index, ask: 'share', area: into };

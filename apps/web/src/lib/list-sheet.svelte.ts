@@ -135,7 +135,7 @@ export function listSheet(ws: Ws) {
       });
       const all = data.view.lists.filter((l) => !l.inbox);
       if (!list.inbox && list.kind !== 'area') {
-        const areas = all.filter((l) => l.kind === 'area');
+        const areas = all.filter((l) => l.kind === 'area' && lists.takesList(l, list));
         if (areas.length) {
           const here = list.parent && all.some((l) => l.id === list.parent) ? list.parent : '';
           out.push({

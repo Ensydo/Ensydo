@@ -47,6 +47,7 @@ use ensydo_kernel::repo::write::update_fields;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::view::{Record, inbox_id_of, inbox_unsure};
 use ensydo_types::payload::{NotifyLevel, ViewType};
+use ensydo_types::protocol::SpaceRole;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -1051,7 +1052,14 @@ async fn run(
             }
             update_list(engine, &id, looks).await.map_err(err)?;
             // `if (area) await nestInto(view, { id, name, parent: null, sharedParent: null }, area)`.
-            if let Some(area) = into.filter(|a| !a.is_empty()) {
+            // (An area the user may only look at takes no list of theirs, TZUZD20X: at the top.)
+            let spaces = engine.spaces().await.map_err(|e| e.to_string())?;
+            let looks = |a: &str| {
+                spaces
+                    .iter()
+                    .any(|s| s.id == a && s.role == SpaceRole::Viewer)
+            };
+            if let Some(area) = into.filter(|a| !a.is_empty() && !looks(a)) {
                 areas::nest(on.engine, on.flows, on.bridge, (&id, Some(&area)), wrote).await?;
             }
         }

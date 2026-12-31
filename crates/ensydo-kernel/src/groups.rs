@@ -336,7 +336,7 @@ pub async fn accept_group_invitation<St: StorageAdapter, T: Transport, Sh: Shell
         }
         // A bad or replayed invitation, or a list this user is in already: nothing to take.
         if let Ok(message) = take_invitation(engine, share, verified).await {
-            taken.push(message.space_id.clone());
+            taken.push((message.space_id.clone(), share.viewer));
         }
     }
     // The lists' records must be here before the server counts us as a member.
@@ -354,8 +354,11 @@ pub async fn accept_group_invitation<St: StorageAdapter, T: Transport, Sh: Shell
     if take {
         trust_contact(engine, from, verified).await?;
     }
-    for id in &taken {
-        vouch_for_self(engine, id).await?;
+    for (id, viewer) in &taken {
+        // (A viewer can't write in the list, as in `join_list`.)
+        if !viewer {
+            vouch_for_self(engine, id).await?;
+        }
     }
     Ok(true)
 }

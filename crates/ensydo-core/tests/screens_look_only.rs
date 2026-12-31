@@ -1,13 +1,12 @@
 //! A list the user may only look at (TZUZD20X), on the screens: it's there with its tasks, and
 //! nothing on it offers what the server would refuse.
 #![cfg(feature = "screens")]
-#![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
 
 use ensydo_core::screens::commands::{self, Command};
 use ensydo_core::screens::list::{self, ListLook};
 use ensydo_core::screens::quick_add::{QuickAddInput, preview};
 use ensydo_core::screens::zone::Tz;
-use ensydo_core::screens::{Cx, Language, board, browse, quick_edit};
+use ensydo_core::screens::{Cx, Language, board, browse, quick_edit, watch};
 use ensydo_kernel::view::{ListOwners, Record, ViewData, ViewOptions, project};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -155,6 +154,18 @@ fn nothing_goes_into_it() {
     };
     assert!(lists(false).contains("trip"));
     assert!(!lists(true).contains("trip"));
+}
+
+// @feature:share.look-only @feature:capture.watch
+#[test]
+fn the_watch_adds_nothing_there() {
+    let lists = |look| -> Vec<String> {
+        let w = watch::build(&view(look), None, &cx(), &[]);
+        w.lists.into_iter().map(|l| l.id).collect()
+    };
+    assert!(lists(false).iter().any(|l| l == "trip"));
+    assert!(lists(true).iter().any(|l| l == "work"));
+    assert!(!lists(true).iter().any(|l| l == "trip"));
 }
 
 // @feature:share.look-only

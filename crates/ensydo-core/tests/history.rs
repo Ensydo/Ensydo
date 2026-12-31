@@ -641,6 +641,9 @@ fn others_lists_are_left_and_a_viewer_deletes_nothing_for_good() {
     assert_eq!(s["lists"][0]["id"], "l2");
     assert!(s["lists"][0].get("owned").is_none());
     assert!(s["tasks"][0].get("canPurge").is_none());
+    assert!(s["lists"][0].get("lookOnly").is_none());
+    let viewed = world_in(&json!([space("l2", "viewer")])).screen(&ScreenKey::Trash);
+    assert_eq!(viewed["lists"][0]["lookOnly"], true);
     // Empty trash has nothing it may delete.
     assert!(s.get("emptyLists").is_none() && s.get("emptyTasks").is_none());
 }

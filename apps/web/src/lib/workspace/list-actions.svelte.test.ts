@@ -3,8 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 // (The real ones reach SvelteKit's runtime.)
 vi.mock('#lib/undo.js', () => ({ undoable: () => {}, deferred: () => {} }));
 vi.mock('#lib/feedback.svelte.js', () => ({ feedback: { note: () => {} } }));
-vi.mock('#lib/app.svelte.js', () => ({ app: { tagColors: {}, setTagColors: () => {} } }));
+vi.mock('#lib/app.svelte.js', () => ({
+  app: { tagColors: {}, setTagColors: () => {}, spaces: spacesNow },
+}));
 vi.mock('#lib/tips.svelte.js', () => ({ tips: {} }));
+/** The lists' roles */
+const spacesNow = vi.hoisted(() => [] as { id: string; role: string }[]);
 /** The changes written to a new list after it's made */
 const listWrites = vi.hoisted(() => [] as Record<string, unknown>[]);
 /** `updateFilter`'s arguments: the ID, the changes and what they were made over */
@@ -220,5 +224,21 @@ describe('ListActions tags', () => {
     ]);
     // In one write, not one per task (gtxA0Pmu).
     expect(writes.n).toBe(1);
+  });
+});
+
+// @feature:share.look-only
+describe('ListActions takesList', () => {
+  it('offers no list of one’s own an area one may only look at', () => {
+    spacesNow.splice(0, 9, { id: 'club', role: 'viewer' }, { id: 'home', role: 'editor' });
+    const actions = setUp().lists;
+    vi.spyOn(actions, 'ownsList').mockImplementation((l) => l.id === 'mine');
+    const takes = (area: string, id: string, parent: string | null = null) =>
+      actions.takesList({ id: area }, { id, parent });
+    expect(takes('home', 'mine')).toBe(true);
+    expect(takes('club', 'mine')).toBe(false);
+    expect(takes('club', 'mine', 'club')).toBe(true); // Where it is.
+    expect(takes('club', 'lent')).toBe(true); // Someone else's: only this user's sidebar.
+    spacesNow.length = 0;
   });
 });

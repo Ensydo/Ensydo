@@ -610,6 +610,20 @@ describe('a list shared with a group to look at only', () => {
     return { world, g, ann, bob, cy, group, join, area, trip, share };
   }
 
+  it('takes in no list of someone who may only look at the area', async () => {
+    const { world, ann, bob, area, share } = await home();
+    await share(area, 'viewer');
+    await bob.accept();
+    await bob.housekeeping();
+    const own = await createList(bob.engine, { name: 'Diary', order: 'a1' });
+    await bob.engine.sync();
+    await expect(
+      nestList(bob.s, await bob.lists(), await listOf(bob, own), area),
+    ).rejects.toMatchObject({ name: 'LookOnlyError' });
+    expect((await listOf(bob, own)).parent ?? null).toBeNull();
+    expect(world.roleOf(own, ann.id)).toBeUndefined();
+  });
+
   it('brings its people in to look, in the lists inside too, whoever joins later as well', async () => {
     const { world, g, ann, bob, cy, group, join, area, trip, share } = await home();
     await share(area, 'viewer');
@@ -619,6 +633,9 @@ describe('a list shared with a group to look at only', () => {
     for (const p of [bob, cy])
       for (const list of [area, trip]) expect(world.roleOf(list, p.id)).toBe('viewer');
     expect([...g.looks].sort()).toEqual([`${area}:${group}`, `${trip}:${group}`].sort());
+
+    // They wrote nothing there: who looks can't, so it would wait forever.
+    for (const p of [bob, cy]) expect(await p.engine.storage.dirty()).toEqual([]);
 
     // A list put inside later: the same, and for someone in the area directly, their own role.
     const dee = g.wire(await world.user('dee'));

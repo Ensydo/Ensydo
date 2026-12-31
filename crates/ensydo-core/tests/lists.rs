@@ -2909,6 +2909,33 @@ fn a_new_list_into_a_shared_area_is_shared_there() {
     assert!(plain.get("into").is_none(), "{plain}");
 }
 
+// Made where the user may only look (the + of such an area): a list of their own, at the top.
+// @feature:lists.create @feature:share.look-only
+#[test]
+fn a_new_list_goes_into_no_area_only_to_look_at() {
+    let mut w = world(&[area("a7")]);
+    spaces(&mut w, &[("a7", "viewer", 2)]);
+    let (made, _, error) = done(&w.lists(ListsEvent::Create {
+        now: NOON,
+        name: "Plans".into(),
+        icon: None,
+        color: None,
+        board: false,
+        template: None,
+        into: Some("a7".into()),
+        for_routine: false,
+    }));
+    assert_eq!(error, None);
+    let id = made.unwrap();
+    assert!(w.fields(&id).get("parent").is_none_or(Value::is_null));
+    assert_eq!(placed(&w, &id).filter(|p| !p.is_null()), None);
+    assert!(
+        !w.asked.iter().any(|p| p.contains("/members")),
+        "{:?}",
+        w.asked
+    );
+}
+
 fn list_key(id: &str) -> ScreenKey {
     ScreenKey::List {
         id: id.into(),

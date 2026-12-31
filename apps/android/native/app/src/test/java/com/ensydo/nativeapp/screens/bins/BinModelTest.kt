@@ -38,6 +38,18 @@ class BinModelTest {
         assertEquals(12, m.lists.single().tasks)
     }
 
+    // @feature:share.look-only
+    @Test
+    fun readsWhichListsAreOnlyToLookAt() {
+        val m = BinModel.parse(
+            JSONObject(
+                """{"screen":"archive","lists":[{"id":"l1","name":"A","icon":{"kind":"lucide","name":"list"},"color":null,"tasks":0,"lookOnly":true},""" +
+                    """{"id":"l2","name":"B","icon":{"kind":"lucide","name":"list"},"color":null,"tasks":0}]}""",
+            ),
+        )
+        assertEquals(listOf(true, false), m.lists.map { it.lookOnly })
+    }
+
     // @feature:tasks.delete
     @Test
     fun readsTheTrashsTasks() {

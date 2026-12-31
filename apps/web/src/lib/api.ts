@@ -199,7 +199,11 @@ export async function invitePending(
   }
   if (status === 403 && (await isUnconfirmed(res))) throw new EmailUnconfirmedError();
   if (!res.ok) throw new Error(`pending invite: ${status}`);
-  const sent = (await res.json()) as PendingInviteResult;
+  // (An answer that can't be read says no role: to look only, it's taken back below.)
+  const sent = (await res.json().catch((err: unknown) => {
+    if (role === 'viewer') return {};
+    throw err;
+  })) as PendingInviteResult;
   if (role === 'viewer' && sent.role !== 'viewer') {
     const address = email.trim().toLowerCase();
     const { pending } = await getMembers(spaceId);

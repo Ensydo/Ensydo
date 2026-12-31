@@ -116,6 +116,9 @@
   const data = (getWorkspace() as ReturnType<typeof getWorkspace> | undefined)?.data;
 
   let started = $state(false);
+  /** Only to look at (TZUZD20X): nothing to write here, nor to change of what this user wrote */
+  const looks = $derived(!!task.lookOnly);
+  const own = (author: string) => author === me && !looks;
   /** The field's editor, and the one of a comment being edited */
   let fieldEditor = $state<Editor | null>(null);
   let editEditor = $state<Editor | null>(null);
@@ -856,7 +859,7 @@
     {/if}
   </div>
 {/if}
-{#if (composer && !app.guest) || started || task.comments.length}
+{#if (composer && !app.guest) || (started && !looks) || task.comments.length}
   <section
     bind:this={section}
     class="mt-2 flex shrink-0 flex-col gap-3"
@@ -918,7 +921,7 @@
                 {#if copiedId === c.id}<Check />{:else}<Link2 />{/if}
               </Button>
             {/if}
-            {#if c.author === me && editingId !== c.id}
+            {#if own(c.author) && editingId !== c.id}
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger>
                   {#snippet child({ props })}
@@ -978,9 +981,9 @@
             <AttachmentList
               attachments={c.attachments}
               listId={task.listId}
-              onedit={c.author === me ? (a) => void editPicture(c.id, a) : undefined}
-              textOf={c.author === me ? c.id : undefined}
-              ondraw={c.author === me
+              onedit={own(c.author) ? (a) => void editPicture(c.id, a) : undefined}
+              textOf={own(c.author) ? c.id : undefined}
+              ondraw={own(c.author)
                 ? (a) => void openDrawing({ id: c.id, taskId: task.id, listId: task.listId }, a)
                 : undefined}
               small
@@ -990,8 +993,8 @@
       </article>
     {/each}
   </section>
-  <!-- A list's read-only page (app.guest): nothing to write. -->
-  {#if !app.guest}
+  <!-- A list's read-only page (app.guest), or one to look at: nothing to write. -->
+  {#if !app.guest && !looks}
     <!-- While writing it stays at the bottom of what scrolls (above the keyboard on phones, which
        the details end at), and goes back below the comments when done: same size either way, so
        nothing moves. No line above it while there's something under it: the details' fade ends

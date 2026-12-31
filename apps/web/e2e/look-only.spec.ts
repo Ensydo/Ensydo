@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { test, setUp, emailOf, syncNow, tasks, saved, toast } from './helpers';
+import { test, setUp, emailOf, openHistory, syncNow, tasks, saved, toast } from './helpers';
 
 /*
  * Lists someone may only look at (TZUZD20X): the owner chooses "Can change" or "Can look" for each
@@ -119,13 +119,32 @@ test('made someone who can only look while offline: what they wrote is a draft',
   const ctxA = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const ann = await ctxA.newPage();
   await setUp(ann, annName, async (s) => {
-    const trip = await s.list('Trip', { tasks: [{ title: 'Pack bags', body: 'Socks' }] });
+    const trip = await s.list('Trip', {
+      tasks: [
+        { title: 'Pack bags', body: 'Socks' },
+        { title: 'Rent a car', deletedAt: new Date().toISOString() },
+      ],
+    });
     await s.share(trip, bob);
     s.open(trip);
   });
   await syncNow(bob);
   await inSidebar(bob, 'Trip').click();
   await expect(tasks(bob)).toHaveCount(1);
+
+  // A comment of his own, while he may change the list.
+  await tasks(bob).getByTestId('task-title').click();
+  const detail = bob.getByTestId('task-detail');
+  const comment = detail.getByLabel('Add a comment');
+  await detail.getByTestId('detail-more').click();
+  await bob.getByTestId('add-comment').click();
+  await comment.fill('Got mine');
+  await comment.press('Enter');
+  await expect(detail.getByTestId('comment')).toContainText('Got mine');
+  await expect(detail.getByRole('button', { name: 'Comment menu' })).toHaveCount(1);
+  await bob.keyboard.press('Escape');
+  await saved(bob);
+  await syncNow(bob);
 
   // Bob writes in the train, while Ann lets him only look.
   await ctxB.setOffline(true);
@@ -152,6 +171,10 @@ test('made someone who can only look while offline: what they wrote is a draft',
   await tasks(bob).click();
   await expect(bob.getByTestId('task-detail')).toContainText('Socks');
   await expect(bob.getByTestId('task-detail')).not.toContainText('tent');
+  // His comment is there to read: no menu to change or delete it, and no field for another.
+  await expect(detail.getByTestId('comment')).toContainText('Got mine');
+  await expect(detail.getByRole('button', { name: 'Comment menu' })).toHaveCount(0);
+  await expect(comment).toHaveCount(0);
   await bob.keyboard.press('Escape');
 
   // His words are in Drafts, over a reload too.
@@ -160,6 +183,11 @@ test('made someone who can only look while offline: what they wrote is a draft',
   await expect(draft.getByTestId('draft-changes')).toContainText('and the tent');
   await bob.reload();
   await expect(draft.getByTestId('draft-changes')).toContainText('and the tent');
+  // What's in the Trash of that list stays as it is.
+  await openHistory(bob, 'Trash');
+  const trashed = bob.getByTestId('trashed').filter({ hasText: 'Rent a car' });
+  await expect(trashed).toHaveCount(1);
+  await expect(trashed.getByRole('button')).toHaveCount(0);
   // Ann never got them.
   await syncNow(bob);
   await ann.keyboard.press('Escape');

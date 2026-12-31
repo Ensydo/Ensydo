@@ -17,6 +17,7 @@ use serde_json::Value;
 
 use super::Cx;
 use super::arrange::plain_title;
+use super::browse::changeable;
 use super::glance::time_format;
 use super::list::sections_of;
 use super::notes::note_preview;
@@ -270,8 +271,8 @@ pub(super) fn concerns(t: &Obj) -> bool {
     is_task(t)
 }
 
-/// What the watch shows now. `spaces` say which lists the user owns and which they only watch
-/// (nothing can be added to those).
+/// What the watch shows now. `spaces` say which lists the user owns. One they may only look at
+/// (`changeable`) takes no new task.
 #[must_use]
 pub fn build(view: &ViewData, settings: Option<&Obj>, cx: &Cx, spaces: &[SpaceInfo]) -> Watch {
     let today = cx.today.as_str();
@@ -309,6 +310,7 @@ pub fn build(view: &ViewData, settings: Option<&Obj>, cx: &Cx, spaces: &[SpaceIn
     });
     let others = labelled_lists(view, spaces)
         .into_iter()
+        .filter(|(id, _)| changeable(view, id))
         .map(|(id, label)| WatchList {
             id,
             name: cut(&label.name, MAX_TITLE),

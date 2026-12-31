@@ -676,6 +676,10 @@ fn area_ask(
     if to == here || parent == to || role_in(spaces, id) != SpaceRole::Owner {
         return None;
     }
+    // (Into an area the user may only look at it doesn't go: refused, nothing to ask.)
+    if to.is_some_and(|to| role_in(spaces, to) == SpaceRole::Viewer) {
+        return None;
+    }
     let shared_area = |x: &str| {
         area_lists
             .iter()
@@ -696,7 +700,8 @@ fn area_ask(
 /// shows in now marked `here`: every live area, each with the question the web's `moveToArea`
 /// asks first when the move changes who sees a list the user owns (AreaMoveDialog: into an area
 /// shared with others, or out of the shared area that shares it). None for an area, the Inbox,
-/// or a list that's gone. `spaces`: the stored roles and members.
+/// or a list that's gone. Areas the user may only look at take no list of theirs, so those aren't
+/// offered for one (TZUZD20X). `spaces`: the stored roles and members.
 #[must_use]
 pub fn move_targets(view: &ViewData, spaces: &[SpaceInfo], id: &str) -> Vec<MoveTarget> {
     let Some(list) = view.all_lists.get(id) else {
@@ -724,6 +729,9 @@ pub fn move_targets(view: &ViewData, spaces: &[SpaceInfo], id: &str) -> Vec<Move
     area_lists
         .iter()
         .filter(|a| a.is_area && !a.archived && !a.deleted)
+        .filter(|a| {
+            !mine(id) || Some(a.id.as_str()) == here || role_in(spaces, &a.id) != SpaceRole::Viewer
+        })
         .map(|a| MoveTarget {
             id: a.id.clone(),
             name: a.name.clone(),

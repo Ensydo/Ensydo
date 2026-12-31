@@ -646,6 +646,31 @@ fn move_to_area_asks_about_the_moves_that_change_who_sees_the_list() {
     assert!(targets("inbox").is_empty());
 }
 
+// An area the user may only look at takes no list of theirs: its people would get it. Someone
+// else's list only moves in the user's own sidebar.
+// @feature:share.look-only
+#[test]
+fn an_area_only_to_look_at_is_offered_to_no_list_of_ones_own() {
+    let mut r = base();
+    r.push(area("home", "b1"));
+    r.push(area("club", "b2"));
+    r.push(in_area("garden", "c1", "home"));
+    r.push(list("lent", "c3", false));
+    let spaces = spaces(&json!([
+        { "id": "club", "kind": "list", "role": "viewer", "members": 3 },
+        { "id": "lent", "kind": "list", "role": "editor", "members": 2 }
+    ]));
+    let v = view_of(r);
+    let targets = |id: &str| -> Vec<String> {
+        browse::move_targets(&v, &spaces, id)
+            .into_iter()
+            .map(|t| t.id)
+            .collect()
+    };
+    assert_eq!(targets("garden"), ["home"]);
+    assert_eq!(targets("lent"), ["home", "club"]);
+}
+
 #[test]
 fn archived_and_routine_lists_are_left_out() {
     let mut r = base();

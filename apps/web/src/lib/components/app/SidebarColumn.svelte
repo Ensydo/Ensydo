@@ -34,7 +34,7 @@
   import type { Attachment } from 'svelte/attachments';
   import { VIEW_COLOURS } from '#lib/lists.js';
   import { touchOnly } from '#lib/pointer.js';
-  import { groupKeys, showsAreas, sidebarAreas } from '#lib/areas.svelte.js';
+  import { groupKeys, onlyLooks, showsAreas, sidebarAreas } from '#lib/areas.svelte.js';
   import { areaListDrag } from '#lib/area-drag.svelte.js';
   import { DEFAULT_AREA, SHARED_WITH_YOU, type AreaGroup } from '@ensydo/kernel';
   import AreaSortable from './AreaSortable.svelte';
@@ -527,7 +527,7 @@
     >
       <ChevronRight class="motion-chevron size-4 {folded ? '' : 'rotate-90'}" />
     </Sidebar.FoldButton>
-    {#if a && !touch}
+    {#if a && !touch && !onlyLooks(a.id)}
       <!-- New list in this area, as the area menu's New list here; left of the ⋯ -->
       <Sidebar.MenuAction
         aria-label={m.area_new_list()}

@@ -172,8 +172,10 @@ private fun BinTaskRow(task: BinTask, onRestore: () -> Unit, onPurge: (() -> Uni
             Txt(task.title.ifEmpty { stringResource(R.string.untitled) }, Type.rowTitle, c.foreground, maxLines = 12)
             Txt(where, Type.body, c.mutedForeground, maxLines = 2)
         }
-        IconButton(onClick = onRestore, modifier = Modifier.testTag("restore-${task.id}").semantics { contentDescription = label }) {
-            Ico(LucidePaths.Undo2, c.mutedForeground)
+        if (task.canPurge) {
+            IconButton(onClick = onRestore, modifier = Modifier.testTag("restore-${task.id}").semantics { contentDescription = label }) {
+                Ico(LucidePaths.Undo2, c.mutedForeground)
+            }
         }
         if (onPurge != null) PurgeButton(task.id, stringResource(R.string.purge_task), onPurge)
     }
@@ -209,8 +211,10 @@ private fun BinRow(list: BinList, trash: Boolean, onOpen: (() -> Unit)?, onResto
                 Txt(list.name.ifEmpty { stringResource(R.string.untitled) }, Type.rowTitle, c.foreground)
                 if (line != null) Txt(line, Type.body, c.mutedForeground, maxLines = 2)
             }
-            IconButton(onClick = onRestore, modifier = Modifier.testTag("restore-${list.id}").semantics { contentDescription = label }) {
-                Ico(if (trash) LucidePaths.Undo2 else LucidePaths.ArchiveRestore, c.mutedForeground)
+            if (!list.lookOnly) {
+                IconButton(onClick = onRestore, modifier = Modifier.testTag("restore-${list.id}").semantics { contentDescription = label }) {
+                    Ico(if (trash) LucidePaths.Undo2 else LucidePaths.ArchiveRestore, c.mutedForeground)
+                }
             }
             // Only its owner deletes a list for good; the others leave it.
             if (onPurge != null && list.owned) {

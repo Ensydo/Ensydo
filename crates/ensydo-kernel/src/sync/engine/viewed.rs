@@ -294,13 +294,21 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.queue(meta::LOOK_ONLY).await
     }
 
-    /// The user was told `told` ([`Self::look_only`]). What came since stays to be told.
+    /// The user was told `told` ([`Self::look_only`]). What came since, in the same list too, stays
+    /// to be told, and only that.
     ///
     /// # Errors
     /// When storage fails.
     pub async fn forget_look_only(&self, told: &[LookOnly]) -> Result<()> {
         self.update_queue::<LookOnly>(meta::LOOK_ONLY, |mut all| {
-            all.retain(|l| !told.contains(l));
+            for t in told {
+                for l in all.iter_mut().filter(|l| l.space_id == t.space_id) {
+                    l.kept.retain(|id| !t.kept.contains(id));
+                    l.lost.retain(|id, _| !t.lost.contains_key(id));
+                    l.back &= !t.back;
+                }
+            }
+            all.retain(|l| l.back || !(l.kept.is_empty() && l.lost.is_empty()));
             all
         })
         .await

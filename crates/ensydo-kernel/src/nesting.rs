@@ -846,6 +846,13 @@ pub async fn nest_list<S: Sharer>(
     if let Some(parent) = parent
         && owns(engine, &list.id).await?
     {
+        // Into one the user may only look at: nothing of theirs goes in there (TZUZD20X), and
+        // its people would get this list.
+        if list.shared_parent.as_deref() != Some(parent)
+            && role_in(engine, parent).await? == SpaceRole::Viewer
+        {
+            return Err(EngineError::LookOnly.into());
+        }
         let people = invitees_of(s, parent).await;
         // Offline, a shared parent still takes it in; it's shared the next time it's moved or
         // the parent is shared.

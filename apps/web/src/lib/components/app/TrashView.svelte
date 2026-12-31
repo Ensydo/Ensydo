@@ -7,6 +7,7 @@
   import X from '@lucide/svelte/icons/x';
   import { TRASH_DAYS } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { onlyLooks } from '#lib/areas.svelte.js';
   import { daysLeft, type List as ListT, type Task, type View } from '#lib/tasks.js';
   import WindowedRows from './WindowedRows.svelte';
 
@@ -49,20 +50,22 @@
 </script>
 
 {#snippet actions(
-  restore: () => void,
+  restore: (() => void) | null,
   purge: (() => void) | null,
   what: 'task' | 'list',
   leave?: () => void,
 )}
-  <Button
-    variant="ghost"
-    size="icon-sm"
-    {...tip(m.restore())}
-    aria-label={what === 'task' ? m.restore_task() : m.restore_list()}
-    onclick={restore}
-  >
-    <Undo2 />
-  </Button>
+  {#if restore}
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      {...tip(m.restore())}
+      aria-label={what === 'task' ? m.restore_task() : m.restore_list()}
+      onclick={restore}
+    >
+      <Undo2 />
+    </Button>
+  {/if}
   {#if purge}
     <Button
       variant="destructive-tint"
@@ -103,7 +106,7 @@
           </div>
         </div>
         {@render actions(
-          () => onrestorelist(l),
+          onlyLooks(l.id) ? null : () => onrestorelist(l),
           ownsList(l) ? () => onpurgelist(l) : null,
           'list',
           () => onleavelist(l),
@@ -120,7 +123,8 @@
             </div>
           </div>
           {@render actions(
-            () => onrestoretask(t),
+            // (Who may delete it for good may restore it: anyone but a viewer.)
+            canPurgeTask(t) ? () => onrestoretask(t) : null,
             canPurgeTask(t) ? () => onpurgetask(t) : null,
             'task',
           )}

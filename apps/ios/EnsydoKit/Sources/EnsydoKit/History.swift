@@ -13,6 +13,8 @@ public struct Bin: Hashable, Sendable, Decodable {
     public let daysLeft: Int?
     /// In the trash: the user's own, to delete for good.
     public let owned: Bool?
+    /// The user may only look at it: no restoring it.
+    public let lookOnly: Bool?
   }
   public struct Item: Hashable, Sendable, Decodable, Identifiable {
     public let id: String
@@ -20,7 +22,7 @@ public struct Bin: Hashable, Sendable, Decodable {
     /// Nil: a list that isn't there any more.
     public let list: String?
     public let daysLeft: Int
-    /// The user may delete it for good.
+    /// The user may delete it for good, and restore it.
     public let canPurge: Bool?
   }
   public let lists: [List]

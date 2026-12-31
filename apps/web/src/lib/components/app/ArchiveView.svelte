@@ -8,6 +8,7 @@
   import { RowButton } from '#lib/components/ui/row-button/index.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import ListIcon from './ListIcon.svelte';
+  import { onlyLooks } from '#lib/areas.svelte.js';
 
   const { data, nav, lists } = getWorkspace();
   const { show } = nav;
@@ -25,15 +26,17 @@
           <span class="truncate">{l.name || m.untitled()}</span>
           <span class="text-muted-foreground text-xs">{l.open.length || ''}</span>
         </RowButton>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          {...tip(m.unarchive_list())}
-          aria-label={m.unarchive_list()}
-          onclick={() => void lists.archiveList(l, false)}
-        >
-          <Undo2 />
-        </Button>
+        {#if !onlyLooks(l.id)}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            {...tip(m.unarchive_list())}
+            aria-label={m.unarchive_list()}
+            onclick={() => void lists.archiveList(l, false)}
+          >
+            <Undo2 />
+          </Button>
+        {/if}
       </li>
     {/each}
   </ul>

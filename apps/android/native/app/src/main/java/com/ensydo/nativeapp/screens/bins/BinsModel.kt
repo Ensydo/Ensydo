@@ -19,6 +19,8 @@ data class BinList(
     val daysLeft: Int?,
     /** In the Trash: the user owns it, so it can be deleted for good; else only left. */
     val owned: Boolean = false,
+    /** The user may only look at it: no restoring it, nor out of the Archive. */
+    val lookOnly: Boolean = false,
 )
 
 /** A task in the Trash (the core's `bins.rs` `BinTask`). */
@@ -31,7 +33,7 @@ data class BinTask(
     val list: String?,
     /** Whole days until it's deleted for good. */
     val daysLeft: Int,
-    /** The user may delete it for good (not a viewer of its list). */
+    /** The user may delete it for good, and restore it (not a viewer of its list). */
     val canPurge: Boolean = false,
 )
 
@@ -63,6 +65,7 @@ data class BinModel(
                         tasks = l.optInt("tasks"),
                         daysLeft = if (l.has("daysLeft")) l.getInt("daysLeft") else null,
                         owned = l.optBoolean("owned"),
+                        lookOnly = l.optBoolean("lookOnly"),
                     )
                 },
                 json.optJSONArray("tasks")?.let { tasks ->
