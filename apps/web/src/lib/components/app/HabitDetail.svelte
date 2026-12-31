@@ -55,6 +55,7 @@
   import ColorSwatches from './ColorSwatches.svelte';
   import IconChooser from './IconChooser.svelte';
   import SheetMenu from './SheetMenu.svelte';
+  import SheetDone from './SheetDone.svelte';
   import * as Popover from '#lib/components/ui/popover/index.js';
   import { MenuSheet, menuParts, type MenuKind } from './menu-sheet/index.js';
   import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
@@ -255,6 +256,7 @@
         testid="habit-detail-icon-sheet"
         sheet
       >
+        {#snippet action()}<SheetDone onclick={() => (iconOpen = false)} />{/snippet}
         <div class="px-3 pb-2">{@render chooser()}</div>
       </SheetMenu>
     {:else}

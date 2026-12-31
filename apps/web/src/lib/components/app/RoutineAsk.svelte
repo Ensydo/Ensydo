@@ -17,6 +17,7 @@
   import BottomSheet from './BottomSheet.svelte';
   import MemberAvatar from './MemberAvatar.svelte';
   import RoutineAmount from './RoutineAmount.svelte';
+  import SheetDone from './SheetDone.svelte';
 
   /**
    * What a routine's tap asks before it writes, and its Add sheet (HabitUi.ask, 4hmBGNL8): a
@@ -191,7 +192,11 @@
     }}
   >
     <div class="flex flex-col gap-4 pb-4" data-kind={shown?.kind}>
-      <h2 class="text-foreground text-base font-semibold">{title}</h2>
+      <div class="flex items-center gap-2">
+        <h2 class="text-foreground min-w-0 flex-1 text-base font-semibold">{title}</h2>
+        <!-- An amount may be one of several; the others close with their answer. -->
+        {#if shown?.kind === 'add'}<SheetDone onclick={close} />{/if}
+      </div>
       {@render body()}
     </div>
   </BottomSheet>
