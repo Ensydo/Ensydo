@@ -1021,6 +1021,16 @@ pub(crate) fn repeat_facts(rule: &Rule, start: &str, today: &str) -> RepeatFacts
     facts
 }
 
+/// Only the first of the quick days that is the task's: on a Sunday tomorrow is next Monday too,
+/// and two chosen days side by side read as two dates.
+fn one_on(mut days: Vec<QuickDay>) -> Vec<QuickDay> {
+    let first = days.iter().position(|d| d.on);
+    for (i, day) in days.iter_mut().enumerate() {
+        day.on = Some(i) == first;
+    }
+    days
+}
+
 /// The When picker's facts (`DueEditor.svelte`'s `tiles`, `deadlineTiles`, `countdown`, and
 /// the repeat page's).
 pub(crate) fn picker(t: &Obj, cx: &Cx) -> Picker {
@@ -1050,6 +1060,7 @@ pub(crate) fn picker(t: &Obj, cx: &Cx) -> Picker {
         note: None,
     })
     .collect();
+    let quick = one_on(quick);
     let friday = next_weekday(5, &tomorrow);
     let deadline = t
         .get("deadline")
@@ -1076,6 +1087,7 @@ pub(crate) fn picker(t: &Obj, cx: &Cx) -> Picker {
         date,
     })
     .collect();
+    let deadline_quick = one_on(deadline_quick);
     let week_end = add_days(today, 7.0);
     let countdown = deadline
         .filter(|d| *d > today && *d <= week_end.as_str())
