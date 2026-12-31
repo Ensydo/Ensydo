@@ -68,6 +68,15 @@ for (const phone of [false, true])
     await expect(names).toHaveText(['Drink water', 'Stretch', 'Read']);
     await settled(a);
     expect(await clippedEdges(a, '[data-testid=today-habits]')).toEqual([]);
+    // Nor does the row cut off the keyboard's focus mark, on a circle, a name or the last one.
+    for (const focused of [check, names.first(), block.getByTestId('list-habits-add')]) {
+      await focused.focus();
+      await a.keyboard.press('Shift+Tab');
+      await a.keyboard.press('Tab');
+      await expect(focused).toBeFocused();
+      await expect(focused).toHaveCSS('outline-style', 'solid');
+      expect(await clippedEdges(a, '[data-testid=today-habits]')).toEqual([]);
+    }
 
     // Its name opens its details.
     await water.getByTestId('list-habit-name').click();
@@ -85,6 +94,32 @@ for (const phone of [false, true])
     await expect(a.getByTestId('habit')).toHaveCount(3);
     await ctx.close();
   });
+
+// @feature:habits.today-strip
+test('an amount says how far it is in its short name’s place, and nothing below moves', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-circles-amount-${Date.now()}`, async (s) => {
+    await s.tasks(s.inbox, [{ title: 'Pay rent', start: { date: localDay(0), time: null } }]);
+    await createHabit(s.engine, {
+      name: 'Read',
+      order: 'a0',
+      startDate: localDay(-3),
+      often: { type: 'times', per: 'day', count: 1 },
+      amount: { target: 20, unit: 'pages', step: 5 },
+    });
+    s.open('/today');
+  });
+  const task = a.getByTestId('task').first();
+  await settled(a);
+  const before = (await task.boundingBox())!;
+  await circle(a, 'Read').getByTestId('habit-check').click();
+  await expect(a.getByTestId('list-habit-name')).toHaveText('5 / 20 pages');
+  expect((await task.boundingBox())!.y).toBe(before.y);
+  await ctx.close();
+});
 
 // More than fit scroll sideways: the page itself never does, and the last one can be reached.
 // @feature:habits.today-strip
