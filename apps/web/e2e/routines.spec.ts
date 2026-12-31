@@ -73,6 +73,22 @@ test('routines: log an amount, log and undo a slip, chores due and overdue, Toda
   await add.getByTestId('routine-amount-field').press('Enter');
   await expect(add.getByTestId('habit-day-count')).toHaveText('12 / 20 pages');
   await expect(read.getByTestId('habit-card-progress')).toHaveText('12 / 20 pages');
+  // Typed and closed: its X and Escape drop it, a click beside the dialog counts it (9Y3J7A58).
+  const closes = async (way: () => Promise<void>, progress: string) => {
+    await way();
+    await expect(add).toHaveCount(0);
+    await expect(read.getByTestId('habit-card-progress')).toHaveText(progress);
+    await detail.getByTestId('routine-add-open').click();
+    await expect(add.getByTestId('habit-day-count')).toHaveText(progress);
+  };
+  await add.getByTestId('routine-amount-field').fill('9');
+  await closes(() => add.getByRole('button', { name: 'Close' }).click(), '12 / 20 pages');
+  await add.getByTestId('routine-amount-field').fill('9');
+  await closes(() => a.keyboard.press('Escape'), '12 / 20 pages');
+  await add.getByTestId('routine-amount-field').fill('9');
+  await closes(() => a.mouse.click(5, 5), '9 / 20 pages');
+  await add.getByTestId('routine-amount-field').fill('12');
+  await add.getByTestId('routine-amount-field').press('Enter');
   await add.getByRole('button', { name: '+5', exact: true }).click();
   await expect(add.getByTestId('habit-day-count')).toHaveText('17 / 20 pages');
   await add.getByTestId('routine-add-all').click();
@@ -265,6 +281,28 @@ test('phone: a long press on the ring opens Add; a slip asks in a sheet', async 
   await add.getByTestId('sheet-done').tap();
   await expect(add).toHaveCount(0);
   await expect(ring).toHaveAttribute('data-amount', '12');
+  // A tap beside the sheet counts it too; what closes it otherwise and Skip drop it.
+  const type = async (n: string) => {
+    if ((await add.count()) === 0) await sheet.getByTestId('routine-add-open').tap();
+    await add.getByTestId('routine-amount-field').fill(n);
+  };
+  await type('14');
+  await a.touchscreen.tap(195, 40);
+  await expect(add).toHaveCount(0);
+  await expect(ring).toHaveAttribute('data-amount', '14');
+  await type('99');
+  await a.keyboard.press('Escape');
+  await expect(add).toHaveCount(0);
+  await expect(ring).toHaveAttribute('data-amount', '14');
+  await type('99');
+  await add.getByRole('button', { name: 'Skip this day' }).tap();
+  await expect(add.getByRole('button', { name: "Don't skip" })).toBeVisible();
+  await type('99');
+  await add.getByRole('button', { name: "Don't skip" }).tap();
+  await expect(add.getByRole('button', { name: 'Skip this day' })).toBeVisible();
+  await expect(add.getByTestId('routine-amount-field')).toHaveValue('0');
+  await add.getByTestId('sheet-done').tap();
+  await expect(add).toHaveCount(0);
   await expect(sheet).toBeVisible();
   await a.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
