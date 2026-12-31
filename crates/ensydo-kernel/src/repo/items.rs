@@ -131,7 +131,7 @@ pub async fn create_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     let write =
         |cur: Option<&Obj>, r: &RecordRef| match placed.sections.iter().find(|(s, _)| s.id == r.id)
         {
-            Some((_, s)) => shopping::made_or_back(cur, &r.id, || s.clone(), &mut |p| next(p)),
+            Some((_, s)) => shopping::made_or_back(cur, s, &mut |p| next(p)),
             None => Ok(payload.clone()),
         };
     engine.write_many(&refs, write, true).await?;

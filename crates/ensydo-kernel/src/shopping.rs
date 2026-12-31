@@ -6,7 +6,7 @@
 
 mod words;
 
-pub use words::{WordList, Words, word_list};
+pub use words::{Lookup, WordList, Words, word_list};
 
 use unicode_normalization::char::{canonical_combining_class, decompose_canonical};
 
@@ -222,7 +222,7 @@ impl Thing {
     #[must_use]
     pub fn key(&self) -> Option<String> {
         let key = self.words.join(" ");
-        (key.chars().count() <= KEY_MAX && key.chars().any(char::is_alphabetic)).then_some(key)
+        (key.chars().nth(KEY_MAX).is_none() && key.chars().any(char::is_alphabetic)).then_some(key)
     }
 }
 
