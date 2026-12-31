@@ -530,7 +530,16 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
   public let deadlineReminders: [Reminder]
   public let reminderChoices: ReminderChoices
   public let deadlineReminderChoices: ReminderChoices
+  /// How often its reminders ask until it's done or put off, in minutes; nil: they come once.
+  public let askEvery: Int?
+  public let askChoices: [AskChoice]
   public var id: String { row.id }
+
+  /// How often a reminder can ask: every so many minutes, and for how many at most.
+  public struct AskChoice: Hashable, Sendable, Decodable {
+    public let every: Int
+    public let endsAfter: Int
+  }
 }
 
 /// A repeat rule in facts, which the app words.

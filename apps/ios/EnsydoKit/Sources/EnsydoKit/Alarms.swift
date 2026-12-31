@@ -27,6 +27,21 @@ public struct Alarms: Hashable, Sendable, Decodable {
     public let local: String?
     /// Nil when that isn't in the core's view.
     public let subject: Subject?
+    /// Its task keeps asking until it's done or put off; nil: it comes once.
+    public var asked: Asked? = nil
+  }
+
+  /// Where a reminder that keeps asking stands (`alarms::Asked`); its times are `HH:MM`.
+  // @feature:reminders.ask-until-done
+  public struct Asked: Hashable, Sendable, Codable {
+    /// How many times it asked, this one included: 1 is the reminder itself.
+    public let times: Int
+    public let first: String
+    public let now: String
+    /// Nil: this is the last time.
+    public let next: String?
+    /// How long after this one it asks again (ms).
+    let nextIn: Double?
   }
 
   /// A morning's word on what's overdue then.

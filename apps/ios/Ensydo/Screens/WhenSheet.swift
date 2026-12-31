@@ -5,6 +5,7 @@ import SwiftUI
 enum WhenPage: String, Identifiable, Hashable {
   case main, time, otherTime, duration, repeats, customRepeat, reminders, otherReminder
   case deadline, deadlineTime, deadlineOtherTime, deadlineReminders, deadlineOtherReminder
+  case askEvery
   var id: Self { self }
 }
 
@@ -52,6 +53,7 @@ struct WhenSheet: View {
     case .customRepeat: "Custom"
     case .reminders, .deadlineReminders: "Reminders"
     case .otherReminder, .deadlineOtherReminder: "Reminder"
+    case .askEvery: "How often"
     }
   }
 
@@ -77,15 +79,11 @@ struct WhenSheet: View {
     case .deadlineOtherTime: TimeWheels(time: deadline?.time, deadline: true, edit: edit)
     case .reminders:
       if let choices = dates.reminderChoices {
-        ReminderPage(set: dates.reminders, choices: choices, deadline: false, edit: edit) {
-          show(.otherReminder)
-        }
+        ReminderPage(dates, choices: choices, deadline: false, edit: edit, show: show)
       }
     case .deadlineReminders:
       if let choices = dates.deadlineReminderChoices {
-        ReminderPage(set: dates.deadlineReminders, choices: choices, deadline: true, edit: edit) {
-          show(.deadlineOtherReminder)
-        }
+        ReminderPage(dates, choices: choices, deadline: true, edit: edit, show: show)
       }
     case .otherReminder:
       if let due = dates.reminderChoices?.due {
@@ -94,6 +92,19 @@ struct WhenSheet: View {
     case .deadlineOtherReminder:
       if let due = dates.deadlineReminderChoices?.due {
         OtherPart(due: due, set: dates.deadlineReminders, deadline: true, edit: edit) { done(page) }
+      }
+    // @feature:reminders.ask-until-done
+    case .askEvery:
+      PickGroup {
+        ForEach(dates.askChoices, id: \.every) { choice in
+          PickRow(
+            verbatim: Words.minutes(choice.every), checked: choice.every == dates.askEvery,
+            id: "ask every \(choice.every)"
+          ) {
+            if choice.every != dates.askEvery { edit(.askEvery(choice.every)) }
+            done(page)
+          }
+        }
       }
     }
   }
@@ -596,8 +607,19 @@ private struct ReminderPage: View {
   let set: [TaskCard.Reminder]
   let choices: TaskCard.ReminderChoices
   let deadline: Bool
+  let askEvery: Int?
+  let askChoices: [TaskCard.AskChoice]
   let edit: (WhenEdit) -> Void
-  let other: () -> Void
+  let show: (WhenPage) -> Void
+
+  init(
+    _ dates: Dates, choices: TaskCard.ReminderChoices, deadline: Bool,
+    edit: @escaping (WhenEdit) -> Void, show: @escaping (WhenPage) -> Void
+  ) {
+    set = deadline ? dates.deadlineReminders : dates.reminders
+    (askEvery, askChoices) = (dates.askEvery, dates.askChoices)
+    (self.choices, self.deadline, self.edit, self.show) = (choices, deadline, edit, show)
+  }
 
   private struct Line: Identifiable {
     let id: Int
@@ -629,13 +651,47 @@ private struct ReminderPage: View {
         .disabled(choices.full && !line.on)
       }
       if choices.due != nil {
-        PickRow("Add custom…", opens: true, id: "reminder custom", tap: other)
-          .disabled(choices.full)
+        PickRow("Add custom…", opens: true, id: "reminder custom") {
+          show(deadline ? .deadlineOtherReminder : .otherReminder)
+        }
+        .disabled(choices.full)
       }
     }
+    // Nothing asks without a reminder.
+    if !set.isEmpty, let usual = askChoices.first { asking(usual) }
     PickGroup {
       PickRow("No reminders", checked: set.isEmpty, id: "no reminders") {
         if !set.isEmpty { edit(.clearReminders(ofDeadline: deadline)) }
+      }
+    }
+  }
+}
+
+extension ReminderPage {
+  /// "Ask until it's done", and while it's on how often. Off, it starts with the `usual` one.
+  // @feature:reminders.ask-until-done
+  fileprivate func asking(_ usual: TaskCard.AskChoice) -> some View {
+    let now = askChoices.first { $0.every == askEvery } ?? usual
+    return PickGroup {
+      Toggle(isOn: Binding { askEvery != nil } set: { edit(.askEvery($0 ? usual.every : nil)) }) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Ask until it’s done").type(Typography.rowTitle).foregroundStyle(Tone.foreground)
+          Text(
+            "Comes back until you say done or later, for up to \(Words.minutes(now.endsAfter)). An iPhone keeps only a limited number of reminders planned, so open Ensydo every few days."
+          )
+          .type(Typography.rowMeta).foregroundStyle(Tone.mutedForeground)
+        }
+      }
+      .tint(Tone.primary)
+      .padding(.horizontal, 16)
+      .padding(.vertical, 8)
+      .frame(minHeight: 52)
+      .pickSurface()
+      .accessibilityIdentifier("ask until done")
+      if let askEvery {
+        PickRow("How often", value: Words.minutes(askEvery), opens: true, id: "ask how often") {
+          show(.askEvery)
+        }
       }
     }
   }

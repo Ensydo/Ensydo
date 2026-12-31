@@ -280,6 +280,8 @@ public enum WhenEdit: Hashable, Sendable {
   /// Minutes from the date's time, or from midnight of its day without one.
   case reminder(minutes: Double, on: Bool, ofDeadline: Bool)
   case clearReminders(ofDeadline: Bool)
+  /// The reminders ask every so many minutes until it's done or put off; nil: they come once.
+  case askEvery(Int?)
   /// A date in words, `fri 3pm`: sets what it reads as.
   case typed(String)
 
@@ -308,6 +310,8 @@ public enum WhenEdit: Hashable, Sendable {
       ]
     case .clearReminders(let ofDeadline):
       ["edit": "clearReminders", "which": Self.which(ofDeadline)]
+    case .askEvery(let minutes):
+      ["edit": "askEvery", "minutes": minutes.map { .int(Int64($0)) } ?? .null]
     case .typed(let text): ["edit": "typed", "text": .string(text)]
     }
   }
@@ -1973,10 +1977,15 @@ public final class Session {
     guard phase == .open, let id = target.ids.first else { return }
     await within(.seconds(3)) { self.alarms.shown.model != nil }
     let before = alarms.shown.model
+    let later = action != .done && action != .seen
+    // The app may have slept since before the reminder came: for the core it would still be to
+    // come, and stay on screen.
+    if later { tick() }
     var event: [String: JSON] = ["feature": "reminder", "now": now]
     switch action {
     case .done: event.merge(["event": "done", "id": .string(id), "occ": .string(target.occ)]) { $1 }
     case .snooze: event.merge(["event": "snooze", "id": .string(id), "until": "short"]) { $1 }
+    case .hour: event.merge(["event": "snooze", "id": .string(id), "until": "hour"]) { $1 }
     case .morning: event.merge(["event": "snooze", "id": .string(id), "until": "morning"]) { $1 }
     case .seen:
       event.merge([
@@ -1989,8 +1998,9 @@ public final class Session {
     if action != .seen, let reminders {
       await within(.seconds(3)) {
         guard let now = self.alarms.shown.model, reminders.idle else { return false }
-        return action == .done
-          ? now != before : now.reminders.contains { $0.id == id && $0.source == .snooze }
+        guard later else { return now != before }
+        let its = now.reminders.filter { $0.id == id }
+        return its.contains { $0.source == .snooze } && !its.contains { $0.at <= target.at }
       }
     }
     guard server != nil else { return }
