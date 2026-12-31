@@ -400,6 +400,7 @@ struct AddSheet: View {
       }
       new.retitle(text)
       focus = .title
+      FocusLog.asked()
       if Launch.add != nil, let path = Launch.attach {
         Task {
           let file = await session.files.take(URL(filePath: path), for: .newTask)
