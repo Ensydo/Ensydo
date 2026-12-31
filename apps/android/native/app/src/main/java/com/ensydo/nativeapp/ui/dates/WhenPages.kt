@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -25,6 +27,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.reminders.NotificationsOffNote
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalSheetBeside
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PickGroup
 import com.ensydo.nativeapp.ui.PickPage
@@ -92,6 +95,13 @@ fun whenPages(
 ): SheetPageBody = { nav ->
     // Here, not on its page: another page over that one takes nothing from it.
     val typed = rememberTypedDate(words)
+    // A tap beside the sheet goes on with the task, as one beside a new task's small part does; back and a swipe down don't.
+    val beside = LocalSheetBeside.current
+    val edit by rememberUpdatedState(onEdit)
+    DisposableEffect(beside) {
+        beside?.value = { typed.take { edit(it) } }
+        onDispose { beside?.value = null }
+    }
     var stack by rememberSaveable { mutableStateOf(listOf(first)) }
     val open = { p: WhenPage -> if (p !in stack) stack = stack + p }
     // One page back from [p]: nothing more when it's on its way out already (a second tap).

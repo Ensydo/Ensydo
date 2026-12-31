@@ -33,8 +33,8 @@
   unsure whether it was. Two ways out side by side would raise that question again.
 
 - **A typed date that isn't set yet isn't lost by going on.** Another page, the whole sheet, a tap
-  beside the small part in a new task, or adding the task sets it; words that aren't a date go along
-  to the whole sheet. Back, a swipe down, the X and a tap outside a sheet drop it.
+  outside (of the sheet or, in a new task, of the small part) or adding the task sets it; words that
+  aren't a date go along to the whole sheet. Back, a swipe down and the X drop it.
 
   **Why:** who goes on means the date they read there; who goes back doesn't.
 
