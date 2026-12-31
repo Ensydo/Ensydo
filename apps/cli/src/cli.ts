@@ -148,6 +148,7 @@ export const options = {
   repeat: { type: 'string' },
   fingerprint: { type: 'string' },
   watch: { type: 'boolean' },
+  look: { type: 'boolean' },
   before: { type: 'string' },
   out: { type: 'string' },
   force: { type: 'boolean' },
@@ -518,7 +519,7 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
           ]);
         const shared = (l: List) =>
           l.members > 1
-            ? `  shared (${l.members}), ${l.role === 'viewer' ? 'watching' : l.role}`
+            ? `  shared (${l.members}), ${l.role === 'viewer' ? (view.routineLists.has(l.id) ? 'watching' : 'you can look') : l.role}`
             : '';
         const row = (l: List, indent: string) => {
           const open = view.tasks.filter((t) => t.listId === l.id && !t.completedAt).length;
@@ -945,7 +946,7 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
         }
       });
     case 'share':
-      need(args, 2, 'share <list>|<area> <email> [--fingerprint <fp>] [--watch]');
+      need(args, 2, 'share <list>|<area> <email> [--fingerprint <fp>] [--look]');
       return withEngine(env, async (o) => share(o, args[0]!, args[1]!, flags, out));
     case 'unshare':
       need(args, 2, 'unshare <list>|<area> <email>');
@@ -954,10 +955,10 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
       need(args, 1, 'members <list>|<area>');
       return withEngine(env, async (o) => members(o, args[0]!, out));
     case 'role':
-      need(args, 3, 'role <list>|<area> <email> watch|edit');
-      if (args[2] !== 'watch' && args[2] !== 'edit')
-        throw new CliError('Usage: role <list>|<area> <email> watch|edit');
-      return withEngine(env, async (o) => roleOf(o, args[0]!, args[1]!, args[2] === 'watch', out));
+      need(args, 3, 'role <list>|<area> <email> look|edit');
+      if (args[2] !== 'look' && args[2] !== 'watch' && args[2] !== 'edit')
+        throw new CliError('Usage: role <list>|<area> <email> look|edit');
+      return withEngine(env, async (o) => roleOf(o, args[0]!, args[1]!, args[2] as Role, out));
     case 'owner':
       need(args, 2, 'owner <list>|<area> <email>');
       return withEngine(env, async (o) => owner(o, args[0]!, args[1]!, out));
@@ -974,7 +975,7 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
           }
           const { status } = await checkKey(o.engine, s.from);
           out(
-            `${shortId(s.id)}  "${oneLine(name)}" from ${oneLine(String(s.from.email))}${s.role === 'viewer' ? '  (to watch)' : ''}`,
+            `${shortId(s.id)}  "${oneLine(name)}" from ${oneLine(String(s.from.email))}${s.role === 'viewer' ? '  (to look only)' : ''}`,
           );
           out(
             `          their fingerprint: ${await fingerprint(s.from)}${status === 'changed' ? '  (CHANGED since last time!)' : status === 'new' ? '  (new contact)' : ''}`,
@@ -1460,27 +1461,34 @@ async function members(o: Opened, listQuery: string, out: (x: string) => void) {
   const view = await load(o);
   const list = findListOrArea(view, listQuery);
   const { members, invited } = await o.api.members(list.id);
+  const routines = view.routineLists.has(list.id);
   const name = (u: { id: string; email: string | null; name?: string }) =>
     `${oneLine(String(u.email ?? u.name ?? u.id))}${u.id === o.session.userId ? ' (you)' : ''}`;
   for (const u of members)
-    out(`${name(u)}  ${u.role === 'owner' ? 'owner' : u.role === 'viewer' ? 'watches' : 'member'}`);
+    out(
+      `${name(u)}  ${u.role === 'owner' ? 'owner' : u.role === 'viewer' ? (routines ? 'watches' : 'can look') : 'member'}`,
+    );
   for (const u of invited)
-    out(`${name(u)}  ${u.role === 'viewer' ? 'invited to watch' : 'invited'}`);
+    out(
+      `${name(u)}  ${u.role === 'viewer' ? (routines ? 'invited to watch' : 'invited to look') : 'invited'}`,
+    );
 }
 
 /**
- * Only a list of routines and nothing else can be watched: the app shows a watched list's
- * routines under Watching, never the list itself (docs/decisions, watching a routine).
+ * What someone may do: change everything, or only look (TZUZD20X). `watch` is looking at a list
+ * of routines and nothing else, whose routines the app shows under Watching (docs/decisions,
+ * watching a routine).
  */
+type Role = 'look' | 'watch' | 'edit';
 const onlyRoutines =
-  'Only a list with routines and nothing else in it can be watched (a routine shared to watch)';
+  'Only a list with routines and nothing else in it can be watched: for any other, use look';
 
-/** The owner lets someone only watch a list (read it), or edit it again (core's setRole). */
+/** The owner lets someone only look at a list, or edit it again (core's setRole). */
 async function roleOf(
   o: Opened,
   listQuery: string,
   email: string,
-  watch: boolean,
+  role: Role,
   out: (x: string) => void,
 ) {
   const view = await load(o);
@@ -1492,12 +1500,22 @@ async function roleOf(
   if (!person || person.id === o.session.userId)
     throw new CliError(`${email} isn't a member of "${oneLine(list.name)}"`);
   if (person.agentOf) throw new CliError("An agent's role can't be changed");
-  if (watch && !view.routineLists.has(list.id)) throw new CliError(onlyRoutines);
-  await setRole(sharer(o), view.everyCoreList, list, person.id, watch ? 'viewer' : 'editor');
+  const routines = view.routineLists.has(list.id);
+  if (role === 'watch' && !routines) throw new CliError(onlyRoutines);
+  await setRole(
+    sharer(o),
+    view.everyCoreList,
+    list,
+    person.id,
+    role === 'edit' ? 'editor' : 'viewer',
+  );
+  const name = `"${oneLine(list.name)}"`;
   out(
-    watch
-      ? `${email} watches "${oneLine(list.name)}" now (can't change it).`
-      : `${email} can edit "${oneLine(list.name)}" now.`,
+    role === 'edit'
+      ? `${email} can edit ${name} now.`
+      : routines
+        ? `${email} watches ${name} now (can't change it).`
+        : `${email} can look at ${name} now, but not change it.`,
   );
 }
 
@@ -1547,8 +1565,10 @@ async function share(
   // One of the user's agents, by name: its key is the one derived from the master key kept here.
   const agent = email.includes('@') ? null : await ownAgent(o, email);
   const user = agent ?? (await o.api.findUser(email));
-  if (agent && flags.watch) throw new CliError("An agent can't be invited to watch");
-  if (flags.watch && !view.routineLists.has(list.id)) throw new CliError(onlyRoutines);
+  const look = !!(flags.look || flags.watch);
+  if (agent && look) throw new CliError("An agent can't be invited to look only");
+  const routines = view.routineLists.has(list.id);
+  if (flags.watch && !routines) throw new CliError(onlyRoutines);
   if (!user) throw new CliError(`No user ${email} on this server (they need to log in once first)`);
   const verified = !!agent || (await checkFingerprint(user, flags.fingerprint));
   const { status } = await checkKey(o.engine, user);
@@ -1558,9 +1578,9 @@ async function share(
     );
   if (status !== 'known' || verified) await trustContact(o.engine, user, verified);
   // The lists shared inside it too (an area's lists), as the app does.
-  await inviteToList(sharer(o), view.coreLists, list, user, flags.watch ? 'viewer' : undefined);
+  await inviteToList(sharer(o), view.coreLists, list, user, look ? 'viewer' : undefined);
   out(
-    `Invited ${email} ${flags.watch ? 'to watch' : 'to'} "${oneLine(list.name)}"${list.kind === 'area' ? ' and its lists' : ''}.`,
+    `Invited ${email} ${look ? (routines ? 'to watch' : 'to look at') : 'to'} "${oneLine(list.name)}"${list.kind === 'area' ? ' and its lists' : ''}.`,
   );
   if (!verified)
     out(

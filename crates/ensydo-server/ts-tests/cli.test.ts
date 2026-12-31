@@ -928,7 +928,7 @@ describe('cli', () => {
       `${ann.email} (you)  owner\n${bob.email}  invited to watch`,
     );
     const invites = (await bob.ensydo('invites')).out;
-    expect(invites.split('\n')[0]).toMatch(/"Walks" from .* {2}\(to watch\)$/);
+    expect(invites.split('\n')[0]).toMatch(/"Walks" from .* {2}\(to look only\)$/);
     expect((await bob.ensydo('accept', /^([0-9A-Za-z]{8})/.exec(invites)![1]!)).code).toBe(0);
     const role = async () =>
       (await bob.json<{ name: string; role: string }[]>('lists')).find((l) => l.name === 'Walks')
@@ -942,7 +942,7 @@ describe('cli', () => {
     // Only the owner switches, never themselves; edit and back.
     expect((await bob.ensydo('role', 'Walks', ann.email, 'edit')).err).toMatch(/Only the owner/);
     expect((await ann.ensydo('role', 'Walks', ann.email, 'edit')).err).toMatch(/isn't a member/);
-    expect((await ann.ensydo('role', 'Walks', bob.email, 'maybe')).err).toMatch(/watch\|edit/);
+    expect((await ann.ensydo('role', 'Walks', bob.email, 'maybe')).err).toMatch(/look\|edit/);
     await ann.ensydo('share', 'Chores', bob.email);
     expect((await ann.ensydo('role', 'Chores', bob.email, 'watch')).err).toMatch(
       /Only a list with routines/,
@@ -955,6 +955,45 @@ describe('cli', () => {
       `${bob.email} watches "Walks" now (can't change it).`,
     );
     expect(await role()).toBe('viewer');
+  });
+
+  it('invites to look only, says so, and refuses changes there (TZUZD20X)', async () => {
+    const [ann, bob] = ['ann', 'bob'].map((n) => cli(`${n}-${randomUUID()}@example.com`)) as [
+      ReturnType<typeof cli>,
+      ReturnType<typeof cli>,
+    ];
+    for (const u of [ann, bob]) {
+      expect((await u.ensydo('signup', app.url, u.email)).code).toBe(0);
+      await confirm(u.email);
+    }
+    await ann.ensydo('list', 'add', 'Trip');
+    await ann.ensydo('add', 'Tent', '--list', 'Trip');
+    expect((await ann.ensydo('share', 'Trip', bob.email, '--look')).out).toContain(
+      `Invited ${bob.email} to look at "Trip".`,
+    );
+    expect((await ann.ensydo('members', 'Trip')).out).toContain(`${bob.email}  invited to look`);
+    const invites = (await bob.ensydo('invites')).out;
+    expect((await bob.ensydo('accept', /^([0-9A-Za-z]{8})/.exec(invites)![1]!)).code).toBe(0);
+    expect((await ann.ensydo('members', 'Trip')).out).toContain(`${bob.email}  can look`);
+    expect((await bob.ensydo('lists')).out).toMatch(/Trip {2}1 open {2}shared \(2\), you can look/);
+
+    const tent = (await bob.json<Task[]>('ls', 'Trip'))[0]!;
+    expect(tent.title).toBe('Tent');
+    for (const change of [
+      ['done', tent.code.slice(0, 8)],
+      ['add', 'Stove', '--list', 'Trip'],
+    ]) {
+      const { code, err } = await bob.ensydo(...change);
+      expect(code).not.toBe(0);
+      expect(err).toMatch(/look/);
+    }
+    expect((await ann.json<Task[]>('ls', 'Trip')).map((t) => t.title)).toEqual(['Tent']);
+
+    expect((await ann.ensydo('role', 'Trip', bob.email, 'edit')).code).toBe(0);
+    expect((await bob.ensydo('done', tent.code.slice(0, 8))).code).toBe(0);
+    expect((await ann.ensydo('role', 'Trip', bob.email, 'look')).out).toBe(
+      `${bob.email} can look at "Trip" now, but not change it.`,
+    );
   });
 
   it('manages sections: add before another, rename, remove', async () => {

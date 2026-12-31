@@ -37,9 +37,9 @@ ensydo edit 1a2b --assign ann@example.com   # members of a shared list; me, none
 ensydo ls --mine                           # assigned to this account
 ensydo share Agents ann@example.com    # invite someone (they accept in the app)
 ensydo share Agents claude                 # or one of your agents, by name
-ensydo share Routine ann@example.com --watch   # she can only read it
+ensydo share Agents ann@example.com --look   # she sees everything, changes nothing
 ensydo members Agents                # who is in it, and their roles
-ensydo role Agents ann@example.com watch   # the owner: only read, or `edit` again
+ensydo role Agents ann@example.com look   # the owner: only look, or `edit` again
 ensydo invites && ensydo accept 9f8e         # lists shared with this account
 ```
 

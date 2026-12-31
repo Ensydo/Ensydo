@@ -184,13 +184,13 @@ export const COMMAND_GROUPS: CommandGroup[] = [
       { usage: ['section move <list> <section> --before <section> | --bottom'], text: '' },
       { usage: ['section rm <list> <section>'], text: 'its tasks stay, without a section' },
       {
-        usage: ['share <list>|<area> <email>|<agent name> [--fingerprint <fp>] [--watch]'],
-        text: "the owner and editors invite; agents don't; an area's lists come along; --watch: they can only read it",
+        usage: ['share <list>|<area> <email>|<agent name> [--fingerprint <fp>] [--look|--watch]'],
+        text: "the owner and editors invite; agents don't; an area's lists come along; --look: they see everything and change nothing; --watch: the same for a list of routines",
       },
       { usage: ['members <list>|<area>'], text: "who's in a list or an area, and their roles" },
       {
-        usage: ['role <list>|<area> <email> watch|edit'],
-        text: 'the owner lets someone only watch (read) a list, or edit it again',
+        usage: ['role <list>|<area> <email> look|edit'],
+        text: 'the owner lets someone only look at a list, or edit it again',
       },
       {
         usage: ['unshare <list>|<area> <email>|<agent name>'],
