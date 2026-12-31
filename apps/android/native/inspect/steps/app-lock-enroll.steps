@@ -42,7 +42,7 @@ wait 2000
 outside finger
 wait 3000
 shot on
-app home
+app leave
 wait 1500
 app start
 wait 3000

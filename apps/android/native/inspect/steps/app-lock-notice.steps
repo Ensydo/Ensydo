@@ -4,7 +4,7 @@ include app-lock-on 1
 other add "Ring the doorbell" --start soon:4 --remind 0
 # (The app takes it in from the server, then it's left and ended.)
 wait 25000
-app home
+app leave
 wait 2000
 app kill
 wait 250000
