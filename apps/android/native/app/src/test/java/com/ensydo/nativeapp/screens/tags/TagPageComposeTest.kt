@@ -21,6 +21,7 @@ class TagPageComposeTest : NotesComposeTest() {
     private val removed = mutableListOf<String>()
     private val renamed = mutableListOf<String>()
     private val coloured = mutableListOf<Pair<String, String?>>()
+    private var done = 0
     private var closed = 0
 
     // @feature:tags.view
@@ -75,12 +76,16 @@ class TagPageComposeTest : NotesComposeTest() {
     @Test
     fun aColourPickIsSavedAtOnce() {
         rule.setContent {
-            EnsydoTheme { Column { TagColourBody("work", TagColour("red", picked = false), FakeColorPicker) { t, c -> coloured += t to c } } }
+            EnsydoTheme { Column { TagColourBody("work", TagColour("red", picked = false), FakeColorPicker, { t, c -> coloured += t to c }) { done++ } } }
         }
         await { count("color-swatches") > 0 }
         rule.onNodeWithTag("color-pink").performClick()
         await { coloured.isNotEmpty() }
         assertEquals(listOf<Pair<String, String?>>("work" to "pink"), coloured)
+        // It stays for another look, and Done closes it.
+        assertEquals(0, done)
+        rule.onNodeWithTag("sheet-done").performClick()
+        assertEquals(1, done)
     }
 
     /** No colour takes the picked one away: the core's automatic colour again (colorTag with none). */
@@ -88,7 +93,7 @@ class TagPageComposeTest : NotesComposeTest() {
     @Test
     fun noColourGoesBackToTheAutomaticOne() {
         rule.setContent {
-            EnsydoTheme { Column { TagColourBody("work", TagColour("pink", picked = true), FakeColorPicker) { t, c -> coloured += t to c } } }
+            EnsydoTheme { Column { TagColourBody("work", TagColour("pink", picked = true), FakeColorPicker, { t, c -> coloured += t to c }) { done++ } } }
         }
         await { count("color-swatches") > 0 }
         rule.onNodeWithTag("color-none").performClick()
