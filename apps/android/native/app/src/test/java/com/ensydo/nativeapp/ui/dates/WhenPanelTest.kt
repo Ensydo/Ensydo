@@ -163,6 +163,16 @@ class WhenPanelTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(2, more)
         rule.onNodeWithTag("new-task-input").assertIsNotFocused()
+        // A date typed before isn't lost on the way.
+        assertEquals(emptyList<WhenEdit>(), sent)
+        rule.onNodeWithTag("new-task-input").performClick()
+        open()
+        rule.onNodeWithTag("when-type").performTextInput("some")
+        rule.waitForIdle()
+        rule.onNodeWithTag("when-more").performClick()
+        rule.waitForIdle()
+        assertEquals(3, more)
+        assertEquals(listOf<WhenEdit>(WhenEdit.Typed("some")), sent)
     }
 
     @Test
