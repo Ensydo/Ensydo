@@ -7,8 +7,8 @@
  * - `/l/<list code>`, `/today`, `/upcoming`, `/anytime`, `/someday`, `/routines`, `/calendar`,
  *   `/assigned`,
  *   `/tag/<tag>`, `/f/<filter code>` (a saved filter, "filter:<id>" as a view)
- * - Updates' tabs `/updates` (For you), `/reminders`, `/activity`; History's `/drafts`,
- *   `/completed`, `/wontdo`, `/archive`, `/trash`, and `/history` the one of them shown last
+ * - Updates' tabs `/updates` (For you), `/reminders`, `/activity`; History's `/week`,
+ *   `/drafts`, `/completed`, `/wontdo`, `/archive`, `/trash`, and `/history` the one of them shown last
  * - `/t/<task code>`: that task open in its list (the link to share), even after it was moved
  * - any other view + `/t/<task code>`: that task open in the view
  * - `/settings/<section>`: Settings open on that section, over the view shown last
@@ -29,6 +29,7 @@ export const VIEW_PATHS = [
   'reminders',
   'assigned',
   'activity',
+  'week',
   'drafts',
   'completed',
   'wontdo',
@@ -57,7 +58,7 @@ export const viewAtSegment = (segment: string) =>
  * done, dropped, archived or deleted. Each tab is a view (and path) of its own.
  */
 export const UPDATES_TABS = ['updates', 'reminders', 'activity'] as const;
-export const HISTORY_TABS = ['drafts', 'completed', 'wontdo', 'archive', 'trash'] as const;
+export const HISTORY_TABS = ['drafts', 'week', 'completed', 'wontdo', 'archive', 'trash'] as const;
 export type UpdatesTab = (typeof UPDATES_TABS)[number];
 export type HistoryTab = (typeof HISTORY_TABS)[number];
 export const isUpdatesTab = (view: string | null | undefined): view is UpdatesTab =>

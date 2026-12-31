@@ -257,6 +257,7 @@
       ![
         'updates',
         'activity',
+        'week',
         'drafts',
         'completed',
         'wontdo',

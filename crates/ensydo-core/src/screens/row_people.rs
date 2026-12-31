@@ -33,9 +33,11 @@ pub(super) type Gone<'a> = &'a dyn Fn(&str, &str) -> bool;
 pub(super) const fn keys(screen: &Screen) -> &'static [&'static str] {
     match screen {
         Screen::Search(_) => &["\"author\":\"", "\"kind\":\"person\",\"token\":\"@"],
-        Screen::Board(_) | Screen::AreaBoard(_) | Screen::SmartBoard(_) | Screen::Completed(_) => {
-            &[KEY]
-        }
+        Screen::Board(_)
+        | Screen::AreaBoard(_)
+        | Screen::SmartBoard(_)
+        | Screen::Completed(_)
+        | Screen::Week(_) => &[KEY],
         _ if window::is_long(screen) => &[KEY],
         _ => &[],
     }

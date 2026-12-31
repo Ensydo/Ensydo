@@ -1213,6 +1213,77 @@
   "view_archive": "Archived lists",
   "view_history_subtitle": "What you’ve done, set aside or deleted",
   "empty_completed": "Nothing done yet.",
+  "week_back": "Your week",
+  "week_back_range": "{from} to {until}",
+  "week_back_done": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} thing done",
+        "countPlural=other": "{count} things done"
+      }
+    }
+  ],
+  "week_back_none": "Nothing ticked off in the last seven days.",
+  "week_back_day": "{day}: {count} done",
+  "week_back_waiting": "Still waiting",
+  "week_back_waiting_none": "Nothing has waited longer than a week.",
+  "week_back_days": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} day",
+        "countPlural=other": "{count} days"
+      }
+    }
+  ],
+  "week_back_weeks": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} week",
+        "countPlural=other": "{count} weeks"
+      }
+    }
+  ],
+  "week_back_months": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} month",
+        "countPlural=other": "{count} months"
+      }
+    }
+  ],
+  "week_back_all": "Show all {count}",
+  "week_back_move": "Move",
+  "week_back_move_label": "Move “{title}” to another day",
+  "week_back_let_go": "Let go",
+  "week_back_let_go_label": "Let go of “{title}”",
   "empty_archive": "No archived lists. Archive a list from its menu to tuck it away without deleting it.",
   "archive_list": "Archive",
   "unarchive_list": "Take out of the archive",

@@ -155,6 +155,10 @@ rust-reminders` in `apps/web`, then `pnpm format`.
   reads the accent and formats as `workspace/data.svelte.ts` does, and lists the Tags page's rows
   (`allTags`, `tagColor`); `tests/screens_settings.rs` must give the same. After changing either:
   `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-settings` in `apps/web`, then `pnpm format`.
+- `ensydo-core/fixtures/week.fixture.json`: `apps/web/src/lib/rust-week-fixtures.test.ts` lays
+  out Your week (`week.ts`: the last seven days' done counts, what has waited too long and for how
+  long); `tests/screens_week.rs` must give the same. After changing either:
+  `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-week` in `apps/web`, then `pnpm format`.
 - `ensydo-core/fixtures/notes.fixture.json`: `apps/web/src/lib/rust-notes-fixtures.test.ts` lays
   out the Notes view with the web's `noteTasks` and `arrangeNotes` for every grouping and sorting
   it offers, and runs `notePreview` on Markdown that tries each of its rules;

@@ -4286,7 +4286,11 @@ fn reschedule_moves_todays_overdue_dates_to_the_day_keeping_their_time_with_undo
         ],
         &json!("unset"),
     );
-    let to = |to: RescheduleTo| BatchEvent::Reschedule { now: NOON, to };
+    let to = |to: RescheduleTo| BatchEvent::Reschedule {
+        now: NOON,
+        to,
+        ids: None,
+    };
     let u = undoable(&w.batch(to(RescheduleTo::Tomorrow)));
     assert!(matches!(
         u.toast,
@@ -4359,6 +4363,7 @@ fn reschedule_on_a_day_and_today_and_its_event_as_json() {
     undoable(&w.batch(BatchEvent::Reschedule {
         now: NOON,
         to: RescheduleTo::Today,
+        ids: None,
     }));
     assert_eq!(field(&w, "a", "start")["date"], json!("2026-12-16"));
     let e: Event = serde_json::from_value(json!({
@@ -4369,7 +4374,8 @@ fn reschedule_on_a_day_and_today_and_its_event_as_json() {
         e,
         Event::Batch(BatchEvent::Reschedule {
             now: 1,
-            to: RescheduleTo::On("2027-01-05".into())
+            to: RescheduleTo::On("2027-01-05".into()),
+            ids: None
         })
     );
     let e: Event = serde_json::from_value(
@@ -4380,9 +4386,45 @@ fn reschedule_on_a_day_and_today_and_its_event_as_json() {
         e,
         Event::Batch(BatchEvent::Reschedule {
             now: 1,
-            to: RescheduleTo::NextWeek
+            to: RescheduleTo::NextWeek,
+            ids: None
         })
     );
+}
+
+// Your week's Move: only the tasks named, and of those only the overdue ones.
+// @feature:history.week
+#[test]
+fn reschedule_moves_just_the_tasks_named() {
+    let old = json!({ "start": { "date": "2026-11-10", "time": "09:30" } });
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &old),
+            item("b", "l1", &old),
+            item(
+                "c",
+                "l1",
+                &json!({ "start": { "date": "2026-12-20", "time": null } }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let e: Event = serde_json::from_value(json!({
+        "feature": "batch", "event": "reschedule", "now": NOON, "to": "tomorrow", "ids": ["a", "c", "gone"]
+    }))
+    .unwrap();
+    let Event::Batch(e) = e else { panic!() };
+    let u = undoable(&w.batch(e));
+    assert!(matches!(u.toast, Toast::Rescheduled { count: 1, .. }));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-17", "time": "09:30" })
+    );
+    assert_eq!(field(&w, "b", "start")["date"], json!("2026-11-10"));
+    assert_eq!(field(&w, "c", "start")["date"], json!("2026-12-20"));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(field(&w, "a", "start")["date"], json!("2026-11-10"));
 }
 
 /// An area: a list of kind `area`.

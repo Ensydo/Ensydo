@@ -173,6 +173,7 @@ fn each_path_leads_to_its_view() {
         "reminders",
         "activity",
         "drafts",
+        "week",
         "completed",
         "wontdo",
         "archive",

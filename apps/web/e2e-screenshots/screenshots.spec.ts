@@ -727,7 +727,11 @@ async function desktop(browser: Browser, user: string) {
     await a.keyboard.press('Escape');
   });
 
-  // Archive and trash.
+  // Archive and trash, and a look back at the week.
+  await part(a, 'your week', async () => {
+    await openHistory(a, 'Your week');
+    await snap(a, L, 'Archive and trash', 'week');
+  });
   await part(a, 'archive', async () => {
     await openHistory(a, 'Archived lists');
     await snap(a, L, 'Archive and trash', 'archive');
@@ -1009,6 +1013,9 @@ async function phone(browser: Browser, user: string) {
 
   await part(b, 'archive and trash', async () => {
     await phoneTool(b, 'history');
+    await b.getByTestId('history-tab-week').tap();
+    await expect(b.getByTestId('week-view')).toBeVisible();
+    await snap(b, L, 'Archive and trash', 'week');
     await b.getByTestId('history-tab-archive').tap();
     await expect(b.getByTestId('archive')).toBeVisible();
     await snap(b, L, 'Archive and trash', 'archive');

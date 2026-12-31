@@ -1,0 +1,654 @@
+{
+  "today": "2026-12-31",
+  "me": "u1",
+  "people": {
+    "home": ["u1"],
+    "work": ["u1", "u2"],
+    "looked": ["u1", "u2"]
+  },
+  "records": [
+    {
+      "id": "home",
+      "spaceId": "home",
+      "payload": {
+        "schema": 4,
+        "t": "0mya337mo000dev1",
+        "type": "list",
+        "fields": {
+          "name": "home",
+          "order": "a0",
+          "deletedAt": null
+        }
+      }
+    },
+    {
+      "id": "work",
+      "spaceId": "work",
+      "payload": {
+        "schema": 4,
+        "t": "0mya34hxc000dev1",
+        "type": "list",
+        "fields": {
+          "name": "work",
+          "order": "a1",
+          "deletedAt": null
+        }
+      }
+    },
+    {
+      "id": "looked",
+      "spaceId": "looked",
+      "payload": {
+        "schema": 4,
+        "t": "0mya35s80000dev1",
+        "type": "list",
+        "fields": {
+          "name": "looked",
+          "order": "a2",
+          "deletedAt": null
+        }
+      }
+    },
+    {
+      "id": "gone",
+      "spaceId": "gone",
+      "payload": {
+        "schema": 4,
+        "t": "0mya372io000dev1",
+        "type": "list",
+        "fields": {
+          "name": "gone",
+          "order": "a3",
+          "deletedAt": null,
+          "archivedAt": "2026-12-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "d0",
+      "spaceId": "home",
+      "payload": {
+        "schema": 4,
+        "t": "0mya38ctc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "d0",
+          "order": "a4",
+          "completedAt": "2026-12-31T12:00:00.000Z",
+          "completedBy": "u1"
+        }
+      }
+    },
+    {
+      "id": "d1",
+      "spaceId": "work",
+      "payload": {
+        "schema": 4,
+        "t": "0mya39n40000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "d1",
+          "order": "a5",
+          "completedAt": "2026-12-31T12:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "d6",
+      "spaceId": "home",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3axeo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "d6",
+          "order": "a6",
+          "completedAt": "2026-12-25T12:00:00.000Z",
+          "completedBy": "u1"
+        }
+      }
+    },
+    {
+      "id": "d7",
+      "spaceId": "home",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3c7pc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "d7",
+          "order": "a7",
+          "completedAt": "2026-12-24T12:00:00.000Z",
+          "completedBy": "u1"
+        }
+      }
+    },
+    {
+      "id": "dropped",
+      "spaceId": "home",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3di00000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "dropped",
+          "order": "a8",
+          "completedAt": "2026-12-30T12:00:00.000Z",
+          "completedBy": "u1",
+          "cancelled": true
+        }
+      }
+    },
+    {
+      "id": "theirs",
+      "spaceId": "work",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3esao000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "theirs",
+          "order": "a9",
+          "completedAt": "2026-12-30T12:00:00.000Z",
+          "completedBy": "u2"
+        }
+      }
+    },
+    {
+      "id": "archived",
+      "spaceId": "gone",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3g2lc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "archived",
+          "order": "a10",
+          "completedAt": "2026-12-30T12:00:00.000Z",
+          "completedBy": "u1"
+        }
+      }
+    },
+    {
+      "id": "looked-done",
+      "spaceId": "looked",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3hcw0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "looked-done",
+          "order": "a11",
+          "completedAt": "2026-12-29T12:00:00.000Z",
+          "completedBy": "u1"
+        }
+      }
+    },
+    {
+      "id": "w6",
+      "spaceId": "home",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3in6o000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "w6",
+          "order": "a12",
+          "start": {
+            "date": "2026-12-25",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "w7",
+      "spaceId": "home",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3jxhc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "w7",
+          "order": "a13",
+          "start": {
+            "date": "2026-12-24",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "w13",
+      "spaceId": "work",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3l7s0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "w13",
+          "order": "a14",
+          "deadline": {
+            "date": "2026-12-18",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "w14",
+      "spaceId": "work",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3mi2o000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "w14",
+          "order": "a15",
+          "start": {
+            "date": "2026-12-11",
+            "time": null
+          },
+          "deadline": {
+            "date": "2026-12-17",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "w59",
+      "spaceId": "home",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3nsdc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "w59",
+          "order": "a16",
+          "deadline": {
+            "date": "2026-11-02",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "w60",
+      "spaceId": "home",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3p2o0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "w60",
+          "order": "a17",
+          "start": {
+            "date": "2026-11-01",
+            "time": null
+          },
+          "assignee": "u1"
+        }
+      }
+    },
+    {
+      "id": "w7b",
+      "spaceId": "work",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3qcyo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "w7b",
+          "order": "a18",
+          "start": {
+            "date": "2026-12-24",
+            "time": null
+          },
+          "priority": 3
+        }
+      }
+    },
+    {
+      "id": "w7a",
+      "spaceId": "work",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3rn9c000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "w7a",
+          "order": "a19",
+          "start": {
+            "date": "2026-12-24",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "w9",
+      "spaceId": "work",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3sxk0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "w9",
+          "order": "a20",
+          "start": {
+            "date": "2027-01-03",
+            "time": null
+          },
+          "deadline": {
+            "date": "2026-12-22",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "someday",
+      "spaceId": "home",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3u7uo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "someday",
+          "order": "a21",
+          "start": {
+            "date": "2026-12-01",
+            "time": null
+          },
+          "someday": true
+        }
+      }
+    },
+    {
+      "id": "note",
+      "spaceId": "home",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3vi5c000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "note",
+          "title": "note",
+          "order": "a22",
+          "start": {
+            "date": "2026-12-01",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "for-u2",
+      "spaceId": "work",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3wsg0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "for-u2",
+          "order": "a23",
+          "start": {
+            "date": "2026-12-01",
+            "time": null
+          },
+          "assignee": "u2"
+        }
+      }
+    },
+    {
+      "id": "left",
+      "spaceId": "home",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3y2qo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "left",
+          "order": "a24",
+          "start": {
+            "date": "2026-12-23",
+            "time": null
+          },
+          "assignee": "u3"
+        }
+      }
+    },
+    {
+      "id": "looked-open",
+      "spaceId": "looked",
+      "payload": {
+        "schema": 4,
+        "t": "0mya3zd1c000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "looked-open",
+          "order": "a25",
+          "start": {
+            "date": "2026-12-01",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "archived-open",
+      "spaceId": "gone",
+      "payload": {
+        "schema": 4,
+        "t": "0mya40nc0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "archived-open",
+          "order": "a26",
+          "start": {
+            "date": "2026-12-01",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "trashed",
+      "spaceId": "home",
+      "payload": {
+        "schema": 4,
+        "t": "0mya41xmo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "trashed",
+          "order": "a27",
+          "start": {
+            "date": "2026-12-01",
+            "time": null
+          },
+          "deletedAt": "2026-12-20T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "undated",
+      "spaceId": "home",
+      "payload": {
+        "schema": 4,
+        "t": "0mya437xc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "undated",
+          "order": "a28"
+        }
+      }
+    }
+  ],
+  "few": {
+    "days": [
+      {
+        "date": "2026-12-25",
+        "done": 1
+      },
+      {
+        "date": "2026-12-26",
+        "done": 0
+      },
+      {
+        "date": "2026-12-27",
+        "done": 0
+      },
+      {
+        "date": "2026-12-28",
+        "done": 0
+      },
+      {
+        "date": "2026-12-29",
+        "done": 1
+      },
+      {
+        "date": "2026-12-30",
+        "done": 0
+      },
+      {
+        "date": "2026-12-31",
+        "done": 2
+      }
+    ],
+    "done": 4,
+    "waiting": [
+      {
+        "id": "w60",
+        "count": 2,
+        "unit": "months"
+      },
+      {
+        "id": "w59",
+        "count": 8,
+        "unit": "weeks"
+      },
+      {
+        "id": "w14",
+        "count": 2,
+        "unit": "weeks"
+      },
+      {
+        "id": "w13",
+        "count": 13,
+        "unit": "days"
+      },
+      {
+        "id": "w9",
+        "count": 9,
+        "unit": "days"
+      }
+    ],
+    "waitingCount": 9
+  },
+  "all": {
+    "days": [
+      {
+        "date": "2026-12-25",
+        "done": 1
+      },
+      {
+        "date": "2026-12-26",
+        "done": 0
+      },
+      {
+        "date": "2026-12-27",
+        "done": 0
+      },
+      {
+        "date": "2026-12-28",
+        "done": 0
+      },
+      {
+        "date": "2026-12-29",
+        "done": 1
+      },
+      {
+        "date": "2026-12-30",
+        "done": 0
+      },
+      {
+        "date": "2026-12-31",
+        "done": 2
+      }
+    ],
+    "done": 4,
+    "waiting": [
+      {
+        "id": "w60",
+        "count": 2,
+        "unit": "months"
+      },
+      {
+        "id": "w59",
+        "count": 8,
+        "unit": "weeks"
+      },
+      {
+        "id": "w14",
+        "count": 2,
+        "unit": "weeks"
+      },
+      {
+        "id": "w13",
+        "count": 13,
+        "unit": "days"
+      },
+      {
+        "id": "w9",
+        "count": 9,
+        "unit": "days"
+      },
+      {
+        "id": "left",
+        "count": 8,
+        "unit": "days"
+      },
+      {
+        "id": "w7b",
+        "count": 7,
+        "unit": "days"
+      },
+      {
+        "id": "w7",
+        "count": 7,
+        "unit": "days"
+      },
+      {
+        "id": "w7a",
+        "count": 7,
+        "unit": "days"
+      }
+    ],
+    "waitingCount": 9
+  }
+}

@@ -52,6 +52,7 @@ const PATHS = [
   '/drafts',
   '/completed',
   '/wontdo',
+  '/week',
   '/archive',
   '/trash',
   `/l/${l}`,

@@ -23,7 +23,7 @@ pub const DEFAULT_SERVER: &str = "https://app.ensydo.com";
 
 /// `routes.ts` `VIEW_PATHS` with their path segments (`segmentOf`): the views that aren't a list,
 /// by the name the web keeps in code (`habits` is at `/routines`).
-const VIEW_PATHS: [(&str, &str); 16] = [
+const VIEW_PATHS: [(&str, &str); 17] = [
     ("today", "today"),
     ("upcoming", "upcoming"),
     ("anytime", "anytime"),
@@ -35,6 +35,7 @@ const VIEW_PATHS: [(&str, &str); 16] = [
     ("assigned", "assigned"),
     ("activity", "activity"),
     ("drafts", "drafts"),
+    ("week", "week"),
     ("completed", "completed"),
     ("wontdo", "wontdo"),
     ("archive", "archive"),

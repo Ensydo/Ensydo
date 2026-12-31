@@ -1344,7 +1344,7 @@ export const historyTool = async (page: Page) => {
  */
 export const openHistory = async (
   page: Page,
-  tab: 'Activity' | 'Drafts' | 'Completed' | 'Archived lists' | 'Trash',
+  tab: 'Activity' | 'Drafts' | 'Your week' | 'Completed' | 'Archived lists' | 'Trash',
 ) => {
   const tool = tab === 'Activity' ? 'updates' : 'history';
   if (await page.getByTestId('sidebar-account').isVisible())

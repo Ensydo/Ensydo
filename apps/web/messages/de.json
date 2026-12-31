@@ -1213,6 +1213,77 @@
   "view_archive": "Archivierte Listen",
   "view_history_subtitle": "Was du erledigt, weggelegt oder gelöscht hast",
   "empty_completed": "Noch nichts erledigt.",
+  "week_back": "Deine Woche",
+  "week_back_range": "{from} bis {until}",
+  "week_back_done": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} Sache erledigt",
+        "countPlural=other": "{count} Sachen erledigt"
+      }
+    }
+  ],
+  "week_back_none": "In den letzten sieben Tagen nichts abgehakt.",
+  "week_back_day": "{day}: {count} erledigt",
+  "week_back_waiting": "Wartet noch",
+  "week_back_waiting_none": "Nichts wartet länger als eine Woche.",
+  "week_back_days": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} Tag",
+        "countPlural=other": "{count} Tage"
+      }
+    }
+  ],
+  "week_back_weeks": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} Woche",
+        "countPlural=other": "{count} Wochen"
+      }
+    }
+  ],
+  "week_back_months": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} Monat",
+        "countPlural=other": "{count} Monate"
+      }
+    }
+  ],
+  "week_back_all": "Alle {count} zeigen",
+  "week_back_move": "Verschieben",
+  "week_back_move_label": "„{title}“ auf einen anderen Tag verschieben",
+  "week_back_let_go": "Loslassen",
+  "week_back_let_go_label": "„{title}“ loslassen",
   "empty_archive": "Keine archivierten Listen. Archiviere eine Liste über ihr Menü, um sie wegzulegen, ohne sie zu löschen.",
   "archive_list": "Archivieren",
   "unarchive_list": "Aus dem Archiv holen",

@@ -84,7 +84,7 @@ for (const [name, opts] of [
       await expect(a.getByTestId('history-tab-completed')).toContainText('Erledigt');
       const list = a.getByTestId('history-tabs');
       await expect(a.getByTestId('history-tab-wontdo')).toBeVisible();
-      for (const id of ['completed', 'wontdo', 'archive', 'trash']) {
+      for (const id of ['completed', 'week', 'wontdo', 'archive', 'trash']) {
         if (id !== 'completed') await a.getByTestId(`history-tab-${id}`).click();
         const tab = a.getByTestId(`history-tab-${id}`);
         await expect(tab).toHaveAttribute('data-state', 'active');

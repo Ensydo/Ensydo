@@ -634,6 +634,11 @@ add's parser for nothing).
   trashed list offers no sections (the web's `view.lists`). Checked against
   `fixtures/reminders.fixture.json`, which `apps/web/src/lib/rust-reminders-fixtures.test.ts`
   writes.
+- Your week (`{"screen":"week"}`, with `"all":true` once the user asks for every waiting task;
+  `screens/week.rs`, [why](../../docs/decisions/your-week-is-a-tab-of-the-archive.md)): `days`, how
+  many tasks the user got done on each of the last seven, and `waiting`, the open ones at least a
+  week past their date with how long that is (`count` and `unit`), the longest first. Move is the
+  event `reschedule` with the task in `ids`, Let go is `wontDo`.
 - The Notes view (`{"screen":"notes","look":{…}}`, `screens/notes.rs`) is the web's: every open
   note of every list that isn't archived (`noteTasks`), pinned first, then This week and Earlier
   by their last activity (`arrangeNotes`; Oldest first puts Earlier first), or as View options

@@ -276,7 +276,7 @@
     <!-- A list has it below its description, in the scroller (ListView, SectionListView), and so
          do views of tasks (SmartView, CompletedView; BOuZt1bm: laid out as lists); a board keeps
          its description in the header, so the bar follows it there. -->
-    {#if nav.board || !(model.configurable || nav.current === 'completed' || nav.current === 'wontdo')}<TagFilterBar
+    {#if nav.board || !(model.configurable || nav.current === 'completed' || nav.current === 'wontdo' || nav.current === 'week')}<TagFilterBar
       />{/if}
   </div>
   {#if pullOn}

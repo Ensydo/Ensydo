@@ -353,12 +353,16 @@ pub enum Event {
     /// every task Today shows that is overdue (started on an earlier day, or past its deadline;
     /// not a note) goes to day `to` in one write: a start or a deadline before today takes that
     /// day and keeps its time, a date not overdue stays; a snooze ends, an evening on another
-    /// day ends. Toast `toast_rescheduled` with its Undo.
+    /// day ends. Toast `toast_rescheduled` with its Undo. With `ids` it moves just these, as
+    /// far as they're overdue (Your week's Move).
     Reschedule {
         /// The time (ms).
         now: i64,
         /// The day they go to.
         to: RescheduleTo,
+        /// The tasks; without, all that Today shows overdue.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ids: Option<Vec<String>>,
     },
     /// Make it a routine (the guide's offer, `toRoutine`): a routine named as task `id`, due as
     /// often as it repeats (every day, or its days), the last of the user's own and starting
@@ -1028,7 +1032,8 @@ pub fn update(
         _ => Unnest::default(),
     };
     let overdue = match &event {
-        Event::Reschedule { .. } => today_screen::overdue_picks(screens.view(), &cx),
+        Event::Reschedule { ids: Some(ids), .. } => ids.clone(),
+        Event::Reschedule { ids: None, .. } => today_screen::overdue_picks(screens.view(), &cx),
         _ => Vec::new(),
     };
     let last_routine = match &event {
@@ -1405,7 +1410,8 @@ struct At<'a> {
     column: Option<ColumnPlace>,
     /// An Unnest's writes, worked out of the view ([`unnest_plan`]).
     unnest: Unnest,
-    /// A Reschedule's tasks: those Today shows overdue ([`today_screen::overdue_picks`]).
+    /// A Reschedule's tasks: the event's, else those Today shows overdue
+    /// ([`today_screen::overdue_picks`]).
     overdue: Vec<String>,
     /// A ToRoutine's: the order of the user's last routine.
     last_routine: Option<String>,

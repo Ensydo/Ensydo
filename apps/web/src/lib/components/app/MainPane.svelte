@@ -5,6 +5,7 @@
   const forYouViewPart = part(() => import('./ForYouView.svelte'));
   const activityViewPart = part(() => import('./ActivityView.svelte'));
   const draftsViewPart = part(() => import('./DraftsView.svelte'));
+  const weekViewPart = part(() => import('./WeekView.svelte'));
   const completedViewPart = part(() => import('./CompletedView.svelte'));
   const calendarPagePart = part(() => import('./CalendarPage.svelte'));
   const remindersPagePart = part(() => import('./RemindersPage.svelte'));
@@ -19,6 +20,7 @@
   import { segmentGlide } from '#lib/segment-glide.js';
   import FolderArchive from '@lucide/svelte/icons/folder-archive';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import CalendarArrowLeft from '@lucide/svelte/icons/calendar-arrow-left';
   import CircleSlash from '@lucide/svelte/icons/circle-slash';
   import FilePen from '@lucide/svelte/icons/file-pen';
   import Activity from '@lucide/svelte/icons/activity';
@@ -90,6 +92,8 @@
             ...(drafts.list.length || current === 'drafts'
               ? [{ id: 'drafts', label: m.drafts_tab(), icon: FilePen }]
               : []),
+            // A look back at the last seven days (bgP4IqRS)
+            { id: 'week', label: m.week_back(), icon: CalendarArrowLeft },
             { id: 'completed', label: m.view_completed(), icon: CircleCheck },
             // Once there is a won't-do task (mOU9siuA)
             ...(hasWontDo || current === 'wontdo'
@@ -301,6 +305,12 @@
     <Lazy part={draftsViewPart} keys={VIEW_KEYS}>
       {#snippet children(DraftsView)}
         <DraftsView />
+      {/snippet}
+    </Lazy>
+  {:else if current === 'week'}
+    <Lazy part={weekViewPart} keys={VIEW_KEYS}>
+      {#snippet children(WeekView)}
+        <WeekView />
       {/snippet}
     </Lazy>
   {:else if current === 'completed' || current === 'wontdo'}

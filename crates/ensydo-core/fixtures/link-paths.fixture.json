@@ -145,6 +145,13 @@
       }
     },
     {
+      "path": "/week",
+      "place": {
+        "view": "week",
+        "task": null
+      }
+    },
+    {
       "path": "/archive",
       "place": {
         "view": "archive",

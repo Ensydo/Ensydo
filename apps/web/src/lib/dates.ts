@@ -287,6 +287,11 @@ export function weekdayShort(date: string): string {
   return parse(date).toLocaleDateString(intlLocale(), { weekday: 'short' });
 }
 
+/** The weekday's one letter over or under a column ("T"); say the full name beside it. */
+export function weekdayNarrow(date: string): string {
+  return parse(date).toLocaleDateString(intlLocale(), { weekday: 'narrow' });
+}
+
 /** The next given weekday (0 Sunday … 6 Saturday) after today: on that day, the one a week later. */
 export function nextWeekday(weekday: number, today = localDate()): string {
   const day = parse(today).getDay();

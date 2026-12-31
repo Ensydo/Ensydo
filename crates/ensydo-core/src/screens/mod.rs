@@ -111,6 +111,7 @@ pub mod updates;
 pub mod views;
 mod views_patch;
 pub mod watch;
+pub mod week;
 pub mod when_text;
 pub mod window;
 pub mod zone;
@@ -393,6 +394,13 @@ pub enum ScreenKey {
         /// How many rows at most; none: [`completed::PAGE`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         limit: Option<u32>,
+    },
+    /// History's Your week: what got done in the last seven days and what has waited too long
+    /// ([`week`]).
+    Week {
+        /// Every task that waits, not the first few ([`week::FEW`]).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        all: bool,
     },
     /// History's Drafts: what this device kept of tasks gone elsewhere ([`drafts`]).
     Drafts,
@@ -795,6 +803,8 @@ pub enum Screen {
     Trash(Box<bins::Bin>),
     /// [`ScreenKey::Completed`].
     Completed(Box<completed::Completed>),
+    /// [`ScreenKey::Week`].
+    Week(Box<week::Week>),
     /// [`ScreenKey::Drafts`].
     Drafts(Box<drafts::Drafts>),
     /// [`ScreenKey::Search`].
@@ -1719,6 +1729,16 @@ impl Screens {
                 folded,
                 limit.unwrap_or(completed::PAGE),
             ))),
+            ScreenKey::Week { all } => {
+                let watched = alarms::watched_lists(&self.spaces);
+                Screen::Week(Box::new(week::build_from(
+                    &rows,
+                    v,
+                    cx,
+                    &|l| watched.contains(l),
+                    *all,
+                )))
+            }
             // Not an empty page before what's kept was read: the apps tell of a draft that wasn't
             // there the first time they looked.
             ScreenKey::Drafts if !self.rescued_read => {
@@ -1936,6 +1956,7 @@ impl Screens {
             ScreenKey::Archive => any(&|t| bins::concerns(v, bins::Which::Archive, t)),
             ScreenKey::Trash => any(&|t| bins::concerns(v, bins::Which::Trash, t)),
             ScreenKey::Completed { .. } => any(&|t| completed::concerns(t)),
+            ScreenKey::Week { .. } => any(&|t| week::concerns(cx, t)),
             // (Read again when what's kept changes: titles and fates go with it.) A copy a move made
             // hides the task it was made of.
             ScreenKey::Drafts => any(&|t| drafts::moved_here(t)),
