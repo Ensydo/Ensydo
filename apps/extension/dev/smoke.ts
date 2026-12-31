@@ -232,7 +232,7 @@ try {
   await p.close();
   await app.bringToFront();
   await app.getByTestId('sidebar-new').click();
-  await app.getByRole('menuitem', { name: 'New list' }).click();
+  await app.getByTestId('new-list').click();
   const editor = app.getByTestId('list-editor');
   await editor.getByLabel('Name', { exact: true }).fill('Reading');
   await editor.getByLabel('Name', { exact: true }).press('Enter');
