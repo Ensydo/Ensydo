@@ -104,6 +104,8 @@ export const appendEntries: typeof types.appendEntries = /* @__PURE__ */ port(
 );
 export const areaGroups: typeof types.areaGroups = /* @__PURE__ */ port('areas.ts', 'areaGroups');
 export const areaOf: typeof types.areaOf = /* @__PURE__ */ port('areas.ts', 'areaOf');
+export const askedAt: typeof types.askedAt = /* @__PURE__ */ port('reminders.ts', 'askedAt');
+export const asksFor: typeof types.asksFor = /* @__PURE__ */ port('reminders.ts', 'asksFor');
 export const assignedTasks: typeof types.assignedTasks = /* @__PURE__ */ port(
   'tasks.ts',
   'assignedTasks',

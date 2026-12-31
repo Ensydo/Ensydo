@@ -46,6 +46,8 @@ export interface Task {
   /** The date it must be done by; red once missed */
   deadline: Due | null;
   deadlineReminders: number[];
+  /** How often its reminders come back until it's done or put off, in minutes; null: they don't */
+  askEvery: number | null;
   /** Put off to Someday: out of Today and Anytime until it gets a start date */
   someday: boolean;
   /** Minutes, for the calendar view; null: the default length */

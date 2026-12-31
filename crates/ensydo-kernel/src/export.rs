@@ -177,6 +177,7 @@ pub fn export_task(t: &Obj) -> Value {
             ("deadline", "deadline"),
             ("reminders", "reminders"),
             ("deadlineReminders", "deadlineReminders"),
+            ("askEvery", "askEvery"),
             ("repeat", "repeat"),
             ("someday", "someday"),
             ("duration", "duration"),

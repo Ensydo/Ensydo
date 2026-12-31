@@ -2,6 +2,7 @@
 //! as tokens, and finding a reminder's task by its token. `rememberReminderKey` and the stored
 //! keys (the storage adapter's meta) aren't ported here.
 
+use ensydo_kernel::asking;
 use ensydo_kernel::keys as k;
 use ensydo_kernel::legacy_labels::old_reminder_token;
 use ensydo_kernel::nudge::{Habit, NUDGE_ITEM};
@@ -188,19 +189,27 @@ pub fn scheduled_reminders(
     scheduled(records, now, max, week, events, watched)?
         .iter()
         .map(|s| {
-            object(&[
+            let mut out = vec![
                 ("space_id", s.space_id.as_str().into()),
                 ("item_id", s.item_id.as_str().into()),
                 ("fire_at", s.fire_at.as_str().into()),
-            ])
+            ];
+            if s.again {
+                out.push(("again", true.into()));
+            }
+            object(&out)
         })
         .collect()
 }
 
-/// `{ token, fire_at }` with the reminder key.
-fn token_out(key: &[u8], id: &str, fire: &str) -> Result<JsValue, JsValue> {
+/// `{ token, fire_at }` with the reminder key, and `again: true` for a repeat.
+fn token_out(key: &[u8], id: &str, fire: &str, again: bool) -> Result<JsValue, JsValue> {
     let token = k::reminder_token(key, id, fire_at(&fire.into())?).map_err(key_error)?;
-    object(&[("token", token.into()), ("fire_at", fire.into())])
+    let mut out = vec![("token", token.into()), ("fire_at", fire.into())];
+    if again {
+        out.push(("again", true.into()));
+    }
+    object(&out)
 }
 
 /// `reminders.ts` `reminderSchedule`
@@ -217,7 +226,7 @@ pub fn reminder_schedule(
         let all = scheduled(records, now, max, week, &JsValue::UNDEFINED, watched)?;
         Ok(all
             .iter()
-            .map(|s| token_out(key, &s.item_id, &s.fire_at))
+            .map(|s| token_out(key, &s.item_id, &s.fire_at, s.again))
             .collect::<Result<Array, JsValue>>()?
             .into())
     })())
@@ -242,7 +251,7 @@ pub fn event_schedule(
         let mut out = Array::new();
         for (id, at) in coming {
             let fire = ensydo_kernel::repo::iso_string(*at).map_err(|e| error(&e))?;
-            out.push(&token_out(key, id, &fire)?);
+            out.push(&token_out(key, id, &fire, false)?);
         }
         Ok(std::mem::take(&mut out).into())
     })())
@@ -349,6 +358,26 @@ pub fn reminder_timeline(
         ])
     })
     .collect()
+}
+
+/// `asking::asked_at`: where a reminder of a task that keeps asking stands, or null.
+#[wasm_bindgen(js_name = "reminders__askedAt")]
+pub fn asked_at(fields: &JsValue, at: f64) -> Result<JsValue, JsValue> {
+    let Some(asked) = asking::asked_at(&obj(fields)?, at, &JsZone) else {
+        return Ok(JsValue::NULL);
+    };
+    object(&[
+        ("times", (asked.before + 1).into()),
+        ("first", date_out(asked.first)),
+        ("next", asked.next.map_or(JsValue::NULL, date_out)),
+    ])
+}
+
+/// `asking::times`: how long a reminder keeps asking every `every` minutes, in minutes.
+#[wasm_bindgen(js_name = "reminders__asksFor")]
+#[must_use]
+pub fn asks_for(every: f64) -> f64 {
+    f64::from(asking::times(every)) * every
 }
 
 /// `reminders.ts` `concernsReminders`

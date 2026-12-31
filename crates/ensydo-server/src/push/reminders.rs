@@ -47,6 +47,8 @@ pub struct DueReminder {
     pub fire_at_ms: i64,
     /// `fire_at.toISOString()`: milliseconds and a `Z`.
     pub fire_at_iso: String,
+    /// `again`: it asks again for one before it, which was emailed; this one is only pushed.
+    pub again: bool,
 }
 
 /// Emails the users of the due reminders (push.ts' `email` callback: mail.ts `emailReminders`).
@@ -156,7 +158,7 @@ async fn claim_batch(
                  and not exists (
                    select 1 from data_key_check where key_id = $3 and retired_check is not null)
                order by fire_at limit $2 for update skip locked)
-             returning user_id, token, fire_at,
+             returning user_id, token, fire_at, again,
                to_char(fire_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')
                  as fire_at_iso,
                floor(extract(epoch from fire_at) * 1000)::bigint as fire_at_ms",
@@ -170,6 +172,7 @@ async fn claim_batch(
             fire_at: row.try_get("fire_at")?,
             fire_at_ms: row.try_get("fire_at_ms")?,
             fire_at_iso: row.try_get("fire_at_iso")?,
+            again: row.try_get("again")?,
         });
     }
     Ok(i64::try_from(rows.len()).unwrap_or(i64::MAX))
@@ -279,8 +282,10 @@ pub async fn send_due_reminders(
         while people.join_next().await.is_some() {}
     };
     let emails = async {
+        let first: Vec<DueReminder> = fresh.iter().filter(|r| !r.again).cloned().collect();
         if let Some(email) = &email
-            && let Err(err) = email.send(&fresh).await
+            && !first.is_empty()
+            && let Err(err) = email.send(&first).await
         {
             tracing::warn!("reminder email failed: {err}");
         }
@@ -411,6 +416,7 @@ mod tests {
             fire_at: SystemTime::UNIX_EPOCH,
             fire_at_ms: 0,
             fire_at_iso: "1970-01-01T00:00:00.000Z".into(),
+            again: false,
         }
     }
 

@@ -330,6 +330,7 @@ mod tests {
             fire_at: SystemTime::UNIX_EPOCH,
             fire_at_ms: ms,
             fire_at_iso: String::new(),
+            again: false,
         }
     }
 

@@ -106,6 +106,7 @@ export const payloadFixtures: Fixture[] = [
       start: { date: '2026-12-03', time: '09:30', zone: 'kept' },
       due: { date: '2026-12-03', time: null },
       reminders: [-30, 0, 540],
+      askEvery: 15,
       snoozedUntil: null,
       repeat: { freq: 'monthly', interval: 1, days: [1, 3], from: 'done', day: 31, last: true },
       repeatEnd: { until: '2027-12-31', left: 5, paused: false },

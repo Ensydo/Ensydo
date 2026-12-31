@@ -184,7 +184,7 @@ pub struct DraftCard {
 
 /// The dates' keys a tap in the When picker starts from and keeps (`NewTaskDraft.svelte`
 /// `change` starts from `shown`).
-const DATES: [&str; 7] = [
+const DATES: [&str; 8] = [
     "start",
     "someday",
     "evening",
@@ -192,6 +192,7 @@ const DATES: [&str; 7] = [
     "reminders",
     "deadline",
     "deadlineReminders",
+    "askEvery",
 ];
 
 /// The picks after `input`'s edit, and their card.

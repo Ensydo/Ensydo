@@ -47,6 +47,20 @@ fn every_tap_changes_what_the_webs_changes() {
     assert!(checked > 300, "{checked}");
 }
 
+/// "Ask until it's done" (BgjFBfdv): on with how often, off with none, and nothing but what the
+/// apps offer.
+#[test]
+fn how_often_it_asks_is_one_the_apps_offer() {
+    let task = json!({ "reminders": [0] });
+    let ask = |minutes: Value| {
+        let edit = serde_json::from_value(json!({ "edit": "askEvery", "minutes": minutes }));
+        changes(task.as_object().unwrap(), &edit.unwrap(), "2026-12-16").map(Value::Object)
+    };
+    assert_eq!(ask(json!(15)), Some(json!({ "askEvery": 15 })));
+    assert_eq!(ask(Value::Null), Some(json!({ "askEvery": null })));
+    assert_eq!(ask(json!(1)), Some(json!({ "askEvery": null })));
+}
+
 #[test]
 fn the_repeat_helpers_match() {
     let fx = fixture();

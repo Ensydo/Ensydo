@@ -8,7 +8,8 @@
 //!   for (done on another device): then nothing, so it never skips one. Done on a routine checks
 //!   in once more that day, up to the day's goal (`check_in_once`).
 //! - Snooze sets the task's `snoozedUntil` and marks its reminder seen (it goes on other devices).
-//!   The core picks the time: [`Snooze::Short`] is 15 minutes on, [`Snooze::Morning`] the next
+//!   The core picks the time: [`Snooze::Short`] is 15 minutes on, [`Snooze::Hour`] an hour (a
+//!   reminder that keeps asking, BgjFBfdv), [`Snooze::Morning`] the next
 //!   morning at 9:00 in the zone the screens were given (before 4:00 this morning's), as the
 //!   Capacitor app's `Reminders.snoozeUntil`.
 //! - Seen marks the reminders seen (`markReminderSeen`): other devices drop theirs.
@@ -49,6 +50,8 @@ use crate::screens::zone::Tz;
 
 /// A short snooze, in ms (`Reminders.SNOOZE_MINUTES`).
 pub const SHORT_MS: i64 = 15 * 60_000;
+/// How long a reminder that keeps asking is put off, in ms.
+pub const HOUR_MS: i64 = 60 * 60_000;
 /// A snooze until the morning ends at this time (`Reminders.MORNING_HOUR`).
 pub const MORNING: &str = "09:00";
 /// Before this hour, "the morning" is this one: up at 2 a.m., tomorrow means after sleeping
@@ -61,6 +64,8 @@ pub const MORNING_CUTOFF: i64 = 4;
 pub enum Snooze {
     /// [`SHORT_MS`].
     Short,
+    /// [`HOUR_MS`].
+    Hour,
     /// Until [`MORNING`].
     Morning,
 }
@@ -122,6 +127,7 @@ pub enum Event {
 pub fn snooze_until(now: i64, until: Snooze, tz: &Tz) -> i64 {
     match until {
         Snooze::Short => now + SHORT_MS,
+        Snooze::Hour => now + HOUR_MS,
         Snooze::Morning => {
             #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
             let at = now as f64;
@@ -203,7 +209,8 @@ fn upload(screens: &Screens, host: &mut sync::Host, now: i64, fx: &mut Effects<'
     });
 }
 
-/// The body of `PUT /api/reminders` (`putReminders`): each reminder's token and time, and the
+/// The body of `PUT /api/reminders` (`putReminders`): each reminder's token and time, `again` on
+/// those that ask once more, and the
 /// event reminders' when this device works them out (`events`; left out, the server keeps its).
 ///
 /// # Errors
@@ -219,7 +226,14 @@ pub fn schedule_body(key: &[u8], s: &Schedule, now: i64) -> Result<Value, String
     let reminders = s
         .reminders
         .iter()
-        .map(|r| token(&r.item_id, parse_date(&r.fire_at)))
+        .map(|r| {
+            let mut one = token(&r.item_id, parse_date(&r.fire_at))?;
+            // One that asks again: the server pushes it, but mails only the first.
+            if let (true, Some(o)) = (r.again, one.as_object_mut()) {
+                o.insert("again".to_owned(), Value::Bool(true));
+            }
+            Ok(one)
+        })
         .collect::<Result<Vec<Value>, String>>()?;
     let mut body = serde_json::Map::new();
     body.insert("reminders".to_owned(), Value::Array(reminders));

@@ -104,7 +104,7 @@ pub fn field_defaults(kind: &str) -> Option<Obj> {
             "repeatEnd": null, "priority": 0, "tags": [], "checklistMode": false,
             "checklist": {}, "section": null, "parent": null, "pinnedAt": null,
             "assignee": null, "attachments": {}, "deadline": null, "deadlineReminders": [],
-            "someday": false, "formerIds": [], "duration": null, "evening": false,
+            "askEvery": null, "someday": false, "formerIds": [], "duration": null, "evening": false,
             "createdBy": null, "assignedBy": null, "completedBy": null, "cancelled": false,
         }),
         "section" | "habitCategory" => json!({ "deletedAt": null }),

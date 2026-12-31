@@ -287,7 +287,7 @@ fn newest_first(key: &str, a: &Obj, b: &Obj) -> Ordering {
 
 /// A task's fields in the order the TS has them, each with what it is when the view leaves it out
 /// ([`ViewData::tasks`]); `None`: left out as the TS leaves it out (`undefined`).
-static TASK_FIELDS: LazyLock<[(&str, Option<Value>); 33]> = LazyLock::new(|| {
+static TASK_FIELDS: LazyLock<[(&str, Option<Value>); 34]> = LazyLock::new(|| {
     let null = || Some(Value::Null);
     let no = || Some(Value::Bool(false));
     let none = || Some(Value::Array(Vec::new()));
@@ -306,6 +306,7 @@ static TASK_FIELDS: LazyLock<[(&str, Option<Value>); 33]> = LazyLock::new(|| {
         ("repeat", null()),
         ("deadline", null()),
         ("deadlineReminders", none()),
+        ("askEvery", null()),
         ("someday", no()),
         ("duration", null()),
         ("evening", no()),
@@ -359,12 +360,13 @@ pub fn whole_task_json_without_body(t: &Obj) -> String {
 }
 
 /// The fields a note hasn't, whatever its record says.
-const NOT_IN_NOTES: [&str; 8] = [
+const NOT_IN_NOTES: [&str; 9] = [
     "completedAt",
     "start",
     "reminders",
     "deadline",
     "deadlineReminders",
+    "askEvery",
     "someday",
     "evening",
     "assignee",
@@ -1418,7 +1420,7 @@ mod unit {
             ]
         );
         let n = n.map(whole_task).unwrap_or_default();
-        assert_eq!(n.len(), 33);
+        assert_eq!(n.len(), 34);
         assert_eq!(n.get("start"), Some(&Value::Null));
         assert_eq!(n.get("tags"), Some(&json!([])));
         assert_eq!(n.get("priority"), Some(&json!(3)));
