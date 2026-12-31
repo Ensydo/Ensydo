@@ -22298,6 +22298,26 @@
           }
         }
       }
+    },
+    "Moved to This Evening": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf heute Abend verschoben"
+          }
+        }
+      }
+    },
+    "Out of This Evening": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr heute Abend"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
