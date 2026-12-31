@@ -304,12 +304,12 @@ record_each() {
 xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/trial.mp4" </dev/null 2>/dev/null &
 video=$!
 go() {
-  echo " | TURN way $1 stir $2 times $3"
-  TEST_RUNNER_WAY=$1 TEST_RUNNER_STIR=$2 TEST_RUNNER_TIMES=$3 xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
+  echo " | TURN plain $1 times $2"
+  TEST_RUNNER_PLAIN=$1 TEST_RUNNER_TIMES=$2 xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
-    -only-testing:EnsydoUITests/TourTests/testTrialPlusMenu 2>&1 | tee -a "$out/tests.log" | grep " | \|error:\|Test Case.*\(passed\|failed\)" || true
+    -only-testing:EnsydoUITests/TourTests/testTrialCommentMenu 2>&1 | tee -a "$out/tests.log" | grep " | \|error:\|Test Case.*\(passed\|failed\)" || true
 }
-go asis YES 2; go nodrag YES 2; go bare YES 2; go asis NO 4; go nodrag NO 3
+go YES 12; go NO 12; go YES 12; go NO 12; go YES 12; go NO 12
 kill -INT "$video" || true; sleep 5
 exit 0
 if [ "$part" != pictures ]; then

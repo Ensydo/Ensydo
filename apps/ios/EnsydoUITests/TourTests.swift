@@ -1685,6 +1685,38 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  /// TRIAL, never to land: the menu of a comment that was just sent, tapped while the card settles.
+  @MainActor func testTrialCommentMenu() {
+    let env = ProcessInfo.processInfo.environment
+    let app = launch(
+      "-demo", "YES", "-list", "Moving to the new flat", "-plainmenus", env["PLAIN"] ?? "NO")
+    let row = app.any("open Order internet for the new flat")
+    see(row, "the list")
+    row.tap()
+    let field = app.field("add comment")
+    see(field, "the comment field")
+    for turn in 0..<(Int(env["TIMES"] ?? "") ?? 8) {
+      field.tap()
+      field.enter("Words \(turn)")
+      app.buttons["send comment"].tap()
+      let comment = app.any("comment Words \(turn)")
+      see(comment, "the comment")
+      let before = Touch.all.count
+      comment.buttons["comment menu"].tap()
+      let delete = app.buttons["Delete comment"]
+      let opened = delete.waitForExistence(timeout: 6)
+      let touch = Touch.all.dropFirst(before).last
+      Touch.tell("menu \(turn), opened \(opened), on \(touch?.on ?? "nothing")", touch)
+      if !opened {
+        for line in touch?.by ?? [] { print(" |   \(line)") }
+        comment.buttons["comment menu"].tap()
+        print(" | the second tap opened it: \(delete.waitForExistence(timeout: 6))")
+      }
+      if delete.exists { delete.tap() }
+      _ = comment.waitForNonExistence(timeout: 6)
+    }
+  }
+
   /// TRIAL, never to land: quick taps in the plus's menu.
   @MainActor func testTrialPlusMenu() {
     let env = ProcessInfo.processInfo.environment

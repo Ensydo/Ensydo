@@ -29,9 +29,12 @@ private struct Held<Content: View>: View {
   @ViewBuilder let content: Content
   @State private var turn = MenuTurn()
 
-  var body: some View {
+  /// TRIAL: as on main.
+  private static var plain: Bool { UserDefaults.standard.bool(forKey: "plainmenus") }
+
+  @ViewBuilder var body: some View {
     let _ = turn.count
-    Still(content: content, turn: turn).equatable()
+    if Self.plain { content } else { Still(content: content, turn: turn).equatable() }
   }
 
   private struct Still: View, Equatable {
