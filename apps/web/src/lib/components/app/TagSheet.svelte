@@ -10,6 +10,7 @@
   import SheetMenu from './SheetMenu.svelte';
   import SheetMenuItem from './SheetMenuItem.svelte';
   import TagDot from './TagDot.svelte';
+  import SheetDone from './SheetDone.svelte';
 
   /**
    * A task's tags on phones, in a sheet: a field for a new one, then every tag in its colour,
@@ -67,6 +68,7 @@
 </script>
 
 <SheetMenu bind:open title={m.tags()} {testid} sheet>
+  {#snippet action()}<SheetDone onclick={() => (open = false)} />{/snippet}
   <form
     class="px-1 pb-1"
     onsubmit={(e) => {

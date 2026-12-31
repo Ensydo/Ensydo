@@ -29,6 +29,7 @@
   import CalendarConsent from './CalendarConsent.svelte';
   import CalendarSettingsDetail from './CalendarSettingsDetail.svelte';
   import PlanHoursSettings from './PlanHoursSettings.svelte';
+  import SheetDone from './SheetDone.svelte';
   import ColorDropdown from './ColorDropdown.svelte';
   import SettingsBack from './settings/SettingsBack.svelte';
   import { SettingsAction, SettingsBanner, SettingsGroup, SettingsRow } from './settings/index.js';
@@ -264,7 +265,11 @@
   >
     {#if shown}
       {#key shown.id}
-        <div class="px-3 pt-2 pb-safe-5">
+        <div class="flex shrink-0 items-center gap-2 ps-5 pe-3 pt-1 pb-2">
+          <h2 class="min-w-0 flex-1 truncate text-base font-semibold">{shown.name}</h2>
+          <SheetDone onclick={() => (openId = null)} />
+        </div>
+        <div class="min-h-0 overflow-y-auto overscroll-contain px-3 pb-safe-5" data-sheet-scroll>
           <CalendarSettingsDetail calendar={shown} onremoved={() => (openId = null)} />
         </div>
       {/key}

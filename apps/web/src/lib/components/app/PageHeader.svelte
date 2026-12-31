@@ -53,6 +53,7 @@
   import HabitsLayers from './HabitsLayers.svelte';
   import RoutinesLegend from './RoutinesLegend.svelte';
   import SheetMenu from './SheetMenu.svelte';
+  import SheetDone from './SheetDone.svelte';
   import SidebarButton from './SidebarButton.svelte';
   import ListSheet from './list-sheet/ListSheet.svelte';
   import {
@@ -660,6 +661,7 @@
             testid="tag-colour-sheet"
             sheet
           >
+            {#snippet action()}<SheetDone onclick={() => (tagColourOpen = false)} />{/snippet}
             <div class="px-3 pb-1">{@render swatches(tag)}</div>
           </SheetMenu>
         {:else}

@@ -445,6 +445,7 @@
       <TextButton variant="older"><ChevronDown class="size-4" />older</TextButton>
       <TextButton variant="learn">learn ↗</TextButton>
       <TextButton variant="opens">opens<ChevronRight class="size-4" /></TextButton>
+      <TextButton variant="done">done</TextButton>
       <TextButton variant="opens-meta">opens-meta<ChevronRight class="size-4" /></TextButton>
     </p>
     {#each [false, true] as touch (touch)}
