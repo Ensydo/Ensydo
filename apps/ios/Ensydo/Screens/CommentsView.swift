@@ -112,6 +112,8 @@ private struct CommentRow: View {
   @Environment(Session.self) private var session
   /// Its text while it's being edited.
   @State private var edited: Typed?
+  /// The one it's shown from.
+  @State private var store: String?
   @FocusState private var typing: Bool
 
   private struct Again: Equatable {
@@ -164,14 +166,29 @@ private struct CommentRow: View {
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("comment \(comment.body)")
     .unsaved(edited?.changed ?? false)
-    // It's in its field again: at once, or after one begun since.
-    .onChange(of: Again(edit: unsaved, busy: edited?.changed ?? false), initial: true) { _, again in
-      guard let edit = again.edit, !again.busy else { return }
-      var typed = Typed(edit.over)
-      typed.text = edit.text
-      edited = typed
-      session.reopened(edit)
+    // Closed over an edit, it's gone on with when the card is open again. Always taken, also by a row
+    // that still has its text: one left behind would open the field again after Save or Cancel.
+    .onAppear {
+      store = session.openStore
+      resume(session.takeEdit(of: comment.id))
     }
+    .onChange(of: Again(edit: unsaved, busy: edited?.changed ?? false)) { resume() }
+    .onDisappear {
+      if let edited, edited.changed { session.leave(edited, of: comment.id, in: store) }
+    }
+  }
+
+  private func resume(_ kept: Typed? = nil) {
+    let now = Typed.resumed(edited, kept: kept, failed: unsaved)
+    if now.field != edited { edited = now.field }
+    if now.reopened, let unsaved { session.reopened(unsaved) }
+  }
+
+  private func save() {
+    if let was = edited?.over, let text = edited?.take(cleaned: Typed.trimmed) {
+      session.edit(comment, on: on, text, over: was)
+    }
+    edited = nil
   }
 
   /// Those written in it, each once.
@@ -240,29 +257,30 @@ private struct CommentRow: View {
       )
       .type(Typography.body)
       .focused($typing)
+      .savesByKey(typing) {
+        if !cannot { save() }
+        return true
+      }
       .padding(.horizontal, 10).padding(.vertical, 6)
       .background(Tone.muted, in: .rect(cornerRadius: Corner.tile, style: .continuous))
       .accessibilityIdentifier("edit comment")
       HStack(spacing: 4) {
         Button("Cancel") { edited = nil }.foregroundStyle(Tone.mutedForeground)
           .frame(minWidth: 44, minHeight: 44).padding(.horizontal, 8)
-        Button("Save") {
-          if let was = edited?.over, let text = edited?.take(cleaned: Typed.trimmed) {
-            session.edit(comment, on: on, text, over: was)
-          }
-          edited = nil
-        }
+        Button("Save", action: save)
         .foregroundStyle(Tone.primaryText)
         .frame(minWidth: 44, minHeight: 44).padding(.horizontal, 8)
         // One with files may be without words.
-        .disabled(blank && comment.files.isEmpty)
+        .disabled(cannot)
       }
       .type(Typography.rowMedium)
       .buttonStyle(.plain)
     }
   }
 
-  private var blank: Bool { (edited?.text ?? "").allSatisfy(\.isWhitespace) }
+  private var cannot: Bool {
+    (edited?.text ?? "").allSatisfy(\.isWhitespace) && comment.files.isEmpty
+  }
 }
 
 /// The next comment: its words, kept on this device until they're sent, and its files.
@@ -289,6 +307,9 @@ private struct Composer: View {
 
   private var held: CommentFiles { session.files.comments[card.id] ?? CommentFiles() }
   private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+  private var ready: Bool {
+    !held.sending && !copying && (!words.isEmpty || !held.files.isEmpty)
+  }
 
   var body: some View {
     let held = held
@@ -301,6 +322,12 @@ private struct Composer: View {
           )
           .type(Typography.body)
           .focused($typing)
+          .savesByKey(typing) {
+            // Asked before: sent, there's nothing in it any more.
+            let mine = ready || copying || self.held.sending
+            if ready { send() }
+            return mine
+          }
           .padding(.vertical, 4)
           // They go with the files: nothing typed meanwhile is lost.
           .disabled(held.sending)
@@ -317,7 +344,7 @@ private struct Composer: View {
             }
             .accessibilityIdentifier("comment attach")
           }
-          SendButton(ready: !held.sending && !copying && (!words.isEmpty || !held.files.isEmpty), send: send)
+          SendButton(ready: ready, send: send)
             .accessibilityLabel("Send comment")
             .accessibilityIdentifier("send comment")
         }
