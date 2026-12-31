@@ -15,7 +15,7 @@ class TagSheetsScreenshotTest : NotesComposeTest() {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun colourLight() {
-        rule.setContent { EnsydoTheme { SheetSurface { TagColourBody("work", TagColour("red", picked = false), FakeColorPicker) { _, _ -> } } } }
+        rule.setContent { EnsydoTheme { SheetSurface { TagColourBody("work", TagColour("red", picked = false), FakeColorPicker, { _, _ -> }) {} } } }
         await { count("color-swatches") > 0 }
         rule.onRoot().captureRoboImage("screenshots/tag-colour-light.png")
     }

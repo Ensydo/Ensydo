@@ -36,7 +36,7 @@ class SharePeopleScreenshotTest {
                     if (details) {
                         PersonDetails(people.people.people[1], onBack = {})
                     } else {
-                        ListShareHead("Groceries")
+                        ListShareHead("Groceries") {}
                         SheetGroups {
                             ListInviteContent(ListInviteState(), null, onAdd = {}, onType = {}, onAnswer = {}, showSent = false)
                             SharePeopleContent(people, onDetails = {}, onAsk = {}, onRemove = {}, onWithdraw = {})

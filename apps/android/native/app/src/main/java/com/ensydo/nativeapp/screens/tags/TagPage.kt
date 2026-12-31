@@ -32,6 +32,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.MenuRow
 import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.SheetDone
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -135,7 +136,7 @@ fun TagSheets(
     colors: ColorPicker = CoreColorPicker,
 ) {
     val tag = page.tag
-    HeldSheet(tag.takeIf { page.ask == TagAsk.Colour }, onDismiss = { page.ask = null }) { TagColourBody(it, page.colour, colors, onColor) }
+    HeldSheet(tag.takeIf { page.ask == TagAsk.Colour }, onDismiss = { page.ask = null }) { TagColourBody(it, page.colour, colors, onColor, onDone = { page.ask = null }) }
     HeldSheet(tag.takeIf { page.ask == TagAsk.Rename }, onDismiss = { page.ask = null }) { of ->
         // The tags in use, as Settings → Tags lists them: which one a name merges with.
         val tags = rememberCoreScreen(screens, Route.Settings.coreKey, "settings", ::parseTagSettings).value
@@ -148,7 +149,7 @@ fun TagSheets(
 
 /** The tag's colour: the core's swatches for the colour picked (none: its automatic one), each pick saved at once. */
 @Composable
-internal fun ColumnScope.TagColourBody(tag: String, colour: TagColour?, colors: ColorPicker, onColor: (tag: String, color: String?) -> Unit) {
+internal fun ColumnScope.TagColourBody(tag: String, colour: TagColour?, colors: ColorPicker, onColor: (tag: String, color: String?) -> Unit, onDone: () -> Unit) {
     val stored = colour?.stored
     var choice by remember(tag) { mutableStateOf<ColorChoice?>(null) }
     // Picks asked for and not yet answered: while there are any the stored colour is older than
@@ -162,7 +163,7 @@ internal fun ColumnScope.TagColourBody(tag: String, colour: TagColour?, colors: 
         if (pending == 0) choice = next
     }
     // (The web's `tag_colour`, its phone sheet's title.)
-    SheetHead(stringResource(R.string.colour))
+    SheetHead(stringResource(R.string.colour), end = { SheetDone(onClick = onDone) })
     SheetGroups(Modifier.testTag("tag-colour-sheet")) {
         choice?.panel?.let { panel ->
             SheetGroup {
