@@ -7,5 +7,4 @@
     <string name="history_task_toggle">Activity (%1$d)</string>
     <string name="mentioned_in">Mentioned in</string>
     <string name="mentioned_in_count">Mentioned in (%1$d)</string>
-    <string name="mentioned_in_none">Nothing links here any more.</string>
 </resources>
