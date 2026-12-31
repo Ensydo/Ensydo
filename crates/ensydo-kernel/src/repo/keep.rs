@@ -50,6 +50,9 @@ pub struct KeepAttach {
 pub struct KeepMade {
     /// New lists.
     pub lists: u32,
+    /// The list to open afterwards: where new notes went, that of the archived ones only when
+    /// there were no others; the last import's when nothing was new.
+    pub list: Option<String>,
     /// New notes and checklists.
     pub notes: u32,
     /// Notes that were here already, some maybe in the trash.
@@ -360,6 +363,7 @@ pub async fn import_keep<St: StorageAdapter, T: Transport, Sh: Shell>(
             made.lists += 1;
             create_list(engine, &values, None).await?
         };
+        made.list.get_or_insert_with(|| list.clone());
         let key_id = key_id_for(engine, &list).await?;
         let last = here.last.get(&list).map(String::as_str);
         let orders = orders_after(last, these.len())?;
@@ -402,6 +406,12 @@ pub async fn import_keep<St: StorageAdapter, T: Transport, Sh: Shell>(
             made.notes = u32::try_from(done).unwrap_or(u32::MAX);
             progress(done, total);
         }
+    }
+    if made.list.is_none() {
+        made.list = here
+            .list(&input.words.list, false)
+            .or_else(|| here.list(&input.words.archive, true))
+            .map(str::to_owned);
     }
     Ok(made)
 }

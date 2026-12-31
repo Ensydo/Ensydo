@@ -54,7 +54,7 @@ class FileImportComposeTest : NotesComposeTest() {
 
     private fun open(fake: Fake, source: String, run: ImportRun = ImportRun()): ImportViewModel {
         val vm = ImportViewModel(fake, run)
-        rule.setContent { EnsydoTheme { ImportSettings(vm) } }
+        rule.setContent { EnsydoTheme { ImportSettings(vm, onOpenList = {}) } }
         await { shown("import-sources") }
         tap("import-source-$source")
         await { shown("import-$source-file") }

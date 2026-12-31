@@ -83,15 +83,19 @@ test('import from Google Keep: preview, what stays out, notes, pictures, and a s
     'Brought in: 3 notes. 1 picture or file goes up in the background.',
   );
 
+  // One main button at a time: the next step's.
+  const choose = page.getByRole('button', { name: 'Choose Google Takeout…' });
+  await expect(choose).toHaveAttribute('data-variant', 'secondary');
+  const openIt = page.getByRole('button', { name: 'Open the list' });
+  await expect(openIt).toHaveAttribute('data-variant', 'default');
+
   // The same file with a new note: only that one comes.
   await file.setInputFiles(takeout({ 'Takeout/Keep/New.json': note(9, { title: 'New' }) }));
   await preview.getByRole('button', { name: 'Bring them in' }).click();
   await expect(done).toHaveText(
     /^\s*Brought in: 1 note. 3 were here already, or are in the trash./,
   );
-  await page.keyboard.press('Escape');
-
-  await page.getByTestId('list').filter({ hasText: 'Google Keep' }).click();
+  await openIt.click();
   await expect(tasks(page)).toHaveCount(3);
   await tasks(page).filter({ hasText: 'Trip' }).getByText('Trip', { exact: true }).click();
   const detail = page.getByTestId('task-detail');
