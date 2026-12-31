@@ -55,7 +55,7 @@ struct CalendarView: View {
       Words.month(of: shownMonth + "-01"), about: String(shownMonth.prefix(4)), root: tabs != nil,
       tools: tools, staying: tabs
     ) {
-      Glyph(tabs == nil ? .calendar : .calendarRange, 30).foregroundStyle(Tone.red)
+      Glyph(tabs == nil ? .calendar : .calendarRange, 30).foregroundStyle(Tone.view("upcoming"))
     }
     .addButton(from: .calendar(date: day, minute: nil), over: true, spot: $spot) { _ in }
     .task(id: month) { [month] in await page.run(.calendar(month: month)) }
