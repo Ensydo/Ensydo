@@ -243,6 +243,7 @@ notebook testNotebook 60
 upcoming-calendar testUpcomingAsCalendar 60
 tip testTipFromHelp
 crash testCrashReport
+crash-switches testCrashReportSwitches
 own-news testOwnNews 90
 swiped-undo testSwipedUndo 60
 title testTitleMoves 110
