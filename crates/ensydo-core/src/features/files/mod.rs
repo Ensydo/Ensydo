@@ -69,6 +69,8 @@ use ensydo_kernel::sync::transport::{
     FileTransport, HttpRequest, TransportError, get_request, put_request, sent, transient,
 };
 #[cfg(feature = "screens")]
+use ensydo_kernel::sync::{engine::FileCheck, transport::FileRef};
+#[cfg(feature = "screens")]
 use ensydo_types::protocol::{SpaceKind, SpaceRole};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -1616,7 +1618,14 @@ async fn restore_backup_file(
         }
     }
     // A profile without a server has none to send it to.
-    if !upload || io.local() {
+    if io.local() {
+        return Ok(Outcome::BackupFileRestored {
+            kept: true,
+            uploaded: false,
+        });
+    }
+    if !upload {
+        look_for_later(&engine, &file).await;
         return Ok(Outcome::BackupFileRestored {
             kept: true,
             uploaded: false,
@@ -1640,19 +1649,44 @@ async fn restore_backup_file(
     let sent_up = files
         .tries(|| io.upload_try(&kept, &request, &went_out, &file_failed))
         .await;
-    match sent_up {
+    let failed = match sent_up {
         // 409: the server has it already.
-        Ok(()) | Err(TransportError::Http { status: 409, .. }) => Ok(Outcome::BackupFileRestored {
-            kept: true,
-            uploaded: true,
-        }),
-        Err(_) if io.live().is_err() => Err(cancelled()),
-        Err(_) if file_failed.borrow().is_some() => Err(Failure {
-            message: file_failed.take(),
-            ..Failure::code("file_io")
-        }),
-        Err(e) => Err(failure_of(&EngineError::Transport(e))),
+        Ok(()) | Err(TransportError::Http { status: 409, .. }) => {
+            return Ok(Outcome::BackupFileRestored {
+                kept: true,
+                uploaded: true,
+            });
+        }
+        Err(e) => e,
+    };
+    look_for_later(&engine, &file).await;
+    if io.live().is_err() {
+        return Err(cancelled());
     }
+    Err(match file_failed.take() {
+        Some(message) => Failure {
+            message: Some(message),
+            ..Failure::code("file_io")
+        },
+        None => failure_of(&EngineError::Transport(failed)),
+    })
+}
+
+/// A restored file that isn't on the server: [`Event::RestoreFiles`] uploads the copy kept here
+/// after a later sync, however new the file is. Not being able to note that fails nothing: the
+/// file is kept, and the backup has it.
+#[cfg(feature = "screens")]
+async fn look_for_later(engine: &Engine, file: &BackupFile) {
+    let check = FileCheck {
+        file: FileRef {
+            space: file.space.clone(),
+            id: file.id.clone(),
+        },
+        item: file.item.clone(),
+        since: None,
+        give: false,
+    };
+    let _ = engine.look_for_files(vec![check]).await;
 }
 
 /// A task a move gave a new id.

@@ -11,6 +11,7 @@ import {
   project,
   purgeItems,
   readAttachment,
+  restoreFiles,
   SyncEngine,
   wrapWithRecoveryKey,
   WrongRecoveryKeyError,
@@ -18,6 +19,7 @@ import {
 } from '@ensydo/kernel';
 import { FakeServer } from '@ensydo/test-support/fake-server';
 import { describe, expect, it, vi } from 'vitest';
+import type { EnsydoDb } from './storage';
 
 vi.stubGlobal('navigator', { storage: { estimate: async () => ({ quota: 1e9, usage: 0 }) } });
 
@@ -266,6 +268,49 @@ describe('a backup', () => {
     };
     const out = await restoreFrom(file, await engineWith(masterKey, store), null, async () => {});
     expect(out).toMatchObject({ files: 1, failedFiles: 1 });
+  });
+
+  it('has the files a restore couldn’t upload go up after a later sync, however new (VYhfcewm)', async () => {
+    // Offline; refused; the connection lost on the first of two, the second not tried.
+    for (const why of ['offline', 'refused', 'lost'] as const) {
+      const { file, masterKey } = await backedUp(2);
+      const store = fileStore(why === 'refused' ? 413 : 0);
+      const { put } = store;
+      if (why === 'lost') store.put = () => Promise.reject(new TypeError('Failed to fetch'));
+      const engine = await SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: { ...new FakeServer(undefined, userId).transport(), files: store },
+        userId,
+        masterKey,
+      });
+      const kept = new Map<string, Uint8Array>();
+      const db = {
+        files: {
+          get: async () => undefined,
+          put: async (f: { id: string; data: Uint8Array }) => void kept.set(f.id, f.data),
+        },
+      } as unknown as EnsydoDb;
+      const out = await restoreFrom(file, engine, db, () =>
+        why === 'offline' ? Promise.reject(new TypeError('offline')) : engine.sync(),
+      );
+      expect(out).toMatchObject({ files: 0, failedFiles: 2 });
+      expect(kept.size).toBe(2);
+
+      store.refuse = 0;
+      store.put = put;
+      await engine.sync();
+      const again = () => restoreFiles(engine, async (id) => kept.get(id));
+      expect(await again(), why).toEqual({ uploaded: 2, failed: 0 });
+      expect(store.files.size).toBe(2);
+      expect(await again()).toBeNull();
+    }
+  });
+
+  it('looks for no file later that a restore uploaded', async () => {
+    const { file, masterKey } = await backedUp();
+    const engine = await engineWith(masterKey, fileStore());
+    await restoreFrom(file, engine, null, async () => {});
+    expect(await engine.filesToCheck()).toEqual([]);
   });
 
   it('uploads the files a restore couldn’t later, to the lists their tasks are in now', async () => {
