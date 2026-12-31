@@ -43,6 +43,8 @@ ensydo role Agents ann@example.com watch   # the owner: only read, or `edit` aga
 ensydo invites && ensydo accept 9f8e         # lists shared with this account
 ```
 
+Invitations: `ensydo invites` shows who shares what with you, with their fingerprint, and whether it's new or changed since last time; compare it with their safety code (in their app: Settings → Profile) and pass it to `ensydo accept <invite> --fingerprint <fp>`. On a server that doesn't tell who has an account (app.ensydo.com), someone you don't share with yet asks first: "ann@example.com wants to share a list with you". After `ensydo accept` the list arrives with a later sync, once one of their devices is online.
+
 Sections: `ensydo section add Agents Backlog --before Todo`, `ensydo section rename …`, `ensydo section rm …`.
 
 Areas: every list is in an area (Personal, Work, …), an area holds lists and no tasks, as in the app. `ensydo lists` groups the lists by area (headings once there's more than one), `ensydo lists --area Work` and `ensydo ls --area Work` show one area, `ensydo area add Work` makes one and `ensydo list add Q4 --area Work` puts a new list in it (in a shared area: shared with its members). `--list` never names an area: a list and an area of the same name aren't ambiguous, and where two lists share a name, `--list "Work › Plans"` (or `Work/Plans`, or `--list Plans --area Work`) tells them apart; `ensydo add … --area Work` alone uses the area's first list. `ensydo share`, `unshare` and `owner` take an area too (its lists come along).

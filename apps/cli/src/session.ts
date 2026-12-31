@@ -66,7 +66,6 @@ import {
   WrongAgentCodeError,
   WrongApiKeyError,
   WrongPassphraseError,
-  type AccountApi,
   type AgentLoginResponse,
   type AgentPairingPayload,
   type AgentKeysApi,
@@ -169,7 +168,7 @@ function droppedConnection(err: unknown): boolean {
 /** The server's API through the typed client, with the session token as a Bearer header. */
 export class Api {
   readonly client: Client;
-  readonly account: AccountApi;
+  readonly account: ReturnType<typeof accountApi>;
   readonly agents: AgentsApi;
   readonly apiKeys: ApiKeysApi;
   readonly agentKeys: AgentKeysApi;
@@ -240,7 +239,11 @@ export class Api {
     return (await res.json()) as UserInfo;
   }
 
-  shares = () => this.account.getShares();
+  /** What waits for the user's answer: invitations, and share requests (without user discovery) */
+  async invitations() {
+    const { shares, requests = [] } = await this.account.getSharesAndRequests();
+    return { invitations: shares.filter((s) => s.kind === 'invite'), requests };
+  }
   /** `SharingApi`'s, for the key changes of core's nesting.ts */
   getShares = () => this.account.getShares();
   acceptShare = (id: string) => this.account.acceptShare(id);

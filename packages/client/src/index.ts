@@ -108,7 +108,9 @@ export async function loginParams(client: Client, email: string): Promise<LoginP
   return params;
 }
 
-export function accountApi(client: Client): AccountApi & ShareRequestApi {
+export function accountApi(
+  client: Client,
+): AccountApi & Required<Pick<AccountApi, 'getSharesAndRequests'>> & ShareRequestApi {
   return {
     async getKeys(): Promise<KeysResponse | null> {
       const res = await call(client.api.keys.$get());

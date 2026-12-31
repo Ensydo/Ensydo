@@ -7,6 +7,7 @@ import { helpText } from './commands';
 import {
   ENV_PREFIX,
   shortId as base62,
+  acceptShareRequest,
   activityPrefs,
   addAgent,
   addAgentKey,
@@ -52,12 +53,14 @@ import {
   editComment,
   createList,
   createSection,
+  declineShareRequest,
   deleteSection,
   updateSection,
   fingerprint,
   joinList,
   openSpaceKey,
   orderBetween,
+  peekKey,
   coldCutoff,
   LINK_CODE_LENGTH,
   readHot,
@@ -72,6 +75,8 @@ import {
   type Repeat,
   type SyncEngine,
   type UserInfo,
+  type IncomingShare,
+  type ShareRequest,
 } from '@ensydo/kernel';
 import {
   CliError,
@@ -964,51 +969,11 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
       need(args, 2, 'owner <list>|<area> <email>');
       return withEngine(env, async (o) => owner(o, args[0]!, args[1]!, out));
     case 'invites':
-      return withEngine(env, async (o) => {
-        const invites = (await o.api.shares()).filter((s) => s.kind === 'invite');
-        if (invites.length === 0) return out('No invitations.');
-        for (const s of invites) {
-          let name = '(unreadable)';
-          try {
-            name = (await openSpaceKey(o.engine, s)).name ?? '(no name)';
-          } catch {
-            // shown as unreadable; accepting it fails
-          }
-          const { status } = await checkKey(o.engine, s.from);
-          out(
-            `${shortId(s.id)}  "${oneLine(name)}" from ${oneLine(String(s.from.email))}${s.role === 'viewer' ? '  (to watch)' : ''}`,
-          );
-          out(
-            `          their fingerprint: ${await fingerprint(s.from)}${status === 'changed' ? '  (CHANGED since last time!)' : status === 'new' ? '  (new contact)' : ''}`,
-          );
-        }
-      });
+      return withEngine(env, async (o) => invites(o, out));
     case 'accept':
     case 'decline':
       need(args, 1, `${command} <invite>`);
-      return withEngine(env, async (o) => {
-        const shares = (await o.api.shares()).filter(
-          (s) => s.kind === 'invite' && idMatches(s.id, args[0]!),
-        );
-        if (shares.length !== 1)
-          throw new CliError(
-            shares.length ? 'Ambiguous invitation ID' : `No invitation "${args[0]}"`,
-          );
-        const s = shares[0]!;
-        if (command === 'decline') {
-          await o.api.account.declineShare(s.id);
-          return out('Declined.');
-        }
-        const verified = await checkFingerprint(s.from, flags.fingerprint);
-        const { status } = await checkKey(o.engine, s.from);
-        if (status === 'changed' && !verified)
-          throw new CliError(
-            `${oneLine(String(s.from.email))}'s key changed since you last shared. Compare fingerprints, then pass --fingerprint`,
-          );
-        const message = await joinList(o.api.account, o.engine, s, verified);
-        await sync(o);
-        out(`Joined "${oneLine(message.name ?? message.spaceId)}".`);
-      });
+      return withEngine(env, async (o) => answerInvite(o, command, args[0]!, flags, out));
     default:
       throw new CliError(`Unknown command "${command}". See: ensydo help`);
   }
@@ -1188,17 +1153,136 @@ async function inbox(engine: SyncEngine): Promise<void> {
     await createList(engine, { name: 'Inbox', order: orderBetween(null, null), inbox: true });
 }
 
+/** Who an invitation or share request is from, on one line. */
+const inviter = (s: { from: UserInfo }) => oneLine(s.from.email || '(no address)');
+
+/** The ID to answer it by. The server's text: one that's no UUID shows as it is. */
+const inviteId = (s: IncomingShare | ShareRequest) => oneLine(shortId(s.id));
+
+/** The inviter's security code, and whether it's the one this user knows. */
+async function inviterKey(o: Opened, from: UserInfo) {
+  const { status } = await peekKey(o.engine, from);
+  return `          their fingerprint: ${await fingerprint(from)}${status === 'changed' ? '  (CHANGED since last time!)' : status === 'new' ? '  (new contact)' : ''}`;
+}
+
+/**
+ * The lists shared with the user, waiting for an answer: invitations, and share requests (on a
+ * server without user discovery, where the list comes only after the yes; its name isn't known
+ * before that).
+ */
+async function invites(o: Opened, out: (x: string) => void) {
+  const { invitations, requests } = await o.api.invitations();
+  if (!invitations.length && !requests.length) out('No invitations.');
+  for (const s of invitations) {
+    let name = '(unreadable)';
+    try {
+      name = (await openSpaceKey(o.engine, s)).name ?? '(no name)';
+    } catch {
+      // shown as unreadable; accepting it fails
+    }
+    out(
+      `${inviteId(s)}  "${oneLine(name)}" from ${inviter(s)}${s.role === 'viewer' ? '  (to watch)' : ''}`,
+    );
+    out(await inviterKey(o, s.from));
+  }
+  const shown: Record<string, string> = {};
+  for (const r of requests) {
+    if (r.accepted) {
+      out(`${inviteId(r)}  accepted: ${arrives(r)}`);
+      continue;
+    }
+    out(
+      `${inviteId(r)}  ${inviter(r)} wants to share a list with you  (until ${localDate(new Date(r.expiresAt))})`,
+    );
+    out(await inviterKey(o, r.from));
+    shown[r.id] = await senderShown(r);
+  }
+  // What was shown now, and nothing from before.
+  await o.storage.setMeta(REQUESTS_SHOWN, JSON.stringify(shown));
+}
+
+/** Meta: who each waiting share request was from, and their code, when `invites` last showed it. */
+const REQUESTS_SHOWN = 'requestsShown';
+const senderShown = async (r: ShareRequest) => `${r.from.id} ${await fingerprint(r.from)}`;
+
+const arrives = (r: ShareRequest) =>
+  `${inviter(r)}'s list arrives once one of their devices is online.`;
+
+/** `accept` and `decline`: an invitation or a share request, by its ID. */
+async function answerInvite(
+  o: Opened,
+  answer: 'accept' | 'decline',
+  id: string,
+  flags: Flags,
+  out: (x: string) => void,
+) {
+  const { invitations, requests } = await o.api.invitations();
+  const found = [
+    ...invitations.map((share) => ({ share, request: undefined, from: share.from })),
+    ...requests.map((request) => ({ share: undefined, request, from: request.from })),
+  ].filter((x) => idMatches((x.share ?? x.request).id, id));
+  if (found.length !== 1)
+    throw new CliError(found.length ? 'Ambiguous invitation ID' : `No invitation "${id}"`);
+  const { share, request, from } = found[0]!;
+  if (request?.accepted) throw new CliError(`Accepted already: ${arrives(request)}`);
+  const gone = () =>
+    new CliError('This request is gone: answered on another device, withdrawn or expired.');
+  if (answer === 'decline') {
+    if (share) await o.api.account.declineShare(share.id);
+    else if (!(await declineShareRequest(o.api.account, request))) throw gone();
+    return out('Declined.');
+  }
+  const verified = await checkFingerprint(from, flags.fingerprint, "don't accept");
+  // (acceptShareRequest takes the key itself)
+  const { status } = await (share ? checkKey : peekKey)(o.engine, from);
+  if (status === 'changed' && !verified)
+    throw new CliError(
+      `${inviter({ from })}'s key changed since you last shared. Compare fingerprints, then pass --fingerprint`,
+    );
+  if (share) {
+    const message = await joinList(o.api.account, o.engine, share, verified);
+    await sync(o);
+    return out(`Joined "${oneLine(message.name ?? message.spaceId)}".`);
+  }
+  // Without a code to check, only the person and key `invites` showed are accepted.
+  if (!verified) {
+    const shown = JSON.parse((await o.storage.getMeta(REQUESTS_SHOWN)) ?? '{}') as Record<
+      string,
+      string
+    >;
+    if (shown[request.id] !== (await senderShown(request)))
+      throw new CliError(
+        `Look at ${inviter(request)}'s fingerprint first (ensydo invites), then accept`,
+      );
+  }
+  // A changed key is taken only as the one whose code the user gave.
+  const code = await fingerprint(from);
+  const trusted = verified ? code : undefined;
+  if (!(await acceptShareRequest(o.api.account, o.engine, request, Date.now(), trusted)))
+    throw gone();
+  if (verified) await trustContact(o.engine, from, true);
+  // (Every command ends with a sync, which sends what this noted.)
+  out(`Accepted. ${arrives(request)}`);
+  if (status === 'new' && !verified)
+    out(
+      `Their fingerprint: ${code} (compare it with the safety code in their app: Settings → Profile)`,
+    );
+}
+
+/** Meta: how many invitations wait, by shares tag; renamed when share requests began to count */
+const INVITES_HINT = 'invitesHint:requests';
 /** Counted again only when the pull's shares tag changes (core's receiveChangedShares). */
 async function hintInvites(o: Opened, env: CliEnv) {
   const tag = await o.engine.sharesTag();
-  const saved = await o.storage.getMeta('invitesHint');
+  const saved = await o.storage.getMeta(INVITES_HINT);
   const cached = saved ? (JSON.parse(saved) as { tag: string; n: number }) : undefined;
   let n: number;
   if (tag === '') n = 0;
   else if (tag !== undefined && cached?.tag === tag) n = cached.n;
   else {
-    n = (await o.api.shares()).filter((s) => s.kind === 'invite').length;
-    if (tag !== undefined) await o.storage.setMeta('invitesHint', JSON.stringify({ tag, n }));
+    const { invitations, requests } = await o.api.invitations();
+    n = invitations.length + requests.filter((r) => !r.accepted).length;
+    if (tag !== undefined) await o.storage.setMeta(INVITES_HINT, JSON.stringify({ tag, n }));
   }
   if (n) env.err(`(${n} invitation${n > 1 ? 's' : ''} waiting: ensydo invites)`);
 }
@@ -1415,11 +1499,12 @@ export function parseDue(
 async function checkFingerprint(
   user: { publicKey: string; kemPublicKey?: string | null },
   given: string | undefined,
+  dont = "don't share",
 ): Promise<boolean> {
   if (!given) return false;
   const norm = (x: string) => x.replace(/\s+/g, '').toLowerCase();
   if (norm(given) !== norm(await fingerprint(user)))
-    throw new CliError("The fingerprint doesn't match: don't share until you know why");
+    throw new CliError(`The fingerprint doesn't match: ${dont} until you know why`);
   return true;
 }
 
@@ -1566,7 +1651,7 @@ async function share(
   );
   if (!verified)
     out(
-      `Their fingerprint: ${await fingerprint(user)} (compare it in their app: Settings → Sharing)`,
+      `Their fingerprint: ${await fingerprint(user)} (compare it with the safety code in their app: Settings → Profile)`,
     );
 }
 

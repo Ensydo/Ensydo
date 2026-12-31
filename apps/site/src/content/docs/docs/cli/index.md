@@ -79,6 +79,13 @@ ensydo share Work helper                   # or one of your agents, by name
 ensydo invites && ensydo accept 9f8e         # lists shared with this account
 ```
 
+Invitations: `ensydo invites` shows who shares what with you, with their fingerprint, and whether
+it's new or changed since last time. Compare it with their safety code (in their app: Settings →
+Profile) and pass it to `ensydo accept <invite> --fingerprint <fp>`. On a server that doesn't tell
+who has an account, like app.ensydo.com, someone you don't share with yet asks first:
+"sam@example.com wants to share a list with you". After `ensydo accept` the list arrives with a
+later sync, once one of their devices is online.
+
 Sections: `ensydo section add Work Ideas --before Website`, `ensydo section rename …`,
 `ensydo section rm …`.
 

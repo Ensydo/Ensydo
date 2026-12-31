@@ -201,7 +201,10 @@ export const COMMAND_GROUPS: CommandGroup[] = [
         text: 'hands a list or an area you own (and the lists shared in it) to another member; you stay as an editor',
       },
       { usage: ['invites'], text: 'lists shared with you, waiting for an answer' },
-      { usage: ['accept <invite> [--fingerprint <fp>]'], text: '' },
+      {
+        usage: ['accept <invite> [--fingerprint <fp>]'],
+        text: 'joins the list; one you were only asked about arrives with a later sync, once a device of the person sharing it is online. --fingerprint: the code you compared with them',
+      },
       { usage: ['decline <invite>'], text: '' },
       { usage: ['sync'], text: '' },
       {
