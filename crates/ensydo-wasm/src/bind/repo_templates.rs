@@ -82,22 +82,17 @@ pub fn create_list_from(
     }))
 }
 
-/// `duplicateList(engine, listId, values)`: `{ id, summary }`.
+/// `duplicateList(engine, listId, name)`: `{ id, summary }`.
 #[wasm_bindgen(js_name = "repo_templates__duplicateList")]
-pub fn duplicate_list(
-    engine: &SyncEngineJs,
-    list_id: String,
-    values: &JsValue,
-) -> Result<js_sys::Promise, JsValue> {
-    let values = obj_in(values)?;
+pub fn duplicate_list(engine: &SyncEngineJs, list_id: String, name: String) -> js_sys::Promise {
     let today = today_or(None);
-    Ok(run(engine, |e| async move {
-        let (id, summary) = templates::duplicate_list(&e, &list_id, &values, &today)
+    run(engine, |e| async move {
+        let (id, summary) = templates::duplicate_list(&e, &list_id, &name, &today)
             .await
             .map_err(on(&e))?;
         let mut out = ensydo_kernel::merge::Obj::new();
         out.insert("id".into(), json!(id));
         out.insert("summary".into(), summary);
         Ok(obj_out(out).unwrap_or(JsValue::NULL))
-    }))
+    })
 }

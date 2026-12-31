@@ -2694,16 +2694,13 @@ pub async fn create_area<St: StorageAdapter, T: Transport, Sh: Shell>(
     values: &AreaValues,
     id: Option<String>,
 ) -> Result<String, EngineError> {
-    let mut first = Obj::new();
-    first.insert("name".into(), Value::from(values.name.clone()));
-    first.insert("order".into(), Value::from(values.order.clone()));
-    let area = create_list(engine, &first, id).await?;
-    let mut then = Obj::new();
-    then.insert("kind".into(), json!("area"));
-    then.insert("icon".into(), json!(values.icon));
-    then.insert("color".into(), json!(values.color));
-    update_list(engine, &area, then).await?;
-    Ok(area)
+    let mut all = Obj::new();
+    all.insert("name".into(), json!(values.name));
+    all.insert("order".into(), json!(values.order));
+    all.insert("kind".into(), json!("area"));
+    all.insert("icon".into(), json!(values.icon));
+    all.insert("color".into(), json!(values.color));
+    create_list(engine, &all, id).await
 }
 
 /// `ensurePersonalArea`: the user's own "Personal" area, made when they have no area of their own

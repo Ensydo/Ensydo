@@ -103,6 +103,10 @@ export const appendEntries: typeof types.appendEntries = /* @__PURE__ */ port(
   'history.ts',
   'appendEntries',
 );
+export const archiveList: typeof types.archiveList = /* @__PURE__ */ port(
+  'repo/list-acts.ts',
+  'archiveList',
+);
 export const areaGroups: typeof types.areaGroups = /* @__PURE__ */ port('areas.ts', 'areaGroups');
 export const areaOf: typeof types.areaOf = /* @__PURE__ */ port('areas.ts', 'areaOf');
 export const assignedTasks: typeof types.assignedTasks = /* @__PURE__ */ port(
@@ -825,6 +829,7 @@ export const newAgentPairing: typeof types.newAgentPairing = /* @__PURE__ */ por
   'newAgentPairing',
 );
 export const newApiKey: typeof types.newApiKey = /* @__PURE__ */ port('keys.ts', 'newApiKey');
+export const newArea: typeof types.newArea = /* @__PURE__ */ port('repo/list-acts.ts', 'newArea');
 export const newDeviceId: typeof types.newDeviceId = /* @__PURE__ */ port('ids.ts', 'newDeviceId');
 export const newDeviceLinkKey: typeof types.newDeviceLinkKey = /* @__PURE__ */ port(
   'keys.ts',
@@ -1054,6 +1059,10 @@ export const pinnedTasks: typeof types.pinnedTasks = /* @__PURE__ */ port(
   'pinnedTasks',
 );
 export const placeAt: typeof types.placeAt = /* @__PURE__ */ port('routines.ts', 'placeAt');
+export const placeList: typeof types.placeList = /* @__PURE__ */ port(
+  'repo/list-acts.ts',
+  'placeList',
+);
 export const placementRecordId: typeof types.placementRecordId = /* @__PURE__ */ port(
   'keys.ts',
   'placementRecordId',
@@ -1080,6 +1089,10 @@ export const purgeItems: typeof types.purgeItems = /* @__PURE__ */ port(
   'purgeItems',
 );
 export const purgeList: typeof types.purgeList = /* @__PURE__ */ port('repo/trash.ts', 'purgeList');
+export const putBackLists: typeof types.putBackLists = /* @__PURE__ */ port(
+  'repo/list-acts.ts',
+  'putBackLists',
+);
 export const randomUuid: typeof types.randomUuid = /* @__PURE__ */ port('uuid.ts', 'randomUuid');
 export const readAttachment: typeof types.readAttachment = /* @__PURE__ */ port(
   'repo/attachments.ts',
@@ -1474,6 +1487,14 @@ export const todayTasks: typeof types.todayTasks = /* @__PURE__ */ port('tasks.t
 export const transient: typeof types.transient = /* @__PURE__ */ port(
   'sync/transport.ts',
   'transient',
+);
+export const trashList: typeof types.trashList = /* @__PURE__ */ port(
+  'repo/list-acts.ts',
+  'trashList',
+);
+export const trashLists: typeof types.trashLists = /* @__PURE__ */ port(
+  'repo/list-acts.ts',
+  'trashLists',
 );
 export const trashTree: typeof types.trashTree = /* @__PURE__ */ port('repo/items.ts', 'trashTree');
 export const trashedOf: typeof types.trashedOf = /* @__PURE__ */ port('repo/trash.ts', 'trashedOf');

@@ -5,19 +5,22 @@
 use crate::sorted::CollectSorted as _;
 use std::collections::{BTreeMap, BTreeSet};
 
+use indexmap::IndexMap;
 use serde_json::{Value, json};
 
 use super::calendars::create_personal;
-use super::items::{copied_fields, create_item};
-use super::lists::{create_list, create_section, update_list};
+use super::items::{copied_fields, item_payload};
+use super::list_acts::order_of_copy;
+use super::lists::{new_list, section_payload};
 use super::marks::set_list_layout;
 use super::write::update_fields;
 use super::{Result, fail, fields_of, str_field, truthy, type_of};
 use crate::dates::{days_from_civil, iso_date};
+use crate::ids::new_id;
 use crate::keys::record_ids;
 use crate::merge::Obj;
-use crate::sync::engine::SyncEngine;
-use crate::sync::shell::Shell;
+use crate::sync::engine::{RecordRef, SyncEngine};
+use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
 use crate::task_tree::{TreeTask, shown_parent};
@@ -258,7 +261,7 @@ pub async fn list_content<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// Returns the new list's ID.
 ///
 /// # Errors
-/// The engine's.
+/// The engine's. No part of the list is there then.
 pub async fn create_list_from<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     values: &Obj,
@@ -272,9 +275,8 @@ pub async fn create_list_from<St: StorageAdapter, T: Transport, Sh: Shell>(
             values.get(name).cloned().unwrap_or(Value::Null),
         );
     }
-    let list_id = create_list(engine, &first, None).await?;
     let or = |v: Option<&Value>, d: Value| v.filter(|v| !v.is_null()).cloned().unwrap_or(d);
-    let mut look = Obj::new();
+    let mut look = first;
     look.insert("icon".into(), or(values.get("icon"), Value::Null));
     look.insert("color".into(), or(content.get("color"), Value::Null));
     look.insert("tint".into(), or(content.get("tint"), Value::Null));
@@ -284,7 +286,17 @@ pub async fn create_list_from<St: StorageAdapter, T: Transport, Sh: Shell>(
         "description".into(),
         or(content.get("description"), json!("")),
     );
-    update_list(engine, &list_id, look).await?;
+    let (list_ref, list_payload) = new_list(engine, &look, None).await?;
+    let list_id = list_ref.id.clone();
+    let key_id = list_ref.key_id.clone();
+    let t = engine.now();
+    let new_ref = || RecordRef {
+        space_id: list_id.clone(),
+        id: new_id(&mut ShellRandom(&engine.shell)),
+        key_id: key_id.clone(),
+    };
+    // The list with all that's in it: one write.
+    let mut parts: Vec<(RecordRef, Obj)> = vec![(list_ref, list_payload)];
     let empty = Vec::new();
     let list = |name: &str| match content.get(name) {
         Some(Value::Array(a)) => a,
@@ -298,10 +310,11 @@ pub async fn create_list_from<St: StorageAdapter, T: Transport, Sh: Shell>(
             "order".into(),
             s.get("order").cloned().unwrap_or(Value::Null),
         );
-        let id = create_section(engine, &list_id, &v, None).await?;
+        let r = new_ref();
         if let Some(old) = s.get("id").and_then(Value::as_str) {
-            section_ids.insert(old.to_owned(), id);
+            section_ids.insert(old.to_owned(), r.id.clone());
         }
+        parts.push((r, section_payload(&v, &t)));
     }
     let base = content.get("base").and_then(Value::as_str).unwrap_or("");
     let days = days_between(base, today);
@@ -339,8 +352,9 @@ pub async fn create_list_from<St: StorageAdapter, T: Transport, Sh: Shell>(
                 .cloned();
             f.insert("section".into(), section.map_or(Value::Null, Value::String));
             f.insert("parent".into(), made.map_or(Value::Null, Value::String));
-            let new = create_item(engine, &list_id, &f, None).await?;
-            task_ids.insert(id.to_owned(), new);
+            let r = new_ref();
+            task_ids.insert(id.to_owned(), r.id.clone());
+            parts.push((r, item_payload(engine.personal_space(), &f, &t)));
         }
         // A loop of parents: the rest go to the top.
         if later.len() == count {
@@ -350,11 +364,19 @@ pub async fn create_list_from<St: StorageAdapter, T: Transport, Sh: Shell>(
         }
         pending = later;
     }
+    let (refs, payloads): (Vec<RecordRef>, IndexMap<String, Obj>) = parts
+        .into_iter()
+        .map(|(r, p)| (r.clone(), (r.id, p)))
+        .unzip();
+    let write = |_: Option<&Obj>, r: &RecordRef| {
+        (payloads.get(&r.id).cloned()).ok_or_else(|| fail("no payload".to_owned()))
+    };
+    engine.write_many(&refs, write, true).await?;
     Ok(list_id)
 }
 
 /// `duplicateList`: a new list with the look, sections and open tasks of `list_id`, right after
-/// it. `values`: `name`, `order`. Returns the copy's ID and what was copied and left behind
+/// it, called `name`. Returns the copy's ID and what was copied and left behind
 /// (`DuplicateSummary`: copied, done, comments, files, assigned).
 ///
 /// # Errors
@@ -362,7 +384,7 @@ pub async fn create_list_from<St: StorageAdapter, T: Transport, Sh: Shell>(
 pub async fn duplicate_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     list_id: &str,
-    values: &Obj,
+    name: &str,
     today: &str,
 ) -> Result<(String, Value)> {
     let record = engine.storage.get(list_id).await?;
@@ -412,9 +434,11 @@ pub async fn duplicate_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     let summary = json!({
         "copied": copied, "done": done, "comments": comments, "files": files, "assigned": assigned,
     });
-    let mut with_icon = values.clone();
-    with_icon.insert("icon".into(), icon);
-    let id = create_list_from(engine, &with_icon, &content, today).await?;
+    let mut values = Obj::new();
+    values.insert("name".into(), json!(name));
+    values.insert("order".into(), json!(order_of_copy(engine, list_id).await?));
+    values.insert("icon".into(), icon);
+    let id = create_list_from(engine, &values, &content, today).await?;
     // (6zRmgfRH) The view type the user picked for the original goes to the copy: it shows so on
     // all their devices, not only on the one that made it.
     let picked = engine

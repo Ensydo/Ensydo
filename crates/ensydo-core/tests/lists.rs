@@ -2619,9 +2619,11 @@ fn an_undo_that_fails_partway_stays_to_try_again() {
     .unwrap();
     // l1 is gone from the store: the Undo writes a1 back, then fails.
     let kept = w.records.remove("l1").unwrap();
-    let (_, _, error) = done(&undo(&mut w, &u));
+    let (_, ids, error) = done(&undo(&mut w, &u));
     assert!(error.is_some());
     assert!(w.fields("a1")["deletedAt"].is_null());
+    // The screens show the one that's back, though the Undo as a whole failed.
+    assert_eq!(ids, ["a1"]);
     // Back on the stack under its number: once l1 is there again, a second tap finishes it.
     w.records.insert("l1".into(), kept);
     let (_, ids, error) = done(&undo(&mut w, &u));

@@ -1,7 +1,7 @@
-//! The area flows of [`super`] (ZqLVYZTM): the web's `workspace/list-actions.svelte.ts`
-//! `newArea`, `moveArea`, `moveToArea`/`#moveToArea` (after its question, AreaMoveDialog, was
-//! answered "move"), and what `confirmArchive`, `#archive` and `#trash` read of an area's lists,
-//! through the kernel's `create_area`, `ensure_personal_area`, `nest_list` and `reorder`.
+//! The area flows of [`super`] (ZqLVYZTM): `MoveArea`, `MoveToArea` (after its question, the
+//! web's AreaMoveDialog, was answered "move") and what an Archive or a Delete reads of an area's
+//! lists, through the kernel's `nest_list` and `repo/list_acts.rs` (which the web goes through
+//! too: its new area, the places it writes, the lists that go along).
 //!
 //! Where a list is and which lists show where are worked out as the sidebar does
 //! (`sidebarAreas`, the kernel's `area_groups`) over the lists' own records and this user's
@@ -13,18 +13,9 @@ use std::rc::Rc;
 use ensydo_kernel::areas::{AreaGroup, AreaList, DEFAULT_AREA, SHARED_WITH_YOU, area_groups};
 use ensydo_kernel::js::cmp_utf16;
 use ensydo_kernel::keys::record_ids;
-use ensydo_kernel::merge::Obj;
-use ensydo_kernel::nesting::{
-    AreaValues, create_area, ensure_personal_area, lists_view_records, nested_lists_of,
-    sublists_deep,
-};
-use ensydo_kernel::order::order_between;
-use ensydo_kernel::repo::lists::update_list;
-use ensydo_kernel::tasks::reorder;
-use ensydo_kernel::view::{ListOwners, Record, ViewData, ViewOptions, project};
+use ensydo_kernel::repo::list_acts::{list_text, lists_view, place_list};
+use ensydo_kernel::view::ViewData;
 use ensydo_types::protocol::{SpaceInfo, SpaceRole};
-use indexmap::IndexMap;
-use serde_json::Value;
 
 use crate::features::sharing::Flows;
 use crate::features::sync::Engine;
@@ -41,33 +32,14 @@ impl Lists {
     /// Reads them: the lists' records and this user's placements, then the spaces.
     pub(super) async fn read(engine: &Engine) -> Result<Self, String> {
         let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
-        let records = lists_view_records(engine, false).await.map_err(err)?;
+        let view = lists_view(engine).await.map_err(err)?;
         let spaces = engine.spaces().await.map_err(err)?;
-        let watched = IndexMap::new();
-        let view = project(
-            records.into_iter().map(|r| Record {
-                id: r.id,
-                space_id: r.space_id,
-                payload: r.payload,
-            }),
-            &ViewOptions {
-                inbox_name: "Inbox",
-                me: Some(engine.personal_space()),
-                watched: &watched,
-                owners: &ListOwners::of(&spaces),
-            },
-        );
         Ok(Self { view, spaces })
     }
 
     /// A list's text field (`None` for none, null or `''`).
     fn text(&self, id: &str, key: &str) -> Option<&str> {
-        self.view
-            .all_lists
-            .get(id)
-            .and_then(|l| l.fields.get(key))
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
+        list_text(&self.view, id, key)
     }
 
     /// Whether `id` is an area (`kind: 'area'`).
@@ -112,28 +84,6 @@ impl Lists {
             .iter()
             .filter(|id| self.text(id, "parent") == Some(area))
             .cloned()
-            .collect()
-    }
-
-    /// `view.archivedLists.filter((x) => x.parent === area && x.archivedAt === at)`: the lists
-    /// archived with it.
-    pub(super) fn archived_with(&self, area: &str, at: &str) -> Vec<String> {
-        self.view
-            .archived_lists
-            .iter()
-            .filter(|id| {
-                self.text(id, "parent") == Some(area) && self.text(id, "archivedAt") == Some(at)
-            })
-            .cloned()
-            .collect()
-    }
-
-    /// `sublistsDeep(view, id)`: the live lists inside a list, theirs, and so on.
-    pub(super) fn sublists(&self, id: &str) -> Vec<String> {
-        let lists = nested_lists_of(&self.view);
-        sublists_deep(&lists, id)
-            .into_iter()
-            .map(|l| l.id.clone())
             .collect()
     }
 
@@ -202,75 +152,6 @@ impl Lists {
     }
 }
 
-/// `newArea`: the user's "Personal" area first (`personal`: its name in their language) if they
-/// have no area of their own yet, so the new one doesn't take their lists; then an area after the
-/// others with its name, icon and colour. Returns the new area's ID; `wrote` gets the records
-/// written.
-pub(super) async fn create(
-    engine: &Engine,
-    values: (String, Option<String>, Option<String>),
-    personal: &str,
-    wrote: &mut Vec<String>,
-) -> Result<String, String> {
-    let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
-    let lists = Lists::read(engine).await?;
-    let mut orders: Vec<String> = lists
-        .view
-        .lists
-        .iter()
-        .filter(|id| lists.is_area(id))
-        .map(|id| lists.text(id, "order").unwrap_or_default().to_owned())
-        .collect();
-    let made = ensure_personal_area(engine, personal, Some(lists.view))
-        .await
-        .map_err(err)?;
-    if let Some((id, _)) = &made {
-        wrote.push(id.clone());
-    }
-    // `[...orders, personal?.order ?? ''].sort().at(-1) || null`
-    orders.push(made.map(|(_, order)| order).unwrap_or_default());
-    let last = orders
-        .into_iter()
-        .max_by(|a, b| cmp_utf16(a, b))
-        .filter(|o| !o.is_empty());
-    let order = order_between(last.as_deref(), None).map_err(|e| e.to_string())?;
-    let (name, icon, color) = values;
-    let area = AreaValues {
-        name,
-        order,
-        icon,
-        color,
-    };
-    let id = create_area(engine, &area, None).await.map_err(err)?;
-    wrote.push(id.clone());
-    Ok(id)
-}
-
-/// New orders for the lists `ids` (in the order shown) with `id` moved to `to` among them,
-/// written; `wrote` gets the lists written.
-async fn reorder_lists(
-    engine: &Engine,
-    lists: &Lists,
-    ids: &[String],
-    id: &str,
-    to: u32,
-    wrote: &mut Vec<String>,
-) -> Result<(), String> {
-    let orders: Vec<(&str, &str)> = ids
-        .iter()
-        .map(|x| (x.as_str(), lists.text(x, "order").unwrap_or_default()))
-        .collect();
-    for (x, order) in reorder(&orders, id, f64::from(to)).map_err(|e| e.to_string())? {
-        let mut changes = Obj::new();
-        changes.insert("order".into(), Value::String(order));
-        update_list(engine, &x, changes)
-            .await
-            .map_err(|e| e.to_string())?;
-        wrote.push(x);
-    }
-    Ok(())
-}
-
 /// `moveArea`: area `id` (or a list from before areas with lists in it) to `to` among the areas
 /// the user can move, their own, in the sidebar's order (ArrangeSheet's `movable`).
 ///
@@ -293,7 +174,20 @@ pub(super) async fn move_area(
     if !areas.iter().any(|a| a == id) {
         return Err(format!("No area {id}"));
     }
-    reorder_lists(engine, &lists, &areas, id, to, wrote).await
+    place(engine, &areas, id, to, wrote).await
+}
+
+/// The kernel's `place_list`; `wrote` gets the lists written.
+async fn place(
+    engine: &Engine,
+    shown: &[String],
+    id: &str,
+    to: u32,
+    wrote: &mut Vec<String>,
+) -> Result<(), String> {
+    let placed = place_list(engine, shown, id, f64::from(to)).await;
+    wrote.extend(placed.map_err(|e| e.to_string())?);
+    Ok(())
 }
 
 /// `nestInto`: list `id` into `area` (`None`: out of its area). `wrote` gets the list and this
@@ -358,5 +252,5 @@ pub(super) async fn move_to_area(
     if !matches!(lists.role(id), SpaceRole::Owner | SpaceRole::Editor) {
         return Ok(());
     }
-    reorder_lists(&engine, &lists, &before, id, to, wrote).await
+    place(&engine, &before, id, to, wrote).await
 }

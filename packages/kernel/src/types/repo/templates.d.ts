@@ -46,17 +46,14 @@ export interface DuplicateSummary {
   assigned: number;
 }
 /**
- * Duplicates a list: a new one with its look, the view type picked for it, sections and open
- * tasks, right after it. Returns the copy's ID and what was copied and left behind (done tasks,
+ * Duplicates a list as `name`: a new one with its look, the view type picked for it, sections and open
+ * tasks, right after it (the Inbox's copy goes at the end). Returns the copy's ID and what was copied and left behind (done tasks,
  * comments, files, assignees).
  */
 export declare function duplicateList(
   engine: SyncEngine,
   listId: string,
-  values: {
-    name: string;
-    order: string;
-  },
+  name: string,
 ): Promise<{
   id: string;
   summary: DuplicateSummary;

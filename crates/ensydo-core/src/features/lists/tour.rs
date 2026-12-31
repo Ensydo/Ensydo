@@ -22,6 +22,7 @@ use ensydo_kernel::repo::comments::{CommentValues, create_comment};
 use ensydo_kernel::repo::filters::create_filter;
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{create_item, new_checklist};
+use ensydo_kernel::repo::list_acts::trash_lists;
 use ensydo_kernel::repo::lists::{create_list, create_section, update_list};
 use ensydo_kernel::repo::settings::{settings_fields, settings_record_id, update_settings};
 use ensydo_kernel::repo::write::update_fields;
@@ -678,7 +679,8 @@ pub(super) async fn end(
     wrote: &mut Vec<String>,
 ) -> R<Back> {
     #[expect(clippy::cast_precision_loss, reason = "ms since 1970")]
-    let at = iso_string(now as f64).map_err(err)?;
+    let now = now as f64;
+    let at = iso_string(now).map_err(err)?;
     let fields = settings_fields(engine).await.map_err(err)?;
     if !is_tour(fields.as_ref(), project) {
         return Err(format!("{project} isn't a tour"));
@@ -690,14 +692,9 @@ pub(super) async fn end(
         .and_then(|r| r.get("filter"))
         .and_then(Value::as_str)
         .map(str::to_owned);
-    let mut back = Back::new();
-    for id in ids {
-        update_list(engine, &id, one("deletedAt", json!(at)))
-            .await
-            .map_err(err)?;
-        wrote.push(id.clone());
-        back.push((Target::List(id), one("deletedAt", Value::Null)));
-    }
+    wrote.extend(ids.iter().cloned());
+    let lists = trash_lists(engine, ids, now).await.map_err(err)?;
+    let mut back = vec![(Target::Lists(lists), Obj::new())];
     // A filter deleted on its own already stays so.
     if let Some(f) = filter.filter(|f| live.contains(f)) {
         update_fields(engine, "filter", &f, one("deletedAt", json!(at)))

@@ -29,6 +29,22 @@ pub async fn create_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     values: &Obj,
     id: Option<String>,
 ) -> Result<String> {
+    let (r, payload) = new_list(engine, values, id).await?;
+    engine.write(&r, |_| Ok(payload.clone())).await?;
+    Ok(r.id)
+}
+
+/// The list record of [`create_list`], for the caller to write with what goes into the list, all
+/// of it or nothing. Its space's key and owner are there already: without the list they show
+/// nowhere. `values`: any of a list's fields.
+///
+/// # Errors
+/// The engine's.
+pub(crate) async fn new_list<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    values: &Obj,
+    id: Option<String>,
+) -> Result<(RecordRef, Obj)> {
     let space_id = match id {
         Some(id) => id,
         None => new_id(&mut ShellRandom(&engine.shell)),
@@ -71,8 +87,7 @@ pub async fn create_list<St: StorageAdapter, T: Transport, Sh: Shell>(
         id: space_id.clone(),
         key_id: space_key_id(&space_id, 1),
     };
-    engine.write(&r, |_| Ok(payload.clone())).await?;
-    Ok(space_id)
+    Ok((r, payload))
 }
 
 /// `listPayload`: a new list's payload as `createList` writes it, its values stamped `t`.

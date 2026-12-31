@@ -5316,10 +5316,7 @@ describe('SyncEngine', () => {
         order: 'a0',
         start: { date: '2020-01-01', time: null },
       });
-      const { id: copy, summary } = await duplicateList(a, list, {
-        name: 'Inbox copy',
-        order: 'a1',
-      });
+      const { id: copy, summary } = await duplicateList(a, list, 'Inbox copy');
       expect(summary).toEqual({ copied: 1, done: 0, comments: 0, files: 0, assigned: 0 });
       const items = (await a.storage.bySpace(copy)).flatMap((r) =>
         r.payload?.type === 'item' ? [r.payload.fields] : [],
@@ -5347,7 +5344,7 @@ describe('SyncEngine', () => {
       await a.write({ spaceId: r.spaceId, id: open, keyId: r.keyId }, (cur) =>
         setFields(cur as ItemPayload, { attachments: { f1: { t: next(''), fields: file } } }, next),
       );
-      const { id: copy, summary } = await duplicateList(a, list, { name: 'Copy', order: 'a1' });
+      const { id: copy, summary } = await duplicateList(a, list, 'Copy');
       expect(summary).toEqual({ copied: 1, done: 1, comments: 1, files: 1, assigned: 1 });
       const items = (await a.storage.bySpace(copy)).flatMap((r) =>
         r.payload?.type === 'item' ? [r.payload.fields] : [],

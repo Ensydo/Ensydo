@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::repo::items::{self, AlongTask, CopyIds, Moved, RandomIds};
-use ensydo_kernel::repo::{self, acts, complete, gone, lists, write};
+use ensydo_kernel::repo::{self, acts, complete, gone, list_acts, lists, write};
 use ensydo_kernel::sync::engine::EngineError;
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -946,4 +946,86 @@ pub fn move_to_list(
         object(&[("id", copy.into()), ("tree", tree)])
             .map_err(|_| (e.clone(), EngineError::Other("not an object".to_owned())))
     }))
+}
+
+// ---- repo/list_acts.rs
+
+/// `archiveList(engine, id, archived, withLists)`: what `putBackLists` takes.
+#[wasm_bindgen(js_name = "repo_list_acts__archiveList")]
+pub fn archive_list(
+    engine: &SyncEngineJs,
+    id: String,
+    archived: bool,
+    with_lists: bool,
+) -> js_sys::Promise {
+    let now = crate::host::now();
+    run(engine, move |e| async move {
+        let back = list_acts::archive_list(&e, &id, archived, with_lists, now).await;
+        kept_out(&back.map_err(on(&e))?).map_err(on(&e))
+    })
+}
+
+/// `trashList(engine, id, withLists)`: what `putBackLists` takes.
+#[wasm_bindgen(js_name = "repo_list_acts__trashList")]
+pub fn trash_list(engine: &SyncEngineJs, id: String, with_lists: bool) -> js_sys::Promise {
+    let now = crate::host::now();
+    run(engine, move |e| async move {
+        let back = list_acts::trash_list(&e, &id, with_lists, now).await;
+        kept_out(&back.map_err(on(&e))?).map_err(on(&e))
+    })
+}
+
+/// `trashLists(engine, ids)`: what `putBackLists` takes.
+#[wasm_bindgen(js_name = "repo_list_acts__trashLists")]
+pub fn trash_lists(engine: &SyncEngineJs, ids: Vec<String>) -> js_sys::Promise {
+    let now = crate::host::now();
+    run(engine, move |e| async move {
+        let back = list_acts::trash_lists(&e, ids, now).await;
+        kept_out(&back.map_err(on(&e))?).map_err(on(&e))
+    })
+}
+
+/// `putBackLists(engine, back)`
+#[wasm_bindgen(js_name = "repo_list_acts__putBackLists")]
+pub fn put_back_lists(engine: &SyncEngineJs, back: &JsValue) -> Result<js_sys::Promise, JsValue> {
+    let back: list_acts::ListsBack = kept_in(back)?;
+    Ok(run(engine, |e| async move {
+        let mut wrote = Vec::new();
+        list_acts::put_back_lists(&e, back, &mut wrote)
+            .await
+            .map_err(on(&e))?;
+        Ok(JsValue::UNDEFINED)
+    }))
+}
+
+/// `placeList(engine, shown, id, to)`
+#[wasm_bindgen(js_name = "repo_list_acts__placeList")]
+pub fn place_list(
+    engine: &SyncEngineJs,
+    shown: Vec<String>,
+    id: String,
+    to: f64,
+) -> js_sys::Promise {
+    run(engine, move |e| async move {
+        list_acts::place_list(&e, &shown, &id, to)
+            .await
+            .map_err(on(&e))?;
+        Ok(JsValue::UNDEFINED)
+    })
+}
+
+/// `newArea(engine, name, icon, color, personal)`: the new area's ID.
+#[wasm_bindgen(js_name = "repo_list_acts__newArea")]
+pub fn new_area(
+    engine: &SyncEngineJs,
+    name: String,
+    icon: Option<String>,
+    color: Option<String>,
+    personal: String,
+) -> js_sys::Promise {
+    run(engine, |e| async move {
+        let mut wrote = Vec::new();
+        let id = list_acts::new_area(&e, name, (icon, color), &personal, &mut wrote).await;
+        Ok(id.map_err(on(&e))?.into())
+    })
 }

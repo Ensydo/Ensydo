@@ -196,7 +196,7 @@ describe('a list view type that follows the user (6zRmgfRH)', () => {
     const { devices, list } = await setup(1);
     const a = devices[0]!.engine;
     await setListLayout(a, list, 'notebook');
-    const { id: copy } = await duplicateList(a, list, { name: 'Trip 2', order: 'a1' });
+    const { id: copy } = await duplicateList(a, list, 'Trip 2');
     expect(await shownAs(a, copy)).toBe('notebook');
     const id = await listLayoutRecordId(a, list);
     await deleteList(a, list);

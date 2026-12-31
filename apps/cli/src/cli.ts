@@ -42,8 +42,7 @@ import {
   makeOwner,
   removeFromList,
   stillInLists,
-  createArea,
-  ensurePersonalArea,
+  newArea,
   SHARED_WITH_YOU,
   trashTree,
   type Sharer,
@@ -588,19 +587,14 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
       return withEngine(env, async (o) => {
         if (o.session.agent)
           throw new CliError("Agents don't make areas; its owner adds it to lists in the app.");
-        // "Personal" first, if the user has no area yet, as the app does: the new one doesn't
-        // take the lists that have none.
-        const personal = await ensurePersonalArea(
+        // ("Personal" first, if the user has no area yet, as in the app)
+        const id = await newArea(
           o.engine,
+          args.slice(1).join(' '),
+          null,
+          null,
           cliLocale() === 'de' ? 'Persönlich' : 'Personal',
         );
-        const view = await load(o);
-        const orders = view.lists.filter((l) => l.kind === 'area').map((l) => l.order);
-        const last = [...orders, personal?.order ?? ''].sort().at(-1) || null;
-        const id = await createArea(o.engine, {
-          name: args.slice(1).join(' '),
-          order: orderBetween(last, null),
-        });
         out(flags.json ? { id: base62(id) } : `Created area ${shortId(id)}.`);
       });
     }

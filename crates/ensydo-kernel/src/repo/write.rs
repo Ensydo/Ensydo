@@ -209,7 +209,7 @@ pub async fn update_fields_typed<St: StorageAdapter, T: Transport, Sh: Shell>(
 }
 
 /// Sets what `changes` makes of each record's current fields, all in one write.
-async fn update_each<St: StorageAdapter, T: Transport, Sh: Shell>(
+pub(super) async fn update_each<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     kind: &str,
     ids: &[String],

@@ -59,6 +59,15 @@ export {
   moveToList,
 } from './repo/acts';
 export {
+  archiveList,
+  type ListsBack,
+  newArea,
+  placeList,
+  putBackLists,
+  trashList,
+  trashLists,
+} from './repo/list-acts';
+export {
   createList,
   listPayload,
   type ListValues,

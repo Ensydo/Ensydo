@@ -22,6 +22,7 @@ pub mod filters;
 pub mod gone;
 pub mod habits;
 pub mod items;
+pub mod list_acts;
 pub mod lists;
 pub mod marks;
 pub mod settings;

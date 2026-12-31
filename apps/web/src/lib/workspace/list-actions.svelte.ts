@@ -8,11 +8,13 @@ import {
   createFilter,
   createList,
   createListFrom,
-  createArea,
+  archiveList,
   createSection,
   createTemplate,
   DEFAULT_AREA,
-  reorder,
+  newArea,
+  placeList,
+  putBackLists,
   restoreItem,
   SHARED_WITH_YOU,
   duplicateList as duplicateListIn,
@@ -28,6 +30,8 @@ import {
   purgeItems,
   purgeList,
   trashedOf,
+  trashList,
+  trashLists,
   trashTree,
   renameColors,
   renameTags,
@@ -71,6 +75,8 @@ const showcasePart = part(() => import('#lib/showcase-add.js'));
  * goes in the record, as View options' does; a notebook is this device's look
  */
 export type ListKind = 'list' | 'board' | 'notebook';
+
+const idsOf = (lists: readonly List[]) => lists.map((l) => l.id);
 
 /** What can be done to lists, their sections and tags, and to the trash. */
 export class ListActions {
@@ -292,16 +298,9 @@ export class ListActions {
    */
   duplicateList = async (l: List) => {
     const engine = this.#engine;
-    const siblings = this.#view.lists.filter((x) => !x.inbox && x.parent === l.parent);
-    // The Inbox's copy is an ordinary list, at the end.
-    const before = l.inbox ? (siblings.at(-1)?.order ?? null) : l.order;
-    const after = l.inbox ? null : (siblings.find((x) => x.order > l.order)?.order ?? null);
     const original = l.inbox ? m.list_inbox() : l.name || m.untitled();
     const made = await this.#edit(() =>
-      duplicateListIn(engine(), l.id, {
-        name: m.list_copy_name({ name: original }),
-        order: orderBetween(before, after),
-      }),
+      duplicateListIn(engine(), l.id, m.list_copy_name({ name: original })),
     );
     if (!made) return;
     const { id, summary } = made;
@@ -386,7 +385,7 @@ export class ListActions {
       this.archiving = l;
       return;
     }
-    await this.#archive(l, archived, []);
+    await this.#archive(l, archived, false);
   };
 
   /** The answer to `archiving`: its lists go to the archive with it, or out of it first */
@@ -399,35 +398,21 @@ export class ListActions {
       await this.#edit(async () => {
         for (const x of lists) await nestInto(this.#view, x, null);
       });
-    await this.#archive(l, true, withLists ? lists : []);
+    await this.#archive(l, true, withLists);
   };
 
   /**
-   * Archives a list (with `along`: an area's lists, archived at the same time), or takes it out;
-   * an area taken out brings back the lists archived with it.
+   * Archives a list (`withLists`: an area's lists with it), or takes it out; an area taken out
+   * brings back the lists archived with it.
    */
-  #archive = async (l: List, archived: boolean, along: List[]) => {
+  #archive = async (l: List, archived: boolean, withLists: boolean) => {
     const engine = this.#engine;
-    const at = new Date().toISOString();
-    const lists = archived
-      ? [l, ...along]
-      : [
-          l,
-          ...(l.kind === 'area' && l.archivedAt
-            ? this.#view.archivedLists.filter(
-                (x) => x.parent === l.id && x.archivedAt === l.archivedAt,
-              )
-            : []),
-        ];
-    const set = (on: boolean) =>
-      this.#edit(async () => {
-        for (const x of lists) await updateList(engine(), x.id, { archivedAt: on ? at : null });
-      });
-    await set(archived);
+    const back = await this.#edit(() => archiveList(engine(), l.id, archived, withLists));
+    if (!back) return;
     const name = l.name || m.untitled();
     undoable(
       archived ? m.toast_list_archived({ name }) : m.toast_list_unarchived({ name }),
-      () => set(!archived),
+      () => this.#edit(() => putBackLists(engine(), back)),
       { short: archived ? m.undo_archived() : m.undo_unarchived() },
     );
   };
@@ -436,13 +421,7 @@ export class ListActions {
   newArea = async ({ name = '', icon, color }: ListChanges) => {
     const engine = this.#engine;
     const shown = this.#ws.nav.shown;
-    const id = await this.#edit(async () => {
-      // "Personal" first, if the user has no area yet: the new one doesn't take their lists.
-      const personal = await ensurePersonalArea(engine());
-      const orders = this.#view.lists.filter((l) => l.kind === 'area').map((l) => l.order);
-      const last = [...orders, personal?.order ?? ''].sort().at(-1) || null;
-      return createArea(engine(), { name, order: orderBetween(last, null), icon, color });
-    });
+    const id = await this.#edit(() => newArea(engine(), name, icon, color, m.area_default()));
     if (id && this.#ws.nav.shown === shown) this.#ws.nav.show(id);
   };
 
@@ -513,17 +492,13 @@ export class ListActions {
       if (l.parent !== parent) await nestInto(this.#view, l, parent);
       // Its place among them: only where this user can change the list (its order is everyone's).
       if (role !== 'owner' && role !== 'editor') return;
-      for (const u of reorder(lists, l.id, index))
-        await updateList(engine(), u.id, { order: u.order });
+      await placeList(engine(), idsOf(lists), l.id, index);
     });
   };
 
   /** An area (or a list from before areas with lists in it) moved to `index` among `areas` */
   moveArea = (area: List, areas: readonly List[], index: number) =>
-    this.#edit(async () => {
-      for (const u of reorder(areas, area.id, index))
-        await updateList(this.#engine(), u.id, { order: u.order });
-    });
+    this.#edit(() => placeList(this.#engine(), idsOf(areas), area.id, index));
 
   /**
    * Adds the showcase project (an area of lists covering the app's features, the Tour list with
@@ -575,16 +550,21 @@ export class ListActions {
     const { show } = this.#ws.nav;
     const ids = showcaseLists(this.#view.lists, l.id);
     show(this.#view.inbox?.id ?? '');
-    const trash = (deletedAt: string | null) =>
-      this.#edit(async () => {
-        for (const id of ids) await updateList(engine(), id, { deletedAt });
-        if (found.filter) await updateFilter(engine(), found.filter, { deletedAt });
-      });
-    await trash(new Date().toISOString());
+    const filter = (deletedAt: string | null) =>
+      found.filter ? updateFilter(engine(), found.filter, { deletedAt }) : undefined;
+    const back = await this.#edit(async () => {
+      const lists = await trashLists(engine(), ids);
+      await filter(new Date().toISOString());
+      return lists;
+    });
+    if (!back) return;
     undoable(
       m.toast_showcase_removed(),
       async () => {
-        await trash(null);
+        await this.#edit(async () => {
+          await putBackLists(engine(), back);
+          await filter(null);
+        });
         show(l.id);
       },
       { short: m.undo_trashed() },
@@ -610,23 +590,21 @@ export class ListActions {
   #trash = async (l: List, withInside: boolean) => {
     const engine = this.#engine;
     const { show } = this.#ws.nav;
-    const ids = [l.id, ...(withInside ? sublistsDeep(this.#view, l.id).map((s) => s.id) : [])];
     // An area's lists that stay go out of it (to the first area); Undo doesn't bring them back.
     const out =
       l.kind === 'area' && !withInside ? this.#view.lists.filter((x) => x.parent === l.id) : [];
     show(this.#view.inbox?.id ?? '');
-    await this.#edit(async () => {
+    const back = await this.#edit(async () => {
       for (const x of out) await nestInto(this.#view, x, null);
-      for (const id of ids) await deleteList(engine(), id);
+      return trashList(engine(), l.id, withInside);
     });
+    if (!back) return;
     undoable(
-      (ids.length > 1 ? m.toast_list_trashed_inside : m.toast_list_trashed)({
+      (back.length > 1 ? m.toast_list_trashed_inside : m.toast_list_trashed)({
         name: l.name || m.untitled(),
       }),
       async () => {
-        await this.#edit(async () => {
-          for (const id of ids) await updateList(engine(), id, { deletedAt: null });
-        });
+        await this.#edit(() => putBackLists(engine(), back));
         show(l.id);
       },
       { short: m.undo_trashed() },

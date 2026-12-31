@@ -37,6 +37,9 @@ use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::filters::{create_filter, update_filter};
+use ensydo_kernel::repo::list_acts::{
+    ListsBack, archive_list, new_area, put_back_lists, trash_list,
+};
 use ensydo_kernel::repo::lists::{
     create_list, create_section, delete_list, delete_section, update_list, update_list_typed,
     update_section,
@@ -577,8 +580,8 @@ pub enum Left {
 /// What an Undo writes back to.
 #[derive(Debug, Clone)]
 enum Target {
-    /// A list (`updateList`).
-    List(String),
+    /// Lists put away together (`putBackLists`).
+    Lists(ListsBack),
     /// A section (`updateSection`).
     Section(String),
     /// A saved filter (`updateFilter`).
@@ -589,7 +592,8 @@ enum Target {
     Template(String),
 }
 
-/// What one Undo writes back: each list or section with its field as it was.
+/// What one Undo writes back: each section, filter or template with its field as it was
+/// (nothing for lists put away, which hold theirs, and for a copy, which goes to the trash).
 type Back = Vec<(Target, Obj)>;
 
 /// The Undos: each with what to write back, the newest last.
@@ -645,12 +649,10 @@ pub fn update(
     fx: &mut Effects<'_>,
 ) {
     let now = event.now();
-    // A copy's place and the day its dates are seen from (`list_content`), as the screens see
-    // them.
-    let copy = match &event {
-        Event::Duplicate { id, .. } => {
-            Some(copy_order(screens.view(), id).map(|o| (o, screens.cx_at(now).today.clone())))
-        }
+    // The day a copy's dates are seen from (`list_content`), and a new template's place with it,
+    // as the screens see them.
+    let day = matches!(event, Event::Duplicate { .. }).then(|| screens.cx_at(now).today.clone());
+    let place = match &event {
         Event::SaveTemplate { .. } => Some(
             templates::next_order(screens.view()).map(|o| (o, screens.cx_at(now).today.clone())),
         ),
@@ -765,28 +767,28 @@ pub fn update(
                 let mut undone = Ok(());
                 for (to, was) in &back {
                     let one = match to {
-                        Target::List(id) => update_list(&engine, id, was.clone()).await,
-                        Target::Section(id) => update_section(&engine, id, was.clone()).await,
-                        Target::Template(id) => update_template(&engine, id, was.clone()).await,
-                        Target::Filter(id) => {
-                            update_fields(&engine, "filter", id, was.clone()).await
-                        }
+                        Target::Lists(lists) => put_back_lists(&engine, lists.clone(), &mut wrote)
+                            .await
+                            .map(|()| vec![]),
+                        Target::Section(id) => update_section(&engine, id, was.clone())
+                            .await
+                            .map(|()| vec![id.clone()]),
+                        Target::Template(id) => update_template(&engine, id, was.clone())
+                            .await
+                            .map(|()| vec![id.clone()]),
+                        Target::Filter(id) => update_fields(&engine, "filter", id, was.clone())
+                            .await
+                            .map(|()| vec![id.clone()]),
                         #[expect(
                             clippy::cast_precision_loss,
                             reason = "ms of a date, far below 2^53"
                         )]
-                        Target::Copy(id) => delete_list(&engine, id, now as f64).await,
+                        Target::Copy(id) => delete_list(&engine, id, now as f64)
+                            .await
+                            .map(|()| vec![id.clone()]),
                     };
                     match one {
-                        Ok(()) => match to {
-                            Target::List(id)
-                            | Target::Section(id)
-                            | Target::Copy(id)
-                            | Target::Filter(id)
-                            | Target::Template(id) => {
-                                wrote.push(id.clone());
-                            }
-                        },
+                        Ok(ids) => wrote.extend(ids),
                         Err(e) => {
                             undone = Err(e.to_string());
                             break;
@@ -810,7 +812,15 @@ pub fn update(
                     exported: &mut exported,
                     last_filter,
                 };
-                run(&on, event, (copy, from, tour), export, made, &mut wrote).await
+                run(
+                    &on,
+                    event,
+                    (day, place, from, tour),
+                    export,
+                    made,
+                    &mut wrote,
+                )
+                .await
             }
         };
         let (undo, error) = match done {
@@ -989,6 +999,14 @@ impl On<'_> {
     async fn out_of_area(&self, id: &str, wrote: &mut Vec<String>) -> Result<(), String> {
         areas::nest(self.engine, self.flows, self.bridge, (id, None), wrote).await
     }
+
+    /// The live lists right inside area `id` out of it.
+    async fn lists_out(&self, id: &str, wrote: &mut Vec<String>) -> Result<(), String> {
+        for x in areas::Lists::read(self.engine).await?.inside(id) {
+            self.out_of_area(&x, wrote).await?;
+        }
+        Ok(())
+    }
 }
 
 /// The engine task; `made` gets a new list's or section's id, `wrote` the ids of the records
@@ -996,7 +1014,7 @@ impl On<'_> {
 async fn run(
     on: &On<'_>,
     event: Event,
-    (copy, from, tour): Prepared,
+    (day, place, from, tour): Prepared,
     whole: Option<Result<Whole, String>>,
     made: Made<'_>,
     wrote: &mut Vec<String>,
@@ -1195,49 +1213,15 @@ async fn run(
             with_lists,
         } => {
             let before = list_fields(engine, &id).await?;
-            let area = before.as_ref().is_some_and(is_area);
-            // The lists that go (or come back) with an area.
-            let mut along = Vec::new();
-            if area {
-                let lists = areas::Lists::read(engine).await?;
-                if archived {
-                    let inside = lists.inside(&id);
-                    if with_lists {
-                        along = inside;
-                    } else {
-                        for x in &inside {
-                            on.out_of_area(x, wrote).await?;
-                        }
-                    }
-                } else if let Some(at) = before
-                    .as_ref()
-                    .and_then(|f| f.get("archivedAt"))
-                    .and_then(Value::as_str)
-                {
-                    along = lists.archived_with(&id, at);
-                }
+            if archived && !with_lists && before.as_ref().is_some_and(is_area) {
+                on.lists_out(&id, wrote).await?;
             }
-            let at = if archived {
-                Value::String(iso(now)?)
-            } else {
-                Value::Null
-            };
-            let mut undo = Back::new();
-            for x in std::iter::once(id.clone()).chain(along) {
-                let was = if x == id {
-                    before.clone()
-                } else {
-                    list_fields(engine, &x).await?
-                };
-                update_list(engine, &x, one("archivedAt", at.clone()))
-                    .await
-                    .map_err(err)?;
-                wrote.push(x.clone());
-                if let Some(f) = was {
-                    let was = f.get("archivedAt").cloned().unwrap_or(Value::Null);
-                    undo.push((Target::List(x), one("archivedAt", was)));
-                }
-            }
+            #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+            let undo = archive_list(engine, &id, archived, with_lists, now as f64)
+                .await
+                .map_err(err)?;
+            wrote.extend(undo.iter().map(|(x, _)| x.clone()));
+            let undo = vec![(Target::Lists(undo), Obj::new())];
             if let Some(f) = before {
                 let name = name_of(&f);
                 back = Some((undo, Toast::ListArchived { name, archived }));
@@ -1249,38 +1233,24 @@ async fn run(
             with_lists,
         } => {
             let before = list_fields(engine, &id).await?;
-            let area = before.as_ref().is_some_and(is_area);
-            let mut ids = vec![id.clone()];
-            if area || with_lists {
-                let lists = areas::Lists::read(engine).await?;
-                if with_lists {
-                    ids.extend(lists.sublists(&id));
-                } else {
-                    // An area's lists that stay go out of it; Undo doesn't bring them back.
-                    for x in lists.inside(&id) {
-                        on.out_of_area(&x, wrote).await?;
-                    }
-                }
+            if !with_lists && before.as_ref().is_some_and(is_area) {
+                // An area's lists that stay go out of it; Undo doesn't bring them back.
+                on.lists_out(&id, wrote).await?;
             }
-            let inside = ids.len() > 1;
-            let mut undo = Back::new();
-            for x in ids {
-                #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
-                delete_list(engine, &x, now as f64).await.map_err(err)?;
-                wrote.push(x.clone());
-                undo.push((Target::List(x), one("deletedAt", Value::Null)));
-            }
+            #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+            let undo = trash_list(engine, &id, with_lists, now as f64)
+                .await
+                .map_err(err)?;
+            wrote.extend(undo.iter().map(|(x, _)| x.clone()));
+            let inside = undo.len() > 1;
+            let undo = vec![(Target::Lists(undo), Obj::new())];
             if let Some(f) = before {
                 let name = name_of(&f);
                 back = Some((undo, Toast::ListTrashed { name, inside }));
             }
         }
         Event::Duplicate { id, name, .. } => {
-            let (order, today) = copy.unwrap_or_else(|| Err("no place for the copy".into()))?;
-            let mut values = Obj::new();
-            values.insert("name".into(), Value::String(name));
-            values.insert("order".into(), Value::String(order));
-            let (copy, summary) = duplicate_list(engine, &id, &values, &today)
+            let (copy, summary) = duplicate_list(engine, &id, &name, &day.unwrap_or_default())
                 .await
                 .map_err(err)?;
             *made.list = Some(copy.clone());
@@ -1325,7 +1295,8 @@ async fn run(
             layout,
             view,
         } => {
-            let (order, today) = copy.unwrap_or_else(|| Err("no place for the template".into()))?;
+            let (order, today) =
+                place.unwrap_or_else(|| Err("no place for the template".into()))?;
             let saved = templates::Saved {
                 name: name.clone(),
                 order,
@@ -1363,7 +1334,9 @@ async fn run(
             personal_name,
             ..
         } => {
-            let id = areas::create(engine, (name, icon, color), &personal_name, wrote).await?;
+            let id = new_area(engine, name, (icon, color), &personal_name, wrote)
+                .await
+                .map_err(err)?;
             *made.list = Some(id);
         }
         Event::MoveArea { id, to, .. } => areas::move_area(engine, &id, to, wrote).await?,
@@ -1671,8 +1644,10 @@ fn iso(now: i64) -> Result<String, String> {
 /// its dates move to; or why it can't be.
 type FromTemplate = Result<(String, Obj, String), String>;
 
-/// What `update` looked up before the engine task: the list to copy and the template to start from.
+/// What `update` looked up before the engine task: the day a copy is made on, a new template's
+/// place and day, the template to start from, and the tour.
 type Prepared = (
+    Option<String>,
     Option<Result<(String, String), String>>,
     Option<FromTemplate>,
     Option<Tour>,
@@ -1703,38 +1678,6 @@ fn template_content(
             Some((name.to_owned(), content))
         })
         .ok_or_else(|| format!("No template {id}"))
-}
-
-/// A copy of list `id`'s order (`duplicateList`): between it and the next of the view's lists
-/// with its parent (none: at their end); the Inbox's copy goes after the last of them.
-///
-/// # Errors
-/// `No list …` when the view has none.
-fn copy_order(view: &ensydo_kernel::view::ViewData, id: &str) -> Result<String, String> {
-    let fields = |id: &str| view.all_lists.get(id).map(|l| &l.fields);
-    let Some(own) = fields(id) else {
-        return Err(format!("No list {id}"));
-    };
-    let parent = |f: &Obj| f.get("parent").and_then(Value::as_str).map(str::to_owned);
-    let order = |f: &Obj| f.get("order").and_then(Value::as_str).map(str::to_owned);
-    let siblings: Vec<String> = view
-        .lists
-        .iter()
-        .filter_map(|id| fields(id))
-        .filter(|f| !truthy(f.get("inbox")) && parent(f) == parent(own))
-        .filter_map(order)
-        .collect();
-    let (before, after) = if truthy(own.get("inbox")) {
-        (siblings.last().cloned(), None)
-    } else {
-        let at = order(own);
-        // (`x.order > l.order`: none past a list without an order)
-        let next = at
-            .as_ref()
-            .and_then(|a| siblings.iter().find(|o| o.as_str() > a.as_str()).cloned());
-        (at, next)
-    };
-    order_between(before.as_deref(), after.as_deref()).map_err(|e| e.to_string())
 }
 
 /// The user's Inbox, as the view picks it.
