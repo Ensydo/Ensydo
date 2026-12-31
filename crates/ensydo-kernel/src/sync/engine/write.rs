@@ -1,8 +1,6 @@
 //! Port of part of the TS core's `sync/engine.ts`: creating the engine, local writes
 //! (`write`, `writeMany`), following the trash, and the activity history those writes queue.
 
-use std::rc::Rc;
-
 use ensydo_types::payload::PAYLOAD_SCHEMA;
 use ensydo_types::protocol::MAX_PAYLOAD_BYTES;
 use indexmap::IndexMap;
@@ -232,25 +230,39 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         Ok(engine)
     }
 
-    /// The words shopping lists are sorted by (`data/shopping-words.txt`) and whether the groups
-    /// made here get German names. Without them nothing is sorted or learned.
-    pub fn set_shopping_words(&self, words: Rc<crate::shopping::Words>, german: bool) {
-        self.state.borrow_mut().shopping = Some((words, german));
+    /// The words shopping lists are sorted by (`data/shopping-words.txt`), read when a shopping
+    /// list first needs them. Without them nothing is sorted or learned.
+    pub fn set_shopping_words(&self, words: crate::shopping::WordList) {
+        self.state.borrow_mut().shopping = Some(words);
+    }
+
+    /// Whether the groups a shopping list gets here are named in German, else in English.
+    pub fn set_german(&self, german: bool) {
+        self.state.borrow_mut().german = german;
     }
 
     /// The words, once they're here.
-    pub(crate) fn shopping_words(&self) -> Option<Rc<crate::shopping::Words>> {
-        let state = self.state.borrow();
-        state.shopping.as_ref().map(|(words, _)| Rc::clone(words))
+    pub(crate) fn shopping_words(&self) -> Option<crate::shopping::WordList> {
+        self.state.borrow().shopping.clone()
     }
 
-    /// Whether the app speaks German, as said with the words.
+    /// Whether the app speaks German.
     pub(crate) fn german(&self) -> bool {
-        self.state
-            .borrow()
-            .shopping
-            .as_ref()
-            .is_some_and(|(_, german)| *german)
+        self.state.borrow().german
+    }
+
+    /// Keeps the IDs of records written beside what was asked for.
+    pub(crate) fn wrote_beside(&self, ids: impl Iterator<Item = String>) {
+        self.state.borrow_mut().beside.extend(ids);
+    }
+
+    /// The IDs of the records shopping lists wrote beside what was asked for since the last call
+    /// (a group made for a new item, what a move taught the list): a screen reads them again.
+    #[must_use]
+    pub fn take_beside(&self) -> Vec<String> {
+        std::mem::take(&mut self.state.borrow_mut().beside)
+            .into_iter()
+            .collect()
     }
 
     /// `write`: applies a local change: `f` gets the current payload (`None` if new) and returns

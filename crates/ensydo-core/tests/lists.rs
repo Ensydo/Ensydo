@@ -4087,3 +4087,285 @@ fn a_filters_save_writes_only_what_was_changed_in_it() {
         "{text}"
     );
 }
+
+/// A shopping list "l1" (when `on`) with a section of the user's own and what `records` adds, its
+/// screen shown in `language`; online, so that a sync works.
+fn shop(language: &str, on: bool, records: &[LocalRecord]) -> (World, ScreenKey) {
+    let mut all = vec![
+        list("l1", &json!({ "name": "Shop" })),
+        section("own", "l1", "Garden", "a5"),
+    ];
+    all.extend_from_slice(records);
+    let start =
+        json!({ "zone": "Europe/Berlin", "language": { "language": language, "dayFirst": true } });
+    let mut w = World::new("u1", NOON, &all, &json!("unset"), Some(&start));
+    w.online.insert("none".into(), json!({}));
+    let known =
+        json!([{ "id": "l1", "kind": "list", "role": "owner", "members": 1, "keyVersion": 1 }]);
+    w.meta.insert("spaces".into(), known.to_string());
+    let key = ScreenKey::List {
+        id: "l1".into(),
+        look: ListLook::default(),
+    };
+    w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+    w.settle();
+    if on {
+        let (_, _, error) = done(&set_shopping(&mut w, true));
+        assert_eq!(error, None);
+    }
+    (w, key)
+}
+
+fn set_shopping(w: &mut World, on: bool) -> Vec<SyncOp> {
+    w.lists(ListsEvent::SetShopping {
+        now: NOON,
+        id: "l1".into(),
+        on,
+    })
+}
+
+/// What the list's screen shows: each heading (empty: none) with its group and its tasks.
+fn aisles(w: &World, key: &ScreenKey) -> Vec<(String, String, Vec<String>)> {
+    let screen = w.screen(key);
+    let text = |v: &Value| v.as_str().unwrap_or("").to_owned();
+    screen["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            let rows = p["rows"].as_array().unwrap().iter();
+            let titles = rows.map(|r| text(&r["task"]["title"]));
+            (
+                text(&p["head"]["name"]),
+                text(&p["head"]["group"]),
+                titles.collect(),
+            )
+        })
+        .collect()
+}
+
+fn aisle(name: &str, group: &str, titles: &[&str]) -> (String, String, Vec<String>) {
+    let titles = titles.iter().map(|&t| t.to_owned()).collect();
+    (name.to_owned(), group.to_owned(), titles)
+}
+
+/// Quick add of `text` on the list, no place picked.
+fn buy(w: &mut World, text: &str) {
+    use ensydo_core::features::add::{AddedFrom, Event as AddEvent};
+    use ensydo_core::screens::quick_add::QuickAddInput;
+    w.notes.clear();
+    w.event(Event::Add(AddEvent::Add {
+        input: QuickAddInput {
+            text: text.into(),
+            ignored: vec![],
+            now: NOON,
+            note: false,
+            picked: false,
+        },
+        from: AddedFrom::List {
+            id: "l1".into(),
+            place: None,
+        },
+        notebooks: vec![],
+        filter: None,
+        draft: None,
+    }));
+    w.settle();
+}
+
+// @feature:lists.shopping
+#[test]
+fn a_shopping_list_sorts_what_is_there_and_its_undo_takes_that_back() {
+    let items = [
+        item("Butter", "l1", &json!({ "order": "a0" })),
+        item("Rake", "l1", &json!({ "order": "a1", "section": "own" })),
+        item("Blorp", "l1", &json!({ "order": "a2" })),
+    ];
+    let (mut w, key) = shop("en", false, &items);
+    let before = aisles(&w, &key);
+    let notes = set_shopping(&mut w, true);
+    let u = undoable(&notes).unwrap();
+    assert_eq!(
+        u.toast,
+        Toast::Shopping {
+            name: "Shop".into(),
+            on: true
+        }
+    );
+    assert_eq!(w.screen(&key)["shopping"], true);
+    let mut shown = aisles(&w, &key);
+    shown.sort();
+    assert_eq!(
+        shown,
+        [
+            aisle("Dairy", "dairy", &["Butter"]),
+            aisle("Garden", "", &["Rake"]),
+            aisle("Other", "other", &["Blorp"]),
+        ]
+    );
+    // Again: nothing to do, nothing to undo.
+    assert!(undoable(&set_shopping(&mut w, true)).is_none());
+
+    let (_, _, error) = done(&undo(&mut w, &u));
+    assert_eq!(error, None);
+    assert_eq!(aisles(&w, &key), before);
+    assert_eq!(w.screen(&key)["shopping"], Value::Null);
+}
+
+// @feature:lists.shopping
+#[test]
+fn turned_off_the_groups_stay_as_sections_and_undo_turns_it_on_again() {
+    let (mut w, key) = shop("en", true, &[item("Butter", "l1", &json!({}))]);
+    let u = undoable(&set_shopping(&mut w, false)).unwrap();
+    assert_eq!(
+        u.toast,
+        Toast::Shopping {
+            name: "Shop".into(),
+            on: false
+        }
+    );
+    assert!(aisles(&w, &key).contains(&aisle("Dairy", "", &["Butter"])));
+    undo(&mut w, &u);
+    assert!(aisles(&w, &key).contains(&aisle("Dairy", "dairy", &["Butter"])));
+}
+
+// @feature:lists.shopping
+#[test]
+fn what_quick_add_puts_on_it_goes_under_its_group_in_the_apps_language() {
+    let (mut w, key) = shop("de", true, &[]);
+    buy(&mut w, "2 l Milch");
+    buy(&mut w, "Hafermilch");
+    buy(&mut w, "Butter");
+    let shown = aisles(&w, &key);
+    let dairy = shown.iter().find(|a| a.1 == "dairy").unwrap();
+    assert_eq!(dairy.2, ["2 l Milch", "Butter"]);
+    assert!(
+        shown
+            .iter()
+            .any(|a| a.1 != "dairy" && a.2 == ["Hafermilch"])
+    );
+    assert_ne!(dairy.0, "Dairy", "its German name");
+    // The section made on the way is shown at once, and told to the shell to push.
+    assert!(w.notes.iter().any(|n| matches!(n, SyncOp::PushSoon)));
+}
+
+/// Fields written to a task of "l1" as they are, no shopping list's sorting.
+fn write(w: &mut World, id: &str, fields: &Value) {
+    w.event(Event::Sync(SyncEvent::Write {
+        now: NOON,
+        record: serde_json::from_value(json!({ "type": "item", "id": id, "spaceId": "l1" }))
+            .unwrap(),
+        fields: fields.as_object().unwrap().clone(),
+    }));
+    w.settle();
+}
+
+// @feature:lists.shopping
+#[test]
+fn a_section_moves_past_the_groups_that_dont_show() {
+    let done_at = "2026-12-01T00:00:00.000Z";
+    let items = [
+        item("Apples", "l1", &json!({ "order": "a0" })),
+        item("Butter", "l1", &json!({ "order": "a1" })),
+        item("Shampoo", "l1", &json!({ "order": "a2" })),
+    ];
+    let (mut w, key) = shop("en", true, &items);
+    let heads = |w: &World| -> Vec<String> {
+        let all = aisles(w, &key).into_iter();
+        all.filter(|a| !a.1.is_empty()).map(|a| a.1).collect()
+    };
+    let three = heads(&w);
+    assert_eq!(three.len(), 3);
+    // The middle one is bought: its group goes.
+    let middle = ["Apples", "Butter", "Shampoo"]
+        .into_iter()
+        .find(|t| {
+            aisles(&w, &key)
+                .iter()
+                .any(|a| a.1 == three[1] && a.2 == [*t])
+        })
+        .unwrap();
+    write(&mut w, middle, &json!({ "completedAt": done_at }));
+    assert_eq!(heads(&w).len(), 2);
+    let last = w.screen(&key)["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["group"] == three[2].as_str())
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    done(&w.lists(ListsEvent::MoveSection {
+        now: NOON,
+        id: last,
+        up: true,
+    }));
+    let after: Vec<String> = heads(&w).into_iter().filter(|h| *h != three[1]).collect();
+    assert_eq!(
+        after,
+        [three[2].clone(), three[0].clone()],
+        "one tap is enough"
+    );
+}
+
+// @feature:lists.shopping
+#[test]
+fn after_a_sync_what_has_no_section_goes_under_its_group() {
+    let (mut w, key) = shop("en", true, &[]);
+    // As an older app's add comes in.
+    write(
+        &mut w,
+        "Butter",
+        &json!({ "kind": "task", "title": "Butter", "order": "a0" }),
+    );
+    assert_eq!(aisles(&w, &key)[0], aisle("", "", &["Butter"]));
+    w.event(Event::Sync(SyncEvent::Sync { now: NOON }));
+    w.settle();
+    assert!(aisles(&w, &key).contains(&aisle("Dairy", "dairy", &["Butter"])));
+}
+
+// @feature:lists.shopping
+#[test]
+fn whats_often_bought_goes_on_it_again_with_one_tap() {
+    let bought = |id: &str, day: &str| {
+        let at = format!("2026-12-{day}T10:00:00.000Z");
+        let mut r = item(id, "l1", &json!({ "completedAt": at }));
+        r.payload.as_mut().unwrap()["fields"]["title"] = json!("Milk");
+        r
+    };
+    let (mut w, key) = shop(
+        "en",
+        true,
+        &[bought("m1", "01"), bought("m2", "08"), bought("m3", "14")],
+    );
+    assert_eq!(w.screen(&key)["often"], json!(["Milk"]));
+    let again = || ListsEvent::BuyAgain {
+        now: NOON,
+        list: "l1".into(),
+        title: "Milk".into(),
+    };
+    let (_, ids, error) = done(&w.lists(again()));
+    assert_eq!((ids.len(), error), (1, None));
+    assert!(aisles(&w, &key).contains(&aisle("Dairy", "dairy", &["Milk"])));
+    assert_eq!(w.screen(&key)["often"], Value::Null, "it's on the list");
+    // Two taps: once.
+    let (_, twice, _) = done(&w.lists(again()));
+    assert_eq!(twice, ids);
+}
+
+#[test]
+fn a_shopping_event_reads_as_json() {
+    let e: Event = serde_json::from_value(json!({
+        "feature": "lists", "event": "setShopping", "now": 1, "id": "l1", "on": true,
+    }))
+    .unwrap();
+    assert_eq!(
+        e,
+        Event::Lists(ListsEvent::SetShopping {
+            now: 1,
+            id: "l1".into(),
+            on: true
+        })
+    );
+}

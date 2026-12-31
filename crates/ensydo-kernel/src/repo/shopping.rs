@@ -7,14 +7,15 @@
 //! - the list's `shopping` (`{ on, round }`), a `word:<key>` for each thing learned (a group's
 //!   key, a section's ID, or `""` for none), and `group:<key>` = `"off"` for a group someone
 //!   deleted, so nobody makes it again;
-//! - a section's `group`: which group it is, whatever it's called now.
+//! - a section's `group`: which group it is, whatever it's called now; and `kept` on one that was
+//!   there before, which turning it off leaves alone.
 //!
-//! A group's section is made when something first goes there, under an ID made from the list's key
+//! The groups are made when it's turned on (a screen shows those with something in them), and one
+//! that's missing when something goes there, under an ID made from the list's key
 //! ([`record_ids::shopping_section`]): two people adding offline make the same one. New here, with
 //! no TS twin.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -28,7 +29,8 @@ use crate::keys::record_ids;
 use crate::merge::{Obj, set_fields, time_of};
 use crate::order::order_between;
 use crate::shopping::{
-    GROUPS, Group, OTHER, Thing, Words, group_named, group_of, place_of, read, same_word, singulars,
+    GROUPS, Group, OTHER, Thing, WordList, Words, group_named, group_of, place_of, read, same_word,
+    singulars,
 };
 use crate::sorted::CollectSorted as _;
 use crate::sync::engine::{EngineError, RecordRef, SyncEngine};
@@ -38,6 +40,8 @@ use crate::sync::transport::Transport;
 
 /// The list's field that says it's a shopping list.
 pub const SHOPPING: &str = "shopping";
+/// A section's field: it was there before it became a group.
+pub const KEPT: &str = "kept";
 /// Before a thing's key: the list's field with where it goes.
 pub const WORD: &str = "word:";
 /// Before a group's key: the list's field that says someone deleted it.
@@ -76,6 +80,7 @@ struct Section {
     name: String,
     order: Option<String>,
     group: Option<String>,
+    kept: bool,
 }
 
 /// Whether an item is something to buy by itself: a task, not a note, a subtask or trash.
@@ -157,6 +162,7 @@ impl Shop {
                             name: str_field(f, "name").unwrap_or("").to_owned(),
                             order: str_field(f, "order").map(str::to_owned),
                             group,
+                            kept: truthy(f.get(KEPT)),
                         });
                     } else if let Some(group) = group
                         && time_of(p, "deletedAt") > shop.since
@@ -306,6 +312,7 @@ impl Shop {
             name: name.to_owned(),
             order: Some(order),
             group: Some(group.key.to_owned()),
+            kept: false,
         });
         self.sections
             .sort_by(|a, b| (&a.order, &a.id).cmp(&(&b.order, &b.id)));
@@ -345,7 +352,12 @@ impl Shop {
                 .unwrap_or_else(|| section_payload(values, now))));
         }
         let group = self.adopted.get(id)?;
-        Some(set(cur, id, vec![("group", json!(group))], next))
+        Some(set(
+            cur,
+            id,
+            vec![("group", json!(group)), (KEPT, json!(true))],
+            next,
+        ))
     }
 }
 
@@ -368,7 +380,7 @@ fn set(
 async fn shopping_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     list_id: &str,
-) -> Result<Option<Rc<Words>>> {
+) -> Result<Option<WordList>> {
     let Some(words) = engine.shopping_words() else {
         return Ok(None);
     };
@@ -473,7 +485,9 @@ async fn learn<St: StorageAdapter, T: Transport, Sh: Shell>(
             },
             false,
         )
-        .await
+        .await?;
+    engine.wrote_beside(std::iter::once(shop.list_id.clone()));
+    Ok(())
 }
 
 /// What a change of these items teaches their shopping lists: those really put into another
@@ -660,7 +674,10 @@ async fn sort_list<St: StorageAdapter, T: Transport, Sh: Shell>(
         )
         .await;
     match written {
-        Ok(()) => Ok(to.len()),
+        Ok(()) => {
+            engine.wrote_beside(refs.into_iter().map(|r| r.id));
+            Ok(to.len())
+        }
         // One of them went meanwhile: the next look sorts the rest.
         Err(EngineError::Went(_)) => Ok(0),
         Err(e) => Err(e),
@@ -689,7 +706,9 @@ pub(super) async fn group_deleted<St: StorageAdapter, T: Transport, Sh: Shell>(
     }
     let mut changes = Obj::new();
     changes.insert(format!("{GROUP}{group}"), json!("off"));
-    super::write::update_fields(engine, "list", &section.space_id, changes).await
+    super::write::update_fields(engine, "list", &section.space_id, changes).await?;
+    engine.wrote_beside(std::iter::once(section.space_id));
+    Ok(())
 }
 
 /// Turns a list into a shopping list: a section named like a group becomes it, and what's open
@@ -737,6 +756,11 @@ pub async fn turn_on_shopping<St: StorageAdapter, T: Transport, Sh: Shell>(
         }
     }
     let live: BTreeSet<String> = shop.sections.iter().map(|s| s.id.clone()).collect_set();
+    // All of them, so there's one to move a thing to and to put in order: a screen shows a group
+    // once something is in it.
+    for group in &GROUPS {
+        shop.section_for(engine, group.key).await?;
+    }
     let mut loose: Vec<(String, Obj)> = shop
         .items
         .iter()
@@ -793,6 +817,7 @@ pub async fn turn_on_shopping<St: StorageAdapter, T: Transport, Sh: Shell>(
             false,
         )
         .await?;
+    engine.wrote_beside(refs.into_iter().map(|r| r.id));
     let ids = |of: Vec<&String>| of.into_iter().cloned().collect::<Vec<_>>();
     Ok(json!({
         "before": before,
@@ -803,40 +828,97 @@ pub async fn turn_on_shopping<St: StorageAdapter, T: Transport, Sh: Shell>(
     }))
 }
 
-/// Turns it off again: the groups stay as sections, with what's in them, and what was learned
-/// stays for the next time.
+/// Turns it off again: the groups stay as sections with what's in them, and what was learned stays
+/// for the next time. Groups made for it with nothing in them, which nobody renamed, go. Returns
+/// what it did, for [`undo_shopping_off`]; null when it's none.
 ///
 /// # Errors
 /// `No list …`; the engine's.
 pub async fn turn_off_shopping<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     list_id: &str,
-) -> Result<()> {
-    set_on(engine, list_id, false).await
+    now: f64,
+) -> Result<Value> {
+    let shop = Shop::load(engine, list_id, engine.german())
+        .await?
+        .ok_or_else(|| fail(format!("No list {list_id}")))?;
+    if !is_shopping(&shop.fields) {
+        return Ok(Value::Null);
+    }
+    let ours = |s: &Section| {
+        let group = s.group.as_deref().and_then(group_of);
+        !s.kept && group.is_some_and(|(_, g)| s.name == g.de || s.name == g.en)
+    };
+    let mut empty: Vec<String> = (shop.sections.iter())
+        .filter(|s| ours(s) && !shop.last.contains_key(&s.id))
+        .map(|s| s.id.clone())
+        .collect();
+    // (An item without an order isn't in `last`.)
+    for r in &shop.items {
+        let f = r.payload.as_ref().map(fields_of);
+        let f = f.filter(|f| !truthy(f.get("deletedAt")));
+        if let Some(section) = f.and_then(|f| str_field(f, "section")) {
+            empty.retain(|id| id != section);
+        }
+    }
+    let gone = json!(iso_string(now)?);
+    set_on(engine, &shop, false, &empty, &gone).await?;
+    Ok(json!({ "emptied": empty }))
 }
 
-/// Takes [`turn_off_shopping`] back.
+/// Takes [`turn_off_shopping`] back (`done`: what it returned).
 ///
 /// # Errors
 /// `No list …`; the engine's.
 pub async fn undo_shopping_off<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     list_id: &str,
+    done: &Value,
 ) -> Result<()> {
-    set_on(engine, list_id, true).await
+    let Some(emptied) = done.get("emptied").and_then(Value::as_array) else {
+        return Ok(()); // It was off already.
+    };
+    let shop = Shop::load(engine, list_id, engine.german())
+        .await?
+        .ok_or_else(|| fail(format!("No list {list_id}")))?;
+    let mut back = Vec::new();
+    for id in emptied.iter().filter_map(Value::as_str) {
+        if engine.storage.get(id).await?.is_some() {
+            back.push(id.to_owned());
+        }
+    }
+    set_on(engine, &shop, true, &back, &Value::Null).await
 }
 
+/// Turns it on or off, and sets these sections' `deletedAt`.
 async fn set_on<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
-    list_id: &str,
+    shop: &Shop,
     on: bool,
+    sections: &[String],
+    deleted_at: &Value,
 ) -> Result<()> {
-    super::write::update_fields_with(engine, "list", list_id, |f| {
-        let mut changes = Obj::new();
-        changes.insert(SHOPPING.into(), json!({ "on": on, "round": round_of(f) }));
-        changes
-    })
-    .await
+    let list_id = shop.list_id.as_str();
+    let ids = std::iter::once(list_id).chain(sections.iter().map(String::as_str));
+    let refs: Vec<RecordRef> = ids.map(|id| shop.record_ref(id)).collect();
+    let next = engine.edit_clock();
+    engine
+        .write_many(
+            &refs,
+            |cur, r| {
+                let change = if r.id == list_id {
+                    let round = cur.map_or(0, |c| round_of(fields_of(c)));
+                    (SHOPPING, json!({ "on": on, "round": round }))
+                } else {
+                    ("deletedAt", deleted_at.clone())
+                };
+                set(cur, &r.id, vec![change], &mut |p| next(p))
+            },
+            false,
+        )
+        .await?;
+    engine.wrote_beside(refs.into_iter().map(|r| r.id));
+    Ok(())
 }
 
 /// Takes [`turn_on_shopping`] back (`done`: what it returned): the list as it was. An item moved
@@ -918,7 +1000,7 @@ pub async fn undo_shopping_on<St: StorageAdapter, T: Transport, Sh: Shell>(
                 } else if made.contains(&id) {
                     vec![("deletedAt", json!(deleted_at))]
                 } else if adopted.contains(&id) {
-                    vec![("group", Value::Null)]
+                    vec![("group", Value::Null), (KEPT, Value::Null)]
                 } else {
                     let off = off.iter().map(|f| (*f, json!("off")));
                     std::iter::once((SHOPPING, before.clone()))
@@ -929,7 +1011,9 @@ pub async fn undo_shopping_on<St: StorageAdapter, T: Transport, Sh: Shell>(
             },
             false,
         )
-        .await
+        .await?;
+    engine.wrote_beside(refs.into_iter().map(|r| r.id));
+    Ok(())
 }
 
 /// What a duplicate of a shopping list takes over: that it is one, and what it learned.
@@ -969,6 +1053,44 @@ pub async fn often_bought<St: StorageAdapter, T: Transport, Sh: Shell>(
             .filter(|p| type_of(p) == "item")
             .map(fields_of),
     ))
+}
+
+/// Puts something often bought on the list again: a new item with this title, under its group. One
+/// that's on the list already (two taps, another person meanwhile) stays the only one. Returns the
+/// item's ID.
+///
+/// # Errors
+/// `No key for list …`; the engine's.
+pub async fn buy_again<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    title: &str,
+) -> Result<String> {
+    let key = read(title).key();
+    let mut last: Option<String> = None;
+    for r in engine.storage.by_space(list_id).await? {
+        let Some(f) = r.payload.as_ref().filter(|p| type_of(p) == "item") else {
+            continue;
+        };
+        let f = fields_of(f);
+        if !to_buy(f) || truthy(f.get("completedAt")) {
+            continue;
+        }
+        let same = key.as_deref().is_some_and(|key| {
+            let other = read(str_field(f, "title").unwrap_or("")).key();
+            other.is_some_and(|other| same_word(&other, key))
+        });
+        if same {
+            return Ok(r.id);
+        }
+        let order = str_field(f, "order").map(str::to_owned);
+        last = last.max(order);
+    }
+    let order = order_between(last.as_deref(), None).map_err(|e| fail(e.to_string()))?;
+    let mut values = Obj::new();
+    values.insert("title".into(), json!(title));
+    values.insert("order".into(), json!(order));
+    super::items::create_item(engine, list_id, &values, None).await
 }
 
 /// A thing bought: when last, as what, and on which days.

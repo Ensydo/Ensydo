@@ -30,7 +30,7 @@
 //! deleted for good meanwhile; it fails only when none is left.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use ensydo_kernel::js::{cmp_text, truthy};
@@ -43,6 +43,10 @@ use ensydo_kernel::repo::lists::{
     update_section,
 };
 use ensydo_kernel::repo::marks::{move_list_layouts, set_list_layout, set_notify_level};
+use ensydo_kernel::repo::shopping::{
+    buy_again, is_shopping, turn_off_shopping, turn_on_shopping, undo_shopping_off,
+    undo_shopping_on,
+};
 use ensydo_kernel::repo::templates::{create_list_from, duplicate_list, update_template};
 use ensydo_kernel::repo::write::update_fields;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
@@ -425,6 +429,28 @@ pub enum Event {
         /// The section.
         id: String,
     },
+    /// Shopping list on or off (the list's ⋯, MwduwHc4): on, what's added goes under its group of
+    /// the shop, and what's open without a section goes there now
+    /// ([`turn_on_shopping`](ensydo_kernel::repo::shopping::turn_on_shopping)); off, the groups stay as
+    /// sections. Ends with an [`Undoable`]; nothing when it's so already.
+    SetShopping {
+        /// The time (ms).
+        now: i64,
+        /// The list.
+        id: String,
+        /// On, or off.
+        on: bool,
+    },
+    /// Something often bought put on a shopping list again
+    /// ([`ListScreen::often`](crate::screens::list::ListScreen::often)), under its group.
+    BuyAgain {
+        /// The time (ms).
+        now: i64,
+        /// The list.
+        list: String,
+        /// Its title, as offered.
+        title: String,
+    },
     /// Take the tour (`addShowcase`, [`tour`]): "Personal" first when the user has no area yet,
     /// then the tour's area, lists and filter, remembered in the synced `showcases` (Get
     /// started's tour step). The project's id comes back as `made` (the shell opens it).
@@ -461,6 +487,14 @@ fn tint_of(
         Some(c) if Some(c.as_str()) != was || tint.is_none() => Some(c),
         _ => tint,
     }
+}
+
+/// The words shopping lists are sorted by, read when one first needs them.
+pub(crate) fn shopping_words() -> ensydo_kernel::shopping::WordList {
+    ensydo_kernel::shopping::word_list(|| {
+        let text = include_str!("../../../ensydo-kernel/data/shopping-words.txt");
+        ensydo_kernel::shopping::Words::parse(text)
+    })
 }
 
 /// How many Undos are kept.
@@ -527,6 +561,13 @@ pub enum Toast {
     },
     /// `toast_section_deleted`.
     SectionDeleted,
+    /// `toast_shopping_on`, turned off: `toast_shopping_off`.
+    Shopping {
+        /// The list's name; empty: the shell's "Untitled".
+        name: String,
+        /// Turned on, or off.
+        on: bool,
+    },
     /// `toast_showcase_removed`: the tour ended.
     TourEnded {
         /// The tour's project, whose page the Undo shows again.
@@ -588,6 +629,10 @@ enum Target {
     Copy(String),
     /// A template (`updateTemplate`).
     Template(String),
+    /// A shopping list turned on (`undoShoppingOn` with what that did).
+    ShoppingOn(String),
+    /// One turned off (`undoShoppingOff`).
+    ShoppingOff(String),
 }
 
 /// What one Undo writes back: each list or section with its field as it was.
@@ -623,6 +668,8 @@ impl Event {
             | Self::MoveSection { now, .. }
             | Self::AddSection { now, .. }
             | Self::DeleteSection { now, .. }
+            | Self::SetShopping { now, .. }
+            | Self::BuyAgain { now, .. }
             | Self::TakeTour { now, .. }
             | Self::EndTour { now, .. }
             | Self::CreateArea { now, .. }
@@ -771,6 +818,8 @@ pub fn update(
                     | Target::Section(id)
                     | Target::Filter(id)
                     | Target::Copy(id)
+                    | Target::ShoppingOn(id)
+                    | Target::ShoppingOff(id)
                     | Target::Template(id)) = to;
                     let one = match to {
                         Target::List(_) => update_list(&engine, id, was.clone()).await,
@@ -784,6 +833,18 @@ pub fn update(
                             reason = "ms of a date, far below 2^53"
                         )]
                         Target::Copy(_) => delete_list(&engine, id, now as f64).await,
+                        #[expect(
+                            clippy::cast_precision_loss,
+                            reason = "ms of a date, far below 2^53"
+                        )]
+                        Target::ShoppingOn(_) => {
+                            let done = Value::Object(was.clone());
+                            undo_shopping_on(&engine, id, &done, now as f64).await
+                        }
+                        Target::ShoppingOff(_) => {
+                            let done = Value::Object(was.clone());
+                            undo_shopping_off(&engine, id, &done).await
+                        }
                     };
                     match one {
                         Ok(()) => wrote.push(id.clone()),
@@ -1465,6 +1526,34 @@ async fn run(
                 Toast::SectionDeleted,
             ));
         }
+        Event::SetShopping { now, id, on } => {
+            let fields = list_fields(engine, &id)
+                .await?
+                .ok_or_else(|| format!("No list {id}"))?;
+            if is_shopping(&fields) == on {
+                return Ok(None);
+            }
+            #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+            let done = if on {
+                turn_on_shopping(engine, &id).await
+            } else {
+                turn_off_shopping(engine, &id, now as f64).await
+            };
+            let done = done.map_err(err)?.as_object().cloned();
+            let to = if on {
+                Target::ShoppingOn(id.clone())
+            } else {
+                Target::ShoppingOff(id.clone())
+            };
+            let target = (to, done.unwrap_or_default());
+            wrote.push(id);
+            let name = fields.get("name").and_then(Value::as_str).unwrap_or("");
+            let name = name.to_owned();
+            back = Some((vec![target], Toast::Shopping { name, on }));
+        }
+        Event::BuyAgain { list, title, .. } => {
+            wrote.push(buy_again(engine, &list, &title).await.map_err(err)?);
+        }
         Event::TakeTour {
             now,
             locale,
@@ -1582,7 +1671,10 @@ async fn moved_order(engine: &Engine, id: &str, up: bool) -> Result<Option<Strin
         .filter(|r| fields(r).is_some())
         .map(|r| r.space_id)
         .ok_or_else(|| format!("No section {id}"))?;
-    let all = live_sections(engine, &list).await?;
+    let mut all = live_sections(engine, &list).await?;
+    // A shopping list shows no empty groups: it goes past the next one that shows.
+    let hidden = empty_groups(engine, &list).await?;
+    all.retain(|(_, s)| s == id || !hidden.contains(s));
     let Some(i) = all.iter().position(|(_, s)| s == id) else {
         return Ok(None);
     };
@@ -1602,6 +1694,40 @@ async fn moved_order(engine: &Engine, id: &str, up: bool) -> Result<Option<Strin
     order_between(before, after)
         .map(Some)
         .map_err(|e| e.to_string())
+}
+
+/// The groups of a shopping list with nothing open in them, which its screen leaves out; none for
+/// another list.
+///
+/// # Errors
+/// Storage's.
+async fn empty_groups(engine: &Engine, list: &str) -> Result<BTreeSet<String>, String> {
+    let shopping = list_fields(engine, list).await?;
+    if !shopping.is_some_and(|f| is_shopping(&f)) {
+        return Ok(BTreeSet::new());
+    }
+    let records = engine.storage.by_space(list).await;
+    let records = records.map_err(|e| e.to_string())?;
+    let mut groups = BTreeSet::new();
+    let mut used = BTreeSet::new();
+    for r in &records {
+        let Some(p) = r.payload.as_ref() else {
+            continue;
+        };
+        let Some(f) = p.get("fields").and_then(Value::as_object) else {
+            continue;
+        };
+        match p.get("type").and_then(Value::as_str) {
+            Some("section") if truthy(f.get("group")) => {
+                groups.insert(r.id.clone());
+            }
+            Some("item") if !truthy(f.get("completedAt")) && !truthy(f.get("deletedAt")) => {
+                used.extend(f.get("section").and_then(Value::as_str).map(str::to_owned));
+            }
+            _ => {}
+        }
+    }
+    Ok(groups.difference(&used).cloned().collect())
 }
 
 /// A new section's order in `list` (`addSection`): between `beside` and its neighbour that way
@@ -1692,7 +1818,7 @@ enum Tour {
     /// [`Event::TakeTour`]: the day, the user, where it goes.
     Take(tour::Ahead),
     /// [`Event::EndTour`]: the lists it trashes and the saved filters there are.
-    End(Vec<String>, std::collections::BTreeSet<String>),
+    End(Vec<String>, BTreeSet<String>),
 }
 
 /// Template `id`'s name and content (`view.templates.find((t) => t.id === template)`).

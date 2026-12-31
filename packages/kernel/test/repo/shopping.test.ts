@@ -12,6 +12,7 @@ import {
   generateKey,
   MemoryStorage,
   moveItem,
+  buyAgain,
   oftenBought,
   project,
   setShoppingWords,
@@ -69,7 +70,11 @@ const shown = async (engine: SyncEngine, list: string, german = false) => {
       .filter((t) => (t.section ?? null) === section)
       .sort((x, y) => (x.order < y.order ? -1 : 1))
       .map((t) => t.title);
-  const groups = (l?.sections ?? []).map((s) => [s.name, in_(s.id)] as const);
+  // As a screen shows them: a group once something is in it.
+  const groups = (l?.sections ?? [])
+    .map((s) => [s.name, in_(s.id), s.group] as const)
+    .filter(([, items, group]) => items.length || !group || !l?.shopping)
+    .map(([name, items]) => [name, items] as const);
   return { shopping: l?.shopping, groups, none: in_(null), sections: l?.sections ?? [] };
 };
 const groupsOf = async (engine: SyncEngine, list: string, german = false) =>
@@ -336,18 +341,38 @@ describe('turning it on and off', () => {
     await add(a, 'Milk');
     const lace = await add(a, 'Schnürsenkel');
     await updateItem(a, lace, { section: await sectionId(a, list, 'Dairy') });
-    await turnOffShopping(a, list);
+    const names = async () => (await shown(a, list)).sections.map((s) => s.name);
+    const all = await names();
+    const done = await turnOffShopping(a, list);
     expect((await shown(a, list)).shopping).toBeUndefined();
+    expect(await names()).toEqual(['Dairy']);
     await add(a, 'Bread');
     expect((await shown(a, list)).none).toEqual(['Bread']);
-    await undoShoppingOff(a, list);
+    await undoShoppingOff(a, list, done);
     expect((await shown(a, list)).shopping).toBe(true);
+    expect(await names()).toEqual(all);
+    await add(a, 'Frozen peas');
+    expect((await groupsOf(a, list)).Frozen).toEqual(['Frozen peas']);
     await turnOffShopping(a, list);
     await turnOnShopping(a, list);
     await add(a, 'Schnürsenkel');
     const groups = await groupsOf(a, list);
     expect(groups.Dairy).toHaveLength(3);
     expect(groups.Bakery).toEqual(['Bread']);
+  });
+
+  it('has every group to move to, and turned off only takes away its own empty ones', async () => {
+    const { a, list, add } = await world();
+    const bread = await createSection(a, list, { name: 'Bakery', order: 'a0' });
+    await turnOnShopping(a, list);
+    const lace = await add(a, 'Schnürsenkel');
+    await updateItem(a, lace, { section: await sectionId(a, list, 'Household') });
+    await updateSection(a, await sectionId(a, list, 'Pets'), { name: 'For Rex' });
+    await turnOffShopping(a, list);
+    const { sections, groups } = await shown(a, list);
+    expect(sections.map((s) => s.name).sort()).toEqual(['Bakery', 'For Rex', 'Household']);
+    expect(sections.map((s) => s.id)).toContain(bread);
+    expect(Object.fromEntries(groups).Household).toEqual(['Schnürsenkel']);
   });
 
   it('goes along with a duplicate of the list, what it learned too', async () => {
@@ -393,6 +418,10 @@ describe('often bought', () => {
     expect(await oftenBought(a, list)).toEqual(['breads']);
     await deleteItem(a, open);
     expect(await oftenBought(a, list)).toEqual(['Milk', 'breads']);
+    // One tap puts it back under its group; a second one doesn't double it.
+    const again = await buyAgain(a, list, 'Milk');
+    expect(await buyAgain(a, list, 'Milk')).toBe(again);
+    expect((await groupsOf(a, list)).Dairy).toHaveLength(1);
     const other = await createList(a, { name: 'Other', order: 'a1' });
     expect(await oftenBought(a, other)).toEqual([]);
   });

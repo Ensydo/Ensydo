@@ -641,6 +641,28 @@ impl Host {
         self.bridge.set_now(now);
     }
 
+    /// The language of the groups a shopping list gets on this device.
+    #[cfg(feature = "screens")]
+    pub(crate) fn set_german(&self, german: bool) {
+        if let Some(engine) = self.engine.borrow().as_ref() {
+            engine.set_german(german);
+        }
+    }
+
+    /// Puts what came into these shopping lists without a section under its group
+    /// ([`sort_shopping`](ensydo_kernel::repo::shopping::sort_shopping)): from an app that doesn't know
+    /// them, from a list moved here. A failure is left to the next sync.
+    #[cfg(feature = "screens")]
+    pub(crate) fn sort_shopping(&mut self, lists: Vec<String>, fx: &mut Effects<'_>) {
+        self.spawn_with_engine(|engine| async move {
+            let Some(engine) = engine else { return };
+            for list in lists {
+                let _ = ensydo_kernel::repo::shopping::sort_shopping(&engine, Some(&list)).await;
+            }
+        });
+        self.run(fx);
+    }
+
     /// The engine's clock: the time of the last event or answer that carried one.
     #[cfg(feature = "screens")]
     pub(crate) fn now(&self) -> i64 {
@@ -734,6 +756,8 @@ impl Host {
                     }
                     // Of what was finished as it opened, too: closed again right away, it was gone.
                     let _ = engine.history_written().await;
+                    #[cfg(feature = "screens")]
+                    engine.set_shopping_words(crate::features::lists::shopping_words());
                     *slot.borrow_mut() = Some(Rc::new(engine));
                     None
                 }
@@ -821,6 +845,13 @@ impl Host {
                 ),
                 Out::Tell(effect) => fx.tell(effect),
             }
+        }
+        // What a shopping list wrote beside what was asked for: a group made for something new, what
+        // a move taught it. After the call's own end, which the shell waits for.
+        let beside = self.engine.borrow().as_ref().map(|e| e.take_beside());
+        if let Some(ids) = beside.filter(|ids| !ids.is_empty()) {
+            fx.tell(Effect::Sync(SyncOp::Received { ids }));
+            fx.tell(Effect::Sync(SyncOp::PushSoon));
         }
     }
 }
