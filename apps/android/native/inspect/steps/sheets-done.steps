@@ -1,0 +1,72 @@
+# Done on the sheets that save each tap and stay open (9Y3J7A58): a task's tags, a list's tag filter and
+# types, a tag's colour, sharing a list, and which routines the page shows. After each, the sheet is gone.
+reach "row:Renew passport"
+tap "row:Renew passport"
+wait 1500
+tap detail-tags
+wait 1500
+shot tags
+tap sheet-done
+wait 1200
+shot tags-closed
+back
+wait 1200
+tap nav-browse
+wait 900
+tap browse-search
+wait 1200
+type "paper"
+wait 1200
+tap search-suggested-filter
+wait 1200
+tap search-open-tag
+wait 2000
+tap more
+wait 1200
+tap tag-colour
+wait 1500
+shot tag-colour
+tap sheet-done
+wait 1200
+shot tag-colour-closed
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 900
+tap "~Website relaunch"
+wait 2000
+tap tag-filter
+wait 1500
+shot filter-tags
+tap sheet-done
+wait 1200
+shot filter-closed
+tap more
+wait 1200
+tap list-menu-share
+wait 2500
+shot share
+tap sheet-done
+wait 1200
+shot share-closed
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 900
+tap browse-routines
+wait 1500
+tap new-task
+wait 1200
+fill routine-editor-name "Read twenty pages"
+wait 500
+back
+wait 700
+tap routine-editor-save
+wait 1800
+shot routines
+tap view-subtitle
+wait 1500
+shot routine-layers
+tap sheet-done
+wait 1200
+shot routine-layers-closed
