@@ -18,8 +18,9 @@ public struct TitleGlide: Equatable, Sendable {
   /// A button in the bar, and the room between it and the name.
   static let button: CGFloat = 44
   static let gap: CGFloat = 8
-  /// Where the bar's first button stands.
+  /// Where the bar's first button stands, and how far a name keeps from the window's own.
   static let margin: CGFloat = 16
+  static let near: CGFloat = 4
 
   /// From the middle of the row to the middle of the bar.
   public let way: CGFloat
@@ -34,14 +35,15 @@ public struct TitleGlide: Equatable, Sendable {
   /// How much sooner it's sideways and small than up: the farther it ends, the more.
   private var haste: CGFloat = 3
 
-  /// `lead`: what the window's own buttons take where the bar begins, on an iPad. The back button
-  /// stands after them.
+  /// `lead`: what the window's own buttons take where the bar begins, on an iPad, a few points of
+  /// air included. The back button stands after them.
   public init(
     way: CGFloat, back: Bool, size: CGFloat, small: CGFloat, side: CGFloat = 16, lead: CGFloat = 0
   ) {
     self.way = max(way, 1)
     self.side = side
-    end = max(side, Self.margin + lead) + (back ? Self.button + Self.gap : 0)
+    let first = max(side, Self.margin + lead) + Self.button + Self.gap
+    end = back ? first : max(side, lead > 0 ? lead + Self.near : 0)
     self.small = min(1, small / size)
     half = size * 0.42
     while lead > 0, haste < 12, !passes(haste) { haste += 0.5 }
