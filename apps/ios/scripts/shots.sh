@@ -168,6 +168,7 @@ tests="tour testTour
 restart testLocalProfileSurvivesARestart 150
 reminder testReminder 130
 today-widget testTodayWidget 200
+list-widget testListWidget 200
 page-loading testAPageStillLoading 60
 paste-picture testPasteAPicture
 new-task-files testFilesOnANewTask 60
