@@ -347,6 +347,36 @@ hide_keyboard() {
     sleep 2
   done
 }
+# Takes the emulator's hardware keyboard away (hw.keyboard=no in the AVD doesn't): Android drops a
+# device whose file goes. Done once Android itself says there's none. `input keyevent` works without.
+# Needs root.
+no_keys() {
+  # shellcheck disable=SC2016 # the device's shell expands it
+  device 'for d in /dev/input/event*; do getevent -pl $d | grep -qw KEY_Q && echo "gone: $d" && rm $d; done; true'
+  for _ in $(seq 1 20); do
+    device am get-config > "$OUT/config.txt"
+    ! grep -e -nokeys "$OUT/config.txt" || return 0
+    sleep 0.5
+  done
+  cat "$OUT/config.txt"
+  device getevent -pl
+  return 1
+}
+# Whether the on-screen keyboard is up now.
+keyboard_now() {
+  local ime
+  ime=$(adb shell dumpsys input_method)
+  [[ $ime == *mInputShown=true* ]]
+}
+# Whether the on-screen keyboard comes up within $1 seconds (default 20).
+keyboard_up() {
+  local end=$((SECONDS + ${1:-20}))
+  while [ "$SECONDS" -lt "$end" ]; do
+    keyboard_now && return 0
+    sleep 0.5
+  done
+  return 1
+}
 # The id of the task with this title, from the node tagged task-<id> that holds it.
 task_id() {
   local id

@@ -78,7 +78,7 @@ internal fun NoteLinkMenu(
     }
     val href = tap.link.href
     Box(Modifier.offset { tap.at }.size(0.dp)) {
-        EnsydoMenu(true, onDismiss, Modifier.testTag("link-menu")) {
+        EnsydoMenu(true, onDismiss, Modifier.testTag("link-menu"), keepsField = true) {
             if (editing && onSave != null) {
                 EditForm(tap.text, href, onCancel = { editing = false }, onSave = { t, h -> onDismiss(); onSave(t, h) })
                 return@EnsydoMenu
