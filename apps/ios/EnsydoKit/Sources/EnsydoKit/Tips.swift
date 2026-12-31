@@ -21,6 +21,9 @@ public final class Tips {
   public var next: Tip? { allowed ? due : nil }
   public private(set) var explaining: Explained?
 
+  /// The plus's own, which no bubble says.
+  @ObservationIgnored public var plus = PlusDemo()
+
   private var due: Tip?
   private var allowed = false
   /// Asked about, while its card is open.
@@ -71,6 +74,12 @@ public final class Tips {
   public func learned(_ tip: Tip) {
     if due == tip { due = nil }
     learned(tip.rawValue)
+  }
+
+  /// The plus was dragged into a list: the other devices needn't say so either.
+  public func draggedPlus() {
+    plus.finish()
+    if !told.contains("add-drag") { learned("add-drag") }
   }
 
   public func isLearned(_ tip: Tip) -> Bool { told.contains(tip.rawValue) }
