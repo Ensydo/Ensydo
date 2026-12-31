@@ -2658,6 +2658,8 @@
   "shortcut_tomorrow": "Set the open task's date to tomorrow",
   "shortcut_priority": "Set the open task's priority (0 none, 1 low, 2 medium, 3 high)",
   "shortcut_move": "Move the open task to a list",
+  "shortcut_move_place": "Move up or down",
+  "shortcut_move_column": "Move a card to the next column",
   "shortcut_commands": "Command palette: search, go to, and act on the open task",
   "repeat_ends": "Ends",
   "calendar_go_today": "Go to today",

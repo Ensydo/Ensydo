@@ -479,3 +479,16 @@ test('tabs and choices are one Tab stop each, the arrows go through them, Space 
   expect(stops).toContain('true');
   expect(stops).not.toContain('false');
 });
+
+test('the list of shortcuts names the keys that move things', async ({ browser }) => {
+  const a = await newPage(browser);
+  await setUp(a, `e2e-movekeys-${Date.now()}`, async (s) => {
+    s.open(await s.list('House', { tasks: ['Paint wall'] }));
+  });
+  await a.keyboard.press('Shift+?');
+  const rows = a.getByTestId('shortcuts').getByRole('listitem');
+  await expect(rows.filter({ hasText: 'Move up or down' })).toContainText(/(Alt|⌥)↑↓/);
+  await expect(rows.filter({ hasText: 'Move a card to the next column' })).toContainText(
+    /(Alt|⌥)Shift←→/,
+  );
+});
