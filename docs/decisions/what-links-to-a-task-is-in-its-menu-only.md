@@ -10,7 +10,8 @@
 - **When nothing links to it, there is no entry.**
 
   **Why:** that's most tasks, and an entry that opens an empty list is one more line to read for
-  nothing. It's the last entry of More and comes with its number, so it moves nothing else.
+  nothing. On Android, where the number comes a frame after the menu, it's the last entry of More, so it
+  moves nothing else.
 
 - **It's worked out on the device, from what the device has** (`ensydo_kernel::mentions`): titles,
   descriptions, checklists and comments of the tasks it can decrypt. What's in the trash is left

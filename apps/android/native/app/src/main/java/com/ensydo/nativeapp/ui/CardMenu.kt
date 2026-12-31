@@ -49,6 +49,8 @@ data class CardMenuEntry(
     val page: SheetPageBody? = null,
     /** The menu stays open and shows what it changed (wM1LjWFu); else a tap closes it, as the work goes on in the task. */
     val stays: Boolean = false,
+    /** One of the card's `moreEntries` that can come a frame late: after the card's own, so it moves none of them. */
+    val late: Boolean = false,
     val onClick: () -> Unit,
 )
 
