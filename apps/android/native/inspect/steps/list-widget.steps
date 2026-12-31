@@ -92,10 +92,15 @@ font 1.0
 language de
 wait 4000
 app home
+wait 2000
 shot german
 language en
 wait 3000
 app home
+wait 1000
+# The second one is on the launcher's next page.
+swipe 90%,50% 10%,50% 200
+wait 1500
 tap "~Empty list"
 wait 4000
 tap more
@@ -104,6 +109,8 @@ tap list-menu-delete
 wait 7500
 app home
 wait 1000
+swipe 90%,50% 10%,50% 200
+wait 1500
 shot list-gone
 app home
 outside reboot
