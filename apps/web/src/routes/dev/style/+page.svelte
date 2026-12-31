@@ -60,6 +60,7 @@
     ['text-foreground', 'foreground'],
     ['text-muted-foreground', 'muted-foreground'],
     ['text-subtle-foreground', 'subtle-foreground'],
+    ['text-other-month', 'other-month'],
     ['text-success', 'success'],
     ['text-warning', 'warning'],
     ['text-info', 'info'],

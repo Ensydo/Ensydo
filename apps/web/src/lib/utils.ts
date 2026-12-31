@@ -49,6 +49,7 @@ export const mergeTheme = {
     'today',
     'inbox',
     'subtle-foreground',
+    'other-month',
     'fill-quiet',
     'outline',
     'state',

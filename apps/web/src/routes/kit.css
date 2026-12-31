@@ -212,6 +212,9 @@ html[data-font-scale] {
   --inbox: var(--info);
   /* Text a step quieter than muted (hints, empty states, the third line) */
   --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  /* Days of the months before and after, in a calendar: back from this month's, still readable
+     (the owner's pick, bOl5nuCD) */
+  --other-month: oklch(0.521 0 0);
   /* A quiet fill: a segmented control's track, a kbd, a chip on a card */
   --fill-quiet: color-mix(in oklab, var(--foreground) 6%, transparent);
   /* The edge of what floats (menus, popovers, cards): a ring in this colour */
@@ -245,6 +248,7 @@ html[data-font-scale] {
   --habit-neutral-on: oklch(0.99 0 0);
 }
 .dark {
+  --other-month: var(--subtle-foreground);
   --state: oklch(0.9 0.01 260);
   --state-foreground: var(--background);
   --link: oklch(0.76 0.12 252);
@@ -265,6 +269,7 @@ html[data-font-scale] {
   --color-today: var(--today);
   --color-inbox: var(--inbox);
   --color-subtle-foreground: var(--subtle-foreground);
+  --color-other-month: var(--other-month);
   --color-fill-quiet: var(--fill-quiet);
   --color-outline: var(--outline);
   --color-state: var(--state);
