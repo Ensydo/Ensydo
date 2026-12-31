@@ -31,21 +31,34 @@ internal class CommentChanges {
     private val edits = mutableMapOf<String, CommentEdit>()
     private val undos = mutableMapOf<String, UndoToast>()
 
-    /** What to do about one that failed: the toast to show, and the edit to open again. */
-    data class Failed(val toast: UndoToast, val edit: CommentEdit? = null)
+    /** Edits that failed while their comment was being edited again: each is open again after that one. */
+    private val waiting = mutableMapOf<String, ArrayDeque<CommentEdit>>()
+    private var failures = 0
+
+    /** What to do about one that failed: the toast to show, the one with an Undo that's up again after it, and the edit to open again. */
+    data class Failed(val toast: UndoToast, val then: UndoToast? = null, val edit: CommentEdit? = null)
 
     fun saving(id: String, edit: CommentEdit) {
         edits[id] = edit
     }
 
+    fun waits(id: String, edit: CommentEdit) {
+        waiting.getOrPut(id) { ArrayDeque() }.addLast(edit)
+    }
+
+    /** The edit to open now that the one of comment [id] is saved or cancelled. */
+    fun next(id: String): CommentEdit? = waiting[id]?.removeFirstOrNull()
+
     fun restoring(toast: UndoToast) {
         undos[toast.restore] = toast
     }
 
-    fun failed(of: CommentChange, error: String): Failed {
-        val undo = if (of.change == "restore") undos.remove(of.id) else null
+    /** [up]: the toast on screen. */
+    fun failed(of: CommentChange, error: String, up: UndoToast? = null): Failed {
         // An Undo that failed stays offered, unless there's nothing to put back.
-        if (undo != null && error != COMMENT_GONE) return Failed(undo)
+        val undo = (if (of.change == "restore") undos.remove(of.id) else null)?.takeIf { error != COMMENT_GONE }
+        // Another change's Undo isn't lost over this one; the delete's own is, as nothing was deleted.
+        val other = up?.takeUnless { it.note || it.call in HELD || (it.kind == "commentDeleted" && it.restore == of.id) }
         val kind = when {
             error == COMMENT_GONE -> "commentGone"
             editDidNotFit("comment", error) -> "notSavedFull"
@@ -53,11 +66,17 @@ internal class CommentChanges {
         }
         // In place of "Comment deleted", which it wasn't.
         val said = UndoToast(undo = 0, kind = kind, count = 0, call = "comments", note = true)
-        return Failed(said, if (of.change == "edit") edits.remove(of.id)?.copy(again = true) else null)
+        return Failed(said, undo ?: other, if (of.change == "edit") edits.remove(of.id)?.copy(again = ++failures) else null)
     }
 
     fun clear() {
         edits.clear()
         undos.clear()
+        waiting.clear()
+    }
+
+    private companion object {
+        /** Toasts whose going away is what carries their action out: they don't come back. */
+        val HELD = setOf("purge", AttachActions.STAGED_EDIT)
     }
 }

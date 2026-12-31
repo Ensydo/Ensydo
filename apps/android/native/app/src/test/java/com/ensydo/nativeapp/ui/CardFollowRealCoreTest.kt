@@ -291,7 +291,7 @@ class CardFollowRealCoreTest {
         // An edit that fails keeps what was typed.
         val nowhere = shown.copy(id = "nowhere", at = "2020-01-01T10:00:00.000Z")
         vm.editComment(id, nowhere, "soy milk", "milk")
-        until("its text again") { vm.commentEdits.value["nowhere"]?.again == true }
+        until("its text again") { vm.commentEdits.value["nowhere"]?.let { it.again > 0 } == true }
         assertEquals("soy milk", vm.commentEdits.value["nowhere"]!!.body)
         assertEquals("milk", vm.commentEdits.value["nowhere"]!!.was)
     }
