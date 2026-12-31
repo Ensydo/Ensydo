@@ -1398,26 +1398,6 @@ nonisolated final class TourTests: XCTestCase {
     return drawn ? (Double(pixel[2]) - Double(pixel[0])) / 255 : 0
   }
 
-  /// With what there was instead, when another app's screen isn't as it was.
-  @MainActor private func seeIn(_ other: XCUIApplication, _ e: XCUIElement, _ what: String) {
-    if !e.waitForExistence(timeout: 15) { XCTFail("not there: \(what)\n\(other.debugDescription)") }
-  }
-
-  /// Picks Ensydo in the share sheet `other` has open.
-  @MainActor private func shareToEnsydo(_ other: XCUIApplication) {
-    let ours = other.descendants(matching: .any).matching(
-      NSPredicate(format: "label == 'Ensydo' AND elementType IN {%d, %d}",
-        XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch
-    // iOS fills the sheet from a process of its own, which starts slowly the first time.
-    let filled = other.otherElements["ActivityListView"].cells.firstMatch
-    if !filled.waitForExistence(timeout: 90) {
-      XCTFail("the share sheet stayed empty\n\(other.debugDescription)")
-    }
-    seeIn(other, ours, "Ensydo in the share sheet")
-    look(1)
-    ours.tap()
-  }
-
   // @feature:habits.sidebar
   @MainActor func testRoutineLayers() {
     let app = launch("-demo", "YES", "-routines", "YES", "-tab", "routines")
