@@ -34,7 +34,8 @@ extension Session {
   public func edit(
     _ comment: TaskCard.Comment, on task: String, _ body: String, over was: String
   ) {
-    commentChanges.save(.init(text: body, over: was), of: comment.id)
+    commentChanges.save(
+      .init(comment: comment.id, task: task, at: comment.createdAt, text: body, over: was))
     change(comment, on: task, was: was, "edit", ["body": .string(body)])
   }
 
