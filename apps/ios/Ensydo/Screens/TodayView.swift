@@ -38,13 +38,13 @@ struct TodayView: View {
       below: PageFilter.below(
         model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
     ) { Glyph(.calendarCheck, 30).foregroundStyle(Tone.view("today")) }
-    .addButton(from: .today, spot: $spot) { model.filter.keep($0) }
+    .addButton(from: .today, spot: $spot, below: { model.shown.model?.adding(below: $0) }) { model.filter.keep($0) }
     .jumps(model.isBoard ? nil : model.shown.model.map(headings), finding: finding)
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
     .sheet(item: $filtering) {
-      FilterSheet(by: $0, offers: model.shown.model?.filters, filter: $model.filter)
+      FilterSheet(by: $0, offers: model.shown.model?.filters, filter: $model.filter).escapes()
     }
     .onChange(of: model.shown.model) { was, today in
       if let name = Launch.routine, routine.routine == nil,
