@@ -1,7 +1,7 @@
 <script lang="ts">
   import { m } from '#lib/i18n.js';
   import { cardIn, cardOut, paneIn } from '#lib/motion.svelte.js';
-  import { motionIn, motionOut } from '#lib/motion/runtime/transitions.js';
+  import { motionIn, motionOutGlobal } from '#lib/motion/runtime/transitions.js';
   import { CURVES, REST } from '#lib/motion/runtime/plan.js';
   import { scrollFade } from '#lib/scroll-fade.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
@@ -86,13 +86,13 @@
   };
   const contentIn = (node: Element, p: Parameters<typeof motionIn>[1]) =>
     shell.toolSwitching() ? instant : motionIn(node, p);
-  const panelOut = (node: Element, p: Parameters<typeof motionOut>[1]) => {
+  const panelOut = (node: Element, p: Parameters<typeof motionOutGlobal>[1]) => {
     if (shell.toolSwitching()) return instant;
     const el = node as HTMLElement;
-    if (el.dataset.slides !== 'true') return motionOut(node, p);
+    if (el.dataset.slides !== 'true') return motionOutGlobal(node, p);
     // (Its place as it starts to go: --ic-panel goes with the room)
     el.style.setProperty('left', getComputedStyle(el).left, 'important');
-    return motionOut(node, reducedMotion() ? p : slide(awayBy(el)));
+    return motionOutGlobal(node, reducedMotion() ? p : slide(awayBy(el)));
   };
   /**
    * Its resize edges: the left one, and the right one in the islands' left layout (centred, it

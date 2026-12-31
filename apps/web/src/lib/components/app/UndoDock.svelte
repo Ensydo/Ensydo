@@ -2,7 +2,7 @@
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import Check from '@lucide/svelte/icons/check';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
-  import { motionIn, motionOut, preset } from '#lib/motion/runtime/transitions.js';
+  import { motionIn, motionOutGlobal, preset } from '#lib/motion/runtime/transitions.js';
   import { CURVES, REST } from '#lib/motion/runtime/plan.js';
   import { fadeFollow } from '#lib/mobile-nav/fade-follow.js';
   import { feedback, showTarget, type Entry } from '#lib/feedback.svelte.js';
@@ -147,7 +147,7 @@
       bind:this={dockEl}
       use:fadeFollow={hidden}
       in:motionIn|global={pop}
-      out:motionOut|global={pop}
+      out:motionOutGlobal|global={pop}
       onpointerdown={() => feedback.hold('touch', true)}
       onpointerup={() => feedback.hold('touch', false)}
       onpointercancel={() => feedback.hold('touch', false)}
@@ -203,7 +203,7 @@
       )}
       style="left: {left}px; bottom: calc(var(--island-inset, 0px) + 16px); translate: 0 {-lift}px"
       in:motionIn|global={pop}
-      out:motionOut|global={pop}
+      out:motionOutGlobal|global={pop}
       data-feedback
       data-testid="undo-dock"
       data-entry={entry.id}

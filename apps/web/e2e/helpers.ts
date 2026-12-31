@@ -1984,8 +1984,8 @@ export async function addTask(page: Page, title: string) {
     }
     await expect(card).toBeVisible({ timeout: 1000 });
   }).toPass();
-  await card.getByLabel('Title').fill(title);
-  await card.getByLabel('Title').press('Enter');
+  await card.getByLabel('Title', { exact: true }).fill(title);
+  await card.getByLabel('Title', { exact: true }).press('Enter');
   await expect(card).toHaveCount(0);
 }
 
