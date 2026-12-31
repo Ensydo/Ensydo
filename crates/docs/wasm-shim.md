@@ -15,6 +15,8 @@ There's no TypeScript core and no build-time swap
   `--app` leaves out the name section (about 40% of the file): what ships takes it, the kernel's
   tests don't (a panic's stack then names the functions). The tests' build also has the
   `panic-probe` feature (`panicProbe`, a panic on purpose); what ships never does.
+  `shim/size.toml` is what the WASM builds change in the release profile (the native apps and the
+  server don't): the records' types are built for size.
 - **The package** (`packages/kernel`): its entry points (`src/index.ts`, `protocol.ts`, …) are
   written by `dev/gen.ts` from the declarations in `src/types/` (the API, typed) and the exports of
   this build's glue. Each export is the kernel's (`port('<module>.ts', '<export>')` from
