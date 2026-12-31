@@ -1,0 +1,35 @@
+# A section's name half typed as the app's lock closes (3etOF200): the same field, name and cursor
+# afterwards, and nothing saved meanwhile.
+include app-lock-on 1
+tap nav-browse
+wait 900
+reach ~Groceries
+tap ~Groceries
+wait 1500
+tap "Section menu"
+wait 1200
+tap section-rename
+wait 1200
+type " and freez"
+wait 500
+shot typed
+app home
+wait 1500
+app start
+wait 2500
+back
+wait 1500
+# (A keyboard's keys go nowhere, but Enter asks.)
+type "zz"
+shot cover
+key ENTER
+wait 2000
+shot asked
+type "1234"
+key ENTER
+wait 3000
+shot kept
+type "er"
+key ENTER
+wait 1500
+shot renamed
