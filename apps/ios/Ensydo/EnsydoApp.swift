@@ -132,6 +132,8 @@ enum Launch {
   static let fresh = UserDefaults.standard.bool(forKey: "fresh")
   /// `-fresh YES -local YES`: started without an account, no task yet.
   static let local = fresh && UserDefaults.standard.bool(forKey: "local")
+  /// `-keyboard YES`: as if a keyboard were connected, which the simulator doesn't always say.
+  static let keyboard = UserDefaults.standard.bool(forKey: "keyboard")
   /// `-signin YES`: the welcome page with the sign-in open; `signup`, `mailed`, `code`, `forgot`,
   /// `sent` and `unlock` open that step of it.
   static var signIn: String? {

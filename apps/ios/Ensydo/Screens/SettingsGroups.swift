@@ -284,6 +284,7 @@ private struct GroupPage: View {
         run { await session.sharing.leaveGroup(id, handing: lists) }
       }
       .tint(Tone.primaryText)
+      .escapes()
     }
   }
 
