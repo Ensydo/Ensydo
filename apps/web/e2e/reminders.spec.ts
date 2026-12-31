@@ -32,7 +32,7 @@ test('reminders tool: coming up, missed with a badge, done and checked in clear 
   // A task at 9:00 reminds at its time without being told: that's everyone's default (93x0Zqy4).
   await addTask(a, 'Call the dentist today 9am');
   await tasks(a).filter({ hasText: 'Call the dentist' }).getByTestId('task-title').click();
-  await detail.getByRole('button', { name: 'When', exact: true }).click();
+  await detail.getByRole('button', { name: /^When\b/ }).click();
   const menu = a.getByTestId('due-editor');
   await expect(menu.getByTestId('reminder-value')).toHaveText(/^Today 9:00/);
   await menu.getByRole('button', { name: /^Reminder/ }).click();

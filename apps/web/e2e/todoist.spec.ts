@@ -32,7 +32,7 @@ test('default reminder, duplicates, Reschedule and templates', async ({ browser 
   await addTask(a, 'Call mom tomorrow 9am');
   const call = tasks(a).filter({ hasText: 'Call mom' });
   await call.getByTestId('task-title').click();
-  await expect(detail.getByLabel('Reminders')).toBeVisible();
+  await expect(detail.getByLabel('Reminders', { exact: true })).toBeVisible();
   await a.keyboard.press('Escape');
 
   // None, picked, is kept: the next task with a time gets no reminder (93x0Zqy4).
@@ -44,7 +44,7 @@ test('default reminder, duplicates, Reschedule and templates', async ({ browser 
   await a.keyboard.press('Escape');
   await addTask(a, 'Water plants tomorrow 8am');
   await tasks(a).filter({ hasText: 'Water plants' }).getByTestId('task-title').click();
-  await expect(detail.getByRole('button', { name: 'When', exact: true })).toContainText('8:00');
+  await expect(detail.getByRole('button', { name: /^When\b/ })).toContainText('8:00');
   await expect(detail.getByLabel('Reminders')).toHaveCount(0);
   await a.keyboard.press('Escape');
   // Reloaded, it's still None (the record holds the pick, not the default).
@@ -66,7 +66,7 @@ test('default reminder, duplicates, Reschedule and templates', async ({ browser 
   const old = tasks(a).filter({ hasText: 'Old thing' });
   await old.getByTestId('task-title').click();
   const menu = a.getByTestId('due-editor');
-  await detail.getByRole('button', { name: 'When', exact: true }).click();
+  await detail.getByRole('button', { name: /^When\b/ }).click();
   await pickDay(menu, localDay(-2));
   await menu.getByRole('button', { name: 'Done', exact: true }).click();
   await a.keyboard.press('Escape');
