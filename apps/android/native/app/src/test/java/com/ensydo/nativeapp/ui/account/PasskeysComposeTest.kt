@@ -19,7 +19,7 @@ import com.ensydo.nativeapp.ui.SignInBody
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Passkeys: the sign-in sheet's button, and Settings › Account › Passkeys. */
+/** Passkeys: the log-in's other ways, and Settings › Account › Passkeys. */
 class PasskeysComposeTest : NotesComposeTest() {
     private val taps = mutableListOf<String>()
 
@@ -43,10 +43,11 @@ class PasskeysComposeTest : NotesComposeTest() {
     // @feature:account.login-passkey
     // @feature:account.unlock-passkey
     @Test
-    fun theSignInSheetOffersAPasskeyForTheServerTyped() {
+    fun theOtherWaysOfferAPasskeyForTheServerUsed() {
         var asked: String? = null
         rule.setContent { EnsydoTheme { Column { SheetForm { SignInBody(UiState(), onPasskey = { asked = it }) { _, _, _ -> } } } } }
-        rule.onNodeWithText("Log in with a passkey").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("signin-more").performScrollTo().performClick()
+        rule.onNodeWithText("Passkey").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("signin-passkey").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         assertEquals("https://app.ensydo.com", asked)
     }

@@ -10,13 +10,14 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.core.ServerFound
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
-/** The sign-in sheet's fields say what they hold, so a password manager fills and saves them (the user's phone test: the email wasn't filled). */
+/** The log-in's fields say what they hold, so a password manager fills and saves them (the user's phone test: the email wasn't filled). */
 @OptIn(ExperimentalTestApi::class)
 class SignInAutofillTest : NotesComposeTest() {
     private fun kind(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentType)
@@ -27,6 +28,11 @@ class SignInAutofillTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { Column { SignInBody(UiState()) { _, _, _ -> } } } }
         assertSame(EmailKind, kind("signin-email"))
         assertSame(ContentType.Password, kind("signin-password"))
+    }
+
+    @Test
+    fun theServersAddressIsNotAutofilled() {
+        rule.setContent { EnsydoTheme { ServerBody(DEFAULT_SERVER, { ServerFound.None }, {}, {}) } }
         assertNull(kind("signin-server"))
     }
 

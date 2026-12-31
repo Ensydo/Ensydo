@@ -1,4 +1,4 @@
-# Signed out: the start screen, then its way to log in (the sheet, with the keyboard). By tag, so it
+# Signed out: the start screen, then its way to log in (its page, with the keyboard; its other ways; another server). By tag, so it
 # runs in any language. The wait first lets the changes reach the server: else the app asks before it
 # logs out.
 wait 4000
@@ -17,3 +17,11 @@ shot log-in
 tap signin-email
 wait 1200
 shot log-in-keyboard
+back
+wait 1000
+tap signin-more
+wait 1200
+shot log-in-more
+tap signin-server-open
+wait 1200
+shot log-in-server

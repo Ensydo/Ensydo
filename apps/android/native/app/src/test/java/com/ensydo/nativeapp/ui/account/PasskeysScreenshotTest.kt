@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Passkeys at the phone's 412 dp: the sign-in sheet with "Log in with a passkey" (light, dark)
+ * Passkeys at the phone's 412 dp: the log-in after one that can't unlock (light, dark)
  * and Settings › Account with its Passkeys group (light, dark).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -54,15 +54,19 @@ class PasskeysScreenshotTest {
         )
     }
 
+    /** A passkey that can't unlock: the log-in says to use the password. */
+    @Composable
+    private fun Failing() = EnsydoTheme { SignInBody(UiState(signInError = "passkey_cant_unlock"), onPasskey = {}) { _, _, _ -> } }
+
     // @feature:account.login-passkey
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun signInLight() = capture("passkey-signin-light", sheet = true) { SignInBody(UiState(), onPasskey = {}) { _, _, _ -> } }
+    fun signInLight() = captureRoboImage("screenshots/passkey-signin-light.png") { Failing() }
 
     // @feature:account.login-passkey
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun signInDark() = capture("passkey-signin-dark", sheet = true) { SignInBody(UiState(), onPasskey = {}) { _, _, _ -> } }
+    fun signInDark() = captureRoboImage("screenshots/passkey-signin-dark.png") { Failing() }
 
     // @feature:account.passkeys
     @Test

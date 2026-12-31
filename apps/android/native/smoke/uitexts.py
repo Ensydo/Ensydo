@@ -9,5 +9,5 @@ for m in re.finditer(r"<node [^>]*>", xml):
     attrs = dict(re.findall(r'([\w-]+)="([^"]*)"', m.group(0)))
     shown = [v for v in (attrs.get("text"), attrs.get("content-desc")) if v]
     tag = attrs.get("resource-id", "")
-    if shown or tag.startswith(("signin-", "task-")):
+    if shown or tag.startswith(("signin-", "signup-", "reset-", "forgot-", "task-")):
         print("  " + html.unescape(" | ".join(shown + ([f"#{tag}"] if tag else []))))
