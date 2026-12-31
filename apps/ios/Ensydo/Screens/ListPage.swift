@@ -133,7 +133,8 @@ struct ListPage: View {
     }
   }
 
-  private var rows: some View {
+  @ViewBuilder private var rows: some View {
+    let _ = RedrawLog.drawn("a list")
     List {
       let list = model.shown.model
       PageEdge(Jump.top)
