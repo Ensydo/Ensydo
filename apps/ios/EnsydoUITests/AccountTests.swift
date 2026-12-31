@@ -129,9 +129,14 @@ nonisolated final class AccountTests: XCTestCase {
     address.enter("http://localhost:9")
     app.buttons["use server"].tap()
     see(app.staticTexts["problem"], "that there's no Ensydo")
-    address.tap()
-    let wrong = (address.stringValue ?? "").count
-    address.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: wrong))
+    func left() -> Bool { address.stringValue?.contains("localhost:9") == true }
+    for _ in 0..<5 where left() {
+      // At the end, whatever is in it.
+      address.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+      address.typeText(
+        String(repeating: XCUIKeyboardKey.delete.rawValue, count: (address.stringValue ?? "").count))
+    }
+    XCTAssertFalse(left(), "the wrong address can't be deleted")
     address.enter(server)
     app.buttons["use server"].tap()
     see(app.staticTexts["chosen server"], "which server it is now")
@@ -141,6 +146,20 @@ nonisolated final class AccountTests: XCTestCase {
     app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.5))
       .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.9, dy: 0.5)))
     see(app.buttons["get started"], "the start screen again")
+  }
+
+  // @feature:account.login
+  /// The recovery key asked for after a two-step code: the way back is the login, as the code that
+  /// was taken doesn't work again.
+  @MainActor func testBackFromRecoveryKey() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-fresh", "YES", "-signin", "unlock"]
+    app.launch()
+    func see(_ e: XCUIElement, _ what: String) { seePastQuestions(e, what, in: app) }
+    see(app.staticTexts["Enter your recovery key"].firstMatch, "the recovery key's page")
+    app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.5))
+      .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.9, dy: 0.5)))
+    see(app.buttons["more ways"], "the login")
   }
 
   // @feature:account.sign-up

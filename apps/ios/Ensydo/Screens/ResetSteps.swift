@@ -316,7 +316,10 @@ extension SignInView {
     back(to: next)
     if let link {
       flow.form.email = link.email
-      flow.form.server = link.server.absoluteString
+      let server = link.server.absoluteString
+      // A password typed for one server never goes to another.
+      if flow.form.server != server { flow.form.password = "" }
+      flow.form.server = server
     }
   }
 }
@@ -340,7 +343,7 @@ struct RevokedPage: View {
 
   var body: some View {
     NavigationStack {
-      FormPage(String(localized: "Your new password is set")) {
+      FormPage(String(localized: "Your new password is set"), root: true) {
         FormText(
           "The password reset removed ways into your account that someone else may have added.")
         FormCard {
