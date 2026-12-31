@@ -386,6 +386,15 @@
   const appActions = $derived(
     typed || commandsOnly || picking ? [] : commands.filter((c) => c.group === 'app'),
   );
+  const foundCount = $derived(
+    foundTags.length +
+      foundLists.length +
+      foundHabits.length +
+      foundTasks.length +
+      nearTasks.length +
+      foundEvents.length +
+      foundCommands.length,
+  );
   const none = $derived(
     (typed || commandsOnly) &&
       !picking &&
@@ -870,6 +879,7 @@
 
 {#snippet results()}
   <Command.List
+    aria-label={m.search_results()}
     tall={!phone}
     class={cn('flex-1', phone ? 'max-h-none px-2 pb-4' : 'px-1 pb-2')}
     data-sheet-scroll
@@ -990,6 +1000,12 @@
 {/snippet}
 
 {#snippet palette()}
+  <!-- How many were found, for a screen reader: the field keeps the focus -->
+  <div role="status" class="sr-only" data-testid="search-status">
+    {#if none}{m.search_none()}{:else if typed && !picking}{m.search_result_count({
+        n: foundCount,
+      })}{/if}
+  </div>
   <Command.Root shouldFilter={false} loop sheet={phone} class={cn(phone && 'min-h-0 flex-1')}>
     <Command.Input
       placeholder={m.search_placeholder()}

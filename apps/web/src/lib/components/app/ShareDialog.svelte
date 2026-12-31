@@ -417,7 +417,7 @@
       look="person"
       class="min-w-0 flex-1 py-2"
       onclick={() => (details = p)}
-      aria-label={m.share_details_label({ name })}
+      aria-haspopup="dialog"
       data-testid="person"
     >
       <MemberAvatar userId={p.id} email={p.email} class="size-9" fallbackClass="text-xs" />

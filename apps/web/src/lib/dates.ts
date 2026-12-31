@@ -313,6 +313,14 @@ export function dayMonth(date: string): string {
   return parse(date).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short' });
 }
 
+/** A day in full, for a screen reader where the screen shows only its number ("Friday, 5 December
+ * 2026") */
+export function fullDate(date: string): string {
+  return dateFormat({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(
+    parse(date),
+  );
+}
+
 /** A day's weekday in full ("Friday") */
 export function weekdayLong(date: string): string {
   return parse(date).toLocaleDateString(intlLocale(), { weekday: 'long' });

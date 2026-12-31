@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { named } from '#lib/named.js';
   import { Chip, ChipClear } from '#lib/components/ui/chip/index.js';
   import { readThenWrite } from '#lib/frame-batch.js';
   import { tip } from '#lib/tip.js';
@@ -255,6 +256,15 @@
   });
   /** The workspace's clock, so the When chip turns blue or red at midnight */
   const today = $derived(d.ws?.nav.today ?? localDate());
+  /** Move to, and where it is now (what the chip shows) */
+  const placeName = $derived(
+    named(
+      m.move_to(),
+      [d.listName, d.taskSection && (d.taskSection.name || m.untitled())]
+        .filter(Boolean)
+        .join(', '),
+    ),
+  );
 </script>
 
 <!-- Desktop: a chip's x clears what it shows, as a tag's x does: in the chip's own room at its
@@ -638,7 +648,7 @@
       variant="muted"
       size="sm"
       class={cls}
-      aria-label={m.move_to()}
+      aria-label={placeName}
       data-testid="detail-place"
       onclick={() => (d.phoneSheet = 'place')}
     >
@@ -653,7 +663,7 @@
             variant="muted"
             size="sm"
             class={cls}
-            aria-label={m.move_to()}
+            aria-label={placeName}
             {...tip(m.move_to())}
             data-testid="detail-place"
           >
