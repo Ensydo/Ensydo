@@ -1,6 +1,7 @@
 //! Attachments: encrypted files, per list (routes/files.ts; the work is in [`crate::files`]).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
@@ -34,10 +35,10 @@ pub(super) fn routes(api: Api) -> Result<Api, BuildError> {
 }
 
 /// `filesOn`: without FILES_DIR, attachments are off.
-fn files_on(state: &AppRef) -> Result<&Files, ApiError> {
+fn files_on(state: &AppRef) -> Result<&Arc<Files>, ApiError> {
     state
         .files
-        .as_deref()
+        .as_ref()
         .ok_or(ApiError::refused(StatusCode::NOT_FOUND, "files_off"))
 }
 
@@ -131,18 +132,25 @@ async fn get_file(
     Ok(res)
 }
 
-/// DELETE /api/spaces/:space/files/:id
+/// DELETE /api/spaces/:space/files/:id?item= (the record it was removed from; apps before 073 send
+/// none)
 async fn delete_file(
     State(state): State<AppRef>,
     caller: Caller,
     Path(path): Path<(String, String)>,
+    Query(query): Query<BTreeMap<String, String>>,
 ) -> Result<Response, ApiError> {
     let (space, id) = params(&path)?;
+    let item = query
+        .get("item")
+        .map(|item| uuid(item, "item"))
+        .transpose()?;
     files::delete_file(
         &state.pool,
         files_on(&state)?,
         space,
         id,
+        item,
         caller.session.user.id,
     )
     .await?;
