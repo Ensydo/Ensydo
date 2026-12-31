@@ -8995,6 +8995,248 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       }
     });
 
+    describe('what the user does on a task just as a sync hears that it was moved (5bWC3Ssr)', () => {
+      const file = { name: 'a.txt', type: 'text/plain', size: 1, key: 'k', addedAt: 'x' };
+      /** After each moment of that sync: what's in the list the task was moved to, on every device */
+      async function* moments(withFiles: boolean) {
+        for (const how of ['comment', 'move'] as const)
+          for (let after = 0; after < 80; after++) {
+            const { server, engines, from, to, mk } = await devices(2);
+            const [b, c] = engines as [SyncEngine, SyncEngine];
+            const { hooks, engine: a } = await hooked(server, mk);
+            engines.push(a);
+            if (withFiles) {
+              const files = { copy: async () => {} } as unknown as NonNullable<Transport['files']>;
+              for (const e of engines) {
+                const net = e as unknown as { transport: Transport };
+                net.transport = { ...net.transport, files };
+              }
+            }
+            const line = (text: string, done: string | null) => ({
+              t: b.now(),
+              fields: { text, done, order: 'a0' },
+            });
+            const x = await createItem(b, from, { title: 'x', body: 'notes of x', order: 'a0' });
+            const kid = await createItem(b, from, {
+              title: 'kid',
+              body: 'notes of kid',
+              order: 'a0',
+              parent: x,
+            });
+            for (const [id, name] of [
+              [x, 'x'],
+              [kid, 'kid'],
+            ] as const) {
+              await updateItem(b, id, {
+                checklist: { l1: line(`ticked in ${name}`, '2027-01-01T00:00:00.000Z') },
+                ...(withFiles
+                  ? { attachments: { [`file of ${name}`]: { t: b.now(), fields: file } } }
+                  : {}),
+              } as never);
+              await createComment(b, id, { body: `on ${name}`, author: userId });
+            }
+            await settle(engines);
+            await moveTree(a, x, to);
+            // Renamed elsewhere before the move gets there: the server keeps the old one for now.
+            hooks.push = async () => {
+              await updateItem(c, kid, { title: 'kid, renamed' });
+              await c.sync();
+              // Its connection goes once the server has answered the purges.
+              hooks.push = () => {
+                const offline = () => Promise.reject(new TypeError('offline'));
+                hooks.push = offline;
+                hooks.pull = offline;
+                return Promise.resolve();
+              };
+            };
+            await a.sync().catch(() => undefined);
+            delete hooks.push;
+            delete hooks.pull;
+            const sync = b.sync();
+            for (let i = 0; i < after; i++) await Promise.resolve();
+            const did =
+              how === 'comment'
+                ? createComment(b, x, { body: 'just now', author: userId })
+                : moveTree(b, x, to);
+            const failed = await did.then(
+              () => false,
+              () => true,
+            );
+            await sync;
+            await settle(engines);
+            yield { at: `${how} ${after}`, how, failed, engines, from, to };
+          }
+      }
+
+      it('nothing of it or its subtask is lost', async () => {
+        for (const withFiles of [false, true]) {
+          const lost: string[] = [];
+          const failures: string[] = [];
+          for await (const { at, how, failed, engines, from, to } of moments(withFiles)) {
+            if (failed) failures.push(at);
+            for (const e of engines) {
+              const items = (await itemsIn(e, to)).filter((i) => !i.deletedAt);
+              const comments = await commentsIn(e, to);
+              const has = [
+                ...items.flatMap((i) => [
+                  i.title,
+                  i.body,
+                  ...Object.values(i.checklist ?? {}).map((l) => l.fields.done && l.fields.text),
+                  ...Object.keys(i.attachments ?? {}),
+                ]),
+                // One that shows: on a task that's there.
+                ...comments.filter((m) => items.some((i) => i.id === m.item)).map((m) => m.body),
+              ];
+              const wanted = [
+                ...[
+                  'x',
+                  'kid, renamed',
+                  'notes of x',
+                  'notes of kid',
+                  'ticked in x',
+                  'ticked in kid',
+                ],
+                ...['on x', 'on kid', ...(how === 'comment' && !failed ? ['just now'] : [])],
+                ...(withFiles ? ['file of x', 'file of kid'] : []),
+              ];
+              for (const w of wanted) if (!has.includes(w)) lost.push(`${at}: ${w}`);
+              for (const i of items)
+                if (i.parent && !items.some((o) => o.id === i.parent)) lost.push(`${at}: a parent`);
+              if ((await itemsIn(e, from)).length) lost.push(`${at}: still in the old list`);
+            }
+          }
+          expect(failures, `files: ${withFiles}`).toEqual([]);
+          expect(lost, `files: ${withFiles}`).toEqual([]);
+        }
+      });
+
+      it('leaves one of each', async () => {
+        const twice: string[] = [];
+        for await (const { at, engines, to } of moments(false)) {
+          const titles = (await itemsIn(engines[0]!, to)).map((i) => i.title).sort();
+          if (titles.length !== 2) twice.push(`${at}: ${titles.join()}`);
+        }
+        expect(twice).toEqual([]);
+      });
+
+      it('a move made before the sync goes out with it, without another round', async () => {
+        const { engines, from, to } = await devices(2);
+        const [a, b] = engines as [SyncEngine, SyncEngine];
+        const x = await createItem(a, from, { title: 'x', order: 'a0' });
+        await settle(engines);
+        const net = a as unknown as { transport: Transport };
+        let pulls = 0;
+        const { pull } = net.transport;
+        net.transport = {
+          ...net.transport,
+          pull: (...args) => {
+            pulls++;
+            return pull(...args);
+          },
+        };
+        await updateItem(a, x, { title: 'y' });
+        await a.sync();
+        const forAnEdit = pulls;
+        await moveTree(a, x, to);
+        await a.sync();
+        expect(pulls - forAnEdit).toBe(forAnEdit);
+        await b.sync();
+        expect((await itemsIn(b, to)).map((i) => i.title)).toEqual(['y']);
+        expect(await itemsIn(b, from)).toEqual([]);
+      });
+
+      it.each([false, true])(
+        'leaves one of it too when the move was cut off after the copy was sent (B closed: %s)',
+        async (killed) => {
+          const { server, engines, from, to, mk } = await devices(1);
+          const [b] = engines as [SyncEngine];
+          const { hooks, engine: a } = await hooked(server, mk);
+          const x = await createItem(b, from, { title: 'x', order: 'a0' });
+          await settle([b, a, b]);
+          await moveTree(a, x, to);
+          // A's copy gets there, and its connection goes before the purge of x.
+          hooks.push = () => {
+            const offline = () => Promise.reject(new TypeError('offline'));
+            hooks.push = () => {
+              hooks.push = offline;
+              return offline();
+            };
+            hooks.pull = offline;
+            return Promise.resolve();
+          };
+          await a.sync().catch(() => undefined);
+          let mover = b;
+          if (killed) {
+            // B moves it too while it sends something else, and is closed before its next round.
+            await createItem(b, from, { title: 'other', order: 'a1' });
+            const net = b as unknown as { transport: Transport };
+            const { push } = net.transport;
+            net.transport = {
+              ...net.transport,
+              push: async (req) => {
+                net.transport = {
+                  ...net.transport,
+                  push: () => Promise.reject(new TypeError('closed')),
+                  pull: () => Promise.reject(new TypeError('closed')),
+                };
+                await moveTree(b, x, to);
+                return push(req);
+              },
+            };
+            await b.sync().catch(() => undefined);
+            mover = await SyncEngine.create({
+              storage: b.storage,
+              transport: server.transport(),
+              userId,
+              masterKey: mk,
+              historyHoldMs: 0,
+            });
+          } else {
+            await b.sync();
+            await moveTree(b, x, to);
+          }
+          await mover.sync();
+          delete hooks.push;
+          delete hooks.pull;
+          await settle([mover, a]);
+          for (const e of [mover, a])
+            expect((await itemsIn(e, to)).map((i) => i.title)).toEqual(['x']);
+        },
+      );
+
+      it('a subtask of a subtask waits with a copy, whatever order they are in', async () => {
+        const { server, engines, to } = await devices(1);
+        const [a] = engines as [SyncEngine];
+        await a.sync();
+        const deep = await createItem(a, to, { title: 'deep', order: 'a0' });
+        const kid = await createItem(a, to, { title: 'kid', order: 'a0' });
+        const x = await createItem(a, to, { title: 'x', order: 'a0' });
+        await updateItem(a, deep, { parent: kid });
+        await updateItem(a, kid, { parent: x });
+        const stuck = [{ copied: [], copies: [x], stay: [], finishing: false }];
+        await a.storage.setMeta('cutMoves', JSON.stringify(stuck));
+        const first = server.pushes.length;
+        await a.sync();
+        const sent = server.pushes.slice(first).map((p) => p.records.map((r) => r.id));
+        const when = [x, kid, deep].map((id) => sent.findIndex((ids) => ids.includes(id)));
+        expect(when[0]).toBeGreaterThanOrEqual(0);
+        expect(when).toEqual([when[0], when[0], when[0]]);
+      });
+
+      it("a copy goes out all the same when its move isn't through after a few rounds", async () => {
+        const { engines, to } = await devices(2);
+        const [a, b] = engines as [SyncEngine, SyncEngine];
+        await settle(engines);
+        const x = await createItem(a, to, { title: 'x', order: 'a0' });
+        await createComment(a, x, { body: 'on x', author: userId });
+        const stuck = [{ copied: [], copies: [x], stay: [], finishing: false }];
+        await a.storage.setMeta('cutMoves', JSON.stringify(stuck));
+        await a.sync();
+        await b.sync();
+        expect((await itemsIn(b, to)).map((i) => i.title)).toEqual(['x']);
+        expect((await commentsIn(b, to)).map((m) => m.body)).toEqual(['on x']);
+      });
+    });
     it('leaves its copy alone when the other one was trashed or deleted for good', async () => {
       for (const forGood of [false, true]) {
         const { engines, from, to } = await devices(3);
@@ -9264,6 +9506,26 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
         expect((await itemsIn(e, to)).map((i) => i.body)).toEqual(['one\ntwo']);
     });
 
+    // The storage as another tab sees it, whose first look at what moves left behind fails: it
+    // sends the copies as they are (5bWC3Ssr), before they could be joined.
+    const withoutALook = (storage: MemoryStorage) => {
+      let failed = false;
+      return {
+        storage: new Proxy(storage, {
+          get(target, name) {
+            if (name === 'all' && !failed)
+              return () => {
+                failed = true;
+                return Promise.reject(new Error('disk full'));
+              };
+            const value = Reflect.get(target, name) as unknown;
+            return typeof value === 'function' ? (value.bind(target) as unknown) : value;
+          },
+        }),
+        failed: () => failed,
+      };
+    };
+
     it('has the copy that went back when another tab had just sent it', async () => {
       const server = new FakeServer();
       const masterKey = await generateKey();
@@ -9282,7 +9544,8 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       const x = await createItem(a, from, { title: 'x', order: 'a0' });
       const b = await device(new MemoryStorage());
       await settle([a, b]);
-      const tab = await device(storage);
+      const other = withoutALook(storage);
+      const tab = await device(other.storage);
       const goes = await moveTree(a, x, to);
       const stays = await moveTree(b, x, to);
       await b.sync();
@@ -9299,7 +9562,7 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
         return remove(revs);
       };
       await a.sync();
-      expect(sent).toBe(true);
+      expect(sent && other.failed()).toBe(true);
       expect([...server.records.values()].some((r) => r.id === goes)).toBe(true);
       await settle([a, b]);
       for (const e of [a, b])
@@ -9323,7 +9586,8 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       const x = await createItem(a, from, { title: 'x', order: 'a0' });
       const b = await device(new MemoryStorage());
       await settle([a, b]);
-      const tab = await device(storage);
+      const other = withoutALook(storage);
+      const tab = await device(other.storage);
       const to = await createList(a, { name: 'To', order: 'a1' });
       const copies = await Promise.all([moveTree(a, x, to), moveTree(a, x, to)]);
       expect(new Set(copies).size).toBe(2);
@@ -9338,11 +9602,67 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
         return remove(revs);
       };
       await a.sync();
-      expect(sent).toBe(true);
+      expect(sent && other.failed()).toBe(true);
       await settle([a, b]);
       for (const e of [a, b])
         expect((await itemsIn(e, to)).map((i) => i.id).sort()).toEqual([...copies].sort());
     });
+
+    it.each(['another device moved it too', 'moved twice here, to a new list'] as const)(
+      'is there once when two tabs join its copies at the same time: %s (5bWC3Ssr)',
+      async (how) => {
+        const server = new FakeServer();
+        const masterKey = await generateKey();
+        const device = (storage: MemoryStorage) =>
+          SyncEngine.create({
+            storage,
+            transport: server.transport(),
+            userId,
+            masterKey,
+            historyHoldMs: 0,
+          });
+        const storage = new MemoryStorage();
+        const a = await device(storage);
+        const from = await createList(a, { name: 'From', order: 'a0' });
+        const x = await createItem(a, from, { title: 'x', body: 'notes of x', order: 'a0' });
+        await createComment(a, x, { body: 'on x', author: userId });
+        const b = await device(new MemoryStorage());
+        const elsewhere = how === 'another device moved it too';
+        const before = elsewhere ? await createList(a, { name: 'To', order: 'a1' }) : undefined;
+        await settle([a, b]);
+        const tab = await device(storage);
+        const to = before ?? (await createList(a, { name: 'To', order: 'a1' }));
+        const copies = elsewhere
+          ? [await moveTree(a, x, to), await moveTree(b, x, to)]
+          : await Promise.all([moveTree(a, x, to), moveTree(a, x, to)]);
+        expect(new Set(copies).size).toBe(2);
+        if (elsewhere) await b.sync();
+        const remove = storage.removeUnchanged.bind(storage);
+        let dropping = 0;
+        storage.removeUnchanged = async (revs) => {
+          if (copies.some((id) => revs.has(id)) && !dropping++) {
+            // The other tab looks at them too, and drops one itself.
+            await tab.sync();
+            await tab.sync();
+          }
+          return remove(revs);
+        };
+        await a.sync();
+        expect(dropping).toBeGreaterThan(1);
+        await settle([a, b, tab]);
+        const shown = await Promise.all(
+          [a, b].map(async (e) => ({
+            tasks: (await itemsIn(e, to)).map((i) => [i.id, i.title, i.body]),
+            comments: (await commentsIn(e, to)).map((m) => [m.item, m.body]),
+            left: (await itemsIn(e, from)).length,
+          })),
+        );
+        const id = shown[0]!.tasks[0]![0];
+        expect(copies).toContain(id);
+        const once = { tasks: [[id, 'x', 'notes of x']], comments: [[id, 'on x']], left: 0 };
+        expect(shown).toEqual([once, once]);
+      },
+    );
 
     it('never sends the copy that went, nor a deletion of it', async () => {
       const { server, engines, from, to } = await devices();
