@@ -493,6 +493,22 @@ impl StorageAdapter for JsStorage {
         self.records("bySpace", &[&space_id.into()]).await
     }
 
+    async fn hot_of(&self, space_id: &str) -> Result<Vec<LocalRecord>, StorageError> {
+        // `coldCutoff()` of storage.ts: 7 days ago.
+        let cutoff = js_sys::Date::new(&(js_sys::Date::now() - 7.0 * 86_400_000.0).into());
+        self.records("hotOf", &[&space_id.into(), &cutoff.to_iso_string()])
+            .await
+    }
+
+    async fn by_space_slowly(&self, space_id: &str) -> Result<Vec<LocalRecord>, StorageError> {
+        let has = get(&self.obj, "bySpaceInSteps").is_ok_and(|f| f.is_function());
+        self.records(
+            if has { "bySpaceInSteps" } else { "bySpace" },
+            &[&space_id.into()],
+        )
+        .await
+    }
+
     async fn list_records(&self) -> Result<Vec<LocalRecord>, StorageError> {
         self.records("listRecords", &[]).await
     }

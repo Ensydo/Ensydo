@@ -395,6 +395,102 @@ describe('turning it on and off', () => {
   });
 });
 
+describe('turned on by one and off by another, offline', () => {
+  it('has its groups again for what is added', async () => {
+    const { a, device, list, add } = await world();
+    await add(a, 'Milk');
+    await a.sync();
+    const b = await device();
+    await b.sync();
+    // The same groups on both; the one's Undo deletes them, the other's list stays on.
+    await undoShoppingOn(a, list, await turnOnShopping(a, list));
+    await turnOnShopping(b, list);
+    await syncAll(a, b, a);
+    for (const e of [a, b]) {
+      expect((await shown(e, list)).shopping).toBe(true);
+      await sortShopping(e);
+    }
+    await syncAll(a, b, a);
+    await add(a, 'Butter');
+    await add(b, 'Bread');
+    await syncAll(a, b, a);
+    for (const e of [a, b])
+      expect(await groupsOf(e, list)).toEqual({ Dairy: ['Milk', 'Butter'], Bakery: ['Bread'] });
+  });
+
+  it('keeps what was put into a group the other took away as empty', async () => {
+    const { a, device, list, add } = await world();
+    await turnOnShopping(a, list);
+    await a.sync();
+    const b = await device();
+    await b.sync();
+    const off = await turnOffShopping(a, list);
+    await add(b, 'Butter');
+    await syncAll(a, b, a);
+    expect((await shown(a, list)).shopping).toBeUndefined();
+    const open = [...project(await a.storage.all()).tasks.values()].map((t) => t.title);
+    expect(open).toEqual(['Butter']);
+    await undoShoppingOff(a, list, off);
+    await syncAll(a, b);
+    for (const e of [a, b]) expect(await groupsOf(e, list)).toEqual({ Dairy: ['Butter'] });
+  });
+
+  it('leaves a move made meanwhile where the person put it', async () => {
+    const { a, device, list, add } = await world();
+    const party = await createSection(a, list, { name: 'Party', order: 'a1' });
+    const milk = await add(a, 'Milk');
+    await a.sync();
+    const b = await device();
+    await b.sync();
+    await updateItem(b, milk, { section: party });
+    const done = await turnOnShopping(a, list);
+    await syncAll(a, b, a);
+    for (const e of [a, b]) expect(await groupsOf(e, list)).toEqual({ Party: ['Milk'] });
+    await undoShoppingOn(a, list, done);
+    expect(await groupsOf(a, list)).toEqual({ Party: ['Milk'] });
+  });
+});
+
+describe('what it reads and what may fail', () => {
+  it('does not learn from putting in order what is in a deleted section', async () => {
+    const { a, list, add } = await world();
+    await turnOnShopping(a, list);
+    const lace = await add(a, 'Schnürsenkel');
+    await updateItem(a, lace, { section: await sectionId(a, list, 'Household') });
+    await deleteSection(a, await sectionId(a, list, 'Household'));
+    await updateItem(a, lace, { section: null, order: 'a5' });
+    const record = await a.storage.get(list);
+    const fields = record!.payload!.fields as Record<string, unknown>;
+    expect(fields['word:schnursenkel']).toBe('household');
+  });
+
+  it('adds and deletes even when the list cannot be written beside it', async () => {
+    const { a, list, add } = await world();
+    await turnOnShopping(a, list);
+    const pets = await sectionId(a, list, 'Pets');
+    const modify = a.storage.modify.bind(a.storage);
+    a.storage.modify = (ids, fn) =>
+      ids.includes(list) ? Promise.reject(new Error('full')) : modify(ids, fn);
+    await add(a, 'Schnürsenkel', { section: pets });
+    expect((await groupsOf(a, list)).Pets).toEqual(['Schnürsenkel']);
+    await deleteSection(a, pets);
+    expect((await groupsOf(a, list)).Pets).toBeUndefined();
+  });
+
+  it('adds, moves and buys again without reading what was done long ago', async () => {
+    const { a, list, add } = await world();
+    await turnOnShopping(a, list);
+    a.storage.bySpace = () => Promise.reject(new Error('the whole list was read'));
+    a.storage.all = () => Promise.reject(new Error('everything was read'));
+    const lace = await add(a, 'Schnürsenkel');
+    await updateItem(a, lace, {
+      section: (await a.storage.get(await add(a, 'Milk')))!.payload!.fields.section as string,
+    });
+    await buyAgain(a, list, 'Butter');
+    expect(await sortShopping(a)).toBe(0);
+  });
+});
+
 describe('before the words are loaded', () => {
   it('an item added has no section, and is sorted once they are', async () => {
     const { a, device, list } = await world();

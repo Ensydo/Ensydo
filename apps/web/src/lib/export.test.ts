@@ -266,3 +266,35 @@ describe('CSV export', () => {
     expect(csv).toContain(',high,"a, b","[ ] two\n[x] one",0,x.pdf');
   });
 });
+
+// @feature:lists.shopping
+it('says a list is a shopping list, and not the cart it only shows as its icon', () => {
+  const section = (id: string, fields: object): LocalRecord => ({
+    ...list(id, id),
+    spaceId: 'S',
+    payload: {
+      type: 'section',
+      schema: 4,
+      t,
+      fields: { name: id, order: 'a0', deletedAt: null, ...fields },
+    } as never,
+  });
+  const exported = (extra: object) => {
+    const records = [
+      list('S', 'Shop', extra),
+      section('Dairy', { group: 'dairy' }),
+      section('Party', { order: 'a1' }),
+    ];
+    const { icon, shopping, sections } = exportOneList(project(records).lists[0]!).lists[0]!;
+    return { icon, shopping, sections };
+  };
+  expect(exported({ shopping: { on: true, round: 1 } })).toEqual({
+    icon: null,
+    shopping: true,
+    sections: [
+      { id: 'Dairy', name: 'Dairy', group: 'dairy' },
+      { id: 'Party', name: 'Party' },
+    ],
+  });
+  expect(exported({}).shopping).toBeUndefined();
+});
