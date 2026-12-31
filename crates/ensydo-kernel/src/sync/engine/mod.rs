@@ -50,6 +50,7 @@ use zeroize::Zeroizing;
 
 use crate::hlc::Hlc;
 use crate::merge::{MergeError, Obj, max_t};
+use crate::moved::later_written;
 use crate::sodium::Key;
 use crate::sync::gate::{Gate, Lock};
 use crate::sync::shell::Shell;
@@ -818,6 +819,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             self.save_clock().await?;
         }
         Ok(())
+    }
+
+    /// [`later_written`]; the clock here moves past the times it gives, which may be ahead of it.
+    pub(crate) fn later_written(&self, merged: Obj, a: &Obj, b: &Obj) -> Result<Obj> {
+        // (They're made from a time that was read: one the clock can't take doesn't come.)
+        Ok(later_written(merged, a, b, &mut |t| {
+            let _ = self.hlc_receive(t);
+        })?)
     }
 
     /// `spaces`: the spaces the user is in, as of the last sync.

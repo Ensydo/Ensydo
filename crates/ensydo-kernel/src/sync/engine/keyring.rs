@@ -108,7 +108,8 @@ fn list_key(key: &[u8]) -> ListKey {
 ///
 /// # Errors
 /// A merge that fails.
-pub(super) fn restore_one(
+pub(super) fn restore_one<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
     cur: Option<LocalRecord>,
     space_id: &str,
     key_id: &str,
@@ -156,6 +157,7 @@ pub(super) fn restore_one(
         return Ok(None);
     }
     let merged = merge_restored(here, payload, cur.synced.as_ref())?;
+    let merged = engine.later_written(merged, here, payload)?;
     if payloads_equal(&merged, here) {
         return Ok(None);
     }
@@ -684,7 +686,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         .modify(std::slice::from_ref(to), &mut |cur, id| {
                             // Called again when the shell retries: the last call counts.
                             failed = None;
-                            restore_one(cur, &r.space_id, &key_id, payload, id).map_err(|e| {
+                            restore_one(self, cur, &r.space_id, &key_id, payload, id).map_err(|e| {
                                 failed = Some(e);
                                 Abort
                             })
