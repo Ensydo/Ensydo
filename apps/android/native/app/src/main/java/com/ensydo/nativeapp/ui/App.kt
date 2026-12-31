@@ -502,9 +502,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             if (bookLayout(shown, ui)) return vm.newNote(ui, scope, newNoteTitle(newNoteWord, dateFormat, locale), if (shown is Route.List) shown.id else state.inboxId)
             ui.barCard = null
             ui.cardTaskId = null
-            // @feature:board.add-card
+            // @feature:board.add-card @feature:lists.shopping
+            // (A shopping list finds the item's group itself, whatever column is in view.)
             // The Notes view makes notes alone (notes.view).
-            ui.card = CardRequest(null, CardOrigin.Plus(plusCenter), section = ui.boardSection, note = note || shown == Route.View(Route.ViewKind.Notes), text = text)
+            ui.card = CardRequest(null, CardOrigin.Plus(plusCenter), section = ui.boardSection.takeUnless { ui.listShown?.shopping == true }, note = note || shown == Route.View(Route.ViewKind.Notes), text = text)
         }
         // The hardware keyboard's shortcuts (ui/Keys.kt).
         KeyShortcuts(vm, ui, ::newTask)

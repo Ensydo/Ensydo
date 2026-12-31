@@ -222,6 +222,10 @@ class Chrome {
     /** A list's page is on screen: whether its list has a description (⋮ says Add or Edit); null: none is. */
     var listDescribed by mutableStateOf<Boolean?>(null)
 
+    /** Makes the list on screen a shopping list or an ordinary one again (⋮'s Shopping list); null: no list's page. */
+    // @feature:lists.shopping
+    var setShopping by mutableStateOf<((Boolean) -> Unit)?>(null)
+
     /** A page whose tasks can be filtered by typing is on screen: ⋮'s Filter tasks opens its field; null: none is. */
     // @feature:views.page-filter
     var pageFilter by mutableStateOf<(() -> Unit)?>(null)
