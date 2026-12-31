@@ -143,6 +143,7 @@ pub(super) async fn write_backup(
             id: r.id.clone(),
             key_id: r.key_id.clone(),
             ciphertext: r.ciphertext.clone(),
+            sent: r.sent,
         })
         .collect();
     let packed = encode_records(&list).map_err(|_| Failure::code("failed"))?;
@@ -265,6 +266,7 @@ pub(super) async fn restore_backup(
             id: r.id,
             key_id: r.key_id,
             ciphertext: r.ciphertext,
+            sent: r.sent,
         })
         .collect();
     // The backup's records not here yet: those the sync may find deleted for good.
