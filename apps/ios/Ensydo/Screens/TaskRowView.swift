@@ -166,6 +166,7 @@ struct Holding: ViewModifier {
   var own = true
 
   func body(content: Content) -> some View {
+    let _ = RedrawLog.drawn("a row")
     if own {
       content.contextMenu { if let task { TaskMenu(task: task) } }
     } else {
