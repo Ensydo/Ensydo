@@ -5,6 +5,7 @@ import android.app.LocaleManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -46,14 +47,7 @@ class TodayWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in REDRAWS) return super.onReceive(context, intent)
         val c = context.applicationContext
-        val result = goAsync()
-        worker.execute {
-            try {
-                update(c)
-            } finally {
-                result?.finish()
-            }
-        }
+        later { update(c) }
     }
 
     companion object {
@@ -82,6 +76,18 @@ class TodayWidget : AppWidgetProvider() {
 
         private val worker = Executors.newSingleThreadExecutor { Thread(it, "ensydo-widget").apply { isDaemon = true } }
 
+        /** [work] off the main thread, after what's under way; the receiver stays until it's done. */
+        internal fun BroadcastReceiver.later(work: () -> Unit) {
+            val result = goAsync()
+            worker.execute {
+                try {
+                    work()
+                } finally {
+                    result?.finish()
+                }
+            }
+        }
+
         /** What the widget shows now; null: nobody signed in, or nothing worked out yet. */
         internal class Shown(val rows: List<GlanceRow>, val timeFormat: String)
 
@@ -93,7 +99,7 @@ class TodayWidget : AppWidgetProvider() {
         }
 
         /**
-         * Draws every widget again (what's kept, or the taps waiting, changed). Never on the main
+         * Draws every widget again, the list widgets ([ListWidget]) too (what's kept, or the taps waiting, changed). Never on the main
          * thread; one at a time, each reading what's kept itself, so the last one drawn is the newest.
          */
         @Synchronized
@@ -102,11 +108,15 @@ class TodayWidget : AppWidgetProvider() {
             try {
                 val m = AppWidgetManager.getInstance(c) ?: return
                 val ids = m.getAppWidgetIds(ComponentName(c, TodayWidget::class.java))
-                if (ids.isEmpty()) return
-                val shown = shown(c)
-                for (id in ids) m.updateAppWidget(id, views(c, id, shown))
+                val lists = m.getAppWidgetIds(ComponentName(c, ListWidget::class.java))
+                if (ids.isEmpty() && lists.isEmpty()) return
+                if (ids.isNotEmpty()) {
+                    val shown = shown(c)
+                    for (id in ids) m.updateAppWidget(id, views(c, id, shown))
+                }
+                for (id in lists) m.updateAppWidget(id, ListWidget.views(c, id))
                 @Suppress("DEPRECATION")
-                m.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
+                m.notifyAppWidgetViewDataChanged(ids + lists, R.id.widget_list)
                 nextDay(c)
             } catch (e: Exception) {
                 Log.w(TAG, "the widget couldn't be drawn: ${e::class.simpleName}")
@@ -175,22 +185,27 @@ class TodayWidget : AppWidgetProvider() {
             v.setTextViewText(R.id.widget_empty, empty)
             v.setContentDescription(R.id.widget_add, l.getString(R.string.new_task))
 
-            val svc = Intent(c, TodayWidgetService::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-            svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
-            @Suppress("DEPRECATION")
-            v.setRemoteAdapter(R.id.widget_list, svc)
-            v.setEmptyView(R.id.widget_list, R.id.widget_empty)
+            rows(c, v, Intent(c, TodayWidgetService::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
 
             val fixed = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             v.setOnClickPendingIntent(R.id.widget_header, PendingIntent.getActivity(c, 10, app(c).putExtra(OldIntents.VIEW, "today"), fixed))
             val add = Intent(c, QuickAddActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             v.setOnClickPendingIntent(R.id.widget_add, PendingIntent.getActivity(c, 11, add, fixed))
+            return v
+        }
+
+        /** The list of [v], its rows from the service [svc] asks for. */
+        internal fun rows(c: Context, v: RemoteViews, svc: Intent) {
+            // (Each widget's own: the system tells services apart by their data, not by the extras.)
+            svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
+            @Suppress("DEPRECATION")
+            v.setRemoteAdapter(R.id.widget_list, svc)
+            v.setEmptyView(R.id.widget_list, R.id.widget_empty)
             // Rows fill in the task and the action (TodayWidgetService): mutable for that, and only for
             // this class, which no other app can start. An activity, not a broadcast: only an activity
             // started from the click may open the app.
             val row = Intent(c, WidgetAction::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             v.setPendingIntentTemplate(R.id.widget_list, PendingIntent.getActivity(c, 12, row, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-            return v
         }
 
         /** The app, as it is or started. */

@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.capture
 
 import android.content.Intent
+import com.ensydo.nativeapp.widget.GlancePlace
 
 /**
  * What the Capacitor app's intents ask of its MainActivity (`com.ensydo.app.MainActivity`, an alias
@@ -11,8 +12,8 @@ sealed interface OldIntents {
     /** A view, a task or a page of Settings, as the web's link to it. */
     data class Link(val url: String) : OldIntents
 
-    /** The new task card for the Inbox, with [text] typed already. */
-    data class NewTask(val text: String) : OldIntents
+    /** The new task card for the Inbox, or for [place] (a list widget's), with [text] typed already. */
+    data class NewTask(val text: String, val place: GlancePlace? = null) : OldIntents
 
     companion object {
         /** A task, by its ID. */
@@ -21,6 +22,9 @@ sealed interface OldIntents {
         const val DRAFT = "com.ensydo.app.OPEN_DRAFT"
         const val SETTINGS = "com.ensydo.app.OPEN_SETTINGS"
         const val ADD = "com.ensydo.app.ADD_TASK"
+
+        /** A list widget's place ([GlancePlace.text]): its page, or with [DRAFT] where the task goes. */
+        const val PLACE = "com.ensydo.app.PLACE"
 
         private const val WEB = "https://app.ensydo.com"
 
@@ -37,13 +41,15 @@ sealed interface OldIntents {
             val settings = intent.getStringExtra(SETTINGS)
             val add = intent.getStringExtra(ADD)
             val draft = intent.getStringExtra(DRAFT)
-            for (extra in listOf(TASK, VIEW, SETTINGS, ADD, DRAFT)) intent.removeExtra(extra)
+            val place = GlancePlace.of(intent.getStringExtra(PLACE))
+            for (extra in listOf(TASK, VIEW, SETTINGS, ADD, DRAFT, PLACE)) intent.removeExtra(extra)
             return when {
                 task != null -> Link("$WEB/t/$task").takeIf { ID.matches(task) }
                 view != null -> Link("$WEB/$view").takeIf { NAME.matches(view) }
                 settings != null -> Link("$WEB/settings/$settings").takeIf { NAME.matches(settings) }
                 add != null -> NewTask("")
-                draft != null -> NewTask(draft)
+                draft != null -> NewTask(draft, place)
+                place != null -> Link("$WEB/${place.path}")
                 else -> null
             }
         }
