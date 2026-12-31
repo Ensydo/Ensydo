@@ -19,7 +19,8 @@ nonisolated extension TourTests {
     ]
     let signIn = [
       ("YES", "Log in"), ("signup", "Create your account"), ("mailed", "Check your email"),
-      ("code", "Enter the code"), ("forgot", "Reset your password"),
+      ("code", "Enter the code"), ("backupcode", "Backup code"), ("server", "Another server"),
+      ("ways", "More ways to log in"), ("forgot", "Reset your password"),
       ("unlock", "Enter your recovery key"), ("invitation", "Join with an invitation"),
     ]
     for (part, title) in signIn {

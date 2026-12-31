@@ -48,19 +48,21 @@ nonisolated final class MailedCodeTests: XCTestCase {
     let secret = app.secureTextFields["password"]
     let digits = app.textFields["code"]
     let problem = app.staticTexts["problem"]
-    func type(_ code: String) {
+    /// `boxes`: at sign-up, where the sixth digit sends it, and the page may be gone at once.
+    func type(_ code: String, boxes: Bool = false) {
       see(digits, "the field for the code")
       // Not while the server is still asked.
       XCTAssert(digits.wait(for: \.isEnabled, toEqual: true, timeout: 30), "the form stays busy")
       digits.tap()
       let left = (digits.stringValue ?? "").count
       if left > 0 { digits.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: left)) }
+      if boxes { return digits.typeText(code) }
       digits.enter(code)
       digits.typeText("\n")
     }
     /// One that isn't it: refused in words.
-    func refused(_ code: String) {
-      type(code)
+    func refused(_ code: String, boxes: Bool = false) {
+      type(code, boxes: boxes)
       see(problem, "that it's another code")
     }
 
@@ -72,8 +74,8 @@ nonisolated final class MailedCodeTests: XCTestCase {
     secret.enter(password)
     app.buttons["sign up now"].tap()
     let mailed = try code(in: mails, to: address)
-    refused(mailed == "123456" ? "654321" : "123456")
-    type(mailed)
+    refused(mailed == "123456" ? "654321" : "123456", boxes: true)
+    type(mailed, boxes: true)
 
     let shown = app.descendants(matching: .any)["key"].firstMatch
     see(shown, "the recovery key")
@@ -221,8 +223,11 @@ nonisolated final class MailedCodeTests: XCTestCase {
     fill(app.textFields["email"], address, "the email field")
     fill(app.secureTextFields["password"], "a long Enough one 42", "the password field")
     app.buttons["sign up now"].tap()
-    fill(app.textFields["code"], try code(in: mails, to: address), "the field for the code")
-    app.textFields["code"].typeText("\n")
+    let digits = app.textFields["code"]
+    see(digits, "the field for the code")
+    digits.tap()
+    // The sixth digit sends it.
+    digits.typeText(try code(in: mails, to: address))
     let shown = app.any("key")
     see(shown, "the recovery key")
     answerPasswordQuestion(in: app)
