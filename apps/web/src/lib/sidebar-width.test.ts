@@ -7,6 +7,7 @@ import {
   SIDEBAR_MIN,
   draggedWidth,
   fromRailWidth,
+  sidebarScale,
   sidebarWidth,
 } from './sidebar-width';
 
@@ -20,6 +21,14 @@ describe('sidebarWidth', () => {
     expect(sidebarWidth(10)).toBe(SIDEBAR_MIN);
     expect(sidebarWidth(9999)).toBe(SIDEBAR_MAX);
     expect(sidebarWidth(301.4)).toBe(301);
+  });
+});
+
+describe('sidebarScale', () => {
+  it('follows the browser’s text size, not the app’s own', () => {
+    for (const rem of [14, 16, 18]) expect(sidebarScale(rem)).toBe(1);
+    expect(sidebarScale(24)).toBe(1.5);
+    expect(sidebarScale(32)).toBe(2);
   });
 });
 

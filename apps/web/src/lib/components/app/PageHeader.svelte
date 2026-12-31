@@ -626,7 +626,14 @@
        the room, so the buttons sit at the right: on a list at its column's edge, on a desktop
        board at the pane's (9iXwWru1). Phones: the row is the bar's height whatever the pointer, so
        the title doesn't move the list's top off a whole pixel (layout.spec "whole pixels at rest", YizmQ0qO). -->
-  <div class={['flex min-w-0 flex-1 gap-2', phone ? 'min-h-11 items-center' : 'items-start']}>
+  <div
+    class={[
+      'flex min-w-0 flex-1 gap-2',
+      phone ? 'min-h-11 items-center' : 'items-start',
+      // Large text on a phone: beside its three buttons one letter was left of the title.
+      current === 'habits' && 'max-xs:basis-full',
+    ]}
+  >
     <!-- (Large text on a phone, max-xs: the name gets its room.) -->
     <span class="flex h-8 shrink-0 items-center empty:hidden max-xs:hidden">
       {#if list}
