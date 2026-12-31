@@ -302,6 +302,14 @@ const CHECKS: Record<number, (before: Snapshot, after: Snapshot) => void> = {
     for (const f of after.get('files')!)
       expect(Object.keys(f).sort()).toEqual(['created_at', 'id', 'item_id', 'size', 'space_id']);
   },
+  // A file stands for the record it had, and none waits before the cleanup has looked.
+  73: (_, after) => {
+    expect(after.get('files')!.length).toBeGreaterThan(0);
+    for (const f of after.get('files')!) {
+      expect(f.also_for).toEqual([]);
+      expect(f.waiting).toBe(false);
+    }
+  },
 };
 
 const U1 = '00000000-0000-4000-8000-000000000001'; // OIDC, linked identity, passkeys
@@ -605,6 +613,8 @@ const SEED: [table: string, rows: Row[]][] = [
     [
       { space_id: L1, id: R(5), item_id: R(2), created_by: U2, size: 1234 },
       { space_id: U1, id: R(6), item_id: R(1), created_by: null, size: 99 },
+      { space_id: L1, id: R(7), item_id: R(2), also_for: [R(3)], size: 5, _since: 73 },
+      { space_id: L1, id: R(8), item_id: R(4), waiting: true, size: 6, _since: 73 },
     ],
   ],
   ['password_resets', [{ token_hash: bytes('reset'), user_id: U2, expires_at: at }]],
