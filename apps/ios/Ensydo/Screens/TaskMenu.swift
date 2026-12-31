@@ -9,6 +9,7 @@ struct TaskMenu: View {
   @Environment(Picking.self) private var picking: Picking?
 
   var body: some View {
+    let _ = RedrawLog.drawn("a row's menu")
     let ids = [task.id]
     if !task.isNote {
       Button { task.done ? session.reopen(ids) : session.complete(ids) } label: {
