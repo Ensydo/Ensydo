@@ -6,7 +6,7 @@ nonisolated extension TourTests {
   @MainActor func testGuide() {
     let app = XCUIApplication()
     app.launchArguments = ["-fresh", "YES", "-local", "YES", "-guide", "YES", "-tab", "inbox"]
-    app.launch()
+    app.start()
     let says = app.staticTexts["guide says"]
     func said(_ words: String) {
       let there = says.wait(for: \.label, toEqual: words, timeout: 20)
