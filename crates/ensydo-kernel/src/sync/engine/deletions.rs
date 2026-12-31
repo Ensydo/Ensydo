@@ -650,26 +650,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     ) -> Result<()> {
         let mut failed: Option<EngineError> = None;
         self.storage
-            .update_meta(key, &mut |saved: Option<String>| {
-                failed = None;
-                let list = match saved.as_deref() {
-                    Some(s) if !s.is_empty() => match serde_json::from_str::<Vec<Q>>(s) {
-                        Ok(list) => list,
-                        Err(e) => {
-                            failed = Some(e.into());
-                            return None;
-                        }
-                    },
-                    _ => Vec::new(),
-                };
-                let next = match serde_json::to_string(&f(list)) {
-                    Ok(next) => next,
-                    Err(e) => {
-                        failed = Some(e.into());
-                        return None;
-                    }
-                };
-                (next != saved.as_deref().unwrap_or("[]")).then_some(next)
+            .update_meta(key, &mut |saved| {
+                changed_queue(saved.as_deref(), &mut f, &mut failed)
             })
             .await?;
         failed.map_or(Ok(()), Err)
@@ -1743,6 +1725,35 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         }
         Ok(())
     }
+}
+
+/// What [`SyncEngine::update_queue`] stores of a queue (`None`: nothing new, or `failed` says why
+/// not). Compiled once for each kind of queue: in the generic, the core held a copy for each
+/// caller.
+fn changed_queue<Q: Serialize + DeserializeOwned>(
+    saved: Option<&str>,
+    f: &mut dyn FnMut(Vec<Q>) -> Vec<Q>,
+    failed: &mut Option<EngineError>,
+) -> Option<String> {
+    *failed = None;
+    let list = match saved {
+        Some(s) if !s.is_empty() => match serde_json::from_str::<Vec<Q>>(s) {
+            Ok(list) => list,
+            Err(e) => {
+                *failed = Some(e.into());
+                return None;
+            }
+        },
+        _ => Vec::new(),
+    };
+    let next = match serde_json::to_string(&f(list)) {
+        Ok(next) => next,
+        Err(e) => {
+            *failed = Some(e.into());
+            return None;
+        }
+    };
+    (next != saved.unwrap_or("[]")).then_some(next)
 }
 
 #[cfg(test)]
