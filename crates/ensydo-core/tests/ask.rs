@@ -27,7 +27,7 @@ use ensydo_kernel::js::stringify;
 use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_kernel::sync::transport::Method;
-use ensydo_types::payload::parse_payload;
+use ensydo_types::payload::{has_null_for_empty, parse_payload};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -89,13 +89,14 @@ fn says(answer: &Value) -> Answer {
     }
 }
 
-/// A written record's payload parses.
+/// A written record's payload parses, and says no null for a field with an empty value.
 fn parses(record: &LocalRecord, now: i64) {
     if let Some(payload) = &record.payload {
         let json = stringify(&Value::Object(payload.clone()));
         if let Err(e) = parse_payload(&json, now) {
             panic!("{}: {e}: {json}", record.id);
         }
+        assert!(!has_null_for_empty(payload), "{}: {json}", record.id);
     }
 }
 

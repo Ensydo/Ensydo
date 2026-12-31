@@ -32,6 +32,7 @@ use ensydo_kernel::merge::Obj;
 use ensydo_kernel::random::Random;
 use ensydo_kernel::sync::engine::{EngineError, meta as kept};
 use ensydo_kernel::sync::storage::{LocalRecord, with_start};
+use ensydo_types::payload::has_null_for_empty;
 use ensydo_types::protocol::ServerRecord;
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Map, Value};
@@ -352,16 +353,16 @@ impl MoveIn {
         let mut written = 0;
         let tx = self.store.write()?;
         for row in rows(page)? {
-            let Some(r) = self.open_old(&row) else {
+            let Some((r, taken)) = self.open_and_digest(&row)? else {
                 counts.unreadable += 1;
                 continue;
             };
-            let (id, taken) = (r.id.clone(), digest(&self.store.key, &r)?);
+            let id = r.id.clone();
             if let Some(r) = self.joined(r, &taken, Read::First)? {
                 self.store.put(&r)?;
                 written += 1;
             }
-            self.store.note_taken(&id, &taken)?;
+            self.store.note_taken(&id, &taken.now)?;
             counts.good += 1;
         }
         tx.commit().map_err(failed)?;
@@ -378,13 +379,15 @@ impl MoveIn {
         let mut counts = Counts::default();
         let mut same = 0;
         for row in rows(page)? {
-            let Some(r) = self.open_old(&row) else {
+            let Some((r, taken)) = self.open_and_digest(&row)? else {
                 counts.unreadable += 1;
                 continue;
             };
-            let (id, taken) = (r.id.clone(), digest(&self.store.key, &r)?);
+            let id = r.id.clone();
             let r = self.joined(r, &taken, Read::Second)?;
-            if SqliteReader::get(&self.store, &id)? != r || self.store.taken(&id)? != Some(taken) {
+            if SqliteReader::get(&self.store, &id)? != r
+                || self.store.taken(&id)? != Some(taken.now)
+            {
                 return Err(failed("A moved record isn't the old one"));
             }
             same += u64::from(r.is_some());
@@ -637,6 +640,24 @@ impl MoveIn {
 
     /// An old row as a record, read as the store reads its own (`with_start`).
     fn open_old(&self, row: &Value) -> Option<LocalRecord> {
+        with_start(self.open_stored(row)?).ok()
+    }
+
+    /// An old row as a record, with what the next move knows it by; none if it doesn't open.
+    fn open_and_digest(&self, row: &Value) -> Result<Option<(LocalRecord, Digests)>> {
+        let Some(stored) = self.open_stored(row) else {
+            return Ok(None);
+        };
+        let before = digest_before(&self.store.key, &stored)?;
+        let Ok(r) = with_start(stored) else {
+            return Ok(None);
+        };
+        let now = digest(&self.store.key, &r)?;
+        Ok(Some((r, Digests { now, before })))
+    }
+
+    /// An old row as a record, just as it's stored.
+    fn open_stored(&self, row: &Value) -> Option<LocalRecord> {
         let row = row.as_object()?;
         let r = if row.contains_key("ct") {
             self.old_key().open_record(&sealed_row(row)?).ok()?
@@ -644,11 +665,10 @@ impl MoveIn {
             plain_row(row)?
         };
         // Nothing the old app sent is looked for here: the texts get joined first.
-        with_start(LocalRecord {
+        Some(LocalRecord {
             sent: Vec::new(),
             ..r
         })
-        .ok()
     }
 }
 
@@ -683,6 +703,30 @@ fn digest(key: &LocalKey, r: &LocalRecord) -> Result<[u8; 32]> {
     ]);
     key.seen_digest(&r.id, &Zeroizing::new(canonical_json(&held)))
         .map_err(failed)
+}
+
+/// What a record's note from the last move is held against.
+struct Digests {
+    /// [`digest`]: what's noted now.
+    now: [u8; 32],
+    /// [`digest_before`]
+    before: Option<[u8; 32]>,
+}
+
+impl Digests {
+    /// Whether `noted` is of this very record.
+    fn fit(&self, noted: Option<&[u8; 32]>) -> bool {
+        noted.is_some_and(|n| *n == self.now || Some(n) == self.before.as_ref())
+    }
+}
+
+/// The digest of a record just as it's `stored`, where a null in it is read as the field's empty
+/// value: moves noted that one before.
+fn digest_before(key: &LocalKey, stored: &LocalRecord) -> Result<Option<[u8; 32]>> {
+    let mut held = stored.payload.iter().chain(&stored.synced);
+    held.any(has_null_for_empty)
+        .then(|| digest(key, stored))
+        .transpose()
 }
 
 /// The digest of an entry of the list value `key`, and the ID it's kept under, which no record has.

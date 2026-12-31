@@ -1681,6 +1681,102 @@
         "spaceId": "00000000-0000-4000-8000-000000000001",
         "keyId": "00000000-0000-4000-8000-000000000001:1",
         "payload": {
+          "type": "item",
+          "schema": 4,
+          "t": "00000000k0000dev1",
+          "ts": {
+            "priority": "00000000l0000dev1",
+            "start": "00000000m0000dev1"
+          },
+          "fields": {
+            "title": "x",
+            "order": "a0",
+            "priority": null,
+            "tags": null,
+            "start": null
+          }
+        },
+        "seq": 39,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"item\",\"schema\":4,\"t\":\"00000000k0000dev1\",\"fields\":{\"title\":\"x\",\"order\":\"a0\",\"priority\":0,\"tags\":[],\"start\":null},\"ts\":{\"priority\":\"00000000l0000dev1\",\"start\":\"00000000m0000dev1\"}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-000000000410",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "list",
+          "schema": 4,
+          "t": "00000000o0000dev1",
+          "fields": {
+            "name": "L",
+            "order": "a0",
+            "description": null
+          }
+        },
+        "seq": 40,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"list\",\"schema\":4,\"t\":\"00000000o0000dev1\",\"fields\":{\"name\":\"L\",\"order\":\"a0\",\"description\":\"\"}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-000000000411",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
+          "type": "list",
+          "schema": 4,
+          "t": "00000000o0000dev1",
+          "fields": {
+            "name": "L",
+            "order": "a0",
+            "icon": null
+          }
+        },
+        "seq": 41,
+        "dirty": false,
+        "rev": 1,
+        "synced": null,
+        "pending": null
+      },
+      "withStart": {
+        "payload": "{\"type\":\"list\",\"schema\":4,\"t\":\"00000000o0000dev1\",\"fields\":{\"name\":\"L\",\"order\":\"a0\",\"icon\":null}}"
+      },
+      "completedAtOf": null,
+      "isCold": [false, false, false, false],
+      "isLater": false,
+      "commentTaskOf": null,
+      "parentOf": null
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-000000000412",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": {
           "type": "comment",
           "schema": 4,
           "t": "00000000o0000dev1",
@@ -1689,7 +1785,7 @@
             "text": "hi"
           }
         },
-        "seq": 39,
+        "seq": 42,
         "dirty": false,
         "rev": 1,
         "synced": null,
@@ -1703,6 +1799,237 @@
       "isLater": true,
       "commentTaskOf": "00000000-0000-4000-8000-000000000009",
       "parentOf": null
+    }
+  ],
+  "synced": [
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003e8",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": null,
+        "seq": 0,
+        "dirty": false,
+        "rev": 1,
+        "synced": {
+          "type": "item",
+          "schema": 4,
+          "t": "00000000k0000dev1",
+          "fields": {
+            "title": "x",
+            "order": "a0",
+            "priority": null,
+            "tags": null,
+            "start": null,
+            "body": "b"
+          }
+        },
+        "pending": null
+      },
+      "synced": "{\"type\":\"item\",\"schema\":4,\"t\":\"00000000k0000dev1\",\"fields\":{\"title\":\"x\",\"order\":\"a0\",\"priority\":0,\"tags\":[],\"start\":null,\"body\":\"b\"}}"
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003e8",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": null,
+        "seq": 0,
+        "dirty": false,
+        "rev": 1,
+        "synced": {
+          "type": "item",
+          "schema": 4,
+          "t": "00000000k0000dev1",
+          "fields": {
+            "title": "x",
+            "order": "a0"
+          }
+        },
+        "pending": null
+      },
+      "synced": "{\"type\":\"item\",\"schema\":4,\"t\":\"00000000k0000dev1\",\"fields\":{\"title\":\"x\",\"order\":\"a0\"}}"
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003e8",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": null,
+        "seq": 0,
+        "dirty": false,
+        "rev": 1,
+        "synced": {
+          "type": "item",
+          "schema": 1
+        },
+        "pending": null
+      },
+      "synced": "{\"type\":\"item\",\"schema\":1}"
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003e8",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": null,
+        "seq": 0,
+        "dirty": false,
+        "rev": 1,
+        "synced": {
+          "type": "list",
+          "schema": 4,
+          "t": "00000000o0000dev1",
+          "fields": {
+            "name": "L",
+            "order": "a0",
+            "description": null
+          }
+        },
+        "pending": null
+      },
+      "synced": "{\"type\":\"list\",\"schema\":4,\"t\":\"00000000o0000dev1\",\"fields\":{\"name\":\"L\",\"order\":\"a0\",\"description\":\"\"}}"
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003e8",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": null,
+        "seq": 0,
+        "dirty": false,
+        "rev": 1,
+        "synced": {
+          "type": "template",
+          "schema": 4,
+          "t": "00000000o0000dev1",
+          "fields": {
+            "name": "T",
+            "content": {
+              "description": null,
+              "sections": [],
+              "tasks": [
+                {
+                  "id": "a",
+                  "fields": {
+                    "title": "x",
+                    "priority": null,
+                    "tags": null,
+                    "start": null,
+                    "body": "b"
+                  }
+                },
+                {
+                  "id": "b"
+                }
+              ]
+            }
+          }
+        },
+        "pending": null
+      },
+      "synced": "{\"type\":\"template\",\"schema\":4,\"t\":\"00000000o0000dev1\",\"fields\":{\"name\":\"T\",\"content\":{\"description\":\"\",\"sections\":[],\"tasks\":[{\"id\":\"a\",\"fields\":{\"title\":\"x\",\"priority\":0,\"tags\":[],\"start\":null,\"body\":\"b\"}},{\"id\":\"b\"}]}}}"
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003e8",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": null,
+        "seq": 0,
+        "dirty": false,
+        "rev": 1,
+        "synced": {
+          "type": "template",
+          "schema": 4,
+          "t": "00000000o0000dev1",
+          "fields": {
+            "name": "T",
+            "content": {
+              "description": "d",
+              "sections": [],
+              "tasks": [
+                {
+                  "id": "a",
+                  "fields": {
+                    "title": "x"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "pending": null
+      },
+      "synced": "{\"type\":\"template\",\"schema\":4,\"t\":\"00000000o0000dev1\",\"fields\":{\"name\":\"T\",\"content\":{\"description\":\"d\",\"sections\":[],\"tasks\":[{\"id\":\"a\",\"fields\":{\"title\":\"x\"}}]}}}"
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003e8",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": null,
+        "seq": 0,
+        "dirty": false,
+        "rev": 1,
+        "synced": {
+          "type": "template",
+          "schema": 4,
+          "t": "00000000o0000dev1",
+          "fields": {
+            "name": "T",
+            "content": {
+              "description": null
+            }
+          }
+        },
+        "pending": null
+      },
+      "synced": "{\"type\":\"template\",\"schema\":4,\"t\":\"00000000o0000dev1\",\"fields\":{\"name\":\"T\",\"content\":{\"description\":\"\"}}}"
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003e8",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": null,
+        "seq": 0,
+        "dirty": false,
+        "rev": 1,
+        "synced": {
+          "type": "template",
+          "schema": 4,
+          "t": "00000000o0000dev1",
+          "fields": {
+            "name": "T",
+            "content": null
+          }
+        },
+        "pending": null
+      },
+      "synced": "{\"type\":\"template\",\"schema\":4,\"t\":\"00000000o0000dev1\",\"fields\":{\"name\":\"T\",\"content\":null}}"
+    },
+    {
+      "record": {
+        "id": "00000000-0000-4000-8000-0000000003e8",
+        "spaceId": "00000000-0000-4000-8000-000000000001",
+        "keyId": "00000000-0000-4000-8000-000000000001:1",
+        "payload": null,
+        "seq": 0,
+        "dirty": false,
+        "rev": 1,
+        "synced": {
+          "type": "comment",
+          "schema": 4,
+          "t": "00000000o0000dev1",
+          "fields": {
+            "item": "00000000-0000-4000-8000-000000000009",
+            "text": null
+          }
+        },
+        "pending": null
+      },
+      "synced": "{\"type\":\"comment\",\"schema\":4,\"t\":\"00000000o0000dev1\",\"fields\":{\"item\":\"00000000-0000-4000-8000-000000000009\",\"text\":null}}"
     }
   ]
 }
