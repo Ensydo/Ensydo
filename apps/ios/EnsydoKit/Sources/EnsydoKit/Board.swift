@@ -48,6 +48,7 @@ public struct Board: Hashable, Sendable, Decodable, Identifiable {
   struct Section: Hashable, Sendable, Decodable {
     let id: String
     let name: String
+    let group: String?
   }
 
   public let id: String
@@ -69,7 +70,8 @@ public struct Board: Hashable, Sendable, Decodable, Identifiable {
     else { return nil }
     return ListScreen.Head(
       kind: "section", id: sections[at].id, name: sections[at].name, key: nil, icon: nil,
-      color: nil, first: at == 0, last: at == sections.count - 1)
+      color: nil, first: at == 0, last: at == sections.count - 1,
+      group: sections[at].group)
   }
 
   /// A card let go in a column, above another card of it or below them all. Nil: it stays.
@@ -102,6 +104,14 @@ extension ListScreen {
   public var isBoard: Bool { layout == "board" }
   // @feature:notes.notebook
   public var isNotebook: Bool { notebook == true }
+  // @feature:lists.shopping
+  public var isShopping: Bool { shopping == true }
+  /// "You often buy", the most often first.
+  public var oftenBought: [String] { isShopping ? often ?? [] : [] }
+  /// It can be made a shopping list, or is one.
+  public var canShop: Bool {
+    !inbox && area != true && !archived && (isShopping || !isNotebook)
+  }
   /// What `setLayout` takes: `list`, `board` or `notebook`.
   public var shape: String { isNotebook ? "notebook" : layout ?? "list" }
 }
