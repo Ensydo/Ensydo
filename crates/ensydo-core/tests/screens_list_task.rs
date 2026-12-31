@@ -669,6 +669,23 @@ fn card_picker_offers_the_webs_days_and_a_draft_start() {
     assert!(someday.picker.start.is_none() && !someday.picker.draft);
 }
 
+/// On a Sunday, Tomorrow and next Monday are one day: only the first is marked.
+#[test]
+fn card_picker_marks_one_quick_day_on_a_sunday() {
+    let sunday = Cx {
+        today: "2026-12-20".into(),
+        ..cx()
+    };
+    let monday = json!({ "date": "2026-12-21", "time": null });
+    let v = card_view(&json!({ "start": &monday, "deadline": &monday }), vec![]);
+    let p = task::build(&v, &sunday, "t").unwrap().picker;
+    for days in [&p.quick, &p.deadline_quick] {
+        assert_eq!(days.iter().filter(|q| q.date == "2026-12-21").count(), 2);
+        let on: Vec<_> = days.iter().filter(|q| q.on).map(|q| &q.kind).collect();
+        assert_eq!(on, ["tomorrow"]);
+    }
+}
+
 #[test]
 fn card_picker_offers_the_lengths_the_start_can_have() {
     let length = |fields: Value| card(&card_view(&fields, vec![])).picker.length;
