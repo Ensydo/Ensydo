@@ -56,6 +56,8 @@ export interface KeepAttach {
 }
 export interface KeepMade {
   lists: number;
+  /** The list to open afterwards: where the new notes went, else the last import's */
+  list: string | null;
   notes: number;
   /** Notes that were here already */
   already: number;

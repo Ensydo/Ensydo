@@ -23,6 +23,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.SecondaryButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 
@@ -30,7 +31,7 @@ private const val TAG = "import-keep"
 
 /** Google Keep's page: the system's picker (several zips at once, as Google splits a big export), then [KeepImportSection]. */
 @Composable
-fun KeepImportPage(keep: KeepImporter, run: ImportRun) {
+fun KeepImportPage(keep: KeepImporter, run: ImportRun, onOpenList: (String) -> Unit) {
     val context = LocalContext.current
     val words = KeepWords(stringResource(R.string.import_keep_list), stringResource(R.string.import_keep_archive), stringResource(R.string.import_keep_picture))
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -45,17 +46,19 @@ fun KeepImportPage(keep: KeepImporter, run: ImportRun) {
         ended?.takeIf { it.source == ImportRun.KEEP },
         onPick = { pick.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/json", "application/octet-stream")) },
         onImport = keep::import,
+        onOpenList = onOpenList,
     )
 }
 
 /**
  * Google Keep (KeepImport.svelte): the Takeout's row with its button; what couldn't be read; how
  * the last import ended or how far this one is; what was found, with Bring them in; and what stays
- * out, with why. What stays out is still there once the notes are in.
+ * out, with why. What stays out is still there once the notes are in, with Open the list. Only the
+ * next step's button is the main one.
  */
 // @feature:import.google-keep
 @Composable
-fun KeepImportSection(state: KeepState, running: ImportRunning?, ended: ImportEnded?, onPick: () -> Unit, onImport: () -> Unit) {
+fun KeepImportSection(state: KeepState, running: ImportRunning?, ended: ImportEnded?, onPick: () -> Unit, onImport: () -> Unit, onOpenList: (String) -> Unit) {
     val c = LocalColors.current
     val busy = running != null || state.reading
     Column(Modifier.testTag("$TAG-page"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -66,18 +69,20 @@ fun KeepImportSection(state: KeepState, running: ImportRunning?, ended: ImportEn
                     Txt(stringResource(R.string.import_keep_desc), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
                 }
                 val choose = stringResource(R.string.import_google_choose)
-                PrimaryButton(
-                    stringResource(if (state.reading) R.string.import_todoist_reading else R.string.import_file_go),
-                    "$TAG-file",
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = choose },
-                    onClick = onPick,
-                )
+                val go = stringResource(if (state.reading) R.string.import_todoist_reading else R.string.import_file_go)
+                val wide = Modifier.fillMaxWidth().semantics { contentDescription = choose }
+                val quiet = if (ended != null) ended.error == null else (state.found?.count ?: 0) > 0
+                if (quiet) SecondaryButton(go, "$TAG-file", enabled = !busy, modifier = wide, onClick = onPick) else PrimaryButton(go, "$TAG-file", enabled = !busy, modifier = wide, onClick = onPick)
             }
         }
         state.not.distinct().forEach { Said(stringResource(R.string.import_keep_not, it), true, "$TAG-error") }
         state.failed?.let { Said(stringResource(R.string.import_failed, it), true, "$TAG-error") }
-        ended?.let { e -> if (e.error != null) Said(stringResource(R.string.import_failed, e.error), true, "$TAG-error") else Said(outcome(e), false, "$TAG-done") }
+        ended?.let { e ->
+            if (e.error != null) Said(stringResource(R.string.import_failed, e.error), true, "$TAG-error") else {
+                Said(outcome(e), false, "$TAG-done")
+                e.list?.let { list -> PrimaryButton(stringResource(R.string.import_keep_open), "$TAG-open", modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()) { onOpenList(list) } }
+            }
+        }
         if (running?.source == ImportRun.KEEP) ImportProgressBar(running, "$TAG-progress")
         val found = state.found ?: return@Column
         if (found.count > 0 && !state.sent) {

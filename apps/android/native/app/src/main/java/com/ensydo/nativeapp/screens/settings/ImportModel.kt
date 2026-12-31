@@ -83,9 +83,9 @@ enum class ImportUnit { Tasks, Notes, Files }
 @Immutable
 data class ImportRunning(val source: String, val done: Int = 0, val total: Int = 0, val unit: ImportUnit = ImportUnit.Tasks)
 
-/** How the last import ended (the web's `importProgress.outcome`): what it made, or why it stopped; [into]: the list it went into. Google Keep's also: the notes [already] here, their pictures [coming] and those that [filesFailed]. */
+/** How the last import ended (the web's `importProgress.outcome`): what it made, or why it stopped; [into]: the list it went into. Google Keep's also: the notes [already] here, their pictures [coming] and those that [filesFailed], and the [list] to open. */
 @Immutable
-data class ImportEnded(val source: String, val lists: Int, val tasks: Int, val error: String?, val into: String, val already: Int = 0, val coming: Int = 0, val filesFailed: Int = 0)
+data class ImportEnded(val source: String, val lists: Int, val tasks: Int, val error: String?, val into: String, val already: Int = 0, val coming: Int = 0, val filesFailed: Int = 0, val list: String? = null)
 
 /**
  * The import running and how the last one ended (the web's `import-progress.svelte.ts`), held by
@@ -140,7 +140,7 @@ class ImportRun {
             // (Signed out meanwhile: nothing to say.)
             if (takeout !== from) return
             _running.value = null
-            _ended.value = ImportEnded(KEEP, made.lists, made.notes, error, "", made.already, if (error == null) total - failed else 0, failed)
+            _ended.value = ImportEnded(KEEP, made.lists, made.notes, error, "", made.already, if (error == null) total - failed else 0, failed, made.list)
         } finally {
             from.close()
             if (takeout === from) takeout = null
