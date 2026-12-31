@@ -1,30 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { reorder } from '#lib/tasks.js';
-import { liftSubtask, pinnedBetween, staysNested, withDone } from './drag.js';
-
-describe('pinnedBetween', () => {
-  const now = Date.parse('2026-10-29T12:00:00.000Z');
-  const t = (iso: string) => `2026-10-29T${iso}Z`;
-
-  it('alone or last: now', () => {
-    expect(pinnedBetween(null, null, now)).toBe(t('12:00:00.000'));
-    expect(pinnedBetween(t('09:00:00.000'), null, now)).toBe(t('12:00:00.000'));
-  });
-
-  it('last after one pinned later than now (a clock behind): just after it', () => {
-    expect(pinnedBetween(t('13:00:00.000'), null, now)).toBe(t('13:00:00.001'));
-  });
-
-  it('first: before the one that was first', () => {
-    expect(pinnedBetween(null, t('09:00:00.000'), now)).toBe(t('08:59:59.000'));
-  });
-
-  it('between two: halfway, so it sorts between them', () => {
-    const at = pinnedBetween(t('09:00:00.000'), t('10:00:00.000'), now);
-    expect(at).toBe(t('09:30:00.000'));
-    expect(at > t('09:00:00.000') && at < t('10:00:00.000')).toBe(true);
-  });
-});
+import { liftSubtask, staysNested, withDone } from './drag.js';
 
 describe('liftSubtask', () => {
   it('puts the subtask right below the topmost task it is under', () => {

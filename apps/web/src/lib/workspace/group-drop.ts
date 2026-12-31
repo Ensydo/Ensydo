@@ -1,6 +1,6 @@
-import type { ItemValues } from '@ensydo/kernel';
+import { adoptFields, groupFields, type IntoGroup, type ItemValues } from '@ensydo/kernel';
 import { EVENING, OVERDUE, PINNED, groupOf, type ViewConfig } from '#lib/arrange.js';
-import { addDays, dayLabel } from '#lib/dates.js';
+import { dayLabel } from '#lib/dates.js';
 import { m } from '#lib/i18n.js';
 import { priority as priorityOf } from '#lib/priority.js';
 import { tagKey, whenOf, type Task } from '#lib/tasks.js';
@@ -24,22 +24,20 @@ export interface GroupDrop {
 /** Groups nothing can be dropped into (other than the one it came from) */
 export const REFUSES_DROPS = new Set([OVERDUE, PINNED]);
 
-/** The changes that put a task on `date` (null: no date), keeping its time. */
-export function dayChanges(task: Task, date: string | null): Partial<ItemValues> {
-  if (date === null)
-    return task.start || task.deadline ? { start: null, deadline: null, snoozedUntil: null } : {};
-  // Only a deadline: that's its date.
-  if (!task.start && task.deadline)
-    return task.deadline.date === date ? {} : { deadline: { ...task.deadline, date } };
-  const out: Partial<ItemValues> = {};
-  if (task.start?.date !== date) {
-    out.start = { ...(task.start ?? { time: null }), date };
-    out.snoozedUntil = null;
+/** Group `key` of a view grouped by `group`, as the kernel's rules know it */
+function intoGroup(key: string, group: ViewConfig['group'], label: string): IntoGroup {
+  if (key === EVENING) return { evening: true };
+  if (group === 'due') {
+    if (key === 'none') return { day: null };
+    return key === 'later' ? { later: true } : { day: key };
   }
-  // A deadline before the new day would keep it in the deadline's group: it moves along.
-  if (task.deadline && task.deadline.date < date) out.deadline = { ...task.deadline, date };
-  return out;
+  if (group === 'priority') return { priority: Number(key.slice(1)) };
+  if (group === 'tag') return { tag: key === 'no-tag' ? null : label || key.slice(1) };
+  return {};
 }
+
+const dayText = (date: string | null, today: string) =>
+  date === null ? m.drop_no_date() : m.drop_day({ day: dayLabel(date, today) });
 
 /** The field changes of a drop into group `key` (from group `from`) under `group`, with labels. */
 export function groupChanges(
@@ -53,58 +51,27 @@ export function groupChanges(
 ): GroupDrop {
   const out: GroupDrop = { changes: {}, toList: null, labels: [] };
   if (key === from) return out;
-  const note = task.kind === 'note';
-  if (key === EVENING) {
-    if (note) return out;
-    out.changes = { evening: true, ...(task.start?.date === today ? {} : dayChanges(task, today)) };
-    out.labels.push(m.drop_evening());
-    return out;
+  const { changes, day } = groupFields(
+    task,
+    intoGroup(key, group, label),
+    { evening: from === EVENING, overdue: from === OVERDUE },
+    today,
+  );
+  out.changes = changes;
+  if (changes.evening) out.labels.push(m.drop_evening());
+  else {
+    if (changes.evening === false) out.labels.push(m.drop_not_evening());
+    if (day !== undefined) out.labels.push(dayText(day, today));
   }
-  if (from === EVENING) {
-    out.changes.evening = false;
-    out.labels.push(m.drop_not_evening());
-  }
-  // Out of Overdue (other than onto a day): it's today's now, or it would go straight back.
-  if (from === OVERDUE && group !== 'due' && !note) {
-    Object.assign(out.changes, dayChanges(task, today));
-    out.labels.push(m.drop_day({ day: dayLabel(today, today) }));
-  }
-  if (group === 'due' && !note) {
-    const date =
-      key === 'none'
-        ? null
-        : key === 'later'
-          ? (whenOf(task, today)?.date ?? '') > addDays(today, 6)
-            ? undefined
-            : addDays(today, 7)
-          : key;
-    if (date !== undefined) {
-      Object.assign(out.changes, dayChanges(task, date));
-      out.labels.push(
-        date === null ? m.drop_no_date() : m.drop_day({ day: dayLabel(date, today) }),
-      );
-    }
-  } else if (group === 'priority') {
-    const p = Number(key.slice(1));
-    out.changes.priority = p;
-    out.labels.push(m.drop_priority({ priority: priorityOf(p).label() }));
-  } else if (group === 'tag') {
-    // The tag it's grouped by (its first) is swapped for this one, or taken off.
-    const first = task.tags[0];
-    if (key === 'no-tag') {
-      if (first) {
-        out.changes.tags = task.tags.slice(1);
-        out.labels.push(m.drop_untag({ tag: first }));
-      }
-    } else {
-      const want = key.slice(1);
-      const tag = task.tags.find((t) => tagKey(t) === want) ?? (label || want);
-      out.changes.tags = [tag, ...task.tags.slice(1).filter((t) => tagKey(t) !== want)];
-      out.labels.push(m.drop_tag({ tag }));
-    }
-  } else if (group === 'list') {
-    out.toList = key;
-  }
+  if (changes.priority !== undefined)
+    out.labels.push(m.drop_priority({ priority: priorityOf(changes.priority).label() }));
+  if (changes.tags)
+    out.labels.push(
+      key === 'no-tag'
+        ? m.drop_untag({ tag: task.tags[0]! })
+        : m.drop_tag({ tag: changes.tags[0]! }),
+    );
+  if (group === 'list' && key !== EVENING) out.toList = key;
   return out;
 }
 
@@ -121,24 +88,18 @@ export function adoptChanges(
   key: string,
 ): { changes: Partial<ItemValues>; label: string | null } {
   const none = { changes: {}, label: null };
-  if (!neighbour || task.kind === 'note' || key === EVENING) return none;
+  if (!neighbour || key === EVENING || (config.sort !== 'due' && config.sort !== 'priority'))
+    return none;
   const now = { ...task, ...changes } as Task;
-  let adopt: Partial<ItemValues>;
-  let label: string;
-  if (config.sort === 'due') {
-    const nd = whenOf(neighbour, today)?.date ?? null;
-    const date = nd && nd < today ? today : nd;
-    if (date === (whenOf(now, today)?.date ?? null)) return none;
-    adopt = dayChanges(now, date);
-    label = date === null ? m.drop_no_date() : m.drop_day({ day: dayLabel(date, today) });
-  } else if (config.sort === 'priority') {
-    if (neighbour.priority === now.priority) return none;
-    adopt = { priority: neighbour.priority };
-    label = m.drop_priority({ priority: priorityOf(neighbour.priority).label() });
-  } else return none;
-  const after = { ...now, ...adopt } as Task;
+  const adopt = adoptFields(now, neighbour, config.sort, today);
+  if (!adopt) return none;
+  const after = { ...now, ...adopt.changes } as Task;
   if (groupOf(after, config.group, today) !== groupOf(now, config.group, today)) return none;
-  return { changes: adopt, label };
+  const label =
+    adopt.day !== undefined
+      ? dayText(adopt.day, today)
+      : m.drop_priority({ priority: priorityOf(neighbour.priority).label() });
+  return { changes: adopt.changes, label };
 }
 
 /**

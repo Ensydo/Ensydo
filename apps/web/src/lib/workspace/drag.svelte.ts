@@ -5,7 +5,7 @@ import { move as moveIds } from '@dnd-kit/helpers';
 import { AutoScroller, Scroller, type DragDropManager } from '@dnd-kit/dom';
 import type { DragDropProvider } from '@dnd-kit/svelte';
 import type { ComponentProps } from 'svelte';
-import { orderBetween, type ItemValues } from '@ensydo/kernel';
+import { dayChanges, dropTasks, orderBetween, type ItemValues } from '@ensydo/kernel';
 import { flushSync, tick, untrack } from 'svelte';
 import {
   PINNED,
@@ -24,7 +24,7 @@ import { plainTitle } from '#lib/links.js';
 import { slowed } from '#lib/animation-speed.js';
 import { dragStarted, quickLanding } from '#lib/drag-motion.svelte.js';
 import { EASE, MOTION, markGroupFold, markMoving, reducedMotion } from '#lib/motion.svelte.js';
-import { reorder, type Section, type Task } from '#lib/tasks.js';
+import type { Section, Task } from '#lib/tasks.js';
 import { REST, curveOf } from '#lib/motion/runtime/plan.js';
 import { play, type Playing } from '#lib/motion/runtime/play.js';
 import { undoable } from '#lib/undo.js';
@@ -41,14 +41,12 @@ import {
   liftSubtask,
   intoOtherSection,
   staysNested,
-  pinnedBetween,
   type DragIds,
 } from './drag.js';
 import {
   REFUSES_DROPS,
   adoptChanges,
   changeChips,
-  dayChanges,
   groupChanges,
   type DropChip,
   type GroupDrop,
@@ -424,24 +422,30 @@ export class Drag {
   readonly pinnedShown = $derived(!!this.dragIds?.[PINNED] || this.#ws.model.listPinned.length > 0);
 
   /**
-   * When a task dropped at `at` among the pinned ones `ids` was pinned, so it sorts there:
-   * between its neighbours' times (the pinned ones are in the order they were pinned).
+   * What letting `tasks` (in the order shown) go at `to` among the others of part `key` changes:
+   * the kernel's rules, over the part as it is without the drag. `out`: a subtask dragged out of
+   * its parent.
    */
-  #pinnedAtFor(ids: string[], at: number): string {
-    const tasks = this.#ws.data.view.tasks;
-    const time = (id: string | undefined) => (id ? (tasks.get(id)?.pinnedAt ?? null) : null);
-    return pinnedBetween(time(ids[at - 1]), time(ids[at + 1]), Date.now());
+  #dropPlan(tasks: Task[], key: string, to: number, out = false) {
+    const { config, groups, listPinned } = this.#ws.model;
+    const pinned = key === PINNED;
+    return dropTasks({
+      // (One that's opened again stays pinned.)
+      tasks: tasks.map((t) => (t.completedAt ? { ...t, pinnedAt: null } : t)),
+      rows: pinned ? listPinned : (groups.find((g) => groupKey(g) === key)?.tasks ?? []),
+      to,
+      pinned,
+      section: key === NO_SECTION ? null : key,
+      manual: config.sort === 'manual',
+      out,
+      now: Date.now(),
+    });
   }
 
-  /** A drop into Pinned (or within it): pinned there, or back as it was (null: nothing changed) */
-  #droppedPinned(id: string, ids: DragIds) {
-    const list = ids[PINNED]!;
-    const at = list.indexOf(id);
-    const task = this.#ws.data.view.tasks.get(id);
-    const was = this.#startIds?.[PINNED] ?? [];
-    if (!task || (task.pinnedAt && was.indexOf(id) === at)) return void (this.dragIds = null);
-    const pinnedAt = this.#pinnedAtFor(list, at);
-    void this.#ws.data.updateItem(id, { pinnedAt }).catch(() => (this.dragIds = null));
+  /** Saves a drop, in one write: closing the tab right after it never keeps only a part. */
+  #save(updates: { id: string; changes: Partial<ItemValues> }[]) {
+    if (!updates.length) return void (this.dragIds = null);
+    void this.#ws.data.updateItems(updates).catch(() => (this.dragIds = null));
   }
 
   /** Saves a dragged column's place: between its new neighbours. */
@@ -460,60 +464,22 @@ export class Drag {
   }
 
   #dropped(id: string, ids: DragIds) {
-    const { groups, listDone } = this.#ws.model;
+    const { config, groups, listDone, listPinned } = this.#ws.model;
+    const task = this.#ws.data.view.tasks.get(id);
     const key = Object.keys(ids).find((k) => ids[k]!.includes(id));
-    if (key === PINNED) return this.#droppedPinned(id, ids);
-    // Out of Pinned: unpinned, into the section it was dropped in.
-    const pinned = this.#ws.model.listPinned.find((t) => t.id === id);
-    const from = pinned
-      ? { tasks: [] as Task[] }
-      : groups.find((g) => g.tasks.some((t) => t.id === id));
-    const to = groups.find((g) => groupKey(g) === key);
+    const into = groups.some((g) => groupKey(g) === key);
+    if (!task || key === undefined || (!into && key !== PINNED)) return void (this.dragIds = null);
+    const at = ids[key]!.indexOf(id);
     // A completed card dragged into a section: open again, where it was dropped.
-    if (to && listDone.some((t) => t.id === id)) {
-      const updates = reorder(to.tasks, id, ids[key!]!.indexOf(id));
-      const own = updates.find((u) => u.id === id);
-      markMoving(id);
-      const writes = [
-        ...updates
-          .filter((u) => u.id !== id)
-          .map((u) => ({ id: u.id, changes: { order: u.order } })),
-        {
-          id,
-          changes: {
-            section: key === NO_SECTION ? null : key,
-            ...(own ? { order: own.order } : {}),
-            completedAt: null,
-          },
-        },
-      ];
-      void this.#ws.data.updateItems(writes).catch(() => (this.dragIds = null));
-      return;
+    if (into && listDone.some((t) => t.id === id)) markMoving(id);
+    else if (into) {
+      const pinned = listPinned.some((t) => t.id === id);
+      const from = pinned ? undefined : groups.find((g) => g.tasks.some((t) => t.id === id));
+      if (!pinned && !from) return void (this.dragIds = null);
+      if (config.sort !== 'manual')
+        return void this.#droppedSorted(task, ids[key]!, key, !from || groupKey(from) !== key);
     }
-    if (key === undefined || !from || !to) {
-      this.dragIds = null;
-      return;
-    }
-    if (this.#ws.model.config.sort !== 'manual')
-      return void this.#droppedSorted(id, ids, key, from !== to, !!pinned);
-    const updates = reorder(to.tasks, id, ids[key]!.indexOf(id));
-    const moved = from !== to;
-    if (updates.length === 0 && !moved) {
-      this.dragIds = null;
-      return;
-    }
-    const writes: { id: string; changes: Partial<ItemValues> }[] = updates.map((u) => ({
-      id: u.id,
-      changes: { order: u.order },
-    }));
-    if (moved) {
-      const section = key === NO_SECTION ? null : key;
-      const own = writes.find((w) => w.id === id);
-      const changes = pinned ? { section, pinnedAt: null } : { section };
-      if (own) Object.assign(own.changes, changes);
-      else writes.push({ id, changes });
-    }
-    void this.#ws.data.updateItems(writes).catch(() => (this.dragIds = null));
+    this.#save(this.#dropPlan([task], key, at));
   }
 
   /**
@@ -522,14 +488,11 @@ export class Drag {
    * takes the value of the task above it (below at the top). Its order in the list stays
    * (rUfbJOtm).
    */
-  async #droppedSorted(id: string, ids: DragIds, key: string, moved: boolean, unpin = false) {
+  async #droppedSorted(task: Task, list: string[], key: string, moved: boolean) {
     const ws = this.#ws;
-    const task = ws.data.view.tasks.get(id);
-    const list = ids[key]!;
+    const { id } = task;
     const at = list.indexOf(id);
-    if (!task) return void (this.dragIds = null);
-    const changes: Partial<ItemValues> = moved ? { section: key === NO_SECTION ? null : key } : {};
-    if (unpin) changes.pinnedAt = null;
+    const changes = this.#dropPlan([task], key, at)[0]?.changes ?? {};
     const neighbour = ws.data.view.tasks.get(list[at - 1] ?? list[at + 1] ?? '');
     // Into another section only the section changes (P5T0rBpB).
     const placeChanged = !moved && this.#startIndex !== at;
@@ -559,76 +522,36 @@ export class Drag {
     const key = Object.keys(ids).find((k) => ids[k]!.includes(id));
     const byId = new Map((this.#list?.open ?? []).map((t) => [t.id, t]));
     if (!key || key === DONE || !byId.has(id)) return this.#dropped(id, ids);
-    // Into Pinned, or out of it: each of them pinned there, or unpinned into the section.
-    if (key === PINNED) return this.#droppedManyPinned(id, ids);
-    const unpin = this.#ws.model.listPinned.some((t) => t.id === id || picked.has(t.id));
-    // Sorted: they go into the section, their order stays.
-    if (this.#ws.model.config.sort !== 'manual') {
-      this.dragIds = null;
-      const section = key === NO_SECTION ? null : key;
-      const writes = [...picked].flatMap((x) =>
-        byId.has(x) ? [{ id: x, changes: unpin ? { section, pinnedAt: null } : { section } }] : [],
-      );
-      void this.#ws.data.updateItems(writes);
-      return;
-    }
-    // The order from before the drag (`ids` has the dragged task moved already).
-    const shown = [
+    const open = (x: string) => {
+      const t = byId.get(x);
+      // (A subtask shown on its own isn't pinned with them.)
+      return !!t && !(key === PINNED && t.parent);
+    };
+    // The order from before the drag (`ids` has the dragged task moved already). On a board the
+    // pinned ones are in their columns too.
+    const shown = new Set([
       ...this.#ws.model.listPinned.map((t) => t.id),
       ...this.#ws.model.groups.flatMap((g) => g.tasks.map((t) => t.id)),
-    ];
+    ]);
     // All of them together at the drop position, in the order they had.
-    const block = shown.filter((x) => x === id || (picked.has(x) && byId.has(x)));
+    const block = [...shown].filter((x) => x === id || (picked.has(x) && open(x)));
     const others = block.filter((x) => x !== id);
     const rest = ids[key]!.filter((x) => !others.includes(x));
     const at = rest.indexOf(id);
-    const before = byId.get(rest[at - 1] ?? '')?.order ?? null;
-    const after = byId.get(rest[at + 1] ?? '')?.order ?? null;
-    const next = { ...ids, [key]: [...rest.slice(0, at), ...block, ...rest.slice(at + 1)] };
-    for (const k of Object.keys(next))
-      if (k !== key) next[k] = next[k]!.filter((x) => !others.includes(x));
-    this.dragIds = next;
-    const section = key === NO_SECTION ? null : key;
-    let prev = before;
-    const updates = block.map((x) => {
-      prev = orderBetween(prev, after);
-      return {
-        id: x,
-        changes: unpin ? { order: prev, section, pinnedAt: null } : { order: prev, section },
-      };
-    });
-    // One write, so closing the tab right after the drop never keeps only part of the move.
-    void this.#ws.data.updateItems(updates).catch(() => (this.dragIds = null));
-  }
-
-  /** Selected tasks dragged into Pinned: pinned at the drop position, in the order they had */
-  #droppedManyPinned(id: string, ids: DragIds) {
-    const { picked } = this.#ws.sel;
-    const open = new Set((this.#list?.open ?? []).filter((t) => !t.parent).map((t) => t.id));
-    const shown = [
-      ...this.#ws.model.listPinned.map((t) => t.id),
-      ...this.#ws.model.groups.flatMap((g) => g.tasks.map((t) => t.id)),
-    ];
-    const block = shown.filter((x) => x === id || (picked.has(x) && open.has(x)));
-    const others = block.filter((x) => x !== id);
-    const rest = ids[PINNED]!.filter((x) => !others.includes(x));
-    const at = rest.indexOf(id);
-    const next: DragIds = {
-      ...ids,
-      [PINNED]: [...rest.slice(0, at), ...block, ...rest.slice(at + 1)],
-    };
-    for (const k of Object.keys(next))
-      if (k !== PINNED) next[k] = next[k]!.filter((x) => !others.includes(x));
-    this.dragIds = next;
-    // Times between the neighbours', a millisecond apart.
-    const first = Date.parse(this.#pinnedAtFor(rest, at));
-    const after = rest[at + 1] ? this.#ws.data.view.tasks.get(rest[at + 1]!)?.pinnedAt : null;
-    const room = after ? Math.max(1, (Date.parse(after) - first) / block.length) : 1;
-    const writes = block.map((x, i) => ({
-      id: x,
-      changes: { pinnedAt: new Date(Math.round(first + i * room)).toISOString() },
-    }));
-    void this.#ws.data.updateItems(writes).catch(() => (this.dragIds = null));
+    const updates = this.#dropPlan(
+      block.map((x) => byId.get(x)!),
+      key,
+      at,
+    );
+    // Sorted: they go into the section, the sorting places them.
+    if (key !== PINNED && this.#ws.model.config.sort !== 'manual') this.dragIds = null;
+    else {
+      const next = { ...ids, [key]: [...rest.slice(0, at), ...block, ...rest.slice(at + 1)] };
+      for (const k of Object.keys(next))
+        if (k !== key) next[k] = next[k]!.filter((x) => !others.includes(x));
+      this.dragIds = next;
+    }
+    this.#save(updates);
   }
 
   /** Makes a task a subtask of another, after the subtasks that one has. */
@@ -673,20 +596,7 @@ export class Drag {
     if (!key || key === DONE || staysNested(startIds, ids, id, this.#dx))
       return void (this.dragIds = null);
     if (intoOtherSection(startIds, ids, id)) return this.#droppedApart(task, ids, key);
-    const at = ids[key]!.indexOf(id);
-    const writes: { id: string; changes: Partial<ItemValues> }[] = [];
-    const changes: Partial<ItemValues> = { parent: null };
-    if (key === PINNED) changes.pinnedAt = this.#pinnedAtFor(ids[key]!, at);
-    else {
-      Object.assign(changes, { section: key === NO_SECTION ? null : key, pinnedAt: null });
-      // In manual order between its new neighbours; sorted, the sorting places it.
-      const to = this.#ws.model.groups.find((g) => groupKey(g) === key);
-      if (to && this.#ws.model.config.sort === 'manual')
-        for (const u of reorder(to.tasks, id, at))
-          if (u.id === id) changes.order = u.order;
-          else writes.push({ id: u.id, changes: { order: u.order } });
-    }
-    writes.push({ id, changes });
+    const writes = this.#dropPlan([task], key, ids[key]!.indexOf(id), true);
     const parent = this.#ws.data.view.tasks.get(task.parent ?? '');
     void this.#ws.data.updateItems(writes).then(
       () =>
@@ -713,14 +623,7 @@ export class Drag {
     const { act } = this.#ws;
     const id = task.id;
     const section = key === NO_SECTION ? null : key;
-    const changes: Partial<ItemValues> = { section, pinnedAt: null };
-    const writes: { id: string; changes: Partial<ItemValues> }[] = [];
-    const to = this.#ws.model.groups.find((g) => groupKey(g) === key);
-    if (to && this.#ws.model.config.sort === 'manual')
-      for (const u of reorder(to.tasks, id, ids[key]!.indexOf(id)))
-        if (u.id === id) changes.order = u.order;
-        else writes.push({ id: u.id, changes: { order: u.order } });
-    writes.push({ id, changes });
+    const writes = this.#dropPlan([task], key, ids[key]!.indexOf(id));
     const back = act.sectionsBack(task, section, { order: task.order });
     void this.#ws.data.updateItems(writes).then(
       () => act.movedApart(task, section, back),

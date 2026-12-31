@@ -40,6 +40,7 @@ export * from './view';
 export * from './dates';
 export * from './quickadd';
 export * from './devices';
+export * from './drops';
 export * from './evening';
 export * from './filters';
 export * from './tags';

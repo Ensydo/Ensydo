@@ -3829,7 +3829,7 @@ fn with_pinned() -> World {
     )
 }
 
-// The web's `#droppedPinned`: Pinned is in the order they were pinned.
+// Pinned is in the order they were pinned.
 // @feature:tasks.pin
 #[test]
 fn drop_into_pinned_pins_it_between_its_neighbours() {
@@ -3862,7 +3862,6 @@ fn drop_of_a_subtask_into_pinned_makes_it_a_task_pinned_there_with_undo() {
     assert_eq!(pinned_at(&w, "a1"), json!(null));
 }
 
-// The web's `#droppedMany` and `#droppedManyPinned`.
 // @feature:tasks.drag-reorder
 #[test]
 fn drop_of_several_selected_puts_them_there_in_the_order_they_had() {
@@ -3900,6 +3899,45 @@ fn drop_of_several_selected_puts_them_there_in_the_order_they_had() {
     assert_eq!(field(&w, "p", "section"), json!(null));
 }
 
+// Two devices can give two tasks the same order.
+// @feature:tasks.drag-reorder
+#[test]
+fn drop_of_several_between_tasks_of_the_same_order_numbers_the_part_anew() {
+    let mut w = world(
+        &[
+            list("l1"),
+            section("s1", "l1"),
+            ordered("a", "a0", &json!({})),
+            ordered("b", "a0", &json!({})),
+            ordered("c", "a0", &json!({})),
+            ordered("x", "a0", &json!({ "section": "s1" })),
+            ordered("y", "a1", &json!({ "section": "s1" })),
+        ],
+        &json!("unset"),
+    );
+    let place = Place::Before("b".into());
+    done_well(&drop_with(&mut w, "x", &["y"], "none", place));
+    let orders = ["a", "x", "y", "b", "c"].map(|t| order_of(&w, t));
+    assert!(orders.is_sorted_by(|p, q| p < q), "{orders:?}");
+}
+
+// Its section may only not have arrived yet.
+// @feature:tasks.drag-reorder
+#[test]
+fn drop_within_its_part_leaves_a_section_that_isnt_there() {
+    let mut w = world(
+        &[
+            list("l1"),
+            ordered("a", "a0", &json!({})),
+            ordered("b", "a1", &json!({ "section": "later" })),
+        ],
+        &json!("unset"),
+    );
+    done_well(&drop_in(&mut w, "b", "none", Place::Start));
+    assert!(order_of(&w, "b") < order_of(&w, "a"));
+    assert_eq!(field(&w, "b", "section"), json!("later"));
+}
+
 // The tasks without a section have no part on the page while there are none.
 // @feature:tasks.pin
 #[test]
@@ -3919,7 +3957,7 @@ fn drop_of_the_last_pinned_task_goes_to_no_section() {
     assert_eq!(pinned_at(&w, "p"), json!(null));
 }
 
-// `#withOthers`, `#droppedManyPinned`: a subtask shown apart goes alone, and not into Pinned along with others.
+// `#withOthers`, `#droppedMany`: a subtask shown apart goes alone, and not into Pinned along with others.
 // @feature:tasks.drag-reorder
 #[test]
 fn a_subtask_shown_apart_takes_no_others_along_nor_goes_along_into_pinned() {

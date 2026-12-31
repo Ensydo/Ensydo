@@ -1,7 +1,8 @@
+import { dayChanges } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { EVENING, OVERDUE, groupSlots, withEmptyGroups } from '../arrange';
 import type { Task } from '../tasks';
-import { adoptChanges, changeChips, dayChanges, groupChanges } from './group-drop';
+import { adoptChanges, changeChips, groupChanges } from './group-drop';
 
 const task = (id: string, values: Partial<Task> = {}): Task => ({
   id,

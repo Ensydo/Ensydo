@@ -314,7 +314,7 @@ fn tapped(h: &JsValue, date: &str) -> Result<Obj, JsValue> {
 }
 
 /// These fields of `o`, those it has.
-fn picked(o: &JsValue, keys: &[&str]) -> Result<Obj, JsValue> {
+pub(crate) fn picked(o: &JsValue, keys: &[&str]) -> Result<Obj, JsValue> {
     let mut out = Obj::new();
     for key in keys {
         let part = get(o, key)?;

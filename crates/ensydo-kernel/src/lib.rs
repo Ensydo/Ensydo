@@ -20,6 +20,7 @@ pub mod cold_path;
 pub mod dates;
 pub mod devices;
 pub mod diff3;
+pub mod drops;
 pub mod encoding;
 pub mod evening;
 pub mod event_reminders;

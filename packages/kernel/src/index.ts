@@ -68,6 +68,10 @@ export const addInterval: typeof types.addInterval = /* @__PURE__ */ port(
 );
 export const addMonths: typeof types.addMonths = /* @__PURE__ */ port('routines.ts', 'addMonths');
 export const addedAs: typeof types.addedAs = /* @__PURE__ */ port('repo/items.ts', 'addedAs');
+export const adoptFields: typeof types.adoptFields = /* @__PURE__ */ port(
+  'drops.ts',
+  'adoptFields',
+);
 export const advance: typeof types.advance = /* @__PURE__ */ port('repeat.ts', 'advance');
 export const advancePast: typeof types.advancePast = /* @__PURE__ */ port(
   'repeat.ts',
@@ -294,6 +298,7 @@ export const dayAsItWas: typeof types.dayAsItWas = /* @__PURE__ */ port(
   'routines.ts',
   'dayAsItWas',
 );
+export const dayChanges: typeof types.dayChanges = /* @__PURE__ */ port('drops.ts', 'dayChanges');
 export const dayProgress: typeof types.dayProgress = /* @__PURE__ */ port(
   'routines.ts',
   'dayProgress',
@@ -415,6 +420,7 @@ export const draftFate: typeof types.draftFate = /* @__PURE__ */ port(
   'draftFate',
 );
 export const drafts: typeof types.drafts = /* @__PURE__ */ port('repo/drafts.ts', 'drafts');
+export const dropTasks: typeof types.dropTasks = /* @__PURE__ */ port('drops.ts', 'dropTasks');
 export const dueAnchor: typeof types.dueAnchor = /* @__PURE__ */ port('reminders.ts', 'dueAnchor');
 export const dueIn: typeof types.dueIn = /* @__PURE__ */ port('routines.ts', 'dueIn');
 export const duplicateItem: typeof types.duplicateItem = /* @__PURE__ */ port(
@@ -561,6 +567,10 @@ export const generateRecoveryKey: typeof types.generateRecoveryKey = /* @__PURE_
 export const getAgent: typeof types.getAgent = /* @__PURE__ */ port('agents.ts', 'getAgent');
 export const getContact: typeof types.getContact = /* @__PURE__ */ port('sharing.ts', 'getContact');
 export const goalFor: typeof types.goalFor = /* @__PURE__ */ port('routines.ts', 'goalFor');
+export const groupFields: typeof types.groupFields = /* @__PURE__ */ port(
+  'drops.ts',
+  'groupFields',
+);
 export const guardColdPaths: typeof types.guardColdPaths = /* @__PURE__ */ port(
   'cold-path.ts',
   'guardColdPaths',

@@ -113,19 +113,6 @@ export function crossesSections(ids: DragIds, next: DragIds): string[] | null {
 }
 
 /**
- * When a task dropped between two pinned ones (their `pinnedAt`, null: none on that side) was
- * pinned, so it sorts there: the pinned ones are in the order they were pinned. Last (or alone):
- * now, unless that's before the one above it.
- */
-export function pinnedBetween(before: string | null, after: string | null, now: number): string {
-  const b = before ? Date.parse(before) : null;
-  const a = after ? Date.parse(after) : null;
-  const ms =
-    a === null ? Math.max(now, b === null ? now : b + 1) : b === null ? a - 1000 : b + (a - b) / 2;
-  return new Date(Math.round(ms)).toISOString();
-}
-
-/**
  * For a `DragOverlay`'s snippet: the dragged thing's id. dnd-kit hands the snippet its source as
  * a live getter, null once the drop has ended, while the copy is still being taken down: an
  * effect's teardown in it that reads the task then got null's id, and the page went to its

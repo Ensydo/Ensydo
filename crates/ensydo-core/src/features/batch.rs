@@ -21,6 +21,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use ensydo_kernel::dates::add_days;
+use ensydo_kernel::drops::{
+    Adopt, Dropped, Group, Part, Row, adopt_changes, day_changes, drop_tasks, group_changes,
+};
 use ensydo_kernel::evening::evening_cleared;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::keys::record_ids;
@@ -32,6 +35,7 @@ use ensydo_kernel::repo::comments::comments_of;
 use ensydo_kernel::repo::complete::{skip_changes, skip_item};
 use ensydo_kernel::repo::gone::{id_here, ids_here};
 use ensydo_kernel::repo::habits::{create_habit, update_habit};
+use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{
     Moved, Restored, descendant_ids, duplicate_item, item_changes, restore_item, trash_tree,
     update_items, with_subtasks_along,
@@ -41,11 +45,10 @@ use ensydo_kernel::repo::settings::{
     with_default_reminder,
 };
 use ensydo_kernel::repo::trash::take_back_copy;
-use ensydo_kernel::repo::{iso_string, parse_date};
 use ensydo_kernel::sync::shell::Shell as _;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::tags::{MAX_TAGS, clean_tag_name, rename_colors, rename_tags, tag_key};
-use ensydo_kernel::tasks::{is_apart, overdue_task, reorder, when_obj, with_tag};
+use ensydo_kernel::tasks::{is_apart, overdue_task, when_obj, with_tag};
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -183,9 +186,9 @@ pub enum Event {
     /// `adoptChanges`), with a toast saying so and its Undo. Into another section only the
     /// section changes, and it goes with its subtasks; out of Pinned it's unpinned; a completed
     /// one opens again. Into Pinned (part `pinned`, while it shows) or within it, a task is
-    /// pinned between the ones beside it there (`pinnedBetween`; Pinned is in the order they were
-    /// pinned). Completed and the parts of other groupings take no drop. No other toast, as on
-    /// the web. A subtask shown under its parent, let go among the tasks of the part it shows in
+    /// pinned between the ones beside it there (the kernel's `drop_tasks`; Pinned is in the order
+    /// they were pinned). Completed and the parts of other groupings take no drop. No other toast,
+    /// as on the web. A subtask shown under its parent, let go among the tasks of the part it shows in
     /// or of Pinned, becomes a task of its own there (toast `toast_unnested`, Undo); in another
     /// section it stays a subtask, shown there (toast `moved`, Undo; the web's
     /// `#droppedApart`). Dragged with others selected (`with`, the web's `#droppedMany`): each
@@ -1542,45 +1545,17 @@ async fn dropped_out(
     if top_list != list_id || truthy(top.get("completedAt")) {
         return Ok(None);
     }
+    // Its top shows in this part, or is in this section and shows under Pinned.
     let section = part.strip_prefix("sec:");
-    let mut updates: Vec<(String, Obj)> = Vec::new();
-    let mut changes = Obj::new();
-    changes.insert("parent".into(), Value::Null);
-    if part == PINNED {
-        let at = pinned_places(engine, &shown.tops, &[id.to_owned()], to, now).await?;
-        changes.extend(at.into_iter().flat_map(|(_, c)| c));
-    } else {
-        // Its top shows in this part, or is in this section and shows under Pinned.
-        if text(&top, "section") != section && !shown.tops.contains(&at) {
-            return dropped_apart(
-                engine,
-                (id, task),
-                (list_id, section),
-                shown,
-                target,
-                to,
-                wrote,
-            )
-            .await;
-        }
-        if text(task, "section") != section {
-            changes.insert("section".into(), section.map_or(Value::Null, Value::from));
-        }
-        if truthy(task.get("pinnedAt")) {
-            changes.insert("pinnedAt".into(), Value::Null);
-        }
-        if shown.sort == Sorting::Manual {
-            for (t, order) in placed(engine, &shown.tops, &[id.to_owned()], to).await? {
-                if t == id {
-                    changes.insert("order".into(), Value::String(order));
-                } else {
-                    updates.push((t, one("order", Value::String(order))));
-                }
-            }
-        }
+    if part != PINNED && text(&top, "section") != section && !shown.tops.contains(&at) {
+        let on = (list_id, part, now);
+        return dropped_apart(engine, (id, task), on, shown, target, to, wrote).await;
     }
-    let back = Back::Fields(vec![(id.to_owned(), as_was(task, changes.keys()))]);
-    updates.push((id.to_owned(), changes));
+    let own = [(id.to_owned(), task.clone())];
+    let updates = dropped_in(engine, &own, (part, shown), to, true, now).await?;
+    let changed = updates.iter().filter(|(t, _)| t == id);
+    let back = changed.map(|(t, c)| (t.clone(), as_was(task, c.keys())));
+    let back = Back::Fields(back.collect());
     write(engine, updates, wrote).await?;
     let title = direct.get("title").and_then(Value::as_str).unwrap_or("");
     Ok(Some((
@@ -1599,27 +1574,16 @@ async fn dropped_out(
 async fn dropped_apart(
     engine: &Engine,
     (id, task): (&str, &Obj),
-    (list_id, section): (&str, Option<&str>),
+    (list_id, part, now): (&str, &str, i64),
     shown: &Shown,
     target: Option<&MoveTarget>,
     to: u32,
     wrote: &mut Vec<String>,
 ) -> Result<Option<(Back, Toast)>, String> {
-    let (mut others, mut changes) = (Vec::new(), Obj::new());
-    changes.insert("section".into(), section.map_or(Value::Null, Value::from));
-    if truthy(task.get("pinnedAt")) {
-        changes.insert("pinnedAt".into(), Value::Null);
-    }
-    if shown.sort == Sorting::Manual {
-        for (t, order) in placed(engine, &shown.tops, &[id.to_owned()], to).await? {
-            if t == id {
-                changes.insert("order".into(), Value::String(order));
-            } else {
-                others.push((t, one("order", Value::String(order))));
-            }
-        }
-    }
-    let own = with_subtasks_along(engine, vec![(id.to_owned(), changes)])
+    let own = [(id.to_owned(), task.clone())];
+    let updates = dropped_in(engine, &own, (part, shown), to, false, now).await?;
+    let (own, mut others): (Vec<_>, Vec<_>) = updates.into_iter().partition(|(t, _)| t == id);
+    let own = with_subtasks_along(engine, own)
         .await
         .map_err(|e| e.to_string())?;
     let mut back = Vec::new();
@@ -1651,128 +1615,49 @@ async fn dropped_apart(
     )))
 }
 
-/// The order keys that put `block` (one after the other) at index `to` among the other tasks of
-/// `tops`, one at a time as [`reorder`] does: theirs, and those of others it had to renumber.
-async fn placed(
+/// The kernel's [`drop_tasks`]: what `tasks` (their IDs and fields as stored, in the order shown)
+/// let go at index `to` among the other top-level tasks of part `part` (`shown`) changes. `out`:
+/// a subtask dragged out of its parent, a task of its own.
+async fn dropped_in(
     engine: &Engine,
-    tops: &[String],
-    block: &[String],
+    tasks: &[(String, Obj)],
+    (part, shown): (&str, &Shown),
     to: u32,
-) -> Result<Vec<(String, String)>, String> {
-    let mut row: Vec<(String, String)> = Vec::new();
-    for t in tops {
-        if let Some(f) = fields(engine, t).await? {
-            row.push((t.clone(), text(&f, "order").unwrap_or_default().to_owned()));
-        }
-    }
-    // Several: out of the row first, so each is placed between the ones beside it then.
-    if block.len() > 1 {
-        row.retain(|(t, _)| !block.contains(t));
-    }
-    let mut out: BTreeMap<String, String> = BTreeMap::new();
-    for (i, id) in (to..).zip(block) {
-        let pairs: Vec<(&str, &str)> = row.iter().map(|(t, o)| (t.as_str(), o.as_str())).collect();
-        let changed = reorder(&pairs, id, f64::from(i)).map_err(|e| e.to_string())?;
-        for (t, order) in changed {
-            match row.iter_mut().find(|(r, _)| *r == t) {
-                Some((_, o)) => o.clone_from(&order),
-                None => row.insert(row.len().min(i as usize), (t.clone(), order.clone())),
-            }
-            out.insert(t, order);
-        }
-    }
-    Ok(out.into_iter().collect())
-}
-
-/// When each of `block` was pinned, dropped at index `to` among the other tasks `tops` of Pinned,
-/// so they sort there one after the other (`#droppedManyPinned`; one: [`pinned_between`]).
-async fn pinned_places(
-    engine: &Engine,
-    tops: &[String],
-    block: &[String],
-    to: u32,
+    out: bool,
     now: i64,
 ) -> Result<Vec<(String, Obj)>, String> {
-    let rest: Vec<&String> = tops.iter().filter(|t| !block.contains(t)).collect();
-    let mut beside = [None, None];
-    let to = to as usize;
-    for (at, i) in beside.iter_mut().zip([to.checked_sub(1), Some(to)]) {
-        if let Some(t) = i.and_then(|i| rest.get(i))
-            && let Some(f) = fields(engine, t).await?
-        {
-            *at = text(&f, "pinnedAt")
-                .map(parse_date)
-                .filter(|ms| ms.is_finite());
+    let mut to = usize::try_from(to).map_err(|e| e.to_string())?;
+    let mut rows = Vec::new();
+    let mut others = 0;
+    for id in &shown.tops {
+        let dragged = tasks.iter().any(|(t, _)| t == id);
+        if let Some(f) = fields(engine, id).await? {
+            rows.push(Row {
+                id: id.clone(),
+                order: text(&f, "order").unwrap_or_default().to_owned(),
+                pinned_at: text(&f, "pinnedAt").map(str::to_owned),
+            });
+            others += usize::from(!dragged);
+        } else if !dragged && others < to {
+            // Gone meanwhile: the place is counted without it.
+            to -= 1;
         }
     }
-    let [before, after] = beside;
-    #[expect(clippy::cast_precision_loss, reason = "a time in ms, a count")]
-    let (now, len) = (now as f64, block.len() as f64);
-    let first = pinned_between(before, after, now);
-    let step = after.map_or(1.0, |a| ((a - first) / len).max(1.0));
-    let mut at = first;
-    let mut out = Vec::new();
-    for id in block {
-        let stamp = iso_string(at.round()).map_err(|e| e.to_string())?;
-        out.push((id.clone(), one("pinnedAt", Value::String(stamp))));
-        at += step;
-    }
-    Ok(out)
-}
-
-/// `pinnedBetween`: when a task dropped between two pinned ones (when they were, none: none on
-/// that side) was pinned, so it sorts there. Last or alone: now, unless that's before the one
-/// above it.
-fn pinned_between(before: Option<f64>, after: Option<f64>, now: f64) -> f64 {
-    match (before, after) {
-        (None, None) => now,
-        (Some(b), None) => now.max(b + 1.0),
-        (None, Some(a)) => a - 1000.0,
-        (Some(b), Some(a)) => b + (a - b) / 2.0,
-    }
-}
-
-/// [`Event::Drop`] of the selected tasks `block` (in the order shown) at index `to` among the
-/// other top-level tasks of part `part` (`#droppedMany`, `#droppedManyPinned`): each into the
-/// section, unpinned; in manual order one after the other there, sorted only the section.
-async fn dropped_many(
-    engine: &Engine,
-    block: &[String],
-    part: &str,
-    shown: &Shown,
-    to: u32,
-    now: i64,
-) -> Result<Vec<(String, Obj)>, String> {
-    if part == PINNED {
-        return pinned_places(engine, &shown.tops, block, to, now).await;
-    }
-    let section = part.strip_prefix("sec:");
-    let mut updates = Vec::new();
-    if shown.sort == Sorting::Manual {
-        for (t, order) in placed(engine, &shown.tops, block, to).await? {
-            updates.push((t, one("order", Value::String(order))));
-        }
-    }
-    for id in block {
-        let Some(task) = fields(engine, id).await? else {
-            continue;
-        };
-        let mut changes = Obj::new();
-        if text(&task, "section") != section {
-            changes.insert("section".into(), section.map_or(Value::Null, Value::from));
-        }
-        if truthy(task.get("pinnedAt")) {
-            changes.insert("pinnedAt".into(), Value::Null);
-        }
-        if changes.is_empty() {
-            continue;
-        }
-        match updates.iter_mut().find(|(t, _)| t == id) {
-            Some((_, own)) => own.extend(changes),
-            None => updates.push((id.clone(), changes)),
-        }
-    }
-    Ok(updates)
+    #[expect(clippy::cast_precision_loss, reason = "a time in ms")]
+    let now = now as f64;
+    drop_tasks(&Dropped {
+        tasks,
+        rows: &rows,
+        to,
+        part: match part {
+            PINNED => Part::Pinned,
+            _ => Part::Section(part.strip_prefix("sec:").map(str::to_owned)),
+        },
+        manual: shown.sort == Sorting::Manual,
+        out,
+        now,
+    })
+    .map_err(|e| e.to_string())
 }
 
 /// A [`Event::Reschedule`]'s changes to `task` (as stored) moving to `date`: its start and
@@ -1957,7 +1842,7 @@ fn shown_part(screens: &Screens, list_id: &str, part: &str) -> Option<Shown> {
 }
 
 /// The index among the other top-level tasks `tops` of part a drop of `id` at `place` goes to
-/// (as [`reorder`] counts it); none when its task isn't there (the page changed meanwhile).
+/// (as [`drop_tasks`] counts it); none when its task isn't there (the page changed meanwhile).
 fn place_index(tops: &[String], id: &str, place: &Place) -> Option<u32> {
     let mut rest = tops.iter().filter(|t| *t != id);
     let at = match place {
@@ -1986,47 +1871,24 @@ fn neighbour(tops: &[String], id: &str, to: u32) -> Option<String> {
         .map(|t| (*t).clone())
 }
 
-/// `adoptChanges` within a section's part (no group to leave): sorted by date, `n`'s date (one
-/// that's passed: today); by priority, its priority; with the toast that says it. A note takes
-/// nothing.
+/// The kernel's [`adopt_changes`] in a view sorted by `sort`, with the toast that says it (whether
+/// it stays in its group is the caller's to check).
 fn adopt(task: &Obj, n: &Obj, sort: Sorting, today: &str) -> Option<(Obj, Toast)> {
-    if text(task, "kind") == Some("note") {
-        return None;
-    }
-    match sort {
-        Sorting::Due => {
-            let date_of = |t: &Obj| {
-                let d = when_obj(t, today)?;
-                d.get("date").and_then(Value::as_str).map(str::to_owned)
-            };
-            let date = date_of(n).map(|d| {
-                if d.as_str() < today {
-                    today.to_owned()
-                } else {
-                    d
-                }
-            });
-            if date == date_of(task) {
-                return None;
-            }
-            let day = date.as_deref().and_then(|d| fact_on(d, None, today));
-            Some((
-                day_changes(task, date.as_deref()),
-                Toast::DroppedDay { day },
-            ))
-        }
-        Sorting::Priority => {
-            let of = |t: &Obj| t.get("priority").and_then(Value::as_u64).unwrap_or(0);
-            let priority = of(n);
-            (priority != of(task)).then(|| {
-                (
-                    one("priority", Value::from(priority)),
-                    Toast::DroppedPriority { level: priority },
-                )
-            })
-        }
-        _ => None,
-    }
+    let by = match sort {
+        Sorting::Due => Adopt::Due,
+        Sorting::Priority => Adopt::Priority,
+        _ => return None,
+    };
+    let (changes, date) = adopt_changes(task, n, by, today)?;
+    let toast = match date {
+        Some(date) => Toast::DroppedDay {
+            day: date.and_then(|d| fact_on(&d, None, today)),
+        },
+        None => Toast::DroppedPriority {
+            level: changes.get("priority").and_then(Value::as_u64).unwrap_or(0),
+        },
+    };
+    Some((changes, toast))
 }
 
 /// `groupChanges` for a card of a smart view's board let go in column `to` out of `from`: the
@@ -2047,162 +1909,49 @@ fn column_changes(
     if from == to || matches!(to_group, Some(GroupKey::Pinned | GroupKey::Overdue)) {
         return None;
     }
-    let note = text(task, "kind") == Some("note");
-    let mut changes = Obj::new();
-    let mut evening = None;
-    let mut day = None;
-    let mut no_date = false;
-    let mut on_day = |changes: &mut Obj, date: Option<&str>| {
-        changes.extend(day_changes(task, date));
-        match date {
-            Some(d) => day = fact_on(d, None, today),
-            None => no_date = true,
+    let into = match (to, to_group) {
+        (ColumnKey::Evening, _) => Group::Evening,
+        (_, Some(GroupKey::Day { date, .. })) => Group::Day(Some(date)),
+        (_, Some(GroupKey::NoDate)) => Group::Day(None),
+        (_, Some(GroupKey::Later)) => Group::Later,
+        (_, Some(GroupKey::Priority { priority })) => {
+            Group::Priority(u64::try_from(priority.clamp(0, 3)).unwrap_or(0))
         }
+        (_, Some(GroupKey::Tag { tag })) => Group::Tag(Some(tag)),
+        (_, Some(GroupKey::NoTag)) => Group::Tag(None),
+        _ => Group::Other,
     };
-    if *to == ColumnKey::Evening {
-        if note {
-            return None;
-        }
-        changes.insert("evening".into(), Value::Bool(true));
-        evening = Some(true);
-        let on = task
-            .get("start")
-            .and_then(|s| s.get("date"))
-            .and_then(Value::as_str);
-        if on != Some(today) {
-            on_day(&mut changes, Some(today));
-        }
-    } else {
-        if *from == ColumnKey::Evening {
-            changes.insert("evening".into(), Value::Bool(false));
-            evening = Some(false);
-        }
-        let to_day = matches!(
-            to_group,
-            Some(GroupKey::Day { .. } | GroupKey::Later | GroupKey::NoDate)
-        );
-        // Out of Overdue (other than onto a day): it's today's now, or it would go straight back.
-        if from_group == Some(GroupKey::Overdue) && !to_day && !note {
-            on_day(&mut changes, Some(today));
-        }
-        match &to_group {
-            Some(GroupKey::Day { date, .. }) if !note => on_day(&mut changes, Some(date)),
-            Some(GroupKey::Later) if !note => {
-                let on = when_obj(task, today)
-                    .and_then(|d| d.get("date").and_then(Value::as_str).map(str::to_owned));
-                if !on.is_some_and(|d| d > add_days(today, 6.0)) {
-                    on_day(&mut changes, Some(&add_days(today, 7.0)));
-                }
-            }
-            Some(GroupKey::NoDate) if !note => on_day(&mut changes, None),
-            _ => {}
-        }
-    }
-    let mut priority = None;
-    let mut tag = None;
-    let mut untag = None;
-    match &to_group {
-        Some(GroupKey::Priority { priority: p }) => {
-            let p = u64::try_from((*p).clamp(0, 3)).unwrap_or(0);
-            changes.insert("priority".into(), Value::from(p));
-            priority = Some(p);
-        }
-        Some(GroupKey::Tag { tag: want }) => {
-            let tags = tags_of(task);
-            let key = tag_key(want);
-            let spelled = tags
-                .iter()
-                .find(|t| tag_key(t) == key)
-                .cloned()
-                .unwrap_or_else(|| want.clone());
-            let mut next = vec![spelled.clone()];
-            next.extend(tags.iter().skip(1).filter(|t| tag_key(t) != key).cloned());
-            changes.insert("tags".into(), Value::from(next));
-            tag = Some(spelled);
-        }
-        Some(GroupKey::NoTag) => {
-            let tags = tags_of(task);
-            if let Some(first) = tags.first() {
-                changes.insert(
-                    "tags".into(),
-                    Value::from(tags.get(1..).unwrap_or_default().to_vec()),
-                );
-                untag = Some(first.clone());
-            }
-        }
-        _ => {}
-    }
+    let from = (
+        *from == ColumnKey::Evening,
+        from_group == Some(GroupKey::Overdue),
+    );
+    let (mut changes, date) = group_changes(task, &into, from, today);
     // Only what differs from the task as it is.
     changes.retain(|k, v| task.get(k).unwrap_or(&Value::Null) != v);
     if changes.is_empty() {
         return None;
     }
+    let date = date.filter(|_| changes.contains_key("start") || changes.contains_key("deadline"));
+    let tags = changes.get("tags").and_then(Value::as_array);
+    let first = |tags: &[Value]| tags.first().and_then(Value::as_str).map(str::to_owned);
     let toast = Toast::DroppedColumn {
-        evening: evening.filter(|_| changes.contains_key("evening")),
-        day: day.filter(|_| changes.contains_key("start") || changes.contains_key("deadline")),
-        no_date: no_date && (changes.contains_key("start") || changes.contains_key("deadline")),
-        level: priority.filter(|_| changes.contains_key("priority")),
-        tag: tag.filter(|_| changes.contains_key("tags")),
-        untag: untag.filter(|_| changes.contains_key("tags")),
+        evening: changes.get("evening").and_then(Value::as_bool),
+        no_date: date == Some(None),
+        day: date.flatten().and_then(|d| fact_on(&d, None, today)),
+        level: changes.get("priority").and_then(Value::as_u64),
+        tag: match &into {
+            Group::Tag(Some(_)) => tags.and_then(|t| first(t)),
+            _ => None,
+        },
+        untag: match &into {
+            Group::Tag(None) if tags.is_some() => task
+                .get("tags")
+                .and_then(Value::as_array)
+                .and_then(|t| first(t)),
+            _ => None,
+        },
     };
     Some((changes, toast))
-}
-
-/// Task `t`'s tags, as it has them.
-fn tags_of(t: &Obj) -> Vec<String> {
-    t.get("tags")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// `dayChanges`: what puts `t` on `date` (none: no date), keeping its time. One with only a
-/// deadline: that's its date; a deadline before the new start moves along.
-fn day_changes(t: &Obj, date: Option<&str>) -> Obj {
-    let due = |k: &str| t.get(k).and_then(Value::as_object);
-    let on = |d: &Obj, date: &str| {
-        let mut d = d.clone();
-        d.insert("date".into(), Value::from(date));
-        Value::Object(d)
-    };
-    let date_is = |d: &Obj, date: &str| d.get("date").and_then(Value::as_str) == Some(date);
-    let mut c = Obj::new();
-    let (start, deadline) = (due("start"), due("deadline"));
-    let Some(date) = date else {
-        if start.is_some() || deadline.is_some() {
-            for k in ["start", "deadline", "snoozedUntil"] {
-                c.insert(k.into(), Value::Null);
-            }
-        }
-        return c;
-    };
-    match (start, deadline) {
-        (None, Some(d)) => {
-            if !date_is(d, date) {
-                c.insert("deadline".into(), on(d, date));
-            }
-        }
-        _ => {
-            if !start.is_some_and(|s| date_is(s, date)) {
-                let fresh = one("time", Value::Null);
-                c.insert("start".into(), on(start.unwrap_or(&fresh), date));
-                c.insert("snoozedUntil".into(), Value::Null);
-            }
-            if let Some(d) = deadline
-                && d.get("date")
-                    .and_then(Value::as_str)
-                    .is_some_and(|x| x < date)
-            {
-                c.insert("deadline".into(), on(d, date));
-            }
-        }
-    }
-    c
 }
 
 /// What a Move needs to take its target list's members itself ([`sharing::move_members`]).
@@ -2642,57 +2391,42 @@ async fn run(
             // Several selected: with it those of this list that are open rows of their own (the
             // web's `block`; an area's page shows other lists' tasks too, which stay). A subtask
             // shown apart goes alone (`#withOthers`), and into Pinned none goes along.
-            let mut block: Vec<String> = Vec::new();
+            let mut block: Vec<(String, Obj)> = Vec::new();
             if !with.is_empty() && text(&task, "parent").is_none() {
                 for t in &shown.open {
                     if *t == id {
-                        block.push(id.clone());
+                        block.push((id.clone(), task.clone()));
                     } else if with.contains(t)
                         && let Some((list, f)) = stored(engine, t).await?
                         && list == list_id
                         && (part != PINNED || text(&f, "parent").is_none())
                     {
-                        block.push(t.clone());
+                        block.push((t.clone(), f));
                     }
                 }
             }
-            if block.len() > 1 && block.contains(&id) {
+            let on = (part.as_str(), shown);
+            if block.len() > 1 && block.iter().any(|(t, _)| *t == id) {
                 let before = shown.tops.iter().filter(|t| **t != id).take(to as usize);
-                let gone = before.filter(|t| block.contains(t)).count();
+                let dragged = |t: &&String| block.iter().any(|(b, _)| b == *t);
+                let gone = before.filter(dragged).count();
                 let to = to.saturating_sub(u32::try_from(gone).unwrap_or(0));
-                let updates = dropped_many(engine, &block, &part, shown, to, now).await?;
+                let updates = dropped_in(engine, &block, on, to, false, now).await?;
                 write(engine, updates, wrote).await?;
                 return Ok(None);
             }
+            // (A completed one isn't pinned.)
+            if part == PINNED && truthy(task.get("completedAt")) {
+                return Ok(None);
+            }
+            let own = [(id.clone(), task.clone())];
+            let mut updates = dropped_in(engine, &own, on, to, false, now).await?;
             if part == PINNED {
-                // Where it is already, or a completed one: nothing.
-                let same = shown.tops.iter().position(|t| *t == id) == usize::try_from(to).ok();
-                if same || truthy(task.get("completedAt")) {
-                    return Ok(None);
-                }
-                let updates = pinned_places(engine, &shown.tops, &[id], to, now).await?;
                 write(engine, updates, wrote).await?;
                 return Ok(None);
             }
-            let mut updates: Vec<(String, Obj)> = Vec::new();
-            // A completed one takes its place even sorted, as the web's: it has it in manual order.
-            if shown.sort == Sorting::Manual || truthy(task.get("completedAt")) {
-                for (t, order) in placed(engine, &shown.tops, std::slice::from_ref(&id), to).await?
-                {
-                    updates.push((t, one("order", Value::String(order))));
-                }
-            }
-            let section = part.strip_prefix("sec:");
-            let mut changes = Obj::new();
-            if text(&task, "section") != section {
-                changes.insert("section".into(), section.map_or(Value::Null, Value::from));
-            }
-            if truthy(task.get("pinnedAt")) {
-                changes.insert("pinnedAt".into(), Value::Null);
-            }
-            if truthy(task.get("completedAt")) {
-                changes.insert("completedAt".into(), Value::Null);
-            }
+            let own = updates.iter().find(|(t, _)| *t == id);
+            let mut changes = own.map(|(_, c)| c.clone()).unwrap_or_default();
             // Sorted, a new place within its own part takes the neighbour's value; into another
             // part only the part's field changes (P5T0rBpB).
             let mut toast = None;
@@ -2783,50 +2517,26 @@ async fn run(
                 return Ok(None);
             };
             let today = at.today;
-            let note = text(&task, "kind") == Some("note");
             // The part Today shows it in: Pinned, Overdue, This Evening, its list's.
             let part = today_screen::part_of(&task, today);
             let (overdue, evening) = (
                 part == today_screen::Part::Overdue,
                 part == today_screen::Part::Evening,
             );
-            let mut changes = Obj::new();
-            let mut into = None;
-            let mut day = false;
-            match to {
-                TodayDrop::Evening => {
-                    if note || evening {
-                        return Ok(None);
-                    }
-                    changes.insert("evening".into(), Value::Bool(true));
-                    into = Some(true);
-                    let on = task
-                        .get("start")
-                        .and_then(|s| s.get("date"))
-                        .and_then(Value::as_str);
-                    if on != Some(today) {
-                        changes.extend(day_changes(&task, Some(today)));
-                        day = true;
-                    }
-                }
-                TodayDrop::List(_) => {
-                    if evening {
-                        changes.insert("evening".into(), Value::Bool(false));
-                        into = Some(false);
-                    }
-                    if overdue && !note {
-                        changes.extend(day_changes(&task, Some(today)));
-                        day = true;
-                    }
-                }
-            }
+            let to = match to {
+                TodayDrop::Evening if evening => return Ok(None),
+                TodayDrop::Evening => Group::Evening,
+                TodayDrop::List(_) => Group::Other,
+            };
+            let (changes, day) = group_changes(&task, &to, (evening, overdue), today);
             if changes.is_empty() {
                 return Ok(None);
             }
+            let into = changes.get("evening").and_then(Value::as_bool);
             let reminder = default_reminder(engine).await.map_err(|e| e.to_string())?;
             let changes = when::written(&when::as_viewed(&task), changes, &reminder);
             let back = Back::Fields(vec![(id.clone(), as_was(&task, changes.keys()))]);
-            let day = day.then(|| fact_on(today, None, today)).flatten();
+            let day = day.flatten().and_then(|d| fact_on(&d, None, today));
             write(engine, vec![(id, changes)], wrote).await?;
             Some((back, Toast::DroppedToday { evening: into, day }))
         }
