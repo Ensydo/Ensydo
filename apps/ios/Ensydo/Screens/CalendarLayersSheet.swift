@@ -154,9 +154,11 @@ struct CalendarLayersSheet: View {
     .buttonStyle(.plain)
     .contextMenu {
       if let only = row.only {
-        Button("Show only this") { session.changeLayers(only) }
-        Button("Show all \(title(group))") { session.changeLayers(group.showAll) }
-        Button("Hide all \(title(group))") { session.changeLayers(group.hideAll) }
+        Held {
+          Button("Show only this") { session.changeLayers(only) }
+          Button("Show all \(title(group))") { session.changeLayers(group.showAll) }
+          Button("Hide all \(title(group))") { session.changeLayers(group.hideAll) }
+        }
       }
     }
     .accessibilityElement(children: .ignore)

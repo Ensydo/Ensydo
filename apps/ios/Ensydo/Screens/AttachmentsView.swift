@@ -186,15 +186,17 @@ struct FilesView: View {
     Button { open(file) } label: { label() }
       .buttonStyle(.plain)
       .contextMenu {
-        Button { open(file) } label: { Label { Text("open.it") } icon: { Icon.seen.image() } }
-        if canEdit(file) {
-          Button { open(file, editing: true) } label: {
-            Label { Text("picture.edit") } icon: { Icon.edit.image() }
+        Held {
+          Button { open(file) } label: { Label { Text("open.it") } icon: { Icon.seen.image() } }
+          if canEdit(file) {
+            Button { open(file, editing: true) } label: {
+              Label { Text("picture.edit") } icon: { Icon.edit.image() }
+            }
           }
-        }
-        if let remove {
-          Button(role: .destructive) { remove(file) } label: {
-            Label { Text("Remove attachment") } icon: { Icon.trash.image() }
+          if let remove {
+            Button(role: .destructive) { remove(file) } label: {
+              Label { Text("Remove attachment") } icon: { Icon.trash.image() }
+            }
           }
         }
       }

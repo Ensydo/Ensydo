@@ -79,6 +79,7 @@ private struct AddButton: ViewModifier {
   }
 
   @ViewBuilder private var plus: some View {
+    let _ = Stir.look()
     if picking?.on == true || planning?.on == true {
     } else if notes {
       PlusButton("New note", drags: spot != nil) { note(from: from) } menu: { EmptyView() }
@@ -121,17 +122,17 @@ private struct AddButton: ViewModifier {
 }
 
 /// The round plus over a page's end.
-struct PlusButton<Held: View>: View {
+struct PlusButton<Choices: View>: View {
   let name: LocalizedStringKey
   /// Held and moved, it goes to where the new task should be.
   let drags: Bool
   let action: () -> Void
   /// What it offers when it's held.
-  let menu: Held
+  let menu: Choices
 
   init(
     _ name: LocalizedStringKey, drags: Bool = false, action: @escaping () -> Void,
-    @ViewBuilder menu: () -> Held
+    @ViewBuilder menu: () -> Choices
   ) {
     self.name = name
     self.drags = drags
@@ -146,7 +147,7 @@ struct PlusButton<Held: View>: View {
     }
     .buttonStyle(PlusPress())
     // With nothing in it there's none.
-    .contextMenu { menu }
+    .contextMenu { if Choices.self != EmptyView.self { Held { menu } } }
     .modifier(PlusDrags(on: drags, face: face))
     .menuOrder(.fixed)
     .accessibilityLabel(name)
