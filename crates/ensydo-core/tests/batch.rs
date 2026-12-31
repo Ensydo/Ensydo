@@ -2022,6 +2022,36 @@ fn when_a_time_and_a_deadline_go_to_each() {
 }
 
 #[test]
+fn when_someday_and_its_undo_keep_when_a_repeat_ends() {
+    let monthly = json!({
+        "start": { "date": "2026-12-20", "time": null },
+        "repeat": { "freq": "monthly", "interval": 1 },
+        "repeatEnd": { "until": "2027-12-31" }
+    });
+    for edit in ["someday", "noStart", "clear"] {
+        let mut w = world(
+            &[
+                list("l1"),
+                item("r", "l1", &monthly),
+                item(
+                    "b",
+                    "l1",
+                    &json!({ "start": { "date": "2026-12-21", "time": null } }),
+                ),
+            ],
+            &json!("unset"),
+        );
+        let notes = w.batch(when(&["r", "b"], &json!({ "edit": edit })));
+        done_well(&notes);
+        assert_eq!(w.fields("r")["repeat"], Value::Null, "{edit}");
+        done_well(&undo(&mut w, &undoable(&notes)));
+        for key in ["start", "repeat", "repeatEnd"] {
+            assert_eq!(w.fields("r")[key], monthly[key], "{edit}: {key}");
+        }
+    }
+}
+
+#[test]
 fn when_clear_takes_every_date_away() {
     let mut w = world(
         &[
