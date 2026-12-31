@@ -23,9 +23,11 @@ use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::{Event as ScreensEvent, Language};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
+use ensydo_kernel::js::stringify;
 use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_kernel::sync::transport::Method;
+use ensydo_types::payload::parse_payload;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -87,6 +89,16 @@ fn says(answer: &Value) -> Answer {
     }
 }
 
+/// A written record's payload parses.
+fn parses(record: &LocalRecord, now: i64) {
+    if let Some(payload) = &record.payload {
+        let json = stringify(&Value::Object(payload.clone()));
+        if let Err(e) = parse_payload(&json, now) {
+            panic!("{}: {e}: {json}", record.id);
+        }
+    }
+}
+
 impl World {
     /// The task `t` in list `l1` with a subtask, the task `u` in `l2` (its parent is in another
     /// list, so it's no subtask), the engine open and the screens started.
@@ -127,7 +139,7 @@ impl World {
                 "item",
                 &json!({"title": "Plan the party", "order": "a0", "body": "Forty\npeople",
                     "checklist": {"c": {"t": "00000000100aadev1",
-                        "fields": {"text": "Pick a date", "order": "a0", "done": false}}}}),
+                        "fields": {"text": "Pick a date", "order": "a0", "done": null}}}}),
             ),
             record(
                 "s",
@@ -310,6 +322,7 @@ impl World {
                     .collect();
                 if conflicts.is_empty() {
                     for row in rows {
+                        parses(&row.record, self.now);
                         self.records
                             .insert(row.record.id.clone(), row.record.clone());
                     }
@@ -1512,6 +1525,29 @@ fn a_task_moves_with_its_subtasks_checked_off_and_back() {
     assert_eq!(live(&w, "Plan the party"), ("l1".to_owned(), false));
     let parent = w.fields_of("Buy tickets")["parent"].clone();
     assert_eq!(parent, w.stored_task("Plan the party").id, "still under it");
+}
+
+/// A start put back on a task that had neither Someday nor This Evening, also from a
+/// kept row with nulls: the store takes only what parses (`parses`).
+#[test]
+fn undoing_a_start_puts_back_someday_and_the_evening_of_a_task_without_them() {
+    let mut w = World::for_changes();
+    let shown = w.proposed(json!([{"task": "Paint the shed", "start": "2026-12-20"}]));
+    assert!(w.fields_of("Paint the shed").get("someday").is_none());
+    w.change(all_on(shown));
+    let kept: Value = serde_json::from_str(&w.meta[UNDO]).unwrap();
+    assert_eq!(kept["tasks"][0]["day"]["someday"], Value::Null);
+    let (at, back) = w.last();
+    let undone = w.undo(at, back);
+    assert!(
+        matches!(undone, Outcome::Undone { left: 0, .. }),
+        "{undone:?}"
+    );
+    let task = w.fields_of("Paint the shed");
+    for key in ["someday", "evening"] {
+        assert!(matches!(task.get(key), None | Some(Value::Bool(false))));
+    }
+    assert_eq!(task["start"], Value::Null);
 }
 
 #[test]

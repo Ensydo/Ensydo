@@ -23,8 +23,10 @@ use ensydo_core::screens::views::ViewKind;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
+use ensydo_kernel::js::stringify;
 use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
+use ensydo_types::payload::parse_payload;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -46,6 +48,16 @@ struct World {
     asked: u32,
     /// Writes of a task with this title fail (a full disk).
     broken: Option<&'static str>,
+}
+
+/// A written record's payload parses.
+fn parses(record: &LocalRecord, now: i64) {
+    if let Some(payload) = &record.payload {
+        let json = stringify(&Value::Object(payload.clone()));
+        if let Err(e) = parse_payload(&json, now) {
+            panic!("{}: {e}: {json}", record.id);
+        }
+    }
 }
 
 impl World {
@@ -239,6 +251,7 @@ impl World {
                     .collect();
                 if conflicts.is_empty() {
                     for row in rows {
+                        parses(&row.record, self.now);
                         self.records
                             .insert(row.record.id.clone(), row.record.clone());
                     }
@@ -2082,7 +2095,7 @@ fn field(w: &World, id: &str, key: &str) -> Value {
 #[test]
 fn undo_of_a_done_reopens_and_puts_a_repeating_one_back_without_its_copy() {
     let line = json!({ "c1": { "t": "00000000100aadev1",
-                               "fields": { "text": "milk", "done": true, "order": "a0" } } });
+                               "fields": { "text": "milk", "done": "2026-12-15T09:00:00.000Z", "order": "a0" } } });
     let mut w = world(
         &[
             list("l1"),
@@ -2128,7 +2141,7 @@ fn undo_of_a_done_reopens_and_puts_a_repeating_one_back_without_its_copy() {
     );
     assert_eq!(
         field(&w, "r", "checklist")["c1"]["fields"]["done"],
-        json!(true)
+        json!("2026-12-15T09:00:00.000Z")
     );
     assert!(
         w.records.get(&copy).is_none_or(|r| r.payload.is_none()),
@@ -3237,7 +3250,7 @@ fn drop_on_today_evening_or_a_list_sets_the_evening_today_or_moves_it() {
         }
     ));
     done_well(&undo(&mut w, &u));
-    assert_eq!(field(&w, "a", "evening"), json!(null));
+    assert_eq!(field(&w, "a", "evening"), json!(false));
     assert_eq!(
         field(&w, "a", "start"),
         json!({ "date": "2026-12-18", "time": "09:30" })
@@ -3557,7 +3570,7 @@ fn drop_in_its_own_column_of_a_smart_board_takes_its_place_or_its_neighbours_val
     assert_eq!(field(&w, "y", "priority"), json!(2));
     assert_eq!(u.toast, Toast::DroppedPriority { level: 2 });
     done_well(&undo(&mut w, &u));
-    assert_eq!(field(&w, "y", "priority"), json!(null));
+    assert_eq!(field(&w, "y", "priority"), json!(0));
     // By hand into another column: its field, and its place there.
     w.event(Event::Screens(ScreensEvent::Hide { key: shown }));
     let (of, _) = anytime_board(
@@ -5065,4 +5078,361 @@ fn undo_of_a_tags_rename_keeps_the_tags_and_colours_that_came_since() {
         w.fields(&sid)["tagColors"],
         json!({ "work": "red", "urgent": "blue" })
     );
+}
+
+/// A task with nothing but what each has, and `more`.
+fn bare(id: &str, more: &Value) -> LocalRecord {
+    let mut r = item(id, "l1", &json!({ "order": "a0" }));
+    let fields = r.payload.as_mut().unwrap().get_mut("fields").unwrap();
+    let fields = fields.as_object_mut().unwrap();
+    fields.extend(more.as_object().unwrap().clone());
+    if more.get("kind").is_none() {
+        fields.remove("kind");
+    }
+    r
+}
+
+/// Task `a` with `more` after `e` (which writes its `key`) and its Undo: what `key` is then.
+/// The store takes only what parses (`parses`).
+fn back_from(more: &Value, key: &str, e: BatchEvent) -> Value {
+    let mut w = world(&[list("l1"), bare("a", more)], &json!(15));
+    assert!(w.fields("a").get(key).is_none(), "{key} is there");
+    let u = undoable(&w.batch(e));
+    assert!(!field(&w, "a", key).is_null(), "{key} isn't written");
+    done_well(&undo(&mut w, &u));
+    field(&w, "a", key)
+}
+
+/// `a` (and `with`) dragged from one group's column of a board to another's.
+fn dragged(from: &Value, to: &Value, with: &[&str]) -> BatchEvent {
+    serde_json::from_value(json!({
+        "event": "dropColumn", "now": NOON, "id": "a", "with": with,
+        "from": { "kind": "group", "group": from }, "to": { "kind": "group", "group": to },
+    }))
+    .unwrap()
+}
+
+/// The board's column of a priority.
+fn of_priority(priority: u8) -> Value {
+    json!({ "kind": "priority", "priority": priority })
+}
+
+#[test]
+fn undo_puts_back_the_kind_of_a_task_without_one() {
+    let e = turn(ItemKind::Note, &["a"], &[]);
+    assert_eq!(back_from(&json!({}), "kind", e), json!("task"));
+}
+
+#[test]
+fn undo_puts_back_the_priority_of_a_task_without_one() {
+    let priority = |ids: &[&str]| BatchEvent::Priority {
+        now: NOON,
+        ids: ids.iter().map(|&s| s.into()).collect(),
+        priority: 2,
+    };
+    for e in [
+        priority(&["a"]),
+        quick("a", "p3"),
+        dragged(&of_priority(0), &of_priority(2), &[]),
+        dragged(&of_priority(0), &of_priority(2), &["gone"]),
+    ] {
+        assert_eq!(back_from(&json!({}), "priority", e), json!(0));
+    }
+}
+
+#[test]
+fn undo_puts_back_someday_of_a_task_without_it() {
+    let e = when(&["a"], &json!({ "edit": "someday" }));
+    assert_eq!(back_from(&json!({}), "someday", e), json!(false));
+}
+
+#[test]
+fn undo_puts_back_the_evening_of_a_task_without_it() {
+    let dropped = BatchEvent::DropToday {
+        now: NOON,
+        id: "a".into(),
+        to: TodayDrop::Evening,
+    };
+    let picked = when(
+        &["a"],
+        &json!({ "edit": "quick", "date": "2026-12-16", "evening": true }),
+    );
+    for e in [dropped, picked] {
+        assert_eq!(back_from(&json!({}), "evening", e), json!(false));
+    }
+}
+
+#[test]
+fn undo_puts_back_the_reminders_of_a_task_without_any() {
+    let timed = BatchEvent::Date {
+        now: NOON,
+        ids: vec!["a".into()],
+        start: Some(json!({ "date": "2026-12-20", "time": "18:00" })),
+    };
+    assert_eq!(back_from(&json!({}), "reminders", timed), json!([]));
+}
+
+#[test]
+fn undo_puts_back_the_deadline_reminders_of_a_task_without_any() {
+    let e = when(
+        &["a"],
+        &json!({ "edit": "reminder", "which": "deadline", "minutes": 60, "on": true }),
+    );
+    let due = json!({ "deadline": { "date": "2026-12-20", "time": "18:00" } });
+    assert_eq!(back_from(&due, "deadlineReminders", e), json!([]));
+}
+
+#[test]
+fn undo_puts_back_the_tags_of_a_task_without_any() {
+    let e = dragged(
+        &json!({ "kind": "noTag" }),
+        &json!({ "kind": "tag", "tag": "Home" }),
+        &[],
+    );
+    assert_eq!(back_from(&json!({}), "tags", e), json!([]));
+}
+
+#[test]
+fn undo_of_a_wont_do_puts_back_cancelled_of_a_task_without_it() {
+    let e = BatchEvent::WontDo {
+        now: NOON,
+        ids: vec!["a".into()],
+        series: false,
+    };
+    let done = json!({ "completedAt": "2026-12-01T10:00:00.000Z" });
+    assert_eq!(back_from(&done, "cancelled", e), json!(false));
+}
+
+#[test]
+fn undo_of_a_date_puts_back_a_start_that_may_be_null_as_null() {
+    let e = BatchEvent::Date {
+        now: NOON,
+        ids: vec!["a".into()],
+        start: Some(json!({ "date": "2026-12-20", "time": null })),
+    };
+    assert_eq!(back_from(&json!({}), "start", e), Value::Null);
+}
+
+#[test]
+fn undo_of_a_move_into_a_notebook_puts_back_the_kind_of_a_task_without_one() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            bare("a", &json!({})),
+            bare("a1", &json!({ "parent": "a" })),
+        ],
+        &json!("unset"),
+    );
+    let u = undoable(&w.batch(BatchEvent::Move {
+        now: NOON,
+        ids: vec!["a".into()],
+        list_id: "l2".into(),
+        section: None,
+        notebook: true,
+        members: None,
+    }));
+    let kinds = |w: &World, list: &str| -> Vec<Value> {
+        let all = in_list(w, list);
+        all.iter().map(|f| f["kind"].clone()).collect()
+    };
+    assert_eq!(kinds(&w, "l2"), vec![json!("note"), json!("note")]);
+    done_well(&undo(&mut w, &u));
+    assert_eq!(kinds(&w, "l1"), vec![json!("task"), json!("task")]);
+}
+
+/// Every action with an Undo, on tasks with nothing but what each has: the store takes only what
+/// parses (`parses`), and each task reads as it did before.
+#[test]
+fn every_undo_writes_what_parses() {
+    let day = json!({ "date": "2026-12-20", "time": "18:00" });
+    let daily = json!({ "start": { "date": "2026-12-16", "time": null },
+                        "repeat": { "freq": "daily", "interval": 1 } });
+    let past = json!({ "date": "2026-12-10", "time": null });
+    let e = |more: &Value| -> BatchEvent {
+        let mut e = json!({ "now": NOON, "ids": ["a", "b"] });
+        e.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        serde_json::from_value(e).unwrap()
+    };
+    let edit = |more: &Value| when(&["a", "b"], more);
+    let column = |from: &Value, to: &Value, with: &[&str]| -> BatchEvent {
+        e(&json!({ "event": "dropColumn", "id": "a", "from": from, "to": to, "with": with }))
+    };
+    let priority =
+        |n: u8| json!({ "kind": "group", "group": { "kind": "priority", "priority": n } });
+    let none = json!({});
+    let cases: Vec<(&Value, BatchEvent)> = vec![
+        (&none, e(&json!({ "event": "complete" }))),
+        (&daily, e(&json!({ "event": "complete" }))),
+        (&none, e(&json!({ "event": "wontDo" }))),
+        (&daily, e(&json!({ "event": "wontDo" }))),
+        (&daily, e(&json!({ "event": "wontDo", "series": true }))),
+        (&daily, e(&json!({ "event": "skip" }))),
+        (&none, e(&json!({ "event": "trash" }))),
+        (&none, e(&json!({ "event": "date", "start": day }))),
+        (&daily, e(&json!({ "event": "date", "start": null }))),
+        (
+            &none,
+            e(&json!({ "event": "move", "listId": "l1", "section": "s1" })),
+        ),
+        (&none, e(&json!({ "event": "move", "listId": "l2" }))),
+        (
+            &none,
+            e(&json!({ "event": "move", "listId": "l2", "notebook": true })),
+        ),
+        (
+            &none,
+            e(&json!({ "event": "dropDay", "id": "a", "day": "today" })),
+        ),
+        (
+            &none,
+            e(&json!({ "event": "dropDay", "id": "a", "day": "later" })),
+        ),
+        (
+            &daily,
+            e(&json!({ "event": "dropDay", "id": "a", "day": "none" })),
+        ),
+        (
+            &none,
+            e(&json!({ "event": "dropToday", "id": "a", "to": "evening" })),
+        ),
+        (
+            &none,
+            e(&json!({ "event": "quick", "id": "a", "to": "tomorrow" })),
+        ),
+        (
+            &none,
+            e(&json!({ "event": "quick", "id": "a", "to": "p1" })),
+        ),
+        (&none, column(&priority(0), &priority(2), &[])),
+        (&none, column(&priority(0), &priority(2), &["b"])),
+        (
+            &none,
+            column(
+                &json!({ "kind": "noSection" }),
+                &json!({ "kind": "evening" }),
+                &[],
+            ),
+        ),
+        (&none, e(&json!({ "event": "pin" }))),
+        (&none, e(&json!({ "event": "priority", "priority": 3 }))),
+        (&none, e(&json!({ "event": "duplicate" }))),
+        (&none, e(&json!({ "event": "kind", "kind": "note" }))),
+        (
+            &none,
+            edit(&json!({ "edit": "start", "date": "2026-12-20" })),
+        ),
+        (
+            &none,
+            edit(&json!({ "edit": "quick", "date": "2026-12-16", "evening": true })),
+        ),
+        (
+            &none,
+            edit(&json!({ "edit": "time", "which": "start", "time": "09:00" })),
+        ),
+        (&none, edit(&json!({ "edit": "length", "minutes": 30 }))),
+        (
+            &none,
+            edit(&json!({ "edit": "deadline", "date": "2026-12-20" })),
+        ),
+        (&none, edit(&json!({ "edit": "someday" }))),
+        (&daily, edit(&json!({ "edit": "noStart" }))),
+        (&daily, edit(&json!({ "edit": "clear" }))),
+        (
+            &daily,
+            edit(&json!({ "edit": "reminder", "which": "start", "minutes": 60, "on": true })),
+        ),
+        (&daily, e(&json!({ "event": "toRoutine", "id": "a" }))),
+        (&none, e(&json!({ "event": "unnest", "ids": ["a1"] }))),
+    ];
+    // What a task without the field is read as.
+    let read = |w: &World, id: &str| {
+        let mut f = w.fields(id).as_object().unwrap().clone();
+        for (key, empty) in [
+            ("kind", json!("task")),
+            ("body", json!("")),
+            ("priority", json!(0)),
+            ("someday", json!(false)),
+            ("evening", json!(false)),
+            ("cancelled", json!(false)),
+            ("reminders", json!([])),
+            ("deadlineReminders", json!([])),
+            ("tags", json!([])),
+        ] {
+            assert_ne!(f.get(key), Some(&Value::Null), "{key}");
+            f.entry(key).or_insert(empty);
+        }
+        f.retain(|_, v| !v.is_null());
+        f
+    };
+    for (more, e) in cases {
+        let said = format!("{e:?} on {more}");
+        let mut w = world(
+            &[
+                list("l1"),
+                list("l2"),
+                section("s1", "l1"),
+                bare("a", more),
+                bare("b", more),
+                bare("a1", &json!({ "parent": "a" })),
+            ],
+            &json!(15),
+        );
+        let before = ["a", "b", "a1"].map(|id| read(&w, id));
+        let u = undoable(&w.batch(e));
+        done_well(&undo(&mut w, &u));
+        // (Moved back, each is there under a new id.)
+        let after = ["a", "b", "a1"].map(|id| {
+            let live = w.records.iter().find(|(_, r)| {
+                let f = r.payload.as_ref().and_then(|p| p.get("fields"));
+                r.space_id == "l1"
+                    && f.is_some_and(|f| f["title"] == json!(id) && !f["deletedAt"].is_string())
+            });
+            read(&w, live.unwrap_or_else(|| panic!("{id} is gone: {said}")).0)
+        });
+        for (before, after) in before.iter().zip(&after) {
+            for key in [
+                "title",
+                "kind",
+                "body",
+                "priority",
+                "someday",
+                "evening",
+                "cancelled",
+                "reminders",
+                "deadlineReminders",
+                "tags",
+                "start",
+                "deadline",
+                "repeat",
+                "completedAt",
+                "section",
+                "pinnedAt",
+            ] {
+                assert_eq!(after.get(key), before.get(key), "{key}: {said}");
+            }
+        }
+    }
+
+    // On what a list's page and Today show.
+    let mut w = world(
+        &[
+            list("l1"),
+            bare("a", &json!({ "order": "a0", "priority": 2, "start": day })),
+            bare("b", &json!({ "order": "a1" })),
+            bare("c", &json!({ "order": "a2", "deadline": past })),
+        ],
+        &json!(15),
+    );
+    for sort in ["priority", "due"] {
+        let u = undoable(&drop_sorted(&mut w, "b", sort, Place::Start));
+        done_well(&undo(&mut w, &u));
+        assert_eq!(field(&w, "b", "start"), Value::Null);
+        assert_eq!(field(&w, "b", "priority"), json!(0));
+    }
+    let u = undoable(&w.batch(e(&json!({ "event": "reschedule", "to": "tomorrow" }))));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(field(&w, "c", "deadline"), past);
 }
