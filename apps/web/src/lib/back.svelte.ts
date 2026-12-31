@@ -144,7 +144,7 @@ export const landed = (): Promise<void> => backing ?? Promise.resolve();
  * it open, by going forward to its entry again. Not by a new one: a page that adds an entry without
  * a tap or key has all its entries skipped by Chrome's Back, so the next one left the app (tC557qOX).
  * Another Back meanwhile took it further from its entry: `close(true)` then, and 'stay' to that
- * goes on forward.
+ * goes on forward. 'stay' to `closeLayers`: its entry is left with the others', and it gets a new one.
  *
  * `late`: pushed once the layer's first frame is drawn, not in the moment it opens. SvelteKit's
  * `pushState` reads the page's scroll position, which makes the browser work out the styles of
@@ -175,7 +175,13 @@ export function backEntry(
   const dismiss = () => {
     if (!entry) return;
     drop();
-    close(true);
+    if (close(true) === 'stay') again();
+  };
+  // Stays though its entry is gone: a new one, once what took it away has landed.
+  const again = () => {
+    hold();
+    pushed = false;
+    queueMicrotask(start);
   };
   hold();
 
@@ -198,7 +204,9 @@ export function backEntry(
       if (!gone()) return;
       // Not there yet (another Back meanwhile): closed after all, unless it stays for that too.
       drop();
-      if (close(true) === 'stay' && tries > 1) forward(tries - 1);
+      if (close(true) !== 'stay') return;
+      if (tries > 1) forward(tries - 1);
+      else again();
     });
   };
   let waits = false;
@@ -336,11 +344,11 @@ export function closeLayers(back = true, newer = true): Promise<void> {
 }
 
 /** A layer without a history entry (not on a phone), for `closeLayers`; returns its `leave`. */
-function without(close: () => void): () => void {
+function without(close: () => unknown): () => void {
   const dismiss = () => {
     layers.delete(dismiss);
     since.delete(dismiss);
-    close();
+    if (close() === 'stay') layers.add(dismiss);
   };
   layers.add(dismiss);
   since.add(dismiss);
@@ -377,11 +385,13 @@ export const backCloses = () => matchMedia(PHONE).matches;
 /**
  * Phones: Back (the gesture, Android's Back in the app) closes this sheet or dialog first, by
  * a `backEntry` while it's open. `entry`: whether it gets one (the phone drawer is a sheet up to
- * 767 px, a phone on its side). Call from a component's script.
+ * 767 px, a phone on its side). Call from a component's script. `close` returning 'stay' keeps it
+ * open with its entry (`backEntry`): Back went a step back inside it, or it can't close now. It gets
+ * true when `closeLayers` closes it, or another Back came before it was on its entry again.
  */
 export function closeOnBack(
   isOpen: () => boolean,
-  close: () => void,
+  close: (outside: boolean) => unknown,
   entry: () => boolean = backCloses,
   /** The entry pushed once its first frame is drawn (`backEntry`'s `late`) */
   late = false,
@@ -392,12 +402,15 @@ export function closeOnBack(
     const open = isOpen();
     untrack(() => {
       if (open && !leave) {
-        const closed = () => {
+        const closed = (outside: boolean) => {
+          const own = leave;
           leave = null;
-          close();
+          const answer = close(outside);
+          if (answer === 'stay') leave = own;
+          return answer;
         };
         // Elsewhere without an entry, but closed by `closeLayers` all the same.
-        leave = entry() ? backEntry(closed, late) : without(closed);
+        leave = entry() ? backEntry(closed, late) : without(() => closed(true));
       } else if (!open && leave) {
         leave();
         leave = null;

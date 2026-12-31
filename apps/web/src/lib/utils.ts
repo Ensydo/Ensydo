@@ -37,6 +37,7 @@ export const mergeTheme = {
     'dialog',
     'dialog-tall',
     'dialog-full',
+    'dialog-steps',
     // pb-safe-5, pt-safe-or-4 (kit.css "Edges of the screen and page")
     (value: string) => /^safe(-or)?-\d+$/.test(value),
   ],
