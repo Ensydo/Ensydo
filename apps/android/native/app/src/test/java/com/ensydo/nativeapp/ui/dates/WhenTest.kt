@@ -128,6 +128,12 @@ private const val DAYS_LENGTH = """{"choices":[
   "lastDay":{"date":"2015-12-19","time":null,"days":2,"word":"weekday"}}"""
 
 /** At 10:00 tomorrow for 1 h 15 min, and three days from today. */
+/** The core's `askEvery` and `askChoices`, on ([every]) or off. */
+internal fun asking(every: Int?) = reminderCard.replace(
+    "\"body\":\"\",",
+    """"body":"","askEvery":$every,"askChoices":[{"every":10,"endsAfter":120},{"every":15,"endsAfter":180},{"every":30,"endsAfter":360},{"every":60,"endsAfter":360}],""",
+)
+
 internal val lastingCard = reminderCard.replace("\"countdown\":null", "\"length\":$TIMED_LENGTH,\"countdown\":null")
 internal val daysCard = sampleCard.replace("\"countdown\":2", "\"length\":$DAYS_LENGTH,\"countdown\":2")
 
@@ -275,6 +281,8 @@ class WhenTest {
         assertEquals("""{"edit":"length","minutes":45}""", json(WhenEdit.Length(45)))
         assertEquals("""{"edit":"length","minutes":null}""", json(WhenEdit.Length(null)))
         assertEquals("""{"edit":"lengthTyped","text":"1h 15m"}""", json(WhenEdit.LengthTyped("1h 15m")))
+        assertEquals("""{"edit":"askEvery","minutes":10}""", json(WhenEdit.AskEvery(10)))
+        assertEquals("""{"edit":"askEvery","minutes":null}""", json(WhenEdit.AskEvery(null)))
         assertEquals("""{"edit":"noStart"}""", json(WhenEdit.NoStart))
         assertEquals("""{"edit":"repeat","change":{"edit":"plain","unit":"day","workdays":true}}""", json(WhenEdit.Repeat(RepeatChange.Plain("day", true))))
         assertEquals("""{"edit":"repeat","change":{"edit":"step","by":-1}}""", json(WhenEdit.Repeat(RepeatChange.Step(-1))))
@@ -328,6 +336,38 @@ class WhenTest {
         compose.waitForIdle()
         compose.onNodeWithTag("when-page").assertIsDisplayed()
         assertEquals(0, closed)
+    }
+
+    // @feature:reminders.ask-until-done
+    @Test
+    fun askUntilItsDoneIsSwitchedOnAndOff() {
+        show(asking(null))
+        compose.onNodeWithTag("tile-reminder").performScrollTo().performClick()
+        compose.onNodeWithTag("ask-how-often").assertDoesNotExist()
+        compose.onNodeWithTag("ask-until-done").performScrollTo().assertIsOff().performClick()
+        assertEquals(listOf<WhenEdit>(WhenEdit.AskEvery(10)), sent)
+    }
+
+    // @feature:reminders.ask-until-done
+    @Test
+    fun howOftenItAsksIsPicked() {
+        show(asking(10))
+        compose.onNodeWithTag("tile-reminder").performScrollTo().performClick()
+        compose.onNodeWithTag("ask-until-done").performScrollTo().assertIsOn()
+        compose.onNodeWithTag("ask-how-often").performScrollTo().performClick()
+        compose.onNodeWithTag("ask-every-page").assertIsDisplayed()
+        compose.onNodeWithTag("ask-every-30").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("reminders-page").assertIsDisplayed()
+        assertEquals(listOf<WhenEdit>(WhenEdit.AskEvery(30)), sent)
+    }
+
+    // @feature:reminders.ask-until-done
+    @Test
+    fun withoutAReminderNothingAsks() {
+        show(sampleCard)
+        compose.onNodeWithTag("tile-reminder").performScrollTo().performClick()
+        compose.onNodeWithTag("ask-until-done").assertDoesNotExist()
     }
 
     // @feature:reminders.set

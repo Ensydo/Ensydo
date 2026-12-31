@@ -1,0 +1,72 @@
+# A reminder that keeps asking until it's done or put off (BgjFBfdv): the setting, the first and the
+# second time with the app ended, on after a restart, done on another device, put off for an hour.
+other add "Take the tablets" --start soon:4 --remind 0 --ask-every 10
+other add "Feed the cat" --start soon:4 --remind 0 --ask-every 10
+wait 25000
+tap "~Take the tablets"
+wait 2000
+tap "~When"
+wait 2000
+tap "~Reminder"
+wait 1500
+shot setting
+tap ask-how-often
+wait 1500
+shot how-often
+back
+wait 1000
+theme dark
+font 1.5
+language de
+wait 4000
+shot setting-german-large-dark
+theme light
+font 1.0
+language en
+wait 3000
+app home
+wait 1000
+app kill
+wait 200000
+key NOTIFICATION
+wait 2500
+shot asked-once
+tap "Expand"
+wait 1500
+shot asked-once-open
+key BACK
+wait 590000
+key NOTIFICATION
+wait 2500
+shot asked-twice
+tap "Expand"
+wait 1500
+shot asked-twice-open
+key BACK
+# The restart takes the notifications away, not the asking.
+outside reboot
+wait 600000
+key WAKEUP
+wait 2000
+key NOTIFICATION
+wait 2500
+shot after-the-restart
+key BACK
+# Done on another device: it stops here once the app has synced.
+other done "task:Feed the cat"
+wait 5000
+app start
+wait 15000
+app home
+wait 1000
+key NOTIFICATION
+wait 2500
+shot done-elsewhere
+tap "~In an hour"
+wait 4000
+shot put-off
+key BACK
+wait 1000
+app start
+wait 6000
+shot in-the-app

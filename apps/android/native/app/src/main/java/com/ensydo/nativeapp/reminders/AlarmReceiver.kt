@@ -135,9 +135,9 @@ class AlarmReceiver : BroadcastReceiver() {
         fun done(c: Context, a: Alarm, code: Int): PendingIntent =
             broadcast(c, code * 8 + 1, Intent(DONE).putExtra(EXTRA_ID, a.id).putExtra(EXTRA_OCC, a.occ))
 
-        /** Snooze ([until]: `short` or `morning`, the core's `reminder::Snooze`) on reminder [a]'s notification [code]. */
+        /** Snooze ([until]: `short`, `hour` or `morning`, the core's `reminder::Snooze`) on reminder [a]'s notification [code]. */
         fun snooze(c: Context, a: Alarm, until: String, code: Int): PendingIntent =
-            broadcast(c, code * 8 + if (until == "morning") 4 else 2, Intent(SNOOZE).putExtra(EXTRA_ID, a.id).putExtra(EXTRA_UNTIL, until).putExtra(EXTRA_AT, a.at))
+            broadcast(c, code * 8 + when (until) { "morning" -> 4; "hour" -> 5; else -> 2 }, Intent(SNOOZE).putExtra(EXTRA_ID, a.id).putExtra(EXTRA_UNTIL, until).putExtra(EXTRA_AT, a.at))
 
         /** Others' news on notification [code] swiped away: [told] is where its events are (the core's `Told`s). */
         fun activitySeen(c: Context, told: JSONArray, code: Int): PendingIntent =

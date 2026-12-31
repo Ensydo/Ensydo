@@ -58,6 +58,7 @@ import com.ensydo.nativeapp.ui.dates.WhenContent
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.emptyCard
+import com.ensydo.nativeapp.ui.dates.asking
 import com.ensydo.nativeapp.ui.dates.reminderCard
 import com.ensydo.nativeapp.ui.dates.repeatCard
 import com.ensydo.nativeapp.ui.dates.sampleCard
@@ -274,7 +275,7 @@ class SheetsAccessibilityTest : NotesComposeTest() {
     @Test
     fun `every page of When has names`() {
         var page by mutableStateOf(WhenPage.Main)
-        val cards = mapOf(WhenPage.Repeat to repeatCard, WhenPage.Reminders to reminderCard, WhenPage.DeadlineReminders to reminderCard)
+        val cards = mapOf(WhenPage.Repeat to repeatCard, WhenPage.Reminders to reminderCard, WhenPage.DeadlineReminders to reminderCard, WhenPage.AskEvery to asking(10))
         // (With the arrow, as under the page each opens from: a wheel has no other button.)
         show { key(page) { Column { whenPages(WhenModel.parse(JSONObject(cards[page] ?: sampleCard)), page, {}, other = { _, _, _ -> null })(SheetNav({}, {}, {})) } } }
         for (p in WhenPage.entries) {

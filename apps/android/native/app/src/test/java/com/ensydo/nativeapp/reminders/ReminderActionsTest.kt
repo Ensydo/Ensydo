@@ -135,6 +135,21 @@ class ReminderActionsTest {
         assertEquals(WorkInfo.State.ENQUEUED, job()?.state)
     }
 
+    /** Put off with no core to write it yet: it's quiet for the hour, but the task's own next reminder comes. */
+    // @feature:reminders.ask-until-done
+    @Test
+    fun onePutOffDoesntAskAgainBeforeTheWrite() {
+        fun asking(at: Long, times: Int) = alarm("t1", at, "2026-12-22").put("asked", JSONObject().put("times", times).put("first", "08:00").put("now", "08:00"))
+        val book = AlarmsModel.parse(
+            JSONObject().put("screen", "alarms").put(
+                "reminders",
+                JSONArray().put(asking(now + hour / 6, 2)).put(asking(now + hour / 2, 1)).put(asking(now + hour, 5)),
+            ),
+        )!!
+        val snooze = JSONObject().put("feature", "reminder").put("event", "snooze").put("now", now).put("id", "t1").put("until", "hour")
+        assertEquals(listOf(1, 5), PendingActions.unsettled(book, listOf(PendingActions.Entry("q", snooze, 0))).map { it.asked?.times })
+    }
+
     @Test
     fun aRoutinesDoneDoesntSettleItsOtherTimes() {
         val later = alarm("h1", now + hour, "2026-12-22", source = "habit", habit = true)

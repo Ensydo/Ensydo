@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.ui.dates
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
@@ -22,15 +25,19 @@ import com.ensydo.nativeapp.reminders.NotificationsOffNote
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.PICK_GAP
 import com.ensydo.nativeapp.ui.PickGroup
 import com.ensydo.nativeapp.ui.PickPage
 import com.ensydo.nativeapp.ui.PickRow
+import com.ensydo.nativeapp.ui.PickRowView
 import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.SheetNav
 import com.ensydo.nativeapp.ui.SheetPageBody
 import com.ensydo.nativeapp.ui.SheetPages
+import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.currentRowWords
 import com.ensydo.nativeapp.ui.is24Hour
+import com.ensydo.nativeapp.ui.joinedShape
 
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CalendarX
@@ -42,11 +49,13 @@ import com.ensydo.nativeapp.ui.lucide.Timer
 /**
  * The picker's pages (`DueEditor.svelte` `Panel`), each under the one it opens from: When, the
  * start's time and any other one on a wheel, how long it takes, the deadline with a time and
- * reminders of its own, the repeat and a rule of one's own, the reminders and any other one.
+ * reminders of its own, the repeat and a rule of one's own, the reminders and any other one, and how often
+ * they ask until it's done.
  */
 enum class WhenPage {
     Main, Time, OtherTime, Duration, Repeat, CustomRepeat, Reminders, OtherReminder,
     Deadline, DeadlineTime, DeadlineOtherTime, DeadlineReminders, DeadlineOtherReminder,
+    AskEvery,
 }
 
 /** The times one tap sets (TimePanel's `SUGGESTED`). */
@@ -91,13 +100,14 @@ fun whenPages(
             WhenPage.Duration -> LengthPage(m.length, own, leaving = stack.last() != p, onEdit)
             WhenPage.Repeat -> RepeatsPage(m, own, onEdit) { open(WhenPage.CustomRepeat) }
             WhenPage.CustomRepeat -> PickPage(stringResource(R.string.duration_custom), "custom-repeat-page", own) { RepeatPage(m, onEdit) }
-            WhenPage.Reminders -> RemindersPage(m.reminders, own, deadline = false, onEdit, other?.let { { open(WhenPage.OtherReminder) } })
+            WhenPage.Reminders -> RemindersPage(m.reminders, m.ask, own, deadline = false, onEdit, { open(WhenPage.AskEvery) }, other?.let { { open(WhenPage.OtherReminder) } })
             WhenPage.OtherReminder -> other?.let { OtherReminderPage(m.reminders, own, deadline = false, it, onEdit) }
             WhenPage.Deadline -> DeadlinePage(m, own, onEdit, open)
             WhenPage.DeadlineTime -> TimePage(m.deadlineDue?.time, own, deadline = true, onEdit) { open(WhenPage.DeadlineOtherTime) }
             WhenPage.DeadlineOtherTime -> OtherTimePage(m.deadlineDue?.time, own, deadline = true, onEdit)
-            WhenPage.DeadlineReminders -> RemindersPage(m.deadlineReminders, own, deadline = true, onEdit, other?.let { { open(WhenPage.DeadlineOtherReminder) } })
+            WhenPage.DeadlineReminders -> RemindersPage(m.deadlineReminders, m.ask, own, deadline = true, onEdit, { open(WhenPage.AskEvery) }, other?.let { { open(WhenPage.DeadlineOtherReminder) } })
             WhenPage.DeadlineOtherReminder -> other?.let { OtherReminderPage(m.deadlineReminders, own, deadline = true, it, onEdit) }
+            WhenPage.AskEvery -> AskEveryPage(m.ask, own, onEdit)
         }
     }
 }
@@ -270,7 +280,7 @@ private fun remindersValue(r: Reminders): String = when (r.set.size) {
 /** The common reminders and those set, switched on and off; then any other one ([onOther]). It stays open. */
 // @feature:reminders.set
 @Composable
-private fun ColumnScope.RemindersPage(r: Reminders, nav: SheetNav, deadline: Boolean, onEdit: (WhenEdit) -> Unit, onOther: (() -> Unit)?) {
+private fun ColumnScope.RemindersPage(r: Reminders, ask: AskUntilDone, nav: SheetNav, deadline: Boolean, onEdit: (WhenEdit) -> Unit, onAsk: () -> Unit, onOther: (() -> Unit)?) {
     val words = currentRowWords()
     val locale = locale()
     PickPage(stringResource(R.string.reminders), if (deadline) "deadline-reminders-page" else "reminders-page", nav) {
@@ -293,6 +303,48 @@ private fun ColumnScope.RemindersPage(r: Reminders, nav: SheetNav, deadline: Boo
         )
         // Set, but they can't show here: "Notifications are off on this device. Turn on".
         if (r.set.isNotEmpty()) NotificationsOffNote(Modifier.padding(horizontal = 8.dp))
+        // (Nothing asks without a reminder.)
+        if (r.set.isNotEmpty() && ask.choices.isNotEmpty()) AskRows(ask, onEdit, onAsk)
         PickGroup(listOf(PickRow("no-reminders", stringResource(R.string.page_no_reminders), checked = r.set.isEmpty()) { if (r.set.isNotEmpty()) onEdit(WhenEdit.ClearReminders(deadline)) }))
     }
 }
+
+/** "Ask until it's done", and while it's on how often ([onOften] opens [AskEveryPage]). */
+// @feature:reminders.ask-until-done
+@Composable
+private fun AskRows(ask: AskUntilDone, onEdit: (WhenEdit) -> Unit, onOften: () -> Unit) {
+    val on = ask.every != null
+    val rows = if (on) 2 else 1
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PICK_GAP)) {
+        Box(Modifier.fillMaxWidth().clip(joinedShape(0, rows)).background(LocalColors.current.item)) {
+            SwitchRow(
+                stringResource(R.string.ask_until_done),
+                on,
+                "ask-until-done",
+                // (Its number and unit stay on one line.)
+                desc = ask.endsAfter?.let { stringResource(R.string.ask_until_done_hint, minutesLabel(it).replace(' ', '\u00A0')) },
+            ) { onEdit(WhenEdit.AskEvery(if (it) ask.usual else null)) }
+        }
+        ask.every?.let { PickRowView(PickRow("ask-how-often", stringResource(R.string.ask_how_often), value = minutesLabel(it), opens = true, onClick = onOften), joinedShape(1, rows)) }
+    }
+}
+
+/** How often it asks: one of the core's. */
+// @feature:reminders.ask-until-done
+@Composable
+private fun ColumnScope.AskEveryPage(ask: AskUntilDone, nav: SheetNav, onEdit: (WhenEdit) -> Unit) {
+    PickPage(stringResource(R.string.ask_how_often), "ask-every-page", nav) {
+        PickGroup(
+            ask.choices.map { (every) ->
+                PickRow("ask-every-$every", minutesLabel(every), checked = every == ask.every, choice = true) {
+                    if (every != ask.every) onEdit(WhenEdit.AskEvery(every))
+                    nav.done()
+                }
+            },
+        )
+    }
+}
+
+/** So many minutes as a length is said ("10 min", "2 h"). */
+@Composable
+private fun minutesLabel(minutes: Int): String = lengthLabel(LengthWord(0, minutes / 60, minutes % 60))
