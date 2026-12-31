@@ -40,7 +40,19 @@ struct EnsydoApp: App {
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) {
           if let url = $0.webpageURL { HomeActions.shared.link = url }
         }
+        // A list widget on the lock screen.
+        // @feature:capture.list-widget
+        .onOpenURL {
+          if let (place, store) = GlancePlace.linked($0) {
+            HomeActions.shared.wanted = .place(place, of: store)
+          }
+        }
         .onChange(of: scene, initial: true) { if scene != .inactive { session.visible(scene == .active) } }
+        // A list widget was put on the home screen, changed or taken away.
+        // @feature:capture.list-widget
+        .task(id: scene == .active) {
+          if scene == .active, let places = await PlacedWidgets.places() { session.glance(at: places) }
+        }
         // Midnight, a flight, the clock set: days are told anew.
         .onReceive(
           NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
@@ -372,8 +384,12 @@ enum Launch {
     session.onTransfers = Finishing().transfers
     session.onBackup = Finishing().backup
     session.guide.begins = guide
-    session.onGlance = { WidgetCenter.shared.reloadTimelines(ofKind: WidgetAsks.today) }
+    session.onGlance = {
+      WidgetCenter.shared.reloadTimelines(ofKind: WidgetAsks.today)
+      WidgetCenter.shared.reloadTimelines(ofKind: WidgetAsks.list)
+    }
     WidgetAsks.tickOff = { [weak session] in await session?.tickOff($0, of: $1) }
+    WidgetAsks.fill = { [weak session] in await session?.fill($0, of: $1) }
     WidgetAsks.open = { HomeActions.shared.wanted = $0 }
     // iOS holds its delegate weakly.
     kept = notices
