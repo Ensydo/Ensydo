@@ -972,14 +972,52 @@ private struct Choice: View {
   }
 }
 
-/// The quick days, joined.
+/// The quick days, joined. Their words are all one size: the largest up to the chosen one at which
+/// the longest fits its tile.
 private struct QuickRow<Tiles: View>: View {
   @ViewBuilder let tiles: Tiles
 
   var body: some View {
-    HStack(spacing: 2) { tiles }
-      .fixedSize(horizontal: false, vertical: true)
-      .clipShape(.rect(cornerRadius: Corner.card, style: .continuous))
+    ViewThatFits(in: .horizontal) {
+      row
+      row.dynamicTypeSize(...DynamicTypeSize.accessibility3)
+      row.dynamicTypeSize(...DynamicTypeSize.accessibility1)
+      row.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+      row.dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+    .clipShape(.rect(cornerRadius: Corner.card, style: .continuous))
+  }
+
+  private var row: some View {
+    EvenRow { tiles }.fixedSize(horizontal: false, vertical: true)
+  }
+}
+
+/// Side by side, all as wide as each other and as tall as the tallest. Left to itself it's as wide
+/// as the widest needs, so ViewThatFits knows whether that one fits.
+private nonisolated struct EvenRow: Layout {
+  private let gap: CGFloat = 2
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard !subviews.isEmpty else { return .zero }
+    let gaps = gap * CGFloat(subviews.count - 1)
+    let widest = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+    let width = proposal.width ?? widest * CGFloat(subviews.count) + gaps
+    let each = max((width - gaps) / CGFloat(subviews.count), 0)
+    let tallest = subviews.map { $0.sizeThatFits(.init(width: each, height: nil)).height }.max() ?? 0
+    return CGSize(width: width, height: tallest)
+  }
+
+  func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    guard !subviews.isEmpty else { return }
+    let each = max((bounds.width - gap * CGFloat(subviews.count - 1)) / CGFloat(subviews.count), 0)
+    for (at, tile) in subviews.enumerated() {
+      tile.place(
+        at: CGPoint(x: bounds.minX + (each + gap) * CGFloat(at), y: bounds.minY),
+        proposal: .init(width: each, height: bounds.height))
+    }
   }
 }
 
@@ -1019,6 +1057,8 @@ private struct QuickTile<Mark: View>: View {
         if deadline { mark.foregroundStyle(look.mark) }
       }
       .padding(.horizontal, 4)
+      // Room for the icon in large text; the usual size has it already.
+      .padding(.vertical, 6)
       .frame(maxWidth: .infinity, minHeight: 56, maxHeight: .infinity)
       .contentShape(.rect)
     }
