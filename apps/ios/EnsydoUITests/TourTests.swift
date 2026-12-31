@@ -1556,6 +1556,40 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:tasks.drag-reorder
+  @MainActor func testDraggingToAnotherPart() {
+    func drag(_ title: String, to other: String, in app: XCUIApplication) {
+      let (row, end) = (app.any("open \(title)"), app.any("open \(other)"))
+      let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+      // As in `testDragging`.
+      start.press(
+        forDuration: 0.5,
+        thenDragTo: start.withOffset(CGVector(dx: 0, dy: end.frame.midY - row.frame.midY)),
+        withVelocity: .slow, thenHoldForDuration: 12)
+      look(2.5)
+    }
+    let app = launch("-demo", "YES", "-tab", "today")
+    let (plants, evening) = (app.any("open Water the plants"), app.staticTexts["This Evening"].firstMatch)
+    see(plants, "Today")
+    for _ in 0..<4 where !app.any("open Call Grandma").isHittable { app.swipeUp(velocity: .slow) }
+    look(1)
+    XCTAssertLessThan(plants.frame.minY, evening.frame.minY)
+    drag("Water the plants", to: "Call Grandma", in: app)
+    XCTAssertGreaterThan(plants.frame.minY, evening.frame.minY, "it isn't this evening's")
+
+    app.terminate()
+    let days = launch("-demo", "YES", "-tab", "upcoming")
+    let (dentist, books) = (days.any("open Dentist"), days.any("open Return the library books"))
+    see(dentist, "Upcoming")
+    for _ in 0..<4 where !books.isHittable { days.swipeUp(velocity: .slow) }
+    look(1)
+    let moving = days.any("open Fix the bike light")
+    XCTAssertLessThan(moving.frame.minY, books.frame.minY)
+    drag("Dentist", to: "Return the library books", in: days)
+    XCTAssertGreaterThan(dentist.frame.minY, moving.frame.minY, "it's still tomorrow's")
+    look(1)
+  }
+
   // @feature:views.browse-favourites
   // @feature:views.anytime
   // @feature:views.someday

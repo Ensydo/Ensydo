@@ -19,6 +19,7 @@ struct UpcomingView: View {
   @State private var line: CGFloat = 0
   @State private var goal: Goal?
   @Environment(Session.self) private var session
+  @Environment(TaskDrag.self) private var drag
   private let hub: ScreenHub
   private let tabs: AnyView
 
@@ -124,14 +125,16 @@ struct UpcomingView: View {
           rows(up.pinned, up, in: .pinned)
         }
         ForEach(groups) { g in
+          empties(up, before: g)
           // One with nothing on it has a heading while it's the day tapped.
           if g.id == groups.first(where: { ($0.date ?? "9") > empty(up) ?? "9" })?.id {
             emptyHeading(up)
           }
           heading(g)
-          if let day = up.events.under(g.date) { events(day) }
-          rows(g.rows, up, in: .init(g))
+          if let day = up.events.under(g.date) { events(day, of: g) }
+          rows(g.rows, up, in: .init(g), part: g.part)
         }
+        empties(up, before: nil)
         if !groups.contains(where: { ($0.date ?? "9") > empty(up) ?? "9" }) { emptyHeading(up) }
         ForEach(up.parts) { part in
           GroupHeading(part.key, list: part.listName, mark: part.rows.first?.listMark)
@@ -188,8 +191,16 @@ struct UpcomingView: View {
     !g.rows.isEmpty || up.events.under(g.date) != nil
   }
 
-  private func events(_ day: WeekEvents.Day) -> some View {
-    EventRows(chips: day.chips, rows: day.rows, today: day.days == 0)
+  /// The days without tasks: while one is dragged it can go there.
+  @ViewBuilder private func empties(_ up: Upcoming, before group: Upcoming.Group?) -> some View {
+    if drag.moves {
+      ForEach(up.empties(before: group)) { heading($0.group, alone: true) }
+    }
+  }
+
+  private func events(_ day: WeekEvents.Day, of g: Upcoming.Group) -> some View {
+    EventRows(
+      chips: day.chips, rows: day.rows, today: day.days == 0, part: g.part, last: g.rows.isEmpty)
   }
 
   // MARK: - The week's days
@@ -203,7 +214,7 @@ struct UpcomingView: View {
 
   /// The day tapped, when nothing is on it.
   private func empty(_ up: Upcoming) -> String? {
-    guard bare, let picked, up.options.group == "due",
+    guard bare, !drag.moves, let picked, up.options.group == "due",
       !up.groups.contains(where: { $0.date == picked && shows($0, up) })
     else { return nil }
     return picked
@@ -234,37 +245,44 @@ struct UpcomingView: View {
   }
 
   private func rows(
-    _ tasks: [TaskRow], _ up: Upcoming, in group: AddGroup?, showList: Bool = false
+    _ tasks: [TaskRow], _ up: Upcoming, in group: AddGroup?, part: DropPart? = nil,
+    showList: Bool = false
   ) -> some View {
     ForEach(tasks) {
       TaskRowView(
-        task: $0, showList: showList || up.options.group != "list", lines: up.options.lines)
+        task: $0, showList: showList || up.options.group != "list", lines: up.options.lines,
+        // Not the finished ones.
+        place: group == nil || !up.takesDrops
+          ? nil : TaskPlace(part: part, row: $0.id, last: $0.id == tasks.last?.id))
     }
     .takesPlus(tasks, in: group, of: .upcoming, at: $spot)
   }
 
-  @ViewBuilder private func heading(_ g: Upcoming.Group) -> some View {
+  /// `alone`: no tasks are under it. `pageRow` again: a row loses its insets under
+  /// `onGeometryChange`.
+  private func heading(_ g: Upcoming.Group, alone: Bool = false) -> some View {
+    title(g).takesTask(.init(part: g.part, last: alone)).pageRow().id(g.id)
+  }
+
+  @ViewBuilder private func title(_ g: Upcoming.Group) -> some View {
     switch g.kind {
     case .overdue:
       Heading(
         String(localized: "Overdue"), icon: .overdue, iconColor: Tone.destructive,
         color: Tone.destructive
-      ).id(g.id)
+      )
     case .day:
       Heading(
         Words.dayName(g.date ?? "", days: g.days ?? 0),
         hint: Words.dayHint(g.date ?? "", days: g.days ?? 0)
       )
-      .id(g.id)
       .onGeometryChange(for: Bool.self) { [line] in
         $0.frame(in: .global).minY < line - 8
       } action: { past in
         if past { passed.insert(g.id) } else { passed.remove(g.id) }
       }
-      // Set again: a row loses its insets under `onGeometryChange`.
-      .pageRow()
-    case .later: Heading(String(localized: "Later")).id(g.id)
-    case .none: Heading(String(localized: "No date")).id(g.id)
+    case .later: Heading(String(localized: "Later"))
+    case .none: Heading(String(localized: "No date"))
     }
   }
 }
