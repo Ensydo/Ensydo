@@ -115,8 +115,8 @@ private val inboxRow: BrowseRows = {
 private val smartRows: BrowseRows = {
     val c = LocalColors.current
     // The smart views under the Inbox, as the web's sidebar block: Today and Upcoming with
-    // the core's numbers, then Anytime and Someday; their icons grey, as the web's Browse
-    // has them (SidebarColumn's `grey`: only the drawer colours them).
+    // the core's numbers, then Anytime and Someday; their icons in the views' own colours,
+    // as the web's sidebar and Browse have them (WTXPwQcz).
     // @feature:views.sidebar
     for (smart in browse?.smart.orEmpty()) {
         val p = when (smart.view) {
@@ -129,7 +129,7 @@ private val smartRows: BrowseRows = {
             ui,
             "place:${smart.view}",
             stringResource(if (today) R.string.view_today else R.string.view_upcoming),
-            { mono -> GlyphMark(ListGlyph.Lucide(if (today) LucidePaths.CalendarCheck else LucidePaths.CalendarRange), mono ?: c.mutedForeground) },
+            { mono -> GlyphMark(ListGlyph.Lucide(if (today) LucidePaths.CalendarCheck else LucidePaths.CalendarRange), mono ?: c.view(smart.view)) },
             smart.late,
             place == p,
             today = smart.today,
@@ -157,7 +157,7 @@ private val viewRows: BrowseRows = {
             ui,
             "place:${kind.key}",
             head.title,
-            { mono -> GlyphMark(ListGlyph.Lucide(head.icon), mono ?: c.mutedForeground) },
+            { mono -> GlyphMark(ListGlyph.Lucide(head.icon), mono ?: c.view(kind.key)) },
             offered?.late ?: 0,
             view?.kind == kind,
             tag = "place:${kind.key}",

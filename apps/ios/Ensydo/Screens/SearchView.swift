@@ -238,10 +238,10 @@ struct SearchView: View {
 
   /// As it is now; none: it's gone or put away.
   private func place(_ seen: LastView) -> Recent? {
-    func quiet(_ name: String, _ icon: Icon) -> Recent {
+    func built(_ name: String, _ icon: Icon, _ view: String) -> Recent {
       Recent(
         id: seen, name: name,
-        mark: AnyView(Glyph(icon, 18).foregroundStyle(Tone.mutedForeground)))
+        mark: AnyView(Glyph(icon, 18).foregroundStyle(Tone.view(view))))
     }
     let browse = session.browse.shown.model
     switch seen {
@@ -251,10 +251,13 @@ struct SearchView: View {
           id: seen, name: $0.name,
           mark: AnyView(ListIconView(icon: $0.icon, color: Tone.inbox, size: 18)))
       }
-    case .page(.today): return quiet(String(localized: "Today"), .calendarCheck)
-    case .page(.upcoming): return quiet(String(localized: "Upcoming"), .calendarRange)
-    case .page(.routines): return quiet(String(localized: "Routines"), .routines)
-    case .page(.assigned): return quiet(String(localized: "Assigned to me"), .assigned)
+    case .page(.today): return built(String(localized: "Today"), .calendarCheck, "today")
+    case .page(.upcoming):
+      return built(String(localized: "Upcoming"), .calendarRange, "upcoming")
+    case .page(.routines):
+      return built(String(localized: "Routines"), .routines, "routines")
+    case .page(.assigned):
+      return built(String(localized: "Assigned to me"), .assigned, "assigned")
     case .page: return nil
     case .list(let id):
       return browse?.place(id).map {

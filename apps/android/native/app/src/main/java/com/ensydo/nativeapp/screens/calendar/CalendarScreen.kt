@@ -597,7 +597,7 @@ private fun CalendarPages(
         if (shownRange[0] != range) showHead()
         shownRange[0] = range
     }
-    val head = PageHead(title, LucidePaths.CalendarRange, c.red500)
+    val head = PageHead(title, LucidePaths.CalendarRange, c.view("upcoming"))
     HeadPage(
         head,
         listOfNotNull(

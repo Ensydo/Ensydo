@@ -251,7 +251,7 @@ private fun Cell(favourites: BrowseFavourites, choice: BarChoice, shape: Shape, 
             holdLabel = stringResource(R.string.favourite_hold),
         ) {
             Column(Modifier.padding(horizontal = 6.dp, vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (choice.kind == ChoiceKind.List) PlaceMark(choice, null) else GlyphMark(placeGlyph(choice), c.foreground)
+                if (choice.kind == ChoiceKind.Filter) GlyphMark(placeGlyph(choice), c.foreground) else PlaceMark(choice, null)
                 Spacer(Modifier.height(5.dp))
                 Txt(placeLabel(choice), Type.meta, c.foreground, Modifier.fillMaxWidth(), align = TextAlign.Center)
             }

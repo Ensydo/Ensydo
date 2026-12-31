@@ -609,8 +609,8 @@ html
    root, none without a hue, a third of it for the gray tones), and the lists' names a step quieter
    (--rd-even-text). */
 
-/* The views and the Inbox have their own colours on every icon (and give the sidebar colour its
-   hues); every list's hue is its own `tint-h-*` (none: an uncoloured list, which stays grey) */
+/* The views and the Inbox have their own colours (kit.css) on every icon (and give the sidebar
+   colour its hues); every list's hue is its own `tint-h-*` (none: an uncoloured list, which stays grey) */
 html :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse']) {
   & [data-sidebar='menu-button'] {
     --rd-h: var(--tint-h);
@@ -622,21 +622,26 @@ html :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='br
     color: var(--inbox);
   }
   & [data-view-id='today'] {
-    --rd-view: var(--color-amber-500);
+    --rd-view: var(--view-today);
     --rd-view-h: 75;
   }
   & [data-view-id='upcoming'] {
-    --rd-view: var(--color-red-500);
+    --rd-view: var(--view-upcoming);
     --rd-view-h: 25;
   }
   & [data-view-id='notes'] {
-    --rd-view: var(--color-sky-600);
+    --rd-view: var(--view-notes);
     --rd-view-h: 235;
   }
   & [data-view-id='anytime'] {
+    --rd-view: var(--view-anytime);
     --rd-view-h: 185;
   }
+  & [data-view-id='someday'] {
+    --rd-view: var(--view-someday);
+  }
   & [data-view-id='assigned'] {
+    --rd-view: var(--view-assigned);
     --rd-view-h: 290;
   }
   & li[data-inbox] {
@@ -645,11 +650,6 @@ html :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='br
   & :is([data-testid='view'], li[data-inbox]) [data-sidebar='menu-button'] {
     --rd-h: var(--rd-view-h, -1);
   }
-}
-html.dark
-  :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse'])
-  [data-view-id='notes'] {
-  --rd-view: var(--color-sky-500);
 }
 
 /* The icon colour (`--rd-ic`) */
