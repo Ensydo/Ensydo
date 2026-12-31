@@ -2,6 +2,9 @@ import EnsydoKit
 import GameController
 import SwiftUI
 import UIKit
+import os
+
+let trial = Logger(subsystem: "com.ensydo.ios", category: "trial")
 
 // The keys of a connected keyboard. What a key does where is the kit's (`KeyMap`); here is who
 // hears it. A page, the open card and the app itself each say what they can do now (`.keys`), and
@@ -237,6 +240,7 @@ struct KeyLevel: ViewModifier {
         guard press.modifiers == .command, !UIResponder.composing,
           let command = KeyCommand(press.key.character)
         else { return .ignored }
+        trial.log("container \(String(describing: command))")
         return Front.command(command, in: front.view?.window) ? .handled : .ignored
       }
       .environment(\.sheetForms, front.forms)
@@ -260,7 +264,7 @@ struct KeyLevel: ViewModifier {
   }
 
   private func key(_ name: LocalizedStringKey, _ key: KeyEquivalent, _ command: KeyCommand) -> some View {
-    Button(name) { _ = Front.command(command, in: front.view?.window) }.keyboardShortcut(key)
+    Button(name) { trial.log("button \(String(describing: command))"); _ = Front.command(command, in: front.view?.window) }.keyboardShortcut(key)
   }
 
   /// Whether it's something here.
@@ -478,7 +482,7 @@ private struct KeyCatcher: UIViewRepresentable {
     }
 
     @objc private func escaped() { Front.escape(in: window) }
-    @objc private func undone() { _ = Front.command(.undo, in: window) }
+    @objc private func undone() { trial.log("keyCommand undo"); _ = Front.command(.undo, in: window) }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
       let mine = presses.filter { press in
@@ -488,7 +492,7 @@ private struct KeyCatcher: UIViewRepresentable {
           Front.escape(in: window)
           return true
         }
-        if let command = KeyCommand(key) { return Front.command(command, in: window) }
+        if let command = KeyCommand(key) { trial.log("press \(String(describing: command))"); return Front.command(command, in: window) }
         return Self.chord(key).map(taken) ?? false
       }
       if mine.count < presses.count {
