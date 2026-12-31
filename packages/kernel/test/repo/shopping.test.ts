@@ -504,6 +504,18 @@ describe('what it reads and what may fail', () => {
     expect(reads).toBe(0);
   });
 
+  /** The next read of the list syncs right after it: what's written is newer than what was read. */
+  const syncsWhileReading = (a: SyncEngine, how: 'bySpace' | 'hotOf' = 'bySpace') => {
+    const { storage } = a;
+    const reads = storage[how].bind(storage);
+    storage[how] = async (space: string) => {
+      storage[how] = reads;
+      const read = await reads(space);
+      await a.sync();
+      return read;
+    };
+  };
+
   it('keeps the newest round when a sync comes in while it is turned off', async () => {
     const { a, device, list } = await world();
     await turnOnShopping(a, list);
@@ -513,15 +525,36 @@ describe('what it reads and what may fail', () => {
     await turnOffShopping(b, list);
     await turnOnShopping(b, list);
     await b.sync();
-    const { storage } = a;
-    const bySpace = storage.bySpace.bind(storage);
-    storage.bySpace = async (space) => {
-      storage.bySpace = bySpace;
-      const read = await bySpace(space);
-      await a.sync();
-      return read;
-    };
+    syncsWhileReading(a);
     await turnOffShopping(a, list);
+    const l = await a.storage.get(list);
+    expect(l?.payload?.fields.shopping).toMatchObject({ on: false, round: 2 });
+  });
+
+  it('keeps the newest round when a sync comes in while it is turned on', async () => {
+    const { a, device, list } = await world();
+    const b = await device();
+    await syncAll(a, b);
+    await turnOnShopping(b, list);
+    await turnOffShopping(b, list);
+    await turnOnShopping(b, list);
+    await b.sync();
+    syncsWhileReading(a, 'hotOf');
+    await turnOnShopping(a, list);
+    const l = await a.storage.get(list);
+    expect(l?.payload?.fields.shopping).toMatchObject({ on: true, round: 2 });
+  });
+
+  it('keeps the newest round when a sync comes in while turning it on is undone', async () => {
+    const { a, device, list } = await world();
+    const done = await turnOnShopping(a, list);
+    const b = await device();
+    await syncAll(a, b);
+    await turnOffShopping(b, list);
+    await turnOnShopping(b, list);
+    await b.sync();
+    syncsWhileReading(a);
+    await undoShoppingOn(a, list, done);
     const l = await a.storage.get(list);
     expect(l?.payload?.fields.shopping).toMatchObject({ on: false, round: 2 });
   });
