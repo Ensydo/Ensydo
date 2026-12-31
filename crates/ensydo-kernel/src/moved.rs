@@ -735,6 +735,29 @@ fn with_mode<'a>(kept: &'a Obj, synced: Option<&Obj>) -> Cow<'a, Obj> {
     }
 }
 
+/// `kept` without the texts a restore brought (`restored`: the newest time in the backup) that
+/// weren't edited since and are older than the ones in its moved copy `cur`: like any older
+/// version, those are known there already. Two texts written apart are merged with the lines of
+/// both, and what was taken out since the backup would be back (YhUkYKgJ).
+fn without_known<'a>(cur: &Obj, kept: &'a Obj, restored: Option<&str>) -> Cow<'a, Obj> {
+    // (Stamped by its move, the copy's text may be older than it says.)
+    let Some(restored) = restored.filter(|_| has_own_times(cur)) else {
+        return Cow::Borrowed(kept);
+    };
+    let kind = type_of(kept);
+    let known = |name: &String| {
+        let t = time_of(kept, name);
+        strategy_of(kind, name) == Some(Strategy::Text)
+            && cmp_utf16(&t, restored).is_le()
+            && cmp_utf16(&t, &time_of(cur, name)).is_lt()
+    };
+    let mut out = kept.clone();
+    if let Some(Value::Object(fields)) = out.get_mut("fields") {
+        fields.retain(|name, _| !known(name));
+    }
+    Cow::Owned(out)
+}
+
 /// `mergeKept`: merges a kept record into its moved copy `to` (`mergeIntoMoved`), as an edit
 /// made here.
 async fn merge_kept<St: StorageAdapter, T: Transport, Sh: Shell>(
@@ -763,8 +786,9 @@ async fn merge_kept<St: StorageAdapter, T: Transport, Sh: Shell>(
             let Some(cur) = cur.filter(|c| type_of(c) == kind) else {
                 return Err(fail(format!("No {kind} {}", to.id)));
             };
+            let news = without_known(cur, &ready, kept.restored.as_deref());
             let merged =
-                merge_into_moved_with(cur, &ready, kept.synced.as_ref(), &texts, &mut next)?
+                merge_into_moved_with(cur, &news, kept.synced.as_ref(), &texts, &mut next)?
                     .unwrap_or_else(|| cur.clone());
             let theirs = with_mode(&ready, kept.synced.as_ref());
             let merged = engine.late_lines(merged, cur, &theirs)?;
@@ -1802,6 +1826,7 @@ mod tests {
             partial: None,
             local: None,
             copies: None,
+            restored: None,
         };
         let list = [
             kept("t", json!({ "type": "item", "fields": {} })),
@@ -1824,6 +1849,43 @@ mod tests {
 
     fn field<'a>(p: &'a Obj, name: &str) -> Option<&'a Value> {
         p.get("fields").and_then(|f| f.get(name))
+    }
+
+    /// A restored text counts as known only if it wasn't edited since and the copy's is newer, by a
+    /// time of its own (YhUkYKgJ).
+    #[test]
+    fn a_restored_text_is_known_where_the_moved_one_is_newer() {
+        let (early, old, now, late) = (
+            "00000000050aadev1",
+            "00000000100aadev1",
+            "00000000200aadev2",
+            "00000000300aadev1",
+        );
+        let task = |t: &str, body: Option<&str>, ts: Value| {
+            let mut fields = json!({ "title": "one", "formerIds": ["x"] });
+            if let Some(body) = body {
+                fields["body"] = json!(body);
+            }
+            let p = json!({ "type": "item", "schema": 1, "t": t, "ts": ts, "fields": fields });
+            p.as_object().cloned().unwrap()
+        };
+        let moved = |body, at: &str| task(early, body, json!({ "body": at, "formerIds": late }));
+        let kept = |at: &str| task(early, Some("out\nstays"), json!({ "body": at }));
+        let has = |cur: &Obj, kept: &Obj, restored: Option<&str>| {
+            let news = without_known(cur, kept, restored);
+            assert_eq!(fields_of(&news)["title"], "one");
+            fields_of(&news).contains_key("body")
+        };
+        assert!(!has(&moved(Some("stays"), now), &kept(old), Some(old)));
+        // Never restored; edited since; the newer one, or as new; nothing there.
+        assert!(has(&moved(Some("stays"), now), &kept(old), None));
+        assert!(has(&moved(Some("stays"), late), &kept(now), Some(old)));
+        assert!(has(&moved(Some("stays"), old), &kept(now), Some(now)));
+        assert!(has(&moved(Some("stays"), old), &kept(old), Some(old)));
+        assert!(has(&moved(None, now), &kept(old), Some(old)));
+        // Every value stamped by the move of an old app: nobody knows how old the text is.
+        let stamped = task(late, Some("stays"), json!({}));
+        assert!(has(&stamped, &kept(old), Some(old)));
     }
 
     #[test]

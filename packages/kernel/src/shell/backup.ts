@@ -88,7 +88,7 @@ export async function writeBackup(
   await add(MANIFEST, new TextEncoder().encode(JSON.stringify(manifest)));
   await add(
     RECORDS,
-    encode(contents.records.map((r) => [r.space_id, r.id, r.key_id, r.ciphertext])),
+    encode(contents.records.map((r) => [r.space_id, r.id, r.key_id, r.ciphertext, !!r.sent])),
   );
   let files = 0;
   let missing = 0;
@@ -208,7 +208,8 @@ function parseRecords(data: Uint8Array): BackupRecord[] {
     const parsed = v.safeParse(RecordTupleSchema, t);
     if (!parsed.success) throw new BackupFormatError();
     const [space_id, id, key_id, ciphertext] = parsed.output;
-    return { space_id, id, key_id, ciphertext };
+    // (A fifth item since `sent` was noted, which the schema leaves out.)
+    return { space_id, id, key_id, ciphertext, sent: (t as unknown[])[4] === true };
   });
 }
 
