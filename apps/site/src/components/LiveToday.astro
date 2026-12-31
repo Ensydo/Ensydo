@@ -1,0 +1,1169 @@
+---
+/**
+ * The hero's phone, alive: the app's Today drawn in HTML, measured off the app itself (the
+ * marketing shot `hero-phone` and the app's TaskRow, TaskCheckbox, HabitCheck, SectionHeader and
+ * phone bar), so it looks like the screenshot it replaces. A calm loop goes through a day: a
+ * routine gets a tap, a task is ticked off with the app's own check (the box pops, the tick draws,
+ * a wash of the state ink grows out of the box, the row fades and the gap closes), and + brings a
+ * new one in. Tapping a box ticks it for real. The loop pauses while someone plays and whenever the
+ * phone is off screen. Reduced motion: no loop, taps change at once.
+ *
+ * Sized like Shot's phone (`device="phone"`): the screen is the app's 390 × 844 at any width, every
+ * length in `--u` (1 app px). The same thin body, no status or gesture bar (round 4); lab builds
+ * also render round 3's bars, hidden, for `frames: old` (styles/lab/frames.css).
+ */
+import { LOCALE, langOf, pick, type Lang } from '../i18n';
+import '../styles/lab/frames.css';
+
+const LAB = !!import.meta.env.PUBLIC_SPARK;
+
+interface Props {
+  class?: string;
+  /** The page's language when not taken from the URL */
+  lang?: Lang;
+}
+const { class: cls, lang = langOf(Astro.url.pathname) } = Astro.props;
+
+// lucide-static's icons, as the app draws them (@lucide/svelte): 24 × 24, stroke 2, round.
+const ICONS = {
+  calendarCheck:
+    '<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="m9 15 2 2 4-4"/>',
+  settings2:
+    '<path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  ellipsis: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
+  chevronDown: '<path d="m6 9 6 6 6-6"/>',
+  chevronRight: '<path d="m9 18 6-6-6-6"/>',
+  repeat:
+    '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  calendarClock:
+    '<path d="M16 14v2.2l1.6 1"/><path d="M16 2v3"/><path d="M21 7.338V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h2.338"/><path d="M3 9h5.859"/><path d="M8 2v3"/><circle cx="16" cy="16" r="6"/>',
+  clockAlert:
+    '<path d="M12 6v6l4 2"/><path d="M20 12v5"/><path d="M20 21h.01"/><path d="M21.25 8.2A10 10 0 1 0 16 21.16"/>',
+  hourglass:
+    '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>',
+  rows3: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M21 9H3"/><path d="M21 15H3"/>',
+  inbox:
+    '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  calendarDays:
+    '<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M8 13h.01"/><path d="M12 13h.01"/><path d="M16 13h.01"/><path d="M8 17h.01"/><path d="M12 17h.01"/><path d="M16 17h.01"/>',
+  bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
+  refreshCw:
+    '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  rocket:
+    '<path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09"/><path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05"/>',
+  house:
+    '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  search: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+  menu: '<path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/>',
+  chevronsUpDown: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+} as const;
+type IconName = keyof typeof ICONS;
+const svg = (name: IconName, cls: string, width = 2) =>
+  `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+
+// The Ensydo tick (apps/web lib/ensydo-tick.ts): the icon's tick as a shape, drawn along its middle
+// line through a mask while a task is checked off.
+const TICK_VIEWBOX = '8.9 13.15 19 19';
+const TICK =
+  'M9.93,22.636A0.5,0.5 0 0 1 10.113,22.249L11.227,21.337L11.289,21.294L11.358,21.259L11.433,21.234L11.512,21.218L11.593,21.213L11.674,21.218L11.753,21.234L11.828,21.259L11.897,21.294L11.959,21.337L15.068,23.884L15.183,23.965L15.312,24.029L15.452,24.077L15.599,24.106L15.75,24.115L15.901,24.106L16.048,24.077L16.188,24.029L16.317,23.965L16.432,23.884L24.807,17.024L24.868,16.981L24.937,16.946L25.012,16.92L25.091,16.905L25.172,16.9L25.253,16.905L25.332,16.92L25.407,16.946L25.476,16.981L25.538,17.024L26.652,17.936A0.5,0.5 0 0 1 26.835,18.323L26.835,19.198A0.5,0.5 0 0 1 26.652,19.585L16.067,28.256A0.5,0.5 0 0 1 15.433,28.256L10.113,23.898A0.5,0.5 0 0 1 9.93,23.511Z';
+const TICK_MID = 'M8.3,19.9 L15.75,26.1 L27.6,16.4';
+
+/** A chip after a task's title: an icon and words in a tone (TaskRow's row details) */
+type Chip = { icons?: IconName[]; text: string; tone?: 'late' | 'time' | 'muted'; dot?: 'violet' | 'green' };
+type Task = { title: string; p: 0 | 1 | 2 | 3; chips?: Chip[] };
+/** `week`: a goal per week (Run 1/3): the ring is today's tick, the tally the week's count */
+type Habit = {
+  title: string;
+  tint: 'green' | 'blue' | 'violet' | 'amber';
+  count?: number;
+  goal?: number;
+  done?: boolean;
+  week?: boolean;
+};
+
+const late = (text: string): Chip => ({ icons: ['hourglass'], text, tone: 'late' });
+const at = (text: string, icon: IconName = 'bell'): Chip => ({
+  icons: icon === 'bell' ? ['calendarDays', 'bell'] : [icon],
+  text,
+  tone: 'time',
+});
+const t = pick(lang, {
+  en: {
+    label: 'Today in Ensydo, live: tap a checkbox to tick a task off',
+    today: 'Today',
+    tags: 'Tags',
+    routines: 'Routines',
+    overdue: 'Overdue',
+    reschedule: 'Reschedule',
+    inbox: 'Inbox',
+    project: 'Build a productivity app',
+    home: 'Home',
+    nav: ['Inbox', 'Today', 'Search', 'Routines', 'Browse'],
+    tick: 'Done:',
+    untick: 'Not done:',
+    habits: [
+      { title: 'Run', tint: 'green', count: 1, goal: 3, week: true },
+      { title: 'Drink water', tint: 'blue', count: 4, goal: 6 },
+      { title: 'No phone after 22:00', tint: 'violet' },
+      { title: 'Read 20 pages', tint: 'amber', done: true },
+    ] as Habit[],
+    late: { title: 'Fix the bug that hides this task', p: 3, section: 'Now', tag: 'bug' },
+    open: [
+      { title: 'Book a table for Friday', p: 0, chips: [at('12:30 PM')] },
+      { title: 'Write the quarterly report', p: 2, chips: [{ icons: ['hourglass'], text: '3 days left', tone: 'muted' }] },
+      { title: 'Yoga', p: 0, chips: [at('6:30 PM', 'refreshCw')] },
+    ] as Task[],
+    // What + brings in, one by one, as the day goes on
+    pool: [
+      { title: 'Call Grandma', p: 0, chips: [at('6:00 PM')] },
+      { title: 'Renew the passport', p: 3, chips: [{ icons: ['hourglass'], text: 'Friday', tone: 'muted' }] },
+      { title: 'Buy oat milk', p: 0, chips: [{ text: 'groceries', dot: 'green' }] },
+      { title: 'Send the invoice', p: 1, chips: [at('5:00 PM')] },
+      { title: 'Water the plants', p: 0, chips: [at('8:00 AM', 'refreshCw')] },
+      { title: 'Plan the weekend hike', p: 2 },
+    ] as Task[],
+    logo: { title: 'Pick a logo colour', p: 2, section: 'Now', tag: 'design' },
+  },
+  de: {
+    label: 'Heute in Ensydo, live: tipp auf ein Kästchen, um eine Aufgabe abzuhaken',
+    today: 'Heute',
+    tags: 'Tags',
+    routines: 'Routinen',
+    overdue: 'Überfällig',
+    reschedule: 'Neu planen',
+    inbox: 'Eingang',
+    project: 'Eine Produktivitäts-App bauen',
+    home: 'Zuhause',
+    nav: ['Eingang', 'Heute', 'Suche', 'Routinen', 'Übersicht'],
+    tick: 'Erledigt:',
+    untick: 'Nicht erledigt:',
+    habits: [
+      { title: 'Laufen', tint: 'green', count: 0, goal: 3, week: true },
+      { title: 'Wasser trinken', tint: 'blue', count: 4, goal: 6 },
+      { title: 'Kein Handy nach 22 Uhr', tint: 'violet' },
+      { title: '20 Seiten lesen', tint: 'amber', done: true },
+    ] as Habit[],
+    late: { title: 'Den Fehler beheben, der diese Aufgabe versteckt', p: 3, section: 'Jetzt', tag: 'bug' },
+    open: [
+      { title: 'Tisch für Freitag reservieren', p: 0, chips: [at('12:30')] },
+      { title: 'Quartalsbericht schreiben', p: 2, chips: [{ icons: ['hourglass'], text: 'noch 3 Tage', tone: 'muted' }] },
+      { title: 'Yoga', p: 0, chips: [at('18:30', 'refreshCw')] },
+    ] as Task[],
+    pool: [
+      { title: 'Oma anrufen', p: 0, chips: [at('18:00')] },
+      { title: 'Reisepass verlängern', p: 3, chips: [{ icons: ['hourglass'], text: 'Freitag', tone: 'muted' }] },
+      { title: 'Hafermilch kaufen', p: 0, chips: [{ text: 'einkauf', dot: 'green' }] },
+      { title: 'Rechnung verschicken', p: 1, chips: [at('17:00')] },
+      { title: 'Pflanzen gießen', p: 0, chips: [at('08:00', 'refreshCw')] },
+      { title: 'Wanderung am Wochenende planen', p: 2 },
+    ] as Task[],
+    logo: { title: 'Eine Logofarbe aussuchen', p: 2, section: 'Jetzt', tag: 'design' },
+  },
+});
+
+// The date under the title and the overdue task's day (two days ago): the build's, replaced by the
+// reader's today on load.
+const now = new Date();
+const date = new Intl.DateTimeFormat(LOCALE[lang], { weekday: 'long', month: 'long', day: 'numeric' }).format(now);
+const lateDay = new Intl.DateTimeFormat(LOCALE[lang], { month: 'short', day: 'numeric' }).format(
+  new Date(now.getTime() - 2 * 86400000),
+);
+
+const chipHtml = (c: Chip) =>
+  `<span class="chip${c.tone ? ` ${c.tone}` : ''}">${(c.icons ?? []).map((i) => svg(i, 'ci')).join('')}${
+    c.dot ? `<span class="dot ${c.dot}"></span>` : ''
+  }<span${c.tone === 'late' ? ' data-late' : ''}>${c.text}</span></span>`;
+const box = (p: number) =>
+  `<span class="box-at"><button type="button" class="box" role="checkbox" aria-checked="false" data-p="${p}"><svg viewBox="${TICK_VIEWBOX}" aria-hidden="true"><defs><mask maskUnits="userSpaceOnUse" x="0" y="5" width="40" height="40"><path class="draw" d="${TICK_MID}" pathLength="1" fill="none" stroke="#fff" stroke-width="5.6" stroke-linejoin="round"/></mask></defs><path d="${TICK}" fill="currentColor"/></svg></button></span>`;
+const row = (task: Task, extra: Chip[] = []) => {
+  const chips = [...(task.chips ?? []), ...extra];
+  return `<li class="row" data-task><div class="row-in">${box(task.p)}<div class="txt"><span class="title">${task.title}</span>${
+    chips.length ? `<span class="mgap"></span> <span class="meta">${chips.map(chipHtml).join('')}</span>` : ''
+  }</div></div></li>`;
+};
+const lateRow = row({ title: t.late.title, p: t.late.p as 3 }, [
+  late(lateDay),
+  { icons: ['rows3'], text: t.late.section, tone: 'muted' },
+  { text: t.late.tag, dot: 'violet' },
+]);
+const logoRow = row({ title: t.logo.title, p: t.logo.p as 2 }, [
+  { icons: ['rows3'], text: t.logo.section, tone: 'muted' },
+  { text: t.logo.tag, dot: 'green' },
+]);
+const navIcons: IconName[] = ['inbox', 'calendarCheck', 'search', 'repeat', 'menu'];
+---
+
+<div
+  class:list={['live', cls]}
+  data-live-today
+  data-lang={LOCALE[lang]}
+  data-pool={JSON.stringify(t.pool.map((task) => row(task)))}
+  data-tick={t.tick}
+  data-untick={t.untick}
+  role="group"
+  aria-label={t.label}
+>
+  {
+    LAB && (
+      <div class="status" aria-hidden="true">
+        <span class="time">9:41</span>
+        <span class="camera" />
+        <span class="icons">
+          <svg viewBox="0 0 16 16">
+            <path d="M14.5 1.5v13h-13z" />
+          </svg>
+          <svg viewBox="0 2.5 24 19">
+            <path d="M12 21 23.6 7C23.15 6.66 18.67 3 12 3S.85 6.66.4 7z" />
+          </svg>
+          <svg viewBox="0 0 10 16" class="battery">
+            <rect x="3" y="0" width="4" height="2" rx="0.6" />
+            <rect x="1" y="1.5" width="8" height="14.5" rx="1.6" />
+          </svg>
+        </span>
+      </div>
+    )
+  }
+  <div class="screen">
+    <div class="app">
+      <header>
+        <Fragment set:html={svg('calendarCheck', 'today-icon')} />
+        <h3>{t.today}</h3>
+        <span class="tools" aria-hidden="true">
+          <Fragment set:html={svg('settings2', 'tool')} />
+          <Fragment set:html={svg('ellipsis', 'tool')} />
+        </span>
+        <p class="date" data-date>{date}</p>
+      </header>
+      <div class="tags" aria-hidden="true">
+        <Fragment set:html={svg('tag', 'tag-icon')} />
+        <span>{t.tags}</span>
+        <Fragment set:html={svg('chevronDown', 'tag-chev')} />
+      </div>
+
+      <section class="sec" style="--sec: var(--fg)">
+        <div class="head">
+          <Fragment set:html={svg('chevronDown', 'chev')} />
+          <Fragment set:html={svg('repeat', 'sec-icon')} />
+          <h4>{t.routines}</h4>
+          <span class="count">{t.habits.length}</span>
+          <span class="line"></span>
+          <span class="end"><Fragment set:html={svg('plus', 'end-plus', 1.5)} /></span>
+        </div>
+        <ul>
+          {
+            t.habits.map((h) => (
+              <li class="row habit">
+                <div class="row-in">
+                  <span class="box-at">
+                    <button
+                      type="button"
+                      class={`ring ${h.tint}`}
+                      data-count={h.count}
+                      data-goal={h.goal}
+                      data-week={h.week ? '' : undefined}
+                      data-done={h.done ? '' : undefined}
+                      role={h.goal && !h.week ? undefined : 'checkbox'}
+                      aria-checked={h.goal && !h.week ? undefined : h.done ? 'true' : 'false'}
+                      aria-label={h.title}
+                    >
+                      <svg viewBox={TICK_VIEWBOX} aria-hidden="true">
+                        <path d={TICK} fill="currentColor" />
+                      </svg>
+                    </button>
+                  </span>
+                  <div class="txt">
+                    <span class="title">{h.title}</span>
+                    {h.goal && <span class="tally" data-tally>{`${h.count}/${h.goal}`}</span>}
+                  </div>
+                </div>
+              </li>
+            ))
+          }
+        </ul>
+      </section>
+
+      <section class="sec late" style="--sec: var(--red)" data-late-sec>
+        <div class="head">
+          <Fragment set:html={svg('chevronDown', 'chev')} />
+          <Fragment set:html={svg('clockAlert', 'sec-icon')} />
+          <h4>{t.overdue}</h4>
+          <span class="count" data-count>1</span>
+          <span class="line"></span>
+          <span class="end resched"><Fragment set:html={svg('calendarClock', 'end-icon')} />{t.reschedule}</span>
+        </div>
+        <ul data-list="late" set:html={lateRow} />
+      </section>
+
+      <section class="sec" style="--sec: var(--blue)">
+        <div class="head">
+          <Fragment set:html={svg('chevronDown', 'chev')} />
+          <Fragment set:html={svg('inbox', 'sec-icon')} />
+          <h4>{t.inbox}</h4>
+          <span class="count" data-count>{t.open.length}</span>
+          <span class="line"></span>
+          <span class="end"><Fragment set:html={svg('chevronRight', 'end-chev')} /></span>
+        </div>
+        <ul data-list="open" set:html={t.open.map((task) => row(task)).join('')} />
+      </section>
+
+      <section class="sec project" style="--sec: var(--sky)" aria-hidden="true">
+        <div class="head">
+          <Fragment set:html={svg('chevronDown', 'chev')} />
+          <Fragment set:html={svg('rocket', 'sec-icon')} />
+          <h4>{t.project}</h4>
+          <span class="count">2</span>
+          <span class="line"></span>
+          <span class="end"><Fragment set:html={svg('chevronRight', 'end-chev')} /></span>
+        </div>
+        <ul set:html={logoRow} />
+      </section>
+      <section class="sec" style="--sec: var(--green)" aria-hidden="true">
+        <div class="head">
+          <Fragment set:html={svg('chevronDown', 'chev')} />
+          <Fragment set:html={svg('house', 'sec-icon')} />
+          <h4>{t.home}</h4>
+          <span class="count">2</span>
+          <span class="line"></span>
+          <span class="end"><Fragment set:html={svg('chevronRight', 'end-chev')} /></span>
+        </div>
+      </section>
+    </div>
+
+    <span class="jump" aria-hidden="true"><Fragment set:html={svg('chevronsUpDown', 'jump-icon')} /></span>
+    <span class="fab" aria-hidden="true" data-fab><Fragment set:html={svg('plus', 'fab-icon', 2.5)} /></span>
+    <nav class="bar" aria-hidden="true">
+      {
+        t.nav.map((label, i) => (
+          <span class:list={['slot', i === 1 && 'here']}>
+            <Fragment set:html={svg(navIcons[i], 'slot-icon')} />
+            <span class="slot-label">{label}</span>
+          </span>
+        ))
+      }
+    </nav>
+    {LAB && <span class="pill" aria-hidden="true" />}
+  </div>
+</div>
+
+<script>
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, reduced.matches ? 0 : ms));
+  // The app's timings (layout.css done-wash/done-out, motion.svelte.ts): the wash 250 ms, a 150 ms
+  // hold, the row fades out in 200 ms, then the gap closes.
+  const WASH = 250;
+  const HOLD = 150;
+  const OUT = 200;
+  const CLOSE = 240;
+  const KEEP_OPEN = 3;
+  let uid = 0;
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-live-today]')) {
+    const openList = root.querySelector<HTMLUListElement>('[data-list="open"]')!;
+    const fab = root.querySelector<HTMLElement>('[data-fab]')!;
+    const pool: string[] = JSON.parse(root.dataset.pool || '[]');
+    const tickLabel = root.dataset.tick || '';
+    const untickLabel = root.dataset.untick || '';
+    const lang = root.dataset.lang;
+    let next = 0;
+    let busy = 0;
+    let pausedUntil = 0;
+    let visible = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    // The reader's today under the title, and the overdue task's day two days before
+    const today = new Date();
+    const dateEl = root.querySelector('[data-date]');
+    if (dateEl)
+      dateEl.textContent = new Intl.DateTimeFormat(lang, { weekday: 'long', month: 'long', day: 'numeric' }).format(
+        today,
+      );
+    const lateEl = root.querySelector('[data-late]');
+    if (lateEl)
+      lateEl.textContent = new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric' }).format(
+        new Date(today.getTime() - 2 * 86400000),
+      );
+
+    // Each tick's mask needs its own id
+    const prepare = (row: Element) => {
+      for (const mask of row.querySelectorAll('mask')) {
+        const id = `lt-tick-${uid++}`;
+        mask.id = id;
+        mask.closest('svg')?.querySelector(':scope > path')?.setAttribute('mask', `url(#${id})`);
+      }
+      for (const b of row.querySelectorAll<HTMLElement>('.box')) {
+        const title = row.querySelector('.title')?.textContent ?? '';
+        b.setAttribute('aria-label', `${tickLabel} ${title}`);
+      }
+    };
+    root.querySelectorAll('[data-task]').forEach(prepare);
+
+    const recount = (list: Element) => {
+      const sec = list.closest('.sec')!;
+      const n = list.querySelectorAll(':scope > .row:not(.leaving)').length;
+      const count = sec.querySelector('[data-count]');
+      if (count) count.textContent = String(n);
+      return n;
+    };
+
+    // Rows come and go by their height (grid rows 1fr ↔ 0fr), so the list closes up smoothly.
+    const collapse = async (el: HTMLElement) => {
+      el.classList.add('collapsed');
+      await wait(CLOSE);
+      el.remove();
+    };
+
+    const tick = async (row: HTMLElement) => {
+      busy++;
+      const list = row.parentElement!;
+      const box = row.querySelector<HTMLElement>('.box')!;
+      box.setAttribute('aria-checked', 'true');
+      box.setAttribute('aria-label', `${untickLabel} ${row.querySelector('.title')!.textContent}`);
+      row.classList.add('leaving');
+      row.dataset.checking = '';
+      recount(list);
+      await wait(WASH + HOLD + OUT);
+      // An emptied section goes with its last row (Overdue)
+      const sec = list.closest<HTMLElement>('.sec')!;
+      if (!list.querySelector(':scope > .row:not(.leaving)') && sec.dataset.lateSec !== undefined)
+        await collapse(sec);
+      else await collapse(row);
+      busy--;
+    };
+
+    const add = async () => {
+      if (!pool.length) return;
+      const tpl = document.createElement('template');
+      tpl.innerHTML = pool[next++ % pool.length];
+      const row = tpl.content.firstElementChild as HTMLElement;
+      prepare(row);
+      fab.classList.remove('press');
+      void fab.offsetWidth;
+      fab.classList.add('press');
+      await wait(200);
+      row.classList.add('collapsed');
+      openList.append(row);
+      void row.offsetHeight;
+      row.classList.remove('collapsed');
+      row.dataset.new = '';
+      recount(openList);
+      await wait(CLOSE);
+      setTimeout(() => delete row.dataset.new, 1200);
+    };
+
+    // A routine's tap: a count fills its pie and is done at its goal; a done one starts over.
+    const tapHabit = (ring: HTMLElement) => {
+      const goal = Number(ring.dataset.goal || 0);
+      const done = ring.dataset.done !== undefined;
+      let finished = false;
+      if (ring.dataset.week !== undefined) {
+        finished = !done;
+        ring.setAttribute('aria-checked', String(finished));
+        const count = Math.max(0, Number(ring.dataset.count || 0) + (finished ? 1 : -1));
+        ring.dataset.count = String(count);
+        const tally = ring.closest('.row')!.querySelector('[data-tally]');
+        if (tally) tally.textContent = `${count}/${goal}`;
+      } else if (goal) {
+        const count = done ? 0 : Number(ring.dataset.count || 0) + 1;
+        ring.dataset.count = String(count);
+        finished = count >= goal;
+        const tally = ring.closest('.row')!.querySelector('[data-tally]');
+        if (tally) tally.textContent = `${count}/${goal}`;
+      } else {
+        finished = !done;
+        ring.setAttribute('aria-checked', String(finished));
+      }
+      if (finished) ring.dataset.done = '';
+      else delete ring.dataset.done;
+      paint(ring);
+      if (finished && !reduced.matches) {
+        ring.classList.remove('pop');
+        void ring.offsetWidth;
+        ring.classList.add('pop');
+      }
+    };
+    const paint = (ring: HTMLElement) => {
+      const goal = Number(ring.dataset.goal || 0);
+      const count = Number(ring.dataset.count || 0);
+      const pie = goal && ring.dataset.week === undefined && ring.dataset.done === undefined;
+      ring.style.setProperty('--fill', pie ? `${(count / goal) * 360}deg` : '0deg');
+    };
+    root.querySelectorAll<HTMLElement>('.ring').forEach(paint);
+
+    root.addEventListener('click', (e) => {
+      const target = e.target as Element;
+      const ring = target.closest<HTMLElement>('.ring');
+      const box = target.closest<HTMLElement>('.box');
+      if (!ring && !box) return;
+      pausedUntil = Date.now() + 7000;
+      if (ring) return tapHabit(ring);
+      const row = box!.closest<HTMLElement>('.row')!;
+      if (row.dataset.checking !== undefined) return;
+      tick(row).then(() => {
+        if (openList.children.length < KEEP_OPEN && !timer) schedule(1600);
+      });
+    });
+
+    // The loop: every few seconds a routine gets its tap or a task is ticked off, and + tops the
+    // Inbox up again.
+    let step = 0;
+    const loop = async () => {
+      timer = undefined;
+      if (!visible || document.hidden) return;
+      if (Date.now() < pausedUntil || busy) return schedule(1200);
+      const rings = [...root.querySelectorAll<HTMLElement>('.ring[data-goal]:not([data-done])')];
+      const rows = [...openList.querySelectorAll<HTMLElement>(':scope > .row:not(.leaving)')];
+      if (step++ % 3 === 0 && rings.length) {
+        tapHabit(rings[0]);
+      } else if (rows.length) {
+        await tick(rows[step % 4 === 1 ? Math.min(1, rows.length - 1) : 0]);
+        await wait(450);
+        while (openList.children.length < KEEP_OPEN && Date.now() >= pausedUntil) {
+          await add();
+          await wait(300);
+        }
+      }
+      schedule(2600);
+    };
+    const schedule = (ms: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(loop, ms);
+    };
+
+    if (!reduced.matches) {
+      new IntersectionObserver(
+        ([entry]) => {
+          visible = entry.isIntersecting;
+          if (visible && !timer) schedule(1600);
+        },
+        { threshold: 0.4 },
+      ).observe(root);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && visible && !timer) schedule(1600);
+      });
+    }
+  }
+</script>
+
+<style is:global>
+  /* The frame: Shot's phone (components/Shot.astro), so the live phone and the shots match: a thin
+     body (--phone-*, styles/tokens.css), the screen's corners concentric with it. */
+  .live {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--phone-r);
+    border: var(--phone-bezel) solid var(--phone-body);
+    box-shadow: var(--phone-shadow);
+    container-type: inline-size;
+    -webkit-tap-highlight-color: transparent;
+    /* The app's own colours (apps/web layout.css, kit.css; the tints measured off its marketing
+       shot), light */
+    --bg: #ffffff;
+    --fg: oklch(0.145 0 0);
+    --muted: oklch(0.556 0 0);
+    --meta: oklch(0.55 0.008 286);
+    --subtle: color-mix(in oklab, var(--muted) 70%, transparent);
+    --state: oklch(0.3 0.01 260);
+    --red: oklch(0.577 0.245 27.325);
+    --blue: oklch(0.546 0.245 262.9);
+    --sky: #17a9e8;
+    --green: #19b838;
+    --p3: oklch(0.637 0.237 25.331);
+    --p2: oklch(0.769 0.188 70.08);
+    --p1: oklch(0.623 0.214 259.815);
+    --p0: color-mix(in oklab, var(--fg) 30%, transparent);
+    --t-green: #19c03b;
+    --t-blue: #1084f9;
+    --t-violet: #4b40fa;
+    --t-amber: #faac1a;
+    --tint-on: #151519;
+    --bar: #ffffff;
+    --bar-here: #f1f1f1;
+    --bar-ink: #535353;
+    --jump: #ffffff;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: 'Inter Variable', sans-serif;
+    font-weight: 400;
+  }
+  /* The app's screen, 390 × 844 app px at any width */
+    .live .screen *,
+  .live .screen *::before,
+  .live .screen *::after {
+    box-sizing: border-box;
+  }
+  .live .screen {
+    --u: calc(100cqw / 390);
+    position: relative;
+    aspect-ratio: 390 / 844;
+    overflow: hidden;
+    border-radius: calc(var(--phone-r) - var(--phone-bezel));
+    background: var(--bg);
+    font-size: calc(16 * var(--u));
+    line-height: calc(24 * var(--u));
+  }
+  .live .screen::after {
+    content: '';
+    position: absolute;
+    z-index: 5;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: var(--phone-screen-edge);
+    pointer-events: none;
+  }
+  .live .screen svg {
+    flex: none;
+    display: block;
+  }
+  .live .app {
+    position: absolute;
+    inset: 0;
+  }
+  .live header {
+    position: relative;
+    height: calc(72 * var(--u));
+    padding: calc(12 * var(--u)) 0 0 calc(16 * var(--u));
+  }
+  .live .today-icon {
+    position: absolute;
+    left: calc(16 * var(--u));
+    top: calc(21 * var(--u));
+    width: calc(24 * var(--u));
+    height: calc(24 * var(--u));
+    color: var(--p2);
+  }
+  .live h3 {
+    position: absolute;
+    left: calc(48 * var(--u));
+    top: calc(17 * var(--u));
+    margin: 0;
+    font-size: calc(24 * var(--u));
+    line-height: calc(32 * var(--u));
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    color: var(--fg);
+  }
+  .live .tools {
+    position: absolute;
+    top: calc(23 * var(--u));
+    left: calc(314 * var(--u));
+    display: flex;
+    gap: calc(16 * var(--u));
+  }
+  .live .tool {
+    width: calc(20 * var(--u));
+    height: calc(20 * var(--u));
+  }
+  .live .date {
+    position: absolute;
+    left: calc(48 * var(--u));
+    top: calc(47 * var(--u));
+    margin: 0;
+    font-size: calc(12 * var(--u));
+    line-height: calc(16 * var(--u));
+    color: var(--muted);
+  }
+  .live .tags {
+    display: flex;
+    align-items: center;
+    gap: calc(6 * var(--u));
+    height: calc(32 * var(--u));
+    margin: calc(1 * var(--u)) 0 0 calc(4 * var(--u));
+    padding: 0 calc(12 * var(--u));
+    font-size: calc(14 * var(--u));
+    line-height: calc(20 * var(--u));
+    color: var(--muted);
+  }
+  .live .tag-icon,
+  .live .tag-chev {
+    width: calc(14 * var(--u));
+    height: calc(14 * var(--u));
+  }
+  .live .tag-chev {
+    opacity: 0.5;
+  }
+
+  /* A section: its heading (chevron, icon, name, count, the line to the end, its control), rows */
+    .live .sec {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    overflow: hidden;
+    padding: 0 calc(16 * var(--u));
+    transition:
+      grid-template-rows 240ms cubic-bezier(0.33, 1, 0.68, 1),
+      opacity 200ms ease;
+  }
+  .live .sec:first-of-type {
+    margin-top: calc(35.7 * var(--u));
+  }
+  .live .head {
+    display: flex;
+    align-items: baseline;
+    gap: calc(6 * var(--u));
+    height: calc(30 * var(--u));
+    margin-top: calc(20 * var(--u));
+    padding: calc(4 * var(--u)) 0 calc(2 * var(--u));
+    color: var(--sec);
+    font-weight: 600;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .live .sec:first-of-type .head {
+    margin-top: 0;
+  }
+  .live .chev {
+    align-self: center;
+    width: calc(16 * var(--u));
+    height: calc(16 * var(--u));
+    color: var(--muted);
+  }
+  .live .sec-icon {
+    align-self: center;
+    width: calc(16 * var(--u));
+    height: calc(16 * var(--u));
+  }
+  .live h4 {
+    margin: 0;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: calc(17 * var(--u));
+    line-height: calc(24 * var(--u));
+    font-weight: 600;
+  }
+  .live .count {
+    font-size: calc(12 * var(--u));
+    line-height: calc(16 * var(--u));
+    font-weight: 400;
+    color: var(--subtle);
+    font-variant-numeric: tabular-nums;
+  }
+  /* The hairline to the end, its bottom on the name's baseline, in the heading's colour */
+    .live .line {
+    flex: 1;
+    align-self: baseline;
+    min-width: calc(24 * var(--u));
+    height: 1px;
+    margin: 0 calc(4 * var(--u)) 0 calc(8 * var(--u));
+    background: color-mix(in oklab, var(--sec) 38%, transparent);
+  }
+  .live .end {
+    align-self: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(32 * var(--u));
+    margin-right: calc(2 * var(--u));
+    color: var(--muted);
+  }
+  .live .end-plus {
+    width: calc(16 * var(--u));
+    height: calc(16 * var(--u));
+  }
+  .live .end-chev {
+    width: calc(12 * var(--u));
+    height: calc(12 * var(--u));
+  }
+  .live .resched {
+    width: auto;
+    gap: calc(4 * var(--u));
+    margin: 0 calc(10 * var(--u)) 0 calc(14 * var(--u));
+    font-size: calc(13.3 * var(--u));
+    line-height: calc(20 * var(--u));
+    font-weight: 500;
+    color: var(--brand-text);
+  }
+  .live .end-icon {
+    width: calc(16 * var(--u));
+    height: calc(16 * var(--u));
+  }
+  .live ul {
+    list-style: none;
+    margin: 0;
+    padding: calc(6 * var(--u)) 0 0;
+    min-height: 0;
+  }
+  /* A task whose details wrap under its title: the app's row is a little taller there */
+  .live .late ul {
+    padding-top: calc(1 * var(--u));
+  }
+  .live .late .row-in {
+    padding-bottom: calc(12.7 * var(--u));
+  }
+  .live .late .meta {
+    margin-top: calc(-1.7 * var(--u));
+  }
+  .live .sec.project {
+    margin-top: calc(6 * var(--u));
+  }
+
+  /* A row (TaskRow): 7 px above and below, the box on the title's first line */
+    .live .row {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows 240ms cubic-bezier(0.33, 1, 0.68, 1);
+  }
+  .live .row.collapsed,
+  .live .sec.collapsed {
+    grid-template-rows: 0fr;
+  }
+  .live .sec.collapsed {
+    opacity: 0;
+  }
+  .live .sec.collapsed .head {
+    height: 0;
+    margin-top: 0;
+    padding: 0;
+  }
+  .live .row-in {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: calc(11 * var(--u));
+    min-height: 0;
+    overflow: hidden;
+    padding: calc(7 * var(--u)) calc(8 * var(--u));
+    border-radius: calc(8 * var(--u));
+  }
+  .live .box-at {
+    display: flex;
+    align-items: center;
+    flex: none;
+    height: calc(30 * var(--u));
+    translate: 0 -0.5px;
+  }
+  .live .txt {
+    min-width: 0;
+    flex: 1;
+    padding: calc(4 * var(--u)) 0;
+    font-size: calc(16 * var(--u));
+    line-height: calc(22 * var(--u));
+    overflow-wrap: anywhere;
+  }
+  /* The gap before the details sticks to the title, so wrapped details start flush */
+  .live .mgap {
+    padding-left: calc(3.68 * var(--u));
+  }
+  .live .meta {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    gap: calc(10 * var(--u));
+    /* The app wraps details ~24 px before the row's end (the title itself may run on) */
+    margin-right: calc(23.8 * var(--u));
+    vertical-align: middle;
+    font-size: calc(12.5 * var(--u));
+    line-height: calc(22 * var(--u));
+    font-variant-numeric: tabular-nums;
+    color: var(--meta);
+  }
+  .live .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(4 * var(--u));
+    white-space: nowrap;
+  }
+  .live .ci {
+    width: calc(12 * var(--u));
+    height: calc(12 * var(--u));
+    opacity: 0.7;
+  }
+  .live .chip.late {
+    color: var(--red);
+  }
+  .live .chip.late .ci {
+    opacity: 1;
+  }
+  .live .chip.time {
+    font-weight: 500;
+    color: var(--blue);
+  }
+  .live .dot {
+    width: calc(6 * var(--u));
+    height: calc(6 * var(--u));
+    border-radius: 50%;
+    background: var(--t-violet);
+  }
+  .live .dot.green {
+    background: var(--t-green);
+  }
+
+  /* TaskCheckbox: a 19 px box, 32 % corners, a 1.5 px ring in its priority's colour; checked, the
+     state ink with the Ensydo tick in the page colour */
+    .live .box {
+    --c: var(--p0);
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: calc(19 * var(--u));
+    height: calc(19 * var(--u));
+    padding: 0;
+    border: 0;
+    border-radius: 32%;
+    background: transparent;
+    box-shadow: inset 0 0 0 calc(1.5 * var(--u)) var(--c);
+    color: var(--bg);
+    cursor: pointer;
+    transition:
+      background-color 150ms,
+      box-shadow 150ms;
+  }
+  .live .box::after,
+  .live .ring::after {
+    content: '';
+    position: absolute;
+    inset: calc(-8 * var(--u)) calc(-12 * var(--u));
+  }
+  .live .box[data-p='3'] {
+    --c: var(--p3);
+  }
+  .live .box[data-p='2'] {
+    --c: var(--p2);
+  }
+  .live .box[data-p='1'] {
+    --c: var(--p1);
+  }
+  .live .box svg {
+    width: calc(14 * var(--u));
+    height: calc(14 * var(--u));
+    overflow: visible;
+    visibility: hidden;
+  }
+  .live .box[aria-checked='true'] {
+    background: var(--state);
+    box-shadow: none;
+  }
+  .live .box[aria-checked='true'] svg {
+    visibility: visible;
+  }
+  .live .draw {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 0;
+  }
+  .live .box:focus-visible,
+  .live .ring:focus-visible {
+    outline: 2px solid var(--state);
+    outline-offset: 2px;
+  }
+
+  /* Checked off (layout.css [data-checking]): the box bounces, the tick draws, a wash of the state
+     ink grows out of the box over the row, the row fades out, then the gap closes */
+    .live .row[data-checking] .row-in::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: color-mix(in oklab, var(--state) 16%, var(--bg));
+    clip-path: circle(0 at calc(16 * var(--u)) 50%);
+    animation: lt-wash 250ms cubic-bezier(0.3, 0, 0.2, 1) forwards;
+  }
+  .live .row[data-checking] .row-in {
+    animation: lt-fade-out 200ms cubic-bezier(0.5, 0, 0.6, 1) 400ms forwards;
+  }
+  .live .row[data-checking] .box {
+    animation: lt-pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .live .row[data-checking] .draw {
+    animation: lt-draw 170ms cubic-bezier(0.33, 1, 0.68, 1) 60ms backwards;
+  }
+  .live .row-in > * {
+    position: relative;
+  }
+  /* A new task: the row flash (layout.css), the state ink fading */
+    .live .row[data-new] .row-in::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: color-mix(in oklab, var(--state) 10%, var(--bg));
+    animation: lt-flash 1.2s ease-out forwards;
+  }
+  @keyframes lt-wash {
+    to {
+      clip-path: circle(150% at calc(16 * var(--u)) 50%);
+    }
+  }
+  @keyframes lt-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes lt-pop {
+    40% {
+      transform: scale(1.3);
+    }
+  }
+  @keyframes lt-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+  @keyframes lt-flash {
+    to {
+      opacity: 0;
+    }
+  }
+
+  /* HabitCheck (sm on a phone): a 21 px circle, a 2 px ring in the routine's colour; a count fills
+     a pie at 30 %; done, filled with the tick in the tint's ink */
+    .live .habit .box-at {
+    margin: 0 calc(-1 * var(--u));
+  }
+  .live .ring {
+    --t: var(--t-blue);
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: calc(21 * var(--u));
+    height: calc(21 * var(--u));
+    padding: 0;
+    border: calc(2 * var(--u)) solid var(--t);
+    border-radius: 50%;
+    background: conic-gradient(color-mix(in oklab, var(--t) 30%, transparent) var(--fill, 0deg), transparent 0);
+    color: var(--tint-on);
+    cursor: pointer;
+  }
+  .live .ring.green {
+    --t: var(--t-green);
+  }
+  .live .ring.violet {
+    --t: var(--t-violet);
+  }
+  .live .ring.amber {
+    --t: var(--t-amber);
+  }
+  .live .ring svg {
+    width: calc(14 * var(--u));
+    height: calc(14 * var(--u));
+    visibility: hidden;
+  }
+  .live .ring[data-done] {
+    background: var(--t);
+  }
+  .live .ring[data-done] svg {
+    visibility: visible;
+  }
+  .live .ring.pop {
+    animation: lt-pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .live .tally {
+    margin-left: calc(11 * var(--u));
+    font-size: calc(12.5 * var(--u));
+    line-height: 1;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The phone bar: the jump button, + and the pill with its five places (Today here) */
+    .live .jump {
+    position: absolute;
+    left: calc(256 * var(--u));
+    top: calc(703 * var(--u));
+    display: grid;
+    place-items: center;
+    width: calc(40 * var(--u));
+    height: calc(40 * var(--u));
+    border-radius: 50%;
+    background: var(--jump);
+    color: var(--muted);
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--fg) 6%, transparent),
+      0 calc(4 * var(--u)) calc(14 * var(--u)) rgb(0 0 0 / 0.1);
+  }
+  .live .jump-icon {
+    width: calc(18 * var(--u));
+    height: calc(18 * var(--u));
+  }
+  .live .fab {
+    position: absolute;
+    left: calc(308 * var(--u));
+    top: calc(683 * var(--u));
+    display: grid;
+    place-items: center;
+    width: calc(60 * var(--u));
+    height: calc(60 * var(--u));
+    border-radius: 50%;
+    background: var(--brand-from);
+    color: #fff;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--fg) 6%, transparent),
+      0 1px 2px rgb(0 0 0 / 0.34),
+      0 calc(8 * var(--u)) calc(24 * var(--u)) color-mix(in oklab, var(--brand-from) 45%, transparent);
+  }
+  .live .fab-icon {
+    width: calc(30 * var(--u));
+    height: calc(30 * var(--u));
+  }
+  .live .fab.press {
+    animation: lt-press 360ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes lt-press {
+    35% {
+      transform: scale(0.88);
+    }
+  }
+  .live .bar {
+    position: absolute;
+    left: calc(22 * var(--u));
+    top: calc(756 * var(--u));
+    display: flex;
+    align-items: center;
+    width: calc(346 * var(--u));
+    height: calc(66 * var(--u));
+    padding: calc(5 * var(--u)) calc(9 * var(--u));
+    border-radius: 999px;
+    background: var(--bar);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--fg) 6%, transparent),
+      0 1px 2px rgb(0 0 0 / 0.094),
+      0 calc(8 * var(--u)) calc(24 * var(--u)) rgb(0 0 0 / 0.086);
+  }
+  .live .slot {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: calc(1 * var(--u));
+    height: calc(56 * var(--u));
+    margin: 0 calc(-4 * var(--u));
+    border-radius: 999px;
+    color: var(--bar-ink);
+  }
+  .live .slot.here {
+    background: var(--bar-here);
+    color: var(--fg);
+  }
+  .live .slot-icon {
+    width: calc(26 * var(--u));
+    height: calc(26 * var(--u));
+  }
+  .live .slot-label {
+    font-size: calc(11 * var(--u));
+    line-height: calc(12.1 * var(--u));
+    font-weight: 500;
+    margin-top: calc(2 * var(--u));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .live .row,
+    .live .sec,
+    .live .box {
+      transition: none;
+    }
+    .live .row[data-checking] .row-in,
+    .live .row[data-checking] .row-in::before,
+    .live .row[data-new] .row-in::before,
+    .live .row[data-checking] .box,
+    .live .row[data-checking] .draw,
+    .live .ring.pop,
+    .live .fab.press {
+      animation: none !important;
+    }
+    .live .row[data-checking] .row-in::before,
+    .live .row[data-new] .row-in::before {
+      display: none;
+    }
+  }
+</style>

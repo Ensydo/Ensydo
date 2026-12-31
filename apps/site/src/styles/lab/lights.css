@@ -1,0 +1,216 @@
+/* Lab ideas "lights" and "herolight" (components/lab-toggles.ts, imported by views/Home.astro;
+   the lights lean into the cyan/green end of the gradient, and the hero gets a background light
+   from blue to the green-ish tint).
+
+   Every colour here is a mix of the brand tokens: --brand-from (the blue), --brand-to (the mint)
+   and their oklch middle (a cyan). Nothing hand-picked. Only the lights change: the lamps behind
+   the cards, the tiles' corner lights and the EU ring's glow. The mint stays out of the cards
+   (too much green tint otherwise): inside a card a light goes no further than
+   cyan, and chips and tints stay blue.
+
+   lights:
+   - blue: today's page, every light blue.
+   - mint: the lights alternate down the page: the features and the EU lit by a light that runs
+     from cyan into mint, the hero, privacy and pricing blue. The tiles' corners stay blue; the EU
+     ring's glow turns cyan.
+   - cyan: the gentle lean: every lamp runs from blue at its (hidden) centre into cyan where it
+     spills past its card; the tiles' corner lights fade from blue into cyan, the ring's glow cyan.
+   (Round 4's first pass also had every lamp ending in mint, and a "strong" one: the mint fringe
+   showed as green crescents above cards and a green disc around the EU ring.)
+
+   herolight (a light behind the hero's app, in place of its blue lamp):
+   - wash: one large soft light, its colour the brand gradient's diagonal: blue at the top left,
+     mint at the bottom right; its centre behind the desktop shot.
+   - pair: two overlapping lights, a blue one behind the desktop shot's upper left, a mint one
+     behind the phone.
+
+   Dark (graphite): no mint in the page's lamps, a light colour on the graphite reads as a green
+   stain: the mint lamps run cyan there. The hero light keeps a trace of mint, kept low. */
+
+:root {
+  --lt-blue: var(--brand-from);
+  --lt-cyan: color-mix(in oklch, var(--brand-from), var(--brand-to));
+  --lt-mint: var(--brand-to);
+  /* The mint lamps: cyan at the centre, mint around it */
+  --lamp-core: color-mix(in oklch, var(--lt-cyan) 26%, transparent);
+  --lamp-fringe: color-mix(in oklch, var(--lt-mint) 38%, transparent);
+  /* Where a mint lamp spills onto the open page: between cyan and mint, lower, so it reads as
+     light, not as a green crescent along a card's edge */
+  --lamp-spill: color-mix(
+    in oklch,
+    color-mix(in oklch, var(--lt-cyan), var(--lt-mint)) 26%,
+    transparent
+  );
+  /* The cyan lean: blue into cyan */
+  --run-blue: color-mix(in oklch, var(--lt-blue) 18%, transparent);
+  --run-cyan: color-mix(in oklch, var(--lt-cyan) 26%, transparent);
+  --corner-blue: color-mix(in oklch, var(--lt-blue) 14%, transparent);
+  --corner-cyan: color-mix(in oklch, var(--lt-cyan) 12%, transparent);
+  /* The EU ring's glow (today: --light-b, blue 11%) */
+  --ring-cyan: color-mix(in oklch, var(--lt-cyan) 14%, transparent);
+  /* The hero light */
+  --hero-blue: color-mix(in oklch, var(--lt-blue) 26%, transparent);
+  --hero-cyan: color-mix(in oklch, var(--lt-cyan) 28%, transparent);
+  --hero-mint: color-mix(in oklch, var(--lt-mint) 44%, transparent);
+}
+
+/* A lamp whose colour runs from its centre (--c1) through its body (--c2) to its fringe (--c3),
+   with the lamp system's eased falloff (views/Home.astro, .lamp::before), so no edge shows */
+:root:is([data-lab-lights='mint'], [data-lab-lights='cyan']) .lamp::before {
+  background: radial-gradient(
+    closest-side in oklab,
+    var(--c1),
+    color-mix(in oklab, var(--c2) 58%, transparent) 30%,
+    color-mix(in oklab, var(--c3) 26%, transparent) 58%,
+    color-mix(in oklab, var(--c3) 7%, transparent) 80%,
+    transparent
+  );
+}
+/* mint: the blue lamps keep today's tone, the features' and the EU's run cyan into mint */
+:root[data-lab-lights='mint'] .lamp {
+  --c1: var(--tone, var(--light-a));
+  --c2: var(--tone, var(--light-a));
+  --c3: var(--tone, var(--light-a));
+}
+:root[data-lab-lights='mint'] :is(#features, #eu) .lamp {
+  --c1: var(--lamp-core);
+  --c2: var(--lamp-fringe);
+  --c3: var(--lamp-spill);
+}
+/* Stacked, the EU lamp sits lower, so its fringe stays off the section's intro text */
+@media (max-width: 860px) {
+  :root[data-lab-lights='mint'] .eu-grid > .lamp {
+    --y: 40%;
+  }
+}
+:root[data-lab-lights='cyan'] .lamp {
+  --c1: var(--run-blue);
+  --c2: var(--run-cyan);
+  --c3: var(--run-cyan);
+}
+
+/* The tiles' corner lights, cyan only: blue into cyan (mint keeps today's blue corners) */
+:root[data-lab-lights='cyan'] .tile::before {
+  background: radial-gradient(
+    55% 60% at 8% 6% in oklab,
+    var(--corner-blue),
+    color-mix(in oklab, var(--corner-cyan) 70%, transparent) 42%,
+    transparent
+  );
+}
+
+/* The EU ring's glow: cyan, the gradient's middle (the stars run blue to mint around it) */
+:root:is([data-lab-lights='mint'], [data-lab-lights='cyan']) .ring::before {
+  --glow: var(--ring-cyan);
+}
+
+/* The hero light. It takes the hero lamp's place (its centre stays behind the app) and keeps to
+   the app's side of the hero: nothing of it under the headline. */
+:root[data-lab-herolight] .hero-shot > .lamp::before,
+:root[data-lab-herolight] .hero-shot > .lamp::after {
+  content: '';
+  position: absolute;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+/* wash: the brand gradient as light, faded out by an eased elliptic mask */
+:root[data-lab-herolight='wash'] .hero-shot > .lamp::before {
+  --fade: radial-gradient(
+    closest-side,
+    #000,
+    rgb(0 0 0 / 0.6) 30%,
+    rgb(0 0 0 / 0.26) 58%,
+    rgb(0 0 0 / 0.07) 80%,
+    transparent
+  );
+  left: 64%;
+  top: 50%;
+  width: 1080px;
+  height: 980px;
+  aspect-ratio: auto;
+  background: linear-gradient(
+    135deg in oklch,
+    var(--hero-blue) 25%,
+    var(--hero-cyan) 50%,
+    var(--hero-mint) 75%
+  );
+  -webkit-mask: var(--fade);
+  mask: var(--fade);
+}
+/* pair: a blue light behind the desktop shot's upper left, a mint one behind the phone */
+:root[data-lab-herolight='pair'] .hero-shot > .lamp::before,
+:root[data-lab-herolight='pair'] .hero-shot > .lamp::after {
+  aspect-ratio: 1;
+  background: radial-gradient(
+    closest-side,
+    var(--pair),
+    color-mix(in oklab, var(--pair) 55%, transparent) 30%,
+    color-mix(in oklab, var(--pair) 22%, transparent) 58%,
+    color-mix(in oklab, var(--pair) 6%, transparent) 80%,
+    transparent
+  );
+}
+:root[data-lab-herolight='pair'] .hero-shot > .lamp::before {
+  --pair: var(--hero-blue);
+  left: 48%;
+  top: 34%;
+  width: 860px;
+}
+:root[data-lab-herolight='pair'] .hero-shot > .lamp::after {
+  --pair: var(--hero-mint);
+  left: 72%;
+  top: 62%;
+  width: 760px;
+}
+/* Phones: only the phone shows; both lights sit behind it */
+@media (max-width: 640px) {
+  /* Lower than the phone's middle, so nothing of it rises to the buttons */
+  :root[data-lab-herolight='wash'] .hero-shot > .lamp::before {
+    left: 50%;
+    top: 62%;
+    width: 720px;
+    height: 780px;
+  }
+  :root[data-lab-herolight='pair'] .hero-shot > .lamp::before {
+    left: 36%;
+    top: 45%;
+    width: 600px;
+  }
+  :root[data-lab-herolight='pair'] .hero-shot > .lamp::after {
+    left: 66%;
+    top: 70%;
+    width: 600px;
+  }
+}
+
+/* The live heroes (live-a, the pick): the app sits on the folded card, so the lights go behind
+   the card (the hero is their stacking context, not the shot) and show only where they spill out
+   under the card's lower edge, around the app's foot. Wide screens only: on narrower ones the card
+   and its text, or the buttons, sit right next to the app, so the light stays off there (round 5). */
+@media (min-width: 981px) {
+  :root[data-lab-hero^='live'][data-lab-herolight] .hero.r2b {
+    isolation: isolate;
+    & .hero-shot {
+      isolation: auto;
+    }
+    & .hero-shot > .lamp {
+      display: block;
+    }
+  }
+  :root[data-lab-hero^='live'][data-lab-herolight='pair'] .hero-shot > .lamp::before {
+    left: 30%;
+    top: 62%;
+    width: 760px;
+  }
+  :root[data-lab-hero^='live'][data-lab-herolight='pair'] .hero-shot > .lamp::after {
+    left: 76%;
+    top: 66%;
+    width: 600px;
+  }
+  :root[data-lab-hero^='live'][data-lab-herolight='wash'] .hero-shot > .lamp::before {
+    left: 55%;
+    top: 68%;
+    width: 1200px;
+    height: 600px;
+  }
+}

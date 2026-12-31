@@ -1,0 +1,1252 @@
+---
+/**
+ * The key features as full sections, one after another (the "structure" lab: a carousel
+ * at the top hides most features). Each section: an eyebrow, a
+ * heading, a short text, three concrete points and one big visual, the visual alternating right
+ * and left. The visuals are the feature player's replicas (player/render.ts): the app's window on
+ * wide screens, the phone below 1000 px; each plays its small interaction once as it comes into
+ * view (reduced motion or no script: its still, the end state). Sharing shows the share dialog's
+ * screenshot.
+ *
+ * The order: Lists first (what the app is), then when (Today and the calendar), then who
+ * (sharing, which leads into the privacy section's "shared lists stay encrypted"), then Routines
+ * (the daily habit, a lighter note before the promises).
+ *
+ * Lab layouts, by `data-lab-structure` on <html> (components/lab-toggles.ts, styles/lab/structure.css
+ * for the page around it):
+ * - `full`: the four sections; the tour moves down the page, before pricing (the script moves it)
+ * - `cut`: the four sections and a closing tile (the watch, all features); no tour
+ * - `two`: Lists and Sharing, then the tour without its Lists tab
+ * - `story`: wide screens keep one visual in place (sticky) while the four texts scroll past it,
+ *   the visual changing with them; phones get the plain sections
+ * Without the attribute (r3, and every build that isn't a lab) the section isn't shown.
+ */
+import './player/player.css';
+import { guide } from '../links';
+import { langOf, localize, pick } from '../i18n';
+import { demoFor } from './player/demo';
+import { THEME_ICONS } from './theme-icons';
+import { render, type View } from './player/render';
+
+const lang = langOf(Astro.url.pathname);
+const here = (p: string) => localize(lang, p);
+const DEMO = demoFor(lang);
+const now = new Date();
+
+type Item = {
+  key: 'lists' | 'day' | 'share' | 'routines';
+  /** The replica it shows; none: a screenshot */
+  view?: View;
+  topic: string;
+  eyebrow: string;
+  title: string;
+  body: string;
+  points: string[];
+  link: string;
+  alt: string;
+};
+
+const t = pick(lang, {
+  en: {
+    eyebrow: 'Features',
+    dlg: {
+      title: (l: string) => `Share “${l}”`,
+      sub: 'People you add can see and edit its tasks.',
+      email: 'Email address',
+      add: 'Add',
+      you: 'you',
+      mail: 'mara.silva@example.com',
+      owner: 'Owner',
+      link: 'Anyone with the link',
+      linkSub: 'Off. Only the people above can open it.',
+      create: 'Create link',
+    },
+    title: 'Everything you plan, in one calm place',
+    // The app's dark mode, shown once (SCHEME): a switch for the picture, or the picture in dark
+    scheme: {
+      label: 'Show the app in',
+      light: 'Light',
+      dark: 'Dark',
+      note: 'or as your system is set',
+      point: 'Light or dark, or as your system is set',
+    },
+    items: [
+      {
+        key: 'lists',
+        view: 'lists',
+        topic: 'lists',
+        eyebrow: 'Lists',
+        title: 'Every plan gets its own list',
+        body: 'Moving house, a weekend away, the weekly shop: give each its list and split it into sections. Open any task for its notes and checklist.',
+        points: [
+          'Sections, tags and priorities',
+          'Notes, checklists and files in every task',
+          'Any list also works as a board',
+        ],
+        link: 'More about lists',
+        alt: 'Ensydo on a computer: the list “Moving to the new flat”, with a task open beside it and its checklist',
+      },
+      {
+        key: 'day',
+        view: 'calendar',
+        topic: 'calendar',
+        eyebrow: 'Today and Calendar',
+        title: 'Your tasks, right in your calendar',
+        body: 'Today gathers what’s due from every list. The calendar shows your week with your tasks in it, and with Sync your other calendars too.',
+        points: [
+          'Drag a task onto an hour, and it’s planned',
+          'Type dates in plain words: “Call Grandma 6pm”',
+          'Plan mode shows your free hours',
+        ],
+        link: 'More about the calendar',
+        alt: 'Ensydo’s calendar: a week with a few appointments, and a task just planned for 4 PM today',
+      },
+      {
+        key: 'share',
+        topic: 'sharing',
+        eyebrow: 'Sharing',
+        title: 'Plan together, in the same list',
+        body: 'Share a list with your household, a friend helping you move or a small team. Everyone sees the same tasks, and every change reaches all of you.',
+        points: [
+          'Invite by email or share a link',
+          'Assign tasks, discuss them in comments',
+          'Part of Sync. People you invite join free',
+        ],
+        link: 'How sharing works',
+        alt: 'The share dialog of a moving list: add someone by email, or share a link',
+      },
+      {
+        key: 'routines',
+        view: 'routines',
+        topic: 'routines',
+        eyebrow: 'Routines',
+        title: 'Routines, next to your tasks',
+        body: 'Reading, stretching, a glass of water: check in each day and watch the streak grow. Today shows them with the rest of your day.',
+        points: ['Daily, or a few times a week', 'Ticked off, or counted', 'On your own or together'],
+        link: 'More about routines',
+        alt: 'Four routines with their last two weeks, and today’s stretch just checked in',
+      },
+    ] as Item[],
+  },
+  de: {
+    eyebrow: 'Funktionen',
+    dlg: {
+      title: (l: string) => `„${l}“ teilen`,
+      sub: 'Wen du hinzufügst, kann ihre Aufgaben sehen und bearbeiten.',
+      email: 'E-Mail-Adresse',
+      add: 'Hinzufügen',
+      you: 'du',
+      mail: 'mara.schmidt@example.com',
+      owner: 'Besitzer',
+      link: 'Alle mit dem Link',
+      linkSub: 'Aus. Nur die Personen oben können sie öffnen.',
+      create: 'Link erstellen',
+    },
+    title: 'Alles, was du planst, an einem ruhigen Ort',
+    scheme: {
+      label: 'Die App zeigen in',
+      light: 'Hell',
+      dark: 'Dunkel',
+      note: 'oder wie dein System eingestellt ist',
+      point: 'Hell oder dunkel, oder wie dein System eingestellt ist',
+    },
+    items: [
+      {
+        key: 'lists',
+        view: 'lists',
+        topic: 'lists',
+        eyebrow: 'Listen',
+        title: 'Jeder Plan bekommt seine eigene Liste',
+        body: 'Der Umzug, ein Wochenendausflug, der Wocheneinkauf: Gib jedem Plan eine eigene Liste und unterteil sie in Abschnitte. Jede Aufgabe hat Platz für Notizen und eine Checkliste.',
+        points: [
+          'Abschnitte, Tags und Prioritäten',
+          'Notizen, Checklisten und Dateien in jeder Aufgabe',
+          'Jede Liste auch als Board',
+        ],
+        link: 'Mehr über Listen',
+        alt: 'Ensydo am Computer: die Liste „Umzug in die neue Wohnung“, daneben eine offene Aufgabe mit Checkliste',
+      },
+      {
+        key: 'day',
+        view: 'calendar',
+        topic: 'calendar',
+        eyebrow: 'Heute und Kalender',
+        title: 'Deine Aufgaben, direkt im Kalender',
+        body: '„Heute“ sammelt, was in allen Listen ansteht. Der Kalender zeigt deine Woche mit deinen Aufgaben darin, mit Sync auch deine anderen Kalender.',
+        points: [
+          'Zieh eine Aufgabe auf eine Stunde, und sie ist eingeplant',
+          'Datum und Uhrzeit einfach mitschreiben: „Oma anrufen 18 Uhr“',
+          '„Planen“ zeigt dir deine freie Zeit',
+        ],
+        link: 'Mehr über den Kalender',
+        alt: 'Der Kalender in Ensydo: eine Woche mit ein paar Terminen, dazu eine Aufgabe, gerade für heute 16 Uhr eingeplant',
+      },
+      {
+        key: 'share',
+        topic: 'sharing',
+        eyebrow: 'Teilen',
+        title: 'Gemeinsam planen, in derselben Liste',
+        body: 'Teile eine Liste mit deinem Haushalt, einer Freundin, die beim Umzug hilft, oder einem kleinen Team. Alle sehen dieselben Aufgaben, und jede Änderung kommt bei allen an.',
+        points: [
+          'Per E-Mail einladen oder einen Link teilen',
+          'Aufgaben zuweisen und in Kommentaren besprechen',
+          'Teil von Sync. Wen du einlädst, ist kostenlos dabei',
+        ],
+        link: 'So funktioniert Teilen',
+        alt: 'Der Teilen-Dialog einer Umzugsliste: jemanden per E-Mail hinzufügen oder einen Link teilen',
+      },
+      {
+        key: 'routines',
+        view: 'routines',
+        topic: 'routines',
+        eyebrow: 'Routinen',
+        title: 'Routinen, gleich neben deinen Aufgaben',
+        body: 'Lesen, Dehnen, ein Glas Wasser: Hak jeden Tag ab und sieh zu, wie deine Serie wächst. „Heute“ zeigt sie zusammen mit dem Rest deines Tages.',
+        points: ['Täglich oder ein paarmal pro Woche', 'Abgehakt oder gezählt', 'Allein oder gemeinsam'],
+        link: 'Mehr über Routinen',
+        alt: 'Vier Routinen mit ihren letzten zwei Wochen, das Dehnen von heute gerade abgehakt',
+      },
+    ] as Item[],
+  },
+});
+// The one section that shows the app's dark mode (the page itself is light only, lib/scheme.ts). Lab toggle `darkmode`:
+// `switch` a small Light/Dark switch under its points that flips its picture, `section` its
+// picture in dark with one more point, `off` neither.
+// The calendar: its picture fills the window, so dark shows no empty stretch (round 5 review)
+const SCHEME: Item['key'] = 'day';
+const X = '<svg class="fs-dlg-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>';
+const LINK =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></svg>';
+const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>';
+---
+
+<section class="fs" data-fs data-demo={JSON.stringify(DEMO)} aria-labelledby="fs-title">
+  <div class="wrap fs-head">
+    <p class="eyebrow">{t.eyebrow}</p>
+    <h2 id="fs-title">{t.title}</h2>
+  </div>
+  <div class="wrap fs-list">
+    {
+      t.items.map((it, i) => (
+        <article class:list={['fs-item', `fs-${it.key}`]} id={`fs-${it.key}`}>
+          <div class="fs-text" data-fs-step={i}>
+            <p class="eyebrow">{it.eyebrow}</p>
+            <h3>{it.title}</h3>
+            <p class="fs-body">{it.body}</p>
+            <ul class="fs-points">
+              {it.points.map((p) => (
+                <li>
+                  <Fragment set:html={CHECK} />
+                  {p}
+                </li>
+              ))}
+              {it.key === SCHEME && (
+                <li class="fs-dark-point">
+                  <Fragment set:html={CHECK} />
+                  {t.scheme.point}
+                </li>
+              )}
+            </ul>
+            {it.key === SCHEME && (
+              <div class="fs-scheme" data-fs-scheme hidden>
+                <div class="fs-seg" role="group" aria-label={t.scheme.label}>
+                  {(['light', 'dark'] as const).map((s) => (
+                    <button type="button" data-scheme={s} aria-pressed={String(s === 'light')}>
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d={THEME_ICONS[s]} />
+                      </svg>
+                      {t.scheme[s]}
+                    </button>
+                  ))}
+                </div>
+                <span class="fs-scheme-note">{t.scheme.note}</span>
+              </div>
+            )}
+            <a class="fs-link" href={here(guide(it.topic))}>
+              {it.link} <span aria-hidden="true">→</span>
+            </a>
+          </div>
+          <div class="fs-vis" data-fs-vis={i} data-view={it.view} data-scheme-shown={it.key === SCHEME ? 'light' : undefined}>
+            <span class="fs-lamp" aria-hidden="true" />
+            <div class="fs-tile">
+              {it.view ? (
+                <>
+                  <div class="fs-win" role="img" aria-label={it.alt}>
+                    <div class="fp-c desk" data-form="desk" set:html={render('desk', it.view, DEMO, 'end', now)} />
+                  </div>
+                  <div class="fs-phone" role="img" aria-label={it.alt}>
+                    <div class="fp-c phone" data-form="phone" set:html={render('phone', it.view, DEMO, 'end', now)} />
+                  </div>
+                </>
+              ) : (
+                <div class="fs-win fs-sharewin" role="img" aria-label={it.alt}>
+                  <div class="fp-c desk fs-app">
+                    <div data-share-bg set:html={render('desk', 'lists', DEMO, 'start', now)} />
+                    <div class="fs-dlg">
+                      <div class="fs-dlg-head">
+                        <b>{t.dlg.title(DEMO.lists[0]!.name)}</b>
+                        <Fragment set:html={X} />
+                      </div>
+                      <p class="fs-dlg-sub">{t.dlg.sub}</p>
+                      <div class="fs-dlg-add">
+                        <span class="fs-dlg-field">{t.dlg.email}</span>
+                        <span class="fs-dlg-btn">{t.dlg.add}</span>
+                      </div>
+                      <div class="fs-dlg-row">
+                        <span class="fs-dlg-av">{DEMO.user.initials}</span>
+                        <span class="fs-dlg-who">
+                          <b>
+                            {DEMO.user.name} <i>({t.dlg.you})</i>
+                          </b>
+                          <small>{t.dlg.mail}</small>
+                        </span>
+                        <span class="fs-dlg-role">{t.dlg.owner}</span>
+                      </div>
+                      <div class="fs-dlg-row fs-dlg-link">
+                        <span class="fs-dlg-av fs-dlg-ic">
+                          <Fragment set:html={LINK} />
+                        </span>
+                        <span class="fs-dlg-who">
+                          <b>{t.dlg.link}</b>
+                          <small>{t.dlg.linkSub}</small>
+                        </span>
+                        <span class="fs-dlg-create">{t.dlg.create}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </article>
+      ))
+    }
+  </div>
+  <!-- cut and story: the page's watch tile (Home's #watch, with the way to all features) moves
+       here (the script), as the sections' close -->
+  <div class="wrap fs-more" data-fs-more></div>
+</section>
+
+<script>
+  import { render, idPrefix, type Demo, type Form, type View } from './player/render';
+  import { play } from './player/scenes';
+  idPrefix('fs-x');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  // In step with the feature player: below 1000 the app's window gets too small, the phone shows
+  const phone = matchMedia('(max-width: 1000px)');
+  const html = document.documentElement;
+  const story = () => html.dataset.labStructure === 'story' && !phone.matches;
+  for (const root of document.querySelectorAll<HTMLElement>('[data-fs]')) {
+    root.classList.add('fs-js');
+    const demo: Demo = JSON.parse(root.dataset.demo!);
+    const now = new Date();
+    const vis = [...root.querySelectorAll<HTMLElement>('[data-fs-vis]')];
+    const steps = [...root.querySelectorAll<HTMLElement>('[data-fs-step]')];
+    const form = (): Form => (phone.matches ? 'phone' : 'desk');
+    const views = vis.map((v) => v.dataset.view as View | undefined);
+    // The reader's dates (the build's are in the page)
+    const still = (i: number) => {
+      const view = views[i];
+      if (!view) return;
+      for (const f of ['desk', 'phone'] as Form[])
+        vis[i]!.querySelector<HTMLElement>(`.fp-c.${f}`)!.innerHTML = render(f, view, demo, 'end', now);
+    };
+    const shareStill = () =>
+      root.querySelectorAll<HTMLElement>('[data-share-bg]').forEach((el) => {
+        el.innerHTML = render('desk', 'lists', demo, 'start', now);
+      });
+    views.forEach((_, i) => still(i));
+    shareStill();
+    // Zooms by width (app px across): the phones' screens fill them (390); Lists shows 920 past
+    // the sidebar (its open task cut in its empty middle); the windows showing the app's right part
+    // its main pane whole (985); story's Routines its page (935); Sharing the dialog and a margin
+    // (560, on phones 472; 760 from the sidebar's edge in a full section card)
+    const screen = root.querySelector<HTMLElement>('.fs-phone');
+    const win = root.querySelector<HTMLElement>('.fs-lists .fs-win');
+    const share = root.querySelector<HTMLElement>('.fs-sharewin');
+    const fit = () => {
+      if (screen?.clientWidth) root.style.setProperty('--kp', String(screen.clientWidth / 390));
+      if (win?.clientWidth) {
+        root.style.setProperty('--kl', String(win.clientWidth / 920));
+        root.style.setProperty('--kr', String(win.clientWidth / 985));
+        root.style.setProperty('--kq', String(win.clientWidth / 935));
+        root.style.setProperty('--kc', String(win.clientWidth / 560));
+        root.style.setProperty('--kw', String(win.clientWidth / 760));
+      }
+      if (share?.clientWidth && phone.matches) root.style.setProperty('--ks', String(share.clientWidth / 472));
+    };
+    new ResizeObserver(fit).observe(root);
+    fit();
+    // The app's dark mode, shown once (SCHEME): the switch flips its picture, crossfading where the
+    // browser has view transitions (none with reduced motion)
+    for (const sw of root.querySelectorAll<HTMLElement>('[data-fs-scheme]')) {
+      const pic = sw.closest('.fs-item')!.querySelector<HTMLElement>('[data-scheme-shown]')!;
+      const buttons = [...sw.querySelectorAll<HTMLButtonElement>('button[data-scheme]')];
+      sw.hidden = false;
+      for (const b of buttons)
+        b.addEventListener('click', () => {
+          const scheme = b.dataset.scheme!;
+          if (pic.dataset.schemeShown === scheme) return;
+          const apply = () => {
+            pic.dataset.schemeShown = scheme;
+            for (const x of buttons) x.setAttribute('aria-pressed', String(x === b));
+          };
+          if (reduced.matches || !document.startViewTransition) apply();
+          else document.startViewTransition(apply);
+        });
+    }
+    // Each visual plays its interaction once, the first time it is seen
+    const played = new Set<number>();
+    const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+    const playOnce = async (i: number) => {
+      const view = views[i];
+      if (!view || reduced.matches || played.has(i)) return;
+      played.add(i);
+      const f = form();
+      const c = vis[i]!.querySelector<HTMLElement>(`.fp-c.${f}`)!;
+      c.innerHTML = render(f, view, demo, 'start', now);
+      await sleep(250);
+      await play(view, f, c, { sleep, demo, end: () => render(f, view, demo, 'end', now) });
+    };
+    const seen = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting && !story()) void playOnce(vis.indexOf(e.target as HTMLElement));
+      },
+      { threshold: 0.6 },
+    );
+    vis.forEach((v) => seen.observe(v));
+    // Story: the step crossing the middle of the screen is the one on, its visual shows
+    let on = -1;
+    const activate = (i: number) => {
+      if (i === on) return;
+      on = i;
+      steps.forEach((s, k) => s.classList.toggle('on', k === i));
+      vis.forEach((v, k) => v.classList.toggle('on', k === i));
+      if (story()) void playOnce(i);
+    };
+    activate(0);
+    const middle = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting) activate(steps.indexOf(e.target as HTMLElement));
+      },
+      { rootMargin: '-50% 0px -50% 0px' },
+    );
+    steps.forEach((s) => middle.observe(s));
+    phone.addEventListener('change', () => {
+      played.clear();
+      views.forEach((_, i) => still(i));
+    });
+  }
+
+  // `full`: the tour (Home's #features) moves down the page, before pricing; back in any other.
+  const tour = document.getElementById('features');
+  const later = document.querySelector('[data-fs-later]');
+  const home = document.querySelector('[data-fs]');
+  const watch = document.getElementById('watch');
+  const more = document.querySelector('[data-fs-more]');
+  const bento = tour?.querySelector('.bento');
+  if (tour && later && home && watch && more && bento) {
+    const place = () => {
+      const s = html.dataset.labStructure;
+      if (s === 'full') later.after(tour);
+      else home.after(tour);
+      // cut and story have no tour: its watch tile closes the sections instead
+      if (s === 'cut' || s === 'story') more.append(watch);
+      else bento.append(watch);
+    };
+    place();
+    new MutationObserver(place).observe(html, { attributes: true, attributeFilter: ['data-lab-structure'] });
+  }
+</script>
+
+<style>
+  .fs {
+    /* As Home's .features: the watch tile moved in here takes them */
+    --tile-r: 28px;
+    --pad: 32px;
+    --tile-bg: var(--app-bg);
+    display: none;
+    padding-block: 88px 40px;
+  }
+  :global(:root[data-lab-structure]) .fs {
+    display: block;
+  }
+  .fs-head {
+    text-align: center;
+    margin-bottom: 72px;
+  }
+  .fs-head h2 {
+    font-size: clamp(30px, 4.2vw, 48px);
+    font-weight: 750;
+    letter-spacing: -0.03em;
+    margin: 10px auto 0;
+    max-width: 18ch;
+  }
+
+  /* A section: the text beside its visual, the visual on the right, then on the left */
+  /* Wide screens: a little wider than the page's column, so the visuals can be big */
+  @media (min-width: 1001px) {
+    .fs-list,
+    .fs-more {
+      width: min(1200px, 100% - 64px);
+    }
+  }
+  .fs-list {
+    display: grid;
+    gap: 128px;
+  }
+  .fs-item {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    align-items: center;
+    gap: 56px;
+    scroll-margin-top: 120px;
+  }
+  .fs-item:nth-child(even) {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+  }
+  .fs-item:nth-child(even) .fs-text {
+    order: 2;
+  }
+  .fs-text h3 {
+    margin: 10px 0 0;
+    font-size: clamp(28px, 3.2vw, 38px);
+    font-weight: 750;
+    letter-spacing: -0.03em;
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+  .fs-body {
+    margin: 16px 0 0;
+    color: var(--muted);
+    font-size: 17px;
+    line-height: 1.6;
+    max-width: 46ch;
+  }
+  .fs-points {
+    display: grid;
+    gap: 10px;
+    margin: 24px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 15.5px;
+    line-height: 1.45;
+  }
+  .fs-points li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .fs-points :global(svg) {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-top: 1px;
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .fs-link {
+    display: inline-block;
+    margin-top: 24px;
+    font-weight: 600;
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .fs-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* The app's dark mode, shown once (SCHEME, lab toggle `darkmode`): a small Light/Dark switch
+     under the points (the page's segmented control: Prefs.astro's look), or one more point */
+  .fs-scheme {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 22px;
+  }
+  .fs-scheme[hidden],
+  :global(:root:not([data-lab-darkmode='switch'])) .fs-scheme {
+    display: none;
+  }
+  .fs-seg {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--panel);
+  }
+  .fs-seg button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 12px 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 550;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .fs-seg button:hover {
+    color: var(--ink);
+  }
+  .fs-seg button[aria-pressed='true'] {
+    background: var(--app-bg);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgb(16 24 40 / 0.08), 0 0 0 1px rgb(16 24 40 / 0.04);
+  }
+  .fs-seg button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  /* Phones: a thumb's size */
+  @media (max-width: 640px) {
+    .fs-seg button {
+      height: 38px;
+      padding: 0 14px 0 12px;
+    }
+  }
+  .fs-seg svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .fs-scheme-note {
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .fs-points .fs-dark-point {
+    display: none;
+  }
+  :global(:root[data-lab-darkmode='section']) .fs-points .fs-dark-point {
+    display: flex;
+  }
+  /* The flip crossfades the picture alone, a little slower than the default */
+  [data-scheme-shown] {
+    view-transition-name: fs-scheme;
+  }
+  :global(::view-transition-group(fs-scheme)),
+  :global(::view-transition-old(fs-scheme)),
+  :global(::view-transition-new(fs-scheme)) {
+    animation-duration: 0.45s;
+  }
+
+  /* The visual: one tile (the page's tile surface and corner light), the app's window inset at
+     its top and the side the text is on, running out of the tile at the other side and the bottom */
+  .fs-vis {
+    position: relative;
+    isolation: isolate;
+    min-width: 0;
+  }
+  .fs-tile {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: var(--tile-r);
+    background: var(--app-bg);
+    box-shadow: var(--tile-shadow);
+  }
+  .fs-tile::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(55% 60% at 8% 6%, var(--tile-light), transparent);
+    opacity: 0.8;
+  }
+  /* A soft light behind every other visual, its centre hidden behind the tile */
+  .fs-lamp {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+  }
+  .fs-item:nth-child(odd) .fs-lamp::before {
+    content: '';
+    position: absolute;
+    left: 62%;
+    top: 50%;
+    width: 760px;
+    aspect-ratio: 1;
+    translate: -50% -50%;
+    background: radial-gradient(
+      closest-side,
+      var(--light-b),
+      color-mix(in oklch, var(--light-b) 55%, transparent) 30%,
+      color-mix(in oklch, var(--light-b) 22%, transparent) 58%,
+      color-mix(in oklch, var(--light-b) 6%, transparent) 80%,
+      transparent
+    );
+  }
+  .fs-win {
+    /* The app at this zoom, shifted by --ox app px so the part that tells the story shows; as
+       tall as the view's contents go */
+    --k: var(--kd, 0.72);
+    --ox: 0px;
+    --oy: 0px;
+    position: relative;
+    height: var(--h, 480px);
+    margin: 40px 0 0 40px;
+    overflow: hidden;
+    border-top-left-radius: 14px;
+    background: var(--app-bg);
+    box-shadow: var(--shadow-lg);
+  }
+  .fs-win > :global(.fp-c) {
+    zoom: var(--k);
+    translate: calc(-1 * var(--ox)) calc(-1 * var(--oy));
+  }
+  /* Each view starts at the app's own surface, past the sidebar (its 281 app px: the window
+     never shows a sliver of it) */
+  .fs-win {
+    --ox: 281px;
+  }
+  .fs-lists .fs-win {
+    --h: 440px;
+    --k: var(--kl, 0.72);
+  }
+  .fs-day .fs-win {
+    --h: 500px;
+  }
+  .fs-routines .fs-win {
+    --h: 300px;
+  }
+  /* Sharing: the list with the share dialog over it (a replica, no scrim: the screenshot's grey
+     read as a dirty band) */
+  .fs-sharewin {
+    --h: 440px;
+    --k: var(--kc, 1.2);
+    --ox: 500px;
+    --oy: 82px;
+  }
+  .fs-app {
+    position: relative;
+  }
+  .fs-app > [data-share-bg] {
+    opacity: 0.4;
+  }
+  .fs-dlg {
+    position: absolute;
+    z-index: 5;
+    left: 560px;
+    top: 120px;
+    width: 440px;
+    padding: 18px 20px 14px;
+    border-radius: 14px;
+    background: var(--bg);
+    box-shadow:
+      var(--card-shadow),
+      0 24px 60px rgb(0 0 0 / 0.14);
+    color: var(--fg);
+    font-size: 14.875px;
+    line-height: 21px;
+  }
+  .fs-dlg-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .fs-dlg-head b {
+    font-weight: 600;
+  }
+  .fs-dlg :global(.fs-dlg-x) {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+  .fs-dlg-sub {
+    margin: 4px 0 14px;
+    color: var(--muted);
+    font-size: 13.5px;
+  }
+  .fs-dlg-add {
+    display: flex;
+    gap: 8px;
+  }
+  .fs-dlg-field {
+    flex: 1;
+    padding: 7px 12px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    color: var(--subtle);
+  }
+  .fs-dlg-btn,
+  .fs-dlg-create {
+    padding: 7px 14px;
+    border-radius: 9px;
+    font-weight: 500;
+  }
+  .fs-dlg-btn {
+    background: color-mix(in oklab, var(--brand) 35%, transparent);
+    color: var(--bg);
+  }
+  .fs-dlg-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .fs-dlg-link {
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .fs-dlg-av {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: oklch(0.66 0.06 240);
+    color: oklch(0.22 0.03 245);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .fs-dlg-ic {
+    background: var(--hover);
+  }
+  .fs-dlg-ic :global(svg) {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+  .fs-dlg-who {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+  }
+  .fs-dlg-who b {
+    font-weight: 500;
+  }
+  .fs-dlg-who i {
+    color: var(--muted);
+    font-style: normal;
+  }
+  .fs-dlg-who small {
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 17px;
+  }
+  .fs-dlg-role {
+    color: var(--muted);
+    font-size: 13.5px;
+  }
+  .fs-dlg-create {
+    border: 1px solid var(--line);
+    font-size: 13.5px;
+  }
+  .fs-phone {
+    display: none;
+  }
+
+  /* The close (cut, story): the page's watch tile, moved here */
+  .fs-more {
+    display: none;
+    margin-top: 128px;
+  }
+  :global(:root[data-lab-structure='cut']) .fs-more,
+  :global(:root[data-lab-structure='story']) .fs-more {
+    display: block;
+  }
+
+  /* Two: Lists and Sharing only; the tour follows */
+  :global(:root[data-lab-structure='two']) .fs-day,
+  :global(:root[data-lab-structure='two']) .fs-routines {
+    display: none;
+  }
+  :global(:root[data-lab-structure='two']) .fs {
+    padding-bottom: 0;
+  }
+  /* …the second of them with its visual on the left, as the alternation goes */
+  @media (min-width: 1001px) {
+    :global(:root[data-lab-structure='two']) .fs-share {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+    }
+    :global(:root[data-lab-structure='two']) .fs-share .fs-text {
+      order: 2;
+    }
+  }
+
+  /* A visual on the left: the window inset at the text's side, running out of the tile at the
+     page's; it shows the app's right part (its main pane), so no cut edge faces the text */
+  @media (min-width: 1001px) {
+    :global(:root:not([data-lab-structure='story'])) .fs-item:nth-child(even) .fs-win {
+      display: flex;
+      justify-content: flex-end;
+      margin: 40px 40px 0 0;
+      border-top-left-radius: 0;
+      border-top-right-radius: 14px;
+      /* its main pane whole, from the sidebar's edge */
+      --k: var(--kr, 0.7);
+    }
+    :global(:root:not([data-lab-structure='story'])) .fs-item:nth-child(even) .fs-win > :global(.fp-c) {
+      flex: none;
+      translate: 0 calc(-1 * var(--oy));
+    }
+    /* Sharing on the left (two): inset at the text's side too */
+    :global(:root[data-lab-structure='two']) .fs-share .fs-win {
+      margin: 40px 40px 0 0;
+      border-top-left-radius: 0;
+      border-top-right-radius: 14px;
+    }
+  }
+
+  /* Story (wide screens): the texts scroll on the left, one visual stays in place on the right
+     and changes with the step that crosses the middle of the screen */
+  @media (min-width: 1001px) {
+    :global(:root[data-lab-structure='story']) .fs-list {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+      column-gap: 56px;
+      row-gap: 0;
+    }
+    :global(:root[data-lab-structure='story']) .fs-item {
+      display: contents;
+    }
+    :global(:root[data-lab-structure='story']) .fs-text {
+      grid-column: 1;
+      order: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 76vh;
+      transition: opacity 0.4s ease;
+    }
+    :global(:root[data-lab-structure='story']) .fs-js .fs-text:not(.on) {
+      opacity: 0.35;
+    }
+    :global(:root[data-lab-structure='story']) .fs-vis {
+      grid-column: 2;
+      grid-row: 1 / span 4;
+      align-self: start;
+      position: sticky;
+      top: max(96px, calc(50vh - 240px));
+      transition:
+        opacity 0.5s ease,
+        visibility 0.5s;
+    }
+    :global(:root[data-lab-structure='story']) .fs-js .fs-vis:not(.on) {
+      opacity: 0;
+      visibility: hidden;
+    }
+    /* One stage: every visual as tall, so the tile doesn't jump as they change */
+    :global(:root[data-lab-structure='story']) .fs-win {
+      --h: 440px;
+    }
+    :global(:root[data-lab-structure='story']) .fs-day .fs-win,
+    :global(:root[data-lab-structure='story']) .fs-routines .fs-win {
+      --k: var(--kr, 0.7);
+      --ox: 295px;
+    }
+    :global(:root[data-lab-structure='story']) .fs-routines .fs-win {
+      --k: var(--kq, 0.8);
+      --ox: 315px;
+    }
+    /* One light behind the stage, not one per step */
+    :global(:root[data-lab-structure='story']) .fs-item .fs-lamp::before {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 1000px;
+      aspect-ratio: 1;
+      translate: -50% -50%;
+      background: radial-gradient(
+        closest-side,
+        var(--light-b),
+        color-mix(in oklch, var(--light-b) 55%, transparent) 30%,
+        color-mix(in oklch, var(--light-b) 22%, transparent) 58%,
+        color-mix(in oklch, var(--light-b) 6%, transparent) 80%,
+        transparent
+      );
+    }
+  }
+
+  /* Tablets and phones: the text over its visual, the phone standing in the tile and running out
+     of it at the bottom */
+  @media (max-width: 1000px) {
+    .fs-list {
+      gap: 96px;
+    }
+    .fs-item,
+    .fs-item:nth-child(even) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 32px;
+    }
+    .fs-item:nth-child(even) .fs-text {
+      order: 0;
+    }
+    .fs-text {
+      max-width: 620px;
+    }
+    .fs-win {
+      display: none;
+    }
+    .fs-phone {
+      display: block;
+      position: relative;
+      width: min(290px, 74%);
+      height: 360px;
+      margin: 36px auto 0;
+      overflow: hidden;
+      /* The site's thin phone (tokens.css, round 4), cut by the tile at its foot; its overflow
+         clips the screen to the inner corners, concentric by itself */
+      border: var(--phone-bezel) solid var(--phone-body);
+      border-bottom: 0;
+      border-radius: var(--phone-r) var(--phone-r) 0 0;
+      background: var(--app-bg);
+      box-shadow: var(--phone-shadow);
+    }
+    /* As tall as each view's contents go */
+    .fs-day .fs-phone {
+      height: 330px;
+    }
+    .fs-routines .fs-phone {
+      height: 280px;
+    }
+    .fs-phone > :global(.fp-c) {
+      zoom: var(--kp, 0.72);
+    }
+    /* Sharing: centred, like the phones, closer in on the dialog (app x 544–1016, y 104–404) */
+    .fs-sharewin {
+      --k: var(--ks, 0.6);
+      --ox: 544px;
+      --oy: 104px;
+      display: block;
+      width: min(520px, 100% - 56px);
+      height: auto;
+      aspect-ratio: 472 / 300;
+      margin: 36px auto 0;
+      border-radius: 14px 14px 0 0;
+    }
+    .fs-item:nth-child(even) .fs-tile::before {
+      background: radial-gradient(55% 60% at 8% 6%, var(--tile-light), transparent);
+    }
+  }
+  @media (max-width: 640px) {
+    .fs {
+      --pad: 22px;
+      --tile-r: 24px;
+      padding-top: 64px;
+    }
+    .fs-head {
+      margin-bottom: 64px;
+      text-align: left;
+    }
+    .fs-head h2 {
+      margin-inline: 0;
+    }
+    .fs-list {
+      gap: 80px;
+    }
+    .fs-body {
+      font-size: 16px;
+    }
+    .fs-more {
+      margin-top: 80px;
+    }
+  }
+
+  /* Section card `full`: each section is one tile across the page's column, the text and the
+     visual side by side in it. The app's window starts a step below the tile's top and runs out of
+     the tile at its outer side and the bottom (cut by the tile's edge), so the only corner it shows
+     is its own, at the text's side, nowhere near the tile's. Story keeps its tiles (a sticky visual
+     can't sit in one section's card) */
+  @media (min-width: 1001px) {
+    :global(:root[data-lab-sectioncard='full']:not([data-lab-structure='story'])) .fs-list,
+    :global(:root[data-lab-sectioncard='full']:not([data-lab-structure='story'])) .fs-more {
+      /* The page's column, so the cards share its edges with the hero's, privacy's and pricing's */
+      width: min(var(--wrap, 1120px), 100% - 32px);
+    }
+    :global(:root[data-lab-sectioncard='full']:not([data-lab-structure='story'])) .fs-list {
+      gap: 56px;
+    }
+    /* The close (the watch tile): a step further off, so it doesn't read as a fifth feature, its
+       text on the sections' edge */
+    :global(:root[data-lab-sectioncard='full']:not([data-lab-structure='story'])) .fs-more {
+      --pad: 56px;
+      margin-top: 80px;
+    }
+    :global(:root[data-lab-sectioncard='full']:not([data-lab-structure='story'])) .fs-item {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      align-items: stretch;
+      gap: 0;
+      border-radius: var(--tile-r);
+      background: var(--tile-bg);
+      box-shadow: var(--tile-shadow);
+    }
+    :global(:root[data-lab-sectioncard='full']:not([data-lab-structure='story'])) .fs-item:nth-child(even) {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    }
+    :global(:root[data-lab-sectioncard='full']:not([data-lab-structure='story'])) .fs-text {
+      align-self: center;
+      padding: 56px 40px 56px 56px;
+    }
+    :global(:root[data-lab-sectioncard='full']:not([data-lab-structure='story'])) .fs-item:nth-child(even) .fs-text {
+      padding: 56px 56px 56px 40px;
+    }
+    :global(:root[data-lab-sectioncard='full']:not([data-lab-structure='story'])) .fs-vis {
+      display: flex;
+      flex-direction: column;
+      padding-top: 48px;
+    }
+    :global(:root[data-lab-sectioncard='full']:not([data-lab-structure='story'])) .fs-tile {
+      display: flex;
+      flex: 1 1 0px;
+      flex-direction: column;
+      overflow: visible;
+      border-radius: 0;
+      background: none;
+      box-shadow: none;
+    }
+    :global(:root[data-lab-sectioncard='full']:not([data-lab-structure='story'])) .fs-tile::before {
+      content: none;
+    }
+    :global(:root[data-lab-sectioncard='full']:not([data-lab-structure='story'])) .fs-item:nth-child(n) .fs-win {
+      /* as tall as the tile's row: the zoomed app inside doesn't push it (a 0px basis, not 0%:
+         a percentage of an unsized column counts as the content's height) */
+      flex: 1 1 0px;
+      height: auto;
+      min-height: var(--h);
+      margin: 0;
+      /* the surface step separates it from the tile: a shadow at its inner edge read as a line */
+      box-shadow: none;
+    }
+    /* Sharing: a real window like the others (its title row, its own corner at the text's side,
+       running out at the outer side and the bottom), the dialog whole in it */
+    :global(:root[data-lab-sectioncard='full']:not([data-lab-structure='story'])) .fs-sharewin {
+      --k: var(--kw, 0.9);
+      --ox: 281px;
+      --oy: 0px;
+    }
+    :global(:root[data-lab-sectioncard='full'][data-lab-structure='two']) .fs-share .fs-win {
+      display: flex;
+      justify-content: flex-end;
+    }
+    :global(:root[data-lab-sectioncard='full'][data-lab-structure='two']) .fs-share .fs-win > :global(.fp-c) {
+      flex: none;
+      translate: none;
+    }
+    /* two: Sharing's visual on the left */
+    :global(:root[data-lab-sectioncard='full'][data-lab-structure='two']) .fs-share {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    }
+    :global(:root[data-lab-sectioncard='full'][data-lab-structure='two']) .fs-share .fs-text {
+      padding: 56px 56px 56px 40px;
+    }
+  }
+  /* The lamps would light the card from inside: off; the card's own corner light stays */
+  @media (min-width: 1001px) {
+    :global(:root[data-lab-sectioncard='full']:not([data-lab-structure='story'])) .fs-lamp {
+      display: none;
+    }
+  }
+  @media (max-width: 1000px) {
+    :global(:root[data-lab-sectioncard='full']) .fs-lamp {
+      display: none;
+    }
+  }
+  /* The tile's corner light, as on the page's other tiles */
+  :global(:root[data-lab-sectioncard='full']) .fs-item::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(42% 70% at var(--lx, 72%) 45%, var(--tile-light), transparent);
+  }
+  /* Wide screens: its centre behind the window (the visual's side), never behind the text */
+  @media (min-width: 1001px) {
+    :global(:root[data-lab-sectioncard='full']) .fs-item:nth-child(even),
+    :global(:root[data-lab-sectioncard='full'][data-lab-structure='two']) .fs-share {
+      --lx: 28%;
+    }
+  }
+  /* Tablets and phones: behind the phone, below the text */
+  @media (max-width: 1000px) {
+    :global(:root[data-lab-sectioncard='full']) .fs-item::before {
+      background: radial-gradient(70% 40% at 50% 85%, var(--tile-light), transparent);
+    }
+  }
+  @media (min-width: 1001px) {
+    :global(:root[data-lab-structure='story']) .fs-item::before {
+      content: none;
+    }
+  }
+  /* Tablets and phones (story too: its plain sections): the text over the visual in one tile,
+     the phone standing in it and running out at the bottom */
+  @media (max-width: 1000px) {
+    :global(:root[data-lab-sectioncard='full']) .fs-list {
+      gap: 24px;
+    }
+    :global(:root[data-lab-sectioncard='full']) .fs-more {
+      margin-top: 24px;
+    }
+    :global(:root[data-lab-sectioncard='full']) .fs-item {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      gap: 0;
+      border-radius: var(--tile-r);
+      background: var(--tile-bg);
+      box-shadow: var(--tile-shadow);
+    }
+    :global(:root[data-lab-sectioncard='full']) .fs-text {
+      max-width: 600px;
+      padding: 36px var(--pad) 0;
+    }
+    :global(:root[data-lab-sectioncard='full']) .fs-tile {
+      overflow: visible;
+      border-radius: 0;
+      background: none;
+      box-shadow: none;
+    }
+    :global(:root[data-lab-sectioncard='full']) .fs-tile::before {
+      content: none;
+    }
+  }
+  @media (max-width: 640px) {
+    :global(:root[data-lab-sectioncard='full']) .fs-text {
+      padding-top: 28px;
+    }
+  }
+
+  /* Tiles settle in as they scroll into view, like the page's other tiles */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .fs-tile {
+        animation: fs-settle linear both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 55%;
+      }
+    }
+  }
+  @keyframes fs-settle {
+    from {
+      opacity: 0;
+      transform: translateY(28px) scale(0.98);
+    }
+  }
+</style>

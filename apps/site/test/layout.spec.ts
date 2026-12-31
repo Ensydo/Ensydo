@@ -195,19 +195,19 @@ for (const path of ['/', '/de/'])
     await page.goto(path);
     const watch = page.locator('.hero-watch');
     await expect(watch.locator('img')).toBeVisible();
-    const { box, img, vw } = await watch.evaluate((el) => ({
+    // Measured in one go: phone and watch rise in together on load, so two reads apart in time
+    // could catch them at different points of the rise
+    const { box, img, vw, phone } = await watch.evaluate((el) => ({
       box: el.getBoundingClientRect().toJSON(),
       img: el.querySelector('img')!.getBoundingClientRect().toJSON(),
       vw: document.documentElement.clientWidth,
+      phone: document.querySelector('.hero-phone')!.getBoundingClientRect().bottom,
     }));
     expect(Math.abs(box.width - box.height), 'round').toBeLessThanOrEqual(1);
     expect(img.width / box.width, 'the shot fills the face').toBeGreaterThan(0.8);
     expect(box.left).toBeGreaterThanOrEqual(0);
     expect(box.right).toBeLessThanOrEqual(vw);
     // Watch and phone stand on one baseline: the case's bottom on the phone's
-    const phone = await page
-      .locator('.hero-phone')
-      .evaluate((el) => el.getBoundingClientRect().bottom);
     expect(
       Math.abs(box.bottom - phone),
       `watch bottom ${box.bottom}, phone bottom ${phone}`,

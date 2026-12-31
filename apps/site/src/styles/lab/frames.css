@@ -1,0 +1,184 @@
+/* Lab idea "frames" (components/lab-toggles.ts; imported by Shot, LiveToday and FeaturePlayer):
+   round 4's device frames are the components' own styles: the desktop as the app's surface alone,
+   the phone a thin body, a very light grey in light mode (`mist`, the default), without status or
+   gesture bar. This file holds the comparisons:
+   - `white`: the phone's body white in light mode, with a faint line at the screen's edge so the
+     white screen still reads inside it
+   - `old`: round 3's frames, the browser window and the dark phone with its status bar and
+     gesture pill (that markup is only rendered in lab builds)
+   Once a choice is made, this file and the lab-only markup go. */
+
+:root[data-lab-frames='white']:not([data-theme='dark']) {
+  --phone-body: #ffffff;
+  --phone-screen-edge: inset 0 0 0 1px rgb(16 24 40 / 0.08);
+}
+
+/* ---- Old: round 3's frames ------------------------------------------------------------------ */
+
+/* Hidden unless old */
+.frame.browser > .chrome,
+.frame.phone > .status,
+.frame.phone .screen > .pill,
+.live > .status,
+.live > .screen > .pill,
+.fp-c > .status,
+.fp-c > .screen > .pill {
+  display: none;
+}
+
+:root[data-lab-frames='old'] {
+  --phone-body: var(--bezel);
+  --phone-bezel: 10px;
+  --phone-r: 38px;
+  --phone-shadow: var(--shadow-lg);
+  --phone-screen-edge: none;
+}
+
+/* The browser window: a title bar with three dots and the address */
+:root[data-lab-frames='old'] .frame.browser {
+  border-radius: 14px;
+  border: 1px solid var(--line);
+}
+:root[data-lab-frames='old'] .frame.browser > .chrome {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--line);
+}
+:root[data-lab-frames='old'] .frame.browser > .chrome > span {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+:root[data-lab-frames='old'] .frame.browser .url {
+  margin: 0 auto;
+  padding: 3px 14px;
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  min-width: 30%;
+  text-align: center;
+}
+
+/* The phone's status bar over the screen (its square top corners) and the gesture pill; Shot's
+   and LiveToday's scale with the phone (1cqw is 3.9 px of the 390 px wide screen) */
+:root[data-lab-frames='old'] .frame.phone {
+  container-type: inline-size;
+  background: var(--app-bg);
+}
+:root[data-lab-frames='old'] .frame.phone .screen,
+:root[data-lab-frames='old'] .live > .screen {
+  border-radius: 0 0 28px 28px;
+}
+:root[data-lab-frames='old'] .frame.phone > .status,
+:root[data-lab-frames='old'] .live > .status {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 7.4cqw;
+  padding: 0.5cqw 7.2cqw 0;
+  color: var(--ink);
+  background: var(--app-bg);
+  font-size: 3.6cqw;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+:root[data-lab-frames='old'] :is(.frame.phone, .live) > .status .camera {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4cqw;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 62% 38%, oklch(0.3 0.03 262) 0 11%, oklch(0.08 0 0) 30%);
+  box-shadow: 0 0 0 0.4cqw oklch(0.32 0.005 286);
+}
+:root[data-lab-frames='old'] :is(.frame.phone, .live) > .status .icons {
+  display: flex;
+  align-items: center;
+  gap: 2.2cqw;
+}
+:root[data-lab-frames='old'] :is(.frame.phone, .live) > .status .icons svg {
+  height: 3.7cqw;
+  width: auto;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+:root[data-lab-frames='old'] :is(.frame.phone, .live) > .status .icons .battery {
+  stroke: none;
+}
+:root[data-lab-frames='old'] .frame.phone .screen > .pill,
+:root[data-lab-frames='old'] .live > .screen > .pill {
+  display: block;
+  position: absolute;
+  left: 50%;
+  bottom: 2.2cqw;
+  width: 28cqw;
+  height: 1.2cqw;
+  translate: -50% 0;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--ink) 45%, transparent);
+}
+
+/* The tour's phone (components/player): its canvas 29 app px taller for the status bar */
+:root[data-lab-frames='old'] .fp-c.phone {
+  height: 873px;
+}
+:root[data-lab-frames='old'] .fp-c.phone > .screen {
+  top: 29px;
+}
+:root[data-lab-frames='old'] .fp-c > .status {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 29px;
+  padding: 2px 28px 0;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-lab-frames='old'] .fp-c > .status .camera {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 15px;
+  height: 15px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 62% 38%, oklch(0.3 0.03 262) 0 11%, oklch(0.08 0 0) 30%);
+  box-shadow: 0 0 0 1.5px oklch(0.32 0.005 286);
+}
+:root[data-lab-frames='old'] .fp-c > .status .sicons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+:root[data-lab-frames='old'] .fp-c > .status .sicons svg {
+  height: 14px;
+  width: auto;
+  fill: currentColor;
+}
+:root[data-lab-frames='old'] .fp-c > .screen > .pill {
+  display: block;
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  z-index: 2;
+  width: 110px;
+  height: 4.5px;
+  translate: -50% 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--fg) 45%, transparent);
+}

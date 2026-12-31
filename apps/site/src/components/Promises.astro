@@ -1,0 +1,192 @@
+---
+/**
+ * A short list of promises, set big (round 3, idea 9 of the spark research: mymind's "NO …" list):
+ * the "No" of each line in the brand's blue (no green: the gradient's green end read as a second accent), in one column, the claim in ink and a quiet line
+ * under it that says why it holds. Between the features and the privacy section, as a breather.
+ *
+ * Only what is true today (checked 2026-12-10): no ads, trackers or selling (views/Privacy.astro,
+ * "In short" and the Android app's section); no AI training (everything is end-to-end encrypted,
+ * and Ask's model never runs on an Ensydo server: apps/web/src/lib/ai/providers.ts); every feature
+ * without an account, offline (the pricing's "On this device"; sync and sharing need one); export to JSON and CSV or your
+ * own server (guide/backup.md); open source under the AGPL.
+ */
+import { langOf, localize, pick } from '../i18n';
+
+const lang = langOf(Astro.url.pathname);
+const t = pick(lang, {
+  en: {
+    label: 'What we promise',
+    items: [
+      { no: 'No', claim: 'ads, no trackers.', why: 'Nothing about you is sold, either.' },
+      { no: 'No', claim: 'AI training on your tasks.', why: 'Encrypted before it leaves your device. Ask runs only where you point it.' },
+      { no: 'No', claim: 'account needed.', why: 'Everything you plan works on your device, offline too.' },
+      { no: 'No', claim: 'lock-in.', why: 'Export it all, or run your own server.' },
+    ],
+    proof: 'Open source (AGPL), so you can check every one of these.',
+    policy: 'Privacy policy',
+  },
+  de: {
+    label: 'Was wir versprechen',
+    items: [
+      { no: 'Keine', claim: 'Werbung, keine Tracker.', why: 'Und nichts über dich wird verkauft.' },
+      { no: 'Kein', claim: 'KI-Training mit deinen Aufgaben.', why: 'Verschlüsselt, bevor sie dein Gerät verlassen. Ask läuft nur dort, wo du es hinschickst.' },
+      { no: 'Kein', claim: 'Konto nötig.', why: 'Alles, was du planst, läuft auf deinem Gerät, auch offline.' },
+      { no: 'Kein', claim: 'Lock-in.', why: 'Exportier alles oder betreib deinen eigenen Server.' },
+    ],
+    proof: 'Open Source (AGPL): Jedes davon kannst du nachprüfen.',
+    policy: 'Datenschutzerklärung',
+  },
+});
+---
+
+<section class="promises wrap" aria-labelledby="promises-label">
+  <h2 class="eyebrow" id="promises-label">{t.label}</h2>
+  <ul data-promises>
+    {
+      t.items.map((p, i) => (
+        <li style={`--i: ${i}`}>
+          <span class="no">{p.no}</span>{' '}
+          <span class="said">
+            <strong>{p.claim}</strong>{' '}
+            <span class="why">{p.why}</span>
+          </span>
+        </li>
+      ))
+    }
+  </ul>
+  <p class="proof">
+    {t.proof}
+    <a href={localize(lang, '/privacy/')}>{t.policy}&nbsp;<span aria-hidden="true">→</span></a>
+  </p>
+</section>
+
+<script>
+  // The lines rise in one after another as the list comes into view (once). Without JS, or with
+  // reduced motion, they are simply there.
+  const list = document.querySelector<HTMLElement>('[data-promises]');
+  if (list && 'IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const r = list.getBoundingClientRect();
+    // Already on screen (a reload further down): leave it be
+    if (r.top > innerHeight) {
+      list.classList.add('armed');
+      const io = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return;
+          io.disconnect();
+          list.classList.add('in');
+        },
+        { threshold: 0.25 },
+      );
+      io.observe(list);
+    }
+  }
+</script>
+
+<style>
+  .promises {
+    display: grid;
+    justify-items: center;
+    padding-block: 120px 128px;
+  }
+  /* An h2 for the outline, set like every other eyebrow (site.css) */
+  .eyebrow {
+    margin: 0 0 36px;
+    line-height: 1.4;
+  }
+  /* Two columns shared by every line (subgrid): the No's stack in one column, the claims start on
+     one edge. The block is as wide as its longest line and centred. */
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: auto auto;
+    column-gap: 0.28em;
+    row-gap: 34px;
+    font-size: clamp(30px, 5vw, 58px);
+    font-weight: 750;
+    letter-spacing: -0.035em;
+    line-height: 1.04;
+  }
+  li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+  }
+  .no {
+    background: linear-gradient(var(--brand-angle) in oklch, var(--brand-from), var(--brand-text));
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    /* The gradient runs across the word's box; a little room keeps the last letter's edge in it */
+    padding-right: 0.04em;
+  }
+  .said {
+    display: grid;
+    gap: 10px;
+    max-width: 15em;
+  }
+  strong {
+    font-weight: inherit;
+    color: var(--ink);
+    text-wrap: balance;
+  }
+  .why {
+    font-size: clamp(16px, 1.55vw, 19px);
+    font-weight: 450;
+    letter-spacing: -0.005em;
+    line-height: 1.45;
+    color: var(--muted);
+    text-wrap: pretty;
+  }
+  .proof {
+    margin: 56px 0 0;
+    max-width: 52ch;
+    text-align: center;
+    color: var(--muted);
+    font-size: 16px;
+    text-wrap: balance;
+  }
+  .proof a {
+    margin-left: 6px;
+    font-weight: 600;
+    color: var(--accent);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .proof a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* Armed (JS, motion allowed, still below the fold): waiting; in: each line rises, a beat apart */
+  .armed li {
+    opacity: 0;
+    translate: 0 22px;
+  }
+  .armed.in li {
+    opacity: 1;
+    translate: 0 0;
+    transition:
+      opacity 700ms ease calc(var(--i) * 130ms),
+      translate 900ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 130ms);
+  }
+
+  @media (max-width: 640px) {
+    .promises {
+      justify-items: start;
+      padding-block: 88px 96px;
+    }
+    .eyebrow {
+      margin-bottom: 28px;
+    }
+    ul {
+      row-gap: 28px;
+    }
+    .proof {
+      text-align: left;
+      margin-top: 44px;
+    }
+  }
+</style>

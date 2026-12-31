@@ -1,6 +1,9 @@
-// The theme switch (j8JXLllu): follows the system until switched; a sun/moon button in the header
-// on wide screens (Kr5QUhNs), Light/Dark at the end of the phone menu on phones. And the phone frame's gesture pill.
-// On the built site at desktop and phone widths (playwright.config.ts).
+// Light and dark (lib/scheme.ts, user 2026-12-11): the marketing pages are light only, whatever the
+// system or a pick says, with no theme switch. The developer pages (guide, docs) keep the switch
+// (j8JXLllu): they follow the system until switched, a sun/moon button in the header on wide screens
+// (Kr5QUhNs), Light/Dark at the end of the phone menu on phones, Starlight's own menu in the docs,
+// one pick for all of them. And the phone frame's body. On the built site at desktop and phone
+// widths (playwright.config.ts).
 import { expect, test, type Page } from '@playwright/test';
 
 /** A CSS colour as sRGB bytes (computed colours may be oklch) */
@@ -18,9 +21,26 @@ const bodyBg = async (page: Page) =>
 const isDark = (c: number[]) => Math.max(...c) < 60;
 const isLight = (c: number[]) => Math.min(...c) > 200;
 
+/** Which theme a screenshot shows (its file names carry the theme) */
+const shotTheme = (page: Page, selector: string) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((img: HTMLImageElement) =>
+      img.complete && img.currentSrc ? (img.currentSrc.includes('.dark.') ? 'dark' : 'light') : '',
+    );
+
 const wide = (page: Page) => (page.viewportSize()?.width ?? 1280) > 720;
 type Name = 'Light' | 'Dark';
 const stored = (page: Page) => page.evaluate(() => localStorage.getItem('starlight-theme') || '');
+const shown = (page: Page) => page.evaluate(() => document.documentElement.dataset.theme);
+const GUIDE = '/guide/today/';
+const guideShot = (page: Page) => shotTheme(page, '.shot .frame img');
+
+/** No theme switch: not in the header, not in the phone menu */
+async function expectNoSwitch(page: Page) {
+  await expect(page.locator('.theme-toggle, .set.theme')).toHaveCount(0);
+}
 
 /** Switches to `name`: the header's sun/moon button on wide screens, the phone menu on phones */
 async function switchTo(page: Page, name: Name) {
@@ -58,22 +78,43 @@ async function expectShown(page: Page, name: Name) {
   }
 }
 
-/** Which theme the hero's phone shot shows (its file names carry the theme) */
-const heroShot = (page: Page) =>
-  page
-    .locator('.hero-phone img')
-    .evaluate((img: HTMLImageElement) =>
-      img.complete && img.currentSrc ? (img.currentSrc.includes('.dark.') ? 'dark' : 'light') : '',
-    );
+test('the marketing pages stay light when the system is dark, or the guide is switched to dark', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  for (const pick of ['', 'dark']) {
+    await page.addInitScript((t) => localStorage.setItem('starlight-theme', t), pick);
+    for (const path of ['/', '/features/', '/download/', '/privacy/', '/de/']) {
+      await page.goto(path);
+      expect(await shown(page), path).toBe('light');
+      expect(isLight(await bodyBg(page)), `${path}: page colours`).toBe(true);
+      // Form controls and scrollbars too
+      expect(
+        await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme),
+        path,
+      ).toBe('light');
+      await expectNoSwitch(page);
+    }
+  }
+  // The screenshots are light, and so is the phone's bar.
+  await page.goto('/features/');
+  await expect.poll(() => shotTheme(page, '.frame img')).toBe('light');
+  const bar = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]')]
+      .filter((m) => !m.media || matchMedia(m.media).matches)
+      .map((m) => m.content),
+  );
+  expect(bar).toEqual(['#fcfcfd']);
+});
 
 for (const system of ['light', 'dark'] as const) {
   const own: Name = system === 'light' ? 'Light' : 'Dark';
   const other: Name = system === 'light' ? 'Dark' : 'Light';
-  test(`${system} system: the switch picks ${other}, it holds on reload and in the docs, switching back follows the system again`, async ({
+  test(`${system} system: the guide and the docs follow it until switched to ${other}; the pick holds on reload and in the docs, switching back follows the system again`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: system });
-    await page.goto('/');
+    await page.goto(GUIDE);
     // Unintrusive: on wide screens an icon in the bar, next to the language's.
     if (wide(page)) {
       const icon = (await page.locator('header .theme-toggle').boundingBox())!;
@@ -81,15 +122,18 @@ for (const system of ['light', 'dark'] as const) {
       expect(icon.width).toBeLessThanOrEqual(40);
     }
     expect(isDark(await bodyBg(page))).toBe(system === 'dark');
-    await expect.poll(() => heroShot(page)).toBe(system);
+    await expect.poll(() => guideShot(page)).toBe(system);
     await expectShown(page, own);
+    await page.goto('/docs/self-hosting/quick-start/');
+    expect(await shown(page)).toBe(system);
 
+    await page.goto(GUIDE);
     await switchTo(page, other);
     await expectShown(page, other);
     const want = other === 'Dark' ? isDark : isLight;
     expect(want(await bodyBg(page)), 'page colours').toBe(true);
     // The screenshots and the phone's bar follow the pick.
-    await expect.poll(() => heroShot(page)).toBe(other.toLowerCase());
+    await expect.poll(() => guideShot(page)).toBe(other.toLowerCase());
     const bar = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]')]
         .filter((m) => matchMedia(m.media).matches)
@@ -97,25 +141,19 @@ for (const system of ['light', 'dark'] as const) {
     );
     expect(bar).toEqual([other === 'Dark' ? '#111114' : '#fcfcfd']);
 
-    // Kept for later visits: before the first paint after a reload, and on another page.
+    // Kept for later visits: before the first paint after a reload, and in the docs (Starlight
+    // keeps its theme under the same key).
     await page.reload();
-    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(
-      other.toLowerCase(),
-    );
+    expect(await shown(page)).toBe(other.toLowerCase());
     await expectShown(page, other);
-    await page.goto('/download/');
-    expect(want(await bodyBg(page)), 'download page').toBe(true);
-    // The docs (Starlight) share the choice.
     await page.goto('/docs/self-hosting/quick-start/');
-    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(
-      other.toLowerCase(),
-    );
+    expect(await shown(page)).toBe(other.toLowerCase());
 
     // Switching back to the system's theme forgets the pick: the page follows the system again.
-    await page.goto('/');
+    await page.goto(GUIDE);
     await switchTo(page, own);
     expect(isDark(await bodyBg(page))).toBe(system === 'dark');
-    await expect.poll(() => heroShot(page)).toBe(system);
+    await expect.poll(() => guideShot(page)).toBe(system);
     expect(await stored(page)).toBe('');
     await page.emulateMedia({ colorScheme: other === 'Dark' ? 'dark' : 'light' });
     await expect.poll(async () => isDark(await bodyBg(page))).toBe(other === 'Dark');
@@ -125,7 +163,7 @@ for (const system of ['light', 'dark'] as const) {
 test('the switch works with the keyboard', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'keyboard: the desktop is enough');
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.goto('/');
+  await page.goto(GUIDE);
   await page.locator('header .theme-toggle').focus();
   await page.keyboard.press('Enter');
   await expectShown(page, 'Dark');
@@ -135,68 +173,43 @@ test('the switch works with the keyboard', async ({ page }, info) => {
   await expectShown(page, 'Light');
 });
 
-// Android's gesture pill over the phone shots' bottom edge: centred, near the bottom, half
-// see-through, and visible against the shot in both themes.
+// The phone frames (round 4): a thin body, a very light grey in light mode and dark in dark mode, no status bar
+// and no gesture pill over the screen, the screen's corners concentric with the body's.
 for (const scheme of ['light', 'dark'] as const) {
-  test(`${scheme}: every phone frame has the gesture pill`, async ({ page }) => {
+  test(`${scheme} system: every phone frame is a thin body without bars`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
-    await page.goto('/');
-    const frames = page.locator('.frame.phone');
-    const n = await frames.count();
-    expect(n).toBeGreaterThan(1);
-    for (let i = 0; i < n; i++) {
-      const frame = frames.nth(i);
-      await frame.scrollIntoViewIfNeeded();
-      const pill = frame.locator('.pill');
-      await expect(pill).toHaveCount(1);
-      const f = (await frame.boundingBox())!;
-      const p = (await pill.boundingBox())!;
-      const screen = f.width - 20; // the 10 px bezel on each side
-      expect(Math.abs(p.x + p.width / 2 - (f.x + f.width / 2)), 'centred').toBeLessThanOrEqual(1);
-      expect(p.width / screen).toBeGreaterThan(0.2);
-      expect(p.width / screen).toBeLessThan(0.36);
-      expect(p.height).toBeGreaterThan(2);
-      expect(p.height).toBeLessThan(8);
-      const gap = f.y + f.height - 10 - (p.y + p.height);
-      expect(gap, 'above the bottom edge').toBeGreaterThan(2);
-      expect(gap).toBeLessThan(screen * 0.05);
-      const alpha = await pill.evaluate((el) => {
-        const g = document.createElement('canvas').getContext('2d')!;
-        g.fillStyle = getComputedStyle(el).backgroundColor;
-        g.fillRect(0, 0, 1, 1);
-        return g.getImageData(0, 0, 1, 1).data[3]! / 255;
-      });
-      expect(alpha, 'half see-through').toBeGreaterThan(0.25);
-      expect(alpha).toBeLessThan(0.75);
-
-      // Drawn: its middle differs from the shot just below it (above it sits the app's add
-      // button), towards the page's ink.
-      await expect
-        .poll(() => frame.locator('img').evaluate((img: HTMLImageElement) => img.complete))
-        .toBe(true);
-      const shot = await page.screenshot({
-        clip: { x: p.x, y: p.y, width: p.width, height: p.height + 4 },
-      });
-      const [below, on] = await page.evaluate(
-        async ([b64, h]) => {
-          const img = new Image();
-          img.src = `data:image/png;base64,${b64}`;
-          await img.decode();
-          const g = document.createElement('canvas').getContext('2d')!;
-          g.canvas.width = img.width;
-          g.canvas.height = img.height;
-          g.drawImage(img, 0, 0);
-          const at = (y: number) =>
-            Array.from(g.getImageData(img.width >> 1, y, 1, 1).data.slice(0, 3));
-          // The clip is the pill, then 4 px of shot (in device pixels).
-          const scale = img.height / (h + 4);
-          return [at(Math.round((h + 3) * scale)), at(Math.round((h / 2) * scale))];
-        },
-        [shot.toString('base64'), p.height] as const,
-      );
-      const lum = (c: number[]) => c[0]! + c[1]! + c[2]!;
-      const contrast = scheme === 'light' ? lum(below!) - lum(on!) : lum(on!) - lum(below!);
-      expect(contrast, `pill ${on} vs shot ${below}`).toBeGreaterThan(90);
+    // The features page shows phone shots, the home page's hero draws its live phone (both light
+    // only); the guide's follows the system
+    for (const path of ['/features/', '/', '/guide/today/']) {
+      const dark = scheme === 'dark' && path.startsWith('/guide');
+      await page.goto(path);
+      const frames = page.locator('.frame.phone, .live');
+      const n = await frames.count();
+      expect(n, path).toBeGreaterThan(0);
+      for (let i = 0; i < n; i++) {
+        const frame = frames.nth(i);
+        await frame.scrollIntoViewIfNeeded();
+        const f = await frame.evaluate((el) => {
+          const cs = getComputedStyle(el);
+          const screen = el.querySelector('.screen')!;
+          const bars = [...el.querySelectorAll('.status, .pill')].filter(
+            (b) => getComputedStyle(b).display !== 'none' && b.getBoundingClientRect().height > 0,
+          ).length;
+          return {
+            bezel: parseFloat(cs.borderTopWidth),
+            outer: parseFloat(cs.borderTopLeftRadius),
+            inner: parseFloat(getComputedStyle(screen).borderTopLeftRadius),
+            body: cs.borderTopColor,
+            bars,
+          };
+        });
+        expect(f.bars, `${path} frame ${i}: no status bar or gesture pill`).toBe(0);
+        expect(f.bezel, 'thin').toBeGreaterThan(2);
+        expect(f.bezel, 'thin').toBeLessThanOrEqual(6);
+        expect(Math.abs(f.outer - f.bezel - f.inner), 'concentric corners').toBeLessThanOrEqual(1);
+        const body = await rgb(page, f.body);
+        expect(dark ? isDark(body) : isLight(body), `${path} body ${body}`).toBe(true);
+      }
     }
   });
 }

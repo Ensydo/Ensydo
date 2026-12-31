@@ -1,0 +1,32 @@
+/* Lab idea "warm" (components/lab-toggles.ts, imported by layouts/Base.astro; round 5): the warm
+   neutrals of the "paper" preset, off by default to compare. The
+   brand stays blue; only what surrounds it warms up: the ink and the greys (a trace of warm hue,
+   oklch h 65–80, chroma ≤ 0.01, at today's lightness, so contrast holds: ink 14:1, muted 6:1),
+   panels and lines, the shadows' tint, and the page ground (a warm white that reads as paper, not
+   beige). The cards stay white. Light only: the guide's dark (lib/scheme.ts) keeps its graphite. */
+:root[data-lab-warm='paper']:not([data-theme='dark']) {
+  --bg: #fcfbf8;
+  --ink: oklch(0.28 0.009 65);
+  --muted: oklch(0.49 0.009 70);
+  --line: oklch(0.926 0.005 78);
+  --line-strong: oklch(0.87 0.007 75);
+  --panel: oklch(0.964 0.0045 80);
+  --chrome: oklch(0.967 0.0045 80);
+  --accent-mark: oklch(0.42 0.01 65);
+  --bezel: oklch(0.2 0.006 60);
+  /* The phone's light body, warmed the same way */
+  --phone-body: oklch(0.955 0.004 75);
+  /* Shadows: a warm near-black in place of the navy-tinted one (rgb 16 24 40) */
+  --shadow-lg: 0 1px 2px rgb(34 26 18 / 0.06), 0 20px 50px -24px rgb(34 26 18 / 0.22);
+  --phone-shadow:
+    0 0 0 1px rgb(34 26 18 / 0.05), 0 1px 3px rgb(34 26 18 / 0.08),
+    0 28px 56px -20px rgb(34 26 18 / 0.28);
+  --tile-shadow:
+    0 0 0 1px rgb(34 26 18 / 0.035), 0 1px 3px rgb(34 26 18 / 0.07),
+    0 8px 24px -6px rgb(34 26 18 / 0.1);
+  --tile-shadow-hover:
+    0 0 0 1px rgb(34 26 18 / 0.04), 0 2px 4px rgb(34 26 18 / 0.08),
+    0 14px 32px -8px rgb(34 26 18 / 0.14);
+  --island-shadow-rest: 0 1px 2px rgb(34 26 18 / 0.04), 0 6px 18px -10px rgb(34 26 18 / 0.14);
+  --island-shadow-up: 0 1px 2px rgb(34 26 18 / 0.06), 0 16px 36px -14px rgb(34 26 18 / 0.26);
+}

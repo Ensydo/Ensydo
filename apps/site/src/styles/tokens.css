@@ -1,5 +1,6 @@
 /* Ensydo's colours and text font, shared by the marketing pages (site.css) and the docs
-   (docs-theme.css, mapped onto Starlight's scales), so both look the same in light and dark. */
+   (docs-theme.css, mapped onto Starlight's scales), so both look the same. Light everywhere; the
+   guide and the docs also in dark (below). */
 @font-face {
   font-family: 'Inter Variable';
   font-style: normal;
@@ -66,8 +67,21 @@
   --primary-ink: var(--brand-ink);
   --btn-radius: 8px;
   --good: oklch(0.55 0.13 155);
-  --bezel: #141a2e;
+  /* Dark hardware and the terminal: graphite, never navy (round 5) */
+  --bezel: oklch(0.2 0.006 286);
   --chrome: #f4f5f7;
+  /* The phone around the app's screen (Shot, LiveToday, the tour): a thin body, in light mode a very
+     light grey with a soft shadow for its edge (the grey reads as a body around the
+     white screen without a line); the screen's corners are the
+     body's minus the bezel, so the two stay concentric */
+  --phone-body: oklch(0.955 0.003 286);
+  --phone-bezel: 5px;
+  --phone-r: 34px;
+  --phone-shadow:
+    0 0 0 1px rgb(16 24 40 / 0.05), 0 1px 3px rgb(16 24 40 / 0.08),
+    0 28px 56px -20px rgb(16 24 40 / 0.28);
+  /* No line at the screen's edge: the body's grey is the step (the lab's white body draws one) */
+  --phone-screen-edge: none;
   --shadow-lg: 0 1px 2px rgb(16 24 40 / 0.06), 0 20px 50px -24px rgb(16 24 40 / 0.22);
   /* No glow behind the hero */
   --glow: transparent;
@@ -76,8 +90,9 @@
   --radius: 16px;
 }
 
-/* Dark: the system's choice, or the reader's in the footer (layouts/Base.astro sets data-theme
-   before the first paint; the docs share the choice). */
+/* Dark: only the guide and the docs have it, following the system's setting (lib/scheme.ts;
+   layouts/Base.astro and components/DocsThemeProvider.astro set data-theme before the first
+   paint). The marketing pages are light only. A cool graphite, never bluer. */
 :root[data-theme='dark'] {
   color-scheme: dark;
   /* Brand colours, dark: the gradient 0.05 darker (oklch L); links in the light theme's solid,
@@ -101,6 +116,11 @@
   --good: oklch(0.75 0.14 155);
   --bezel: oklch(0.1 0.005 286);
   --chrome: oklch(0.23 0.007 286);
+  /* The phone's body: the page's graphite a step up (the tiles' --panel lifted towards --line), not a
+     black slab; no ring, its edge is that step */
+  --phone-body: color-mix(in oklch, var(--panel), var(--line) 35%);
+  --phone-screen-edge: none;
+  --phone-shadow: 0 1px 2px oklch(0 0 0 / 0.3), 0 24px 60px -24px oklch(0 0 0 / 0.7);
   --shadow-lg: 0 1px 2px oklch(0 0 0 / 0.3), 0 24px 60px -24px oklch(0 0 0 / 0.7);
   --glow: color-mix(in srgb, var(--brand-from) 20%, transparent);
   /* Dark is origin/main's theme as it was: only the light theme is rebranded.

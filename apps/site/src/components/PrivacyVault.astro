@@ -1,0 +1,376 @@
+---
+/**
+ * The inside of the privacy section's vault tile (views/Home.astro keeps the tile, its light and
+ * its place): a large lock over the ledger, your words on the phone beside what the server holds.
+ *
+ * As it scrolls into view the server's lines turn from your words into ciphertext, one after
+ * another (round 3: polished after Reflect's, idea 3 of the spark research): the letters go over
+ * in a loose wave from left to right, each flickering through a few glyphs in the brand colour
+ * before it settles; the line being encrypted and its words on the phone light up together, the
+ * arrow between them too; when the last line is sealed the lock clicks shut. Once.
+ *
+ * Kept from the last review: screen readers always get the ciphertext (.sr, never animated); it
+ * starts when the server column (small enough for short screens) is 60% in view; the ciphertext
+ * fades out at the card's edge. Reduced motion, no JS, or already 60% in view once the page has loaded:
+ * the ciphertext and the shut lock at once.
+ */
+interface Props {
+  /** Home's privacy copy (EN/DE): the ledger's words */
+  copy: {
+    ledger: string;
+    phone: string;
+    server: string;
+    kinds: { list: string; task: string; habit: string; comment: string };
+    examples: { list: string; task: string; habit: string; comment: string };
+  };
+}
+const { copy } = Astro.props;
+const lines = (['list', 'task', 'habit', 'comment'] as const).map((k) => ({
+  kind: copy.kinds[k],
+  ex: copy.examples[k],
+}));
+
+// What the four lines look like on the server. Made up, but fixed (a seeded generator), so every
+// build shows the same.
+const cipher = (() => {
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  // xorshift32
+  let x = 0x9e3779b9;
+  const next = () => {
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    return x >>> 0;
+  };
+  return Array.from({ length: 4 }, () => Array.from({ length: 64 }, () => abc[next() >>> 26]).join(''));
+})();
+---
+
+<svg class="big-lock" viewBox="0 0 120 136" aria-hidden="true">
+  <defs>
+    <linearGradient id="priv-lock" gradientUnits="userSpaceOnUse" x1="14" y1="10" x2="106" y2="132">
+      <stop offset="0.1" class="from"></stop>
+      <stop offset="1" class="to"></stop>
+    </linearGradient>
+  </defs>
+  <path class="shackle" d="M35 66V42a25 25 0 0 1 50 0v24"></path>
+  <g class="lock-body">
+    <rect x="12" y="60" width="96" height="72" rx="22"></rect>
+    <path class="hole" d="M60 84a10 10 0 0 1 4.5 18.9V112a4.5 4.5 0 0 1-9 0v-9.1A10 10 0 0 1 60 84z"></path>
+  </g>
+</svg>
+<div class="ledger" role="figure" aria-label={copy.ledger}>
+  <div class="col plain">
+    <h3>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2"></rect><path d="M12 18h.01"></path></svg>
+      {copy.phone}
+    </h3>
+    <ul>
+      {lines.map((l) => <li><span class="kind">{l.kind}</span><span class="ex">{l.ex}</span></li>)}
+    </ul>
+  </div>
+  <div class="arrow" aria-hidden="true">→</div>
+  <div class="col server">
+    <h3>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2"></rect><rect width="20" height="8" x="2" y="14" rx="2"></rect><path d="M6 6h.01M6 18h.01"></path></svg>
+      {copy.server}
+    </h3>
+    <!-- Ciphertext runs on past the card's edge: it's longer than anything it hides. -->
+    <ul class="cipher">
+      {cipher.map((c) => <li><span class="sr">{c}</span><span class="ct" aria-hidden="true">{c}</span></li>)}
+    </ul>
+  </div>
+</div>
+
+<script>
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const vault = document.querySelector<HTMLElement>('[data-vault]');
+  if (vault && !reduced.matches && 'IntersectionObserver' in window) {
+    // Only the visible copy animates; screen readers always get the ciphertext (.sr)
+    const rows = [...vault.querySelectorAll<HTMLElement>('.cipher .ct')];
+    const plain = [...vault.querySelectorAll<HTMLElement>('.plain li')];
+    const words = [...vault.querySelectorAll<HTMLElement>('.plain .ex')].map((e) => e.textContent ?? '');
+    const sealed = rows.map((r) => r.textContent ?? '');
+    const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    // The server column, not the whole vault: that one is small enough to come 60% into view on
+    // short screens (a landscape phone) too
+    const server = vault.querySelector<HTMLElement>('.server') ?? vault;
+    const shown = () => {
+      const box = server.getBoundingClientRect();
+      return Math.max(0, Math.min(box.bottom, innerHeight) - Math.max(box.top, 0)) / (box.height || 1);
+    };
+
+    const start = () => {
+      rows.forEach((r, i) => (r.textContent = words[i] ?? sealed[i]!));
+      vault.classList.add('armed');
+
+      const REACH = 48; // characters: past what the column shows, phones included
+      const START = 120; // ms before the first line
+      const LAG = 280; // between lines: about two lit at a time
+      const DUR = 950; // one line
+      const FLICKER = 0.3; // of a line's time each letter spends flickering
+      const STEP = 65; // ms per glyph while flickering
+      // When each letter settles (0…1 of its line): a wave from left to right, loosened a little
+      const settle = rows.map(() =>
+        Array.from({ length: REACH }, (_, k) => FLICKER + (1 - FLICKER) * (0.78 * (k / REACH) + 0.22 * Math.random())),
+      );
+
+      let done = false;
+      const seal = () => {
+        if (done) return;
+        done = true;
+        io.disconnect();
+        // Reduced motion switched on meanwhile: the end state at once
+        if (reduced.matches) {
+          rows.forEach((r, i) => (r.textContent = sealed[i]!));
+          return void vault.classList.add('sealed');
+        }
+        vault.classList.add('flowing');
+        const t0 = performance.now();
+        const tick = (now: number) => {
+          let busy = false;
+          rows.forEach((r, i) => {
+            const p = (now - t0 - START - i * LAG) / DUR;
+            // Lit while its letters change, not through the slow tail: about two rows at a time
+            const live = p > 0 && p < 0.6; // 0.6 × DUR ≈ 2 × LAG
+            r.parentElement!.classList.toggle('lit', live);
+            plain[i]?.classList.toggle('lit', live);
+            if (p < 1) busy = true;
+            if (p <= 0) return;
+            if (p >= 1) {
+              if (r.dataset.done) return;
+              r.dataset.done = '1';
+              return void (r.textContent = sealed[i]!);
+            }
+            // Runs of the same state in one span each: settled, flickering (lit), still the words
+            let html = '';
+            let run = '';
+            let state = '';
+            const glyph = Math.floor(now / STEP);
+            for (let k = 0; k < REACH; k++) {
+              const at = settle[i]![k]!;
+              let s: string;
+              let c: string;
+              if (p >= at) [s, c] = ['', sealed[i]![k]!];
+              else if (p >= at - FLICKER) [s, c] = ['hot', abc[(((k * 7919) ^ (glyph * 104729) ^ (i * 31)) >>> 0) % 64]!];
+              else [s, c] = ['', words[i]?.[k] ?? ''];
+              if (s !== state) {
+                html += state ? `<span class="${state}">${esc(run)}</span>` : esc(run);
+                run = '';
+                state = s;
+              }
+              run += c;
+            }
+            html += state ? `<span class="${state}">${esc(run)}</span>` : esc(run);
+            r.innerHTML = html;
+          });
+          if (busy) requestAnimationFrame(tick);
+          else {
+            vault.classList.remove('flowing');
+            vault.classList.add('sealed');
+          }
+        };
+        requestAnimationFrame(tick);
+      };
+      const io = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) seal();
+        },
+        { threshold: 0.6 },
+      );
+      io.observe(server);
+      reduced.addEventListener('change', () => {
+        if (!reduced.matches) return;
+        seal();
+      });
+    };
+    // Already that far in view as the page loads (a #privacy link, a reload further down): the
+    // sealed state as it is, no words flashing up first. Measured after load, a frame on: a reload
+    // restores its scroll position only then.
+    const decide = () => requestAnimationFrame(() => shown() < 0.6 && start());
+    if (document.readyState === 'complete') decide();
+    else addEventListener('load', decide, { once: true });
+  }
+</script>
+
+<style>
+  .big-lock {
+    align-self: center;
+    width: 120px;
+    margin-top: calc(var(--pad) - var(--in) + 6px);
+    overflow: visible;
+  }
+  .big-lock .from {
+    stop-color: var(--brand-from);
+  }
+  .big-lock .to {
+    stop-color: var(--brand-to);
+  }
+  .shackle {
+    fill: none;
+    stroke: url(#priv-lock);
+    stroke-width: 13;
+    stroke-linecap: round;
+  }
+  .lock-body rect {
+    fill: url(#priv-lock);
+  }
+  .hole {
+    fill: var(--tile-bg);
+  }
+  .lock-body {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+  }
+  /* Armed (JS, motion allowed): the lock waits open; sealed (the last line is ciphertext), the
+     shackle drops in with a small overshoot and the body gives a short click as it lands */
+  :global([data-vault].armed) .shackle {
+    translate: 0 -16px;
+  }
+  :global([data-vault].armed.sealed) .shackle {
+    translate: 0 0;
+    transition: translate 480ms cubic-bezier(0.3, 1.5, 0.55, 1);
+  }
+  :global([data-vault].armed.sealed) .lock-body {
+    animation: click 300ms ease-out 300ms;
+  }
+  @keyframes click {
+    45% {
+      scale: 1.035 0.955;
+    }
+  }
+  .ledger {
+    display: grid;
+    grid-template-columns: minmax(0, 1.85fr) auto minmax(0, 1fr);
+    gap: 10px;
+    align-items: stretch;
+    text-align: left;
+  }
+  .arrow {
+    align-self: center;
+    color: var(--muted);
+    font-size: 22px;
+    transition:
+      color 0.4s ease,
+      translate 0.4s ease;
+  }
+  /* While the lines go over, the arrow carries them */
+  :global([data-vault].flowing) .arrow {
+    color: var(--accent);
+    translate: 3px 0;
+  }
+  .col {
+    min-width: 0;
+    background: var(--btn-soft);
+    border-radius: calc(var(--tile-r) - var(--in));
+    padding: 16px 14px;
+  }
+  .col h3 {
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    margin: 0 0 12px 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .col h3 svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .col ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+    font-size: 15px;
+  }
+  .col li {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    height: 30px;
+    padding-inline: 6px;
+    border-radius: 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    transition: background-color 0.35s ease;
+  }
+  .ex {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* Ciphertext runs on and fades out at the edge instead of being cut mid-letter: the mask on the
+     text, not the row, so a lit row's background reaches its rounded end */
+  .cipher li {
+    display: block;
+    position: relative;
+    line-height: 30px;
+    font-family: ui-monospace, 'SF Mono', monospace;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .cipher .ct {
+    display: block;
+    overflow: hidden;
+    mask-image: linear-gradient(90deg, #000 72%, transparent);
+  }
+  /* The letters mid-change, in the brand's text colour */
+  .cipher :global(.hot) {
+    color: var(--accent);
+  }
+  .kind {
+    flex: none;
+    width: 74px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  /* A line and its ciphertext light up together: while it is encrypted, and on hover */
+  .col li.lit {
+    background: color-mix(in oklch, var(--brand-from) 12%, transparent);
+  }
+  @media (hover: hover) {
+    .ledger:has(li:nth-child(1):hover) li:nth-child(1),
+    .ledger:has(li:nth-child(2):hover) li:nth-child(2),
+    .ledger:has(li:nth-child(3):hover) li:nth-child(3),
+    .ledger:has(li:nth-child(4):hover) li:nth-child(4) {
+      background: color-mix(in oklch, var(--brand-from) 12%, transparent);
+    }
+  }
+  @media (max-width: 640px) {
+    .big-lock {
+      width: 92px;
+    }
+  }
+  @media (max-width: 480px) {
+    .ledger {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .arrow {
+      transform: rotate(90deg);
+      justify-self: center;
+      line-height: 1;
+    }
+    :global([data-vault].flowing) .arrow {
+      translate: 0 3px;
+    }
+  }
+</style>

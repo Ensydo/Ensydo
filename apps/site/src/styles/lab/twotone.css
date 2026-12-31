@@ -1,0 +1,8 @@
+/* Lab idea "twotone" (components/lab-toggles.ts, imported by views/Home.astro): a statement
+   headline's claim in full ink, its turn in muted grey on a line of its own, both at the
+   heading's size (Linear, Obsidian). Only on the headings that are a claim and its turn (privacy,
+   pricing): on every heading it would become a mannerism. Off: one colour, one run of text. */
+:root[data-lab-twotone] h2 > .tone {
+  display: block;
+  color: var(--muted);
+}

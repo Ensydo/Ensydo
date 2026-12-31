@@ -1,0 +1,91 @@
+---
+/**
+ * The page's last word before the footer (round 3, idea 10 of the spark research: Superlist's
+ * "Big exhale. Small first step."): one sentence in huge type on the page's own ground, a line
+ * under it, the main button and a quiet line on where it runs (not free/no account/offline again: the hero
+ * and the promises say that). Alternatives for the line are in the
+ * round's report.
+ */
+import { APP } from '../links';
+import { langOf, localize, pick } from '../i18n';
+
+const lang = langOf(Astro.url.pathname);
+const t = pick(lang, {
+  en: {
+    lines: ['Write it down.', 'Let it go.'],
+    sub: 'Put the first thing on your list. Ensydo keeps it for you, encrypted.',
+    open: 'Open the app',
+    facts: 'Opens in your browser.', more: 'Also on Android, Windows and Linux',
+  },
+  de: {
+    lines: ['Aufschreiben.', 'Loslassen.'],
+    sub: 'Schreib das Erste auf deine Liste. Ensydo bewahrt es für dich auf, verschlüsselt.',
+    open: 'App öffnen',
+    facts: 'Öffnet sich im Browser.', more: 'Auch für Android, Windows und Linux',
+  },
+});
+---
+
+<section class="closing wrap">
+  <h2>{t.lines.map((l, i) => <Fragment>{i > 0 && ' '}<span>{l}</span></Fragment>)}</h2>
+  <p class="sub">{t.sub}</p>
+  <a class="btn primary" href={`${APP}?ref=site-cta`} data-umami-event="open-app">{t.open} <span aria-hidden="true">→</span></a>
+  <p class="facts">
+    {t.facts} <a href={localize(lang, '/download/')}>{t.more}&nbsp;<span aria-hidden="true">→</span></a>
+  </p>
+</section>
+
+<style>
+  .closing {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    padding-block: 136px 144px;
+  }
+  h2 {
+    display: grid;
+    /* No louder than the hero (r3): about the hero name's 40px, a touch more on wide screens */
+    font-size: clamp(36px, 3.5vw, 44px);
+    font-weight: 780;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+  }
+  /* The second line answers the first: the same size, a step quieter */
+  h2 span + span {
+    color: var(--muted);
+  }
+  .sub {
+    margin: 32px 0 36px;
+    max-width: 40ch;
+    font-size: clamp(17px, 1.7vw, 20px);
+    line-height: 1.5;
+    color: var(--muted);
+    text-wrap: balance;
+  }
+  /* The hero's button: 56 px tall, a 16 px fold */
+  .btn {
+    --fold: 16px;
+    font-size: 16px;
+    font-weight: 650;
+    padding: 14px 22px;
+  }
+  .facts {
+    margin: 20px 0 0;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .facts a {
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .facts a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  @media (max-width: 640px) {
+    .closing {
+      padding-block: 96px 104px;
+    }
+  }
+</style>

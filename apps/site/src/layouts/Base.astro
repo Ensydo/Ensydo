@@ -1,9 +1,16 @@
 ---
 /** Every page's frame: head, the sticky header and the footer, in the page's language (i18n.ts). */
 import GitHub from '../components/GitHub.astro';
+import LabSwitcher from '../components/LabSwitcher.astro';
+import { labDefaults } from '../components/lab-toggles';
+import '../styles/lab/island.css';
+import '../styles/lab/width.css';
+import '../styles/lab/warm.css';
 import Prefs from '../components/Prefs.astro';
+import ReleaseCard from '../components/ReleaseCard.astro';
 import { THEME_ICONS } from '../components/theme-icons';
 import { LANGS, langOf, localize, pick, unlocalize } from '../i18n';
+import { followsSystem } from '../lib/scheme';
 import { APP, DOCS, FEATURES, GITHUB } from '../links';
 import '../styles/site.css';
 
@@ -13,6 +20,9 @@ interface Props {
 }
 const { title, description } = Astro.props;
 const darkColor = '#111114';
+// The marketing pages are light only; the developer pages (guide, docs) have the theme switch,
+// following the system until the reader picks (lib/scheme.ts)
+const themed = followsSystem(Astro.url.pathname);
 const path = Astro.url.pathname;
 const lang = langOf(path);
 const en = unlocalize(path);
@@ -93,13 +103,16 @@ const languages = [
   { value: 'en', label: 'English', href: en },
   { value: 'de', label: 'Deutsch', href: localize('de', en) },
 ];
+// Lab builds (the "spark" rounds): the design ideas switched on by default, and a panel to
+// switch them (components/lab-toggles.ts). Other builds render as before.
+const LAB = !!import.meta.env.PUBLIC_SPARK;
 const site = Astro.site ?? new URL('https://app.ensydo.com');
 const alternate = (l: (typeof LANGS)[number]) => new URL(localize(l, en), site).href;
 ---
 
 
 <!doctype html>
-<html lang={lang}>
+<html lang={lang} data-theme={themed ? undefined : 'light'} {...(LAB ? labDefaults() : {})}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -147,25 +160,34 @@ const alternate = (l: (typeof LANGS)[number]) => new URL(localize(l, en), site).
       type="font/woff2"
       crossorigin
     />
-    <meta name="theme-color" content="#fcfcfd" media="(prefers-color-scheme: light)" data-scheme="light" />
-    <meta name="theme-color" content={darkColor} media="(prefers-color-scheme: dark)" data-scheme="dark" />
-    <script is:inline>
-      // The colours before the first paint: the reader's pick in the footer, else the system's. The
-      // docs (Starlight) keep theirs under the same key, so one choice holds on every page.
-      (() => {
-        let pick = '';
-        try {
-          pick = localStorage.getItem('starlight-theme') || '';
-        } catch {}
-        const dark = pick ? pick === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      })();
-    </script>
+    {
+      themed ? (
+        <>
+              <meta name="theme-color" content="#fcfcfd" media="(prefers-color-scheme: light)" data-scheme="light" />
+              <meta name="theme-color" content={darkColor} media="(prefers-color-scheme: dark)" data-scheme="dark" />
+              <script is:inline>
+                // The colours before the first paint: the reader's pick in the footer, else the system's. The
+                // docs (Starlight) keep theirs under the same key, so one choice holds on every page.
+                (() => {
+                  let pick = '';
+                  try {
+                    pick = localStorage.getItem('starlight-theme') || '';
+                  } catch {}
+                  const dark = pick ? pick === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+                  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+                })();
+              </script>
+        </>
+      ) : (
+        <meta name="theme-color" content="#fcfcfd" />
+      )
+    }
     <slot name="head" />
     <!-- Anonymous visit counts (Aq2zw1u5): empty unless the server is set up for them (Caddyfile, /stats). -->
     <script is:inline defer src="/stats/script.js"></script>
   </head>
   <body>
+    {LAB && <LabSwitcher />}
     <header class="top">
       <nav class="wrap nav" aria-label="Main">
         <a href={here('/')} class="brand" aria-label={t.home}
@@ -203,7 +225,8 @@ const alternate = (l: (typeof LANGS)[number]) => new URL(localize(l, en), site).
           </details>
         </div>
         <!-- Language: an icon menu (Kr5QUhNs), System or a pick; it's a list, so more languages fit.
-             Theme: one button showing the theme on screen (sun or moon) that switches to the other.
+             Theme (developer pages only): one button showing the theme on screen (sun or moon) that switches
+             to the other.
              Both hidden until the scripts below make them work (the page then follows the system). -->
         <details class="drop language icon" hidden>
           <summary aria-label={t.language} title={t.language}>
@@ -223,22 +246,26 @@ const alternate = (l: (typeof LANGS)[number]) => new URL(localize(l, en), site).
             }
           </div>
         </details>
-        <button
-          type="button"
-          class="icon theme-toggle"
-          hidden
-          aria-label={t.theme}
-          data-to-light={t.toLight}
-          data-to-dark={t.toDark}
-        >
-          {
-            (['light', 'dark'] as const).map((v) => (
-              <svg class={`show-${v}`} viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                <path d={THEME_ICONS[v]} />
-              </svg>
-            ))
-          }
-        </button>
+        {
+          themed && (
+            <button
+              type="button"
+              class="icon theme-toggle"
+              hidden
+              aria-label={t.theme}
+              data-to-light={t.toLight}
+              data-to-dark={t.toDark}
+            >
+              {
+                (['light', 'dark'] as const).map((v) => (
+                  <svg class={`show-${v}`} viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path d={THEME_ICONS[v]} />
+                  </svg>
+                ))
+              }
+            </button>
+          )
+        }
         <GitHub class="gh-wide" />
         <a class="btn primary small" href={`${APP}?ref=site-nav`} data-umami-event="open-app">{t.open}</a>
         <GitHub compact class="gh-phone" />
@@ -263,7 +290,7 @@ const alternate = (l: (typeof LANGS)[number]) => new URL(localize(l, en), site).
               ))
             }
             <div class="menu-prefs">
-              <Prefs />
+              <Prefs theme={themed} />
             </div>
           </div>
         </details>
@@ -289,71 +316,76 @@ const alternate = (l: (typeof LANGS)[number]) => new URL(localize(l, en), site).
         <a href={here('/delete-account/')}>{t.deleteAccount}</a>
         <a href="#">{t.imprint}</a>
       </nav>
+      <ReleaseCard />
     </footer>
-    <script is:inline>
-      // The theme: it follows the system until the reader switches (the header's sun/moon button,
-      // the phone menu's Light/Dark). A switch is kept for later visits, unless it lands on the
-      // system's theme: then the pick is forgotten and the page follows the system again.
-      // Screenshots (components/Shot.astro) and the browser's bar follow it too. The docs
-      // (Starlight) keep theirs under the same key, so one choice holds everywhere.
-      (() => {
-        const key = 'starlight-theme';
-        const system = matchMedia('(prefers-color-scheme: dark)');
-        const systemTheme = () => (system.matches ? 'dark' : 'light');
-        const colors = {
-          light: '#fcfcfd',
-          dark: document.documentElement.dataset.dark ? '#141518' : '#111114',
-        };
-        const load = () => {
-          try {
-            const t = localStorage.getItem(key);
-            return t === 'light' || t === 'dark' ? t : 'auto';
-          } catch {
-            return 'auto';
-          }
-        };
-        const apply = (pick) => {
-          const theme = pick === 'auto' ? systemTheme() : pick;
-          const root = document.documentElement;
-          root.dataset.theme = theme;
-          const media =
-            pick === 'auto' ? '(prefers-color-scheme: dark)' : theme === 'dark' ? 'all' : 'not all';
-          document.querySelectorAll('source[data-dark]').forEach((s) => {
-            if (s.media !== media) s.media = media;
-          });
-          document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-            m.content = colors[pick === 'auto' ? m.dataset.scheme : theme];
-          });
-          document.querySelectorAll('.set.theme input').forEach((i) => (i.checked = i.value === theme));
-          document.querySelectorAll('.theme-toggle').forEach((b) => {
-            const label = theme === 'dark' ? b.dataset.toLight : b.dataset.toDark;
-            b.setAttribute('aria-label', label);
-            b.title = label;
-          });
-        };
-        const choose = (theme) => {
-          const pick = theme === systemTheme() ? 'auto' : theme;
-          try {
-            localStorage.setItem(key, pick === 'auto' ? '' : pick);
-          } catch {}
-          apply(pick);
-        };
-        document.querySelectorAll('.theme-toggle').forEach((b) => {
-          b.hidden = false;
-          b.addEventListener('click', () =>
-            choose(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'),
-          );
-        });
-        document.querySelectorAll('.set.theme').forEach((set) => {
-          set.hidden = false;
-          set.addEventListener('change', (e) => choose(e.target.value));
-        });
-        system.addEventListener('change', () => load() === 'auto' && apply('auto'));
-        // A pick in another tab (or the docs)
-        addEventListener('storage', (e) => e.key === key && apply(load()));
-        apply(load());
-      })();
-    </script>
+    {
+      themed && (
+        <script is:inline>
+          // The theme: it follows the system until the reader switches (the header's sun/moon button,
+          // the phone menu's Light/Dark). A switch is kept for later visits, unless it lands on the
+          // system's theme: then the pick is forgotten and the page follows the system again.
+          // Screenshots (components/Shot.astro) and the browser's bar follow it too. The docs
+          // (Starlight) keep theirs under the same key, so one choice holds everywhere.
+          (() => {
+            const key = 'starlight-theme';
+            const system = matchMedia('(prefers-color-scheme: dark)');
+            const systemTheme = () => (system.matches ? 'dark' : 'light');
+            const colors = {
+              light: '#fcfcfd',
+              dark: document.documentElement.dataset.dark ? '#141518' : '#111114',
+            };
+            const load = () => {
+              try {
+                const t = localStorage.getItem(key);
+                return t === 'light' || t === 'dark' ? t : 'auto';
+              } catch {
+                return 'auto';
+              }
+            };
+            const apply = (pick) => {
+              const theme = pick === 'auto' ? systemTheme() : pick;
+              const root = document.documentElement;
+              root.dataset.theme = theme;
+              const media =
+                pick === 'auto' ? '(prefers-color-scheme: dark)' : theme === 'dark' ? 'all' : 'not all';
+              document.querySelectorAll('source[data-dark]').forEach((s) => {
+                if (s.media !== media) s.media = media;
+              });
+              document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+                m.content = colors[pick === 'auto' ? m.dataset.scheme : theme];
+              });
+              document.querySelectorAll('.set.theme input').forEach((i) => (i.checked = i.value === theme));
+              document.querySelectorAll('.theme-toggle').forEach((b) => {
+                const label = theme === 'dark' ? b.dataset.toLight : b.dataset.toDark;
+                b.setAttribute('aria-label', label);
+                b.title = label;
+              });
+            };
+            const choose = (theme) => {
+              const pick = theme === systemTheme() ? 'auto' : theme;
+              try {
+                localStorage.setItem(key, pick === 'auto' ? '' : pick);
+              } catch {}
+              apply(pick);
+            };
+            document.querySelectorAll('.theme-toggle').forEach((b) => {
+              b.hidden = false;
+              b.addEventListener('click', () =>
+                choose(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'),
+              );
+            });
+            document.querySelectorAll('.set.theme').forEach((set) => {
+              set.hidden = false;
+              set.addEventListener('change', (e) => choose(e.target.value));
+            });
+            system.addEventListener('change', () => load() === 'auto' && apply('auto'));
+            // A pick in another tab (or the docs)
+            addEventListener('storage', (e) => e.key === key && apply(load()));
+            apply(load());
+          })();
+        </script>
+      )
+    }
     <script is:inline>
       // The language: System or a pick (the header's language menu, the phone menu). A pick is kept
       // and the head's script follows it on every page; System forgets it and goes to the system's.

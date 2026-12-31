@@ -1,0 +1,344 @@
+---
+/**
+ * Lab builds only (PUBLIC_SPARK, layouts/Base.astro): a small floating panel that switches the
+ * design ideas in lab-toggles.ts on and off, so one page shows each with and without. A switch is
+ * `data-lab-<key>` on <html>, kept in localStorage and, where it differs from its default, mirrored
+ * in the URL (`?island=0&tilt=b`), so a link opens the same mix; a URL's own `?<key>=` wins over what was kept. Collapsed it is one
+ * small pill in the bottom right corner. Rendered first in <body>: its script sets the attributes
+ * before anything paints.
+ */
+import { LAB_TOGGLES } from './lab-toggles';
+
+const toggles = LAB_TOGGLES.map((t) => ({ ...t, options: 'options' in t ? t.options : null }));
+---
+
+<div class="lab-switcher" data-lab-switcher hidden>
+  <div class="lab-panel" id="lab-panel" hidden>
+    <p class="lab-title">Compare ideas</p>
+    <ul>
+      {
+        toggles.map((t) =>
+          t.options ? (
+            <li class="lab-choice">
+              <span id={`lab-${t.key}`}>{t.label}</span>
+              <div class="lab-seg" role="radiogroup" aria-labelledby={`lab-${t.key}`}>
+                {t.options.map((o) => (
+                  <label>
+                    <input type="radio" name={`lab-${t.key}`} value={o.value} data-key={t.key} />
+                    <span>{o.label}</span>
+                  </label>
+                ))}
+              </div>
+            </li>
+          ) : (
+            <li>
+              <label>
+                <span>{t.label}</span>
+                <input type="checkbox" role="switch" data-key={t.key} />
+              </label>
+            </li>
+          ),
+        )
+      }
+    </ul>
+    <button type="button" class="lab-reset" data-lab-reset>Reset to defaults</button>
+  </div>
+  <button type="button" class="lab-pill" aria-expanded="false" aria-controls="lab-panel" data-lab-pill>
+    <svg viewBox="0 0 24 24" aria-hidden="true"
+      ><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"
+      ></path><path d="M6.453 15h11.094"></path><path d="M8.5 2h7"></path></svg
+    >
+    <span>Lab</span>
+    <span class="lab-count" data-lab-count></span>
+  </button>
+</div>
+
+<script is:inline define:vars={{ toggles }}>
+  (() => {
+    const KEY = 'site-lab-toggles';
+    const OPEN = 'site-lab-open';
+    const root = document.documentElement;
+    const read = (k) => {
+      try {
+        return localStorage.getItem(k);
+      } catch {
+        return null;
+      }
+    };
+    const write = (k, v) => {
+      try {
+        if (v == null) localStorage.removeItem(k);
+        else localStorage.setItem(k, v);
+      } catch {}
+    };
+    let kept = {};
+    try {
+      kept = JSON.parse(read(KEY) || '{}') || {};
+    } catch {}
+    const params = new URLSearchParams(location.search);
+    const state = {};
+    // A switch's state is true/false, a choice's the value of one of its options
+    const valid = (t, v) => (t.options ? t.options.some((o) => o.value === v) : typeof v === 'boolean');
+    for (const t of toggles) {
+      const p = params.get(t.key);
+      const fromUrl = t.options ? p : p === '1' ? true : p === '0' ? false : null;
+      state[t.key] = valid(t, fromUrl) ? fromUrl : valid(t, kept[t.key]) ? kept[t.key] : t.on;
+    }
+    const apply = () => {
+      for (const t of toggles) {
+        const v = state[t.key];
+        if (t.options && v !== 'off') root.setAttribute(`data-lab-${t.key}`, v);
+        else root.toggleAttribute(`data-lab-${t.key}`, v === true);
+      }
+    };
+    apply();
+    // The switches that differ from their default go in the URL too, so the address bar is a
+    // link to this mix (and a page left at the defaults keeps its plain address)
+    const sync = () => {
+      const url = new URL(location.href);
+      for (const t of toggles) {
+        if (state[t.key] === t.on) url.searchParams.delete(t.key);
+        else url.searchParams.set(t.key, t.options ? state[t.key] : state[t.key] ? '1' : '0');
+      }
+      if (url.href !== location.href) history.replaceState(history.state, '', url);
+    };
+    const keep = () => {
+      const changed = Object.fromEntries(toggles.filter((t) => state[t.key] !== t.on).map((t) => [t.key, state[t.key]]));
+      write(KEY, Object.keys(changed).length ? JSON.stringify(changed) : null);
+    };
+    // A shared link's mix is kept too, for this reader's later visits
+    if ([...params.keys()].some((k) => toggles.some((t) => t.key === k))) keep();
+
+    const box = document.querySelector('[data-lab-switcher]');
+    if (!box) return;
+    box.hidden = false;
+    const pill = box.querySelector('[data-lab-pill]');
+    const panel = box.querySelector('.lab-panel');
+    const count = box.querySelector('[data-lab-count]');
+    const inputs = [...box.querySelectorAll('input[data-key]')];
+    const show = () => {
+      inputs.forEach((i) => (i.checked = i.type === 'radio' ? state[i.dataset.key] === i.value : state[i.dataset.key]));
+      count.textContent = `${toggles.filter((t) => state[t.key] && state[t.key] !== 'off').length}/${toggles.length}`;
+    };
+    const open = (on) => {
+      panel.hidden = !on;
+      pill.setAttribute('aria-expanded', String(on));
+      write(OPEN, on ? '1' : null);
+    };
+    inputs.forEach((i) =>
+      i.addEventListener('change', () => {
+        state[i.dataset.key] = i.type === 'radio' ? i.value : i.checked;
+        apply();
+        keep();
+        sync();
+        show();
+      }),
+    );
+    box.querySelector('[data-lab-reset]').addEventListener('click', () => {
+      for (const t of toggles) state[t.key] = t.on;
+      apply();
+      keep();
+      sync();
+      show();
+    });
+    pill.addEventListener('click', () => open(panel.hidden));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !panel.hidden) {
+        open(false);
+        pill.focus();
+      }
+    });
+    show();
+    open(read(OPEN) === '1');
+    sync();
+  })();
+</script>
+
+<style>
+  /* Lab chrome, not part of the design: small, in the page's own surface and type, out of the way */
+  .lab-switcher {
+    position: fixed;
+    /* Bottom right, where it covers the least: the page's text starts at the left (r3) */
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    z-index: 60;
+    display: grid;
+    justify-items: end;
+    gap: 8px;
+    font-size: 14px;
+    line-height: 1.3;
+  }
+  .lab-switcher[hidden],
+  .lab-panel[hidden] {
+    display: none;
+  }
+  .lab-pill,
+  .lab-panel {
+    background: var(--app-bg);
+    color: var(--ink);
+    box-shadow:
+      0 0 0 1px color-mix(in oklch, var(--line) 70%, transparent),
+      var(--shadow-lg);
+  }
+  .lab-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 12px 0 10px;
+    border: 0;
+    border-radius: 999px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .lab-pill svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    color: var(--accent);
+  }
+  .lab-count {
+    color: var(--muted);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  /* 16 px corners, the rows inside 16 − 6 */
+  .lab-panel {
+    width: min(280px, calc(100vw - 24px));
+    padding: 6px;
+    border-radius: 16px;
+  }
+  .lab-title {
+    margin: 6px 10px 4px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .lab-panel ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .lab-panel label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .lab-panel label:hover {
+    background: var(--panel);
+  }
+  .lab-panel input[type='checkbox'] {
+    appearance: none;
+    flex: none;
+    position: relative;
+    width: 34px;
+    height: 20px;
+    margin: 0;
+    border-radius: 999px;
+    background: var(--line-strong);
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+  .lab-panel input[type='checkbox']::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+    transition: translate 0.15s ease;
+  }
+  .lab-panel input[type='checkbox']:checked {
+    background: var(--accent);
+  }
+  .lab-panel input[type='checkbox']:checked::after {
+    translate: 14px 0;
+  }
+  .lab-panel input:focus-visible,
+  .lab-pill:focus-visible,
+  .lab-reset:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* A choice: its name, then one segmented row of its options */
+  .lab-choice {
+    display: grid;
+    gap: 6px;
+    padding: 9px 10px;
+  }
+  .lab-seg {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 10px;
+    background: var(--panel);
+  }
+  .lab-panel .lab-seg label {
+    flex: 1;
+    position: relative;
+    justify-content: center;
+    padding: 5px 0;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .lab-panel .lab-seg label:hover {
+    background: none;
+    color: var(--ink);
+  }
+  .lab-seg input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    margin: 0;
+    cursor: pointer;
+  }
+  .lab-panel .lab-seg label:has(input:checked) {
+    background: var(--app-bg);
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+  }
+  .lab-seg label:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .lab-reset {
+    display: block;
+    width: 100%;
+    margin-top: 2px;
+    padding: 9px 10px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .lab-reset:hover {
+    background: var(--panel);
+    color: var(--ink);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lab-panel input,
+    .lab-panel input[type='checkbox']::after {
+      transition: none;
+    }
+  }
+</style>

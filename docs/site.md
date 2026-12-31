@@ -8,7 +8,21 @@ https://ensydo.com.
 
 Only `src/styles/tokens.css` (brand `--brand-*` at its top, light and dark). Everything orange
 derives from them, and the marketing pages (`site.css`) and the docs (`docs-theme.css`, Starlight's
-scales mapped onto the tokens) both read it, so they look the same in either theme.
+scales mapped onto the tokens) both read it, so they look the same.
+
+## Themes (`src/lib/scheme.ts`)
+
+The marketing pages (home with its pricing, features, download, privacy) are **light only**:
+`data-theme="light"` in the HTML, one `theme-color`, light shots, whatever the system is set to.
+The marketing pages have no theme switch. Everything developer-facing (the guide, the docs:
+self-hosting, the CLI and API pages, the changelog) keeps **light and dark**, in the graphite dark
+tokens, not navy, with the theme switch: it follows the system (`prefers-color-scheme`) until the
+reader picks Light or Dark (the header's sun/moon button, the phone menu, Starlight's menu in the
+docs; one pick, `starlight-theme` in localStorage, for all of them; switching back to the system's
+theme forgets it). **Why:** a dark marketing page was hard to make look good,
+while the developer pages are read longer, often at night. `followsSystem()` decides by path
+(`/guide`, `/docs`); a new developer page goes under one of them. `test/theme.spec.ts` checks both
+halves.
 
 ## Languages (`src/i18n.ts`)
 
@@ -21,15 +35,16 @@ scales mapped onto the tokens) both read it, so they look the same in either the
   `apps/web/messages/de.json` does.
 - The language follows the system's, but only ever English → German by itself (a redirect away
   from `/de/` would drop the German pages from search). A pick in the header's language menu holds
-  on every page (`site-language`, `starlight-theme` in localStorage).
+  on every page (`site-language`, and the developer pages' `starlight-theme`, in localStorage).
 - `test/language.spec.ts` checks the twins, hreflang and the redirect rule.
 
 ## The header
 
 - The bar: Features, Pricing, Download, a Resources menu (Privacy, Guide, Docs), the two icons,
   GitHub as its mark plus stars (never the word).
-- The language menu is a globe icon: System and one line per language. The theme has its own icon
-  menu: System/Light/Dark. Both end the ☰ menu on phones; nothing in the footer.
+- The language menu is a globe icon: System and one line per language. The developer pages also
+  have the theme's sun/moon button (see Themes). Both end the ☰ menu on phones; nothing in the
+  footer.
 
 ## Layout checks
 

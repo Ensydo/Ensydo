@@ -1,0 +1,9 @@
+/* Lab idea "width" (components/lab-toggles.ts, imported by layouts/Base.astro): the page's column
+   (.wrap, styles/site.css; the island header follows it) at today's 1120 px, or 1200 or 1280.
+   Only grids and pictures widen: running text keeps its measure (see the guards below). */
+:root[data-lab-width='1200'] {
+  --wrap: 1200px;
+}
+:root[data-lab-width='1280'] {
+  --wrap: 1280px;
+}

@@ -1,0 +1,769 @@
+---
+/**
+ * The features as a short tour: tabs over one large frame that plays the app's views one after
+ * another (Lists, Today, Boards, Calendar, Routines). Each view is the app drawn in HTML
+ * (player/render.ts, measured off the app) doing one small thing: a task opens and a checklist
+ * item is ticked, a task is typed in plain words, a card moves across the board, a task gets an
+ * hour in the week, a routine gets its check-in. A quiet bar on the active tab shows the time.
+ *
+ * Clicking a tab plays that view once and stops the tour; the button beside the tabs pauses and
+ * plays it (WCAG 2.2.2). The tour only runs while the frame is on screen and the browser tab is
+ * shown. Reduced motion or no script: each view is its still (the interaction's end state), and
+ * without a script all five stand one under the other.
+ *
+ * Each frame can take a recorded clip instead (CLIPS: `/clips/<name>.light.webm`): a view
+ * whose clip has a source plays that clip in place of its replica, and the tour moves on when it
+ * ends. None has one yet.
+ *
+ * Desktops show the app's window (1280 × 800 app px), tablets and phones the phone (390 × 844); both
+ * are zoomed to the frame's width.
+ */
+import './player/player.css';
+import '../styles/lab/frames.css';
+import { guide } from '../links';
+import { langOf, localize, pick, type Lang } from '../i18n';
+import { demoFor } from './player/demo';
+import { render, type View } from './player/render';
+import { svg, type IconName } from './player/icons';
+
+interface Props {
+  lang?: Lang;
+}
+const { lang = langOf(Astro.url.pathname) } = Astro.props;
+
+const DEMO = demoFor(lang);
+
+// The tabs: the view, its guide topic, its icon; the copy below
+const TABS: { view: View; topic: string; icon: IconName }[] = [
+  { view: 'lists', topic: 'lists', icon: 'listTodo' },
+  { view: 'today', topic: 'today', icon: 'calendarCheck' },
+  { view: 'board', topic: 'boards', icon: 'squareKanban' },
+  { view: 'calendar', topic: 'calendar', icon: 'calendarDays' },
+  { view: 'routines', topic: 'routines', icon: 'repeat' },
+];
+// A recorded clip per view, played instead of the replica once its source is set (lab builds tag
+// the empty slots): `src`, e.g. '/clips/card-opens.light.webm' (the page is light only, lib/scheme.ts).
+const CLIPS: Record<View, { name: string; label: string; src: string }> = {
+  lists: { name: 'card-opens', label: 'a task opens beside the list, a checklist item ticks', src: '' },
+  today: { name: 'when-sheet', label: 'typing “call Grandma 6pm”', src: '' },
+  board: { name: 'card-drag', label: 'dragging a card to the next column', src: '' },
+  calendar: { name: 'plan-drag', label: 'dragging a task onto an hour', src: '' },
+  routines: { name: 'routine-count', label: 'a routine’s check-in', src: '' },
+};
+const LAB = !!import.meta.env.PUBLIC_SPARK;
+
+const m = DEMO.move;
+const t = pick(lang, {
+  en: {
+    tabs: 'Ensydo’s views',
+    label: { lists: 'Lists', today: 'Today', board: 'Boards', calendar: 'Calendar', routines: 'Routines' } as Record<View, string>,
+    caption: {
+      lists: 'Room for the details: open a task for its notes and checklist, and tick off what’s done.',
+      today: 'Type it the way you would say it: “Call Grandma 6pm” lands in Today at six.',
+      board: 'Any list is also a board: drag a card from one section to the next.',
+      calendar: 'Your tasks sit in your calendar: give one a time and it’s planned.',
+      routines: 'Routines sit next to your tasks, with a streak that grows each day.',
+    } as Record<View, string>,
+    more: {
+      lists: 'More about lists',
+      today: 'More about Today',
+      board: 'More about boards',
+      calendar: 'More about the calendar',
+      routines: 'More about routines',
+    } as Record<View, string>,
+    alt: {
+      lists: `Ensydo: the list “${DEMO.lists[m.list]!.name}”, with the task “${m.sections[m.open[0]]!.tasks[m.open[1]]!.title}” open and its checklist`,
+      today: `Ensydo’s Today: routines, the Inbox and a list, with “${DEMO.today.task.title}” just added for 6:00 PM`,
+      board: `The list “${DEMO.lists[DEMO.board.list]!.name}” as a board with the columns Ideas, To book and Booked`,
+      calendar: `Ensydo’s calendar with a few appointments and “${DEMO.cal.drag.title}” planned for 4 PM today`,
+      routines: 'Four routines with their last days ticked off, and today’s stretch just checked in',
+    } as Record<View, string>,
+    pause: 'Pause the tour',
+    play: 'Play the tour',
+  },
+  de: {
+    tabs: 'Ansichten von Ensydo',
+    label: { lists: 'Listen', today: 'Heute', board: 'Boards', calendar: 'Kalender', routines: 'Routinen' } as Record<View, string>,
+    caption: {
+      lists: 'Platz für die Details: Öffne eine Aufgabe für Notizen und Checkliste, und hak ab, was erledigt ist.',
+      today: 'Schreib es, wie du es sagen würdest: „Oma anrufen 18 Uhr“ steht um 18 Uhr in Heute.',
+      board: 'Jede Liste ist auch ein Board: Zieh eine Karte von einem Abschnitt in den nächsten.',
+      calendar: 'Deine Aufgaben stehen in deinem Kalender: Gib einer eine Zeit, und sie ist eingeplant.',
+      routines: 'Routinen stehen neben deinen Aufgaben, mit einer Serie, die jeden Tag wächst.',
+    } as Record<View, string>,
+    more: {
+      lists: 'Mehr über Listen',
+      today: 'Mehr über Heute',
+      board: 'Mehr über Boards',
+      calendar: 'Mehr über den Kalender',
+      routines: 'Mehr über Routinen',
+    } as Record<View, string>,
+    alt: {
+      lists: `Ensydo: die Liste „${DEMO.lists[m.list]!.name}“, dazu die offene Aufgabe „${m.sections[m.open[0]]!.tasks[m.open[1]]!.title}“ mit ihrer Checkliste`,
+      today: `Heute in Ensydo: Routinen, der Eingang und eine Liste, dazu gerade „${DEMO.today.task.title}“ um 18:00`,
+      board: `Die Liste „${DEMO.lists[DEMO.board.list]!.name}“ als Board mit den Spalten Ideen, Zu buchen und Gebucht`,
+      calendar: `Der Kalender in Ensydo mit ein paar Terminen und „${DEMO.cal.drag.title}“ heute um 16 Uhr`,
+      routines: 'Vier Routinen mit ihren letzten Tagen, das Dehnen von heute gerade abgehakt',
+    } as Record<View, string>,
+    pause: 'Rundgang anhalten',
+    play: 'Rundgang abspielen',
+  },
+});
+const now = new Date();
+---
+
+<div class="fp" data-fp data-demo={JSON.stringify(DEMO)} data-pause={t.pause} data-play={t.play}>
+  <script is:inline>
+    document.currentScript.parentElement.classList.add('fp-on');
+  </script>
+  <div class="fp-top">
+    <div class="fp-tabs" role="tablist" aria-label={t.tabs}>
+      {
+        TABS.map((tab, i) => (
+          <button
+            type="button"
+            role="tab"
+            class="fp-tab"
+            id={`fp-tab-${tab.view}`}
+            aria-controls={`fp-panel-${tab.view}`}
+            aria-selected={i === 0 ? 'true' : 'false'}
+            tabindex={i === 0 ? 0 : -1}
+            data-view={tab.view}
+          >
+            <Fragment set:html={svg(tab.icon, 'fp-tab-icon')} />
+            <span class="fp-tab-name">{t.label[tab.view]}</span>
+            <span class="fp-prog" aria-hidden="true"><span></span></span>
+          </button>
+        ))
+      }
+    </div>
+    <button type="button" class="fp-toggle" data-toggle aria-label={t.pause} hidden>
+      <Fragment set:html={svg('pause', 'fp-i-pause')} />
+      <Fragment set:html={svg('play', 'fp-i-play')} />
+    </button>
+  </div>
+  <div class="fp-panels">
+    {
+      TABS.map((tab, i) => (
+        <div
+          class:list={['fp-panel', i === 0 && 'on']}
+          role="tabpanel"
+          id={`fp-panel-${tab.view}`}
+          aria-labelledby={`fp-tab-${tab.view}`}
+          data-view={tab.view}
+        >
+          <p class="fp-cap">
+            <span class="fp-cap-name">{t.label[tab.view]}. </span>
+            {t.caption[tab.view]}{' '}
+            <a href={localize(lang, guide(tab.topic))}>
+              {t.more[tab.view]}&nbsp;<span aria-hidden="true">→</span>
+            </a>
+          </p>
+          <div class="fp-stage">
+            <div class="fp-win" role="img" aria-label={t.alt[tab.view]}>
+              <div class="fp-c desk" data-form="desk" set:html={render('desk', tab.view, DEMO, 'end', now)} />
+              <video class="fp-clip" muted playsinline preload="none" data-form="desk" data-clip={CLIPS[tab.view].name} data-src={CLIPS[tab.view].src || undefined} aria-hidden="true" />
+              {LAB && !CLIPS[tab.view].src && <span class="clip-tag">clip: {CLIPS[tab.view].label}</span>}
+            </div>
+            <div class="fp-phone" role="img" aria-label={t.alt[tab.view]}>
+              <div class="fp-c phone" data-form="phone" set:html={render('phone', tab.view, DEMO, 'end', now)} />
+              <video class="fp-clip" muted playsinline preload="none" data-form="phone" data-clip={CLIPS[tab.view].name} data-src={CLIPS[tab.view].src || undefined} aria-hidden="true" />
+            </div>
+          </div>
+        </div>
+      ))
+    }
+  </div>
+</div>
+
+<script>
+  import { render, idPrefix, type Demo, type Form, type View } from './player/render';
+  import { play as playScene } from './player/scenes';
+
+  idPrefix('fp-x');
+  /** How long each view stays on, its little interaction and a rest after it included */
+  const DURS: Record<View, number> = { lists: 7200, today: 8000, board: 5800, calendar: 5800, routines: 5200 };
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  // Below 1000 the window's app text would get too small: the phone reads better there (r3)
+  const phone = matchMedia('(max-width: 1000px)');
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-fp]')) {
+    const demo: Demo = JSON.parse(root.dataset.demo!);
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const panels = [...root.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
+    const views = tabs.map((tab) => tab.dataset.view as View);
+    const toggle = root.querySelector<HTMLButtonElement>('[data-toggle]')!;
+    const now = new Date();
+    const form = (): Form => (phone.matches ? 'phone' : 'desk');
+    const canvas = (i: number, f: Form = form()) => panels[i]!.querySelector<HTMLElement>(`.fp-c.${f}`)!;
+    const still = (i: number) => {
+      for (const f of ['desk', 'phone'] as Form[]) canvas(i, f).innerHTML = render(f, views[i]!, demo, 'end', now);
+    };
+    // The reader's dates (the build's are in the page)
+    views.forEach((_, i) => still(i));
+
+    // The canvases zoom to their frames
+    const win = root.querySelector<HTMLElement>('.fp-win')!;
+    const screen = root.querySelector<HTMLElement>('.fp-phone')!;
+    const fit = () => {
+      if (win.clientWidth) root.style.setProperty('--kd', String(win.clientWidth / 1280));
+      if (screen.clientWidth) root.style.setProperty('--kp', String(screen.clientWidth / 390));
+    };
+    new ResizeObserver(fit).observe(root);
+    fit();
+
+    // The tour's clock: it only runs while the tour plays and the frame can be seen, and the scenes
+    // wait on it, so pausing holds a scene where it is.
+    let current = 0;
+    let auto = !reduced.matches;
+    let frozen = false;
+    let visible = false;
+    let clock = 0;
+    let started = 0;
+    let finished = false;
+    let token = 0;
+    let raf = 0;
+    let last = 0;
+    let waiters: { at: number; done: () => void; token: number }[] = [];
+    let video: HTMLVideoElement | null = null;
+    const running = () => visible && !document.hidden && !frozen && !reduced.matches;
+    const sleep = (ms: number) => {
+      const mine = token;
+      return new Promise<void>((done) => waiters.push({ at: clock + ms, done, token: mine }));
+    };
+    const progress = () => {
+      const bar = tabs[current]!.querySelector<HTMLElement>('.fp-prog > span')!;
+      const p = video && video.duration ? video.currentTime / video.duration : (clock - started) / DURS[views[current]!];
+      bar.style.transform = `scaleX(${Math.min(1, Math.max(0, p))})`;
+    };
+    const frame = (time: number) => {
+      raf = 0;
+      if (!running()) return;
+      clock += Math.min(100, time - last);
+      last = time;
+      const due = waiters.filter((w) => w.at <= clock);
+      waiters = waiters.filter((w) => w.at > clock && w.token === token);
+      due.forEach((w) => w.token === token && w.done());
+      if (auto) progress();
+      raf = requestAnimationFrame(frame);
+    };
+    const update = () => {
+      const run = running();
+      root.classList.toggle('fp-hold', !run);
+      root.classList.toggle('fp-auto', auto && !frozen);
+      root.classList.toggle('fp-frozen', frozen);
+      if (run && !raf) {
+        last = performance.now();
+        raf = requestAnimationFrame(frame);
+      }
+      if (video) void (run ? video.play().catch(() => {}) : video.pause());
+      const playing = auto && !frozen;
+      toggle.setAttribute('aria-label', playing ? root.dataset.pause! : root.dataset.play!);
+      toggle.classList.toggle('paused', !playing);
+    };
+
+    const show = (i: number) => {
+      if (i !== current) {
+        if (video) video.pause();
+        video = null;
+        panels[current]!.classList.remove('on', 'has-clip');
+        still(current);
+        tabs[current]!.querySelector<HTMLElement>('.fp-prog > span')!.style.transform = '';
+      }
+      current = i;
+      tabs.forEach((tab, j) => {
+        tab.setAttribute('aria-selected', String(j === i));
+        tab.tabIndex = j === i ? 0 : -1;
+      });
+      panels[i]!.classList.add('on');
+      // The tabs scroll on phones: bring the active one into the row (never the page)
+      const list = tabs[i]!.parentElement!;
+      const tab = tabs[i]!;
+      if (list.scrollWidth > list.clientWidth)
+        list.scrollTo({
+          left: tab.offsetLeft - (list.clientWidth - tab.offsetWidth) / 2,
+          behavior: reduced.matches ? 'auto' : 'smooth',
+        });
+    };
+
+    // One view: its clip if it has one, else the replica from its start state to its end
+    const run = async (i: number): Promise<void> => {
+      const mine = ++token;
+      waiters = []; // the old scene's waits never resolve: it simply stops
+      if (video) video.pause();
+      video = null;
+      finished = false;
+      started = clock;
+      if (reduced.matches) return;
+      const f = form();
+      const clip = panels[i]!.querySelector<HTMLVideoElement>(`video[data-form="${f}"][data-src]`);
+      if (clip) {
+        clip.src = clip.dataset.src!;
+        clip.currentTime = 0;
+        video = clip;
+        update();
+        // The replica stays until the clip plays; a clip that fails or stalls gives way to it
+        clip.addEventListener('playing', () => mine === token && panels[i]!.classList.add('has-clip'), { once: true });
+        const ok = await Promise.race([
+          new Promise<boolean>((done) => clip.addEventListener('ended', () => done(true), { once: true })),
+          new Promise<boolean>((done) => clip.addEventListener('error', () => done(false), { once: true })),
+          sleep(DURS[views[i]!] * 3).then(() => false),
+        ]);
+        if (mine !== token) return;
+        if (!ok) {
+          // The replica plays instead
+          clip.pause();
+          clip.removeAttribute('src');
+          clip.removeAttribute('data-src');
+          video = null;
+          panels[i]!.classList.remove('has-clip');
+          return run(i);
+        }
+      } else {
+        const c = canvas(i, f);
+        c.innerHTML = render(f, views[i]!, demo, 'start', now);
+        await playScene(views[i]!, f, c, { sleep, demo, end: () => render(f, views[i]!, demo, 'end', now) });
+        await new Promise<void>((done) => {
+          const left = started + DURS[views[i]!] - clock;
+          if (left <= 0) done();
+          else sleep(left).then(done);
+        });
+      }
+      if (mine !== token) return;
+      finished = true;
+      if (auto && !frozen) select(after(i), false);
+    };
+    // A page can hide tabs it shows elsewhere in full (the "structure" lab hides Lists when the
+    // page has a Lists section): the tour skips them
+    const shown = (i: number) => getComputedStyle(tabs[i]!).display !== 'none';
+    const after = (i: number) => {
+      for (let k = 1; k <= views.length; k++) if (shown((i + k) % views.length)) return (i + k) % views.length;
+      return i;
+    };
+    const select = (i: number, byUser: boolean) => {
+      if (byUser) {
+        auto = false;
+        frozen = false;
+      }
+      show(i);
+      update();
+      void run(i);
+    };
+
+    tabs.forEach((tab, i) => tab.addEventListener('click', () => select(i, true)));
+    root.querySelector('[role="tablist"]')!.addEventListener('keydown', (e) => {
+      const key = (e as KeyboardEvent).key;
+      const n = views.length;
+      const to =
+        key === 'ArrowRight' ? (current + 1) % n
+        : key === 'ArrowLeft' ? (current - 1 + n) % n
+        : key === 'Home' ? 0
+        : key === 'End' ? n - 1
+        : -1;
+      if (to < 0) return;
+      e.preventDefault();
+      select(to, true);
+      tabs[to]!.focus({ preventScroll: true });
+    });
+    // Keyboard focus in the tour stops it, so the selection never moves away under the reader
+    root.addEventListener('focusin', (e) => {
+      const el = e.target as HTMLElement;
+      if (el === toggle || !el.matches(':focus-visible') || !auto) return;
+      // Held like Pause: the scene stays where it is, the time bar dimmed, Play goes on from there
+      auto = false;
+      frozen = true;
+      update();
+    });
+    toggle.addEventListener('click', () => {
+      if (auto && !frozen) {
+        auto = false;
+        frozen = true;
+        update();
+      } else {
+        auto = true;
+        frozen = false;
+        if (finished) select(after(current), false);
+        else update();
+      }
+    });
+
+    if (!reduced.matches) {
+      toggle.hidden = false;
+      new IntersectionObserver(
+        ([entry]) => {
+          visible = entry!.isIntersecting;
+          update();
+        },
+        { threshold: 0.35 },
+      ).observe(root.querySelector('.fp-panels')!);
+      document.addEventListener('visibilitychange', update);
+    }
+    if (!shown(0)) select(after(0), false);
+    else if (!reduced.matches) void run(0);
+    update();
+    // Lab builds: a tab hidden while it shows (the switcher changed the page) gives way to the next
+    new MutationObserver(() => {
+      if (!shown(current)) select(after(current), false);
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-lab-structure'] });
+    // Reduced motion switched on: the stills, no tour
+    reduced.addEventListener('change', () => {
+      if (!reduced.matches) return;
+      token++;
+      auto = false;
+      toggle.hidden = true;
+      if (video) video.pause();
+      still(current);
+      update();
+    });
+    // Across the phone breakpoint: the other form shows its still, the view starts over
+    phone.addEventListener('change', () => {
+      still(current);
+      if (!reduced.matches && auto && !frozen) void run(current);
+      else {
+        token++;
+        finished = true;
+      }
+    });
+  }
+</script>
+
+<style>
+  .fp {
+    --kd: 0.72;
+    --kp: 0.72;
+    position: relative;
+  }
+  /* The tabs, centred, the pause button at their end */
+  .fp-top {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 0 var(--pad, 32px);
+  }
+  .fp-tabs {
+    position: relative;
+    display: flex;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 999px;
+    background: color-mix(in oklch, var(--ink) 5%, transparent);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .fp-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .fp-tab {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 16px 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background 0.2s ease,
+      color 0.2s ease,
+      box-shadow 0.2s ease;
+  }
+  .fp-tab :global(.fp-tab-icon) {
+    width: 17px;
+    height: 17px;
+  }
+  .fp-tab:hover {
+    color: var(--ink);
+  }
+  .fp-tab[aria-selected='true'] {
+    background: var(--app-bg);
+    color: var(--ink);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.08),
+      0 0 0 1px color-mix(in oklch, var(--ink) 5%, transparent);
+  }
+  .fp-tab[aria-selected='true'] :global(.fp-tab-icon) {
+    color: var(--accent);
+  }
+  .fp-tab:focus-visible,
+  .fp-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* The time on the active tab, while the tour plays: a hairline filling under its label */
+  .fp-prog {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 4px;
+    height: 2px;
+    border-radius: 2px;
+    overflow: hidden;
+    opacity: 0;
+    background: color-mix(in oklch, var(--accent) 16%, transparent);
+    transition: opacity 0.3s ease;
+  }
+  .fp-prog > span {
+    display: block;
+    height: 100%;
+    background: color-mix(in oklch, var(--accent) 70%, transparent);
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  .fp-auto .fp-tab[aria-selected='true'] .fp-prog {
+    opacity: 1;
+  }
+  /* Paused: the time stays where it stopped, dimmed */
+  .fp-frozen .fp-tab[aria-selected='true'] .fp-prog {
+    opacity: 0.5;
+  }
+  .fp-toggle {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: color-mix(in oklch, var(--ink) 5%, transparent);
+    color: var(--ink);
+    cursor: pointer;
+    transition: background 0.2s ease;
+  }
+  .fp-toggle:hover {
+    background: color-mix(in oklch, var(--ink) 9%, transparent);
+  }
+  .fp-toggle[hidden] {
+    display: none;
+  }
+  .fp-toggle :global(svg) {
+    width: 16px;
+    height: 16px;
+    fill: currentColor;
+  }
+  .fp-toggle :global(.fp-i-play),
+  .fp-toggle.paused :global(.fp-i-pause) {
+    display: none;
+  }
+  .fp-toggle.paused :global(.fp-i-play) {
+    display: block;
+  }
+
+  /* The panels share one cell, so the section keeps its height as they change */
+  .fp-on .fp-panels {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fp-panel {
+    min-width: 0;
+  }
+  .fp-on .fp-panel {
+    grid-area: 1 / 1;
+    visibility: hidden;
+    opacity: 0;
+  }
+  /* The app changes view the way it does itself, at once (two app screens never blend); the
+     caption fades in */
+  .fp-on .fp-panel.on {
+    visibility: visible;
+    opacity: 1;
+  }
+  .fp-on .fp-panel.on .fp-cap {
+    animation: fp-cap-in 0.35s ease both;
+  }
+  @keyframes fp-cap-in {
+    from {
+      opacity: 0;
+    }
+  }
+  /* No script: no tabs, the five views one under the other */
+  .fp:not(.fp-on) .fp-top {
+    display: none;
+  }
+  .fp:not(.fp-on) .fp-win {
+    border-radius: 16px;
+  }
+  .fp:not(.fp-on) .fp-panel + .fp-panel {
+    margin-top: 56px;
+  }
+  .fp-cap {
+    max-width: 62ch;
+    margin: 18px auto 0;
+    padding: 0 var(--pad, 32px);
+    text-align: center;
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1.5;
+    text-wrap: balance;
+  }
+  .fp-on .fp-cap-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .fp-cap a {
+    font-weight: 600;
+    color: var(--accent);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .fp-cap a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* The frame: the app's window, inset at the sides and running out of the tile at the bottom */
+  .fp-stage {
+    position: relative;
+    margin: 32px var(--pad, 32px) 0;
+  }
+  .fp-win {
+    position: relative;
+    /* The top 80 % of the app's window: the views' contents end there, the rest was blank (r3) */
+    height: calc(800px * var(--kd) * 0.8);
+    overflow: hidden;
+    border-radius: 16px 16px 0 0;
+    background: var(--app-bg);
+    box-shadow: var(--shadow-lg);
+  }
+  .fp-win > :global(.fp-c) {
+    zoom: var(--kd);
+  }
+  .fp-phone {
+    display: none;
+  }
+  .fp-phone > :global(.fp-c) {
+    zoom: var(--kp);
+  }
+  :global(.fp-clip) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top left;
+    display: none;
+  }
+  .has-clip :global(.fp-clip[src]) {
+    display: block;
+  }
+  .fp-stage :global(.clip-tag) {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    left: auto;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fp-on .fp-panel.on .fp-cap {
+      animation: none;
+    }
+  }
+
+  /* Phones: the phone, standing at the tile's foot; the tabs scroll */
+  @media (max-width: 640px) {
+    .fp-top {
+      padding: 0 0 0 var(--pad, 22px);
+      justify-content: flex-start;
+    }
+    .fp-tabs {
+      flex: 1;
+      min-width: 0;
+    }
+    .fp-toggle {
+      margin-right: var(--pad, 22px);
+    }
+    /* No pause button (reduced motion): the tabs end inset, like they start */
+    .fp-top:has(.fp-toggle[hidden]) {
+      padding-right: var(--pad, 22px);
+    }
+    .fp-tab {
+      padding: 0 13px 0 11px;
+      gap: 6px;
+      font-size: 14.5px;
+    }
+    .fp-cap {
+      text-align: left;
+      font-size: 15.5px;
+      min-height: 4.5em;
+    }
+  }
+  /* Phones and tablets: the phone, standing at the tile's foot (the window's app text gets too
+     small below 1000: keep in step with `phone` in the script) */
+  @media (max-width: 1000px) {
+    .fp-stage {
+      display: flex;
+      justify-content: center;
+      margin: 20px 0 0;
+      padding-bottom: var(--pad, 22px);
+    }
+    .fp-win {
+      display: none;
+    }
+    .fp-phone {
+      position: relative;
+      display: block;
+      width: min(290px, 78%);
+      box-sizing: content-box;
+      overflow: hidden;
+      border: var(--phone-bezel) solid var(--phone-body);
+      border-radius: var(--phone-r);
+      background: var(--app-bg);
+      box-shadow: var(--phone-shadow);
+    }
+    /* The body's overflow clips the screen to its inner corners: concentric by itself */
+    .fp-phone::after {
+      content: '';
+      position: absolute;
+      z-index: 3;
+      inset: 0;
+      border-radius: calc(var(--phone-r) - var(--phone-bezel));
+      box-shadow: var(--phone-screen-edge);
+      pointer-events: none;
+    }
+  }
+  /* Phones: the active tab alone carries its name, the others their icon (all five fit) */
+  @media (max-width: 640px) {
+    .fp-tabs {
+      gap: 0;
+    }
+    .fp-tab:not([aria-selected='true']) {
+      padding: 0 12px;
+    }
+    .fp-tab:not([aria-selected='true']) .fp-tab-name {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  /* Small phones (360): a little tighter still */
+  @media (max-width: 380px) {
+    .fp-top {
+      gap: 6px;
+    }
+    .fp-tab {
+      padding-inline: 8px 10px;
+      font-size: 13.5px;
+    }
+    .fp-tab:not([aria-selected='true']) {
+      padding: 0 8px;
+    }
+    .fp-toggle {
+      width: 36px;
+      height: 36px;
+    }
+  }
+</style>

@@ -1,0 +1,109 @@
+---
+/**
+ * The footer's "latest release" card (round 3, idea 11 of the spark research: Superlist's update
+ * card), cut down to one line: "What's new · Version X · date · Changelog →". The version and the
+ * date are the newest release's on GitHub, the same as the Download page's version cards
+ * (lib/latest-release.ts, both in UTC), so the two pages never show different days. If GitHub can't
+ * be reached at build time, the changelog's newest tag and its date stand in (lib/changelog.ts).
+ */
+import { changelog } from '../lib/changelog';
+import { latestRelease, releaseDay } from '../lib/latest-release';
+import { DOCS } from '../links';
+import { langOf, pick } from '../i18n';
+
+const lang = langOf(Astro.url.pathname);
+const t = pick(lang, {
+  en: { label: 'What’s new', version: 'Version', all: 'Changelog', locale: 'en-GB' },
+  de: { label: 'Neu in Ensydo', version: 'Version', all: 'Changelog (Englisch)', locale: 'de-DE' },
+});
+
+const fromTags = changelog().find((r) => r.tag);
+const latest =
+  (await latestRelease()) ??
+  (fromTags ? { version: fromTags.tag!.slice(1), tag: fromTags.tag!, date: fromTags.date } : null);
+---
+
+{
+  latest && (
+    <div class="row">
+      <section class="release" aria-labelledby="release-label">
+        <div class="parts">
+          <h2 class="label" id="release-label">{t.label}</h2>
+          <span class="version">
+            {t.version} {latest.version}
+          </span>
+          <time datetime={latest.date.slice(0, 10)}>{releaseDay(latest.date, t.locale)}</time>
+          <a class="all" href={`${DOCS}changelog/#${latest.tag}`} hreflang={lang === 'en' ? undefined : 'en'}>
+            {t.all} <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+<style>
+  /* Its own row at the end of the footer (which wraps): one line on the panel surface, the page's
+     card radius. Its parts sit in a row with a quiet dot between them, and wrap as whole parts. */
+  .row {
+    flex: 1 0 100%;
+    display: flex;
+  }
+  /* The parts wrap as whole parts; each has its dot in front, and the dot of a part that starts a
+     line lies outside the card's content box, where .parts clips it */
+  .release {
+    margin-top: 12px;
+    padding: 12px 18px;
+    border-radius: var(--radius);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.45;
+    /* the dot's lane */
+    --dot: 22px;
+  }
+  .parts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 0;
+    margin-left: calc(-1 * var(--dot) - 18px);
+    padding-left: 18px;
+    clip-path: inset(-8px -8px -8px calc(var(--dot) + 18px));
+  }
+  .parts > * {
+    position: relative;
+    padding-left: var(--dot);
+  }
+  .parts > *::before {
+    content: '·';
+    position: absolute;
+    left: 0;
+    width: var(--dot);
+    text-align: center;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .label {
+    margin: 0;
+    font-size: inherit;
+    line-height: inherit;
+    font-weight: 600;
+    /* Grey in both themes: the dark eyebrow's blue read as a second link */
+    color: var(--muted);
+  }
+  .version {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .all {
+    font-weight: 600;
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .release .all:hover {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+</style>

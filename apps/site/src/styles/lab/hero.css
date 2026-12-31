@@ -1,0 +1,671 @@
+/* Lab idea "hero" (components/lab-toggles.ts, imported by views/Home.astro; the r2b hero). Calmer
+   variants of a hero that was too crowded.
+   - r3: round 3's (the tilted plane, styles/lab/tilt.css), old: round 2's (the same, flat). Both
+     keep the subtitle, the lede and the highlights row under the hero.
+   - a–e, the calmer ones: one headline (the lockup), one sub, two buttons, at most one quiet line
+     of facts, and one product visual (d: two, overlapping):
+     a  text left, one frameless crop of the desktop app right, running off the page's edge
+     b  centred text over one wide frameless app surface
+     c  text left, the phone alone right, larger
+     d  text left, the desktop surface with the phone over its corner; no line of facts
+     e  the text and the phone in one tile, the phone rising out of its foot
+     c2 c, then ensydo.com's big folded card with the four highlights, the phone standing in its top
+     c3 c, the card as the ground under the text's foot, the phone rising out of it, the highlights
+        two by two beside the phone
+   (`[data-lab-hero^='c']` is c, c2 and c3.)
+   - live-a/b/c: live's stack with lean text (the text above the screenshots was
+     too much): a the lockup, one short line (lab toggle `line`) and the buttons;
+     b the lockup and the buttons; c a smaller lockup over the short line set as the headline
+   - live: ensydo.com's hero as on origin/main, for reference: centred lockup, subtitle and lede, the
+     folded card with the highlights, the desktop, phone and watch over its lower edge. It shares
+     the site-wide frames (frameless desktop, thin phone; `frames=old` for the original's) and shows
+     the live Today in place of main's phone screenshot.
+   On phones every variant shows one visual under the text: the phone (a desktop's text would be
+   7 px there). */
+
+/* ---- Shared by a–e ------------------------------------------------------------------------- */
+
+.hero.r2b .sub,
+.hero.r2b .trust {
+  display: none;
+}
+:root:is(
+  [data-lab-hero='a'],
+  [data-lab-hero='b'],
+  [data-lab-hero^='c'],
+  [data-lab-hero='d'],
+  [data-lab-hero='e']
+) {
+  & .hero.r2b .subtitle,
+  & .hero.r2b .lede,
+  & .quiet {
+    display: none;
+  }
+  & .hero.r2b .sub {
+    display: block;
+    margin: 0 0 28px;
+    max-width: 36ch;
+    font-size: clamp(18px, 1.7vw, 20px);
+    line-height: 1.5;
+    color: var(--muted);
+    text-wrap: pretty;
+  }
+  /* Round 2's shot and phone rose in from below: a calmer fade here */
+  & .hero.r2b .hero-shot .desk,
+  & .hero.r2b .hero-shot .front {
+    animation-name: hero-in;
+  }
+}
+/* The lockup keeps its whole animation, the mark included (the
+   header's logo repeating it is fine) */
+/* Beside the picture the lockup's own size (7.4 % of the text column) came out small: a fixed range */
+@media (min-width: 981px) {
+  :root:is([data-lab-hero='a'], [data-lab-hero^='c'], [data-lab-hero='d'], [data-lab-hero='e'])
+    .hero.r2b
+    .hero-name {
+    --hn-size: clamp(56px, 5.2vw, 72px);
+    /* At most 600 px, under HeroName's 620 px query: the mark stays above the wordmark at every
+       page width (a wider column turned the lockup sideways) */
+    max-width: 600px;
+  }
+}
+/* One quiet line of facts under the buttons, small and muted, icons in the text colour */
+:root:is([data-lab-hero='a'], [data-lab-hero='b'], [data-lab-hero^='c'], [data-lab-hero='e'])
+  .hero.r2b
+  .trust {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  list-style: none;
+  margin: 28px 0 0;
+  padding: 0;
+  font-size: 14.5px;
+  line-height: 1.3;
+  color: var(--muted);
+  & li {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+  }
+  & svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+  }
+}
+/* Phones: still one line, a little smaller */
+@media (max-width: 640px) {
+  :root:is([data-lab-hero='a'], [data-lab-hero='b'], [data-lab-hero^='c'], [data-lab-hero='e'])
+    .hero.r2b
+    .trust {
+    gap: 8px 14px;
+    font-size: 13.5px;
+    & li {
+      gap: 6px;
+    }
+    & svg {
+      width: 15px;
+      height: 15px;
+    }
+  }
+}
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/* Centred where the hero stacks (below 981, and b at every width) */
+@media (max-width: 980px) {
+  :root:is(
+      [data-lab-hero='a'],
+      [data-lab-hero='b'],
+      [data-lab-hero^='c'],
+      [data-lab-hero='d'],
+      [data-lab-hero='e']
+    )
+    .hero.r2b {
+    & .sub {
+      margin-inline: auto;
+    }
+    & .trust {
+      justify-content: center;
+    }
+  }
+}
+
+/* The placeholder desktop shot ends in its board's scrollbar: its last few pixels stay hidden
+   (gone once the shots are retaken) */
+:root:is([data-lab-hero='a'], [data-lab-hero='b'], [data-lab-hero='d'])
+  .hero.r2b
+  .hero-desktop
+  img {
+  margin-bottom: -1.6%;
+}
+
+/* ---- a: text left, a frameless crop of the desktop app right, running off the page ---------- */
+
+:root[data-lab-hero='a'] .hero.r2b {
+  & .front {
+    display: none;
+  }
+  & .hero-shot {
+    padding: 0;
+    margin: 0;
+  }
+  /* The app at about its own size: wider than its column, the page's edge crops it */
+  & .desk {
+    width: max(760px, 150%);
+  }
+  & .hero-shot > .lamp {
+    --x: 30%;
+    --y: 50%;
+  }
+}
+@media (min-width: 981px) {
+  :root[data-lab-hero='a'] .hero.r2b {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 48px;
+    padding-block: 72px 88px;
+  }
+}
+@media (max-width: 980px) {
+  :root[data-lab-hero='a'] .hero.r2b .hero-shot {
+    margin-top: 48px;
+  }
+  :root[data-lab-hero='a'] .hero.r2b .desk {
+    width: max(900px, 130%);
+  }
+}
+@media (max-width: 640px) {
+  /* Phones: the desktop's text would be 7 px; the phone, as in c */
+  :root[data-lab-hero='a'] .hero.r2b {
+    & .front {
+      display: block;
+    }
+    & .hero-shot {
+      --phone-w: 78%;
+      margin-top: 44px;
+      padding-bottom: 8px;
+    }
+  }
+}
+
+/* ---- b: centred text over one wide frameless app surface ---------------------------------- */
+
+:root[data-lab-hero='b'] .hero.r2b {
+  display: block;
+  padding-block: 64px 24px;
+  & .intro {
+    justify-items: center;
+    text-align: center;
+    margin: 0 auto;
+    gap: 28px;
+  }
+  & .intro .ctas,
+  & .trust {
+    justify-content: center;
+  }
+  & .sub {
+    margin-inline: auto;
+  }
+  & :is(.hero-name .joined .icon, .hero-name .joined .words, .hero-name .joined .key) {
+    justify-self: center;
+  }
+  & .hero-name .joined {
+    justify-content: center;
+  }
+  /* A fifth smaller than round 2's centred lockup: the centrepiece, not a shout */
+  & .hero-name {
+    --hn-size: clamp(40px, 6cqi, 68px);
+  }
+  & .front {
+    display: none;
+  }
+  & .hero-shot {
+    margin: 64px auto 0;
+    padding: 0;
+  }
+  & .desk {
+    width: 100%;
+  }
+  & .hero-shot > .lamp {
+    --x: 50%;
+    --y: 40%;
+    --size: 1300px;
+  }
+}
+@media (max-width: 640px) {
+  /* Phones: the phone, under the text */
+  :root[data-lab-hero='b'] .hero.r2b {
+    padding-top: 36px;
+    & .desk {
+      display: none;
+    }
+    & .front {
+      display: block;
+    }
+    & .hero-shot {
+      --phone-w: 78%;
+      margin-top: 44px;
+      padding-bottom: 8px;
+    }
+  }
+}
+
+/* ---- c: text left, the phone alone right, larger --------------------------------------------- */
+
+:root[data-lab-hero^='c'] .hero.r2b {
+  & .desk {
+    display: none;
+  }
+  & .hero-shot {
+    margin: 0;
+    padding: 0 0 8px;
+  }
+  & .front {
+    position: relative;
+    inset: auto;
+  }
+  & .hero-shot .hero-phone {
+    position: relative;
+    right: auto;
+    width: min(300px, 78%);
+    margin-inline: auto;
+  }
+  & .hero-shot > .lamp {
+    --x: 50%;
+    --y: 46%;
+  }
+}
+@media (min-width: 981px) {
+  /* Two halves, the phone centred in the right one, so text and phone read as one picture (pushed
+     to the header's edge it left an empty middle) */
+  :root[data-lab-hero^='c'] .hero.r2b {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+    gap: 32px;
+    padding-block: 64px 56px;
+    & .hero-shot .hero-phone {
+      width: 300px;
+    }
+  }
+}
+@media (max-width: 980px) {
+  :root[data-lab-hero^='c'] .hero.r2b .hero-shot {
+    margin-top: 48px;
+  }
+}
+@media (max-width: 640px) {
+  :root[data-lab-hero^='c'] .hero.r2b .hero-shot {
+    margin-top: 44px;
+  }
+  :root[data-lab-hero^='c'] .hero.r2b .hero-shot .hero-phone {
+    width: 78%;
+  }
+}
+
+/* ---- d: the desktop surface and the phone over its corner, nothing else ------------------- */
+
+@media (min-width: 981px) {
+  :root[data-lab-hero='d'] .hero.r2b {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    padding-block: 64px 40px;
+    & .hero-shot {
+      --phone-w: 27%;
+      margin: 0;
+      padding: 0 0 40px;
+    }
+    & .desk {
+      width: 90%;
+    }
+    & .hero-shot > .lamp {
+      --x: 46%;
+      --y: 42%;
+    }
+  }
+}
+@media (max-width: 640px) {
+  :root[data-lab-hero='d'] .hero.r2b .hero-shot {
+    --phone-w: 78%;
+    margin-top: 44px;
+  }
+}
+
+/* ---- e: the text and the phone in one tile, the phone rising out of its foot --------------- */
+
+:root[data-lab-hero='e'] .hero.r2b {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin-top: 24px;
+  border-radius: 28px;
+  background: var(--app-bg);
+  /* A soft shadow only, no ring: the tile's edge is its fill against the page */
+  box-shadow:
+    0 1px 3px rgb(16 24 40 / 0.06),
+    0 12px 32px -8px rgb(16 24 40 / 0.12);
+  /* The tile's one soft light, its centre behind the phone, away from the text */
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(45% 70% at 74% 70%, var(--tile-light), transparent);
+  }
+  & .desk {
+    display: none;
+  }
+  & .hero-shot {
+    align-self: end;
+    margin: 0;
+    padding: 0;
+    /* The tile's foot crops the phone: only its top shows, as if it stood behind the edge */
+    margin-bottom: -150px;
+  }
+  & .hero-shot > .lamp {
+    display: none;
+  }
+  & .front {
+    position: relative;
+    inset: auto;
+  }
+  & .hero-shot .hero-phone {
+    position: relative;
+    right: auto;
+    width: min(300px, 80%);
+    margin-inline: auto;
+  }
+}
+@media (min-width: 981px) {
+  :root[data-lab-hero='e'] .hero.r2b {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr);
+    gap: 32px;
+    padding: 40px 56px 0;
+    & .intro {
+      align-self: center;
+      padding-bottom: 64px;
+    }
+  }
+}
+@media (max-width: 980px) {
+  :root[data-lab-hero='e'] .hero.r2b::before {
+    background: radial-gradient(70% 40% at 50% 85%, var(--tile-light), transparent);
+  }
+  :root[data-lab-hero='e'] .hero.r2b {
+    width: min(var(--wrap, 1120px), 100% - 24px);
+    padding: 40px 24px 0;
+    & .hero-shot {
+      align-self: stretch;
+      margin-top: 40px;
+      margin-bottom: -170px;
+    }
+  }
+}
+@media (max-width: 640px) {
+  :root[data-lab-hero='e'] .hero.r2b {
+    border-radius: 24px;
+    padding: 32px 18px 0;
+    & .hero-shot {
+      margin-bottom: -140px;
+    }
+    & .hero-shot .hero-phone {
+      width: 84%;
+    }
+    /* The tile's padding leaves less room: the facts without their icons stay on one line */
+    & .trust svg {
+      display: none;
+    }
+  }
+}
+
+/* ---- c2 and c3: c with ensydo.com's big folded card and its four highlights ---------------------
+   The card is the one eye-catcher (the brand gradient, the folded corner), the phone the product;
+   no line of facts and no light (the card is the colour). The card is rendered in lab builds only
+   (views/Home.astro). */
+
+.hero.r2b .sheet {
+  display: none;
+}
+:root:is([data-lab-hero='c2'], [data-lab-hero='c3']) .hero.r2b {
+  & .sheet {
+    display: block;
+  }
+  & .trust,
+  & .hero-shot > .lamp {
+    display: none;
+  }
+}
+@media (min-width: 981px) {
+  /* c2: text and phone as in c, then the card across the page, the phone's foot standing in its top;
+     the four highlights in one row under it */
+  :root[data-lab-hero='c2'] .hero.r2b {
+    grid-template-areas: 'intro shot' 'sheet sheet';
+    row-gap: 0;
+    padding-block: 56px 0;
+    & .intro {
+      grid-area: intro;
+      align-self: center;
+      padding-bottom: 56px;
+    }
+    & .hero-shot {
+      grid-area: shot;
+      position: relative;
+      z-index: 1;
+      margin-bottom: -56px;
+      padding: 0;
+    }
+    & .sheet {
+      grid-area: sheet;
+      padding: 84px clamp(24px, 3vw, 40px) 36px;
+    }
+  }
+  /* c3: the card under the text's foot and behind the phone's lower half, the phone rising out of
+     it; the highlights two by two in the card, beside the phone */
+  :root[data-lab-hero='c3'] .hero.r2b {
+    grid-template-areas: 'intro shot' 'sheet shot';
+    grid-template-rows: auto auto;
+    row-gap: 40px;
+    align-items: start;
+    padding-block: 56px 0;
+    & .intro {
+      grid-area: intro;
+      align-self: end;
+    }
+    & .hero-shot {
+      grid-area: shot;
+      align-self: end;
+      position: relative;
+      z-index: 1;
+      margin: 0 0 40px;
+      padding: 0;
+    }
+    & .sheet {
+      grid-row: 2;
+      grid-column: 1 / -1;
+      align-self: stretch;
+      padding: 36px clamp(24px, 3vw, 40px);
+      & .highlights {
+        /* Two columns in the text's column, well clear of the phone, each at least as wide as its
+           title (the long German ones stay on one line) */
+        width: calc(100% * 1 / 1.9);
+        grid-template-columns: repeat(2, minmax(max-content, 1fr));
+        gap: 28px 48px;
+      }
+    }
+  }
+}
+/* Stacked (tablets and phones), both like ensydo.com on phones: the text, the phone, the card behind
+   the phone's lower part */
+@media (max-width: 980px) {
+  :root:is([data-lab-hero='c2'], [data-lab-hero='c3']) .hero.r2b {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+    & .intro {
+      margin-bottom: 0;
+    }
+    & .hero-shot {
+      order: 1;
+      position: relative;
+      z-index: 1;
+      margin-bottom: -120px;
+    }
+    & .sheet {
+      --fold: 34px;
+      order: 2;
+      padding: 152px 28px 32px;
+    }
+  }
+}
+@media (max-width: 640px) {
+  :root:is([data-lab-hero='c2'], [data-lab-hero='c3']) .hero.r2b {
+    & .hero-shot {
+      margin-bottom: -96px;
+    }
+    & .sheet {
+      padding: 124px 22px 28px;
+    }
+  }
+}
+
+/* ---- live: ensydo.com's hero (origin/main), the r2a layout on the r2b build -------------------- */
+
+.hero.r2b .hero-watch {
+  display: none;
+}
+:root[data-lab-hero^='live'] {
+  & .quiet {
+    display: none;
+  }
+  & .hero.r2b {
+    & .sheet,
+    & .hero-watch {
+      display: block;
+    }
+    & .hero-shot > .lamp {
+      display: none;
+    }
+  }
+}
+@media (min-width: 981px) {
+  :root[data-lab-hero^='live'] .hero.r2b {
+    display: block;
+    padding-block: 56px 32px;
+    & .intro {
+      justify-items: center;
+      text-align: center;
+      gap: 24px;
+      margin-bottom: 40px;
+    }
+    & .intro .ctas {
+      justify-content: center;
+    }
+    & .lede {
+      margin-inline: auto;
+    }
+    & .subtitle {
+      font-size: clamp(22px, 2.6vw, 28px);
+    }
+    & .hero-name .joined {
+      justify-content: center;
+      & :is(.icon, .words, .key) {
+        justify-self: auto;
+      }
+    }
+    & .hero-shot {
+      --phone-w: min(28%, 270px);
+      margin: -100px clamp(16px, 3vw, 36px) 0;
+      padding: 0 min(14%, 140px) 40px 0;
+    }
+    & .desk {
+      width: auto;
+    }
+    & .hero-shot .hero-watch {
+      left: max(-2%, -24px);
+      right: auto;
+      width: calc(var(--phone-w) * 0.6);
+    }
+  }
+}
+@media (min-width: 641px) and (max-width: 980px) {
+  :root[data-lab-hero^='live'] .hero.r2b .hero-shot {
+    margin-top: -100px;
+  }
+}
+@media (max-width: 640px) {
+  :root[data-lab-hero^='live'] .hero.r2b .hero-shot {
+    margin-bottom: -96px;
+    padding: 0;
+  }
+  /* Phones: the watch would sit on the phone's tab bar and checkboxes; the phone alone (round 5) */
+  :root[data-lab-hero^='live'] .hero.r2b .hero-watch {
+    display: none;
+  }
+}
+
+/* ---- live-a/b/c: the same stack, lean text ----------------------------------------------------- */
+
+.hero.r2b .short {
+  display: none;
+  & [data-line] {
+    display: none;
+  }
+}
+:root[data-lab-line='1'] .hero.r2b .short [data-line='1'],
+:root[data-lab-line='2'] .hero.r2b .short [data-line='2'],
+:root[data-lab-line='3'] .hero.r2b .short [data-line='3'],
+:root[data-lab-line='4'] .hero.r2b .short [data-line='4'] {
+  display: inline;
+}
+:root:is([data-lab-hero='live-a'], [data-lab-hero='live-b'], [data-lab-hero='live-c']) .hero.r2b {
+  & .subtitle,
+  & .lede {
+    display: none;
+  }
+}
+/* a: one quiet line between the lockup and the buttons */
+:root[data-lab-hero='live-a'] .hero.r2b .short {
+  display: block;
+  margin: -6px auto 28px;
+  max-width: 46ch;
+  font-size: clamp(18px, 1.9vw, 23px);
+  line-height: 1.45;
+  color: var(--muted);
+  text-wrap: balance;
+}
+/* b: the lockup straight onto the buttons */
+:root[data-lab-hero='live-b'] .hero.r2b .intro {
+  gap: 32px;
+}
+/* c: the lockup smaller, the line the headline */
+:root[data-lab-hero='live-c'] .hero.r2b {
+  & .hero-name {
+    --hn-size: clamp(40px, 4.2vw, 54px);
+  }
+  & .short {
+    display: block;
+    margin: 0 auto 28px;
+    max-width: 28ch;
+    font-size: clamp(26px, 3.6vw, 44px);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.12;
+    color: var(--ink);
+    text-wrap: balance;
+  }
+}
+/* c on phones: the lockup and the headline one step apart, not two headlines */
+@media (max-width: 640px) {
+  :root[data-lab-hero='live-c'] .hero.r2b {
+    & .hero-name {
+      --hn-size: 34px;
+    }
+    & .short {
+      font-size: 24px;
+      max-width: 22ch;
+    }
+  }
+}

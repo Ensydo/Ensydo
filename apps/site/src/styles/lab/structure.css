@@ -1,0 +1,61 @@
+/* Round 4's page structures (lab: components/lab-toggles.ts `structure`, FeatureSections.astro):
+   how Home's tour block (#features: the tour, the sharing and the watch tiles) changes when full
+   feature sections come first. Off (r3): as it is. */
+
+/* The tour's heading: r3's by default; `two` and `full` give it their own */
+.features-head .lab-two,
+.features-head .lab-full,
+.features-head .lab-tour {
+  display: none;
+}
+:root[data-lab-structure='two'] .features-head .lab-r3,
+:root[data-lab-structure='full'] .features-head .lab-r3 {
+  display: none;
+}
+:root[data-lab-structure='two'] .features-head .lab-two,
+:root[data-lab-structure='full'] .features-head .lab-full,
+:root[data-lab-structure='two'] .features-head .lab-tour,
+:root[data-lab-structure='full'] .features-head .lab-tour {
+  display: inline;
+}
+:root[data-lab-structure] .features-head h2 {
+  max-width: 20ch;
+  text-wrap: balance;
+}
+
+/* Sharing has its own section in every structure: the tile goes, the watch takes the row */
+:root[data-lab-structure] #sharing {
+  display: none;
+}
+:root[data-lab-structure] .bento {
+  grid-template-areas:
+    'player player'
+    'more more';
+}
+
+/* `two`: the tour follows the sections without its Lists tab (the first section is Lists) */
+:root[data-lab-structure='two'] #features {
+  padding-top: 128px;
+}
+:root[data-lab-structure='two'] .fp-tab[data-view='lists'] {
+  display: none;
+}
+
+/* `cut` and `story`: no tour */
+:root[data-lab-structure='cut'] #features,
+:root[data-lab-structure='story'] #features {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  :root[data-lab-structure='two'] #features {
+    padding-top: 80px;
+  }
+}
+@media (max-width: 640px) {
+  :root[data-lab-structure] .bento {
+    grid-template-areas:
+      'player'
+      'more';
+  }
+}

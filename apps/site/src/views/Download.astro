@@ -8,10 +8,11 @@
  */
 import { renderSVG } from 'uqr';
 import Base from '../layouts/Base.astro';
+import AppOrbit from '../components/AppOrbit.astro';
 import { LOGOS, type Logo } from '../lib/logos';
-import { repoApi } from '../forge.ts';
 import { APP, DOCS, FILES, GITHUB } from '../links';
 import { langOf, pick } from '../i18n';
+import { latestRelease, releaseDay } from '../lib/latest-release';
 
 const lang = langOf(Astro.url.pathname);
 const DOCS_LANG = lang === 'en' ? undefined : 'en';
@@ -278,31 +279,14 @@ async function appReleases(): Promise<{
   }
 }
 
-/**
- * The newest version release on the repo (the CLI and the extension come with it). GitHub also
- * holds per-build `android-<n>` releases, so the first `vX.Y.Z` one that is out wins.
- */
-async function release(): Promise<Latest | null> {
-  try {
-    const url = `${repoApi(GITHUB)}/releases?per_page=50`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) return null;
-    const list = (await res.json()) as {
-      tag_name: string;
-      published_at: string;
-      draft?: boolean;
-      prerelease?: boolean;
-    }[];
-    const r = list.find((x) => /^v\d+\.\d+\.\d+$/.test(x.tag_name) && !x.draft && !x.prerelease);
-    return r ? { version: r.tag_name.replace(/^v/, ''), date: r.published_at } : null;
-  } catch {
-    return null;
-  }
-}
+/** The newest version release (the CLI and the extension come with it) */
+const release = async (): Promise<Latest | null> => {
+  const r = await latestRelease();
+  return r && { version: r.version, date: r.date };
+};
 
 const [{ apk, linux, windows, wear }, latest] = await Promise.all([appReleases(), release()]);
-const day = (iso: string) =>
-  new Date(iso).toLocaleDateString(t.dateLocale, { day: 'numeric', month: 'short', year: 'numeric' });
+const day = (iso: string) => releaseDay(iso, t.dateLocale);
 const meta = (l: Latest | null) =>
   l
     ? [`${t.version} ${l.version}`, l.size ? `${(l.size / 1e6).toFixed(0)} MB` : null, day(l.date)]
@@ -437,6 +421,7 @@ const qr = renderSVG(FILES.apk, { border: 1 });
 
 <Base title={t.title} description={t.description}>
   <section class="wrap intro">
+    <AppOrbit />
     <p class="eyebrow">{t.eyebrow}</p>
     <h1>{t.h1}</h1>
     <p class="lede">{t.lede}</p>
@@ -773,6 +758,10 @@ const qr = renderSVG(FILES.apk, { border: 1 });
 
   /* Phones: the button goes under the text, full width. */
   @media (max-width: 600px) {
+    /* The orbit above the heading: less room over it, so the first download row shows */
+    .intro {
+      padding-top: 24px;
+    }
     .row {
       grid-template-columns: auto minmax(0, 1fr);
       padding: 16px;

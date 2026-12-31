@@ -44,7 +44,8 @@ p {
   text-wrap: pretty;
 }
 .wrap {
-  width: min(1120px, 100% - 32px);
+  /* The page's column; lab builds compare wider ones (styles/lab/width.css) */
+  width: min(var(--wrap, 1120px), 100% - 32px);
   margin-inline: auto;
 }
 .btn {

@@ -2,11 +2,16 @@
 /**
  * The phone menu's language (System or a pick) and theme (Light or Dark, the one on screen checked),
  * like the header's language menu and theme button on wide screens (Kr5QUhNs; layouts/Base.astro's
- * scripts make them work, hidden until then).
+ * scripts make them work, hidden until then). The theme only on the developer pages (lib/scheme.ts).
  */
 import { langOf, localize, pick, unlocalize } from '../i18n';
 import { THEME_ICONS } from './theme-icons';
 
+interface Props {
+  /** The theme choice: the developer pages only (the marketing pages are light, lib/scheme.ts) */
+  theme?: boolean;
+}
+const { theme = false } = Astro.props;
 const lang = langOf(Astro.url.pathname);
 const en = unlocalize(Astro.url.pathname);
 const t = pick(lang, {
@@ -43,22 +48,26 @@ const themes = [
       }
     </div>
   </fieldset>
-  <fieldset class="set theme" hidden>
-    <legend>{t.theme}</legend>
-    <div class="seg">
-      {
-        themes.map((th) => (
-          <label title={th.label}>
-            <input type="radio" name="menu-theme" value={th.value} />
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <path d={th.icon} />
-            </svg>
-            <span>{th.label}</span>
-          </label>
-        ))
-      }
-    </div>
-  </fieldset>
+  {
+    theme && (
+      <fieldset class="set theme" hidden>
+        <legend>{t.theme}</legend>
+        <div class="seg">
+          {
+            themes.map((th) => (
+              <label title={th.label}>
+                <input type="radio" name="menu-theme" value={th.value} />
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path d={th.icon} />
+                </svg>
+                <span>{th.label}</span>
+              </label>
+            ))
+          }
+        </div>
+      </fieldset>
+    )
+  }
 </div>
 
 <style>
