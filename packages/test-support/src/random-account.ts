@@ -345,7 +345,7 @@ export class RandomUser {
               reminders: ['08:00'],
             });
           else if (rand.chance(0.5)) await updateHabit(engine, habit.id, { deletedAt: this.iso() });
-          else await moveHabit(engine, habit.id, rand.chance(0.5) ? list.id : null);
+          else await this.moveRoutine(habit, rand.chance(0.5) ? list : null);
         },
       ],
       [2, 'personal', () => this.personal(list, task)],
@@ -364,6 +364,27 @@ export class RandomUser {
     const [, what, act] = actions.find(([w]) => (at -= w) < 0)!;
     this.trace.push(`${what} ${task?.id.slice(0, 8) ?? ''} ${list.id.slice(0, 8)}`);
     await act();
+  }
+
+  /**
+   * An archived list and the Inbox take no routine (the apps don't offer them): the move is
+   * refused then, and the routine stays as it was.
+   */
+  private async moveRoutine(habit: LocalRecord, list: LocalRecord | null) {
+    const move = moveHabit(this.engine, habit.id, list?.id ?? null);
+    const f = list && list.id !== habit.spaceId ? fieldsOf(list) : {};
+    if (!f.archivedAt && !f.inbox) return void (await move);
+    const said = await move.then(
+      () => '',
+      (err: unknown) => String(err),
+    );
+    // (Of several Inboxes only one is the user's.)
+    if (!said && f.inbox && !f.archivedAt) return;
+    if (!said.includes(`No list ${list!.id}`))
+      throw new Error(`A routine moved to a list that takes none: ${said || 'not refused'}`);
+    const now = await this.engine.storage.get(habit.id);
+    if (now?.spaceId !== habit.spaceId || fieldsOf(now).deletedAt)
+      throw new Error('A refused move changed the routine');
   }
 
   private file() {
