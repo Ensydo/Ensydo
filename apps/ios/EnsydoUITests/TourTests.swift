@@ -1663,28 +1663,24 @@ nonisolated final class TourTests: XCTestCase {
   }
 
   // TRIAL: where the gap opens.
-  @MainActor private func gap(_ speed: CGFloat, list: Bool, y: CGFloat = 0.1) {
-    let app = list ? launch("-demo", "YES", "-list", "Groceries") : launch("-demo", "YES", "-routines", "YES")
-    if !list {
-      see(app.buttons["routines-all"], "Today")
-      look(1.5)
-      app.buttons["routines-all"].tap()
-    }
-    let row = app.any(list ? "open Coffee beans" : "open Read")
+  @MainActor private func gap(movable: Bool, today: Bool) {
+    let app = launch("-demo", "YES", "-routines", "YES", "-movable", movable ? "YES" : "NO")
+    see(app.buttons["routines-all"], "Today")
+    look(1.5)
+    if !today { app.buttons["routines-all"].tap() }
+    let row = app.any(today ? "open Pay the electricity bill" : "open Read")
     see(row, "the row")
     look(1.5)
-    app.buttons[list ? "add" : "add routine"]
+    app.buttons[today ? "add" : "add routine"]
       .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
       .press(
         forDuration: 0.5,
-        thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: y)),
-        withVelocity: XCUIGestureVelocity(speed), thenHoldForDuration: 6)
+        thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.1)),
+        withVelocity: XCUIGestureVelocity(80), thenHoldForDuration: 5)
     look(3)
   }
-  @MainActor func testGapRoutinesSlow() { gap(XCUIGestureVelocity.slow.rawValue, list: false) }
-  @MainActor func testGapRoutinesCrawl() { gap(50, list: false) }
-  @MainActor func testGapListSlow() { gap(XCUIGestureVelocity.slow.rawValue, list: true) }
-  @MainActor func testGapListCrawl() { gap(50, list: true) }
+  @MainActor func testGapMovable() { gap(movable: true, today: false) }
+  @MainActor func testGapToday() { gap(movable: false, today: true) }
 
   // @feature:tasks.add-drag-plus
   @MainActor func testDraggingThePlusAmongRoutines() {

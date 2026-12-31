@@ -240,10 +240,8 @@ quarter() {
 }
 case $part in
 tests-1)
-  tests="g-routines-slow testGapRoutinesSlow 90
-g-routines-crawl testGapRoutinesCrawl 90
-g-list-slow testGapListSlow 90
-g-list-crawl testGapListCrawl 90"
+  tests="g-movable testGapMovable 90
+g-today testGapToday 90"
   ;;
 esac
 

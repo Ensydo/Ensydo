@@ -198,6 +198,7 @@ struct RoutinesView: View {
       ForEach(group.routines) { card in
         RoutineLine(card: card, days: days, pan: pan) { open.open(card.id) }
       }
+      .onMove(perform: UserDefaults.standard.bool(forKey: "movable") ? { _, _ in } : nil)
       .takesPlus(ids, category: category, off: shared) { open.add(at: $0) }
     case .compact:
       ForEach(group.routines) { card in
