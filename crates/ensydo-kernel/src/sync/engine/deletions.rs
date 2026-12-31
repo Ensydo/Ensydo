@@ -84,6 +84,17 @@ fn changed_here(k: &Rescued) -> bool {
             .is_some_and(|was| as_base(&k.payload, was))
 }
 
+/// Whether what's kept of a record now takes the place of what was kept of it before. What was
+/// changed here after a move copied it (`local`) stands beside the rest, and so do a comment's task
+/// (`context`) and others' changes to that one (`partial`, only what changed): when the changes
+/// find their copy gone, the comment still needs the task.
+fn replaces(now: &Rescued, was: &Rescued) -> bool {
+    let local = |k: &Rescued| k.local == Some(true);
+    now.id == was.id
+        && local(now) == local(was)
+        && (now.context == was.context || now.partial == was.partial)
+}
+
 /// Whether a record is as its base has it: nothing in it was changed here.
 fn as_base(payload: &Obj, was: &Obj) -> bool {
     // Not by the time a base keeps, which one from before that lacks.
@@ -478,7 +489,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// partial apart). Changes kept before that were made to another synced version aren't in
     /// these: they stay, as a draft with an ID of its own. However many there are: only the
     /// user lets a draft go. A partial is kept with the copies its queued purge names, and those of
-    /// one it replaces.
+    /// one it replaces ([`replaces`]).
     pub(crate) async fn add_rescued(&self, mut kept: Vec<Rescued>) -> Result<()> {
         if kept.iter().any(|k| k.partial == Some(true)) {
             let made: BTreeMap<String, Vec<String>> = self
@@ -491,14 +502,6 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 k.copies = made.get(&k.id).cloned();
             }
         }
-        let key = |k: &Rescued| {
-            format!(
-                "{}:{}",
-                k.id,
-                if k.local == Some(true) { "local" } else { "" }
-            )
-        };
-        let keys: BTreeSet<String> = kept.iter().map(key).collect_set();
         {
             let mut st = self.st();
             for id in rescued_ids(&kept) {
@@ -509,7 +512,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let mut kept = kept.clone();
             for k in kept.iter_mut().filter(|k| k.partial == Some(true)) {
                 let mut copies: IndexSet<String> = k.copies.iter().flatten().cloned().collect();
-                for replaced in list.iter().filter(|b| key(b) == key(k)) {
+                for replaced in list.iter().filter(|b| replaces(k, b)) {
                     copies.extend(replaced.copies.iter().flatten().cloned());
                 }
                 k.copies = (!copies.is_empty()).then(|| copies.into_iter().collect());
@@ -517,10 +520,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let mut next: Vec<Rescued> = list
                 .into_iter()
                 .filter_map(|mut k| {
-                    if keys.contains(&key(&k)) {
-                        let other = kept
-                            .iter()
-                            .any(|n| key(n) == key(&k) && n.synced != k.synced);
+                    if kept.iter().any(|n| replaces(n, &k)) {
+                        let other = kept.iter().any(|n| replaces(n, &k) && n.synced != k.synced);
                         if !other || !changed_here(&k) {
                             return None;
                         }
@@ -984,13 +985,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             comments.extend(self.commented_here(records, going).await?);
         }
         // A draft of the task from before (its changes were too large for it) shows the comment, and
-        // keeps its ID, by which it follows the task (`add_rescued`). So does what others changed in a
-        // task moved here (a partial), which the comment's task would take the place of before it got
-        // to the copy; one with changes made here (`local`) is kept beside it.
-        let others = |k: &Rescued| k.partial == Some(true) && k.local != Some(true);
+        // keeps its ID, by which it follows the task (`add_rescued`).
         let drafts: BTreeSet<&str> = before
             .iter()
-            .filter(|k| changed_here(k) || others(k))
+            .filter(|k| changed_here(k))
             .map(|k| k.id.as_str())
             .collect_set();
         for item in comments {
@@ -1783,6 +1781,40 @@ mod tests {
         assert!(!is(&|k| k.payload = synced.clone()), "as it was synced");
         assert!(!is(&|k| k.partial = Some(true)), "others' changes");
         assert!(!is(&|k| k.context = Some(true)), "a comment's task");
+    }
+
+    #[test]
+    fn a_comments_task_and_others_changes_to_it_are_kept_beside_each_other() {
+        let kept = |context: bool, partial: bool, local: bool| Rescued {
+            id: "r".into(),
+            space_id: "s".into(),
+            key_id: "s:1".into(),
+            payload: Obj::new(),
+            synced: None,
+            at: 0.0,
+            context: context.then_some(true),
+            partial: partial.then_some(true),
+            local: local.then_some(true),
+            copies: None,
+        };
+        let draft = kept(false, false, false);
+        let context = kept(true, false, false);
+        let others = kept(false, true, false);
+        let typed = kept(false, true, true);
+        assert!(!replaces(&context, &others) && !replaces(&others, &context));
+        for k in [&draft, &context, &others, &typed] {
+            assert!(replaces(k, k));
+        }
+        // The whole task with changes made here has all the comment needs.
+        assert!(replaces(&draft, &context) && replaces(&draft, &others));
+        for k in [&draft, &context, &others] {
+            assert!(!replaces(&typed, k) && !replaces(k, &typed));
+        }
+        let another = Rescued {
+            id: "r2".into(),
+            ..context.clone()
+        };
+        assert!(!replaces(&another, &context));
     }
 
     /// As the server's own version or as none at all (0) the purge would go through, and with it
