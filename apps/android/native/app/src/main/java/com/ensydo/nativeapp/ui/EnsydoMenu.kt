@@ -39,10 +39,12 @@ private val LocalMenuClose = staticCompositionLocalOf<() -> Unit> { {} }
  * Every dropdown of the app (HSqwpl8L): stock M3's, on the one ground, with the one corner, shadow and
  * least width, wherever it opens. In the dark it's a step lighter than a sheet, so it shows on one; in
  * the light white, on a grey sheet too. Its rows are [EnsydoMenuItem]s; a [MenuLine] sets the one that
- * deletes, always the last, apart from the rest.
+ * deletes, always the last, apart from the rest. One about words in the field being written in
+ * [keepsField]: that field left, a change from another device it held back would move them.
  */
 @Composable
-internal fun EnsydoMenu(open: Boolean, onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun EnsydoMenu(open: Boolean, onClose: () -> Unit, modifier: Modifier = Modifier, keepsField: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    if (open && !keepsField) OwnWindow()
     val c = LocalColors.current.plain
     val ground = if (c.dark) c.greySheet.item else c.popover
     val shape = RoundedCornerShape(Radii.radiusXl)

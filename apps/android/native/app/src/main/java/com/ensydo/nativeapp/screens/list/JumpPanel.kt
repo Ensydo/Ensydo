@@ -72,6 +72,7 @@ import com.ensydo.nativeapp.ui.Haptics
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalMotion
+import com.ensydo.nativeapp.ui.OwnWindow
 import com.ensydo.nativeapp.ui.PickRegistry
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.Txt
@@ -200,6 +201,7 @@ internal fun JumpPanel(
     val seen = remember { MutableTransitionState(false) }
     seen.targetState = hold.open
     if (!seen.currentState && !seen.targetState) return
+    OwnWindow()
     val density = LocalDensity.current
     val motion = LocalMotion.current
     val place = remember(density) { with(density) { BesideButton(GAP.roundToPx(), INSET.roundToPx(), SHADOW.roundToPx()) } }

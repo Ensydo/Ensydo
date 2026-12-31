@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -123,6 +126,51 @@ internal fun OnKeyboardClosed(enabled: () -> Boolean, then: () -> Unit) {
             }.collectLatest { (shown, around) -> watch.see(shown, around) { counts() } }
         } finally {
             context.contentResolver.unregisterContentObserver(observer)
+        }
+    }
+}
+
+/** How many of the app's own windows that take the keyboard's focus are up: sheets, menus, viewers. */
+internal val ownWindows = mutableIntStateOf(0)
+
+/** In the composition of such a window while it's up ([KeyboardStaysClosed]). */
+@Composable
+internal fun OwnWindow() {
+    DisposableEffect(Unit) {
+        ownWindows.intValue++
+        onDispose { ownWindows.intValue-- }
+    }
+}
+
+/**
+ * A keyboard the person closed stays closed after a menu, a sheet or a viewer of the app: as one opens
+ * ([OwnWindow]), [leave] gives up the field's focus, for with a field still focused Android brings the
+ * keyboard back once that window goes, over what the menu said (OUMnxrsm). Only while [enabled], which
+ * says that the caret is in a field of the caller's. A keyboard that was up comes back as before.
+ *
+ * Nothing else takes the caret away: not closing the keyboard, not the notification shade or another
+ * app, for leaving a field adds what's half written in it. With a hardware keyboard the field keeps the
+ * focus too, and so an on-screen keyboard used beside one still comes back after a menu. So it does
+ * after a link's menu, whose words are in that field (EnsydoMenu's `keepsField`).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun KeyboardStaysClosed(enabled: () -> Boolean, leave: () -> Unit) {
+    val density by rememberUpdatedState(LocalDensity.current)
+    val target by rememberUpdatedState(WindowInsets.imeAnimationTarget)
+    val visible by rememberUpdatedState(WindowInsets.isImeVisible)
+    val hardware by rememberUpdatedState(LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO)
+    val counts by rememberUpdatedState(enabled)
+    val go by rememberUpdatedState(leave)
+    val closed = remember { booleanArrayOf(false) }
+    OnKeyboardClosed(enabled) { closed[0] = true }
+    LaunchedEffect(Unit) {
+        var windows = ownWindows.intValue
+        snapshotFlow { (target.getBottom(density) > 0 || visible) to ownWindows.intValue }.collect { (up, now) ->
+            if (up) closed[0] = false
+            val opened = now > windows
+            windows = now
+            if (opened && closed[0] && !hardware && counts()) go()
         }
     }
 }
