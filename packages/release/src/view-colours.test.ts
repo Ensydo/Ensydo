@@ -12,6 +12,7 @@ const root = resolve(import.meta.dirname, '../../..');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 
 const ANDROID = 'apps/android/native/app/src/main/java/com/ensydo/nativeapp';
+const IOS = 'apps/ios/Ensydo';
 const WATCH = 'apps/android/android/wear/src/main/java/com/ensydo/wear/MainActivity.kt';
 
 const kit = read('apps/web/src/routes/kit.css');
@@ -75,14 +76,14 @@ function sources(dir: string, ending: string): { path: string; text: string }[] 
 }
 
 test('the views with a colour are the ones known here', () => {
-  // A new one: colour it in every app too (this list, Theme.kt `view`).
+  // A new one: colour it in every app too (this list, Theme.kt `view`, Parts.swift `view`).
   expect(VIEWS).toEqual(['today', 'upcoming', 'anytime', 'someday', 'assigned', 'start', 'notes']);
 });
 
 describe.each(['inbox', ...VIEWS])('%s', (view) => {
   const token = tokenOf(view);
 
-  test('the Android app has the web’s colour, light and dark', () => {
+  test('the Android app and the iPhone app have the web’s colour, light and dark', () => {
     const kotlin = [
       ...read(`${ANDROID}/ui/tokens/Tokens.kt`).matchAll(
         new RegExp(`^ {2}${token} = Color\\(0xFF(\\w{6})\\)`, 'gm'),
@@ -91,6 +92,13 @@ describe.each(['inbox', ...VIEWS])('%s', (view) => {
     expect(kotlin, `${token} in Tokens.kt, light then dark`).toHaveLength(2);
     expectSame('Android', kotlin[0], view, 'light');
     expectSame('Android', kotlin[1], view, 'dark');
+
+    const swift = new RegExp(
+      `^ {2}static let ${token} = Color\\(light: 0xFF(\\w{6}), dark: 0xFF(\\w{6})\\)$`,
+      'm',
+    ).exec(read(`${IOS}/Look/Tokens.swift`));
+    expectSame('iPhone', swift?.[1], view, 'light');
+    expectSame('iPhone', swift?.[2], view, 'dark');
   });
 });
 
@@ -128,13 +136,13 @@ test('the watch titles its pages in the app’s dark colours', () => {
 });
 
 // The one function each app takes a view's colour from.
-test.each([['Android', `${ANDROID}/ui/Theme.kt`, (v: string) => `"${v}" -> t.${tokenOf(v)}`]])(
-  '%s: every view it can show has its colour',
-  (_, file, line) => {
-    // (Get started's page is the web's alone.)
-    for (const view of VIEWS.filter((v) => v !== 'start')) expect(read(file)).toContain(line(view));
-  },
-);
+test.each([
+  ['Android', `${ANDROID}/ui/Theme.kt`, (v: string) => `"${v}" -> t.${tokenOf(v)}`],
+  ['iPhone', `${IOS}/Look/Parts.swift`, (v: string) => `case "${v}": Tone.${tokenOf(v)}`],
+])('%s: every view it can show has its colour', (_, file, line) => {
+  // (Get started's page is the web's alone.)
+  for (const view of VIEWS.filter((v) => v !== 'start')) expect(read(file)).toContain(line(view));
+});
 
 /** Which view an icon stands for where a page or a row is drawn, by its name in each app. */
 const KOTLIN_ICONS: Record<string, string> = {
@@ -145,6 +153,14 @@ const KOTLIN_ICONS: Record<string, string> = {
   Sofa: 'someday',
   UserRoundCheck: 'assigned',
   NotebookText: 'notes',
+};
+const SWIFT_ICONS: Record<string, string> = {
+  calendarCheck: 'today',
+  calendarRange: 'upcoming',
+  area: 'anytime',
+  someday: 'someday',
+  assigned: 'assigned',
+  description: 'notes',
 };
 
 test('Android: every page’s header and every row draws its view’s icon in its colour', () => {
@@ -180,4 +196,47 @@ test('Android: every page’s header and every row draws its view’s icon in it
   if (!read(`${ANDROID}/ui/BarPlaces.kt`).includes('mono ?: c.view(choice.value)'))
     wrong.push('BarPlaces.kt: PlaceMark');
   expect(wrong).toEqual([]);
+});
+
+test('iPhone: every page’s header and every row draws its view’s icon in its colour', () => {
+  const wrong: string[] = [];
+  const seen = new Set<string>();
+  const glyph = new RegExp(
+    String.raw`Glyph\((?:tabs == nil \? \.calendar : )?\.(${Object.keys(SWIFT_ICONS).join('|')}), \d+\)\s*\.foregroundStyle\(([^\n]*)`,
+    'g',
+  );
+  for (const { path, text } of sources(`${IOS}/Screens`, '.swift')) {
+    // The screens that draw views; elsewhere the same glyphs mean other things.
+    if (
+      !/^(?:Browse|Favourites|Gathered|Today|Upcoming|Calendar|CalendarDays)View\.swift$/.test(path)
+    )
+      continue;
+    for (const [, icon, colour] of text.matchAll(glyph)) {
+      const view = SWIFT_ICONS[icon!]!;
+      // Browse's New menu: an area to make, not Anytime.
+      if (path === 'BrowseView.swift' && icon === 'area') continue;
+      seen.add(view);
+      if (!colour!.startsWith(`Tone.view("${view}")`) && !colour!.startsWith('Tone.view(value)'))
+        wrong.push(`${path}: ${icon} in ${colour}`);
+    }
+  }
+  expect([...seen].sort()).toEqual(VIEWS.filter((v) => v !== 'start').sort());
+  expect(wrong).toEqual([]);
+
+  // Where the icon is a variable: Browse's Today and Upcoming, and search's recent places.
+  const browse = read(`${IOS}/Screens/BrowseView.swift`);
+  const smart = browse.slice(browse.indexOf('ForEach(browse.smart)'));
+  expect(/Glyph\(icon, \d+\)\.foregroundStyle\(([^\n]*)\)/.exec(smart)?.[1]).toBe(
+    'Tone.view(smart.view)',
+  );
+  const search = read(`${IOS}/Screens/SearchView.swift`);
+  expect(search).toMatch(
+    /func built\([^\n]*\n[^}]*?Glyph\(icon, 18\)\.foregroundStyle\(Tone\.view\(view\)\)/,
+  );
+  for (const [icon, view] of [
+    ['calendarCheck', 'today'],
+    ['calendarRange', 'upcoming'],
+    ['assigned', 'assigned'],
+  ])
+    expect(search).toContain(`.${icon}, "${view}")`);
 });

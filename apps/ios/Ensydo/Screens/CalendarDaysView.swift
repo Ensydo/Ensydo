@@ -173,7 +173,7 @@ struct CalendarDaysView: View {
     .animation(.snappy, value: page.shown?.from)
     .background(Tone.background.ignoresSafeArea())
     .header(name, root: true, fixed: true, tools: tools, staying: tabs) {
-      Glyph(.calendarRange, 30).foregroundStyle(Tone.red)
+      Glyph(.calendarRange, 30).foregroundStyle(Tone.view("upcoming"))
     }
     .addButton(from: .calendar(date: day, minute: nil), spot: $spot) { _ in }
     .task(id: from) { [from] in await page.run(.calendarDays(from: from, count: count)) }
