@@ -1154,10 +1154,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     }
                 }
                 if (whenPanel != null) {
-                    WhenPanelLayer(whenPanel, columns.cardRoom(px, w, beside = false), picks?.card?.dates, onEdit = { picks?.editWhen(it) }, read = vm::readWhen) {
+                    WhenPanelLayer(whenPanel, columns.cardRoom(px, w, beside = false), picks?.card?.dates, onEdit = { picks?.editWhen(it) }, read = vm::readWhen, onMore = {
                         whenFull = true
                         whenPage = WhenPage.Main
-                    }
+                    }, onTight = {
+                        whenFull = false
+                        whenPage = WhenPage.Main
+                    })
                 }
                 WhenSheet(
                     model = card?.dates ?: picks?.card?.dates,
