@@ -282,6 +282,8 @@ record_each() {
       test=${line#*TourTests }
       test=${test%%]*}
       name=$(awk -v test="$test" '$2 == test { print $1 }' <<<"$tests")
+      # The last test's touches: this one may launch the app without the log.
+      rm -f /tmp/ensydo-touches.json
       # Emptied here, not by the job: it would still hold the last one's words for a moment.
       : >"$recorder_says"
       xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$name.mp4" </dev/null 2>"$recorder_says" &
@@ -289,6 +291,7 @@ record_each() {
       ;;
     *"Test Case "*" passed ("* | *"Test Case "*" failed ("*)
       echo "$line"
+      case $line in *" failed ("*) python3 scripts/touches.py "$name" || true ;; esac
       stop_recording
       ;;
     # What went wrong, in the job's log too, at once: the videos may never get uploaded.
