@@ -317,3 +317,40 @@ test('phone: a long press on the ring opens Add; a slip asks in a sheet', async 
   await expect(sheet.getByTestId('habit-without')).toHaveText('0 days without');
   await ctx.close();
 });
+
+for (const [where, viewport] of [
+  ['sheet', { width: 412, height: 915 }],
+  ['dialog', { width: 820, height: 1180 }],
+] as const) {
+  // @feature:habits.check-in
+  test(`touch: a typed amount counts on a tap beside the ${where} that leaves the field focused, as Safari's does (9Y3J7A58)`, async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext({ viewport, hasTouch: true });
+    const a = await ctx.newPage();
+    // Safari doesn't move the focus on such a tap.
+    await a.addInitScript(() =>
+      addEventListener('mousedown', (e) => e.preventDefault(), { capture: true }),
+    );
+    await setUp(a, `e2e-routines-beside-${where}-${Date.now()}`, async (s) => {
+      await createHabit(s.engine, {
+        name: 'Read',
+        order: 'a0',
+        startDate: localDay(-7),
+        often: { type: 'times', per: 'day', count: 1 },
+        amount: { target: 20, unit: 'pages', step: 5 },
+      });
+      s.open('/routines');
+    });
+    await card(a, 'Read').getByTestId('habit-name').click();
+    const ring = a.getByTestId('habit-check').last();
+    await a.getByTestId('routine-add-open').click();
+    const field = ask(a).getByTestId('routine-amount-field');
+    await field.fill('14');
+    await expect(field).toBeFocused();
+    await a.touchscreen.tap(viewport.width / 2, 40);
+    await expect(ask(a)).toHaveCount(0);
+    await expect(ring).toHaveAttribute('data-amount', '14');
+    await ctx.close();
+  });
+}
