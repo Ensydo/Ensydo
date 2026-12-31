@@ -108,7 +108,7 @@ pub fn invitation_mail(app_url: &Url, from: &str, locale: &str, what: InviteWhat
             format!("{from} lädt dich zum Zuschauen ein"),
             format!(
                 "{from} möchte, dass du in deiner Ensydo-App siehst, wie es läuft. \
-                 Du siehst es und die Check-ins, kannst aber nicht einchecken oder es ändern.\n\n\
+                 Du siehst es und die Check-ins, abhaken oder ändern kannst du nichts.\n\n\
                  Öffne Ensydo, um anzunehmen: {link}\n\n\
                  Es ist Ende-zu-Ende-verschlüsselt, deshalb kann diese E-Mail nicht sagen, was es ist."
             ),
@@ -117,7 +117,7 @@ pub fn invitation_mail(app_url: &Url, from: &str, locale: &str, what: InviteWhat
                 format!("{from} lädt dich zum Zuschauen ein"),
                 vec![
                     format!("{from} möchte, dass du in deiner Ensydo-App siehst, wie es läuft."),
-                    "Du siehst es und die Check-ins, kannst aber nicht einchecken oder es ändern."
+                    "Du siehst es und die Check-ins, abhaken oder ändern kannst du nichts."
                         .to_string(),
                 ],
                 "Ensydo öffnen und annehmen",
