@@ -1,5 +1,8 @@
 # A task's sub-menu is a page of its menu (Android)
 
+> **Superseded in part** by [When opens small, and a quick day closes it](when-opens-small-and-a-quick-day-closes-it.md):
+> in When, a quick day and a typed date close the whole menu; a day of the month still stays.
+
 - **Decision (wM1LjWFu, 27 December 2026).** In the native Android app every sub-menu of a task's
   ⋯ menu (when, deadline, start time, repeat, reminders, priority, assignee, tags, move to, attach,
   more, activity, won't do) is a page of that menu, in its place, with its title line and the arrow.
