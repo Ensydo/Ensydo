@@ -14,19 +14,27 @@
     reason = "tests: the helpers outside #[test] fns may panic too"
 )]
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use axum::Router;
 use axum::body::{Body, Bytes};
+use axum::extract::{Request, State};
+use axum::http::{Method, StatusCode};
 use deadpool_postgres::Pool;
 use ensydo_server::auth::create_password_user;
-use ensydo_server::config::FilesConfig;
+use ensydo_server::config::{FilesConfig, S3Config};
 use ensydo_server::data_key::DataKey;
 use ensydo_server::db;
 use ensydo_server::files::{
     Copy, Files, Upload, clean_up_files, copy_file_to, delete_file, get_file, missing_files,
-    put_file,
+    put_file, used_bytes,
 };
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
+use tokio_postgres::types::ToSql;
 use uuid::Uuid;
 
 #[expect(
@@ -114,6 +122,57 @@ impl Db {
         .unwrap();
     }
 
+    /// The server has this record: there, or deleted for good.
+    async fn record(&self, space: Uuid, id: Uuid, there: bool) {
+        self.exec(
+            "insert into records (space_id, id, key_id, seq, ciphertext)
+             values ($1, $2, case when $3 then 'k' end, 1, case when $3 then 'sealed'::bytea end)
+             on conflict (space_id, id) do update
+               set key_id = excluded.key_id, ciphertext = excluded.ciphertext",
+            &[&space, &id, &there],
+        )
+        .await;
+    }
+
+    async fn exec(&self, sql: &str, params: &[&(dyn ToSql + Sync)]) {
+        let db = self.pool.get().await.unwrap();
+        db.execute(sql, params).await.unwrap();
+    }
+
+    /// The files' last upload or copy was `ago`.
+    async fn age(&self, ago: &str) {
+        let sql = "update files set created_at = now() - $1::text::interval";
+        self.exec(sql, &[&ago]).await;
+    }
+
+    async fn clean(&self, files: &Files) -> usize {
+        let mut db = self.pool.get().await.unwrap();
+        clean_up_files(&mut db, files, 24).await.unwrap()
+    }
+
+    /// Which records the file stands for: the one its row names, and the others.
+    async fn stands_for(&self, space: Uuid, id: Uuid) -> (Uuid, Vec<Uuid>) {
+        let db = self.pool.get().await.unwrap();
+        let sql = "select item_id, also_for from files where space_id = $1 and id = $2";
+        let row = db.query_one(sql, &[&space, &id]).await.unwrap();
+        (row.get(0), row.get(1))
+    }
+
+    /// Returns once a statement in this database waits for a row another one holds.
+    async fn waiting_for_a_row(&self) {
+        let db = self.pool.get().await.unwrap();
+        let sql = "select 1 from pg_stat_activity
+                   where datname = current_database() and wait_event_type = 'Lock'";
+        while db.query_opt(sql, &[]).await.unwrap().is_none() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
+    async fn used(&self, user: Uuid) -> i64 {
+        let db = self.pool.get().await.unwrap();
+        used_bytes(&**db, user).await.unwrap()
+    }
+
     /// The rows of the list's files.
     async fn rows(&self, space: Uuid) -> Vec<Uuid> {
         self.pool
@@ -148,11 +207,16 @@ fn new_id() -> Uuid {
 }
 
 /// Attachments in a directory of their own.
-fn files() -> (Files, PathBuf) {
+fn files() -> (Arc<Files>, PathBuf) {
+    files_in(None)
+}
+
+/// As [`files`], in a bucket when given one.
+fn files_in(s3: Option<S3Config>) -> (Arc<Files>, PathBuf) {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("files-{}", new_id()));
     let files = Files::new(FilesConfig {
         dir: dir.to_str().unwrap().to_owned(),
-        s3: None,
+        s3,
         max_file_bytes: 1000,
         quota_bytes: 10_000,
         trial_quota_bytes: None,
@@ -160,7 +224,7 @@ fn files() -> (Files, PathBuf) {
         max_lists: None,
     })
     .unwrap();
-    (files, dir)
+    (Arc::new(files), dir)
 }
 
 fn upload(space: Uuid, id: Uuid, user: Uuid) -> Upload {
@@ -223,10 +287,10 @@ async fn the_cleanup_goes_past_a_file_it_cannot_delete_and_tries_it_again() {
     std::fs::remove_file(&at).unwrap();
     std::fs::create_dir(&at).unwrap();
     let mut conn = db.pool.get().await.unwrap();
-    // Their items were never pushed; within the grace hours they stay.
+    // Their items were never pushed; while those may still come they stay.
     assert_eq!(clean_up_files(&mut conn, &files, 24).await.unwrap(), 0);
     conn.execute(
-        "update files set created_at = now() - interval '2 days'",
+        "update files set created_at = now() - interval '31 days'",
         &[],
     )
     .await
@@ -291,7 +355,7 @@ async fn a_copy_over_a_smaller_file_counts_its_size_within_the_quota() {
     let ann = db.user("ann@example.com").await;
     let (list, other) = (db.list(ann).await, db.list(ann).await);
     let (mut files, dir) = files();
-    files.cfg.quota_bytes = 1500;
+    Arc::get_mut(&mut files).unwrap().cfg.quota_bytes = 1500;
     let id = new_id();
     for (space, body) in [(list, vec![3; 2]), (other, vec![3; 900])] {
         let up = upload(space, id, ann);
@@ -309,9 +373,7 @@ async fn a_copy_over_a_smaller_file_counts_its_size_within_the_quota() {
     };
     let used = async || {
         let conn = db.pool.get().await.unwrap();
-        ensydo_server::files::used_bytes(&**conn, ann)
-            .await
-            .unwrap()
+        used_bytes(&**conn, ann).await.unwrap()
     };
     // 900 more don't fit: nothing changes, the file neither.
     assert!(copy_file_to(&db.pool, &files, copy).await.is_err());
@@ -319,12 +381,12 @@ async fn a_copy_over_a_smaller_file_counts_its_size_within_the_quota() {
     let at = dir.join(list.to_string()).join(id.to_string());
     assert_eq!(std::fs::read(&at).unwrap().len(), 2);
 
-    files.cfg.quota_bytes = 1800;
+    Arc::get_mut(&mut files).unwrap().cfg.quota_bytes = 1800;
     copy_file_to(&db.pool, &files, copy).await.unwrap();
     assert_eq!(used().await, 1800);
     assert_eq!(std::fs::read(&at).unwrap().len(), 900);
     // Again (Undo) needs no more room, even over the quota.
-    files.cfg.quota_bytes = 1000;
+    Arc::get_mut(&mut files).unwrap().cfg.quota_bytes = 1000;
     copy_file_to(&db.pool, &files, copy).await.unwrap();
     assert_eq!(used().await, 1800);
     std::fs::remove_dir_all(dir).unwrap();
@@ -368,6 +430,8 @@ async fn a_file_deleted_while_it_is_copied_again_leaves_nothing_stored() {
     let id = new_id();
     for space in [list, other] {
         let up = upload(space, id, ann);
+        // Its task went on to the other list: the row is free to take.
+        db.record(space, up.item, space == other).await;
         put_file(&db.pool, &files, up, Body::from("sealed"))
             .await
             .unwrap();
@@ -397,7 +461,9 @@ async fn a_file_deleted_while_it_is_copied_again_leaves_nothing_stored() {
             .unwrap()
             .is_none()
         {}
-        delete_file(&db.pool, &files, list, id, ann).await.unwrap();
+        delete_file(&db.pool, &files, list, id, None, ann)
+            .await
+            .unwrap();
     };
     let (copied, ()) = tokio::join!(copy, delete);
     copied.unwrap();
@@ -589,7 +655,7 @@ async fn the_cleanup_leaves_a_file_whose_task_comes_back_while_it_runs() {
             .unwrap();
     }
     let mut conn = db.pool.get().await.unwrap();
-    let old = "update files set created_at = now() - interval '2 days'";
+    let old = "update files set created_at = now() - interval '31 days', waiting = true";
     conn.execute(old, &[]).await.unwrap();
 
     // It stops at the first one, the others on its list already.
@@ -666,7 +732,9 @@ async fn deleting_a_file_leaves_every_other_file() {
     put_file(&db.pool, &files, next, Body::from("sealed"))
         .await
         .unwrap();
-    delete_file(&db.pool, &files, list, id, ann).await.unwrap();
+    delete_file(&db.pool, &files, list, id, None, ann)
+        .await
+        .unwrap();
     assert_eq!(db.rows(list).await, [next.id]);
     assert_eq!(db.rows(other).await, [id]);
     assert!(dir.join(other.to_string()).join(id.to_string()).exists());
@@ -720,7 +788,11 @@ async fn only_who_may_write_a_list_changes_its_files() {
                     .is_err()
             );
         }
-        assert!(delete_file(&db.pool, &files, list, id, user).await.is_err());
+        assert!(
+            delete_file(&db.pool, &files, list, id, None, user)
+                .await
+                .is_err()
+        );
         assert!(
             copy_file_to(&db.pool, &files, copy(own, list, user))
                 .await
@@ -778,8 +850,8 @@ async fn only_the_files_of_my_own_lists_count_for_me() {
     let (theirs, mine) = (db.list(ann).await, db.list(bob).await);
     db.member(theirs, bob, "editor").await;
     let (mut files, dir) = files();
-    files.cfg.quota_bytes = 1500;
-    files.cfg.max_files = Some(2);
+    Arc::get_mut(&mut files).unwrap().cfg.quota_bytes = 1500;
+    Arc::get_mut(&mut files).unwrap().cfg.max_files = Some(2);
     let put = async |space: Uuid, user: Uuid, size: usize| {
         let up = upload(space, new_id(), user);
         put_file(&db.pool, &files, up, Body::from(vec![3; size])).await
@@ -939,6 +1011,644 @@ async fn a_copy_takes_no_file_away_from_a_task_that_still_has_it() {
     assert!(copy(one, one, next).await.is_err());
     want.retain(|row| (row.0, row.1) != one);
     assert_eq!(whose().await, want);
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// A task with a file, moved from `other` to `list` on two devices, each of which gave its copy an
+/// ID of its own: the file is stored once in `list`, for both.
+struct Moved {
+    list: Uuid,
+    other: Uuid,
+    file: Uuid,
+    user: Uuid,
+}
+
+impl Moved {
+    async fn new(db: &Db, files: &Files) -> Self {
+        let user = db.user("ann@example.com").await;
+        let (list, other) = (db.list(user).await, db.list(user).await);
+        let file = new_id();
+        let up = upload(other, file, user);
+        db.record(other, up.item, true).await;
+        put_file(&db.pool, files, up, Body::from("sealed"))
+            .await
+            .unwrap();
+        Self {
+            list,
+            other,
+            file,
+            user,
+        }
+    }
+
+    fn to(&self, item: Uuid) -> Copy {
+        Copy {
+            from: self.other,
+            source: self.file,
+            space: self.list,
+            id: self.file,
+            item,
+            user: self.user,
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_file_copied_for_two_records_stays_while_either_is_there() {
+    let Some(db) = Db::new().await else { return };
+    let (files, dir) = files();
+    let m = Moved::new(&db, &files).await;
+    // Whichever is pushed, and whether that is before or after the other's copy; the other one
+    // never comes, or was deleted for good.
+    for (first_comes, before, other_purged) in [
+        (true, true, false),
+        (true, false, false),
+        (false, false, false),
+        (true, true, true),
+        (true, false, true),
+        (false, false, true),
+    ] {
+        let (first, second) = (new_id(), new_id());
+        let (comes, gone) = if first_comes {
+            (first, second)
+        } else {
+            (second, first)
+        };
+        copy_file_to(&db.pool, &files, m.to(first)).await.unwrap();
+        if before {
+            db.record(m.list, comes, true).await;
+        }
+        copy_file_to(&db.pool, &files, m.to(second)).await.unwrap();
+        if other_purged {
+            db.record(m.list, gone, false).await;
+        }
+        if !before {
+            db.record(m.list, comes, true).await;
+        }
+        for ago in ["2 days", "31 days"] {
+            db.age(ago).await;
+            assert_eq!(db.clean(&files).await, 0);
+            assert_eq!(db.rows(m.list).await, [m.file]);
+        }
+        // The row names the one that's there, and no other any more.
+        assert_eq!(db.stands_for(m.list, m.file).await, (comes, vec![]));
+        db.record(m.list, comes, false).await;
+        assert_eq!(db.clean(&files).await, 1);
+        assert!(db.rows(m.list).await.is_empty());
+        assert_eq!(db.rows(m.other).await, [m.file]);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn a_file_goes_with_the_last_of_its_records() {
+    let Some(db) = Db::new().await else { return };
+    let (files, dir) = files();
+    let m = Moved::new(&db, &files).await;
+    let items = [new_id(), new_id()];
+    for item in items {
+        copy_file_to(&db.pool, &files, m.to(item)).await.unwrap();
+        db.record(m.list, item, true).await;
+    }
+    db.age("2 days").await;
+    // Removed from one of them: the request can't mean the other's.
+    delete_file(&db.pool, &files, m.list, m.file, None, m.user)
+        .await
+        .unwrap();
+    assert_eq!(db.clean(&files).await, 0);
+    assert!(
+        get_file(&db.pool, &files, m.list, m.file, m.user)
+            .await
+            .is_ok()
+    );
+    // A record of the same ID in another list is not one of its records.
+    db.record(m.list, items[1], false).await;
+    db.record(m.other, items[1], true).await;
+    assert_eq!(db.clean(&files).await, 0);
+    delete_file(&db.pool, &files, m.list, m.file, None, m.user)
+        .await
+        .unwrap();
+    assert!(db.rows(m.list).await.is_empty());
+    assert!(
+        !dir.join(m.list.to_string())
+            .join(m.file.to_string())
+            .exists()
+    );
+
+    copy_file_to(&db.pool, &files, m.to(items[0]))
+        .await
+        .unwrap();
+    db.record(m.list, items[0], false).await;
+    db.record(m.other, items[0], true).await;
+    db.age("2 days").await;
+    assert_eq!(db.clean(&files).await, 1);
+    assert_eq!(db.rows(m.other).await, [m.file]);
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn a_file_waits_30_days_for_a_record_that_has_not_come() {
+    let Some(db) = Db::new().await else { return };
+    let (files, dir) = files();
+    let m = Moved::new(&db, &files).await;
+    let item = new_id();
+    copy_file_to(&db.pool, &files, m.to(item)).await.unwrap();
+    assert_eq!(db.used(m.user).await, 12);
+    db.age("29 days 23 hours").await;
+    assert_eq!(db.clean(&files).await, 0);
+    assert_eq!(db.used(m.user).await, 6, "the one that waits doesn't count");
+    // Copied again: another 30 days, and a day in which it counts.
+    copy_file_to(&db.pool, &files, m.to(item)).await.unwrap();
+    assert_eq!(db.used(m.user).await, 12);
+    db.age("29 days 23 hours").await;
+    assert_eq!(db.clean(&files).await, 0);
+    // Its record comes: a file like any other.
+    db.record(m.list, item, true).await;
+    db.age("1 year").await;
+    assert_eq!(db.clean(&files).await, 0);
+    assert_eq!(db.used(m.user).await, 12);
+    assert_eq!(db.rows(m.list).await, [m.file]);
+    // Deleted for good: at once, as before.
+    db.record(m.list, item, false).await;
+    assert_eq!(db.clean(&files).await, 1);
+    // One that never comes goes in the end.
+    copy_file_to(&db.pool, &files, m.to(new_id()))
+        .await
+        .unwrap();
+    db.age("30 days 1 minute").await;
+    assert_eq!(db.clean(&files).await, 1);
+    assert!(db.rows(m.list).await.is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn files_that_wait_leave_the_quota_free_but_are_no_more_than_it() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let list = db.list(ann).await;
+    let (mut files, dir) = files();
+    Arc::get_mut(&mut files).unwrap().cfg.quota_bytes = 1000;
+    let put = async |id: Uuid, bytes: usize| {
+        let up = upload(list, id, ann);
+        put_file(&db.pool, &files, up, Body::from(vec![1; bytes])).await
+    };
+    let full = async || match put(new_id(), 400).await {
+        Err(ensydo_server::error::ApiError::Refused { code, .. }) => code == "quota",
+        _ => false,
+    };
+    // Two rounds that ended before their records were pushed.
+    let ids: Vec<Uuid> = (1..=5).map(Uuid::from_u128).collect();
+    put(ids[0], 400).await.unwrap();
+    put(ids[1], 400).await.unwrap();
+    assert!(full().await, "within their day they count");
+    // A cancelled upload is taken back by the app: free at once.
+    delete_file(&db.pool, &files, list, ids[1], None, ann)
+        .await
+        .unwrap();
+    assert_eq!(db.used(ann).await, 400);
+    put(ids[1], 400).await.unwrap();
+    db.age("3 days").await;
+    assert_eq!(db.clean(&files).await, 0);
+    assert_eq!(db.used(ann).await, 0);
+    put(ids[2], 400).await.unwrap();
+    put(ids[3], 400).await.unwrap();
+    assert!(full().await);
+    let sql = "update files set created_at = now() - interval '2 days' where id = any($1)";
+    db.exec(sql, &[&&ids[2..4]]).await;
+    // 1600 wait: the newest 800 stay, the others go before their time.
+    assert_eq!(db.clean(&files).await, 2);
+    assert_eq!(db.rows(list).await, ids[2..4]);
+    // As many as an account may have, too.
+    Arc::get_mut(&mut files).unwrap().cfg.max_files = Some(1);
+    assert_eq!(db.clean(&files).await, 1);
+    let up = upload(list, ids[4], ann);
+    put_file(&db.pool, &files, up, Body::from("x"))
+        .await
+        .unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn a_file_stands_for_no_more_than_64_other_records() {
+    let Some(db) = Db::new().await else { return };
+    let (files, dir) = files();
+    let m = Moved::new(&db, &files).await;
+    let items: Vec<Uuid> = (0..66).map(|_| new_id()).collect();
+    for item in &items[..65] {
+        copy_file_to(&db.pool, &files, m.to(*item)).await.unwrap();
+    }
+    // None of them is given up for another.
+    let before = db.stands_for(m.list, m.file).await;
+    assert_eq!(before.1.len(), 64);
+    assert!(
+        copy_file_to(&db.pool, &files, m.to(items[65]))
+            .await
+            .is_err()
+    );
+    assert_eq!(db.stands_for(m.list, m.file).await, before);
+    // Again for one it stands for already is no other.
+    copy_file_to(&db.pool, &files, m.to(items[3]))
+        .await
+        .unwrap();
+    // One deleted for good makes room.
+    db.record(m.list, items[7], false).await;
+    copy_file_to(&db.pool, &files, m.to(items[65]))
+        .await
+        .unwrap();
+    let (names, others) = db.stands_for(m.list, m.file).await;
+    assert_eq!((names, others.len()), (items[65], 64));
+    assert!(!others.contains(&items[7]));
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// Two devices' copies at the same moment, with the cleanup running all the while: the file stands
+/// for both, and is there.
+#[tokio::test]
+async fn copies_for_two_records_at_once_count_both_while_the_cleanup_runs() {
+    let Some(db) = Db::new().await else { return };
+    let (files, dir) = files();
+    let m = Moved::new(&db, &files).await;
+    for round in 0..40 {
+        // Every other round finds a row whose record is gone, for the cleanup to take.
+        if round % 2 == 0 {
+            let old = new_id();
+            copy_file_to(&db.pool, &files, m.to(old)).await.unwrap();
+            db.record(m.list, old, false).await;
+            db.exec(
+                "update files set created_at = now() - interval '2 days' where space_id = $1",
+                &[&m.list],
+            )
+            .await;
+        }
+        let (one, two) = (new_id(), new_id());
+        let (a, b, _) = tokio::join!(
+            copy_file_to(&db.pool, &files, m.to(one)),
+            copy_file_to(&db.pool, &files, m.to(two)),
+            db.clean(&files),
+        );
+        a.unwrap();
+        b.unwrap();
+        let (names, mut stands) = db.stands_for(m.list, m.file).await;
+        stands.push(names);
+        assert!(stands.contains(&one) && stands.contains(&two));
+        let at = dir.join(m.list.to_string()).join(m.file.to_string());
+        assert_eq!(std::fs::read(at).unwrap(), b"sealed");
+        for item in [one, two] {
+            db.record(m.list, item, false).await;
+        }
+        if round % 2 == 1 {
+            db.age("2 days").await;
+            assert_eq!(db.clean(&files).await, 1);
+        }
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn a_file_removed_from_one_record_stays_for_the_others() {
+    let Some(db) = Db::new().await else { return };
+    let (files, dir) = files();
+    let m = Moved::new(&db, &files).await;
+    let delete = |item| delete_file(&db.pool, &files, m.list, m.file, item, m.user);
+    let (removed, coming) = (new_id(), new_id());
+    db.record(m.list, removed, true).await;
+    // The row knows only the record it was copied for, which hasn't come yet.
+    copy_file_to(&db.pool, &files, m.to(coming)).await.unwrap();
+    delete(Some(removed)).await.unwrap();
+    assert_eq!(db.stands_for(m.list, m.file).await, (coming, vec![]));
+    // It knows both: only the other one is left, and the file goes with that.
+    copy_file_to(&db.pool, &files, m.to(removed)).await.unwrap();
+    assert_eq!(db.stands_for(m.list, m.file).await, (removed, vec![coming]));
+    delete(Some(removed)).await.unwrap();
+    assert_eq!(db.stands_for(m.list, m.file).await, (coming, vec![]));
+    delete(Some(coming)).await.unwrap();
+    assert!(db.rows(m.list).await.is_empty());
+    let stored = dir.join(m.list.to_string()).join(m.file.to_string());
+    assert!(!stored.exists());
+    delete(Some(coming)).await.unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// After a restored database a device uploads what's missing: once for the first record, and is
+/// told it's there for the second.
+#[tokio::test]
+async fn an_upload_that_is_there_already_stands_for_its_record_too() {
+    let Some(db) = Db::new().await else { return };
+    let (files, dir) = files();
+    let ann = db.user("ann@example.com").await;
+    let list = db.list(ann).await;
+    let id = new_id();
+    let ups = [upload(list, id, ann), upload(list, id, ann)];
+    for up in ups {
+        db.record(list, up.item, true).await;
+    }
+    let put = |up| put_file(&db.pool, &files, up, Body::from("sealed"));
+    put(ups[0]).await.unwrap();
+    assert!(put(ups[1]).await.is_err());
+    db.record(list, ups[0].item, false).await;
+    db.age("31 days").await;
+    assert_eq!(db.clean(&files).await, 0);
+    assert_eq!(db.stands_for(list, id).await, (ups[1].item, vec![]));
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// A file is uploaded again while it's being deleted: it's stored anew, not answered as there.
+#[tokio::test]
+async fn an_upload_while_the_file_is_deleted_stores_it_anew() {
+    let Some(db) = Db::new().await else { return };
+    let (files, dir) = files();
+    let ann = db.user("ann@example.com").await;
+    let list = db.list(ann).await;
+    let up = upload(list, new_id(), ann);
+    let stored = dir.join(list.to_string()).join(up.id.to_string());
+    let put = || put_file(&db.pool, &files, up, Body::from("sealed"));
+    put().await.unwrap();
+    let mut conn = db.pool.get().await.unwrap();
+    let tx = conn.transaction().await.unwrap();
+    tx.execute("delete from files where space_id = $1", &[&list])
+        .await
+        .unwrap();
+    std::fs::remove_file(&stored).unwrap();
+    let deleted = async {
+        // Until the upload waits for the row.
+        db.waiting_for_a_row().await;
+        tx.commit().await.unwrap();
+    };
+    let (again, ()) = tokio::join!(put(), deleted);
+    again.unwrap();
+    assert_eq!(db.rows(list).await, [up.id]);
+    assert!(stored.exists());
+    drop(conn);
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// A record's file is copied while the same file is deleted for another record: whichever is
+/// first, a row never names a file that isn't stored.
+#[tokio::test]
+async fn a_copy_while_the_file_is_deleted_keeps_its_bytes() {
+    let Some(db) = Db::new().await else { return };
+    let (files, dir) = files();
+    let m = Moved::new(&db, &files).await;
+    let stored = dir.join(m.list.to_string()).join(m.file.to_string());
+    for _ in 0..60 {
+        let (gone, comes) = (new_id(), new_id());
+        copy_file_to(&db.pool, &files, m.to(gone)).await.unwrap();
+        db.record(m.list, gone, false).await;
+        let (copied, deleted) = tokio::join!(
+            copy_file_to(&db.pool, &files, m.to(comes)),
+            delete_file(&db.pool, &files, m.list, m.file, Some(gone), m.user)
+        );
+        copied.unwrap();
+        deleted.unwrap();
+        assert_eq!(db.rows(m.list).await, [m.file]);
+        assert!(stored.exists());
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// The cleanup read the row, then a device asked again for a record that had waited long.
+#[tokio::test]
+async fn a_record_asked_for_again_while_the_cleanup_runs_waits_anew() {
+    let Some(db) = Db::new().await else { return };
+    let (files, dir) = files();
+    let m = Moved::new(&db, &files).await;
+    let (there, waits) = (new_id(), new_id());
+    copy_file_to(&db.pool, &files, m.to(waits)).await.unwrap();
+    copy_file_to(&db.pool, &files, m.to(there)).await.unwrap();
+    db.record(m.list, there, true).await;
+    db.age("31 days").await;
+    let mut conn = db.pool.get().await.unwrap();
+    let tx = conn.transaction().await.unwrap();
+    let again = "update files set created_at = now() where space_id = $1";
+    tx.execute(again, &[&m.list]).await.unwrap();
+    let copied = async {
+        // Until the cleanup waits for the row.
+        db.waiting_for_a_row().await;
+        tx.commit().await.unwrap();
+    };
+    let (deleted, ()) = tokio::join!(db.clean(&files), copied);
+    assert_eq!(deleted, 0);
+    let (names, others) = db.stands_for(m.list, m.file).await;
+    assert_eq!((names, others), (there, vec![waits]));
+    drop(conn);
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// Thousands of files in one list the database has no statistics about yet: the cleanup looks each
+/// file's records up instead of reading the whole list for every file.
+#[tokio::test]
+async fn the_cleanup_is_quick_in_a_big_list_the_database_knows_nothing_about() {
+    let Some(db) = Db::new().await else { return };
+    let (files, _) = files();
+    let ann = db.user("ann@example.com").await;
+    let list = db.list(ann).await;
+    for table in ["records", "files"] {
+        let no_statistics = format!("alter table {table} set (autovacuum_enabled = off)");
+        db.exec(&no_statistics, &[]).await;
+    }
+    db.exec(
+        "insert into records (space_id, id, key_id, seq, ciphertext)
+         select $1, md5('r' || n)::uuid, 'k', n, 'sealed' from generate_series(1, 20000) n",
+        &[&list],
+    )
+    .await;
+    // Each stands for two records that are there.
+    db.exec(
+        "insert into files (space_id, id, item_id, size, created_at, also_for)
+         select $1, md5('f' || n)::uuid, md5('r' || n)::uuid, 1, now() - interval '40 days',
+           array[md5('r' || n % 20000 + 1)::uuid]
+         from generate_series(1, 20000) n",
+        &[&list],
+    )
+    .await;
+    // About a second; a minute when it reads the list for every file.
+    let cleaned = tokio::time::timeout(Duration::from_secs(15), db.clean(&files)).await;
+    assert_eq!(cleaned.expect("it's quick"), 0);
+    db.finish().await;
+}
+
+/// A bucket whose deletes wait until they may go on.
+#[derive(Clone)]
+struct SlowBucket {
+    /// Deletes that came.
+    came: Arc<Semaphore>,
+    /// Deletes that may go on.
+    go: Arc<Semaphore>,
+    /// What's in it, by path.
+    stored: Arc<Mutex<BTreeSet<String>>>,
+}
+
+impl SlowBucket {
+    async fn new() -> (Self, S3Config) {
+        let bucket = Self {
+            came: Arc::new(Semaphore::new(0)),
+            go: Arc::new(Semaphore::new(0)),
+            stored: Arc::default(),
+        };
+        let app = Router::new()
+            .fallback(Self::answer)
+            .with_state(bucket.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let config = S3Config {
+            endpoint: format!("http://127.0.0.1:{port}").parse().unwrap(),
+            bucket: "files".into(),
+            region: "auto".into(),
+            access_key_id: "AKIDEXAMPLE".into(),
+            secret_access_key: "secret".into(),
+            session_token: None,
+        };
+        (bucket, config)
+    }
+
+    async fn answer(State(bucket): State<Self>, req: Request) -> StatusCode {
+        let path = req.uri().path().to_owned();
+        match *req.method() {
+            Method::PUT => {
+                bucket.stored.lock().unwrap().insert(path);
+            }
+            Method::DELETE => {
+                // Goes on whatever the one who asked does, as a real one.
+                let done = tokio::spawn(async move {
+                    bucket.came.add_permits(1);
+                    bucket.go.acquire().await.unwrap().forget();
+                    bucket.stored.lock().unwrap().remove(&path);
+                });
+                done.await.unwrap();
+                return StatusCode::NO_CONTENT;
+            }
+            _ => {}
+        }
+        StatusCode::OK
+    }
+
+    fn holds(&self) -> usize {
+        self.stored.lock().unwrap().len()
+    }
+}
+
+/// A phone asks to delete a file and hangs up while the store is at it: the file is gone, so its
+/// row must be too, else nobody is asked to upload it again.
+#[tokio::test]
+async fn a_delete_goes_on_when_the_client_hangs_up() {
+    let Some(db) = Db::new().await else { return };
+    let (bucket, s3) = SlowBucket::new().await;
+    let (files, dir) = files_in(Some(s3));
+    let ann = db.user("ann@example.com").await;
+    let list = db.list(ann).await;
+    let up = upload(list, new_id(), ann);
+    put_file(&db.pool, &files, up, Body::from("sealed"))
+        .await
+        .unwrap();
+    assert_eq!(bucket.holds(), 1);
+    {
+        let delete = delete_file(&db.pool, &files, list, up.id, Some(up.item), ann);
+        tokio::select! {
+            _ = delete => panic!("the store hasn't answered"),
+            came = bucket.came.acquire() => came.unwrap().forget(),
+        }
+    }
+    bucket.go.add_permits(1);
+    let gone = async {
+        while bucket.holds() > 0 || !db.rows(list).await.is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), gone)
+        .await
+        .expect("the file and its row are gone");
+    let asked = vec![(list, up.id)];
+    let conn = db.pool.get().await.unwrap();
+    assert_eq!(missing_files(&**conn, ann, &asked).await.unwrap(), asked);
+    drop(conn);
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// The store is deleting a file when the same one is copied for another record: the copy waits
+/// and stores it anew, instead of having it deleted under its row.
+#[tokio::test]
+async fn a_copy_waits_for_the_store_to_delete_the_same_file() {
+    let Some(db) = Db::new().await else { return };
+    let (bucket, s3) = SlowBucket::new().await;
+    let (files, dir) = files_in(Some(s3));
+    let m = Moved::new(&db, &files).await;
+    let (gone, comes) = (new_id(), new_id());
+    copy_file_to(&db.pool, &files, m.to(gone)).await.unwrap();
+    assert_eq!(bucket.holds(), 2);
+    let delete = delete_file(&db.pool, &files, m.list, m.file, Some(gone), m.user);
+    let copy = async {
+        bucket.came.acquire().await.unwrap().forget();
+        copy_file_to(&db.pool, &files, m.to(comes)).await
+    };
+    let go = async {
+        // Time for a copy that doesn't wait to be through.
+        let waits = tokio::time::timeout(Duration::from_secs(10), db.waiting_for_a_row());
+        let waited = waits.await.is_ok();
+        bucket.go.add_permits(1);
+        waited
+    };
+    let (deleted, copied, waited) = tokio::join!(delete, copy, go);
+    deleted.unwrap();
+    copied.unwrap();
+    assert!(waited);
+    assert_eq!(db.rows(m.list).await, [m.file]);
+    assert_eq!(bucket.holds(), 2);
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// The store hangs, and more files are deleted than there are database connections: everything
+/// else goes on.
+#[tokio::test]
+async fn deletes_a_store_does_not_answer_leave_connections_for_others() {
+    let Some(db) = Db::new().await else { return };
+    let (bucket, s3) = SlowBucket::new().await;
+    let (files, dir) = files_in(Some(s3));
+    let ann = db.user("ann@example.com").await;
+    let list = db.list(ann).await;
+    let mut deletes = JoinSet::new();
+    let ups: Vec<Upload> = (0..12).map(|_| upload(list, new_id(), ann)).collect();
+    for up in &ups {
+        put_file(&db.pool, &files, *up, Body::from("sealed"))
+            .await
+            .unwrap();
+    }
+    for up in ups {
+        let (pool, files) = (db.pool.clone(), Arc::clone(&files));
+        deletes.spawn(
+            async move { delete_file(&pool, &files, list, up.id, Some(up.item), ann).await },
+        );
+    }
+    // Two are at it; the others get time to take what they'd take.
+    bucket.came.acquire_many(2).await.unwrap().forget();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let other = tokio::time::timeout(Duration::from_secs(5), db.rows(list));
+    assert_eq!(other.await.expect("answers at once").len(), 12);
+    // The others give up in the end, and their files stay.
+    for _ in 0..10 {
+        let refused = deletes.join_next().await.unwrap().unwrap().unwrap_err();
+        assert!(refused.to_string().starts_with("busy (503"), "{refused}");
+    }
+    bucket.go.add_permits(2);
+    while let Some(deleted) = deletes.join_next().await {
+        deleted.unwrap().unwrap();
+    }
+    assert_eq!(db.rows(list).await.len(), 10);
+    assert_eq!(bucket.holds(), 10);
     std::fs::remove_dir_all(dir).unwrap();
     db.finish().await;
 }
