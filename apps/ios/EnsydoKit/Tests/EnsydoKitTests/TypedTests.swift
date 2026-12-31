@@ -82,4 +82,38 @@ import Testing
     var letters = Typed("kb")
     #expect(letters.take(cleaned: { $0.uppercased() }) == nil)
   }
+
+  // A comment's edit: what its card closed over, and what couldn't be saved.
+
+  private func typed(_ text: String, over: String = "stored") -> Typed {
+    var typed = Typed(over)
+    typed.text = text
+    return typed
+  }
+
+  private func failed(_ text: String) -> CommentEdit {
+    CommentEdit(comment: "c", task: "t", at: nil, text: text, over: "stored")
+  }
+
+  // @feature:comments.reply-edit-delete
+  @Test func aFailedCommentEditIsInItsFieldAgain() {
+    let now = Typed.resumed(nil, failed: failed("failed"))
+    #expect(now.field == typed("failed"))
+    #expect(now.field?.over == "stored")
+    #expect(now.reopened)
+    // Also in a field that's merely open.
+    #expect(Typed.resumed(Typed("stored"), failed: failed("failed")).field == typed("failed"))
+    let none = Typed.resumed(nil, failed: nil)
+    #expect(none.field == nil && !none.reopened)
+  }
+
+  // @feature:comments.reply-edit-delete
+  @Test func ofTwoCommentEditsTheFailedOneWaits() {
+    let first = Typed.resumed(nil, kept: typed("closed over"), failed: failed("failed"))
+    #expect(first.field == typed("closed over"))
+    #expect(!first.reopened)
+    // Saved or cancelled: its turn.
+    let then = Typed.resumed(nil, failed: failed("failed"))
+    #expect(then.field == typed("failed") && then.reopened)
+  }
 }

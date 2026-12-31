@@ -482,6 +482,55 @@ struct SessionTests {
     #expect(today.evening.map(\.title) == ["Tonight"])
   }
 
+  // @feature:keys.new-task
+  @Test func aNewTaskGoesRightBelowTheOpenOne() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    for title in ["One", "Two"] { await s.add(title, from: .list(home)) }
+    var at = try await screen(s, .list(home), as: ListScreen.self) { $0.lines.count == 2 }
+    let one = try #require(at.lines.first?.row).task.id
+    await s.add("Between", from: try #require(at.adding(below: one, folded: [])))
+    at = try await screen(s, .list(home), as: ListScreen.self) { $0.lines.count == 3 }
+    #expect(page(at.lines) == ["One", "Between", "Two"])
+    #expect(at.adding(below: "gone", folded: []) == nil)
+
+    // On a list's board, in the same column.
+    let board = try await screen(s, .board(home, ListLook()), as: Board.self) {
+      $0.columns.contains { $0.cards.count == 3 }
+    }
+    await s.add("On the board", from: try #require(board.adding(below: one)))
+    at = try await screen(s, .list(home), as: ListScreen.self) { $0.lines.count == 4 }
+    #expect(page(at.lines) == ["One", "On the board", "Between", "Two"])
+
+    // Today's evening: in the evening too.
+    await s.add("Tonight", from: AddedFrom.today.dropped(before: 0, of: [], in: .evening))
+    var today = try await screen(s, .view("today", ListLook()), as: Today.self) { !$0.evening.isEmpty }
+    let tonight = try #require(today.evening.first).id
+    await s.add("Also", from: try #require(today.adding(below: tonight)))
+    today = try await screen(s, .view("today", ListLook()), as: Today.self) { $0.evening.count == 2 }
+    #expect(Set(today.evening.map(\.title)) == ["Tonight", "Also"])
+    #expect(today.adding(below: one) == nil)
+  }
+
+  // @feature:tasks.add-again
+  @Test func tasksAddedOneAfterTheOtherBelowOneKeepTheirOrder() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    for title in ["One", "Two"] { await s.add(title, from: .list(home)) }
+    var at = try await screen(s, .list(home), as: ListScreen.self) { $0.lines.count == 2 }
+    let last = try #require(at.lines.last?.row).task.id
+    var spot = try #require(at.adding(below: last, folded: []))
+    for title in ["Three", "Four"] {
+      spot = spot.next(after: try #require(await s.add(title, from: spot)))
+    }
+    at = try await screen(s, .list(home), as: ListScreen.self) { $0.lines.count == 4 }
+    #expect(page(at.lines) == ["One", "Two", "Three", "Four"])
+    // Above a task they do by themselves.
+    let above = at.adding(before: 0, of: at.lines)
+    #expect(above.next(after: "x") == above)
+    #expect(AddedFrom.today.next(after: "x") == .today)
+  }
+
   @Test func thePlusLetGoOnTheHoursTakesTheNearestQuarter() async throws {
     let s = try await started()
     await s.add("Call", from: .calendar(date: "2026-11-11", minute: 10 * 60 + 40, quarter: true))
@@ -1489,6 +1538,41 @@ struct SessionTests {
     #expect(new.takeFiles() == [third, two])
     #expect(s.undoable == nil)
     await until { kept() == [two.id, third.id] }
+  }
+
+  // @feature:comments.reply-edit-delete
+  @Test func aCommentsEditIsGoneOnWithWhenItsCardIsOpenAgain() async throws {
+    let s = try await started()
+    var edit = Typed("We meet at nine")
+    edit.text = "We meet at ten"
+    s.leave(edit, of: "one", in: s.openStore)
+    s.leave(edit, of: "one", in: "another")
+    #expect(s.takeEdit(of: "two") == nil)
+    let left = try #require(s.takeEdit(of: "one"))
+    #expect(left.text == "We meet at ten")
+    #expect(left.over == "We meet at nine")
+    // Its field's now.
+    #expect(s.takeEdit(of: "one") == nil)
+  }
+
+  /// A row that only went out of sight, with another tab or a page over it, still has its text.
+  // @feature:comments.reply-edit-delete
+  @Test(arguments: ["saved", "cancelled"])
+  func aCommentsFieldStaysClosed(after how: String) async throws {
+    let s = try await started()
+    var typed = Typed("stored")
+    typed.text = "typed"
+    var field: Typed? = typed
+    s.leave(try #require(field), of: "c", in: s.openStore)
+    field = Typed.resumed(field, kept: s.takeEdit(of: "c"), failed: nil).field
+    #expect(field == typed)
+    field?.text = "typed on"
+    // Out of sight and back once more: the newer text stays.
+    field = Typed.resumed(field, kept: typed, failed: nil).field
+    #expect(field?.text == "typed on")
+    if how == "saved" { #expect(field?.take() == "typed on") }
+    field = nil
+    #expect(Typed.resumed(field, kept: s.takeEdit(of: "c"), failed: nil).field == nil)
   }
 
   // @feature:tasks.add-card-picks
