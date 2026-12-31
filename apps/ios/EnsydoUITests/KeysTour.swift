@@ -189,4 +189,106 @@ nonisolated extension TourTests {
     look(2)
     XCTAssertFalse(app.field("new task").exists, "T added a task while selecting")
   }
+
+  /// Which keys get where: nothing stops it.
+  @MainActor func testKeysTrial() {
+    continueAfterFailure = true
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES", "-tab", "today", "-keyboard", "YES"]
+    app.start()
+    XCTAssert(app.buttons["check Water the plants"].waitForExistence(timeout: 30))
+    Thread.sleep(forTimeInterval: 1)
+    let clock = DateFormatter()
+    clock.dateFormat = "HH:mm:ss.SSS"
+    func say(_ what: String) { print(" | keys: \(clock.string(from: .now)) \(what)") }
+
+    // On the page, where none of them does a thing: which ones the app hears, by its log.
+    let named: [(String, XCUIKeyboardKey)] = [
+      ("escape", .escape), ("return", .return), ("enter", .enter), ("tab", .tab), ("delete", .delete),
+      ("space", .space), ("down", .downArrow), ("up", .upArrow),
+    ]
+    for (name, key) in named {
+      say("send typeKey(.\(name)), \(key.rawValue.unicodeScalars.map { String($0.value, radix: 16) })")
+      app.typeKey(key, modifierFlags: [])
+      Thread.sleep(forTimeInterval: 0.7)
+    }
+    for (name, text) in [("1B", "\u{1B}"), ("0D", "\r"), ("0A", "\n")] {
+      say("send typeKey(\(name))")
+      app.typeKey(text, modifierFlags: [])
+      Thread.sleep(forTimeInterval: 0.7)
+    }
+    say("send typeKey(.escape, shift)")
+    app.typeKey(.escape, modifierFlags: .shift)
+    Thread.sleep(forTimeInterval: 0.7)
+    say("send HID escape")
+    say("  sent: \(press(0x29))")
+    Thread.sleep(forTimeInterval: 0.7)
+    say("send HID return")
+    say("  sent: \(press(0x28))")
+    Thread.sleep(forTimeInterval: 0.7)
+
+    /// Each way to press Escape, until it's gone.
+    func escape(_ e: XCUIElement, _ what: String) {
+      say("\(what): open \(e.exists)")
+      let ways: [(String, () -> Void)] = [
+        ("typeKey(.escape)", { app.typeKey(.escape, modifierFlags: []) }),
+        ("HID escape", { _ = self.press(0x29) }),
+      ]
+      for (name, way) in ways {
+        way()
+        let gone = e.waitForNonExistence(timeout: 4)
+        say("\(what), \(name): \(gone ? "CLOSED" : "still there")")
+        if gone { return }
+      }
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+      if !e.waitForNonExistence(timeout: 4) { app.swipeDown(velocity: .fast) }
+      _ = e.waitForNonExistence(timeout: 4)
+    }
+    let overview = app.staticTexts["keys"]
+    app.typeKey("/", modifierFlags: .shift)
+    say("? opens the overview: \(overview.waitForExistence(timeout: 8))")
+    Thread.sleep(forTimeInterval: 1.5)
+    escape(overview, "the overview")
+    let field = app.field("new task")
+    app.typeKey("t", modifierFlags: [])
+    say("T opens a new task: \(field.waitForExistence(timeout: 8))")
+    Thread.sleep(forTimeInterval: 1.5)
+    escape(field, "a new task")
+    app.typeKey("t", modifierFlags: [])
+    _ = field.waitForExistence(timeout: 8)
+    Thread.sleep(forTimeInterval: 1.5)
+    app.typeText("Oil the gate")
+    app.typeKey(.return, modifierFlags: .command)
+    say("Command+Return, typeKey: closed \(field.waitForNonExistence(timeout: 5))")
+    if field.exists {
+      say("  sent: \(press(0x28, holding: 0xE3))")
+      say("Command+Return, HID: closed \(field.waitForNonExistence(timeout: 5))")
+    }
+    app.any("open Water the plants").tap()
+    let card = app.buttons["when"]
+    say("the card: \(card.waitForExistence(timeout: 8))")
+    Thread.sleep(forTimeInterval: 1.5)
+    escape(card, "the card")
+  }
+
+  /// A key of a connected keyboard by its HID usage, as XCUIDevice presses its own buttons.
+  @MainActor private func press(_ usage: UInt32, holding: UInt32? = nil) -> String {
+    let (make, send) = (
+      NSSelectorFromString("deviceEventWithPage:usage:duration:"), NSSelectorFromString("performDeviceEvent:error:")
+    )
+    guard let kind: AnyClass = NSClassFromString("XCDeviceEvent"), let maker = class_getClassMethod(kind, make),
+      XCUIDevice.shared.responds(to: send)
+    else { return "no such call" }
+    typealias Make = @convention(c) (AnyObject, Selector, UInt32, UInt32, Double) -> AnyObject?
+    typealias Send = @convention(c) (AnyObject, Selector, AnyObject, UnsafeMutablePointer<NSError?>?) -> Bool
+    let event = unsafeBitCast(method_getImplementation(maker), to: Make.self)
+    let perform = unsafeBitCast(XCUIDevice.shared.method(for: send), to: Send.self)
+    func one(_ usage: UInt32, _ duration: Double) -> String {
+      guard let it = event(kind, make, 0x07, usage, duration) else { return "no event" }
+      var error: NSError?
+      return perform(XCUIDevice.shared, send, it, &error) ? "yes" : "no, \(error?.localizedDescription ?? "?")"
+    }
+    if let holding { _ = one(holding, 0.05) }
+    return one(usage, 0.05)
+  }
 }

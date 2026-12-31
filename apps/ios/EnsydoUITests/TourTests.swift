@@ -1562,12 +1562,10 @@ nonisolated final class TourTests: XCTestCase {
     func drag(_ title: String, to other: String, in app: XCUIApplication) {
       let (row, end) = (app.any("open \(title)"), app.any("open \(other)"))
       let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-      // As in `testDragging`.
-      start.press(
-        forDuration: 0.5,
-        thenDragTo: start.withOffset(CGVector(dx: 0, dy: end.frame.midY - row.frame.midY)),
-        withVelocity: .slow, thenHoldForDuration: 12)
-      look(2.5)
+      // The parts take it, not the list.
+      start.drag(
+        title, to: start.withOffset(CGVector(dx: 0, dy: end.frame.midY - row.frame.midY)), list: false)
+      look(2)
     }
     let app = launch("-demo", "YES", "-tab", "today")
     let (plants, evening) = (app.any("open Water the plants"), app.staticTexts["This Evening"].firstMatch)
@@ -1793,7 +1791,9 @@ nonisolated final class TourTests: XCTestCase {
     // Its frame reaches from where it is to its place, which stays its own.
     let up = XCTNSPredicateExpectation(
       predicate: NSPredicate { _, _ in plus.exists && plus.frame.minY < home.minY - 200 }, object: nil)
-    XCTAssertEqual(XCTWaiter.wait(for: [up], timeout: 30), .completed, "it didn't go up")
+    let went = XCTWaiter.wait(for: [up], timeout: 30)
+    print(" | plus: \(home) then \(plus.frame), \(app.buttons.matching(identifier: "add").count) of them")
+    XCTAssertEqual(went, .completed, "it didn't go up")
     look(1)
     // Touched there it goes back, and adds nothing.
     plus.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))

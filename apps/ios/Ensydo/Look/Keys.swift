@@ -1,5 +1,6 @@
 import EnsydoKit
 import GameController
+import OSLog
 import SwiftUI
 import UIKit
 
@@ -7,6 +8,42 @@ import UIKit
 // hears it. A page, the open card and the app itself each say what they can do now (`.keys`), and
 // every sheet has its own Escape (`KeyLevel`, part of `.says`). A key that types something is heard
 // only while nothing is typed in: by a view without a look, which then has the keyboard.
+
+let trial = Logger(subsystem: "com.ensydo.ios", category: "trial")
+
+extension UIApplication {
+  static let hears: Void = {
+    if let a = class_getInstanceMethod(UIApplication.self, #selector(sendEvent(_:))),
+      let b = class_getInstanceMethod(UIApplication.self, #selector(trialSend(_:)))
+    {
+      method_exchangeImplementations(a, b)
+    }
+    // Before it's a press at all.
+    for name in ["handleKeyUIEvent:", "handleKeyHIDEvent:"] {
+      let selector = NSSelectorFromString(name)
+      guard let method = class_getInstanceMethod(UIApplication.self, selector) else {
+        trial.notice("no \(name, privacy: .public)")
+        continue
+      }
+      typealias Call = @convention(c) (AnyObject, Selector, UnsafeRawPointer?) -> Void
+      let old = unsafeBitCast(method_getImplementation(method), to: Call.self)
+      let new: @convention(block) (AnyObject, UnsafeRawPointer?) -> Void = { app, event in
+        trial.notice("\(name, privacy: .public)")
+        old(app, selector, event)
+      }
+      method_setImplementation(method, imp_implementationWithBlock(new))
+    }
+  }()
+
+  @objc fileprivate func trialSend(_ event: UIEvent) {
+    if let presses = (event as? UIPressesEvent)?.allPresses {
+      for press in presses where press.phase == .began {
+        trial.notice("app has key \(press.key?.keyCode.rawValue ?? -1), with \(press.key?.modifierFlags.rawValue ?? 0), first \(String(describing: UIResponder.first.map { type(of: $0) }), privacy: .public)")
+      }
+    }
+    trialSend(event)
+  }
+}
 
 /// Who does what a key asks for.
 @Observable
@@ -238,7 +275,7 @@ struct KeyLevel: ViewModifier {
       }
     }
     // While a field is typed in; else the catcher hears it.
-    Button("Close") { Front.escape(in: front.view?.window) }.keyboardShortcut(.escape, modifiers: [])
+    Button("Close") { Front.escape(in: front.view?.window, "button") }.keyboardShortcut(.escape, modifiers: [])
     if kind == .keeps {
       // @feature:keys.title-fields
       key("Save", .return) {
@@ -262,7 +299,10 @@ struct KeyLevel: ViewModifier {
     _ name: LocalizedStringKey, _ key: KeyEquivalent, _ with: EventModifiers = .command, _ act: @escaping () -> Void
   ) -> some View {
     // Under a sheet the page's are still there: it isn't meant.
-    Button(name) { if front.now { act() } }.keyboardShortcut(key, modifiers: with)
+    Button(name) {
+      trial.notice("button \(String(describing: key.character), privacy: .public), front \(front.now)")
+      if front.now { act() }
+    }.keyboardShortcut(key, modifiers: with)
   }
 }
 
@@ -284,7 +324,8 @@ final class Front {
 
   /// Closes what's in front, whoever heard the key: iOS may still have the keyboard with the page
   /// below. Heard twice, by a button and the catcher, it's one press.
-  static func escape(in window: UIWindow?) {
+  static func escape(in window: UIWindow?, _ by: String) {
+    trial.notice("escape by \(by, privacy: .public): \(all.allObjects.map { "\($0.now)" }.joined(separator: " "), privacy: .public)")
     guard escaped.duration(to: .now) > .milliseconds(200), let front = first(in: window) else { return }
     escaped = .now
     front.close()
@@ -340,6 +381,7 @@ private struct KeyCatcher: UIViewRepresentable {
     init(front: Front) {
       self.front = front
       super.init(frame: .zero)
+      _ = UIApplication.hears
       isUserInteractionEnabled = false
       let center = NotificationCenter.default
       for name in [
@@ -392,7 +434,8 @@ private struct KeyCatcher: UIViewRepresentable {
           else { continue }
           // A field, or what stands for one.
           if let now = UIResponder.first, now is UIKeyInput { continue }
-          becomeFirstResponder()
+          let took = becomeFirstResponder()
+          trial.notice("catcher settles after \(wait): \(took)")
         }
       }
     }
@@ -405,14 +448,14 @@ private struct KeyCatcher: UIViewRepresentable {
       return [escape]
     }
 
-    @objc private func escaped() { Front.escape(in: window) }
+    @objc private func escaped() { Front.escape(in: window, "command") }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
       let mine = presses.filter { press in
         guard let key = press.key else { return false }
         if key.keyCode == .keyboardEscape {
           guard Front.first(in: window) != nil else { return false }
-          Front.escape(in: window)
+          Front.escape(in: window, "press")
           return true
         }
         return Self.chord(key).map(taken) ?? false
