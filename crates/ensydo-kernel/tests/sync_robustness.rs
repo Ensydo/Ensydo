@@ -1778,6 +1778,367 @@ fn a_change_to_a_task_moved_here_gets_to_the_copy_though_a_comment_stayed_on_the
     }
 }
 
+/// What stayed on the old one of a task moved here ([`moved_with_something_left`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Left {
+    Comment,
+    /// One that was there before the move, edited after it.
+    EditedComment,
+    CommentWithFile,
+    /// With a comment on it.
+    Subtask,
+}
+
+/// A task that was moved here to another list, its old one there again with what stayed on it,
+/// written here.
+struct Moved {
+    srv: Rc<RefCell<Srv>>,
+    a: Eng,
+    l: String,
+    l2: String,
+    k: Vec<u8>,
+    /// The old task, as the server has it.
+    t: String,
+    was: Obj,
+    copy: String,
+    /// The comment that stayed.
+    c: String,
+}
+
+/// Moves a task on `a` while another tab has the old one back (until its deletion comes) and
+/// writes `left` on it; `sent`: the server has that already. The move isn't there yet.
+fn moved_with_something_left(left: Left, sent: bool) -> Moved {
+    let (srv, a) = setup();
+    let (l, k, t) = one_task(&srv, &a);
+    let (l2, _) = list(&a, "L2");
+    let before = (left == Left::EditedComment).then(|| comment(&a, &t, "first"));
+    sync(&a);
+    let back: Vec<LocalRecord> = std::iter::once(&t)
+        .chain(&before)
+        .map(|id| local(&a, id))
+        .collect();
+    let copy = run(move_item(&a, &t, &l2, None)).unwrap();
+    for r in &back {
+        a.storage.r.borrow_mut().insert(r.id.clone(), r.clone());
+    }
+    let mut on = t.clone();
+    let mut made = Vec::new();
+    if left == Left::Subtask {
+        on = task(&a, &l, json!({"title": "sub", "parent": t, "order": "a0"}));
+        made.push(on.clone());
+    }
+    let c = before.unwrap_or_else(|| comment(&a, &on, "stayed"));
+    made.push(c.clone());
+    let mut r = local(&a, &c);
+    let mut p = r.payload.take().unwrap();
+    if left == Left::EditedComment {
+        change(&a, &mut p, "body", "stayed");
+    }
+    if left == Left::CommentWithFile {
+        p["fields"]["attachments"] = json!({"f1": {"t": a.now(), "fields":
+            {"name": "f", "size": 1, "type": "text/plain", "key": "AA==", "deletedAt": null}}});
+    }
+    (r.payload, r.dirty) = (Some(p), true);
+    a.storage.r.borrow_mut().insert(c.clone(), r);
+    for id in made.iter().filter(|_| sent) {
+        let p = payload(&a, id).unwrap();
+        put(&srv, &l, id, &k, &p);
+        let mut there = local(&a, id);
+        (there.dirty, there.synced) = (false, Some(p));
+        there.seq = srv.borrow().rows[&(l.clone(), id.clone())].seq;
+        a.storage.r.borrow_mut().insert(id.clone(), there);
+    }
+    let was = back[0].payload.clone().unwrap();
+    Moved {
+        srv,
+        a,
+        l,
+        l2,
+        k,
+        t,
+        was,
+        copy,
+        c,
+    }
+}
+
+impl Moved {
+    /// Another member writes a line in the old task before the move is on the server, after this
+    /// device's pull.
+    fn their_line(&self) {
+        let mut p = self.was.clone();
+        change(&self.a, &mut p, "body", "their line");
+        let change = (self.l.clone(), self.t.clone(), self.k.clone(), p);
+        self.srv.borrow_mut().before_purge = Some(change);
+    }
+
+    /// The one draft there is: the old task with its title and the comment, nothing of it changed
+    /// here. The comment is nowhere else.
+    fn comment_is_a_draft(&self, case: &str) {
+        let all = run(self.a.storage.all()).unwrap();
+        let list = drafts::drafts(&drafts(&self.a), &all);
+        assert_eq!(shown(&self.a), [self.t.as_str()], "{case}");
+        assert_eq!(list[0].title, Some(json!("v1")), "{case}");
+        let comments = json!([{"what": "comments", "count": 1}]);
+        assert_eq!(json!(list[0].changes), comments, "{case}");
+        let of: Vec<&String> = list[0].left.iter().chain(&list[0].with).collect();
+        assert_eq!(of, [&self.c], "{case}");
+    }
+}
+
+/// Without the task it would show nowhere. What others changed in it, waiting for the copy, has
+/// nowhere to go either, and is no reason to lose what the comment was on (Kw8dzUlF).
+#[test]
+fn a_comment_left_on_a_task_moved_here_is_a_draft_once_the_copy_is_deleted_before_a_change_gets_there()
+ {
+    for left in [Left::Comment, Left::EditedComment, Left::CommentWithFile] {
+        for (sent, theirs) in [(false, false), (false, true), (true, false), (true, true)] {
+            let case = format!("{left:?}, sent: {sent}, theirs: {theirs}");
+            let m = moved_with_something_left(left, sent);
+            if theirs {
+                m.their_line();
+            }
+            // Deleted for good here, with the comment that went along.
+            let below = run(m.a.storage.children_of(std::slice::from_ref(&m.copy))).unwrap();
+            let mut gone: Vec<String> = below.into_iter().map(|r| r.id).collect();
+            gone.push(m.copy.clone());
+            run(m.a.purge(&gone, &[], &[])).unwrap();
+            sync(&m.a);
+            m.comment_is_a_draft(&case);
+            settle_first(&m.srv, &m.a);
+            m.comment_is_a_draft(&case);
+        }
+    }
+}
+
+/// A subtask is no draft: it's still in the list, with its comment.
+#[test]
+fn a_subtask_left_on_a_task_moved_here_stays_in_its_list_once_the_copy_is_deleted() {
+    for sent in [false, true] {
+        let m = moved_with_something_left(Left::Subtask, sent);
+        m.their_line();
+        run(m.a.purge(std::slice::from_ref(&m.copy), &[], &[])).unwrap();
+        settle_first(&m.srv, &m.a);
+        assert!(payload(&m.a, &m.t).is_none());
+        let on = value(&m.a, &m.c, "item").as_str().unwrap().to_owned();
+        assert_eq!(value(&m.a, &on, "title"), "sub", "sent: {sent}");
+        assert_eq!(local(&m.a, &on).space_id, m.l, "sent: {sent}");
+        assert!(shown(&m.a).is_empty(), "sent: {sent}");
+    }
+}
+
+/// The task is kept for as long as the comment hasn't followed, not only until its copy is found.
+#[test]
+fn a_comment_whose_file_cannot_be_copied_now_is_a_draft_once_the_moved_task_is_deleted() {
+    for (sent, theirs) in [(false, false), (false, true), (true, false), (true, true)] {
+        for deleted in [false, true] {
+            let case = format!("sent: {sent}, theirs: {theirs}, deleted: {deleted}");
+            let m = moved_with_something_left(Left::CommentWithFile, sent);
+            if theirs {
+                m.their_line();
+            }
+            m.srv.borrow_mut().copies_none = true;
+            sync(&m.a);
+            sync(&m.a);
+            assert!(payload(&m.a, &m.t).is_none(), "{case}");
+            assert!(payload(&m.a, &m.c).is_some(), "{case}");
+            // It's on its way: the task is there, in the other list.
+            assert!(shown(&m.a).is_empty(), "{case}");
+            if deleted {
+                m.srv.borrow_mut().put(&m.l2, &m.copy, "", None);
+                sync(&m.a);
+                m.comment_is_a_draft(&case);
+            } else {
+                m.srv.borrow_mut().copies_none = false;
+                sync(&m.a);
+                let brought = moved_record_id(&m.c, &m.copy).unwrap();
+                assert_eq!(value(&m.a, &brought, "body"), "stayed", "{case}");
+                sync(&m.a);
+                assert!(drafts(&m.a).is_empty(), "{case}");
+            }
+            m.srv.borrow_mut().copies_none = false;
+            settle_first(&m.srv, &m.a);
+        }
+    }
+}
+
+/// Nothing to keep the task for then, wherever its copy is.
+#[test]
+fn a_task_kept_for_a_comment_that_waits_goes_with_that_comment() {
+    for (viewed, theirs) in [(false, false), (false, true), (true, false), (true, true)] {
+        let case = format!("viewed: {viewed}, theirs: {theirs}");
+        let m = moved_with_something_left(Left::CommentWithFile, true);
+        if theirs {
+            m.their_line();
+        }
+        m.srv.borrow_mut().copies_none = true;
+        sync(&m.a);
+        if viewed {
+            set_role(&m.srv, &m.l2, SpaceRole::Viewer);
+        }
+        sync(&m.a);
+        let on: Vec<Rescued> = drafts(&m.a);
+        assert!(on.iter().any(|k| k.context == Some(true)), "{case}");
+        m.srv.borrow_mut().put(&m.l, &m.c, "", None);
+        sync(&m.a);
+        assert!(drafts(&m.a).is_empty(), "{case}");
+        settle_first(&m.srv, &m.a);
+    }
+}
+
+/// A comment with a file on `on`, written after the others.
+fn with_file(e: &Eng, on: &str) -> String {
+    let c = comment(e, on, "with a file");
+    let mut r = local(e, &c);
+    let fields = &mut r.payload.as_mut().unwrap()["fields"];
+    // (Two written at the same moment are taken for copies of one.)
+    fields["createdAt"] = json!("2025-12-23T10:00:01.000Z");
+    fields["attachments"] = json!({"f1": {"t": e.now(), "fields":
+        {"name": "f", "size": 1, "type": "text/plain", "key": "AA==", "deletedAt": null}}});
+    e.storage.r.borrow_mut().insert(c.clone(), r);
+    c
+}
+
+/// A subtask that was moved on its own, with a comment still to follow, is no part of the draft of
+/// the task it was under: restored with it, it would be there twice, and letting go of the draft
+/// would take the comment.
+#[test]
+fn a_moved_subtask_is_no_part_of_the_draft_of_the_task_it_was_under() {
+    for (edited, restored) in [(true, true), (true, false), (false, true), (false, false)] {
+        let case = format!("edited: {edited}, restored: {restored}");
+        let (srv, b) = setup();
+        let (l, _, t) = one_task(&srv, &b);
+        let (l2, _) = list(&b, "L2");
+        let sub = json!({"title": "sub", "order": "a1", "parent": t});
+        let sub = task(&b, &l, sub);
+        sync(&b);
+        let a = device(&srv);
+        sync(&a);
+        sync(&a);
+        if edited {
+            edit(&a, &t, json!({"body": "mine"}));
+        } else {
+            comment(&a, &t, "on it");
+        }
+        let c = with_file(&a, &sub);
+        srv.borrow_mut().copies_none = true;
+        let copy = run(move_item(&b, &sub, &l2, None)).unwrap();
+        run(b.purge(std::slice::from_ref(&t), &[], &[])).unwrap();
+        sync(&b);
+        sync(&a);
+        sync(&a);
+        assert_eq!(shown(&a), [t.as_str()], "{case}");
+        if restored {
+            run(restore_draft(&a, &t, &l, "2025-12-23T10:00:00.000Z")).unwrap();
+        } else {
+            run(let_go_draft(&a, &t)).unwrap();
+        }
+        srv.borrow_mut().copies_none = false;
+        sync(&a);
+        sync(&a);
+        assert!(drafts(&a).is_empty(), "{case}");
+        let brought = moved_record_id(&c, &copy).unwrap();
+        assert_eq!(value(&a, &brought, "body"), "with a file", "{case}");
+        let all = run(a.storage.all()).unwrap();
+        let titled = |title| {
+            let named = |r: &&LocalRecord| field(r, "item", "title") == Some(title);
+            all.iter().filter(named).count()
+        };
+        let there = (titled("sub"), titled("v1"));
+        assert_eq!(there, (1, usize::from(restored)), "{case}");
+        settle_first(&srv, &a);
+    }
+}
+
+/// The moved task is there, so it's no draft: restored, it would be there twice.
+#[test]
+fn an_edited_comment_deleted_elsewhere_is_a_draft_without_its_task_that_was_only_moved() {
+    for (waits, deleted) in [(false, false), (false, true), (true, false), (true, true)] {
+        let case = format!("another one waits: {waits}, task deleted: {deleted}");
+        let (srv, b) = setup();
+        let (l, _, t) = one_task(&srv, &b);
+        let (l2, _) = list(&b, "L2");
+        let c = comment(&b, &t, "first");
+        sync(&b);
+        let a = device(&srv);
+        sync(&a);
+        sync(&a);
+        run(update_fields(
+            &a,
+            "comment",
+            &c,
+            obj(json!({"body": "edited offline"})),
+        ))
+        .unwrap();
+        let other = waits.then(|| {
+            let other = with_file(&a, &t);
+            srv.borrow_mut().copies_none = true;
+            other
+        });
+        run(b.purge(std::slice::from_ref(&c), &[], &[])).unwrap();
+        let copy = run(move_item(&b, &t, &l2, None)).unwrap();
+        sync(&b);
+        sync(&a);
+        sync(&a);
+        let all = run(a.storage.all()).unwrap();
+        let list = drafts::drafts(&drafts(&a), &all);
+        assert_eq!(shown(&a), [c.as_str()], "{case}");
+        let text = json!([{"what": "comment", "body": "edited offline"}]);
+        assert_eq!(json!(list[0].changes), text, "{case}");
+        if deleted {
+            srv.borrow_mut().put(&l2, &copy, "", None);
+            sync(&a);
+            // The other one needs its task now, and this one is with it.
+            let on = if waits { &t } else { &c };
+            assert_eq!(shown(&a), [on.as_str()], "{case}");
+        } else {
+            let now = "2025-12-23T10:00:00.000Z";
+            run(restore_draft(&a, &c, &l, now)).unwrap();
+            srv.borrow_mut().copies_none = false;
+            sync(&a);
+            sync(&a);
+            assert!(drafts(&a).is_empty(), "{case}");
+            if let Some(other) = other {
+                let brought = moved_record_id(&other, &copy).unwrap();
+                assert_eq!(value(&a, &brought, "body"), "with a file", "{case}");
+            }
+            let all = run(a.storage.all()).unwrap();
+            let named = all
+                .iter()
+                .filter(|r| field(r, "item", "title") == Some("v1"));
+            assert_eq!(named.count(), 1, "{case}");
+        }
+        srv.borrow_mut().copies_none = false;
+        settle_first(&srv, &a);
+    }
+}
+
+/// Until the next sync, what others changed in it is kept beside it: only their part of the task.
+#[test]
+fn a_draft_of_a_moved_task_is_restored_whole_though_a_change_still_waits_for_the_copy() {
+    let m = moved_with_something_left(Left::CommentWithFile, false);
+    edit(&m.a, &m.copy, json!({"body": long("c")}));
+    // Too large for the copy together, so it waits.
+    let mut p = m.was.clone();
+    let s = m.a.now();
+    p["fields"]["checklist"] = json!({"i1": {"t": s,
+        "fields": {"text": long("b"), "done": null, "order": "a0"}}});
+    p["t"] = json!(s);
+    m.srv.borrow_mut().before_purge = Some((m.l.clone(), m.t.clone(), m.k.clone(), p));
+    m.srv.borrow_mut().copies_none = true;
+    sync(&m.a);
+    assert!(drafts(&m.a).iter().any(|k| k.partial == Some(true)));
+    run(m.a.purge(std::slice::from_ref(&m.copy), &[], &[])).unwrap();
+    m.comment_is_a_draft("before the sync");
+    m.srv.borrow_mut().copies_none = false;
+    let now = "2025-12-23T10:00:00.000Z";
+    let restored = run(restore_draft(&m.a, &m.t, &m.l, now)).unwrap();
+    assert_eq!(value(&m.a, &restored, "title"), "v1");
+    let below = run(m.a.storage.children_of(std::slice::from_ref(&restored))).unwrap();
+    assert_eq!(below.len(), 1);
+    settle_first(&m.srv, &m.a);
+}
+
 #[test]
 fn a_file_that_cannot_be_copied_now_does_not_keep_a_sync_going() {
     let (srv, a) = setup();
