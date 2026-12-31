@@ -387,6 +387,34 @@ describe('moving a task to another list and its Undo', () => {
     for (const d of [s.a, s.b]) expect(await shape(d)).toEqual(before);
   });
 
+  it('a plain move after another device moved it on: what was set there stays', async () => {
+    const s = await setUp();
+    const task = await tree(s);
+    await updateItem(s.a, task, { assignee: 'ann' });
+    await s.settle(s.a, s.b);
+    const moved = await moveToList(s.a, task, { list: s.to, members: ['cleo'], notebook: true });
+    await s.settle(s.a, s.b);
+    // What the web remembers for later moves: no sections, those are an Undo's.
+    const left = moved.tree!.was.map(([id, { assignee, assignedBy, kind }]) => {
+      return [id, { ...(assignee ? { assignee, assignedBy } : {}), kind }] as const;
+    });
+    expect(left[0]![1]).toMatchObject({ kind: 'task', assignee: 'ann' });
+    const third = await createList(s.b, { name: 'Third', order: 'a2' });
+    await updateItem(s.b, moved.id, { assignee: 'cleo' });
+    const there = await moveTree(s.b, moved.id, third);
+    await updateItem(s.b, there, { assignee: null });
+    await s.settle(s.b, s.a);
+    await moveToList(s.a, there, { list: s.from, members: ['ann', 'cleo'] }, left);
+    await s.settle(s.a, s.b);
+    for (const d of [s.a, s.b]) {
+      const x = (await d.storage.all()).find(
+        (r) => r.payload?.type === 'item' && r.payload.fields.title === 'x',
+      );
+      const { kind, assignee } = x!.payload!.fields as Fields;
+      expect([kind, assignee ?? null]).toEqual(['note', null]);
+    }
+  });
+
   it('beside an older app that moves the same task there too: one task, the same on both', async () => {
     const s = await setUp();
     const x = await tree(s);

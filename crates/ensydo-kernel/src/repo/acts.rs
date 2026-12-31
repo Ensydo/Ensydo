@@ -304,12 +304,14 @@ impl<St, T, Sh, M> Fitted<'_, St, T, Sh, M> {
     fn fitted(&self, from: &str, record: &LocalRecord, old: &Obj, changes: &Obj) -> (Obj, Before) {
         let now = |key: &str| changes.get(key).unwrap_or_else(|| field(old, key));
         let left = self.earlier.get(from).copied().or_else(|| {
-            // Another device moved it on since.
+            // Another device moved it on since: an Undo still finds it (it has the sections). A
+            // plain move doesn't: what was set there meanwhile stays.
             let former = strings(field(old, "formerIds"));
             former
                 .iter()
                 .rev()
                 .find_map(|id| self.earlier.get(id.as_str()).copied())
+                .filter(|was| was.contains_key("section"))
         });
         let mut was = as_was(old, ["section", "parent"].iter());
         let mut put = Obj::new();
