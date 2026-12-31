@@ -236,6 +236,11 @@ test("phone: the card's tag sheet ticks its tags, in their colours, and stays op
   await expectOn(sheet, 'home', false);
   await expect(sheet.getByTestId('tag-option')).toHaveText(['home', 'errand', 'travel']);
   await expect.poll(() => tagNames(a, 'Fix bike')).toEqual(['travel']);
+  // Each tap is saved and the sheet stays; Done only closes it (9Y3J7A58).
+  await sheet.getByRole('button', { name: 'Done' }).tap();
+  await expect(sheet).toHaveCount(0);
+  await expect(detail).toBeVisible();
+  await expect.poll(() => tagNames(a, 'Fix bike')).toEqual(['travel']);
   await ctx.close();
 });
 

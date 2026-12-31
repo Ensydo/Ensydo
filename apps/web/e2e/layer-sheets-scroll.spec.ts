@@ -5,7 +5,7 @@ import { localDay, phoneTool, setUp, test, touchAgain, touchDrag } from './helpe
 // Phones (WR5VGfHi): the calendar's and Habits' "what shows" sheets held more rows than fit, and a
 // finger on them couldn't scroll: the sheet took every touch for its own drag, as it does outside
 // a part marked `data-sheet-scroll`. Now the rows scroll under a title that stays put; in the
-// calendar's, Configure beside it goes to Settings › Calendars. Real touch drags by CDP.
+// calendar's, Configure under it goes to Settings › Calendars. Real touch drags by CDP.
 
 /** Where to put screenshots of the sheets, scrolled (for a look by eye) */
 const SHOTS = process.env.LAYER_SHOTS;
@@ -60,6 +60,11 @@ test('phones: the calendar\'s "Show in calendar" sheet scrolls under its title a
   // Configure stays in sight at the top, however far the rows scrolled.
   const configure = sheet.getByRole('button', { name: 'Configure' });
   await expect(configure).toBeInViewport();
+  // So does Done, which only closes it (9Y3J7A58).
+  await sheet.getByTestId('sheet-done').tap();
+  await expect(sheet).toHaveCount(0);
+  await a.getByTestId('calendar-layers-button').tap();
+  await expect(configure).toBeVisible();
   if (SHOTS) await a.screenshot({ path: `${SHOTS}/calendar-layers.png` });
 
   // Configure: the sheet goes, Settings › Calendars opens.

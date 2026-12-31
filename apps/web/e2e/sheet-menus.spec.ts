@@ -244,6 +244,8 @@ test("phone: the header's ⋯ is a menu under it, its Add a page of it; a sectio
     'true',
   );
   await expect(icon.locator('svg')).toHaveClass(/tint-h-350\b/);
+  await colours.getByTestId('sheet-done').tap();
+  await expect(colours).toHaveCount(0);
   await ctx.close();
 });
 
@@ -355,6 +357,12 @@ test("phone: a counted habit's past day opens its count as a sheet", async ({ br
   const sheet = a.getByTestId('habit-day-editor');
   await sheet.getByRole('button', { name: 'One more' }).tap();
   await expect(sheet.getByTestId('habit-day-count')).toHaveText('1/2');
+  // Done (9Y3J7A58) closes the day alone, and is as large as a finger needs.
+  const done = sheet.getByTestId('sheet-done');
+  expect((await done.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await done.tap();
+  await expect(sheet).toHaveCount(0);
+  await expect(details).toBeVisible();
   await ctx.close();
 });
 
