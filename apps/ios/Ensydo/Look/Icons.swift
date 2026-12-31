@@ -35,7 +35,6 @@ enum Icon: String, CaseIterable {
   case chevronRight = "chevron-right"
   case chevronUp = "chevron-up"
   case chore = "brush-cleaning"
-  case circle = "circle"
   case clock = "clock"
   case close = "x"
   case comment = "message-square"
