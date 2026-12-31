@@ -263,7 +263,18 @@ public struct Today: Hashable, Sendable, Decodable, Viewed {
     /// Grouped by list: which.
     public let list: List?
     public let rows: [TaskRow]
+    /// What a task let go on it gets; nil: it takes none.
+    let drop: JSON?
     public var id: ListScreen.Key { key }
+  }
+  /// A group without tasks, there while one is dragged: a list's, or This Evening.
+  public struct Empty: Hashable, Sendable, Decodable, Identifiable {
+    /// Nil: This Evening.
+    public let list: Group.List?
+    let drop: JSON
+    /// The part it stands before, of those with tasks.
+    let before: Int
+    public var id: JSON { drop }
   }
   public let today: String
   /// When the day turns (ms): the core wants a `tick` then.
@@ -281,6 +292,7 @@ public struct Today: Hashable, Sendable, Decodable, Viewed {
   public let filters: ListFilters
   /// The calendars' events of the day.
   public let events: DayEvents
+  let empty: [Empty]
 
   /// Open tasks on the page.
   public var open: Int {
@@ -297,6 +309,18 @@ public struct Upcoming: Hashable, Sendable, Decodable, Viewed {
     /// Its distance from today.
     public let days: Int?
     public let rows: [TaskRow]
+    /// What a task let go on it gets; nil: it takes none.
+    let drop: JSON?
+    public var id: String { date ?? kind.rawValue }
+  }
+  /// A group without tasks, there while one is dragged.
+  public struct Empty: Hashable, Sendable, Decodable, Identifiable {
+    public let kind: Group.Kind
+    public let date: String?
+    public let days: Int?
+    let drop: JSON?
+    /// The part it stands before: Pinned, if it's there, then the groups.
+    let before: Int
     public var id: String { date ?? kind.rawValue }
   }
   /// Grouped otherwise than by date: what its tasks have in common.
@@ -317,6 +341,7 @@ public struct Upcoming: Hashable, Sendable, Decodable, Viewed {
   public let filters: ListFilters
   /// The calendars' events of the week.
   public let events: WeekEvents
+  let empty: [Empty]
 }
 
 /// Tasks from every list that have something in common (the core's `ViewScreen`), or every note
