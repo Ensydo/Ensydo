@@ -142,8 +142,8 @@ exception: `<!-- eslint-disable ensydo-style/control-sizes -->` with a comment w
 
 - **Widths follow the text size** (bOl5nuCD): breakpoints are in rem, never px, in classes, CSS and
   `matchMedia` alike (`lib/breakpoints.ts`), so with a larger text size in the browser the whole
-  layout goes to the narrower one. `max-xs:` (20rem) is a phone with such text: at the
-  normal size phones are wider. `lib/breakpoints.test.ts` finds a px query in CSS or code.
+  layout goes to the narrower one. `max-xs:` (20rem) is a phone with such text, and never
+  applies at the normal size. `lib/breakpoints.test.ts` finds a px query in CSS or code.
 - **Focus**: `focus-ring` (ring 2 px, `ring/50`) on everything focusable that isn't a ui component.
   `focus-ring-inset` for rows inside a card that clips them (an `overflow-hidden` settings group). Anything with `tabindex="0"` or `role="button"`
   has a visible focus.

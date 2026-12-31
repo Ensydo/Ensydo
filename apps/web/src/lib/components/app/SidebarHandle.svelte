@@ -6,14 +6,20 @@
   import { prefs } from '#lib/prefs.svelte.js';
   import { holdFades } from '#lib/scroll-fade.js';
   import { settle } from '#lib/layout-settle.js';
-  import { SIDEBAR_MAX, SIDEBAR_MIN, draggedWidth, sidebarWidth } from '#lib/sidebar-width.js';
+  import {
+    SIDEBAR_MAX,
+    SIDEBAR_MIN,
+    draggedWidth,
+    shownWidth,
+    sidebarWidth,
+  } from '#lib/sidebar-width.js';
 
   /**
    * Desktop with a mouse: the sidebar's right edge, dragged to make it wider or narrower
    * (Z4RkW8M7). Double-click goes back to the default, the arrow keys move it (Shift: further),
    * and dragged well past the narrowest it folds away. The width is this device's (`prefs`).
    *
-   * `width` times `scale` is the wrapper's --sidebar-width (MainApp). While dragging it doesn't change: the
+   * `width` times `scale` (shownWidth) is the wrapper's --sidebar-width (MainApp). While dragging it doesn't change: the
    * sidebar's two boxes and the handle get plain widths, written once a frame, and the variable
    * only once it's let go. Changed on the wrapper, the inherited variable restyled the whole board
    * every frame (/dev/sidebar measured 258 of 264 frames over budget at 4× CPU). The widths are
@@ -46,7 +52,7 @@
       document.querySelector<HTMLElement>('[data-slot=sidebar-container]'),
     ]
       .filter((b) => !!b)
-      .map((b) => ({ b, extra: b.offsetWidth - width * scale }));
+      .map((b) => ({ b, extra: b.offsetWidth - shownWidth(width, scale) }));
   let sized: ReturnType<typeof boxes> = [];
   /**
    * What doesn't glide while dragging: the boxes, the island's inside and, centred, the handle
@@ -61,8 +67,8 @@
   /** One width a frame while dragging, nothing reactive. */
   function show(w: number) {
     for (const { b, extra } of sized)
-      b.style.setProperty('width', `${w * scale + extra}px`, 'important');
-    if (el) el.style.left = `${w * scale - 4}px`;
+      b.style.setProperty('width', `${shownWidth(w, scale) + extra}px`, 'important');
+    if (el) el.style.left = `${shownWidth(w, scale) - 4}px`;
     settle();
   }
   function unshow() {
