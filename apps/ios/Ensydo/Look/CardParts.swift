@@ -128,7 +128,7 @@ struct FactChips: View {
       .accessibilityLabel("Unpin")
     }
     if !card.row.isNote, card.row.priority > 0 {
-      Menu {
+      HeldMenu {
         Priorities(on: card.row.priority, pick: prioritise)
       } label: {
         CardChip.priority(card.row.priority)

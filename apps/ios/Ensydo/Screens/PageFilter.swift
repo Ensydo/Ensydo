@@ -66,7 +66,7 @@ struct PageMenu<Model: Viewed>: View {
   @Environment(Picking.self) private var picking: Picking?
 
   var body: some View {
-    Menu {
+    HeldMenu {
       ViewItem(open: $viewing)
       if finds { FindButton(finding: $finding) }
       if let picking, selects { SelectButton(picking: picking) }

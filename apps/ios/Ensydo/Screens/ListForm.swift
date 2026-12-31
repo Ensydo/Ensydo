@@ -236,7 +236,7 @@ struct ListForm: View {
     let picked = areas.first { $0.id == into } ?? areas[0]
     return VStack(alignment: .leading, spacing: 6) {
       label("Area")
-      Menu {
+      HeldMenu {
         Picker("Area", selection: Binding { picked.id } set: { into = $0 }) {
           ForEach(areas) { Text(verbatim: $0.name).tag($0.id) }
         }
@@ -281,7 +281,7 @@ struct ListForm: View {
   private var choice: some View {
     VStack(alignment: .leading, spacing: 6) {
       label("Template")
-      Menu {
+      HeldMenu {
         Picker("Template", selection: Binding { template?.id } set: { take($0) }) {
           Text("Empty list").tag(String?.none)
           ForEach(templates) { Text(Self.word($0)).tag(String?.some($0.id)) }

@@ -412,7 +412,7 @@ struct BrowseView: View {
         Button { ways.open(.list(place)) } label: { name }
           .buttonStyle(.plain)
           .accessibilityIdentifier("area \(place.name)")
-        Menu { items(area, place) } label: {
+        HeldMenu { items(area, place) } label: {
           Glyph(.more, 16).foregroundStyle(Tone.subtleForeground)
             .frame(width: 44, height: 44).contentShape(.rect)
         }

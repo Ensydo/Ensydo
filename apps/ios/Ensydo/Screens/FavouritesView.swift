@@ -100,7 +100,7 @@ struct FavouritesRow: View {
   }
 
   private func cell(_ one: Choice) -> some View {
-    Menu {
+    HeldMenu {
       Button { ways.open(.favourite(one)) } label: {
         Label { Text("Change") } icon: { Icon.edit.image() }
       }
