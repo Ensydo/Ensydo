@@ -673,6 +673,12 @@ export async function expectNewer(
   // (An edit's history is written right behind it: the last one's isn't the restore's.)
   await into.engine.historyWritten();
   const before = await all(into.engine);
+  // Comments this device edited and never sent before they were deleted for good elsewhere
+  const edits = new Map(
+    (await into.engine.rescued())
+      .filter((k) => k.payload.type === 'comment' && !k.context && !k.partial)
+      .map((k) => [k.id, k.payload]),
+  );
   let now: LocalRecord[] = [];
   const { c } = await restore(b, a, into, {
     ...(first ? { join: true } : {}),
@@ -852,6 +858,16 @@ export async function expectNewer(
         const text = typeOf(r) === 'comment' ? 'body' : 'title';
         const [was, is] = [r, to].map((x) => values(x.payload).get(text));
         if (was && is && is.time > was.time) for (const t of tokens(was.value)) over.add(t);
+      }
+      // …or, a comment back from a restore that was cut off before this device's own edit of it was,
+      // gets that edit now: only what it then says, and later than it was written.
+      const current = new Map(last.map((r) => [r.id, r]));
+      for (const r of now.filter((n) => here.has(n.id))) {
+        const [edit, was, is] = [edits.get(r.id), r.payload, current.get(r.id)?.payload].map((x) =>
+          x ? values(x).get('body') : undefined,
+        );
+        if (edit && was && edit.time > was.time && is?.value === edit.value)
+          for (const t of tokens(was.value)) over.add(t);
       }
       return over;
     },
