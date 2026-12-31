@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
@@ -104,6 +105,7 @@ class WhenGrowTest : NotesComposeTest() {
     @Test
     fun pulledUpItGrowsWithTheFingerAndPulledDownItsSmallAgain() {
         show()
+        rule.onNodeWithTag("when-type").performClick()
         val before = rule.onNodeWithTag("when-page").getUnclippedBoundsInRoot()
         rule.onNodeWithTag("when-page").performTouchInput {
             down(center)
@@ -118,6 +120,8 @@ class WhenGrowTest : NotesComposeTest() {
             up()
         }
         assertFull()
+        // The keyboard would lie over what came.
+        rule.onNodeWithTag("when-type").assertIsNotFocused()
         rule.onNodeWithTag("when-page").performTouchInput {
             down(center)
             repeat(40) { moveBy(androidx.compose.ui.geometry.Offset(0f, 60f)) }
