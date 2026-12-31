@@ -60,7 +60,7 @@ _Done when_ the owner has used it as their own app for two weeks without losing 
 
 ### 6. After that
 
-Siri and Shortcuts, lock screen actions, Ask, search by meaning, an Apple Watch app. The share sheet and the Today widget were pulled forward and are there.
+Siri and Shortcuts, lock screen actions, Ask, search by meaning, an Apple Watch app. The share sheet, the Today widget and the Control Center control were pulled forward and are there.
 
 ## Open decisions
 
