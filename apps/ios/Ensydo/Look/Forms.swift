@@ -316,6 +316,9 @@ struct TextAction: View {
     }
     .buttonStyle(.plain)
   }
+
+  /// In the middle of the page, each of its lines too when large text needs more than one.
+  var centered: some View { multilineTextAlignment(.center).frame(maxWidth: .infinity) }
 }
 
 /// The way to the other page at a form's end: a question, and what to do then.

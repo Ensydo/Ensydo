@@ -131,6 +131,7 @@ extension SignInView {
         go(.reset(.startOver))
       }
     }
+    .multilineTextAlignment(.center)
     .frame(maxWidth: .infinity)
     passkeyElsewhere
   }
@@ -217,7 +218,7 @@ extension SignInView {
     }
     .disabled(flow.reset?.understood != true)
     .accessibilityIdentifier("start over")
-    TextAction("I found my recovery key") { go(.reset(.key)) }.frame(maxWidth: .infinity)
+    TextAction("I found my recovery key") { go(.reset(.key)) }.centered
   }
 
   /// A login of this address ended here, and its store goes with the account.
