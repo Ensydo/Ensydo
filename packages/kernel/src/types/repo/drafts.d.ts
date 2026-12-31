@@ -58,7 +58,7 @@ export interface Draft {
   type: 'item' | 'comment';
   /** The list it was in */
   spaceId: string;
-  /** The task's title (a comment's: the title of its task, '' when that's not known) */
+  /** The task's title (a comment's: its task's, here or where it was moved to, else '') */
   title: string;
   /** When this device kept it (ms) */
   at: number;
@@ -96,7 +96,8 @@ export declare function draftFate(records: Iterable<LocalRecord>, draft: Draft):
  * Makes a draft a task again (a new one, IDs aren't reused after a purge): in the list it was in
  * if that's still there and this user can write it, else in the Inbox (`inboxId`), with the
  * comments and subtasks kept with it. A comment kept on its own goes back on its task if that's
- * still here, else on a task made for it. Then the draft is gone. Returns the task's ID.
+ * still here or in a list it was moved to (not in the trash), else on a task made for it. Then
+ * the draft is gone. Returns the task's ID.
  */
 export declare function restoreDraft(
   engine: SyncEngine,
