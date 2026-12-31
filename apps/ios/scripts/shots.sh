@@ -83,6 +83,11 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both signin-mailed -fresh YES -signin mailed
   both signin-code -fresh YES -signin code
   both signin-forgot -fresh YES -signin forgot
+  both signin-sent -fresh YES -signin sent
+  both reset-key -fresh YES -signin resetkey
+  both reset-start-over -fresh YES -signin startover
+  both reset-password -fresh YES -signin resetpassword
+  both reset-revoked -demo YES -revoked YES
   both signin-unlock -fresh YES -signin unlock
   both signin-invitation -fresh YES -signin invitation
   both recovery-key -demo YES -recoverykey YES

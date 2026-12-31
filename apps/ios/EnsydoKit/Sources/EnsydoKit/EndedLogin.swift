@@ -163,7 +163,7 @@ extension Session {
   }
 
   /// A server's address, however it was typed.
-  static func name(of server: URL) -> String {
+  nonisolated static func name(of server: URL) -> String {
     let usual = ["https": 443, "http": 80][server.scheme?.lowercased() ?? ""]
     let port = server.port.flatMap { $0 == usual ? nil : ":\($0)" } ?? ""
     let path = server.path.trimmingCharacters(in: ["/"])

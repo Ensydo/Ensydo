@@ -19,6 +19,14 @@ public struct PasswordReset: Hashable, Sendable, CustomStringConvertible, Custom
     self.init(server: server, email: link.email, token: link.token)
   }
 
+  public func isFor(_ server: URL) -> Bool { Session.name(of: self.server) == Session.name(of: server) }
+
+  /// The same link at a test's own server, which speaks plain http and has the link's host.
+  public func reached(at test: URL?) -> PasswordReset {
+    guard let test, test.host() == server.host(), test.port == server.port else { return self }
+    return PasswordReset(server: test, email: email, token: token)
+  }
+
   public var description: String { "PasswordReset" }
   public var customMirror: Mirror { Mirror(self, children: [:]) }
 }
@@ -41,7 +49,7 @@ public struct ResetCheck: Hashable, Sendable {
   public let hasData: Bool
   /// It has passkeys that could open them.
   public let passkeys: Bool
-  public let twoStep: Bool
+  public var twoStep: Bool
   public let step: ResetStep
 }
 
@@ -69,6 +77,10 @@ public struct Revoked: Hashable, Sendable {
   public let apiKeys: Int
   public let agents: Int
   public let passkeys: Int
+
+  public init(apiKeys: Int, agents: Int, passkeys: Int) {
+    (self.apiKeys, self.agents, self.passkeys) = (apiKeys, agents, passkeys)
+  }
 
   /// Nil when it ended nothing.
   init?(_ told: JSON?) {
