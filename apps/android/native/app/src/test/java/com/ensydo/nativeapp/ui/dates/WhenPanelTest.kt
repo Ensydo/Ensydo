@@ -46,6 +46,9 @@ class WhenPanelTest : NotesComposeTest() {
     private val sent = mutableListOf<WhenEdit>()
     private var more = 0
     private var tight = 0
+
+    /** The words it left to the sheet. */
+    private var left = ""
     private lateinit var view: View
     private var model by mutableStateOf(WhenModel.parse(JSONObject(emptyCard)))
 
@@ -77,7 +80,7 @@ class WhenPanelTest : NotesComposeTest() {
                         backOff = panel.open,
                         onWhen = { panel.show() },
                     )
-                    WhenPanelLayer(panel, room = null, model, onEdit = { sent += it }, read = { WhenReading.parse(SOMEDAY) }, onMore = { more++ }, onTight = { tight++ })
+                    WhenPanelLayer(panel, room = null, model, onEdit = { sent += it }, read = { if (it == "some") WhenReading.parse(SOMEDAY) else null }, onMore = { more++; left = it }, onTight = { tight++; left = it })
                 }
             }
         }
@@ -173,6 +176,36 @@ class WhenPanelTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(3, more)
         assertEquals(listOf<WhenEdit>(WhenEdit.Typed("some")), sent)
+        assertEquals("", left)
+        // Nor are words that aren't one: the sheet has them.
+        rule.onNodeWithTag("new-task-input").performClick()
+        open()
+        rule.onNodeWithTag("when-type").performTextInput("asdf")
+        rule.waitForIdle()
+        rule.onNodeWithTag("when-more").performClick()
+        rule.waitForIdle()
+        assertEquals(1, sent.size)
+        assertEquals("asdf", left)
+    }
+
+    // @feature:tasks.date-picker-type
+    @Test
+    fun aTapBesideSetsADateThatsTypedAndBackDoesNot() {
+        show()
+        open()
+        rule.onNodeWithTag("when-type").performTextInput("some")
+        rule.waitForIdle()
+        androidx.test.espresso.Espresso.pressBack()
+        rule.waitForIdle()
+        assertFalse(there())
+        assertEquals(emptyList<WhenEdit>(), sent)
+        open()
+        rule.onNodeWithTag("when-type").performTextInput("some")
+        rule.waitForIdle()
+        rule.onRoot().performTouchInput { down(Offset(500f, 300f)); up() }
+        rule.waitForIdle()
+        assertFalse(there())
+        assertEquals(listOf<WhenEdit>(WhenEdit.Typed("some")), sent)
     }
 
     @Test
@@ -202,9 +235,12 @@ class WhenPanelTest : NotesComposeTest() {
         open()
         keyboard(1000)
         assertTrue("a taller keyboard it still fits over", there())
+        rule.onNodeWithTag("when-type").performTextInput("some")
+        rule.waitForIdle()
         keyboard(2200)
         assertFalse(there())
         assertEquals(1, tight)
+        assertEquals("some", left)
         assertEquals(0, more)
         rule.onNodeWithTag("new-task-input").assertIsNotFocused()
         // It isn't held against it the next time.
