@@ -853,6 +853,34 @@ async fn has_key<St: StorageAdapter, T: Transport, Sh: Shell>(
         .is_some_and(|p| type_of(&p) == "key"))
 }
 
+/// Writes a key record, where there's none yet. Looked at again in the write itself: a sync that's
+/// on may bring another device's key between the two, and written over, that one would be gone
+/// here for good (the server never takes a second key, so this one never went out either).
+async fn add_key<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: String,
+    space_id: &str,
+    version: u64,
+    key: &str,
+    profile: bool,
+) -> Result<()> {
+    if has_key(engine, &id).await? {
+        return Ok(());
+    }
+    let t = engine.now();
+    let mut there = false;
+    let done = engine
+        .write(&personal_ref(engine, id), |cur| {
+            there = cur.is_some_and(|c| type_of(c) == "key");
+            if there {
+                return Err(fail("There's a key already"));
+            }
+            Ok(key_payload(space_id, version, key, &t, profile))
+        })
+        .await;
+    if there { Ok(()) } else { done }
+}
+
 /// `storeSpaceKey(engine, message)`: saves the list keys received (the older ones, then the
 /// newest) into the user's key records; the first one per version stays.
 ///
@@ -871,15 +899,7 @@ pub async fn store_space_key<St: StorageAdapter, T: Transport, Sh: Shell>(
         .chain([(version, key)]);
     for (version, key) in all {
         let id = key_id(engine, space_id, version).await?;
-        if has_key(engine, &id).await? {
-            continue;
-        }
-        let t = engine.now();
-        engine
-            .write(&personal_ref(engine, id), |_| {
-                Ok(key_payload(space_id, version, key, &t, false))
-            })
-            .await?;
+        add_key(engine, id, space_id, version, key, false).await?;
     }
     Ok(())
 }
@@ -895,15 +915,7 @@ pub async fn store_profile_key<St: StorageAdapter, T: Transport, Sh: Shell>(
     key: &str,
 ) -> Result<()> {
     let id = record_ids::profile_key(engine.id_key().await?.as_slice(), space_id)?;
-    if has_key(engine, &id).await? {
-        return Ok(());
-    }
-    let t = engine.now();
-    engine
-        .write(&personal_ref(engine, id), |_| {
-            Ok(key_payload(space_id, 1, key, &t, true))
-        })
-        .await
+    add_key(engine, id, space_id, 1, key, true).await
 }
 
 /// `rotateSpaceKey(engine, spaceId)`: a new key version for a list, once the server holds this
