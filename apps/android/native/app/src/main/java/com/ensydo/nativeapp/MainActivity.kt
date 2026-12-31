@@ -333,6 +333,8 @@ class MainActivity : ComponentActivity() {
         val vm = ViewModelProvider(this)[AppViewModel::class.java]
         when (val asked = OldIntents.take(intent)) {
             is OldIntents.Link -> vm.openLink(asked.url, fresh = started)
+            // @feature:capture.list-widget
+            is OldIntents.OpenList -> vm.openList(asked.id, fresh = started)
             is OldIntents.NewTask -> vm.quickAddAsk.value = QuickAddAsk(asked.text, asked.place)
             null -> Unit
         }
