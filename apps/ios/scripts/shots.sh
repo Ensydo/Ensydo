@@ -271,20 +271,27 @@ stop_recording() {
   wait "$recorder" 2>/dev/null || true
   recorder=
 }
-# What iOS said about the keyboard in the app: it runs in a process of its own, and when the app's
-# connection to it breaks, iOS takes the focus from the field. A minute at most: it's only a note.
-keyboard_log() {
-  perl -e 'alarm 60; exec @ARGV' xcrun simctl spawn "$sim" log show --last 3m --info --style compact \
-    --predicate 'process == "Ensydo" AND eventMessage CONTAINS[c] "keyboard"' \
-    >"$out/$1-keyboard.txt" 2>&1 || true
+# What iOS says all the while about the keyboard and about dragging, kept when a test failed, with the
+# clock's times as in tests.log. The keyboard runs in a process of its own, and when the app's connection
+# to it breaks, iOS takes the focus from the field; druid lifts a row, drops it and gives up on an app
+# that doesn't answer. Listened to from the start: asking afterwards takes minutes, under the next test.
+listener=
+listen() {
+  xcrun simctl spawn "$sim" log stream --level debug --style compact --predicate 'process == "druid" OR
+    (process == "Ensydo" AND eventMessage CONTAINS[c] "keyboard") OR
+    ((process == "Ensydo" OR process == "SpringBoard") AND
+      (category CONTAINS[c] "drag" OR subsystem CONTAINS[c] "drag"))' \
+    </dev/null >"$out/ios-says.txt" 2>&1 &
+  listener=$!
 }
-# What iOS said about dragging: its drag service (druid) lifts a row, drops it and gives up on an app
-# that doesn't answer. Two minutes at most, like the keyboard's only a note.
-drag_log() {
-  perl -e 'alarm 120; exec @ARGV' xcrun simctl spawn "$sim" log show --last 5m --info --debug \
-    --style compact --predicate 'process == "druid" OR ((process == "Ensydo" OR process == "SpringBoard")
-      AND (category CONTAINS[c] "drag" OR subsystem CONTAINS[c] "drag"))' \
-    >"$out/$1-drag.txt" 2>&1 || true
+heard() {
+  kill "$listener" 2>/dev/null || true
+  wait "$listener" 2>/dev/null || true
+  if grep -q "TourTests .* failed (" "$out/tests.log"; then
+    gzip -f "$out/ios-says.txt"
+  else
+    rm -f "$out/ios-says.txt"
+  fi
 }
 # What the simulator did as a test failed. Its render server can lock itself up: the thread that draws
 # waits for Metal, whose answer waits to free a glass backdrop. Every app then stands still, for good.
@@ -337,8 +344,6 @@ record_each() {
         python3 scripts/redraws.py "$name" || true
         cp /tmp/ensydo-touches.json "$out/$name-touches.json" 2>/dev/null || true
         cp /tmp/ensydo-redraws.json "$out/$name-redraws.json" 2>/dev/null || true
-        keyboard_log "$name"
-        drag_log "$name"
         stacks "$name"
         ;;
       esac
@@ -353,6 +358,7 @@ record_each() {
 if [ "$part" != pictures ]; then
   only=()
   while read -r _ test _; do only+=(-only-testing:"EnsydoUITests/TourTests/$test"); done <<<"$tests"
+  listen
   # All in one xcodebuild: starting it takes about 20 s, as long as many a test.
   if ! xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
@@ -360,6 +366,7 @@ if [ "$part" != pictures ]; then
     status=1
     grep -E "error:|failed" "$out/tests.log" | sort -u | head -40 || true
   fi
+  heard
   # A test that never ran would pass unseen.
   while read -r _ test _; do
     if ! grep -q "TourTests $test\]' passed" "$out/tests.log"; then
