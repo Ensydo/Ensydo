@@ -139,6 +139,8 @@ struct AccountView: View {
   @State private var unsynced: Int?
   @State private var files: Int?
   @State private var lost = false
+  /// The answer to it, for the questions after.
+  @State private var lostGoes: Bool?
   @State private var leaving = false
   /// Asked: files picked and not sent go with the log-in.
   @State private var dropping = false
@@ -277,7 +279,7 @@ struct AccountView: View {
       Button("Log out and lose them", role: .destructive) { signOut(force: true) }
     }
     .leavingFiles($files) { signOut(force: false, dropping: true) }
-    .leavingLost($lost) { signOut(force: false, dropping: true, lost: true) }
+    .leavingLost($lost) { signOut(force: false, dropping: true, lost: $0) }
     .confirmationDialog(
       "Files you picked haven’t been sent yet", isPresented: $dropping, titleVisibility: .visible
     ) {
@@ -373,6 +375,8 @@ struct AccountView: View {
   }
 
   private func signOut(force: Bool, dropping: Bool = false, lost goes: Bool? = nil) {
+    lostGoes = goes ?? (force || dropping ? lostGoes : nil)
+    let goes = lostGoes
     leaving = true
     Task {
       switch await session.signOut(force: force, dropping: dropping, lost: goes) {

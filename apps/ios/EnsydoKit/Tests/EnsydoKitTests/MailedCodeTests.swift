@@ -170,12 +170,11 @@ struct MailedCodeTests {
     try await wait("the task on the new device") { card.shown.model?.row.title == "Before the move" }
   }
 
-  /// The link in the newest mail after the first `known`. The core takes only https ones, and the
-  /// tests' server has none.
+  /// The link in the newest mail after the first `known`: plain http, as a server at home mails it.
   private func link(after known: Int = 1) async throws -> PasswordReset {
     let text = try await mail(to: email, after: known)
     let url = try #require(text.firstMatch(of: /http:\/\/localhost:8082\/\S+/)).output
-    let read = try #require(PasswordReset(text: "https" + url.dropFirst(4)))
+    let read = try #require(PasswordReset(text: "Open this: \(url)"))
     #expect(read.email == email)
     return PasswordReset(server: try #require(server), email: read.email, token: read.token)
   }
@@ -202,11 +201,12 @@ struct MailedCodeTests {
       PasswordReset(text: "https://tasks.example.org:8443/reset-password#token=abc&email=a%40example.org"))
     #expect(link.isFor(try #require(URL(string: "https://TASKS.example.org:8443/"))))
     #expect(!link.isFor(try #require(URL(string: "https://example.org"))))
-    // Only a test's own server, with the link's host and port, is taken in its place.
-    let test = try #require(URL(string: "http://tasks.example.org:8443"))
-    #expect(link.reached(at: test).server == test)
-    #expect(link.reached(at: URL(string: "http://example.org:8443")) == link)
-    #expect(link.reached(at: nil) == link)
+    // Plain http only where a log-in takes it: in the own network.
+    let home = PasswordReset(text: "http://homeserver:8080/reset-password#token=abc&email=a%40example.org")
+    #expect(home?.server == URL(string: "http://homeserver:8080"))
+    #expect(home?.email == "a@example.org")
+    #expect(
+      PasswordReset(text: "http://tasks.example.org/reset-password#token=abc&email=a%40example.org") == nil)
   }
 
   // @feature:account.forgot-password
@@ -225,7 +225,8 @@ struct MailedCodeTests {
     #expect(await phone.forgotPassword(server: server, email: "nobody-\(email)") == nil)
     #expect(phone.phase == .welcome)
     let link = try await link()
-    #expect(!"\(link) \(String(reflecting: link))".contains(link.token))
+    let told = "\(link) \(String(reflecting: link))".contains(link.token)
+    #expect(!told)
 
     let check = try await phone.checkReset(link).get()
     #expect(check == ResetCheck(hasData: true, passkeys: false, twoStep: false, step: .key))
@@ -318,6 +319,8 @@ struct MailedCodeTests {
     #expect(await phone.forgotPassword(server: server, email: email) == nil)
     let link = try await link()
     #expect(try await phone.checkReset(link).get().step == .key)
+    // Starting over says that it would go too.
+    #expect(phone.waits(for: link))
     // Given up on halfway, it waits on.
     await phone.cancelSignIn()
     #expect(phone.loginEnded?.email == email)
@@ -329,6 +332,44 @@ struct MailedCodeTests {
     #expect(await other.signIn(server: server, email: email, password: next) == .signedIn)
     #expect(await other.sync())
     try await wait("the list elsewhere") { lists(other) == [list] }
+  }
+
+  /// The address went to somebody else since a login of it ended here: the reset is theirs, and
+  /// what waits for the first one stays.
+  // @feature:account.forgot-password
+  @Test func aResetThatCantLogInHereSaysThePasswordIsSet() async throws {
+    let server = try #require(server)
+    let device = Device()
+    let phone = try await signedUp(device)
+    try await end(device, phone)
+    #expect(await phone.createList("The first one's") != nil)
+    #expect(await phone.logInAgain())
+    let waiting = try #require(device.files.first { $0.hasSuffix(".db") })
+    let first = await Device().session()
+    #expect(await first.signIn(server: server, email: email, password: password) == .signedIn)
+    let moved = "moved-\(email)"
+    #expect(await first.changeEmail(to: moved, password: password) == .success(.codeSent(moved)))
+    let sent = try await code(to: moved)
+    #expect(await first.changeEmail(to: moved, password: password, code: sent) == .success(.moved(moved)))
+
+    // The code of the sign-up, and that the account moved.
+    _ = try await mail(to: email, after: 1)
+    let known = 2
+    let second = await Device().session()
+    #expect(await second.signUp(server: server, email: email, password: password) == .mailedCode)
+    let theirs = try await code(to: email, after: known)
+    #expect(await second.signUp(server: server, email: email, password: password, code: theirs) == .signedIn)
+    let key = try #require(second.newRecoveryKey)
+    #expect(await phone.forgotPassword(server: server, email: email) == nil)
+    let link = try await link(after: known + 1)
+    #expect(
+      await phone.resetPassword(link, to: next, .recoveryKey(key))
+        == ResetProblem(code: "password_set", step: nil))
+    #expect(phone.phase == .welcome)
+    #expect(device.files.contains(waiting))
+    #expect(await phone.signIn(server: server, email: email, password: next) == .signedIn)
+    #expect(lists(phone).isEmpty)
+    #expect(device.files.contains(waiting))
   }
 
   // @feature:account.forgot-password

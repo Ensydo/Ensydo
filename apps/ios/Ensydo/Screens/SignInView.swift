@@ -32,6 +32,8 @@ struct SignInView: View {
   @State var form: SignInForm
   @State var key = ""
   @State var link = ""
+  /// The clipboard as it was when the link was pasted from it.
+  @State var pasted: Int?
   /// The mailed link that's being followed, and the password to set with it.
   @State var reset: Reset?
   @State var newOne = ""
@@ -582,8 +584,11 @@ struct SignInView: View {
       String(
         localized:
           "Your keys were changed on another device in the meantime. Send yourself a new link.")
-    case "bound" where reset != nil:
-      String(localized: "Your new password is set. Log in with it.")
+    case "password_set": String(localized: "Your new password is set. Log in with it.")
+    case "maybe_set":
+      String(
+        localized:
+          "Your new password may be set already. Log in with it, or send a new link if that doesn’t work.")
     case "expired_code", "code_required":
       String(localized: "That code has run out. Send a new one.")
     case "too_many_attempts":

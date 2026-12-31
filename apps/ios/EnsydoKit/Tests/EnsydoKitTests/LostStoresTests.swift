@@ -228,8 +228,11 @@ struct LostStoresTests {
     await there.start()
     await there.startLocal()
     there.close()
-    try? await Task.sleep(for: .milliseconds(300))
     let other = folder.appendingPathExtension("other")
+    await until {
+      !((try? FileManager.default.contentsOfDirectory(atPath: other.path)) ?? [])
+        .contains { $0.hasSuffix("-wal") }
+    }
     let theirs = try #require(
       try FileManager.default.contentsOfDirectory(atPath: other.path).first { $0.hasSuffix(".db") })
     for end in ["", "-wal", "-shm"] {
@@ -251,6 +254,11 @@ struct LostStoresTests {
     #expect(await s.sync())
     #expect(await s.signOut() == .lost)
     #expect(s.phase == .open)
+    // Kept, it's there for the next log-in, and the log-out after it.
+    #expect(await s.signOut(lost: false) == .signedOut)
+    #expect(s.lost.map(\.id) == [id])
+    #expect(await s.signIn(server: server, email: me.email, password: me.password) == .signedIn)
+    #expect(s.lost.map(\.id) == [id])
     #expect(await s.signOut(lost: true) == .signedOut)
     #expect(files.isEmpty)
   }

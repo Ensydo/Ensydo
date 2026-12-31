@@ -157,7 +157,7 @@ nonisolated final class MailedCodeTests: XCTestCase {
       throw XCTSkip("no server that mails")
     }
     let host = try XCTUnwrap(URLComponents(string: server))
-    let origin = try "https://\(XCTUnwrap(host.host)):\(XCTUnwrap(host.port))"
+    let origin = try "http://\(XCTUnwrap(host.host)):\(XCTUnwrap(host.port))"
     var app = XCUIApplication()
     /// A phone that knows nothing: every start of a throwaway profile is an empty one.
     func start(_ step: String) {
@@ -263,6 +263,7 @@ nonisolated final class MailedCodeTests: XCTestCase {
     app.buttons["start over"].tap()
     newPassword("a third Long one 44")
     see(app.any("key"), "the new recovery key")
-    XCTAssertNotEqual(app.any("key").value as? String == key, true, "the old key is shown again")
+    let fresh = try XCTUnwrap(app.any("key").value as? String)
+    XCTAssertFalse(fresh == key, "the old key is shown again")
   }
 }
