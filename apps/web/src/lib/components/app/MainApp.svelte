@@ -102,7 +102,7 @@
   import { feedback } from '#lib/feedback.svelte.js';
   import { afterClose } from '#lib/back.svelte.js';
   import Lazy from './Lazy.svelte';
-  import { twoStepSetup } from '#lib/two-step-setup.svelte.js';
+  import { twoStepShown } from '#lib/two-step-shown.svelte.js';
   import { syncFlow } from '#lib/sync-flow.svelte.js';
   import { mod, tip } from '#lib/tip.js';
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
@@ -733,9 +733,9 @@
     <RecoveryCheckDialog />
   {/snippet}
 </Lazy>
-<Lazy part={twoStepDialogPart} when={twoStepSetup.open}>
+<Lazy part={twoStepDialogPart} when={twoStepShown.flow?.open ?? false}>
   {#snippet children(TwoStepDialog)}
-    <TwoStepDialog flow={twoStepSetup} />
+    {#if twoStepShown.flow}<TwoStepDialog flow={twoStepShown.flow} />{/if}
   {/snippet}
 </Lazy>
 <PasskeyStep />
