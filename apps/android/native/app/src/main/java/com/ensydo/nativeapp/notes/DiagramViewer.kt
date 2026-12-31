@@ -21,6 +21,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.ViewerFrame
+import com.ensydo.nativeapp.ui.OwnWindow
 import com.ensydo.nativeapp.ui.rememberViewerSwipe
 import com.ensydo.nativeapp.ui.zoomable
 
@@ -28,6 +29,7 @@ import com.ensydo.nativeapp.ui.zoomable
 // @feature:tasks.description-diagrams
 @Composable
 internal fun DiagramViewer(drawn: DiagramResult.Drawn, onClose: () -> Unit) {
+    OwnWindow()
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         DiagramViewerContent(drawn, onClose)
     }

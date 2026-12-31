@@ -235,6 +235,7 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
         sheetsUp.intValue++
         onDispose { sheetsUp.intValue-- }
     }
+    OwnWindow()
     val asked = remember { sheetsAsked.intValue }
     if (dismissible) LaunchedEffect(sheetsAsked.intValue) { if (sheetsAsked.intValue != asked) onDismiss() }
     // One that comes to rest hidden while it's still up would stay an invisible window over the app, or
