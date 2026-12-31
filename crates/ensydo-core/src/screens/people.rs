@@ -56,6 +56,7 @@ pub(super) fn changes_people<'a>(
             C::Invite { list, .. }
             | C::InviteByEmail { list, .. }
             | C::WithdrawInvite { list }
+            | C::SetInviteRole { list }
             | C::SetRole { list, .. }
             | C::Remove { list, .. }
             | C::MakeOwner { list }

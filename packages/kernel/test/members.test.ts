@@ -1973,6 +1973,31 @@ describe('invitations by email go only to addresses this user invited (cyy6scp7)
     expect(await completePendingInvites(ann.s)).toBe(0);
   });
 
+  // @feature:share.look-only
+  it('to look only when the address was invited to look, in the lists inside too', async () => {
+    const world = new World();
+    const [ann, bob] = [await world.user('ann'), await world.user('bob')];
+    const area = await createArea(ann.engine, { name: 'Home', order: 'a0' });
+    const trip = await createList(ann.engine, { name: 'Trip', order: 'a1' });
+    const lists = await ann.lists();
+    await nestList(
+      ann.s,
+      lists,
+      lists.find((l) => l.id === trip)!,
+      area,
+    );
+    await ann.engine.sync();
+    await noteInvited(ann.engine, area, 'bob@example.org');
+    pendingShare(world, area, ann.id, 'bob@example.org', bob.info);
+    world.pending[0]!.role = 'viewer';
+    await ann.engine.sync();
+    expect(await completePendingInvites(ann.s)).toBe(1);
+    await bob.accept();
+    await bob.housekeeping();
+    expect(world.roleOf(area, bob.id)).toBe('viewer');
+    expect(world.roleOf(trip, bob.id)).toBe('viewer');
+  });
+
   it('none once withdrawn, or after the pending share would have run out', async () => {
     const world = new World();
     const [ann, bob, cy] = [

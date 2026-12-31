@@ -55,9 +55,14 @@ export interface SharingApi {
   declineShare(id: string): Promise<void>;
   /**
    * Shares a list with everyone in a group (groups.ts; notes the link): a list put into an area
-   * shared with a group is shared with it too. Missing: a client without groups.
+   * shared with a group is shared with it too. `role` and the answer: as `GroupsApi.link`.
+   * Missing: a client without groups.
    */
-  linkGroup?(spaceId: string, groupId: string): Promise<void>;
+  linkGroup?(
+    spaceId: string,
+    groupId: string,
+    role?: MemberRole,
+  ): Promise<MemberRole | null | void>;
 }
 export interface Sharer {
   engine: SyncEngine;

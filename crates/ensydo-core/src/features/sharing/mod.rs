@@ -84,6 +84,7 @@ use ensydo_kernel::account::{
     AccountApi as _, AccountError, ReceiveOptions, ShareKind, join_list, receive_shares,
     register_identity,
 };
+use ensydo_kernel::groups::LOOK_ONLY_REFUSED;
 use ensydo_kernel::nesting::{
     NestedList, NestingState, RemoveError, Sharer as _, complete_pending_invites,
     confirm_key_versions, ensure_owners, every_nested_list_of, invite_to_list, invited_done,
@@ -173,6 +174,21 @@ pub enum Event {
         /// The language of the email (`en` or `de`).
         #[serde(default)]
         locale: Option<String>,
+        /// To look only (`viewer`, TZUZD20X); none: to change it. A server that can't note it
+        /// refuses with `look_only_unsupported`, and the invitation is withdrawn.
+        #[serde(default)]
+        role: Option<Role>,
+    },
+    /// The owner changes what someone invited by email may do ([`Pending::id`], TZUZD20X).
+    SetInviteRole {
+        /// The time.
+        now: i64,
+        /// The list.
+        list: String,
+        /// The pending invitation.
+        pending: String,
+        /// The new role.
+        role: Role,
     },
     /// Withdraws an invitation by email ([`Pending::id`]).
     WithdrawInvite {
@@ -367,6 +383,7 @@ impl Event {
             | Self::Invite { now, .. }
             | Self::InviteByEmail { now, .. }
             | Self::WithdrawInvite { now, .. }
+            | Self::SetInviteRole { now, .. }
             | Self::Members { now, .. }
             | Self::SetRole { now, .. }
             | Self::Remove { now, .. }
@@ -398,6 +415,7 @@ impl Event {
                 email: Some(email.clone()),
             },
             Self::WithdrawInvite { list, .. } => Call::WithdrawInvite { list: list.clone() },
+            Self::SetInviteRole { list, .. } => Call::SetInviteRole { list: list.clone() },
             Self::Members { list, .. } => Call::Members { list: list.clone() },
             Self::SetRole { list, user, .. } => Call::SetRole {
                 list: list.clone(),
@@ -464,6 +482,11 @@ pub enum Call {
     },
     /// [`Event::WithdrawInvite`]
     WithdrawInvite {
+        /// The list.
+        list: String,
+    },
+    /// [`Event::SetInviteRole`]
+    SetInviteRole {
         /// The list.
         list: String,
     },
@@ -634,6 +657,9 @@ pub struct Pending {
     pub invited_by: Option<String>,
     /// The account with that address, once it's ready.
     pub user: Option<String>,
+    /// To look only (TZUZD20X).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub looks: bool,
 }
 
 /// Who sent an invitation.
@@ -1282,6 +1308,7 @@ impl Flows {
                 Call::Invite { list, .. }
                 | Call::InviteByEmail { list, .. }
                 | Call::WithdrawInvite { list }
+                | Call::SetInviteRole { list }
                 | Call::SetRole { list, .. }
                 | Call::Remove { list, .. }
                 | Call::MakeOwner { list }
@@ -1339,7 +1366,22 @@ async fn run(
             list,
             email,
             locale,
-        } => invite_by_email(s, &list, &email, now, locale).await,
+            role,
+        } => invite_by_email(s, &list, &email, now, locale, role).await,
+        Event::SetInviteRole {
+            list,
+            pending,
+            role,
+            ..
+        } => {
+            let path = pending_path(&list, &pending);
+            let body = json!({ "role": role });
+            let (status, json) = s.api.fetch(Method::Put, &path, Some(&body)).await?;
+            match status {
+                200..300 => Ok(Outcome::RoleSet),
+                _ => Err(Failure::of(status, &json)),
+            }
+        }
         Event::WithdrawInvite { list, pending, .. } => {
             // The address, when this user sent it (the web's `p.invitedBy === me`): from the
             // people the members screen shows, which the withdrawal was tapped on; asked again
@@ -1356,11 +1398,7 @@ async fn run(
                     .map(|p| p.email.clone()),
                 _ => None,
             };
-            let path = format!("/spaces/{}/pending/{}", enc(&list), enc(&pending));
-            let (status, json) = s.api.fetch(Method::Delete, &path, None).await?;
-            if !matches!(status, 200..300 | 404) {
-                return Err(Failure::of(status, &json));
-            }
+            withdraw_pending(&s.api, &list, &pending).await?;
             // Not sent later, even if the server kept it (cyy6scp7): `invitedDone`.
             if let Some(email) = noted {
                 invited_done(&s.engine, &list, &email)
@@ -1755,7 +1793,7 @@ pub(crate) async fn lists_of(s: &CoreSharer) -> Result<Vec<NestedList>, Failure>
 
 /// Every list the store holds, the archived and trashed ones too ([`every_nested_list_of`]): for
 /// the flows that take someone out, change their role or hand a list on.
-async fn every_list_of(s: &CoreSharer) -> Result<Vec<NestedList>, Failure> {
+pub(crate) async fn every_list_of(s: &CoreSharer) -> Result<Vec<NestedList>, Failure> {
     lists_view(s).await.map(|v| every_nested_list_of(&v))
 }
 
@@ -2068,12 +2106,21 @@ async fn invite_by_email(
     email: &str,
     now: i64,
     locale: Option<String>,
+    role: Option<Role>,
 ) -> Result<Outcome, Failure> {
     // Noted first (the web's `noteInvited`): only an address noted here gets the list's keys once
     // its account is ready (cyy6scp7).
-    note_invited(&s.engine, list, email, now as f64)
-        .await
-        .map_err(|e| Failure::from_engine(&e))?;
+    // To look only: noted after the server said it took it that way, else its keys would go out
+    // with more rights than meant.
+    let looks = role == Some(Role::Viewer);
+    let note = async || {
+        note_invited(&s.engine, list, email, now as f64)
+            .await
+            .map_err(|e| Failure::from_engine(&e))
+    };
+    if !looks {
+        note().await?;
+    }
     // The list (and the note) must be on the server first (the web's `syncNow`).
     s.engine
         .sync()
@@ -2084,13 +2131,27 @@ async fn invite_by_email(
     if let Some(locale) = locale {
         body.insert("locale".into(), json!(locale));
     }
+    if let Some(role) = role {
+        body.insert("role".into(), json!(role));
+    }
     let body = Value::Object(body);
     let path = format!("/spaces/{}/pending", enc(list));
     let (status, json) = s.api.fetch(Method::Post, &path, Some(&body)).await?;
     match status {
-        200..300 => Ok(Outcome::InvitedByEmail {
-            via: json.get("via").and_then(Value::as_str).map(str::to_owned),
-        }),
+        // A server from before the role invited them to change the list: not what was asked.
+        200..300 if looks && json.get("role") != Some(&json!("viewer")) => {
+            take_back(s, list, email).await?;
+            Err(Failure::code(LOOK_ONLY_REFUSED))
+        }
+        200..300 => {
+            if looks {
+                note().await?;
+                let _ = s.engine.sync().await;
+            }
+            Ok(Outcome::InvitedByEmail {
+                via: json.get("via").and_then(Value::as_str).map(str::to_owned),
+            })
+        }
         409 if json.get("error").and_then(Value::as_str) == Some("no_mail") => Ok(Outcome::NoMail),
         409 => Err(Failure {
             status: Some(409),
@@ -2098,6 +2159,38 @@ async fn invite_by_email(
         }),
         _ => Err(Failure::of(status, &json)),
     }
+}
+
+fn pending_path(list: &str, pending: &str) -> String {
+    format!("/spaces/{}/pending/{}", enc(list), enc(pending))
+}
+
+/// Withdraws an invitation by email; one that's gone is fine.
+async fn withdraw_pending(api: &Api, list: &str, pending: &str) -> Result<(), Failure> {
+    let path = pending_path(list, pending);
+    let (status, json) = api.fetch(Method::Delete, &path, None).await?;
+    match status {
+        200..300 | 404 => Ok(()),
+        _ => Err(Failure::of(status, &json)),
+    }
+}
+
+/// Undoes an invitation by email that went out with more rights than meant. The note goes first:
+/// without it this user's devices never hand the address the list's keys.
+async fn take_back(s: &CoreSharer, list: &str, email: &str) -> Result<(), Failure> {
+    invited_done(&s.engine, list, email)
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    let Outcome::Members { pending, .. } = members(&s.api, list).await? else {
+        return Ok(());
+    };
+    let address = email.trim().to_lowercase();
+    for p in pending {
+        if p.email.to_lowercase() == address {
+            withdraw_pending(&s.api, list, &p.id).await?;
+        }
+    }
+    Ok(())
 }
 
 /// A list's people, with the ids the raw answer has and the kernel's types leave out.
@@ -2151,6 +2244,7 @@ async fn members(api: &Api, list: &str) -> Result<Outcome, Failure> {
                     .get("user")
                     .filter(|u| u.is_object())
                     .map(|u| user_of(u).id),
+                looks: p.get("role").and_then(sharer::role_of) == Some(SpaceRole::Viewer),
             }
         })
         .collect();

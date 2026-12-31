@@ -84,6 +84,8 @@ pub struct MembersResponse {
     pub members: Vec<Person>,
     /// `groups`: the groups the list is shared with.
     pub groups: Vec<String>,
+    /// `viewerGroups`: those of them whose people join to look only (TZUZD20X).
+    pub viewer_groups: Vec<String>,
     /// `invited`
     pub invited: Vec<Person>,
     /// `pending`: invitations by email waiting for an account.
@@ -97,6 +99,8 @@ pub struct PendingInvite {
     pub email: String,
     /// `invitedBy`
     pub invited_by: Option<String>,
+    /// `role`: `viewer` for an invitation to look only (TZUZD20X), else none.
+    pub role: Option<SpaceRole>,
     /// `user`: the account with that address, once it's ready.
     pub user: Option<UserInfo>,
 }
@@ -149,6 +153,16 @@ pub struct NestingState {
     followed: RefCell<BTreeSet<(String, String)>>,
     /// The notes ([`INVITING`]) of invitations going out right now.
     inviting: RefCell<BTreeSet<String>>,
+}
+
+/// What the people of a group may do in a list shared with it (TZUZD20X): `Some(Viewer)` to look
+/// only. `None`: to change it, and what a server answers that doesn't know the role yet.
+pub type LinkRole = Option<SpaceRole>;
+
+/// Whether a list went to a group the way it was meant to: never as one its people may change
+/// when they should only look (a server from before the role, or a link made as that before).
+pub(crate) fn linked_as(meant: LinkRole, got: LinkRole) -> bool {
+    meant != Some(SpaceRole::Viewer) || got == Some(SpaceRole::Viewer)
 }
 
 /// `Sharer` with its `SharingApi`: the engine, this user's ID, and the server calls.
@@ -206,8 +220,14 @@ pub trait Sharer {
     async fn accept_share(&self, id: &str) -> Result<(), EngineError>;
     /// `api.declineShare`
     async fn decline_share(&self, id: &str) -> Result<(), EngineError>;
-    /// `api.linkGroup`
-    async fn link_group(&self, space_id: &str, group_id: &str) -> Result<(), EngineError>;
+    /// `api.linkGroup`, with what the group's people may do ([`LinkRole`]). The answer: the
+    /// role the link has on the server.
+    async fn link_group(
+        &self,
+        space_id: &str,
+        group_id: &str,
+        role: LinkRole,
+    ) -> Result<LinkRole, EngineError>;
     /// `refused(err)`: the server said no (status 400, 403 or 404), as opposed to not answering.
     fn refused(&self, err: &SharingError) -> bool;
     /// The server said that person has no room for the list (status 413).
@@ -286,7 +306,7 @@ async fn space_of<St: StorageAdapter, T: Transport, Sh: Shell>(
 }
 
 /// `roleIn`: this user's role in a list (a list not on the server yet: theirs).
-async fn role_in<St: StorageAdapter, T: Transport, Sh: Shell>(
+pub(crate) async fn role_in<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
 ) -> Result<SpaceRole, EngineError> {
@@ -324,6 +344,37 @@ async fn people_of<S: Sharer>(s: &S, id: &str) -> Option<Vec<UserInfo>> {
         res.everyone()
             .filter(|p| p.user.id != s.me())
             .map(|p| p.user.clone())
+            .collect(),
+    )
+}
+
+/// Someone to invite to a list because they're in another one, and what they may do there.
+struct Invitee {
+    user: UserInfo,
+    /// `Viewer`, or `None` for anything else ([`Invitation::role`]).
+    role: Option<SpaceRole>,
+}
+
+impl Invitee {
+    fn new(user: &UserInfo, role: Option<SpaceRole>) -> Self {
+        Self {
+            user: user.clone(),
+            role: role.filter(|r| *r == SpaceRole::Viewer),
+        }
+    }
+}
+
+/// Everyone in a list or invited to it but this user, with what they may do there, to invite
+/// them to what is inside it (TZUZD20X). `None` when the server can't be reached. A member whose
+/// role it doesn't say is left out, never taken for an editor.
+async fn invitees_of<S: Sharer>(s: &S, id: &str) -> Option<Vec<Invitee>> {
+    let res = s.members(id).await.ok()?;
+    let members = res.members.iter().filter(|p| p.role.is_some());
+    Some(
+        members
+            .chain(&res.invited)
+            .filter(|p| p.user.id != s.me())
+            .map(|p| Invitee::new(&p.user, p.role))
             .collect(),
     )
 }
@@ -398,7 +449,8 @@ struct Invitation<'a> {
     holds: Option<&'a [String]>,
     /// `group`
     group: Option<&'a str>,
-    /// `role`
+    /// `role`: `Viewer` to look only. `Editor` is said only when the user chose it: then it also
+    /// replaces an open invitation to look. `None`: whatever the server takes for them.
     role: Option<SpaceRole>,
     /// `next`: whom this user, its owner, is handing the list to now.
     next: Option<Named>,
@@ -437,7 +489,7 @@ async fn invite<S: Sharer>(
         kind: ShareKind::Invite,
         sealed,
         group: how.group.map(str::to_owned),
-        role: how.role.filter(|r| *r == SpaceRole::Viewer),
+        role: how.role.filter(|r| *r != SpaceRole::Owner),
         version: None,
     };
     s.share_key(&list.id, &req).await?;
@@ -452,7 +504,8 @@ async fn invite<S: Sharer>(
 
 /// `groupsOfParent`: for each person in `parent` only through groups, the group to invite them
 /// through into a list inside it (gpdH6hma), after linking the list to each of the parent's
-/// groups this user is in. Empty without groups, or offline.
+/// groups this user is in, for its people to do there what they may do in the parent. Empty
+/// without groups, or offline.
 async fn groups_of_parent<S: Sharer>(s: &S, list: &str, parent: &str) -> BTreeMap<String, String> {
     let mut through = BTreeMap::new();
     if !s.has_link_group() {
@@ -464,7 +517,12 @@ async fn groups_of_parent<S: Sharer>(s: &S, list: &str, parent: &str) -> BTreeMa
     let mut linked = BTreeSet::new();
     for g in &res.groups {
         // Not in that group (or offline): its people are invited directly.
-        if s.link_group(list, g).await.is_ok() {
+        let looks = res.viewer_groups.contains(g);
+        let role = looks.then_some(SpaceRole::Viewer);
+        // One that is linked for changing already: its people are invited directly, to look.
+        if let Ok(got) = s.link_group(list, g, role).await
+            && linked_as(role, got)
+        {
             linked.insert(g.as_str());
         }
     }
@@ -480,14 +538,13 @@ async fn groups_of_parent<S: Sharer>(s: &S, list: &str, parent: &str) -> BTreeMa
 }
 
 /// `shareWith`: invites people to a list inside `parent` (those not in it or invited yet), naming
-/// the parent. Only people the parent itself says are in it, and with `since` none who were taken
-/// out of the list after that.
+/// the parent, each to do what they may do there. Only people the parent itself says are in it, and
+/// with `since` none who were taken out of the list after that.
 async fn share_with<S: Sharer>(
     s: &S,
     list: &NestedList,
     parent: &str,
-    people: &[UserInfo],
-    role: Option<SpaceRole>,
+    people: &[Invitee],
     since: Option<f64>,
 ) -> Result<()> {
     let already: BTreeSet<String> = people_of(s, &list.id)
@@ -497,7 +554,7 @@ async fn share_with<S: Sharer>(
         .map(|p| p.id)
         .collect_set();
     let through = groups_of_parent(s, &list.id, parent).await;
-    for p in people {
+    for Invitee { user: p, role } in people {
         if p.id == s.me() || already.contains(&p.id) || !sealable(p) {
             continue;
         }
@@ -512,7 +569,7 @@ async fn share_with<S: Sharer>(
         let how = Invitation {
             parent: Some(parent),
             group: through.get(&p.id).map(String::as_str),
-            role,
+            role: *role,
             ..Invitation::default()
         };
         invite(s, list, p, how).await?;
@@ -533,7 +590,8 @@ pub async fn share_sublists<S: Sharer>(
     people: &[UserInfo],
     role: Option<SpaceRole>,
 ) -> Result<()> {
-    share_inside(s, lists, parent, people, role, None).await
+    let people: Vec<Invitee> = people.iter().map(|p| Invitee::new(p, role)).collect();
+    share_inside(s, lists, parent, &people, None).await
 }
 
 /// [`share_sublists`], with `since` as in [`share_with`].
@@ -541,8 +599,7 @@ async fn share_inside<S: Sharer>(
     s: &S,
     lists: &[NestedList],
     parent: &str,
-    people: &[UserInfo],
-    role: Option<SpaceRole>,
+    people: &[Invitee],
     since: Option<f64>,
 ) -> Result<()> {
     let engine = s.engine();
@@ -561,7 +618,7 @@ async fn share_inside<S: Sharer>(
             changes.insert("parent".into(), json!(sub_parent));
             update_list(engine, &sub.id, changes).await?;
         }
-        share_with(s, sub, sub_parent, people, role, since).await?;
+        share_with(s, sub, sub_parent, people, since).await?;
     }
     Ok(())
 }
@@ -726,8 +783,11 @@ async fn finish_invite<S: Sharer>(s: &S, lists: &[NestedList], note: &Value) -> 
         }
         vouch_invited(engine, list, &p.user).await?;
     }
-    let people = std::slice::from_ref(&p.user);
-    share_inside(s, lists, list, people, p.role, Some(at)).await?;
+    if p.role.is_none() && res.members.iter().any(|m| m.user.id == p.user.id) {
+        return Err(fail("members: no role").into());
+    }
+    let people = [Invitee::new(&p.user, p.role)];
+    share_inside(s, lists, list, &people, Some(at)).await?;
     Ok(Finish::Done)
 }
 
@@ -786,7 +846,7 @@ pub async fn nest_list<S: Sharer>(
     if let Some(parent) = parent
         && owns(engine, &list.id).await?
     {
-        let people = people_of(s, parent).await;
+        let people = invitees_of(s, parent).await;
         // Offline, a shared parent still takes it in; it's shared the next time it's moved or
         // the parent is shared.
         let into = match &people {
@@ -803,9 +863,9 @@ pub async fn nest_list<S: Sharer>(
             };
             let shared_on = async {
                 engine.sync().await?;
-                share_with(s, list, parent, &people, None, None).await?;
+                share_with(s, list, parent, &people, None).await?;
                 // Lists inside it come along.
-                share_sublists(s, lists, &list.id, &people, None).await
+                share_inside(s, lists, &list.id, &people, None).await
             };
             // Offline meanwhile: as above.
             let _ = shared_on.await;
@@ -3044,7 +3104,7 @@ pub async fn fold_areas<S: Sharer>(s: &S, local: bool, view: Option<ViewData>) -
     // Who's in each former parent: its area is shared with them (they join it unasked: `holds`).
     if !local {
         for a in &plan.areas {
-            let people = people_of(s, &a.from).await.unwrap_or_default();
+            let people = invitees_of(s, &a.from).await.unwrap_or_default();
             if people.is_empty() {
                 continue;
             }
@@ -3060,7 +3120,7 @@ pub async fn fold_areas<S: Sharer>(s: &S, local: bool, view: Option<ViewData>) -
                 .map(|p| p.id)
                 .collect_set();
             let holds = [a.from.clone()];
-            for p in &people {
+            for Invitee { user: p, role } in &people {
                 if already.contains(&p.id) || !sealable(p) {
                     continue;
                 }
@@ -3069,6 +3129,7 @@ pub async fn fold_areas<S: Sharer>(s: &S, local: bool, view: Option<ViewData>) -
                 }
                 let how = Invitation {
                     holds: Some(&holds),
+                    role: *role,
                     ..Invitation::default()
                 };
                 invite(s, &area, p, how).await?;
@@ -3266,7 +3327,7 @@ pub async fn complete_pending_invites<S: Sharer>(s: &S, now: f64) -> Result<u32>
                 if status == KeyStatus::New {
                     trust_contact(engine, user, false).await?;
                 }
-                invite_to_list(s, &lists, list, user, None).await?;
+                invite_to_list(s, &lists, list, user, p.role).await?;
                 invited_done(engine, &space.id, &address).await?;
                 done += 1;
             }

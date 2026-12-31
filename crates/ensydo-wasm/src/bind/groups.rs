@@ -12,10 +12,11 @@ use ensydo_kernel::protocol_groups::{
     PendingInvite,
 };
 use ensydo_kernel::sharing::SharingError;
+use ensydo_types::protocol::SpaceRole;
 use wasm_bindgen::prelude::*;
 
 use super::account::{JsApi, now_in, on_engine, share_in};
-use super::nesting::{JsSharer, list_in, lists_in};
+use super::nesting::{JsSharer, list_in, lists_in, role_in};
 use super::sharing::user_in;
 use super::sync::{carry, thrown_of};
 use super::view_links::engine_in;
@@ -94,6 +95,7 @@ fn group_in(v: &JsValue) -> Result<GroupInfo, JsValue> {
                 Ok::<_, JsValue>(GroupSpace {
                     id: text(sp, "id")?,
                     added_by: get(sp, "addedBy")?.as_string(),
+                    role: role_in(&get(sp, "role")?),
                     missing: strings(&get(sp, "missing")?)?,
                 })
             })
@@ -336,7 +338,7 @@ pub fn accept_group_invitation(
     })
 }
 
-/// `shareWithGroup(s, api, lists, list, group)`: a Promise of how many were invited.
+/// `shareWithGroup(s, api, lists, list, group, role?)`: a Promise of how many were invited.
 #[wasm_bindgen(js_name = "groups__shareWithGroup")]
 pub fn share_with_group(
     s: &JsValue,
@@ -344,12 +346,33 @@ pub fn share_with_group(
     lists: &JsValue,
     list: &JsValue,
     group: &JsValue,
+    role: &JsValue,
 ) -> js_sys::Promise {
     let args = (|| Ok::<_, JsValue>((lists_in(lists)?.0, list_in(list)?, group_in(group)?)))();
-    on_sharer(s, api, |s, api| async move {
+    let role = role_in(role);
+    on_sharer(s, api, move |s, api| async move {
         let (lists, list, group) = args.map_err(bad(&s))?;
-        let n = groups::share_with_group(&*s, api.as_ref(), &lists, &list, &group).await?;
+        let n = groups::share_with_group(&*s, api.as_ref(), &lists, &list, &group, role).await?;
         Ok(n.into())
+    })
+}
+
+/// `setGroupRole(s, api, lists, listId, group, role)`
+#[wasm_bindgen(js_name = "groups__setGroupRole")]
+pub fn set_group_role(
+    s: &JsValue,
+    api: JsValue,
+    lists: &JsValue,
+    list_id: String,
+    group: &JsValue,
+    role: &JsValue,
+) -> js_sys::Promise {
+    let args = (|| Ok::<_, JsValue>((lists_in(lists)?.0, group_in(group)?)))();
+    let role = role_in(role).unwrap_or(SpaceRole::Viewer);
+    on_sharer(s, api, move |s, api| async move {
+        let (lists, group) = args.map_err(bad(&s))?;
+        groups::set_group_role(&*s, api.as_ref(), &lists, &list_id, &group, role).await?;
+        Ok(JsValue::UNDEFINED)
     })
 }
 

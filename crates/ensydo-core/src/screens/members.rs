@@ -101,6 +101,9 @@ pub struct PersonRow {
     pub invited: bool,
     /// "Make owner" is offered (`canHandTo`).
     pub can_make_owner: bool,
+    /// "Can change" and "Can look" are offered (TZUZD20X): the owner's say, about anyone but
+    /// themselves.
+    pub can_set_role: bool,
     /// "Remove" (a member) or "Withdraw" (an invitation) is offered (`removable`).
     pub can_remove: bool,
     /// Their circle.
@@ -125,6 +128,10 @@ pub struct PendingRow {
     pub via: Option<String>,
     /// "Withdraw" is offered.
     pub can_withdraw: bool,
+    /// Invited to look only (TZUZD20X).
+    pub looks: bool,
+    /// The owner may change that.
+    pub can_set_role: bool,
 }
 
 /// [`super::ScreenKey::Members`]'s model.
@@ -210,6 +217,7 @@ pub fn build(
                 && Some(m.id.as_str()) != me
                 && !agent
                 && m.role != Some(SpaceRole::Owner),
+            can_set_role: owner && Some(m.id.as_str()) != me && m.role != Some(SpaceRole::Owner),
             can_remove: removable(m),
             avatar: avatar(profile, &m.id, m.email.as_deref()),
             fingerprint: fingerprint(&m.public_key, m.kem_public_key.as_deref()),
@@ -231,6 +239,8 @@ pub fn build(
             email: x.email.clone(),
             via: x.via.clone(),
             can_withdraw: owner || (me.is_some() && x.invited_by.as_deref() == me),
+            looks: x.looks,
+            can_set_role: owner,
         })
         .collect();
     // LeaveListDialog's owner: `app.nameOf(o.id, o.email)`, the address's name when no profile.

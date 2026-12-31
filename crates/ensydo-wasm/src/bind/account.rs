@@ -11,14 +11,17 @@ use ensydo_kernel::account::{
     self, AccountApi, AccountError, IncomingShare, LoginWrapKeys, Meta, NewKeys, ReceiveOptions,
     ReceivedShares, ShareKind, SharesResponse, SharesSeen,
 };
+use ensydo_kernel::nesting::LinkRole;
 use ensydo_kernel::repo::Result as KResult;
 use ensydo_kernel::share_requests::ShareRequest;
 use ensydo_kernel::sharing::{KeyStatus, SharingError};
 use ensydo_kernel::sync::engine::EngineError;
 use ensydo_types::keys::{KdfParams, KeyBlob, KeysResponse, RecoverySlot, UnlockSlot};
+use ensydo_types::protocol::SpaceRole;
 use wasm_bindgen::prelude::*;
 use zeroize::Zeroizing;
 
+use super::nesting::{role_in, role_name};
 use super::sharing::user_in;
 use super::sync::{Engine, SyncEngineJs, Thrown, engine_error, thrown_of};
 use crate::convert::{
@@ -359,8 +362,22 @@ impl ensydo_kernel::groups::GroupsApi for JsApi {
             .map(drop)
     }
 
-    async fn link(&self, space_id: &str, group_id: &str) -> KResult<()> {
-        self.ask("link", &[&space_id.into(), &group_id.into()])
+    async fn link(&self, space_id: &str, group_id: &str, role: LinkRole) -> KResult<LinkRole> {
+        let role = role.map_or(JsValue::UNDEFINED, |r| role_name(r).into());
+        let args = [space_id.into(), group_id.into(), role];
+        let got = self.ask("link", &[&args[0], &args[1], &args[2]]).await?;
+        Ok(role_in(&got))
+    }
+
+    async fn unlink(&self, space_id: &str, group_id: &str) -> KResult<()> {
+        self.ask("unlink", &[&space_id.into(), &group_id.into()])
+            .await
+            .map(drop)
+    }
+
+    async fn set_role(&self, space_id: &str, group_id: &str, role: SpaceRole) -> KResult<()> {
+        let args = [space_id.into(), group_id.into(), role_name(role).into()];
+        self.ask("setRole", &[&args[0], &args[1], &args[2]])
             .await
             .map(drop)
     }

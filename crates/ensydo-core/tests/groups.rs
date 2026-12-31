@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 
 use ensydo_core::features::account::api::Failure;
 use ensydo_core::features::groups::{Call, CallKind, Event as GroupsEvent, GroupsOp, Outcome};
-use ensydo_core::features::sharing::InviteMode;
+use ensydo_core::features::sharing::{InviteMode, Role};
 use ensydo_core::features::sync::Event as SyncEvent;
 use ensydo_core::screens::groups::{GroupsScreen, ShareGroupsScreen};
 use ensydo_core::screens::members::Fetch;
@@ -66,6 +66,8 @@ struct World {
     accounts: BTreeMap<String, Value>,
     /// No answer at all.
     offline: bool,
+    /// A server from before a group's role in a list (TZUZD20X).
+    old: bool,
     /// The screens told changed.
     told: usize,
 }
@@ -95,6 +97,7 @@ impl World {
                 ),
             ]),
             offline: false,
+            old: false,
             told: 0,
         };
         w.event(Event::Sync(SyncEvent::Open {
@@ -333,11 +336,25 @@ impl World {
                 (204, Value::Null)
             }
             ("POST", ["", "spaces", list, "groups"]) => {
-                let space = json!({ "id": list, "addedBy": ME, "missing": [] });
+                let looks = !self.old && body["role"] == "viewer";
+                let mut space = json!({ "id": list, "addedBy": ME, "missing": [] });
+                if looks {
+                    space["role"] = json!("viewer");
+                }
                 let id = body["group"].clone();
                 let g = self.groups.iter_mut().find(|g| g["id"] == id).unwrap();
                 g["spaces"].as_array_mut().unwrap().push(space);
-                (201, json!({}))
+                if looks {
+                    return (200, json!({ "role": "viewer" }));
+                }
+                (204, Value::Null)
+            }
+            ("PUT", ["", "spaces", list, "groups", group]) => {
+                let g = self.groups.iter_mut().find(|g| g["id"] == *group).unwrap();
+                let spaces = g["spaces"].as_array_mut().unwrap();
+                let space = spaces.iter_mut().find(|s| s["id"] == *list).unwrap();
+                space["role"] = body["role"].clone();
+                (204, Value::Null)
             }
             ("DELETE", ["", "spaces", list, "groups", group]) => {
                 let (list, group) = ((*list).to_owned(), (*group).to_owned());
@@ -988,6 +1005,7 @@ fn a_list_is_shared_with_a_group_from_the_share_sheet_and_stopped() {
         now: NOW,
         group: id.clone(),
         list: "l1".into(),
+        role: None,
     });
     assert_eq!(out, Outcome::Done);
     assert!(
@@ -1027,6 +1045,54 @@ fn a_list_is_shared_with_a_group_from_the_share_sheet_and_stopped() {
     assert_eq!(s.addable.len(), 1);
 }
 
+// @feature:share.look-only
+#[test]
+fn a_list_is_shared_with_a_group_to_look_only_and_the_owner_changes_that() {
+    let mut w = World::new();
+    w.records.insert(
+        "l1".into(),
+        record(
+            "l1",
+            "l1",
+            &json!({ "type": "list", "schema": 4, "t": "0000000070000dev1",
+                    "fields": { "name": "Groceries", "order": "a0" } }),
+        ),
+    );
+    let id = w.create("Family");
+    let key = ScreenKey::ShareGroups { list: "l1".into() };
+    w.event(Event::Screens(screens::Event::Show { key }));
+    let share = || GroupsEvent::Share {
+        now: NOW,
+        group: id.clone(),
+        list: "l1".into(),
+        role: Some(Role::Viewer),
+    };
+    // A server from before would let the group's people change it: not shared then.
+    w.old = true;
+    assert_eq!(w.groups(share()), failed("look_only_unsupported"));
+    assert!(share_groups(&w, "l1").linked.is_empty());
+
+    w.old = false;
+    assert_eq!(w.groups(share()), Outcome::Done);
+    assert!(share_groups(&w, "l1").linked[0].looks);
+    let out = w.groups(GroupsEvent::SetRole {
+        now: NOW,
+        group: id.clone(),
+        list: "l1".into(),
+        role: Role::Editor,
+    });
+    assert_eq!(out, Outcome::Done);
+    let (_, _, body) = w.sent.iter().find(|(m, _, _)| m == "PUT").unwrap();
+    assert_eq!(body, &json!({ "role": "editor" }));
+    assert!(!share_groups(&w, "l1").linked[0].looks);
+    let e: Event = serde_json::from_value(json!({
+        "feature": "groups", "event": "setRole", "now": 5, "group": "g1", "list": "l1",
+        "role": "viewer"
+    }))
+    .unwrap();
+    assert!(matches!(e, Event::Groups(GroupsEvent::SetRole { .. })));
+}
+
 #[test]
 fn sharing_a_list_this_device_does_not_have_fails_without_a_server_call() {
     let mut w = World::new();
@@ -1036,6 +1102,7 @@ fn sharing_a_list_this_device_does_not_have_fails_without_a_server_call() {
         now: NOW,
         group: id,
         list: "nope".into(),
+        role: None,
     });
     assert_eq!(out, failed("no_such_list"));
     assert!(!w.sent.iter().any(|(m, _, _)| m == "POST"), "{:?}", w.sent);
@@ -1053,6 +1120,7 @@ fn the_share_and_unshare_events_read_as_the_shells_send_them() {
             now: 5,
             group: "g1".into(),
             list: "l1".into(),
+            role: None,
         })
     );
     assert_eq!(

@@ -16,7 +16,12 @@ import type {
 import { checkedLoginParams, PARAMS_BEFORE } from '@ensydo/kernel';
 import type { GroupsApi } from '@ensydo/kernel/groups';
 import type { GroupsResponse } from '@ensydo/kernel/protocol-groups';
-import { SYNC_PROTOCOL, type LoginParams, type PendingInviteResult } from '@ensydo/kernel/protocol';
+import {
+  SYNC_PROTOCOL,
+  type LoginParams,
+  type MemberRole,
+  type PendingInviteResult,
+} from '@ensydo/kernel/protocol';
 import type { AppType } from './api-types';
 import { hc } from 'hono/client';
 
@@ -233,13 +238,23 @@ export function sharingApi(client: Client): SharingApi {
       const status: number = res.status;
       if (!res.ok && status !== 404) throw new ApiError(`rekeyed: HTTP ${status}`);
     },
-    async linkGroup(spaceId, group) {
+    async linkGroup(spaceId, group, role) {
       const res = await call(
-        client.api.spaces[':id'].groups.$post({ param: { id: spaceId }, json: { group } }),
+        client.api.spaces[':id'].groups.$post({ param: { id: spaceId }, json: { group, role } }),
       );
       if (!res.ok) throw new ApiError(`share with group: HTTP ${res.status}`, res.status);
+      return linkedRole(res);
     },
   };
+}
+
+/** What a group may do in a list just shared with it: nothing said (204) by an older server. */
+async function linkedRole(res: {
+  status: number;
+  json(): Promise<unknown>;
+}): Promise<MemberRole | null> {
+  if (res.status === 204) return null;
+  return ((await res.json()) as { role?: MemberRole }).role ?? null;
 }
 
 /** The calls core's API key flows (`api-keys.ts`) make, on the typed client. */
@@ -413,11 +428,21 @@ export function groupsApi(client: Client): GroupsApi {
     async end(id) {
       ok('end group', await call(client.api.groups[':id'].$delete({ param: { id } })));
     },
-    async link(spaceId, group) {
+    async link(spaceId, group, role) {
+      const res = await call(
+        client.api.spaces[':id'].groups.$post({ param: { id: spaceId }, json: { group, role } }),
+      );
+      ok('share with group', res);
+      return linkedRole(res);
+    },
+    async setRole(spaceId, group, role) {
       ok(
-        'share with group',
+        'group role',
         await call(
-          client.api.spaces[':id'].groups.$post({ param: { id: spaceId }, json: { group } }),
+          client.api.spaces[':id'].groups[':group'].$put({
+            param: { id: spaceId, group },
+            json: { role },
+          }),
         ),
       );
     },

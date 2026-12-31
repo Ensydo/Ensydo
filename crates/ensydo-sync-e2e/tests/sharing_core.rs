@@ -601,6 +601,7 @@ fn an_address_without_an_account() {
             list: list.clone(),
             email: email("nobody"),
             locale: Some("en".into()),
+            role: None,
         },
     );
     match out {
@@ -2080,6 +2081,7 @@ fn a_list_shared_with_a_group_reaches_its_people_and_who_joins_later() {
             now,
             group: group.clone(),
             list: list.clone(),
+            role: None,
         }),
     );
     assert_eq!(
@@ -3951,7 +3953,15 @@ fn make_group(server: &Server, alice: &mut Phone, name: &str, lists: &[&String])
     for list in lists {
         let now = alice.now();
         let (group, list) = (id.clone(), (*list).clone());
-        let out = alice.groups(server, GroupsEvent::Share { now, group, list });
+        let out = alice.groups(
+            server,
+            GroupsEvent::Share {
+                now,
+                group,
+                list,
+                role: None,
+            },
+        );
         assert_eq!(out, GroupsOutcome::Done);
     }
     id

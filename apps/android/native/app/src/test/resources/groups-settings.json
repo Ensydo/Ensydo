@@ -73,7 +73,9 @@
           "id": "p1",
           "email": "dora@x.test",
           "via": "email",
-          "canWithdraw": true
+          "canWithdraw": true,
+          "looks": false,
+          "canSetRole": false
         }
       ],
       "shared": [

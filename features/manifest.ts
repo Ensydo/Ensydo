@@ -331,6 +331,7 @@ export const FEATURES: Feature[] = [
   { id: 'share.invite-by-email', title: 'Email an invitation link to someone without an account', web: 'done', android: 'done', ios: 'done' },
   { id: 'share.leave', title: 'Leave a shared list', web: 'done', android: 'done', ios: 'done' },
   { id: 'share.live', title: 'Changes by others appear live', web: 'done', android: 'done', ios: 'done' },
+  { id: 'share.look-only', title: 'Choose per person, address or group whether they can change a list or only look at it', web: 'gap:TZUZD20X', android: 'gap:TZUZD20X', ios: 'gap:TZUZD20X' },
   { id: 'share.members', title: 'Owner removes members or hands over ownership; members leave a list', web: 'done', android: 'done', ios: 'done' },
   { id: 'share.name-prompt', title: 'Asked for a name before accepting an invitation if I have none', web: 'done', android: 'done', ios: 'done' },
   { id: 'share.routines', title: 'Share routines with people', web: 'done', android: 'done', ios: 'done' },

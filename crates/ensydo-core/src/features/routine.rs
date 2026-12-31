@@ -2296,6 +2296,7 @@ async fn invite_by_email(
         list: list.to_owned(),
         email: address.to_owned(),
         locale,
+        role: None,
     };
     flows.run(Rc::clone(engine), bridge, event).await
 }

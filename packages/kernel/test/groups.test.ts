@@ -15,6 +15,7 @@ import {
   readGroups,
   renameGroup,
   sealGroupName,
+  setGroupRole,
   shareWithGroup,
   withdrawPendingFromGroup,
 } from '@ensydo/kernel/groups';
@@ -53,6 +54,12 @@ class Groups {
   /** Requests to join a group, by invitee (servers without user discovery) */
   requests = new Map<string, GroupRequest[]>();
   seq = 0;
+  /** `list:group`: the group's people only look at it (TZUZD20X) */
+  looks = new Set<string>();
+  /** A server from before the role: it shares a list with a group for changing, and says nothing */
+  old = false;
+  /** Lists whose role for a group was changed, in order */
+  roleCalls: string[] = [];
 
   constructor(readonly world: World) {}
 
@@ -71,6 +78,7 @@ class Groups {
         .map(([space, addedBy]) => ({
           id: space,
           addedBy,
+          ...(this.looks.has(`${space}:${id}`) ? { role: 'viewer' as const } : {}),
           missing: [...g.members.keys()].filter(
             (u) =>
               !this.world.roleOf(space, u) &&
@@ -107,6 +115,8 @@ class Groups {
           kind: 'invite' as const,
           sealed: sh.sealed,
           from: world.users.get(me)!,
+          // As the server: what the list's link with the group says.
+          ...(this.looks.has(`${sh.spaceId}:${id}`) ? { role: 'viewer' as const } : {}),
         }));
         // The invitation takes the place of an invitation by email.
         const email = world.users.get(req.to)!.email;
@@ -129,7 +139,7 @@ class Groups {
         if (!i) return false;
         this.invites = this.invites.filter((x) => x !== i);
         this.groups.get(i.groupId)!.members.set(me, { sealed: i.sealed, by: i.from.id });
-        for (const sh of i.shares) world.addMember(sh.spaceId, me);
+        for (const sh of i.shares) world.spaces.get(sh.spaceId)!.set(me, sh.role ?? 'editor');
         return true;
       },
       remove: async (id, user) => {
@@ -139,12 +149,25 @@ class Groups {
       end: async (id) => {
         this.groups.delete(id);
       },
-      link: async (space, id) => {
+      link: async (space, id, role) => {
         if (!this.links.has(id)) this.links.set(id, new Map());
-        if (!this.links.get(id)!.has(space)) this.links.get(id)!.set(space, me);
+        const links = this.links.get(id)!;
+        if (!links.has(space)) {
+          links.set(space, me);
+          if (role === 'viewer' && !this.old) this.looks.add(`${space}:${id}`);
+        }
+        // As the server: it says the role when asked for one, or when they only look.
+        if (this.looks.has(`${space}:${id}`)) return 'viewer';
+        return role && !this.old ? 'editor' : null;
+      },
+      setRole: async (space, id, role) => {
+        this.roleCalls.push(space);
+        if (role === 'viewer') this.looks.add(`${space}:${id}`);
+        else this.looks.delete(`${space}:${id}`);
       },
       unlink: async (space, id) => {
         this.links.get(id)?.delete(space);
+        this.looks.delete(`${space}:${id}`);
       },
       invitePending: async (id, email) => {
         this.pending = this.pending.filter((p) => !(p.group === id && p.email === email));
@@ -194,11 +217,12 @@ class Groups {
           return { ...m, direct: !g, groups: g ? [g] : [] };
         }),
         ...(groups.length ? { groups } : {}),
+        viewerGroups: groups.filter((g) => this.looks.has(`${space}:${g}`)),
       };
     };
-    p.s.api.linkGroup = async (space, group) => {
+    p.s.api.linkGroup = async (space, group, role) => {
       if (!this.groups.get(group)?.members.has(p.id)) throw new Error('404');
-      await this.api(p.id).link(space, group);
+      return this.api(p.id).link(space, group, role);
     };
     const makeOwner = p.s.api.makeOwner;
     p.s.api.makeOwner = async (space, user) => {
@@ -549,6 +573,120 @@ describe('sharing with a group', () => {
     expect(await ann.accept()).toBe(1);
     expect(await ownedInGroup(bob.s, await groupOf(bob, group))).toEqual([trip]);
     for (const p of [cy, dee]) expect(await ownedInGroup(p.s, await groupOf(p, group))).toEqual([]);
+  });
+});
+
+// @feature:share.look-only
+describe('a list shared with a group to look at only', () => {
+  type P = Awaited<ReturnType<typeof setUp>>['people'][0];
+  const listOf = async (p: P, id: string) => (await p.lists()).find((l) => l.id === id)!;
+
+  /** Ann's group with Bob in it, and her area Home with Trip inside. */
+  async function home() {
+    const { world, g, people } = await setUp(['ann', 'bob', 'cy']);
+    const [ann, bob, cy] = people as [P, P, P];
+    const group = await createGroup(ann.s, ann.groups, 'Family');
+    const join = async (p: P) => {
+      await inviteToGroup(ann.s, ann.groups, await ann.lists(), await groupOf(ann, group), p.info);
+      const [i] = (await readGroups(p.s, await p.groups.list())).invitations;
+      await acceptGroupInvitation(p.s, p.groups, i!, false);
+    };
+    await join(bob);
+    const area = await createArea(ann.engine, { name: 'Home', order: 'a0' });
+    const trip = await createList(ann.engine, { name: 'Trip', order: 'a1' });
+    await nestList(ann.s, await ann.lists(), await listOf(ann, trip), area);
+    const share = async (list: string, role?: 'editor' | 'viewer') =>
+      shareWithGroup(
+        ann.s,
+        ann.groups,
+        await ann.lists(),
+        await listOf(ann, list),
+        await groupOf(ann, group),
+        role,
+      );
+    return { world, g, ann, bob, cy, group, join, area, trip, share };
+  }
+
+  it('brings its people in to look, in the lists inside too, whoever joins later as well', async () => {
+    const { world, g, ann, bob, cy, group, join, area, trip, share } = await home();
+    await share(area, 'viewer');
+    await bob.accept();
+    await bob.housekeeping(); // Trip comes along, unasked.
+    await join(cy);
+    for (const p of [bob, cy])
+      for (const list of [area, trip]) expect(world.roleOf(list, p.id)).toBe('viewer');
+    expect([...g.looks].sort()).toEqual([`${area}:${group}`, `${trip}:${group}`].sort());
+
+    // A list put inside later: the same, and for someone in the area directly, their own role.
+    const dee = g.wire(await world.user('dee'));
+    await inviteToList(ann.s, await ann.lists(), await listOf(ann, area), dee.info, 'editor');
+    await dee.accept();
+    const later = await createList(ann.engine, { name: 'Later', order: 'a2' });
+    await nestList(ann.s, await ann.lists(), await listOf(ann, later), area);
+    for (const p of [bob, cy, dee]) await p.accept();
+    expect(world.roleOf(later, bob.id)).toBe('viewer');
+    expect(world.roleOf(later, cy.id)).toBe('viewer');
+    expect(world.roleOf(later, dee.id)).toBe('editor');
+    expect(g.looks.has(`${later}:${group}`)).toBe(true);
+  });
+
+  it('is not shared at all by a server from before the role, and a link from before stays', async () => {
+    const { world, g, group, trip, share } = await home();
+    g.old = true;
+    await expect(share(trip, 'viewer')).rejects.toThrow('look_only_unsupported');
+    expect(g.links.get(group)!.has(trip)).toBe(false);
+    expect(world.shares.filter((s) => s.spaceId === trip)).toEqual([]);
+    // Shared for changing before: its people are in the list through it.
+    await share(trip);
+    await expect(share(trip, 'viewer')).rejects.toThrow('look_only_unsupported');
+    expect(g.links.get(group)!.has(trip)).toBe(true);
+  });
+
+  it('a list put inside is never shared for changing where the server can’t note the role', async () => {
+    const { world, g, ann, bob, area, share } = await home();
+    await share(area, 'viewer');
+    await bob.accept();
+    g.old = true;
+    const later = await createList(ann.engine, { name: 'Later', order: 'a2' });
+    await nestList(ann.s, await ann.lists(), await listOf(ann, later), area);
+    await bob.accept();
+    expect(world.roleOf(later, bob.id)).toBe('viewer');
+  });
+
+  it('a list put inside while the area’s people can’t be read invites nobody', async () => {
+    const { world, ann, area, share } = await home();
+    await share(area, 'viewer');
+    const before = world.shares.length;
+    const members = ann.s.api.members;
+    ann.s.api.members = async (id) => {
+      if (id === area) throw new Error('offline');
+      return members(id);
+    };
+    const later = await createList(ann.engine, { name: 'Later', order: 'a2' });
+    await nestList(ann.s, await ann.lists(), await listOf(ann, later), area);
+    expect(world.shares.length).toBe(before);
+    // Nor someone whose role the server leaves out.
+    ann.s.api.members = async (id) => {
+      const res = await members(id);
+      const people = res.members.map(({ role: _, ...m }) => m) as typeof res.members;
+      return { ...res, members: people, invited: [] };
+    };
+    const last = await createList(ann.engine, { name: 'Last', order: 'a3' });
+    await nestList(ann.s, await ann.lists(), await listOf(ann, last), area);
+    expect(world.shares.length).toBe(before);
+  });
+
+  it('the owner changes the role for the area and what is theirs inside it', async () => {
+    const { g, ann, group, area, trip, share } = await home();
+    await share(area);
+    const set = async (role: 'editor' | 'viewer') =>
+      setGroupRole(ann.s, ann.groups, await ann.lists(), area, await groupOf(ann, group), role);
+    await set('viewer');
+    // What's inside first: a stop in between leaves no list inside open wider than its area.
+    expect(g.roleCalls).toEqual([trip, area]);
+    expect(g.looks.size).toBe(2);
+    await set('editor');
+    expect(g.looks.size).toBe(0);
   });
 });
 
