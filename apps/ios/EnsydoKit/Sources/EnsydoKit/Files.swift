@@ -51,6 +51,8 @@ public struct Upload: Hashable, Sendable, Identifiable {
   public let file: Picked
   /// The attachment whose place it takes: an edited picture's original.
   var replaces: String?
+  /// When it was added, for one an import brought (`Taken.importedAt`).
+  var importedAt: String?
   /// 0 to 1, of what the network has to send.
   public var share = 0.0
   /// Why it failed, the core's code; nil while it's under way. It stays, to be tried again.
@@ -108,7 +110,11 @@ public struct CommentFiles: Hashable, Sendable {
   /// Told when the first upload begins and when the last one ended: the app asks iOS for time to
   /// finish once it's left.
   @ObservationIgnored var onBusy: (@MainActor (Bool) -> Void)?
-  @ObservationIgnored private var busy = false
+  @ObservationIgnored private(set) var busy = false
+  /// What an import brought, on its way up one at a time; and how often each went again by itself.
+  @ObservationIgnored private var brought: [Upload] = []
+  @ObservationIgnored private var goingUp = false
+  @ObservationIgnored private var tries: [String: Int] = [:]
   /// Told which plaintext files a transfer that ended had open.
   @ObservationIgnored var onEnded: (@MainActor ([String]) -> Void)?
   /// Sends a `files` event; false when no core takes it.
@@ -185,6 +191,8 @@ public struct CommentFiles: Hashable, Sendable {
     let purpose: Purpose
     /// `Upload.replaces`.
     var replaces: String?
+    /// For one an import brought: when it was added, the same in every import, so it's on its note once.
+    var importedAt: String?
   }
 
   /// Keeps a photo or scan made here, there until it's attached (`offerLeft`).
@@ -304,7 +312,7 @@ public struct CommentFiles: Hashable, Sendable {
   }
 
   /// What's left of one whose editor went: with the task's files, to be tried again.
-  func offer(_ file: Picked, for purpose: Purpose, replaces: String?) {
+  func offer(_ file: Picked, for purpose: Purpose, replaces: String?, importedAt: String? = nil) {
     guard !forgotten else { return }
     if purpose.comment {
       comments[purpose.task, default: CommentFiles()].files.append(file)
@@ -312,16 +320,17 @@ public struct CommentFiles: Hashable, Sendable {
       uploads.append(
         Upload(
           id: UUID().uuidString, item: purpose.task, file: file, replaces: replaces,
-          problem: "interrupted"))
+          importedAt: importedAt, problem: "interrupted"))
     }
   }
 
   /// Takes over a file that lies elsewhere in the app's reach, moved and not copied: it's either
   /// there or here, and stays there if anything fails. Kept as a photo taken here is, until it's
   /// attached.
-  nonisolated func take(over file: URL, as name: String, name shown: String, type: String, for purpose: Purpose)
-    -> Picked?
-  {
+  nonisolated func take(
+    over file: URL, as name: String, name shown: String, type: String, for purpose: Purpose,
+    importedAt: String? = nil
+  ) -> Picked? {
     let id = name + ".taken"
     let (to, note) = (takenPlace(name), note(id))
     do {
@@ -333,7 +342,8 @@ public struct CommentFiles: Hashable, Sendable {
         try FileManager.default.setAttributes(
           [.protectionKey: FileProtectionType.completeUnlessOpen], ofItemAtPath: file.path)
       #endif
-      try JSONEncoder().encode(Taken(name: shown, type: type, purpose: purpose))
+      try JSONEncoder().encode(
+        Taken(name: shown, type: type, purpose: purpose, importedAt: importedAt))
         .write(to: note, options: [.atomic, Transfers.protection])
       // Last: it's the only one there is, so nothing may fail after it.
       try FileManager.default.moveItem(at: file, to: to)
@@ -381,7 +391,7 @@ public struct CommentFiles: Hashable, Sendable {
     for (file, its) in left {
       let purpose = its.purpose
       if purpose != .newTask {
-        offer(file, for: purpose, replaces: its.replaces)
+        offer(file, for: purpose, replaces: its.replaces, importedAt: its.importedAt)
       } else if let at = new.firstIndex(where: { $0.id == its.replaces }) {
         // The one it was drawn on.
         letGo([new[at]])
@@ -465,6 +475,121 @@ public struct CommentFiles: Hashable, Sendable {
     tellBusy()
   }
 
+  /// The pictures and files an import has for its notes: each is first kept on this phone, as a photo
+  /// taken here is (`write` unpacks it by its place in the import; `kept` tells how many are), then
+  /// they go up behind, one at a time. Gives back how many couldn't be kept. One that waits here from
+  /// an import before isn't brought twice.
+  // @feature:import.google-keep
+  func bring(
+    _ all: [KeepAttach], _ write: @escaping @Sendable (_ entry: String, URL) throws -> Void,
+    kept: (Int) -> Void
+  ) async -> Int {
+    var failed = 0
+    for (i, one) in all.enumerated() {
+      guard !forgotten else { break }
+      let here = (uploads + brought).contains { $0.item == one.item && $0.importedAt == one.addedAt }
+      if !here {
+        if let file = await unpacked(one, write) {
+          brought.append(
+            Upload(id: UUID().uuidString, item: one.item, file: file, importedAt: one.addedAt))
+        } else {
+          failed += 1
+        }
+      }
+      kept(i + 1)
+    }
+    tellBusy()
+    Task { await goUp() }
+    return failed
+  }
+
+  /// Unpacked elsewhere first: half a file would be offered as the picture.
+  nonisolated private func unpacked(
+    _ one: KeepAttach, _ write: @Sendable (String, URL) throws -> Void
+  ) async -> Picked? {
+    let name = UUID().uuidString
+    let at = folder.appendingPathComponent(name + ".unpacked")
+    defer { try? FileManager.default.removeItem(at: at) }
+    guard fits(Int64(KeepTakeout.maxFile)), (try? Self.plain(folder)) != nil,
+      (try? write(one.entry, at)) != nil
+    else { return nil }
+    return take(
+      over: at, as: name, name: one.name, type: one.kind, for: .init(task: one.item, comment: false),
+      importedAt: one.addedAt)
+  }
+
+  /// So much is left for the rest of the phone.
+  nonisolated private static let room: Int64 = 200 << 20
+
+  /// Whether another file of so many bytes fits.
+  nonisolated private func fits(_ bytes: Int64) -> Bool {
+    let facts = try? FileManager.default.attributesOfFileSystem(
+      forPath: taken.deletingLastPathComponent().path)
+    guard let free = (facts?[.systemFreeSize] as? NSNumber)?.int64Value else { return true }
+    return free > bytes + Self.room
+  }
+
+  /// Sends what an import brought, one at a time. One the server refuses stays behind alone; after any other
+  /// trouble the rest wait for the next sync.
+  private func goUp() async {
+    guard !goingUp else { return }
+    goingUp = true
+    defer {
+      goingUp = false
+      tellBusy()
+    }
+    while !brought.isEmpty, !forgotten {
+      let upload = brought.removeFirst()
+      uploads.append(upload)
+      let end = await run(upload.id, Self.event(upload))
+      if end["code"] == "not_open" { change(upload.id) { $0.problem = "not_open" } }
+      guard end["outcome"] == "attached" || end["code"] == "cancelled" else {
+        tries[upload.file.id, default: 0] += 1
+        if let code = end["code"]?.string, Self.refused.contains(code) { continue }
+        for one in brought {
+          var one = one
+          one.problem = "interrupted"
+          uploads.append(one)
+        }
+        brought = []
+        break
+      }
+    }
+  }
+
+  /// The server says these however often it's asked.
+  private static let refused: Set<String> = ["no_access", "too_large", "quota", "too_many_files"]
+
+  /// How many an import brought that aren't among the `uploads` yet.
+  var behind: Int { brought.count }
+
+  /// After a sync: what an import brought and didn't go up goes now. One that failed a few times, or
+  /// that the server refused, waits for a tap on its card.
+  func goUpAgain() {
+    guard !goingUp, !forgotten else { return }
+    let again = uploads.filter {
+      guard $0.importedAt != nil, let problem = $0.problem else { return false }
+      return !Self.refused.contains(problem) && tries[$0.file.id, default: 0] < 5
+    }
+    guard !again.isEmpty else { return }
+    let ids = Set(again.map(\.id))
+    uploads.removeAll { ids.contains($0.id) }
+    brought += again.map { old in
+      Upload(id: UUID().uuidString, item: old.item, file: old.file, importedAt: old.importedAt)
+    }
+    tellBusy()
+    Task { await goUp() }
+  }
+
+  /// `once`: brought again, it's there once.
+  private static func event(_ upload: Upload) -> [String: JSON] {
+    [
+      "event": "attach", "addedAt": JSON(upload.importedAt), "once": true,
+      "item": .string(upload.item), "source": .string(upload.file.id), "size": .int(upload.file.size),
+      "name": .string(upload.file.name), "kind": .string(upload.file.type),
+    ]
+  }
+
   /// An edited picture takes the place of attachment `id`, which goes only once this one is there.
   // @feature:attachments.edit-picture
   public func replace(_ id: String, on item: String, with file: Picked) {
@@ -490,7 +615,9 @@ public struct CommentFiles: Hashable, Sendable {
   }
 
   private func tellBusy() {
-    let now = uploads.contains { $0.problem == nil } || comments.values.contains(where: \.sending)
+    let now =
+      goingUp || !brought.isEmpty || uploads.contains { $0.problem == nil }
+      || comments.values.contains(where: \.sending)
     guard now != busy else { return }
     busy = now
     onBusy?(now)
@@ -499,6 +626,12 @@ public struct CommentFiles: Hashable, Sendable {
   public func retry(_ upload: Upload) {
     guard upload.problem != nil, uploads.contains(where: { $0.id == upload.id }) else { return }
     uploads.removeAll { $0.id == upload.id }
+    if upload.importedAt != nil {
+      brought.append(
+        Upload(id: UUID().uuidString, item: upload.item, file: upload.file, importedAt: upload.importedAt))
+      Task { await goUp() }
+      return
+    }
     // The original went meanwhile: what was made of it is a file of its own.
     if let id = upload.replaces, upload.problem != "not_found" {
       replace(id, on: upload.item, with: upload.file)
@@ -735,6 +868,7 @@ public struct CommentFiles: Hashable, Sendable {
         }
       }
       for i in uploads.indices where uploads[i].item == from { uploads[i].item = task }
+      for i in brought.indices where brought[i].item == from { brought[i].item = task }
       if let problem = problems.removeValue(forKey: from), problems[task] == nil { problems[task] = problem }
     }
   }
@@ -787,6 +921,7 @@ public struct CommentFiles: Hashable, Sendable {
     let left = waiting
     waiting = [:]
     uploads = []
+    brought = []
     comments = [:]
     problems = [:]
     tellBusy()

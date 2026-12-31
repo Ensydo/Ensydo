@@ -511,7 +511,8 @@ public final class Session {
         driver.read(reader, input).map { Data($0.utf8) }
       }.value
     },
-    start: { [weak self] in await self?.run($0, call: "import") ?? Self.closed },
+    start: { [weak self] in await self?.run($0, call: $1) ?? Self.closed },
+    bring: { [weak self] in await self?.files.bring($0, $1, kept: $2) ?? $0.count },
     imported: { [weak self] in self?.send("settings", "startDone", ["ids": ["import"]]) },
     ask: todoist)
   @ObservationIgnored public private(set) lazy var feedback = Feedback(
@@ -1260,7 +1261,7 @@ public final class Session {
   /// The store being emptied for good, while the core does it.
   static let leaving = "leaving"
   private static let sessionGone: Set = ["unauthenticated", "http_401"]
-  private static let quiet: Set = ["sync", "import", "feedback", "feedbackThreads", "guide", "tips", "usage",
+  private static let quiet: Set = ["sync", "import", "keep", "feedback", "feedbackThreads", "guide", "tips", "usage",
     "report", "plan", "remindersUploaded",
   ]
   private static let codeAgain: Set = ["wrong_code", "unreachable"]
@@ -1291,7 +1292,7 @@ public final class Session {
     guard phase == .open, kept?.store == profile.store, !lettingGo else { return .failed("busy") }
     // Shares go to it again, unless it's gone.
     defer { offerShares() }
-    let open = shared + files.uploads.count + files.comments.values.reduce(0) { $0 + $1.files.count }
+    let open = shared + files.uploads.count + files.behind + files.comments.values.reduce(0) { $0 + $1.files.count }
       + unaddedFiles(in: profile.store).count
     guard force || dropping || open == 0 else { return .files(open) }
     lettingGo = true
@@ -2575,6 +2576,7 @@ public final class Session {
         leftOut = false
         if error == nil {
           filesAgain()
+          files.goUpAgain()
           usageSynced()
           planSynced()
           remindersSynced()

@@ -3,7 +3,7 @@ import Observation
 
 /// Where tasks can come from.
 public enum ImportSource: String, CaseIterable, Identifiable, Sendable {
-  case ticktick, google, todoist, ics, pasted
+  case ticktick, google, keep, todoist, ics, pasted
   public var id: Self { self }
 }
 
@@ -70,6 +70,33 @@ public struct FoundInTodoist: Hashable, Sendable, Decodable {
   public let clashes: [Clash]
 }
 
+/// What a Takeout holds of Google Keep (the core's `KeepPreview`).
+public struct FoundInKeep: Hashable, Sendable, Decodable {
+  /// Notes, or parts of them, that can't come in: why, how many, and the first few by name.
+  public struct Left: Hashable, Sendable, Decodable {
+    public let why: String
+    public let count: Int
+    public let names: [String]
+  }
+  public let notes: Int
+  public let checklists: Int
+  public let archived: Int
+  public let labels: Int
+  public let pictures: Int
+  public let files: Int
+  public let left: [Left]
+  public var count: Int { notes + checklists }
+}
+
+/// A picture to put on a note that's here now (the core's `KeepAttach`): at `entry` in the zip.
+struct KeepAttach: Hashable, Sendable, Decodable {
+  let item: String
+  let entry: String
+  let name: String
+  let kind: String
+  let addedAt: String
+}
+
 /// What pasted text reads as.
 public struct PastedTasks: Hashable, Sendable, Decodable {
   public struct Start: Hashable, Sendable, Decodable {
@@ -112,6 +139,8 @@ public final class Importer {
     public let source: ImportSource
     public fileprivate(set) var done: Int
     public fileprivate(set) var total: Int
+    /// The notes are here: it counts their pictures and files now.
+    public fileprivate(set) var files = false
   }
   public struct Ended: Hashable, Sendable {
     public let source: ImportSource
@@ -121,6 +150,20 @@ public final class Importer {
     public let error: String?
     /// The list pasted tasks went into.
     public let into: String?
+    /// Of Google Keep: notes that were here already, and the pictures and files that go up behind
+    /// and that couldn't be kept.
+    public fileprivate(set) var already = 0
+    public fileprivate(set) var coming = 0
+    public fileprivate(set) var filesFailed = 0
+  }
+  /// Google Keep's page.
+  public struct Keep: Hashable, Sendable {
+    public fileprivate(set) var reading = false
+    /// The files without a note in them, by name.
+    public fileprivate(set) var not: [String] = []
+    public fileprivate(set) var found: FoundInKeep?
+    /// Its notes were sent to come in: only what stays out is still shown.
+    public fileprivate(set) var sent = false
   }
   /// The files' page.
   public struct Picked: Hashable, Sendable {
@@ -153,6 +196,7 @@ public final class Importer {
   public private(set) var running: Running?
   public private(set) var ended: Ended?
   public private(set) var picked: Picked?
+  public private(set) var keep = Keep()
   public private(set) var text = ""
   public private(set) var pasted: PastedTasks?
   public private(set) var readingTodoist = false
@@ -162,10 +206,12 @@ public final class Importer {
   public private(set) var todoistMerge: Set<String> = []
 
   /// What the core's readers can be asked, as the driver's methods.
-  enum Reader: Sendable { case file, pasted, todoist }
+  enum Reader: Sendable { case file, pasted, todoist, keep }
 
   /// Of the files found, as the event sends them again; dropped once imported.
   @ObservationIgnored private var files: JSON = []
+  /// The Takeout read, whose zips are open as long as it's here, and what the event sends of it.
+  @ObservationIgnored private var takeout: (KeepTakeout, JSON)?
   /// The account read, likewise.
   @ObservationIgnored private var account: JSON?
   /// Counts what was picked, typed and read: what an earlier one finds is dropped.
@@ -177,17 +223,25 @@ public final class Importer {
 
   @ObservationIgnored private let now: @MainActor () -> JSON
   @ObservationIgnored private let read: @MainActor (Reader, JSON) async -> Data?
-  @ObservationIgnored private let start: @MainActor (JSON) async -> Note
+  /// With the call that answers it.
+  @ObservationIgnored private let start: @MainActor (JSON, String) async -> Note
+  /// `Files.bring`.
+  typealias Bring = @MainActor (
+    [KeepAttach], @escaping @Sendable (String, URL) throws -> Void, (Int) -> Void
+  ) async -> Int
+  @ObservationIgnored private let bring: Bring
   /// An import went through.
   @ObservationIgnored private let imported: () -> Void
   @ObservationIgnored private let ask: Todoist.Ask
 
   init(
     now: @escaping @MainActor () -> JSON, read: @escaping @MainActor (Reader, JSON) async -> Data?,
-    start: @escaping @MainActor (JSON) async -> Note, imported: @escaping () -> Void,
+    start: @escaping @MainActor (JSON, String) async -> Note, bring: @escaping Bring,
+    imported: @escaping () -> Void,
     ask: @escaping Todoist.Ask = Todoist.online
   ) {
     (self.now, self.read, self.start, self.imported, self.ask) = (now, read, start, imported, ask)
+    self.bring = bring
   }
 
   /// The session closed.
@@ -199,6 +253,7 @@ public final class Importer {
     (running, ended, picked, pasted) = (nil, nil, nil, nil)
     (text, readingTodoist, todoist, todoistProblem) = ("", false, nil, nil)
     (files, account, todoistMerge) = ([], nil, [])
+    (takeout, keep) = (nil, Keep())
   }
 
   private func found<T: Decodable & Sendable>(_ reader: Reader, _ input: JSON) async -> T? {
@@ -264,6 +319,75 @@ public final class Importer {
     files = []
     picked = Picked(source: page.source)
     await run(event, page.source, total: page.tasks)
+  }
+
+  // MARK: Google Keep
+
+  /// Reads the Takeout picked, as one zip or several, or the notes' files taken out of it.
+  // @feature:import.google-keep
+  public func openKeep(_ urls: [URL], _ words: KeepWords) async {
+    guard !urls.isEmpty else { return }
+    picks += 1
+    let pick = picks
+    takeout = nil
+    keep = Keep(reading: true)
+    clear(.keep)
+    let (read, input) = await Task.detached(priority: .userInitiated) {
+      let read = KeepTakeout(urls)
+      return (read, read.input(words))
+    }.value
+    guard pick == picks else { return }
+    let found: FoundInKeep? = await found(.keep, input)
+    guard pick == picks else { return }
+    if found != nil { takeout = (read, input) }
+    keep = Keep(not: found == nil ? urls.map(\.lastPathComponent) : read.unread, found: found)
+  }
+
+  /// The page is gone: a Takeout read and not brought in is closed.
+  public func closeKeep() {
+    guard keep.reading || takeout != nil else { return }
+    picks += 1
+    (takeout, keep) = (nil, Keep())
+  }
+
+  /// Brings the notes in, then keeps their pictures and files here, which go up behind.
+  public func importKeep() async {
+    guard running == nil, let (takeout, input) = takeout, let found = keep.found, found.count > 0
+    else { return }
+    self.takeout = nil
+    keep.sent = true
+    let mine = life
+    ended = nil
+    running = Running(source: .keep, done: 0, total: found.count)
+    let end = await start(
+      ["feature": "import", "event": "keep", "now": now(), "input": input], "keep")
+    guard mine == life else { return }
+    guard case .done(let call, let error) = end else {
+      running = nil
+      return
+    }
+    // What came in before it stopped has its pictures too.
+    let attach = (call["attach"]?.array ?? []).compactMap { one -> KeepAttach? in
+      guard let item = one["item"]?.string, let entry = one["entry"]?.string,
+        let name = one["name"]?.string, let addedAt = one["addedAt"]?.string
+      else { return nil }
+      return KeepAttach(
+        item: item, entry: entry, name: name, kind: one["kind"]?.string ?? "", addedAt: addedAt)
+    }
+    var failed = 0
+    if !attach.isEmpty {
+      running = Running(source: .keep, done: 0, total: attach.count, files: true)
+      failed = await bring(attach, { try takeout.write($0, to: $1) }) { [self] in
+        running?.done = $0
+      }
+      guard mine == life else { return }
+    }
+    running = nil
+    ended = Ended(
+      source: .keep, lists: Int(call["lists"]?.int ?? 0), tasks: Int(call["notes"]?.int ?? 0),
+      error: error, into: nil, already: Int(call["already"]?.int ?? 0),
+      coming: attach.count - failed, filesFailed: failed)
+    if error == nil { imported() }
   }
 
   // MARK: Pasted text
@@ -361,7 +485,7 @@ public final class Importer {
     let mine = life
     ended = nil
     running = Running(source: source, done: 0, total: total)
-    let end = await start(event)
+    let end = await start(event, "import")
     guard mine == life else { return false }
     running = nil
     guard case .done(let call, let error) = end else { return false }
@@ -374,6 +498,7 @@ public final class Importer {
 
   // @feature:import.progress
   func progressed(_ done: Int, of total: Int) {
+    guard running?.files != true else { return }
     running?.done = done
     running?.total = total
   }
