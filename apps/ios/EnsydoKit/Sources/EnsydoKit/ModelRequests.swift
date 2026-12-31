@@ -23,7 +23,12 @@ final class ModelRequests: Sendable {
     let text: String
   }
 
-  private let running = Mutex<[Int64: Task<Void, Never>]>([:])
+  private struct Running {
+    var all: [Int64: Task<Void, Never>] = [:]
+    var closed = false
+  }
+
+  private let running = Mutex(Running())
   private let look: @Sendable (String) async -> [Address]
   private let seconds: TimeInterval
 
@@ -41,20 +46,30 @@ final class ModelRequests: Sendable {
     guard op["op"] == "send", let number = op["request"]?.int, let request = Request(op, bytes) else {
       return answered(Driver.failed("model: unreadable"))
     }
-    running.withLock { all in
-      all[number] = Task { [self] in
+    let taken = running.withLock { running in
+      if running.closed { return false }
+      running.all[number] = Task { [self] in
         let answer = await answer(request)
-        _ = running.withLock { $0.removeValue(forKey: number) }
+        _ = self.running.withLock { $0.all.removeValue(forKey: number) }
         answered(answer)
       }
+      return true
     }
+    if !taken { answered(Driver.failed("model: closed")) }
   }
 
   /// Breaks a request off; it's answered with a failure.
-  func cancel(_ number: Int64) { running.withLock { $0[number] }?.cancel() }
+  func cancel(_ number: Int64) { running.withLock { $0.all[number] }?.cancel() }
 
-  /// Breaks all of them off: the core they answer is closing.
-  func close() { for one in running.withLock({ Array($0.values) }) { one.cancel() } }
+  /// Breaks all of them off and takes up no more: the core they answer is closing. It still gets the
+  /// store's answers (Driver.swift), and may ask for a request after them.
+  func close() {
+    let all = running.withLock { running in
+      running.closed = true
+      return Array(running.all.values)
+    }
+    for one in all { one.cancel() }
+  }
 
   private struct Request {
     let method: String

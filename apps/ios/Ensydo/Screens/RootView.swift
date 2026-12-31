@@ -436,10 +436,13 @@ private struct Tabs: View {
     .sheet(item: $routine.routine) {
       RoutineSheet(id: $0.id, hub: session.hub).says().tint(Tone.primaryText)
     }
-    .sheet(item: $ways.start) {
+    // (A task tapped in Ask opens once Ask is gone.)
+    .sheet(item: $ways.start, onDismiss: { card.dayClosed() }) {
       switch $0 {
       case .settings(let page): AccountView(page: page).environment(ways).says()
       case .task(let inbox): AddSheet(from: .list(inbox), session: session) { _ in }
+      case .ask:
+        AskSheet().environment(card).environment(ways).says().tint(Tone.primaryText)
       }
     }
     .says(above: 72 + ways.bar, besidePlus: ways.bar == 0, news: true, ways: ways)
@@ -479,6 +482,7 @@ private struct Tabs: View {
       ways.pages[.browse] = [place]
     }
     .onAppear {
+      if Launch.asking { ways.start = .ask }
       let places: [String: Place] = [
         "search": .search, "activity": .activity, "completed": .completed, "archive": .archive, "trash": .trash,
         "drafts": .drafts,

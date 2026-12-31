@@ -9,6 +9,7 @@ struct SearchView: View {
   @State private var words = Launch.search ?? ""
   @State private var filters: [SearchResults.Filter] = []
   @State private var typing = false
+  @AppStorage(DevSwitch.ask, store: Launch.looks) private var asks = Launch.asks
   /// With nothing typed: all there is, not only the first few.
   @State private var more = false
   @Environment(Ways.self) private var ways
@@ -95,7 +96,12 @@ struct SearchView: View {
   /// The commands what's typed asks for; none while filtering.
   // @feature:views.command-palette
   private var commands: [SearchCommands.Command] {
-    filters.isEmpty ? finder.commands.found(words) { Self.about($0)?.name } : []
+    guard filters.isEmpty else { return [] }
+    // @feature:ask.ask
+    let all = SearchCommands(finder.commands.commands + (asks ? [.ask] : []))
+    return all.found(words) { $0 == .ask ? ["ai", "ki", "ask", "fragen"] : [] } label: {
+      Self.about($0)?.name
+    }
   }
 
   @ViewBuilder private func list(_ commands: [SearchCommands.Command]) -> some View {
@@ -122,6 +128,7 @@ struct SearchView: View {
     switch command {
     case .newTask: return (String(localized: "New task"), .add)
     case .settings: return (String(localized: "Open Settings"), .settings)
+    case .ask: return (String(localized: "Ask about your tasks"), .ask)
     case .go("today"): return to(String(localized: "Today"), .calendarCheck)
     case .go("upcoming"): return to(String(localized: "Upcoming"), .calendarRange)
     case .go("anytime"): return to(String(localized: "Anytime"), .area)
@@ -146,6 +153,7 @@ struct SearchView: View {
     switch command {
     case .newTask: ways.start = inbox.map { .task($0) }
     case .settings: ways.start = .settings(.all)
+    case .ask: ways.start = .ask
     case .go(let place): LastView(place).map(ways.go)
     }
   }

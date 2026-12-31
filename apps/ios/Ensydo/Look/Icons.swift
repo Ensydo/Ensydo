@@ -46,6 +46,7 @@ enum Icon: String, CaseIterable {
   case description = "notebook-text"
   case drafts = "file-pen"
   case arrow = "move-up-right"
+  case ask = "message-circle-question-mark"
   case blur = "grid-3x3"
   case box = "square"
   case crop = "crop"

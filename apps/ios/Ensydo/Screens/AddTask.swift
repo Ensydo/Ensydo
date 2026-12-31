@@ -36,6 +36,8 @@ private struct AddButton: ViewModifier {
   @State private var routine = false
   @State private var naming = false
   @State private var section = ""
+  @AppStorage(DevSwitch.ask, store: Launch.looks) private var asks = Launch.asks
+  @Environment(Ways.self) private var ways: Ways?
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var card
   @Environment(Picking.self) private var picking: Picking?
@@ -94,6 +96,8 @@ private struct AddButton: ViewModifier {
   // @feature:tasks.add-hold-menu
   /// The one used most is nearest the thumb.
   @ViewBuilder private var kinds: some View {
+    // @feature:ask.ask
+    if asks { Button { ways?.start = .ask } label: { kind("Ask", .ask) } }
     if list != nil {
       Button {
         section = ""

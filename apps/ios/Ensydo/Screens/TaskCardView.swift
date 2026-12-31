@@ -48,6 +48,7 @@ struct TaskCardView: View {
   @State private var splitting = false
   @State private var dating: WhenPage?
   @State private var tagging = false
+  @AppStorage(DevSwitch.ask, store: Launch.looks) private var asks = Launch.asks
   /// What happened to it.
   @State private var looking = false
   @State private var assigning = false
@@ -208,6 +209,10 @@ struct TaskCardView: View {
     .sheet(item: $event) { event in
       AddToCalendar(event: event) { self.event = nil }.ignoresSafeArea()
     }
+    .sheet(
+      isPresented: .init(
+        get: { session.ask.needsSetup == id }, set: { if !$0 { session.ask.needsSetup = nil } })
+    ) { AskSetupSheet() }
     .sheet(isPresented: $looking) { TaskActivitySheet(id, hub: session.hub) }
     .sheet(isPresented: $tagging) { TagSheet(tasks: [id], hub: session.hub).says() }
     .sheet(isPresented: $assigning) {
@@ -383,6 +388,9 @@ struct TaskCardView: View {
       if !card.subtasks.isEmpty || splitting {
         subtasks(card).padding(.top, 24)
         ExplainedTip(what: .subtask)
+      }
+      if let draft = session.ask.drafts[card.id] {
+        StepDrafts(task: card.id, draft: draft).padding(.horizontal, 12).padding(.top, 24)
       }
       if AttachmentsView.shown(card, session.files) {
         AttachmentsView(
@@ -821,6 +829,9 @@ struct TaskCardView: View {
       Button("Someday", systemImage: "sofa") { session.when(card.id, .someday) }
       if card.subtasks.isEmpty {
         Button("Add a subtask", systemImage: "plus") { split(card) }
+      }
+      if asks, !card.row.done {
+        Button("Suggest steps", systemImage: "sparkles") { session.ask.suggest(card.id) }
       }
     }
     Button("Duplicate", systemImage: "plus.square.on.square") { session.duplicate([card.id]) }
