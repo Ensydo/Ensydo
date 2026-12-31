@@ -71,6 +71,8 @@ enum Stir {
       let down: Double
       /// When it reached the app.
       let reached: Double
+      /// What it landed on, as the class of the view.
+      let on: String?
       /// When it was let go.
       var up: Double?
       /// When iOS took it for a drag.
@@ -97,7 +99,9 @@ enum Stir {
 
       func began(_ touch: UITouch) {
         let now = CACurrentMediaTime()
-        log.append(Entry(down: touch.timestamp, reached: now))
+        // Swift.: a view has a `type` of its own here (Look).
+        let on = touch.view.map { String(String(describing: Swift.type(of: $0)).prefix(60)) }
+        log.append(Entry(down: touch.timestamp, reached: now, on: on))
         if let window { lists = Self.lists(in: window) }
         last = now
         Stir.soon()
