@@ -1,16 +1,16 @@
 // @vitest-environment happy-dom
 import { DragDropManager, Draggable, defaultPreset } from '@dnd-kit/dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { calmPlugins, lightPlugins } from './dnd';
+import { lightPlugins } from './dnd';
 
 const nextFrames = () => new Promise((r) => setTimeout(r, 60));
 /** Sheets with a rule for every element: adding or removing one restyles the whole page. */
 const forEverything = () =>
   [...document.querySelectorAll('style')].filter((s) => /^\s*\*\s*\{/.test(s.textContent)).length;
 
-async function dragging(plugins: typeof calmPlugins) {
+async function dragging() {
   const element = document.body.appendChild(document.createElement('div'));
-  const manager = new DragDropManager({ plugins: plugins(defaultPreset.plugins as never) });
+  const manager = new DragDropManager({ plugins: lightPlugins(defaultPreset.plugins as never) });
   const source = new Draggable({ id: 'row', element }, manager);
   await nextFrames();
   manager.actions.start({ source, coordinates: { x: 0, y: 0 } });
@@ -29,11 +29,8 @@ describe('a drag leaves the rest of the page alone (zQK6zDIE)', () => {
     document.body.replaceChildren();
   });
 
-  it.each([
-    ['a list', lightPlugins],
-    ['the sidebar', calmPlugins],
-  ])('%s: the cursor is on the body only, and goes with the drag', async (_, plugins) => {
-    const manager = await dragging(plugins);
+  it('the cursor is on the body only, and goes with the drag', async () => {
+    const manager = await dragging();
     expect(forEverything()).toBe(0);
     expect(document.body.style.cursor).toBe('grabbing');
     const select = new Event('selectstart', { bubbles: true, cancelable: true });
@@ -51,7 +48,7 @@ describe('a drag leaves the rest of the page alone (zQK6zDIE)', () => {
 
   it("browsers that may show another cursor keep dnd-kit's rules", async () => {
     Reflect.deleteProperty(navigator, 'userAgentData');
-    const manager = await dragging(calmPlugins);
+    const manager = await dragging();
     expect(forEverything()).toBe(2);
     manager.destroy();
   });

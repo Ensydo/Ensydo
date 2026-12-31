@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { announce } from '#lib/announce.js';
+  import { refocusMoved } from '#lib/move-key.js';
+  import { lightPlugins } from '#lib/dnd.js';
   import { untrack } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { m } from '#lib/i18n.js';
@@ -122,6 +125,17 @@
   /** IDs of the open lines while dragging, and until the new order is saved */
   let dragIds = $state<string[] | null>(null);
   let dragging = false;
+  /** Puts an open line at `to` among them; false: it's there already */
+  function moveLine(id: string, to: number): boolean {
+    const updates = reorder(open, id, to);
+    if (updates.length)
+      onchange(
+        taskId,
+        { op: 'move', line: id, to },
+        Object.fromEntries(updates.map((u) => [u.id, { order: u.order }])),
+      );
+    return updates.length > 0;
+  }
   const shownOpen = $derived.by(() => {
     if (!dragIds) return open;
     const byId = new Map(open.map((i) => [i.id, i]));
@@ -216,6 +230,7 @@
 >
   <!-- Checked lines are sortables too (disabled): every row needs the provider. -->
   <DragDropProvider
+    plugins={lightPlugins}
     onDragStart={() => {
       dragLabel('checklist-drag', true);
       dragging = true;
@@ -232,15 +247,7 @@
         dragIds = null;
         return;
       }
-      const to = dragIds.indexOf(id);
-      const updates = reorder(open, id, to);
-      if (updates.length === 0) dragIds = null;
-      else
-        onchange(
-          taskId,
-          { op: 'move', line: id, to },
-          Object.fromEntries(updates.map((u) => [u.id, { order: u.order }])),
-        );
+      if (!moveLine(id, dragIds.indexOf(id))) dragIds = null;
     }}
   >
     <ul class="flex flex-col">
@@ -259,6 +266,12 @@
             else void add('', item).then((id) => (focusId = id));
           }}
           onempty={() => removeLine(item)}
+          onarrow={(step) => {
+            const to = index + step;
+            if (!open[to] || !moveLine(item.id, to)) return;
+            announce(m.moved_place({ n: to + 1, count: open.length }));
+            refocusMoved(`[data-line-id="${CSS.escape(item.id)}"] textarea`);
+          }}
           onbackspace={() => {
             const i = open.findIndex((x) => x.id === item.id);
             removeLine(item);
