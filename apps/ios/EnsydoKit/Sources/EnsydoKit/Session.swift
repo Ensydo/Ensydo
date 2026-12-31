@@ -890,7 +890,8 @@ public final class Session {
   struct Pending {
     var profile: Profile
     let http: Http
-    let email: String
+    /// Empty until the browser says whose account it is (BrowserSignIn.swift).
+    var email: String
     var challenge: String?
     /// The server let it in, and the recovery key or another device is asked for: it goes on
     /// until it's cancelled.
@@ -1239,7 +1240,8 @@ public final class Session {
       return .failed("closed")
     }
     switch result["outcome"]?.string {
-    case "signedIn":
+    case "signedIn", "handedOver":
+      if let email = result["email"]?.string { p.email = email }
       newRecoveryKey = result["recoveryKey"]?.string
       guard let userId = result["userId"]?.string, let token = result["token"]?.string else {
         dropPending()

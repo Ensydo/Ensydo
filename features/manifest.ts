@@ -35,8 +35,8 @@ export const APPS: Manifest['APPS'] = {
 // prettier-ignore
 export const FEATURES: Feature[] = [
   // Android (m6z6i52m): the login's Continue with the browser signs in and unlocks, and Play's install referrer (an invitation, or opened from the web) opens it; without the browser's key it asks for the password or a passkey instead of opening locked.
-  // iOS: links that open the app and passkeys need an associated domain, so the paid Apple account.
-  { id: 'account.app-handoff', title: 'Continue an invitation or login between the browser and the Android app', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
+  // iOS: the login's Continue with the browser, on self-hosted servers. app.ensydo.com's answer and an invitation's link open the app only with an associated domain, so the paid Apple account.
+  { id: 'account.app-handoff', title: 'Continue an invitation or login between the browser and the Android app', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.change-email', title: 'Change the email address, confirmed with a code sent to the new one', web: 'done', android: 'done', ios: 'done' },
   { id: 'account.change-password', title: 'Change the password (other devices are logged out)', web: 'done', android: 'done', ios: 'done' },
   { id: 'account.delete', title: 'Delete my account and all its data', web: 'done', android: 'done', ios: 'done' },
@@ -67,9 +67,9 @@ export const FEATURES: Feature[] = [
   { id: 'account.start-over', title: 'Delete my data and start over when password, recovery key and passkeys are all lost', web: 'done', android: 'done', ios: 'done' },
   // Android: the secret opens the authenticator app on the phone (otpauth link) or is typed; no QR code, which is for another device's camera.
   { id: 'account.two-step', title: 'Set up, manage and turn off two-factor authentication with an authenticator app and backup codes', web: 'done', android: 'done', ios: 'done' },
-  // iOS: the unlocked iPhone takes the pasted link only, no camera yet.
+  // iOS: Settings › Account scans the code or takes the pasted link; opening the app with the link needs an associated domain.
   // Android: the recovery step shows the code and link; an unlocked phone takes it through the App Link (app.ensydo.com) or Settings › Account › New device (a photo the camera app takes, or the pasted link; any server, only the one it's signed in to).
-  { id: 'account.unlock-other-device', title: 'Unlock a new device by scanning a QR code or opening a link on an unlocked device', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'account.unlock-other-device', title: 'Unlock a new device by scanning a QR code or opening a link on an unlocked device', web: 'done', android: 'done', ios: 'done' },
   // Android has no screen to unlock the data (a locked device is signed out; settings.app-lock only covers the screen): "Log in with a passkey" unlocks with its PRF output.
   { id: 'account.unlock-passkey', title: 'Unlock the data with a passkey that supports unlocking', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
   { id: 'account.unlock-password', title: 'Unlock the data on a new device with the password', web: 'done', android: 'done', ios: 'done' },
@@ -119,7 +119,7 @@ export const FEATURES: Feature[] = [
   { id: 'backup.include-attachments', title: 'Choose whether backups include attachments', web: 'done', android: 'done', ios: 'done' },
   { id: 'backup.local-setup', title: 'Turn on backups for local-only use with its recovery key', web: 'done', android: 'done', ios: 'done' },
   { id: 'backup.move-server', title: 'Move between Ensydo\'s service and a self-hosted server via backup', web: 'done', android: 'done', ios: 'done' },
-  { id: 'backup.recovery-key', title: 'Show, copy, download or save the recovery key as text or PDF', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'backup.recovery-key', title: 'Show, copy, download or save the recovery key as text or PDF', web: 'done', android: 'done', ios: 'done' },
   { id: 'backup.recovery-key-check', title: 'Periodic check that I still have my recovery key', web: 'done', android: 'done', ios: 'done' },
   { id: 'backup.recovery-key-new', title: 'Make a new recovery key', web: 'done', android: 'done', ios: 'done' },
   // Android: into a new account by restoring, then Start syncing; the account gets keys of its own (the web keeps the backup's), so backups from before the move restore as a local profile but don't merge into it (other_keys).

@@ -295,14 +295,14 @@ enum Pasteboard {
   }
 }
 
-/// Hands words on to Files, a password manager or the printer: iOS has them all behind one button.
-struct ShareWide: View {
+/// Hands something on to Files, a password manager or the printer: iOS has them all behind one button.
+struct ShareWide<Item: Transferable>: View {
   let name: LocalizedStringKey
-  let text: String
+  let item: Item
   let title: LocalizedStringKey
 
   var body: some View {
-    ShareLink(item: text, preview: SharePreview(Text(title))) {
+    ShareLink(item: item, preview: SharePreview(Text(title))) {
       Text(name).type(Typography.rowMedium).foregroundStyle(Tone.foreground)
         .frame(maxWidth: .infinity, minHeight: 48)
         .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
