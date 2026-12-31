@@ -30,13 +30,17 @@ let package = Package(
     .library(name: "EnsydoKit", targets: ["EnsydoKit"]),
     // All the share extension links: no core, no keys.
     .library(name: "EnsydoShares", targets: ["EnsydoShares"]),
+    // All the widget links: no core.
+    .library(name: "EnsydoGlance", targets: ["EnsydoGlance"]),
   ],
   targets: core + [
     .target(
       name: "EnsydoCore", dependencies: ["ensydo_core_uniffiFFI"],
       swiftSettings: [.swiftLanguageMode(.v5)], linkerSettings: link),
     .target(name: "EnsydoShares"),
-    .target(name: "EnsydoKit", dependencies: ["EnsydoCore", "EnsydoShares"]),
-    .testTarget(name: "EnsydoKitTests", dependencies: ["EnsydoKit", "EnsydoShares"]),
+    .target(name: "EnsydoGlance"),
+    .target(name: "EnsydoKit", dependencies: ["EnsydoCore", "EnsydoShares", "EnsydoGlance"]),
+    .testTarget(
+      name: "EnsydoKitTests", dependencies: ["EnsydoKit", "EnsydoShares", "EnsydoGlance"]),
   ]
 )
