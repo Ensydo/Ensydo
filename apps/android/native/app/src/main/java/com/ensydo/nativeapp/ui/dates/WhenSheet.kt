@@ -262,7 +262,7 @@ private fun TypedField(text: String, onChange: (String) -> Unit, focus: FocusReq
 @Composable
 private fun TypedReading(read: Pair<String, WhenReading?>?, line: String?, onApply: () -> Unit) {
     val c = LocalColors.current
-    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().heightIn(min = 56.dp)) {
+    Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp).fillMaxWidth().heightIn(min = 56.dp)) {
         // Still being read (a moment): the place stays, empty.
         if (read == null) return@Box
         val reading = read.second
@@ -271,15 +271,15 @@ private fun TypedReading(read: Pair<String, WhenReading?>?, line: String?, onApp
                 stringResource(R.string.when_type_none),
                 Type.body,
                 c.mutedForeground,
-                Modifier.align(Alignment.CenterStart).padding(horizontal = 14.dp).testTag("when-typed-none"),
+                Modifier.align(Alignment.CenterStart).padding(horizontal = 18.dp).testTag("when-typed-none"),
             )
             return@Box
         }
         PressBox(
             onClick = onApply,
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("when-typed"),
-            shape = RoundedCornerShape(EnsydoTokens.radius.control),
-            fill = c.accent,
+            shape = joinedShape(0, 1),
+            fill = c.item,
             pressed = c.accent,
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
