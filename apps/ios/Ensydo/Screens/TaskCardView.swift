@@ -203,7 +203,12 @@ struct TaskCardView: View {
       if !Task.isCancelled { save(typing, settled: false) }
     }
     .sheet(item: $dating) { which in
-      if let card = model.shown.model { WhenSheet(Dates(card), first: which) { session.when(id, $0) }.says() }
+      if let card = model.shown.model {
+        WhenSheet(Dates(card), first: which, grown: Launch.whole, typed: Launch.written.map { TypedDate($0) }) {
+          session.when(id, $0)
+        }
+        .says()
+      }
     }
     .sheet(item: $event) { event in
       AddToCalendar(event: event) { self.event = nil }.ignoresSafeArea()

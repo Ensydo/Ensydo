@@ -224,6 +224,8 @@ final class TypedDate {
   /// that there's no date in them.
   var asked = false
 
+  init(_ text: String = "") { self.text = text }
+
   var isEmpty: Bool { text.trimmingCharacters(in: .whitespaces).isEmpty }
   var reading: WhenReading? { read?.text == text ? read?.reading : nil }
 
