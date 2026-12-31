@@ -192,16 +192,34 @@ test(
 
     /** Every frame: the text's end (its last line) stays on the bottom row as it was, and moves on
      * smoothly (z3SpbGtv: laid out full screen its scroll was pulled back, the text jumped 400 px
-     * and the reply field below it went off the screen) */
-    const smooth = (frames: Ends[], step: number, title = false, row = 2) => {
+     * and the reply field below it went off the screen). `step`: the most it moves in a 60th of a
+     * second. A frame that took longer covers more of the way: a busy machine drew most of a glide
+     * back in one of 83 ms (AGvzrtMO). So that a long frame hides no jump, the whole way is checked
+     * too: out less than `out` and never past where it was, one way only, or with `back` out and
+     * back once. */
+    const smooth = (
+      frames: Frame[],
+      step: number,
+      out: number,
+      { title = false, row = 2, back = false } = {},
+    ) => {
       expect(frames.length, 'tracked').toBeGreaterThan(5);
-      let prev = at;
+      let prev: Frame = { ...at, t: frames[0]!.t };
+      let [far, near] = [0, Infinity];
       for (const f of frames) {
         expect(
           Math.abs(f.foot - f.last - (at.foot - at.last)),
           'the text stays on the bottom row',
         ).toBeLessThan(row);
-        expect(Math.abs(f.last - prev.last), 'no jump').toBeLessThan(step);
+        const sixtieths = Math.max(1, ((f.t - prev.t) * 60) / 1000);
+        expect(Math.abs(f.last - prev.last), 'no jump').toBeLessThan(step * sixtieths);
+        const now = f.last - at.last;
+        expect(now, 'not out further').toBeLessThan(out);
+        expect(now, 'not past where it was').toBeGreaterThan(-1);
+        if (back) expect(now, 'back, and not out again').toBeLessThan(near + 1);
+        else expect(now, 'no step back').toBeGreaterThan(far - 1);
+        far = Math.max(far, now);
+        if (now < far - 1) near = Math.min(near, now);
         // (Only a little way to full screen: its top padding barely changed.)
         if (title)
           expect(Math.abs(f.title - at.title), "the stuck title on the card's top").toBeLessThan(5);
@@ -214,8 +232,8 @@ test(
     await trackEnds(a);
     await drag(a, box.x + box.width / 2, y, y - 20, 600);
     await rested(card);
-    // (Slow: a few px a frame.)
-    smooth(await trackedEnds(a), 12, true);
+    // (Slow: a few px a frame. The text rides the card's bottom edge: up to 19 px out, and back.)
+    smooth(await trackedEnds(a), 12, 20, { title: true, back: true });
     expect(Math.abs((await ends(a)).title - at.title), 'the stuck title back').toBeLessThan(1);
     expect(Math.abs((await card.boundingBox())!.y - box.y), 'back where it rests').toBeLessThan(2);
     expect(Math.abs((await ends(a)).last - at.last), 'its text back where it was').toBeLessThan(2);
@@ -232,13 +250,16 @@ test(
     // (Its glide to full screen moves it up to ~60 px a frame; the jump was 400. The strip over the
     // grip goes first, up to ~2/3 of its top padding's change with it: a little off the bottom row
     // midway.)
-    smooth(await trackedEnds(a), 100, false, 10);
+    const full = (await ends(a)).last - at.last;
+    smooth(await trackedEnds(a), 100, full + 2, { row: 10 });
     expect(await end(), 'full screen at the end of its text').toBeLessThan(2);
     await ctx.close();
   },
 );
 
 type Ends = { last: number; foot: number; title: number };
+/** Those in one frame, and when it was (ms) */
+type Frame = Ends & { t: number };
 /**
  * Where the text's end (its last paragraph) and the bottom row are (viewport px), and the stuck
  * title from the card's drawn top (its clip's top while it morphs)
@@ -262,13 +283,13 @@ function measureEnds(): Ends {
 /** From now on, each frame: `ends`, until `trackedEnds` */
 async function trackEnds(a: Page) {
   await a.evaluate((measure) => {
-    const w = window as unknown as { ends: Ends[]; endsOn: boolean };
+    const w = window as unknown as { ends: Frame[]; endsOn: boolean };
     const m = new Function(`return (${measure})()`) as () => Ends;
     w.ends = [];
     w.endsOn = true;
-    const step = () => {
+    const step = (t: number) => {
       if (!document.querySelector('[data-float-card]') || !w.endsOn) return;
-      w.ends.push(m());
+      w.ends.push({ ...m(), t });
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -276,7 +297,7 @@ async function trackEnds(a: Page) {
 }
 function trackedEnds(a: Page) {
   return a.evaluate(() => {
-    const w = window as unknown as { ends: Ends[]; endsOn: boolean };
+    const w = window as unknown as { ends: Frame[]; endsOn: boolean };
     w.endsOn = false;
     return w.ends;
   });
