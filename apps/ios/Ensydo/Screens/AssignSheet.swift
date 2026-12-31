@@ -20,7 +20,7 @@ struct AssignSheet: View {
               Face(avatar: person.avatar, size: 28)
             }
           }
-          row(String(localized: "Unassigned"), on: !many && current == nil, id: nil) {
+          row(String(localized: "task.unassigned"), on: !many && current == nil, id: nil) {
             Glyph(.nobody, 20).foregroundStyle(Tone.mutedForeground).frame(width: 28, height: 28)
           }
         }

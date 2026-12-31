@@ -467,7 +467,7 @@ enum Words {
     // Dragged in a sorted list, it took its neighbour's.
     case "droppedDay":
       if let day = done.next {
-        String(localized: "Moved to \(due(day))")
+        String(localized: "Moved to \(dueWithin(day))")
       } else {
         String(localized: "Date removed")
       }
@@ -673,8 +673,13 @@ enum Words {
     date(iso).formatted(.dateTime.weekday(.abbreviated))
   }
 
+  /// "Moved to tomorrow, 12:30": a day and its time inside a sentence.
+  private static func dueWithin(_ fact: DateFact) -> String {
+    [within(fact), fact.time.map(time)].compactMap { $0 }.joined(separator: ", ")
+  }
+
   /// A day inside a sentence.
-  private static func within(_ fact: DateFact) -> String {
+  static func within(_ fact: DateFact) -> String {
     switch fact.word {
     case .today: String(localized: "today")
     case .tomorrow: String(localized: "tomorrow")

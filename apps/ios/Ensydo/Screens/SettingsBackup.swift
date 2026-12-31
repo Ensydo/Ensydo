@@ -332,7 +332,7 @@ struct BackupPage: View {
     ) {
       VStack(alignment: .leading, spacing: 12) {
         Text("All your data as a JSON file").foregroundStyle(Tone.foreground)
-        WideButton("Export", quiet: true) {
+        WideButton("export.action", quiet: true) {
           exporting = true
           exportFailed = false
           Task {
