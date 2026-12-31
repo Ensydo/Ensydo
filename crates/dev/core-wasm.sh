@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dir=$(cargo metadata --format-version 1 --no-deps | sed -E 's/.*"target_directory":"([^"]*)".*/\1/')
-cargo build --locked --release --target wasm32-unknown-unknown -p ensydo-core-wasm
+cargo --config ensydo-wasm/shim/size.toml build --locked --release --target wasm32-unknown-unknown -p ensydo-core-wasm
 wasm-bindgen --target nodejs --out-dir "$dir/core-wasm" \
   "$dir/wasm32-unknown-unknown/release/ensydo_core_wasm.wasm"
 # The repo root says "type": "module"; this output is CommonJS.
