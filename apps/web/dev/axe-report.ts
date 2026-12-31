@@ -29,22 +29,10 @@ export interface AxeFinding {
  * match an attribute's start). Keep this short; an entry goes when its task lands.
  */
 export const KNOWN: { rule: string; html?: string; task: string }[] = [
-  // Rows across the app: the row a button with controls inside, small inline targets, wrappers
-  // between a list and its items.
-  { rule: 'nested-interactive', task: 'bOl5nuCD' },
+  // Small inline targets: what they look like is the design's.
   { rule: 'target-size', task: 'bOl5nuCD' },
-  { rule: 'list', task: 'bOl5nuCD' },
   // The colours are chosen design values, not a derived palette.
   { rule: 'color-contrast', task: 'tZaNhhnQ' },
-  { rule: 'label-content-name-mismatch', task: 'L22w05x9' },
-  // Menu and widget roles, element by element.
-  { rule: 'aria-allowed-attr', html: 'data-tip="Checklist"', task: 'THFMQleI' },
-  { rule: 'aria-required-children', html: 'data-nav-card="places"', task: 'THFMQleI' },
-  { rule: 'aria-required-children', html: 'data-slot="dropdown-menu-conten', task: 'THFMQleI' },
-  { rule: 'aria-required-parent', html: 'fs-row', task: 'THFMQleI' },
-  { rule: 'aria-required-attr', html: 'role="separator"', task: 'THFMQleI' },
-  { rule: 'aria-required-attr', html: 'data-testid="search-input"', task: 'THFMQleI' },
-  { rule: 'scrollable-region-focusable', html: 'data-slot="command-list"', task: 'THFMQleI' },
 ];
 
 /** The KNOWN entry that covers element `i` of a finding, if any. */

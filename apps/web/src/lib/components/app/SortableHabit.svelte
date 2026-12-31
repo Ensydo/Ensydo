@@ -5,7 +5,7 @@
    * A habit is dragged by its whole card or row; its check and days still click. No keyboard
    * sensor: Enter and Space on a card open its details.
    */
-  const sensors = wholeElementSensors(':not(*)').slice(0, 1);
+  const sensors = wholeElementSensors(':not(*)');
 </script>
 
 <script lang="ts">

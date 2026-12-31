@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
+  import { moveDir } from '#lib/move-key.js';
   import { copyLink } from '#lib/copy.svelte.js';
   import { shareUrl } from '#lib/routes.js';
   import { taskKeyOf } from '#lib/task-keys.js';
@@ -15,6 +17,25 @@
 
   const ws = getWorkspace();
   const { nav, sel, shell, addBar, filter, lists, model } = ws;
+
+  /** What only working without a mouse needs (lib/keys-only): loaded with the first Tab */
+  let keysOnly: Promise<unknown> | undefined;
+  let stopKeysOnly: (() => void) | undefined;
+  let gone = false;
+  /** The last such key until it's loaded: a move pressed meanwhile is made then */
+  let firstKey: KeyboardEvent;
+  const startKeysOnly = () =>
+    import('#lib/keys-only.js').then(
+      (k) => {
+        if (!gone) stopKeysOnly = k.keysOnly(ws, firstKey);
+      },
+      // (Not there, a release came meanwhile: the next Tab asks again.)
+      () => (keysOnly = undefined),
+    );
+  onDestroy(() => {
+    gone = true;
+    stopKeysOnly?.();
+  });
 
   /** A press's click is being dropped (swallowClick) */
   let swallowing = false;
@@ -206,6 +227,10 @@
 <svelte:window
   onpointerdown={pressed}
   onkeydown={(e) => {
+    if (!stopKeysOnly && (e.key === 'Tab' || moveDir(e))) {
+      firstKey = e;
+      keysOnly ??= startKeysOnly();
+    }
     // Escape lets go of the selected tasks, unless a menu or dialog has it (the batch bar's ⋯;
     // not one still fading out after an item that kept the selection).
     if (
