@@ -18,6 +18,7 @@
   import BottomSheet from './BottomSheet.svelte';
   import GripSortable from './GripSortable.svelte';
   import ListIcon from './ListIcon.svelte';
+  import SheetDone from './SheetDone.svelte';
 
   /**
    * Phones' Arrange (Places, beside New): the sidebar's dragging for a thumb. The areas with their
@@ -149,12 +150,7 @@
 <BottomSheet bind:open label={m.arrange_title()} testid="arrange-sheet">
   <div class="flex shrink-0 items-center gap-2 pt-1 pr-3 pb-2 pl-5">
     <h2 class="min-w-0 flex-1 truncate text-base font-semibold">{m.arrange_title()}</h2>
-    <button
-      type="button"
-      class="text-primary-text h-9 rounded-control px-3 text-row font-medium"
-      data-testid="arrange-done"
-      onclick={() => (open = false)}>{m.action_done()}</button
-    >
+    <SheetDone testid="arrange-done" onclick={() => (open = false)} />
   </div>
   <div
     class="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-2 pb-safe-or-3"
