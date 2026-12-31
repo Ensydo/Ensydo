@@ -24,6 +24,7 @@ import org.junit.Test
 import com.ensydo.nativeapp.ui.SheetGroups
 import com.ensydo.nativeapp.R
 import androidx.compose.ui.res.stringResource
+import com.ensydo.nativeapp.ui.SheetDone
 import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.SheetSurface
 import org.junit.runner.RunWith
@@ -179,7 +180,7 @@ class RoutinesScreenshotTest {
             Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
                 val r = EnsydoTokens.radius.sheet
                 SheetSurface {
-                    SheetHead(stringResource(R.string.habits_shown_title))
+                    SheetHead(stringResource(R.string.habits_shown_title), end = { SheetDone {} })
                     RoutineLayers(sampleLayers, {}, {}, onFold = {}, sheet = true)
                 }
             }

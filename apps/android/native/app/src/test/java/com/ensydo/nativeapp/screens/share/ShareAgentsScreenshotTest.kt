@@ -31,7 +31,7 @@ class ShareAgentsScreenshotTest {
             val c = LocalColors.current
             Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
                 SheetSurface {
-                    ListShareHead("Groceries")
+                    ListShareHead("Groceries") {}
                     SheetGroups {
                         ListInviteContent(ListInviteState(), null, onAdd = {}, onType = {}, onAnswer = {}, showSent = false)
                         ShareAgentsContent(agents, busy = false, failed = false, onAdd = {})
