@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How many tasks a widget doesn't show; a tap opens them in the app -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row_more"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:minHeight="44dp"
+    android:ellipsize="end"
+    android:maxLines="1"
+    android:paddingStart="18dp"
+    android:paddingEnd="14dp"
+    android:textColor="@color/widget_muted"
+    android:textSize="13sp" />
