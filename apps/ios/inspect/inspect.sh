@@ -25,7 +25,7 @@ mkdir -p "$XDG_CONFIG_HOME"
 # (The server is new each time; the pictures show the name.)
 email=alex@example.test
 password="Inspect$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
-ENSYDO_PASSWORD=$password "${cli[@]}" signup "$url" "$email" </dev/null
+ENSYDO_PASSWORD=$password "${cli[@]}" signup "$url" "$email" </dev/null >/dev/null
 # On the account's list of devices, which the CLI leaves to the apps: the phone says what it changed.
 "${cli[@]/ensydo.mjs/listed.mjs}" "$XDG_CONFIG_HOME/ensydo"
 seed >"$out/seed.log" 2>&1 || { tail -20 "$out/seed.log" >&2; exit 1; }
@@ -34,10 +34,10 @@ seed >"$out/seed.log" 2>&1 || { tail -20 "$out/seed.log" >&2; exit 1; }
 echo "seeded after $SECONDS s"
 # Another account, whose login the server ends in the middle (LockTests).
 ended="ended-$email"
-ENSYDO_PASSWORD=$password XDG_CONFIG_HOME=$server/cli-ended "${cli[@]}" signup "$url" "$ended" </dev/null
+ENSYDO_PASSWORD=$password XDG_CONFIG_HOME=$server/cli-ended "${cli[@]}" signup "$url" "$ended" </dev/null >/dev/null
 # And one of whose tasks one is deleted for good on another device, unseen by the phone (DraftsTests).
 drafts="drafts-$email"
-ENSYDO_PASSWORD=$password XDG_CONFIG_HOME=$server/cli-drafts "${cli[@]}" signup "$url" "$drafts" </dev/null
+ENSYDO_PASSWORD=$password XDG_CONFIG_HOME=$server/cli-drafts "${cli[@]}" signup "$url" "$drafts" </dev/null >/dev/null
 
 cd apps/ios
 . scripts/sim.sh
