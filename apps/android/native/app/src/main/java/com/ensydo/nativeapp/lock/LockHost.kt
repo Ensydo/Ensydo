@@ -112,10 +112,7 @@ class LockHost(private val activity: ComponentActivity, private val opened: () -
 
     fun resumed() {
         underPage = false
-        activity.lifecycleScope.launch {
-            val secure = check.secure()
-            _state.update { it.copy(secure = secure) }
-        }
+        lookForScreenLock()
         if (!lock.locked.value || asked || check.asking) return
         asked = true
         unlock()
@@ -126,9 +123,20 @@ class LockHost(private val activity: ComponentActivity, private val opened: () -
         check.left()
     }
 
-    /** A window that came up meanwhile (a dialog on its way as the lock closed). */
-    fun focusChanged() {
+    /**
+     * A window that came up meanwhile (a dialog on its way as the lock closed), or the way back from
+     * Android's settings beside the app in split screen, which doesn't pause it.
+     */
+    fun focusChanged(has: Boolean) {
         if (lock.locked.value) hideWindows()
+        if (has) lookForScreenLock()
+    }
+
+    private fun lookForScreenLock() {
+        activity.lifecycleScope.launch {
+            val secure = check.secure()
+            _state.update { it.copy(secure = secure) }
+        }
     }
 
     private fun unlock() {
