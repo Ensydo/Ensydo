@@ -278,7 +278,7 @@ struct FirstTask: View {
         Button {
           // The new task's sheet takes up what was written and not added.
           session.leave(text, .init(), in: session.openStore, first: true)
-          ways.start = .task(inbox)
+          ways.start = .task(.list(inbox))
         } label: {
           Text(text).type(Typography.bodyMedium).foregroundStyle(Tone.foreground)
             .padding(.horizontal, 16).padding(.vertical, 8)
@@ -303,8 +303,8 @@ extension Ways {
   enum Start: Identifiable, Hashable {
     /// Right on the page a step is about.
     case settings(SettingsPage)
-    /// A new task in the Inbox.
-    case task(String)
+    /// A new task, as that page's plus makes it.
+    case task(AddedFrom)
     var id: Self { self }
   }
 
