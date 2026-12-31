@@ -1,5 +1,5 @@
-import { expect, type Page } from '@playwright/test';
-import { test, fromMore, setUp, tasks, toast } from './helpers';
+import { expect, type Page, type Request } from '@playwright/test';
+import { test, appOpened, fromMore, setUp, tasks, toast } from './helpers';
 
 /** A one-colour picture (PNG, or `type`), as the bytes a file picker hands over */
 async function picture(page: Page, width: number, height: number, type = 'image/png') {
@@ -210,15 +210,22 @@ test('an edited picture saved offline, or still going up at a reload, takes its 
   await ctx.setOffline(false);
   await expect.poll(looks).toEqual({ square: true, drawn: false });
 
-  // The page goes away while the next edit is on its way.
+  // The page goes away while the next edit is on its way: the server never gets that one.
+  let sent = 0;
   await a.route('**/api/spaces/*/files/**', (r) =>
-    r.request().method() === 'PUT' ? undefined : r.fallback(),
+    r.request().method() === 'PUT' && ++sent === 1 ? undefined : r.fallback(),
   );
-  const going = a.waitForRequest((r) => r.method() === 'PUT' && r.url().includes('/files/'));
+  const isPut = (r: Request) => r.method() === 'PUT' && r.url().includes('/files/');
+  const going = a.waitForRequest(isPut);
   await edit('draw');
   await going;
-  await a.unrouteAll();
+  const cut = a.waitForEvent('requestfailed', isPut);
+  const again = a.waitForResponse((r) => isPut(r.request()));
   await a.reload();
+  await cut;
+  // Kept here, it goes up from the start, after the app has opened and synced.
+  await appOpened(a);
+  expect((await again).ok()).toBe(true);
   await expect.poll(looks).toEqual({ square: true, drawn: true });
   await expect(pictures).toHaveCount(1);
   await ctx.close();
