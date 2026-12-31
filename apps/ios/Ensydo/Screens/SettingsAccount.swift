@@ -21,6 +21,8 @@ struct SecurityPage: View {
   @State private var leavingAll = false
   @State private var safety: String?
   @State private var diagnostics: Bool?
+  /// The server wasn't told of the switch, which went back.
+  @State private var unsaid = false
   /// This device sends anonymous usage statistics; nil: the server takes none.
   @State private var usage: Bool?
   /// Said under the sign-in rows once something changed.
@@ -47,8 +49,22 @@ struct SecurityPage: View {
         reports
       } else {
         if Launch.samplePasskeys != nil { PasskeysGroup(list: passkeys) }
-        SettingsGroup { Text("Diagnostics: off.").foregroundStyle(Tone.foreground) }
+        SettingsGroup {
+          VStack(alignment: .leading, spacing: 2) {
+            Text("Diagnostics: off.").foregroundStyle(Tone.foreground)
+            if let prefs = session.settings.shown.model?.prefs, prefs.askReports || prefs.alwaysReports {
+              Text(
+                prefs.alwaysReports
+                  ? "If something goes wrong, Ensydo sends a report of that one error, without your data."
+                  : "If something goes wrong, Ensydo asks before sending a report."
+              )
+              .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+            }
+          }
+          .accessibilityElement(children: .combine)
+        }
       }
+      crashReports
       // @feature:tasks.link-titles
       SettingsGroup(
         hint:
@@ -278,10 +294,18 @@ struct SecurityPage: View {
           "Send diagnostics",
           isOn: Binding { diagnostics } set: { on in
             self.diagnostics = on
-            Task { if await session.setDiagnostics(on) != nil { self.diagnostics = !on } }
+            unsaid = false
+            Task {
+              guard await session.setDiagnostics(on) != nil else { return }
+              (self.diagnostics, unsaid) = (!on, true)
+            }
           }
         )
         .tint(Tone.primary)
+        if unsaid {
+          SettingsNote(
+            String(localized: "That didn’t work. Check your connection and try again."), bad: true)
+        }
       }
     }
     if let usage {
@@ -300,7 +324,11 @@ struct SecurityPage: View {
         .accessibilityIdentifier("usage-stats")
       }
     }
-    // @feature:feedback.crash-report
+  }
+
+  /// Without an account too: a crash there is asked about as well.
+  // @feature:feedback.crash-report
+  @ViewBuilder private var crashReports: some View {
     if let prefs = session.settings.shown.model?.prefs {
       SettingsGroup {
         Toggle(isOn: Binding { prefs.askReports } set: { session.set(["askReports": .bool($0)]) }) {

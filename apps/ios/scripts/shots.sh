@@ -240,6 +240,7 @@ notebook testNotebook 60
 upcoming-calendar testUpcomingAsCalendar 60
 tip testTipFromHelp
 crash testCrashReport
+crash-switches testCrashReportSwitches
 own-news testOwnNews 90
 title testTitleMoves 110
 upcoming-stays testUpcomingStays"

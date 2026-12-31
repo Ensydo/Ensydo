@@ -9391,6 +9391,26 @@
         }
       }
     },
+    "If something goes wrong, Ensydo asks before sending a report.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn etwas schiefgeht, fragt Ensydo, bevor ein Bericht gesendet wird."
+          }
+        }
+      }
+    },
+    "If something goes wrong, Ensydo sends a report of that one error, without your data.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn etwas schiefgeht, sendet Ensydo einen Bericht über diesen einen Fehler, ohne deine Daten."
+          }
+        }
+      }
+    },
     "If there’s an account for %@, a link is on its way. It works once and expires after an hour. Copy it and paste it here, with your recovery key ready.": {
       "localizations": {
         "de": {

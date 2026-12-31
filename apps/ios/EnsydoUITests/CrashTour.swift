@@ -35,6 +35,25 @@ nonisolated extension TourTests {
     XCTAssert(offer.waitForNonExistence(timeout: 5), "the card can't be swiped away")
   }
 
+  /// Whether a crash is asked about can be changed without an account too.
+  // @feature:settings.privacy-security
+  // @feature:feedback.crash-report
+  @MainActor func testCrashReportSwitches() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES", "-settings", "privacy"]
+    app.start()
+    let asks = app.switches["ask reports"]
+    let line = app.staticTexts.matching(
+      NSPredicate(format: "label CONTAINS %@", "Ensydo asks before sending a report")
+    ).firstMatch
+    XCTAssert(line.waitForExistence(timeout: 30), "it isn't said that a report is asked about")
+    XCTAssert(asks.waitForExistence(timeout: 5), "no switch without an account")
+    XCTAssertEqual(asks.value as? String, "1")
+    asks.switches.firstMatch.tap()
+    XCTAssert(line.waitForNonExistence(timeout: 10), "it still says it asks")
+    XCTAssertEqual(asks.value as? String, "0")
+  }
+
   /// A change from another device: a tap opens its line into the card, and either can be swiped away.
   // @feature:updates.own-devices
   // @feature:updates.card-swipe-away
