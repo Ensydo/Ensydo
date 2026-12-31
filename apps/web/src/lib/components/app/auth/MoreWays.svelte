@@ -7,6 +7,7 @@
   import { afterClose } from '#lib/back.svelte.js';
   import SheetMenu from '../SheetMenu.svelte';
   import AuthButton from './AuthButton.svelte';
+  import { PHONE } from '#lib/breakpoints.js';
 
   export interface Way {
     icon: Component<{ class?: string }>;
@@ -32,7 +33,7 @@
     open = $bindable(false),
   }: { label: string; ways: Way[]; disabled?: boolean; open?: boolean } = $props();
 
-  const phone = new MediaQuery('(max-width: 639px)', false);
+  const phone = new MediaQuery(PHONE, false);
 
   /**
    * From the phone's sheet: once its Back has left the sheet's history entry. That Back comes a

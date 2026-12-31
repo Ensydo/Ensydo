@@ -11,7 +11,7 @@
    * panel has no room: a full-screen sheet on phones, a panel at the window's right on narrow
    * desktops.
    */
-  const phone = new MediaQuery('(max-width: 767px)', false);
+  const phone = new MediaQuery('(width < 48rem)', false);
   const { sel, shell, habits } = getWorkspace();
   /** Wide windows: the task panel's place holds it (DetailCard); here only where it doesn't fit */
   const overlay = $derived(!shell.assistantPane);

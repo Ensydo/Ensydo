@@ -6,13 +6,14 @@
   import { cn } from '#lib/utils.js';
   import BottomSheet from '../BottomSheet.svelte';
   import FeedbackForm from './FeedbackForm.svelte';
+  import { PHONE } from '#lib/breakpoints.js';
 
   /**
    * Send feedback (FeedbackForm) as a sheet on phones and a dialog on desktops, opened from the
    * account menu, Settings › Help or a banner's Tell us (sendFeedback.open). A fresh form each
    * time it opens.
    */
-  const phone = new MediaQuery('(max-width: 639px)', false);
+  const phone = new MediaQuery(PHONE, false);
   const close = () => sendFeedback.close();
   /** A screenshot is open to black parts out: the dialog grows to show it big */
   let editing = $state(false);

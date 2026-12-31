@@ -5,13 +5,14 @@
   import { m } from '#lib/i18n.js';
   import AskedReportBody from './AskedReportBody.svelte';
   import BottomSheet from './BottomSheet.svelte';
+  import { PHONE } from '#lib/breakpoints.js';
 
   /**
    * "Send a report?" (8hkzzCvi): opened from Send report on the crash
    * toast, with diagnostics off (AskedReportBody says the rest). A sheet on phones, a dialog on
    * desktops (as Send feedback).
    */
-  const phone = new MediaQuery('(max-width: 639px)', false);
+  const phone = new MediaQuery(PHONE, false);
   const close = () => askedReports.dismiss();
 </script>
 
