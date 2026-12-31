@@ -94,6 +94,7 @@ extension Session {
       return false
     }
     toLogIn()
+    await glancing?.done()
     return true
   }
 
