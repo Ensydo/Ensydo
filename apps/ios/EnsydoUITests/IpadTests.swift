@@ -130,7 +130,7 @@ nonisolated final class IpadTests: XCTestCase {
     let recent = app.buttons["recent Moving to the new flat"]
     see(recent, "the list opened last")
     recent.tap()
-    see(order, "the list, from Search")
+    see(row(app, with: "Zebra"), "the list, from Search")
     XCTAssert(list.wait(for: \.isSelected, toEqual: true, timeout: 10), "the list isn't marked")
     XCTAssertFalse(routines.isSelected, "Routines is still marked")
   }
@@ -221,7 +221,11 @@ nonisolated final class IpadTests: XCTestCase {
     see(app.tabBars.buttons["Browse"], "the tabs")
     XCTAssertFalse(app.buttons["list Moving to the new flat"].exists, "Browse is beside it")
     try picture("narrow-list")
+    print(" | narrow: the row \(order.frame), the bar \(app.tabBars.firstMatch.frame)")
+    XCTAssertLessThanOrEqual(order.frame.width, window.frame.width, "the list is wider than the window")
     order.tap()
+    look(2)
+    try picture("narrow-tapped")
     let title = app.any("title")
     see(title, "its card")
     look(1)

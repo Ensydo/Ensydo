@@ -42,7 +42,13 @@ struct ColumnsView<Pages: View>: View {
   private static var pad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
   var body: some View {
-    if Self.pad { columns } else { pages }
+    if Self.pad {
+      // The width as it is right now: while a window is pulled smaller, what's measured and kept
+      // can miss the last step, and the pages stay wider than the window.
+      GeometryReader { space in columns(space.size.width) }
+    } else {
+      pages
+    }
   }
 
   private func shared(_ window: CGSize, beside: Bool? = nil) -> Columns {
@@ -51,8 +57,9 @@ struct ColumnsView<Pages: View>: View {
       taskOpen: card.beside && card.task != nil, beside: beside)
   }
 
-  private var columns: some View {
-    let columns = shared(window, beside: ways.aside)
+  private func columns(_ width: CGFloat) -> some View {
+    let now = CGSize(width: width, height: window.height)
+    let columns = shared(now, beside: ways.aside)
     return ZStack(alignment: .topLeading) {
       // The whole window, whatever the keyboard takes of it.
       Color.clear
@@ -80,15 +87,16 @@ struct ColumnsView<Pages: View>: View {
             .environment(\.openBeside, card.beside ? card.task?.id : nil)
             .frame(width: columns.list)
         }
-        TaskBeside(hub: hub, card: card, width: columns.task > 0 ? columns.task : window.width)
+        TaskBeside(hub: hub, card: card, width: columns.task > 0 ? columns.task : width)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
           .animation(still ? nil : .easeOut(duration: 0.22), value: card.beside && card.task != nil)
       }
     }
     .background { Tone.cardsColumn.ignoresSafeArea() }
-    .task(id: [window.width, window.height, CGFloat(hundred)]) {
+    .onChange(of: width) { settle(in: now) }
+    .task(id: [width, window.height, CGFloat(hundred)]) {
       while Sheets.up(), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
-      if !Task.isCancelled { settle(in: window) }
+      if !Task.isCancelled { settle(in: now) }
     }
     // Another page is about something else than the task beside the last one.
     .onChange(of: Seen(tab: ways.tab, pages: ways.pages[ways.tab] ?? [], task: card.task)) { was, now in
@@ -114,7 +122,7 @@ struct ColumnsView<Pages: View>: View {
 
   /// Not while a sheet is up: Browse would go with its own.
   private func settle(in window: CGSize) {
-    guard window.width > 0 else { return }
+    guard window.width > 0, window.height > 0 else { return }
     let count = shared(window).count
     if card.narrow != (count == 1) { card.narrow = count == 1 }
     guard !Sheets.up() else { return }
