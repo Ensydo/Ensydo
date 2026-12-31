@@ -231,8 +231,8 @@ fn brought_at(written: &str, newest: &str) -> Option<String> {
 /// The field of a task or comment that says when values brought over to it were written: per
 /// field an entry with the time the value got in the copy and, as `at`, when it was written. It
 /// holds as long as the value has that time, so whatever is written to the field later ends it.
-/// `over`: when the value it replaced there was written ([`later_written`]); none where the copy
-/// had no value, or from an app that didn't note it yet.
+/// `over`: when the value it replaced there was written ([`later_written`]), '' where the
+/// copy had none; missing from an app that didn't note it yet, or not for those.
 pub(crate) const BROUGHT_AT: &str = "broughtAt";
 
 /// The field of a task that says whether its lines are a checklist's.
@@ -481,8 +481,9 @@ pub fn merge_into_moved(
             if strategy != Some(Strategy::Text)
                 && let Some(at) = &at
             {
-                let over = theirs.map(|_| written_at(copy, name));
-                marks.insert(name.clone(), brought_entry(at, &written, over.as_deref()));
+                // '' where the copy has none: nothing was chosen there.
+                let over = written_at(copy, name);
+                marks.insert(name.clone(), brought_entry(at, &written, Some(&over)));
             }
             changes.push((name.clone(), Some(next)));
             times.push_back(at);
