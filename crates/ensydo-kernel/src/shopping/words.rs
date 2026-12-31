@@ -4,7 +4,7 @@ use std::cell::LazyCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use super::{GROUPS, group_of, letters, singulars};
+use super::{GROUPS, Thing, group_of, letters, place_of, read, singulars};
 
 /// A known word: its group, and whether what ends in it is there too (German compounds).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,11 +13,18 @@ struct Known {
     ends: bool,
 }
 
-/// The word list (`data/shopping-words.txt`), read.
-#[derive(Debug, Clone, Default)]
+/// The word list (`data/shopping-words.txt`), read, with what goes by it: called through here, a
+/// build that never gets the words doesn't carry the reading of them either.
+#[derive(Debug, Clone)]
 pub struct Words {
     known: BTreeMap<String, Known>,
+    read: fn(&str) -> Thing,
+    place: Place,
+    singulars: fn(&str) -> Vec<String>,
 }
+
+/// [`place_of`].
+type Place = fn(&Thing, &Words, &dyn Fn(&str) -> Option<String>) -> Option<String>;
 
 /// The word list, read when something first looks a word up in it: a start without a shopping list
 /// doesn't pay for it.
@@ -69,7 +76,31 @@ impl Words {
                 known.entry(word).or_insert(Known { group, ends });
             }
         }
-        Self { known }
+        Self {
+            known,
+            read,
+            place: place_of,
+            singulars,
+        }
+    }
+
+    /// [`read`].
+    pub(crate) fn read(&self, typed: &str) -> Thing {
+        (self.read)(typed)
+    }
+
+    /// [`place_of`].
+    pub(crate) fn place(
+        &self,
+        thing: &Thing,
+        learned: &dyn Fn(&str) -> Option<String>,
+    ) -> Option<String> {
+        (self.place)(thing, self, learned)
+    }
+
+    /// [`singulars`].
+    pub(crate) fn singulars(&self, word: &str) -> Vec<String> {
+        (self.singulars)(word)
     }
 
     /// How many words it has.

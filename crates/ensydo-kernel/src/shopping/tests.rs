@@ -144,7 +144,7 @@ fn learned_goes_first() {
     );
     assert_eq!(at("Butter").as_deref(), Some("dairy"));
     assert_eq!(
-        place_of(&read("Schnürsenkel"), &Words::default(), &learned).as_deref(),
+        place_of(&read("Schnürsenkel"), &Words::parse(""), &learned).as_deref(),
         Some("their-own-section")
     );
 }

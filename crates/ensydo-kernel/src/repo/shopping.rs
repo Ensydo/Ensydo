@@ -29,8 +29,7 @@ use crate::keys::record_ids;
 use crate::merge::{Obj, set_fields, time_of};
 use crate::order::order_between;
 use crate::shopping::{
-    GROUPS, Group, OTHER, Thing, WordList, Words, group_named, group_of, place_of, read, same_word,
-    singulars,
+    GROUPS, Group, OTHER, Thing, WordList, Words, group_named, group_of, read, same_word, singulars,
 };
 use crate::sorted::CollectSorted as _;
 use crate::sync::engine::{EngineError, RecordRef, SyncEngine};
@@ -157,7 +156,7 @@ impl Shop {
                 "section" => {
                     let group = str_field(f, "group").map(str::to_owned);
                     if !truthy(f.get("deletedAt")) {
-                        shop.sections.push(Section {
+                        shop.add_section(Section {
                             id: r.id.clone(),
                             name: str_field(f, "name").unwrap_or("").to_owned(),
                             order: str_field(f, "order").map(str::to_owned),
@@ -185,8 +184,6 @@ impl Shop {
                 _ => {}
             }
         }
-        shop.sections
-            .sort_by(|a, b| (&a.order, &a.id).cmp(&(&b.order, &b.id)));
         for (field, value) in &shop.fields {
             if let Some(group) = field.strip_prefix(GROUP)
                 && value == "off"
@@ -194,22 +191,31 @@ impl Shop {
                 shop.gone.insert(group.to_owned());
             }
         }
-        shop.learn_index();
+        if let Some(words) = engine.shopping_words() {
+            shop.learn_index(&words);
+        }
         Ok(Some(shop))
     }
 
+    /// A section, in its place among them as the list shows them.
+    fn add_section(&mut self, section: Section) {
+        let before = |s: &Section| (&s.order, &s.id) < (&section.order, &section.id);
+        let at = self.sections.partition_point(before);
+        self.sections.insert(at, section);
+    }
+
     /// Reads what the list has learned: each word first, then what it's one or several of.
-    fn learn_index(&mut self) {
-        let words: Vec<(&str, &str)> = self
+    fn learn_index(&mut self, words: &Words) {
+        let known: Vec<(&str, &str)> = self
             .fields
             .iter()
             .filter_map(|(k, v)| Some((k.strip_prefix(WORD)?, v.as_str()?)))
             .collect();
-        for (key, place) in &words {
+        for (key, place) in &known {
             self.learned.insert((*key).to_owned(), (*place).to_owned());
         }
-        for (key, place) in words {
-            for one in singulars(key) {
+        for (key, place) in known {
+            for one in words.singulars(key) {
                 self.learned.entry(one).or_insert_with(|| place.to_owned());
             }
         }
@@ -234,7 +240,7 @@ impl Shop {
 
     /// Where a thing goes: a group's key, a section's ID, or `""`; none if nobody knows.
     fn place(&self, thing: &Thing, words: &Words) -> Option<String> {
-        place_of(thing, words, &|key| self.learned(key))
+        words.place(thing, &|key| self.learned(key))
     }
 
     /// Where a new group goes: after the nearest one that comes before it in most shops, else
@@ -307,15 +313,13 @@ impl Shop {
         values.insert("order".into(), json!(order));
         values.insert("group".into(), json!(group.key));
         self.made.insert(id.clone(), values);
-        self.sections.push(Section {
+        self.add_section(Section {
             id: id.clone(),
             name: name.to_owned(),
             order: Some(order),
             group: Some(group.key.to_owned()),
             kept: false,
         });
-        self.sections
-            .sort_by(|a, b| (&a.order, &a.id).cmp(&(&b.order, &b.id)));
         Ok(Some(id))
     }
 
@@ -415,7 +419,7 @@ pub(super) async fn placed<St: StorageAdapter, T: Transport, Sh: Shell>(
     let Some(mut shop) = Shop::load(engine, list_id, engine.german()).await? else {
         return Ok(None);
     };
-    let thing = read(str_field(values, "title").unwrap_or(""));
+    let thing = words.read(str_field(values, "title").unwrap_or(""));
     let known = shop.place(&thing, &words);
     if let Some(section) = str_field(values, "section").filter(|s| !s.is_empty()) {
         // The person's own place wins; for a thing nobody knew, it's where the next one goes.
@@ -497,9 +501,9 @@ pub(super) async fn moves_in<St: StorageAdapter, T: Transport, Sh: Shell>(
     updates: &[(String, Obj)],
 ) -> Result<Moves> {
     let mut moves = Moves::new();
-    if engine.shopping_words().is_none() {
+    let Some(words) = engine.shopping_words() else {
         return Ok(moves);
-    }
+    };
     let mut on: BTreeMap<String, bool> = BTreeMap::new();
     for (id, changes) in updates {
         let Some(to) = changes.get("section") else {
@@ -526,7 +530,7 @@ pub(super) async fn moves_in<St: StorageAdapter, T: Transport, Sh: Shell>(
         }
         f.extend(changes.clone());
         if to_buy(&f) {
-            let thing = read(str_field(&f, "title").unwrap_or(""));
+            let thing = words.read(str_field(&f, "title").unwrap_or(""));
             moves.entry(r.space_id).or_default().push((thing, to));
         }
     }
@@ -613,16 +617,21 @@ async fn sort_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     let Some(mut shop) = Shop::load(engine, list_id, engine.german()).await? else {
         return Ok(0);
     };
-    let never: Vec<(String, Thing)> = shop
-        .items
-        .iter()
-        .filter_map(|r| {
-            let p = r.payload.as_ref()?;
-            let f = fields_of(p);
-            (to_buy(f) && !truthy(f.get("completedAt")) && time_of(p, "section").is_empty())
-                .then(|| (r.id.clone(), read(str_field(f, "title").unwrap_or(""))))
-        })
-        .collect();
+    let never: Vec<(String, Thing)> =
+        shop.items
+            .iter()
+            .filter_map(|r| {
+                let p = r.payload.as_ref()?;
+                let f = fields_of(p);
+                (to_buy(f) && !truthy(f.get("completedAt")) && time_of(p, "section").is_empty())
+                    .then(|| {
+                        (
+                            r.id.clone(),
+                            words.read(str_field(f, "title").unwrap_or("")),
+                        )
+                    })
+            })
+            .collect();
     let mut to: BTreeMap<String, String> = BTreeMap::new();
     for (id, thing) in never {
         let place = shop.place(&thing, words);
@@ -776,7 +785,7 @@ pub async fn turn_on_shopping<St: StorageAdapter, T: Transport, Sh: Shell>(
     let mut to: IndexMap<String, (String, String)> = IndexMap::new();
     let mut sorted: Vec<Value> = Vec::new();
     for (id, f) in loose {
-        let place = shop.place(&read(str_field(&f, "title").unwrap_or("")), &words);
+        let place = shop.place(&words.read(str_field(&f, "title").unwrap_or("")), &words);
         let place = place.unwrap_or_else(|| OTHER.to_owned());
         if let Some(section) = shop.section_for(engine, &place).await? {
             let order = shop.at_end(&section)?;
