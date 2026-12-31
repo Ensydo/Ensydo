@@ -58,6 +58,10 @@ Calendars by link are fetched by the phone itself, never through the server (`Ca
 - Done, Snooze and swiping it away (`Session.act`) are the core's `reminder` events. They work without opening the app: iOS starts it in the background, and it says it's finished only when the change is written, the next reminder is with iOS and the sync is through (15 s at most).
 - iOS is asked for the permission when the first reminder is set, not at the start. Hidden previews on the lock screen show "Reminder" and no title.
 
+## Ask
+
+The core's `ask` feature decides whether a request may go out, writes it, reads the answer and keeps the key and "What was sent" sealed in the profile's store, as on [Android](android.md) (decisions [1](../decisions/asks-model-is-called-from-the-device.md), [2](../decisions/2026-12-28-asks-key-belongs-to-one-address.md)). The key goes in and never comes back out. `ModelRequests.swift` carries a request out as written: no session, no cookies, no cache, no redirect followed, plain http only to this phone or its own network, 4 MB and 10 minutes at most. `Ask` and `AskTalk` hold what the screens show, in memory only. It's behind a developer switch (`DevSwitch.ask`): seven taps on the version in About show it.
+
 ## Words in files
 
 `FileTexts.swift` reads the attachments of an open card that the core says are unread, for [search](attachments.md): downloaded and decrypted one at a time, loaded into memory, the plaintext file deleted at once, and the text given to the core. Text files and drawings are read in the kit; PDFs with PDFKit and the words in pictures and scanned pages with Vision, all on the device (`FileEyes.swift`). Pictures are decoded in the app only in everyday formats, told by their content (`Everyday`), as for the tiles. A file that ends the app is started twice at most, counted by its id in the user defaults.

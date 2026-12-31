@@ -107,6 +107,21 @@ struct ModelRequestTests {
     }
   }
 
+  /// The store's last answers can have the core ask for a request after a log-out.
+  @Test func closedItSendsNothingMore() async throws {
+    let asked = Asked()
+    let host = try TinyHost(whole: true) {
+      asked.add($0)
+      return "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n{}"
+    }
+    defer { host.stop() }
+    let models = ModelRequests()
+    models.close()
+    let answer = await send(models, op(host.url))
+    #expect(try JSON(text: answer.json)["answer"] == "failed")
+    #expect(asked.requests.isEmpty)
+  }
+
   @Test func oneNothingAnswersTimesOut() async throws {
     let host = try TinyHost(whole: true) { _ in nil }
     defer { host.stop() }

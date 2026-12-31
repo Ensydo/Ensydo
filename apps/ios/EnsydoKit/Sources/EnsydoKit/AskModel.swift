@@ -76,6 +76,9 @@ public enum AskProblem: String, Sendable {
 public struct AskFailure: Hashable, Sendable {
   public let kind: String
   public let message: String?
+
+  /// For a list of models, which asks for none: "not found" is about the address then.
+  public var ofList: AskFailure { kind == "model" ? .init(kind: "server", message: message) : self }
 }
 
 /// A list shared with others whose tasks go along.

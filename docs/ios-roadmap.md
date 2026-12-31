@@ -60,7 +60,7 @@ _Done when_ the owner has used it as their own app for two weeks without losing 
 
 ### 6. After that
 
-A widget, Siri and Shortcuts, lock screen actions, Ask, search by meaning, an Apple Watch app. The share sheet was pulled forward and is there: it's how tasks get in from other apps.
+A widget, Siri and Shortcuts, lock screen actions, search by meaning, an Apple Watch app. Ask is built and waits behind its developer switch (Settings › About, seven taps on the version) until it is done on every app. The share sheet was pulled forward and is there: it's how tasks get in from other apps.
 
 ## Open decisions
 

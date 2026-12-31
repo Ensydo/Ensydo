@@ -111,7 +111,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both settings -demo YES -tab lists -settings all
   both search-commands -demo YES -tab search -search "go to"
   both settings-search -demo YES -tab lists -settings all -settingssearch time
-  for page in account profile appearance notifications general calendars tags templates import todoist help about licenses; do
+  for page in account profile appearance notifications general calendars tags templates import todoist ai help about licenses; do
     both "settings-$page" -demo YES -tab lists -settings "$page"
   done
   both settings-google -demo YES -tab lists -settings google -importfile "$PWD/EnsydoUITests/takeout.zip"
@@ -121,6 +121,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both settings-privacy -demo YES -tab lists -settings privacy
   both settings-privacy-passkeys -demo YES -tab lists -settings privacy -passkeys sample
   both settings-feedback -demo YES -tab lists -settings yourfeedback
+  both ask -demo YES -asks YES -asking YES
   both feedback -demo YES -tab lists -settings yourfeedback -feedback YES
   both today -demo YES
   both upcoming -demo YES -tab upcoming
@@ -164,11 +165,15 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   shot notifications-large-text -demo YES -tab lists -settings notifications
   shot recovery-key-large-text -demo YES -recoverykey YES
   shot usage-offer-large-text -demo YES -usageoffer YES -tab inbox
+  shot settings-ai-large-text -demo YES -tab lists -settings ai
+  shot ask-large-text -demo YES -asks YES -asking YES
   shot crash-offer-large-text -demo YES -crash YES -tab inbox
   shot crash-report-large-text -demo YES -crash sheet -tab inbox
   xcrun simctl ui "$sim" content_size large
   shot today-german -demo YES -AppleLanguages "(de)" -AppleLocale de_DE
   shot card-german -demo YES -card "Order internet for the new flat" -AppleLanguages "(de)" -AppleLocale de_DE
+  shot settings-ai-german -demo YES -tab lists -settings ai -AppleLanguages "(de)" -AppleLocale de_DE
+  shot ask-german -demo YES -asks YES -asking YES -AppleLanguages "(de)" -AppleLocale de_DE
   shot routine-german -demo YES -routines YES -routine Stretch -AppleLanguages "(de)" -AppleLocale de_DE
   xcrun simctl terminate "$sim" com.ensydo.ios || true
 fi
@@ -246,6 +251,8 @@ crash testCrashReport
 crash-switches testCrashReportSwitches
 own-news testOwnNews 90
 swiped-undo testSwipedUndo 60
+ask testAsk 215
+ask-steps testSuggestSteps 100
 title testTitleMoves 110
 under-bar testRowUnderTheBar 75
 row-edges testRowsAtTheEdges 80

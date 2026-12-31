@@ -52,7 +52,7 @@ public final class Ask {
   public private(set) var opened: (entry: AskEntry, text: String?)?
 
   /// Steps were asked for with no model picked: the sheet that says so shows.
-  public var needsSetup = false
+  public var needsSetup: String?
   /// Suggest steps, by task.
   public private(set) var drafts: [String: StepDraft] = [:]
 
@@ -81,7 +81,7 @@ public final class Ask {
     sink = nil
     setup = nil
     (sent, sentFailed, opened) = (nil, false, nil)
-    needsSetup = false
+    needsSetup = nil
     drafts = [:]
     calls = [:]
     talk.clear()
@@ -271,7 +271,7 @@ public final class Ask {
     case .failed(let failure): drafts[task] = .failed(failure)
     case .noModel:
       drafts[task] = nil
-      needsSetup = true
+      needsSetup = task
     case .stopped, .gone: drafts[task] = nil
     default: drafts[task] = .failed(nil)
     }

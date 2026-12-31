@@ -32,7 +32,7 @@ nonisolated extension TourTests {
       ("general", "Language & region", 0), ("calendars", "Calendars", 1), ("tags", "Tags", 0),
       ("templates", "Templates", 0), ("data", "Backup & export", 2),
       ("privacy", "Privacy & security", 2), ("import", "Import", 0), ("todoist", "Todoist", 0),
-      ("plan", "Plan", 1), ("yourfeedback", "Feedback", 0), ("help", "Help", 1),
+      ("ai", "Assist & search", 0), ("plan", "Plan", 1), ("yourfeedback", "Feedback", 0), ("help", "Help", 1),
       ("about", "About", 1), ("licenses", "Open-source licenses", 0),
     ]
     for (page, title, further) in pages {
