@@ -3,6 +3,7 @@ package com.ensydo.app
 import android.app.Activity
 import android.app.Application
 import android.app.KeyguardManager
+import android.os.Bundle
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -41,6 +42,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.util.ReflectionHelpers
 
 /** The page that asks which list a widget shows names every list: the app's lock covers it. */
 // @feature:capture.list-widget @feature:settings.app-lock
@@ -100,13 +102,14 @@ class ListWidgetSetupLockTest {
 
     /** The test tags of what the page has drawn, seen or not. */
     private val Activity.drawn: List<String>
-        get() = ((shade.getChildAt(0) as ViewGroup).getChildAt(0) as ViewRootForTest).semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
-            .mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }
+        get() = ((shade.getChildAt(0) as ViewGroup).getChildAt(0) as? ViewRootForTest)?.semanticsOwner?.getAllSemanticsNodes(mergingEnabled = false)
+            .orEmpty().mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }
 
+    /** (One test, turn included: Compose's frames don't outlive the first test that draws with them.) */
     @Test
     fun itNamesNoListAndTakesNoChoiceBeforeItsOpen() {
-        val at = Robolectric.buildActivity(ListWidgetSetup::class.java, ListWidgetSetup.intent(c, 7)).setup()
-        val a = at.get()
+        var at = Robolectric.buildActivity(ListWidgetSetup::class.java, ListWidgetSetup.intent(c, 7)).setup()
+        var a = at.get()
         repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS) }
         assertNotNull(a.cover)
         assertTrue(a.shade.shut)
@@ -114,6 +117,15 @@ class ListWidgetSetupLockTest {
         lock.open()
         until { a.cover == null && "slot-pick:upcoming" in a.drawn }
         assertFalse(a.shade.shut)
+        // Turned in the middle of choosing, it's made anew: that isn't leaving, so it doesn't ask again.
+        val kept = Bundle()
+        ReflectionHelpers.setField(Activity::class.java, a, "mChangingConfigurations", true)
+        at.pause().stop().saveInstanceState(kept).destroy()
+        at = Robolectric.buildActivity(ListWidgetSetup::class.java, ListWidgetSetup.intent(c, 7)).setup(kept)
+        a = at.get()
+        assertFalse(lock.locked.value)
+        assertNull(a.cover)
+        until { "slot-pick:upcoming" in a.drawn }
         // Left and come back to: covered again, before its next frame.
         at.pause().stop()
         at.start().resume()
