@@ -23,7 +23,9 @@ use ensydo_core::features::when::{Edit as WhenEdit, Event as WhenEvent};
 use ensydo_core::screens::{Event as ScreensEvent, Language};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
+use ensydo_kernel::keep::KeepInput;
 use ensydo_kernel::keys::{derive_id_key, record_ids};
+use ensydo_kernel::repo::keep::KeepMade;
 use ensydo_kernel::sync::storage::LocalRecord;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
@@ -1222,4 +1224,261 @@ fn icalendar_files_are_a_list_each_with_dates_reminders_repeats_and_subtasks() {
     let oil = w.task("Ölwechsel").1;
     assert_eq!(oil["repeat"]["freq"], "yearly");
     assert_eq!(oil["repeatEnd"], json!({ "until": "2030-01-15" }));
+}
+
+// ---- Google Keep (qBqE1nsP) ----
+
+/// 2020-09-13, when the notes below were made in Keep.
+const KEPT: u64 = 1_600_000_000_000;
+
+/// A Takeout with a note, a pinned checklist, an archived note with a picture, and one in the
+/// trash; `more` notes beside them.
+fn takeout(more: &[(&str, Value)]) -> KeepInput {
+    let note = |at: u64, v: Value| {
+        let mut v = v;
+        v["createdTimestampUsec"] = json!((KEPT + at) * 1000);
+        v["userEditedTimestampUsec"] = json!((KEPT + at) * 1000);
+        v.to_string()
+    };
+    let mut files = vec![
+        (
+            "plan",
+            note(
+                3,
+                json!({ "title": "Plan", "textContent": "Sea", "labels": [{ "name": "Trip" }] }),
+            ),
+        ),
+        (
+            "shop",
+            note(
+                2,
+                json!({ "title": "Shop", "isPinned": true, "listContent": [
+            { "text": "Milk", "isChecked": true }, { "text": "Tea", "isChecked": false },
+        ] }),
+            ),
+        ),
+        (
+            "old",
+            note(
+                1,
+                json!({ "title": "Old", "textContent": "x", "isArchived": true,
+            "attachments": [{ "filePath": "1.jpg", "mimetype": "image/jpeg" }] }),
+            ),
+        ),
+        (
+            "gone",
+            note(0, json!({ "title": "Gone", "isTrashed": true })),
+        ),
+    ];
+    for (i, (name, v)) in more.iter().enumerate() {
+        files.push((name, note(10 + i as u64, v.clone())));
+    }
+    serde_json::from_value(json!({
+        "files": files.iter().map(|(name, text)| json!({
+            "name": format!("Takeout/Keep/{name}.json"), "text": text,
+        })).collect::<Vec<_>>(),
+        "entries": [{ "name": "Takeout/Keep/1.jpg", "size": 5 }],
+        "words": { "list": "Google Keep", "archive": "Google Keep archive", "picture": "Picture" },
+        "maxFileBytes": 1000,
+    }))
+    .unwrap()
+}
+
+fn keep(w: &mut World, input: KeepInput) -> KeepMade {
+    let notes = w.import(ImportEvent::Keep { now: NOON, input });
+    notes
+        .into_iter()
+        .find_map(|n| match n {
+            SyncOp::Done {
+                call: Call::Keep(made),
+                error,
+            } => {
+                assert_eq!(error, None);
+                Some(made)
+            }
+            _ => None,
+        })
+        .unwrap()
+}
+
+/// The stored records but for the import's own.
+fn others(w: &World) -> Vec<LocalRecord> {
+    let mine = [w.list("Google Keep"), w.list("Google Keep archive")];
+    w.records
+        .values()
+        .filter(|r| !mine.contains(&r.space_id) && r.payload.as_ref().unwrap()["type"] != "key")
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn keeps_notes_come_into_lists_of_their_own() {
+    let here = [
+        record(
+            "l1",
+            "l1",
+            "list",
+            &json!({ "name": "Mine", "order": "a5" }),
+        ),
+        record(
+            "t1",
+            "l1",
+            "item",
+            &json!({ "title": "Plan", "order": "a0" }),
+        ),
+    ];
+    let mut w = World::new("me", NOON, &here, &json!(null), None);
+    let made = keep(&mut w, takeout(&[]));
+    assert_eq!((made.lists, made.notes, made.already), (2, 3, 0));
+
+    let list = w.list("Google Keep");
+    let archive = w.list("Google Keep archive");
+    assert!(w.fields(&list)["order"].as_str().unwrap() > "a5");
+    assert!(w.fields(&list)["archivedAt"].is_null());
+    assert!(!w.fields(&archive)["archivedAt"].is_null());
+    assert_eq!(w.tasks("l1"), [("Plan".to_owned(), false)]);
+    assert_eq!(
+        w.tasks(&list),
+        [("Plan".to_owned(), false), ("Shop".to_owned(), false)]
+    );
+
+    let plan = w
+        .records
+        .values()
+        .find(|r| {
+            let fields = r.payload.as_ref().unwrap().get("fields");
+            r.space_id == list && fields.is_some_and(|f| f["title"] == "Plan")
+        })
+        .unwrap();
+    let f = &plan.payload.as_ref().unwrap()["fields"];
+    assert_eq!((&f["kind"], &f["body"]), (&json!("note"), &json!("Sea")));
+    assert_eq!(f["tags"], json!(["Trip"]));
+    // Its history starts when it was made in Keep.
+    let made_at = &plan.payload.as_ref().unwrap()["ts"]["importedFrom"];
+    let made_at = ensydo_kernel::hlc::parse_hlc(made_at.as_str().unwrap()).unwrap();
+    assert_eq!(made_at.wall, KEPT + 3);
+
+    let (_, shop) = w.task("Shop");
+    assert!(shop.get("kind").is_none());
+    assert_eq!(shop["checklistMode"], json!(true));
+    assert_eq!(shop["pinnedAt"], json!("2020-09-13T12:26:40.002Z"));
+    let mut lines: Vec<(String, bool)> = shop["checklist"]
+        .as_object()
+        .unwrap()
+        .values()
+        .map(|l| {
+            let f = &l["fields"];
+            (f["text"].as_str().unwrap().to_owned(), !f["done"].is_null())
+        })
+        .collect();
+    lines.sort();
+    assert_eq!(
+        lines,
+        [("Milk".to_owned(), true), ("Tea".to_owned(), false)]
+    );
+
+    // The picture is the shell's to attach.
+    let (old, _) = w.task("Old");
+    let [a] = made.attach.as_slice() else {
+        panic!("{:?}", made.attach)
+    };
+    assert_eq!((&a.item, &a.list), (&old, &archive));
+    assert_eq!(a.entry, "Takeout/Keep/1.jpg");
+    assert_eq!(a.added_at, "2020-09-13T12:26:40.001Z");
+}
+
+#[test]
+fn importing_keep_again_brings_only_whats_new() {
+    let mut w = World::new("me", NOON, &[], &json!(null), None);
+    keep(&mut w, takeout(&[]));
+    let (old, _) = w.task("Old");
+    // The picture came in; the note was changed and one put into the trash since.
+    w.records.get_mut(&old).unwrap().payload.as_mut().unwrap()["fields"]["attachments"] = json!({
+        "f1": { "t": "00000000100aadev1", "fields": { "name": "1.jpg",
+            "addedAt": "2020-09-13T12:26:40.001Z", "deletedAt": "2026-12-01T00:00:00.000Z" } },
+    });
+    let (plan, _) = w.task("Plan");
+    let fields = &mut w.records.get_mut(&plan).unwrap().payload.as_mut().unwrap()["fields"];
+    fields["title"] = json!("My plan");
+    let (shop, _) = w.task("Shop");
+    let fields = &mut w.records.get_mut(&shop).unwrap().payload.as_mut().unwrap()["fields"];
+    fields["deletedAt"] = json!("2026-12-01T00:00:00.000Z");
+
+    let before = w.records.clone();
+    let made = keep(&mut w, takeout(&[]));
+    assert_eq!((made.lists, made.notes, made.already), (0, 0, 3));
+    assert!(made.attach.is_empty());
+    assert_eq!(w.records, before);
+
+    // A new note goes after the others, into the list there.
+    let made = keep(&mut w, takeout(&[("new", json!({ "title": "New" }))]));
+    assert_eq!((made.lists, made.notes, made.already), (0, 1, 3));
+    let list = w.list("Google Keep");
+    assert_eq!(w.tasks(&list).last().unwrap().0, "New");
+    for (id, r) in &before {
+        assert_eq!(&w.records[id], r);
+    }
+    assert!(others(&w).iter().all(|r| before.contains_key(&r.id)));
+}
+
+/// An import cut off before the pictures were taken: they come with the next one, notes don't
+/// come twice.
+#[test]
+fn a_picture_that_never_came_is_brought_again() {
+    let mut w = World::new("me", NOON, &[], &json!(null), None);
+    let first = keep(&mut w, takeout(&[]));
+    let again = keep(&mut w, takeout(&[]));
+    assert_eq!(again.notes, 0);
+    assert_eq!(again.attach, first.attach);
+}
+
+#[test]
+fn many_notes_come_in_order_over_several_writes() {
+    let mut w = World::new("me", NOON, &[], &json!(null), None);
+    let more: Vec<(&str, Value)> = (0..120)
+        .map(|i| ("n", json!({ "title": format!("n{i:03}") })))
+        .collect();
+    let input = takeout(&more);
+    let told = w.import(ImportEvent::Keep { now: NOON, input });
+    let progress: Vec<(usize, usize)> = told
+        .iter()
+        .filter_map(|n| match n {
+            SyncOp::ImportProgress { count, total } => Some((*count, *total)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(progress, [(50, 123), (100, 123), (122, 123), (123, 123)]);
+    let titles = w.tasks(&w.list("Google Keep"));
+    assert_eq!(titles.len(), 122);
+    // The last changed first.
+    assert_eq!(titles.first().unwrap().0, "n119");
+    assert_eq!(titles.last().unwrap().0, "Shop");
+}
+
+/// A copy of an imported note isn't the imported one.
+#[test]
+fn a_copy_doesnt_say_it_was_imported() {
+    let mut w = World::new("me", NOON, &[], &json!(null), None);
+    keep(&mut w, takeout(&[]));
+    let (_, plan) = w.task("Plan");
+    assert_eq!(
+        plan["importedFrom"],
+        json!(format!("keep:{}", (KEPT + 3) * 1000))
+    );
+    let copied = ensydo_kernel::repo::items::copied_fields(&serde_json::from_value(plan).unwrap());
+    assert!(copied.contains_key("title") && !copied.contains_key("importedFrom"));
+}
+
+#[test]
+fn a_file_without_notes_says_so() {
+    let mut w = World::new("me", NOON, &[], &json!(null), None);
+    let mut input = takeout(&[]);
+    input.files.clear();
+    let before = w.records.clone();
+    let notes = w.import(ImportEvent::Keep { now: NOON, input });
+    assert!(notes.iter().any(|n| matches!(
+        n,
+        SyncOp::Done { call: Call::Keep(_), error: Some(e) } if e == "No notes from Google Keep"
+    )));
+    assert_eq!(w.records, before);
 }

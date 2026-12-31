@@ -7,6 +7,7 @@
   import SettingsBack from './SettingsBack.svelte';
   import { parseTickTick } from '#lib/ticktick.js';
   import FileImport from '../FileImport.svelte';
+  import KeepImport from '../KeepImport.svelte';
   import PastedImport from '../PastedImport.svelte';
   import TodoistImport from '../TodoistImport.svelte';
   import { SettingsGroup } from './index.js';
@@ -15,13 +16,14 @@
    * Settings › Import: first the source, then its own page with only that source's controls and
    * the preview (tb2TSvmB), like Server › People's person page.
    */
-  type Source = 'ticktick' | 'google' | 'todoist' | 'ics' | 'pasted';
+  type Source = 'ticktick' | 'google' | 'keep' | 'todoist' | 'ics' | 'pasted';
 
   let source = $state<Source | null>(null);
 
   const sources = $derived<{ id: Source; name: string }[]>([
     { id: 'ticktick', name: 'TickTick' },
     { id: 'google', name: 'Google Tasks' },
+    { id: 'keep', name: 'Google Keep' },
     { id: 'todoist', name: 'Todoist' },
     { id: 'ics', name: m.import_ics() },
     { id: 'pasted', name: m.import_pasted() },
@@ -61,6 +63,8 @@
         read={readGoogleTasks}
         testid="import-google"
       />
+    {:else if source === 'keep'}
+      <KeepImport />
     {:else if source === 'todoist'}
       <TodoistImport />
     {:else if source === 'ics'}
