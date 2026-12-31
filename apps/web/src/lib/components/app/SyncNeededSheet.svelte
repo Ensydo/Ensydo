@@ -9,13 +9,14 @@
   import { trialOffer } from '#lib/sync-perks.js';
   import BottomSheet from './BottomSheet.svelte';
   import EncryptionLink from './EncryptionLink.svelte';
+  import { PHONE } from '#lib/breakpoints.js';
 
   /**
    * Sharing a list asked for in local mode (gFiOFrVt, mockup D): says it needs sync, then Start
    * syncing (the trial's button with the price under it) · Not now. A sheet on phones, a dialog
    * on desktops (as Send report).
    */
-  const phone = new MediaQuery('(max-width: 639px)', false);
+  const phone = new MediaQuery(PHONE, false);
   /** What's asked for: kept while the sheet closes, so its text doesn't vanish mid-slide */
   let shown = $state.raw<NonNullable<typeof syncFlow.needed> | null>(null);
   $effect(() => {

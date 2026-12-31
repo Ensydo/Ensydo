@@ -17,6 +17,7 @@
   import { cn } from '#lib/utils.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import TimeLeft from './TimeLeft.svelte';
+  import { PHONE } from '#lib/breakpoints.js';
 
   /**
    * The card for unexpected errors (lib/crash.svelte.ts): says nothing was lost, and offers Reload
@@ -84,7 +85,7 @@
     };
   });
 
-  const phone = new MediaQuery('(max-width: 639px)', false);
+  const phone = new MediaQuery(PHONE, false);
   /** Desktops: the sidebar's right edge, so it's centred on the main pane, as Undo */
   let paneLeft = $state(0);
   $effect(() => {

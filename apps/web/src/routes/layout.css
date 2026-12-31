@@ -249,6 +249,12 @@ html.dark[data-dark-bg='charcoal'] {
   /* A check-off's pop: past its size and back */
   --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
+/* `max-xs:`: a phone whose text is so large that only a few words fit beside each other (20rem: a
+   390 px phone from ~125 % on). At the normal text size phones are wider (320 px and up); only
+   a small part of a split screen or an old foldable's outer screen gets it too (bOl5nuCD). */
+@theme {
+  --breakpoint-xs: 20rem;
+}
 /* Corners (H74alid6): the app has four, on phones and desktops alike. Buttons and menu
    items keep rounded-md (8). control: fields, popovers, segmented controls (rounded-lg).
    surface: dialogs, cards, menus (rounded-xl). sheet: what floats or slides in (bottom sheets,
@@ -444,18 +450,19 @@ html.dark[data-dark-bg='charcoal'] {
 
 /* Text size scales everything (Tailwind sizes are in rem); density spaces task rows. The same
    sizes on phones and desktops, Normal 16 px (the browser's own) and a pixel per step: Extra small
-   14, Small 15, Large 17, Extra large 18. */
+   14, Small 15, Large 17, Extra large 18. Written as a share of the browser's own size: someone who
+   set that larger keeps it (in px, Large made their text smaller; bOl5nuCD). */
 html[data-text='xsmall'] {
-  font-size: 14px;
+  font-size: 87.5%;
 }
 html[data-text='small'] {
-  font-size: 15px;
+  font-size: 93.75%;
 }
 html[data-text='large'] {
-  font-size: 17px;
+  font-size: 106.25%;
 }
 html[data-text='xlarge'] {
-  font-size: 18px;
+  font-size: 112.5%;
 }
 /* A row's details and description a step quieter than other secondary text, so titles lead
    (a token of its own, so the native app's rows read it too). */
@@ -603,7 +610,7 @@ html[data-density='roomy'] {
    padding is 2.5 px above and below: as 3 above and 2 below, so
    what's in a row rests on whole pixels too and a title gliding out of it (an opening card)
    starts and ends on one; drawn at rest, the two are the same pixels. */
-@media (min-width: 768px) {
+@media (min-width: 48rem) {
   :root {
     --task-row-pt: round(up, 0.15rem, 1px);
     --task-row-pb: round(down, 0.15rem, 1px);
@@ -2390,7 +2397,7 @@ a:where([data-pointer='mouse'] *):hover > .task-link {
 
 /* Desktop: the sidebar's edge, dragged wider or narrower (SidebarHandle, Z4RkW8M7). Only with a
    mouse (<html data-pointer>, lib/pointer.ts). A line shows after hovering it a moment. */
-@media (min-width: 768px) {
+@media (min-width: 48rem) {
   /* While dragging, the sidebar follows the pointer: none of its fold's glides. */
   html[data-sidebar-resizing] {
     cursor: col-resize;
@@ -2488,7 +2495,7 @@ a:where([data-pointer='mouse'] *):hover > .task-link {
    content moves down a pixel and what isn't text (icons, avatars, colour dots) moves back up;
    the item itself stays. Desktop sizes only (phones use sheets). e2e/menu-labels.spec.ts
    measures every size. */
-@media (min-width: 768px) {
+@media (min-width: 48rem) {
   html:is([data-text='large'], [data-text='xlarge'])
     :is(
       [data-slot='dropdown-menu-item'],

@@ -5,6 +5,7 @@
   import BottomSheet from './BottomSheet.svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { scrollFade } from '#lib/scroll-fade.js';
+  import { PHONE } from '#lib/breakpoints.js';
 
   /**
    * The privacy note over the screen it was opened from (the login screen, sign-up and Settings ›
@@ -14,7 +15,7 @@
   let { open = $bindable(false), server = '' }: { open?: boolean; server?: string } = $props();
 
   /** A phone (shell.phone's width; the login screen has no shell): a sheet, half open first */
-  const phone = new MediaQuery('(max-width: 639px)', false);
+  const phone = new MediaQuery(PHONE, false);
   let content = $state<HTMLElement | null>(null);
 </script>
 

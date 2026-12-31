@@ -32,6 +32,7 @@
   import { CURVES, REST } from '#lib/motion/runtime/plan.js';
   import { animateLayout } from '#lib/motion/runtime/self-check.js';
   import { slowed } from '#lib/animation-speed.js';
+  import { SM_UP } from '#lib/breakpoints.js';
 
   /**
    * The frame of every screen before the app (sign-in lab): one layout for all.
@@ -114,13 +115,7 @@
     const to = card.offsetHeight;
     lastHeight = to;
     let resizing: Animation | null = null;
-    if (
-      slide &&
-      was &&
-      Math.abs(to - was) > 1 &&
-      !reducedMotion() &&
-      matchMedia('(min-width: 640px)').matches
-    ) {
+    if (slide && was && Math.abs(to - was) > 1 && !reducedMotion() && matchMedia(SM_UP).matches) {
       card.style.overflow = 'clip';
       resizing = animateLayout(
         card,
@@ -303,7 +298,7 @@
     --auth-card: var(--island-bg);
     background: var(--auth-page);
   }
-  @media (min-width: 640px) {
+  @media (min-width: 40rem) {
     :global(html:not(.dark)) .auth-page {
       --auth-page: color-mix(in oklab, var(--muted) 60%, var(--background));
       --auth-card: var(--background);

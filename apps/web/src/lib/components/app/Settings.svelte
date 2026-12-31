@@ -33,6 +33,7 @@
   import { SETTINGS_PAGES } from './settings/pages.js';
   import { flashRow, searchSettings, type SettingsHit } from './settings/search.js';
   import { m } from '#lib/i18n.js';
+  import { PHONE } from '#lib/breakpoints.js';
 
   /**
    * Opened from the account menu (NavUser). The sections are `settings/sections.ts`, each page a
@@ -49,7 +50,7 @@
   });
 
   // Right from the first frame: it mounts on its first opening (lib/lazy.svelte.ts).
-  let phone = $state(matchMedia('(max-width: 639px)').matches);
+  let phone = $state(matchMedia(PHONE).matches);
   /** What the pages get of the shell (`SettingsHost`) */
   const host: SettingsHost = {
     get open() {
@@ -136,7 +137,7 @@
   /** Closing from inside a section: its history entry goes first, then the sheet's own. */
   let closing = $state(false);
   $effect(() => {
-    const mq = matchMedia('(max-width: 639px)');
+    const mq = matchMedia(PHONE);
     phone = mq.matches;
     const on = () => (phone = mq.matches);
     mq.addEventListener('change', on);
@@ -312,7 +313,8 @@
         grouped && 'size-5',
         !grouped && active === sec.id && 'text-current',
       )}
-    /><span class="min-w-0 flex-1 truncate">{sec.label()}</span>{#if dot}<span
+    /><span class="min-w-0 flex-1 truncate max-xs:whitespace-normal">{sec.label()}</span
+    >{#if dot}<span
         class="bg-primary size-2 shrink-0 rounded-full"
         aria-label={m.feedback_filter_new()}
         data-testid="settings-dot"
