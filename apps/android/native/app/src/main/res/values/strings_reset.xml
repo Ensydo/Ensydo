@@ -45,7 +45,7 @@
     <string name="reset_revoked_keys">API keys revoked: %1$d</string>
     <string name="reset_revoked_agents">Agents signed out: %1$d</string>
     <string name="reset_revoked_passkeys">Passkeys removed: %1$d</string>
-    <string name="reset_revoked_how">Create new keys and reconnect your agents in Settings › External access.</string>
+    <string name="reset_revoked_how">Create new keys and reconnect your agents in Settings › API keys &amp; agents.</string>
     <string name="reset_revoked_passkeys_how">Add your passkeys again in Settings › Privacy &amp; security.</string>
     <string name="recovery_key">Recovery key</string>
     <string name="two_step_login_label">Code</string>

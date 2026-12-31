@@ -1316,7 +1316,7 @@ describe('cli agents', () => {
       const res = await carol.ensydo(...args);
       expect(res.code).not.toBe(0);
       expect(res.err).toBe(
-        `ensydo: This needs a sign-in within the last 10 minutes: run \`ensydo login ${app.url} ${carol.email}\` again, or do it in the app (Settings › External access).`,
+        `ensydo: This needs a sign-in within the last 10 minutes: run \`ensydo login ${app.url} ${carol.email}\` again, or do it in the app (Settings › API keys & agents).`,
       );
     }
     // Logged in again: it goes through.

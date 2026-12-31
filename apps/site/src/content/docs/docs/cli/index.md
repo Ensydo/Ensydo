@@ -26,7 +26,7 @@ The password comes from `ENSYDO_PASSWORD`, stdin, or a prompt.
 ensydo signup https://app.ensydo.com me@example.com   # if sign-up is open; or: login
 ```
 
-**Agents** don't need an account. Make one in the app (Settings → External access) or with
+**Agents** don't need an account. Make one in the app (Settings → API keys & agents) or with
 `ensydo agent add <name>`, then pair the agent's machine with the code it shows:
 
 ```sh
@@ -43,7 +43,7 @@ Each machine logs in with it and gets a login of its own; revoking the key signs
 ensydo login https://app.ensydo.com --key -   # the key from ENSYDO_API_KEY or stdin
 ```
 
-**API keys** log in as you, for scripts: make one in the app (Settings → External access) or with
+**API keys** log in as you, for scripts: make one in the app (Settings → API keys & agents) or with
 `ensydo key add <name>`, then `ensydo login <server> --key <key>`. A key opens all your lists, so
 for an assistant use an agent instead. `--key -` takes it from `ENSYDO_API_KEY` or stdin, off the
 command line.
