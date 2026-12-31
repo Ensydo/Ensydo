@@ -449,6 +449,17 @@ describe('turned on by one and off by another, offline', () => {
     await undoShoppingOn(a, list, done);
     expect(await groupsOf(a, list)).toEqual({ Party: ['Milk'] });
   });
+
+  it('leaves an item whose section has not arrived yet where the person put it', async () => {
+    const { a, list } = await world();
+    const item = await createItem(a, list, { title: 'apples', order: 'V' });
+    // As after a sync that broke off: the item is here, the section it was put in is not.
+    await updateItem(a, item, { section: '6b1f7a52-0c1f-4c5e-9d0e-3a7c1d2e4f50' });
+    await turnOnShopping(a, list);
+    const at = async () =>
+      ((await a.storage.get(item))!.payload as { fields: { section?: string } }).fields.section;
+    expect(await at()).toBe('6b1f7a52-0c1f-4c5e-9d0e-3a7c1d2e4f50');
+  });
 });
 
 describe('what it reads and what may fail', () => {
