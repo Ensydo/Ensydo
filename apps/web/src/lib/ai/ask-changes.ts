@@ -129,9 +129,7 @@ async function write(
     let place: Place | undefined;
     let subs: [string, string | null][] = [];
     // Back where it was: each in its section again.
-    const sections = was
-      ? [[t.id, was.section] as const, ...was.subs].filter(([, section]) => section)
-      : [];
+    const sections = was ? [[t.id, was.section] as const, ...was.subs] : [];
     const copy = await ws.data.edit(async () => {
       // (Another device's move may be here before the screen shows it.)
       if (back && !(await ws.data.engine().storage.get(t.id))) return undefined;

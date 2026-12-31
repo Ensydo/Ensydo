@@ -2462,6 +2462,54 @@ fn undo_of_a_move_to_another_list_moves_the_tree_back_as_it_was() {
     assert_eq!(a1["parent"], json!(a_id));
 }
 
+// What was a note is one again, turned into a task meanwhile or not; one done since stays done.
+// A task the notebook had stays one.
+// @feature:tasks.move
+#[test]
+fn undo_of_a_move_out_of_a_notebook_puts_each_back_as_the_note_or_task_it_was() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            item("a", "l1", &json!({ "kind": "note" })),
+            item("b", "l1", &json!({ "kind": "note" })),
+            item("c", "l1", &json!({ "kind": "note" })),
+            item("d", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    let u = undoable(&w.batch(move_to("l2", None, &["a", "b", "c", "d"])));
+    let id = |w: &World, title: &str| {
+        let r = w
+            .records
+            .values()
+            .find(|r| r.space_id == "l2" && w.fields(&r.id)["title"] == json!(title));
+        r.map(|r| r.id.clone()).unwrap()
+    };
+    let (b, c) = (id(&w, "b"), id(&w, "c"));
+    done_well(&w.batch(BatchEvent::Kind {
+        now: NOON,
+        ids: vec![b, c.clone()],
+        kind: ItemKind::Task,
+        notebooks: Vec::new(),
+    }));
+    done_well(&w.batch(BatchEvent::Complete {
+        now: NOON,
+        ids: vec![c],
+    }));
+    done_well(&undo(&mut w, &u));
+    let mut kinds: Vec<(String, bool)> = in_list(&w, "l1")
+        .iter()
+        .map(|f| {
+            let title = f["title"].as_str().unwrap().to_owned();
+            (title, f.get("kind") == Some(&json!("note")))
+        })
+        .collect();
+    kinds.sort();
+    let want = [("a", true), ("b", true), ("c", false), ("d", false)];
+    assert_eq!(kinds, want.map(|(t, note)| (t.to_owned(), note)));
+}
+
 #[test]
 fn only_the_last_twenty_undos_are_kept() {
     let mut w = world(&[list("l1"), item("a", "l1", &json!({}))], &json!("unset"));

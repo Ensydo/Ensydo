@@ -27,6 +27,8 @@ export declare function undoFinish(engine: SyncEngine, done: readonly Finished[]
 export type BeforeMove = {
   section?: string | null;
   parent?: string | null;
+  /** It was a note */
+  note?: true;
   /** The move made it a note */
   kind?: 'task';
   /** The move dropped them: they aren't in that list */
@@ -47,7 +49,8 @@ export type MovedTree = {
  * Moves a task with its subtasks to another list (moveTree): into a `notebook` they become notes,
  * and an assignee who isn't among its `members` is dropped. `earlier`: what earlier moves changed
  * (`MovedTree.was`), which this one takes back where it can: the section, a note that was a task,
- * an assignee who is a member here. So moving `tree.copy` back into `tree.list` under `tree.parent`
+ * an assignee who is a member here. With its section it's an Undo: a task stays one in a notebook
+ * too, and what was a note is one again. So moving `tree.copy` back into `tree.list` under `tree.parent`
  * with `tree.was` undoes a move. The copies are written with all of that in one go; `moved` is
  * called with each task's ID before and after, and the originals go after that.
  *

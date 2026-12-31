@@ -212,8 +212,9 @@ pub struct Tree {
     pub list: String,
     /// Its parent there.
     pub parent: Option<String>,
-    /// Each one by its ID now, with the `section` and `parent` it had, and what the move changed
-    /// besides: `kind` when it became a note, `assignee` and `assignedBy` when they were dropped.
+    /// Each one by its ID now, with the `section` and `parent` it had, whether it was a `note`
+    /// (true, else left out), and what the move changed besides: `kind` when it became a note,
+    /// `assignee` and `assignedBy` when they were dropped.
     pub was: Vec<(String, Obj)>,
 }
 
@@ -233,7 +234,8 @@ pub struct MoveTo<'a> {
 /// Moves a task with its subtasks to another list ([`move_tree`]): into a notebook they become
 /// notes, and an assignee who isn't in that list is dropped. `earlier`: what earlier moves changed,
 /// by the tasks' IDs now ([`Tree::was`]), which this one takes back where it can: the section, a
-/// note that was a task, an assignee who is a member here. The copies are written with all of it
+/// note that was a task, an assignee who is a member here. With its section it's an Undo: a task
+/// stays one in a notebook too, and what was a note is one again. The copies are written with all of it
 /// in one go. A task that is in that list already is changed where it is. `moved` is told of each
 /// task before the originals go.
 ///
@@ -328,12 +330,24 @@ impl<St, T, Sh, M> Fitted<'_, St, T, Sh, M> {
         let note = |f: &Obj| str_field(f, "kind") == Some("note");
         // One an earlier move made a note.
         let was_task = left.is_some_and(|f| f.contains_key("kind") && !note(f));
-        if self.to.notebook && (was_task || !note(old)) {
-            was.insert("kind".to_owned(), Value::from("task"));
-            if !note(old) {
-                put.insert("kind".to_owned(), Value::from("note"));
+        // An Undo puts it back as it was there, whatever the list is; one done since stays a task.
+        let undo = left.filter(|f| f.contains_key("section"));
+        let becomes_note = match undo {
+            Some(f) => {
+                f.get("note") == Some(&Value::Bool(true))
+                    && (note(old) || str_field(old, "completedAt").is_none())
             }
-        } else if was_task && note(old) {
+            None => self.to.notebook,
+        };
+        if note(old) {
+            was.insert("note".to_owned(), Value::Bool(true));
+        }
+        if becomes_note && (was_task || (undo.is_none() && !note(old))) {
+            was.insert("kind".to_owned(), Value::from("task"));
+        }
+        if becomes_note && !note(old) {
+            put.insert("kind".to_owned(), Value::from("note"));
+        } else if !becomes_note && was_task && note(old) {
             put.insert("kind".to_owned(), Value::from("task"));
         }
         if let Some(section) = left.and_then(|f| f.get("section"))

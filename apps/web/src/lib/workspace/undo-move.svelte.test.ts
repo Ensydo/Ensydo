@@ -207,6 +207,24 @@ describe('Undo of a move to another list', () => {
     expect(await at(a, 'x')).toMatchObject({ listId: shared, assignee: 'ann' });
   });
 
+  // @feature:tasks.move
+  it('back into a notebook: a task it had stays one, a note is one again', async () => {
+    const { a, shared, third } = await devices();
+    await createItem(a, third, { title: 'x', order: 'a0' });
+    await createItem(a, third, { title: 'y', order: 'a1', kind: 'note' });
+    const { ws, shown, batch } = await screen(a);
+    ws.nav.isNotebook = (id?: string) => id === third;
+    ws.sel.pickedTasks = [shown('x'), shown('y')];
+    await batch.actions.onmove(shared);
+    await updateItem(a, (await at(a, 'y')).id, { kind: 'task' });
+    await offered.undo!();
+    const kinds = (await a.storage.all()).flatMap((r) =>
+      r.payload?.type === 'item' ? [[r.payload.fields.title, r.payload.fields.kind ?? 'task']] : [],
+    );
+    expect(Object.fromEntries(kinds)).toEqual({ x: 'task', y: 'note' });
+    for (const t of ['x', 'y']) expect(await at(a, t)).toMatchObject({ listId: third });
+  });
+
   it('leaves one alone that another device has moved on since', async () => {
     const { a, b, shared, priv, third } = await devices();
     for (const title of ['x', 'y']) await createItem(a, shared, { title, order: 'a0' });

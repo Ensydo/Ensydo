@@ -3511,7 +3511,7 @@ pub(crate) async fn move_back(
             list: &tree.list,
             parent: parent.as_deref(),
             members: members.as_deref(),
-            // (It goes back as it was, a task in a notebook too.)
+            // (It goes back as it was, notebook or not.)
             notebook: false,
         };
         move_to_list(engine, &tree.copy, &to, &tree.was, &mut moved)
