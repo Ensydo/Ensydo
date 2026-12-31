@@ -1633,6 +1633,7 @@
   "import_keep_files": "Recordings and other files",
   "import_keep_go": "Bring them in",
   "import_keep_adds": "It only adds. Your notes in Keep stay where they are, and what Ensydo already has isn't touched.",
+  "import_keep_cut_off": "The last import didn't finish. Choose the same file again to bring in the rest. What's here already isn't added again.",
   "import_keep_left": "What stays out",
   "import_keep_left_trashed": "In Keep's trash",
   "import_keep_left_empty": "Notes with nothing in them",

@@ -15,6 +15,7 @@
     <string name="import_keep_files">Aufnahmen und andere Dateien</string>
     <string name="import_keep_go">Übernehmen</string>
     <string name="import_keep_adds">Es kommt nur etwas dazu. Deine Notizen in Keep bleiben, wo sie sind, und was Ensydo schon hat, wird nicht angefasst.</string>
+    <string name="import_keep_cut_off">Der letzte Import wurde nicht fertig. Wähl dieselbe Datei noch einmal, dann kommt der Rest dazu. Was schon da ist, wird nicht noch einmal hinzugefügt.</string>
     <string name="import_keep_left">Was draußen bleibt</string>
     <string name="import_keep_left_trashed">Im Papierkorb von Keep</string>
     <string name="import_keep_left_empty">Notizen ohne Inhalt</string>

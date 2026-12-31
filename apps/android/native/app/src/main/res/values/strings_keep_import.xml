@@ -15,6 +15,7 @@
     <string name="import_keep_files">Recordings and other files</string>
     <string name="import_keep_go">Bring them in</string>
     <string name="import_keep_adds">It only adds. Your notes in Keep stay where they are, and what Ensydo already has isn\'t touched.</string>
+    <string name="import_keep_cut_off">The last import didn\'t finish. Choose the same file again to bring in the rest. What\'s here already isn\'t added again.</string>
     <string name="import_keep_left">What stays out</string>
     <string name="import_keep_left_trashed">In Keep\'s trash</string>
     <string name="import_keep_left_empty">Notes with nothing in them</string>
