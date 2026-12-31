@@ -477,6 +477,44 @@ describe('what it reads and what may fail', () => {
     expect((await groupsOf(a, list)).Pets).toBeUndefined();
   });
 
+  it('does not read the list for putting something in order where it is', async () => {
+    const { a, list, add } = await world();
+    await turnOnShopping(a, list);
+    const butter = await add(a, 'Butter');
+    const dairy = await sectionId(a, list, 'Dairy');
+    let reads = 0;
+    const { storage } = a;
+    const hotOf = storage.hotOf.bind(storage);
+    storage.hotOf = (...of) => {
+      reads++;
+      return hotOf(...of);
+    };
+    await updateItems(a, [{ id: butter, changes: { order: 'a5', section: dairy } }]);
+    expect(reads).toBe(0);
+  });
+
+  it('keeps the newest round when a sync comes in while it is turned off', async () => {
+    const { a, device, list } = await world();
+    await turnOnShopping(a, list);
+    const b = await device();
+    await syncAll(a, b);
+    // Another device turns it off and on again: round 2, which arrives while this one reads.
+    await turnOffShopping(b, list);
+    await turnOnShopping(b, list);
+    await b.sync();
+    const { storage } = a;
+    const bySpace = storage.bySpace.bind(storage);
+    storage.bySpace = async (space) => {
+      storage.bySpace = bySpace;
+      const read = await bySpace(space);
+      await a.sync();
+      return read;
+    };
+    await turnOffShopping(a, list);
+    const l = await a.storage.get(list);
+    expect(l?.payload?.fields.shopping).toMatchObject({ on: false, round: 2 });
+  });
+
   it('adds, moves and buys again without reading what was done long ago', async () => {
     const { a, list, add } = await world();
     await turnOnShopping(a, list);
