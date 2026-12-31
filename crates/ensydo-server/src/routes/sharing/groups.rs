@@ -20,8 +20,8 @@ use tokio_postgres::Row;
 use uuid::Uuid;
 
 use super::lists::{
-    agents_look, drop_agents, invited_role, join_space, mark_rekey, membership, open_email,
-    refused, viewer_of, withdraw_sent,
+    agents_look, drop_agents, invited_role, join_space, mark_rekey, member_ids, membership,
+    open_email, refused, viewer_of, withdraw_sent,
 };
 use super::pending::{group_requests, pending_group_done, pending_of_group};
 use super::{Limits, MAX_SHARE_SEALED, RoleBody};
@@ -771,6 +771,7 @@ async fn link_space(
 /// The list's owner says what a group's people may do in it (TZUZD20X): whoever joins through it
 /// from now on, who is invited through it, and who is in the list only through it. Someone added
 /// directly keeps their role, and nobody becomes an editor whom another group brought to look.
+/// The role the link has already changes nothing: roles the owner gave one by one since stay.
 /// Returns who to notify.
 async fn set_group_role(
     db: &mut deadpool_postgres::Object,
@@ -790,15 +791,23 @@ async fn set_group_role(
         return Err(refused(StatusCode::FORBIDDEN, "not_owner"));
     }
     let stored = viewer_of(Some(role));
-    let linked = tx
-        .execute(
-            "update space_groups set role = $3 where space_id = $1 and group_id = $2",
-            &[&space, &group, &stored],
+    let Some(link) = tx
+        .query_opt(
+            "select role from space_groups where space_id = $1 and group_id = $2",
+            &[&space, &group],
         )
-        .await?;
-    if linked == 0 {
+        .await?
+    else {
         return Err(not_found());
+    };
+    if link.try_get::<_, Option<String>>("role")?.as_deref() == stored {
+        return Ok(Vec::new());
     }
+    tx.execute(
+        "update space_groups set role = $3 where space_id = $1 and group_id = $2",
+        &[&space, &group, &stored],
+    )
+    .await?;
     tx.execute(
         "update space_shares set role = $3
          where space_id = $1 and group_id = $2 and kind = 'invite'",
@@ -818,13 +827,17 @@ async fn set_group_role(
             &[&space, &group, &role],
         )
         .await?;
+    // The people of the list see it at once, those of the group too.
     let mut notify = to_notify(&*tx, group).await?;
+    notify.extend(member_ids(&*tx, space).await?);
     if stored.is_some() {
         for user in ids(&changed, "user_id")? {
             agents_look(&*tx, space, user).await?;
             notify.extend(withdraw_sent(&*tx, space, user).await?);
         }
     }
+    notify.sort_unstable();
+    notify.dedup();
     tx.commit().await?;
     Ok(notify)
 }
@@ -1403,8 +1416,9 @@ pub(in crate::routes) struct SpaceGroupBody {
     role: Option<String>,
 }
 
-/// POST /api/spaces/:id/groups: shares a list with everyone in a group. To look only: answers
-/// with the role, so the app knows the server noted it (one from before doesn't).
+/// POST /api/spaces/:id/groups: shares a list with everyone in a group. Asked for a role, it
+/// answers with the one the link has now (a link from before keeps its own), so the app knows the
+/// server noted it (one from before the roles answers nothing).
 pub(in crate::routes) async fn link(
     State(state): State<AppRef>,
     caller: Caller,
@@ -1414,14 +1428,14 @@ pub(in crate::routes) async fn link(
     let group = body_uuid(&body.group, "group")?;
     let role = checks::role(body.role.as_deref())?;
     let space = path_id(&id)?;
-    let (users, role) = {
+    let (users, linked) = {
         let mut db = state.pool.get().await?;
         link_space(&mut db, space, group, caller.session.user.id, role).await?
     };
     notify(&state, &users, Some(caller.session.id)).await;
-    Ok(match role {
-        Some(role) => Json(json!({ "role": role })).into_response(),
-        None => no_content(),
+    Ok(match (role, linked) {
+        (None, None) => no_content(),
+        (_, linked) => Json(json!({ "role": linked.unwrap_or("editor") })).into_response(),
     })
 }
 

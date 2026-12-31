@@ -238,6 +238,28 @@ async fn checksums_are_filled_in_and_changed_files_warned_about() {
     db.finish().await;
 }
 
+/// Two branches that each bring one: the lower number may land last, and is applied all the same.
+#[tokio::test]
+async fn a_lower_number_that_lands_later_is_still_applied() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let mut client = db.client().await;
+    let first = ("001_a.sql", "create table a (id int);");
+    let late = ("002_b.sql", "create table b (id int);");
+    let early = ("003_c.sql", "create table c (id int);");
+    let ran = db::migrate_with(&mut client, &[first, early], &mut |_| ())
+        .await
+        .unwrap();
+    assert_eq!(ran, ["001_a.sql", "003_c.sql"]);
+    let ran = db::migrate_with(&mut client, &[first, late, early], &mut |_| ())
+        .await
+        .unwrap();
+    assert_eq!(ran, ["002_b.sql"]);
+    client.query("select id from b", &[]).await.unwrap();
+    drop(client);
+    db.finish().await;
+}
+
 #[tokio::test]
 async fn two_concurrent_migrates_apply_once() {
     let Some(base) = base_url() else { return };
