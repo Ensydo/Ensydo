@@ -200,12 +200,14 @@ final class SmallSheet {
   fileprivate(set) var end: CGFloat = 0
   fileprivate var low: CGFloat = 0
   fileprivate var tall: CGFloat = 0
+  /// The whole's height once the sheet has come to it; nil while it's on its way from another page.
+  fileprivate var stood: CGFloat?
 
   init(grown: Bool) { self.grown = grown }
 
   /// How much of the whole page is seen, from 0 (its small part) to 1; it follows the finger.
   var pulled: Double {
-    if tall == 0 || grown && typing { return grown ? 1 : 0 }
+    if tall == 0 || grown && (typing || stood == nil) { return grown ? 1 : 0 }
     return min(max((tall - low) / 100, 0), 1)
   }
 }
@@ -308,7 +310,7 @@ struct PickPages<Page: Hashable, Content: View>: View {
       // A page over the first is as tall as it needs, which says nothing about the first.
       if path.isEmpty { small?.tall = now }
     }
-    .modifier(Heights(small: path.isEmpty ? small : nil, low: low, tall: tall))
+    .modifier(Heights(small: small, first: path.isEmpty, low: low, tall: tall))
     .presentationDragIndicator(.visible)
     .presentationBackground(Tone.ground)
   }
@@ -333,25 +335,42 @@ struct PickPages<Page: Hashable, Content: View>: View {
   }
 }
 
-/// One height, or two with the small one first.
+/// One height, or on the first page two with the small one first.
 private struct Heights: ViewModifier {
   let small: SmallSheet?
+  let first: Bool
   let low: CGFloat
   let tall: CGFloat
 
+  private struct Place: Equatable {
+    let first: Bool
+    let tall: CGFloat
+  }
+
   func body(content: Content) -> some View {
     let (lower, whole) = (PresentationDetent.height(low), PresentationDetent.height(tall))
+    let grown = small?.grown ?? true
+    // Given two new heights at once, iOS goes to the small one whichever is chosen. So a whole sheet
+    // that comes back from another page, or gets another height, has only that until it's there.
+    let alone = small == nil || !first || grown && small?.stood != tall
     content
       .presentationDetents(
-        small == nil ? [whole] : [lower, whole],
+        alone ? [whole] : [lower, whole],
         selection: Binding {
-          small?.grown == false ? lower : whole
+          alone || grown ? whole : lower
         } set: { now in
           // One of before a page was measured says nothing.
+          guard !alone else { return }
           if now == lower { small?.grown = false } else if now == whole { small?.grown = true }
         }
       )
       .onChange(of: low, initial: true) { small?.low = low }
+      .task(id: Place(first: first, tall: tall)) {
+        guard let small else { return }
+        guard first else { return small.stood = nil }
+        if small.grown { try? await Task.sleep(for: .seconds(0.6)) }
+        if !Task.isCancelled { small.stood = tall }
+      }
   }
 }
 
