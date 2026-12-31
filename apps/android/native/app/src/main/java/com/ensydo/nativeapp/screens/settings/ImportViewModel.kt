@@ -51,6 +51,11 @@ class ImportViewModel(
     /** A file's import (TickTick, Google Tasks, .ics). */
     val files = FileImporter(screens, run, viewModelScope)
 
+    /** Google Keep's. */
+    val keep = KeepImporter(screens, run, viewModelScope)
+
+    override fun onCleared() = keep.close()
+
     /** The account read, as the core's `todoist` event takes it; dropped once imported. */
     private var account: JSONObject? = null
 
