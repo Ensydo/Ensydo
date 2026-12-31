@@ -872,6 +872,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // A new task's small part of it, over the keyboard, and whether the sheet is the rest of that.
                 val whenPanel = remember { if (req.task == null) WhenPanel() else null }
                 var whenFull by remember { mutableStateOf(false) }
+                var whenWords by remember { mutableStateOf("") }
                 val focus = LocalFocusManager.current
                 val window = LocalDensity.current
                 // The chips' sheets (the web's tag and assignee chips open them): this task's, the
@@ -968,6 +969,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     dates = card?.dates ?: picks?.card?.dates,
                     onWhen = { page ->
                         whenFull = false
+                        whenWords = ""
                         if (page == WhenPage.Main && whenPanel?.fits(window.density, window.fontScale) == true) {
                             whenPanel.show()
                         } else {
@@ -1154,11 +1156,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     }
                 }
                 if (whenPanel != null) {
-                    WhenPanelLayer(whenPanel, columns.cardRoom(px, w, beside = false), picks?.card?.dates, onEdit = { picks?.editWhen(it) }, read = vm::readWhen, onMore = {
+                    WhenPanelLayer(whenPanel, columns.cardRoom(px, w, beside = false), picks?.card?.dates, onEdit = { picks?.editWhen(it) }, read = vm::readWhen, onMore = { words ->
                         whenFull = true
+                        whenWords = words
                         whenPage = WhenPage.Main
-                    }, onTight = {
+                    }, onTight = { words ->
                         whenFull = false
+                        whenWords = words
                         whenPage = WhenPage.Main
                     })
                 }
@@ -1171,6 +1175,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     read = vm::readWhen,
                     other = vm::reminderOther,
                     full = whenFull,
+                    words = whenWords,
                 )
             }
         }
