@@ -286,7 +286,7 @@ test('calendars on a phone: added in Settings, event details in a sheet', async 
   await setUp(a, `e2e-calendars-phone-${Date.now()}`);
   await a.setViewportSize({ width: 390, height: 800 });
   await phoneTool(a, 'settings');
-  await a.getByRole('tab', { name: 'Calendars' }).click();
+  await a.getByRole('tab', { name: 'Calendars', exact: true }).click();
   await a.getByRole('button', { name: 'Add calendar' }).click();
   await a.getByLabel('Calendar link (ICS)').fill(calendarUrl);
   await a.getByRole('button', { name: 'Add calendar' }).click();
@@ -606,7 +606,7 @@ test('calendar view: Configure under the column opens Settings › Calendars, a 
   await settled(a);
   // Where Tasks and Habits have New, the calendar has a Configure cog.
   await expect(a.getByTestId('sidebar-new')).toHaveCount(0);
-  await a.getByRole('button', { name: 'Configure' }).click();
+  await a.getByRole('button', { name: 'Configure', exact: true }).click();
   await expect(a.getByTestId('calendars-warning')).toBeVisible();
   await a.getByRole('button', { name: 'Add calendar' }).click();
   await a.getByLabel('Calendar link (ICS)').fill(calendarUrl);

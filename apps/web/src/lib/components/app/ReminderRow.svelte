@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { named } from '#lib/named.js';
   import { checkInOnce, type TimelineEntry } from '@ensydo/kernel';
   import AlarmClock from '@lucide/svelte/icons/alarm-clock';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -260,7 +261,7 @@
             checked={!!task.completedAt}
             cancelled={task.cancelled}
             onchange={(d) => void act.toggle(task, d)}
-            aria-label={task.completedAt ? m.mark_not_done() : m.mark_done()}
+            aria-label={named(task.completedAt ? m.mark_not_done() : m.mark_done(), task.title)}
             class={cn(
               TASK_CHECKBOX,
               ROW_CHECKBOX,

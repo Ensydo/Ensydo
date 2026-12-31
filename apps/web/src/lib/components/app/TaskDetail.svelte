@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { named } from '#lib/named.js';
   import { isLeaving, ticked } from '#lib/motion.svelte.js';
   import { tick, untrack } from 'svelte';
   import ProgressRing from './ProgressRing.svelte';
@@ -460,7 +461,7 @@
       checked
       cancelled
       onchange={() => p.ontoggle(false)}
-      aria-label={m.wontdo_reopen()}
+      aria-label={named(m.wontdo_reopen(), p.task.title)}
       class={cn(TASK_CHECKBOX, touch && 'size-5')}
     />
   {:else}
@@ -469,7 +470,7 @@
     <Checkbox
       bind:checked={() => ticked(p.task), (v) => p.ontoggle(v === true)}
       data-priority={p.task.priority || undefined}
-      aria-label={p.task.completedAt ? m.mark_not_done() : m.mark_done()}
+      aria-label={named(p.task.completedAt ? m.mark_not_done() : m.mark_done(), p.task.title)}
       class={cn(
         TASK_CHECKBOX,
         touch && 'size-5',
@@ -681,6 +682,7 @@
   data-task-detail={p.warm ? undefined : ''}
   data-variant={p.draft ? 'new' : p.touch ? 'sheet' : p.inline ? 'inline' : 'panel'}
   role="group"
+  aria-label={named(m.task_details(), p.task.title)}
   ondragover={(e) => {
     if (p.readonly || !app.me?.files || !d.hasFiles(e)) return;
     e.preventDefault();

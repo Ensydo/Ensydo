@@ -2367,11 +2367,11 @@ test('phone: a tap beside a task open in place only closes it (not a heading, no
   const column = a.getByTestId('column').filter({ hasText: 'Todo' });
   await column.getByTestId('task-title').tap();
   await expect(card).toBeVisible();
-  await tapAt(column.getByRole('button', { name: 'Section menu', exact: true }));
+  await tapAt(column.getByRole('button', { name: 'Section menu: Todo', exact: true }));
   await expect(card).toHaveCount(0);
   await a.waitForTimeout(300);
   await expect(a.getByRole('menu')).toHaveCount(0);
-  await column.getByRole('button', { name: 'Section menu', exact: true }).tap();
+  await column.getByRole('button', { name: 'Section menu: Todo', exact: true }).tap();
   await expect(a.getByRole('menu')).toBeVisible();
   await a.keyboard.press('Escape');
   await openViewSheet(a);

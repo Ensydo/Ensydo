@@ -184,6 +184,7 @@
   )}
   data-peek={peek || undefined}
   data-probe="sidebar"
+  {...desktop ? { role: 'navigation', 'aria-label': m.settings_section_sidebar() } : {}}
   {@attach sidebarHeld}
   onpointerenter={toStrip}
   onpointermove={toStrip}
