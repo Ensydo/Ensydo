@@ -1,0 +1,62 @@
+# Done on the whole When sheet: a time picked on its page comes back to it, a date in the field is set by
+# Done, and words that aren't one stay with why. The pages under it have only the way back.
+tap "row:Seeded"
+wait 1200
+tap when-open
+wait 1200
+shot small
+tap pick-tomorrow
+wait 1200
+tap when-chip
+wait 1200
+shot small-chosen
+tap when-more
+wait 1500
+shot whole
+tap tile-time
+wait 1200
+shot time
+tap page-back
+wait 1200
+tap when-type
+wait 1200
+type "asdf"
+wait 900
+tap when-done
+wait 1200
+shot no-date
+tap when-type
+wait 600
+type " "
+wait 600
+back
+wait 900
+tap when-done
+wait 1200
+shot no-date-again
+back
+wait 900
+back
+wait 1200
+tap when-chip
+wait 1200
+tap when-more
+wait 1500
+tap when-type
+wait 900
+type "friday 3pm"
+wait 1200
+shot typed
+tap when-done
+wait 1500
+shot done
+tap detail-more
+wait 1200
+tap menu-when
+wait 1200
+tap when-more
+wait 1500
+shot menu-whole
+tap when-done
+wait 1500
+shot menu-closed
