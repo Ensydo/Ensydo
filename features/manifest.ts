@@ -479,6 +479,7 @@ export const KERNEL_WRITES: Record<string, KernelWrite> = {
   addAttachment: { pending: 'F5Jo95EE', feature: 'attachments.add' },
   addCalendar: { core: ['screens::TryCalendar'] },
   addHabitCategory: { core: ['routine::Category'] },
+  addedBefore: { bookkeeping: 'notes that an add was begun, so only a second try looks for a moved task' },
   alignSubtaskSections: { bookkeeping: 'after a sync: subtasks follow their task into its section' },
   archiveList: { core: ['lists::Archive'] },
   changeChecklist: { core: ['checklist::Add', 'checklist::Tick', 'checklist::Edit', 'checklist::Move', 'checklist::Delete', 'checklist::Restore'] },

@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addedAs,
+  addedBefore,
   createItem,
   createList,
   deleteItem,
@@ -157,6 +158,28 @@ describe('adding a task', () => {
     expect(await addedAs(a, moved)).toBe(again);
     await deleteItem(a, again);
     expect(await addedAs(a, ID)).toBe(again);
+  });
+
+  it('begun before, a moved one is found; a first try, or marks it cannot read, look for none', async () => {
+    const { a, b, list, other, settle } = await setUp();
+    await a.storage.setMeta('addsBegun', '{oops');
+    let reads = 0;
+    const { all } = a.storage;
+    a.storage.all = () => (reads++, all.call(a.storage));
+    expect(await addedBefore(a, ID)).toBeUndefined();
+    expect(reads).toBe(0);
+    // Cut off before its write: still nowhere.
+    expect(await addedBefore(a, ID)).toBeUndefined();
+    await createItem(a, list, { title: 'x', order: 'a0' }, ID);
+    expect(await addedBefore(a, ID)).toBe(ID);
+    await settle(a, b);
+    const moved = await moveTree(b, ID, other);
+    await settle(b, a);
+    expect(await addedBefore(a, ID)).toBe(moved);
+    // The newest 200 are kept.
+    for (let i = 0; i < 200; i++) await addedBefore(a, `later-${i}`);
+    const begun = JSON.parse((await a.storage.getMeta('addsBegun'))!) as string[];
+    expect([begun.length, begun[0], begun.at(-1)]).toEqual([200, 'later-0', 'later-199']);
   });
 
   it('twice at once: one task, the first', async () => {

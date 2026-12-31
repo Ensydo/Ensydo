@@ -426,6 +426,15 @@ pub fn added_as(engine: &SyncEngineJs, id: String) -> js_sys::Promise {
     })
 }
 
+/// `addedBefore(engine, id)`
+#[wasm_bindgen(js_name = "repo_items__addedBefore")]
+pub fn added_before(engine: &SyncEngineJs, id: String) -> js_sys::Promise {
+    run(engine, |e| async move {
+        let there = gone::added_before(&e, &id).await.map_err(on(&e))?;
+        Ok(there.map_or(JsValue::UNDEFINED, JsValue::from))
+    })
+}
+
 /// `itemPayload(me, values, t)`
 #[wasm_bindgen(js_name = "repo_items__itemPayload")]
 pub fn item_payload(me: &str, values: &JsValue, t: &str) -> Result<JsValue, JsValue> {

@@ -1,5 +1,6 @@
 import {
   addedAs,
+  addedBefore,
   changeItem,
   completeItem,
   createItem,
@@ -17,7 +18,6 @@ import {
   type LocalRecord,
   type SyncEngine,
 } from '@ensydo/kernel';
-import { addedBefore } from '../added-before';
 import { localDate } from '../dates';
 import { parseMarks, parseQuickAdd, silentReading } from '../quickadd';
 import { reportError } from '../report';

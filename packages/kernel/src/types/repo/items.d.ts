@@ -19,10 +19,16 @@ export declare function createItem(
 ): Promise<string>;
 /**
  * The ID of what's there of a task added under `id`: `id` itself, else that of the task it was
- * moved to; undefined where it's nowhere. For adding one again that may have been added before
- * (`createItem` only looks under the ID itself). Reads every record when nothing is under it.
+ * moved to; undefined where it's nowhere. Reads every record when nothing is under it: before
+ * adding, ask `addedBefore`.
  */
 export declare function addedAs(engine: SyncEngine, id: string): Promise<string | undefined>;
+/**
+ * `addedAs` for adding one that may have been added before (`createItem` only looks under the ID
+ * itself): undefined also counts as a try, so call it right before adding. Only a second try looks
+ * for a moved one, which reads every record.
+ */
+export declare function addedBefore(engine: SyncEngine, id: string): Promise<string | undefined>;
 /** A new item's payload as `createItem` writes it, made by the user `me`, its values stamped `t` */
 export declare const itemPayload: (
   me: string,

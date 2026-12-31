@@ -15,6 +15,7 @@ use crate::sync::shell::Shell;
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
 use ensydo_types::protocol::{SpaceInfo, SpaceRole};
+use serde_json::Value;
 
 /// How often an edit looks for its task when that went just before the write.
 pub(super) const LOOKS: usize = 5;
@@ -138,8 +139,8 @@ pub async fn id_here<St: StorageAdapter, T: Transport, Sh: Shell>(
 
 /// The ID of what's there of a task added under `id`: `id` itself while there's a record of it
 /// (also one this device can't read yet), else that of the task it was moved to; none where it's
-/// nowhere. For whoever adds one again that may have been added before: `create_item` only looks
-/// under the ID itself, as finding a moved one reads every record.
+/// nowhere. `create_item` only looks under the ID itself, as finding a moved one reads every
+/// record; whoever adds one that may have been added before asks [`added_before`].
 ///
 /// # Errors
 /// The storage's.
@@ -151,6 +152,48 @@ pub async fn added_as<St: StorageAdapter, T: Transport, Sh: Shell>(
         return Ok(Some(id.to_owned()));
     }
     Ok(find_item(engine, id).await?.map(|r| r.id))
+}
+
+/// The IDs of the tasks a try to add was begun for (local meta, a JSON array, the newest last).
+const BEGUN: &str = "addsBegun";
+/// How many of them are kept.
+const KEEP_BEGUN: usize = 200;
+
+/// The ID of the task that's there from an earlier try to add it under `id`: as [`added_as`], but
+/// without reading every record on a first try. None where there's none: then this counts as a
+/// try, so call it right before adding.
+///
+/// # Errors
+/// The storage's.
+pub async fn added_before<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+) -> Result<Option<String>> {
+    if engine.storage.get(id).await?.is_some() {
+        return Ok(Some(id.to_owned()));
+    }
+    let mut again = false;
+    engine
+        .storage
+        .update_meta(BEGUN, &mut |kept| {
+            // (Marks that can't be read are none: they never hold up an add.)
+            let kept = kept.and_then(|k| serde_json::from_str::<Vec<Value>>(&k).ok());
+            let mut begun = kept.unwrap_or_default();
+            begun.retain(Value::is_string);
+            again = begun.iter().any(|b| b.as_str() == Some(id));
+            if again {
+                return None;
+            }
+            begun.push(Value::from(id));
+            let old = begun.len().saturating_sub(KEEP_BEGUN);
+            Some(Value::from(begun.split_off(old)).to_string())
+        })
+        .await?;
+    if again {
+        added_as(engine, id).await
+    } else {
+        Ok(None)
+    }
 }
 
 /// The ID of the routine that was `id` when an edit of it was asked for: `id` while there's a

@@ -33,6 +33,7 @@ export {
   type ItemValues,
   createItem,
   addedAs,
+  addedBefore,
   itemPayload,
   updateItem,
   updateItems,

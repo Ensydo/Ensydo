@@ -35,7 +35,7 @@ use ensydo_kernel::order::{order_between, orders_between};
 use ensydo_kernel::quickadd::{
     self, Due, ListName, Reading, parse_marks, parse_note_marks, parse_quick_add,
 };
-use ensydo_kernel::repo::gone::id_here;
+use ensydo_kernel::repo::gone::{added_before, id_here};
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{create_item, new_checklist};
 use ensydo_kernel::repo::settings::default_reminder;
@@ -994,12 +994,11 @@ async fn stored_list(
     Ok(shown_list(&view, list_id).map(|l| list_end(&view, l, cutoff)))
 }
 
-/// The task `id` when it's there already (also done with or deleted since): an earlier try at
-/// [`Event::Quick`] wrote it.
+/// The task that's there already from an earlier try at adding `id` (also done with, deleted or
+/// moved to another list since; [`added_before`]).
 async fn written(engine: &Engine, id: Option<&str>) -> Result<Option<String>, String> {
     let Some(id) = id else { return Ok(None) };
-    let record = engine.storage.get(id).await.map_err(|e| e.to_string())?;
-    Ok(record.map(|_| id.to_owned()))
+    added_before(engine, id).await.map_err(|e| e.to_string())
 }
 
 /// The engine task: the automatic reminder, the order, `createItem`.

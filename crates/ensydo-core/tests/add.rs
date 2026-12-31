@@ -43,6 +43,8 @@ struct World {
     open: Vec<Request>,
     notes: Vec<SyncOp>,
     now: i64,
+    /// How often every record was read.
+    all_read: usize,
 }
 
 impl World {
@@ -104,6 +106,7 @@ impl World {
             open: Vec::new(),
             notes: Vec::new(),
             now,
+            all_read: 0,
         };
         w.event(Event::Sync(SyncEvent::Open {
             now,
@@ -179,6 +182,7 @@ impl World {
 
     /// The store: each op in one transaction.
     fn store(&mut self, op: &StorageOp) -> Answer {
+        self.all_read += usize::from(matches!(op, StorageOp::All));
         let records = |f: &dyn Fn(&LocalRecord) -> bool| Answer::Records {
             records: self.records.values().filter(|r| f(r)).cloned().collect(),
         };
@@ -1635,6 +1639,34 @@ fn a_quick_add_sent_again_is_one_task() {
     w.records.get_mut(QUICK).unwrap().payload = None;
     let gone = quick(&mut w, now + 2000, "Milk", &json!({})).unwrap();
     assert_eq!(gone.payload, None);
+}
+
+/// Moved to another list since (a new record that names the old one): sent again it's that one,
+/// not a second task. Only a second try reads every record to find it.
+#[test]
+fn a_quick_add_sent_again_after_its_task_moved_is_that_one() {
+    let (mut w, c) = world_of("one-after-another");
+    let now = c["now"].as_i64().unwrap();
+    let before = w.all_read;
+    let mut moved = quick(&mut w, now, "Milk", &json!({})).unwrap();
+    assert_eq!(w.all_read, before, "a first try reads no more");
+    w.records.remove(QUICK);
+    moved.id = "moved".into();
+    moved.space_id = LIST.into();
+    moved.payload.as_mut().unwrap()["fields"]["formerIds"] = json!([QUICK]);
+    w.records.insert(moved.id.clone(), moved.clone());
+    let count = w.records.len();
+    w.notes.clear();
+    w.event(
+        serde_json::from_value(json!({
+            "feature": "add", "event": "quick", "now": now + 1000, "id": QUICK, "title": "Milk"
+        }))
+        .unwrap(),
+    );
+    w.settle();
+    assert_eq!(added(&std::mem::take(&mut w.notes)), Ok("moved".to_owned()));
+    assert_eq!(w.records.len(), count);
+    assert_eq!(w.records["moved"].payload, moved.payload);
 }
 
 /// Written days after it was typed (the phone was off): its dates are of the day it was typed.
