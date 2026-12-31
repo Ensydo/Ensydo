@@ -62,6 +62,7 @@
   import SortableColumn from './SortableColumn.svelte';
   import SortableHabit from './SortableHabit.svelte';
   import { DragDropProvider, DragOverlay } from '@dnd-kit/svelte';
+  import { lightPlugins } from '#lib/dnd.js';
   import { move } from '@dnd-kit/helpers';
   import { dragStarted, landOnRow, liftCopy } from '#lib/drag-motion.svelte.js';
   import type { ComponentProps } from 'svelte';
@@ -297,6 +298,8 @@
         : Object.keys(now).find((k) => now[k]!.includes(to));
 
   const dnd: ComponentProps<typeof DragDropProvider> = {
+    // (Without dnd-kit's Accessibility: it made every card and row a button around its buttons)
+    plugins: lightPlugins,
     onDragStart: (e) => {
       dragLabel('habit-drag', true);
       dragStarted();

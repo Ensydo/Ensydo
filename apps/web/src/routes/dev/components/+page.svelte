@@ -369,6 +369,18 @@
           <DropdownMenu.Item><Settings />Settings</DropdownMenu.Item>
           <DropdownMenu.Separator />
           <DropdownMenu.Item variant="destructive"><Trash2 />Delete</DropdownMenu.Item>
+          <DropdownMenu.Separator />
+          <DropdownMenu.Press onSelect={() => {}}>
+            {#snippet child({ props })}<Button variant="outline" size="xs" {...props}>Press</Button
+              >{/snippet}
+          </DropdownMenu.Press>
+          <DropdownMenu.RadioGroup class="segmented" value="a" aria-label="RadioPress">
+            {#each ['a', 'b'] as value (value)}
+              <DropdownMenu.RadioPress {value}>
+                {#snippet child({ props })}<Segment {...props}>{value}</Segment>{/snippet}
+              </DropdownMenu.RadioPress>
+            {/each}
+          </DropdownMenu.RadioGroup>
         </DropdownMenu.Content>
       </DropdownMenu.Root>
       <DropdownMenu.Late>

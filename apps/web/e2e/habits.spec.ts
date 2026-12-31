@@ -86,6 +86,10 @@ test('habits: create, check off (once and counted), streaks, past days, Today ro
     'data-state',
     'skipped',
   );
+  // A day's button is called by the number it shows, also today's and yesterday's (L22w05x9).
+  await expect(month.locator(`[data-date="${ymd(yesterday)}"]`)).toHaveAccessibleName(
+    new RegExp(`^Read, Yesterday, .*\\b${yesterday.getDate()}\\b.*: skipped$`),
+  );
   // Marked with a faint skip icon, not only a shade of grey.
   await expect(
     month.locator(`[data-date="${ymd(yesterday)}"] [data-testid="skip-mark"]`),
@@ -107,6 +111,24 @@ test('habits: create, check off (once and counted), streaks, past days, Today ro
   await editor.getByRole('button', { name: 'Create routine' }).click();
   const water = a.getByTestId('habit').filter({ hasText: 'Water' });
   await expect(water).toContainText('3 times a day');
+  // By keyboard: the card's text is the button that opens it, called what it shows; today's check
+  // comes next, beside it and not in it (L22w05x9, bOl5nuCD).
+  const open = read.getByRole('button', { name: /^Read\b.*Every day/ });
+  await expect(open.getByRole('button')).toHaveCount(0);
+  await open.focus();
+  await a.keyboard.press('Enter');
+  await expect(detail.getByTestId('habit-title')).toHaveText('Read');
+  await expect(open).toHaveAttribute('aria-pressed', 'true');
+  await expect(open).toBeFocused();
+  await a.keyboard.press('Tab');
+  await expect(read.getByTestId('habit-check')).toBeFocused();
+  // Dragging adds no button or tab stop of its own around them.
+  await expect(read).toHaveAttribute('role', 'group');
+  // The open one stands out from the others.
+  const wash = (card: Locator) => card.evaluate((el) => getComputedStyle(el).boxShadow);
+  expect(await wash(read)).not.toBe(await wash(water));
+  await expect(read).not.toHaveAttribute('tabindex');
+  await water.getByTestId('habit-name').click();
   await water.getByTestId('habit-check').click();
   await expect(water.getByTestId('habit-card-progress')).toHaveText('1/3');
   // A past day's count: its day in the month calendar opens a small editor.
@@ -166,7 +188,10 @@ test('habits: create, check off (once and counted), streaks, past days, Today ro
   await expect(waterRowYesterday).toHaveAttribute('data-state', 'partial');
   await waterRowYesterday.click();
   await expect(waterRowYesterday).toHaveAttribute('data-state', 'done');
-  await waterRow.getByRole('button', { name: 'Water', exact: true }).click();
+  // The row's button is called what it shows (L22w05x9).
+  await waterRow.getByRole('button', { name: /^Water\s+Streak\s*2$/ }).click();
+  await expect(waterRow).not.toHaveAttribute('role');
+  await expect(waterRow).not.toHaveAttribute('tabindex');
   await expect(b.getByTestId('habit-detail').getByTestId('habit-title')).toHaveText('Water');
   await b
     .getByRole('radiogroup', { name: 'Show history as' })

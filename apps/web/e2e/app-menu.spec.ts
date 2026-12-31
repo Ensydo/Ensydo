@@ -169,4 +169,39 @@ test('the account menu: Get the apps, Help with Website and Reload page; Sync no
     }
     await expect(menu.getByTestId('sync-card')).toHaveAttribute('data-state', 'synced');
   });
+
+  await test.step('The arrow keys reach Sync now and the theme in the account menu, which stays open; the focus comes back (THFMQleI)', async () => {
+    const icon = a.getByTestId('sidebar-account');
+    const menu = a.getByRole('menu');
+    const html = a.locator('html');
+    await a.keyboard.press('Home');
+    await expect(menu.getByRole('menuitem', { name: 'Sync now' })).toBeFocused();
+    await a.keyboard.press('ArrowDown');
+    const theme = menu.getByRole('group', { name: 'Theme' });
+    const light = theme.getByRole('menuitemradio', { name: 'Light' });
+    await expect(light).toBeFocused();
+    await a.keyboard.press('ArrowDown');
+    const dark = theme.getByRole('menuitemradio', { name: 'Dark' });
+    await expect(dark).toBeFocused();
+    // The choices lie side by side: Left and Right go through them too.
+    await a.keyboard.press('ArrowLeft');
+    await expect(light).toBeFocused();
+    await a.keyboard.press('ArrowRight');
+    await expect(dark).toBeFocused();
+    await a.keyboard.press('Enter');
+    await expect(dark).toBeChecked();
+    await expect(html).toHaveClass(/dark/);
+    await expect(dark).toBeFocused();
+    await a.keyboard.press('ArrowDown');
+    await a.keyboard.press('Space');
+    await expect(theme.getByRole('menuitemradio', { name: 'System' })).toBeChecked();
+    await expect(html).not.toHaveClass(/dark/);
+    await a.keyboard.press('ArrowDown');
+    await expect(menu.getByTestId('open-settings')).toBeFocused();
+    // Everything in the menu is an item of it.
+    await expect(menu.locator('button:not([role^=menuitem])')).toHaveCount(0);
+    await a.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(icon).toBeFocused();
+  });
 });
