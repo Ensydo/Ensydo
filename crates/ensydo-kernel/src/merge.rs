@@ -114,6 +114,7 @@ pub const MERGE_STRATEGIES: &[(&str, &[(&str, Strategy)])] = &[
             ("assignedBy", L),
             ("completedBy", L),
             ("occurrence", L),
+            ("importedFrom", L),
         ],
     ),
     ("section", &[("name", L), ("order", L), ("deletedAt", L)]),
