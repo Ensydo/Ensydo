@@ -186,6 +186,83 @@ nonisolated final class IpadTests: XCTestCase {
     XCTAssert(says.waitForNonExistence(timeout: 10), "a bubble stays")
   }
 
+  /// A window by its bottom right corner, `x` and `y` further.
+  @MainActor private func pull(_ window: XCUIElement, _ x: CGFloat, _ y: CGFloat) {
+    let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
+      .withOffset(CGVector(dx: -8, dy: -8))
+    corner.press(
+      forDuration: 0.3, thenDragTo: corner.withOffset(CGVector(dx: x, dy: y)), withVelocity: .slow,
+      thenHoldForDuration: 0.5)
+    look(3)
+  }
+
+  @MainActor private func widen(_ window: XCUIElement, to whole: CGRect) {
+    let now = window.frame
+    if now.width < whole.width - 1 || now.height < whole.height - 1 {
+      pull(window, whole.width - now.width, whole.height - now.height)
+    }
+  }
+
+  /// The window's own three buttons move the small title of the page under them, and of no other.
+  /// With the whole screen there are none.
+  @MainActor func testWindowsButtons() throws {
+    defer { XCUIDevice.shared.orientation = .portrait }
+    turn(.portrait)
+    let app = launch(["-demo", "YES", "-long", "YES", "-list", "Moving to the new flat"])
+    let order = app.any("open Order internet for the new flat")
+    see(order, "the list")
+    let window = app.windows.firstMatch
+    /// Where the pages' titles begin, from the left, by the window's edge.
+    @MainActor func titles(_ what: String) -> [CGFloat] {
+      let edge = window.frame.minX
+      let all = app.descendants(matching: .any).matching(identifier: "page title")
+        .allElementsBoundByIndex.map(\.frame).filter { $0.width > 0 }.sorted { $0.minX < $1.minX }
+      print(" | titles \(what): \(all), the window \(window.frame)")
+      return all.map { $0.minX - edge }
+    }
+    @MainActor func scroll(at x: CGFloat, by y: CGFloat) {
+      let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        .withOffset(CGVector(dx: x, dy: 0))
+      from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: y)))
+      look(2)
+    }
+    let upright = titles("upright")
+    XCTAssertEqual(upright.count, 1)
+    scroll(at: window.frame.width / 2, by: -300)
+    try picture("buttons-none-portrait")
+    let gone = titles("upright, scrolled")
+    XCTAssertEqual(gone.count, 1)
+    XCTAssertEqual(gone[0], upright[0], accuracy: 2, "the whole screen's title makes room for nothing")
+
+    // Browse on the left and the list beside it.
+    turn(.landscapeLeft)
+    see(app.buttons["list Moving to the new flat"].firstMatch, "Browse beside it")
+    let whole = window.frame
+    addTeardownBlock { @MainActor in
+      self.turn(.landscapeLeft)
+      self.widen(window, to: whole)
+      self.turn(.portrait)
+    }
+    scroll(at: 150, by: -300)
+    try picture("buttons-none")
+    let none = titles("the whole screen")
+    XCTAssertEqual(none.count, 2)
+    XCTAssertEqual(none[0], 16, accuracy: 2, "Browse's title makes room for nothing")
+
+    pull(window, 0, -150)
+    try picture("buttons-window")
+    XCTAssertLessThan(window.frame.height, whole.height - 50, "the window is as high as before")
+    XCTAssertGreaterThanOrEqual(window.frame.width, 1200, "no room for Browse")
+    let some = titles("a window")
+    XCTAssertEqual(some.count, 2)
+    XCTAssertGreaterThan(some[0], 50, "Browse's title is under the window's buttons")
+    XCTAssertEqual(some[1], none[1], accuracy: 8, "the list's title makes room for them too")
+
+    widen(window, to: whole)
+    try picture("buttons-again")
+    _ = titles("the whole screen again")
+  }
+
   /// In a narrow window it's the iPhone's app: one column, the tabs, and a task's card over the
   /// list. The window is pulled smaller at its corner, as by hand.
   // @feature:tasks.open-details
@@ -196,21 +273,9 @@ nonisolated final class IpadTests: XCTestCase {
     see(order, "the list")
     let window = app.windows.firstMatch
     let whole = window.frame
-    /// From the window's bottom right corner, `x` and `y` further.
-    @MainActor func pull(_ x: CGFloat, _ y: CGFloat) {
-      let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
-        .withOffset(CGVector(dx: -8, dy: -8))
-      corner.press(
-        forDuration: 0.3, thenDragTo: corner.withOffset(CGVector(dx: x, dy: y)), withVelocity: .slow,
-        thenHoldForDuration: 0.5)
-      look(3)
-    }
     // Also after a failure, for the tests that follow.
-    addTeardownBlock { @MainActor in
-      let now = window.frame
-      if now.width < whole.width { pull(whole.width - now.width, whole.height - now.height) }
-    }
-    pull(400 - whole.width, -150)
+    addTeardownBlock { @MainActor in self.widen(window, to: whole) }
+    pull(window, 400 - whole.width, -150)
     guard window.frame.width < 600 else {
       let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
       try picture("narrow-failed")
