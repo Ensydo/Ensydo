@@ -1150,8 +1150,9 @@ pub(crate) async fn stored(engine: &Engine, id: &str) -> Result<Option<(String, 
 /// The tasks not in the trash that may carry tag `tag` (or one inside it) with their fields, from
 /// storage: the long completed ones too, which the view doesn't hold (the web's `loadCold`
 /// before a tag's rename or removal). The store's tag index finds them (zQK6zDIE), not a read of
-/// every record; the caller checks each one's tags.
+/// every record; the caller checks each one's tags. Not those in lists the user may only look at.
 async fn tagged_tasks(engine: &Engine, tag: &str) -> Result<Vec<(String, Obj)>, String> {
+    let may_write = engine.may_write().await.map_err(|e| e.to_string())?;
     let records = engine
         .storage
         .tagged(tag)
@@ -1159,6 +1160,7 @@ async fn tagged_tasks(engine: &Engine, tag: &str) -> Result<Vec<(String, Obj)>, 
         .map_err(|e| e.to_string())?;
     Ok(records
         .into_iter()
+        .filter(|r| may_write.can(&r.space_id))
         .filter_map(|r| {
             let fields = r
                 .payload
@@ -2243,6 +2245,14 @@ async fn run(
     };
     if let Some(ids) = followed(&mut event) {
         ids_here(engine, ids).await.map_err(|e| e.to_string())?;
+    }
+    // One in a list the user may only look at now doesn't keep the others from it.
+    let several = match &mut event {
+        Event::Move { ids, .. } | Event::Assign { ids, .. } => Some(ids),
+        event => followed(event),
+    };
+    if let Some(ids) = several {
+        *ids = changeable(engine, std::mem::take(ids)).await?;
     }
     if let Event::DropDay { id, .. } | Event::Quick { id, .. } = &mut event {
         *id = id_here(engine, id).await.map_err(|e| e.to_string())?;
@@ -3467,7 +3477,7 @@ async fn undo(
         Back::Restored(ids) => {
             // Its subtasks too, as Delete's: one that came along out of the trash was hidden with
             // the deleted list, and would be left loose in the Inbox. Those in the trash stay.
-            for id in ids {
+            for id in changeable(engine, ids).await? {
                 let gone = trash_tree(engine, &id, now).await;
                 wrote.extend(gone.map_err(|e| e.to_string())?);
             }
@@ -3482,7 +3492,12 @@ async fn undo(
         }
         Back::Fields(fields) => put_back(engine, fields, wrote).await,
         Back::Created(copies) => {
+            let first = copies.iter().filter_map(|m| m.first().cloned()).collect();
+            let first = changeable(engine, first).await?;
             for made in copies {
+                if made.first().is_some_and(|id| !first.contains(id)) {
+                    continue;
+                }
                 take_back_copy(engine, &made)
                     .await
                     .map_err(|e| e.to_string())?;
@@ -3506,6 +3521,11 @@ async fn undo(
             move_back(engine, trees, people, wrote).await
         }
     }
+}
+
+/// [`Engine::changeable`].
+async fn changeable(engine: &Engine, ids: Vec<String>) -> Result<Vec<String>, String> {
+    engine.changeable(ids).await.map_err(|e| e.to_string())
 }
 
 /// Takes tasks out of the trash again.
@@ -3536,8 +3556,12 @@ async fn complete_back(
         })
         .collect();
     put_back(engine, reopen, wrote).await?;
+    let ids = moved_on.iter().map(|(id, ..)| id.clone()).collect();
+    let ids = changeable(engine, ids).await?;
     for (id, before, copy) in moved_on.into_iter().rev() {
-        let Some(copy) = copy else { continue };
+        let Some(copy) = copy.filter(|_| ids.contains(&id)) else {
+            continue;
+        };
         let id = id_here(engine, &id).await.map_err(|e| e.to_string())?;
         undo_complete(engine, &id, &before, &copy)
             .await
@@ -3666,11 +3690,17 @@ pub(crate) async fn move_back(
     people: &People<'_>,
     wrote: &mut Vec<String>,
 ) -> Result<(), String> {
+    let may_write = engine.may_write().await.map_err(|e| e.to_string())?;
+    let several = trees.len() > 1;
     for tree in trees.into_iter().rev() {
         let Some((now_in, _)) = stored(engine, &tree.copy).await? else {
             continue;
         };
         if now_in == tree.list {
+            continue;
+        }
+        // Nor into or out of a list the user may only look at now (one alone is refused).
+        if several && !(may_write.can(&now_in) && may_write.can(&tree.list)) {
             continue;
         }
         // A list the user isn't in any more: that one stays, the others still go back.

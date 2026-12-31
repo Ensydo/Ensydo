@@ -445,6 +445,25 @@ fn a_trashed_task_is_deleted_for_good_with_its_comments() {
     assert!(!notes.iter().any(|n| matches!(n, SyncOp::PushSoon)));
 }
 
+// @feature:share.look-only
+#[test]
+fn one_task_the_user_may_only_look_at_holds_up_no_other_delete_forever() {
+    let mut w = world_in(&json!([
+        { "id": "l1", "kind": "list", "role": "viewer", "members": 2 },
+        { "id": "l2", "kind": "list", "role": "owner", "members": 1 },
+    ]));
+    let mine = json!({ "title": "Mine", "listId": "l2", "order": "a2", "deletedAt": TRASHED });
+    w.records
+        .insert("t4".into(), record("t4", "l2", "item", &mine));
+    let notes = w.history(HistoryEvent::PurgeItems {
+        now: NOON,
+        ids: vec!["t1".into(), "t4".into()],
+    });
+    assert!(notes.iter().any(|n| matches!(n, SyncOp::PushSoon)));
+    assert!(!w.records.contains_key("t4"));
+    assert!(w.records.contains_key("t1") && w.records.contains_key("c1"));
+}
+
 // @feature:history.trash
 #[test]
 fn a_trashed_list_is_deleted_for_good_with_its_tasks() {

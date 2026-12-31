@@ -687,7 +687,7 @@ export class ListActions {
     // Tasks completed long ago too: the view hasn't read them.
     await this.#ws.data.loadCold('', 'tag-remove');
     const had = [...this.#view.tasks.values()].filter(
-      (t) => !t.deletedAt && t.tags.some((x) => tagKey(x) === key),
+      (t) => !t.deletedAt && !t.lookOnly && t.tags.some((x) => tagKey(x) === key),
     );
     const { tag } = this.#ws.nav;
     if (tag && tagKey(tag) === key) this.#ws.nav.show(this.#view.inbox?.id ?? '');
@@ -725,7 +725,7 @@ export class ListActions {
     const updates: { id: string; changes: { tags: string[] } }[] = [];
     const before: { id: string; changes: { tags: string[] } }[] = [];
     for (const t of this.#view.tasks.values()) {
-      const tags = renameTags(t.tags, from, to);
+      const tags = t.lookOnly ? null : renameTags(t.tags, from, to);
       if (!tags) continue;
       updates.push({ id: t.id, changes: { tags } });
       before.push({ id: t.id, changes: { tags: t.tags } });

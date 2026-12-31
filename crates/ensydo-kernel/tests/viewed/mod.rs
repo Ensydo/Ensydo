@@ -3,7 +3,7 @@
 
 use ensydo_kernel::repo::habits::{create_habit, move_habit, set_checkin};
 use ensydo_kernel::repo::items::{duplicate_item, trash_tree, update_items};
-use ensydo_kernel::repo::trash::{purge_items, purge_list};
+use ensydo_kernel::repo::trash::{purge_items, purge_list, trashed_of};
 use ensydo_kernel::sync::engine::{EngineError, LookOnly};
 
 use super::*;
@@ -711,17 +711,21 @@ fn nothing_is_written_where_one_may_only_look() {
         ..CommentValues::default()
     };
     let at = RecordRef {
+    let t2 = task(&a, &l, json!({"title": "v2", "order": "a1"}));
         space_id: l.clone(),
         id: uuid(77),
         key_id: key_id(&l),
     };
-    let two = vec![
-        (mine.clone(), fields(json!({"title": "no"}))),
-        (t.clone(), fields(json!({"title": "no"}))),
-    ];
     let refused: Vec<Result<(), EngineError>> = vec![
         run(update_item(&a, &t, fields(json!({"title": "no"})))),
-        run(update_items(&a, two, false)),
+        run(update_items(
+            &a,
+            vec![
+                (t.clone(), fields(json!({"title": "no"}))),
+                (t2.clone(), fields(json!({"title": "no"}))),
+            ],
+            false,
+        )),
         run(create_item(
             &a,
             &l,
@@ -772,4 +776,98 @@ fn nothing_is_written_where_one_may_only_look() {
     settled(&srv, &[&a]);
     assert_eq!(title(&a, &copy), "yes");
     assert!(payload(&a, &t).is_none());
+}
+
+/// The user may only look at `list` now, and the sync that heard of it was cut off right after.
+fn viewer_as_heard(e: &Eng, list: &str) {
+    let mut m = e.storage.m.borrow_mut();
+    let mut spaces: Value = serde_json::from_str(&m["spaces"]).unwrap();
+    for s in spaces.as_array_mut().unwrap() {
+        if s["id"] == json!(list) {
+            s["role"] = json!("viewer");
+        }
+    }
+    m.insert("spaces".into(), spaces.to_string());
+}
+
+/// Changed in several lists at once (a tag renamed, an Undo): where the user may only look, it
+/// stays as it is, and the others change.
+#[test]
+fn a_change_in_several_lists_goes_where_one_may() {
+    let (srv, a) = setup();
+    let (l, _, t) = one_task(&srv, &a);
+    let (l2, _) = list(&a, "L2");
+    let mine = task(&a, &l2, json!({"title": "mine", "order": "a0"}));
+    let gone = [
+        task(&a, &l, json!({"title": "x", "order": "a1"})),
+        task(&a, &l2, json!({"title": "x", "order": "a1"})),
+    ];
+    for id in &gone {
+        run(trash_tree(&a, id, 1_766_500_000_000.0)).unwrap();
+    }
+    sync(&a);
+    set_role(&srv, &l, SpaceRole::Viewer);
+    sync(&a);
+    let both = || {
+        [&mine, &t]
+            .map(|id| (id.clone(), obj(json!({"tags": ["job"]}))))
+            .to_vec()
+    };
+    run(update_items(&a, both(), false)).unwrap();
+    assert_eq!(value(&a, &mine, "tags"), json!(["job"]));
+    assert_eq!(value(&a, &t, "tags"), Value::Null);
+    let ids = vec![t.clone(), uuid(9), mine.clone()];
+    assert_eq!(run(a.changeable(ids)).unwrap(), [uuid(9), mine]);
+    // All of them there: for the action to be refused.
+    let ids = vec![t.clone(), gone[0].clone()];
+    assert_eq!(run(a.changeable(ids.clone())).unwrap(), ids);
+    // Delete forever asks this right before.
+    assert_eq!(run(trashed_of(&a, "item", &gone)).unwrap(), gone[1..]);
+    sync(&a);
+    quiet(&srv, &a);
+}
+
+/// The app was gone in the middle of deleting for good, in a list the user may only look at by the
+/// next start and in others: those are finished, the one there is as the others have it.
+#[test]
+fn a_cut_deletion_there_does_not_hold_up_the_others() {
+    let (srv, a) = setup();
+    let (l, _, t) = one_task(&srv, &a);
+    let (l2, _) = list(&a, "L2");
+    let (l3, _) = list(&a, "L3");
+    let mine = task(&a, &l2, json!({"title": "mine", "order": "a0"}));
+    let now = 1_766_500_000_000.0;
+    run(trash_tree(&a, &t, now)).unwrap();
+    run(trash_tree(&a, &mine, now)).unwrap();
+    let at = json!({"deletedAt": "2025-12-23T10:00:00.000Z"});
+    run(update_fields(&a, "list", &l3, obj(at))).unwrap();
+    sync(&a);
+    // Both tasks are queued for the server, and still here.
+    let mut writes = 0;
+    while run(a.storage.get_meta("purges"))
+        .unwrap()
+        .is_none_or(|q| q == "[]")
+    {
+        a.storage.writes_left.set(Some(writes));
+        assert!(run(a.purge(&[t.clone(), mine.clone()], &[], &[])).is_err());
+        writes += 1;
+    }
+    a.storage.writes_left.set(None);
+    assert!(payload(&a, &t).is_some() && payload(&a, &mine).is_some());
+    let lists = json!([l, l3]).to_string();
+    a.storage
+        .m
+        .borrow_mut()
+        .insert("spaceDeletes".into(), lists);
+    set_role(&srv, &l, SpaceRole::Viewer);
+    viewer_as_heard(&a, &l);
+    let a = started_again(&srv, &a);
+    assert!(payload(&a, &mine).is_none(), "not finished");
+    assert!(payload(&a, &l3).is_none(), "its list isn't");
+    assert!(payload(&a, &t).is_some() && payload(&a, &l).is_some());
+    sync(&a);
+    assert!(payload(&a, &t).is_some() && payload(&a, &l).is_some());
+    let rows = &srv.borrow().rows;
+    assert!(rows[&(l.clone(), t.clone())].data.is_some());
+    assert!(rows.get(&(l2, mine)).is_none_or(|r| r.data.is_none()));
 }

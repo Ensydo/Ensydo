@@ -265,6 +265,10 @@ async fn update_each_once<St: StorageAdapter, T: Transport, Sh: Shell>(
             key_id,
         });
     }
+    // A tag renamed in every list: not in those the user may only look at.
+    let spaces: Vec<&str> = refs.iter().map(|r| r.space_id.as_str()).collect();
+    let mut go = engine.that_may_change(&spaces).await.into_iter();
+    refs.retain(|_| go.next().unwrap_or(true));
     let next = engine.edit_clock();
     let me = engine.personal_space().to_owned();
     engine

@@ -58,7 +58,8 @@ pub async fn purge_items<St: StorageAdapter, T: Transport, Sh: Shell>(
 
 /// `trashedOf`: the records of `ids` that are in the trash, of type `kind` ("item", "list"). A
 /// Delete forever waits for its Undo to go: what was restored meanwhile (here, or on another
-/// device) isn't to be deleted any more, so ask right before the purge.
+/// device) isn't to be deleted any more, nor what's in a list the user may only look at now, so
+/// ask right before the purge.
 ///
 /// # Errors
 /// The storage's.
@@ -67,6 +68,7 @@ pub async fn trashed_of<St: StorageAdapter, T: Transport, Sh: Shell>(
     kind: &str,
     ids: &[String],
 ) -> Result<Vec<String>> {
+    let may_write = engine.may_write().await?;
     Ok(engine
         .storage
         .get_many(ids)
@@ -74,9 +76,10 @@ pub async fn trashed_of<St: StorageAdapter, T: Transport, Sh: Shell>(
         .into_iter()
         .flatten()
         .filter(|r| {
-            r.payload
-                .as_ref()
-                .is_some_and(|p| type_of(p) == kind && !deleted_at(p).is_empty())
+            may_write.can(&r.space_id)
+                && r.payload
+                    .as_ref()
+                    .is_some_and(|p| type_of(p) == kind && !deleted_at(p).is_empty())
         })
         .map(|r| r.id)
         .collect())
@@ -231,13 +234,15 @@ pub async fn purge_list<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// Finishes the deletions the app was closed in the middle of before this start: queued for the
 /// server, with what they delete still here. Left so, it would still be in the trash, could be
 /// restored and worked with, and would go for good with the next sync, with what was put in it since
-/// (AfgZ1ESQ). A list that's out of the trash was restored that way: it stays.
+/// (AfgZ1ESQ). A list that's out of the trash was restored that way: it stays. What's in a list the
+/// user may only look at now is the sync's (`settle_viewed`), and doesn't hold up the others.
 ///
 /// # Errors
 /// The engine's.
 pub(crate) async fn finish_cut_deletions<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
 ) -> Result<()> {
+    let may_write = engine.may_write().await?;
     for id in engine.queue::<String>(meta::SPACE_DELETES).await? {
         let list = engine.storage.get(&id).await?;
         let restored = list
@@ -250,7 +255,7 @@ pub(crate) async fn finish_cut_deletions<St: StorageAdapter, T: Transport, Sh: S
                     queue
                 })
                 .await?;
-        } else if !engine.storage.by_space(&id).await?.is_empty() {
+        } else if may_write.can(&id) && !engine.storage.by_space(&id).await?.is_empty() {
             engine.delete_space(&id).await?;
         }
     }
@@ -279,7 +284,7 @@ pub(crate) async fn finish_cut_deletions<St: StorageAdapter, T: Transport, Sh: S
             continue;
         };
         let kind = type_of(p);
-        if !PURGED.contains(&kind) || deleted_at(p).is_empty() {
+        if !PURGED.contains(&kind) || deleted_at(p).is_empty() || !may_write.can(&r.space_id) {
             continue;
         }
         if kind == "habit" {

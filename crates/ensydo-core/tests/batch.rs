@@ -5066,3 +5066,128 @@ fn undo_of_a_tags_rename_keeps_the_tags_and_colours_that_came_since() {
         json!({ "work": "red", "urgent": "blue" })
     );
 }
+
+/// The user looks at l1 only by now.
+fn l1_viewed(w: &mut World) {
+    w.meta.insert(
+        "spaces".into(),
+        json!([
+            { "id": "l1", "kind": "list", "role": "viewer", "members": 2 },
+            { "id": "l2", "kind": "list", "role": "owner", "members": 1 },
+        ])
+        .to_string(),
+    );
+}
+
+fn two_lists(fields: &Value) -> World {
+    let mut fields = fields.clone();
+    fields["order"] = json!("a1");
+    world(
+        &[
+            list("l1"),
+            list("l2"),
+            list("l3"),
+            item("a", "l1", &fields),
+            item("b", "l2", &fields),
+        ],
+        &json!(null),
+    )
+}
+
+// @feature:share.look-only @feature:tags.settings
+#[test]
+fn a_tag_is_renamed_and_removed_where_one_may_change_the_task() {
+    let mut w = two_lists(&json!({ "tags": ["work"] }));
+    l1_viewed(&mut w);
+    let notes = w.batch(BatchEvent::RenameTag {
+        now: NOON,
+        from: "work".into(),
+        to: "job".into(),
+    });
+    done_well(&notes);
+    let name = "job".into();
+    assert_eq!(undoable(&notes).toast, Toast::TagRenamed { count: 1, name });
+    assert_eq!(w.fields("a")["tags"], json!(["work"]));
+    assert_eq!(w.fields("b")["tags"], json!(["job"]));
+    done_well(&undo(&mut w, &undoable(&notes)));
+    assert_eq!(w.fields("b")["tags"], json!(["work"]));
+    let notes = w.batch(BatchEvent::RemoveTag {
+        now: NOON,
+        tag: "work".into(),
+    });
+    assert_eq!(undoable(&notes).toast, Toast::TagRemoved { count: 1 });
+    assert_eq!(w.fields("a")["tags"], json!(["work"]));
+    assert_eq!(w.fields("b")["tags"], json!([]));
+}
+
+/// Picked before the user was made a viewer of the one's list.
+// @feature:share.look-only
+#[test]
+fn an_action_for_several_goes_on_without_those_one_may_only_look_at() {
+    let ids = || vec!["a".to_owned(), "b".to_owned()];
+    let (now, away) = (NOON, |f: &Value| f["deletedAt"].is_string());
+    for e in [
+        BatchEvent::Complete { now, ids: ids() },
+        BatchEvent::Trash { now, ids: ids() },
+        move_to("l3", None, &["a", "b"]),
+        BatchEvent::Duplicate { now, ids: ids() },
+    ] {
+        let mut w = two_lists(&json!({}));
+        l1_viewed(&mut w);
+        let a = w.fields("a");
+        let notes = w.batch(e.clone());
+        done_well(&notes);
+        assert_eq!(w.fields("a"), a, "{e:?}");
+        assert_eq!(in_list(&w, "l1").len(), 1, "{e:?}");
+        let there = in_list(&w, "l2");
+        let changed = match e {
+            BatchEvent::Complete { .. } => there[0]["completedAt"].is_string(),
+            BatchEvent::Trash { .. } => away(&there[0]),
+            BatchEvent::Duplicate { .. } => there.len() == 2,
+            _ => in_list(&w, "l3").len() == 1,
+        };
+        assert!(changed, "{e:?}");
+    }
+    // Both there: refused, and said so.
+    let mut w = two_lists(&json!({}));
+    l1_viewed(&mut w);
+    let notes = w.batch(BatchEvent::Trash {
+        now,
+        ids: vec!["a".into()],
+    });
+    assert!(
+        notes
+            .iter()
+            .any(|n| matches!(n, SyncOp::Done { error: Some(_), .. }))
+    );
+}
+
+/// Made a viewer of the one's list while the Undo was there to tap.
+// @feature:share.look-only
+#[test]
+fn undo_puts_back_the_others_where_one_became_a_viewer() {
+    let ids = || vec!["a".to_owned(), "b".to_owned()];
+    let now = NOON;
+    let daily = json!({ "start": { "date": "2026-12-16", "time": null }, "repeat": "FREQ=DAILY" });
+    for (fields, e) in [
+        (json!({}), BatchEvent::Complete { now, ids: ids() }),
+        (daily, BatchEvent::Complete { now, ids: ids() }),
+        (json!({}), BatchEvent::Trash { now, ids: ids() }),
+        (json!({}), move_to("l3", None, &["a", "b"])),
+        (json!({}), BatchEvent::Duplicate { now, ids: ids() }),
+    ] {
+        let mut w = two_lists(&fields);
+        let before = w.fields("b");
+        let u = undoable(&w.batch(e.clone()));
+        l1_viewed(&mut w);
+        let there = in_list(&w, "l1");
+        done_well(&undo(&mut w, &u));
+        assert_eq!(in_list(&w, "l1"), there, "{e:?}");
+        let open: Vec<Value> = in_list(&w, "l2")
+            .into_iter()
+            .filter(|f| !f["deletedAt"].is_string() && !f["completedAt"].is_string())
+            .collect();
+        assert_eq!(open.len(), 1, "{e:?}: {open:?}");
+        assert_eq!(open[0]["start"], before["start"], "{e:?}");
+    }
+}

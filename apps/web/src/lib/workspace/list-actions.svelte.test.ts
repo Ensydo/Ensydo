@@ -184,7 +184,13 @@ describe('ListActions tags', () => {
     writes.n = 0;
     const task = (id: string, tags: string[]) => ({ id, tags, deletedAt: null });
     const data = {
-      view: { tasks: new Map([['open', task('open', ['work', 'home'])]]) },
+      view: {
+        tasks: new Map<string, ReturnType<typeof task> & { lookOnly?: true }>([
+          ['open', task('open', ['work', 'home'])],
+          // In a list one may only look at: it keeps its tags, and holds up no other.
+          ['hers', { ...task('hers', ['work']), lookOnly: true }],
+        ]),
+      },
       engine: () => null,
       edit: <T>(fn: () => Promise<T>) => fn(),
       loadCold: async () => {

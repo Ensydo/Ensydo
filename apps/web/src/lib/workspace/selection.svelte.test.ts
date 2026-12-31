@@ -58,6 +58,18 @@ beforeEach(() => {
 });
 
 describe('Selection', () => {
+  // @feature:share.look-only
+  it('acts on no picked task whose list became one to look at', () => {
+    const { ws, sel } = setUp();
+    sel.pick('a', click({ ctrlKey: true }));
+    sel.pick('d', click({ ctrlKey: true }));
+    expect(sel.pickedTasks.map((t) => t.id)).toEqual(['a', 'd']);
+    ws.data.view = {
+      tasks: new Map([...ws.data.view.tasks, ['d', { ...task('d', 'l2'), lookOnly: true }]]),
+    };
+    expect(sel.pickedTasks.map((t) => t.id)).toEqual(['a']);
+  });
+
   it('opens a clicked task', () => {
     const { sel } = setUp();
     sel.pick('a');

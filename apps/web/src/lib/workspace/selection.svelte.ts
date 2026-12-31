@@ -101,7 +101,10 @@ export class Selection {
     return (this.#moving === id ? taskNow(tasks, id) : tasks.get(id)) ?? null;
   });
   readonly pickedTasks = $derived(
-    [...this.picked].flatMap((id) => this.#ws.data.view.tasks.get(id) ?? []),
+    [...this.picked]
+      .flatMap((id) => this.#ws.data.view.tasks.get(id) ?? [])
+      // (Picked before its list was one to look at.)
+      .filter((t) => !t.lookOnly),
   );
   /** Members of the one shared list all selected tasks are in, if they are */
   readonly pickedMembers = $derived.by(() => {

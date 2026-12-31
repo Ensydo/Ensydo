@@ -318,7 +318,13 @@ export class BatchActions {
         }),
         () =>
           this.#edit(async () => {
-            for (const { from, id } of moved) {
+            const looks = (id: string) =>
+              this.#ws.data.view.lists.some((l) => l.id === id && l.lookOnly);
+            // Only to look at since: those stay, the others still go back. (All of them: said.)
+            const back = moved.filter(
+              ({ id }) => !looks(listId) && !looks(was.get(id)?.listId ?? ''),
+            );
+            for (const { from, id } of back.length ? back : moved) {
               if (from.listId === listId) {
                 markRegrouping(id);
                 continue;

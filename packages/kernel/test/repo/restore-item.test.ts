@@ -12,6 +12,7 @@ import {
   purgeItems,
   restoreItem,
   SyncEngine,
+  trashedOf,
   updateItem,
   updateList,
 } from '@ensydo/kernel';
@@ -152,6 +153,21 @@ describe('a task restored from a deleted list', () => {
     const before = await a.storage.all();
     await expect(restoreItem(a, task)).rejects.toThrow('view-only');
     expect(await a.storage.all()).toEqual(before);
+  });
+
+  // What the web's Delete forever and Empty trash do (list-actions.svelte.ts).
+  // @feature:share.look-only
+  it('holds up no other task deleted for good where a viewer may not', async () => {
+    const { a, inbox, list, task } = await deletedList();
+    const mine = await createItem(a, inbox, { title: 'Mine', order: 'a1', deletedAt: GONE });
+    const spaces = JSON.parse((await a.storage.getMeta('spaces'))!) as { id: string }[];
+    const viewed = spaces.map((s) => (s.id === list ? { ...s, role: 'viewer', members: 2 } : s));
+    await a.storage.setMeta('spaces', JSON.stringify(viewed));
+    const gone = await trashedOf(a, 'item', [task, mine]);
+    expect(gone).toEqual([mine]);
+    await purgeItems(a, gone);
+    expect(await a.storage.get(mine)).toBeUndefined();
+    expect(await a.storage.get(task)).toBeDefined();
   });
 
   it('stays in the trash when its files cannot be copied, with nothing written', async () => {

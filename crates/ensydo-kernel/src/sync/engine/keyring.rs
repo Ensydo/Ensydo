@@ -324,6 +324,44 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         }
     }
 
+    /// Which of several changes go, by the list each is in: those the user may only look at stay
+    /// out, and don't keep the others from going. All of them go where that's every one, for the
+    /// write to refuse ([`Self::may_change`]).
+    pub(crate) async fn that_may_change(&self, spaces: &[&str]) -> Vec<bool> {
+        let all = vec![true; spaces.len()];
+        let Some(first) = spaces.first() else {
+            return all;
+        };
+        if spaces.iter().all(|s| s == first) {
+            return all;
+        }
+        let Ok(may_write) = self.may_write().await else {
+            return all;
+        };
+        let go: Vec<bool> = spaces.iter().map(|s| may_write.can(s)).collect();
+        if go.contains(&true) { go } else { all }
+    }
+
+    /// Those of `ids` an action for several goes on with: not the ones in lists the user may only
+    /// look at, unless they all are (it's refused then). What isn't here stays among them.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn changeable(&self, ids: Vec<String>) -> Result<Vec<String>> {
+        if ids.len() < 2 {
+            return Ok(ids);
+        }
+        let here = self.storage.get_many(&ids).await?;
+        let personal = self.personal_space();
+        let spaces: Vec<&str> = here
+            .iter()
+            .map(|r| r.as_ref().map_or(personal, |r| r.space_id.as_str()))
+            .collect();
+        let go = self.that_may_change(&spaces).await;
+        let kept = ids.into_iter().zip(go).filter(|(_, go)| *go);
+        Ok(kept.map(|(id, _)| id).collect())
+    }
+
     /// `identity`: the user's sharing key pair (derived from the master key); needs the engine
     /// unlocked.
     ///
