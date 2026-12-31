@@ -21,6 +21,7 @@ nonisolated extension TourTests {
       field.typeText("\n")
     }
 
+    app.launchArguments = ["-guide", "NO"]
     app.start()
     let start = app.buttons["get started"]
     if start.waitForExistence(timeout: 10) { start.tap() }
@@ -37,9 +38,8 @@ nonisolated extension TourTests {
     // From the gallery, where each size has its picture.
     XCUIDevice.shared.press(.home)
     look(2)
-    home.swipeLeft()
-    look(2)
-    home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 2)
+    // The page with the app on it: free below its icons.
+    home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 2)
     let edit = home.buttons["Edit"].firstMatch
     see(edit, "the home screen being edited")
     edit.tap()
@@ -54,7 +54,8 @@ nonisolated extension TourTests {
     let ours = home.staticTexts["Ensydo"].firstMatch
     see(ours, "Ensydo in the gallery")
     look(2)
-    ours.tap()
+    // SpringBoard says that its rows can't be hit, but the place can.
+    ours.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     see(home.staticTexts["Today’s and overdue tasks, to tick off right here."], "the small one")
     look(3)
     home.swipeLeft()
@@ -96,6 +97,23 @@ nonisolated extension TourTests {
     look(2)
     XCUIDevice.shared.press(.home)
     see(home.buttons["Complete \(third)"].firstMatch, "the new task in the widget", 60)
+    look(2)
+
+    // Everything deleted: none of it is left on the home screen.
+    app.terminate()
+    app.launchArguments = ["-guide", "NO", "-settings", "data"]
+    app.start()
+    let delete = app.buttons["delete everything"].firstMatch
+    see(delete, "the settings")
+    for _ in 0..<6 where !delete.isHittable { app.swipeUp() }
+    delete.tap()
+    let sure = app.alerts.buttons["Delete everything"]
+    see(sure, "whether to delete everything")
+    sure.tap()
+    see(app.buttons["get started"], "the start screen")
+    XCUIDevice.shared.press(.home)
+    see(home.staticTexts["Open Ensydo to log in"].firstMatch, "the widget with nobody", 60)
+    XCTAssertFalse(home.buttons["Complete \(third)"].exists, "a deleted task is still there")
     look(2)
   }
 }
