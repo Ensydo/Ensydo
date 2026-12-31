@@ -21,7 +21,7 @@ final class ShareViewController: UIViewController {
   }
 
   private func save() async {
-    guard let container = SharedInbox.container else { return page.show(.refused(.failed)) }
+    guard let container = SharedInbox.container else { return page.show(.refused(.apart)) }
     do {
       let draft = try SharedInbox(container: container).begin()
       do { try await fill(draft) } catch {
@@ -180,6 +180,8 @@ final class ShareViewController: UIViewController {
     case .refused(.failed):
       String(
         localized: "Something went wrong. Unlock your phone, check that it has room, and try again.")
+    case .refused(.apart):
+      String(localized: "This copy of Ensydo can’t take anything from other apps.")
     }
   }
 }

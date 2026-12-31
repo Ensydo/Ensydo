@@ -100,6 +100,16 @@
           }
         }
       }
+    },
+    "This copy of Ensydo can’t take anything from other apps.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Kopie von Ensydo kann nichts aus anderen Apps annehmen."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
