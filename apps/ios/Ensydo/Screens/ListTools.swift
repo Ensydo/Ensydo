@@ -151,6 +151,12 @@ struct ListTools: View {
       }
       Button { routine = true } label: { label("New routine", .routines) }
     }
+    // @feature:lists.shopping
+    if list.canShop {
+      Toggle(
+        isOn: .init(get: { list.isShopping }, set: { page.setShopping($0, in: session) })
+      ) { label("Shopping list", .shopping) }
+    }
     if let areas = list.moveTargets, !areas.isEmpty {
       Menu {
         ForEach(areas) { to in

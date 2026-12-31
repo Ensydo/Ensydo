@@ -1556,6 +1556,31 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:lists.shopping
+  @MainActor func testShoppingList() {
+    let app = launch("-demo", "YES", "-list", "Groceries")
+    let milk = app.buttons["check Oat milk"]
+    see(milk, "the list")
+    look(1)
+    let shopping = app.buttons["Shopping list"].firstMatch
+    app.buttons["list menu"].tap()
+    see(shopping, "the way to turn it on")
+    look(1)
+    shopping.tap()
+
+    // What's there goes under its group.
+    let drinks = app.descendants(matching: .any)["section Drinks"].firstMatch
+    see(drinks, "a group")
+    look(2)
+    XCTAssertGreaterThan(milk.frame.minY, drinks.frame.minY, "it isn't in its group")
+    let undo = app.buttons["Undo"]
+    XCTAssert(undo.exists, "nothing takes it back")
+    undo.tap()
+    XCTAssert(drinks.waitForNonExistence(timeout: 15), "Undo leaves the groups")
+    XCTAssert(milk.exists, "Undo lost a task")
+    look(1)
+  }
+
   // @feature:views.browse-favourites
   // @feature:views.anytime
   // @feature:views.someday
