@@ -99,6 +99,9 @@ extension Session {
     guard phase == .open, let profile = kept, profile.server == nil else { return "account" }
     // What was shared and can't be taken in now would stay behind.
     let shared = await settleShares()
+    // The widget's go along: they're written while there's a store to write them in.
+    // @feature:capture.today-widget
+    await writeTicks()
     guard phase == .open, kept?.store == profile.store else { return "busy" }
     // A comment's too: those picked for it don't come along.
     guard shared == 0, files.uploads.isEmpty, files.comments.isEmpty else {
@@ -119,6 +122,8 @@ extension Session {
       return Self.name(error)
     }
     close()
+    // No box to tick until a profile is open again: there'd be nothing to write it in.
+    glancing?.clear()
     kept = nil
     phase = .welcome
     return nil

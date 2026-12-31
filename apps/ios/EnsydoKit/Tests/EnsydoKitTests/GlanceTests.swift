@@ -92,6 +92,12 @@ struct GlanceTests {
 
     let again = session()
     await again.tickOff(tick, of: of)
+    // iOS may stop the app right after: the next day's row is there by then.
+    if case .tasks(let g, _) = book.shown() {
+      #expect(g.rows(on: "2026-11-11").first?.done.occ == "2026-11-11")
+    } else {
+      Issue.record("nothing in the widget")
+    }
     // Seen twice, it's still only that day's.
     await again.tickOff(tick, of: of)
     #expect(again.phase == .open)
@@ -129,8 +135,52 @@ struct GlanceTests {
     await s.add("Water the plants today", from: .today)
     try await wait("the row") { !titles.isEmpty }
     #expect(await s.deleteLocal() == nil)
-    try await wait("nothing kept") { shared.read(GlanceBook.name) == nil }
+    #expect(shared.read(GlanceBook.name) == nil)
     #expect(book.shown() == .nobody)
+  }
+
+  /// The Keychain didn't let go of it at first.
+  @Test func aDeleteThatFailsIsTriedAgain() async throws {
+    final class Slow: KeyStore, @unchecked Sendable {
+      let keys = MemoryKeys()
+      var failed = 0
+      func read(_ name: String) -> Data? { keys.read(name) }
+      func write(_ name: String, _ value: Data) { keys.write(name, value) }
+      func delete(_ name: String) throws {
+        failed += 1
+        if failed == 1 { throw KeyStoreError(status: -34) }
+        keys.delete(name)
+      }
+    }
+    let slow = Slow()
+    let glancing = Glancing(slow)
+    glancing.open("x") { true }
+    glancing.forget("x")
+    await glancing.done()
+    #expect(GlanceBook(slow).shown() == .nobody)
+    #expect(slow.failed == 2)
+  }
+
+  /// Ticked off just before the tasks go into an account: written with them. After that there's no
+  /// box until a profile is open again.
+  @Test func aTickIsWrittenBeforeSyncingStarts() async throws {
+    let s = try await started()
+    let id = try #require(await s.add("Water the plants today", from: .today))
+    try await wait("the row") { titles == ["Water the plants"] }
+    let (tick, of) = (try #require(rows.first).done, try #require(store))
+    #expect(try book.tick(tick, of: of))
+    #expect(await s.startSyncing() == nil)
+    try await wait("nothing to tick") { book.shown() == .nobody }
+    await s.tickOff(tick, of: of)
+    #expect(s.phase == .welcome)
+
+    await s.resumeLocal()
+    #expect(s.phase == .open)
+    let model = ScreenModel<TaskCard>(.task(id), s.hub)
+    let running = Task { await model.run() }
+    defer { running.cancel() }
+    try await wait("the task done") { model.shown.model?.row.done == true }
+    try await wait("the widget again") { store == of }
   }
 
   /// iOS keeps the Keychain of an app that was deleted.
