@@ -38,7 +38,7 @@ data class ListGlance(
     val viewOnly: Boolean,
     val days: List<Day>,
     val timeFormat: String,
-    /** The list is deleted or not shared any more: nothing to show. */
+    /** The list is deleted, archived or not shared any more: nothing to show. */
     val gone: Boolean = false,
 ) {
     data class Day(val date: String, val items: List<WidgetItem>)
@@ -50,8 +50,19 @@ data class ListGlance(
      */
     fun on(today: String, ticked: Set<Pair<String, String>> = emptySet()): List<WidgetItem> {
         val day = days.lastOrNull { it.date <= today } ?: days.firstOrNull() ?: return emptyList()
-        val left = day.items.filterNot { it is WidgetItem.Task && it.row.id to it.row.occ in ticked }
-        val filled = left.filterIndexed { i, item -> item !is WidgetItem.Head || left.getOrNull(i + 1) is WidgetItem.Task }
+        // As on the Today widget, a tick still on its way to the core shows at once.
+        val filled = buildList {
+            var head: WidgetItem.Head? = null
+            for (item in day.items) when (item) {
+                is WidgetItem.Head -> head = item
+                is WidgetItem.Task -> if (item.row.id to item.row.occ !in ticked) {
+                    head?.let(::add)
+                    head = null
+                    add(item)
+                }
+                is WidgetItem.More -> add(item)
+            }
+        }
         if (day.date >= today) return filled
         val byDay = filled.any { it is WidgetItem.Day || it == WidgetItem.Later }
         return filled.map { item ->
