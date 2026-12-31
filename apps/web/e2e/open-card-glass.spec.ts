@@ -19,6 +19,10 @@ const body = Array.from(
 ).join('\n\n');
 const many = Array.from({ length: 30 }, (_, i) => `Task ${i + 1}`);
 
+// One after another: each draws the whole window in software for every screenshot, and side by side
+// on a busy runner they took so much of its CPU from each other that they ran into the time limit.
+test.describe.configure({ mode: 'default' });
+
 /** The colour drawn at (x, y) in the viewport: the mean of a 6 × 6 px patch, [r, g, b] */
 const drawn = async (page: Page, x: number, y: number) => {
   const png = await page.screenshot({ clip: { x: x - 3, y: y - 3, width: 6, height: 6 } });
