@@ -301,6 +301,29 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         })
     }
 
+    /// Refuses what the user is about to change in `spaces` where they may only look at one of them.
+    /// By the role of the last pull: one that came since is the sync's to deal with
+    /// (`settle_viewed`), and so is one that can't be read here: that never keeps anyone from
+    /// writing in their own lists.
+    ///
+    /// # Errors
+    /// `LookOnly`.
+    pub(crate) async fn may_change(&self, spaces: impl IntoIterator<Item = &str>) -> Result<()> {
+        let personal = self.personal_space();
+        let shared: BTreeSet<&str> = spaces.into_iter().filter(|s| *s != personal).collect();
+        if shared.is_empty() {
+            return Ok(());
+        }
+        let Ok(may_write) = self.may_write().await else {
+            return Ok(());
+        };
+        if shared.iter().all(|s| may_write.can(s)) {
+            Ok(())
+        } else {
+            Err(EngineError::LookOnly)
+        }
+    }
+
     /// `identity`: the user's sharing key pair (derived from the master key); needs the engine
     /// unlocked.
     ///

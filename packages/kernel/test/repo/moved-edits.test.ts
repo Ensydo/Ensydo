@@ -325,13 +325,14 @@ describe("whose task it is, when a list's task claims to have been this one", ()
   async function claimed(role: 'editor' | 'viewer') {
     const { a, to } = await moved();
     const mine = await createList(a, { name: 'Mine', order: 'a2' });
-    // As the server says it of a list somebody else is in too.
-    const spaces = JSON.parse((await a.storage.getMeta('spaces'))!) as { id: string }[];
-    const shared = spaces.map((s) => (s.id === to ? { ...s, role, members: 2 } : s));
-    await a.storage.setMeta('spaces', JSON.stringify(shared));
     const claim = (list: string) =>
       createItem(a, list, { title: 'x', order: 'a0', formerIds: ['gone'] });
     const theirs = await Promise.all([1, 2, 3, 4, 5].map(() => claim(to)));
+    // As the server says it of a list somebody else is in too (where a viewer writes nothing any
+    // more).
+    const spaces = JSON.parse((await a.storage.getMeta('spaces'))!) as { id: string }[];
+    const shared = spaces.map((s) => (s.id === to ? { ...s, role, members: 2 } : s));
+    await a.storage.setMeta('spaces', JSON.stringify(shared));
     const body = async (id: string) =>
       ((await a.storage.get(id))!.payload!.fields as { body?: string }).body;
     return { a, mine, claim, theirs, body };

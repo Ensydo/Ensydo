@@ -307,6 +307,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         log: Log,
         starts: Option<&IndexMap<String, Obj>>,
     ) -> Result<()> {
+        self.may_change(refs.iter().map(|r| r.space_id.as_str()))
+            .await?;
         let by_id: IndexMap<&str, &RecordRef> = refs.iter().map(|r| (r.id.as_str(), r)).collect();
         let ids: Vec<String> = by_id.keys().map(|id| (*id).to_owned()).collect();
         // What changed in tasks and lists, for the activity history; by ID, as a retried

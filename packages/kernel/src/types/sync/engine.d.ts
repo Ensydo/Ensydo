@@ -1,5 +1,6 @@
 import {
   LockedError,
+  LookOnlyError,
   META_REMINDERS_UPLOADED,
   META_LOOK_ONLY,
   META_RESCUED,
@@ -8,6 +9,7 @@ import {
 } from '../../data/sync/engine';
 export {
   LockedError,
+  LookOnlyError,
   META_LOOK_ONLY,
   META_REMINDERS_UPLOADED,
   META_RESCUED,

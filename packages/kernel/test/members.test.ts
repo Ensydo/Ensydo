@@ -3681,9 +3681,12 @@ describe('viewers: watching a routine (6p0xZrPZ)', () => {
     expect(await bob.housekeeping()).toMatchObject({ joined: 1 });
     expect(world.roleOf(list, bob.id)).toBe('viewer');
     expect(world.roleOf(inner, bob.id)).toBe('viewer');
-    // He reads it; what he writes there stays on his device (his app pushes nothing there).
+    // He reads it; writing there is refused right away (TZUZD20X), so nothing of his waits.
     expect(await bob.titles(list)).toEqual(['Sit']);
-    await createItem(bob.engine, list, { title: 'Sneaky', order: 'a1' });
+    await expect(
+      createItem(bob.engine, list, { title: 'Sneaky', order: 'a1' }),
+    ).rejects.toMatchObject({ name: 'LookOnlyError' });
+    expect(await bob.titles(list)).toEqual(['Sit']);
     await bob.engine.sync();
     await ann.engine.sync();
     expect(await ann.titles(list)).toEqual(['Sit']);

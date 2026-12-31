@@ -74,6 +74,10 @@ pub enum EngineError {
         /// The payload's size as JSON, in UTF-8 bytes.
         bytes: usize,
     },
+    /// A change in a list the user may only look at: nothing was written. The server would refuse it
+    /// too; here it's refused before it is anywhere, so it never has to be taken back.
+    #[error("This list can only be looked at")]
+    LookOnly,
     /// `NewerDataError`
     #[error(
         "The data on this device is from a newer version of the app (schema {schema}): update the app to open it."

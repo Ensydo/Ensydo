@@ -46,6 +46,10 @@ pub async fn purge_items<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     ids: &[String],
 ) -> Result<()> {
+    let here = engine.storage.get_many(ids).await?;
+    engine
+        .may_change(here.iter().flatten().map(|r| r.space_id.as_str()))
+        .await?;
     let comments = comments_of(engine, ids, None).await?;
     let mut all: Vec<String> = comments.into_iter().map(|c| c.id).collect();
     all.extend_from_slice(ids);
@@ -220,6 +224,7 @@ pub async fn purge_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
 ) -> Result<()> {
+    engine.may_change([id]).await?;
     engine.delete_space(id).await
 }
 

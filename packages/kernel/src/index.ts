@@ -1905,6 +1905,7 @@ export { BadShareError, NoKemKeyError } from './data/sharing';
 export { DEFAULT_STREAK_REMINDER, STREAK_HORIZON_DAYS } from './data/streak-reminder';
 export {
   LockedError,
+  LookOnlyError,
   META_LOOK_ONLY,
   META_REMINDERS_UPLOADED,
   META_RESCUED,

@@ -1,9 +1,10 @@
 //! What waits to go out of a list its user may only look at by now (`engine/viewed.rs`): nothing
 //! of it is sent, nothing of it is lost, and the list is as the others have it.
 
-use ensydo_kernel::sync::engine::LookOnly;
-
 use ensydo_kernel::repo::habits::{create_habit, move_habit, set_checkin};
+use ensydo_kernel::repo::items::{duplicate_item, trash_tree, update_items};
+use ensydo_kernel::repo::trash::{purge_items, purge_list};
+use ensydo_kernel::sync::engine::{EngineError, LookOnly};
 
 use super::*;
 
@@ -684,4 +685,70 @@ fn check_ins_are_named_and_not_kept() {
         );
         quiet(&srv, &a);
     }
+}
+
+/// Whatever the app tries where the user may only look is refused before it's anywhere, all of it:
+/// also what would change another list along with it.
+#[test]
+fn nothing_is_written_where_one_may_only_look() {
+    let (srv, a) = setup();
+    let (l, _, t) = one_task(&srv, &a);
+    let old = comment(&a, &t, "from before");
+    let values = obj(json!({
+        "name": "Run", "order": "a0", "goal": {"per": "day", "count": 1}, "startDate": "2025-12-01",
+    }));
+    let r = run(create_habit(&a, &values, Some(&l))).unwrap();
+    let (l2, _) = list(&a, "L2");
+    let mine = task(&a, &l2, json!({"title": "mine", "order": "a0"}));
+    sync(&a);
+    set_role(&srv, &l, SpaceRole::Viewer);
+    sync(&a);
+    let before = run(a.storage.all()).unwrap();
+    let fields = |v: Value| obj(v);
+    let words = CommentValues {
+        body: Some(json!("no")),
+        author: Some(json!(me())),
+        ..CommentValues::default()
+    };
+    let at = RecordRef {
+        space_id: l.clone(),
+        id: uuid(77),
+        key_id: key_id(&l),
+    };
+    let two = vec![
+        (mine.clone(), fields(json!({"title": "no"}))),
+        (t.clone(), fields(json!({"title": "no"}))),
+    ];
+    let refused: Vec<Result<(), EngineError>> = vec![
+        run(update_item(&a, &t, fields(json!({"title": "no"})))),
+        run(update_items(&a, two, false)),
+        run(create_item(&a, &l, &fields(json!({"title": "no", "order": "a1"})), None)).map(drop),
+        run(duplicate_item(&a, &t, None)).map(drop),
+        run(create_comment(&a, &t, words, "2025-12-23T10:00:00.000Z")).map(drop),
+        run(update_fields(&a, "comment", &old, fields(json!({"body": "no"})))),
+        run(update_fields(&a, "list", &l, fields(json!({"name": "no"})))),
+        run(update_fields(&a, "habit", &r, fields(json!({"name": "no"})))),
+        run(set_checkin(&a, &r, "2025-12-23", &fields(json!({"count": 1})))),
+        run(move_habit(&a, &r, None, "each", 1_766_500_000_000.0)).map(drop),
+        run(trash_tree(&a, &t, 1_766_500_000_000.0)).map(drop),
+        run(purge_items(&a, std::slice::from_ref(&t))),
+        run(purge_list(&a, &l)),
+        run(move_item(&a, &t, &l2, None)).map(drop),
+        run(move_item(&a, &mine, &l, None)).map(drop),
+        run(a.write(&at, |_| Ok(fields(json!({"type": "item"}))))),
+    ];
+    for (i, res) in refused.iter().enumerate() {
+        assert!(matches!(res, Err(EngineError::LookOnly)), "{i}: {res:?}");
+    }
+    assert_eq!(run(a.storage.all()).unwrap(), before);
+    quiet(&srv, &a);
+    // An editor again: it all goes.
+    set_role(&srv, &l, SpaceRole::Editor);
+    sync(&a);
+    edit(&a, &t, json!({"title": "yes"}));
+    let copy = run(move_item(&a, &t, &l2, None)).unwrap();
+    sync(&a);
+    settled(&srv, &[&a]);
+    assert_eq!(title(&a, &copy), "yes");
+    assert!(payload(&a, &t).is_none());
 }

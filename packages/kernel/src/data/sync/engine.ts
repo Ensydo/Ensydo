@@ -29,6 +29,13 @@ export class NewerDataError extends Error {
     this.name = 'NewerDataError';
   }
 }
+/** A change in a list this user may only look at (a viewer, TZUZD20X): nothing was written. */
+export class LookOnlyError extends Error {
+  constructor() {
+    super('This list can only be looked at');
+    this.name = 'LookOnlyError';
+  }
+}
 /** Records kept from a purge (Rescued, a JSON array; the web app's Drafts read it as it changes) */
 export const META_RESCUED = 'rescued';
 /** What to tell about lists the user may only look at now (LookOnly[] as JSON) */

@@ -107,6 +107,7 @@ pub(crate) fn engine_error(thrown: &Thrown, e: EngineError) -> JsValue {
     let message = e.to_string();
     match e {
         EngineError::Locked => error_with("LockedError", &JsValue::UNDEFINED, &message),
+        EngineError::LookOnly => error_with("LookOnlyError", &JsValue::UNDEFINED, &message),
         EngineError::RecordTooLarge { bytes } => {
             error_with("RecordTooLargeError", &num_usize(bytes), &message)
         }

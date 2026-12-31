@@ -573,6 +573,11 @@ impl Copies {
         &mut self,
         engine: &SyncEngine<St, T, Sh>,
     ) -> Result<()> {
+        // Out of a list the user may only look at, the originals would stay: the task would be in
+        // both.
+        engine
+            .may_change(self.copied.iter().map(|r| r.space_id.as_str()))
+            .await?;
         let there = engine.storage.get_many(&self.made()).await?;
         self.there = there.into_iter().flatten().map(|r| r.id).collect();
         CutMove::note(engine, self).await?;
