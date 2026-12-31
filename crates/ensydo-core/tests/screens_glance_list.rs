@@ -249,6 +249,17 @@ fn a_list_that_is_gone_is_missing() {
     let f = records[0].payload.as_mut().unwrap()["fields"]
         .as_object_mut()
         .unwrap();
+    // Archived, no task can be added to it.
+    f.insert("archivedAt".into(), json!("2026-12-15T08:00:00.000Z"));
+    assert_eq!(glance_in(of("shop"), &records, &json!([])), None);
+    let f = records[0].payload.as_mut().unwrap()["fields"]
+        .as_object_mut()
+        .unwrap();
+    f.insert("archivedAt".into(), json!(null));
+    assert!(glance_in(of("shop"), &records, &json!([])).is_some());
+    let f = records[0].payload.as_mut().unwrap()["fields"]
+        .as_object_mut()
+        .unwrap();
     f.insert("deletedAt".into(), json!("2026-12-15T08:00:00.000Z"));
     assert_eq!(glance_in(of("shop"), &records, &json!([])), None);
 }
@@ -432,4 +443,39 @@ fn the_key_and_the_model_as_json() {
         json!({ "date": "2026-12-15", "more": 0,
                 "items": [{ "kind": "task", "at": 0, "due": null, "timeOnly": false, "late": false }] })
     );
+}
+
+#[test]
+fn upcoming_shows_pinned_tasks_first_without_a_heading() {
+    let mut records = dated();
+    records.push(task(
+        "Second",
+        "home",
+        &json!({ "start": on("2026-12-17"), "pinnedAt": "2026-12-15T09:00:00.000Z" }),
+    ));
+    records.push(task(
+        "First",
+        "home",
+        &json!({ "start": on("2027-01-20"), "pinnedAt": "2026-12-14T09:00:00.000Z" }),
+    ));
+    let shown = lines(&glance(GlancePlace::Upcoming, &records), 0);
+    assert!(shown[0].starts_with("First"), "{shown:?}");
+    assert!(shown[1].starts_with("Second"), "{shown:?}");
+    assert_eq!(shown[2], "# 2026-12-16 1");
+    assert_eq!(shown.len(), 7, "each once: {shown:?}");
+}
+
+#[test]
+fn today_says_how_many_more_there_are() {
+    let mut records = vec![list("home", &json!({ "name": "Home", "order": "a" }))];
+    for i in 0..75 {
+        records.push(task(
+            &format!("T{i:02}"),
+            "home",
+            &json!({ "start": on("2026-12-15") }),
+        ));
+    }
+    let g = glance(GlancePlace::Today, &records);
+    assert_eq!(g.days[0].items.len() + g.days[0].more, 75);
+    assert!(g.days[0].more > 0);
 }
