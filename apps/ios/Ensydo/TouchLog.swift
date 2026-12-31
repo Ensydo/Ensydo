@@ -12,6 +12,16 @@ extension View {
       self
     #endif
   }
+
+  /// `-stirrows YES`, for the tests and in the simulator only: `move` runs while every second finger
+  /// is down, the one that chooses in a menu which the first has opened.
+  func stirsRows(_ move: @escaping () -> Void) -> some View {
+    #if targetEnvironment(simulator)
+      onChange(of: Stir.touches) { _, now in if now > 0, now.isMultiple(of: 2) { move() } }
+    #else
+      self
+    #endif
+  }
 }
 
 /// `-stir YES`, for the tests and in the simulator only: whatever looks at it is drawn again while a
@@ -25,12 +35,14 @@ enum Stir {
 
   #if targetEnvironment(simulator)
     private static let on = UserDefaults.standard.bool(forKey: "stir")
+    private static let rows = UserDefaults.standard.bool(forKey: "stirrows")
+    fileprivate static var touches: Int { rows ? shared.count : 0 }
     private static let shared = Count()
 
     @Observable fileprivate final class Count { var count = 0 }
 
     fileprivate static func soon() {
-      guard on else { return }
+      guard on || rows else { return }
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { shared.count += 1 }
     }
   #endif
