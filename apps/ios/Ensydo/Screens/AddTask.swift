@@ -538,7 +538,7 @@ struct AddSheet: View {
         // Beside Add and start another there's room for two.
         let shown = Array(session.detailActions.filter { Self.quick.contains($0) }.prefix(2))
         ForEach(shown, id: \.self) { quick($0, card) }
-        Menu {
+        HeldMenu {
           if !shown.contains(.due) {
             Button("When", systemImage: "calendar") { plan(.main) }
           }
@@ -590,14 +590,14 @@ struct AddSheet: View {
         color: draft.checklist ? Tone.primaryText : Tone.mutedForeground
       ) { switchChecklist() }
     case .priority:
-      Menu {
+      HeldMenu {
         Priorities(on: card.row.priority) { new.pick(.priority($0)) }
       } label: {
         BandIcon(icon: .flag)
       }
       .accessibilityLabel(action.name)
     case .attach:
-      Menu { AttachWays { attaching = $0 } } label: {
+      HeldMenu { AttachWays { attaching = $0 } } label: {
         BandIcon(icon: .attachment).opacity(copying ? 0 : 1)
           .overlay { if copying { ProgressView() } }
       }

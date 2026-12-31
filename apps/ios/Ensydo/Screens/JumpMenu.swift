@@ -130,7 +130,7 @@ private struct JumpMenu: View {
   let go: (String, UnitPoint) -> Void
 
   var body: some View {
-    Menu {
+    HeldMenu {
       if !all.isEmpty {
         Section {
           ForEach(all) { one in

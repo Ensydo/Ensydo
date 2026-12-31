@@ -63,7 +63,7 @@ struct TemplatesPage: View {
         .disabled(making)
         .accessibilityLabel("New list from \(title)")
         .accessibilityIdentifier("use template")
-      Menu {
+      HeldMenu {
         Button {
           name = Typed(template.name)
           renaming = template

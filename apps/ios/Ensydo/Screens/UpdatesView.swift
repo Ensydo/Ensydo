@@ -201,7 +201,7 @@ private struct MissedRow: View {
       .accessibilityAddTraits(.isButton)
       .accessibilityAction(.default, show)
       .accessibilityValue(missed.seen ? "" : "New")
-      Menu {
+      HeldMenu {
         if !missed.seen {
           Button { session.seen([missed]) } label: { item("Seen", .check) }
         }

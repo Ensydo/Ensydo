@@ -14,6 +14,28 @@ extension View {
   }
 }
 
+/// `-stir YES`, for the tests and in the simulator only: whatever looks at it is drawn again while a
+/// finger is down, as a sync may do at any time.
+enum Stir {
+  static func look() {
+    #if targetEnvironment(simulator)
+      if on { _ = shared.count }
+    #endif
+  }
+
+  #if targetEnvironment(simulator)
+    private static let on = UserDefaults.standard.bool(forKey: "stir")
+    private static let shared = Count()
+
+    @Observable fileprivate final class Count { var count = 0 }
+
+    fileprivate static func soon() {
+      guard on else { return }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { shared.count += 1 }
+    }
+  #endif
+}
+
 #if targetEnvironment(simulator)
   private struct TouchLog: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView { Listener() }
@@ -54,6 +76,7 @@ extension View {
         log.append(Entry(down: touch.timestamp, reached: now))
         if let window { lists = Self.lists(in: window) }
         last = now
+        Stir.soon()
         beat?.invalidate()
         let beat = Timer(timeInterval: 0.02, repeats: true) { [weak self] _ in
           MainActor.assumeIsolated { self?.look() }
