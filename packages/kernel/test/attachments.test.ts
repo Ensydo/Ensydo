@@ -731,6 +731,27 @@ describe('files of records the server took late (hlkvLLvN)', () => {
     expect(await restoreFiles(engine, async () => copy)).toBeNull();
   });
 
+  it('looks for a restored file only once its new task is on the server (VYhfcewm)', async () => {
+    const { store, asked, state, engine, list } = await online();
+    state.refusing = true;
+    const item = await createItem(engine, list, { title: 'Passport', order: 'a0' });
+    const file = { name: 'a', type: '', data: bytes('a') };
+    const a = await addAttachment(engine, item, file, state.now);
+    const copy = store.files.get(`${list}/${a}`)!;
+    store.files.clear();
+    await engine.lookForFile(list, a, item);
+    await sync(engine);
+    // The server names no file of a list it doesn't know as missing.
+    expect(await restoreFiles(engine, async () => copy)).toEqual({ uploaded: 0, failed: 0 });
+    expect(asked).toEqual([]);
+    expect(await engine.filesToCheck()).toHaveLength(1);
+
+    state.refusing = false;
+    await engine.sync();
+    expect(await restoreFiles(engine, async () => copy)).toEqual({ uploaded: 1, failed: 0 });
+    expect(await engine.filesToCheck()).toEqual([]);
+  });
+
   it('asks nothing for a file whose task went up right away, or an older task that got one', async () => {
     const { asked, state, engine, list } = await online();
     const item = await createItem(engine, list, { title: 'Passport', order: 'a0' });
