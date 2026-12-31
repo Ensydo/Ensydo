@@ -2,20 +2,39 @@ import SwiftUI
 
 extension View {
   /// What a sheet holds, which is then as tall as that; longer than the screen, it scrolls.
-  func fitted(on ground: Color = Tone.card) -> some View { modifier(Fitted(ground: ground)) }
+  func fitted(on ground: Color = Tone.card) -> some View {
+    modifier(Fitted(ground: ground) { EmptyView() })
+  }
+
+  /// The same under a head that stays while the rest scrolls: Done is always in sight.
+  func fitted<Head: View>(@ViewBuilder under head: () -> Head) -> some View {
+    modifier(Fitted(ground: Tone.card, head: head))
+  }
 }
 
-private struct Fitted: ViewModifier {
+private struct Fitted<Head: View>: ViewModifier {
   let ground: Color
+  let head: Head
+  @State private var top: CGFloat = 0
   @State private var height: CGFloat = 320
 
+  init(ground: Color, @ViewBuilder head: () -> Head) {
+    self.ground = ground
+    self.head = head()
+  }
+
   func body(content: Content) -> some View {
-    ScrollView {
-      content.frame(maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+    VStack(spacing: 0) {
+      VStack(spacing: 0) { head }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { top = $0 }
+      ScrollView {
+        content.frame(maxWidth: .infinity, alignment: .leading)
+          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+      }
+      .scrollBounceBehavior(.basedOnSize)
     }
-    .scrollBounceBehavior(.basedOnSize)
-    .presentationDetents([.height(height)])
+    .presentationDetents([.height(top + height)])
     .presentationDragIndicator(.visible)
     .presentationBackground(ground)
   }

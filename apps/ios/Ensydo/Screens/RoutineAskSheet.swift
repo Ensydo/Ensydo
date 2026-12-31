@@ -141,14 +141,16 @@ private struct AddToRoutine: View {
   let tap: (RoutineTap) -> Void
   @State private var typed = ""
   @FocusState private var typing: Bool
+  @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    Text(
-      verbatim:
-        "\(Words.name(day.name)) · \(Words.routineDay(day.date, days: day.days, thisYear: day.thisYear))"
+    // What's typed is written as the sheet goes.
+    SheetHead(
+      title: Text(
+        verbatim:
+          "\(Words.name(day.name)) · \(Words.routineDay(day.date, days: day.days, thisYear: day.thisYear))"
+      ), done: { dismiss() }
     )
-    .type(Typography.sheetTitle).foregroundStyle(Tone.foreground)
-    .accessibilityAddTraits(.isHeader)
     HStack(spacing: 16) {
       round(.none, String(localized: "\(Words.name(day.name)) less"), on: day.less) { add(-day.step) }
       Text(amount).type(Typography.titleInput).monospacedDigit().foregroundStyle(Tone.foreground)
@@ -174,10 +176,6 @@ private struct AddToRoutine: View {
           .type(Typography.input)
           .foregroundStyle(Tone.foreground)
         Text(Words.unit(day.unit, day.amount)).type(Typography.body).foregroundStyle(Tone.mutedForeground)
-        // The number pad has no key of its own to finish with.
-        if typing {
-          Button("Done") { typing = false }.type(Typography.rowMedium).foregroundStyle(Tone.primaryText)
-        }
       }
       .padding(.horizontal, 12)
       .frame(minHeight: 48)

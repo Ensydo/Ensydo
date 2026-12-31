@@ -36,33 +36,22 @@ struct CalendarMenu: View {
 // @feature:calendar.layers
 struct CalendarLayersSheet: View {
   @Environment(Session.self) private var session
+  @Environment(\.dismiss) private var dismiss
   @State private var model: ScreenModel<CalendarLayers>
 
   init(hub: ScreenHub) {
     _model = State(initialValue: ScreenModel(.page(.calendarLayers), hub))
   }
 
-  private var name: some View {
-    Text("Show in calendar").type(Typography.sheetTitle).foregroundStyle(Tone.foreground)
-      .accessibilityAddTraits(.isHeader)
-  }
-
   var body: some View {
     VStack(alignment: .leading, spacing: 20) {
-      HStack(spacing: 12) {
-        name
-        Spacer(minLength: 0)
-        if let shown = model.shown.model {
+      if let shown = model.shown.model {
+        VStack(alignment: .leading, spacing: 0) {
           if shown.hidden > 0 {
             TextAction("Show all") { session.changeLayers(shown.showEverything) }
           } else {
             TextAction("Hide all") { session.changeLayers(shown.hideEverything) }
           }
-        }
-      }
-      .frame(minHeight: ControlSize.control)
-      if let shown = model.shown.model {
-        VStack(spacing: 0) {
           turn("completed", .completed, "Completed", shown.completed, shown)
           turn("declined", .noDate, "Declined", shown.declined, shown)
         }
@@ -78,9 +67,14 @@ struct CalendarLayersSheet: View {
       }
     }
     .padding(.horizontal, 20)
-    .padding(.top, 16)
+    .padding(.top, 12)
     .padding(.bottom, 20)
-    .fitted()
+    .fitted {
+      SheetHead(title: Text("Show in calendar"), done: { dismiss() })
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
+    }
     .task { await model.run() }
   }
 

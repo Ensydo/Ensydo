@@ -120,9 +120,10 @@ struct FilterSheet: View {
   let offers: ListFilters?
   @Binding var filter: ListFilter
   @State private var path: [Int] = []
+  @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    PickPages(first: 0, path: $path, title: { _ in title }) { _ in
+    PickPages(first: 0, path: $path, done: { dismiss() }, title: { _ in title }) { _ in
       switch by {
       case .kinds: Kinds(kinds: offers?.kinds ?? [], filter: $filter)
       case .people: People(people: offers?.assignees ?? [], filter: $filter)
