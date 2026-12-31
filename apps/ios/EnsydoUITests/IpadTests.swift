@@ -17,10 +17,11 @@ nonisolated final class IpadTests: XCTestCase {
 
   @MainActor private func look(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
-  @MainActor private func picture(_ app: XCUIApplication, _ name: String) throws {
+  @MainActor private func picture(_ name: String) throws {
     guard let out = ProcessInfo.processInfo.environment["PICTURES"] else { return }
-    // Drawn again: on its side, the picture itself lies upright and only says it's turned.
-    let image = app.screenshot().image
+    // The screen's, as the app's own is cut off when it lies on its side. Drawn again: the picture
+    // itself lies upright and only says it's turned.
+    let image = XCUIScreen.main.screenshot().image
     let upright = UIGraphicsImageRenderer(size: image.size).image { _ in image.draw(at: .zero) }
     try XCTUnwrap(upright.pngData()).write(to: URL(filePath: out).appending(path: name + ".png"))
   }
@@ -45,10 +46,10 @@ nonisolated final class IpadTests: XCTestCase {
         XCUIDevice.shared.appearance = .light
         let app = launch(["-demo", "YES"] + arguments)
         look(4)
-        try picture(app, "\(name)-\(side)-light")
+        try picture("\(name)-\(side)-light")
         XCUIDevice.shared.appearance = .dark
         look(2)
-        try picture(app, "\(name)-\(side)-dark")
+        try picture("\(name)-\(side)-dark")
         XCTAssertEqual(app.state, .runningForeground, "\(name) is gone")
       }
     }
@@ -173,7 +174,7 @@ nonisolated final class IpadTests: XCTestCase {
     turn(.portrait)
     see(app.buttons["pick tomorrow"], "the When page, upright")
     app.buttons["pick tomorrow"].tap()
-    try picture(app, "typing-beside")
+    try picture("typing-beside")
   }
 
   /// Signed by somebody else for their own iPad: the keychain group it was built for is another
@@ -196,7 +197,7 @@ nonisolated final class IpadTests: XCTestCase {
     app = launch([])
     see(kept, "the task after a restart", 60)
     XCTAssertFalse(start.exists, "it starts from nothing")
-    try picture(app, "signed-again-restarted")
+    try picture("signed-again-restarted")
 
     let page = try SharingPage(title: "How to stop a dripping tap", picture: SharingPage.leak())
     defer { page.stop() }
@@ -211,7 +212,7 @@ nonisolated final class IpadTests: XCTestCase {
     shareToEnsydo(safari)
     seeIn(
       safari, safari.descendants(matching: .any)["share refused"].firstMatch, "that it can't take it")
-    try picture(safari, "signed-again-shared")
+    try picture("signed-again-shared")
     app.activate()
     see(kept, "the app as before")
   }
