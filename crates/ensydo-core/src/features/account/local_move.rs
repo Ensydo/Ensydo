@@ -249,6 +249,8 @@ impl Bundle {
                     id: p.i.clone(),
                     key_id: p.k.clone(),
                     ciphertext: from_base64(&p.c).map_err(|_| Failure::code("bad_bundle"))?,
+                    // (A local profile: it has no server.)
+                    sent: false,
                 })
             })
             .collect()

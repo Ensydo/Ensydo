@@ -60,6 +60,10 @@ export interface Rescued {
   local?: true;
   /** A partial's: the records the move here made, where the changes go first */
   copies?: string[];
+  /**
+   * Written by a restore and not synced since: the newest time it had in the backup
+   */
+  restored?: string;
 }
 /** SyncEngine.pulled */
 export interface PullStats {

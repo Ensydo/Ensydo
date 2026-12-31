@@ -77,6 +77,7 @@ const SEEDS: number[] = [
   1078127392, // A task moved, then a month in the trash there: that's newer than the backup
   299105151, // A comment edited offline, its task deleted for good: it's back with its newer text
   1122283884, // A task renamed offline by one while another deleted it for good: it's back with the newer name
+  328763636, // A line taken out of a task, done and moved twice since: it stays out
 ];
 
 /** …those about one that was cut off */
@@ -90,6 +91,7 @@ const CUT: number[] = [
   1009728291, // The app ended before a comment's own unsent edit was back: the next restore brings it
   1246069116, // Deleted for good from the trash, and back only on the device whose restore was cut off
   635081497, // A line added to a repeating task ticked offline elsewhere: also in that day's done copy
+  951960365, // A line taken out of a task that was moved: restored twice, it stays out
 ];
 
 interface Device {
