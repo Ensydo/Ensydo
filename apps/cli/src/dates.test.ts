@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cliLocale, parseDue, parseRepeat } from './cli';
+import { cliLocale, parseAskEvery, parseDue, parseRepeat } from './cli';
 
 // Sunday, 11 October 2026, 10:00 local time
 const now = new Date(2026, 9, 11, 10, 0);
@@ -112,5 +112,13 @@ describe('--repeat', () => {
     expect(() => parseRepeat('every monday 10am')).toThrow(/--repeat/);
     expect(() => parseRepeat('tomorrow')).toThrow(/--repeat/);
     expect(() => parseRepeat('every day please')).toThrow(/--repeat/);
+  });
+});
+
+describe('--ask-every (BgjFBfdv)', () => {
+  it('takes what the apps offer, and none', () => {
+    expect(['10', ' 60 ', 'None'].map(parseAskEvery)).toEqual([10, 60, null]);
+    for (const no of ['1', '20', '', 'often'])
+      expect(() => parseAskEvery(no)).toThrow('--ask-every');
   });
 });

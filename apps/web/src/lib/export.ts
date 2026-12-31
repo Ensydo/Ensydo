@@ -34,6 +34,8 @@ export interface ExportedTask {
   /** Minutes relative to the start date (negative: before) */
   reminders: number[];
   deadlineReminders: number[];
+  /** How often they come back until it's done, in minutes, or null */
+  askEvery: number | null;
   repeat: Repeat | null;
   someday: boolean;
   /** Minutes, or null */
@@ -132,6 +134,7 @@ export function exportTask(t: Task): ExportedTask {
     deadline: t.deadline,
     reminders: t.reminders,
     deadlineReminders: t.deadlineReminders,
+    askEvery: t.askEvery,
     repeat: t.repeat,
     someday: t.someday,
     duration: t.duration,

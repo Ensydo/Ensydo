@@ -17,6 +17,7 @@ const task = (id: string, values: Partial<Task> = {}): Task => ({
   reminders: [],
   deadline: null,
   deadlineReminders: [],
+  askEvery: null,
   someday: false,
   duration: null,
   evening: false,

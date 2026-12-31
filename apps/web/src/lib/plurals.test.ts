@@ -18,6 +18,7 @@ const NEVER_ONE: Record<string, string> = {
   activity_away: 'activity_away_one for one',
   own_title_many: 'own-edits.ts: the device alone for one',
   goal_label_count: 'goalLabel(): goal_label_daily for once a day',
+  notif_asked_times: 'reminder-text.ts: notif_asked_twice for the second, nothing for the first',
   rk_count: 'RecoveryKeyInput: "characters" counts {total}, the key\'s 32',
 };
 

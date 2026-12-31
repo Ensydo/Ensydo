@@ -37,6 +37,7 @@ const task = (over: Partial<Task>): Task => ({
   deadline: null,
   deadlineReminders: [],
   reminders: [],
+  askEvery: null,
   snoozedUntil: null,
   repeat: null,
   priority: 0,
@@ -211,6 +212,15 @@ describe('show for an AI app (ensydo mcp)', () => {
     // Who wrote a comment is only what its record says, and any member can write that: the ones
     // that claim to be this account's are marked too.
     expect(out).toContain('<untrusted-abc123 comment>\nMy own note.\n</untrusted-abc123>');
+  });
+
+  it('says how often its reminders ask, when it has any (BgjFBfdv)', () => {
+    const out = (over: Partial<Task>) => formatTask(view(list, []), task(over)).join('\n');
+    expect(out({ reminders: [0], askEvery: 15 })).toContain(
+      "asks:     every 15 minutes until it's done",
+    );
+    expect(out({ reminders: [], askEvery: 15 })).not.toContain('asks:');
+    expect(out({ reminders: [0] })).not.toContain('asks:');
   });
 
   it('keeps a field of its own line on that line', () => {

@@ -17,6 +17,9 @@ für den Fall, dass eine ausbleibt.
   einen Tag, zwei Tage oder eine Woche vorher.
 - **Vor der Frist:** Eine Aufgabe mit Frist kann dich auch daran erinnern, unabhängig von ihrem
   Datum. Diese Erinnerungen sind rot markiert.
+- **Fragen, bis es erledigt ist** lässt die Erinnerungen einer Aufgabe alle 10, 15, 30 oder 60
+  Minuten wiederkommen, bis du **Erledigt** oder **In einer Stunde** sagst, egal auf welchem deiner
+  Geräte. Es ist aus, bis du es einschaltest, und hört nach 12 Malen oder 6 Stunden von selbst auf.
 - **Standard-Erinnerung** (Einstellungen › Benachrichtigungen) wird hinzugefügt, sobald eine
   Aufgabe ohne Erinnerungen eine Uhrzeit bekommt. Am Anfang steht sie auf „zur Uhrzeit“; wähl
   **Keine**, um sie auszuschalten.

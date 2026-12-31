@@ -11,6 +11,8 @@ export type NewTask = {
   priority: number;
   deadline?: Due | null;
   deadlineReminders?: number[];
+  /** How often its reminders come back until it's done, in minutes */
+  askEvery?: number | null;
   /** Put off to Someday (else as the view says) */
   someday?: boolean;
   /** Its length in minutes (with a time) */

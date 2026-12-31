@@ -170,6 +170,15 @@ export class TabReminders {
         continue;
       }
       const payload = this.records.get(r.itemId)?.payload;
+      // One that keeps asking, several times since this tab last looked: only the newest shows.
+      if (
+        payload?.type === 'item' &&
+        payload.fields.askEvery &&
+        due.some((o) => o.itemId === r.itemId && o.at > r.at)
+      ) {
+        await claimReminder(this.storage, r.itemId, r.fireAt);
+        continue;
+      }
       const habit =
         payload?.type === 'habit'
           ? resolveHabits(this.records.values(), this.userId).get(r.itemId)

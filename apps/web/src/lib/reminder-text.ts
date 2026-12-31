@@ -47,6 +47,24 @@ function passedAt(due: Due): number {
   return due.time ? +dueAnchor(due) : +new Date(`${addDays(due.date, 1)}T00:00`);
 }
 
+const clock = (at: Date) => timeLabel(hhmmOf(at));
+
+/**
+ * What a reminder that keeps asking (`askEvery`) says from its second time on: when it asked, and
+ * when it asks again (BgjFBfdv): "Asked at 8:00 and 8:10. Asks again at 8:20."
+ */
+export function askedLine(
+  asked: { times: number; first: Date; next: Date | null },
+  at: Date,
+): string {
+  const first = clock(asked.first);
+  const so =
+    asked.times > 2
+      ? m.notif_asked_times({ count: asked.times, first })
+      : m.notif_asked_twice({ first, now: clock(at) });
+  return asked.next ? `${so} ${m.notif_asks_again({ next: clock(asked.next) })}` : so;
+}
+
 /** Which of a task's reminders fires at `at` (a minute either way); a start one if none matches. */
 export function fireSource(fields: TaskFields, at: Date): ReminderSource {
   const hit = taggedFireTimes(fields as ItemFields).find((t) => Math.abs(+t.at - +at) < 60_000);

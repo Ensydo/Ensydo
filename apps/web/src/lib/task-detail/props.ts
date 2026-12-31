@@ -25,6 +25,7 @@ export type TaskDetailProps = {
       repeat?: RepeatRule | null;
       deadline?: Due | null;
       deadlineReminders?: number[];
+      askEvery?: number | null;
       someday?: boolean;
       duration?: number | null;
       evening?: boolean;

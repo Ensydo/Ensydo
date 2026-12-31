@@ -178,6 +178,7 @@
       reminders: [],
       deadline: null,
       deadlineReminders: [],
+      askEvery: null,
       someday: false,
       duration: untrack(() => defaultDuration),
       evening: false,
@@ -234,6 +235,7 @@
       repeat: draft.repeat,
       deadline: draft.deadline,
       deadlineReminders: draft.deadlineReminders,
+      askEvery: draft.askEvery,
       someday: draft.someday,
       duration: draft.duration,
       evening: draft.evening,
@@ -293,6 +295,7 @@
       repeat: c.repeat,
       deadline: c.deadline,
       deadlineReminders: c.deadlineReminders,
+      askEvery: c.askEvery ?? null,
       someday: c.someday,
       duration: c.duration,
       evening: c.evening,
@@ -506,6 +509,7 @@
     repeat?: RepeatRule | null;
     deadline?: Due | null;
     deadlineReminders?: number[];
+    askEvery?: number | null;
     someday?: boolean;
     duration?: number | null;
     evening?: boolean;
@@ -527,6 +531,7 @@
     if (c.kind) kind = draft.kind = c.kind;
     if (c.deadline !== undefined) draft.deadline = c.deadline;
     if (c.deadlineReminders) draft.deadlineReminders = c.deadlineReminders;
+    if (c.askEvery !== undefined) draft.askEvery = c.askEvery;
     if (c.someday !== undefined) draft.someday = c.someday;
     if (c.duration !== undefined) draft.duration = c.duration;
     if (c.evening !== undefined) draft.evening = c.evening;
@@ -601,6 +606,7 @@
         repeat: shown.repeat,
         deadline: shown.deadline,
         deadlineReminders: draft.deadlineReminders,
+        ...(draft.askEvery ? { askEvery: draft.askEvery } : {}),
         ...(draft.someday && !shown.start ? { someday: true } : {}),
         ...(draft.duration ? { duration: draft.duration } : {}),
         ...(shown.evening && shown.start ? { evening: true } : {}),

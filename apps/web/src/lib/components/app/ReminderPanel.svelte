@@ -3,9 +3,10 @@
   import Bell from '@lucide/svelte/icons/bell';
   import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
-  import { MAX_REMINDERS, type Due } from '@ensydo/kernel';
+  import { asksFor, MAX_REMINDERS, type Due } from '@ensydo/kernel';
   import {
     ALL_DAY_REMINDERS,
+    durationLabel,
     eveningReminders,
     localDate,
     longDate,
@@ -23,6 +24,8 @@
   } from '#lib/notifications.js';
   import { cn } from '#lib/utils.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
+  import { Label } from '#lib/components/ui/label/index.js';
+  import { Switch } from '#lib/components/ui/switch/index.js';
   import { WhenButton } from '#lib/components/ui/when/index.js';
   import PickWheel from './PickWheel.svelte';
 
@@ -31,6 +34,8 @@
    * each as the moment it fires, then the common ones to add with a tap (a set one is pressed, and
    * a tap takes it away again), and "Other…" for any other one on a wheel. Offsets are minutes
    * relative to the date's time, or to midnight of its day when it has none (see the item schema).
+   * Under them, once there's one: whether they come back until the task is done (BgjFBfdv), the
+   * same for all of the task's reminders.
    */
   let {
     anchor,
@@ -39,6 +44,8 @@
     onchange,
     large = false,
     evening = false,
+    askEvery,
+    onask,
   }: {
     /** Which date they're before: the deadline's are red */
     anchor: 'start' | 'deadline';
@@ -48,7 +55,12 @@
     large?: boolean;
     /** A "This Evening" task: the evening's hours instead of 9:00 and days before */
     evening?: boolean;
+    /** How often they come back until it's done, in minutes; undefined: not asked here */
+    askEvery?: number | null | undefined;
+    onask?: (every: number | null) => void;
   } = $props();
+  /** What the core offers (asking.rs CHOICES); no more often: a sleeping phone wouldn't */
+  const EVERY = [10, 15, 30, 60];
   const size = $derived(large ? 'touch' : 'mouse');
   const timed = $derived(!!due.time);
   const red = $derived(anchor === 'deadline');
@@ -241,6 +253,43 @@
         {m.notifications_unsupported_short()}
       {/if}
     </p>
+  {/if}
+
+  {#if askEvery !== undefined && reminders.length}
+    <div class="flex flex-col gap-2" data-testid="ask-until-done">
+      <div class="flex min-h-control items-center gap-2 px-0.5">
+        <Label for="ask-until-done-{anchor}" class="min-w-0 flex-1">{m.ask_until_done()}</Label>
+        <Switch
+          id="ask-until-done-{anchor}"
+          checked={!!askEvery}
+          onCheckedChange={(on) => onask?.(on ? EVERY[0]! : null)}
+        />
+      </div>
+      {#if askEvery}
+        <p
+          id="ask-every-{anchor}"
+          class={cn('text-muted-foreground px-0.5 text-xs font-medium', large && 'text-meta')}
+        >
+          {m.ask_how_often()}
+        </p>
+        <div class="flex flex-wrap gap-1.5" role="group" aria-labelledby="ask-every-{anchor}">
+          {#each EVERY.includes(askEvery) ? EVERY : [askEvery, ...EVERY] as every (every)}
+            <WhenButton
+              look="choice"
+              {size}
+              on={every === askEvery}
+              aria-pressed={every === askEvery}
+              onclick={() => onask?.(every)}>{durationLabel(every)}</WhenButton
+            >
+          {/each}
+        </div>
+        <p class={cn('text-muted-foreground px-0.5 text-xs', large && 'text-meta')}>
+          {m.ask_until_done_hint({
+            time: m.unit_hour({ count: Math.round(asksFor(askEvery) / 60) }),
+          })}
+        </p>
+      {/if}
+    </div>
   {/if}
 
   <div class="flex flex-col gap-1.5">

@@ -168,6 +168,38 @@ describe('reminders from an open tab', () => {
     tab.stop();
   });
 
+  it('one that keeps asking comes back until it is done, the newest alone after a sleep (BgjFBfdv)', async () => {
+    allow();
+    const pill = (over: Partial<ItemFields> = {}) =>
+      task('Pill', {
+        start: { date: '2026-10-19', time: '09:00' },
+        reminders: [0],
+        askEvery: 10,
+        ...over,
+      });
+    const tab = new TabReminders(storage(), 'me', () => {});
+    tab.update([pill()]);
+    vi.setSystemTime(new Date(2026, 9, 19, 9, 0, 10));
+    await tab.tick();
+    vi.setSystemTime(new Date(2026, 9, 19, 9, 9));
+    await tab.tick();
+    expect(shown).toEqual(['Pill']);
+    vi.setSystemTime(new Date(2026, 9, 19, 9, 10, 10));
+    await tab.tick();
+    expect(shown).toEqual(['Pill', 'Pill']);
+    // The computer slept through 9:20 and 9:30: one, not two.
+    vi.setSystemTime(new Date(2026, 9, 19, 9, 31));
+    await tab.tick();
+    await tab.tick();
+    expect(shown).toHaveLength(3);
+    // Done on another device.
+    tab.update([pill({ completedAt: '2026-10-19T07:35:00Z' })]);
+    vi.setSystemTime(new Date(2026, 9, 19, 9, 41));
+    await tab.tick();
+    expect(shown).toHaveLength(3);
+    tab.stop();
+  });
+
   it('the overdue nudge: what is overdue at its time, as one notification (DmxScquF)', async () => {
     allow();
     const old = task('Renew passport', { start: { date: '2026-10-12', time: null } });

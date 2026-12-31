@@ -84,3 +84,48 @@ test('reminder page: a set chip tapped again takes it away; Other… starts on t
   );
   await ctx.close();
 });
+
+// @feature:reminders.ask-until-done
+test('a reminder that keeps asking: off by default, on with how often, there again after a reload (BgjFBfdv)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ locale: 'en-GB' });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-ask-until-done-${Date.now()}`, (s) =>
+    s.tasks(s.inbox, [{ title: 'Take the tablets', start: { date: localDay(3), time: '08:00' } }]),
+  );
+  const menu = a.getByTestId('due-editor');
+  const openReminders = async () => {
+    await tasks(a).filter({ hasText: 'Take the tablets' }).getByTestId('task-title').click();
+    await a.getByTestId('task-detail').getByRole('button', { name: 'When', exact: true }).click();
+    await menu.locator('[data-row=reminder]').click();
+  };
+  await openReminders();
+  const ask = menu.getByTestId('ask-until-done');
+  const on = menu.getByRole('switch', { name: "Ask until it's done" });
+  // Nothing to repeat without a reminder.
+  await expect(menu.getByTestId('reminders-start')).toBeVisible();
+  await expect(ask).toHaveCount(0);
+  await menu.getByRole('button', { name: '10 min', exact: true }).click();
+  await expect(on).not.toBeChecked();
+  const often = ask.getByRole('group', { name: 'How often' });
+  await expect(often).toHaveCount(0);
+
+  await on.click();
+  const every = (name: string) => often.getByRole('button', { name, exact: true });
+  await expect(every('10 min')).toHaveAttribute('aria-pressed', 'true');
+  await every('30 min').click();
+  await expect(every('30 min')).toHaveAttribute('aria-pressed', 'true');
+  await expect(every('10 min')).toHaveAttribute('aria-pressed', 'false');
+  // It says that it ends.
+  await expect(ask).toContainText('6 hours');
+
+  await a.reload();
+  await openReminders();
+  await expect(on).toBeChecked();
+  await expect(every('30 min')).toHaveAttribute('aria-pressed', 'true');
+  await on.click();
+  await expect(on).not.toBeChecked();
+  await expect(often).toHaveCount(0);
+  await ctx.close();
+});

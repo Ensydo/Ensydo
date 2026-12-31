@@ -75,6 +75,7 @@
     evening?: boolean;
     deadline?: Due | null;
     deadlineReminders?: number[];
+    askEvery?: number | null;
   };
   /** The menu's pages: the main one, a chip's, and the deadline's time and reminders (from its page) */
   type Panel =
@@ -87,6 +88,7 @@
     repeat,
     deadline = null,
     deadlineReminders = [],
+    askEvery,
     onchange: emit,
     onclear,
     many = false,
@@ -109,6 +111,8 @@
     /** When it must be done by (red once missed) */
     deadline?: Due | null;
     deadlineReminders?: number[];
+    /** How often its reminders come back until it's done (minutes); undefined: not asked here */
+    askEvery?: number | null | undefined;
     /** For several tasks: gives back what undoes it (Cancel runs that) */
     onchange: (changes: Changes) => void | Undos;
     /** Clear takes every date away its own way (the selection's: as one step to undo) */
@@ -492,6 +496,7 @@
     evening,
     deadline,
     deadlineReminders: [...deadlineReminders],
+    ...(askEvery === undefined ? {} : { askEvery }),
   });
   /** Cancel in a chip's dropdown: what it changed undone, and it closes */
   function cancelPage() {
@@ -1266,6 +1271,8 @@
             large={large && !dense}
             {evening}
             onchange={(r) => onchange({ reminders: r })}
+            {askEvery}
+            onask={(every) => onchange({ askEvery: every })}
           />
         {/if}
       </div>
@@ -1294,6 +1301,8 @@
             reminders={deadlineReminders}
             large={large && !dense}
             onchange={(r) => onchange({ deadlineReminders: r })}
+            {askEvery}
+            onask={(every) => onchange({ askEvery: every })}
           />
         </div>
       {/if}
