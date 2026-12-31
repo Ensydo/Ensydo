@@ -57,22 +57,13 @@ extension Words {
     return r.paused ? String(localized: "\(text), paused") : text
   }
 
-  private static func every(_ r: RepeatFacts) -> String {
+  /// "Every week", "Every 2 weeks": whole, for "every" isn't one word in every language.
+  static func every(_ r: RepeatFacts) -> String {
     switch r.freq {
     case .daily: String(localized: "Every \(r.interval) days")
     case .weekly: String(localized: "Every \(r.interval) weeks")
     case .monthly: String(localized: "Every \(r.interval) months")
     case .yearly: String(localized: "Every \(r.interval) years")
-    }
-  }
-
-  /// The unit after "Every 2".
-  static func step(_ r: RepeatFacts) -> String {
-    switch r.freq {
-    case .daily: String(localized: "\(r.interval) days")
-    case .weekly: String(localized: "\(r.interval) weeks")
-    case .monthly: String(localized: "\(r.interval) months")
-    case .yearly: String(localized: "\(r.interval) years")
     }
   }
 
