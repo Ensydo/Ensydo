@@ -9,7 +9,7 @@ shot small
 tap pick-tomorrow
 wait 1200
 shot closed-by-day
-tap when-open
+tap when-chip
 wait 1200
 shot picked
 tap "Close"
