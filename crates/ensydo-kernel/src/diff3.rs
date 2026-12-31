@@ -17,6 +17,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::sorted::CollectSorted as _;
+
 /// `LCS`'s `SMALL_CLASS`: classes with more entries than this use the segment tree.
 const SMALL_CLASS: usize = 16;
 
@@ -864,7 +866,7 @@ fn once_in_each<'s>(texts: [&[&'s str]; 3]) -> BTreeMap<&'s str, bool> {
         }
     }
     let once = times.into_iter().map(|(line, n)| (line, n == [1; 3]));
-    once.collect()
+    once.collect_map()
 }
 
 /// How many of `second`'s first lines both sides moved here: they're the first of `first` too, and
