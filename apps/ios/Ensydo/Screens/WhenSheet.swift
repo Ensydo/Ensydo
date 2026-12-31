@@ -537,7 +537,7 @@ private struct RepeatPage: View {
     VStack(spacing: 0) {
       if !(unit == .day && r.workdays) {
         Stepper {
-          line("Every", Words.step(r))
+          Text(Words.every(r)).type(Typography.row)
         } onIncrement: {
           if r.interval < 999 { edit(.step(1)) }
         } onDecrement: {
