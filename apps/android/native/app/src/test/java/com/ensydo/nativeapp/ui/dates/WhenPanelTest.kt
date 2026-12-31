@@ -269,4 +269,22 @@ class WhenPanelTest : NotesComposeTest() {
         const val KEYBOARD = 900
         const val SOMEDAY = """{"someday":true,"start":null,"evening":false,"repeat":null,"deadline":null,"left":null}"""
     }
+
+    @Test
+    fun openedAgainAsItGoesItsFieldIsEmpty() {
+        show()
+        open()
+        rule.onNodeWithTag("when-type").performTextInput("some")
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { panel.close() }
+        rule.mainClock.advanceTimeBy(64)
+        assertTrue("still going", there())
+        rule.runOnUiThread { panel.show() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNodeWithTag("when-panel-beside").performTouchInput { down(Offset(10f, 10f)); up() }
+        rule.waitForIdle()
+        assertEquals(emptyList<WhenEdit>(), sent)
+    }
 }
