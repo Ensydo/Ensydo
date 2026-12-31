@@ -71,25 +71,44 @@ private struct AddButton: ViewModifier {
         }
       }
       .onChange(of: spot?.wrappedValue) { _, at in
-        guard notes, let at else { return }
+        guard let at else { return }
+        if teaches { session.tips.draggedPlus() }
+        guard notes else { return }
         spot?.wrappedValue = nil
         note(from: at)
       }
       .onAppear { if Launch.add != nil, from == .today { adding = true } }
   }
 
+  /// It goes between a list's rows. In a calendar a tapped hour is a spot too.
+  private var teaches: Bool {
+    if case .calendar = from { false } else { spot != nil }
+  }
+
   @ViewBuilder private var plus: some View {
     if picking?.on == true || planning?.on == true {
     } else if notes {
-      PlusButton("New note", drags: spot != nil) { note(from: from) } menu: { EmptyView() }
+      PlusButton("New note", drags: spot != nil, teaches: teaches) {
+        tapped()
+        note(from: from)
+      } menu: {
+        EmptyView()
+      }
         .accessibilityIdentifier("add note")
     } else {
-      PlusButton("Add task", drags: spot != nil) { adding = true } menu: { kinds }
+      PlusButton("Add task", drags: spot != nil, teaches: teaches) {
+        tapped()
+        adding = true
+      } menu: {
+        kinds
+      }
         .accessibilityIdentifier("add")
         .guideMark(
           .plus, beside: .init(top: 0, leading: 0, bottom: 12, trailing: 20), used: adding)
     }
   }
+
+  private func tapped() { if teaches, session.teachesPlus { session.tips.plus.tapped() } }
 
   // @feature:tasks.add-hold-menu
   /// The one used most is nearest the thumb.
@@ -125,16 +144,20 @@ struct PlusButton<Held: View>: View {
   let name: LocalizedStringKey
   /// Held and moved, it goes to where the new task should be.
   let drags: Bool
+  /// It shows that by itself, once.
+  let teaches: Bool
   let action: () -> Void
   /// What it offers when it's held.
   let menu: Held
 
   init(
-    _ name: LocalizedStringKey, drags: Bool = false, action: @escaping () -> Void,
+    _ name: LocalizedStringKey, drags: Bool = false, teaches: Bool = false,
+    action: @escaping () -> Void,
     @ViewBuilder menu: () -> Held
   ) {
     self.name = name
     self.drags = drags
+    self.teaches = teaches
     self.action = action
     self.menu = menu()
   }
@@ -150,6 +173,7 @@ struct PlusButton<Held: View>: View {
     .modifier(PlusDrags(on: drags, face: face))
     .menuOrder(.fixed)
     .accessibilityLabel(name)
+    .showsItsDrag(teaches)
     .padding(.trailing, 20)
     .padding(.bottom, 12)
   }
