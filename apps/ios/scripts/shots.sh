@@ -176,7 +176,7 @@ drawing testDrawing 130
 saved-filter testSavedFilter 70
 formatted-notes testFormattedNotes 70
 composed-notes testComposedNotes 70
-routines testRoutines
+routines testRoutines 75
 add-to-calendar testAddToCalendar
 calendar-pinch testCalendarPinch
 calendar-rings testRoutineRings
@@ -192,7 +192,7 @@ selecting testSelecting 60
 finding testFindingAndJumping 80
 commands testCommands 60
 searching-again testSearchingAgain 50
-history testHistory 100
+history testHistory 155
 menu-held testMenuWhileThePageChanges
 menu-moved testMenuWhileTheRowsMove 150
 settings-search testSettingsSearch
@@ -208,22 +208,22 @@ feedback testFeedback
 licenses testLicenses
 notification testSettingsNotification
 help testTourFromHelp
-guide testGuide
+guide testGuide 75
 arranging testArrangingLists
 arranging-far testArrangingScrollsAlong
-board testBoard 200
+board testBoard 350
 today-board testTodayAsABoard
 calendars testCalendarAndUpdates
 calendar-dragging testCalendarDragging 70
-calendar-layers testCalendarLayers
+calendar-layers testCalendarLayers 75
 routine-layers testRoutineLayers 80
 comments testComments 70
 sharing-to-it testSharingToIt 120
 tile testTileByTheApp
 words-in-files testWordsInFiles 90
 favourites testFavourites
-holding testHoldingATask 540
-holding-add testHoldingAdd
+holding testHoldingATask 60
+holding-add testHoldingAdd 170
 dragging-add testDraggingThePlus 110
 dragging-add-routine testDraggingThePlusAmongRoutines 150
 template testListFromATemplate 110
