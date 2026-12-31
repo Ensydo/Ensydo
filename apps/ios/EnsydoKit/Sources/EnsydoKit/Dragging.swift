@@ -78,6 +78,22 @@ extension ListScreen {
     return takes(line.part) || (line.part == Self.finished && options.group == "section")
   }
 
+  /// Row `from` of what the page shows (its lines and `.end`) let go before row `to`: the drop, and
+  /// what the page shows until the core has it. Nil: it stays. The page's rows are then as they were
+  /// let go, since a List has them so already and takes one back only when told of a change.
+  public func letGo(_ from: Int, before to: Int, of shown: [Line]) -> (Drop?, [Line]) {
+    guard shown.indices.contains(from), (0...shown.count).contains(to) else { return (nil, shown) }
+    func line(_ row: Int) -> Int { shown[..<row].count { $0 != .end } }
+    let lines = shown.filter { $0 != .end }
+    if shown[from] != .end, let (drop, page) = dropping(line(from), before: line(to), of: lines) {
+      return (drop, page + [.end])
+    }
+    var stays = shown
+    let row = stays.remove(at: from)
+    stays.insert(row, at: to > from ? to - 1 : to)
+    return (nil, stays)
+  }
+
   /// Line `from` let go before line `to` of `lines` (`lines.count`: at the end): the drop, and the
   /// page as it is then until the core has it. Nil: it stays where it is.
   public func dropping(_ from: Int, before to: Int, of lines: [Line]) -> (Drop, [Line])? {
