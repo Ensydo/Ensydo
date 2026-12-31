@@ -433,6 +433,9 @@ public final class Session {
   public internal(set) var phase: Phase = .opening {
     didSet { if phase != oldValue { offerShares() } }
   }
+  /// Edits of comments that couldn't be saved, by comment, until their editor has them again.
+  public internal(set) var unsavedComments: [String: CommentEdit] = [:]
+  @ObservationIgnored var commentChanges = CommentChanges()
   /// The last thing done that can be undone.
   public internal(set) var undoable: Undoable? {
     didSet {
@@ -1904,10 +1907,13 @@ public final class Session {
     return email.flatMap { $0.isEmpty ? nil : $0 }
   }
 
-  /// False when no core takes it: nothing will end.
-  @discardableResult private func sent(_ feature: String, _ event: [String: JSON]) -> Bool {
+  /// False when no core takes it: nothing will end. `refused`: nor will this one.
+  @discardableResult func sent(
+    _ feature: String, _ event: [String: JSON], refused: (@Sendable () -> Void)? = nil
+  ) -> Bool {
     guard let driver else { return false }
-    driver.send(.object(event.merging(["feature": .string(feature), "now": now]) { $1 }))
+    driver.send(
+      .object(event.merging(["feature": .string(feature), "now": now]) { $1 }), refused: refused)
     return true
   }
 
@@ -2031,7 +2037,9 @@ public final class Session {
     if done.kind == "startHidden" { return first.show() }
     if let left = done.guide { return guide.resume(left) }
     switch done.lost {
-    case .comment(let comment, let task): return restore(comment, on: task)
+    case .comment(let comment, let task):
+      commentChanges.restore(done, of: comment.id)
+      return restore(comment, on: task)
     case .line(let line, let task):
       return send("checklist", "restore", ["id": .string(task), "line": .string(line)])
     case .file(let id, let item): return files.restore(id, to: item)
@@ -2593,9 +2601,11 @@ public final class Session {
         if Self.sessionGone.contains(where: error.contains) {
           if name != "sync" { askWhetherEnded() }
         } else if !Self.quiet.contains(name) {
-          // The comment that was to be deleted is nowhere: that's said instead.
-          if error == "comment_gone", case .comment = undoable?.lost { undoable = nil }
-          problem = error
+          if name == "comment", let id = call["id"]?.string, let change = call["change"]?.string {
+            commentFailed(change, id, error)
+          } else {
+            problem = error
+          }
         }
       } else if name == "guide" {
         guide.answer(call)

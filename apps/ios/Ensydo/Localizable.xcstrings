@@ -20183,6 +20183,16 @@
         }
       }
     },
+    "Your last change wasn’t saved.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine letzte Änderung wurde nicht gespeichert."
+          }
+        }
+      }
+    },
     "Your lists aren’t syncing": {
       "localizations": {
         "de": {

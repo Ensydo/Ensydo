@@ -2070,6 +2070,51 @@ struct SessionTests {
     #expect(s.problem == "comment_gone")
     #expect(s.undoable?.kind != "commentDeleted")
     #expect(try await screen(s, .task(there), as: TaskCard.self).comments.count == 1)
+    // An edit of it keeps what was typed.
+    s.problem = nil
+    s.edit(shown, on: "nowhere", "The spare one", over: shown.body)
+    await until { s.problem != nil }
+    #expect(s.problem == "comment_gone")
+    #expect(s.unsavedComments[shown.id] == .init(text: "The spare one", over: shown.body))
+    s.reopened(shown.id)
+    #expect(s.unsavedComments.isEmpty)
+  }
+
+  // @feature:comments.reply-edit-delete
+  @Test func aCommentsChangeThatFailsSaysSoAndLosesNothing() async throws {
+    let s = try await started()
+    let id = try #require(await s.add("Fix the bike", from: .today))
+    s.comment(on: id, "The rear one")
+    let shown = try #require(
+      try await screen(s, .task(id), as: TaskCard.self) { !$0.comments.isEmpty }.comments.first)
+    func fails(_ change: String, _ comment: String, _ error: String = "storage") {
+      s.problem = nil
+      s.noted(
+        .done(
+          call: ["call": "comment", "id": .string(comment), "change": .string(change)],
+          error: error))
+    }
+    // Another comment's failure leaves this one's Undo.
+    s.delete(shown, on: id)
+    let done = try #require(s.undoable)
+    #expect(done.kind == "commentDeleted")
+    fails("delete", "another")
+    #expect(s.undoable == done && s.problem == "comment_unsaved")
+    fails("delete", shown.id)
+    #expect(s.undoable == nil && s.problem == "comment_unsaved")
+
+    // The Undo that failed stays offered, unless there's nothing to put back.
+    s.undo(done)
+    #expect(s.undoable == nil)
+    fails("restore", shown.id)
+    #expect(s.undoable == done && s.problem == "comment_unsaved")
+    s.undo(done)
+    fails("restore", shown.id, "comment_gone")
+    #expect(s.undoable == nil && s.problem == "comment_gone")
+
+    s.edit(shown, on: id, "The front one", over: shown.body)
+    fails("edit", shown.id)
+    #expect(s.unsavedComments == [shown.id: .init(text: "The front one", over: shown.body)])
   }
 
   @Test func aCommentsEditKeepsWhatCameIntoItMeanwhile() async throws {
