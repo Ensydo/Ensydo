@@ -33,12 +33,12 @@
         <item quantity="other">Übernommen: %d Notizen.</item>
     </plurals>
     <plurals name="import_keep_already">
-        <item quantity="one">%d war schon da.</item>
-        <item quantity="other">%d waren schon da.</item>
+        <item quantity="one">%d war schon da oder liegt im Papierkorb.</item>
+        <item quantity="other">%d waren schon da oder liegen im Papierkorb.</item>
     </plurals>
     <plurals name="import_keep_files_coming">
-        <item quantity="one">%d Bild oder Datei wird im Hintergrund hochgeladen.</item>
-        <item quantity="other">%d Bilder und Dateien werden im Hintergrund hochgeladen.</item>
+        <item quantity="one">%d Bild oder Datei kommt im Hintergrund nach.</item>
+        <item quantity="other">%d Bilder und Dateien kommen im Hintergrund nach.</item>
     </plurals>
     <plurals name="import_keep_files_failed">
         <item quantity="one">%d Bild oder Datei kam nicht mit: nicht lesbar oder kein Platz dafür. Importiere die Datei noch einmal, um es erneut zu versuchen.</item>
