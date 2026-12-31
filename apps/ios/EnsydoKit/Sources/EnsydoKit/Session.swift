@@ -64,7 +64,7 @@ public struct Undoable: Hashable, Sendable {
   public var canUndo: Bool {
     ![
       "startDone", "startLater", "guideDone", "guideDoneAway", "usageThanks", "usageClosed",
-      "draftMoved", "draftDeleted", "crashed", "routineMoved",
+      "draftMoved", "draftDeleted", "crashed", "linkUnknown", "routineMoved",
       "routineLeft", "routineUnwatched", "routineInvited", "routineInviteFailed",
     ].contains(kind)
   }
@@ -621,8 +621,8 @@ public final class Session {
   /// The app is about to lock: its pages go first, so that what's typed in them is written.
   public internal(set) var locking = false
   @ObservationIgnored var locker: Task<Void, Never>?
-  /// The forms with text that's nowhere else (`Unsaved.swift`).
-  @ObservationIgnored var unsavedForms: Set<UUID> = []
+  /// The forms with text that's nowhere else (`Unsaved.swift`). A link waits for them.
+  var unsavedForms: Set<UUID> = []
   @ObservationIgnored var unadded: [Unadded] = []
   /// By store.
   @ObservationIgnored var unsent: [String: Unsent] = [:]
