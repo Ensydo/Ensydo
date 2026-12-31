@@ -1860,7 +1860,7 @@ nonisolated final class TourTests: XCTestCase {
   /// What links to a task is in its menu, and opens from there; without any, so is no item.
   // @feature:tasks.mentioned-in
   @MainActor func testMentionedIn() {
-    let app = launch("-demo", "YES", "-mentions", "YES", "-list", "Inbox")
+    let app = launch("-demo", "YES", "-mentions", "YES", "-tab", "inbox")
     let item = app.buttons["Mentioned in (3)"].firstMatch
     let keys = app.descendants(matching: .any)["open Pick up the keys"].firstMatch
     for _ in 0..<4 where !(keys.exists && keys.isHittable) { app.swipeUp() }
