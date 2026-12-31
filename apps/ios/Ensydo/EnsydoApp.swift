@@ -127,8 +127,24 @@ enum Launch {
     guard let signIn, ["resetkey", "startover", "resetpassword"].contains(signIn) else { return nil }
     return PasswordReset(
       text: "https://app.ensydo.com/reset-password#token=none&email=ana@example.com"
-    ).map { SignInView.Reset(link: $0) }
+    ).map {
+      SignInView.Reset(
+        link: $0,
+        check: ResetCheck(hasData: true, passkeys: passkeys, twoStep: false, step: .key))
+    }
   }
+  /// `-passkeys YES`: as if iOS let the app use every server's passkeys, for how that looks: its
+  /// sheet then only says no. `-passkeys sample`: with made-up ones in the settings too.
+  nonisolated static let passkeys = UserDefaults.standard.string(forKey: "passkeys") != nil
+  static let samplePasskeys: [Passkey]? =
+    UserDefaults.standard.string(forKey: "passkeys") == "sample"
+    ? try? JSONDecoder().decode([Passkey].self, from: Data(#"""
+      [
+        {"id": "one", "provider": "iCloud Keychain", "unlocks": true, "used": true,
+         "created": {"unit": "day", "count": 40}, "usedAgo": {"unit": "hour", "count": 3}},
+        {"id": "two", "unlocks": false, "used": false, "created": {"unit": "day", "count": 2}}
+      ]
+      """#.utf8)) : nil
   /// `-demo YES -revoked YES`: what a password reset ended besides the other devices' logins.
   static let sampleRevoked =
     UserDefaults.standard.bool(forKey: "revoked") ? Revoked(apiKeys: 2, agents: 1, passkeys: 1) : nil
@@ -341,6 +357,7 @@ enum Launch {
     session.feedbackServer = SignInView.firstServer
     notices.session = session
     session.paints = PicturePaint.save
+    session.passkeySheet = SystemPasskeys()
     session.onTransfers = Finishing().transfers
     session.onBackup = Finishing().backup
     session.guide.begins = guide

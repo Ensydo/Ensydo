@@ -125,11 +125,42 @@ extension SignInView {
     }
     FormButton("Continue", busy: busy, action: tryKey).disabled(key.isEmpty)
       .onAppear { focus = "recovery key" }
-    TextAction("I don’t have my recovery key") {
-      reset?.understood = false
-      go(.reset(.startOver))
+    VStack(spacing: 0) {
+      if passkeyOpens { TextAction("Use a passkey instead", action: openWithPasskey) }
+      TextAction("I don’t have my recovery key") {
+        reset?.understood = false
+        go(.reset(.startOver))
+      }
     }
     .frame(maxWidth: .infinity)
+    passkeyElsewhere
+  }
+
+  private var passkeyOpens: Bool {
+    reset?.check?.passkeys == true && session.usesPasskeys(reset?.link.server)
+  }
+
+  /// The account has one that iOS doesn't let the app use: nobody starts over for that.
+  @ViewBuilder private var passkeyElsewhere: some View {
+    if reset?.check?.passkeys == true, !passkeyOpens {
+      FormText(
+        "Your account has a passkey. It may open your tasks too: open the link from the email in your browser and use it there."
+      )
+    }
+  }
+
+  private func openWithPasskey() {
+    guard let link = reset?.link, !busy else { return }
+    problem = nil
+    focus = nil
+    Task {
+      if let why = await session.openReset(link) {
+        if why.code != "cancelled" { failed(why) }
+      } else {
+        reset?.way = .passkey
+        go(.reset(.password))
+      }
+    }
   }
 
   private func tryKey() {
@@ -154,6 +185,7 @@ extension SignInView {
     FormText(
       "Without your recovery key or a passkey, nobody can open them again: not you, not the server’s admin. They were encrypted on your devices, and only those keys open them."
     )
+    passkeyElsewhere
     FormCard {
       Text("Starting over deletes for good:").type(Typography.rowMedium)
         .foregroundStyle(Tone.foreground)
@@ -201,7 +233,7 @@ extension SignInView {
 
   @ViewBuilder private var newPassword: some View {
     switch reset?.way {
-    case .recoveryKey: FormText("For \(resetEmail). Your tasks stay.")
+    case .recoveryKey, .passkey: FormText("For \(resetEmail). Your tasks stay.")
     case .startOver:
       FormText("For \(resetEmail). Your tasks are deleted as soon as the new password is set.")
     default: FormText("For \(resetEmail).")
@@ -306,6 +338,7 @@ struct PasswordHint: View {
 struct RevokedPage: View {
   let revoked: Revoked
   let done: () -> Void
+  @Environment(Session.self) private var session
 
   var body: some View {
     ScrollView {
@@ -324,7 +357,11 @@ struct RevokedPage: View {
           FormText("Create new keys and reconnect your agents in Settings › API keys & agents.")
         }
         if revoked.passkeys > 0 {
-          FormText("Add your passkeys again on the web, in Settings › Privacy & security.")
+          if session.usesPasskeys(session.server) {
+            FormText("Add your passkeys again in Settings › Privacy & security.")
+          } else {
+            FormText("Add your passkeys again on the web, in Settings › Privacy & security.")
+          }
         }
         WideButton("Done", action: done).accessibilityIdentifier("revoked done")
       }

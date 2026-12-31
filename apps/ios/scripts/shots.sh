@@ -81,12 +81,14 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both lost-key -fresh YES -lost YES
   both signin -fresh YES -signin YES
   both signin-browser -fresh YES -signin YES -server https://tasks.example.com
+  both signin-passkey -fresh YES -signin YES -passkeys YES
   both signup -fresh YES -signin signup
   both signin-mailed -fresh YES -signin mailed
   both signin-code -fresh YES -signin code
   both signin-forgot -fresh YES -signin forgot
   both signin-sent -fresh YES -signin sent
   both reset-key -fresh YES -signin resetkey
+  both reset-key-passkey -fresh YES -signin resetkey -passkeys YES
   both reset-start-over -fresh YES -signin startover
   both reset-password -fresh YES -signin resetpassword
   both reset-revoked -demo YES -revoked YES
@@ -117,6 +119,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both settings-data -demo YES -tab lists -settings data
   both settings-data-lost -demo YES -lost YES -tab lists -settings data
   both settings-privacy -demo YES -tab lists -settings privacy
+  both settings-privacy-passkeys -demo YES -tab lists -settings privacy -passkeys sample
   both settings-feedback -demo YES -tab lists -settings yourfeedback
   both feedback -demo YES -tab lists -settings yourfeedback -feedback YES
   both today -demo YES

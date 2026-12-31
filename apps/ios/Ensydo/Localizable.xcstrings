@@ -3083,6 +3083,16 @@
         }
       }
     },
+    "Add a passkey": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkey hinzufügen"
+          }
+        }
+      }
+    },
     "Add category": {
       "localizations": {
         "de": {
@@ -3093,12 +3103,42 @@
         }
       }
     },
+    "Add your passkeys again in Settings › Privacy & security.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füg deine Passkeys unter Einstellungen › Datenschutz & Sicherheit wieder hinzu."
+          }
+        }
+      }
+    },
     "Add your passkeys again on the web, in Settings › Privacy & security.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Füg deine Passkeys im Web unter Einstellungen › Datenschutz & Sicherheit wieder hinzu."
+          }
+        }
+      }
+    },
+    "Added %@ · last used %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinzugefügt %1$@ · zuletzt benutzt %2$@"
+          }
+        }
+      }
+    },
+    "Added %@ · not used yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinzugefügt %@ · noch nicht benutzt"
           }
         }
       }
@@ -6085,6 +6125,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Geräte konnten nicht geladen werden. Bist du offline?"
+          }
+        }
+      }
+    },
+    "Couldn’t load your passkeys. Are you offline?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Passkeys konnten nicht geladen werden. Bist du offline?"
           }
         }
       }
@@ -9667,6 +9717,26 @@
         }
       }
     },
+    "It can no longer sign you in or unlock your data here. Also delete it in %@, or it keeps being offered.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er kann dich hier nicht mehr anmelden und deine Daten nicht mehr entsperren. Lösche ihn auch in %@, sonst wird er weiter angeboten."
+          }
+        }
+      }
+    },
+    "It can no longer sign you in or unlock your data here. Also delete it in your password manager, or it keeps being offered.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er kann dich hier nicht mehr anmelden und deine Daten nicht mehr entsperren. Lösche ihn auch in deinem Passwortmanager, sonst wird er weiter angeboten."
+          }
+        }
+      }
+    },
     "It couldn’t be taken out of every shared list, so it still has access. Check your connection and try again.": {
       "localizations": {
         "de": {
@@ -11013,6 +11083,36 @@
         }
       }
     },
+    "Log in with a passkey": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit Passkey anmelden"
+          }
+        }
+      }
+    },
+    "Log in with your fingerprint, face or screen lock. On a new device it also unlocks your tasks, so you won’t need your password there. Your password and recovery key keep working.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich mit Fingerabdruck, Gesicht oder Displaysperre an. Auf einem neuen Gerät entsperrt der Passkey auch deine Aufgaben, du brauchst dort kein Passwort. Passwort und Wiederherstellungsschlüssel funktionieren weiter."
+          }
+        }
+      }
+    },
+    "Log in with your fingerprint, face or screen lock. You add passkeys on the web, in Settings › Privacy & security, and use them there. Your password and recovery key keep working.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich mit Fingerabdruck, Gesicht oder Displaysperre an. Passkeys fügst du im Web unter Einstellungen › Datenschutz & Sicherheit hinzu und benutzt sie dort. Passwort und Wiederherstellungsschlüssel funktionieren weiter."
+          }
+        }
+      }
+    },
     "Log in: %@": {
       "localizations": {
         "de": {
@@ -12239,6 +12339,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine offenen Aufgaben."
+          }
+        }
+      }
+    },
+    "No passkey for Ensydo on this device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Gerät gibt es keinen Passkey für Ensydo."
+          }
+        }
+      }
+    },
+    "No passkeys yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Passkeys."
           }
         }
       }
@@ -13639,6 +13759,46 @@
         }
       }
     },
+    "Passkey": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkey"
+          }
+        }
+      }
+    },
+    "Passkey added. It signs you in and unlocks your data.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkey hinzugefügt. Er meldet dich an und entsperrt deine Daten."
+          }
+        }
+      }
+    },
+    "Passkey added. It signs you in; your password still unlocks your data, since this passkey can’t (no PRF support).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkey hinzugefügt. Er meldet dich an; entsperren musst du weiter mit dem Passwort, weil dieser Passkey das nicht kann (kein PRF)."
+          }
+        }
+      }
+    },
+    "Passkeys": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkeys"
+          }
+        }
+      }
+    },
     "Passkeys removed: %lld": {
       "localizations": {
         "de": {
@@ -14527,6 +14687,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Daten dieses Kontos von diesem iPhone entfernen?"
+          }
+        }
+      }
+    },
+    "Remove this passkey?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Passkey entfernen?"
           }
         }
       }
@@ -16071,6 +16241,26 @@
         }
       }
     },
+    "Signs in and unlocks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meldet an und entsperrt"
+          }
+        }
+      }
+    },
+    "Signs in only": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meldet nur an"
+          }
+        }
+      }
+    },
     "Skip": {
       "localizations": {
         "de": {
@@ -17511,6 +17701,16 @@
         }
       }
     },
+    "That didn’t work. Try again?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das hat nicht geklappt. Nochmal versuchen?"
+          }
+        }
+      }
+    },
     "That doesn’t look like a Google Tasks export (the zip from takeout.google.com with Tasks selected).": {
       "localizations": {
         "de": {
@@ -17607,6 +17807,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unter diesem Link ist kein Kalender."
+          }
+        }
+      }
+    },
+    "That passkey can’t unlock. Use your password.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Passkey kann nicht entsperren. Nimm dein Passwort."
+          }
+        }
+      }
+    },
+    "That passkey can’t unlock. Use your recovery key.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Passkey kann nicht entsperren. Verwende deinen Wiederherstellungsschlüssel."
+          }
+        }
+      }
+    },
+    "That passkey didn’t work. Try again?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Passkey hat nicht funktioniert. Noch mal?"
+          }
+        }
+      }
+    },
+    "That passkey doesn’t unlock this account.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Passkey entsperrt dieses Konto nicht."
+          }
+        }
+      }
+    },
+    "That passkey isn’t known here any more (removed, or from another account). Delete it in your password manager.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Passkey kennt der Server nicht mehr (entfernt oder von einem anderen Konto). Lösche ihn in deinem Passwortmanager."
           }
         }
       }
@@ -17767,6 +18017,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Browser hat den Schlüssel zu deinen Daten nicht übergeben. Melde dich stattdessen mit deinem Passwort an."
+          }
+        }
+      }
+    },
+    "The browser didn’t hand over the key to your data. Log in with your password or a passkey instead.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Browser hat den Schlüssel zu deinen Daten nicht übergeben. Melde dich stattdessen mit deinem Passwort oder einem Passkey an."
           }
         }
       }
@@ -18641,12 +18901,32 @@
         }
       }
     },
+    "This passkey can’t unlock: its password manager or browser doesn’t support that (PRF). It still signs you in.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Passkey kann nicht entsperren: Sein Passwortmanager oder Browser unterstützt das nicht (PRF). Anmelden geht weiterhin."
+          }
+        }
+      }
+    },
     "This password doesn’t open your tasks yet: the recovery key does, and from then on your password too.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Dieses Passwort öffnet deine Aufgaben noch nicht: Der Wiederherstellungsschlüssel öffnet sie, und ab dann auch dein Passwort."
+          }
+        }
+      }
+    },
+    "This password manager or key already has a passkey for your account.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Passwortmanager oder Schlüssel hat schon einen Passkey für dein Konto."
           }
         }
       }
@@ -19111,6 +19391,16 @@
         }
       }
     },
+    "Too many attempts. Wait a few minutes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu viele Versuche. Warte ein paar Minuten."
+          }
+        }
+      }
+    },
     "Top, above routines": {
       "localizations": {
         "de": {
@@ -19481,6 +19771,16 @@
         }
       }
     },
+    "Unlock with it too": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch damit entsperren"
+          }
+        }
+      }
+    },
     "Unlock: %@": {
       "localizations": {
         "de": {
@@ -19651,6 +19951,26 @@
         }
       }
     },
+    "Use a passkey": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit Passkey"
+          }
+        }
+      }
+    },
+    "Use a passkey instead": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stattdessen einen Passkey verwenden"
+          }
+        }
+      }
+    },
     "Use Ensydo on your computer too?": {
       "localizations": {
         "de": {
@@ -19797,6 +20117,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Warte auf den Agenten …"
+          }
+        }
+      }
+    },
+    "Waiting for your passkey…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warte auf deinen Passkey…"
           }
         }
       }
@@ -20599,6 +20929,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Du: %@"
+          }
+        }
+      }
+    },
+    "Your account has a passkey. It may open your tasks too: open the link from the email in your browser and use it there.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Konto hat einen Passkey. Vielleicht öffnet er deine Aufgaben auch: Öffne den Link aus der E-Mail in deinem Browser und benutze ihn dort."
           }
         }
       }
