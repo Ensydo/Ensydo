@@ -605,8 +605,16 @@ fn list_meta_of(r: &Record) -> Obj {
     // Only on those that are one, as `group` on a section.
     if is_shopping(f) {
         o.insert("shopping".into(), true.into());
+        cart_for_none(&mut o);
     }
     o
+}
+
+/// A shopping list without an icon of its own shows a cart, in every app.
+fn cart_for_none(list: &mut Obj) {
+    if !truthy(list.get("icon")) {
+        list.insert("icon".into(), "lucide:shopping-cart".into());
+    }
 }
 
 /// A record as a builder whose records nobody reads back may keep it (the web's: its history,
