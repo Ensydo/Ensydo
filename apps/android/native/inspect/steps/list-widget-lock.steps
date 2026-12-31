@@ -1,6 +1,7 @@
 # A list as a widget while the app is locked (48V5Jn4B, 3etOF200): the widget says so and shows nothing of
 # its list, its page asks for the phone's PIN before it names a list, and Back leaves it.
 app home
+# (The PIN is typed once its field has been tapped: while the sheet still opens, digits get lost.)
 # The first hold only brings the launcher's own hint up, which covers the menu.
 hold "~Ensydo" 1200
 wait 1000
@@ -34,6 +35,8 @@ wait 1500
 reach settings-app-lock
 tap settings-app-lock
 wait 2500
+tap "com.android.systemui:id/lockPassword"
+wait 1500
 type "1234"
 key ENTER
 wait 2500
@@ -66,6 +69,8 @@ hold "~is locked" 1500
 wait 1500
 tap "~Change widget settings"
 wait 3000
+tap "com.android.systemui:id/lockPassword"
+wait 1500
 type "1234"
 key ENTER
 wait 3000
