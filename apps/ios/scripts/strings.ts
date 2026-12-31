@@ -1,5 +1,5 @@
 /**
- * Every text of the iOS app and of its share extension has its German (Localizable.xcstrings).
+ * Every text of the iOS app and of its extensions has its German (Localizable.xcstrings).
  * Xcode would only leave the English in; this fails on it, and on a text nothing uses any more.
  *
  *   node apps/ios/scripts/strings.ts
@@ -7,12 +7,23 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-/** What's wrong with the texts of one folder. */
-function check(folder: string): string[] {
-  const app = resolve(import.meta.dirname, '..', folder);
+const ios = resolve(import.meta.dirname, '..');
+
+/** The app's files that the widget is built with too: a list in the Xcode project. */
+const shared = [
+  ...(/membershipExceptions = \(([^)]*)\)/
+    .exec(readFileSync(join(ios, 'Ensydo.xcodeproj/project.pbxproj'), 'utf8'))?.[1]
+    ?.matchAll(/\S+\.swift/g) ?? []),
+].map(([file]) => join('Ensydo', file));
+
+/** What's wrong with the texts of one folder, whose target has the files of `more` too. */
+function check(folder: string, more: string[] = []): string[] {
+  const app = join(ios, folder);
   const code = readdirSync(app, { recursive: true, encoding: 'utf8' })
     .filter((f) => f.endsWith('.swift'))
-    .map((f) => readFileSync(join(app, f), 'utf8'))
+    .map((f) => join(folder, f))
+    .concat(more)
+    .map((f) => readFileSync(join(ios, f), 'utf8'))
     .join('\n');
 
   /** A literal as its key: `\(count) today` is `%lld today`, which of the two only Swift knows. */
@@ -50,9 +61,12 @@ function check(folder: string): string[] {
   ];
 }
 
-const problems = ['Ensydo', 'EnsydoShare'].flatMap((folder) =>
-  check(folder).map((problem) => `${folder}: ${problem}`),
-);
+const problems = [
+  ...check('Ensydo').map((problem) => `Ensydo: ${problem}`),
+  ...check('EnsydoShare').map((problem) => `EnsydoShare: ${problem}`),
+  ...check('EnsydoWidget', shared).map((problem) => `EnsydoWidget: ${problem}`),
+];
+if (!shared.length) problems.push('EnsydoWidget: found none of the files it shares with the app');
 if (problems.length) {
   console.error(problems.join('\n'));
   process.exit(1);

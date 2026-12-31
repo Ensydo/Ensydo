@@ -1,6 +1,7 @@
 import EnsydoKit
 import Network
 import SwiftUI
+import WidgetKit
 
 @main
 struct EnsydoApp: App {
@@ -306,11 +307,13 @@ enum Launch {
     precondition(
       group?.hasSuffix(".com.ensydo.ios") == true && group != ".com.ensydo.ios",
       "built without the keychain group's prefix")
+    let glance = Bundle.main.object(forInfoDictionaryKey: "glanceGroup") as? String
     return told { notices in
       Session(
         keys: Keychain(service: "com.ensydo.ios", group: group),
         folder: URL.applicationSupportDirectory.appendingPathComponent("ensydo"), notices: notices,
-        calendars: FinishedCalendars(), group: Session.group)
+        calendars: FinishedCalendars(), group: Session.group,
+        widget: Keychain(service: "com.ensydo.ios.glance", group: glance))
     }
   }
 
@@ -329,6 +332,9 @@ enum Launch {
     session.onTransfers = Finishing().transfers
     session.onBackup = Finishing().backup
     session.guide.begins = guide
+    session.onGlance = { WidgetCenter.shared.reloadTimelines(ofKind: WidgetAsks.today) }
+    WidgetAsks.tickOff = { [weak session] in await session?.tickOff($0, of: $1) }
+    WidgetAsks.open = { HomeActions.shared.wanted = $0 }
     // iOS holds its delegate weakly.
     kept = notices
     return session
