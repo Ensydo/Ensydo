@@ -706,8 +706,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** The toast timed out: its Undo is no longer offered. */
     fun undoGone(t: UndoToast) {
         commitPurge(t)
-        _undo.compareAndSet(t, null)
+        val next = afterNote?.takeIf { it.first == t }?.second
+        afterNote = null
+        _undo.compareAndSet(t, next)
     }
+
+    /** A note, and the toast with an Undo that's up again once it goes. */
+    private var afterNote: Pair<UndoToast, UndoToast>? = null
 
     /** The export waiting for its place, while the picker is up (the core's `exported`). */
     private val _export = MutableStateFlow<ExportAsk?>(null)
@@ -4389,6 +4394,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         _commentDrafts.value = emptyMap()
         _commentEdits.value = emptyMap()
         commentChanges.clear()
+        afterNote = null
         // An open editor goes too: its draft names the account's lists, tags and people.
         routineEditor.close()
         filterEditor.close()
@@ -6288,7 +6294,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** Keeps the edit of comment [id] as typed so far; null: it was saved or cancelled, or is as it was. */
     // @feature:comments.reply-edit-delete
     fun keepCommentEdit(id: String, edit: CommentEdit?) {
-        _commentEdits.update { if (edit == null) it - id else it + (id to edit) }
+        val kept = edit ?: commentChanges.next(id)
+        _commentEdits.update { if (kept == null) it - id else it + (id to kept) }
     }
 
     /** Saves the user's own [comment] on task [taskId] as [body] (`comments.edit`); [was]: what it said as the edit began, so what came into it since stays. */
@@ -6307,10 +6314,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** A comment's edit, delete or Undo failed: that's said, an edit's text is back in its editor, an Undo stays offered. */
     // @feature:comments.reply-edit-delete
     private fun commentFailed(of: CommentChange, error: String) {
-        val failed = commentChanges.failed(of, error)
+        // (While a note is up, what comes back after it.)
+        val up = _undo.value.let { t -> afterNote?.takeIf { it.first == t }?.second ?: t }
+        val failed = commentChanges.failed(of, error, up)
         _undo.value = failed.toast
-        // (Not over one begun since.)
-        failed.edit?.let { edit -> _commentEdits.update { if (of.id in it) it else it + (of.id to edit) } }
+        afterNote = failed.then?.let { failed.toast to it }
+        // (One begun since goes first.)
+        failed.edit?.let { edit -> if (of.id in _commentEdits.value) commentChanges.waits(of.id, edit) else keepCommentEdit(of.id, edit) }
     }
 
     /** Deletes the user's own [comment] on task [taskId] (`comments.delete`), with the web's toast; its Undo restores it. */

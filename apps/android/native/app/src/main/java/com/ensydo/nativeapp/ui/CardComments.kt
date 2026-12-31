@@ -86,10 +86,10 @@ import kotlinx.coroutines.delay
 /**
  * An edit of a comment under way: its text so far ([body]), and what the comment said as it began ([was]). The comment's
  * [task] and when it was written ([at]) find it again once the task is moved to another list. [again]: it was saved, which
- * failed: the comment's editor opens with it again.
+ * failed: the comment's editor opens with it again (a new number each time, as the same words may fail twice).
  */
 @Immutable
-data class CommentEdit(val body: String, val was: String, val task: String = "", val at: String? = null, val again: Boolean = false)
+data class CommentEdit(val body: String, val was: String, val task: String = "", val at: String? = null, val again: Int = 0)
 
 /**
  * The [edits] begun on comments of this task while it had one of its former ids: moved to another list (by another device,
@@ -294,7 +294,8 @@ private fun CommentRow(taskId: String, comment: CardComment, new: Boolean, actio
     LaunchedEffect(Unit) { if (kept == null && editing != null) edited(editing) }
     // Saved, and it failed: nothing typed is lost.
     LaunchedEffect(kept) {
-        if (kept?.again == true && editing == null && comment.own) {
+        // (An editor opened since is taken only while nothing was typed in it.)
+        if (kept != null && kept.again > 0 && comment.own && (editing == null || editing == was)) {
             was = kept.was
             editing = kept.body
         }

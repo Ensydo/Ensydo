@@ -488,6 +488,42 @@ class CardCommentsTest {
 
     // @feature:comments.reply-edit-delete
     @Test
+    fun anEditThatFailsAtOnceOrWhileItsEditorIsOpenAgainIsInIt() {
+        val was = "Booked them."
+        var edits by mutableStateOf(mapOf("c2" to CommentEdit("Booked all.", was, "t1", again = 1)))
+        var saves = 0
+        var last = ""
+        val actions = CommentActions(
+            {}, {},
+            // It fails before Save has returned.
+            { id, body, over -> last = body; if (++saves == 1) edits = mapOf(id.id to CommentEdit(body, over, "t1", again = 2)) },
+            {}, {},
+            onEditing = { id, edit -> edits = if (edit == null) edits - id else edits + (id to edit) },
+        )
+        val typing = FakeNotesCore()
+        compose.setContent { EnsydoTheme { CardCommentsSection("t1", CardModel.parse(json).comments, "", actions, typing, edits = edits) } }
+        compose.await { compose.onAllNodesWithTag("comment-editor-c2").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("comment-save-c2").performClick()
+        compose.waitForIdle()
+        assertEquals(1, saves)
+        compose.await { compose.onAllNodesWithTag("comment-editor-c2").fetchSemanticsNodes().isNotEmpty() }
+        // Saved, and edited anew: the failure comes while nothing is typed yet.
+        compose.onNodeWithTag("comment-save-c2").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("comment-menu-c2").performClick()
+        compose.onNodeWithTag("comment-edit-c2").performClick()
+        compose.waitForIdle()
+        last = ""
+        edits = mapOf("c2" to CommentEdit("Booked all.", was, "t1", again = 3))
+        compose.waitForIdle()
+        compose.onNodeWithTag("comment-save-c2").performClick()
+        compose.waitForIdle()
+        assertEquals(3, saves)
+        assertEquals("Booked all.", last)
+    }
+
+    // @feature:comments.reply-edit-delete
+    @Test
     fun anEditThatCouldNotBeSavedIsInItsEditorAgain() {
         var edits by mutableStateOf(emptyMap<String, CommentEdit>())
         val was = "Booked them."
@@ -500,7 +536,7 @@ class CardCommentsTest {
         compose.setContent { EnsydoTheme { CardCommentsSection("t1", CardModel.parse(json).comments, "", actions, typing, edits = edits) } }
         compose.onNodeWithTag("comment-editor-c2").assertDoesNotExist()
         // It failed: the card is still open.
-        edits = mapOf("c2" to CommentEdit("Booked all.", was, "t1", again = true))
+        edits = mapOf("c2" to CommentEdit("Booked all.", was, "t1", again = 1))
         compose.await { compose.onAllNodesWithTag("comment-editor-c2").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("comment-save-c2").performClick()
         compose.waitForIdle()
@@ -508,7 +544,7 @@ class CardCommentsTest {
         assertEquals(emptyMap<String, CommentEdit>(), edits)
         compose.onNodeWithTag("comment-editor-c2").assertDoesNotExist()
         // And again, though it's the same words.
-        edits = mapOf("c2" to CommentEdit("Booked all.", was, "t1", again = true))
+        edits = mapOf("c2" to CommentEdit("Booked all.", was, "t1", again = 2))
         compose.await { compose.onAllNodesWithTag("comment-editor-c2").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("comment-cancel-c2").performClick()
         compose.waitForIdle()
