@@ -179,7 +179,8 @@ class ListWidgetSetup : ComponentActivity() {
     }
 
     override fun onStop() {
-        lock.left(this)
+        // (Turned or in another look it's made anew, and never left.)
+        if (!isChangingConfigurations) lock.left(this)
         lockHost.stopped()
         super.onStop()
     }
