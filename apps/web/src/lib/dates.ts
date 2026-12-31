@@ -1,6 +1,6 @@
 import { addDays, localDate, reminderAt, type Due, type RepeatRule } from '@ensydo/kernel';
 import { formatTime } from './format.svelte';
-import { intlLocale, m } from './i18n';
+import { getLocale, intlLocale, m } from './i18n';
 
 export { addDays, compareDue, isOverdue, localDate } from '@ensydo/kernel';
 
@@ -36,6 +36,16 @@ export function dayLabel(date: string, today = localDate()): string {
       ? { day: 'numeric', month: 'short', year: 'numeric' }
       : { day: 'numeric', month: 'short' },
   ).format(d);
+}
+
+/**
+ * The day inside a sentence ("Verschoben auf morgen", "bis Dienstag"): German writes heute, morgen
+ * and gestern small there; English keeps "Moved to Today".
+ */
+export function dayInText(date: string, today = localDate()): string {
+  const day = dayLabel(date, today);
+  const word = date >= addDays(today, -1) && date <= addDays(today, 1);
+  return word && getLocale() === 'de' ? day.charAt(0).toLowerCase() + day.slice(1) : day;
 }
 
 /**
