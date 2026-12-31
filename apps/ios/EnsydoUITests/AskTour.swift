@@ -57,8 +57,10 @@ nonisolated extension TourTests {
     for _ in 0..<7 { version.tap() }
   }
 
-  /// On the switch itself, at the row's end.
+  /// On the switch itself, at the row's end, once the whole row is on the screen.
   @MainActor private func flip(_ e: XCUIElement, to value: String) {
+    let app = XCUIApplication()
+    for _ in 0..<4 where e.frame.maxY > app.frame.maxY - 50 { app.swipeUp(velocity: .slow) }
     e.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
     XCTAssert(e.wait(for: \.stringValue, toEqual: value, timeout: 10), "it isn't \(value)")
   }
@@ -224,7 +226,8 @@ nonisolated extension TourTests {
 }
 
 /// A model on this Mac, on a port of its own: one request at a time, each answered at once.
-private final class PretendModel: Sendable {
+/// (It answers on a thread of its own: `nonisolated`, or Swift ends the tests at its first closure.)
+private nonisolated final class PretendModel: Sendable {
   let base: String
   private let socket: Int32
   private let asked = Mutex(0)
