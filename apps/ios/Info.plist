@@ -29,6 +29,9 @@
 	<!-- Where its keys are kept: its own group, never the one it shares with the share extension. -->
 	<key>keychainGroup</key>
 	<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<!-- And where it leaves what the Today widget shows. -->
+	<key>glanceGroup</key>
+	<string>$(AppIdentifierPrefix)com.ensydo.ios.glance</string>
 	<!-- A server at home without TLS, by its local name; the app itself refuses plain http to any
 	     other (EnsydoKit/Http.swift). -->
 	<key>NSAppTransportSecurity</key>
