@@ -67,6 +67,8 @@ together: a target with a space needs them. The list is checked before the emula
 | `back`, `key <NAME>`                                 | the Back button; a key (`ENTER`, `DEL`, `SHIFT_LEFT+ENTER`, …)                                |
 | `type "<text>"`, `fill <tag> "<text>"`               | types where the focus is; empties a field and fills it. Plain ASCII only                      |
 | `see "<text>" [s]`, `wait <ms>`                      | waits for a text; waits                                                                       |
+| `back <where>`                                       | Back until that's on the screen, 3 times at most; not once if it's there already              |
+| `hidden <where>`                                     | fails when that's on the screen, or the screen can't be read                                  |
 | `shot <name>`                                        | a screenshot, with the UI tree unless a finger is down or a recording runs                    |
 | `record start <name>`, `record stop`                 | a video, 3 minutes at most                                                                    |
 | `theme light\|dark`, `font <scale>`, `language <xx>` | changes them while the app runs                                                               |

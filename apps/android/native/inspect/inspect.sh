@@ -123,6 +123,28 @@ reach() {
   echo "not reached by scrolling: $1"
   return 1
 }
+# Back until $1 is on the screen, and says how often: not once when it's there already.
+back_to() {
+  local n
+  for n in 0 1 2 3; do
+    if locate "$1" 3 > /dev/null; then echo "Back: $n"; return 0; fi
+    [ "$n" = 3 ] || device input keyevent KEYCODE_BACK || return 1
+  done
+  echo "Back 3 times, and still not on the screen: $1"
+  return 1
+}
+# Fails when $1 is on the screen, or when the screen can't be read, which would say nothing.
+hidden() {
+  local at
+  for _ in $(seq 1 10); do
+    dump > "$OUT/ui.xml"
+    [ ! -s "$OUT/ui.xml" ] || break
+    sleep 1
+  done
+  [ -s "$OUT/ui.xml" ] || { echo "the screen couldn't be read"; return 1; }
+  at=$(python3 "$INSPECT/at.py" "$OUT/ui.xml" "$width" "$height" "$x" "$y" "$1") || return 1
+  [ -z "$at" ] || { echo "on the screen: $1"; return 1; }
+}
 # The finger moves to px,py over about $1 ms, in one shell on the device so the moves come quickly.
 glide() {
   local n=$(($1 / 40)) i moves=
@@ -414,7 +436,8 @@ step() {
         glide 300
       fi
       lift ;;
-    back) device input keyevent KEYCODE_BACK ;;
+    back) if [ -n "${1:-}" ]; then back_to "$1"; else device input keyevent KEYCODE_BACK; fi ;;
+    hidden) hidden "$1" ;;
     key) case $1 in *+*) device input keycombination $(printf 'KEYCODE_%s ' ${1//+/ }) ;; *) device input keyevent "KEYCODE_$1" ;; esac ;;
     # adb's `input text` takes plain characters only; titles with others come from `other add`.
     type) device "input text '$(address "$1" | sed 's/ /%s/g')'" ;;
