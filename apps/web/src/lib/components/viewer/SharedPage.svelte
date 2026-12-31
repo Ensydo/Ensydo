@@ -7,8 +7,9 @@
   import WifiOff from '@lucide/svelte/icons/wifi-off';
   import type { Task } from '@ensydo/kernel';
   import { onMount, untrack } from 'svelte';
-  import { SvelteSet } from 'svelte/reactivity';
+  import { MediaQuery, SvelteSet } from 'svelte/reactivity';
   import { app } from '#lib/app.svelte.js';
+  import { PHONE } from '#lib/breakpoints.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { timeAgo } from '#lib/devices.js';
   import { m } from '#lib/i18n.js';
@@ -44,8 +45,8 @@
   // The page is made again for another token (the route keys it).
   // svelte-ignore state_referenced_locally
   const shared = new SharedView(token, location.hash);
-  let width = $state(typeof innerWidth === 'number' ? innerWidth : 1024);
-  const phone = $derived(width < 640);
+  const narrow = new MediaQuery(PHONE, false);
+  const phone = $derived(narrow.current);
   let openId = $state<string | null>(null);
   /** The time, a tick a minute, for "Updated …" */
   let now = $state(Date.now());
@@ -176,7 +177,6 @@
   const noop = () => {};
 </script>
 
-<svelte:window bind:innerWidth={width} />
 <svelte:head>
   <title>{list?.name ? `${list.name} · Ensydo` : 'Ensydo'}</title>
 </svelte:head>

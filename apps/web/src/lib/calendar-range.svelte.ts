@@ -50,8 +50,9 @@ export const calendarDrop: {
   clear: (() => void) | null;
 } = { aim: null, drop: null, clear: null };
 
-/** Wide enough for the calendar's column beside a week (at 1100 px every title was cut short) */
-const wide = new MediaQuery('(min-width: 1200px)', true);
+/** Wide enough for the calendar's column beside a week (at 1100 px every title was cut short).
+ * In rem: lib/breakpoints.ts */
+const wide = new MediaQuery('(width >= 75rem)', true);
 /** Opened by hand while the window is narrow */
 const narrow = $state({ open: false });
 

@@ -2,6 +2,7 @@ import { navigating, page } from '$app/state';
 import { goto, pushState } from '$app/navigation';
 import { tick, untrack } from 'svelte';
 import { afterPaint } from './gradually.svelte.js';
+import { PHONE } from '#lib/breakpoints.js';
 
 /**
  * Entry ids, unique across loads too: a screen's entry (`screenEntry`) can outlive a reload in
@@ -46,9 +47,6 @@ function mark() {
   if (pushing) root.dataset.pushing = '';
   else delete root.dataset.pushing;
 }
-/** Phone-sized, as MainApp's `phone` */
-const PHONE = '(max-width: 639px)';
-
 /**
  * `history.back()`, for every Back the app does itself (`steps` -1: one forward). Until its popstate has landed, SvelteKit
  * still counts the entry being left: a `pushState` or `goto` meanwhile gets that entry's index,

@@ -105,16 +105,17 @@
 {#snippet phoneHeader()}
   <!-- The month (its menu goes to a date), then Today, what shows, the View sheet (ranges, Show
        completed / declined: as a list's View) and Plan last (vIohy5ee). -->
+  <!-- Large text (max-xs): the month on a line of its own, the buttons under it -->
   <!-- The narrowest phones (< 380 px) get the month whole: smaller icons, Plan without its icon -->
   <!-- Over the glass's backdrop (glass.css, z 4): nothing runs under this header (the body below
        clips its own), and the backdrop drew over the header and the month menu (vIohy5ee) -->
   <div
-    class="relative z-10 flex items-center gap-1.5 px-3 pt-2.5 pb-2.5 max-[400px]:gap-0.5 max-[400px]:px-2"
+    class="relative z-10 flex items-center gap-1.5 px-3 pt-2.5 pb-2.5 max-[400px]:gap-0.5 max-[400px]:px-2 max-xs:flex-wrap"
     data-testid="calendar-toolbar"
   >
     <CalendarButton
       look="title"
-      class="mr-auto ps-2 pe-1"
+      class="mr-auto ps-2 pe-1 max-xs:w-full"
       aria-expanded={cal.phoneMenu}
       data-testid="calendar-menu"
       onclick={() => (cal.phoneMenu = !cal.phoneMenu)}
@@ -160,7 +161,7 @@
     <!-- Plan in sight, a button as the app's others in the brand's colour (vIohy5ee) -->
     <Button
       variant={cal.plan.on ? 'tinted' : 'default'}
-      class="ms-1 shrink-0 max-[380px]:px-3 max-[380px]:[&>svg]:hidden"
+      class="ms-1 shrink-0 max-[380px]:px-3 max-xs:ms-auto max-xs:px-3 max-[380px]:[&>svg]:hidden max-xs:[&>svg]:hidden"
       aria-pressed={cal.plan.on}
       data-testid="calendar-plan"
       onclick={() => (cal.plan.on = !cal.plan.on)}
