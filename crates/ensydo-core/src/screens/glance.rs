@@ -125,9 +125,8 @@ pub(super) fn time_format(settings: Option<&Obj>) -> String {
         .to_owned()
 }
 
-/// The model from the shown lists' open tasks and the `settings` record's fields.
-#[must_use]
-pub fn build(view: &ViewData, settings: Option<&Obj>, cx: &Cx) -> Glance {
+/// The shown lists' open tasks due by the last day, in the widget's order.
+pub(super) fn due<'v>(view: &'v ViewData, cx: &Cx) -> Vec<&'v Obj> {
     let last = last_day(cx);
     let mut tasks: Vec<&Obj> = view
         .lists
@@ -138,6 +137,13 @@ pub fn build(view: &ViewData, settings: Option<&Obj>, cx: &Cx) -> Glance {
         .filter(|t| shows(t, &last))
         .collect();
     tasks.sort_by(|a, b| cmp(a, b));
+    tasks
+}
+
+/// The model from the shown lists' open tasks and the `settings` record's fields.
+#[must_use]
+pub fn build(view: &ViewData, settings: Option<&Obj>, cx: &Cx) -> Glance {
+    let mut tasks = due(view, cx);
     // By date first: each day's tasks are the first ones, so its first ones are among these.
     tasks.truncate(MAX_TASKS);
     let days = (0..=AHEAD_DAYS)
