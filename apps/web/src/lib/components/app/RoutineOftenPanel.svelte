@@ -84,10 +84,12 @@
     { value: 'week', label: m.often_per_week() },
     { value: 'month', label: m.often_per_month() },
   ] as const;
+  /** The unit as the number before it has it: 1 day, 2 days */
+  const every = $derived({ count: value.type === 'every' ? value.n : 2 });
   const UNITS = $derived([
-    { value: 'day', label: m.unit_days() },
-    { value: 'week', label: m.unit_weeks() },
-    { value: 'month', label: m.unit_months() },
+    { value: 'day', label: m.repeat_step_days(every) },
+    { value: 'week', label: m.repeat_step_weeks(every) },
+    { value: 'month', label: m.repeat_step_months(every) },
   ]);
   const WEEK = $derived(
     weekDays().map((d) => ({

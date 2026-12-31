@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The card's Won't do (the web's messages: wontdo_*). -->
 <resources>
-    <string name="wontdo_action">Nicht machen</string>
+    <string name="wontdo_action">Verwerfen</string>
     <string name="wontdo_reopen">Wieder öffnen</string>
-    <string name="wontdo_repeat_once">Nur diesen</string>
+    <string name="wontdo_repeat_once">Nur dieses Mal</string>
     <string name="wontdo_repeat_series">Nicht mehr wiederholen</string>
 </resources>

@@ -20,7 +20,7 @@
         <item quantity="one">%1$s hat dich in die Gruppe „%2$s“ und %3$d Liste eingeladen</item>
         <item quantity="other">%1$s hat dich in die Gruppe „%2$s“ und %3$d Listen eingeladen</item>
     </plurals>
-    <string name="invite_banner_show">Zeigen</string>
+    <string name="invite_banner_show">Anzeigen</string>
     <string name="name_label">Dein Name</string>
     <string name="name_prompt">Gib deinen Namen an, damit %1$s weiß, dass du es bist</string>
     <string name="name_prompt_they">Gib deinen Namen an, damit sie wissen, dass du es bist</string>
