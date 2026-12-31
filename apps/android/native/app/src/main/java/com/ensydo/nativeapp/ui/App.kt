@@ -511,6 +511,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         ui.openRoutineEditor = vm.routineEditor::open
         // @feature:tasks.add-drag-plus
+        vm.routineEditor.opened = ui::routineOpened
         vm.routineEditor.ended = ui::routineEnded
         ui.openFilterEditor = vm.filterEditor::open
         ui.openRoutines = { vm.nav.go(Route.Routines) }
