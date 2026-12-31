@@ -215,7 +215,7 @@
                 class={cn(
                   'pointer-events-auto rounded-full px-1.5 text-xs font-semibold tabular-nums hover:underline',
                   day === cal.today && 'bg-today text-white',
-                  other && day !== cal.today && 'text-subtle-foreground',
+                  other && day !== cal.today && 'text-other-month',
                 )}
                 aria-label={fullDate(day)}
                 aria-current={day === cal.today ? 'date' : undefined}
