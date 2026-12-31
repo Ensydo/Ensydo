@@ -7,6 +7,9 @@ struct RootView: View {
   @AppStorage(Theme.key) private var theme = Theme.system
   @AppStorage(Density.key) private var density = Density.normal
 
+  /// Log in was tapped on the page about tasks this phone can't open.
+  @State private var logIn: Session.Waiting?
+
   var body: some View {
     Group {
       switch session.phase {
@@ -14,7 +17,8 @@ struct RootView: View {
       case .opening: Tone.background.ignoresSafeArea()
       // The pages go before the core does, so that what's typed in them is written.
       case .open where session.locking: Tone.background.ignoresSafeArea()
-      case .welcome: StartView()
+      case .welcome where Launch.sampleLost != nil: LostPage { _ in }
+      case .welcome: StartView(logIn: $logIn)
       case .open:
         // Before anything else: it's shown this once.
         if let key = session.newRecoveryKey ?? Launch.sampleKey {
@@ -24,21 +28,18 @@ struct RootView: View {
         } else if let tasks = session.localTasks ?? Launch.sampleTasks {
           LocalTasksPage(tasks: tasks)
         } else {
-          Tabs()
+          Tabs().lostSaid(session)
+        }
+      case .failed(Session.noKey):
+        LostPage {
+          logIn = ($0 ?? SignInView.url(SignInView.firstServer)).map { .init(server: $0, email: "") }
+          session.startOver()
         }
       case .failed(let why):
         ContentUnavailableView {
           Label("Ensydo couldn’t open your tasks", systemImage: "lock.trianglebadge.exclamationmark")
         } description: {
-          if why == Session.noKey {
-            Text(
-              "The key to them stayed on the phone they were made on. With an account you can log in again and get them back."
-            )
-          } else {
-            Text("They’re still on this phone. (\(why))")
-          }
-        } actions: {
-          if why == Session.noKey { Button("Start anew") { session.startOver() } }
+          Text("They’re still on this phone. (\(why))")
         }
       }
     }

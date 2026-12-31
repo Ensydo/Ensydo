@@ -239,6 +239,18 @@ public final class Driver: @unchecked Sendable {
     return try? store.answer(json: effect.text, bytes: Data()).json
   }
 
+  /// Writes how the store opens again without its key (LostStores.swift), if what `file` has isn't
+  /// right any more. Not worth failing for: the next start does it again.
+  func keepWay(_ file: URL, key: String, userId: String, server: String, local: Bool) {
+    storing.async { [store] in
+      let kept = try? String(contentsOf: file, encoding: .utf8)
+      guard
+        let text = try? store.wayBack(key: key, userId: userId, server: server, local: local, kept: kept)
+      else { return }
+      try? Data(text.utf8).write(to: file, options: .atomic)
+    }
+  }
+
   private func fetch(_ id: UInt32, _ effect: String, _ bytes: Data) {
     guard let request = Self.request(effect, bytes) else {
       return resolve(id, Self.failed("server: unreadable"))

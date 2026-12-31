@@ -150,6 +150,7 @@ extension SessionTests {
     s.recents.searched(Recents.Search([], "rent"))
     await until { keys.read(Recents.name) != nil }
     s.close()
+    await settled()
     try FileManager.default.removeItem(at: folder)
 
     let again = session()
