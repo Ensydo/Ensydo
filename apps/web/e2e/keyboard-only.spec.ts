@@ -308,8 +308,15 @@ test('checklist lines and sidebar lists move with Alt and the arrows', async ({ 
   await expect(first).toHaveValue('Shoes');
   await expect(first).toBeFocused();
   // Down and up at once, both before the next frame: back where it was, nothing lost on the way.
-  const pressed = await a.evaluate(async () => {
+  const { pressed, orders } = await a.evaluate(async () => {
     const on: string[] = [];
+    const list = document.querySelector('[data-checklist] ul')!;
+    const order = () => [...list.querySelectorAll('textarea')].map((t) => t.value).join();
+    const orders = [order()];
+    const seen = new MutationObserver(() => {
+      if (order() !== orders.at(-1)) orders.push(order());
+    });
+    seen.observe(list, { childList: true });
     for (const key of ['ArrowDown', 'ArrowUp']) {
       on.push(document.activeElement!.tagName);
       document.activeElement!.dispatchEvent(
@@ -321,8 +328,13 @@ test('checklist lines and sidebar lists move with Alt and the arrows', async ({ 
         port2.postMessage(null);
       });
     }
-    return on;
+    // (Both writes come back within this.)
+    await new Promise((r) => setTimeout(r, 500));
+    seen.disconnect();
+    return { pressed: on, orders };
   });
+  // Each press moved it once: it didn't jump again as the writes came back.
+  expect(orders).toEqual(['Shoes,Socks', 'Socks,Shoes', 'Shoes,Socks']);
   expect(pressed).toEqual(['TEXTAREA', 'TEXTAREA']);
   await expect(first).toHaveValue('Shoes');
   await expect(first).toBeFocused();
