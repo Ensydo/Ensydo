@@ -377,7 +377,7 @@ pub fn sorted(value: &Value) -> Value {
         Value::Array(items) => Value::Array(items.iter().map(sorted).collect()),
         Value::Object(map) => {
             let mut entries: Vec<(&String, &Value)> = map.iter().collect();
-            entries.sort_by(|(a, _), (b, _)| cmp_utf16(a, b));
+            crate::sorted::sort_shared(&mut entries, |(a, _), (b, _)| cmp_utf16(a, b));
             let mut out = Map::new();
             for (k, v) in entries {
                 out.insert(k.clone(), sorted(v));
