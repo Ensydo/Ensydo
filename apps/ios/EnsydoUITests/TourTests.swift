@@ -1868,8 +1868,9 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["more"], "its card")
     app.buttons["more"].tap()
     see(item, "what links to it")
-    // It's further on in the menu, which opens upwards: its later ones come from above.
-    for _ in 0..<3 where !item.isHittable { app.buttons["Deadline"].firstMatch.swipeDown() }
+    // It's further on in the menu, which opens upwards: its later ones come from above. (It counts
+    // as in reach before it's seen, so the menu is scrolled in any case.)
+    app.buttons["Deadline"].firstMatch.swipeDown()
     XCTAssert(item.isHittable, "not in reach in the menu")
     look(1)
     item.tap()
