@@ -21788,6 +21788,16 @@
           }
         }
       }
+    },
+    "Page": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

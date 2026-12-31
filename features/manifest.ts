@@ -161,7 +161,7 @@ export const FEATURES: Feature[] = [
   { id: 'capture.list-widget', title: 'Any list, the Inbox, Today or Upcoming as a home screen widget: tick off, open, add into it (Android)', web: 'n/a:a browser has no home screen widgets', android: 'done', ios: 'gap:48V5Jn4B' },
   { id: 'capture.quick-add-notification', title: 'Silent notification to add a task without opening the app (Android)', web: 'done', android: 'done', ios: 'n/a:iOS keeps no silent notification in place; its icon’s menu and the share sheet add from outside the app' },
   { id: 'capture.quick-add-over-apps', title: 'Quick add over other apps, typed or spoken, also from selected text and the lock screen (Android)', web: 'done', android: 'done', ios: 'n/a:iOS lets no app open over another; the share sheet takes text from other apps' },
-  { id: 'capture.quick-settings-tile', title: 'Quick Settings tile that opens quick add (Android)', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
+  { id: 'capture.quick-settings-tile', title: 'Quick Settings tile (Android) or Control Center control (iOS) that opens quick add', web: 'done', android: 'done', ios: 'done' },
   { id: 'capture.share-target', title: 'Share text, links or pictures from another app into Ensydo to save them as a task', web: 'done', android: 'done', ios: 'done' },
   { id: 'capture.today-widget', title: 'Home screen widget with today\'s and overdue tasks: tick off, open, add (Android and iOS)', web: 'done', android: 'done', ios: 'done' },
   { id: 'capture.watch', title: 'See Today, Upcoming and the Inbox on a Wear OS watch, add tasks and tick them off there (Android)', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
@@ -284,8 +284,8 @@ export const FEATURES: Feature[] = [
   { id: 'search.events', title: 'Search finds calendar events', web: 'done', android: 'done', ios: 'done' },
   { id: 'search.filters', title: 'Filter search with chips: tag, list, person, status (#tag in:list @person is:done)', web: 'done', android: 'done', ios: 'done' },
   { id: 'search.older-done', title: 'Search older completed tasks too', web: 'done', android: 'done', ios: 'done' },
-  { id: 'search.open-shortcut', title: 'Open search with / or Ctrl/Cmd+K, and pull a phone list down to search', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
-  { id: 'search.pull-hint', title: 'A list briefly shows the pull-down-to-search hint until it is learned', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
+  { id: 'search.open-shortcut', title: 'Open search with / or Ctrl/Cmd+K, and pull a phone list down to search', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'search.pull-hint', title: 'A list briefly shows the pull-down-to-search hint until it is learned', web: 'done', android: 'done', ios: 'done' },
   // search.recent: on phones, the keyboard closed with nothing typed closes the search on the web and on Android; Android keeps it when something else took the keyboard (a turn, another app), which a browser doesn't tell. iOS: its system search has Cancel for that.
   { id: 'search.recent', title: 'Recently changed tasks and recent searches when nothing is typed', web: 'done', android: 'done', ios: 'done' },
   // search.search: a swipe down closes it on the web and on Android; on iOS search is a page, with Back. The keyboard closed with something typed keeps it and its results, everywhere.
