@@ -22,6 +22,7 @@ import {
   storedReminderKey,
   SyncEngine,
   updateItem,
+  type InvitationPushData,
   type ReminderPush,
   type ReminderPushData,
 } from '@ensydo/kernel';
@@ -43,6 +44,8 @@ import {
   type RoutineData,
 } from '#lib/reminder-notification.js';
 import { nudgeNotification } from '#lib/nudge-text.js';
+import { INVITATION_TAG, toldByName } from '#lib/invitation-notices.js';
+import { m } from '#lib/i18n.js';
 import { uploadReminders } from '#lib/reminders.js';
 import { dbName, DexieStorage, EnsydoDb } from '#lib/storage.js';
 
@@ -131,6 +134,26 @@ export async function showReminder(data: ReminderPushData) {
   const joined = joinRoutines(shown, await self.registration.getNotifications().catch(() => []));
   for (const n of joined.close) n.close();
   await self.registration.showNotification(joined.shown.title, joined.shown.options);
+}
+
+/**
+ * A new invitation or share request (AbsnXt3G). The push says only that there is one, and so does
+ * this: who it's from shows in the app, which a tap opens. Nothing while the app is in view (its
+ * banner tells it), nor when a hidden tab has just told it by name (ActivityWatch.svelte).
+ */
+export async function showInvitation(now = Date.now()) {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  for (const w of windows) w.postMessage({ type: 'sync' });
+  if (windows.some((w) => w.visibilityState === 'visible')) return;
+  const shown = await self.registration.getNotifications().catch(() => []);
+  if (shown.some((n) => toldByName(n, now))) return;
+  await self.registration.showNotification(m.notif_invitation(), {
+    body: m.notif_invitation_open(),
+    tag: INVITATION_TAG,
+    data: { type: 'invitation' } satisfies InvitationPushData,
+    icon: '/icons/icon-192.png',
+    badge: '/icons/badge-96.png',
+  });
 }
 
 /**

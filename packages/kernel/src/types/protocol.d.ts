@@ -818,6 +818,13 @@ export interface ReminderPushData {
   fireAt: string;
   token: string;
 }
+/**
+ * The data in the push for a new invitation or share request that waits for an answer: only that
+ * there is one (AbsnXt3G). Who it's from and to what, the app finds out once it's open.
+ */
+export interface InvitationPushData {
+  type: 'invitation';
+}
 /** A reminder push the device has matched to its task (or a reminder from the local schedule). */
 export interface ReminderPush {
   type: 'reminder';

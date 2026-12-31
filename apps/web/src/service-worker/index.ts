@@ -3,11 +3,12 @@
 import { self } from '$app/service-worker';
 import { assets, immutable } from '$app/manifest';
 import { version } from '$app/env';
-import type { ReminderPush, ReminderPushData } from '@ensydo/kernel';
+import type { InvitationPushData, ReminderPush, ReminderPushData } from '@ensydo/kernel';
 import {
   markNotificationSeen,
   onNotificationClick,
   openTask,
+  showInvitation,
   showReminder,
   type ActivityData,
 } from './push';
@@ -388,24 +389,27 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('push', (event) => {
-  let msg: ReminderPushData | null = null;
+  let msg: ReminderPushData | InvitationPushData | null = null;
   try {
-    msg = event.data?.json() as ReminderPushData;
+    msg = event.data?.json() as ReminderPushData | InvitationPushData;
   } catch {
     // Not ours.
   }
   if (msg?.type === 'reminder') event.waitUntil(showReminder(msg));
+  else if (msg?.type === 'invitation') event.waitUntil(showInvitation());
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const msg = event.notification.data as ReminderPush | ActivityData | null;
+  const msg = event.notification.data as ReminderPush | ActivityData | InvitationPushData | null;
   if (msg?.type === 'reminder')
     // One after the other: each opens the local data on its own.
     event.waitUntil(onNotificationClick(event.action, msg).then(() => markNotificationSeen(msg)));
   // Activity (lib/activity.ts, shown by an open tab): that tab, with the task (if about one).
   else if (msg?.type === 'activity')
     event.waitUntil(openTask(msg).then(() => markNotificationSeen(msg)));
+  // An invitation: the app, whose banner says who it's from.
+  else if (msg?.type === 'invitation') event.waitUntil(openTask({}));
 });
 
 // Swiped away (not closed by the app): seen too, so other devices drop theirs.

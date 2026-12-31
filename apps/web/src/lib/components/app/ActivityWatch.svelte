@@ -19,7 +19,7 @@
   import { activityCards } from '#lib/activity-card.svelte.js';
   import { app } from '#lib/app.svelte.js';
   import { shownNotices, showNotice } from '#lib/activity-notices.js';
-  import { newInvitations } from '#lib/invitation-notices.js';
+  import { INVITATION_TAG, namedTag, newInvitations } from '#lib/invitation-notices.js';
   import { drainOwn, ownCard, ownTelemetry } from '#lib/own-edits.js';
   import { traceSpan } from '#lib/telemetry-span.js';
   import { m } from '#lib/i18n.js';
@@ -42,6 +42,8 @@
     itemId?: string;
     listId?: string;
     told: Told[];
+    /** When it was shown */
+    at: number;
   }
 
   const serviceWorker = () => navigator.serviceWorker?.getRegistration();
@@ -155,7 +157,7 @@
   });
 
   // A new invitation to a shared list (vC9O7W9Q): in view the banner tells it (InvitationBanner);
-  // in the background a notification, once per invitation and device.
+  // in the background a notification, once per list and device.
   $effect(() => {
     const me = app.me?.id;
     const invitations = app.invitations;
@@ -163,22 +165,31 @@
     untrack(() => {
       const fresh = newInvitations(
         me,
-        invitations.map((i) => i.id),
+        invitations.map((i) => i.spaceId),
       );
       if (document.visibilityState === 'visible') return;
-      for (const inv of invitations.filter((i) => fresh.includes(i.id)))
-        void notify(
-          (inv.routine ? m.invite_banner_routine : m.invite_banner)({
-            name: app.nameOf(inv.from.id, inv.from.email) || '?',
-            list: inv.name ?? '…',
-          }),
-          inv.from.email ?? '',
-          {},
-          `invite:${inv.id}`,
-          [],
-        );
+      for (const inv of invitations.filter((i) => fresh.includes(i.spaceId)))
+        void tellInvitation(inv);
     });
   });
+
+  /** An invitation by name, in place of the push's that says only that there is one. */
+  async function tellInvitation(inv: (typeof app.invitations)[number]) {
+    const pushed = await shownNotices(await serviceWorker(), INVITATION_TAG);
+    for (const n of pushed) n.close();
+    await notify(
+      (inv.routine ? m.invite_banner_routine : m.invite_banner)({
+        name: app.nameOf(inv.from.id, inv.from.email) || '?',
+        list: inv.name ?? '…',
+      }),
+      inv.from.email ?? '',
+      {},
+      namedTag(inv.id),
+      [],
+      // The push's made its sound already.
+      pushed.length > 0,
+    );
+  }
 
   async function tellNews(n: MemberNews, view: View) {
     if (view.notifyLevels.get(n.listId) === 'off') return;
@@ -216,6 +227,7 @@
       ...(to.taskId ? { itemId: to.taskId } : {}),
       ...(to.listId ? { listId: to.listId } : {}),
       told: joinTold(had, told),
+      at: Date.now(),
     };
     await showNotice(
       reg,

@@ -26,7 +26,8 @@ vi.mock('#lib/device.js', () => ({ unlockFromSession: async () => shared.mk }));
 vi.mock('#lib/reminders.js', () => ({ uploadReminders: async () => {} }));
 vi.mock('#lib/dates.js', () => ({ localDate: () => TODAY }));
 
-const { markNotificationSeen, onNotificationClick } = await import('./push');
+const { markNotificationSeen, onNotificationClick, openTask, showInvitation } =
+  await import('./push');
 
 describe('notification actions in the service worker', () => {
   beforeEach(() => {
@@ -92,5 +93,63 @@ describe('the overdue nudge in the service worker (DmxScquF)', () => {
     shared.storage = new MemoryStorage();
     await markNotificationSeen(nudge);
     expect(await shared.storage.all()).toEqual([]);
+  });
+});
+
+describe('a push for a new invitation in the service worker (AbsnXt3G)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** The worker with these windows and notifications on screen; what it shows and tells them. */
+  function worker(windows: string[], there: { tag: string; data: unknown }[] = []) {
+    const shown: { title: string; options: NotificationOptions }[] = [];
+    const posted: unknown[] = [];
+    const opened: string[] = [];
+    vi.stubGlobal('self', {
+      clients: {
+        matchAll: async () =>
+          windows.map((visibilityState) => ({
+            visibilityState,
+            postMessage: (msg: unknown) => void posted.push(msg),
+          })),
+        openWindow: async (u: string) => opened.push(u),
+      },
+      registration: {
+        getNotifications: async () => there,
+        showNotification: async (title: string, options: NotificationOptions) =>
+          void shown.push({ title, options }),
+      },
+    });
+    return { shown, posted, opened };
+  }
+
+  it('says that there is one, and a tap opens the app', async () => {
+    const { shown, opened } = worker([]);
+    await showInvitation();
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({
+      title: 'New invitation',
+      // One tag: the next one takes its place, without another sound.
+      options: { tag: 'invitation', data: { type: 'invitation' } },
+    });
+    await openTask({});
+    expect(opened).toEqual(['/']);
+  });
+
+  it('leaves it to the app in view, which syncs', async () => {
+    const { shown, posted } = worker(['hidden', 'visible']);
+    await showInvitation();
+    expect(shown).toEqual([]);
+    expect(posted).toEqual([{ type: 'sync' }, { type: 'sync' }]);
+  });
+
+  it('shows none when a hidden tab has just told it by name', async () => {
+    const now = Date.now();
+    const named = (at: number) => [{ tag: 'invite:s1', data: { type: 'activity', at } }];
+    const just = worker(['hidden'], named(now - 5000));
+    await showInvitation(now);
+    expect(just.shown).toEqual([]);
+    const earlier = worker(['hidden'], named(now - 600_000));
+    await showInvitation(now);
+    expect(earlier.shown).toHaveLength(1);
   });
 });
