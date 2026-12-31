@@ -56,7 +56,7 @@
       <!-- (A folded group has it too, and unfolds for the new task, as a section does. Hidden
            while dragging, in its room: layout.css.) -->
       {#if g.tasks.length || drag.dragging}<AddRow
-          label={g.label ? m.add_to_section({ name: g.label }) : undefined}
+          section={g.label ?? undefined}
           fallback={g.label === null}
           adding={!!addBar.newCard &&
             !addBar.newCard.floating &&

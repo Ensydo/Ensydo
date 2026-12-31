@@ -2,7 +2,7 @@
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { rangeDays, shiftAnchor } from '#lib/calendar-layout.js';
-  import { addDays } from '#lib/dates.js';
+  import { addDays, fullDate } from '#lib/dates.js';
   import { weekStartsOn } from '#lib/format.svelte.js';
   import { intlLocale, m } from '#lib/i18n.js';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -99,6 +99,7 @@
           d.slice(0, 7) !== month.slice(0, 7) && 'text-subtle-foreground',
           d === today && (phone ? 'font-semibold' : 'font-bold text-today'),
         )}
+        aria-label={fullDate(d)}
         aria-current={d === today ? 'date' : undefined}
         data-day={d}
         onclick={() => onpick(d)}

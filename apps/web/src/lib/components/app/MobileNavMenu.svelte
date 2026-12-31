@@ -533,8 +533,8 @@
       {#each CARDS as which (which)}
         {#if built.has(which)}
           <!-- (Laid out as the layer itself; the others out of its flow, hidden. Only the card
-               shown is a menu, with its name and test ID: the app looks for an open menu by its
-               role, Escape for one.) -->
+               shown has a role, its name and test ID: the app looks for what's open by its role,
+               Escape for one. Browse is a page of lists and tools, so no menu.) -->
           {@const on = menu.shown === which}
           <div
             class={cn(
@@ -542,7 +542,7 @@
               !on && 'absolute inset-x-0 top-0 [content-visibility:hidden]',
             )}
             data-nav-card={which}
-            role={on ? 'menu' : undefined}
+            role={!on ? undefined : which === 'places' ? 'dialog' : 'menu'}
             aria-label={!on
               ? undefined
               : which === 'places'

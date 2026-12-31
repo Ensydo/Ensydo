@@ -110,8 +110,7 @@
               ? 'inset-x-8 bottom-0 h-2 cursor-row-resize'
               : 'inset-y-6 end-0 w-3 cursor-col-resize',
           ]}
-          role="separator"
-          aria-orientation={edge === 'bottom' ? 'horizontal' : 'vertical'}
+          role="none"
           data-testid="calendar-new-card-resize-{edge}"
           onpointerdown={(e) => resize(e, edge)}
           ondblclick={() => {

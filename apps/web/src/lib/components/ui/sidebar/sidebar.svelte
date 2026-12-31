@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Dialog as SheetPrimitive } from 'bits-ui';
   import * as Sheet from '#lib/components/ui/sheet/index.js';
+  import { m } from '#lib/i18n.js';
   import { cn, type WithElementRef } from '#lib/utils.js';
   import { SIDEBAR_WIDTH_MOBILE } from './constants.js';
   import { useSidebar } from './context.svelte.js';
@@ -68,9 +69,8 @@
             )}
             style="{props.style ?? ''};--sidebar-width: {SIDEBAR_WIDTH_MOBILE};"
           >
-            <SheetPrimitive.Title class="sr-only">Sidebar</SheetPrimitive.Title>
-            <SheetPrimitive.Description class="sr-only"
-              >Displays the mobile sidebar.</SheetPrimitive.Description
+            <SheetPrimitive.Title class="sr-only"
+              >{m.settings_section_sidebar()}</SheetPrimitive.Title
             >
             <div class="flex h-full w-full flex-col">
               {@render children?.()}

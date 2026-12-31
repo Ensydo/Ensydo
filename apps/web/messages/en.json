@@ -1182,7 +1182,6 @@
   "share_withdraw": "Withdraw",
   "share_withdraw_label": "Withdraw the invitation to {email}",
   "share_role_label": "{name}: {role}",
-  "share_details_label": "Details of {name}",
   "share_security_code": "Security code",
   "share_security_hint": "Same code on their phone (Settings › Profile)? Then it's really them.",
   "share_key_changed_short": "Their key changed since you last shared with them.",
@@ -4806,5 +4805,9 @@
   "search_or_ask": "Search or ask",
   "assistant_title": "Assistant",
   "assistant_field": "Ask or tell it what to do…",
-  "assistant_demo": "Demo"
+  "assistant_demo": "Demo",
+  "moved_place": "Moved to place {n} of {count}",
+  "moved_place_in": "Moved to {section}, place {n} of {count}",
+  "search_results": "Results",
+  "search_result_count": "Results: {n}"
 }

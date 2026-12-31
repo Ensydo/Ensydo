@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { named } from '#lib/named.js';
   import { takesRoutine } from '#lib/areas.svelte.js';
   import Plus from '@lucide/svelte/icons/plus';
   import type { Snippet } from 'svelte';
@@ -26,15 +27,18 @@
    * than going on below the card).
    */
   let {
-    label,
+    label: ownLabel,
+    section,
     fallback = false,
     adding = false,
     text,
     testid = 'add-row',
     onopen,
   }: {
-    /** For screen readers: where it adds ("Add a task to Groceries") */
+    /** For screen readers: what it adds, where that isn't a task ("Add a routine to Home") */
     label?: string;
+    /** The section it adds to, for screen readers ("Add a task to Groceries") */
+    section?: string;
     /** Shown while the pointer is over no other part (the tasks without a section) */
     fallback?: boolean;
     /** A new task is being written in its part (in place, not over the page) */
@@ -47,6 +51,7 @@
     onopen: (kind?: 'note') => void;
   } = $props();
 
+  const label = $derived(ownLabel ?? (section ? m.add_to_section({ name: section }) : undefined));
   const { drag, nav, addBar, data, filter, habits } = getWorkspace();
   /** (1Gbh2nbZ) A notebook and the Notes view add notes */
   const notes = $derived(nav.notesOnly);
@@ -93,7 +98,7 @@
          (and Routine) of their own. -->
     <AddButton
       look="first"
-      aria-label={label ?? m.add_task()}
+      aria-label={`${m.sidebar_new()} ${m.add_kind_task()}: ${label ?? m.add_task()}`}
       data-testid="add-row-task"
       {...tip(m.new_task(), 'T')}
       onclick={() => open()}
@@ -143,7 +148,13 @@
   onclick: () => void,
   testid: string,
 )}
-  <AddButton look="kind" data-testid={testid} {...tip(name, key)} {onclick}>
+  <AddButton
+    look="kind"
+    aria-label={named(name, section)}
+    data-testid={testid}
+    {...tip(name, key)}
+    {onclick}
+  >
     {@render icon()}{name}
   </AddButton>
 {/snippet}

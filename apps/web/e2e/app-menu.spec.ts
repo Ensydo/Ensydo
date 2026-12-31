@@ -44,7 +44,7 @@ test('the account menu: Get the apps, Help with Website and Reload page; Sync no
     for (let i = 0; i < 20 && !(await icon.evaluate((el) => el === document.activeElement)); i++)
       await a.keyboard.press('Tab');
     await expect(icon).toBeFocused();
-    await expect(icon).toHaveAccessibleName('Account');
+    await expect(icon).toHaveAccessibleName(/^Account: e2e-app-menu-/);
     expect(await clippedEdges(a, '[data-testid=sidebar-head]')).toEqual([]);
     await a.keyboard.press('Enter');
     await expect(menu).toBeVisible();
