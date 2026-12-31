@@ -64,7 +64,7 @@
     {@render rows()}
   </SectionDrop>
 {:else}
-  <ul role="list">
+  <ul>
     {@render rows()}
   </ul>
 {/if}

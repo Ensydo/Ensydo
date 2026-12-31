@@ -37,7 +37,6 @@
 </script>
 
 <ul
-  role="list"
   class={[
     // (Flat: room to drop into, but over the first heading's top, taking none: whole pixels, as
     // 0.5rem of a 17px text rounds to 9px high but 8px pulled up.)
