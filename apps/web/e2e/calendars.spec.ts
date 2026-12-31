@@ -677,8 +677,15 @@ for (const phone of [false, true]) {
     await expect(swatches).toHaveCount(0);
 
     // Back in the list: the calendar's mark in its new colour.
-    if (phone) await a.keyboard.press('Escape');
-    else await a.getByTestId('calendar-back').click();
+    if (phone) {
+      const sheet = a.getByTestId('calendar-sheet');
+      // Its name is the sheet's title; Done takes one just typed and closes (9Y3J7A58).
+      await expect(sheet.getByRole('heading', { name: 'Team' })).toBeVisible();
+      await sheet.getByTestId('calendar-name').fill('Crew');
+      await sheet.getByTestId('sheet-done').click();
+      await expect(sheet).toHaveCount(0);
+      await expect(cal).toContainText('Crew');
+    } else await a.getByTestId('calendar-back').click();
     await expect(dot).toBeVisible();
     expect(await bg(dot)).toBe(green);
 
