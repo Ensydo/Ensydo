@@ -113,8 +113,10 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("routine-month-next").performClick()
         assertEquals(listOf("2026-12-01" to MonthTap.Cycle, "2026-12-02" to MonthTap.Edit), days)
         assertEquals(listOf("2026-11"), months)
-        // Read out as the web's label.
-        rule.onAllNodesWithTag("routine-month-day")[14].assertContentDescriptionEquals("Read, Yesterday: done")
+        // Read out as the web's label: a day named by a word says its date too, whose number it shows
+        // (L22w05x9).
+        rule.onAllNodesWithTag("routine-month-day")[14].assertContentDescriptionEquals("Read, Yesterday, Dec 15: done")
+        rule.onAllNodesWithTag("routine-month-day")[13].assertContentDescriptionEquals("Read, Dec 14: done")
     }
 
     // @feature:habits.archive-delete
