@@ -162,6 +162,7 @@ class CardTypingWorkTest : NotesComposeTest() {
     fun `a letter of a new task's title composes the field, not the card`() {
         real()
         show(null)
+        await { count("notes-row-0") > 0 }
         val key = type("new-task-input", WORDS)
         assertOnly(key, *TITLE)
         assertEquals(listOf(1.0, 0.0, 0.0), perKey)
@@ -175,6 +176,7 @@ class CardTypingWorkTest : NotesComposeTest() {
         Guide.answer(JSONObject().put("beat", Beat.Add.id))
         show(null)
         await { rule.mainClock.advanceTimeBy(100); count("guide") == 1 }
+        await { count("notes-row-0") > 0 }
         val key = type("new-task-input", WORDS)
         assertOnly(key, *TITLE)
         assertEquals(listOf(1.0, 1.0, 0.0), perKey)
