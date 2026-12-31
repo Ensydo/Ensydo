@@ -672,26 +672,35 @@ extension ReminderPage {
   // @feature:reminders.ask-until-done
   fileprivate func asking(_ usual: TaskCard.AskChoice) -> some View {
     let now = askChoices.first { $0.every == askEvery } ?? usual
-    return PickGroup {
-      Toggle(isOn: Binding { askEvery != nil } set: { edit(.askEvery($0 ? usual.every : nil)) }) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text("Ask until it’s done").type(Typography.rowTitle).foregroundStyle(Tone.foreground)
-          Text(
-            "Comes back until you say done or later, for up to \(Words.minutes(now.endsAfter)). An iPhone keeps only a limited number of reminders planned, so open Ensydo every few days."
-          )
-          .type(Typography.rowMeta).foregroundStyle(Tone.mutedForeground)
+    return VStack(alignment: .leading, spacing: 8) {
+      PickGroup {
+        Toggle(isOn: Binding { askEvery != nil } set: { edit(.askEvery($0 ? usual.every : nil)) }) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text("Ask until it’s done").type(Typography.rowTitle).foregroundStyle(Tone.foreground)
+            Text(
+              "Comes back until you say done or later, for up to \(Words.minutes(now.endsAfter))."
+            )
+            .type(Typography.rowMeta).foregroundStyle(Tone.mutedForeground)
+          }
+        }
+        .tint(Tone.primary)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(minHeight: 52)
+        .pickSurface()
+        .accessibilityIdentifier("ask until done")
+        if let askEvery {
+          PickRow("How often", value: Words.minutes(askEvery), opens: true, id: "ask how often") {
+            show(.askEvery)
+          }
         }
       }
-      .tint(Tone.primary)
-      .padding(.horizontal, 16)
-      .padding(.vertical, 8)
-      .frame(minHeight: 52)
-      .pickSurface()
-      .accessibilityIdentifier("ask until done")
-      if let askEvery {
-        PickRow("How often", value: Words.minutes(askEvery), opens: true, id: "ask how often") {
-          show(.askEvery)
-        }
+      if askEvery != nil {
+        Text(
+          "An iPhone keeps only a limited number of reminders planned, so open Ensydo every few days."
+        )
+        .type(Typography.rowMeta).foregroundStyle(Tone.mutedForeground)
+        .padding(.horizontal, 16)
       }
     }
   }

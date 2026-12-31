@@ -3879,6 +3879,16 @@
         }
       }
     },
+    "An iPhone keeps only a limited number of reminders planned, so open Ensydo every few days.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein iPhone merkt sich nur eine begrenzte Zahl geplanter Erinnerungen, öffne Ensydo also alle paar Tage."
+          }
+        }
+      }
+    },
     "Android app": {
       "localizations": {
         "de": {
@@ -5659,12 +5669,12 @@
         }
       }
     },
-    "Comes back until you say done or later, for up to %@. An iPhone keeps only a limited number of reminders planned, so open Ensydo every few days.": {
+    "Comes back until you say done or later, for up to %@.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kommt wieder, bis du „Erledigt“ oder „Später“ sagst, höchstens %@ lang. Ein iPhone merkt sich nur eine begrenzte Zahl geplanter Erinnerungen, öffne Ensydo also alle paar Tage."
+            "value": "Kommt wieder, bis du „Erledigt“ oder „Später“ sagst, höchstens %@ lang."
           }
         }
       }
