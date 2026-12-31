@@ -4,6 +4,7 @@ import { animationRate } from './animation-speed';
 import { motionRecord, type MotionRecord } from './motion-label';
 import { readsDuring } from './workspace/read-span';
 import { hiddenSince } from './visibility';
+import { MD_UP } from '#lib/breakpoints.js';
 
 /**
  * How smooth the animations are, measured where they run (loaded with telemetry-otel.ts, only
@@ -227,7 +228,7 @@ export function traceFrames(tracer: Tracer, opts: TraceFramesOptions = {}): () =
   let viewport = `${innerWidth}x${innerHeight}`;
   const resized = () => (viewport = `${innerWidth}x${innerHeight}`);
   addEventListener('resize', resized);
-  const wide = matchMedia('(min-width: 768px)');
+  const wide = matchMedia(MD_UP);
 
   /** The page around the animation: how much there is to lay out (counted when idle) */
   function pageAttributes(m: Moment): Attributes {

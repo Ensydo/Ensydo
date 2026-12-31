@@ -28,6 +28,7 @@ import { ScrubbingSpanProcessor, UNTRACED_URLS } from './telemetry-scrub';
 import { firstShown, hiddenSince } from './visibility';
 import { START_MARKS, startSpan, startVersion } from './telemetry-start';
 import { buildRelease } from './telemetry-release';
+import { MD_UP } from '#lib/breakpoints.js';
 
 /** The OpenTelemetry SDK, loaded by ./telemetry only when telemetry is on. */
 export interface Running {
@@ -199,7 +200,7 @@ export function start(userId: string): Running {
     histogram.record(metric.value, {
       'web_vitals.rating': metric.rating,
       'url.path': telemetryPath(location.pathname),
-      'ensydo.page.phone': !matchMedia('(min-width: 768px)').matches,
+      'ensydo.page.phone': !matchMedia(MD_UP).matches,
     });
   };
   // Layout shifts worth fixing: what moved most, when and how much, as a span of their own.
@@ -226,7 +227,7 @@ export function start(userId: string): Running {
             // Rows whose details moved beside their title or below it around then, and why
             // (SPtWxS4Y: one row's went up beside it at an Android start's first paint).
             'ensydo.shift.details': JSON.stringify(flipsNear(a.largestShiftTime)),
-            'ensydo.page.phone': !matchMedia('(min-width: 768px)').matches,
+            'ensydo.page.phone': !matchMedia(MD_UP).matches,
             'ensydo.page.viewport': `${innerWidth}x${innerHeight}`,
             'url.path': telemetryPath(location.pathname),
           },

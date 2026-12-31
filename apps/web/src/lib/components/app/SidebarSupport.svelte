@@ -41,6 +41,6 @@
       </linearGradient>
     </svg>
     <HeartHandshake class="size-4" color="url(#{ink})" />
-    <span>{m.support_row()}</span>
+    <span class="truncate">{m.support_row()}</span>
   </Button>
 {/if}
