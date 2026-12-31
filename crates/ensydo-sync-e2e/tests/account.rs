@@ -25,6 +25,7 @@ use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::engine::RecordRef;
 use ensydo_server::auth::new_token;
 use ensydo_types::keys::{KeyBlob, LoginSlot, UnlockSlot};
+use ensydo_types::protocol::MAX_PAYLOAD_BYTES;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -579,6 +580,87 @@ fn sign_out_refuses_unsynced_changes() {
     let user_id = phone.user_id.clone();
     let out = phone.account(&server, AccountEvent::Unlock { now, user_id });
     assert_eq!(out, Outcome::Unlocked { unlocked: false });
+}
+
+/// A change that can't go out though the sync works (here one too large to send) still refuses the
+/// sign-out, after three syncs at most, and leaves everything as it was: the change on the device,
+/// signed in, syncing, and unlocking offline after a restart (AfgZ1ESQ).
+#[test]
+fn a_refused_sign_out_leaves_everything_on_the_device() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (mut phone, _) = signed_up(&server, &clock, "one", true);
+    phone
+        .store
+        .modify(&[TASK.to_owned()], &mut |row, _| {
+            let mut row = row.expect("the task");
+            let payload = row.payload.as_mut().expect("its payload");
+            payload["fields"]["title"] = json!("x".repeat(MAX_PAYLOAD_BYTES));
+            row.dirty = true;
+            Ok(Some(row))
+        })
+        .unwrap();
+    let before = phone.store.get(TASK).unwrap();
+    phone.warnings.clear();
+    let now = phone.now();
+    let out = phone.account(&server, AccountEvent::SignOut { now, force: false });
+    assert_eq!(failed(&out), "unsynced");
+    assert!(matches!(&out, Outcome::Failed(f) if f.count == Some(1)));
+    let tries = phone.warnings.iter().filter(|w| w.contains("too large"));
+    assert_eq!(tries.count(), 3, "{:?}", phone.warnings);
+
+    assert_eq!(phone.store.get(TASK).unwrap(), before);
+    assert_eq!(phone.sync(&server), None, "signed in and syncing");
+    phone.reboot();
+    phone.offline = true;
+    let now = phone.now();
+    let user_id = phone.user_id.clone();
+    let out = phone.account(&server, AccountEvent::Unlock { now, user_id });
+    assert_eq!(out, Outcome::Unlocked { unlocked: true });
+    assert_eq!(phone.store.get(TASK).unwrap(), before);
+}
+
+/// The app writes some things by itself after a sync (a new account's profile, say), also while the
+/// user signs out: whichever request of the sign-out such a write comes in at, it goes along and
+/// doesn't refuse the sign-out (AfgZ1ESQ).
+#[test]
+fn sign_out_takes_a_write_along_that_comes_in_meanwhile() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (mut one, email) = signed_up(&server, &clock, "one", true);
+    for at in 0..200 {
+        // So many log-ins in a row are more than the server lets through.
+        server.exec("delete from rate_limits");
+        let mut phone = Phone::new(&clock, "two");
+        phone.sign_in(&server, &email, &PW);
+        assert_eq!(phone.open(&server), None);
+        assert_eq!(phone.sync(&server), None);
+        let title = format!("written at {at}");
+        let write = SyncEvent::Write {
+            now: phone.now(),
+            record: RecordRef {
+                space_id: phone.user_id.clone(),
+                id: TASK.to_owned(),
+                key_id: "master".to_owned(),
+            },
+            fields: serde_json::Map::from_iter([("title".to_owned(), json!(title))]),
+        };
+        phone.meanwhile = Some((at, Event::Sync(write)));
+        let now = phone.now();
+        let out = phone.account(&server, AccountEvent::SignOut { now, force: false });
+        assert_eq!(out, Outcome::SignedOut, "a write at request {at}");
+        assert_eq!(one.sync(&server), None);
+        if one.title(TASK) != Some(json!(title)) {
+            // Past the check: the sign-out is on its last requests.
+            assert!(at > 10, "the write at request {at} was lost");
+            return;
+        }
+    }
+    panic!("the sign-out never ended");
 }
 
 /// A change in a list leaves activity history waiting on the device (`history_hold_ms`): signing
