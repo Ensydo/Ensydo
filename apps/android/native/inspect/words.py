@@ -63,7 +63,7 @@ VERBS = {
     "screen": [(r"phone|[1-9][0-9]{2,3}x[1-9][0-9]{2,3}",)],
     "turn": [(r"side|upright",)],
     "keys": [(r"none",)],
-    "app": [(r"start|stop|kill|home|compile",)],
+    "app": [(r"start|stop|kill|home|leave|compile",)],
     "other": [(CLI, ...)],
     "guest": [(CLI, ...), (r"busy|idle|released",)],
     "offline": [(r"on|off",)],

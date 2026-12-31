@@ -89,6 +89,17 @@ turn() {
   if [ "$1" = side ]; then local w=$width; width=$height height=$w; fi
 }
 open_app() { device am start -W -n "$PKG/.MainActivity" > /dev/null; }
+# Home, and only on once Android has stopped the app, which is when it counts as left; prints the state
+# Android gives it. While the leaving animation runs, the app is still on the screen.
+leave_app() {
+  local state end=$((SECONDS + 30))
+  device input keyevent KEYCODE_HOME || return 1
+  until state=$(device dumpsys activity activities | python3 "$INSPECT/stopped.py" "$PKG"); do
+    [ "$SECONDS" -lt "$end" ] || { echo "not stopped 30 s after Home: $state"; return 1; }
+    sleep 0.3
+  done
+  echo "$state"
+}
 
 # Sets px and py to where $1 points (at.py), waiting up to $2 (15) s for it to be on the screen.
 locate() {
@@ -466,6 +477,7 @@ step() {
         compile) # its baseline profile, as a phone has it after a night (or from Google Play)
           compile && open_app ;;
         home) device input keyevent KEYCODE_HOME ;;
+        leave) leave_app ;;
       esac ;;
     account)
       case $1 in
