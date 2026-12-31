@@ -157,8 +157,8 @@ function built(dir: string) {
 
 /** What a part of shots.sh does, on stand-ins for the Mac's commands: its pictures and its tests.
  * `recorder` is what records a test, in JavaScript, with the video's path as its argument; `nap` is
- * what the script's short waits take, in seconds. */
-function shots(part: string, recorder = '', nap = 0) {
+ * what the script's short waits take, in seconds; `drags`: the simulator's drag service starts. */
+function shots(part: string, recorder = '', nap = 0, drags = true) {
   const dir = mkdtempSync(join(tmpdir(), 'ensydo-shots-'));
   built(dir);
   const command = (name: string, body: string) =>
@@ -169,7 +169,8 @@ function shots(part: string, recorder = '', nap = 0) {
     'xcrun',
     `case "$*" in
       *"list devices"*) echo "    iPhone 17 Pro (00000000-0000-0000-0000-000000000000) (Booted)" ;;
-      *"launchctl list"*) echo com.ensydo.ios ;;
+      *"launchctl list"*)
+        printf '%s\\t0\\t%s\\n' 123 com.ensydo.ios ${drags ? 456 : '-'} com.apple.DragUI.druid ;;
       *screenshot*) echo $RANDOM$RANDOM$RANDOM >"\${@: -1}" ;;
       *recordVideo*) exec '${process.execPath}' '${join(dir, 'recorder.cjs')}' "\${@: -1}" ;;
     esac`,
@@ -223,6 +224,13 @@ test('a recorder that is slow to start still gets its videos, and one that never
   expect(stuck.tests).toEqual(all);
   expect(stuck.videos).toEqual([]);
 }, 120_000);
+
+test("no UI test runs before the simulator's drag service does", () => {
+  expect(shots('tests-2').tests.length).toBeGreaterThan(5);
+  expect(() => shots('tests-2', '', 0, false)).toThrow(/drag service didn't start/);
+  // Pictures drag nothing.
+  expect(shots('pictures', '', 0, false).pictures.length).toBeGreaterThan(100);
+}, 60_000);
 
 test('the parts of the iOS run take every picture and run every test, each once', () => {
   const all = shots('all');
