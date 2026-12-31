@@ -1,7 +1,7 @@
 # The app's lock where Android has only its PIN page for it (`--android 26` to `29`; 3etOF200): switched on,
 # left, a no and a wrong PIN stay locked, the right one opens it once and for all.
 include app-lock-on 1
-app home
+app leave
 wait 2000
 app start
 wait 4000
@@ -29,7 +29,7 @@ wait 3000
 shot open
 wait 5000
 shot open-still
-app home
+app leave
 wait 1500
 app kill
 wait 1500
