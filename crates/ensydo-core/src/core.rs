@@ -619,6 +619,21 @@ impl Core {
     }
 
     #[cfg(feature = "screens")]
+    /// What a Google Takeout file holds of Google Keep (`ensydo_kernel::keep`), and what of it
+    /// can't come in; none when it holds no notes.
+    #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the readers' bindings hand their input over"
+    )]
+    pub fn import_keep(
+        &self,
+        input: ensydo_kernel::keep::KeepInput,
+    ) -> Option<ensydo_kernel::keep::KeepPreview> {
+        ensydo_kernel::keep::preview(&input)
+    }
+
+    #[cfg(feature = "screens")]
     /// Where a link leads (`screens::link`), in this device's data.
     #[must_use]
     pub fn link(&self, input: screens::link::LinkInput) -> screens::link::LinkPlace {

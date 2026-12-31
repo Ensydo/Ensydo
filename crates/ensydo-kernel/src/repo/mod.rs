@@ -20,6 +20,7 @@ pub mod filters;
 pub mod gone;
 pub mod habits;
 pub mod items;
+pub mod keep;
 pub mod lists;
 pub mod marks;
 pub mod settings;
@@ -106,6 +107,7 @@ pub fn field_defaults(kind: &str) -> Option<Obj> {
             "assignee": null, "attachments": {}, "deadline": null, "deadlineReminders": [],
             "someday": false, "formerIds": [], "duration": null, "evening": false,
             "createdBy": null, "assignedBy": null, "completedBy": null, "cancelled": false,
+            "importedFrom": null,
         }),
         "section" | "habitCategory" => json!({ "deletedAt": null }),
         "settings" => json!({
