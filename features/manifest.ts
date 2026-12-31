@@ -68,7 +68,7 @@ export const FEATURES: Feature[] = [
   // iOS: the unlocked iPhone takes the pasted link only, no camera yet.
   // Android: the recovery step shows the code and link; an unlocked phone takes it through the App Link (app.ensydo.com) or Settings › Account › New device (a photo the camera app takes, or the pasted link; any server, only the one it's signed in to).
   { id: 'account.unlock-other-device', title: 'Unlock a new device by scanning a QR code or opening a link on an unlocked device', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
-  // Android has no lock screen (a locked device is signed out): "Log in with a passkey" unlocks with its PRF output.
+  // Android has no screen to unlock the data (a locked device is signed out; settings.app-lock only covers the screen): "Log in with a passkey" unlocks with its PRF output.
   { id: 'account.unlock-passkey', title: 'Unlock the data with a passkey that supports unlocking', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
   { id: 'account.unlock-password', title: 'Unlock the data on a new device with the password', web: 'done', android: 'done', ios: 'done' },
   { id: 'account.unlock-recovery-key', title: 'Unlock the data with the recovery key', web: 'done', android: 'done', ios: 'done' },
@@ -297,6 +297,8 @@ export const FEATURES: Feature[] = [
   { id: 'settings.agents', title: 'External access: add agents, pair them with a code, rename, sign out, remove', web: 'done', android: 'done', ios: 'done' },
   { id: 'settings.animations', title: 'Turn animations on or off', web: 'done', android: 'done', ios: 'n/a:the app follows iOS\'s own setting' },
   { id: 'settings.api-keys', title: 'Create and revoke API keys', web: 'done', android: 'done', ios: 'done' },
+  // Android: it covers the screen, the key is untouched (docs/decisions/the-app-lock-covers-the-screen.md).
+  { id: 'settings.app-lock', title: 'Lock the app: asks for fingerprint, face or the phone\'s PIN, at once or some time after leaving it', web: 'n/a:a computer locks itself, and a browser has no such prompt that works offline for everyone', android: 'done', ios: 'n/a:iOS 18 locks any app with Face ID itself, and covers more than the app could; a second lock would ask twice' },
   { id: 'settings.bottom-bar', title: 'Choose what the phone bottom bar\'s four places open', web: 'done', android: 'n/a:its bar has the same five places for everyone (MGk4MvrT)', ios: 'n/a:its bar has the same five places for everyone (MGk4MvrT)' },
   { id: 'settings.density', title: 'Choose Compact, Normal or Roomy density', web: 'done', android: 'done', ios: 'done' },
   { id: 'settings.diagnostics', title: 'Choose whether to send diagnostics and crash reports', web: 'done', android: 'done', ios: 'done' },

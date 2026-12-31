@@ -73,7 +73,7 @@ object BackupNotice {
     /** The folder's backup failed; the next one saved takes it away. Off the main thread. */
     internal fun failed(c: Context) {
         OffMain.check("BackupNotice.failed")
-        NoticeGroup.post(c, TAG, RESULT_ID, quiet(c, R.string.backup_failed_title).setContentText(c.getString(R.string.backup_failed_body)).setAutoCancel(true))
+        NoticeGroup.post(c, TAG, RESULT_ID, quiet(c, R.string.backup_failed_title).setContentText(c.getString(R.string.backup_failed_body)).setAutoCancel(true), plain = true)
     }
 
     /** The folder's backup is saved, said for a moment after a [long] one. Off the main thread. */
@@ -115,6 +115,9 @@ object BackupNotice {
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_ERROR)
             .setContentIntent(Notices.open(c, TAG.hashCode()))
+        // Without the folder's name: on the lock screen, and while the app's lock hides what notices say.
+        b.setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(Notification.Builder(c, channel).setSmallIcon(R.drawable.ic_stat_ensydo).setContentTitle(c.getString(R.string.backup_lost_title)).build())
         NoticeGroup.post(c, TAG, ID, b)
         BackupFolder.setToldLost(c)
     }

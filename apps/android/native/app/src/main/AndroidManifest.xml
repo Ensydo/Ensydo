@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- A new task spoken with its mic (tasks.voice-add): asked for at the first use. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The app's lock (settings.app-lock): Android's own sheet for fingerprint, face or PIN; no question to the person. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- usesCleartextTraffic: a self-hosted server on the LAN, and CI's test server, speak plain HTTP.
          To a server on the internet the app never does (core/ServerConnection.kt). -->
     <application
