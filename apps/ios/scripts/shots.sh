@@ -213,6 +213,7 @@ backup-folder testBackupFolderAndRestore 350
 appearance testAppearance
 access testAccessibleSettings 450
 feedback testFeedback
+feedback-shot testFeedbackTakesAScreenshot 60
 licenses testLicenses
 notification testSettingsNotification
 help testTourFromHelp
