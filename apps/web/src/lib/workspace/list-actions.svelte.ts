@@ -550,21 +550,20 @@ export class ListActions {
     const { show } = this.#ws.nav;
     const ids = showcaseLists(this.#view.lists, l.id);
     show(this.#view.inbox?.id ?? '');
-    const filter = (deletedAt: string | null) =>
-      found.filter ? updateFilter(engine(), found.filter, { deletedAt }) : undefined;
-    const back = await this.#edit(async () => {
-      const lists = await trashLists(engine(), ids);
-      await filter(new Date().toISOString());
-      return lists;
-    });
+    // A write of its own: when it fails (`edit` says so), the lists still have their Undo.
+    const filter = async (deletedAt: string | null) => {
+      const { filter: id } = found;
+      if (id)
+        await this.#edit(() => updateFilter(engine(), id, { deletedAt })).catch(() => undefined);
+    };
+    const back = await this.#edit(() => trashLists(engine(), ids));
     if (!back) return;
+    await filter(new Date().toISOString());
     undoable(
       m.toast_showcase_removed(),
       async () => {
-        await this.#edit(async () => {
-          await putBackLists(engine(), back);
-          await filter(null);
-        });
+        await this.#edit(() => putBackLists(engine(), back));
+        await filter(null);
         show(l.id);
       },
       { short: m.undo_trashed() },

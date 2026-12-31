@@ -1,14 +1,28 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // (The real ones reach SvelteKit's runtime.)
-vi.mock('#lib/undo.js', () => ({ undoable: () => {}, deferred: () => {} }));
+/** The Undo of each toast shown */
+const undos = vi.hoisted(() => [] as (() => Promise<void>)[]);
+vi.mock('#lib/undo.js', () => ({
+  undoable: (_: string, undo: () => Promise<void>) => void undos.push(undo),
+  deferred: () => {},
+}));
 vi.mock('#lib/feedback.svelte.js', () => ({ feedback: { note: () => {} } }));
-vi.mock('#lib/app.svelte.js', () => ({ app: { tagColors: {}, setTagColors: () => {} } }));
+vi.mock('#lib/app.svelte.js', () => ({
+  app: {
+    tagColors: {},
+    setTagColors: () => {},
+    synced: { showcases: { current: { tour: { filter: 'f1' } } } },
+  },
+}));
 vi.mock('#lib/tips.svelte.js', () => ({ tips: {} }));
 /** The changes written to a new list after it's made */
 const listWrites = vi.hoisted(() => [] as Record<string, unknown>[]);
 /** `updateFilter`'s arguments: the ID, the changes and what they were made over */
 const filterWrites = vi.hoisted(() => [] as unknown[][]);
+/** Whether writing a filter fails */
+const filterFails = vi.hoisted(() => ({ now: false }));
+const putBack = vi.hoisted(() => [] as string[]);
 const written = vi.hoisted(() => [] as { id: string; tags: string[] }[]);
 /** Writes made (each a view update, a flip and a sync) */
 const writes = vi.hoisted(() => ({ n: 0 }));
@@ -22,7 +36,12 @@ vi.mock('@ensydo/kernel', async (original) => ({
     id: 'copy',
     summary: { copied: 0, done: false, comments: false, files: false, assigned: false },
   }),
-  updateFilter: async (_: unknown, ...args: unknown[]) => void filterWrites.push(args),
+  updateFilter: async (_: unknown, ...args: unknown[]) => {
+    if (filterFails.now) throw new Error('disk full');
+    filterWrites.push(args);
+  },
+  trashLists: async (_: unknown, ids: string[]) => ids,
+  putBackLists: async (_: unknown, back: string[]) => void putBack.push(...back),
   updateList: async (_: unknown, _id: string, changes: Record<string, unknown>) => {
     listWrites.push(changes);
   },
@@ -174,6 +193,42 @@ describe('ListActions filters', () => {
       ['f1', { ...was, name: 'Job' }, was],
       ['f1', { description: 'Before noon' }, { description: 'Before' }],
     ]);
+  });
+});
+
+describe('ListActions.removeShowcase', () => {
+  /** The tour ended, with its filter's write failing or not: how many Undos it offered */
+  async function end(fails: boolean) {
+    for (const list of [undos, putBack, filterWrites]) list.length = 0;
+    const t = setUp();
+    const tour = { id: 'tour', name: 'Tour', kind: 'area', parent: null };
+    const inside = { id: 'dates', name: 'Dates', kind: 'list', parent: 'tour' };
+    Object.assign(t.ws.data.view, { lists: [tour, inside], filters: [{ id: 'f1' }] });
+    t.ws.data.edit = (<T>(fn: () => Promise<T>) => fn()) as never;
+    filterFails.now = fails;
+    try {
+      await t.lists.removeShowcase(tour as never);
+    } finally {
+      filterFails.now = false;
+    }
+    return t;
+  }
+
+  it('takes the lists and the filter along, and Undo brings both back', async () => {
+    const t = await end(false);
+    expect(filterWrites).toEqual([['f1', { deletedAt: expect.any(String) }]]);
+    expect(undos).toHaveLength(1);
+    await undos[0]!();
+    expect([...putBack].sort()).toEqual(['dates', 'tour']);
+    expect(filterWrites.at(-1)).toEqual(['f1', { deletedAt: null }]);
+    expect(t.nav.current).toBe('tour');
+  });
+
+  it("offers Undo for the lists when only the filter couldn't be written", async () => {
+    await end(true);
+    expect(undos).toHaveLength(1);
+    await undos[0]!();
+    expect([...putBack].sort()).toEqual(['dates', 'tour']);
   });
 });
 
