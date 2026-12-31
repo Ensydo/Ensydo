@@ -1,0 +1,8 @@
+# The release profile of the WASM builds only, on top of crates/Cargo.toml's (`cargo --config`): the
+# shim's build, the core's web binding and the size budget (dev/wasm-size.sh) read it. The server
+# and the native apps don't.
+
+# The records' types for size: the code serde makes to read them is there dozens of times, and at
+# "s" it's inlined into each: 19 KB gzipped of what the web app loads, 21 of the core (MwduwHc4).
+[profile.release.package.ensydo-types]
+opt-level = "z"
