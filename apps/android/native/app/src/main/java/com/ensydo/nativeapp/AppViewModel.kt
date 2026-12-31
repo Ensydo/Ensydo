@@ -4453,6 +4453,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (state.recoverKey != null || state.linkShown != null) state = state.copy(recoverKey = null, linkShown = null)
     }
 
+    // @feature:onboarding.get-started
+    /** An import that ran ticks off Get started's import step (the web's `getStarted.mark('import')`). */
+    private fun importRan() {
+        val at = System.currentTimeMillis()
+        screens.send { JSONObject().put("feature", "settings").put("event", "startDone").put("now", at).put("ids", JSONArray(listOf("import"))) }
+    }
+
     /** What the core says, on its thread; tests hand it a note as a closed core would. */
     @VisibleForTesting
     internal val listener = object : DriverListener {
@@ -4687,11 +4694,14 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     is SyncNote.Imported -> {
                         if (note.error != null) Log.w(TAG, "an import stopped: ${note.error}")
                         imports.end(note.lists, note.tasks, note.error)
-                        // @feature:onboarding.get-started
-                        // An import that ran ticks off Get started's import step (the web's getStarted.mark('import')).
-                        if (note.error == null) {
-                            val at = System.currentTimeMillis()
-                            screens.send { JSONObject().put("feature", "settings").put("event", "startDone").put("now", at).put("ids", JSONArray(listOf("import"))) }
+                        if (note.error == null) importRan()
+                    }
+                    // @feature:import.google-keep
+                    is SyncNote.KeepCame -> {
+                        if (note.error != null) Log.w(TAG, "an import stopped: ${note.error}")
+                        viewModelScope.launch {
+                            imports.keepMade(note.made, note.error) { from, files, tell -> attachments.attachImported(files, from::open, tell) }
+                            if (note.error == null) importRan()
                         }
                     }
                     SyncNote.Other -> Unit

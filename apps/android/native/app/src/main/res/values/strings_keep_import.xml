@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Import › Google Keep (qBqE1nsP): the web's messages for KeepImport.svelte (apps/web/messages/en.json). -->
+<resources>
+    <string name="import_keep_desc">On takeout.google.com, deselect all, select Keep and export as a zip. Then choose the zip file you get here, as it is; if Google split it into several, choose them all together.</string>
+    <string name="import_keep_not">%1$s has no notes from Google Keep in it (the zip from takeout.google.com with Keep selected).</string>
+    <plurals name="import_keep_found">
+        <item quantity="one">%d note found</item>
+        <item quantity="other">%d notes found</item>
+    </plurals>
+    <string name="import_keep_notes">Notes</string>
+    <string name="import_keep_checklists">Checklists</string>
+    <string name="import_keep_archived">Archived, into a list of their own</string>
+    <string name="import_keep_labels">Labels, kept as tags</string>
+    <string name="import_keep_pictures">Pictures</string>
+    <string name="import_keep_files">Recordings and other files</string>
+    <string name="import_keep_go">Bring them in</string>
+    <string name="import_keep_adds">It only adds. Your notes in Keep stay where they are, and what Ensydo already has isn\'t touched.</string>
+    <string name="import_keep_left">What stays out</string>
+    <string name="import_keep_left_trashed">In Keep\'s trash</string>
+    <string name="import_keep_left_empty">Notes with nothing in them</string>
+    <string name="import_keep_left_broken">Notes that can\'t be read</string>
+    <string name="import_keep_left_too_long">Too long for one note</string>
+    <string name="import_keep_left_files_off">Pictures and files: only a server can keep them</string>
+    <string name="import_keep_left_file_missing">Pictures and files missing from the export</string>
+    <string name="import_keep_left_file_too_big">Pictures and files over the server\'s limit</string>
+    <string name="import_keep_left_labels">Labels after the 20th on a note</string>
+    <string name="import_keep_left_colours">Colours of notes</string>
+    <string name="import_keep_left_formatting">Bold, headings and the like: the text comes in plain</string>
+    <string name="import_keep_left_people">Who a note was shared with: it comes in for you alone</string>
+    <string name="import_keep_left_reminders">Reminders: Google leaves out their time</string>
+    <plurals name="import_keep_done">
+        <item quantity="one">Brought in: %d note.</item>
+        <item quantity="other">Brought in: %d notes.</item>
+    </plurals>
+    <plurals name="import_keep_already">
+        <item quantity="one">%d was here already.</item>
+        <item quantity="other">%d were here already.</item>
+    </plurals>
+    <plurals name="import_keep_files_coming">
+        <item quantity="one">%d picture or file goes up in the background.</item>
+        <item quantity="other">%d pictures and files go up in the background.</item>
+    </plurals>
+    <plurals name="import_keep_files_failed">
+        <item quantity="one">%d picture or file didn\'t come in: it can\'t be read, or there\'s no room for it. Import the file again to try once more.</item>
+        <item quantity="other">%d pictures and files didn\'t come in: they can\'t be read, or there\'s no room for them. Import the file again to try once more.</item>
+    </plurals>
+    <plurals name="import_keep_progress">
+        <item quantity="one">%1$d of %2$d note</item>
+        <item quantity="other">%1$d of %2$d notes</item>
+    </plurals>
+    <plurals name="import_keep_files_progress">
+        <item quantity="one">%1$d of %2$d picture or file</item>
+        <item quantity="other">%1$d of %2$d pictures and files</item>
+    </plurals>
+    <string name="import_keep_list">Google Keep</string>
+    <string name="import_keep_archive">Google Keep archive</string>
+    <string name="import_keep_picture">Picture</string>
+</resources>
