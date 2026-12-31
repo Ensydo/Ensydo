@@ -73,6 +73,8 @@ nonisolated final class MailedCodeTests: XCTestCase {
     secret.tap()
     secret.enter(password)
     app.buttons["sign up now"].tap()
+    see(digits, "the field for the code")
+    answerPasswordQuestion(in: app)
     let mailed = try code(in: mails, to: address)
     refused(mailed == "123456" ? "654321" : "123456", boxes: true)
     type(mailed, boxes: true)
@@ -225,6 +227,7 @@ nonisolated final class MailedCodeTests: XCTestCase {
     app.buttons["sign up now"].tap()
     let digits = app.textFields["code"]
     see(digits, "the field for the code")
+    answerPasswordQuestion(in: app)
     digits.tap()
     // The sixth digit sends it.
     digits.typeText(try code(in: mails, to: address))
