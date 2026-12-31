@@ -5,10 +5,12 @@ other add "Feed the cat" --start soon:4 --remind 0 --ask-every 10
 wait 25000
 tap "~Take the tablets"
 wait 2000
-tap "~When"
-wait 2000
-tap "~Reminder"
+tap when-chip
 wait 1500
+reach tile-reminder
+tap tile-reminder
+wait 1500
+reach ask-how-often
 shot setting
 tap ask-how-often
 wait 1500
