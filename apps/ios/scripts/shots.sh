@@ -321,11 +321,26 @@ lift() { # <what happens at the lift> <busy loops> <without the listener> <times
     --predicate 'process == "druid" OR ((process == "Ensydo" OR process == "SpringBoard") AND (category CONTAINS[c] "drag" OR subsystem CONTAINS[c] "drag"))' \
     >"$out/drag-$n-$1-$2-$3.txt" 2>&1 || true
 }
-for load in 0 4; do
-  lift NO $load NO 8 0.5; lift NO $load YES 8 0.5
-  lift rows $load NO 4 0.5; lift data $load NO 4 0.5; lift block $load NO 3 0.5
-  lift NO $load NO 4 1.1
+# While a finger is down the app touches a file ten times a second. When that stops, its main thread
+# stands still: what it is doing then, at once.
+rm -f /tmp/ensydo-beat
+(
+  k=0
+  while sleep 0.1; do
+    age=$(perl -MTime::HiRes=stat,time -e '@s = stat "/tmp/ensydo-beat"; print @s && time - $s[9] > 0.6 ? 1 : 0')
+    [ "$age" = 1 ] || continue
+    pid=$(pgrep -x Ensydo | head -1) || continue
+    k=$((k + 1))
+    echo " | STILL $k at $(date +%T)"
+    sample "$pid" 2 5 -mayDie -file "$out/still-$k.txt" >/dev/null 2>&1 || true
+    rm -f /tmp/ensydo-beat
+  done
+) &
+still=$!
+for _ in 1 2 3 4 5 6; do
+  lift NO 0 NO 8 0.5; lift NO 0 YES 8 0.5
 done
+kill "$still" || true
 kill -INT "$video" || true; sleep 5
 exit 0
 if [ "$part" != pictures ]; then

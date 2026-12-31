@@ -137,6 +137,7 @@ enum Stir {
       private var beat: Timer?
       private var last = 0.0
       private var written = 0.0
+      private var told = 0.0
       private var lists: [UICollectionView] = []
 
       override func didMoveToWindow() {
@@ -196,7 +197,13 @@ enum Stir {
         if carried { log[at].carried = now }
         // Let go: what the test does next holds the main thread up too.
         let over = log[at].carried != nil && !lists.contains { $0.hasActiveDrop }
-        if over || log[at].up != nil || now - log[at].reached > 30 { beat?.invalidate() }
+        if over || log[at].up != nil || now - log[at].reached > 30 {
+          beat?.invalidate()
+          try? FileManager.default.removeItem(atPath: "/tmp/ensydo-beat")
+        } else if now - told > 0.1 {
+          told = now
+          try? Data().write(to: URL(filePath: "/tmp/ensydo-beat"))
+        }
         if carried || over || now - written > 0.5 { write() }
       }
 
