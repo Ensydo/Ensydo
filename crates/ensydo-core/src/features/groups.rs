@@ -864,6 +864,17 @@ pub(crate) struct Received {
     pub(crate) whole: bool,
 }
 
+impl Received {
+    /// The pull said that nothing waits: nothing was asked.
+    pub(crate) fn nothing() -> Self {
+        Self {
+            waiting: Waiting::default(),
+            joined: 0,
+            whole: true,
+        }
+    }
+}
+
 /// The invitations and requests about groups that wait for this user, for the invitations screen
 /// (the web's `syncGroups`, up to its keeping in step): those they said yes to already are joined
 /// first, the rest is read again and shown; one that couldn't be joined is among them.

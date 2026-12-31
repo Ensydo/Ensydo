@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 
 use ensydo_core::features::account::api::Failure;
 use ensydo_core::features::groups::{Call, CallKind, Event as GroupsEvent, GroupsOp, Outcome};
-use ensydo_core::features::sharing::InviteMode;
+use ensydo_core::features::sharing::{InviteMode, Outcome as SharingOutcome, SharingOp};
 use ensydo_core::features::sync::Event as SyncEvent;
 use ensydo_core::screens::groups::{GroupsScreen, ShareGroupsScreen};
 use ensydo_core::screens::members::Fetch;
@@ -62,6 +62,10 @@ struct World {
     sent: Vec<(String, String, Value)>,
     /// The groups the server keeps, as `GET /groups` lists them.
     groups: Vec<Value>,
+    /// The shares' tag a pull brings: empty, nothing waits.
+    shares: &'static str,
+    /// How the sharing flows ended.
+    shared: Vec<SharingOutcome>,
     /// The accounts the server finds by address.
     accounts: BTreeMap<String, Value>,
     /// No answer at all.
@@ -87,6 +91,8 @@ impl World {
             done: Vec::new(),
             sent: Vec::new(),
             groups: Vec::new(),
+            shares: "s1",
+            shared: Vec::new(),
             accounts: BTreeMap::from([
                 ("bob@x.test".into(), account(BOB, "bob@x.test", &[0x42; 32])),
                 (
@@ -158,6 +164,9 @@ impl World {
                 (None, Effect::Groups(GroupsOp::Done { call, result })) => {
                     self.done.push((call.clone(), result.clone()));
                 }
+                (None, Effect::Sharing(SharingOp::Done { result, .. })) => {
+                    self.shared.push(result.clone());
+                }
                 (None, Effect::Screens { .. }) => self.told += 1,
                 (None, _) => {}
             }
@@ -224,7 +233,7 @@ impl World {
                 more: false,
                 epoch: Some("e1".into()),
                 restart: None,
-                shares: Some("s1".into()),
+                shares: Some(self.shares.into()),
                 identity: None,
                 trash: None,
             };
@@ -243,6 +252,7 @@ impl World {
         let parts: Vec<&str> = path.split('/').collect();
         match (method, parts.as_slice()) {
             ("GET", ["", "groups"]) => (200, json!({ "groups": self.groups, "invites": [] })),
+            ("GET", ["", "shares"]) => (200, json!({ "shares": [], "requests": [] })),
             ("GET", ["", "instance"]) => {
                 (200, json!({ "discovery": true, "shareInvites": "admin" }))
             }
@@ -1080,4 +1090,35 @@ fn a_quiet_second_housekeeping_run_leaves_the_groups_alone() {
     assert_eq!(w.asked(), 1, "the first run");
     refresh(&mut w);
     assert_eq!(w.asked(), 1, "nothing changed: no /groups");
+}
+
+/// The invitations asked for (the Android app does in every background run, on a new core,
+/// AbsnXt3G): the server is asked nothing when the pull said that nothing waits, and that is
+/// known then, not left open.
+#[test]
+fn invitations_ask_the_server_nothing_when_nothing_waits() {
+    for (tag, asked) in [("", 0), ("s1", 1)] {
+        let mut w = World::new();
+        w.shares = tag;
+        w.event(Event::Sync(SyncEvent::Sync { now: NOW }));
+        w.sent.clear();
+        w.shared.clear();
+        w.event(Event::Sharing(
+            ensydo_core::features::sharing::Event::ReceiveShares {
+                now: NOW,
+                ask: Some(0),
+            },
+        ));
+        assert_eq!(w.asked(), asked, "tag {tag:?}");
+        if tag.is_empty() {
+            assert_eq!(w.sent, vec![], "nothing else either");
+            let [SharingOutcome::Received { groups, .. }] = &w.shared[..] else {
+                panic!("one end: {:?}", w.shared)
+            };
+            assert_eq!(
+                groups,
+                &Some(ensydo_core::features::groups::Waiting::default())
+            );
+        }
+    }
 }
