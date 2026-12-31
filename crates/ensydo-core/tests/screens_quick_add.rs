@@ -42,6 +42,7 @@ fn view() -> ViewData {
             me: Some("u1"),
             watched: &IndexMap::new(),
             owners: &ListOwners::default(),
+            german: false,
         },
     )
 }

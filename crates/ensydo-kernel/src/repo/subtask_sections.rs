@@ -36,7 +36,7 @@ fn hlc_at(ms: u64) -> String {
 
 /// `justAfter`: just after `previous` (or the very first time, for a value never set), from
 /// `device`: newer than the value it replaces, older than any edit since.
-fn just_after(previous: &str, device: &str) -> Result<String> {
+pub(super) fn just_after(previous: &str, device: &str) -> Result<String> {
     if previous.is_empty() {
         return Ok(format_hlc(&HlcParts {
             wall: 1,

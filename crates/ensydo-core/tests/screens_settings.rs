@@ -49,6 +49,7 @@ fn the_settings_screen_is_the_webs() {
             me: fx["me"].as_str(),
             watched: &watched,
             owners: &ListOwners::default(),
+            german: false,
         },
     );
     let cases = fx["cases"].as_array().unwrap();
@@ -106,6 +107,7 @@ fn a_note_swipes_only_what_fits_a_note() {
             me: None,
             watched: &IndexMap::new(),
             owners: &ListOwners::default(),
+            german: false,
         },
     );
     let fields = json!({ "swipeRight": "tomorrow", "swipeLeft": "menu" });
@@ -173,6 +175,7 @@ fn the_sections_are_the_webs_in_its_order_and_search_finds_their_settings() {
             me: None,
             watched: &IndexMap::new(),
             owners: &ListOwners::default(),
+            german: false,
         },
     );
     let s = serde_json::to_value(build(&view, None)).unwrap();
@@ -337,6 +340,7 @@ fn the_detail_actions_shown_are_the_chosen_ones_in_the_rows_order() {
             me: Some("u1"),
             watched: &IndexMap::new(),
             owners: &ListOwners::default(),
+            german: false,
         },
     );
     let s = build(&view, None);

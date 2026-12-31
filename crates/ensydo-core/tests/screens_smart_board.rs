@@ -46,6 +46,7 @@ fn view(f: &Value) -> ViewData {
             me: Some("u1"),
             watched: &watched,
             owners: &ListOwners::default(),
+            german: false,
         },
     )
 }
@@ -581,6 +582,7 @@ fn the_native_apps_sample_is_the_cores_today_board() {
             me: Some("u1"),
             watched: &watched,
             owners: &ListOwners::default(),
+            german: false,
         },
     );
     let board =

@@ -67,6 +67,7 @@ pub(super) struct Live {
     /// The habits that show, by ID
     habits: BTreeMap<String, Obj>,
     inbox_name: String,
+    german: bool,
     me: Option<String>,
     watched: IndexMap<String, Option<String>>,
     owners: ListOwners,
@@ -365,6 +366,7 @@ impl ViewBuilder {
                 kids,
                 habits,
                 inbox_name: options.inbox_name.to_owned(),
+                german: options.german,
                 me: options.me.map(str::to_owned),
                 watched: options.watched.clone(),
                 owners: options.owners.clone(),
@@ -389,6 +391,15 @@ impl ViewBuilder {
                 }
             }
             options.inbox_name.clone_into(&mut live.inbox_name);
+        }
+        if live.german != options.german {
+            let shops = live.view.all_lists.iter();
+            let grouped = |l: &ListOut| {
+                let sections = l.fields.get("sections").and_then(Value::as_array);
+                sections.is_some_and(|s| s.iter().any(|s| s.get("group").is_some()))
+            };
+            (dirty.list_fields).extend(shops.filter(|(_, l)| grouped(l)).map(|(id, _)| id.clone()));
+            live.german = options.german;
         }
         if dirty.lists || live.owners != *options.owners {
             if live.owners != *options.owners {
@@ -662,7 +673,7 @@ impl ViewBuilder {
                 continue;
             };
             let inbox = (live.inboxes.contains(id)).then_some(live.inbox_name.as_str());
-            let fields = self.list_fields(id, meta, parent, inbox);
+            let fields = self.list_fields(id, meta, parent, inbox, live.german);
             let trashed = |f: &Obj| truthy(f.get("deletedAt"));
             match view.all_lists.get_mut(id) {
                 Some(l) => {

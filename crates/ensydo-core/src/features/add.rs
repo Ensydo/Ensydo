@@ -989,6 +989,7 @@ async fn stored_list(
             me: cx.me.as_deref(),
             watched: &watched,
             owners: &ListOwners::default(),
+            german: false,
         },
     );
     Ok(shown_list(&view, list_id).map(|l| list_end(&view, l, cutoff)))

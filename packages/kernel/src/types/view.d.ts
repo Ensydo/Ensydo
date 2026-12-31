@@ -123,6 +123,8 @@ export interface Section {
   listId: string;
   name: string;
   order: string;
+  /** In a shopping list: the group of the shop it is ("dairy"), whatever it's called */
+  group?: string;
 }
 export interface List {
   id: string;
@@ -164,6 +166,8 @@ export interface List {
    * its routine shows on the Routines page
    */
   forRoutine: boolean;
+  /** A shopping list: what's added goes under its group. Only there when it is one. */
+  shopping?: true;
 }
 /** Someone's profile: what they chose to show others (all optional) */
 export interface Profile {
@@ -326,6 +330,8 @@ export interface ViewOptions {
    * default the space of the first personal-only record (settings, placements, ...)
    */
   me?: () => string | null;
+  /** Whether the app speaks German: a shopping list's groups are named in it (default: no) */
+  german?: () => boolean;
   /**
    * (6p0xZrPZ) The lists this user only watches (a viewer), each with whose track an Each-of-us
    * habit there shows (its owner; null: none): their habits are shown, not done

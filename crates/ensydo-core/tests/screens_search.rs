@@ -73,6 +73,7 @@ fn search_with(
             me: Some("u1"),
             watched: &watched,
             owners: &ListOwners::default(),
+            german: false,
         },
     );
     let cx = Cx {
