@@ -20,6 +20,7 @@ import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.ReminderActions
+import com.ensydo.nativeapp.widget.GlancePlace
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
@@ -40,9 +41,9 @@ data class TodayCount(val count: Int, val until: Long?) {
     }
 }
 
-/** The app's new task card for the Inbox, asked for from outside it ([OldIntents.NewTask]): [text] is typed in it already. */
+/** The app's new task card for the Inbox or [place] (a widget's), asked for from outside it ([OldIntents.NewTask]): [text] is typed in it already. */
 @Immutable
-data class QuickAddAsk(val text: String = "", val nonce: Long = System.nanoTime())
+data class QuickAddAsk(val text: String = "", val place: GlancePlace? = null, val nonce: Long = System.nanoTime())
 
 /**
  * The quick-add notification (capture.quick-add-notification, the Capacitor app's QuickAdd.kt): a

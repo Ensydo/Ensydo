@@ -8,6 +8,7 @@ import com.ensydo.nativeapp.lock.AppLock
 import com.ensydo.nativeapp.movein.MoveTrace
 import com.ensydo.nativeapp.widget.GlanceBook
 import com.ensydo.nativeapp.widget.GlanceWatch
+import com.ensydo.nativeapp.widget.ListGlanceWatch
 import com.ensydo.nativeapp.core.LostStores
 import com.ensydo.nativeapp.core.LostStoreException
 import com.ensydo.nativeapp.core.Aside
@@ -1351,6 +1352,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** The Today widget's tasks, while the app's core is open. */
     // @feature:capture.today-widget
     private val glanceWatch = GlanceWatch(getApplication(), screens, unlockedNow, viewModelScope, alarmWork)
+
+    /** The list widgets', and the lists there are to choose from. */
+    // @feature:capture.list-widget
+    private val listGlanceWatch = ListGlanceWatch(getApplication(), screens, unlockedNow, syncedOnce, viewModelScope, alarmWork)
 
     /** What a sync just brought in to tell: a card in view, notifications out of it. */
     // @feature:updates.shared-notices @feature:updates.own-devices
@@ -6831,6 +6836,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         alarmsWatch.close()
         todayCountWatch.close()
         glanceWatch.close()
+        listGlanceWatch.close()
         watchWatch?.close()
         activity.close()
         alarmWork.shutdown()
