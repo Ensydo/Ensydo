@@ -11,6 +11,7 @@ import {
   syncNow,
   tasks,
   addTask,
+  withServiceWorker,
 } from './helpers';
 
 /*
@@ -84,7 +85,9 @@ async function clearName(page: Page) {
 
 // @feature:share.invitation-notices
 test('a push for a new invitation shows a notification that names nobody', async ({ browser }) => {
-  const { ctx, page } = await device(browser, `e2e-inv-push-${Date.now()}`);
+  const ctx = await browser.newContext(withServiceWorker);
+  const page = await ctx.newPage();
+  await setUp(page, `e2e-inv-push-${Date.now()}`);
   const origin = new URL(page.url()).origin;
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   const sw = ctx.serviceWorkers()[0]!;
