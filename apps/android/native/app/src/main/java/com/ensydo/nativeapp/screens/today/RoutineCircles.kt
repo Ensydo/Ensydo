@@ -148,7 +148,7 @@ internal fun RoutineCircles(
             NoneDueRow(taps.add, none, onClose, plus)
             return@Column
         }
-        val order = steadyOrder(routines)
+        val order = steadyOrder(routines, plus)
         // (The row scrolls under the screen's edges, starting where the page's rows do.)
         val margin = LocalListMargin.current
         val inset = INSET + margin
@@ -207,17 +207,32 @@ internal fun todayBelow(r: ListRoutine): RoutineSpot? = RoutineSpot.Beside(r.id,
 
 /** [routines] in the order they were first shown in: the core puts done ones last, but a circle doesn't move under the finger. */
 @Composable
-private fun steadyOrder(routines: List<ListRoutine>): List<ListRoutine> {
+private fun steadyOrder(routines: List<ListRoutine>, plus: Chrome?): List<ListRoutine> {
     val kept = remember { arrayOf(emptyList<String>()) }
-    return remember(routines) { steady(kept[0], routines).also { now -> kept[0] = now.map { it.id } } }
+    return remember(routines) { steady(kept[0], routines, plus?.routineBeside) { plus?.routineBeside = null }.also { now -> kept[0] = now.map { it.id } } }
 }
 
-/** [now] with those of [before] in their old order, and each new one after the one the core has it after. */
-internal fun steady(before: List<String>, now: List<ListRoutine>): List<ListRoutine> {
+/**
+ * [now] with those of [before] in their old order, and each new one after the one the core has it
+ * after. The one made where + was let go stands by the routine it was let go by ([beside]): a circle
+ * ticked since stands elsewhere than in the core's order, whose place alone doesn't say. [stood]: it
+ * does now, so the next new one isn't it.
+ */
+internal fun steady(before: List<String>, now: List<ListRoutine>, beside: RoutineSpot.Beside? = null, stood: () -> Unit = {}): List<ListRoutine> {
     val byId = now.associateBy { it.id }
     val out = before.mapNotNullTo(ArrayList(now.size)) { byId[it] }
     val old = before.toSet()
-    now.forEachIndexed { i, r -> if (r.id !in old) out.add(if (i == 0) 0 else out.indexOfFirst { it.id == now[i - 1].id } + 1, r) }
+    now.forEachIndexed { i, r ->
+        if (r.id in old) return@forEachIndexed
+        // (The core has the one made there right by it, too.)
+        val by = beside?.takeIf { now.getOrNull(if (it.before) i + 1 else i - 1)?.id == it.routine }
+        val at = by?.let { b -> out.indexOfFirst { it.id == b.routine } } ?: -1
+        when {
+            by != null && at >= 0 -> { out.add(if (by.before) at else at + 1, r); stood() }
+            i == 0 -> out.add(0, r)
+            else -> out.add(out.indexOfFirst { it.id == now[i - 1].id } + 1, r)
+        }
+    }
     return out
 }
 
