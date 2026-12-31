@@ -52,6 +52,8 @@ class SheetNav(
     val done: () -> Unit,
     /** The whole sheet closes: the work goes on elsewhere. */
     val close: () -> Unit,
+    /** Task `id` opens in place of the one whose menu this is, once that one's card has closed. */
+    val openTask: (id: String) -> Unit = {},
 )
 
 /** One page of a sheet: its head and what's picked on it. Each tap is saved at once; there's no ✓ and no Save. */
