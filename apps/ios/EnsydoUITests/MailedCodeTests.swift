@@ -146,6 +146,19 @@ nonisolated final class MailedCodeTests: XCTestCase {
     return ""
   }
 
+  /// Types `text` in place of `wrong`, which is in the field. Emptied first: a tap may leave the
+  /// cursor before the text, where deleting does nothing.
+  @MainActor private func retype(_ wrong: String, as text: String, in field: XCUIElement) {
+    func left() -> Bool { (field.value as? String)?.contains(wrong) == true }
+    XCTAssert(left(), "it's not in the field: \(wrong)")
+    for _ in 0..<5 where left() {
+      field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+      field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: wrong.count))
+    }
+    XCTAssertFalse(left(), "it can't be deleted: \(wrong)")
+    field.typeText(text)
+  }
+
   // @feature:account.forgot-password
   // @feature:account.reset-recovery-key
   // @feature:account.start-over
@@ -241,8 +254,7 @@ nonisolated final class MailedCodeTests: XCTestCase {
     asked.typeText("ABCD")
     app.buttons["Continue"].tap()
     see(app.staticTexts["problem"], "that it's not the key")
-    asked.tap()
-    asked.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + key)
+    retype("ABCD", as: key, in: asked)
     app.buttons["Continue"].tap()
     newPassword("another Long one 43")
     see(app.buttons["check Kept through a reset"], "the task from before")
