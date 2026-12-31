@@ -284,7 +284,7 @@ struct SignInView: View {
         flow.form.server = Self.firstServer
         leaveServer()
       }
-      .frame(maxWidth: .infinity)
+      .centered
     }
   }
 
@@ -367,6 +367,7 @@ struct SignInView: View {
       }
       TextAction("Another address", quiet: true) { back(to: .signUp) }
     }
+    .multilineTextAlignment(.center)
     .frame(maxWidth: .infinity)
   }
 
@@ -399,7 +400,7 @@ struct SignInView: View {
         flow.form.code = ""
         go(.code(backup: true))
       }
-      .frame(maxWidth: .infinity)
+      .centered
     }
   }
 
@@ -425,7 +426,7 @@ struct SignInView: View {
     FormError(words: problem)
     FormButton("Send link", busy: busy, action: sendForgot)
       .disabled(!email.contains("@") || Self.url(server) == nil)
-    TextAction("I already have the link") { go(.sent(asked: true)) }.frame(maxWidth: .infinity)
+    TextAction("I already have the link") { go(.sent(asked: true)) }.centered
   }
 
   @ViewBuilder private func sent(_ asked: Bool) -> some View {
@@ -440,7 +441,7 @@ struct SignInView: View {
     TextAction(asked ? "Send a new link" : "Send it again") {
       if asked { back(to: .forgot) } else { sendForgot() }
     }
-    .frame(maxWidth: .infinity)
+    .centered
   }
 
   private func sendForgot() {
@@ -477,7 +478,7 @@ struct SignInView: View {
     FormText(
       "No recovery key and no other device? Then nobody can open your tasks again. You can reset your password and start over with an empty account."
     )
-    TextAction("Reset your password") { back(to: .forgot) }.frame(maxWidth: .infinity)
+    TextAction("Reset your password") { back(to: .forgot) }.centered
   }
 
   private func sendKey() {
