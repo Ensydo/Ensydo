@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -118,10 +119,10 @@ class WhenPanel {
         if (up == 0f) free else min(free, lerpF(free, h - covered - (2 * GAP) * px - height, up.coerceAtMost(1f)))
 }
 
-/** [panel] as it's drawn, over the card: [onMore] opens the rest, in the sheet, [onTight] the small sheet, when it doesn't fit any more. [room]: the column the card is in. */
+/** [panel] as it's drawn, over the card: [onMore] opens the rest, in the sheet, [onTight] the small sheet, when it doesn't fit any more; each gets the words still in its field. [room]: the column the card is in. */
 // @feature:tasks.due-date
 @Composable
-fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit: (WhenEdit) -> Unit, read: suspend (String) -> WhenReading?, onMore: () -> Unit, onTight: () -> Unit) {
+fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit: (WhenEdit) -> Unit, read: suspend (String) -> WhenReading?, onMore: (String) -> Unit, onTight: (String) -> Unit) {
     val motion = LocalMotion.current
     val shown = panel.open && model != null
     LaunchedEffect(shown) {
@@ -132,12 +133,15 @@ fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit:
     val m = rememberHeld(shown, model)
     if (m == null || (!shown && panel.up == 0f)) return
     BackHandler(enabled = panel.open) { panel.close() }
-    // A tap beside it only closes it.
+    val typed = rememberTypedDate()
+    val edit by rememberUpdatedState(onEdit)
+    // A tap beside it only closes it, and goes on with the task: a date typed by then is meant.
     if (panel.open) {
         Box(
             Modifier.fillMaxSize().testTag("when-panel-beside").pointerInput(panel) {
                 awaitEachGesture {
                     awaitFirstDown().consume()
+                    typed.take { edit(it) }
                     panel.close()
                     do {
                         val e = awaitPointerEvent()
@@ -148,14 +152,13 @@ fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit:
         )
     }
     val focus = LocalFocusManager.current
-    val toSheet = { open: () -> Unit ->
+    val toSheet = { open: (String) -> Unit ->
         // The keyboard goes once, here: given back its focus the title would bring it up again under the sheet.
         focus.clearFocus()
         panel.typing = false
         panel.close()
-        open()
+        open(typed.text)
     }
-    val typed = rememberTypedDate()
     val more = {
         typed.take(onEdit)
         toSheet(onMore)
