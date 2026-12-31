@@ -3043,6 +3043,16 @@
         }
       }
     },
+    "Add %@ again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wieder hinzufügen"
+          }
+        }
+      }
+    },
     "Add %@ to all of %@ instead": {
       "localizations": {
         "de": {
@@ -15381,6 +15391,36 @@
         }
       }
     },
+    "Shopping list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einkaufsliste"
+          }
+        }
+      }
+    },
+    "Shopping list off": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einkaufsliste aus"
+          }
+        }
+      }
+    },
+    "Shopping list on": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einkaufsliste an"
+          }
+        }
+      }
+    },
     "Show": {
       "localizations": {
         "de": {
@@ -19849,6 +19889,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Du hast „%@“ verlassen"
+          }
+        }
+      }
+    },
+    "You often buy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das kaufst du oft"
           }
         }
       }

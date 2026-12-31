@@ -51,7 +51,8 @@ struct ListPage: View {
 
   private var from: AddedFrom {
     if model.shown.model?.area == true { return .area }
-    if board != nil, let section { return .section(section, list: place.id) }
+    // A shopping list finds the group itself.
+    if let board, !board.isShopping, let section { return .section(section, list: place.id) }
     return .list(place.id)
   }
 
@@ -180,6 +181,9 @@ struct ListPage: View {
           guard items.first == AddedFrom.plus else { return }
           spot = list.adding(before: to, of: lines)
         }
+        if !model.narrowed, !picking.on, !list.oftenBought.isEmpty {
+          OftenBought(titles: list.oftenBought) { session.buyAgain($0, in: list.id) }
+        }
         PageEdge(Jump.bottom)
       } else {
         PageLoading()
@@ -242,7 +246,7 @@ struct ListPage: View {
         if head.kind == "completed" {
           Heading(String(localized: "Completed"), hint: "\(one.count)")
         } else if head.kind == "section", let id = head.id {
-          Heading(title: Words.name(head.name ?? ""), mark: { EmptyView() }) {
+          Heading(title: Words.name(head.name ?? ""), mark: { ShoppingMark(group: head.group) }) {
             SectionMenu(id: id, head: head)
           }
         } else {

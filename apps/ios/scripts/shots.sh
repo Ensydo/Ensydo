@@ -217,6 +217,7 @@ calendar-layers testCalendarLayers
 routine-layers testRoutineLayers 80
 comments testComments 70
 sharing-to-it testSharingToIt 120
+shopping-list testShoppingList 120
 tile testTileByTheApp
 words-in-files testWordsInFiles 90
 favourites testFavourites

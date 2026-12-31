@@ -81,6 +81,8 @@ public struct Undoable: Hashable, Sendable {
   public private(set) var names: [String] = []
   /// To the archive, not out of it.
   public let archived: Bool
+  /// Turned on, not off: a shopping list.
+  public private(set) var on = false
   /// A repeating task's next date, once it moved on; the date a dropped one took.
   public let next: DateFact?
   /// The priority a dropped task took.
@@ -252,6 +254,7 @@ public struct Undoable: Hashable, Sendable {
     into = toast["into"]?.string
     routine = nil
     purge = nil
+    on = toast["on"]?.bool ?? false
     if kind == "restoredToInbox" { restored = toast["task"]?.string }
   }
 }
@@ -2387,6 +2390,17 @@ public final class Session {
   /// `list`, `board` or `notebook`: the user's own choice, on all their devices.
   public func setLayout(_ list: String, to layout: String) {
     send("lists", "setListLayout", ["id": .string(list), "layout": .string(layout)])
+  }
+
+  // @feature:lists.shopping
+  /// What's added to it goes under its group, by a list of words on this device. The groups are
+  /// sections, which stay when it's turned off.
+  public func setShopping(_ list: String, _ on: Bool) {
+    send("lists", "setShopping", ["id": .string(list), "on": .bool(on)])
+  }
+  /// One of `oftenBought`: on the list again.
+  public func buyAgain(_ title: String, in list: String) {
+    send("lists", "buyAgain", ["list": .string(list), "title": .string(title)])
   }
 
   /// How much of what others do in it the user is told (`ListScreen.notify`).

@@ -81,6 +81,8 @@ public final class Listing<Model: Viewed> {
   @ObservationIgnored private let kept: UserDefaults
   /// The one that's running.
   @ObservationIgnored private weak var screen: ScreenModel<Model>?
+  /// How it was shown before it became a shopping list.
+  @ObservationIgnored private var regrouped: Regrouped?
 
   private static var defaultView: String { "lists look" }
   private static var foldedSubtasks: String { "folded subtasks" }
@@ -121,6 +123,7 @@ public final class Listing<Model: Viewed> {
     screen.onModel = { [weak self] in
       guard let self else { return }
       shown = .model($0)
+      if let list = $0 as? ListScreen { shoppingSeen(list) }
       if self.narrowed != narrowed { self.narrowed = narrowed }
     }
     screen.onMissing = { [weak self] in self?.shown = .missing }
@@ -205,6 +208,22 @@ public final class Listing<Model: Viewed> {
     look.defaultView = view
   }
 
+  /// No longer a shopping list, it's shown as before, unless that was changed since.
+  private func shoppingSeen(_ list: ListScreen) {
+    guard let was = regrouped else { return }
+    if list.isShopping {
+      regrouped?.seen = true
+    } else if was.seen {
+      regrouped = nil
+      if look.view == was.set.view, look.notebook == was.set.notebook {
+        change {
+          $0.view = was.before.view
+          $0.notebook = was.before.notebook
+        }
+      }
+    }
+  }
+
   private func change(_ edit: (inout ListLook) -> Void) {
     edit(&look)
     var own = look
@@ -251,6 +270,29 @@ extension BoardModel where Shown == Board {
 extension BoardModel where Shown == AreaBoard {
   public convenience init(area id: String, _ hub: ScreenHub) {
     self.init(hub) { .areaBoard(id, $0) }
+  }
+}
+
+private struct Regrouped {
+  let before: ListLook
+  let set: ListLook
+  /// The core said it's a shopping list.
+  var seen = false
+}
+
+// @feature:lists.shopping
+extension Listing where Model == ListScreen {
+  /// A shopping list's groups are sections: one grouped another way shows them from now on. Undo
+  /// puts back how it was shown.
+  public func setShopping(_ on: Bool, in session: Session) {
+    guard let list = shown.model else { return }
+    regrouped = nil
+    if on, list.options.group != "section" {
+      let before = look
+      choose("group", "section")
+      regrouped = Regrouped(before: before, set: look)
+    }
+    session.setShopping(list.id, on)
   }
 }
 
