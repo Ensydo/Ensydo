@@ -30,6 +30,8 @@ export function sidebarWidth(w: number | null | undefined): number {
  * at 18 and the browsers' next one up is 20: those of the app alone leave it as it is.
  */
 export const sidebarScale = (rem: number) => (rem >= 20 ? rem / 16 : 1);
+/** The px a width is shown at (whole ones, as the boxes are measured; #boot-shell does the same) */
+export const shownWidth = (w: number, scale: number) => Math.round(w * scale);
 
 /** Where a drag that started at `from` is with the pointer `dx` px further: a width, or folded. */
 export function draggedWidth(from: number, dx: number): number | 'fold' {

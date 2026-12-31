@@ -129,7 +129,7 @@
           if (darkBg) html.dataset.darkBg = darkBg;
           // The sidebar's width as dragged (lib/sidebar-width.ts), for the outline below
           const side = JSON.parse(localStorage.getItem('ensydo:sidebar-w') ?? 'null');
-          if (typeof side === 'number') html.style.setProperty('--boot-side', `${side}px`);
+          if (typeof side === 'number') html.style.setProperty('--boot-side', String(side));
           // Folded to its strip of icons (prefs.sidebarOpen), for the outline below
           if (JSON.parse(localStorage.getItem('ensydo:sidebar-open') ?? 'true') === false)
             html.dataset.bootFolded = '';
