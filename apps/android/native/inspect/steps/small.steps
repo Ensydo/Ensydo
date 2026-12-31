@@ -29,6 +29,9 @@ wait 1000
 tap when-chip
 wait 1300
 shot when
+tap when-more
+wait 900
+shot when-whole
 swipe 50%,80% 50%,35%
 wait 900
 shot when-end
