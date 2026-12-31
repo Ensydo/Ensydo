@@ -153,13 +153,23 @@ extension Session {
 
   /// The account was started over: what waits here for its log-in is of the data that was deleted.
   func dropEnded(of email: String, on server: URL) {
-    for old in ended
-    where old.email?.lowercased() == email.lowercased()
-      && old.server.map(Self.name(of:)) == Self.name(of: server)
-    {
+    for old in endedOnes(of: email, on: server) {
       remove(old)
       forgetEnded(old.store)
     }
+  }
+
+  private func endedOnes(of email: String, on server: URL) -> [Profile] {
+    ended.filter {
+      $0.email?.lowercased() == email.lowercased()
+        && $0.server.map(Self.name(of:)) == Self.name(of: server)
+    }
+  }
+
+  /// Whether starting over deletes something on this phone too: said before.
+  // @feature:account.start-over
+  public func waits(for reset: PasswordReset) -> Bool {
+    !endedOnes(of: reset.email, on: reset.server).isEmpty
   }
 
   /// A server's address, however it was typed.

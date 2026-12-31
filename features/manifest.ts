@@ -78,7 +78,6 @@ export const FEATURES: Feature[] = [
   { id: 'admin.invitations', title: 'Admin invites people, sees, resends and withdraws invitations', web: 'done', android: 'n/a:admin server screen', ios: 'n/a:admin server screen' },
   { id: 'admin.invite-requests', title: 'Admin sees people others asked to invite', web: 'done', android: 'n/a:admin server screen', ios: 'n/a:admin server screen' },
   { id: 'admin.people', title: 'Admin manages people: roles, block, free sync, storage, delete', web: 'done', android: 'n/a:admin server screen', ios: 'n/a:admin server screen' },
-  // iOS keeps the unreadable data beside the new one, but neither a log-in nor the recovery key opens it yet.
   { id: 'app.lost-key', title: 'Tasks whose key the phone has lost stay, and a log-in or the recovery key opens them again', web: 'n/a:only an Android phone has a Keystore that loses its key', android: 'done', ios: 'done' },
   { id: 'app.move-in', title: 'The update from the old Android app takes over its data by itself', web: 'n/a:only the Android app is replaced', android: 'partial:s0w7UGSM', ios: 'n/a:only the Android app is replaced' },
   { id: 'areas.archive-delete', title: 'Archive or delete an area, choosing what happens to its lists', web: 'done', android: 'done', ios: 'done' },
