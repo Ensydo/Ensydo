@@ -380,7 +380,7 @@
 {/if}
 
 {#snippet dayEditor(e: NonNullable<typeof edited>)}
-  <RoutineAmount {habit} date={e.date} onchange={(c) => onday?.(e.date, c)} />
+  <RoutineAmount {habit} date={e.date} open={!!editing} onchange={(c) => onday?.(e.date, c)} />
 {/snippet}
 
 {#if onday && edits}
