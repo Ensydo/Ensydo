@@ -17,6 +17,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -47,7 +48,9 @@ import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.PasskeyHost
 import com.ensydo.nativeapp.feedback.Crashes
 import com.ensydo.nativeapp.lock.AppLock
+import com.ensydo.nativeapp.lock.AppShade
 import com.ensydo.nativeapp.lock.CoverLook
+import com.ensydo.nativeapp.lock.HeldIntents
 import com.ensydo.nativeapp.lock.LocalLockControl
 import com.ensydo.nativeapp.lock.LockGate
 import com.ensydo.nativeapp.lock.LockHost
@@ -160,6 +163,7 @@ class MainActivity : ComponentActivity() {
         // What started the app; not again when the activity is only made anew (a rotation), unless it still waits for the lock.
         val waits = savedInstanceState?.let(::heldIn)
         if (savedInstanceState == null || waits == true) take(intent, started = true)
+        waiting.known = true
         // A crash ends the process: noted, and told of once at the next start (the crash card).
         Crashes.install(this)
         if (savedInstanceState == null) lifecycleScope.launch(Dispatchers.IO) { Crashes.check(applicationContext) }
@@ -177,13 +181,14 @@ class MainActivity : ComponentActivity() {
         LegacyLanguage.shown(this)
         ViewModelProvider(this)[AppViewModel::class.java].languageShown()
         // Settings › Text size on top of the system's font scale, for every window the app opens:
-        // setContent draws into this view.
+        // the app is drawn into this view.
         val textScale = TextScaleContext(this)
         val root = ComposeView(textScale)
-        setContentView(root)
+        val shade = AppShade(this).also { it.addView(root) }
+        setContentView(shade)
         keepClearOfSides(findViewById(android.R.id.content))
         // Not before it's unlocked: until then what a saved state and other apps' results bring is kept for it.
-        compose = { setContent {
+        compose = { root.setContent {
             val vm = viewModel<AppViewModel>()
             // The synced settings, as the core publishes them: the page colours go into this
             // device's copies, which the theme applies (and the next start's first frame has).
@@ -265,16 +270,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
         } }
-        lockHost.attach(lock, root, gate, CoverLook(appearance.state, ::dress))
+        lockHost.attach(lock, shade, gate, CoverLook(appearance.state, ::dress))
     }
 
     /** Draws the app into the window; null once it does. */
     private var compose: (() -> Unit)? = null
 
-    /** An intent that waits for the lock; [started]: the app started with it. */
-    private class Held(val intent: Intent, val started: Boolean)
-
-    private val held = ArrayList<Held>()
+    private val waiting: HeldIntents by viewModels()
+    private val held get() = waiting.all
 
     /** Unlocked: what waited for it goes on. */
     private fun opened() {
@@ -342,17 +345,19 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         if (moving) outState.putBoolean(MOVING, true)
         if (held.isEmpty()) return
-        // A link may be a sign-in's one-time code: it isn't written down. Android keeps the one that started the app itself.
-        outState.putBoolean(LINK_WAITS, held.any { it.started && it.intent.action == Intent.ACTION_VIEW })
-        val rest = held.filter { it.intent.action != Intent.ACTION_VIEW }
+        // A link with a code in it isn't written down. Android keeps the one that started the app itself.
+        val (rest, codes) = held.partition { it.writable }
+        outState.putBoolean(LINK_WAITS, codes.any { it.started })
         outState.putParcelableArrayList(HELD, ArrayList(rest.map { it.intent }))
         outState.putBooleanArray(HELD_STARTED, rest.map { it.started }.toBooleanArray())
     }
 
     /** Takes back what waited for the lock as the activity went; whether the link that started the app does too. */
     private fun heldIn(state: Bundle): Boolean {
+        // (Only the activity was made anew, a rotation: all of it is still here.)
+        if (waiting.known) return false
         val started = state.getBooleanArray(HELD_STARTED) ?: BooleanArray(0)
-        BundleCompat.getParcelableArrayList(state, HELD, Intent::class.java)?.forEachIndexed { i, it -> held += Held(it, started.getOrElse(i) { false }) }
+        BundleCompat.getParcelableArrayList(state, HELD, Intent::class.java)?.forEachIndexed { i, it -> held += HeldIntents.Held(it, started.getOrElse(i) { false }) }
         return state.getBoolean(LINK_WAITS)
     }
 
@@ -387,7 +392,7 @@ class MainActivity : ComponentActivity() {
     /** What [intent] brings: a share is kept at once, whatever else it asks for waits while the app is locked. */
     private fun take(intent: Intent?, started: Boolean = false) {
         if (intent == null || takeShare(intent)) return
-        if (lock.locked.value) held += Held(intent, started) else follow(intent, started)
+        if (lock.locked.value) held += HeldIntents.Held(intent, started) else follow(intent, started)
     }
 
     private fun follow(intent: Intent, started: Boolean) {
@@ -488,11 +493,12 @@ class MainActivity : ComponentActivity() {
     private fun forResult(code: Int, start: () -> Unit) {
         val lets = code >= 0 && ::lock.isInitialized && !lockHost.startsPage
         if (lets) lock.leavesForResult()
+        var started = false
         try {
             start()
-        } catch (e: RuntimeException) {
-            if (lets) lock.staysAfterAll()
-            throw e
+            started = true
+        } finally {
+            if (lets && !started) lock.staysAfterAll()
         }
     }
 
