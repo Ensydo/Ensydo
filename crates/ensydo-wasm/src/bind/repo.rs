@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::repo::items::{self, AlongTask, CopyIds, Moved, RandomIds};
-use ensydo_kernel::repo::{self, acts, complete, lists, write};
+use ensydo_kernel::repo::{self, acts, complete, gone, lists, write};
 use ensydo_kernel::sync::engine::EngineError;
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -415,6 +415,15 @@ pub fn create_item(
             .map_err(on(&e))?;
         Ok(id.into())
     }))
+}
+
+/// `addedAs(engine, id)`
+#[wasm_bindgen(js_name = "repo_items__addedAs")]
+pub fn added_as(engine: &SyncEngineJs, id: String) -> js_sys::Promise {
+    run(engine, |e| async move {
+        let there = gone::added_as(&e, &id).await.map_err(on(&e))?;
+        Ok(there.map_or(JsValue::UNDEFINED, JsValue::from))
+    })
 }
 
 /// `itemPayload(me, values, t)`

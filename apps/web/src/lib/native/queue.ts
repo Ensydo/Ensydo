@@ -16,6 +16,7 @@ import {
   type LocalRecord,
   type SyncEngine,
 } from '@ensydo/kernel';
+import { addedBefore } from '../added-before';
 import { localDate } from '../dates';
 import { parseMarks, parseQuickAdd, silentReading } from '../quickadd';
 import { reportError } from '../report';
@@ -199,7 +200,7 @@ export async function add(
   const queued = queuedStart(e);
   const start = queued ? dueOf(queued) : q.when;
   // Added once only, also if the queue's ack got lost after a crash mid-way
-  if (e.id && (await engine.storage.get(e.id))) return 'done';
+  if (e.id && (await addedBefore(engine, e.id))) return 'done';
   const values = {
     // A date picked in the dialog wins, and the date words stay then, as in the app.
     ...withLink(

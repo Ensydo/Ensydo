@@ -5,6 +5,7 @@ import {
   generateKey,
   localCrypto,
   MemoryStorage,
+  moveTree,
   newId,
   NUDGE_ITEM,
   orderBetween,
@@ -126,6 +127,22 @@ describe('content kept until the Inbox is there', () => {
     await changeKept(() => [{ title: 'Kept', text: '', url: '' }]);
     await Promise.all([tab().saveShared(), tab().saveShared()]);
     expect(await titles()).toEqual(['Kept']);
+  });
+
+  it('is saved once, also when the app closed right after and it was moved since', async () => {
+    const { e, tab, titles } = await account();
+    const work = await createList(e, { name: 'Work', order: 'a1' });
+    const id = '00000000-0000-4000-8000-0000000000aa';
+    const share = { id, title: 'Kept', text: '', url: '' };
+    await changeKept(() => [share]);
+    await tab().saveShared();
+    // The app closed before it was taken off what's kept; another device moved the task.
+    const moved = await moveTree(e, id, work);
+    await changeKept(() => [share]);
+    const next = tab();
+    await next.saveShared();
+    expect(await titles()).toEqual(['Kept']);
+    expect(next.focus).toMatchObject({ listId: work, taskId: moved });
   });
 
   it('is not lost when another tab keeps more while it is saved', async () => {

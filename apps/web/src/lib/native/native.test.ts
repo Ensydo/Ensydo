@@ -8,6 +8,7 @@ import {
   type SpaceInfo,
   generateKey,
   MemoryStorage,
+  moveTree,
   orderBetween,
   SyncEngine,
   type LocalRecord,
@@ -322,6 +323,23 @@ describe('the native queue', () => {
     expect(order('From quick add') > c).toBe(true);
     expect(order('Right after') > order('From quick add')).toBe(true);
     expect(items.find((i) => i.title === 'From the widget')?.listId).toBe(work);
+  });
+
+  it('adds a page once, also when the app closed before it was noted and it was moved since', async () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    queue.push({ qid: 'q1', at, type: 'add', id, title: 'A page' });
+    const set = e.storage.setMeta.bind(e.storage);
+    e.storage.setMeta = async (key, value) => {
+      if (key === 'nativeApplied') throw new Error('the app was closed');
+      return set(key, value);
+    };
+    await expect(applyQueue(e, false)).rejects.toThrow('the app was closed');
+    e.storage.setMeta = set;
+    const moved = await moveTree(e, id, work);
+    expect(await applyQueue(e, false)).toBe(1);
+    expect(acked).toEqual(['q1']);
+    const items = (await records()).filter((r) => r.payload?.type === 'item');
+    expect(items.map((r) => r.id)).toEqual([moved]);
   });
 
   it("saves the extension's page as it is, under its ID, then edits or trashes it", async () => {

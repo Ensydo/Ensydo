@@ -24,6 +24,7 @@ export { createComment, commentPayload, editComment, deleteComment } from './rep
 export {
   type ItemValues,
   createItem,
+  addedAs,
   itemPayload,
   updateItem,
   updateItems,

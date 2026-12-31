@@ -136,6 +136,23 @@ pub async fn id_here<St: StorageAdapter, T: Transport, Sh: Shell>(
         .map_or_else(|| id.to_owned(), |r| r.id))
 }
 
+/// The ID of what's there of a task added under `id`: `id` itself while there's a record of it
+/// (also one this device can't read yet), else that of the task it was moved to; none where it's
+/// nowhere. For whoever adds one again that may have been added before: `create_item` only looks
+/// under the ID itself, as finding a moved one reads every record.
+///
+/// # Errors
+/// The storage's.
+pub async fn added_as<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+) -> Result<Option<String>> {
+    if engine.storage.get(id).await?.is_some() {
+        return Ok(Some(id.to_owned()));
+    }
+    Ok(find_item(engine, id).await?.map(|r| r.id))
+}
+
 /// The ID of the routine that was `id` when an edit of it was asked for: `id` while there's a
 /// record of it (also one this device can't read yet), else the one this user moved it to. One
 /// that's nowhere stays.

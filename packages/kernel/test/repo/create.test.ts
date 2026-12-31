@@ -2,6 +2,7 @@
 // `add` and `batch` Events. Each is one write: all of it is there, or nothing.
 import { describe, expect, it } from 'vitest';
 import {
+  addedAs,
   createItem,
   createList,
   deleteItem,
@@ -137,6 +138,25 @@ describe('adding a task', () => {
     const before = await tasks(a);
     expect(await createItem(a, list, { title: 'x', order: 'a0' }, ID)).toBe(ID);
     expect(await tasks(a)).toEqual(before);
+  });
+
+  it('that another device moved on: found under its new ID, by the old one', async () => {
+    const { a, b, list, other, settle } = await setUp();
+    expect(await addedAs(a, ID)).toBeUndefined();
+    await createItem(a, list, { title: 'x', order: 'a0' }, ID);
+    expect(await addedAs(a, ID)).toBe(ID);
+    await settle(a, b);
+    const moved = await moveTree(b, ID, other);
+    await settle(b, a);
+    expect(await tasks(a)).toMatchObject([{ id: moved, title: 'x', list: other }]);
+    expect(await addedAs(a, ID)).toBe(moved);
+    // Once more: that one's own ID, and the first.
+    const again = await moveTree(b, moved, list);
+    await settle(b, a);
+    expect(await addedAs(a, ID)).toBe(again);
+    expect(await addedAs(a, moved)).toBe(again);
+    await deleteItem(a, again);
+    expect(await addedAs(a, ID)).toBe(again);
   });
 
   it('twice at once: one task, the first', async () => {

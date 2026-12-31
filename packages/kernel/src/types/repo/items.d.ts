@@ -17,6 +17,12 @@ export declare function createItem(
   /** Its checklist's lines by their IDs, each with an `order`: written with the task, in one go */
   lines?: Record<string, Partial<ChecklistValues>>,
 ): Promise<string>;
+/**
+ * The ID of what's there of a task added under `id`: `id` itself, else that of the task it was
+ * moved to; undefined where it's nowhere. For adding one again that may have been added before
+ * (`createItem` only looks under the ID itself). Reads every record when nothing is under it.
+ */
+export declare function addedAs(engine: SyncEngine, id: string): Promise<string | undefined>;
 /** A new item's payload as `createItem` writes it, made by the user `me`, its values stamped `t` */
 export declare const itemPayload: (
   me: string,

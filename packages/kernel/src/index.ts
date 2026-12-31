@@ -59,6 +59,7 @@ export const addInterval: typeof types.addInterval = /* @__PURE__ */ port(
   'addInterval',
 );
 export const addMonths: typeof types.addMonths = /* @__PURE__ */ port('routines.ts', 'addMonths');
+export const addedAs: typeof types.addedAs = /* @__PURE__ */ port('repo/items.ts', 'addedAs');
 export const advance: typeof types.advance = /* @__PURE__ */ port('repeat.ts', 'advance');
 export const advancePast: typeof types.advancePast = /* @__PURE__ */ port(
   'repeat.ts',

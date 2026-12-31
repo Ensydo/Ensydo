@@ -15,6 +15,7 @@ import {
   type LocalRecord,
   type SyncEngine,
 } from '@ensydo/kernel';
+import { addedBefore } from '../added-before';
 import {
   changeKept,
   clearShare,
@@ -140,7 +141,8 @@ export class Launch {
 
   /** A new task at the Inbox's end; `id`: one that may be there already (not made twice). */
   async newInboxTask(engine: SyncEngine, values: { title: string; body: string }, id?: string) {
-    const made = id ? await engine.storage.get(id) : undefined;
+    const before = id ? await addedBefore(engine, id) : undefined;
+    const made = before ? await engine.storage.get(before) : undefined;
     if (made) return { listId: made.spaceId, taskId: made.id };
     const listId = await this.inboxId();
     const inList = await hotListFromStorage(engine.storage, listId);

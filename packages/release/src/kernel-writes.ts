@@ -41,6 +41,7 @@ const SKIPPED = /(\.test\.ts$|\/routes\/dev\/|\/lib\/motion-lab\/|\/node_modules
 
 /** Kernel functions that take the engine and only read. */
 export const READS = new Set([
+  'addedAs',
   'agentKeys',
   'apiKeys',
   'defaultReminder',

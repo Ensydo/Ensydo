@@ -7,6 +7,7 @@ import {
   generateKey,
   localCrypto,
   MemoryStorage,
+  moveTree,
   RecordTooLargeError,
   setChecklistMode,
   SyncEngine,
@@ -730,6 +731,30 @@ describe('acts the page went away with', () => {
     // Another device's: it stays, and this one is still being edited.
     expect(await save('Milk', 'Soy milk')).toEqual([]);
     expect(await now()).toMatchObject({ fields: { body: 'Oat milk' } });
+  });
+
+  it('a new task that was added and moved on: not added again, what was typed over it kept', async () => {
+    const list = (await engine.storage.get(id))!.spaceId;
+    const other = await createList(engine, { name: 'Other', order: 'b' });
+    const NEW = '00000000-0000-4000-8000-0000000000bb';
+    const page = new KeptEdits();
+    const values = { title: 'Milk run', body: '', tags: ['shop'] };
+    page.noteAct(DB, { id: NEW, op: 'new', list, values }, never);
+    page.note(DB, { id: NEW, title: 'Milk run', body: '' }, { title: 'Milk walk' }, never);
+    page.noteFields(DB, NEW, fresh, { priority: 2 }, never);
+    // The add was stored after all, and another device moved the task before the next start.
+    await createItem(engine, list, { ...values, order: 'a5' }, NEW);
+    const moved = await moveTree(engine, NEW, other);
+    await twice(page);
+    const items = (await engine.storage.all()).filter((r) => r.payload?.type === 'item');
+    expect(items.map((r) => r.id).sort()).toEqual([id, moved].sort());
+    const now = items.find((r) => r.id === moved)!;
+    expect(now.spaceId).toBe(other);
+    expect(now.payload?.type === 'item' && now.payload.fields).toMatchObject({
+      title: 'Milk walk',
+      priority: 2,
+      tags: ['shop'],
+    });
   });
 
   it('a sent comment follows its task to another list, once', async () => {

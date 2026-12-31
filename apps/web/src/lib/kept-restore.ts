@@ -1,4 +1,5 @@
 import {
+  addedAs,
   changeChecklist,
   completeItem,
   createComment,
@@ -110,7 +111,7 @@ async function restoreActs(
     }
     try {
       const saved = act.op === 'new' && act.drafted;
-      const there = async () => !!(await engine.storage.get(act.id));
+      const there = async () => !!(await addedAs(engine, act.id));
       // Its files are only in what was saved of it: that opens as the next new task, whole.
       if (saved && act.files && (await drafts?.hasFiles(...saved)) && !(await there())) continue;
       passed.set(act.id, [
@@ -141,6 +142,12 @@ async function restoreActs(
   if (failed) throw failed;
 }
 
+/** The task `id`, or the one it was moved to since (what's written to `id` goes there too) */
+async function recordOf(engine: SyncEngine, id: string) {
+  const here = await addedAs(engine, id);
+  return here === undefined ? undefined : engine.storage.get(here);
+}
+
 /**
  * `own`: what the acts before it left in the task. Returns what this one left there, now or
  * before the page went (nothing where it was changed since).
@@ -152,14 +159,14 @@ async function redo(
   typed: () => Typed,
   drafts?: SavedDrafts,
 ): Promise<Left[]> {
-  const record = await engine.storage.get(act.id);
+  const record = await recordOf(engine, act.id);
   const payload = record?.payload;
   if (act.op === 'new' && !record) {
     await addKept(act, engine);
     return leaves(act);
   }
   if (act.op === 'comment') {
-    await sendKept(act, engine, payload?.type === 'item');
+    await sendKept(act, engine, record?.id === act.id && payload?.type === 'item');
     return [];
   }
   if (payload?.type !== 'item') return [];
@@ -368,7 +375,7 @@ async function restoreKey(key: string, engine: SyncEngine, waiting: Set<string>)
   }
   for (const [of, edits] of byField) {
     const { id, field } = edits[0]!;
-    const payload = (await engine.storage.get(id))?.payload;
+    const payload = (await recordOf(engine, id))?.payload;
     if (payload?.type !== 'item') {
       // Not added yet, that failed: its text goes in after it.
       if (!waiting.has(id)) byField.delete(of);

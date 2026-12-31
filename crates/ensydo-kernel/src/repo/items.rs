@@ -101,7 +101,9 @@ pub fn authored_by(me: &str, values: &Obj) -> Obj {
 /// with it when `values` has them ([`new_checklist`]): one write.
 ///
 /// A task that's there already under the chosen `id` stays as it is, whatever list it's in and
-/// whatever was done to it since: an earlier try, or another window, added it.
+/// whatever was done to it since: an earlier try, or another window, added it. One moved to another
+/// list since has a new ID: whoever tries again looks for it first
+/// ([`added_as`](super::gone::added_as)).
 ///
 /// # Errors
 /// `No key for list …`; the engine's.
