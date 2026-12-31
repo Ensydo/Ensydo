@@ -65,8 +65,9 @@ class TagSheetComposeTest : NotesComposeTest() {
     @Test
     fun a_tap_switches_a_tag_as_the_core_says_and_a_typed_one_is_made() {
         val screens = Fake()
+        var closed = 0
         rule.setContent {
-            EnsydoTheme { TagSheet(screens, listOf("a", "b"), visible = true, onDismiss = {}, onPick = { t, add -> picks.add(t to add) }, many = true) }
+            EnsydoTheme { TagSheet(screens, listOf("a", "b"), visible = true, onDismiss = { closed++ }, onPick = { t, add -> picks.add(t to add) }, many = true) }
         }
         rule.await { rule.onAllNodes(hasTestTag("tag-option"), useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
         rule.onAllNodesWithTag("tag-option", useUnmergedTree = true)[0].performClick()
@@ -81,6 +82,10 @@ class TagSheetComposeTest : NotesComposeTest() {
         assertTrue(last.getBoolean("many"))
         rule.onNodeWithTag("tag-new", useUnmergedTree = true).performClick()
         assertEquals("errand" to true, picks.last())
+        // It stays for more of them; Done closes it.
+        assertEquals(0, closed)
+        rule.onNodeWithTag("sheet-done", useUnmergedTree = true).performClick()
+        rule.await { closed == 1 }
     }
 
     // @feature:tasks.assign

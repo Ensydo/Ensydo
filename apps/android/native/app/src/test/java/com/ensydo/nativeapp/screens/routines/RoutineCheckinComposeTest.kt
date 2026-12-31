@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
@@ -74,6 +75,23 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
         rule.onAllNodesWithTag("routine-add-step")[1].performClick()
         rule.onNodeWithTag("routine-add-all").performClick()
         assertEquals(listOf("""{"tap":"by","by":10}""", """{"tap":"all"}"""), taps.map { it.second })
+    }
+
+    /** Done closes the Add sheet and takes the amount typed; the sheets that close with their answer have none. */
+    // @feature:habits.check-in
+    @Test
+    fun done_takes_the_amount_typed_and_closes() {
+        var closed = 0
+        var sheet by mutableStateOf(DaySheet.Add)
+        rule.setContent { EnsydoTheme { Column { RoutineDaySheet(sheet, ScreenState.Ready(sampleDay), { tapped("", it) }) { closed++ } } } }
+        rule.onNodeWithTag("routine-amount-field").performClick()
+        rule.onNodeWithTag("routine-amount-field").performTextReplacement("12")
+        rule.onNodeWithTag("sheet-done").performClick()
+        assertEquals(1, closed)
+        assertEquals(1, taps.size)
+        assertEquals(12.0, org.json.JSONObject(taps[0].second).getDouble("count"), 0.0)
+        sheet = DaySheet.Slip
+        rule.onNodeWithTag("sheet-done").assertDoesNotExist()
     }
 
     // @feature:habits.chores

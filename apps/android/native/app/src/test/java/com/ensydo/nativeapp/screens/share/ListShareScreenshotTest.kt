@@ -36,7 +36,7 @@ class ListShareScreenshotTest {
             val c = LocalColors.current
             Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
                 SheetSurface {
-                    ListShareHead("Groceries")
+                    ListShareHead("Groceries") {}
                     SheetGroups { ListInviteContent(state, "https://tasks.example.com", onAdd = {}, onType = {}, onAnswer = {}) }
                 }
             }
