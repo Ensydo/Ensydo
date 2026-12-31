@@ -374,7 +374,7 @@ pub fn all_tags(view: &JsValue) -> Result<JsValue, JsValue> {
 
 /// What the views' `keeper`s and `sorter`s read of a task, whichever they are: not its notes and
 /// comments, which were most of opening Today or Upcoming with many tasks (kqIAHkga).
-const VIEW_KEYS: [&str; 12] = [
+const VIEW_KEYS: [&str; 13] = [
     "id",
     "kind",
     "start",
@@ -387,6 +387,7 @@ const VIEW_KEYS: [&str; 12] = [
     "tags",
     "touched",
     "completedAt",
+    "lookOnly",
 ];
 
 /// A Rust sorter for `Picks`: by the kernel's order of the tasks' readings ([`VIEW_KEYS`]).
@@ -831,8 +832,9 @@ fn key_list(keys: &[&str]) -> JsValue {
 thread_local! {
     /// What `recent_tasks` reads of a task.
     static RECENT_KEYS: JsValue = key_list(&["touched"]);
-    /// What `in_today` and `in_upcoming` read of a task: its start and deadline's dates.
-    static DUE_KEYS: JsValue = key_list(&["start", "deadline", "date"]);
+    /// What `in_today` and `in_upcoming` read of a task: its start and deadline's dates,
+    /// and whether its list may only be looked at.
+    static DUE_KEYS: JsValue = key_list(&["start", "deadline", "date", "lookOnly"]);
 }
 
 /// `Objs::from_items` of what `recent_tasks` reads: its `touched`, read as itself when it's

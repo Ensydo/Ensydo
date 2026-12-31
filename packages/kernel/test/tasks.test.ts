@@ -394,7 +394,7 @@ describe('tags', () => {
 });
 
 describe('the smart views', () => {
-  it('reads only the start and deadline of a task to place it in Today or Upcoming (mTrFyq8z)', () => {
+  it('reads only the start and deadline of a task, and whether it may only be looked at, to place it in Today or Upcoming (mTrFyq8z)', () => {
     const read = new Set<string>();
     const watched = (x: Task) =>
       new Proxy(x, {
@@ -406,9 +406,8 @@ describe('the smart views', () => {
     expect(inToday(watched(t('a', { start: day(TODAY) })), TODAY)).toBe(true);
     expect(inUpcoming(watched(t('b', { deadline: day('2026-11-02') })), TODAY)).toBe(true);
     // ('date': the kernel's key list is for every depth, the start's and deadline's too)
-    expect([...read].filter((k) => !['start', 'deadline', 'date', 'toJSON'].includes(k))).toEqual(
-      [],
-    );
+    const places = ['start', 'deadline', 'date', 'lookOnly', 'toJSON'];
+    expect([...read].filter((k) => !places.includes(k))).toEqual([]);
   });
 
   const v = viewOf(
@@ -439,6 +438,19 @@ describe('the smart views', () => {
     ]);
     // The same tasks again: the same array.
     expect(todayTasks(v, TODAY)).toBe(todayTasks(viewOf(...v.lists), TODAY));
+  });
+
+  it('a task in a list to look at is in neither (TZUZD20X)', () => {
+    const looked = [
+      t('now', { start: day(TODAY), lookOnly: true }),
+      t('late', { deadline: day('2026-10-01'), lookOnly: true }),
+      t('soon', { deadline: day('2026-11-02'), lookOnly: true }),
+    ];
+    const seen = viewOf(list('l1', looked));
+    expect(ids(todayTasks(seen, TODAY))).toEqual([]);
+    expect(ids(upcomingTasks(seen, TODAY))).toEqual([]);
+    expect(looked.filter((x) => inToday(x, TODAY) || inUpcoming(x, TODAY))).toEqual([]);
+    expect(looked.filter((x) => overdueTask(x, TODAY))).toEqual([]);
   });
 
   it('Upcoming: starting or due later, by date', () => {
