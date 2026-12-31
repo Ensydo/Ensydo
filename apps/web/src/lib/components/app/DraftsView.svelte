@@ -33,8 +33,9 @@
 
   const title = (d: Draft) => {
     if (d.type === 'item') return plainTitle(d.title) || m.untitled();
-    const task = d.item ? view.tasks.get(d.item) : undefined;
-    return m.drafts_comment_on({ title: (task && plainTitle(task.title)) || m.untitled() });
+    // (d.title: where the task was moved to)
+    const on = (d.item && view.tasks.get(d.item)?.title) ?? d.title;
+    return m.drafts_comment_on({ title: plainTitle(on) || m.untitled() });
   };
   /** "In Home · Ben deleted it for good" */
   const where = (d: Draft) =>

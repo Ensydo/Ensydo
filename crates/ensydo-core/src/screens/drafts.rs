@@ -224,6 +224,7 @@ fn row(
     let title = if comment {
         item.and_then(|i| view.tasks.get(i))
             .and_then(|t| t.get("title"))
+            .or(d.title.as_ref())
             .and_then(Value::as_str)
             .map(plain_title)
             .unwrap_or_default()

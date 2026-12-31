@@ -871,6 +871,34 @@ fn a_task_kept_for_a_comment_is_a_draft_only_once_it_is_gone() {
     assert_eq!(w.screen(&ScreenKey::Drafts)["drafts"][0]["id"], "t9");
 }
 
+/// A comment changed here and deleted elsewhere, on a task that was moved: called as the task is
+/// now (Kw8dzUlF).
+// @feature:history.drafts
+#[test]
+fn a_comments_draft_tells_the_title_of_its_moved_task() {
+    let mut w = world();
+    let kept = json!([{
+        "id": "c9", "spaceId": "l1", "keyId": "k1",
+        "payload": { "type": "comment", "schema": 4, "t": "00000000100aadev2",
+            "fields": { "item": "t9", "body": "ask her" }, "ts": {} },
+        "at": NOON - 60_000,
+    }]);
+    w.meta.insert("rescued".into(), kept.to_string());
+    let copy = json!({ "title": "Call Ana", "order": "a5", "formerIds": ["t9"] });
+    w.records
+        .insert("t10".into(), record("t10", "l1", "item", &copy));
+    w.event(Event::Screens(ScreensEvent::Changed {
+        ids: vec!["t10".into()],
+    }));
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Drafts,
+    }));
+    w.settle();
+    let s = w.screen(&ScreenKey::Drafts);
+    assert_eq!(s["drafts"][0]["id"], "c9");
+    assert_eq!(s["drafts"][0]["title"], "Call Ana");
+}
+
 /// Its row is there until the restore is through: a second tap doesn't make a second task, and a
 /// late one is no failure.
 // @feature:history.drafts
