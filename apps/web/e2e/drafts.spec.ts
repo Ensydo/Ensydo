@@ -218,3 +218,26 @@ test('logging out asks about a routine kept from a list deleted for good, and go
   await ask.getByRole('button', { name: 'Log out' }).click();
   await expect(loginScreen(b)).toBeVisible();
 });
+
+// @feature:history.drafts @feature:tasks.unsaved-drafts
+test('a routine made in a list that another device deleted for good is in Drafts, and Restore makes it one of Only me', async ({
+  browser,
+}) => {
+  const { a, b } = await routineOfADeletedList(browser, `e2e-drafts-routine-${Date.now()}`);
+  await openHistory(b, 'Completed');
+  await b.getByTestId('history-tab-drafts').click();
+  const draft = b.getByTestId('draft');
+  await expect(draft.getByTestId('draft-title')).toHaveText(['Stretch']);
+
+  // Restore: a routine again, there on A too.
+  await draft.getByTestId('draft-restore').click();
+  await expect(draft).toHaveCount(0);
+  await saved(b);
+  await syncNow(b);
+  await syncNow(a);
+  for (const page of [a, b]) {
+    await page.getByTestId('tool-habits').click();
+    const routine = page.getByRole('main').getByRole('button', { name: 'Stretch', exact: true });
+    await expect(routine).toHaveCount(1);
+  }
+});

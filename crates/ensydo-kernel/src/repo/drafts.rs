@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use super::comments::{CommentValues, create_comment};
 use super::gone::find_item;
+use super::habits::restore_habit;
 use super::items::{MAX_FORMER_IDS, create_item, live_entries};
 use super::write::update_fields;
 use super::{Result, fail, fields_of, str_field, truthy, type_of};
@@ -182,13 +183,23 @@ fn changes_of(kept: &Rescued) -> (Vec<Change>, String) {
         }
         return (out, at);
     }
-    let has = |name: &str| changed.contains(&name);
-    if has("title") {
-        out.push(with("title", "title", field("title")));
+    // A routine's name and description are its title and body. Of a new one, the rest is what it
+    // is, not what was changed.
+    let (title, text) = match kind {
+        "habit" => ("name", "description"),
+        _ => ("title", "body"),
+    };
+    if kind == "habit" && was.is_none() {
+        changed.retain(|n| *n == text);
+        entries.clear();
     }
-    if has("body") {
-        let old = js_string(before.get("body"));
-        let now = js_string(f.get("body"));
+    let has = |name: &str| changed.contains(&name);
+    if has(title) {
+        out.push(with("title", "title", field(title)));
+    }
+    if has(text) {
+        let old = js_string(before.get(text));
+        let now = js_string(f.get(text));
         // How many of each line are left to find in the new text.
         let mut pool: BTreeMap<&str, usize> = BTreeMap::new();
         for line in old.split('\n') {
@@ -231,8 +242,8 @@ fn changes_of(kept: &Rescued) -> (Vec<Change>, String) {
     // (Who completed it goes with completing it.)
     let told = |n: &str| {
         [
-            "title",
-            "body",
+            title,
+            text,
             "completedAt",
             "completedBy",
             "cancelled",
@@ -242,22 +253,24 @@ fn changes_of(kept: &Rescued) -> (Vec<Change>, String) {
         .contains(&n)
             || DATES.contains(&n)
     };
-    if changed.iter().any(|n| !told(n)) {
+    // (Who's in a routine is one of its entries.)
+    if changed.iter().any(|n| !told(n)) || entries.contains_key("joined") {
         out.push(json!({ "what": "other" }));
     }
     (out, at)
 }
 
-/// `Draft`: a kept task (or a comment kept without its task) as History's Drafts tab shows it.
+/// `Draft`: a kept task or routine (or a comment kept without its task) as History's Drafts tab
+/// shows it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Draft {
-    /// The kept task's ID, or a comment's when only that was kept.
+    /// The kept task's or routine's ID, or a comment's when only that was kept.
     pub id: String,
-    /// `item` or `comment`.
+    /// `item`, `habit` or `comment`.
     pub kind: String,
-    /// The list it was in.
+    /// The list it was in (a routine's: or the personal space).
     pub space_id: String,
-    /// The task's title (`None`: the record has none). A comment's: its task's, here or where it was
+    /// The task's title, or the routine's name (`None`: the record has none). A comment's: its task's, here or where it was
     /// moved to, else ''.
     pub title: Option<Value>,
     /// When this device kept it (ms).
@@ -303,15 +316,14 @@ impl Draft {
 }
 
 /// `drafts`: the drafts in what the engine kept, newest first: one per kept task with its kept
-/// comments and subtasks and the comments left on it in `records` (the local ones), and one per
-/// comment kept without its task.
+/// comments and subtasks and the comments left on it in `records` (the local ones), one per kept
+/// routine with its kept check-ins, and one per comment kept without its task.
 #[must_use]
 pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
-    // Changes from elsewhere on their way to a moved copy are no task of their own, nor are
-    // check-ins.
+    // Changes from elsewhere on their way to a moved copy are no task of their own.
     let mut kept: Vec<&Rescued> = rescued
         .iter()
-        .filter(|k| !k.partial.unwrap_or(false) && type_of(&k.payload) != "habitLog")
+        .filter(|k| !k.partial.unwrap_or(false))
         .collect();
     if kept.is_empty() {
         return Vec::new();
@@ -380,10 +392,17 @@ pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
         let id = match type_of(p) {
             "item" => str_field(fields_of(p), "parent"),
             "comment" => str_field(fields_of(p), "item"),
+            // Those of a routine that's still here stay that one's.
+            "habitLog" => str_field(fields_of(p), "habit").filter(|id| !here.contains(id)),
             _ => None,
         }?;
         let on = by_id.get(id)?;
-        (type_of(&on.payload) == "item" && !elsewhere(on)).then(|| id.to_owned())
+        let under = if type_of(p) == "habitLog" {
+            "habit"
+        } else {
+            "item"
+        };
+        (type_of(&on.payload) == under && !elsewhere(on)).then(|| id.to_owned())
     };
     let mut under: IndexMap<String, Vec<&Rescued>> = IndexMap::new();
     for k in &kept {
@@ -396,7 +415,8 @@ pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
     let mut newest_here: BTreeMap<String, String> = BTreeMap::new();
     for k in &kept {
         let kind = type_of(&k.payload);
-        if (kind != "item" && kind != "comment") || parent_of(k).is_some() {
+        // (Check-ins alone are no draft: there's no routine to restore them to.)
+        if !matches!(kind, "item" | "comment" | "habit") || parent_of(k).is_some() {
             continue;
         }
         // Everything below it (a loop of parents is cut where it closes).
@@ -433,18 +453,23 @@ pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
         let (own, mut at) = changes_of(k);
         let mut comments = left_on.len();
         let mut subtasks = 0_usize;
+        let mut checked_in = false;
         for c in &all {
             let (_, t) = changes_of(c);
             if gt(&t, &at) {
                 at = t;
             }
-            if type_of(&c.payload) == "comment" {
-                comments += 1;
-            } else {
-                subtasks += 1;
+            match type_of(&c.payload) {
+                "comment" => comments += 1,
+                "habitLog" => checked_in = true,
+                _ => subtasks += 1,
             }
         }
         let mut changes = own;
+        let other = json!({ "what": "other" });
+        if checked_in && !changes.contains(&other) {
+            changes.push(other);
+        }
         if subtasks > 0 {
             changes.push(json!({ "what": "subtasks", "count": subtasks }));
         }
@@ -462,8 +487,9 @@ pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
             id: k.id.clone(),
             kind: kind.to_owned(),
             space_id: k.space_id.clone(),
-            title: if kind == "item" {
-                f.get("title").cloned()
+            title: if kind != "comment" {
+                let name = if kind == "habit" { "name" } else { "title" };
+                f.get(name).cloned()
             } else {
                 let to = str_field(f, "item").and_then(|item| {
                     let here = records.iter().find(|r| r.id == item && r.payload.is_some());
@@ -518,7 +544,7 @@ pub fn draft_fate(
     item: Option<&str>,
     space_id: &str,
 ) -> Value {
-    let id = if kind == "item" { Some(id) } else { item };
+    let id = if kind == "comment" { item } else { Some(id) };
     // (at, by, to)
     let mut moved: Option<(f64, Option<Value>, Option<String>)> = None;
     let mut deleted: Option<(f64, Option<Value>)> = None;
@@ -741,6 +767,21 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> Restore<'_, St, T, Sh> {
         })
     }
 
+    /// A kept routine again, with the check-ins kept with it: in the list it was in, or the user's
+    /// own where that's gone or can't be written.
+    async fn habit(&self, k: &Rescued) -> Result<String> {
+        let logs: Vec<&Obj> = self
+            .kept
+            .iter()
+            .filter(|c| self.draft.with.contains(&c.id))
+            .map(|c| &c.payload)
+            .collect();
+        let list = self.there.then_some(self.space_id.as_str());
+        // (Of one that's still here: its links and check-ins are that one's.)
+        let gone = self.engine.storage.get(&k.id).await?.is_none();
+        restore_habit(self.engine, k, &logs, list, gone).await
+    }
+
     /// `restoreComment`: a kept comment, again: a new one on task `on_id`, with its files.
     async fn comment(&self, k: &Rescued, on_id: &str) -> Result<()> {
         let engine = self.engine;
@@ -772,11 +813,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> Restore<'_, St, T, Sh> {
     }
 }
 
-/// `restoreDraft`: makes a draft a task again (a new one): in the list it was in if that's still
+/// `restoreDraft`: makes a draft a task (or a routine) again (a new one): in the list it was in if that's still
 /// there and this user can write it, else in the Inbox (`inbox_id`), with the comments and
 /// subtasks kept with it. A comment kept on its own goes back on its task if that's still here
 /// or in a list it was moved to (not in the trash), else on a task made for it, called the same where that's known.
-/// Then the draft is gone. `now`: the ISO time comments without one get. Returns the task's ID.
+/// A routine goes back to its list the same way, else to the user's own.
+/// Then the draft is gone. `now`: the ISO time comments without one get. Returns the ID of the
+/// task or routine.
 ///
 /// # Errors
 /// `No draft …`, also of one being restored already; the engine's; a file copy's other than a 404.
@@ -916,6 +959,8 @@ async fn restore_once<St: StorageAdapter, T: Transport, Sh: Shell>(
     let on = restore.on.as_ref().map(|(id, _)| id.clone());
     let task = if restore.draft.kind == "item" {
         restore.item(k, on).await?
+    } else if restore.draft.kind == "habit" {
+        restore.habit(k).await?
     } else {
         let on = if let Some(on) = on {
             on

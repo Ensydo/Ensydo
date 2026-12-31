@@ -1,0 +1,6 @@
+# A kept routine is a draft, and its check-ins go with it
+
+- **A routine a device keeps** (made or changed here, and its list or the routine itself is gone meanwhile) **shows in History › Drafts like a task**, by its name, with Restore and Let go, in the web, Android and iPhone apps. Signing out counts it among what would be lost. **Why:** the rule for [drafts](kept-changes-with-nowhere-to-go-are-drafts-a-tab-of-history.md) is that nothing someone wrote is thrown away without them, and a routine is something they wrote.
+- **Restore makes a new routine** in the list it was in, or in Only me when that's gone or can't be written. **Why:** routines without a list live in Only me, as tasks without one live in the Inbox.
+- **Its kept check-ins go with it:** they come back with Restore and go with Let go, and wait as long as the draft does. Check-ins without their routine are still no draft and go after 30 days ([why](check-ins-made-while-a-routine-is-moved-follow-it.md)).
+- **What was changed in a list itself isn't kept once the list is gone for this user:** its name, its description, a new section. **Why:** there's nothing left they belong to; tasks, routines and comments stand on their own.

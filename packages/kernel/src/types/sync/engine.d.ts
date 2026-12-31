@@ -145,8 +145,8 @@ export declare function storedIdKey(storage: StorageAdapter): Promise<Uint8Array
  * How many changes here the server doesn't have yet, for code that asks before the local data
  * goes (logout, switching accounts): edits, and deletions for good and list deletions still
  * waiting to go out (the records are already gone here, only their queues remember them), and the
- * changes kept as Drafts (Rescued: a task or comment changed here and gone elsewhere; only this
- * device has them, tb3cyt05). Not the activity history waiting here, nor this device's entry in
+ * changes kept as Drafts (Rescued: a task, comment or routine changed here and gone elsewhere; only
+ * this device has them, tb3cyt05). Not the activity history waiting here, nor this device's entry in
  * the list of devices: neither is something the user would miss as a change.
  */
 export declare function unsyncedChanges(storage: StorageAdapter): Promise<number>;

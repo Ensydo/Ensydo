@@ -187,7 +187,8 @@ private fun DraftRow(d: DraftRowModel, ui: Chrome, onRestore: (() -> Unit)?, onL
     }
     val untitled = stringResource(R.string.untitled)
     val title = if (d.comment) stringResource(R.string.drafts_comment_on, d.title.ifEmpty { untitled }) else d.title.ifEmpty { untitled }
-    val where = stringResource(R.string.trash_in_list, listName(d.list)) + " · " + fateText(d.fate)
+    val fate = fateText(d.fate)
+    val where = if (d.own) fate else stringResource(R.string.trash_in_list, listName(d.list)) + " · " + fate
     val changed = stringResource(R.string.drafts_changed_at, momentText(d.day, d.time))
     val changes = d.changes.map { changeText(it) }.joinToString(" · ")
     Column(

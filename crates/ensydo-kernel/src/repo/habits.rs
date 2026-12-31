@@ -23,7 +23,7 @@ use crate::merge::{
 };
 use crate::moved::BROUGHT_AT;
 use crate::routines::{Routine, Track, day_progress, goal_for, routine_of};
-use crate::sync::engine::{RecordRef, SyncEngine};
+use crate::sync::engine::{RecordRef, Rescued, SyncEngine};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
@@ -830,7 +830,8 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
         joined: from_list && list_id.is_some(),
     };
     let (copy, records) = habit_records(engine, &values, list_id, Some(moved)).await?;
-    let made = logs_for(engine, &logs, &copy, list_id, from_list, &h).await?;
+    let days: Vec<&Obj> = logs.iter().filter_map(|r| r.payload.as_ref()).collect();
+    let made = logs_for(engine, &days, &copy, list_id, from_list, &h).await?;
     let mut records: IndexMap<String, (RecordRef, Obj)> = records
         .into_iter()
         .map(|(r, p)| (r.id.clone(), (r, p)))
@@ -855,6 +856,84 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
     copies.finish(engine).await?;
     engine.look_at_moves(std::slice::from_ref(&copy)).await?;
     Ok(copy)
+}
+
+/// Makes a kept routine (`k`) again, a new one, in list `list_id` or the user's own, as a move
+/// would: with the user's settings for it, and the check-ins kept of it (`logs`, the payloads of its
+/// habitLogs). `gone`: it isn't here any more, so what's still on its way to it goes to the new
+/// one (`rejoin_moved`). Returns its ID.
+pub(super) async fn restore_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    k: &Rescued,
+    logs: &[&Obj],
+    list_id: Option<&str>,
+    gone: bool,
+) -> Result<String> {
+    let me = engine.personal_space();
+    let from_list = k.space_id != me;
+    let prefs = engine
+        .personal_record(&prefs_id(engine, &k.id).await?)
+        .await?
+        .and_then(|r| r.payload)
+        .filter(|p| type_of(p) == "habitPrefs");
+    let h = resolve_habit(
+        &HabitParts {
+            id: &k.id,
+            space_id: &k.space_id,
+            list_id: from_list.then_some(k.space_id.as_str()),
+            fields: fields_of(&k.payload),
+            stamps: Some(&k.payload),
+            prefs: prefs.as_ref(),
+            logs: logs.iter().map(|p| fields_of(p)).collect(),
+        },
+        Some(me),
+    );
+    let f = fields_of(&k.payload);
+    let mut values = Obj::new();
+    for name in ["order", "reminders", "category", "archivedAt"] {
+        if let Some(v) = h.get(name) {
+            values.insert(name.into(), v.clone());
+        }
+    }
+    if list_id.is_some()
+        && let Some(mode) = h.get("mode")
+    {
+        values.insert("mode".into(), mode.clone());
+    }
+    let mut former = json!([]);
+    if gone {
+        values.insert("formerIds".into(), former_with(f, &k.id));
+        let empty = Obj::new();
+        former = former_with(prefs.as_ref().map_or(&empty, fields_of), &k.id);
+    }
+    let moved = Moved {
+        from: &k.payload,
+        former,
+        joined: from_list && list_id.is_some(),
+    };
+    let (id, records) = habit_records(engine, &values, list_id, Some(moved)).await?;
+    let made = logs_for(engine, logs, &id, list_id, from_list, &h).await?;
+    let records: IndexMap<String, (RecordRef, Obj)> = records
+        .into_iter()
+        .map(|(r, p)| (r.id.clone(), (r, p)))
+        .chain(made)
+        .collect();
+    let refs: Vec<RecordRef> = records.values().map(|(r, _)| r.clone()).collect();
+    // All at once: a restore cut off never leaves the routine without its check-ins.
+    engine
+        .write_many(
+            &refs,
+            |_, r| {
+                let of = records.get(&r.id);
+                of.map(|(_, p)| p.clone())
+                    .ok_or_else(|| fail(format!("No record {}", r.id)))
+            },
+            true,
+        )
+        .await?;
+    // Check-ins that are still here as records of their own follow with the next sync.
+    engine.look_at_moves(std::slice::from_ref(&id)).await?;
+    Ok(id)
 }
 
 /// A moved record's `formerIds`: those it had (`f`, its fields), and `id`, what it was until now.
@@ -934,7 +1013,7 @@ fn entry_times(e: &Obj) -> Vec<String> {
 /// the track the user saw: their own, or in Together everyone's added up.
 async fn logs_for<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
-    from: &[LocalRecord],
+    from: &[&Obj],
     copy: &str,
     list_id: Option<&str>,
     from_list: bool,
@@ -944,7 +1023,7 @@ async fn logs_for<St: StorageAdapter, T: Transport, Sh: Shell>(
     let leaves_list = from_list && list_id.is_none();
     let together = str_field(h, "mode") != Some("each");
     let mut by: IndexMap<(String, i64), Obj> = IndexMap::new();
-    for p in from.iter().filter_map(|r| r.payload.as_ref()) {
+    for p in from {
         let f = fields_of(p);
         let (Some(year), Some(days)) = (
             f.get("year").and_then(Value::as_i64),

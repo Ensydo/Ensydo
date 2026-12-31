@@ -35,6 +35,19 @@ class DraftsModelTest {
         assertEquals(emptyList<KeptDraft>(), DraftsModel.kept(JSONObject("""{"screen":"drafts","drafts":[]}""")))
     }
 
+    /** A routine of Only me: the core names no list, and neither does the row. */
+    // @feature:history.drafts
+    @Test
+    fun aRoutineOfOnlyMeWasInNoList() {
+        val m = DraftsModel.parse(
+            JSONObject(
+                """{"screen":"drafts","drafts":[{"id":"h1","title":"Read","own":true,"fate":{},"day":"2026-12-16","days":0,"thisYear":true,"time":"11:59","changes":[]},""" +
+                    """{"id":"h2","title":"Run","fate":{},"day":"2026-12-16","days":0,"thisYear":true,"time":"11:59","changes":[]}]}""",
+            ),
+        )
+        assertEquals(listOf(true, false), m.drafts.map { it.own })
+    }
+
     // @feature:history.drafts
     @Test
     fun restoreAndLetGoAreTheHistoryEvents() {

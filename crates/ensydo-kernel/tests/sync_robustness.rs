@@ -20,12 +20,15 @@ use ensydo_kernel::record_crypto::{RecordAddress, decrypt_json, encrypt_json};
 use ensydo_kernel::rekey::is_old_derived_id;
 use ensydo_kernel::repo::comments::{CommentValues, create_comment};
 use ensydo_kernel::repo::drafts::{self, let_go_draft, restore_draft};
+use ensydo_kernel::repo::habits::{create_habit, habit_of, set_checkin, update_habit};
 use ensydo_kernel::repo::items::{create_item, move_item, update_item};
 use ensydo_kernel::repo::lists::create_list;
 use ensydo_kernel::repo::typed_edits::{TYPED_EDITS, restore};
 use ensydo_kernel::repo::write::update_fields;
 use ensydo_kernel::sharing::{ensure_profile, store_space_key, update_profile};
-use ensydo_kernel::sync::engine::{Options, RecordRef, Rescued, SyncEngine, space_key_id};
+use ensydo_kernel::sync::engine::{
+    Options, RecordRef, Rescued, SyncEngine, meta, space_key_id, unsynced_changes,
+};
 use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
 use ensydo_kernel::sync::storage::{
     Abort, LocalRecord, Modify, Steps, StorageAdapter, StorageError, with_start,
@@ -77,6 +80,8 @@ struct Mem {
     typed: RefCell<Option<(String, LocalRecord)>>,
     /// Fails to write this setting.
     refuses_meta: RefCell<Option<String>>,
+    /// The app is killed as it writes this record or setting.
+    killed_at: RefCell<Option<String>>,
     /// What a sync brings right after this many reads of its ID found nothing.
     arrives: RefCell<Option<(u32, LocalRecord)>>,
 }
@@ -88,6 +93,12 @@ impl Mem {
     fn sel(&self, f: impl Fn(&LocalRecord) -> bool) -> Result<Vec<LocalRecord>, StorageError> {
         let all = self.r.borrow();
         Ok(all.values().cloned().map(read).filter(f).collect())
+    }
+    /// Goes no further where the app is killed ([`Self::killed_at`]).
+    async fn killed(&self, id: &str) {
+        if self.killed_at.borrow_mut().take_if(|at| at == id).is_some() {
+            std::future::pending::<()>().await;
+        }
     }
 }
 fn field<'a>(r: &'a LocalRecord, kind: &str, name: &str) -> Option<&'a str> {
@@ -145,6 +156,9 @@ impl StorageAdapter for Mem {
                 Ok(r) => next.push((id.clone(), r)),
                 Err(Abort) => return Err(StorageError::aborted()),
             }
+        }
+        for (id, _) in next.iter().filter(|(_, r)| r.is_some()) {
+            self.killed(id).await;
         }
         let refused = self.refuses.borrow().clone();
         if next
@@ -214,6 +228,7 @@ impl StorageAdapter for Mem {
         k: &str,
         f: &mut dyn FnMut(Option<String>) -> Option<String>,
     ) -> Result<(), StorageError> {
+        self.killed(k).await;
         let cur = self.m.borrow().get(k).cloned();
         if self.refuses_meta.borrow().as_deref() == Some(k) {
             return Err(StorageError("the disk is full".into()));
@@ -566,6 +581,23 @@ fn over(srv: &Rc<RefCell<Srv>>, storage: Mem, nulls: BTreeMap<String, Vec<u8>>) 
         },
     ))
     .unwrap()
+}
+/// The app killed while it does `f`, as it writes record or setting `at`, and started again.
+fn killed_at(srv: &Rc<RefCell<Srv>>, e: &Eng, at: &str, f: impl AsyncFnOnce(&Eng)) -> Eng {
+    *e.storage.killed_at.borrow_mut() = Some(at.into());
+    {
+        let mut f = pin!(f(e));
+        let mut cx = Context::from_waker(Waker::noop());
+        while e.storage.killed_at.borrow().is_some() {
+            assert!(f.as_mut().poll(&mut cx).is_pending(), "never wrote {at}");
+        }
+    }
+    let storage = Mem {
+        r: RefCell::new(e.storage.r.take()),
+        m: RefCell::new(e.storage.m.take()),
+        ..Mem::default()
+    };
+    over(srv, storage, BTreeMap::new())
 }
 /// The key a record of this space goes under: the tests' users have IDs of this form.
 fn key_id(space: &str) -> String {
@@ -2916,5 +2948,202 @@ fn a_lists_key_written_over_here_gives_way_to_the_servers() {
         }
         sync(&phone);
         assert_eq!(value(&phone, &t, "title"), "milk", "another key: {other}");
+    }
+}
+
+fn routine(e: &Eng, list: Option<&str>, name: &str) -> String {
+    let values = obj(json!({"name": name, "order": "a0", "startDate": "2025-12-01"}));
+    run(create_habit(e, &values, list)).unwrap()
+}
+fn check_in(e: &Eng, habit: &str, day: &str) {
+    run(set_checkin(e, habit, day, &obj(json!({"count": 1})))).unwrap();
+}
+fn habit_ids(e: &Eng) -> Vec<String> {
+    let all = e.storage.r.borrow();
+    let habit = |r: &&LocalRecord| r.payload.as_ref().is_some_and(|p| p["type"] == "habit");
+    all.values().filter(habit).map(|r| r.id.clone()).collect()
+}
+/// The routines here: where each is, its name and the days checked in.
+fn routines(e: &Eng) -> Vec<(String, String, Vec<String>)> {
+    let ids: Vec<(String, String)> = {
+        let all = e.storage.r.borrow();
+        let habit = |r: &&LocalRecord| r.payload.as_ref().is_some_and(|p| p["type"] == "habit");
+        let at = |r: &LocalRecord| (r.space_id.clone(), r.id.clone());
+        all.values().filter(habit).map(at).collect()
+    };
+    ids.into_iter()
+        .map(|(space, id)| {
+            let h = run(habit_of(e, &id)).unwrap().unwrap();
+            let days = h["data"]["checkins"].as_object();
+            let days = days.map(|d| d.keys().cloned().collect());
+            let name = value(e, &id, "name").as_str().unwrap().to_owned();
+            (space, name, days.unwrap_or_default())
+        })
+        .collect()
+}
+fn restored(e: &Eng, id: &str) -> String {
+    run(restore_draft(e, id, "", "2025-12-23T10:00:00.000Z")).unwrap()
+}
+fn all_shown(e: &Eng) -> Vec<drafts::Draft> {
+    let all = run(e.storage.all()).unwrap();
+    drafts::drafts(&drafts(e), &all)
+}
+const DAY: &str = "2025-12-22";
+
+#[test]
+fn a_routine_made_in_a_list_one_is_no_longer_in_is_a_draft() {
+    for check in [false, true] {
+        let (srv, a) = setup();
+        let (l, _) = list(&a, "L");
+        sync(&a);
+        let h = routine(&a, Some(&l), "Stretch");
+        if check {
+            check_in(&a, &h, DAY);
+        }
+        srv.borrow_mut().spaces.get_mut(&l).unwrap().remove(&me());
+        sync(&a);
+        assert_eq!(routines(&a), []);
+        let list = all_shown(&a);
+        assert_eq!(list.len(), 1);
+        assert_eq!((list[0].kind.as_str(), &list[0].id), ("habit", &h));
+        assert_eq!(list[0].title, Some(json!("Stretch")));
+        let changes = if check {
+            json!([{"what": "other"}])
+        } else {
+            json!([])
+        };
+        assert_eq!(json!(list[0].changes), changes);
+        // Signing out asks first: it's nowhere else.
+        assert_eq!(run(unsynced_changes(&a.storage)).unwrap(), 1);
+
+        let again = restored(&a, &h);
+        assert_ne!(again, h);
+        let days = if check { vec![DAY.to_owned()] } else { vec![] };
+        let own = [(me(), "Stretch".to_owned(), days)];
+        assert_eq!(routines(&a), own);
+        assert!(drafts(&a).is_empty());
+        sync(&a);
+        settled(&srv, &[&a]);
+        assert_eq!(run(unsynced_changes(&a.storage)).unwrap(), 0);
+        let b = device(&srv);
+        sync(&b);
+        sync(&b);
+        assert_eq!(routines(&b), own);
+    }
+}
+
+#[test]
+fn a_routine_changed_here_and_deleted_elsewhere_goes_back_where_it_was() {
+    for shared in [false, true] {
+        let (srv, a) = setup();
+        let (l, _) = list(&a, "L");
+        let h = routine(&a, shared.then_some(l.as_str()), "Read");
+        check_in(&a, &h, "2025-12-20");
+        sync(&a);
+        run(update_habit(&a, &h, &obj(json!({"name": "Read more"})))).unwrap();
+        check_in(&a, &h, DAY);
+        let space = if shared { l.clone() } else { me() };
+        srv.borrow_mut().put(&space, &h, "", None);
+        sync(&a);
+        let list = all_shown(&a);
+        assert_eq!(list.len(), 1, "shared: {shared}");
+        assert_eq!(list[0].title, Some(json!("Read more")));
+        assert_eq!(list[0].changes[0]["what"], "title");
+
+        restored(&a, &h);
+        // (The check-ins are still here as records of their own, and follow with the next sync.)
+        sync(&a);
+        let here = routines(&a);
+        assert_eq!(here.len(), 1, "shared: {shared}");
+        assert_eq!((&here[0].0, here[0].1.as_str()), (&space, "Read more"));
+        assert_eq!(here[0].2, ["2025-12-20", DAY], "shared: {shared}");
+        assert!(drafts(&a).is_empty());
+        settled(&srv, &[&a]);
+        let b = device(&srv);
+        sync(&b);
+        sync(&b);
+        assert_eq!(routines(&b), here);
+    }
+}
+
+/// Check-ins alone are kept for 30 days, for the copy a move made; a draft waits for the user.
+#[test]
+fn a_kept_routine_keeps_its_check_ins_however_long_it_waits() {
+    let (srv, a) = setup();
+    let (l, _) = list(&a, "L");
+    sync(&a);
+    let h = routine(&a, Some(&l), "Stretch");
+    check_in(&a, &h, DAY);
+    srv.borrow_mut().spaces.get_mut(&l).unwrap().remove(&me());
+    sync(&a);
+    let mut kept = json!(drafts(&a));
+    for k in kept.as_array_mut().unwrap() {
+        k["at"] = json!(NOW - 40 * 86_400_000);
+    }
+    run(a.storage.set_meta(meta::RESCUED, &kept.to_string())).unwrap();
+    sync(&a);
+    settled(&srv, &[&a]);
+    restored(&a, &h);
+    let own = [(me(), "Stretch".to_owned(), vec![DAY.to_owned()])];
+    assert_eq!(routines(&a), own);
+}
+
+#[test]
+fn a_kept_routine_let_go_takes_its_check_ins_along() {
+    let (srv, a) = setup();
+    let (l, _) = list(&a, "L");
+    sync(&a);
+    let h = routine(&a, Some(&l), "Stretch");
+    check_in(&a, &h, DAY);
+    srv.borrow_mut().spaces.get_mut(&l).unwrap().remove(&me());
+    sync(&a);
+    run(let_go_draft(&a, &h)).unwrap();
+    assert!(drafts(&a).is_empty());
+    assert_eq!(routines(&a), []);
+    settled(&srv, &[&a]);
+}
+
+/// A restore cut off before the draft was forgotten: the next sync sees that the routine is there
+/// again, and it's one, with each check-in once. (Restored again before that sync, there are two, as
+/// with a task: nothing says yet that the first is it.)
+#[test]
+fn a_restore_of_a_kept_routine_cut_off_makes_one_routine() {
+    for again in [false, true] {
+        let (srv, a) = setup();
+        let (l, _) = list(&a, "L");
+        sync(&a);
+        let h = routine(&a, Some(&l), "Stretch");
+        assert_eq!(value(&a, &h, "mode"), "together");
+        check_in(&a, &h, DAY);
+        srv.borrow_mut().spaces.get_mut(&l).unwrap().remove(&me());
+        sync(&a);
+        let a = killed_at(&srv, &a, meta::RESCUED, async |a| {
+            restore_draft(a, &h, "", "2025-12-23T10:00:00.000Z")
+                .await
+                .unwrap();
+        });
+        assert_eq!((routines(&a).len(), all_shown(&a).len()), (1, 1));
+        if again {
+            restored(&a, &h);
+        }
+        sync(&a);
+        sync(&a);
+        let b = device(&srv);
+        sync(&b);
+        sync(&b);
+        for e in [&a, &b] {
+            let here = routines(e);
+            for (space, name, days) in &here {
+                assert_eq!((space, name.as_str()), (&me(), "Stretch"));
+                assert_eq!(days, &[DAY]);
+            }
+            assert_eq!(here.len(), if again { 2 } else { 1 });
+            for id in habit_ids(e) {
+                let of = run(habit_of(e, &id)).unwrap().unwrap();
+                assert_eq!(of["data"]["checkins"][DAY]["count"].as_f64(), Some(1.0));
+            }
+        }
+        assert!(drafts(&a).is_empty());
+        settled(&srv, &[&a, &b]);
     }
 }
