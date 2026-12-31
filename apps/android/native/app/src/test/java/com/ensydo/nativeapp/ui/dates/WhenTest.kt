@@ -154,9 +154,9 @@ class WhenTest {
     private val sent = mutableListOf<WhenEdit>()
     private var closed = 0
 
-    private fun show(card: String, first: WhenPage = WhenPage.Main, other: OtherSource? = null) {
+    private fun show(card: String, first: WhenPage = WhenPage.Main, other: OtherSource? = null, full: Boolean = true) {
         val model = WhenModel.parse(JSONObject(card))
-        compose.setContent { EnsydoTheme { Column { WhenContent(model, first, { sent += it }, { closed++ }, other = other) } } }
+        compose.setContent { EnsydoTheme { Column { WhenContent(model, first, { sent += it }, { closed++ }, other = other, full = full) } } }
     }
 
     /** The core's answer for [reminderCard]'s start (tomorrow 10:00) at 30 minutes before (`reminder_other`), as JSON. */
@@ -433,15 +433,15 @@ class WhenTest {
     // @feature:tasks.due-date
     // @feature:tasks.this-evening
     @Test
-    fun quickDaysSetTheStart() {
+    fun quickDaysSetTheStartAndCloseIt() {
         show(emptyCard)
+        // No date is what it has.
+        compose.onNodeWithTag("no-date").assertIsSelected()
         compose.onNodeWithTag("pick-tomorrow").performClick()
+        assertEquals(1, closed)
         compose.onNodeWithTag("pick-evening").performClick()
         assertEquals(listOf(WhenEdit.Quick("2015-12-18", false), WhenEdit.Quick("2015-12-17", true)), sent)
-        // The page stays: there's the time to add. No date is what it has.
-        compose.onNodeWithTag("when-page").assertIsDisplayed()
-        compose.onNodeWithTag("no-date").assertIsSelected()
-        assertEquals(0, closed)
+        assertEquals(2, closed)
     }
 
     /** A swipe sideways over the days for the next month, back for the one before; its arrows are TalkBack's way too. */
