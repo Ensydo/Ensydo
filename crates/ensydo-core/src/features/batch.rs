@@ -3059,7 +3059,10 @@ async fn run(
                 let task = when::as_viewed(&stored);
                 if let Some(changes) = when::changes(&task, &edit, at.today) {
                     let changes = when::written(&task, changes, &reminder);
-                    back.push((id.clone(), as_was(&stored, changes.keys())));
+                    // `repeatEnd` goes with `repeat`, or writing the rule back would clear its end.
+                    let end = changes.contains_key("repeat").then_some("repeatEnd");
+                    let keys = changes.keys().map(String::as_str).chain(end);
+                    back.push((id.clone(), as_was(&stored, keys)));
                     updates.push((id, changes));
                 }
             }
