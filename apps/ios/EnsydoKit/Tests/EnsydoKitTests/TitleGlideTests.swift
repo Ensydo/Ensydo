@@ -21,13 +21,28 @@ struct TitleGlideTests {
     #expect((0...54).allSatisfy { glide.at(CGFloat($0)).x == 16 })
   }
 
-  @Test func itNeverTouchesTheBackButton() {
+  /// An iPad's window with its own three buttons where the bar begins.
+  @Test func itEndsAfterTheWindowsButtons() {
+    let tab = TitleGlide(way: 54, back: false, size: 34, small: 18, lead: 63)
+    #expect(tab.at(0).x == 16)
+    #expect(tab.at(54).x == 79)
+    let list = TitleGlide(way: 54, back: true, size: 34, small: 18, lead: 63)
+    #expect(list.at(0).x == 16)
+    #expect(list.at(54).x == 131)
+    #expect(list.room(in: 375, tools: 100) < tab.room(in: 375, tools: 100))
+    #expect(list.room(in: 375, tools: 100) > 150)
+    // In the middle of a wide page the name is past them already.
+    let wide = TitleGlide(way: 54, back: false, size: 34, small: 18, side: 120, lead: 63)
+    #expect(wide.at(54).x == 120)
+  }
+
+  @Test(arguments: [0, 63] as [CGFloat]) func itNeverTouchesTheBackButton(lead: CGFloat) {
     for size in sizes {
-      let glide = TitleGlide(way: 54, back: true, size: size, small: 18)
+      let glide = TitleGlide(way: 54, back: true, size: size, small: 18, lead: lead)
       for step in 0...108 {
         let spot = glide.at(CGFloat(step) / 2)
         // The name's upper left corner, from the middle of the round button.
-        let x = spot.x - (16 + 22)
+        let x = spot.x - (16 + lead + 22)
         let y = max(0, 54 + spot.y - glide.half * spot.scale)
         #expect(x > 0 && (x * x + y * y).squareRoot() > 24 || y > 24, "\(size) at \(step)")
       }

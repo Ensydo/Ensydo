@@ -72,6 +72,8 @@ private final class Slide {
   var about: CGFloat = 0
   /// The buttons in the bar.
   var tools: CGFloat = 0
+  /// What the window's own buttons take where the bar begins.
+  var lead: CGFloat = 0
 
   /// From the bar's middle to where the page begins.
   static var rise: CGFloat {
@@ -178,6 +180,7 @@ private struct Header: ViewModifier {
     .background(alignment: .top) {
       if !solid { Fade(slide: slide, ground: ground) }
     }
+    .modifier(Lead(slide: slide, sheet: grounded || leave != nil || leaves != nil))
     .overlay(alignment: .top) {
       if !typing {
         Name(title: title, mark: mark, back: !root && leaves == nil && !first, fixed: fixed,
@@ -225,6 +228,29 @@ private struct Header: ViewModifier {
   }
 }
 
+/// An iPad's window that isn't the whole screen has three buttons of its own in its corner, and the
+/// bar's begin after them. A sheet has none, but round corners, which count here too.
+private struct Lead: ViewModifier {
+  let slide: Slide
+  let sheet: Bool
+
+  func body(content: Content) -> some View {
+    if #available(iOS 26, *), UIDevice.current.userInterfaceIdiom == .pad, !sheet {
+      content.background {
+        // Up to the window's edge, where they are.
+        Color.clear.ignoresSafeArea(edges: .top)
+          .onGeometryChange(for: CGFloat.self) {
+            $0.containerCornerInsets.topLeading.width
+          } action: {
+            slide.lead = $0
+          }
+      }
+    } else {
+      content
+    }
+  }
+}
+
 /// Room for the name, which is drawn over everything.
 private struct Row: View {
   let slide: Slide
@@ -251,7 +277,8 @@ private struct Name: View {
       // The glass is a bit wider than what's on it. With room on the sides the buttons stand there.
       let tools = buttons ? max(max(slide.tools, 44) + 12 - side, 0) : 0
       let glide = TitleGlide(
-        way: slide.way, back: back && side < 52, size: size, small: min(size * 0.53, 22), side: start)
+        way: slide.way, back: back && side < 52 + slide.lead, size: size,
+        small: min(size * 0.53, 22), side: start, lead: slide.lead)
       let most = min(glide.room(in: page, tools: tools), page - 2 * start)
       let cut = slide.name > most
       let inBar = min(slide.name, most)

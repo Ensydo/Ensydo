@@ -238,6 +238,13 @@ nonisolated final class IpadTests: XCTestCase {
     window.swipeUp()
     look(1)
     try picture("narrow-scrolled")
+    // The window's own buttons push the way back to the right, and the title with it.
+    let bar = app.navigationBars.firstMatch
+    let back = bar.buttons.allElementsBoundByIndex.min { $0.frame.minX < $1.frame.minX }
+    let small = app.any("page title").frame
+    print(" | narrow: the title \(small), the way back \(back?.frame ?? .zero), the bar \(bar.frame)")
+    XCTAssertLessThan(small.height, 34, "the title isn't in the bar")
+    XCTAssertGreaterThanOrEqual(small.minX, back?.frame.maxX ?? .infinity, "the title is under the way back")
     app.tabBars.buttons["Browse"].tap()
     see(app.buttons["calendar"].firstMatch, "Browse as a page")
     look(1)

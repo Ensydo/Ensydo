@@ -159,6 +159,7 @@ One, two or three columns by the window's width, as in the Android app (`Columns
 - **Rows** are 660 wide at most and stay in the middle of a wide page, with the title and the buttons above them. A page that fills its width (the calendar) has its title at the edge, too.
 - **The open task's row** is on `fillQuiet`. Another task takes its place at once, another page closes it. What was being typed is saved.
 - **An × in the card's top right corner** closes it (44, 6 from the edges, the icon 20 in `mutedForeground`), as on Android's tablet, and so does the band's Done. The title leaves it 34. A sheet has none.
+- **A window with its own three buttons** (not the whole screen): the small title in the bar ends after them, and after the back button, which the system puts there too.
 - **The guide** points at Browse's tiles for Routines and the calendar, from Browse's own column.
 - **It comes** 28 from the right, fading in, in 220 ms. Reduce Motion: at once.
 - **A card stays what it was opened as,** a sheet or an island, until it's closed, so that turning the iPad loses nothing half typed. An island in a window that became narrow fills it.
