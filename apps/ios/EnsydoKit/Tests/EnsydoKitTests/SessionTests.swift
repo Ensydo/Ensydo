@@ -52,6 +52,24 @@ struct SessionTests {
     for _ in 0..<500 where !what() { try? await Task.sleep(for: .milliseconds(10)) }
   }
 
+  // @feature:feedback.screenshot-take
+  @Test func whatTheUserNamedOnTheScreensIsKnown() async throws {
+    let s = try await started()
+    let list = try #require(await s.createList("Travel", icon: nil, color: nil))
+    await s.add("Settings", from: .list(list))
+    let model = ScreenModel<ListScreen>(.list(list), s.hub)
+    let running = Task { await model.run() }
+    defer { running.cancel() }
+    await until { model.shown.model?.name == "Travel" }
+    var words: Set<String> = []
+    for _ in 0..<100 where !words.isSuperset(of: ["Travel", "Settings"]) {
+      words = await s.hub.words() ?? []
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(words.isSuperset(of: ["Travel", "Settings"]))
+    #expect(Greying.own(["Travel", "Settings", "Take screenshot"], without: words) == ["Take screenshot"])
+  }
+
   // @feature:attachments.add
   // @feature:onboarding.local-mode
   @Test func withoutAnAccountFilesStayOnTheDeviceAfterARestartToo() async throws {
