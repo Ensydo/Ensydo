@@ -190,6 +190,8 @@ routine-category testRoutineCategory
 routine-filing testFilingRoutines 150
 plus-demo testThePlusShowsItsDrag
 links testLinks 200
+keys testKeys 170
+keys-list testKeysOnAList 60
 diagram testDiagrams 120
 list-new testNewList
 dragging testDragging 80
