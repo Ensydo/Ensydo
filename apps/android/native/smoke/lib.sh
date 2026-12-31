@@ -401,9 +401,9 @@ open_sign_in() {
   return 1
 }
 # Is $app_server the server the log-in page names? (One that isn't Ensydo's own stands on it.) Reads the
-# last dump.
+# last dump. An address without encryption is shown with its http://, any other without its https://.
 names_server() {
-  grep -q 'resource-id="signin-server-line"' "$OUT/ui.xml" && grep -qF "text=\"${app_server#*://}\"" "$OUT/ui.xml"
+  grep -q 'resource-id="signin-server-line"' "$OUT/ui.xml" && grep -qF "text=\"${app_server#https://}\"" "$OUT/ui.xml"
 }
 # Chooses $app_server on the log-in page: its server line, or More ways to log in > Another server. The
 # app asks the server before it takes it. The emulator's route to the host (10.0.2.2) can refuse the
