@@ -11,6 +11,8 @@
 		E5D000000000000000000026 /* EnsydoShares in Frameworks */ = {isa = PBXBuildFile; productRef = E5D000000000000000000027 /* EnsydoShares */; };
 		E5D00000000000000000002C /* EnsydoShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E5D000000000000000000028 /* EnsydoShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E5D000000000000000000035 /* EnsydoGlance in Frameworks */ = {isa = PBXBuildFile; productRef = E5D000000000000000000036 /* EnsydoGlance */; };
+		E5D000000000000000000037 /* EnsydoGlance in Frameworks */ = {isa = PBXBuildFile; productRef = E5D000000000000000000038 /* EnsydoGlance */; };
+		E5D000000000000000000039 /* EnsydoWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E5D00000000000000000003A /* EnsydoWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -28,6 +30,13 @@
 			remoteGlobalIDString = E5D00000000000000000002D;
 			remoteInfo = EnsydoShare;
 		};
+		E5D00000000000000000003B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E5D00000000000000000000A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E5D00000000000000000003C;
+			remoteInfo = EnsydoWidget;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -38,6 +47,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				E5D00000000000000000002C /* EnsydoShare.appex in Embed Foundation Extensions */,
+				E5D000000000000000000039 /* EnsydoWidget.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -48,11 +58,33 @@
 		E5D000000000000000000004 /* Ensydo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Ensydo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E5D000000000000000000005 /* EnsydoUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EnsydoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E5D000000000000000000028 /* EnsydoShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = EnsydoShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		E5D00000000000000000003A /* EnsydoWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = EnsydoWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		E5D00000000000000000003D /* Exceptions for "Ensydo" folder in "EnsydoWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Look/Color.swift,
+				Look/DayWords.swift,
+				Look/Icons.swift,
+				Look/SVG.swift,
+				Look/TaskBox.swift,
+				Look/Tokens.swift,
+				Look/Type.swift,
+				WidgetIntents.swift,
+				glyphs.json,
+			);
+			target = E5D00000000000000000003C /* EnsydoWidget */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		E5D000000000000000000006 /* Ensydo */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				E5D00000000000000000003D /* Exceptions for "Ensydo" folder in "EnsydoWidget" target */,
+			);
 			explicitFolders = (
 				drawing,
 			);
@@ -67,6 +99,11 @@
 		E5D000000000000000000029 /* EnsydoShare */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = EnsydoShare;
+			sourceTree = "<group>";
+		};
+		E5D00000000000000000003E /* EnsydoWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = EnsydoWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -96,6 +133,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E5D00000000000000000003F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E5D000000000000000000037 /* EnsydoGlance in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -105,6 +150,7 @@
 				E5D000000000000000000006 /* Ensydo */,
 				E5D000000000000000000007 /* EnsydoUITests */,
 				E5D000000000000000000029 /* EnsydoShare */,
+				E5D00000000000000000003E /* EnsydoWidget */,
 				E5D000000000000000000009 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -114,6 +160,7 @@
 			children = (
 				E5D000000000000000000004 /* Ensydo.app */,
 				E5D000000000000000000028 /* EnsydoShare.appex */,
+				E5D00000000000000000003A /* EnsydoWidget.appex */,
 				E5D000000000000000000005 /* EnsydoUITests.xctest */,
 			);
 			name = Products;
@@ -135,6 +182,7 @@
 			);
 			dependencies = (
 				E5D000000000000000000033 /* PBXTargetDependency */,
+				E5D000000000000000000040 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				E5D000000000000000000006 /* Ensydo */,
@@ -192,6 +240,29 @@
 			productReference = E5D000000000000000000028 /* EnsydoShare.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		E5D00000000000000000003C /* EnsydoWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E5D000000000000000000041 /* Build configuration list for PBXNativeTarget "EnsydoWidget" */;
+			buildPhases = (
+				E5D000000000000000000042 /* Sources */,
+				E5D00000000000000000003F /* Frameworks */,
+				E5D000000000000000000043 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				E5D00000000000000000003E /* EnsydoWidget */,
+			);
+			name = EnsydoWidget;
+			packageProductDependencies = (
+				E5D000000000000000000038 /* EnsydoGlance */,
+			);
+			productName = EnsydoWidget;
+			productReference = E5D00000000000000000003A /* EnsydoWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -206,6 +277,9 @@
 						CreatedOnToolsVersion = 26.0;
 					};
 					E5D00000000000000000002D = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					E5D00000000000000000003C = {
 						CreatedOnToolsVersion = 26.0;
 					};
 					E5D00000000000000000001E = {
@@ -234,6 +308,7 @@
 			targets = (
 				E5D000000000000000000014 /* Ensydo */,
 				E5D00000000000000000002D /* EnsydoShare */,
+				E5D00000000000000000003C /* EnsydoWidget */,
 				E5D00000000000000000001E /* EnsydoUITests */,
 			);
 		};
@@ -255,6 +330,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		E5D00000000000000000002F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E5D000000000000000000043 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -285,6 +367,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E5D000000000000000000042 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -297,6 +386,11 @@
 			isa = PBXTargetDependency;
 			target = E5D00000000000000000002D /* EnsydoShare */;
 			targetProxy = E5D000000000000000000034 /* PBXContainerItemProxy */;
+		};
+		E5D000000000000000000040 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E5D00000000000000000003C /* EnsydoWidget */;
+			targetProxy = E5D00000000000000000003B /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -446,6 +540,36 @@
 			};
 			name = Release;
 		};
+		E5D000000000000000000044 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = EnsydoWidget.entitlements;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = EnsydoWidget.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Ensydo;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.ensydo.ios.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		E5D000000000000000000045 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = EnsydoWidget.entitlements;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = EnsydoWidget.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Ensydo;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.ensydo.ios.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -485,6 +609,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		E5D000000000000000000041 /* Build configuration list for PBXNativeTarget "EnsydoWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E5D000000000000000000044 /* Debug */,
+				E5D000000000000000000045 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -504,6 +637,10 @@
 			productName = EnsydoShares;
 		};
 		E5D000000000000000000036 /* EnsydoGlance */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = EnsydoGlance;
+		};
+		E5D000000000000000000038 /* EnsydoGlance */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = EnsydoGlance;
 		};
