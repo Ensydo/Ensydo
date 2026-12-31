@@ -85,10 +85,18 @@
     ),
   );
   const cell = $derived(pitch - CIRCLE_GAP);
-  /** The most lines a name takes: what follows comes up over the names' own empty room */
+  /** The most lines a name takes: what follows comes up over the rest of the names' room. An amount
+   * ("12 / 20 pages") takes two in its name's place, so nothing moves when it's said. */
   const lines = $derived(
-    Math.max(1, ...routines.map((h) => circleLines(nameOf(h), cell, measure))),
+    Math.max(
+      1,
+      ...routines.map((h) =>
+        h.routine.amount.unit === 'times' ? circleLines(nameOf(h), cell, measure) : 2,
+      ),
+    ),
   );
+  /** More than fit: with a mouse the row's scrollbar stands under them, and nothing comes over it */
+  const scrolls = $derived(pitch * (routines.length + 1) - CIRCLE_GAP + inset * 2 > width);
 
   /** The routine just counted up says how far it is where its name was, for a moment */
   const SAID_MS = 2000;
@@ -131,8 +139,10 @@
          edges. The names' tap areas reach further down than their words: what follows comes up
          over that. -->
     <ul
-      class="flex gap-0.5 overflow-x-auto overflow-y-hidden pt-1 text-xs scrollbar-none max-md:-mx-2 max-md:px-2"
-      style:margin-bottom="min(0px, calc(0.75rem + {lines}lh - var(--control-lg)))"
+      class="flex gap-0.5 overflow-x-auto overflow-y-hidden pt-1 text-xs max-md:scrollbar-none max-md:-mx-2 max-md:px-2"
+      style:margin-bottom={scrolls && !shell.phone
+        ? undefined
+        : `min(0px, calc(0.75rem + ${lines}lh - var(--control-lg)))`}
       data-routine-row
       bind:clientWidth={width}
       {@attach names}
@@ -145,6 +155,7 @@
         <li
           class={['flex shrink-0 flex-col items-center', colorText(h.color) || 'habit-neutral']}
           style:width="{cell}px"
+          style:min-height="calc(3rem + max(var(--control-lg), 0.75rem + {lines}lh))"
           data-testid="list-habit"
           data-flip="habit:{h.id}"
           data-routine-id={h.id}
@@ -177,7 +188,7 @@
             {/if}
           </span>
           <RoutineCircleName
-            name={said === h.id && far ? far : circleName(nameOf(h), cell, measure)}
+            name={circleName(said === h.id && far ? far : nameOf(h), cell, measure)}
             open={ui.openId === h.id}
             aria-label={nameOf(h)}
             data-testid="list-habit-name"
