@@ -42,6 +42,8 @@ struct PickRow: View {
   var some: String?
   /// It opens a page.
   var opens = false
+  /// It pulls the sheet up.
+  var up = false
   let id: String
   let tap: () -> Void
   @Environment(\.isEnabled) private var enabled
@@ -49,7 +51,8 @@ struct PickRow: View {
 
   init(
     _ name: LocalizedStringKey, _ icon: Icon? = nil, note: String? = nil, value: String? = nil,
-    checked: Bool = false, opens: Bool = false, id: String, tap: @escaping () -> Void
+    checked: Bool = false, opens: Bool = false, up: Bool = false, id: String,
+    tap: @escaping () -> Void
   ) {
     self.name = Text(name)
     self.icon = icon
@@ -57,6 +60,7 @@ struct PickRow: View {
     self.value = value
     self.checked = checked
     self.opens = opens
+    self.up = up
     self.id = id
     self.tap = tap
   }
@@ -109,6 +113,7 @@ struct PickRow: View {
         // The counts stay in line, ticked or not.
         if count != nil, !checked, !out { Color.clear.frame(width: 20, height: 1) }
         if opens { Glyph(.chevronRight, 18).foregroundStyle(Tone.mutedForeground) }
+        if up { Glyph(.chevronUp, 18).foregroundStyle(Tone.mutedForeground) }
       }
       .padding(.horizontal, 16)
       .padding(.vertical, 6)
@@ -169,14 +174,48 @@ extension SheetTitle where End == EmptyView {
   init(_ name: LocalizedStringKey) { self.init(name) { EmptyView() } }
 }
 
+/// A sheet whose first page opens small and is pulled up for the rest of it. The page says where its
+/// small part ends (`small end`), the sheet how far up it is.
+@MainActor
+@Observable
+final class SmallSheet {
+  var grown: Bool
+  /// Words are being typed in it: the keyboard takes from its height.
+  var typing = false
+  fileprivate(set) var end: CGFloat = 0
+  fileprivate var low: CGFloat = 0
+  fileprivate var tall: CGFloat = 0
+
+  init(grown: Bool) { self.grown = grown }
+
+  /// How much of the whole page is seen, from 0 (its small part) to 1; it follows the finger.
+  var pulled: Double {
+    if tall == 0 || grown && typing { return grown ? 1 : 0 }
+    return min(max((tall - low) / 100, 0), 1)
+  }
+}
+
+extension View {
+  /// The small part of a page ends with this.
+  func endsSmall(_ sheet: SmallSheet) -> some View {
+    onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(PickSpace.page)).maxY } action: {
+      sheet.end = $0
+    }
+  }
+}
+
+private enum PickSpace { static let page = "pick page" }
+
 /// Pages of rows in a sheet that's as tall as the page it shows: the first under its title, those
-/// it opens under iOS's own bar with the way back.
+/// it opens under iOS's own bar with the way back. With `small` the first page opens small.
 struct PickPages<Page: Hashable, Content: View>: View {
   let first: Page
   @Binding var path: [Page]
+  var small: SmallSheet?
   let title: (Page) -> LocalizedStringKey
   @ViewBuilder let content: (Page) -> Content
   @State private var heights: [Page: CGFloat] = [:]
+  @State private var bars: CGFloat = 0
 
   var body: some View {
     NavigationStack(path: $path) {
@@ -189,37 +228,80 @@ struct PickPages<Page: Hashable, Content: View>: View {
             .navigationBarTitleDisplayMode(.inline)
         }
     }
-    .presentationDetents([.height(heights[path.last ?? first] ?? 480)])
+    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { now in
+      // A page over the first is as tall as it needs, which says nothing about the first.
+      if path.isEmpty { small?.tall = now }
+    }
+    .modifier(Heights(small: path.isEmpty ? small : nil, low: low, tall: tall))
     .presentationDragIndicator(.visible)
     .presentationBackground(Tone.ground)
   }
 
+  private var tall: CGFloat { heights[path.last ?? first] ?? 480 }
+
+  /// About what it comes to, until it's measured.
+  private var low: CGFloat {
+    guard let small, small.end > 0 else { return 330 }
+    return small.end + Measured<Content>.under + bars
+  }
+
   private func page(_ at: Page) -> some View {
-    Measured(ground: Tone.ground) { heights[at] = $0 } content: { content(at) }
+    Measured(ground: Tone.ground) { inside, over in
+      heights[at] = inside + over
+      if at == first { bars = over }
+    } content: {
+      content(at)
+    }
+  }
+}
+
+/// One height, or two with the small one first.
+private struct Heights: ViewModifier {
+  let small: SmallSheet?
+  let low: CGFloat
+  let tall: CGFloat
+
+  func body(content: Content) -> some View {
+    let (lower, whole) = (PresentationDetent.height(low), PresentationDetent.height(tall))
+    content
+      .presentationDetents(
+        small == nil ? [whole] : [lower, whole],
+        selection: Binding {
+          small?.grown == false ? lower : whole
+        } set: { now in
+          // One of before a page was measured says nothing.
+          if now == lower { small?.grown = false } else if now == whole { small?.grown = true }
+        }
+      )
+      .onChange(of: low, initial: true) { small?.low = low }
   }
 }
 
 /// A page that scrolls where it doesn't fit, and says how tall it would be.
 private struct Measured<Content: View>: View {
   let ground: Color
-  let tall: (CGFloat) -> Void
+  /// How tall its rows are, and what's over them.
+  let tall: (CGFloat, CGFloat) -> Void
   @ViewBuilder let content: Content
   @State private var inside: CGFloat = 0
   @State private var bars: CGFloat = 0
+  /// Its room at the bottom.
+  static var under: CGFloat { 16 }
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 10) { content }
         .padding(.horizontal, 12)
-        .padding(.bottom, 16)
+        .padding(.bottom, Self.under)
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { inside = $0 }
+        .coordinateSpace(.named(PickSpace.page))
     }
     .scrollBounceBehavior(.basedOnSize)
     .scrollDismissesKeyboard(.immediately)
     .background(ground)
     // The bottom inset is the phone's own, or the keyboard's: iOS adds the first by itself.
     .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { bars = $0 }
-    .onChange(of: inside + bars, initial: true) { if inside > 0 { tall(inside + bars) } }
+    .onChange(of: inside + bars, initial: true) { if inside > 0 { tall(inside, bars) } }
   }
 }

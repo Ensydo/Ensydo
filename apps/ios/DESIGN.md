@@ -117,7 +117,7 @@ Pictures: 11, 13, 14, 25, 26; When: 44 to 49.
 | Second button            | the same on `fillQuiet`, name in `foreground`. No outline                                                                                   |
 | Row of a menu in a sheet | 48 high at least, icon 18 to 20 in `foreground`, 12, name in `row`. What deletes is `destructive` and last                                  |
 
-**When:** the field on top, then four tiles (56 high, 8 apart, corner `control`, icon over name), the month, then Start time, Deadline, Repeat and Reminder as tiles two by two, all on `fillQuiet`. The picked day is a round in `state`, not blue; today's number is in `today`. Clear is text in `destructive`; the tick is the one `primary` button.
+**When:** opens small: the field, the four tiles and a row for the rest; a tile sets and closes. In a new task that part stands over the keyboard. Pulled up, or by its row, the whole of it: the field on top, then four tiles (56 high, 8 apart, corner `control`, icon over name), the month, then Start time, Deadline, Repeat and Reminder as tiles two by two, all on `fillQuiet`. The picked day is a round in `state`, not blue; today's number is in `today`. Clear is text in `destructive`; the tick is the one `primary` button.
 
 **Segments** (theme, layout): a `fillQuiet` track with the picked one on `segmentOn`.
 
