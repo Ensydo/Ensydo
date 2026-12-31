@@ -69,6 +69,8 @@ class SettingsPageArgs(
     val lost: (@Composable () -> Unit)? = null,
     /** Settings › Plan (PlanSettings.kt); null: none here (no billing, a preview). */
     val plan: (@Composable () -> Unit)? = null,
+    /** Privacy: the app's lock on this phone (lock/LockSettings.kt); null: none here (a preview). */
+    val appLock: (@Composable () -> Unit)? = null,
 )
 
 /** A Settings page's rows, added to the page's list. */

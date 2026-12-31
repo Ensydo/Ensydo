@@ -4,6 +4,7 @@ import com.ensydo.app.TodayWidget
 import com.ensydo.nativeapp.ask.Ask
 import com.ensydo.nativeapp.ask.AskNote
 import com.ensydo.nativeapp.ask.AskOutcome
+import com.ensydo.nativeapp.lock.AppLock
 import com.ensydo.nativeapp.movein.MoveTrace
 import com.ensydo.nativeapp.widget.GlanceBook
 import com.ensydo.nativeapp.widget.GlanceWatch
@@ -2927,6 +2928,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 // The attachments this account was told to keep: a log-out takes them, as in the old app.
                 if (gone != null) runCatching { Transfers.heldOf(app).deleteRecursively() }
             }
+            // The account logged out or the profile deleted: nothing left to lock (a session the server ended keeps it).
+            if (local || gone != null) runCatching { AppLock.of(app).forget() }
             signedOutHere(app, prefs, who)
             lost.look()
         }

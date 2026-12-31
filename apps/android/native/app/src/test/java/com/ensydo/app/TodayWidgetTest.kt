@@ -23,6 +23,9 @@ import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.core.Session
+import com.ensydo.nativeapp.lock.AppLock
+import com.ensydo.nativeapp.lock.LockFile
+import com.ensydo.nativeapp.lock.LockSetting
 import com.ensydo.nativeapp.reminders.AlarmReceiver
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.PendingActions
@@ -168,6 +171,30 @@ class TodayWidgetTest {
         assertEquals(listOf("Yesterday, 09:05" to true, "16:30" to false, null), rows.map(::said))
         assertEquals("3", text(R.id.widget_count))
         assertEquals("Today", text(R.id.widget_title))
+    }
+
+    /** The app's lock keeps the tasks out of it, those a launcher still had too; "Show tasks" brings them back. */
+    // @feature:settings.app-lock
+    @Test
+    fun withTheAppsLockItShowsNoTasks() {
+        keep(task("a", "$today", title = "Pay the rent"))
+        val file = File(c.cacheDir, "app-lock-test.json")
+        val lock = off { LockFile(file).write(LockSetting()); AppLock(LockFile(file)) }
+        AppLock.replace(lock)
+        try {
+            assertNull(ids())
+            assertEquals(0, factory().count)
+            assertEquals(c.getString(R.string.app_lock_locked), text(R.id.widget_empty))
+            TodayWidget.ticked(c, "a", "$today")
+            Thread.sleep(200)
+            assertTrue(off { PendingActions.done(c) }.isEmpty())
+            off { LockFile(file).write(LockSetting(showsTasks = true)) }
+            AppLock.replace(AppLock(LockFile(file)))
+            assertEquals(listOf("a"), ids())
+        } finally {
+            AppLock.replace(null)
+            file.delete()
+        }
     }
 
     // @feature:capture.today-widget

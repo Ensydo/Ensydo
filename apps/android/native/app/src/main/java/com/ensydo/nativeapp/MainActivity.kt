@@ -2,6 +2,7 @@ package com.ensydo.nativeapp
 
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.content.res.Configuration
 import android.graphics.Color
 import android.view.KeyEvent
@@ -13,7 +14,6 @@ import android.os.Bundle
 import android.os.StrictMode
 import android.os.SystemClock
 import android.util.Log
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.os.BundleCompat
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.core.view.ViewCompat
@@ -45,6 +46,11 @@ import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.PasskeyHost
 import com.ensydo.nativeapp.feedback.Crashes
+import com.ensydo.nativeapp.lock.AppLock
+import com.ensydo.nativeapp.lock.CoverLook
+import com.ensydo.nativeapp.lock.LocalLockControl
+import com.ensydo.nativeapp.lock.LockGate
+import com.ensydo.nativeapp.lock.LockHost
 import com.ensydo.nativeapp.movein.CopyPicker
 import com.ensydo.nativeapp.movein.Copying
 import com.ensydo.nativeapp.movein.MoveInActions
@@ -79,6 +85,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.AppMotionScale
 import com.ensydo.nativeapp.ui.dates.LocalMakeRoutine
+import com.ensydo.nativeapp.ui.SecretWindow
 import com.ensydo.nativeapp.ui.TextScaleContext
 import com.ensydo.nativeapp.ui.LegacyLanguage
 import com.ensydo.nativeapp.ui.isDark
@@ -89,6 +96,8 @@ import com.ensydo.nativeapp.core.ColdStart
 import com.ensydo.nativeapp.core.StartMarks
 import com.ensydo.nativeapp.ui.keepClearOfSides
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -97,6 +106,12 @@ class MainActivity : ComponentActivity() {
     // @feature:attachments.camera-scan
     /** The attach button's other apps, registered as the activity is made, so their results come back to a new one too. */
     private val launchers = AttachLaunchers(this) { ViewModelProvider(this)[AppViewModel::class.java].attachments }
+
+    // @feature:settings.app-lock
+    /** The app's lock, and its cover over this window; not while the old app's data moves ([moving]). */
+    private lateinit var lock: AppLock
+    private val lockHost = LockHost(this, ::opened) { lookApplied }
+
     // Before Android 13, Settings › Language's choice is the app's own: the activity is made in it.
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LegacyLanguage.wrap(newBase))
@@ -124,6 +139,9 @@ class MainActivity : ComponentActivity() {
         val savedInstanceState = savedInstanceState?.takeUnless { it.getBoolean(MOVING) }
         // The core's library and the session, beside everything the main thread does from here on.
         ColdStart.begin(this)
+        // Whether the app is locked, before anything of it is drawn or an intent is followed: one file's check too.
+        lock = AppLock.of(this)
+        lock.came(this)
         // The start splash (Theme.Ensydo.Starting): the cube on the app's background, then the
         // app's theme; it goes as the first frame draws (holdFirstFrame).
         installSplashScreen()
@@ -137,12 +155,11 @@ class MainActivity : ComponentActivity() {
         // And its developer switches: a switched look is there from the first frame.
         val developer = DevStore.of(this)
         developer.load()
+        lifecycleScope.launch(Dispatchers.IO) { lock.load() }
         holdFirstFrame()
-        if (savedInstanceState == null) takeSeen(intent)
-        // A link that opened the app; not again when the activity is only made anew (a rotation).
-        if (savedInstanceState == null) openLink(intent, started = true)
-        if (savedInstanceState == null) takeShare(intent)
-        if (savedInstanceState == null) takeOld(intent, started = true)
+        // What started the app; not again when the activity is only made anew (a rotation), unless it still waits for the lock.
+        val waits = savedInstanceState?.let(::heldIn)
+        if (savedInstanceState == null || waits == true) take(intent, started = true)
         // A crash ends the process: noted, and told of once at the next start (the crash card).
         Crashes.install(this)
         if (savedInstanceState == null) lifecycleScope.launch(Dispatchers.IO) { Crashes.check(applicationContext) }
@@ -153,7 +170,8 @@ class MainActivity : ComponentActivity() {
         // Compose's own animations (the stock sheets, menus, switches) follow Settings › Animations
         // as well as the system's scale.
         val motionScale = AppMotionScale()
-        AppMotionScale.install(window.decorView, lifecycle, lifecycleScope, motionScale)
+        val gate = LockGate(lifecycle)
+        AppMotionScale.install(window.decorView, gate.lifecycle, lifecycleScope, motionScale)
         lifecycleScope.launch { appearance.state.collect { motionScale.follow(it?.animations) } }
         // Settings › Language starts the activity again in the new language: the screens follow.
         LegacyLanguage.shown(this)
@@ -164,7 +182,8 @@ class MainActivity : ComponentActivity() {
         val root = ComposeView(textScale)
         setContentView(root)
         keepClearOfSides(findViewById(android.R.id.content))
-        setContent {
+        // Not before it's unlocked: until then what a saved state and other apps' results bring is kept for it.
+        compose = { setContent {
             val vm = viewModel<AppViewModel>()
             // The synced settings, as the core publishes them: the page colours go into this
             // device's copies, which the theme applies (and the next start's first frame has).
@@ -199,11 +218,7 @@ class MainActivity : ComponentActivity() {
             // The system bars' icons follow the picked theme, not only the system's night mode.
             val dark = isDark(look.theme)
             LaunchedEffect(dark) {
-                enableEdgeToEdge(
-                    SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
-                    // The scrims enableEdgeToEdge() draws behind three-button navigation by default.
-                    SystemBarStyle.auto(Color.argb(0xe6, 0xff, 0xff, 0xff), Color.argb(0x80, 0x1b, 0x1b, 0x1b)) { dark },
-                )
+                bars(dark)
             }
             // A task's Repeat page opens the routine editor filled in.
             val makeRoutine = remember(vm) { { given: RoutineGiven -> vm.routineEditor.open(RoutineEditing.New(given = given)) } }
@@ -213,6 +228,7 @@ class MainActivity : ComponentActivity() {
                 LocalDev provides (dev ?: DevState()),
                 LocalMakeRoutine provides makeRoutine,
                 LocalAttachLaunchers provides launchers,
+                LocalLockControl provides lockHost.control,
                 com.ensydo.nativeapp.ui.LocalAudio provides vm.audio,
                 LocalKeyRouter provides keys,
             ) {
@@ -248,7 +264,40 @@ class MainActivity : ComponentActivity() {
                     LostSaid(vm.lost.state.collectAsState().value.said, vm.lost::heard)
                 }
             }
+        } }
+        lockHost.attach(lock, root, gate, CoverLook(appearance.state, ::dress))
+    }
+
+    /** Draws the app into the window; null once it does. */
+    private var compose: (() -> Unit)? = null
+
+    /** An intent that waits for the lock; [started]: the app started with it. */
+    private class Held(val intent: Intent, val started: Boolean)
+
+    private val held = ArrayList<Held>()
+
+    /** Unlocked: what waited for it goes on. */
+    private fun opened() {
+        val waited = held.toList()
+        held.clear()
+        for (h in waited) follow(h.intent, h.started)
+        compose?.let {
+            compose = null
+            it()
         }
+    }
+
+    /** The system bars' icons for a [dark] or light page. */
+    private fun bars(dark: Boolean) = enableEdgeToEdge(
+        SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+        // The scrims enableEdgeToEdge() draws behind three-button navigation by default.
+        SystemBarStyle.auto(Color.argb(0xe6, 0xff, 0xff, 0xff), Color.argb(0x80, 0x1b, 0x1b, 0x1b)) { dark },
+    )
+
+    /** The window's own part of the look, for the lock's cover. */
+    private fun dress(dark: Boolean, page: Int) {
+        bars(dark)
+        window.setBackgroundDrawable(page.toDrawable())
     }
 
     // @feature:app.move-in
@@ -265,7 +314,7 @@ class MainActivity : ComponentActivity() {
             CopyPicker(vm, copying)
             // A recovery key is typed or shown there: kept out of screenshots and the recent apps.
             val secret = copying is Copying.Key || ended is Moved.Locked && (ended.way == Moved.Way.RecoveryKey || ended.way == Moved.Way.Passphrase)
-            SideEffect { window.setFlags(if (secret) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE) }
+            SideEffect { SecretWindow.set(window, "move-in", secret) }
             val on = remember {
                 MoveInActions(
                     onContinue = { vm.goOn(::recreate) },
@@ -292,6 +341,19 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         if (moving) outState.putBoolean(MOVING, true)
+        if (held.isEmpty()) return
+        // A link may be a sign-in's one-time code: it isn't written down. Android keeps the one that started the app itself.
+        outState.putBoolean(LINK_WAITS, held.any { it.started && it.intent.action == Intent.ACTION_VIEW })
+        val rest = held.filter { it.intent.action != Intent.ACTION_VIEW }
+        outState.putParcelableArrayList(HELD, ArrayList(rest.map { it.intent }))
+        outState.putBooleanArray(HELD_STARTED, rest.map { it.started }.toBooleanArray())
+    }
+
+    /** Takes back what waited for the lock as the activity went; whether the link that started the app does too. */
+    private fun heldIn(state: Bundle): Boolean {
+        val started = state.getBooleanArray(HELD_STARTED) ?: BooleanArray(0)
+        BundleCompat.getParcelableArrayList(state, HELD, Intent::class.java)?.forEachIndexed { i, it -> held += Held(it, started.getOrElse(i) { false }) }
+        return state.getBoolean(LINK_WAITS)
     }
 
     /** Set once the content has been composed with this device's look. */
@@ -302,7 +364,7 @@ class MainActivity : ComponentActivity() {
         val content = findViewById<View>(android.R.id.content)
         content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
-                if (!lookApplied) return false
+                if (!lookApplied && !lockHost.coverDrawn) return false
                 content.viewTreeObserver.removeOnPreDrawListener(this)
                 StartMarks.mark("frame")
                 return true
@@ -315,10 +377,23 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         // Taken when the app itself starts.
         if (moving) return setIntent(intent)
+        // (Before onStart on some versions of Android: whether it's locked is known first.)
+        lock.newIntent()
+        lock.came(this)
+        lockHost.follow()
+        take(intent)
+    }
+
+    /** What [intent] brings: a share is kept at once, whatever else it asks for waits while the app is locked. */
+    private fun take(intent: Intent?, started: Boolean = false) {
+        if (intent == null || takeShare(intent)) return
+        if (lock.locked.value) held += Held(intent, started) else follow(intent, started)
+    }
+
+    private fun follow(intent: Intent, started: Boolean) {
         takeSeen(intent)
-        openLink(intent)
-        takeShare(intent)
-        takeOld(intent)
+        openLink(intent, started)
+        takeOld(intent, started)
     }
 
     /** A notification was tapped: what it told of is seen ([TapSeen]), so other devices drop theirs. */
@@ -340,9 +415,10 @@ class MainActivity : ComponentActivity() {
 
     /** Text, a link or files shared from another app: an Inbox task of them (the core's), its card opened. */
     // @feature:capture.share-target
-    private fun takeShare(intent: Intent?) {
-        val shared = SharedIn.read(intent, packageName, System.currentTimeMillis()) ?: return
+    private fun takeShare(intent: Intent?): Boolean {
+        val shared = SharedIn.read(intent, packageName, System.currentTimeMillis()) ?: return false
         ViewModelProvider(this)[AppViewModel::class.java].shareTarget.take(shared)
+        return true
     }
 
     /**
@@ -363,7 +439,7 @@ class MainActivity : ComponentActivity() {
     private val keys = KeyRouter()
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
-        keys.onKeyDown(event) || super.onKeyDown(keyCode, event)
+        !(::lock.isInitialized && lock.locked.value) && keys.onKeyDown(event) || super.onKeyDown(keyCode, event)
 
     // The system's list of this app's keyboard shortcuts (Meta+/ or the keyboard's help key).
     // @feature:keys.shortcuts-dialog
@@ -374,6 +450,11 @@ class MainActivity : ComponentActivity() {
 
     // The app on screen or off it: the sync poll polls only while it's on (the web's visibility).
     override fun onStart() {
+        if (!moving) {
+            // Before anything goes on drawing.
+            lock.came(this)
+            lockHost.started()
+        }
         super.onStart()
         if (moving) return
         // Passkeys' system sheet shows over this activity while it's started.
@@ -382,18 +463,51 @@ class MainActivity : ComponentActivity() {
         lookForUpdate()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (moving) return
+        lock.resumed()
+        lockHost.resumed()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!moving) lockHost.focusChanged()
+    }
+
+    /** Every camera, picker and scanner is started by here, the ones Compose's launchers ask for too: the lock gives their way back some time. */
+    @Deprecated("The activity result launchers call it")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) =
+        forResult(requestCode) { @Suppress("DEPRECATION") super.startActivityForResult(intent, requestCode, options) }
+
+    @Deprecated("The activity result launchers call it")
+    override fun startIntentSenderForResult(intent: IntentSender, requestCode: Int, fillInIntent: Intent?, flagsMask: Int, flagsValues: Int, extraFlags: Int, options: Bundle?) =
+        forResult(requestCode) { @Suppress("DEPRECATION") super.startIntentSenderForResult(intent, requestCode, fillInIntent, flagsMask, flagsValues, extraFlags, options) }
+
+    /** (A plain start, for no result, comes by with -1.) */
+    private fun forResult(code: Int, start: () -> Unit) {
+        val lets = code >= 0 && ::lock.isInitialized && !lockHost.startsPage
+        if (lets) lock.leavesForResult()
+        try {
+            start()
+        } catch (e: RuntimeException) {
+            if (lets) lock.staysAfterAll()
+            throw e
+        }
+    }
+
     /** Asks Google Play for its review card at the moment the view model says ([ReviewPrompt]), unless something is being typed. */
     private fun askForReviews() {
         val vm = ViewModelProvider(this)[AppViewModel::class.java]
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                vm.reviewMoments.collect {
+                lock.locked.collectLatest { locked -> if (!locked) vm.reviewMoments.collect {
                     val typing = ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
                     if (typing || !hasWindowFocus()) return@collect
                     vm.reviewAsked()
                     // (Play's client asks the package manager.)
                     withContext(Dispatchers.IO) { Review.ask(this@MainActivity) {} }
-                }
+                } }
             }
         }
     }
@@ -403,7 +517,7 @@ class MainActivity : ComponentActivity() {
         val vm = ViewModelProvider(this)[AppViewModel::class.java]
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                vm.quickAddOffers.collect { startActivity(QuickAddActivity.offer(this@MainActivity, it)) }
+                lock.locked.collectLatest { locked -> if (!locked) vm.quickAddOffers.collect { startActivity(QuickAddActivity.offer(this@MainActivity, it)) } }
             }
         }
     }
@@ -414,7 +528,10 @@ class MainActivity : ComponentActivity() {
         val left = leftAt
         val away = left?.let { SystemClock.elapsedRealtime() - it }
         if (looked && away == null) return
-        lifecycleScope.launch {
+        looking?.cancel()
+        looking = lifecycleScope.launch {
+            // (Google Play's own page would come up over the lock's cover.)
+            lock.awaitOpen()
             ViewModelProvider(this@MainActivity)[AppViewModel::class.java].lookForUpdate(away) { AppUpdate.startPlay(this@MainActivity) }
             // Only now: an activity made anew meanwhile (a rotation) ends this and looks itself.
             looked = true
@@ -422,8 +539,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var looking: Job? = null
+
     override fun onStop() {
         if (!moving) {
+            if (!isChangingConfigurations) lock.left(this)
+            lockHost.stopped()
             ViewModelProvider(this)[AppViewModel::class.java].shown(false)
             PasskeyHost.detach(this)
             if (!isChangingConfigurations) leftAt = SystemClock.elapsedRealtime()
@@ -445,6 +566,9 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val MOVING = "moving"
+        const val HELD = "held"
+        const val HELD_STARTED = "held-started"
+        const val LINK_WAITS = "link-waits"
 
         /** Once per process: a rotation or a new activity doesn't report again. */
         @Volatile

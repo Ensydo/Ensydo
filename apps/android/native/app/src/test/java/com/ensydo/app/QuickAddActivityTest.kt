@@ -21,6 +21,9 @@ import com.ensydo.nativeapp.capture.QuickAdds
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.Session
+import com.ensydo.nativeapp.lock.AppLock
+import com.ensydo.nativeapp.lock.LockFile
+import com.ensydo.nativeapp.lock.LockSetting
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.shared.Vault
 import java.util.concurrent.TimeUnit
@@ -377,6 +380,36 @@ class QuickAddActivityTest {
         QuickAdds.restarted()
         assertEquals(null, offMain { QuickAdds.offer(c) })
         assertEquals(0, queued().size)
+    }
+
+    /** Any app can ask for an offered one's card: while the app's lock is closed its text doesn't show, and it's asked again later. */
+    // @feature:settings.app-lock
+    @Test
+    fun whileTheAppIsLockedAnOfferedOneDoesntShow() = moving {
+        val id = offered()
+        val file = java.io.File(c.cacheDir, "app-lock-test.json")
+        val lock = offMain { LockFile(file).write(LockSetting()); AppLock(LockFile(file)) }
+        AppLock.replace(lock)
+        try {
+            val a = open(QuickAddActivity.offer(c, id))
+            assertTrue(a.isFinishing)
+            assertEquals("", a.findViewById<EditText>(R.id.qa_title)?.text?.toString().orEmpty())
+            QuickAdds.restarted()
+            assertEquals(id, offMain { QuickAdds.offer(c) })
+            // One that shows as the lock closes goes too.
+            lock.open()
+            val at = Robolectric.buildActivity(QuickAddActivity::class.java, QuickAddActivity.offer(c, id)).setup()
+            until { at.get().titleField.text.isNotEmpty() }
+            at.pause().stop()
+            lock.screenOff()
+            at.start()
+            assertTrue(at.get().isFinishing)
+            // A new task needs no unlocking.
+            assertFalse(open().isFinishing)
+        } finally {
+            AppLock.replace(null)
+            file.delete()
+        }
     }
 
     /** An id that's nobody's (or another app's guess): nothing to show. */
