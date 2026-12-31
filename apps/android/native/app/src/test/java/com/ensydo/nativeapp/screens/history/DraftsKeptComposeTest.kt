@@ -81,6 +81,12 @@ class DraftsKeptComposeTest : NotesComposeTest() {
 
         toast = draftKeptToast(KeptDraft("d", "", false))
         rule.onNodeWithText("Your changes to \"Untitled\" were kept: it was deleted on another device").assertExists()
+
+        toast = draftKeptToast(KeptDraft("e", "Stretch", false, gone = true))
+        rule.onNodeWithText("Your changes to \"Stretch\" were kept: you no longer have its list").assertExists()
+
+        toast = draftKeptToast(KeptDraft("f", "Run", false, lost = true))
+        rule.onNodeWithText("Your changes to \"Run\" were kept: it's gone").assertExists()
     }
 
     // @feature:tasks.unsaved-drafts

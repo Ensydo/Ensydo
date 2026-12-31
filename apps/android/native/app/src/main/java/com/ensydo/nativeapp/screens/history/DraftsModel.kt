@@ -9,7 +9,15 @@ data class DraftList(val inbox: Boolean, val name: String)
 
 /** What happened to a draft's task: moved (else deleted for good), by whom (empty: "Someone"; none: the user's other device), to which list. */
 @Immutable
-data class DraftFate(val moved: Boolean, val by: String?, val to: DraftList?)
+data class DraftFate(
+    val moved: Boolean,
+    val by: String?,
+    val to: DraftList?,
+    /** The user no longer has its list, and nothing here says why; none is named. */
+    val gone: Boolean = false,
+    /** A routine that isn't in its list any more, and nothing here says why. */
+    val lost: Boolean = false,
+)
 
 /** A change kept here, as the core says it ([what]: title, body, checklist, files, completed, …). */
 @Immutable
@@ -17,7 +25,7 @@ data class DraftChange(val what: String, val count: Int = 0, val text: String = 
 
 /** A draft as its note names it ([DraftsModel.kept]): its title (empty: "Untitled"), and whether its task was moved (else deleted). */
 @Immutable
-data class KeptDraft(val id: String, val title: String, val moved: Boolean)
+data class KeptDraft(val id: String, val title: String, val moved: Boolean, val gone: Boolean = false, val lost: Boolean = false)
 
 /** A draft's row (the core's `DraftRow`). */
 @Immutable
@@ -53,7 +61,13 @@ data class DraftsModel(val inbox: String?, val drafts: List<DraftRowModel>) {
                     comment = d.optBoolean("comment"),
                     title = d.optString("title"),
                     list = list(d.optJSONObject("list")),
-                    fate = DraftFate(f.optBoolean("moved"), if (f.has("by")) f.optString("by") else null, list(f.optJSONObject("to"))),
+                    fate = DraftFate(
+                        moved = f.optBoolean("moved"),
+                        by = if (f.has("by")) f.optString("by") else null,
+                        to = list(f.optJSONObject("to")),
+                        gone = f.optBoolean("gone"),
+                        lost = f.optBoolean("lost"),
+                    ),
                     day = d.getString("day"),
                     days = d.optLong("days"),
                     thisYear = d.optBoolean("thisYear", true),
@@ -73,7 +87,14 @@ data class DraftsModel(val inbox: String?, val drafts: List<DraftRowModel>) {
             val a = json.optJSONArray("drafts") ?: return emptyList()
             return List(a.length()) { i ->
                 val d = a.getJSONObject(i)
-                KeptDraft(d.getString("id"), d.optString("title"), d.optJSONObject("fate")?.optBoolean("moved") == true)
+                val f = d.optJSONObject("fate")
+                KeptDraft(
+                    id = d.getString("id"),
+                    title = d.optString("title"),
+                    moved = f?.optBoolean("moved") == true,
+                    gone = f?.optBoolean("gone") == true,
+                    lost = f?.optBoolean("lost") == true,
+                )
             }
         }
     }

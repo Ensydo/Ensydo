@@ -116,6 +116,8 @@ private fun fateText(f: DraftFate): String {
     val name = f.by?.ifEmpty { stringResource(R.string.comment_someone) }
     val to = f.to?.let { listName(it) }
     return when {
+        f.gone -> stringResource(R.string.drafts_gone)
+        f.lost -> stringResource(R.string.ask_why_gone)
         !f.moved -> if (name != null) stringResource(R.string.drafts_deleted_by, name) else stringResource(R.string.drafts_deleted)
         to != null -> if (name != null) stringResource(R.string.drafts_moved_to_by, name, to) else stringResource(R.string.drafts_moved_to, to)
         else -> if (name != null) stringResource(R.string.drafts_moved_by, name) else stringResource(R.string.drafts_moved)
@@ -188,7 +190,7 @@ private fun DraftRow(d: DraftRowModel, ui: Chrome, onRestore: (() -> Unit)?, onL
     val untitled = stringResource(R.string.untitled)
     val title = if (d.comment) stringResource(R.string.drafts_comment_on, d.title.ifEmpty { untitled }) else d.title.ifEmpty { untitled }
     val fate = fateText(d.fate)
-    val where = if (d.own) fate else stringResource(R.string.trash_in_list, listName(d.list)) + " · " + fate
+    val where = if (d.own || d.fate.gone) fate else stringResource(R.string.trash_in_list, listName(d.list)) + " · " + fate
     val changed = stringResource(R.string.drafts_changed_at, momentText(d.day, d.time))
     val changes = d.changes.map { changeText(it) }.joinToString(" · ")
     Column(

@@ -2,11 +2,12 @@
 <!-- History's Drafts: words from apps/web/messages/en.json. -->
 <resources>
     <string name="drafts_tab">Drafts</string>
-    <string name="drafts_note">Your changes to tasks that were deleted for good or moved away on another device meanwhile. They\'re only on this device, until you restore them or let them go.</string>
+    <string name="drafts_note">Your changes to things you no longer have or can\'t edit any more. They\'re only on this device, until you restore them or let them go.</string>
     <string name="drafts_empty">No drafts.</string>
     <string name="drafts_comment_on">Comment on %1$s</string>
     <string name="drafts_deleted_by">%1$s deleted it for good</string>
     <string name="drafts_deleted">Deleted for good on another device</string>
+    <string name="drafts_gone">You no longer have this list</string>
     <string name="drafts_moved_to_by">%1$s moved it to %2$s, which you can\'t edit</string>
     <string name="drafts_moved_to">Moved to %1$s, which you can\'t edit</string>
     <string name="drafts_moved_by">%1$s moved it to a list you can\'t edit</string>
@@ -19,6 +20,8 @@
     <string name="drafts_let_go">Let go</string>
     <!-- A new draft's note (the web's drafts_kept_*), with Show. -->
     <string name="drafts_kept_deleted">Your changes to \"%1$s\" were kept: it was deleted on another device</string>
+    <string name="drafts_kept_gone">Your changes to \"%1$s\" were kept: you no longer have its list</string>
+    <string name="drafts_kept_lost">Your changes to \"%1$s\" were kept: it\'s gone</string>
     <string name="drafts_kept_moved">Your changes to \"%1$s\" were kept: it was moved to a list you can\'t edit</string>
     <plurals name="drafts_checklist">
         <item quantity="one">%1$d checklist line</item>

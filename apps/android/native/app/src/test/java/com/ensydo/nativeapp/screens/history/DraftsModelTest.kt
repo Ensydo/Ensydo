@@ -35,17 +35,21 @@ class DraftsModelTest {
         assertEquals(emptyList<KeptDraft>(), DraftsModel.kept(JSONObject("""{"screen":"drafts","drafts":[]}""")))
     }
 
-    /** A routine of Only me: the core names no list, and neither does the row. */
+    /** A routine of Only me, and one whose list the user no longer has: neither row names a list. */
     // @feature:history.drafts
     @Test
-    fun aRoutineOfOnlyMeWasInNoList() {
-        val m = DraftsModel.parse(
-            JSONObject(
-                """{"screen":"drafts","drafts":[{"id":"h1","title":"Read","own":true,"fate":{},"day":"2026-12-16","days":0,"thisYear":true,"time":"11:59","changes":[]},""" +
-                    """{"id":"h2","title":"Run","fate":{},"day":"2026-12-16","days":0,"thisYear":true,"time":"11:59","changes":[]}]}""",
-            ),
+    fun aRoutineOfOnlyMeOrOfAListThatIsGoneNamesNoList() {
+        val json = JSONObject(
+            """{"screen":"drafts","drafts":[{"id":"h1","title":"Read","own":true,"fate":{},"day":"2026-12-16","days":0,"thisYear":true,"time":"11:59","changes":[]},""" +
+                """{"id":"h2","title":"Run","fate":{"gone":true},"day":"2026-12-16","days":0,"thisYear":true,"time":"11:59","changes":[]},""" +
+                """{"id":"h3","title":"Row","list":{"name":"Home"},"fate":{"lost":true},"day":"2026-12-16","days":0,"thisYear":true,"time":"11:59","changes":[]}]}""",
         )
-        assertEquals(listOf(true, false), m.drafts.map { it.own })
+        val m = DraftsModel.parse(json)
+        assertEquals(listOf(true, false, false), m.drafts.map { it.own })
+        assertEquals(listOf(false, true, false), m.drafts.map { it.fate.gone })
+        assertEquals(listOf(false, false, true), m.drafts.map { it.fate.lost })
+        assertEquals(listOf(false, true, false), DraftsModel.kept(json).map { it.gone })
+        assertEquals(listOf(false, false, true), DraftsModel.kept(json).map { it.lost })
     }
 
     // @feature:history.drafts

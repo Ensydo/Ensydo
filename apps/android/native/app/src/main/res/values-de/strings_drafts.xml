@@ -2,11 +2,12 @@
 <!-- History's Drafts: words from apps/web/messages/de.json. -->
 <resources>
     <string name="drafts_tab">Entwürfe</string>
-    <string name="drafts_note">Deine Änderungen an Aufgaben, die inzwischen auf einem anderen Gerät endgültig gelöscht oder in eine Liste verschoben wurden, die du nicht bearbeiten kannst. Sie sind nur auf diesem Gerät, bis du sie wiederherstellst oder verwirfst.</string>
+    <string name="drafts_note">Deine Änderungen an Dingen, die du nicht mehr hast oder nicht mehr bearbeiten kannst. Sie sind nur auf diesem Gerät, bis du sie wiederherstellst oder verwirfst.</string>
     <string name="drafts_empty">Keine Entwürfe.</string>
     <string name="drafts_comment_on">Kommentar zu %1$s</string>
     <string name="drafts_deleted_by">%1$s hat sie endgültig gelöscht</string>
     <string name="drafts_deleted">Auf einem anderen Gerät endgültig gelöscht</string>
+    <string name="drafts_gone">Du hast diese Liste nicht mehr</string>
     <string name="drafts_moved_to_by">%1$s hat sie nach %2$s verschoben, wo du nichts bearbeiten kannst</string>
     <string name="drafts_moved_to">Nach %1$s verschoben, wo du nichts bearbeiten kannst</string>
     <string name="drafts_moved_by">%1$s hat sie in eine Liste verschoben, die du nicht bearbeiten kannst</string>
@@ -17,8 +18,10 @@
     <string name="drafts_comment">Kommentar: %1$s</string>
     <string name="restore">Wiederherstellen</string>
     <string name="drafts_let_go">Verwerfen</string>
-    <string name="drafts_kept_deleted">Deine Änderungen an „%1$s“ wurden behalten: Die Aufgabe wurde auf einem anderen Gerät gelöscht</string>
-    <string name="drafts_kept_moved">Deine Änderungen an „%1$s“ wurden behalten: Die Aufgabe wurde in eine Liste verschoben, die du nicht bearbeiten kannst</string>
+    <string name="drafts_kept_deleted">„%1$s“ wurde auf einem anderen Gerät gelöscht. Deine Änderungen wurden behalten.</string>
+    <string name="drafts_kept_gone">Du hast die Liste von „%1$s“ nicht mehr. Deine Änderungen wurden behalten.</string>
+    <string name="drafts_kept_lost">„%1$s“ gibt es nicht mehr. Deine Änderungen wurden behalten.</string>
+    <string name="drafts_kept_moved">„%1$s“ wurde in eine Liste verschoben, die du nicht bearbeiten kannst. Deine Änderungen wurden behalten.</string>
     <plurals name="drafts_checklist">
         <item quantity="one">%1$d Checklistenpunkt</item>
         <item quantity="other">%1$d Checklistenpunkte</item>

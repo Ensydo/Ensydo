@@ -86,6 +86,8 @@ fun undoText(t: UndoToast): String? {
         "taskMade" -> stringResource(R.string.calendar_event_task_made)
         // @feature:tasks.unsaved-drafts
         "draftMoved" -> stringResource(R.string.drafts_kept_moved, t.name.ifEmpty { stringResource(R.string.untitled) })
+        "draftGone" -> stringResource(R.string.drafts_kept_gone, t.name.ifEmpty { stringResource(R.string.untitled) })
+        "draftLost" -> stringResource(R.string.drafts_kept_lost, t.name.ifEmpty { stringResource(R.string.untitled) })
         "draftDeleted" -> stringResource(R.string.drafts_kept_deleted, t.name.ifEmpty { stringResource(R.string.untitled) })
         // Files left behind: one toast on a phone, so the web's separate warning takes the
         // place of its "Task duplicated" (the Undo stays).

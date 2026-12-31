@@ -38,10 +38,14 @@
     const on = (d.item && view.tasks.get(d.item)?.title) ?? d.title;
     return m.drafts_comment_on({ title: plainTitle(on) || m.untitled() });
   };
-  /** "In Home · Ben deleted it for good" (a routine of the user's own was in no list) */
+  /**
+   * "In Home · Ben deleted it for good" (a routine of the user's own was in no list, and a list
+   * the user no longer has can't be named)
+   */
   const where = (d: Draft) => {
-    const fate = draftFateText(drafts.fate(d), app.me?.id, nameOf, listName);
-    if (drafts.own(d)) return fate;
+    const missing = drafts.missing(d);
+    const fate = draftFateText(drafts.fate(d), app.me?.id, nameOf, listName, missing);
+    if (missing === 'list' || drafts.own(d)) return fate;
     return `${m.trash_in_list({ list: listName(d.spaceId) ?? m.trash_a_list() })} · ${fate}`;
   };
 </script>

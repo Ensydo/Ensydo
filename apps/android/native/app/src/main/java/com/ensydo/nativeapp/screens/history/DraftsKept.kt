@@ -20,10 +20,15 @@ const val DRAFT_TELL_AFTER_MS = 1500L
 /** The toast's `call` for a new draft's note: its one button is Show, which opens it in History › Drafts. */
 const val DRAFT_KEPT_CALL = "drafts"
 
-/** A new draft's note ([KeptDraft]): `draftMoved` or `draftDeleted`, with its title and its id to show. */
+/** A new draft's note ([KeptDraft]): `draftMoved`, `draftGone`, `draftLost` or `draftDeleted`, with its title and its id to show. */
 fun draftKeptToast(d: KeptDraft) = UndoToast(
     undo = 0,
-    kind = if (d.moved) "draftMoved" else "draftDeleted",
+    kind = when {
+        d.moved -> "draftMoved"
+        d.gone -> "draftGone"
+        d.lost -> "draftLost"
+        else -> "draftDeleted"
+    },
     count = 1,
     call = DRAFT_KEPT_CALL,
     name = d.title,
