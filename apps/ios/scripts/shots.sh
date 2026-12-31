@@ -105,8 +105,9 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
     both "plan-$plan" -demo YES -plan "$plan" -tab lists -settings plan
     both "plan-$plan-notice" -demo YES -plan "$plan" -tab inbox
   done
-  both crash-offer -demo YES -crash YES -tab inbox
-  both crash-report -demo YES -crash sheet -tab inbox
+  # It is said only once the start is over.
+  SETTLE=10 both crash-offer -demo YES -crash YES -tab inbox
+  SETTLE=10 both crash-report -demo YES -crash sheet -tab inbox
   both get-started -demo YES -steps YES -tab inbox
   both settings -demo YES -tab lists -settings all
   both search-commands -demo YES -tab search -search "go to"
@@ -172,8 +173,8 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   shot settings-ai-large-text -demo YES -asks YES -tab lists -settings ai
   shot settings-meaning-large-text -demo YES -tab lists -settings ai -meaning absent
   shot ask-large-text -demo YES -asks YES -asking YES
-  shot crash-offer-large-text -demo YES -crash YES -tab inbox
-  shot crash-report-large-text -demo YES -crash sheet -tab inbox
+  SETTLE=10 shot crash-offer-large-text -demo YES -crash YES -tab inbox
+  SETTLE=10 shot crash-report-large-text -demo YES -crash sheet -tab inbox
   xcrun simctl ui "$sim" content_size large
   shot today-german -demo YES -AppleLanguages "(de)" -AppleLocale de_DE
   shot card-german -demo YES -card "Order internet for the new flat" -AppleLanguages "(de)" -AppleLocale de_DE
