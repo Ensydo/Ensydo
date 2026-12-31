@@ -1416,6 +1416,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     base => merge_payloads(cp, payload, base)?,
                 };
                 let merged = carried_once(merged, cp, payload, base, carried)?;
+                let merged = self.later_written(merged, cp, payload)?;
                 let merged = keep_moved_on(merged, cp, payload, || self.edit_clock())?;
                 let merged = self.late_lines(merged, cp, payload)?;
                 // One the server has in the trash with its task or habit, waiting here to be sent,

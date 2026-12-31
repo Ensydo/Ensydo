@@ -10,6 +10,7 @@ import {
   createList,
   editComment,
   generateKey,
+  maxT,
   MemoryStorage,
   moveTree,
   normalize,
@@ -424,6 +425,137 @@ describe('when a change brought over to a moved task counts as made', () => {
     wait();
     await settle(server, devices);
     for (const e of devices) expect((await fieldsOf(e, copy))?.title).toBe('first');
+  });
+
+  /** C changes a task offline, B moves it, A changes the copy offline, D another field of it: what
+   * C's older change becomes is stamped after D's, so after A's too (P2AEICml). */
+  async function lateOlderChange(
+    start: { title: string; completedAt?: string },
+    older: { title?: string; completedAt?: string | null },
+    newer: (a: SyncEngine, copy: string) => Promise<unknown>,
+    between: boolean,
+  ) {
+    const { server, devices, from, to, wait } = await setup(4);
+    const [a, b, c, d] = devices as [SyncEngine, SyncEngine, SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: start.title, order: 'a0' });
+    if (start.completedAt) await updateItem(a, x, { completedAt: start.completedAt });
+    await settle(server, devices);
+    wait();
+    await updateItem(c, x, older);
+    wait();
+    const copy = await moveTree(b, x, to);
+    for (const e of [b, a, d]) await e.sync();
+    wait();
+    await newer(a, copy);
+    wait();
+    if (between) {
+      await updateItem(d, copy, { priority: 1 });
+      await d.sync();
+      wait();
+    }
+    await c.sync();
+    wait();
+    await settle(server, devices);
+    return Promise.all(devices.map((e) => fieldsOf(e, copy)));
+  }
+
+  it.each([false, true])(
+    'a newer title of the copy stays when an older one comes over late (another field changed between: %s)',
+    async (between) => {
+      const copies = await lateOlderChange(
+        { title: 'x' },
+        { title: 'older' },
+        (a, copy) => updateItem(a, copy, { title: 'newer' }),
+        between,
+      );
+      for (const copy of copies) expect(copy?.title).toBe('newer');
+    },
+  );
+
+  it.each([false, true])(
+    'a task ticked again in its new list stays done when an older untick comes over late (another field changed between: %s)',
+    async (between) => {
+      const again = '2026-12-01T12:03:00.000Z';
+      const copies = await lateOlderChange(
+        { title: 'x', completedAt: '2026-12-01T12:00:00.000Z' },
+        { completedAt: null },
+        async (a, copy) => {
+          await updateItem(a, copy, { completedAt: null });
+          await updateItem(a, copy, { completedAt: again });
+        },
+        between,
+      );
+      for (const copy of copies) expect(copy?.completedAt).toBe(again);
+    },
+  );
+
+  /** A has its own newer title of the copy, unsynced, and the server an older one brought over by
+   * C to a version whose time is `aheadMs` ahead. */
+  async function olderOnServer(aheadMs = 0) {
+    // With history held back as in the apps: pushing it at once would move the clock on.
+    const s = await setup(4, aheadMs ? 15 * 60_000 : 0);
+    const [a, b, c, d] = s.devices as [SyncEngine, SyncEngine, SyncEngine, SyncEngine];
+    const x = await createItem(a, s.from, { title: 'x', order: 'a0' });
+    for (let round = 0; round < 2; round++) for (const e of s.devices) await e.sync();
+    s.wait();
+    await updateItem(c, x, { title: 'older' });
+    s.wait();
+    const copy = await moveTree(b, x, s.to);
+    for (const e of [b, a, d]) await e.sync();
+    s.wait();
+    await updateItem(a, copy, { title: 'newer' });
+    s.wait();
+    s.ahead[3] = aheadMs;
+    await updateItem(d, copy, { priority: 1 });
+    await d.sync();
+    await c.sync();
+    expect((await fieldsOf(c, copy))?.title).toBe('older');
+    s.wait();
+    return { ...s, a, c, copy };
+  }
+
+  it('the next edit is later than a newer title that won over one with a time ahead of the clock', async () => {
+    const { a, copy } = await olderOnServer(10 * 60_000);
+    await a.sync();
+    const there = (await a.storage.get(copy))!.payload!;
+    expect(there).toMatchObject({ fields: { title: 'newer' } });
+    await updateItem(a, copy, { evening: true });
+    const next = (await a.storage.get(copy))!.payload as { t: string; ts?: Record<string, string> };
+    expect((next.ts?.evening ?? next.t) > maxT(there)).toBe(true);
+  });
+
+  it("a newer title stays when a backup with an older one brought over is restored, and the backup's when it has the newer", async () => {
+    const { a, c, copy, server, devices } = await olderOnServer();
+    const mine = (await a.backupRecords()).records;
+    const theirs = (await c.backupRecords()).records;
+    await a.restoreBackup(theirs, { userId, spaces: await a.spaces() });
+    expect((await fieldsOf(a, copy))?.title).toBe('newer');
+    await c.restoreBackup(mine, { userId, spaces: await c.spaces() });
+    expect((await fieldsOf(c, copy))?.title).toBe('newer');
+    await settle(server, devices);
+    for (const e of devices)
+      expect(await fieldsOf(e, copy)).toMatchObject({ title: 'newer', priority: 1 });
+  });
+
+  it('two changes brought over at once by two devices leave the one written later', async () => {
+    const { server, devices, from, to, wait } = await setup(4);
+    const [a, b, c, d] = devices as [SyncEngine, SyncEngine, SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await settle(server, devices);
+    wait();
+    await updateItem(c, x, { title: 'first' });
+    wait();
+    await updateItem(d, x, { title: 'second' });
+    wait();
+    const copy = await moveTree(b, x, to);
+    await b.sync();
+    // D brings its own over; C, whose answer from the server came later, to a newer copy.
+    await d.sync();
+    wait();
+    await updateItem(b, copy, { priority: 1 });
+    wait();
+    await settle(server, [c, b, d, a]);
+    for (const e of devices) expect((await fieldsOf(e, copy))?.title).toBe('second');
   });
 
   it('the second of two edits stays when a pull brought something newer in between', async () => {

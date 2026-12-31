@@ -101,7 +101,8 @@ pub(super) fn id_about(
 /// The record `r` under the ID `id`, naming what `refs` names, merged into what's there (`cur`):
 /// as it was here, by its own times, since the other device's may be there already, and the newer
 /// one counts. `None` where that changes nothing.
-pub(super) fn under_new_id(
+pub(super) fn under_new_id<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
     cur: Option<LocalRecord>,
     r: &LocalRecord,
     id: &str,
@@ -123,7 +124,7 @@ pub(super) fn under_new_id(
     let Some(was) = there.payload.as_ref() else {
         return Ok(None);
     };
-    let merged = merge_payloads(was, &p, None)?;
+    let merged = engine.later_written(merge_payloads(was, &p, None)?, was, &p)?;
     let new = there.rev == 0 || !payloads_equal(&merged, was);
     Ok(new.then(|| LocalRecord {
         payload: Some(merged),
@@ -404,10 +405,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     let (Some(a), Some(b)) = (&there.payload, &made.payload) else {
                         return Ok(None);
                     };
-                    let merged = merge_payloads(a, b, made.synced.as_ref()).map_err(|e| {
-                        failed = Some(e.into());
-                        Abort
-                    })?;
+                    let merged = merge_payloads(a, b, made.synced.as_ref())
+                        .map_err(EngineError::from)
+                        .and_then(|merged| self.later_written(merged, a, b))
+                        .map_err(|e| {
+                            failed = Some(e);
+                            Abort
+                        })?;
                     return Ok((!payloads_equal(&merged, a)).then(|| LocalRecord {
                         payload: Some(merged),
                         dirty: true,
@@ -417,7 +421,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     }));
                 };
                 let done = if r.id != id {
-                    under_new_id(cur, r, id, &refs)
+                    under_new_id(self, cur, r, id, &refs)
                 } else {
                     let Some(c) = cur else { return Ok(None) };
                     let Some(p) = &c.payload else { return Ok(None) };

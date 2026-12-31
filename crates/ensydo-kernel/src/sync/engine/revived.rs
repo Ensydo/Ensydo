@@ -613,7 +613,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 // Two that go on as one (the original and what it came back as before, both
                 // restored): what each has counts.
                 if let Some((_, other)) = copies.get(to) {
-                    p = merge_restored(other, &p, None)?;
+                    let both = merge_restored(other, &p, None)?;
+                    p = self.later_written(both, other, &p)?;
                     for was in former_ids(other) {
                         note_former(&mut p, was);
                     }
@@ -631,8 +632,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     return Ok(None);
                 };
                 let there = cur.as_ref().and_then(|c| c.payload.clone());
-                let merged =
-                    restore_one(cur.clone(), &r.space_id, &r.key_id, p, id).map_err(|e| {
+                let merged = restore_one(self, cur.clone(), &r.space_id, &r.key_id, p, id)
+                    .map_err(|e| {
                         failed = Some(e);
                         Abort
                     })?;
@@ -702,7 +703,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     return Ok(None);
                 };
                 let done = if r.id != id {
-                    under_new_id(cur, r, id, &plan.refs)
+                    under_new_id(self, cur, r, id, &plan.refs)
                 } else {
                     let Some(c) = cur else { return Ok(None) };
                     let Some(p) = &c.payload else { return Ok(None) };

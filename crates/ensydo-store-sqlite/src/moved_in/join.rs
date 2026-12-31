@@ -11,6 +11,7 @@ use ensydo_kernel::merge::{
     MergeError, Obj, Strategy, fields_merged_by, keep_moved_on, max_t, merge_payloads,
     payloads_equal,
 };
+use ensydo_kernel::moved::later_written;
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::sync::engine::{RESCUED_TYPES, Rescued};
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -136,6 +137,7 @@ fn merged(here: &LocalRecord, there: &LocalRecord, rules: Rules<'_>) -> Result<J
     let base = shared.cloned().or_else(|| no_base(hp));
     let bad = |e: MergeError| failed(e);
     let now = merge_payloads(hp, tp, base.as_ref()).map_err(bad)?;
+    let now = later_written(now, hp, tp, &mut |_| {}).map_err(bad)?;
     let last = {
         let (h, t) = (max_t(hp).map_err(bad)?, max_t(tp).map_err(bad)?);
         if h > t { h } else { t }
