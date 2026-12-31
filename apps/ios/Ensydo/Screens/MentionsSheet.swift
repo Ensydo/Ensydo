@@ -48,7 +48,7 @@ struct MentionsSheet: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .accessibilityValue(done ? String(localized: "Done") : "")
+    .accessibilityValue(task.note ? String(localized: "Note") : done ? String(localized: "Done") : "")
     .accessibilityIdentifier("mention \(task.title)")
   }
 }
