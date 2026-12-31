@@ -17,7 +17,11 @@ struct KeepImport: View {
   private var busy: Bool { importer.running != nil || keep.reading }
 
   var body: some View {
-    SettingsGroup {
+    SettingsGroup(
+      hint: cutOff
+        ? "The last import didn’t finish. Choose the same file again to bring in the rest. What’s here already isn’t added again."
+        : nil
+    ) {
       WideButton(keep.reading ? "Reading…" : "Choose…", quiet: quiet) { choosing = true }
         .disabled(busy)
         .accessibilityIdentifier("import file")
@@ -28,6 +32,7 @@ struct KeepImport: View {
           if let urls = try? result.get() { read(urls) }
         }
         .task {
+          importer.lookForCutOff()
           if let file = Launch.importFile {
             await Launch.full()
             read([URL(filePath: file)])
@@ -69,6 +74,7 @@ struct KeepImport: View {
 
   private var found: FoundInKeep? { keep.sent ? nil : keep.found.flatMap { $0.count > 0 ? $0 : nil } }
 
+  private var cutOff: Bool { importer.keepCutOff && !busy && ended == nil && keep.found == nil }
   private var ended: Importer.Ended? { importer.ended.flatMap { $0.source == .keep ? $0 : nil } }
   private var came: String? { ended?.error == nil ? ended?.list : nil }
   /// Another button is the next step: Bring them in, then Open the list.

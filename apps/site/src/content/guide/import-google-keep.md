@@ -49,5 +49,5 @@ notes that had one. Notes in Keep's trash are left out too.
 - **Some pictures didn't come in:** they're missing from the export, too large for the server, or
   there's no room left. If you had chosen only one of several zips, choose them all and import again:
   the missing pictures are added to the notes.
-- **The import stopped partway:** what was imported so far stays. Import the same file again and the
-  rest comes in.
+- **The import stopped partway,** or the app was closed during it: what was imported so far stays, and
+  the import page says that it didn't finish. Import the same file again and the rest comes in.

@@ -17831,6 +17831,16 @@
         }
       }
     },
+    "The last import didn’t finish. Choose the same file again to bring in the rest. What’s here already isn’t added again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der letzte Import wurde nicht fertig. Wähl dieselbe Datei noch einmal, dann kommt der Rest dazu. Was schon da ist, wird nicht noch einmal hinzugefügt."
+          }
+        }
+      }
+    },
     "The link redirects too often.": {
       "localizations": {
         "de": {

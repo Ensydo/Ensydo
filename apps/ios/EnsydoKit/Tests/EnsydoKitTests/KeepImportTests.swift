@@ -102,6 +102,48 @@ struct KeepImportTests {
     s.close()
   }
 
+  @Test func oneThatWasCutOffIsSaidUntilOneGoesThrough() async throws {
+    let s = await session()
+    let i = s.importer
+    let open = s.files.taken.appendingPathComponent("importing")
+    i.lookForCutOff()
+    #expect(!i.keepCutOff)
+    // One began, and the app was ended.
+    try Data().write(to: open)
+    i.lookForCutOff()
+    #expect(i.keepCutOff)
+    let zip = try file("takeout.zip", Self.zip(Self.takeout))
+    await i.openKeep([zip], words)
+    await i.importKeep()
+    #expect(i.ended?.tasks == 3 && !i.keepCutOff)
+    i.lookForCutOff()
+    #expect(!i.keepCutOff)
+    s.close()
+  }
+
+  /// The core that brings them in answers as `end` says.
+  private func stopped(_ end: Note) async throws -> (Importer, URL) {
+    let open = folder.appendingPathComponent("taken/importing")
+    let found = #"{"notes":3,"checklists":0,"archived":0,"labels":0,"pictures":0,"files":0,"left":[]}"#
+    let i = Importer(
+      now: { 0 }, read: { _, _ in Data(found.utf8) },
+      start: { _, _ in
+        #expect(FileManager.default.fileExists(atPath: open.path))
+        return end
+      }, bring: { all, _, _ in all.count }, keepOpen: { open }, imported: {})
+    await i.openKeep([try file("takeout.zip", Self.zip(Self.takeout))], words)
+    await i.importKeep()
+    return (i, open)
+  }
+
+  @Test func oneThatStopsIsStillSaidLater() async throws {
+    let (i, open) = try await stopped(.done(call: ["notes": 1], error: "disk full"))
+    #expect(i.ended?.error == "disk full" && i.keepCutOff)
+    #expect(FileManager.default.fileExists(atPath: open.path))
+    let (_, gone) = try await stopped(.done(call: ["notes": 3], error: nil))
+    #expect(!FileManager.default.fileExists(atPath: gone.path))
+  }
+
   @Test func whatIsNoTakeoutIsSaid() async throws {
     let s = await session()
     let i = s.importer

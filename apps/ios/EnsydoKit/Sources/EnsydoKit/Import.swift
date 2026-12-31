@@ -199,6 +199,9 @@ public final class Importer {
   public private(set) var ended: Ended?
   public private(set) var picked: Picked?
   public private(set) var keep = Keep()
+  /// The last import from Google Keep didn't finish: the app was ended, or it stopped, before all of
+  /// it was here.
+  public private(set) var keepCutOff = false
   public private(set) var text = ""
   public private(set) var pasted: PastedTasks?
   public private(set) var readingTodoist = false
@@ -232,6 +235,9 @@ public final class Importer {
     [KeepAttach], @escaping @Sendable (String, URL) throws -> Void, (Int) -> Void
   ) async -> Int
   @ObservationIgnored private let bring: Bring
+  /// The file that's there while one from Google Keep is under way, so it's still known after the app
+  /// was ended: among the account's taken files, so it goes with them.
+  @ObservationIgnored private let keepOpen: @MainActor () -> URL?
   /// An import went through.
   @ObservationIgnored private let imported: () -> Void
   @ObservationIgnored private let ask: Todoist.Ask
@@ -239,11 +245,11 @@ public final class Importer {
   init(
     now: @escaping @MainActor () -> JSON, read: @escaping @MainActor (Reader, JSON) async -> Data?,
     start: @escaping @MainActor (JSON, String) async -> Note, bring: @escaping Bring,
-    imported: @escaping () -> Void,
+    keepOpen: @escaping @MainActor () -> URL? = { nil }, imported: @escaping () -> Void,
     ask: @escaping Todoist.Ask = Todoist.online
   ) {
     (self.now, self.read, self.start, self.imported, self.ask) = (now, read, start, imported, ask)
-    self.bring = bring
+    (self.bring, self.keepOpen) = (bring, keepOpen)
   }
 
   /// The session closed.
@@ -255,7 +261,7 @@ public final class Importer {
     (running, ended, picked, pasted) = (nil, nil, nil, nil)
     (text, readingTodoist, todoist, todoistProblem) = ("", false, nil, nil)
     (files, account, todoistMerge) = ([], nil, [])
-    (takeout, keep) = (nil, Keep())
+    (takeout, keep, keepCutOff) = (nil, Keep(), false)
   }
 
   private func found<T: Decodable & Sendable>(_ reader: Reader, _ input: JSON) async -> T? {
@@ -352,6 +358,12 @@ public final class Importer {
     (takeout, keep) = (nil, Keep())
   }
 
+  /// Google Keep's page is on screen: says whether the last import was cut off.
+  public func lookForCutOff() {
+    guard running == nil else { return }
+    keepCutOff = keepOpen().map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+  }
+
   /// Brings the notes in, then keeps their pictures and files here, which go up behind.
   public func importKeep() async {
     guard running == nil, let (takeout, input) = takeout, let found = keep.found, found.count > 0
@@ -361,6 +373,13 @@ public final class Importer {
     let mine = life
     ended = nil
     running = Running(source: .keep, done: 0, total: found.count)
+    let open = keepOpen()
+    keepCutOff = false
+    if let open {
+      try? FileManager.default.createDirectory(
+        at: open.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try? Data().write(to: open)
+    }
     let end = await start(
       ["feature": "import", "event": "keep", "now": now(), "input": input], "keep")
     guard mine == life else { return }
@@ -389,6 +408,9 @@ public final class Importer {
       source: .keep, lists: Int(call["lists"]?.int ?? 0), tasks: Int(call["notes"]?.int ?? 0),
       error: error, into: nil, already: Int(call["already"]?.int ?? 0),
       coming: attach.count - failed, filesFailed: failed, list: call["list"]?.string)
+    if let open {
+      if error == nil { try? FileManager.default.removeItem(at: open) } else { keepCutOff = true }
+    }
     if error == nil { imported() }
   }
 

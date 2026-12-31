@@ -513,6 +513,7 @@ public final class Session {
     },
     start: { [weak self] in await self?.run($0, call: $1) ?? Self.closed },
     bring: { [weak self] in await self?.files.bring($0, $1, kept: $2) ?? $0.count },
+    keepOpen: { [weak self] in self?.files.taken.appendingPathComponent("importing") },
     imported: { [weak self] in self?.send("settings", "startDone", ["ids": ["import"]]) },
     ask: todoist)
   @ObservationIgnored public private(set) lazy var feedback = Feedback(
