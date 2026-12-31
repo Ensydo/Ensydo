@@ -12,13 +12,17 @@
  * A failure prints its seed: `ACCOUNT=…` plays it again, `TRACE=1` says what was done.
  */
 import {
+  changeChecklist,
+  createItem,
   inviteToList,
   MemoryStorage,
   moveTree,
   project,
+  purgeItems,
   purgeList,
   removeFromList,
   restoreFiles,
+  updateItem,
   type LocalRecord,
   type StorageAdapter,
   type SyncEngine,
@@ -320,16 +324,25 @@ async function household(seed: number) {
    * deleted for good: their device keeps that change, and the task that comes back gets it. `gone`:
    * what they took out (a file, a line); `newer`: what they wrote over (a name), with what has to be
    * there instead on that same task or comment. Not what's anywhere else, and only what was put in
-   * before they did. (Two notes merge: nothing of one is written over.)
+   * before they did. (Two notes merge: of one, only the lines go that the other took out.)
    */
   const takenOutSince = async (b: Backup) => {
-    const words = (x: string): string[] => x.match(/\b[a-z]+-[a-z]\d+\b/g) ?? [];
+    const words = (x: string): string[] =>
+      x.replaceAll('\\n', ' ').match(/\b[a-z]+-[a-z]\d+\b/g) ?? [];
     const [out, left] = [new Set<string>(), new Set<string>()];
     const removed = new Map<string, string>();
     const over = new Map<string, (Since & { time: string })[]>();
     const newer: Newer = new Map();
+    /** The words of notes that someone took out of them */
+    const cutOut = new Set<string>();
+    const note = (p: unknown) =>
+      words(JSON.stringify((p as { fields?: Fields })?.fields?.body ?? ''));
     for (const d of everyone)
-      for (const k of await d.person.engine.rescued())
+      for (const k of await d.person.engine.rescued()) {
+        // (Its last synced version had them. A comment's text is one value, below.)
+        const has = new Set(note(k.payload));
+        if ((k.payload as { type?: string }).type !== 'comment')
+          for (const t of note(k.synced)) if (!has.has(t)) cutOut.add(`${k.id} ${t}`);
         for (const [at, v] of values(k.payload)) {
           if (at.endsWith('/deletedAt') && v.value !== 'null') {
             const entry = `${k.id} ${at.slice(0, at.lastIndexOf('/') + 1)}`;
@@ -344,6 +357,7 @@ async function household(seed: number) {
               { by: d.person.id, words: said, time: v.time },
             ]);
         }
+      }
     const live = (r: LocalRecord) => {
       const has = values(r.payload);
       return [...has].filter(([k]) => {
@@ -358,7 +372,7 @@ async function household(seed: number) {
           .filter((x) => x.time > v.time)
           .sort((x, y) => (x.time < y.time ? 1 : -1));
         for (const t of words(v.value))
-          if (at && at > v.time) out.add(t);
+          if ((at && at > v.time) || (k === 'body' && cutOut.has(`${r.id} ${t}`))) out.add(t);
           else if (since.length) newer.set(t, [...(newer.get(t) ?? []), { on: r, since }]);
           else left.add(t);
       }
@@ -718,4 +732,72 @@ describe('a backup in the middle of things', () => {
       if (heard && to !== on) for (const d of [on, to]) await d.person.housekeeping();
       await expectRestored(h, b, to, { apart: !heard || (await h.twoLists()) });
     }));
+
+  // What the seeds meet too rarely to count on: with the task they're about, and nothing else.
+  describe('a task changed offline, which another then deletes for good', () => {
+    const restored = async (
+      change: (one: SyncEngine, two: SyncEngine, id: string, later: () => void) => Promise<unknown>,
+    ) => {
+      const h = await household(1);
+      const [p, q, r] = h.devices.map((d) => d.person.engine) as [
+        SyncEngine,
+        SyncEngine,
+        SyncEngine,
+      ];
+      const inbox = (await h.devices[0]!.person.lists()).find((l) => l.inbox)!;
+      const later = () => void (h.host.clock.now += 60_000);
+      later();
+      const id = await createItem(p, inbox.id, {
+        title: 'title-z1',
+        body: 'text-z1\ntext-z2',
+        order: 'a0',
+      });
+      await changeChecklist(p, id, { op: 'add', text: 'line-z1' }, h.host.clock.now);
+      await settle(h);
+      const b = await backup(h, h.devices[0]!.person);
+      later();
+      await change(q, r, id, later);
+      later();
+      for (const d of h.devices) await h.see(d);
+      await purgeItems(p, [id]);
+      await p.sync();
+      await settle(h);
+      await expectRestored(h, b, h.devices[0]!, { heard: true });
+      const has = texts(await all(p));
+      return [
+        'title-z1',
+        'title-z2',
+        'title-z3',
+        'text-z1',
+        'text-z2',
+        'line-z1',
+        'line-z2',
+      ].filter((t) => has.has(t));
+    };
+
+    it('renamed by two: the later name', async () => {
+      const has = await restored(async (one, two, id, later) => {
+        await updateItem(one, id, { title: 'title-z2' });
+        later();
+        await updateItem(two, id, { title: 'title-z3' });
+      });
+      expect(has).toEqual(['title-z3', 'text-z1', 'text-z2', 'line-z1']);
+    });
+
+    it('a line of its checklist written anew: the new words', async () => {
+      const has = await restored(async (one, _, id) => {
+        const item = (await all(one)).find((r) => r.id === id)!;
+        const line = Object.keys(fieldsOf(item).checklist as object)[0]!;
+        await changeChecklist(one, id, { op: 'edit', line, text: 'line-z2' });
+      });
+      expect(has).toEqual(['title-z1', 'text-z1', 'text-z2', 'line-z2']);
+    });
+
+    it('a line of its note taken out: it stays out', async () => {
+      const has = await restored((one, _, id) =>
+        updateItem(one, id, { body: 'text-z1\n\n- [ ] line-z1' }),
+      );
+      expect(has).toEqual(['title-z1', 'text-z1', 'line-z1']);
+    });
+  });
 });
