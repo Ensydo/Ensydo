@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Request } from '@playwright/test';
 import { test, fromMore, setUp, tasks, toast } from './helpers';
 
 /** A one-colour picture (PNG, or `type`), as the bytes a file picker hands over */
@@ -207,18 +207,25 @@ test('an edited picture saved offline, or still going up at a reload, takes its 
   await edit('square', true);
   await expect(toast(a, 'tap.png stays on this device')).toBeVisible();
   expect(await looks()).toEqual({ square: false, drawn: false });
+  // (When it goes up is the sync's business, seconds on a busy machine; once up, it shows.)
+  const isPut = (r: Request) => r.method() === 'PUT' && r.url().includes('/files/');
+  const up = () => a.waitForResponse((r) => isPut(r.request()) && r.ok());
+  const first = up();
   await ctx.setOffline(false);
+  await first;
   await expect.poll(looks).toEqual({ square: true, drawn: false });
 
-  // The page goes away while the next edit is on its way.
+  // The page goes away while the next edit is on its way: that upload never reaches the server.
+  let held = 0;
   await a.route('**/api/spaces/*/files/**', (r) =>
-    r.request().method() === 'PUT' ? undefined : r.fallback(),
+    isPut(r.request()) && held++ === 0 ? undefined : r.fallback(),
   );
-  const going = a.waitForRequest((r) => r.method() === 'PUT' && r.url().includes('/files/'));
+  const going = a.waitForRequest(isPut);
   await edit('draw');
   await going;
-  await a.unrouteAll();
+  const again = up();
   await a.reload();
+  await again;
   await expect.poll(looks).toEqual({ square: true, drawn: true });
   await expect(pictures).toHaveCount(1);
   await ctx.close();
