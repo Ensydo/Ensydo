@@ -316,6 +316,7 @@
         evening={p.task.evening}
         deadline={p.task.deadline}
         deadlineReminders={p.task.deadlineReminders}
+        askEvery={p.task.askEvery}
         {iconOnly}
         {focus}
         triggerSize={iconOnly ? quickSize : undefined}

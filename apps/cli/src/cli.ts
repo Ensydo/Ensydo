@@ -147,6 +147,7 @@ export const options = {
   remind: { type: 'string' },
   deadline: { type: 'string' },
   'deadline-remind': { type: 'string' },
+  'ask-every': { type: 'string' },
   repeat: { type: 'string' },
   fingerprint: { type: 'string' },
   watch: { type: 'boolean' },
@@ -1300,6 +1301,7 @@ async function fields(flags: Flags, deadline: Due | null): Promise<Partial<ItemV
       throw new CliError('--deadline-remind needs a deadline (--deadline)');
     f.deadlineReminders = parseRemind(flags['deadline-remind'], '--deadline-remind', 'deadline');
   }
+  if (flags['ask-every'] !== undefined) f.askEvery = parseAskEvery(flags['ask-every']);
   if (flags.repeat !== undefined) f.repeat = parseRepeat(flags.repeat);
   // As in the app: a rule on the month's last day puts the start given with it there.
   if (f.repeat?.last && f.start) f.start = { ...f.start, date: monthEnd(f.start.date) };
@@ -1325,6 +1327,15 @@ export function parseRemind(input: string, flag = '--remind', what = 'start time
     throw new CliError(`${flag} is minutes before the ${what}, e.g. 0 or 10,60`);
   // Offsets are stored as minutes from the start time: before it is negative.
   return [...new Set(out.map((n) => (n === 0 ? 0 : -n)))];
+}
+
+/** How often the reminders come back until the task is done, in minutes, or null ("none"). */
+export function parseAskEvery(input: string): number | null {
+  const s = input.trim().toLowerCase();
+  if (s === 'none') return null;
+  const n = Number(s);
+  if (![10, 15, 30, 60].includes(n)) throw new CliError('--ask-every is 10, 15, 30, 60 or none');
+  return n;
 }
 
 /**

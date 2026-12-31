@@ -54,6 +54,40 @@ describe('reminderNotification', () => {
     ]);
   });
 
+  it('one that keeps asking says when it asked and asks again, with In an hour (BgjFBfdv)', () => {
+    const day = localDate(new Date(msg.fireAt));
+    const first = new Date(`${day}T08:00`);
+    const at = (minutes: number): ReminderPush => ({
+      ...msg,
+      fireAt: new Date(+first + minutes * 60_000).toISOString(),
+    });
+    const asking = (fields: Record<string, unknown> = {}) =>
+      item({ start: { date: day, time: '08:00' }, reminders: [0], askEvery: 10, ...fields });
+    const times = (s: unknown) => String(s).match(/\d?\d:\d\d/g);
+
+    const one = reminderNotification(at(0), asking());
+    expect(
+      (one?.options as { actions: { action: string }[] }).actions.map((a) => a.action),
+    ).toEqual(['done', 'later']);
+    const two = reminderNotification(at(10), asking());
+    expect(times(two?.options.body)?.map((t) => t.padStart(5, '0'))).toEqual([
+      '08:00',
+      '08:10',
+      '08:20',
+    ]);
+    // Heard again, though it takes the first one's place.
+    expect((two?.options as { renotify?: boolean }).renotify).toBe(true);
+    expect(two?.options.tag).toBe(one?.options.tag);
+    // The last one doesn't promise another.
+    const last = reminderNotification(at(120), asking());
+    expect(last?.options.body).toMatch(/^Asked 13 times since \d?\d:00( AM)?\.$/);
+
+    // Put off, moved, or switched off since this one was planned: nothing.
+    const until = new Date(+first + 65 * 60_000).toISOString();
+    expect(reminderNotification(at(10), asking({ snoozedUntil: until }))).toBeNull();
+    expect(reminderNotification(at(10), asking({ completedAt: until }))).toBeNull();
+  });
+
   it('shows a task without a title or due date as untitled, with no body', () => {
     const n = reminderNotification(msg, item({ title: '' }));
     expect(n?.title).toBe('Untitled task');

@@ -35,6 +35,7 @@ import {
   isEvent,
   isNudge,
   joinRoutines,
+  LATER_MINUTES,
   listName,
   reminderNotification,
   streakContext,
@@ -245,8 +246,9 @@ export async function onNotificationClick(action: string, msg: ReminderPush) {
       if (p?.type === 'item' && !p.fields.completedAt && stillCurrent(p.fields, msg.fireAt))
         await completeItem(engine, msg.itemId);
     });
-  } else if (action === 'snooze') {
-    const until = new Date(Date.now() + SNOOZE_MINUTES * 60_000).toISOString();
+  } else if (action === 'snooze' || action === 'later') {
+    const minutes = action === 'later' ? LATER_MINUTES : SNOOZE_MINUTES;
+    const until = new Date(Date.now() + minutes * 60_000).toISOString();
     await editTask(msg, (engine) => updateItem(engine, msg.itemId, { snoozedUntil: until }));
   } else {
     await openTask(msg);

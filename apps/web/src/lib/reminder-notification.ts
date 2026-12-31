@@ -1,4 +1,5 @@
 import {
+  askedAt,
   dayProgress,
   fireTimes,
   inboxIdOf,
@@ -6,9 +7,11 @@ import {
   isStreakReminder,
   streakSettingOf,
   storedSpaces,
+  taggedFireTimes,
   type LocalRecord,
   NUDGE_ITEM,
   type EventReminder,
+  type ItemFields,
   type Payload,
   type ResolvedHabit,
   type ReminderPush,
@@ -20,6 +23,7 @@ import { localDate } from './dates';
 import { m } from './i18n';
 import { plainTitle } from './links';
 import {
+  askedLine,
   atOccurrence,
   eventLine,
   fireSource,
@@ -38,6 +42,8 @@ import type { DexieStorage } from './storage';
  */
 
 export const SNOOZE_MINUTES = 15;
+/** What a reminder that keeps asking is put off by: it's back soon enough by itself */
+export const LATER_MINUTES = 60;
 
 const SHOWN = 'remindersShown';
 const KEEP_MS = 2 * 24 * 60 * 60 * 1000;
@@ -103,7 +109,7 @@ export function habitToday(h: ResolvedHabit) {
 
 /**
  * What a reminder shows: its task's title and why it shows ("At 19:30 · Work", reminder-text.ts)
- * with Done and Snooze, a routine's name and where its day stands with Done; null if there's
+ * with Done and Snooze (or In an hour, for one that keeps asking), a routine's name and where its day stands with Done; null if there's
  * nothing to remind of any more (done, deleted, habit met today). Without the task here yet: a
  * plain "Reminder".
  */
@@ -161,19 +167,38 @@ export function reminderNotification(
   if (fields && (fields.completedAt || fields.deletedAt)) return null;
   const at = new Date(msg.fireAt);
   const of = fields ? atOccurrence(fields, at) : null;
+  const asks = !!fields?.askEvery;
+  // Put off, or the repeating task done, since the schedule was made: it doesn't ask again.
+  if (asks && (askedLater(fields, at) || !stillCurrent(fields, msg.fireAt))) return null;
+  const asked = asks ? askedAt(fields, +at) : null;
+  const line = !of
+    ? null
+    : asked && asked.times > 1
+      ? askedLine(asked, at)
+      : taskLine(of, fireSource(of, at), at);
   return {
     title: fields ? plainTitle(fields.title) || m.notif_untitled() : m.notif_reminder(),
     options: {
       ...base,
-      body: of ? withList(taskLine(of, fireSource(of, at), at), list) : m.notif_open(),
+      // (Each time it asks again it's to be heard, though it takes the last one's place.)
+      ...(asks ? { renotify: true } : {}),
+      body: line === null ? m.notif_open() : withList(line, list),
       actions: fields
         ? [
             { action: 'done', title: m.notif_done() },
-            { action: 'snooze', title: m.notif_snooze({ minutes: SNOOZE_MINUTES }) },
+            asks
+              ? { action: 'later', title: m.notif_in_an_hour() }
+              : { action: 'snooze', title: m.notif_snooze({ minutes: SNOOZE_MINUTES }) },
           ]
         : [],
     } as NotificationOptions,
   };
+}
+
+/** Whether a task was put off past `at`, and none of its own reminders is then: a repeat it ended */
+function askedLater(fields: ItemFields, at: Date): boolean {
+  if (!fields.snoozedUntil || Date.parse(fields.snoozedUntil) <= +at) return false;
+  return !taggedFireTimes(fields).some((t) => Math.abs(+t.at - +at) < 60_000);
 }
 
 /** Whether a reminder is an external calendar event's (core's event-reminders.ts) */

@@ -53,6 +53,7 @@
         evening={task.evening}
         deadline={task.deadline}
         deadlineReminders={task.deadlineReminders}
+        askEvery={task.askEvery}
         onchange={(c) =>
           void act.change(task.id, {
             ...c,

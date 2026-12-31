@@ -85,6 +85,8 @@ export interface Task {
   /** Minutes from the deadline, as `reminders` are from the start */
   deadlineReminders: number[];
   reminders: number[];
+  /** How often they come back until it's done, in minutes */
+  askEvery: number | null;
   /** A reminder snoozed until then (ISO), as Snooze in a notification sets it */
   snoozedUntil: string | null;
   repeat: RepeatRule | null;
@@ -203,6 +205,7 @@ export function project(records: LocalRecord[], spaces: SpaceInfo[]): View {
       deadline: t.deadline,
       deadlineReminders: t.deadlineReminders,
       reminders: t.reminders,
+      askEvery: t.askEvery,
       snoozedUntil: snoozes.get(t.id) ?? null,
       repeat: t.repeat,
       priority: t.priority,
@@ -467,6 +470,8 @@ export function formatTask(view: View, t: Task, untrusted?: string): string[] {
       `deadline: ${t.deadline.date}${t.deadline.time ? ` ${t.deadline.time}` : ''}${t.deadlineReminders.length ? `, remind ${remindText(t.deadlineReminders)}` : ''}`,
     );
   if (t.reminders.length) out.push(`remind:   ${remindText(t.reminders)}`);
+  if (t.askEvery && (t.reminders.length || t.deadlineReminders.length))
+    out.push(`asks:     every ${t.askEvery} minutes until it's done`);
   if (t.snoozedUntil) out.push(`snoozed:  until ${oneLine(t.snoozedUntil)}`);
   if (t.repeat) out.push(`repeat:   ${repeatText(t.repeat)}`);
   if (t.priority) out.push(`priority: ${PRIORITY_NAMES[t.priority]!}`);

@@ -15,6 +15,9 @@ What each device needs to let them through is below, with a list for when one do
   before.
 - **Before the deadline:** a task with a deadline can remind you of that too, apart from its date.
   Those reminders are marked in red.
+- **Ask until it's done** makes a task's reminders come back every 10, 15, 30 or 60 minutes until
+  you say **Done** or **In an hour**, on any of your devices. It's off until you switch it on, and
+  stops by itself after 12 times or 6 hours.
 - **Default reminder** (Settings › Notifications) is added whenever a task without reminders gets a
   time. It starts as "at the time"; choose **None** to turn it off.
 - **Routines** remind you at the times you choose on the days they're due, until you've checked in.
