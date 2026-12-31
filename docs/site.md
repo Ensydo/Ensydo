@@ -17,7 +17,7 @@ scales mapped onto the tokens) both read it, so they look the same in either the
 - A page's body is a view in `src/views/` with its text as one `pick(lang, { en, de })` object
   (`pages/x.astro` and `pages/de/x.astro` are wrappers). Guide topics have a German twin in
   `src/content/guide/de/` (the build stops without one, `lib/guide.ts`).
-- German is informal (du), adapted not word for word, and names every app label exactly as
+- German ([word list](german.md)) is informal (du), adapted not word for word, and names every app label exactly as
   `apps/web/messages/de.json` does.
 - The language follows the system's, but only ever English → German by itself (a redirect away
   from `/de/` would drop the German pages from search). A pick in the header's language menu holds
