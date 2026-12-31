@@ -47,9 +47,9 @@ struct BrowseView: View {
   }
 
   private func openMade() {
-    if let made { ways.open(.list(made)) }
+    if let made { ways.choose(.list(made)) }
     if let filter = session.browse.shown.model?.filters.first(where: { $0.id == madeFilter }) {
-      ways.open(.filter(filter))
+      ways.choose(.filter(filter))
     }
     (made, madeFilter) = (nil, nil)
   }
@@ -60,40 +60,40 @@ struct BrowseView: View {
         places
         if let cells = favourites.shown { FavouritesRow(cells: cells).pageRow() }
         if let inbox = browse.inbox {
-          row(inbox.name, count: inbox.count) {
+          row(inbox.name, count: inbox.count, on: ways.shows(.inbox)) {
             ListIconView(icon: inbox.icon, color: Tone.inbox, size: 20)
           } action: {
-            ways.tab = .inbox
+            ways.choose(tab: .inbox)
           }
           .padding(.top, 8)
           .pageRow()
         }
         ForEach(browse.smart) { smart in
           if let (at, title, icon) = Self.page(smart.view) {
-            row(title, count: smart.count) {
+            row(title, count: smart.count, on: ways.shows(at)) {
               Glyph(icon, 20).foregroundStyle(Tone.view(smart.view))
             } action: {
-              ways.tab = at
+              ways.choose(tab: at)
             }
             .pageRow()
           }
         }
         // @feature:settings.notes-view
         if notes {
-          row(String(localized: "Notes")) {
+          row(String(localized: "Notes"), on: ways.shows(.notes)) {
             Glyph(.description, 20).foregroundStyle(Tone.view("notes"))
           } action: {
-            ways.open(.notes)
+            ways.choose(.notes)
           }
           .modifier(FavouriteHold(value: "notes"))
           .accessibilityIdentifier("notes")
           .pageRow()
         }
         if let mine = browse.smart.first(where: { $0.view == "assigned" }) {
-          row(String(localized: "Assigned to me"), count: mine.count) {
+          row(String(localized: "Assigned to me"), count: mine.count, on: ways.shows(.assigned)) {
             Glyph(.assigned, 20).foregroundStyle(Tone.view("assigned"))
           } action: {
-            ways.open(.assigned)
+            ways.choose(.assigned)
           }
           .modifier(FavouriteHold(value: "assigned"))
           .accessibilityIdentifier("assigned")
@@ -220,10 +220,10 @@ struct BrowseView: View {
 
   /// What's done or put away, quiet at the end.
   private func past(_ name: String, _ icon: Icon, _ place: Place) -> some View {
-    row(name, quiet: true) {
+    row(name, quiet: true, on: ways.shows(place)) {
       Glyph(icon, 20).foregroundStyle(Tone.mutedForeground)
     } action: {
-      ways.open(place)
+      ways.choose(place)
     }
     .accessibilityIdentifier("place \(icon)")
     .pageRow()
@@ -231,7 +231,7 @@ struct BrowseView: View {
 
   private var tools: some View {
     HStack(spacing: 0) {
-      Button { ways.open(.updates) } label: { Tool(.bell) }
+      Button { ways.choose(.updates) } label: { Tool(.bell) }
         .accessibilityLabel("Updates")
         .accessibilityIdentifier("updates")
       Button { account = .init(page: .all) } label: { Tool(.settings) }
@@ -282,12 +282,12 @@ struct BrowseView: View {
     return layout {
       tile(
         String(localized: "Routines"), .routines, line: tiles.shown.model.map(Self.today) ?? " "
-      ) { ways.tab = .routines }
+      ) { ways.choose(tab: .routines) }
       .accessibilityIdentifier("routines")
       tile(
         String(localized: "Calendar"), .calendar, line: Self.next(tiles.shown.model),
         after: next.map { ", " + Words.time($0.time) }
-      ) { ways.open(.calendar) }
+      ) { ways.choose(.calendar) }
       .accessibilityIdentifier("calendar")
       .guideMark(.calendar)
     }
@@ -344,7 +344,7 @@ struct BrowseView: View {
 
   /// Looks like a field and opens the page that has it.
   private var search: some View {
-    Button { ways.open(.search) } label: {
+    Button { ways.choose(.search) } label: {
       HStack(spacing: 8) {
         Glyph(.search, 18)
         Text("Search").type(Typography.row)
@@ -371,10 +371,10 @@ struct BrowseView: View {
       .padding(.horizontal, 22).padding(.top, 14).padding(.bottom, 4)
       .pageRow()
     ForEach(all) { filter in
-      row(Self.named(filter.name)) {
+      row(Self.named(filter.name), on: ways.shows(.filter(filter))) {
         ListIconView(icon: filter.icon, color: Tone.mutedForeground, size: 20)
       } action: {
-        ways.open(.filter(filter))
+        ways.choose(.filter(filter))
       }
       .modifier(FavouriteHold(value: "filter:\(filter.id)"))
       .accessibilityIdentifier("filter \(filter.name)")
@@ -409,7 +409,7 @@ struct BrowseView: View {
     .accessibilityAddTraits(.isHeader)
     HStack(spacing: 0) {
       if let place = area.place {
-        Button { ways.open(.list(place)) } label: { name }
+        Button { ways.choose(.list(place)) } label: { name }
           .buttonStyle(.plain)
           .accessibilityIdentifier("area \(place.name)")
         HeldMenu { items(area, place) } label: {
@@ -478,11 +478,12 @@ struct BrowseView: View {
   private func list(under area: Bool, _ place: Browse.Place) -> some View {
     row(
       place.name, count: place.count, indent: area ? 32 : 0,
-      pie: pies ? progress.shown.model?.lists[place.id] : nil, ink: Tone.list(place.color)
+      pie: pies ? progress.shown.model?.lists[place.id] : nil, ink: Tone.list(place.color),
+      on: ways.shows(.list(place))
     ) {
       ListIconView(icon: place.icon, color: Tone.list(place.color), size: 20)
     } action: {
-      ways.open(.list(place))
+      ways.choose(.list(place))
     }
     .modifier(FavouriteHold(value: place.id))
     .accessibilityIdentifier("list \(place.name)")
@@ -496,7 +497,7 @@ struct BrowseView: View {
 
   private func row(
     _ name: String, count: Browse.Count? = nil, indent: CGFloat = 0, quiet: Bool = false,
-    pie: Int? = nil, ink: Color = Tone.mutedForeground,
+    pie: Int? = nil, ink: Color = Tone.mutedForeground, on: Bool = false,
     @ViewBuilder mark: () -> some View, action: @escaping () -> Void
   ) -> some View {
     let mark = mark()
@@ -521,7 +522,8 @@ struct BrowseView: View {
       .frame(minHeight: 44)
       .contentShape(.rect)
     }
-    .buttonStyle(PlaceStyle())
+    .buttonStyle(PlaceStyle(on: on))
+    .accessibilityAddTraits(on ? .isSelected : [])
     .padding(.horizontal, 10)
   }
 
@@ -554,9 +556,11 @@ struct BrowseView: View {
   }
 
   private struct PlaceStyle: ButtonStyle {
+    /// It shows beside Browse.
+    let on: Bool
     func makeBody(configuration: Configuration) -> some View {
       configuration.label.background(
-        configuration.isPressed ? Tone.fillQuiet : .clear,
+        configuration.isPressed || on ? Tone.fillQuiet : .clear,
         in: .rect(cornerRadius: Corner.item, style: .continuous))
     }
   }

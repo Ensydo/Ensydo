@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The built app on an iPad simulator (K5EMCfye), into <out>: pictures upright and on its side, in light
-# and dark, and whether the app still works when somebody else signed it. Needs build.sh with
-# ENSYDO_SIGNED_AGAIN=yes first.
+# and dark, its columns, and whether the app still works when somebody else signed it. Needs build.sh
+# with ENSYDO_SIGNED_AGAIN=yes first.
 #
 #   ENSYDO_SIM="iPad Pro 11-inch" apps/ios/scripts/ipad.sh <out>
 set -euo pipefail
@@ -32,6 +32,8 @@ run() {
   }
 }
 run testPictures pictures
+run testColumns columns
+run testTypingBeside typing-beside
 
 # Installed anew: its keys are another app's now.
 xcrun simctl uninstall "$sim" com.ensydo.ios

@@ -144,6 +144,25 @@ Use the system's switch, in `primary`.
 
 Pictures: 09, 28 to 31; 08. Routines: the day circles stand right, grey until done; today's has a ring in the routine's colour. The month is the one place with thin lines, between its days.
 
+## iPad
+
+One, two or three columns by the window's width, as in the Android app (`Columns` in EnsydoKit, from `ui/Columns.kt`). The width counts divided by the text's size, so large text gets fewer columns.
+
+| Room         | What's beside each other                                                                                                                                   |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| under 600    | one column: the iPhone's app exactly, in a narrow Split View too. Also any window under 480 high, and every iPhone                                         |
+| 600 to 1199  | the page, and the open task beside it. No task open: the page alone. The tab bar stays                                                                     |
+| 1200 or more | Browse (302), the page, and the open task. No tab bar: Browse has all of it. The page's row in Browse is on `fillQuiet`, and there's no way back beside it |
+
+- **Ground:** `cardsColumn` under all of them, no lines between them. The task is an island on it: `card`, corner 24, 10 from the top and the list, 12 from the right and the bottom.
+- **Rows** are 660 wide at most and stay in the middle of a wide page, with the title and the buttons above them.
+- **The open task's row** is on `fillQuiet`. Another task takes its place at once, another page closes it. What was being typed is saved.
+- **It comes** 28 from the right, fading in, in 220 ms. Reduce Motion: at once.
+- **A card stays what it was opened as,** a sheet or an island, until it's closed, so that turning the iPad loses nothing half typed. An island in a window that became narrow fills it.
+- Everything else that's a sheet on the iPhone (new task, When, Settings) is one here too, the system's.
+
+Not yet as on Android: the layers' own column in Routines, the calendar's days by its width.
+
 ## What iOS keeps
 
 - The glass tab bar, bars and toolbar buttons. Content under them stays solid: no material behind rows, cards or headings.
