@@ -104,6 +104,8 @@ export interface StorageAdapter {
   childrenOf(parents: string[]): Promise<LocalRecord[]>;
   /** The records of one space (indexed). */
   bySpace(spaceId: string): Promise<LocalRecord[]>;
+  /** `bySpace` in steps with the page's turn between them. Optional: without it, `bySpace`. */
+  bySpaceInSteps?(spaceId: string): Promise<LocalRecord[]>;
   /**
    * The lists' own records (a list's ID is its space's): what quick add needs for "~list" and
    * the Inbox, without opening any task (boJce3yp).

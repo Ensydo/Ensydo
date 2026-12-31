@@ -112,7 +112,7 @@ pub async fn create_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         Some(id) => id,
         None => new_id(&mut ShellRandom(&engine.shell)),
     };
-    let placed = shopping::placed(engine, list_id, values).await?;
+    let placed = shopping::placed(engine, list_id, values).await;
     let values = placed.as_ref().map_or(values, |p| &p.values);
     let payload = item_payload(engine.personal_space(), values, &engine.now());
     let r = RecordRef {
@@ -127,15 +127,13 @@ pub async fn create_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     // A shopping list's group that wasn't there yet, in the same write.
     let mut refs: Vec<RecordRef> = placed.sections.iter().map(|(r, _)| r.clone()).collect();
     refs.push(r);
-    let write = |cur: Option<&Obj>, r: &RecordRef| {
-        let section = placed.sections.iter().find(|(s, _)| s.id == r.id);
-        Ok(match (cur, section) {
-            // Made meanwhile, by another device with the same ID.
-            (Some(cur), Some(_)) => cur.clone(),
-            (None, Some((_, section))) => section.clone(),
-            (_, None) => payload.clone(),
-        })
-    };
+    let next = engine.edit_clock();
+    let write =
+        |cur: Option<&Obj>, r: &RecordRef| match placed.sections.iter().find(|(s, _)| s.id == r.id)
+        {
+            Some((_, s)) => shopping::made_or_back(cur, &r.id, || s.clone(), &mut |p| next(p)),
+            None => Ok(payload.clone()),
+        };
     engine.write_many(&refs, write, true).await?;
     engine.wrote_beside(placed.sections.iter().map(|(r, _)| r.id.clone()));
     Ok(id)

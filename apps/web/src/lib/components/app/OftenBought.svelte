@@ -1,6 +1,7 @@
 <script lang="ts">
   import { buyAgain, oftenBought } from '@ensydo/kernel';
   import Plus from '@lucide/svelte/icons/plus';
+  import { untrack } from 'svelte';
   import { whenIdle } from '#lib/calm.js';
   import { Chip } from '#lib/components/ui/chip/index.js';
   import { m } from '#lib/i18n.js';
@@ -19,9 +20,15 @@
   let often = $state.raw<{ list: string; titles: string[] }>({ list: '', titles: [] });
   const titles = $derived(often.list === list.id ? often.titles : []);
 
-  // Read again after each change of the list, once nothing else is to do.
+  // What it goes by: what's on the list, and how much is done. Anything else that changes (a
+  // move, a new order, a note) reads nothing again.
+  const by = $derived(
+    JSON.stringify([list.id, list.done.length, list.open.map((t) => t.title).sort()]),
+  );
+  // Read again after that, once nothing else is to do.
   $effect(() => {
-    const { id } = list;
+    void by;
+    const id = untrack(() => list.id);
     let gone = false;
     whenIdle(() => {
       const engine = gone ? null : data.reader();
