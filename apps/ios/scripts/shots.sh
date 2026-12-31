@@ -111,9 +111,10 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both settings -demo YES -tab lists -settings all
   both search-commands -demo YES -tab search -search "go to"
   both settings-search -demo YES -tab lists -settings all -settingssearch time
-  for page in account profile appearance notifications general calendars tags templates import todoist ai help about licenses; do
+  for page in account profile appearance notifications general calendars tags templates import todoist help about licenses; do
     both "settings-$page" -demo YES -tab lists -settings "$page"
   done
+  both settings-ai -demo YES -asks YES -tab lists -settings ai
   for state in absent reading failed; do
     both "settings-meaning-$state" -demo YES -tab lists -settings ai -meaning "$state"
   done
@@ -168,7 +169,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   shot notifications-large-text -demo YES -tab lists -settings notifications
   shot recovery-key-large-text -demo YES -recoverykey YES
   shot usage-offer-large-text -demo YES -usageoffer YES -tab inbox
-  shot settings-ai-large-text -demo YES -tab lists -settings ai
+  shot settings-ai-large-text -demo YES -asks YES -tab lists -settings ai
   shot settings-meaning-large-text -demo YES -tab lists -settings ai -meaning absent
   shot ask-large-text -demo YES -asks YES -asking YES
   shot crash-offer-large-text -demo YES -crash YES -tab inbox
@@ -176,7 +177,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   xcrun simctl ui "$sim" content_size large
   shot today-german -demo YES -AppleLanguages "(de)" -AppleLocale de_DE
   shot card-german -demo YES -card "Order internet for the new flat" -AppleLanguages "(de)" -AppleLocale de_DE
-  shot settings-ai-german -demo YES -tab lists -settings ai -AppleLanguages "(de)" -AppleLocale de_DE
+  shot settings-ai-german -demo YES -asks YES -tab lists -settings ai -AppleLanguages "(de)" -AppleLocale de_DE
   shot settings-meaning-german -demo YES -tab lists -settings ai -meaning reading -AppleLanguages "(de)" -AppleLocale de_DE
   shot ask-german -demo YES -asks YES -asking YES -AppleLanguages "(de)" -AppleLocale de_DE
   shot routine-german -demo YES -routines YES -routine Stretch -AppleLanguages "(de)" -AppleLocale de_DE
