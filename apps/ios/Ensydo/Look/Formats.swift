@@ -10,12 +10,7 @@ final class Formats {
   /// `auto`, `dmy`, `mdy` or `ymd`.
   var date = "auto"
 
-  var locale: Locale {
-    guard time == "12" || time == "24" else { return .autoupdatingCurrent }
-    var parts = Locale.Components(locale: .current)
-    parts.hourCycle = time == "24" ? .zeroToTwentyThree : .oneToTwelve
-    return Locale(components: parts)
-  }
+  var locale: Locale { Words.locale(clock: time) }
 
   /// A day in numbers.
   func day(_ day: Date) -> String { dayInNumbers(day, date, locale: locale) }
