@@ -100,6 +100,8 @@ private struct AreaCard: View {
 
   var body: some View {
     BoardTask(card: card, options: options)
-      .modifier(Holding(task: picking?.on == true ? nil : card.rows.first?.task))
+      .modifier(Holding(
+          task: picking?.on == true ? nil : card.rows.first?.task,
+          own: card.rows.first?.task.lookOnly != true))
   }
 }

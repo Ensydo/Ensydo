@@ -8,6 +8,8 @@ calendar|-tab calendar
 shared-inbox|-tab inbox
 shared-list|-list Groceries
 share|-list Groceries -share YES
+look-list|-list 'Garden plans'
+look-card|-card 'Sow the carrots'
 comments|-card 'Bake the plum cake' -comments YES
 assign|-card 'Bake the plum cake' -assign YES
 files|-card 'Bake the plum cake'

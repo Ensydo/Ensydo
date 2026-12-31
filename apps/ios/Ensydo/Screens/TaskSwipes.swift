@@ -78,9 +78,11 @@ struct TaskSwipes: ViewModifier {
       }
   }
 
-  /// Where nothing can be selected, that isn't offered.
+  /// Where nothing can be selected, that isn't offered; of a task the user only looks at, nothing
+  /// that changes it.
   private func able(_ swipe: TaskSwipe) -> TaskSwipe {
-    swipe == .select && picking == nil ? .none : swipe
+    if task.lookOnly == true { return swipe == .menu ? .menu : .none }
+    return swipe == .select && picking == nil ? .none : swipe
   }
 
   private func button(_ swipe: TaskSwipe) -> some View {

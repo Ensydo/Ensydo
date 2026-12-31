@@ -252,7 +252,7 @@ struct SharedListTests {
     // Only to look at it, his card has no field for its notes; and a write all the same (what was
     // typed as it changed) never reaches Ann.
     // @feature:tasks.description
-    #expect(await ann.sharing.setRole(list, member.id, viewer: true))
+    #expect(await ann.sharing.setRole(list, member.id, viewer: true) == nil)
     let watched = try await screen(ben, .task(task), as: TaskCard.self) { $0.viewOnly == true }
     ben.note(watched.row, "Mine", over: watched.body)
     #expect(await ben.sync())
@@ -268,6 +268,75 @@ struct SharedListTests {
     }
     #expect(!left.areas.flatMap(\.lists).contains { $0.id == list })
     #expect(ann.problem == nil)
+  }
+
+  // @feature:share.look-only
+  @Test func aListIsLookedAtAndChangedAndLookedAtAgain() async throws {
+    let (ann, _) = try await person("ann")
+    let (ben, bensEmail) = try await person("ben")
+    let list = try #require(await ann.createList("Trip"))
+    let task = try #require(await ann.add("Book the cabin", from: .list(list)))
+    #expect(await ann.sync())
+
+    let inviting = Inviting(list, ann.sharing, language: "en")
+    var invited = false
+    for _ in 0..<50 where !invited {
+      invited = await inviting.invite(bensEmail, viewer: true)
+      if !invited {
+        await inviting.answer(false)
+        try await Task.sleep(for: .milliseconds(200))
+      }
+    }
+    #expect(invited)
+    let offered = try await screen(ben, .page(.invitations), as: Invitations.self) {
+      !$0.invitations.isEmpty
+    }
+    let one = try #require(offered.invitations.first)
+    #expect(one.kind == .look)
+    #expect(await ben.answering.accept(one)?.list == list)
+
+    // It says so wherever it's shown.
+    let page = try await screen(ben, .list(list), as: ListScreen.self) {
+      !$0.parts.flatMap(\.rows).isEmpty
+    }
+    #expect(page.lookOnly == true && !page.canAddSection)
+    let row = try #require(page.parts.flatMap(\.rows).first?.task)
+    #expect(row.lookOnly == true)
+    let browse = try await screen(ben, .browse, as: Browse.self) {
+      $0.areas.flatMap(\.lists).contains { $0.id == list }
+    }
+    #expect(browse.areas.flatMap(\.lists).first { $0.id == list }?.lookOnly == true)
+
+    // Now to change it: he does, and is made one who looks before that went out.
+    let ben2 = try #require(
+      try await screen(ann, .page(.members(list)), as: Members.self) {
+        $0.people.contains { !$0.me && !$0.invited }
+      }.people.first { !$0.me })
+    #expect(ben2.looks && ben2.canSetRole == true)
+    #expect(await ann.sharing.setRole(list, ben2.id, viewer: false) == nil)
+    let mine = try await screen(ben, .list(list), as: ListScreen.self) { $0.lookOnly != true }
+    let changed = try #require(mine.parts.flatMap(\.rows).first?.task)
+    #expect(await ann.sharing.setRole(list, ben2.id, viewer: true) == nil)
+    ben.retitle(changed, "Book the boat")
+
+    let kept = try await screen(ben, .drafts, as: Drafts.self) { !$0.lookOnly.isEmpty }
+    #expect(kept.drafts.map(\.title) == ["Book the boat"])
+    #expect(kept.drafts.first?.fate.viewed == true)
+    let said = try #require(kept.lookOnly.first)
+    #expect(said.list?.name == "Trip" && said.kept == 1 && said.gone.isEmpty)
+    let back = try await screen(ben, .list(list), as: ListScreen.self) {
+      $0.lookOnly == true && $0.parts.flatMap(\.rows).first?.task.title == "Book the cabin"
+    }
+    #expect(back.parts.flatMap(\.rows).map(\.task.id) == [task])
+    // Read: it isn't said again, and the draft stays.
+    ben.told(said)
+    let after = try await screen(ben, .drafts, as: Drafts.self) { $0.lookOnly.isEmpty }
+    #expect(after.drafts.count == 1)
+    #expect(await ann.sync())
+    let hers = try await screen(ann, .list(list), as: ListScreen.self) { _ in true }
+    #expect(hers.parts.flatMap(\.rows).first?.task.title == "Book the cabin")
+    ann.close()
+    ben.close()
   }
 
   // @feature:habits.watch
@@ -493,7 +562,7 @@ struct SharedListTests {
     #expect(before.linked.isEmpty)
     #expect(before.addable.map(\.name) == ["Family"])
 
-    #expect(await ann.sharing.share(area, withGroup: group.id))
+    #expect(await ann.sharing.share(area, withGroup: group.id) == nil)
     let after = try await screen(ann, .page(.shareGroups(area)), as: ShareGroups.self) {
       !$0.linked.isEmpty
     }
@@ -526,7 +595,7 @@ struct SharedListTests {
     #expect(await ann.sharing.createGroup("Family") == nil)
     let group = try #require(
       try await screen(ann, .page(.groups), as: Groups.self) { !$0.groups.isEmpty }.groups.first)
-    #expect(await ann.sharing.share(list, withGroup: group.id))
+    #expect(await ann.sharing.share(list, withGroup: group.id) == nil)
     let inviting = Inviting(.group(group.id), ann.sharing, language: "en")
     var invited = false
     for _ in 0..<50 where !invited {

@@ -24,9 +24,9 @@ struct CommentsView: View {
       ForEach(card.comments) { comment in
         CommentRow(
           comment: comment, task: card.code, linked: card.linked,
-          new: comment.unread || fresh.contains(comment.id))
+          new: comment.unread || fresh.contains(comment.id), writes: card.viewOnly != true)
       }
-      Composer(card: card, writing: writing)
+      if card.viewOnly != true { Composer(card: card, writing: writing) }
     }
     // @feature:comments.unread
     .task(id: Read(upTo: card.readUpTo, active: scene == .active)) {
@@ -43,10 +43,15 @@ private struct CommentRow: View {
   let task: String
   let linked: [LinkedTask]
   let new: Bool
+  /// Not in a list the user only looks at.
+  let writes: Bool
   @Environment(Session.self) private var session
   /// Its text while it's being edited.
   @State private var edited: Typed?
   @FocusState private var typing: Bool
+
+  /// It's theirs to change.
+  private var mine: Bool { comment.own && writes }
 
   private var who: String {
     if comment.own { return String(localized: "You") }
@@ -73,7 +78,7 @@ private struct CommentRow: View {
             Text("New").type(Typography.xs).foregroundStyle(Tone.primaryText)
           }
           Spacer(minLength: 0)
-          if edited == nil, comment.own || link != nil { menu }
+          if edited == nil, mine || link != nil { menu }
         }
         .frame(minHeight: 20)
         if edited != nil {
@@ -84,7 +89,7 @@ private struct CommentRow: View {
         if !comment.files.isEmpty {
           FilesView(
             files: comment.files, item: comment.id,
-            edited: comment.own ? session.files.edits(on: comment.id) : nil
+            edited: mine ? session.files.edits(on: comment.id) : nil
           )
           .padding(.top, 4)
         }
@@ -103,7 +108,7 @@ private struct CommentRow: View {
           Label { Text("Copy link to this comment") } icon: { Icon.link.image() }
         }
       }
-      if comment.own {
+      if mine {
         Button {
           edited = Typed(comment.body)
           // Its field is there from the next frame on.

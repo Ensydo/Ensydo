@@ -55,6 +55,8 @@ public struct ShareGroups: Hashable, Sendable, Decodable {
     public let people: [String]
     /// Two of the others.
     public let faces: [Avatar]
+    /// Everyone in it only looks.
+    public let looks: Bool?
   }
   /// One of the user's that it isn't shared with.
   public struct Addable: Hashable, Sendable, Decodable, Identifiable {
@@ -112,10 +114,28 @@ extension Sharing {
     await group("leave", id, ["handOver": .array(lists.map(JSON.string))])
   }
 
-  /// Everyone in the group gets the list or the area.
-  public func share(_ list: String, withGroup id: String) async -> Bool {
-    await ask("share", ["group": .string(id), "list": .string(list)], of: "groups")["outcome"]
-      != "failed"
+  /// Everyone in the group gets the list or the area; `viewer`: to look at it only.
+  public func share(_ list: String, withGroup id: String, viewer: Bool = false) async
+    -> Inviting.Problem?
+  {
+    let end = await ask(
+      "share", ["group": .string(id), "list": .string(list)], ["role": Self.role(viewer)],
+      of: "groups")
+    guard end["outcome"] == "failed" else { return nil }
+    let problem = Inviting.problem(end)
+    // The server says so too when they have it already, to change it: then its role is what was
+    // meant. One that's too old, or where they don't have it, refuses that as well.
+    if problem == .noLooking, await setRole(list, ofGroup: id, viewer: true) == nil { return nil }
+    return problem
+  }
+
+  /// What everyone in the group may do in it.
+  // @feature:share.look-only
+  public func setRole(_ list: String, ofGroup id: String, viewer: Bool) async -> Inviting.Problem? {
+    let end = await ask(
+      "setRole", ["group": .string(id), "list": .string(list)], ["role": Self.role(viewer)],
+      of: "groups")
+    return end["outcome"] == "failed" ? Inviting.problem(end) : nil
   }
 
   /// Who has it only through the group loses it.

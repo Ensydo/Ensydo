@@ -233,6 +233,8 @@ public struct TaskRow: Hashable, Sendable, Decodable, Identifiable {
   let assignee: RowPerson?
   /// A note's first lines, on the page of all notes.
   public let preview: [String]?
+  /// Its list is shared with the user to look at only; nil: no.
+  public let lookOnly: Bool?
 
   /// Who it's assigned to, to show; nil also for someone no longer in its list.
   public var who: Assignee? { assignee.flatMap { $0.left.contains(listId) ? nil : $0.person } }
@@ -681,6 +683,9 @@ public struct ListScreen: Hashable, Sendable, Decodable, Identifiable, Viewed {
   public let moveTargets: [MoveTarget]?
   /// Someone else's, shared with the user: not theirs to archive or delete.
   public let member: Bool?
+  /// The user may only look at it; nil: they can change it.
+  // @feature:share.look-only
+  public let lookOnly: Bool?
   /// An area, not a list.
   public let area: Bool?
   /// `list` or `board`: the user's choice, on all their devices.
@@ -768,6 +773,8 @@ public struct Browse: Hashable, Sendable, Decodable {
     public let asks: [DropAsk]?
     /// Its sections, in order.
     public let sections: [TaskCard.Section]?
+    /// The user may only look at it: nothing goes into it or out.
+    public let lookOnly: Bool?
 
     /// `others`: someone else's, into any area; `stays`: only within its own.
     public enum Reach: String, Sendable, Decodable { case own, others, stays }
@@ -782,6 +789,7 @@ public struct Browse: Hashable, Sendable, Decodable {
       reach = nil
       asks = nil
       sections = nil
+      lookOnly = nil
       self.id = id
       self.name = name
       count = Count(late: 0, today: 0)

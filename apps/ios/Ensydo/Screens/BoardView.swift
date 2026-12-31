@@ -114,7 +114,9 @@ struct BoardView: View {
   @ViewBuilder private func heading(_ column: Board.Column, _ board: Board) -> some View {
     if let head = board.head(column) {
       Heading(title: Words.name(head.name ?? ""), hint: "\(column.count)", mark: { EmptyView() }) {
-        SectionMenu(id: head.id ?? "", head: head, sideways: true)
+        if board.lookOnly != true {
+          SectionMenu(id: head.id ?? "", head: head, sideways: true)
+        }
       }
     } else if let key = column.key.group {
       if GroupHeading.shows(key) { GroupHeading(key) } else { Color.clear.frame(height: 72) }
@@ -128,7 +130,7 @@ struct BoardView: View {
   private func cards(_ column: Board.Column, _ board: Board) -> some View {
     BoardCards(
       cards: column.cards, options: board.options, end: Self.name(column.key), over: $over,
-      drags: column.key.kind != "group", fold: page.foldSubtasks,
+      drags: column.key.kind != "group" && board.lookOnly != true, fold: page.foldSubtasks,
       add: { spot = board.adding(in: column, before: $0) }
     ) { id, before in
       guard let drop = board.dropping(id, in: column, before: before) else { return false }
@@ -269,7 +271,9 @@ struct BoardCards: View {
         .contentShape(.dragPreview, .rect(cornerRadius: 8, style: .continuous))
         .modifier(Dragged(id: picking?.on == true || !drags ? nil : card.id))
         // Around the drag, not under it: the other way round, its menu can miss a tap.
-        .modifier(Holding(task: picking?.on == true ? nil : card.rows.first?.task))
+        .modifier(Holding(
+          task: picking?.on == true ? nil : card.rows.first?.task,
+          own: card.rows.first?.task.lookOnly != true))
         .dropDestination(for: String.self) { ids, _ in
           letGo(ids, before: card.id)
         } isTargeted: {

@@ -359,17 +359,23 @@ struct TaskCardView: View {
       }
       HStack(alignment: .top, spacing: 10) {
         if !card.row.isNote {
-          Button {
-            card.row.done ? session.reopen([card.id]) : session.complete([card.id])
-          } label: {
-            TaskBox(done: card.row.done, priority: card.row.priority)
+          if card.viewOnly == true {
+            LookedBox(done: card.row.done, priority: card.row.priority)
               .onFirstLine(of: Typography.cardTitle)
-              .padding(12).contentShape(.rect).padding(-12)
+              .accessibilityIdentifier("card check")
+          } else {
+            Button {
+              card.row.done ? session.reopen([card.id]) : session.complete([card.id])
+            } label: {
+              TaskBox(done: card.row.done, priority: card.row.priority)
+                .onFirstLine(of: Typography.cardTitle)
+                .padding(12).contentShape(.rect).padding(-12)
+            }
+            .buttonStyle(.plain)
+            .sensoryFeedback(.success, trigger: card.row.done) { _, now in now }
+            .accessibilityLabel(card.row.done ? "Reopen" : "Complete")
+            .accessibilityIdentifier("card check")
           }
-          .buttonStyle(.plain)
-          .sensoryFeedback(.success, trigger: card.row.done) { _, now in now }
-          .accessibilityLabel(card.row.done ? "Reopen" : "Complete")
-          .accessibilityIdentifier("card check")
         }
         titleLine(card)
       }
@@ -391,7 +397,10 @@ struct TaskCardView: View {
         )
         .padding(.horizontal, 14).padding(.top, 24)
       }
-      CommentsView(card: card, writing: commenting).padding(.horizontal, 14).padding(.top, 24).id("comments")
+      if card.viewOnly != true || !card.comments.isEmpty {
+        CommentsView(card: card, writing: commenting)
+          .padding(.horizontal, 14).padding(.top, 24).id("comments")
+      }
     }
     .padding(.bottom, 8)
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -543,7 +552,17 @@ struct TaskCardView: View {
     save(.notes)
   }
 
-  private func checklist(_ card: TaskCard) -> some View {
+  @ViewBuilder private func checklist(_ card: TaskCard) -> some View {
+    if card.viewOnly == true {
+      VStack(alignment: .leading, spacing: 12) {
+        ForEach(card.checklist + card.checklistDone) { LookedLine(line: $0) }
+      }
+    } else {
+      openChecklist(card)
+    }
+  }
+
+  private func openChecklist(_ card: TaskCard) -> some View {
     VStack(alignment: .leading, spacing: 12) {
       OpenLines(lines: card.checklist) { session.checklist(card.id, $0) }
       ForEach(card.checklistDone) { line in
@@ -584,14 +603,19 @@ struct TaskCardView: View {
       VStack(alignment: .leading, spacing: 0) {
         ForEach(card.subtasks) { sub in
           HStack(spacing: 0) {
-            Button {
-              sub.done ? session.reopen([sub.id]) : session.complete([sub.id])
-            } label: {
-              TaskBox(done: sub.done, priority: sub.priority).scaleEffect(16 / 19)
+            if card.viewOnly == true {
+              LookedBox(done: sub.done, priority: sub.priority).scaleEffect(16 / 19)
                 .frame(width: 34, height: 36, alignment: .center)
-                .contentShape(.rect)
+            } else {
+              Button {
+                sub.done ? session.reopen([sub.id]) : session.complete([sub.id])
+              } label: {
+                TaskBox(done: sub.done, priority: sub.priority).scaleEffect(16 / 19)
+                  .frame(width: 34, height: 36, alignment: .center)
+                  .contentShape(.rect)
+              }
+              .accessibilityLabel(sub.done ? "Reopen \(sub.name)" : "Complete \(sub.name)")
             }
-            .accessibilityLabel(sub.done ? "Reopen \(sub.name)" : "Complete \(sub.name)")
             Button {
               save(typing)
               open.open(sub)
@@ -611,26 +635,30 @@ struct TaskCardView: View {
           }
           .buttonStyle(.plain)
         }
-        HStack(spacing: 0) {
-          Glyph(.add, 16).foregroundStyle(Tone.primaryText).frame(width: 34)
-          TextField("Add a subtask", text: $lines.subtask, prompt: .quiet("Add a subtask"))
-            .type(Typography.body)
-            .focused($focus, equals: .subtask)
-            .submitLabel(.next)
-            .onSubmit {
-              // Stays for the next one.
-              if !lines.subtask.allSatisfy(\.isWhitespace) { focus = .subtask }
-              addSubtask()
-            }
-            .accessibilityIdentifier("add subtask")
-        }
-        .frame(minHeight: 40)
+        if card.viewOnly != true { nextSubtask }
       }
       .padding(.trailing, 12)
       .padding(.vertical, 2)
       .background(Tone.muted.opacity(0.6), in: .rect(cornerRadius: Corner.tile, style: .continuous))
       .padding(.horizontal, 12)
     }
+  }
+
+  private var nextSubtask: some View {
+    HStack(spacing: 0) {
+      Glyph(.add, 16).foregroundStyle(Tone.primaryText).frame(width: 34)
+      TextField("Add a subtask", text: $lines.subtask, prompt: .quiet("Add a subtask"))
+        .type(Typography.body)
+        .focused($focus, equals: .subtask)
+        .submitLabel(.next)
+        .onSubmit {
+          // Stays for the next one.
+          if !lines.subtask.allSatisfy(\.isWhitespace) { focus = .subtask }
+          addSubtask()
+        }
+        .accessibilityIdentifier("add subtask")
+    }
+    .frame(minHeight: 40)
   }
 
   // MARK: The band
@@ -641,21 +669,28 @@ struct TaskCardView: View {
       save(typing)
       dismiss()
     } place: {
-      Menu { places(card) } label: {
-        let place = session.browse.shown.model?.place(card.row.listId)
-        PlaceLabel(
-          name: card.row.listName, icon: place?.icon ?? .lucide("list"),
-          section: card.section?.name, more: true)
+      let label = PlaceLabel(
+        name: card.row.listName,
+        icon: session.browse.shown.model?.place(card.row.listId)?.icon ?? .lucide("list"),
+        section: card.section?.name, more: true, looks: card.viewOnly == true)
+      if card.viewOnly == true {
+        label
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(card.row.listName)
+          .accessibilityValue("You can look at this list, not change it")
+          .accessibilityIdentifier("looked at")
+      } else {
+        Menu { places(card) } label: { label }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Move to")
+          .accessibilityValue(card.row.listName)
+          .accessibilityIdentifier("move")
       }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Move to")
-      .accessibilityValue(card.row.listName)
-      .accessibilityIdentifier("move")
     } tools: {
       BandTools(count: shown.count) {
         ForEach(shown, id: \.self) { quick($0, card, comment: comment) }
       }
-      Menu { more(card) } label: { BandIcon(icon: .more) }
+      Menu { if card.viewOnly == true { looks(card) } else { more(card) } } label: { BandIcon(icon: .more) }
         .simultaneousGesture(
           TapGesture().onEnded { session.guide.ok(.more) },
           including: guided && session.guide.beat == .more ? .all : .subviews)
@@ -679,7 +714,9 @@ struct TaskCardView: View {
   }
 
   private func offered(_ action: DetailAction, _ card: TaskCard) -> Bool {
-    switch action {
+    // In a list the user only looks at, the others would be refused.
+    if card.viewOnly == true, ![.follow, .link, .activity].contains(action) { return false }
+    return switch action {
     case .due: !card.row.isNote && card.when.chip == nil
     case .deadline, .priority, .subtask: !card.row.isNote
     case .assign: !card.row.isNote && !others.people.isEmpty
@@ -842,16 +879,7 @@ struct TaskCardView: View {
         Task { event = await session.event(of: card.id) }
       }
     }
-    Button("Activity", systemImage: "clock.arrow.circlepath") { looking = true }
-    // @feature:tasks.follow
-    if others.canFollow {
-      Button(
-        card.following ? "Unfollow" : "Follow", systemImage: card.following ? "bell.slash" : "bell"
-      ) { session.follow(card.id, !card.following) }
-    }
-    if let link = session.link(to: card.code) {
-      Button("Copy link", systemImage: "link") { UIPasteboard.general.url = link }
-    }
+    looks(card)
     Divider()
     if card.skip {
       Button("Skip this one", systemImage: "forward.end") {
@@ -870,6 +898,49 @@ struct TaskCardView: View {
       session.trash([card.id])
       dismiss()
     }
+  }
+
+  /// What can be done to any task, also in a list the user only looks at.
+  @ViewBuilder private func looks(_ card: TaskCard) -> some View {
+    Button("Activity", systemImage: "clock.arrow.circlepath") { looking = true }
+    // @feature:tasks.follow
+    if others.canFollow {
+      Button(
+        card.following ? "Unfollow" : "Follow", systemImage: card.following ? "bell.slash" : "bell"
+      ) { session.follow(card.id, !card.following) }
+    }
+    if let link = session.link(to: card.code) {
+      Button("Copy link", systemImage: "link") { UIPasteboard.general.url = link }
+    }
+  }
+}
+
+/// The box of a task in a list the user only looks at: fainter, and nothing to tap.
+struct LookedBox: View {
+  let done: Bool
+  let priority: Int
+
+  var body: some View {
+    TaskBox(done: done, priority: priority)
+      .opacity(0.5)
+      .accessibilityElement()
+      .accessibilityLabel(done ? String(localized: "notice.done") : String(localized: "Not done"))
+  }
+}
+
+/// A checklist's line there.
+private struct LookedLine: View {
+  let line: TaskCard.CheckItem
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 12) {
+      LookedBox(done: line.done, priority: 0).onFirstLine(of: Typography.body)
+      Text(line.text).type(Typography.body)
+        .foregroundStyle(line.done ? Tone.mutedForeground : Tone.foreground)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("item \(line.text)")
   }
 }
 

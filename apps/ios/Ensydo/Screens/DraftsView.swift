@@ -17,7 +17,7 @@ struct DraftsView: View {
             EmptyPage(title: "No drafts.")
           } else {
             Text(
-              "Your changes to tasks that were deleted for good or moved away on another device meanwhile. They’re only on this phone, until you restore them or let them go."
+              "Your changes to tasks that were deleted for good or moved away on another device meanwhile, or that you can only look at now. They’re only on this phone, until you restore them or let them go."
             )
             .type(Typography.body).foregroundStyle(Tone.mutedForeground)
             .padding(.horizontal, 16).padding(.vertical, 4)
@@ -38,6 +38,52 @@ struct DraftsView: View {
     }
     .header(String(localized: "Drafts"), about: String(localized: "Changes kept on this phone")) {
       Glyph(.drafts, 30).foregroundStyle(Tone.mutedForeground)
+    }
+  }
+}
+
+/// Someone made the user a viewer of a list while changes to it waited: what became of them, until
+/// it's closed.
+// @feature:share.look-only
+struct LookedNotices: View {
+  @Environment(Session.self) private var session
+  @Environment(Ways.self) private var ways
+
+  var body: some View {
+    let all = session.drafts.shown.model?.lookOnly ?? []
+    VStack(spacing: 0) {
+      ForEach(all, id: \.self) { one in
+        NoticeCard(
+          icon: .seen, name: String(localized: "You can only look at \(DraftRow.name(one.list)) now"),
+          words: Self.words(one), action: one.kept > 0 ? "Show drafts" : nil, id: "look-only",
+          go: { ways.openDrafts() }, close: { session.told(one) })
+      }
+    }
+    .animation(.snappy, value: all)
+  }
+
+  private static func words(_ one: Drafts.Looked) -> String {
+    var said: [String] = []
+    if one.kept > 0 {
+      said.append(String(localized: "\(one.kept) changes weren’t sent. They’re kept in Drafts."))
+    }
+    if !one.gone.isEmpty {
+      let what = one.gone.map(Self.name).formatted(.list(type: .and))
+      said.append(String(localized: "Not sent and not kept: \(what)."))
+    }
+    if one.returned {
+      said.append(String(localized: "What you moved or deleted there is back where it was."))
+    }
+    return said.joined(separator: " ")
+  }
+
+  private static func name(_ lost: Drafts.Looked.Lost) -> String {
+    switch lost {
+    case .routines: String(localized: "lost.routines")
+    case .checkins: String(localized: "check-ins")
+    case .sections: String(localized: "sections")
+    case .list: String(localized: "the list’s name and settings")
+    case .other: String(localized: "other changes")
     }
   }
 }
@@ -98,13 +144,14 @@ private struct DraftRow: View {
     return "\(day), \(Words.time(draft.time))"
   }
 
-  private static func name(_ list: Drafts.Place?) -> String {
+  static func name(_ list: Drafts.Place?) -> String {
     guard let list else { return String(localized: "a list") }
     return list.inbox == true ? String(localized: "Inbox") : Words.name(list.name)
   }
 
   private var fate: String {
     let fate = draft.fate
+    if fate.viewed == true { return String(localized: "You can only look at this list") }
     let by = fate.by.map { $0.isEmpty ? String(localized: "Someone") : $0 }
     guard fate.moved == true else {
       return by.map { String(localized: "\($0) deleted it for good") }

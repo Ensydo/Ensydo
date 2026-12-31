@@ -34,7 +34,7 @@ _Missing:_ passkeys, which need the paid account (associated domains, step 4).
 
 ### 3. What people do every day (built)
 
-Dragging the plus to where a task goes, notes written with their looks, comments, attachments, editing their pictures, drawings, sharing, groups, choosing which routines show, commands in Search and what was searched for last, Updates, the calendar with its Plan mode, boards, notebooks, import, templates, first steps and tips.
+Dragging the plus to where a task goes, notes written with their looks, comments, attachments, editing their pictures, drawings, sharing (with people who can change a list or only look at it), groups, choosing which routines show, commands in Search and what was searched for last, Updates, the calendar with its Plan mode, boards, notebooks, import, templates, first steps and tips.
 
 _Missing:_ what the manifest calls `partial` or `gap` for `ios`, by how often it's used.
 

@@ -18,6 +18,8 @@ public struct CalendarMonth: Hashable, Sendable, Decodable {
     public let free: Bool
     public let done: Bool
     public let due: Bool
+    /// Its list is the user's to look at only; nil: no.
+    public let lookOnly: Bool?
     public var id: String { key }
   }
   /// One over several days of a week.
@@ -36,6 +38,8 @@ public struct CalendarMonth: Hashable, Sendable, Decodable {
     public let title: String
     public let color: String?
     public let free: Bool
+    /// Its list is the user's to look at only; nil: no.
+    public let lookOnly: Bool?
     public var id: String { key }
   }
   public struct Day: Hashable, Sendable, Decodable, Identifiable {

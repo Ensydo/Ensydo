@@ -61,16 +61,21 @@ struct TaskRowView: View {
 
   private var done: Bool { task.done || ticked }
   private var selecting: Bool { picking?.on == true }
+  /// In a list the user only looks at: nothing here changes it.
+  private var looks: Bool { task.lookOnly == true }
   private var selected: Bool { selecting && picking?.ids.contains(task.id) == true }
 
   var body: some View {
     HStack(alignment: .top, spacing: 0) {
-      if selecting {
+      if selecting, !looks {
         SelectionMark(on: selected).frame(width: place, height: place, alignment: .leading)
           .transition(.opacity)
       } else if task.isNote {
         // A note has nothing to tick.
         Glyph(.notes, 18).foregroundStyle(Tone.mutedForeground)
+          .frame(width: place, height: place, alignment: .leading)
+      } else if looks {
+        LookedBox(done: done, priority: task.priority)
           .frame(width: place, height: place, alignment: .leading)
       } else {
         Button(action: toggle) {
@@ -106,12 +111,12 @@ struct TaskRowView: View {
       }
       .padding(.vertical, 4)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .guideMark(.row, task: task.id, used: selecting)
+      .guideMark(.row, task: task.id, used: selecting || looks)
       .contentShape(.rect)
       .onTapGesture { card.open(task) }
       .accessibilityElement(children: .combine)
       .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-      .accessibilityAction { if selecting { picking?.toggle(task.id) } else { card.open(task) } }
+      .accessibilityAction { if selecting, !looks { picking?.toggle(task.id) } else { card.open(task) } }
       .accessibilityIdentifier("open \(task.title)")
 
       if let fold {
@@ -132,7 +137,7 @@ struct TaskRowView: View {
     }
     // The whole row selects it, its box too.
     .overlay {
-      if selecting {
+      if selecting, !looks {
         Color.clear.contentShape(.rect).onTapGesture { picking?.toggle(task.id) }
           .accessibilityHidden(true)
       }
@@ -142,7 +147,7 @@ struct TaskRowView: View {
     .onChange(of: task) { ticked = false }
     .onChange(of: session.problem) { if session.problem != nil { ticked = false } }
     .modifier(TaskSwipes(task: task, done: done, toggle: toggle))
-    .modifier(Holding(task: selecting ? nil : task, own: menu))
+    .modifier(Holding(task: selecting ? nil : task, own: menu && !looks))
     .pageRow()
   }
 

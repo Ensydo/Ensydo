@@ -15,6 +15,8 @@ public struct Drafts: Hashable, Sendable, Decodable {
     public let by: String?
     /// The list it went to, if the user can see it.
     public let to: Place?
+    /// It's still there: the user may only look at its list now.
+    public let viewed: Bool?
   }
   public struct Change: Hashable, Sendable, Decodable {
     /// `title`, `body`, `checklist`, `files`, `completed`, `reopened`, `dates`, `tags`,
@@ -44,6 +46,28 @@ public struct Drafts: Hashable, Sendable, Decodable {
   /// Where one goes whose list is gone.
   public let inbox: String?
   public let drafts: [Row]
+  /// Lists the user may only look at now, with changes made here that couldn't go out.
+  private let looked: [Looked]?
+  // @feature:share.look-only
+  public var lookOnly: [Looked] { looked ?? [] }
+
+  /// Said until it's closed.
+  public struct Looked: Hashable, Sendable, Decodable {
+    /// Changes of a kind no draft shows, which aren't kept.
+    public enum Lost: String, Sendable, Decodable { case routines, checkins, sections, list, other }
+    /// Nil: it has no name.
+    public let list: Place?
+    /// How many are in Drafts.
+    public let kept: Int
+    private let lost: [Lost]?
+    private let back: Bool?
+    /// What was told, for the event that says it was.
+    let told: JSON
+
+    public var gone: [Lost] { lost ?? [] }
+    /// What was moved or deleted there is back where it was.
+    public var returned: Bool { back == true }
+  }
 }
 
 // @feature:history.drafts
@@ -51,6 +75,11 @@ extension Session {
   /// A task again, in its list or the Inbox.
   public func restore(draft id: String, inbox: String) {
     send("history", "restoreDraft", ["id": .string(id), "inbox": .string(inbox)])
+  }
+
+  /// What became of them was read: it's said no more.
+  public func told(_ looked: Drafts.Looked) {
+    send("history", "lookOnlyTold", ["told": looked.told])
   }
 
   /// Gone from this phone for good.
@@ -74,8 +103,9 @@ final class DraftWatch {
 
   /// Those there at the first look aren't told: they were there before.
   func look(_ next: Drafts) {
-    now = next.drafts
-    let ids = Set(next.drafts.map(\.id))
+    // Those of a list that may only be looked at now are told all at once, by its own notice.
+    now = next.drafts.filter { $0.fate.viewed != true }
+    let ids = Set(now.map(\.id))
     let fresh = known.map { ids.subtracting($0) } ?? []
     known = ids
     guard !fresh.isEmpty else { return }

@@ -108,7 +108,9 @@ struct GroupsPage: View {
       String(
         localized:
           "\(owner)’s account doesn’t have enough room for your lists. You’re still in the group.")
-    case .offline: String(localized: "That didn’t work. Check your connection and try again.")
+    // A group itself has no roles.
+    case .noLooking, .agentFollows, .offline:
+      String(localized: "That didn’t work. Check your connection and try again.")
     }
   }
 }

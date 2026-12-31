@@ -14,6 +14,8 @@ public struct AreaBoard: Hashable, Sendable, Decodable {
     let columns: [Board.Column]
     /// The cards that aren't here: its list has them all.
     public let more: Int
+    /// The user may only look at it; nil: they can change it.
+    public let lookOnly: Bool?
 
     public var parts: [Part] {
       columns.map { part in

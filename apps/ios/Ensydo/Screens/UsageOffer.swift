@@ -53,7 +53,8 @@ struct NoticeCard: View {
   }
 }
 
-/// The cards under a tab's name: what keeps changes from the server, how the account's plan stands,
+/// The cards under a tab's name: what keeps changes from the server, what
+/// can only be looked at now, how the account's plan stands,
 /// else the question about usage statistics. Of the offers there's one at a time, the plan's first.
 struct TopNotices: View {
   @Environment(Session.self) private var session
@@ -63,6 +64,7 @@ struct TopNotices: View {
   var body: some View {
     VStack(spacing: 0) {
       LimitNotice()
+      LookedNotices()
       PlanNotices(notices: plan)
       if !plan.contains(where: \.offer) { UsageOffer() }
     }

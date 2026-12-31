@@ -147,6 +147,7 @@ struct InvitationCard: View {
       guard let list = one.list else { return unreadable }
       return switch one.kind {
       case .list: String(localized: "\(who) shared “\(list)” with you")
+      case .look: String(localized: "\(who) shared “\(list)” with you, to look at")
       case .routine: String(localized: "\(who) shared the routine “\(list)”")
       case .watch: String(localized: "\(who) invites you to watch “\(list)”")
       }

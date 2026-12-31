@@ -237,7 +237,10 @@ struct MonthWeeks: View {
     let tall = size.height / CGFloat(max(month.weeks.count, 1))
     let line = (at.y.truncatingRemainder(dividingBy: tall) - head) / chip - 0.5
     return day.fit(lines(tall)).items
-      .filter { $0.item.kind == .task && $0.item.taskId != nil && abs(CGFloat($0.line) - line) <= 1 }
+      .filter {
+        $0.item.kind == .task && $0.item.taskId != nil && $0.item.lookOnly != true
+          && abs(CGFloat($0.line) - line) <= 1
+      }
       .min { abs(CGFloat($0.line) - line) < abs(CGFloat($1.line) - line) }?.item
   }
 

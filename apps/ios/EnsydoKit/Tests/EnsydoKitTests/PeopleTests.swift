@@ -15,14 +15,16 @@ struct PeopleTests {
     /// The fields each `Call` has (crates/ensydo-core/src/features/sharing/mod.rs).
     static let told = [
       "invite": ["list", "email"], "inviteByEmail": ["list", "email"], "withdrawInvite": ["list"],
+      "setInviteRole": ["list"],
       "setRole": ["list", "user"], "remove": ["list", "user"], "makeOwner": ["list"],
       "leave": ["list"], "accept": ["shareId"], "decline": ["shareId"], "contacts": [],
       "acceptRequest": ["requestId"], "declineRequest": ["requestId"],
     ]
 
-    /// Every end of a group's names it, but its first (crates/ensydo-core/src/features/groups.rs).
+    /// Every end of a group's names it, but its first, and the list it was about
+    /// (crates/ensydo-core/src/features/groups.rs).
     static func told(_ feature: String, _ event: String) -> [String] {
-      feature == "groups" ? ["group"] : told[event] ?? []
+      feature == "groups" ? ["group", "list"] : told[event] ?? []
     }
 
     init() {
@@ -60,8 +62,73 @@ struct PeopleTests {
     #expect(await s.sharing.makeOwner("L1", "u2"))
     #expect(s.sent.last?["user"] == "u2")
     #expect(await s.sharing.remove("L1", "u2") == [])
-    #expect(await s.sharing.setRole("L1", "u2", viewer: true))
+    #expect(await s.sharing.setRole("L1", "u2", viewer: true) == nil)
     #expect(await s.sharing.leave("L1"))
+  }
+
+  // @feature:share.look-only
+  @Test(.timeLimit(.minutes(1))) func whatSomeoneMayDoIsChosen() async {
+    let s = Stand()
+    s.ends = [
+      ["outcome": "roleSet"], ["outcome": "failed", "code": "http", "status": 409],
+      ["outcome": "failed", "code": "network"], ["outcome": "roleSet"],
+      ["outcome": "failed", "code": "look_only_unsupported"],
+    ]
+    #expect(await s.sharing.setRole("L1", "u2", viewer: false) == nil)
+    #expect(s.sent.last?["role"] == "editor")
+    #expect(await s.sharing.setRole("L1", "agent", viewer: false) == .agentFollows)
+    #expect(await s.sharing.setRole("L1", "u2", viewer: true) == .offline)
+    #expect(await s.sharing.setInviteRole("L1", "p1", viewer: true) == nil)
+    #expect(s.sent.last?["event"] == "setInviteRole")
+    #expect(s.sent.last?["pending"] == "p1")
+    #expect(s.sent.last?["role"] == "viewer")
+    #expect(await s.sharing.setInviteRole("L1", "p1", viewer: true) == .noLooking)
+  }
+
+  // @feature:share.look-only
+  @Test(.timeLimit(.minutes(1))) func anAddressIsInvitedOnlyToLook() async {
+    let s = Stand()
+    let i = Inviting("L1", s.sharing, language: "de")
+    let nobody: JSON = ["outcome": "noAccount", "email": "x@example.com", "discovery": true, "invites": "email"]
+    s.ends = [nobody, ["outcome": "failed", "code": "look_only_unsupported"]]
+    await i.invite("x@example.com", viewer: true)
+    // An old server would let them change it: nobody is invited, and it's said.
+    #expect(await i.answer(true) == false)
+    #expect(s.sent.last?["event"] == "inviteByEmail")
+    #expect(s.sent.last?["role"] == "viewer")
+    #expect(i.problem == .noLooking)
+    #expect(i.sent.isEmpty)
+  }
+
+  // @feature:share.look-only
+  // @feature:share.groups
+  @Test(.timeLimit(.minutes(1))) func aGroupThatHasTheListAlreadyIsGivenTheRole() async {
+    let s = Stand()
+    let refused: JSON = ["outcome": "failed", "code": "look_only_unsupported"]
+    s.ends = [refused, ["outcome": "done"]]
+    #expect(await s.sharing.share("L1", withGroup: "G1", viewer: true) == nil)
+    #expect(s.sent.map { $0["event"] } == ["share", "setRole"])
+    #expect(s.sent.allSatisfy { $0["role"] == "viewer" && $0["list"] == "L1" })
+    s.ends = [refused, refused]
+    #expect(await s.sharing.share("L1", withGroup: "G1", viewer: true) == .noLooking)
+    s.ends = [["outcome": "done"]]
+    #expect(await s.sharing.share("L1", withGroup: "G1") == nil)
+    #expect(s.sent.last?["role"] == "editor")
+  }
+
+  // @feature:share.look-only
+  @Test func whatBecameOfWaitingChangesIsRead() throws {
+    let text = """
+      {"drafts":[],"looked":[{"list":{"inbox":false,"name":"Trip"},"kept":2,"lost":["sections","list"],
+      "back":true,"told":["a",1]},{"kept":1,"told":"b"}]}
+      """
+    let all = try JSONDecoder().decode(Drafts.self, from: Data(text.utf8)).lookOnly
+    #expect(all.map(\.kept) == [2, 1])
+    #expect(all[0].list?.name == "Trip" && all[0].gone == [.sections, .list] && all[0].returned)
+    #expect(all[1].list == nil && all[1].gone.isEmpty && !all[1].returned)
+    #expect(all[0].told == ["a", 1])
+    let none = try JSONDecoder().decode(Drafts.self, from: Data(#"{"drafts":[]}"#.utf8))
+    #expect(none.lookOnly.isEmpty)
   }
 
   // @feature:share.members

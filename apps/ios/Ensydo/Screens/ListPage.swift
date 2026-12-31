@@ -39,6 +39,17 @@ struct ListPage: View {
 
   private var name: String { model.shown.model?.name ?? place.name }
 
+  /// The user may only look at it.
+  private var looks: Bool { model.shown.model?.lookOnly == true }
+
+  /// Under the name: that it can't be changed, and its description.
+  private var about: String? {
+    let said = model.shown.model?.description ?? ""
+    guard looks else { return said }
+    let looked = String(localized: "You can look at this list, not change it")
+    return said.isEmpty ? looked : "\(looked) · \(said)"
+  }
+
   private var board: ListScreen? { model.shown.model.flatMap { $0.isBoard ? $0 : nil } }
 
   /// The page's headings, from top to bottom.
@@ -51,6 +62,8 @@ struct ListPage: View {
 
   private var from: AddedFrom {
     if model.shown.model?.area == true { return .area }
+    // Nothing goes into it: into the Inbox.
+    if looks { return .anytime }
     if board != nil, let section { return .section(section, list: place.id) }
     return .list(place.id)
   }
@@ -69,7 +82,7 @@ struct ListPage: View {
       }
     }
     .header(
-      name, about: model.shown.model?.description, root: root,
+      name, about: about, root: root,
       heading: board == nil && startsWithHeading && !(root && session.first.shows)
         && model.shown.model?.tour != true,
       fixed: board != nil,
@@ -95,9 +108,9 @@ struct ListPage: View {
     }
     .addButton(
       from: from, section: model.shown.model.flatMap { $0.canAddSection ? $0.id : nil },
-      notes: model.shown.model?.isNotebook == true,
+      notes: model.shown.model?.isNotebook == true && !looks,
       // An area's board has no columns of its own.
-      spot: board?.area == true ? nil : $spot
+      spot: looks || board?.area == true ? nil : $spot
     ) { model.filter.keep($0) }
     // A board's columns go sideways.
     .jumps(board == nil ? model.shown.model.map(headings) : nil, finding: finding)
@@ -159,14 +172,15 @@ struct ListPage: View {
           EmptyPage(
             title: list.inbox
               ? "What’s up next?" : list.isNotebook ? "No notes yet" : "No tasks or notes yet",
-            text: list.isNotebook ? "Tap + to add a note." : "Tap + to add a task or note.")
+            text: looks ? nil
+              : list.isNotebook ? "Tap + to add a note." : "Tap + to add a task or note.")
         }
         ListRoutines(list: list)
         // One run of headings and rows, so a row can be dragged from section to section.
         let lines = dropped ?? list.lines(folded: model.folded)
         ForEach(lines + [.end]) { one in
           // All or none: a List lets nothing go at the place of a row that can't be moved itself.
-          line(one, in: list).moveDisabled(picking.on || area || !list.sorts)
+          line(one, in: list).moveDisabled(picking.on || area || looks || !list.sorts)
         }
         .onMove { from, to in
           guard let from = from.first, let (drop, page) = list.dropping(
@@ -177,7 +191,7 @@ struct ListPage: View {
         }
         // @feature:tasks.add-drag-plus
         .dropDestination(for: String.self) { items, to in
-          guard items.first == AddedFrom.plus else { return }
+          guard !looks, items.first == AddedFrom.plus else { return }
           spot = list.adding(before: to, of: lines)
         }
         PageEdge(Jump.bottom)
@@ -243,7 +257,7 @@ struct ListPage: View {
           Heading(String(localized: "Completed"), hint: "\(one.count)")
         } else if head.kind == "section", let id = head.id {
           Heading(title: Words.name(head.name ?? ""), mark: { EmptyView() }) {
-            SectionMenu(id: id, head: head)
+            if !looks { SectionMenu(id: id, head: head) }
           }
         } else {
           GroupHeading(head)

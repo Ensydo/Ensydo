@@ -114,6 +114,46 @@ struct FactChips: View {
   let tag: () -> Void
 
   var body: some View {
+    if card.viewOnly == true { looked } else { facts }
+  }
+
+  /// In a list the user only looks at: what it has, with nothing to tap.
+  // @feature:share.look-only
+  @ViewBuilder private var looked: some View {
+    if !card.row.isNote, let chip = card.when.chip {
+      WhenLabel(chip: chip, tone: card.when.tone).accessibilityElement(children: .combine)
+        .accessibilityIdentifier("when")
+    }
+    if card.row.pinned {
+      CardChip(icon: .pin, text: String(localized: "Pinned"), iconColor: Tone.mutedForeground)
+        .accessibilityElement(children: .combine)
+    }
+    if !card.row.isNote, card.row.priority > 0 {
+      CardChip.priority(card.row.priority).accessibilityElement(children: .combine)
+    }
+    if let who = card.assignee { face(who) }
+    ForEach(card.row.tags, id: \.self) { one in
+      TagLabel(tag: one, color: card.tagColors?[one]).type(Typography.body).chip()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("tags")
+    }
+  }
+
+  private func face(_ who: Assignee) -> some View {
+    HStack(spacing: 6) {
+      Face(avatar: who.avatar, size: 20)
+      // Without a shared profile there's only their face.
+      if !who.name.isEmpty {
+        Text(who.name).type(Typography.body).lineLimit(1).foregroundStyle(Tone.foreground)
+      }
+    }
+    .chip()
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Words.assigned(who))
+    .accessibilityIdentifier("assignee")
+  }
+
+  @ViewBuilder private var facts: some View {
     if !card.row.isNote, let chip = card.when.chip {
       Button { plan(chip.start == nil && chip.deadline != nil ? .deadline : .main) } label: {
         WhenLabel(chip: chip, tone: card.when.tone)
@@ -136,14 +176,7 @@ struct FactChips: View {
     }
     if let who = card.assignee {
       Button { assign?() } label: {
-        HStack(spacing: 6) {
-          Face(avatar: who.avatar, size: 20)
-          // Without a shared profile there's only their face.
-          if !who.name.isEmpty {
-            Text(who.name).type(Typography.body).lineLimit(1).foregroundStyle(Tone.foreground)
-          }
-        }
-        .chip()
+        face(who)
       }
       .disabled(assign == nil)
       .accessibilityLabel(Words.assigned(who))
@@ -241,6 +274,8 @@ struct PlaceLabel: View {
   let icon: ListIcon
   var section: String?
   var more = false
+  /// The user may only look at it.
+  var looks = false
 
   var body: some View {
     HStack(spacing: 10) {
@@ -250,7 +285,11 @@ struct PlaceLabel: View {
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 4) {
           Text(name).type(Typography.row).foregroundStyle(Tone.foreground).lineLimit(1)
-          if more { Glyph(.chevronDown, 14).foregroundStyle(Tone.mutedForeground.opacity(0.6)) }
+          if looks {
+            Glyph(.seen, 14).foregroundStyle(Tone.mutedForeground)
+          } else if more {
+            Glyph(.chevronDown, 14).foregroundStyle(Tone.mutedForeground.opacity(0.6))
+          }
         }
         if let section, !section.isEmpty {
           Text(section).type(Typography.micro).foregroundStyle(Tone.mutedForeground).lineLimit(1)
@@ -280,8 +319,10 @@ struct SendButton: View {
 }
 
 extension Browse {
-  /// The Inbox, then every list.
-  var places: [Place] { [inbox].compactMap { $0 } + areas.flatMap(\.lists) }
+  /// Where a task can go: the Inbox, then every list the user may change.
+  var places: [Place] {
+    [inbox].compactMap { $0 } + areas.flatMap(\.lists).filter { $0.lookOnly != true }
+  }
 
   /// The Inbox or a list by its id.
   func place(_ id: String) -> Place? {

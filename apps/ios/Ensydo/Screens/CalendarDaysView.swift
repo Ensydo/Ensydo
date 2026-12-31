@@ -664,14 +664,15 @@ struct CalendarDaysView: View {
   }
 }
 
-/// A task can be held and dragged; events, deadlines and repeats still to come can't.
+/// A task can be held and dragged; events, deadlines, repeats still to come and what the user
+/// only looks at can't.
 private struct Drags: ViewModifier {
   let item: CalendarMonth.Item
   let space: String
   let act: (Hold.Phase, CGPoint, CGPoint) -> Void
 
   func body(content: Content) -> some View {
-    if item.kind == .task, item.taskId != nil {
+    if item.kind == .task, item.taskId != nil, item.lookOnly != true {
       content.gesture(Hold(space: space, act: act))
     } else {
       content
@@ -688,7 +689,7 @@ private struct Moves: ViewModifier {
   @Environment(Session.self) private var session
 
   func body(content: Content) -> some View {
-    if item.kind == .task, let id = item.taskId {
+    if item.kind == .task, let id = item.taskId, item.lookOnly != true {
       content.accessibilityActions {
         let times = block.map { CalendarDrag.times(around: $0.start) } ?? [CalendarDrag.firstHour]
         ForEach(times, id: \.self) { at in

@@ -491,6 +491,16 @@
         }
       }
     },
+    "%@ shared “%@” with you, to look at": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ hat „%2$@“ zum Ansehen mit dir geteilt"
+          }
+        }
+      }
+    },
     "%@ stay in the original.": {
       "localizations": {
         "de": {
@@ -824,6 +834,46 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld changes haven’t been synced yet"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld changes weren’t sent. They’re kept in Drafts.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Änderung wurde nicht gesendet. Sie liegt in den Entwürfen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Änderungen wurden nicht gesendet. Sie liegen in den Entwürfen."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld change wasn’t sent. It’s kept in Drafts."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld changes weren’t sent. They’re kept in Drafts."
                 }
               }
             }
@@ -3093,6 +3143,16 @@
         }
       }
     },
+    "An agent can’t do more in a list than the person it works for.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Agent kann in einer Liste nicht mehr als die Person, für die er arbeitet."
+          }
+        }
+      }
+    },
     "An invitation goes to %@ when you share.": {
       "localizations": {
         "de": {
@@ -5049,12 +5109,42 @@
         }
       }
     },
-    "Can edit": {
+    "Can add, change and tick off everything in its lists.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kann bearbeiten"
+            "value": "Kann in seinen Listen alles hinzufügen, ändern und abhaken."
+          }
+        }
+      }
+    },
+    "Can add, change and tick off everything in this list.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kann in dieser Liste alles hinzufügen, ändern und abhaken."
+          }
+        }
+      }
+    },
+    "Can change": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kann ändern"
+          }
+        }
+      }
+    },
+    "Can look": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kann ansehen"
           }
         }
       }
@@ -5365,6 +5455,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abgehakt"
+          }
+        }
+      }
+    },
+    "check-ins": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check-ins"
           }
         }
       }
@@ -8661,6 +8761,16 @@
         }
       }
     },
+    "Goes for everyone in the group.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gilt für alle in der Gruppe."
+          }
+        }
+      }
+    },
     "Goes to the Ensydo team at ensydo.com. Not shared with anyone else.": {
       "localizations": {
         "de": {
@@ -9373,6 +9483,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ zu „%@“ eingeladen"
+          }
+        }
+      }
+    },
+    "Invited to look": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Ansehen eingeladen"
           }
         }
       }
@@ -10793,6 +10913,22 @@
         }
       }
     },
+    "lost.routines": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routinen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "routines"
+          }
+        }
+      }
+    },
     "Low": {
       "localizations": {
         "de": {
@@ -12133,6 +12269,16 @@
         }
       }
     },
+    "Not done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht erledigt"
+          }
+        }
+      }
+    },
     "Not everyone could be invited: share it with them again in a moment.": {
       "localizations": {
         "de": {
@@ -12199,6 +12345,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht gesendet"
+          }
+        }
+      }
+    },
+    "Not sent and not kept: %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht gesendet und nicht behalten: %@."
           }
         }
       }
@@ -13169,6 +13325,16 @@
         }
       }
     },
+    "other changes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "andere Änderungen"
+          }
+        }
+      }
+    },
     "Others": {
       "localizations": {
         "de": {
@@ -13369,22 +13535,12 @@
         }
       }
     },
-    "People you add can see and edit its lists and their tasks.": {
+    "People you add: %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wen du hinzufügst, kann seine Listen und ihre Aufgaben sehen und bearbeiten."
-          }
-        }
-      }
-    },
-    "People you add can see and edit its tasks.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wen du hinzufügst, kann ihre Aufgaben sehen und bearbeiten."
+            "value": "Wen du hinzufügst: %@"
           }
         }
       }
@@ -14981,6 +15137,16 @@
         }
       }
     },
+    "sections": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abschnitte"
+          }
+        }
+      }
+    },
     "Security code": {
       "localizations": {
         "de": {
@@ -15027,6 +15193,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bis hier gesehen"
+          }
+        }
+      }
+    },
+    "Sees everything in its lists, can’t change it. Their tasks stay out of this person’s Today and don’t remind them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sieht alles in seinen Listen, kann nichts ändern. Die Aufgaben stehen bei der Person nicht in Heute und erinnern sie nicht."
+          }
+        }
+      }
+    },
+    "Sees everything in this list, can’t change it. Its tasks stay out of their Today and don’t remind them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sieht alles in dieser Liste, kann nichts ändern. Ihre Aufgaben stehen bei der Person nicht in Heute und erinnern sie nicht."
           }
         }
       }
@@ -15447,6 +15633,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erledigte zeigen"
+          }
+        }
+      }
+    },
+    "Show drafts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entwürfe zeigen"
           }
         }
       }
@@ -17431,6 +17627,16 @@
         }
       }
     },
+    "the list’s name and settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name und Einstellungen der Liste"
+          }
+        }
+      }
+    },
     "The next date follows when you tick it off": {
       "localizations": {
         "de": {
@@ -18117,6 +18323,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diesen Server betreibt %@."
+          }
+        }
+      }
+    },
+    "This server is too old for people who only look. Nobody was invited.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Server ist zu alt für Leute, die nur ansehen. Es wurde niemand eingeladen."
           }
         }
       }
@@ -19331,6 +19547,16 @@
         }
       }
     },
+    "What you moved or deleted there is back where it was.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was du dort verschoben oder gelöscht hast, ist wieder, wo es war."
+          }
+        }
+      }
+    },
     "What you sent us, and what the team answered.": {
       "localizations": {
         "de": {
@@ -19607,6 +19833,16 @@
         }
       }
     },
+    "Withdraw invitation": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einladung zurückziehen"
+          }
+        }
+      }
+    },
     "Withdraw the invitation to %@": {
       "localizations": {
         "de": {
@@ -19783,6 +20019,36 @@
         }
       }
     },
+    "You can look at this list, not change it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kannst diese Liste ansehen, nicht ändern"
+          }
+        }
+      }
+    },
+    "You can only look at %@ now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kannst %@ jetzt nur noch ansehen"
+          }
+        }
+      }
+    },
+    "You can only look at this list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kannst diese Liste nur ansehen"
+          }
+        }
+      }
+    },
     "You can undo it.": {
       "localizations": {
         "de": {
@@ -19799,6 +20065,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Du kannst dieser Liste keine Dateien hinzufügen."
+          }
+        }
+      }
+    },
+    "You choose for each person: change its lists and tasks, or only look at them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du wählst für jede Person: seine Listen und Aufgaben ändern oder nur ansehen."
+          }
+        }
+      }
+    },
+    "You choose for each person: change its tasks, or only look at them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du wählst für jede Person: ihre Aufgaben ändern oder nur ansehen."
           }
         }
       }
@@ -20013,12 +20299,12 @@
         }
       }
     },
-    "Your changes to tasks that were deleted for good or moved away on another device meanwhile. They’re only on this phone, until you restore them or let them go.": {
+    "Your changes to tasks that were deleted for good or moved away on another device meanwhile, or that you can only look at now. They’re only on this phone, until you restore them or let them go.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine Änderungen an Aufgaben, die inzwischen auf einem anderen Gerät endgültig gelöscht oder weggeschoben wurden. Sie sind nur auf diesem iPhone, bis du sie wiederherstellst oder loslässt."
+            "value": "Deine Änderungen an Aufgaben, die inzwischen auf einem anderen Gerät endgültig gelöscht oder weggeschoben wurden oder die du jetzt nur noch ansehen kannst. Sie sind nur auf diesem iPhone, bis du sie wiederherstellst oder loslässt."
           }
         }
       }

@@ -59,6 +59,8 @@ public struct Board: Hashable, Sendable, Decodable, Identifiable {
   public let routines: [RoutineRow]
   /// The finished tasks, for a column at the end.
   public let done: [TaskRow]
+  /// The user may only look at its list; nil: they can change it.
+  public let lookOnly: Bool?
 
   public var hasSections: Bool { !sections.isEmpty }
 
@@ -74,7 +76,7 @@ public struct Board: Hashable, Sendable, Decodable, Identifiable {
 
   /// A card let go in a column, above another card of it or below them all. Nil: it stays.
   public func dropping(_ card: String, in column: Column, before next: String? = nil) -> Drop? {
-    guard let part = column.part, card != next,
+    guard lookOnly != true, let part = column.part, card != next,
       let own = columns.first(where: { $0.cards.contains { $0.id == card } })
     else { return nil }
     // Sorted, a card's place in a column isn't the finger's to say.

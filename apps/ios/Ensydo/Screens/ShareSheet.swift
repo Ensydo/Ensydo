@@ -18,7 +18,9 @@ struct ShareSheet: View {
   @State private var inviting: Inviting
   @State private var typed = ""
   @State private var working = false
-  @State private var failed = false
+  @State private var problem: Inviting.Problem?
+  /// Those added next only look at it.
+  @State private var looks = false
   /// Someone just taken out is still in lists inside this one.
   @State private var stillIn: String?
   @State private var asked: Ask?
@@ -51,8 +53,8 @@ struct ShareSheet: View {
         VStack(alignment: .leading, spacing: 0) {
           Text(
             area
-              ? "People you add can see and edit its lists and their tasks."
-              : "People you add can see and edit its tasks."
+              ? "You choose for each person: change its lists and tasks, or only look at them."
+              : "You choose for each person: change its tasks, or only look at them."
           )
             .type(Typography.body).foregroundStyle(Tone.mutedForeground)
             .multilineTextAlignment(.center)
@@ -62,10 +64,10 @@ struct ShareSheet: View {
             if shown.canInvite {
               InviteField(
                 inviting: inviting, typed: $typed, known: inviting.suggestions(typed, in: shown),
-                area: area)
+                area: area, looks: shown.routine == true ? nil : $looks)
             }
             if shown.canInvite { agents(in: shown) }
-            if let its = groups.shown.model { addable(its) }
+            if let its = groups.shown.model { addable(its, in: members.shown.model) }
             people(shown)
             if let its = groups.shown.model { linked(its) }
           }
@@ -83,7 +85,9 @@ struct ShareSheet: View {
       .toolbar {
         ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
       }
-      .navigationDestination(for: Members.Person.self) { PersonDetails(person: $0) }
+      .navigationDestination(for: Members.Person.self) {
+        PersonDetails(person: $0, routine: members.shown.model?.routine == true)
+      }
     }
     .presentationDetents([.large])
     .presentationBackground(Tone.card)
@@ -157,10 +161,15 @@ struct ShareSheet: View {
   }
 
   private func run(_ work: @escaping () async -> Bool) {
+    told { await work() ? nil : .offline }
+  }
+
+  /// `work`: what went wrong, nil once it's done.
+  private func told(_ work: @escaping () async -> Inviting.Problem?) {
     guard !working else { return }
-    (working, failed, stillIn) = (true, false, nil)
+    (working, problem, stillIn) = (true, nil, nil)
     Task {
-      failed = !(await work())
+      problem = await work()
       working = false
     }
   }
@@ -183,9 +192,14 @@ struct ShareSheet: View {
       if shown.fetch == .failed {
         Problem("Couldn’t load who’s in it. Check your connection.")
       }
-      if failed { Problem("That didn’t work. Check your connection and try again.") }
+      switch problem {
+      case .noLooking: Problem("This server is too old for people who only look. Nobody was invited.")
+      case .agentFollows: Problem("An agent can’t do more in a list than the person it works for.")
+      case nil: EmptyView()
+      default: Problem("That didn’t work. Check your connection and try again.")
+      }
       if let stillIn { Problem(verbatim: stillIn) }
-      ForEach(shown.people) { person($0) }
+      ForEach(shown.people) { person($0, routine: shown.routine == true) }
       ForEach(shown.pending) { pending($0) }
       if shown.fetch == .ready || shown.fetch == .refreshing, shown.people.count <= 1, shown.pending.isEmpty {
         Text("Only you so far.").type(Typography.body).foregroundStyle(Tone.mutedForeground)
@@ -208,19 +222,22 @@ struct ShareSheet: View {
     if !left.isEmpty {
       offers("Your agents") {
         ForEach(left) { agent in
-          offer(agent.said, id: "add agent") { await session.sharing.add(agent: agent.id, to: list) }
+          offer(agent.said, id: "add agent") {
+            await session.sharing.add(agent: agent.id, to: list) ? nil : .offline
+          }
         }
       }
     }
   }
 
   // @feature:share.groups
-  @ViewBuilder private func addable(_ groups: ShareGroups) -> some View {
+  @ViewBuilder private func addable(_ groups: ShareGroups, in shown: Members?) -> some View {
     if !groups.addable.isEmpty {
       offers("Your groups") {
         ForEach(groups.addable) { group in
           offer(group.said, id: "share with group") {
-            await session.sharing.share(list, withGroup: group.id)
+            await session.sharing.share(
+              list, withGroup: group.id, viewer: looks && shown?.routine != true)
           }
         }
       }
@@ -236,8 +253,10 @@ struct ShareSheet: View {
     .padding(.top, 16)
   }
 
-  private func offer(_ name: String, id: String, _ add: @escaping () async -> Bool) -> some View {
-    Button { run(add) } label: {
+  private func offer(
+    _ name: String, id: String, _ add: @escaping () async -> Inviting.Problem?
+  ) -> some View {
+    Button { told(add) } label: {
       HStack(spacing: 12) {
         Glyph(.add, 20).foregroundStyle(Tone.mutedForeground)
         Text("Add \(name)").type(Typography.row).foregroundStyle(Tone.foreground)
@@ -280,11 +299,17 @@ struct ShareSheet: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("shared group")
         if groups.owner {
-          Button("Remove") { ask(.group(group)) }
-            .type(Typography.label).foregroundStyle(Tone.mutedForeground)
-            .buttonStyle(.plain)
-            .frame(minHeight: 44)
-            .accessibilityLabel("Remove \(group.said)")
+          RoleMenu(role: RoleItems.name(looks: group.looks == true), who: group.said) {
+            Section("Goes for everyone in the group.") {
+              RoleItems(looks: group.looks == true) { looks in
+                told { await session.sharing.setRole(list, ofGroup: group.id, viewer: looks) }
+              }
+            }
+            Button(role: .destructive) { ask(.group(group)) } label: { Text("Remove \(group.said)") }
+          }
+        } else if group.looks == true {
+          Text(RoleItems.name(looks: true)).type(Typography.xs)
+            .foregroundStyle(Tone.mutedForeground)
         }
       }
       .frame(minHeight: 52)
@@ -292,7 +317,7 @@ struct ShareSheet: View {
     .disabled(working)
   }
 
-  private func person(_ who: Members.Person) -> some View {
+  private func person(_ who: Members.Person, routine: Bool) -> some View {
     HStack(spacing: 12) {
       NavigationLink(value: who) {
         HStack(spacing: 12) {
@@ -327,29 +352,33 @@ struct ShareSheet: View {
       .buttonStyle(.plain)
       .accessibilityElement(children: .combine)
       .accessibilityHint("Security code")
-      if who.invited, who.canRemove {
-        withdraw(who.said) { await remove(who) }
-      } else if who.canRemove || who.canMakeOwner {
-        Menu {
+      let role = Self.role(who.role, routine: routine)
+      if who.canSetRole == true || (!who.invited && (who.canRemove || who.canMakeOwner)) {
+        RoleMenu(
+          role: who.canSetRole == true ? RoleItems.name(looks: who.looks) : role, who: who.said
+        ) {
+          if who.canSetRole == true {
+            Section {
+              RoleItems(looks: who.looks) { looks in
+                told { await session.sharing.setRole(list, who.id, viewer: looks) }
+              }
+            }
+          }
           if who.canMakeOwner {
             Button { ask(.owner(who)) } label: { Text("Make owner") }
           }
-          if who.canRemove {
+          if who.canRemove, who.invited {
+            Button(role: .destructive) { run { await remove(who) } } label: {
+              Text("Withdraw invitation")
+            }
+          } else if who.canRemove {
             Button(role: .destructive) { ask(.remove(who)) } label: { Text("Remove \(who.said)") }
           }
-        } label: {
-          HStack(spacing: 4) {
-            Text(Self.role(who.role)).type(Typography.xs)
-            Glyph(.chevronDown, 12)
-          }
-          .foregroundStyle(Tone.mutedForeground)
-          .frame(minWidth: 44, minHeight: 44)
-          .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(who.said): \(Self.role(who.role))")
+      } else if who.invited, who.canRemove {
+        withdraw(who.said) { await remove(who) }
       } else {
-        Text(Self.role(who.role)).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
+        Text(role).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
       }
     }
     .frame(minHeight: 52)
@@ -365,7 +394,22 @@ struct ShareSheet: View {
           .type(Typography.xs).foregroundStyle(Tone.mutedForeground)
       }
       Spacer(minLength: 0)
-      if one.canWithdraw {
+      if one.canSetRole == true {
+        RoleMenu(role: RoleItems.name(looks: one.looks == true), who: one.email) {
+          Section {
+            RoleItems(looks: one.looks == true) { looks in
+              told { await session.sharing.setInviteRole(list, one.id, viewer: looks) }
+            }
+          }
+          if one.canWithdraw {
+            Button(role: .destructive) {
+              run { await session.sharing.withdraw(list, one.id) }
+            } label: {
+              Text("Withdraw invitation")
+            }
+          }
+        }
+      } else if one.canWithdraw {
         withdraw(one.email) { await session.sharing.withdraw(list, one.id) }
       }
     }
@@ -380,13 +424,15 @@ struct ShareSheet: View {
       .accessibilityLabel("Withdraw the invitation to \(who)")
   }
 
-  static func role(_ role: Members.Role) -> String {
+  /// `routine`: its people watch its routines; any other's look at its tasks.
+  static func role(_ role: Members.Role, routine: Bool) -> String {
     switch role {
     case .owner: String(localized: "Owner")
-    case .editor: String(localized: "Can edit")
-    case .viewer: String(localized: "View only")
+    case .editor: String(localized: "Can change")
+    case .viewer: routine ? String(localized: "Watches") : String(localized: "Can look")
     case .invited: String(localized: "Invited")
-    case .invitedToWatch: String(localized: "Invited to watch")
+    case .invitedToWatch:
+      routine ? String(localized: "Invited to watch") : String(localized: "Invited to look")
     }
   }
 }
@@ -427,6 +473,8 @@ struct InviteField: View {
   let known: [Inviting.Contact]
   /// What they're invited to is an area.
   var area = false
+  /// What those added may do; nil: there's nothing to choose.
+  var looks: Binding<Bool>?
 
   private var ready: Bool { typed.contains("@") && !inviting.busy }
   private var group: Bool { if case .group = inviting.place { true } else { false } }
@@ -437,6 +485,7 @@ struct InviteField: View {
         "Email address", $typed, button: "Add", ready: ready, email: true, id: "invite email"
       ) { invite(typed) }
       .disabled(inviting.busy)
+      if let looks { AddingRole(area: area, looks: looks).disabled(inviting.busy) }
       if let question = inviting.question {
         InviteQuestion(question: question, group: group, reply: reply)
           .padding(16)
@@ -450,7 +499,10 @@ struct InviteField: View {
       case .full: Problem("The group is full: it has 50 people with the invitations.")
       case .tooMany: Problem("You’ve sent a lot of invitations today. Try again tomorrow.")
       case .unconfirmed: Problem("Confirm your email first")
-      case .noRoom, .offline: Problem("That didn’t work. Check your connection and try again.")
+      case .noLooking:
+        Problem("This server is too old for people who only look. Nobody was invited.")
+      case .noRoom, .agentFollows, .offline:
+        Problem("That didn’t work. Check your connection and try again.")
       case nil: EmptyView()
       }
       if !known.isEmpty {
@@ -476,7 +528,7 @@ struct InviteField: View {
 
   private func invite(_ email: String) {
     typed = email
-    Task { if await inviting.invite(email, viewer: false) { typed = "" } }
+    Task { if await inviting.invite(email, viewer: looks?.wrappedValue ?? false) { typed = "" } }
   }
 
   private func reply(_ yes: Bool) {
@@ -617,6 +669,8 @@ struct SecurityCode: View {
 
 private struct PersonDetails: View {
   let person: Members.Person
+  /// The list holds routines.
+  let routine: Bool
 
   var body: some View {
     ScrollView {
@@ -626,8 +680,10 @@ private struct PersonDetails: View {
           VStack(alignment: .leading, spacing: 0) {
             Text(person.said).type(Typography.sheetTitle).foregroundStyle(Tone.foreground)
             Text(
-              [person.email == person.name ? nil : person.email, ShareSheet.role(person.role)]
-                .compactMap { $0 }.joined(separator: " · ")
+              [
+                person.email == person.name ? nil : person.email,
+                ShareSheet.role(person.role, routine: routine),
+              ].compactMap { $0 }.joined(separator: " · ")
             )
             .type(Typography.xs).foregroundStyle(Tone.mutedForeground)
           }

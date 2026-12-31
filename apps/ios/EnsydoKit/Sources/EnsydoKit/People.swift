@@ -22,9 +22,14 @@ public struct Members: Hashable, Sendable, Decodable {
     public let invited: Bool
     public let canMakeOwner: Bool
     public let canRemove: Bool
+    /// The user says whether they change the list or only look at it.
+    public let canSetRole: Bool?
     public let avatar: Avatar
     public let fingerprint: String
     public let keyChanged: Bool
+
+    /// They only look at it, or will once they join.
+    public var looks: Bool { role == .viewer || role == .invitedToWatch }
   }
   /// Invited by email, without an account yet.
   public struct Pending: Hashable, Sendable, Decodable, Identifiable {
@@ -33,12 +38,17 @@ public struct Members: Hashable, Sendable, Decodable {
     /// `admin`: the server's admin was asked to invite them.
     public let via: String?
     public let canWithdraw: Bool
+    /// They'll only look at it.
+    public let looks: Bool?
+    public let canSetRole: Bool?
   }
   public let list: String
   public let fetch: Fetch
   public let canInvite: Bool
   public let canLeave: Bool
   public let watching: Bool
+  /// It holds routines: who may only look at it watches them.
+  public let routine: Bool?
   public let ownerName: String?
   public let people: [Person]
   public let pending: [Pending]
@@ -107,7 +117,7 @@ public struct ShareLink: Hashable, Sendable, Decodable {
 }
 
 public struct Invitations: Hashable, Sendable, Decodable {
-  public enum Kind: String, Sendable, Decodable { case list, watch, routine }
+  public enum Kind: String, Sendable, Decodable { case list, look, watch, routine }
   public struct Invitation: Hashable, Sendable, Decodable, Identifiable {
     public let shareId: String
     public let spaceId: String
@@ -234,12 +244,28 @@ public struct Invitations: Hashable, Sendable, Decodable {
 
   // MARK: A list's people
 
-  /// True once it's done; the members screen shows the change by itself.
-  public func setRole(_ list: String, _ user: String, viewer: Bool) async -> Bool {
-    await ask(
-      "setRole", ["list": .string(list), "user": .string(user)],
-      ["role": viewer ? "viewer" : "editor"])["outcome"] == "roleSet"
+  /// `viewer`: they only look at it. What went wrong, nil once it's done; the members screen shows
+  /// the change by itself.
+  // @feature:share.look-only
+  public func setRole(_ list: String, _ user: String, viewer: Bool) async -> Inviting.Problem? {
+    let end = await ask(
+      "setRole", ["list": .string(list), "user": .string(user)], ["role": Self.role(viewer)])
+    if end["outcome"] == "roleSet" { return nil }
+    // Only one conflict there is: an agent would do more than the person it works for.
+    return end["status"]?.int == 409 ? .agentFollows : Inviting.problem(end)
   }
+
+  /// The same for someone invited by email.
+  public func setInviteRole(_ list: String, _ pending: String, viewer: Bool) async
+    -> Inviting.Problem?
+  {
+    let end = await ask(
+      "setInviteRole", ["list": .string(list)],
+      ["pending": .string(pending), "role": Self.role(viewer)])
+    return end["outcome"] == "roleSet" ? nil : Inviting.problem(end)
+  }
+
+  static func role(_ viewer: Bool) -> JSON { viewer ? "viewer" : "editor" }
 
   /// One of the user's agents becomes a member at once.
   // @feature:share.agents
@@ -314,7 +340,11 @@ public struct Invitations: Hashable, Sendable, Decodable {
   public enum Mode: String, Sendable { case email, admin, noMail, unknown }
   public enum Way: Sendable { case account, email, admin }
   /// `full`, `noRoom`: a group has no place left, or its owner's account none for a list.
-  public enum Problem: Sendable { case alreadyMember, tooMany, unconfirmed, full, noRoom, offline }
+  /// `noLooking`: the server is too old for people who only look, and nobody was invited.
+  /// `agentFollows`: an agent can't do more than the person it works for.
+  public enum Problem: Sendable {
+    case alreadyMember, tooMany, unconfirmed, full, noRoom, noLooking, agentFollows, offline
+  }
   public enum Place: Hashable, Sendable { case list(String), group(String) }
   public struct Sent: Hashable, Sendable, Identifiable {
     public let email: String
@@ -412,8 +442,9 @@ public struct Invitations: Hashable, Sendable, Decodable {
     switch asked {
     case .keyChanged(let email, let fingerprint): return await go(email, trusted: fingerprint)
     case .noAccount(let email, _, _):
-      return after(
-        await ask("inviteByEmail", email, ["locale": .string(language)]), email)
+      var rest: [String: JSON] = ["locale": .string(language)]
+      if case .list = place { rest["role"] = Sharing.role(viewer) }
+      return after(await ask("inviteByEmail", email, rest), email)
     }
   }
 
@@ -422,7 +453,7 @@ public struct Invitations: Hashable, Sendable, Decodable {
 
   private func go(_ email: String, trusted: String?) async -> Bool {
     var rest: [String: JSON] = [:]
-    if case .list = place { rest["role"] = viewer ? "viewer" : "editor" }
+    if case .list = place { rest["role"] = Sharing.role(viewer) }
     if let trusted { rest["trustedFingerprint"] = .string(trusted) }
     return after(await ask("invite", email, rest), email)
   }
@@ -482,6 +513,7 @@ public struct Invitations: Hashable, Sendable, Decodable {
     case "email_unconfirmed": .unconfirmed
     case "too_many_attempts": .tooMany
     case "group_full": .full
+    case "look_only_unsupported": .noLooking
     default:
       switch end["status"]?.int {
       case 429: .tooMany

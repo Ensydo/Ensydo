@@ -110,11 +110,13 @@ struct ListTools: View {
   @ViewBuilder private var items: some View {
     ViewItem(open: $viewing)
     FindButton(finding: $finding)
-    if let picking, list.parts.contains(where: { !$0.rows.isEmpty }) {
+    if let picking, list.lookOnly != true, list.parts.contains(where: { !$0.rows.isEmpty }) {
       SelectButton(picking: picking)
     }
     if !list.inbox {
-      Button { editing = true } label: { label("Edit list", .edit) }
+      if list.lookOnly != true {
+        Button { editing = true } label: { label("Edit list", .edit) }
+      }
       // Without an account there's nobody to share it with.
       if session.server != nil, !list.archived {
         Button { sharing = true } label: { label("Share", .share) }

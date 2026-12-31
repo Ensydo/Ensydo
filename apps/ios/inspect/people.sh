@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Other people, for the screens they show up on (shared.txt): Mara and the inspected account share
-# Groceries, both write on a task of it, she ticks something off, and invites the account to a list
-# of her own; Ben hasn't answered yet. After screens.txt's pictures: Android's have none of it.
+# Groceries, both write on a task of it, she ticks something off, has the account look at a list of
+# her own (TZUZD20X) and invites it to another; Ben, who is to look only, hasn't answered yet. After screens.txt's pictures: Android's have none of it.
 # inspect.sh sources this. Needs its `cli`, `url` and `email`, `out`, `server` and INSPECT.
 mara=mara@example.test
 ben=ben@example.test
@@ -32,7 +32,7 @@ people() {
   "${cli[@]}" attach "$id" "$files/The other shore.png" "$files/Recipe.pdf" "$files/shopping.txt" || return 1
   "${cli[@]}" comment "$id" "Who has the big tin?" || return 1
   "${cli[@]}" share "Groceries" "$mara" || return 1
-  "${cli[@]}" share "Groceries" "$ben" || return 1
+  "${cli[@]}" share "Groceries" "$ben" --look || return 1
 
   as mara accept "$(as mara invites | awk '/^[^ ]/ { print $1; exit }')" || return 1
   as mara comment "$id" "I do! I'll bring it on **Saturday**, on the way from here:" --attach "$files/The lake.png" || return 1
@@ -42,6 +42,11 @@ people() {
   # Rows with a face: hers and the account's.
   id=$(as mara ls "Groceries" --json | task "Bake the plum cake") || return 1
   as mara edit "$id" --assign "$email" || return 1
+  as mara list add "Garden plans" || return 1
+  as mara add "Sow the carrots" --list "Garden plans" --start today || return 1
+  as mara add "Prune the apple tree" --list "Garden plans" || return 1
+  as mara share "Garden plans" "$email" --look || return 1
+  "${cli[@]}" accept "$("${cli[@]}" invites | awk '/^[^ ]/ { print $1; exit }')" || return 1
   as mara list add "Summer at the lake" || return 1
   as mara add "Book the cabin" --list "Summer at the lake" --start "in 5 days" || return 1
   as mara share "Summer at the lake" "$email" || return 1
