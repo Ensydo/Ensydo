@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,7 +44,6 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -221,11 +219,10 @@ fun CardChecklistSection(
                 Ico(LucidePaths.Plus, c.primaryText, 19.dp)
             }
             val add = stringResource(R.string.checklist_add)
-            BasicTextField(
+            TextInput(
                 value = line.text,
                 onValueChange = line::typed,
                 textStyle = Type.row.copy(color = c.foreground),
-                cursorBrush = SolidColor(c.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 keyboardActions = KeyboardActions(onNext = { addTyped(line) }),
                 modifier = Modifier
@@ -527,12 +524,11 @@ private fun Line(
             ) {
                 TaskBox(filled = line.done, priority = 0, size = 19.dp, modifier = Modifier.padding(start = BOX_REACH))
             }
-            BasicTextField(
+            TextInput(
                 value = typed,
                 onValueChange = { typed = it.replace("\n", " ") },
                 // Done reads muted, as a finished task or subtask does (the web's one convention, D3Z5jj6w).
                 textStyle = Type.row.copy(color = if (line.done) c.mutedForeground else c.foreground),
-                cursorBrush = SolidColor(c.primary),
                 maxLines = 12,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),

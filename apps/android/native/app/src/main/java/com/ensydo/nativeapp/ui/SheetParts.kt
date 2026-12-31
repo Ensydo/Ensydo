@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -23,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -115,13 +113,12 @@ internal fun SheetField(
     // A password shows what's typed on request (the web's PasswordInput): a typo can be seen.
     var shown by rememberSaveable { mutableStateOf(false) }
     Box(modifier.padding(horizontal = inset, vertical = 5.dp)) {
-        BasicTextField(
+        TextInput(
             value = value,
             onValueChange = onChange,
             enabled = enabled,
             singleLine = true,
             textStyle = style.copy(color = if (enabled) c.foreground else c.mutedForeground),
-            cursorBrush = SolidColor(c.primary),
             keyboardOptions = KeyboardOptions(
                 keyboardType = keyboard,
                 imeAction = ime,

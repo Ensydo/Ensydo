@@ -35,7 +35,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
@@ -62,7 +61,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -576,7 +574,7 @@ fun FloatSearchContent(
             ) {
                 Lead { Ico(LucidePaths.Search, c.mutedForeground, 20.dp) }
                 val placeholder = stringResource(R.string.search_placeholder)
-                BasicTextField(
+                TextInput(
                     value = field,
                     onValueChange = {
                         val changed = it.text != field.text
@@ -587,7 +585,6 @@ fun FloatSearchContent(
                     },
                     singleLine = true,
                     textStyle = Type.input.copy(color = c.foreground),
-                    cursorBrush = SolidColor(c.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = {
                         if (!commandsOnly(field.text)) onRemember()
