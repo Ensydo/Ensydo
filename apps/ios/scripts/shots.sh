@@ -78,6 +78,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   shot first-start
   both welcome -fresh YES
   both login-ended -fresh YES -ended YES
+  both lost-key -fresh YES -lost YES
   both signin -fresh YES -signin YES
   both signup -fresh YES -signin signup
   both signin-mailed -fresh YES -signin mailed
@@ -113,6 +114,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both settings-google -demo YES -tab lists -settings google -importfile "$PWD/EnsydoUITests/takeout.zip"
   both settings-pasted -demo YES -tab lists -settings pasted -importtext $'# Packing\n\n## Clothes\n- Rain jacket !high\n- Hiking boots tomorrow\n  - Fresh laces\n\n## Papers\n- [x] Passport\n- Train tickets friday 9am #travel'
   both settings-data -demo YES -tab lists -settings data
+  both settings-data-lost -demo YES -lost YES -tab lists -settings data
   both settings-privacy -demo YES -tab lists -settings privacy
   both settings-feedback -demo YES -tab lists -settings yourfeedback
   both feedback -demo YES -tab lists -settings yourfeedback -feedback YES

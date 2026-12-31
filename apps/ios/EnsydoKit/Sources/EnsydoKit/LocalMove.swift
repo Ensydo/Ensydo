@@ -171,9 +171,9 @@ extension Session {
     localTasks?.busy = true
     localTasks?.problem = nil
     let problem: String
-    switch await signOut() {
+    switch await signOut(lost: false) {
     case .signedOut: return
-    case .unsynced, .files: problem = "unsynced"
+    case .unsynced, .files, .lost: problem = "unsynced"
     case .failed(let code): problem = code
     }
     localTasks?.busy = false

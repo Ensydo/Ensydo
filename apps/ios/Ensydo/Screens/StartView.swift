@@ -4,6 +4,8 @@ import SwiftUI
 /// Before there's a profile: start on this device, or log in.
 // @feature:onboarding.start-choice
 struct StartView: View {
+  /// Straight to the log-in there.
+  @Binding var logIn: Session.Waiting?
   @Environment(Session.self) private var session
   @State private var signingIn = Launch.signIn != nil
   @State private var restoring = false
@@ -57,10 +59,15 @@ struct StartView: View {
     .background(Tone.background.ignoresSafeArea())
     .sheet(isPresented: $signingIn) {
       SignInView(
-        signUp: session.startingSync && ended == nil, again: ended)
+        signUp: session.startingSync && ended == nil, again: logIn ?? ended)
     }
+    .onAppear { if logIn != nil { signingIn = true } }
+    .onChange(of: signingIn) { if !signingIn { logIn = nil } }
     .sheet(isPresented: $restoring) { RestoreSheet(merge: false) }
-    .onDisappear { Launch.started = true }
+    .onDisappear {
+      Launch.started = true
+      logIn = nil
+    }
     .task {
       guard let url = SignInView.url(SignInView.firstServer) else { return }
       signUp = await ServerOffer.ask(url)?.signUp ?? false
@@ -76,6 +83,14 @@ struct StartView: View {
     }
     .padding(.top, 16)
     quiet("Restore from backup", Tone.mutedForeground, id: "restore") { restoring = true }
+    lost
+  }
+
+  // @feature:app.lost-key
+  @ViewBuilder private var lost: some View {
+    if !session.lost.isEmpty {
+      quiet("Tasks this phone can’t open", Tone.mutedForeground, id: "lost") { session.showLost() }
+    }
   }
 
   /// Start syncing was tapped: this phone's tasks wait for the account they go into.
@@ -106,6 +121,7 @@ struct StartView: View {
     }
     .padding(.top, 16)
     quiet("Restore from backup", Tone.mutedForeground, id: "restore") { restoring = true }
+    lost
     quiet("Remove from this phone", Tone.mutedForeground, id: "remove ended") { removing = true }
       // @feature:account.remove-ended
       .confirmationDialog(

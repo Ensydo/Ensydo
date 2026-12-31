@@ -174,6 +174,7 @@ extension Session {
     -> Result<Restored, AccountError>
   {
     guard phase == .open else { return .failure(AccountError("closed")) }
+    defer { keepWay() }
     do {
       let head = try await unpack(backup)
       return .success(

@@ -52,6 +52,15 @@ struct SessionTests {
     for _ in 0..<500 where !what() { try? await Task.sleep(for: .milliseconds(10)) }
   }
 
+  /// Until a closed store is all on disk: its journal folded in, and the way back written.
+  func settled() async {
+    await until {
+      let all = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+      return all.contains { $0.hasSuffix(".way") }
+        && !all.contains { $0.hasSuffix("-wal") || $0.hasSuffix("-shm") }
+    }
+  }
+
   // @feature:attachments.add
   // @feature:onboarding.local-mode
   @Test func withoutAnAccountFilesStayOnTheDeviceAfterARestartToo() async throws {
@@ -1032,8 +1041,12 @@ struct SessionTests {
   }
 
   @Test func aKeyThatDoesNotOpenTheStoreKeepsTheData() async throws {
-    _ = try await started()
-    let kept = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+    try await started().close()
+    func files() throws -> [String] {
+      try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+    }
+    await settled()
+    let kept = try files()
     // The Keychain's profile replaced by another device's.
     let other = MemoryKeys()
     let s = Session(keys: other, folder: folder, clock: { Self.now })
@@ -1050,7 +1063,10 @@ struct SessionTests {
       Issue.record("opened with a wrong key: \(locked.phase)")
       return
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == kept)
+    // The try that failed has closed its journal.
+    await settled()
+    let now = try files()
+    #expect(now == kept)
   }
 
   /// A backup restored to another phone: the key stayed on the old one.
@@ -1062,7 +1078,8 @@ struct SessionTests {
     await s.startLocal()
     #expect(s.phase == .open)
     let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
-    #expect(files.filter { $0.hasSuffix(".db.unreadable") }.count == 1)
+    #expect(files.filter { $0.hasSuffix(".db") }.count == 2)
+    #expect(s.lost.count == 1)
   }
 
   @Test func windowsThatStartTogetherOpenOneCore() async throws {
@@ -1148,7 +1165,8 @@ struct SessionTests {
 
   /// iOS keeps a deleted app's Keychain, but not its files.
   @Test func installedAgainStartsAnew() async throws {
-    _ = try await started()
+    try await started().close()
+    await settled()
     try FileManager.default.removeItem(at: folder)
     _ = try await started()
   }

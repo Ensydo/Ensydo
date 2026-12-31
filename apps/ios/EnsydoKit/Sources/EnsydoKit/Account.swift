@@ -291,7 +291,8 @@ extension Session {
 
   // @feature:account.change-password
   public func changePassword(from current: String, to next: String) async -> String? {
-    await problem(
+    defer { keepWay() }
+    return await problem(
       "changePassword", ["email": address, "current": .string(current), "next": .string(next)])
   }
 
@@ -335,12 +336,14 @@ extension Session {
 
   /// The same for a profile without an account, whose backups need one.
   public func makeLocalRecoveryKey() async -> Result<String, AccountError> {
-    key(await account("localRecoveryKey"))
+    defer { keepWay() }
+    return key(await account("localRecoveryKey"))
   }
 
   public func saveRecoveryKey(typed: String) async -> String? {
     let end = await problem("saveRecoveryKey", ["typed": .string(typed)])
     if end == nil { keptRecoveryKey() }
+    keepWay()
     return end
   }
 
