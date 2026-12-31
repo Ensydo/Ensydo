@@ -69,6 +69,7 @@ pub mod routines;
 pub mod schema;
 pub mod share_requests;
 pub mod sharing;
+pub mod shopping;
 pub mod sodium;
 mod sorted;
 pub mod streak_reminder;

@@ -922,6 +922,7 @@ async fn export(
             me: whole.me.as_deref(),
             watched: &watched,
             owners: &owners,
+            german: false,
         },
     );
     let Some(list) = view.all_lists.get(id) else {
@@ -971,6 +972,7 @@ async fn export_all(engine: &Engine, inbox_name: &str, now: i64) -> Result<Expor
             me: None,
             watched: &watched,
             owners: &owners,
+            german: false,
         },
     );
     #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]

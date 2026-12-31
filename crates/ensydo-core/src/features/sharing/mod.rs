@@ -1567,6 +1567,7 @@ async fn unassign_me(s: &CoreSharer, lists: &[NestedList], list: &str) -> Result
             me: Some(&s.me),
             watched: &watched,
             owners: &owners,
+            german: false,
         },
     );
     let mine: Vec<(String, ensydo_kernel::tasks::Obj)> = view
@@ -1777,6 +1778,7 @@ async fn lists_view(s: &CoreSharer) -> Result<ViewData, Failure> {
             me: Some(&s.me),
             watched: &watched,
             owners: &owners,
+            german: false,
         },
     ))
 }

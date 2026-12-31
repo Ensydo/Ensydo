@@ -133,6 +133,16 @@ export {
 export { purgeItems, purgeList, purgeExpired, takeBackCopy, trashedOf } from './repo/trash';
 export { alignSubtaskSections, SUBTASK_SECTIONS_SINCE } from './repo/subtask-sections';
 export {
+  type ShoppingOn,
+  setShoppingWords,
+  sortShopping,
+  turnOnShopping,
+  undoShoppingOn,
+  turnOffShopping,
+  undoShoppingOff,
+  oftenBought,
+} from './repo/shopping';
+export {
   type Draft,
   type DraftChange,
   type DraftFate,

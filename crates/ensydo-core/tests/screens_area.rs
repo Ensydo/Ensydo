@@ -91,6 +91,7 @@ fn page_look(
             me: Some("u1"),
             watched: &watched,
             owners: &ListOwners::default(),
+            german: false,
         },
     );
     area::build(&view, &cx(), spaces, id, look)
@@ -105,6 +106,7 @@ fn board(records: Vec<Record>, id: &str, look: &ListLook) -> Option<AreaBoardScr
             me: Some("u1"),
             watched: &watched,
             owners: &ListOwners::default(),
+            german: false,
         },
     );
     area::build_board(&view, &cx(), &[], id, look)
@@ -738,6 +740,7 @@ fn an_areas_board_sorts_as_the_area_and_its_layout_is_the_looks_or_the_records()
                 me: Some("u1"),
                 watched: &IndexMap::new(),
                 owners: &ListOwners::default(),
+                german: false,
             },
         ),
         &cx(),

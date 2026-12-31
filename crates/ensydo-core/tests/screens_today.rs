@@ -76,6 +76,7 @@ fn today_looking(records: Vec<Record>, look: &ListLook) -> Today {
             me: Some("u1"),
             watched: &watched,
             owners: &ListOwners::default(),
+            german: false,
         },
     );
     let cx = Cx {

@@ -454,6 +454,7 @@ struct Shown {
 struct Options {
     inbox_name: Option<Function>,
     me: Option<Function>,
+    german: Option<Function>,
     watched: Option<Function>,
     spaces: Option<Function>,
 }
@@ -499,6 +500,7 @@ impl ViewBuilder {
             options: Options {
                 inbox_name: callback(options, "inboxName"),
                 me: callback(options, "me"),
+                german: callback(options, "german"),
                 watched: callback(options, "watched"),
                 spaces: callback(options, "spaces"),
             },
@@ -652,6 +654,10 @@ impl ViewBuilder {
             Some(f) => f.call0(&JsValue::NULL)?.as_string().unwrap_or_default(),
             None => "Inbox".to_owned(),
         };
+        let german = match &self.options.german {
+            Some(f) => f.call0(&JsValue::NULL)?.is_truthy(),
+            None => false,
+        };
         let me = match &self.options.me {
             Some(f) => f.call0(&JsValue::NULL)?.as_string(),
             None => self.kernel.borrow().personal_guess().map(str::to_owned),
@@ -674,6 +680,7 @@ impl ViewBuilder {
             me: me.as_deref(),
             watched: &watched,
             owners: &owners,
+            german,
         });
         let kernel = self.kernel.borrow();
         let data = kernel.view();

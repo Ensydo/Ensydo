@@ -157,6 +157,14 @@ pub struct Language {
     pub day_first: bool,
 }
 
+impl Language {
+    /// Whether the app speaks German, which names a shopping list's groups.
+    #[must_use]
+    pub fn is_german(&self) -> bool {
+        self.language.starts_with("de")
+    }
+}
+
 /// What the shell tells the screens.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(

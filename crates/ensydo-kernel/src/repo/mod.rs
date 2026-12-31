@@ -24,6 +24,7 @@ pub mod keep;
 pub mod lists;
 pub mod marks;
 pub mod settings;
+pub mod shopping;
 pub mod shown;
 pub mod subtask_sections;
 pub mod templates;
