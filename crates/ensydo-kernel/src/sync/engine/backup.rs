@@ -240,8 +240,13 @@ impl MovedAway {
             "comment" => field_str(p, "item"),
             _ => None,
         };
-        task.and_then(|t| self.went_to.get(t))
-            .is_some_and(|to| to.iter().any(|s| s != copy))
+        task.is_some_and(|t| self.task_left(t, copy))
+    }
+
+    /// [`Self::left`] of the task `id`.
+    fn task_left(&self, id: &str, copy: &str) -> bool {
+        let to = self.went_to.get(id);
+        to.is_some_and(|to| to.iter().any(|s| s != copy))
     }
 
     /// Whether the record `id` of a backup is here, in another list. (A comment goes with its task.)
@@ -912,6 +917,22 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     skipped += 1;
                     continue;
                 };
+                // A subtask of one that's left out comes in top-level: under a task that isn't in
+                // its list it would show nowhere there. As old as in the backup, so what was done
+                // with it here since stays.
+                if type_of(&next_payload) == "item"
+                    && let Some(parent) = field_str(&next_payload, "parent")
+                    && copy.map_or_else(
+                        || purging.contains(parent) && moved_away.tasks.contains(parent),
+                        |to| moved_away.task_left(parent, to),
+                    )
+                    && self.storage.get(parent).await?.is_none()
+                    && let Some(f) = next_payload
+                        .get_mut("fields")
+                        .and_then(Value::as_object_mut)
+                {
+                    f.insert("parent".into(), Value::Null);
+                }
                 let old = parse_key_id(&r.key_id);
                 let space_here = |s: &str| spaces.get(s).cloned().unwrap_or_else(|| s.to_owned());
                 let key_id = match &old {
