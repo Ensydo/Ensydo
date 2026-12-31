@@ -165,33 +165,37 @@ pub async fn undo_finish<St: StorageAdapter, T: Transport, Sh: Shell>(
     let (mut open, mut moved_on) = (Vec::new(), Vec::new());
     for d in done {
         let id = id_here(engine, &d.id).await?;
-        let Some(now) = fields_here(engine, &id).await? else {
+        if fields_here(engine, &id).await?.is_none() {
             continue;
-        };
-        let Some(copy) = d.copy else {
-            open.push((id, as_was(&Obj::new(), ["completedAt"].iter())));
-            continue;
-        };
-        let was = match &d.left {
-            Some(left) => {
-                // `undo_complete` clears what isn't given: what stays is given as it is now. The
-                // checklist it merges by line itself.
-                let checklist = field(&d.was, "checklist").clone();
-                let mut all = as_was(&now, d.was.keys());
-                all.extend(not_changed_since(d.was, left, &now));
-                all.insert("checklist".to_owned(), checklist);
-                all
-            }
-            None => d.was,
-        };
-        moved_on.push((id, was, copy));
+        }
+        match d.copy {
+            Some(copy) => moved_on.push((id, d.was, d.left, copy)),
+            None => open.push((id, as_was(&Obj::new(), ["completedAt"].iter()))),
+        }
     }
     if !open.is_empty() {
         let ids: Vec<String> = open.iter().map(|(id, _)| id.clone()).collect();
         update_items(engine, open, false).await?;
         wrote.extend(ids);
     }
-    for (id, was, copy) in moved_on.into_iter().rev() {
+    for (id, was, left, copy) in moved_on.into_iter().rev() {
+        // As it is now: another one of these may be the same task by now (two copies joined), and
+        // was just put back.
+        let Some(now) = fields_here(engine, &id).await? else {
+            continue;
+        };
+        let was = match &left {
+            Some(left) => {
+                // `undo_complete` clears what isn't given: what stays is given as it is now. The
+                // checklist it merges by line itself.
+                let checklist = field(&was, "checklist").clone();
+                let mut all = as_was(&now, was.keys());
+                all.extend(not_changed_since(was, left, &now));
+                all.insert("checklist".to_owned(), checklist);
+                all
+            }
+            None => was,
+        };
         undo_complete(engine, &id, &was, &copy).await?;
         wrote.extend([id, copy]);
     }
@@ -230,14 +234,14 @@ pub struct MoveTo<'a> {
 /// notes, and an assignee who isn't in that list is dropped. `earlier`: what earlier moves changed,
 /// by the tasks' IDs now ([`Tree::was`]), which this one takes back where it can: the section, a
 /// note that was a task, an assignee who is a member here. The copies are written with all of it
-/// in one go; only a subtask that was in that list before is changed after that. `moved` is told of
-/// each task before the originals go.
+/// in one go. A task that is in that list already is changed where it is. `moved` is told of each
+/// task before the originals go.
 ///
 /// Returns the task's new ID and what undoes the move; `None` for one that was in that list
 /// already and is gone by now.
 ///
 /// # Errors
-/// As [`move_tree`]; what `moved` fails with. Nothing has moved then.
+/// As [`move_tree`]; what `moved` fails with. Nothing has gone to another list then.
 pub async fn move_to_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
@@ -248,7 +252,6 @@ pub async fn move_to_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     let mut fitted = Fitted {
         engine,
         to,
-        asked: id,
         earlier: earlier.iter().map(|(id, was)| (id.as_str(), was)).collect(),
         copied: BTreeMap::new(),
         tree: None,
@@ -277,8 +280,6 @@ type Before = (String, Option<String>, Obj);
 struct Fitted<'a, St, T, Sh, M> {
     engine: &'a SyncEngine<St, T, Sh>,
     to: &'a MoveTo<'a>,
-    /// The ID the task was asked to be moved by.
-    asked: &'a str,
     earlier: BTreeMap<&'a str, &'a Obj>,
     /// The originals as they were copied, by their IDs.
     copied: BTreeMap<String, Before>,
@@ -303,10 +304,12 @@ impl<St, T, Sh, M> Fitted<'_, St, T, Sh, M> {
     fn fitted(&self, from: &str, record: &LocalRecord, old: &Obj, changes: &Obj) -> (Obj, Before) {
         let now = |key: &str| changes.get(key).unwrap_or_else(|| field(old, key));
         let left = self.earlier.get(from).copied().or_else(|| {
-            // Another device moved the task on since it was asked for.
+            // Another device moved it on since.
             let former = strings(field(old, "formerIds"));
-            let asked = former.iter().any(|id| id == self.asked);
-            self.earlier.get(self.asked).copied().filter(|_| asked)
+            former
+                .iter()
+                .rev()
+                .find_map(|id| self.earlier.get(id.as_str()).copied())
         });
         let mut was = as_was(old, ["section", "parent"].iter());
         let mut put = Obj::new();

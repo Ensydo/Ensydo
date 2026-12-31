@@ -108,6 +108,16 @@ describe('finishing a task and its Undo', () => {
     for (const d of [a, b]) expect(await tasks(d)).toEqual(before);
   });
 
+  it('of two in a row of one task: back on the first day, both copies gone', async () => {
+    const { a, add } = await setUp();
+    const id = await add('x', WEEKLY);
+    const before = await tasks(a);
+    const done = [await finishItem(a, id, NOW), await finishItem(a, id, NOW)];
+    expect(done[1]!.left?.start).toEqual(day('2030-01-21'));
+    await undoFinish(a, done);
+    expect(await tasks(a)).toEqual(before);
+  });
+
   it("keeps what another device changed since, where it's moved since", async () => {
     const { a, b, to, add, settle } = await setUp();
     const id = await add('x', WEEKLY);
@@ -330,6 +340,51 @@ describe('moving a task to another list and its Undo', () => {
       }
       expect(cuts).toBeGreaterThan(0);
     }
+  });
+
+  /** x and its subtask in a notebook, on both devices; Undo is left to do */
+  async function inNotebook() {
+    const s = await setUp();
+    const x = await tree(s);
+    await s.settle(s.a, s.b);
+    const before = await shape(s.a);
+    const there = { list: s.to, members: ['cleo'], notebook: true };
+    const moved = await moveToList(s.a, x, there);
+    await s.settle(s.a, s.b);
+    return { s, before, moved };
+  }
+
+  it('back out of a notebook while another device edits it: a task, with that edit', async () => {
+    const { s, before, moved } = await inNotebook();
+    await updateItem(s.b, moved.id, { priority: 1 });
+    await back(s.a, moved.tree);
+    await s.settle(s.a, s.b);
+    for (const d of [s.a, s.b]) expect(await shape(d)).toEqual(before);
+    const x = (await s.b.storage.all()).find(
+      (r) => r.payload?.type === 'item' && r.payload.fields.title === 'x',
+    );
+    expect(x!.payload!.fields).toMatchObject({ priority: 1 });
+  });
+
+  it.each(['a', 'b'] as const)(
+    'back while another device moves it back by hand (%s syncs first): one task, as it was',
+    async (first) => {
+      const { s, before, moved } = await inNotebook();
+      await back(s.a, moved.tree);
+      await moveTree(s.b, moved.id, s.from);
+      await s.settle(...(first === 'a' ? [s.a, s.b] : [s.b, s.a]));
+      for (const d of [s.a, s.b]) expect(await shape(d)).toEqual(before);
+    },
+  );
+
+  it('back after another device moved it on: each as it was, the subtask too', async () => {
+    const { s, before, moved } = await inNotebook();
+    const third = await createList(s.b, { name: 'Third', order: 'a2' });
+    await moveTree(s.b, moved.id, third);
+    await s.settle(s.b, s.a);
+    await back(s.a, moved.tree);
+    await s.settle(s.a, s.b);
+    for (const d of [s.a, s.b]) expect(await shape(d)).toEqual(before);
   });
 
   it('beside an older app that moves the same task there too: one task, the same on both', async () => {

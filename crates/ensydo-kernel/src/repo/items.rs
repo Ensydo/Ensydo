@@ -1262,8 +1262,16 @@ async fn copy_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     }
     // Links to it go on working.
     changes.insert("formerIds".into(), Value::Array(former));
-    changes.extend(stored_values(&fit.fit(id, &record, &changes)));
-    let payload = moved_payload(engine, &from, &changes)?;
+    let mut payload = moved_payload(engine, &from, &changes)?;
+    let put = stored_values(&fit.fit(id, &record, &changes));
+    if !put.is_empty() {
+        // As an edit right after the move: newer than what the move itself sets, so it counts as
+        // set by the user where two copies are joined, and kept with its time at its default too,
+        // so what others changed in the original doesn't bring the old value back.
+        let put: Vec<_> = put.into_iter().map(|(k, v)| (k, Some(v))).collect();
+        let next = engine.edit_clock();
+        payload = set_fields(&payload, &put, &mut |p| next(p))?;
+    }
     let key_id = key_id_for(engine, list_id).await?;
     // Its comments come along, as they were, with their files (under new comment IDs).
     let comment_records: Vec<LocalRecord> = comments_of(engine, &[id.to_owned()], None)
@@ -1506,8 +1514,8 @@ pub async fn trash_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
 
 /// `moved` of [`move_tree`]: told each task's ID before and after.
 pub trait Moved {
-    /// What the copy of task `from` gets besides, in the same write as all the copies: `original`
-    /// is copied, with `changes` made to it. Asked again when the move starts over, as the task
+    /// What the copy of task `from` gets besides, in the same write as all the copies but as an
+    /// edit after the move: `original` is copied, with `changes` made to it. Asked again when the move starts over, as the task
     /// went to another list meanwhile. Not asked for a task that is in the list already.
     fn fit(&mut self, _from: &str, _original: &LocalRecord, _changes: &Obj) -> Obj {
         Obj::new()
