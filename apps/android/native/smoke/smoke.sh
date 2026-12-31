@@ -40,6 +40,7 @@ if [ "$part" != core ]; then
 fi
 
 boot_emulator
+hide_dialogs
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
@@ -76,6 +77,10 @@ finish() {
   if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then
     echo "the app crashed:"
     grep -A 30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -60
+    code=1
+  fi
+  if app_died "$OUT/logcat.txt"; then
+    echo "the app hung or crashed (above; more in logcat.txt)"
     code=1
   fi
   adb emu kill > /dev/null 2>&1 || true
