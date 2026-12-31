@@ -281,8 +281,8 @@ case_givenup() {
   shot givenup
 }
 
-# Tasks made without an account, then Start syncing with a new one: first its recovery key, and only then
-# the question about the tasks.
+# Tasks made without an account, then Start syncing with a new one: nothing covers its recovery key, and
+# the account takes the tasks without asking (only one that exists already asks: move.sh's `join`, `left`).
 case_kept() {
   bare
   starts
@@ -310,10 +310,12 @@ case_kept() {
   grep -q 'resource-id="rk-key"' "$OUT/ui.xml" || { echo "the recovery key is gone" >&2; return 1; }
   ! grep -q 'resource-id="local-tasks' "$OUT/ui.xml" || { echo "the tasks are asked about before the key is saved" >&2; return 1; }
   keyed kept
-  comes 'resource-id="local-tasks-add"' 60
-  shot kept-question
-  tap local-tasks-add
+  comes 'resource-id="new-task"' 60
   see "Made before the account" 120
+  # Long enough for a question to have come.
+  sleep 10
+  hasnt 'resource-id="local-tasks'
+  see "Made before the account"
   shot kept
   cli_signs_in kept "$email"
   cli_sees "Made before the account"
