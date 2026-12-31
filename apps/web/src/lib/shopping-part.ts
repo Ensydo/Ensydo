@@ -1,4 +1,13 @@
-import { turnOffShopping, turnOnShopping, undoShoppingOff, undoShoppingOn } from '@ensydo/kernel';
+import {
+  setShoppingWords,
+  sortShopping,
+  turnOffShopping,
+  turnOnShopping,
+  undoShoppingOff,
+  undoShoppingOn,
+  type LocalRecord,
+  type SyncEngine,
+} from '@ensydo/kernel';
 import Baby from '@lucide/svelte/icons/baby';
 import Beef from '@lucide/svelte/icons/beef';
 import Carrot from '@lucide/svelte/icons/carrot';
@@ -19,8 +28,8 @@ import type { Component } from 'svelte';
 import words from '../../../../crates/target/shim-pkg/shopping-words.txt?raw';
 import OftenBought from './components/app/OftenBought.svelte';
 import { m } from './i18n.js';
-import { shoppingWords } from './shopping-lists.svelte.js';
-import type { List } from './tasks.js';
+import { unsortedLists } from './shopping-unsorted.js';
+import { german, type List } from './tasks.js';
 import { undoable } from './undo.js';
 import type { Workspace } from './workspace/workspace.svelte.js';
 
@@ -44,6 +53,35 @@ const icons: Record<string, Component | undefined> = {
   other: Ellipsis,
 };
 
+const ready = new WeakSet<SyncEngine>();
+
+/** Gives the engine the words, once; whether it hadn't got them */
+function giveWords(engine: SyncEngine): boolean {
+  if (ready.has(engine)) return false;
+  setShoppingWords(engine, words, german());
+  ready.add(engine);
+  return true;
+}
+
+/**
+ * Puts what came into shopping lists without a section under its group; how many it was. Only the
+ * lists `records` (the view's) say need it (`unsortedLists`): it runs after each sync.
+ */
+async function sortShoppingLists(engine: SyncEngine, records: LocalRecord[]): Promise<number> {
+  giveWords(engine);
+  let sorted = 0;
+  for (const id of unsortedLists(records)) sorted += await sortShopping(engine, id);
+  return sorted;
+}
+
+/**
+ * Sorts what was just added without the words (with them, it's sorted as it's added). `late`: this
+ * file was still loading then, whoever gave the engine the words since.
+ */
+async function sortAdded(engine: SyncEngine, listId: string, late: boolean): Promise<void> {
+  if (giveWords(engine) || late) await sortShopping(engine, listId);
+}
+
 /** A list becomes a shopping list, or an ordinary one again, with Undo */
 async function toggleShopping(ws: Workspace, { id, shopping }: List) {
   const { data, nav } = ws;
@@ -55,7 +93,7 @@ async function toggleShopping(ws: Workspace, { id, shopping }: List) {
       );
     return;
   }
-  await shoppingWords(data.engine(), true);
+  giveWords(data.engine());
   const done = await data.edit(() => turnOnShopping(data.engine(), id), { oneChange: true });
   if (!done) return;
   // Its groups are sections: grouped another way on this device, they wouldn't show.
@@ -69,4 +107,4 @@ async function toggleShopping(ws: Workspace, { id, shopping }: List) {
 }
 
 /** Loaded by `shoppingPart` (shopping-lists.svelte.ts) */
-export default { words, icons, toggleShopping, OftenBought };
+export default { icons, sortShoppingLists, sortAdded, toggleShopping, OftenBought };
