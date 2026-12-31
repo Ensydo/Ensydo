@@ -43,6 +43,7 @@ pub mod links;
 pub mod local_crypto;
 pub mod matching;
 pub mod members;
+pub mod mentions;
 pub mod merge;
 pub mod money;
 pub mod moved;

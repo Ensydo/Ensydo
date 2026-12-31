@@ -391,6 +391,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.instant-edits', title: 'Edits show at once and survive a restart or offline', web: 'done', android: 'done', ios: 'done' },
   // tasks.link-titles: Android titles the links of a new task (jECcwkus) and those typed or pasted into a task's title or notes once the writing pauses (hkuvXXNi).
   { id: 'tasks.link-titles', title: 'Links typed or pasted get their page title (web: optional, off by default; phone apps: on by default, the phone itself opens the page to read its title, a switch in Settings turns it off)', web: 'done', android: 'done', ios: 'done' },
+  { id: 'tasks.mentioned-in', title: 'See which tasks and notes link to this one (⋯ › More › Mentioned in, only when something does)', web: 'done', android: 'done', ios: 'gap:dWSuNya2' },
   { id: 'tasks.move', title: 'Move a task to another list or section (menu, drag or M)', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.open-details', title: 'Open a task to see and edit its details (inline, side panel, floating card, or sheet on phones)', web: 'done', android: 'done', ios: 'done' }, // Android: beside the list from 600 dp wide (A8eExgIn); the card has every entry of the web's open-task ⋯, Skip this one last (Suggest steps is behind the Ask flag)
   { id: 'tasks.pin', title: 'Pin a task to the top of its list; drag into Pinned', web: 'done', android: 'done', ios: 'done' },

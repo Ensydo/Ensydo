@@ -431,7 +431,9 @@ add's parser for nothing).
   code and whether it is `bare`), found as the web's `titleParts` finds them
   (`markdown::title_links`); a read whose rows link to tasks carries `linkedTasks` (each linked
   task's title and state), and each shown screen keeps the set of tasks its read links to, so a
-  change to a linked task tells that screen alone (`screens/title_links.rs`). The same way a read
+  change to a linked task tells that screen alone (`screens/title_links.rs`). The other way round, what
+  links to a task ("Mentioned in", dWSuNya2) is the screen `mentions`: the kernel's `mentions.rs`
+  keeps which task links to what, read when first asked for and then per changed task. The same way a read
   carries `rowPeople`: who its rows are assigned to, by id, as the card's `assignee` has them (a
   row itself says only the id), and a profile that changes tells the screens that show it.
   `rowGone` has, by person, the lists they're known to have left: their tasks there show nobody
