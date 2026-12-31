@@ -278,6 +278,14 @@ keyboard_log() {
     --predicate 'process == "Ensydo" AND eventMessage CONTAINS[c] "keyboard"' \
     >"$out/$1-keyboard.txt" 2>&1 || true
 }
+# What iOS said about dragging: its drag service (druid) lifts a row, drops it and gives up on an app
+# that doesn't answer. Two minutes at most, like the keyboard's only a note.
+drag_log() {
+  perl -e 'alarm 120; exec @ARGV' xcrun simctl spawn "$sim" log show --last 5m --info --debug \
+    --style compact --predicate 'process == "druid" OR ((process == "Ensydo" OR process == "SpringBoard")
+      AND (category CONTAINS[c] "drag" OR subsystem CONTAINS[c] "drag"))' \
+    >"$out/$1-drag.txt" 2>&1 || true
+}
 # What the simulator did as a test failed. Its render server can lock itself up: the thread that draws
 # waits for Metal, whose answer waits to free a glass backdrop. Every app then stands still, for good.
 # Only named here: the test stays red.
@@ -314,7 +322,7 @@ record_each() {
       test=${test%%]*}
       name=$(awk -v test="$test" '$2 == test { print $1 }' <<<"$tests")
       # The last test's touches: this one may launch the app without the log.
-      rm -f /tmp/ensydo-touches.json /tmp/ensydo-focus.json
+      rm -f /tmp/ensydo-touches.json /tmp/ensydo-focus.json /tmp/ensydo-redraws.json
       # Emptied here, not by the job: it would still hold the last one's words for a moment.
       : >"$recorder_says"
       xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$name.mp4" </dev/null 2>"$recorder_says" &
@@ -326,7 +334,11 @@ record_each() {
       *" failed ("*)
         python3 scripts/touches.py "$name" || true
         python3 scripts/focus.py "$name" || true
+        python3 scripts/redraws.py "$name" || true
+        cp /tmp/ensydo-touches.json "$out/$name-touches.json" 2>/dev/null || true
+        cp /tmp/ensydo-redraws.json "$out/$name-redraws.json" 2>/dev/null || true
         keyboard_log "$name"
+        drag_log "$name"
         stacks "$name"
         ;;
       esac
