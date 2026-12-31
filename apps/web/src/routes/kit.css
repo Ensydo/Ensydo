@@ -213,6 +213,16 @@ html[data-font-scale] {
   --today: var(--primary-text);
   /* The Inbox's icon when it has no colour of its own */
   --inbox: var(--info);
+  /* The built-in views' icons, the same wherever a view is drawn in colour, in every app: the
+     sidebar, Browse, page headers, search, the watch (WTXPwQcz). `pnpm tokens:android` and
+     apps/ios/scripts/tokens.ts take them to the apps (packages/release view-colours.test.ts). */
+  --view-today: var(--color-amber-500);
+  --view-upcoming: var(--color-red-500);
+  --view-anytime: var(--color-teal-600);
+  --view-someday: var(--color-stone-500);
+  --view-assigned: var(--color-violet-500);
+  --view-start: var(--color-purple-500);
+  --view-notes: var(--color-sky-600);
   /* Text a step quieter than muted (hints, empty states, the third line) */
   --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
   /* A quiet fill: a segmented control's track, a kbd, a chip on a card */
@@ -254,6 +264,9 @@ html[data-font-scale] {
   --success: oklch(0.765 0.177 163.2);
   --warning: oklch(0.828 0.189 84.4);
   --info: oklch(0.707 0.165 254.6);
+  --view-anytime: var(--color-teal-500);
+  --view-someday: var(--color-stone-400);
+  --view-notes: var(--color-sky-500);
   --scrim: rgb(0 0 0 / 0.5);
   /* A layer over the track, not the page colour: it stands out on any surface (cards and sheets
      are lighter than the page; wyFI8Gfl: it was 1.05:1 on a card) */
@@ -267,6 +280,13 @@ html[data-font-scale] {
   --color-info: var(--info);
   --color-today: var(--today);
   --color-inbox: var(--inbox);
+  --color-view-today: var(--view-today);
+  --color-view-upcoming: var(--view-upcoming);
+  --color-view-anytime: var(--view-anytime);
+  --color-view-someday: var(--view-someday);
+  --color-view-assigned: var(--view-assigned);
+  --color-view-start: var(--view-start);
+  --color-view-notes: var(--view-notes);
   --color-subtle-foreground: var(--subtle-foreground);
   --color-fill-quiet: var(--fill-quiet);
   --color-outline: var(--outline);

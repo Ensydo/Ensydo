@@ -296,7 +296,7 @@ fun TodayContent(
     // @feature:tasks.reschedule
     var rescheduling by remember { mutableStateOf(false) }
     val reschedule = onReschedule?.takeIf { ((state as? ScreenState.Ready)?.model?.reschedule ?: 0) > 0 }?.let { { rescheduling = true } }
-    val head = PageHead(stringResource(R.string.view_today), LucidePaths.CalendarCheck, c.amber500, subtitle = longDate(today))
+    val head = PageHead(stringResource(R.string.view_today), LucidePaths.CalendarCheck, c.view("today"), subtitle = longDate(today))
     val whole = (state as? ScreenState.Ready)?.model
     // The groups folded away without their rows: everything below lays out what's left.
     // @feature:views.sort-group
