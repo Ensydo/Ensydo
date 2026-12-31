@@ -184,6 +184,9 @@
   "action_back": "Zurück",
   "action_logout": "Abmelden",
   "action_cancel": "Abbrechen",
+  "afresh_title": "Ganz neu synchronisieren?",
+  "afresh_text": "Was dieses Gerät von einer früheren Anmeldung behalten hat, lässt sich nicht mehr lesen. Darin können Änderungen sein, die nie synchronisiert wurden; sie gehen verloren. Alles andere kommt vom Server zurück.",
+  "afresh_ok": "Neu synchronisieren",
   "logout_title": "Trotzdem abmelden?",
   "logout_unsynced": [
     {
