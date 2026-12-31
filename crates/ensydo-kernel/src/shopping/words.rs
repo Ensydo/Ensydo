@@ -161,6 +161,10 @@ impl Words {
             if !w.starts_with(*first) {
                 break;
             }
+            // A short word is too close to too many others ("chair" is no chai).
+            if w.len() < 5 {
+                continue;
+            }
             let d = distance(&word, w, best);
             if d > most || d > best {
                 continue;

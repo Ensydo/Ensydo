@@ -120,6 +120,24 @@ fn compounds_and_mistakes() {
         ("envelopes", Some("household")),
         ("Briefmarken", Some("household")),
         ("xyz", None),
+        // A short word at the end of another isn't in it.
+        ("Bügeleisen", Some("household")),
+        ("Waffeleisen", None),
+        ("Ausweis", None),
+        ("Preis", None),
+        ("Eisen", Some("care")),
+        ("Dokumente", None),
+        ("Instrumente", None),
+        ("Dettol", Some("household")),
+        ("Parasol", None),
+        ("Töpfe", Some("household")),
+        ("Topfen", Some("dairy")),
+        ("chair", None),
+        ("Toaster", Some("household")),
+        ("Kohle", Some("household")),
+        ("Himbeereis", Some("frozen")),
+        ("Kürbiskernöl", Some("pantry")),
+        ("Entenkeule", Some("meat")),
     ] {
         assert_eq!(place(&words, typed).as_deref(), group, "{typed}");
     }

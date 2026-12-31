@@ -795,19 +795,25 @@ pub(crate) fn is_shopping(f: &Obj) -> bool {
     f.get("shopping") == Some(&Value::Bool(true))
 }
 
-/// The shopping lists with something open that has no section: what a sync may have brought from
-/// an app that doesn't sort.
+/// The shopping lists with something open that has no section, or whose section is gone: what a
+/// sync may have brought from an app that doesn't sort, or that turned the list off.
 pub(crate) fn unsorted_shopping(view: &ViewData) -> Vec<String> {
-    let loose = |t: &String| {
+    let loose = |t: &String, sections: &[Section]| {
         view.tasks.get(t).is_some_and(|t| {
-            !truthy(t.get("section"))
+            let section = t.get("section").and_then(Value::as_str);
+            !section.is_some_and(|id| sections.iter().any(|s| s.id == id))
                 && !truthy(t.get("parent"))
                 && t.get("kind").and_then(Value::as_str) == Some("task")
         })
     };
     view.all_lists
         .iter()
-        .filter(|(_, l)| is_shopping(&l.fields) && l.open.iter().any(loose))
+        .filter(|(_, l)| {
+            is_shopping(&l.fields) && {
+                let sections = sections_of(&l.fields);
+                l.open.iter().any(|t| loose(t, &sections))
+            }
+        })
         .map(|(id, _)| id.clone())
         .collect()
 }

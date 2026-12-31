@@ -91,6 +91,16 @@ pub trait StorageAdapter {
     async fn all(&self) -> Result<Vec<LocalRecord>, StorageError>;
     /// `bySpace`
     async fn by_space(&self, space_id: &str) -> Result<Vec<LocalRecord>, StorageError>;
+    /// `hotOf`: a space's records but those done long ago, comments and history, or more. The
+    /// whole space unless the store tells them apart.
+    async fn hot_of(&self, space_id: &str) -> Result<Vec<LocalRecord>, StorageError> {
+        self.by_space(space_id).await
+    }
+    /// [`by_space`](Self::by_space) for something nobody waits for: in steps, when the store
+    /// shares its thread with a page.
+    async fn by_space_slowly(&self, space_id: &str) -> Result<Vec<LocalRecord>, StorageError> {
+        self.by_space(space_id).await
+    }
     /// `listRecords`: every list's own record.
     async fn list_records(&self) -> Result<Vec<LocalRecord>, StorageError>;
     /// `childrenOf`: items whose parent, and comments whose task, is one of `parents`.
