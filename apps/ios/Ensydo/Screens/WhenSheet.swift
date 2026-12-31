@@ -265,7 +265,7 @@ private struct WhenTop: View {
     .onSubmit(apply)
     .onChange(of: focused) { typing = focused }
     .onChange(of: typing) { if !typing { focused = false } }
-    .padding(.horizontal, 14)
+    .padding(.horizontal, 16)
     .frame(minHeight: 44)
     .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.control, style: .continuous))
     .accessibilityLabel("Type a date")
@@ -324,22 +324,14 @@ private struct WhenTop: View {
   @ViewBuilder private var reading: some View {
     if let read = typed.read, read.text == typed.text {
       if let reading = read.reading {
-        Button(action: apply) {
-          HStack(spacing: 10) {
-            Glyph(reading.someday ? .someday : .calendar, 18)
-            Text(Words.reading(reading)).type(Typography.bodyMedium).lineLimit(1)
-            Spacer(minLength: 0)
-          }
-          .foregroundStyle(Tone.primaryText)
-          .padding(.horizontal, 14)
-          .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-          .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.control, style: .continuous))
+        PickGroup {
+          PickRow(
+            verbatim: Words.reading(reading), reading.someday ? .someday : .calendar, lit: true,
+            id: "when-typed", tap: apply)
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("when-typed")
       } else {
         Text("No date in that").type(Typography.body).foregroundStyle(Tone.mutedForeground)
-          .padding(.horizontal, 14).frame(minHeight: 56)
+          .padding(.horizontal, 16).frame(minHeight: 56)
       }
     } else {
       Color.clear.frame(height: 56)

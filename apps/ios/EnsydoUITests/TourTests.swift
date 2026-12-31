@@ -2244,7 +2244,10 @@ nonisolated final class TourTests: XCTestCase {
     let words = app.textFields["when-type"]
     words.tap()
     words.typeText("friday 3pm")
-    see(app.buttons["when-typed"], "what it reads as")
+    let reads = app.buttons["when-typed"]
+    see(reads, "what it reads as")
+    XCTAssertEqual(reads.frame.minX, more.frame.minX, accuracy: 0.5, "it's out of line with the row below")
+    XCTAssertEqual(reads.frame.maxX, more.frame.maxX, accuracy: 0.5, "it's out of line with the row below")
     XCTAssert(keyboard.exists, "the keyboard went away for the date")
     look(1.2)
     words.typeText("\n")
