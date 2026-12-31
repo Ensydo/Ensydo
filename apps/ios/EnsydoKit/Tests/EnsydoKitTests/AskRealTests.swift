@@ -158,7 +158,7 @@ struct AskRealTests {
 
     // No model: the setup, nothing sent.
     ask.suggest(task)
-    try await wait("the setup") { ask.needsSetup }
+    try await wait("the setup") { ask.needsSetup != nil }
 
     ask.pick(.ollama)
     ask.address(model.base)

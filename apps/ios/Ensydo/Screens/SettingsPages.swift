@@ -511,6 +511,10 @@ struct HelpPage: View {
 }
 
 struct AboutPage: View {
+  @AppStorage(DevSwitch.ask, store: Launch.looks) private var asks = Launch.asks
+  /// Taps on the name: at the seventh what isn't finished can be switched on.
+  @State private var taps = 0
+
   private var version: String {
     Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
   }
@@ -532,6 +536,9 @@ struct AboutPage: View {
         }
       }
       .accessibilityElement(children: .combine)
+      .contentShape(.rect)
+      .onTapGesture { taps += 1 }
+      .accessibilityIdentifier("about version")
       .listRowSeparator(.hidden)
       .listRowBackground(Color.clear)
     }
@@ -553,6 +560,11 @@ struct AboutPage: View {
         }
       }
       .accessibilityIdentifier("settings licenses")
+    }
+    if taps >= 7 || asks {
+      SettingsGroup("Developer") {
+        Toggle("Ask", isOn: $asks).tint(Tone.primary).accessibilityIdentifier("dev ask")
+      }
     }
   }
 }

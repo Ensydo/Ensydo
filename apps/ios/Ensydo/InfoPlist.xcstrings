@@ -22,13 +22,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Um mit deinem eigenen Server in diesem Netzwerk zu synchronisieren."
+            "value": "Für einen eigenen Server oder ein eigenes KI-Modell in diesem Netzwerk."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To sync with a server of your own in this network."
+            "value": "For a server or an AI model of your own in this network."
           }
         }
       }

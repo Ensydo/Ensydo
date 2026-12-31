@@ -305,6 +305,7 @@ extension Ways {
     case settings(SettingsPage)
     /// A new task in the Inbox.
     case task(String)
+    case ask
     var id: Self { self }
   }
 
