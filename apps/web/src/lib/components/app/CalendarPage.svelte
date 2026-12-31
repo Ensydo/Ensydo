@@ -24,6 +24,7 @@
   import CalendarLayersMenu from './CalendarLayers.svelte';
   import Cog from '@lucide/svelte/icons/settings';
   import { app } from '#lib/app.svelte.js';
+  import { scrollFade } from '#lib/scroll-fade.js';
   import { ui } from '#lib/ui.svelte.js';
   import { CalendarButton } from '#lib/components/ui/calendar-button/index.js';
   import { RowButton } from '#lib/components/ui/row-button/index.js';
@@ -400,6 +401,7 @@
       class="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-3 pb-safe-5"
       data-sheet-scroll
       data-testid="calendar-layers-scroll"
+      {@attach scrollFade}
     >
       <CalendarLayersMenu layers={cal.layers} phone onleave={() => (cal.layersSheet = false)} />
     </div>
