@@ -33,6 +33,21 @@ class ListModelTest {
                 """"rows":[],"groups":[],"done":$done,"doneSubtasks":$doneSubtasks,"progress":0,"parts":[${parts.joinToString(",")}]}""",
         )
 
+    // @feature:lists.shopping
+    @Test
+    fun readsAShoppingListsGroupsAndWhatsOftenBought() {
+        val group = """{"kind":"section","id":"s1","name":"Milk and more","group":"dairy"}"""
+        val json = screen("section", part("sec:s1", group, listOf(row("1", "s1")), 1), part("sec:s2", section("s2", "Mine"), listOf(row("2", "s2")), 1))
+            .put("shopping", true).put("often", org.json.JSONArray(listOf("Butter", "Eggs")))
+        val m = ListModel.parse(json)
+        assertTrue(m.shopping)
+        assertEquals(listOf("Butter", "Eggs"), m.often)
+        assertEquals(listOf("dairy", null), m.parts.map { (it.head as PartHead.Section).group })
+        val plain = ListModel.parse(screen("section"))
+        assertFalse(plain.shopping)
+        assertTrue(plain.often.isEmpty())
+    }
+
     // @feature:areas.move-list
     // @feature:areas.share-confirm
     @Test

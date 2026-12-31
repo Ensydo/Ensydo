@@ -87,6 +87,7 @@ data class BoardModel(
             val sections = json.optJSONArray("sections") ?: JSONArray()
             val ids = (0 until sections.length()).map { sections.getJSONObject(it).getString("id") }
             val names = (0 until sections.length()).associate { sections.getJSONObject(it).let { s -> s.getString("id") to s.optString("name") } }
+            val groups = (0 until sections.length()).associate { sections.getJSONObject(it).let { s -> s.getString("id") to s.optString("group").ifEmpty { null } } }
             val cs = json.getJSONArray("columns")
             val columns = (0 until cs.length()).map { i ->
                 val c = cs.getJSONObject(i)
@@ -97,7 +98,7 @@ data class BoardModel(
                     "section" -> {
                         val id = k.getString("id")
                         val at = ids.indexOf(id)
-                        BoardColumn("sec:$id", "sec:$id", PartHead.Section(id, names[id].orEmpty(), at == 0, at == ids.lastIndex), cards(rows), count)
+                        BoardColumn("sec:$id", "sec:$id", PartHead.Section(id, names[id].orEmpty(), at == 0, at == ids.lastIndex, group = groups[id]), cards(rows), count)
                     }
                     "group" -> {
                         val g = k.getJSONObject("group")
