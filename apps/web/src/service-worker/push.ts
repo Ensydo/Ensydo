@@ -47,7 +47,7 @@ import { nudgeNotification } from '#lib/nudge-text.js';
 import { INVITATION_TAG, toldByName } from '#lib/invitation-notices.js';
 import { m } from '#lib/i18n.js';
 import { uploadReminders } from '#lib/reminders.js';
-import { dbName, DexieStorage, EnsydoDb } from '#lib/storage.js';
+import { anyoneHere, dbName, DexieStorage, EnsydoDb } from '#lib/storage.js';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -139,14 +139,15 @@ export async function showReminder(data: ReminderPushData) {
 /**
  * A new invitation or share request (AbsnXt3G). The push says only that there is one, and so does
  * this: who it's from shows in the app, which a tap opens. Nothing while the app is in view (its
- * banner tells it), nor when a hidden tab has just told it by name (ActivityWatch.svelte).
+ * banner tells it), when a hidden tab has just told it by name (ActivityWatch.svelte), nor once
+ * nobody is signed in here any more (a push sent before the logout).
  */
 export async function showInvitation(now = Date.now()) {
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   for (const w of windows) w.postMessage({ type: 'sync' });
   if (windows.some((w) => w.visibilityState === 'visible')) return;
   const shown = await self.registration.getNotifications().catch(() => []);
-  if (shown.some((n) => toldByName(n, now))) return;
+  if (shown.some((n) => toldByName(n, now)) || !(await anyoneHere())) return;
   await self.registration.showNotification(m.notif_invitation(), {
     body: m.notif_invitation_open(),
     tag: INVITATION_TAG,

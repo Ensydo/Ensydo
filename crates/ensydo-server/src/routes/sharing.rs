@@ -15,11 +15,12 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use http::StatusCode;
+use opentelemetry::context::FutureExt as _;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::changes::{notify, notify_by};
+use super::changes::notify;
 use super::checks::{self, path_id, present};
 use super::links;
 use super::schema;
@@ -32,6 +33,7 @@ use crate::mail::sharing::{
     InviteWhat, JoinWhat, send_invitation, send_share_join, send_share_notice,
 };
 use crate::push::invitations;
+use crate::push::wake::Changed;
 use lists::ShareRequest;
 use pending::{Account, Target, Via};
 
@@ -249,32 +251,42 @@ fn in_background(
 }
 
 /// `to`'s devices pull, and they're told of the invitation (or request) `from` sent them, which
-/// waits for their answer (AbsnXt3G): their phones wake for it at once, and their browsers get a
-/// push that says no more than that there is one. In the background, so nothing in the answer (nor
-/// how long it took) tells the inviter of it; at most as often as [`Limits`] says, and a few at a
-/// time ([`invitations::push`]).
+/// waits for their answer (AbsnXt3G): their phones wake for it at high urgency, and their browsers
+/// get a push that says no more than that there is one. Over [`Limits`] there's no push and the
+/// phones wake at normal urgency, as for any change. In the background, so nothing in the answer
+/// (nor how long it took) tells the inviter of it, and a few pushes at a time
+/// ([`invitations::push`]).
 fn tell_invited(state: &AppRef, from: Uuid, to: Uuid) {
-    notify_by(state, &[to], None, Some(from));
+    state.feed.notify(&[to.to_string()], None);
     let state = Arc::clone(state);
-    tokio::spawn(async move {
-        let told = async {
-            let limits = Limits::of(&state);
-            // The inviter's own first: over it, they take none of the invitee's.
-            if limits
-                .invite_notices_from
-                .take(&format!("{from}:{to}"), 1)
-                .await?
-                && limits.invite_notices.take(&to.to_string(), 1).await?
-                && limits.invite_notices_day.take(&to.to_string(), 1).await?
-            {
-                invitations::push(&state.pool, &state.push, to).await?;
-            }
-            Ok::<(), ApiError>(())
+    let task = async move {
+        let tell = may_tell(&state, from, to).await.unwrap_or_else(|err| {
+            tracing::warn!(error = %err, "invitation notice failed");
+            false
+        });
+        let by = tell.then_some(from);
+        let changed = Changed {
+            by,
+            ..Changed::default()
         };
-        if let Err(err) = told.await {
+        state.push.waker.notify(vec![to], changed);
+        if tell && let Err(err) = invitations::push(&state.pool, &state.push, to).await {
             tracing::warn!(error = %err, "invitation notice failed");
         }
-    });
+    };
+    // In the request's trace, as the wake is elsewhere ([`Waker::notify`]).
+    tokio::spawn(task.with_context(crate::otel::current_context()));
+}
+
+/// Whether [`Limits`] let `to` be told of one more invitation from `from`; counts it.
+async fn may_tell(state: &AppRef, from: Uuid, to: Uuid) -> Result<bool, ApiError> {
+    let limits = Limits::of(state);
+    let pair = format!("{from}:{to}");
+    let to = to.to_string();
+    // The inviter's own first: over it, they take none of the invitee's.
+    Ok(limits.invite_notices_from.take(&pair, 1).await?
+        && limits.invite_notices.take(&to, 1).await?
+        && limits.invite_notices_day.take(&to, 1).await?)
 }
 
 /// `IdentitySchema`

@@ -28,10 +28,13 @@ import Dexie, { RangeSet } from 'dexie';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { keyring, LocalKeyLockedError, useKeyVault, type KeyVault } from './local-key';
 import {
+  anyoneHere,
   DB_VERSION,
+  dbName,
+  deleteUserDbs,
   DexieStorage,
-  keysOf,
   EnsydoDb,
+  keysOf,
   onHotRead,
   REOPEN_MS,
   slowRead,
@@ -1620,5 +1623,24 @@ describe('a database a full disk closed (zrVb0iBW)', () => {
       vi.restoreAllMocks();
       db.close();
     }
+  });
+});
+
+describe('anyoneHere: whose data this browser keeps (AbsnXt3G)', () => {
+  it('nobody without a database of theirs, nor once it is deleted', async () => {
+    for (const { name } of await indexedDB.databases()) await Dexie.delete(name!);
+    expect(await anyoneHere()).toBe(false);
+    // Search by meaning's index alone is nobody's data.
+    const other = new Dexie(`${dbName(FAKE_USER_ID)}-meaning`);
+    other.version(1).stores({ a: 'id' });
+    await other.open();
+    expect(await anyoneHere()).toBe(false);
+    const db = new EnsydoDb(dbName(FAKE_USER_ID));
+    await db.open();
+    expect(await anyoneHere()).toBe(true);
+    db.close();
+    other.close();
+    await deleteUserDbs(dbName(FAKE_USER_ID));
+    expect(await anyoneHere()).toBe(false);
   });
 });

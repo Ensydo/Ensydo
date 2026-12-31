@@ -22,7 +22,8 @@ use ensydo_server::config::{Env, load_config};
 use ensydo_server::http::AppState;
 use ensydo_server::limits::sweep_rate_limits;
 use ensydo_server::mail::{MailSender, Outbox};
-use ensydo_server::push::{BoxFuture, Delivery, PushError, PushSend, Sent, Subscription};
+use ensydo_server::push::wake::{WakeSend, WakeTarget, Waker};
+use ensydo_server::push::{BoxFuture, Delivery, PushError, PushSend, Sent, Subscription, Urgency};
 use ensydo_server::sync::limits;
 use ensydo_server::{db, routes};
 use ensydo_types::protocol::{
@@ -93,6 +94,22 @@ struct World {
     state: Arc<AppState>,
     outbox: Outbox,
     pushed: Arc<Browsers>,
+    woken: Arc<Phones>,
+}
+
+/// The wakes sent to phones: whose, and how urgent.
+#[derive(Default)]
+struct Phones(Mutex<Vec<(Uuid, Urgency)>>);
+
+impl WakeSend for Phones {
+    fn send<'a>(
+        &'a self,
+        target: &'a WakeTarget,
+        urgency: Urgency,
+    ) -> BoxFuture<'a, Result<Sent, PushError>> {
+        self.0.lock().unwrap().push((target.user_id, urgency));
+        Box::pin(async { Ok(Sent::Ok) })
+    }
 }
 
 /// What went to browsers: each push's endpoint and text. The push service answers each once
@@ -166,6 +183,9 @@ fn world_with(url: &str, pool_of_server: Pool, discovery: &str) -> World {
     state.mail = Some(sender);
     let pushed = Arc::new(Browsers::default());
     state.push.web = pushed.clone();
+    let woken = Arc::new(Phones::default());
+    // Without its debounce, so every wake is sent and can be counted.
+    state.push.waker = Waker::new(pool.clone(), Some(woken.clone()), Duration::ZERO);
     let state = Arc::new(state);
     let app = routes::api(state.clone()).unwrap().into_router();
     World {
@@ -174,6 +194,7 @@ fn world_with(url: &str, pool_of_server: Pool, discovery: &str) -> World {
         state,
         outbox,
         pushed,
+        woken,
     }
 }
 
@@ -4899,6 +4920,31 @@ impl World {
         std::mem::take(&mut *self.pushed.sent.lock().unwrap())
     }
 
+    /// A phone of `user` that sleeps until it's woken.
+    async fn phone(&self, user: &User) {
+        let db = self.pool.get().await.unwrap();
+        db.execute(
+            "insert into wake_subscriptions (session_id, user_id, transport, endpoint, p256dh, auth)
+             select id, user_id, 'unifiedpush', 'https://up.example.test/' || id, 'k', 'k'
+             from sessions where user_id = $1",
+            &[&user.id],
+        )
+        .await
+        .unwrap();
+    }
+
+    /// The wakes since the last call, once one is there (and then no more).
+    async fn woken(&self) -> Vec<(Uuid, Urgency)> {
+        for _ in 0..100 {
+            if !self.woken.0.lock().unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        std::mem::take(&mut *self.woken.0.lock().unwrap())
+    }
+
     /// An invitation as the apps send one: `asks` when the invitee has to answer it.
     async fn invite_asking(&self, by: &User, list: Uuid, to: &User, asks: bool) {
         let share = json!({ "to": to.sid, "kind": "invite", "sealed": SEALED, "asks": asks });
@@ -5005,6 +5051,35 @@ with_db!(
         let dan = w.user("dan").await;
         w.invite_asking(&dan, w.list(&dan).await, &bob, true).await;
         assert_eq!(w.pushed(1).await.len(), 1);
+    }
+);
+
+with_db!(
+    a_phone_is_woken_urgently_only_as_often_as_it_may_be_told,
+    async |url: String| {
+        use Urgency::{High, Normal};
+        let w = world(&url);
+        let bob = w.user("bob").await;
+        w.phone(&bob).await;
+        // One wake for each invitation, urgent for three from one person and five in all.
+        for (name, expected) in [
+            ("ann", &[High, High, High, Normal, Normal][..]),
+            ("cy", &[High, High, Normal]),
+        ] {
+            let by = w.user(name).await;
+            for (n, urgency) in expected.iter().enumerate() {
+                w.invite_asking(&by, w.list(&by).await, &bob, true).await;
+                assert_eq!(w.woken().await, [(bob.id, *urgency)], "{name} {n}");
+            }
+        }
+        // Groups count with them; one that needs no answer is never urgent.
+        let dan = w.user("dan").await;
+        let group = w.group(&dan, &[]).await;
+        w.invite_to_group(&dan, group, &bob, &[]).await;
+        assert_eq!(w.woken().await, [(bob.id, Normal)]);
+        w.later().await;
+        w.invite_asking(&dan, w.list(&dan).await, &bob, false).await;
+        assert_eq!(w.woken().await, [(bob.id, Normal)]);
     }
 );
 

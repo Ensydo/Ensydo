@@ -429,6 +429,17 @@ export const startCutoff = coldCutoff();
 export const dbName = (userId: string) => `ensydo-${userId}`;
 
 /**
+ * Whether this browser keeps anyone's data: a logout deletes theirs (App.forget). True where the
+ * browser can't say which databases there are.
+ */
+export async function anyoneHere(): Promise<boolean> {
+  const all = await indexedDB.databases?.().catch(() => null);
+  return (
+    !all || all.some((db) => /^ensydo-[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/.test(db.name ?? ''))
+  );
+}
+
+/**
  * Everything this device keeps of a user's data: their database (`name`, dbName), search by
  * meaning's index of it (lib/meaning/db.ts), and Ask's key and what it sent (lib/ai/store.ts).
  */

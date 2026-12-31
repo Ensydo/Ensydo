@@ -10,9 +10,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const USER = '00000000-0000-4000-8000-000000000001';
 const TODAY = '2026-11-04';
-const shared = { storage: new MemoryStorage(), mk: new Uint8Array() as Uint8Array };
+const shared = {
+  storage: new MemoryStorage(),
+  mk: new Uint8Array() as Uint8Array,
+  signedIn: true,
+};
 
 vi.mock('#lib/storage.js', () => ({
+  anyoneHere: async () => shared.signedIn,
   dbName: (id: string) => id,
   EnsydoDb: class {},
   // The service worker's own copy of the app's database: here, the test's.
@@ -140,6 +145,13 @@ describe('a push for a new invitation in the service worker (AbsnXt3G)', () => {
     await showInvitation();
     expect(shown).toEqual([]);
     expect(posted).toEqual([{ type: 'sync' }, { type: 'sync' }]);
+  });
+
+  it('shows none once nobody is signed in here', async () => {
+    const { shown } = worker([]);
+    shared.signedIn = false;
+    await showInvitation().finally(() => (shared.signedIn = true));
+    expect(shown).toEqual([]);
   });
 
   it('shows none when a hidden tab has just told it by name', async () => {
