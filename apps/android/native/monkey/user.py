@@ -287,6 +287,8 @@ class User:
             raise Broken(f"tapped {title!r} at {rows[title].top}: its card never opened")
         if self.card() != title:
             raise Broken(f"tapped {title!r}: the card has {self.card()!r}")
+        # (Once it's closed, + may show itself where it had nothing to show it on before.)
+        self.watched = min(self.watched, 2)
 
     def work(self):
         """What a person mostly does: a task out of the Inbox, or the one that's open, and a few things in it."""
