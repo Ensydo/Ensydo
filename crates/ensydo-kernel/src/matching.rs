@@ -20,7 +20,7 @@ pub fn units(s: &str) -> Units {
 }
 
 /// `LETTERS`: what folding leaves alone that should still match its plain letters.
-fn letter(c: char) -> Option<&'static str> {
+pub(crate) fn letter(c: char) -> Option<&'static str> {
     Some(match c {
         'ß' => "ss",
         'æ' => "ae",
