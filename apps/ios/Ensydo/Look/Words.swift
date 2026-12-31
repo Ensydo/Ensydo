@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Dates as the rows say them: the core picks which word (`DayWord`), the phone's language and
 /// region how it's written.
-enum Words {
+extension Words {
   /// Why Start syncing didn’t begin.
   static func notSyncing(_ why: String) -> String {
     if why == "files" {
@@ -26,23 +26,8 @@ enum Words {
     return [days, nudge.time.map(time)].compactMap { $0 }.joined(separator: ", ")
   }
 
-  static func day(_ fact: DateFact) -> String {
-    switch fact.word {
-    case .today: String(localized: "Today")
-    case .tomorrow: String(localized: "Tomorrow")
-    case .yesterday: String(localized: "Yesterday")
-    case .weekday: date(fact.date).formatted(.dateTime.weekday(.wide))
-    case .date: date(fact.date).formatted(.dateTime.day().month(.abbreviated))
-    case .dateWithYear: date(fact.date).formatted(.dateTime.day().month(.abbreviated).year())
-    }
-  }
-
   /// `14:00` as the phone tells times.
-  static func time(_ time: String) -> String {
-    guard let at = clock(time) else { return time }
-    return at.formatted(
-      Date.FormatStyle(date: .omitted, time: .shortened, locale: Formats.shared.locale))
-  }
+  static func time(_ time: String) -> String { self.time(time, in: Formats.shared.locale) }
 
   /// "9 AM", "09".
   static func hour(_ hour: Int) -> String {
@@ -199,15 +184,6 @@ enum Words {
     }
   }
 
-  static func priority(_ level: Int) -> String {
-    switch level {
-    case 3: String(localized: "High")
-    case 2: String(localized: "Medium")
-    case 1: String(localized: "Low")
-    default: String(localized: "None")
-    }
-  }
-
   /// A day as the core takes it, `2026-12-22`.
   static func iso(_ day: Date, plus days: Int) -> String {
     iso(Calendar(identifier: .gregorian).date(byAdding: .day, value: days, to: day) ?? day)
@@ -229,12 +205,6 @@ enum Words {
     return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
   }
 
-  static func clock(_ time: String) -> Date? {
-    let parts = time.split(separator: ":").compactMap { Int($0) }
-    guard parts.count == 2 else { return nil }
-    return Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: .now)
-  }
-
   /// An ISO time as the core writes it, with or without fractions of a second.
   static func moment(_ iso: String) -> Date? {
     (try? Date(iso, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
@@ -246,13 +216,6 @@ enum Words {
   static func month(of iso: String) -> String {
     let words = date(iso).formatted(.dateTime.month(.wide).locale(Formats.shared.locale))
     return words.prefix(1).uppercased() + words.dropFirst()
-  }
-
-  static func date(_ iso: String) -> Date {
-    let p = iso.split(separator: "-").compactMap { Int($0) }
-    guard p.count == 3 else { return .now }
-    return Calendar(identifier: .gregorian).date(
-      from: DateComponents(year: p[0], month: p[1], day: p[2])) ?? .now
   }
 
   /// What keeps changes from the server, and what helps.
