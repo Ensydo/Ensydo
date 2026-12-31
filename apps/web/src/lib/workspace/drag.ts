@@ -89,7 +89,8 @@ const withAt = (ids: string[], at: number, id: string) => [
 
 /**
  * The drag order after a key moved a task (lib/keys-only), null: it can't go that way. `order`:
- * the groups as shown, top to bottom or left to right.
+ * the groups a task can stand in as shown, top to bottom or left to right (no folded one: the task
+ * would be gone from the page). `hides`: tasks the page filter hides, stepped past as if not there.
  *
  * In a list (`board` false) up and down go on into the group above or below; on a board they stay
  * in the column, and left and right go to the next one, at the same height. `sorted`: a place in a
@@ -102,25 +103,38 @@ export function keyMove(
   order: readonly string[],
   id: string,
   dir: MoveDir,
-  { board = false, sorted = false }: { board?: boolean; sorted?: boolean } = {},
+  {
+    board = false,
+    sorted = false,
+    hides = () => false,
+  }: { board?: boolean; sorted?: boolean; hides?: (id: string) => boolean } = {},
 ): DragIds | null {
   const from = order.find((k) => ids[k]?.includes(id));
   if (!from || from === DONE) return null;
   const list = ids[from]!;
-  const at = list.indexOf(id);
   const rest = list.filter((x) => x !== id);
+  const seen = list.filter((x) => x === id || !hides(x));
+  const at = seen.indexOf(id);
   const step = dir === 'up' || dir === 'left' ? -1 : 1;
   const sideways = dir === 'left' || dir === 'right';
   if (sideways && !board) return null;
   const pinned = from === PINNED;
-  if (!sideways && (!sorted || pinned) && list[at + step])
-    return { ...ids, [from]: withAt(rest, at + step, id) };
+  const past = seen[at + step];
+  if (!sideways && (!sorted || pinned) && past)
+    return { ...ids, [from]: withAt(rest, rest.indexOf(past) + (step > 0 ? 1 : 0), id) };
   if (pinned || (!sideways && board)) return null;
   const takes = order.filter((k) => k === from || (ids[k] && k !== DONE && !REFUSES_DROPS.has(k)));
   const to = takes[takes.indexOf(from) + step];
   if (!to) return null;
   const into = ids[to]!;
-  const place = sideways ? Math.min(at, into.length) : step < 0 ? into.length : 0;
+  const beside = into.filter((x) => !hides(x))[at];
+  const place = sideways
+    ? beside
+      ? into.indexOf(beside)
+      : into.length
+    : step < 0
+      ? into.length
+      : 0;
   return { ...ids, [from]: rest, [to]: withAt(into, place, id) };
 }
 

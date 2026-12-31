@@ -65,13 +65,24 @@
    * them at once (typing straight on mustn't land in the line above).
    */
   let added = $state<ChecklistItem[]>([]);
+  /**
+   * Where moved lines go, before the write comes back through the view: the next key press, or a
+   * line added meanwhile, goes by the order shown.
+   */
+  const placed = new SvelteMap<string, string>();
   const all = $derived.by(() => {
     const known = new Set(items.map((i) => i.id));
     const extra = added.filter((i) => !known.has(i.id));
-    if (!extra.length) return items;
-    return [...items, ...extra].sort((a, b) =>
-      a.order < b.order ? -1 : a.order > b.order ? 1 : 0,
-    );
+    if (!extra.length && !placed.size) return items;
+    return [...items, ...extra]
+      .map((i) => (placed.has(i.id) ? { ...i, order: placed.get(i.id)! } : i))
+      .sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
+  });
+  $effect(() => {
+    for (const [id, order] of placed) {
+      const i = items.find((x) => x.id === id);
+      if (i?.order === order || (!i && added.every((x) => x.id !== id))) placed.delete(id);
+    }
   });
   // Once there, they're the view's (which also knows when they're deleted again).
   $effect(() => {
@@ -128,6 +139,7 @@
   /** Puts an open line at `to` among them; false: it's there already */
   function moveLine(id: string, to: number): boolean {
     const updates = reorder(open, id, to);
+    for (const u of updates) placed.set(u.id, u.order);
     if (updates.length)
       onchange(
         taskId,
@@ -165,6 +177,7 @@
       untrack(addTyped);
       // Its lines the view didn't have yet aren't this task's.
       added = [];
+      placed.clear();
     }
     Object.assign(at, { task, last });
   });
@@ -267,7 +280,7 @@
           }}
           onempty={() => removeLine(item)}
           onarrow={(step) => {
-            const to = index + step;
+            const to = open.findIndex((x) => x.id === item.id) + step;
             if (!open[to] || !moveLine(item.id, to)) return;
             announce(m.moved_place({ n: to + 1, count: open.length }));
             refocusMoved(`[data-line-id="${CSS.escape(item.id)}"] textarea`);

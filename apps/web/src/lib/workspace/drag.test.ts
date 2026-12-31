@@ -155,6 +155,18 @@ describe('keyMove', () => {
     ]);
   });
 
+  it('steps past tasks the page filter hides, and lands beside the ones shown', () => {
+    const all = { a: ['1', 'x', '2', 'y'], b: ['z', '3'] };
+    const hides = (id: string) => 'xyz'.includes(id);
+    const at = (id: string, dir: MoveDir, how = {}) =>
+      move(id, dir, { hides, ...how }, all, ['a', 'b']);
+    expect(at('1', 'down')!.a).toEqual(['x', '2', '1', 'y']);
+    expect(at('2', 'up')!.a).toEqual(['2', '1', 'x', 'y']);
+    expect(at('2', 'down')).toEqual({ a: ['1', 'x', 'y'], b: ['2', 'z', '3'] });
+    expect(at('1', 'right', { board: true })!.b).toEqual(['z', '1', '3']);
+    expect(at('2', 'right', { board: true })!.b).toEqual(['z', '3', '2']);
+  });
+
   it('a board: up and down stay in the column, left and right keep the height', () => {
     const board = { a: ['1', '2', '3'], b: ['4'], c: ['5', '6', '7'] };
     const at = (id: string, dir: MoveDir) => move(id, dir, { board: true }, board, ['a', 'b', 'c']);
