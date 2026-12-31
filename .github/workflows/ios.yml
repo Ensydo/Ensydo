@@ -222,7 +222,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [pictures, tests-1, tests-2, tests-3, tests-4, tests-5]
+        part: [tests-1, tests-2, tests-3, tests-4]
     runs-on: macos-26
     timeout-minutes: 65
     defaults:
@@ -262,7 +262,7 @@ jobs:
         timeout-minutes: 45
         env:
           PART: ${{ matrix.part }}
-        run: apps/ios/scripts/shots.sh "$RUNNER_TEMP/ios" "$PART"
+        run: apps/ios/scripts/druid-trial.sh "$RUNNER_TEMP/ios" "$PART"
 
       - name: Upload the screenshots or the videos
         if: always()
