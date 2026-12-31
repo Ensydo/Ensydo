@@ -29,18 +29,36 @@ extension Session {
 // MARK: Comments
 
 extension Session {
-  /// `was`: its text as the edit began; what came into it since stays.
-  public func edit(_ comment: TaskCard.Comment, _ body: String, over was: String) {
-    send(
-      "comments", "edit",
-      ["id": .string(comment.id), "body": .string(body), "was": .string(was)])
+  /// `task`: the one whose card showed it. `was`: its text as the edit began; what came into it
+  /// since stays.
+  public func edit(
+    _ comment: TaskCard.Comment, on task: String, _ body: String, over was: String
+  ) {
+    change(comment, on: task, was: was, "edit", ["body": .string(body)])
   }
 
-  public func deleteComment(_ id: String) {
-    send("comments", "delete", ["id": .string(id)])
-    say(Undoable(lost: .comment(id)))
+  public func delete(_ comment: TaskCard.Comment, on task: String) {
+    change(comment, on: task, was: comment.body, "delete")
+    say(Undoable(lost: .comment(comment, task: task)))
   }
-  public func restoreComment(_ id: String) { send("comments", "restore", ["id": .string(id)]) }
+
+  public func restore(_ comment: TaskCard.Comment, on task: String) {
+    change(comment, on: task, was: comment.body, "restore")
+  }
+
+  /// Says where the comment was, too: on a task that has just moved to another list it's a new one.
+  private func change(
+    _ comment: TaskCard.Comment, on task: String, was: String, _ event: String,
+    _ fields: [String: JSON] = [:]
+  ) {
+    var fields = fields
+    fields["id"] = .string(comment.id)
+    fields["was"] = .string(was)
+    if let at = comment.createdAt {
+      fields["on"] = ["taskId": .string(task), "createdAt": .string(at)]
+    }
+    send("comments", event, fields)
+  }
 
   /// Read up to the newest the card showed (`TaskCard.readUpTo`).
   public func read(commentsOn task: String, upTo at: String) {
