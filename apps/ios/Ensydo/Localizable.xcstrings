@@ -21838,6 +21838,46 @@
           }
         }
       }
+    },
+    "Diagram": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagramm"
+          }
+        }
+      }
+    },
+    "Edit diagram": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagramm bearbeiten"
+          }
+        }
+      }
+    },
+    "Can’t draw this diagram": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Diagramm lässt sich nicht zeichnen"
+          }
+        }
+      }
+    },
+    "Shows it on its own": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt es für sich"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

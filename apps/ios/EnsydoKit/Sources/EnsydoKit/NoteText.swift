@@ -54,6 +54,8 @@ public struct NoteText: Hashable, Sendable {
     /// How many quotes it's in.
     public let quote: Int
     public let text: String
+    /// A code block whose text is a diagram's (Mermaid).
+    public let diagram: Bool
     fileprivate let spans: [Row.Span]
     fileprivate let links: [Row.Link]
     fileprivate let pictures: [Row.Picture]
@@ -301,6 +303,7 @@ private struct Row: Decodable {
   let marker: Beside
   let quote: Int
   let text: String
+  let diagram: Bool
   let cell: Place?
   let spans: [Span]
   let links: [Link]
@@ -316,6 +319,6 @@ private struct Row: Decodable {
       }
     return NoteText.Line(
       path: path, kind: kind, level: level, depth: depth, marker: beside, quote: quote, text: text,
-      spans: spans, links: links, pictures: pictures ?? [])
+      diagram: diagram, spans: spans, links: links, pictures: pictures ?? [])
   }
 }
