@@ -5,6 +5,7 @@ import { move as moveIds } from '@dnd-kit/helpers';
 import { AutoScroller, Scroller, type DragDropManager } from '@dnd-kit/dom';
 import type { DragDropProvider } from '@dnd-kit/svelte';
 import type { ComponentProps } from 'svelte';
+import { placeBetween } from '#lib/shopping.js';
 import { orderBetween, type ItemValues } from '@ensydo/kernel';
 import { flushSync, tick, untrack } from 'svelte';
 import {
@@ -325,7 +326,7 @@ export class Drag {
   });
   /** On a board, "No section" only shows while tasks are in it (or there are no sections). */
   readonly boardGroups = $derived(
-    !this.#list?.sections.length || this.#ws.model.groups[0]?.tasks.length
+    !this.#ws.model.sections.length || this.#ws.model.groups[0]?.tasks.length
       ? this.shownGroups
       : this.shownGroups.filter((g) => g.section),
   );
@@ -335,7 +336,7 @@ export class Drag {
     const byId = new Map([...(this.#list?.open ?? []), ...listDone].map((t) => [t.id, t]));
     return this.dragIds[DONE].flatMap((id) => byId.get(id) ?? []);
   });
-  readonly columnOrder = $derived(this.columnIds ?? (this.#list?.sections ?? []).map((s) => s.id));
+  readonly columnOrder = $derived(this.columnIds ?? this.#ws.model.sections.map((s) => s.id));
   #byColumn = <G extends { section: Section | null }>(gs: G[]) =>
     gs.toSorted(
       (a, b) =>
@@ -356,16 +357,21 @@ export class Drag {
   init() {
     const ws = this.#ws;
     $effect(() => {
-      const now = (this.#list?.sections ?? []).map((s) => s.id).join();
+      const now = ws.model.sections.map((s) => s.id).join();
       if (this.columnIds && !this.dragging && now === this.columnIds.join()) this.columnIds = null;
     });
     // Saved: the list now has the dragged order (or changed under us), so show it as it is.
     $effect(() => {
-      const now = JSON.stringify(this.#idsOf(ws.model.groups));
-      // (The last pinned task dragged out: Pinned is gone from the list's, empty in the dragged.)
-      const { [PINNED]: pinned, ...rest } = this.dragIds ?? {};
-      const was = pinned && !pinned.length ? rest : this.dragIds;
-      if (this.dragIds && !this.dragging && now === JSON.stringify(was)) this.dragIds = null;
+      const ids = this.#idsOf(ws.model.groups);
+      // (The last pinned task dragged out, or a shopping list's group's last: the part is gone
+      // from the list's, empty in the dragged.)
+      const was = Object.entries(this.dragIds ?? {}).filter(([key, x]) => x.length || key in ids);
+      if (
+        this.dragIds &&
+        !this.dragging &&
+        JSON.stringify(ids) === JSON.stringify(Object.fromEntries(was))
+      )
+        this.dragIds = null;
     });
     // Another list or view: a drop's order never carries over (its groups showed empty there).
     $effect(() => {
@@ -448,14 +454,13 @@ export class Drag {
 
   /** Saves a dragged column's place: between its new neighbours. */
   #columnDropped(id: string, ids: string[]) {
-    const byId = new Map((this.#list?.sections ?? []).map((s) => [s.id, s]));
     const i = ids.indexOf(id);
-    if (i < 0 || ids.join() === (this.#list?.sections ?? []).map((s) => s.id).join()) {
+    if (i < 0 || ids.join() === this.#ws.model.sections.map((s) => s.id).join()) {
       this.columnIds = null;
       return;
     }
-    const before = byId.get(ids[i - 1] ?? '')?.order ?? null;
-    const after = byId.get(ids[i + 1] ?? '')?.order ?? null;
+    const all = this.#list?.sections ?? [];
+    const [before, after] = placeBetween(all, id, ids[i - 1], ids[i + 1]);
     void this.#ws.data
       .updateSection(id, { order: orderBetween(before, after) })
       .catch(() => (this.columnIds = null));

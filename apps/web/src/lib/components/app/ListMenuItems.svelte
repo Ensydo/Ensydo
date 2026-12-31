@@ -9,6 +9,7 @@
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import { app } from '#lib/app.svelte.js';
   import { syncFlow } from '#lib/sync-flow.svelte.js';
+  import ShoppingCart from '@lucide/svelte/icons/shopping-cart';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import LogOut from '@lucide/svelte/icons/log-out';
   import FileDown from '@lucide/svelte/icons/file-down';
@@ -24,7 +25,7 @@
   import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import ListFilter from '@lucide/svelte/icons/list-filter';
   import AreaIcon from './AreaIcon.svelte';
-  import { sidebarAreas } from '#lib/areas.svelte.js';
+  import { sidebarAreas, watchesList } from '#lib/areas.svelte.js';
   import Plus from '@lucide/svelte/icons/plus';
   import NewTabItem from './NewTabItem.svelte';
   import { menuParts, type MenuKind } from './menu-sheet/index.js';
@@ -143,6 +144,19 @@
   <Item onSelect={onnotes}>
     <NotebookText />
     {list.description ? m.list_notes_edit() : m.list_notes_add()}
+  </Item>
+{/if}
+{#if !isArea && !list.inbox && !list.archivedAt && !ws.nav.isNotebook(list.id) && !watchesList(list.id)}
+  <!-- What's added goes under its group of the shop (MwduwHc4). -->
+  <Item
+    onSelect={() => void ws.lists.toggleShopping(list)}
+    role="menuitemcheckbox"
+    aria-checked={!!list.shopping}
+    data-testid="list-shopping"
+  >
+    <ShoppingCart />
+    {m.shopping_list()}
+    {#if list.shopping}<Check class="ms-auto" />{/if}
   </Item>
 {/if}
 {#if !list.inbox && onshare}

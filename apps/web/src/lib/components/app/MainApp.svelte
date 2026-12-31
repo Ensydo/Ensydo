@@ -343,7 +343,8 @@
       habits.create(habits.pageList);
       return;
     }
-    const at = nav.list ? sectionInSight() : null;
+    // (A shopping list finds the group itself, MwduwHc4.)
+    const at = nav.list && !nav.list.shopping ? sectionInSight() : null;
     quickAdd(at ? { section: at.section } : null, at?.listId ?? null);
   }
   $effect(() => {

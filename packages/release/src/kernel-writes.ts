@@ -49,6 +49,7 @@ export const READS = new Set([
   'listContacts',
   'listContent',
   'missingFiles',
+  'oftenBought',
   'openSpaceKey',
   'ownAvatar',
   'peekKey',
