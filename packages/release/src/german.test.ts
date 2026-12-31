@@ -1,5 +1,5 @@
-// The German of the web app, Android and the guide, against docs/german.md: what a test can tell
-// without knowing German. Mails, store texts and the site's own pages are read by people.
+// The German of the web app, Android, the iPhone and the guide, against docs/german.md: what a test
+// can tell without knowing German. Mails, store texts and the site's own pages are read by people.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -50,6 +50,21 @@ function android(folder: string): Texts {
   return out;
 }
 
+function ios(path: string): Texts {
+  const out: Texts = new Map();
+  const add = (key: string, node: unknown) => {
+    if (!node || typeof node !== 'object') return;
+    for (const [k, v] of Object.entries(node))
+      if (k === 'value' && typeof v === 'string') out.set(key, v);
+      else add(['stringUnit', 'variations', 'plural'].includes(k) ? key : `${key} ${k}`, v);
+  };
+  const { strings } = JSON.parse(read(path)) as {
+    strings: Record<string, { localizations?: Record<string, unknown> }>;
+  };
+  for (const [key, entry] of Object.entries(strings)) add(key, entry.localizations?.de);
+  return out;
+}
+
 const guide = (): Texts =>
   new Map(
     readdirSync(join(root, 'apps/site/src/content/guide/de'))
@@ -68,6 +83,8 @@ const guide = (): Texts =>
 const catalogs: Record<string, Texts> = {
   web: web('de'),
   Android: android('values-de'),
+  iPhone: ios('apps/ios/Ensydo/Localizable.xcstrings'),
+  'iPhone share sheet': ios('apps/ios/EnsydoShare/Localizable.xcstrings'),
   guide: guide(),
 };
 

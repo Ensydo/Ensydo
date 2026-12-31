@@ -12,7 +12,7 @@ struct TaskMenu: View {
     let ids = [task.id]
     if !task.isNote {
       Button { task.done ? session.reopen(ids) : session.complete(ids) } label: {
-        label(task.done ? "Reopen" : "Done", task.done ? .restore : .check)
+        label(task.done ? "Reopen" : "task.done", task.done ? .restore : .check)
       }
       Button { card.held = .init(id: task.id, does: .when) } label: { label("When", .calendar) }
       Menu {
