@@ -45,10 +45,8 @@ type "9999"
 key ENTER
 wait 2000
 shot wrong-pin
-back
-wait 1500
-back
-wait 1500
+back app-lock-unlock
+wait 500
 shot still-locked
 tap app-lock-unlock
 wait 2000
