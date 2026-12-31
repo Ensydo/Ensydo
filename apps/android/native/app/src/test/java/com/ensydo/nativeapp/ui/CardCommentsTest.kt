@@ -486,6 +486,36 @@ class CardCommentsTest {
         compose.onNodeWithTag("comment-editor-c2").assertDoesNotExist()
     }
 
+    // @feature:comments.reply-edit-delete
+    @Test
+    fun anEditThatCouldNotBeSavedIsInItsEditorAgain() {
+        var edits by mutableStateOf(emptyMap<String, CommentEdit>())
+        val was = "Booked them."
+        val saved = mutableListOf<Triple<String, String, String>>()
+        val actions = CommentActions(
+            {}, {}, { id, body, over -> saved += Triple(id.id, body, over) }, {}, {},
+            onEditing = { id, edit -> edits = if (edit == null) edits - id else edits + (id to edit) },
+        )
+        val typing = FakeNotesCore()
+        compose.setContent { EnsydoTheme { CardCommentsSection("t1", CardModel.parse(json).comments, "", actions, typing, edits = edits) } }
+        compose.onNodeWithTag("comment-editor-c2").assertDoesNotExist()
+        // It failed: the card is still open.
+        edits = mapOf("c2" to CommentEdit("Booked all.", was, "t1", again = true))
+        compose.await { compose.onAllNodesWithTag("comment-editor-c2").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("comment-save-c2").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(Triple("c2", "Booked all.", was)), saved)
+        assertEquals(emptyMap<String, CommentEdit>(), edits)
+        compose.onNodeWithTag("comment-editor-c2").assertDoesNotExist()
+        // And again, though it's the same words.
+        edits = mapOf("c2" to CommentEdit("Booked all.", was, "t1", again = true))
+        compose.await { compose.onAllNodesWithTag("comment-editor-c2").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("comment-cancel-c2").performClick()
+        compose.waitForIdle()
+        assertEquals(emptyMap<String, CommentEdit>(), edits)
+        compose.onNodeWithTag("comment-editor-c2").assertDoesNotExist()
+    }
+
     // Another device moves the task: its card closes, and it's a new task there with new comments (8nq2R9Xq).
     // @feature:comments.reply-edit-delete
     // @feature:tasks.move

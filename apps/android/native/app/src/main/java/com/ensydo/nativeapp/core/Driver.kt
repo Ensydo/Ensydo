@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.core
 
 import android.util.Log
 import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.CommentChange
 import com.ensydo.nativeapp.ask.AskNote
 import com.ensydo.nativeapp.feedback.FeedbackThreads
 import com.ensydo.nativeapp.plan.PlanView
@@ -55,9 +56,9 @@ sealed interface SyncNote {
     @Immutable
     data class LeftOut(val code: String) : SyncNote
 
-    /** A call (`open`, `sync`, `write`, `add`) ended with an error: the engine's, no content; a batch's names its records ([ids]). */
+    /** A call (`open`, `sync`, `write`, `add`) ended with an error: the engine's, no content; a batch's names its records ([ids]), a comment's edit, delete or Undo its [comment]. */
     @Immutable
-    data class Failed(val call: String, val error: String, val undid: Long? = null, val ids: List<String> = emptyList()) : SyncNote
+    data class Failed(val call: String, val error: String, val undid: Long? = null, val ids: List<String> = emptyList(), val comment: CommentChange? = null) : SyncNote
 
     @Immutable
     data class Warn(val message: String) : SyncNote
@@ -469,7 +470,7 @@ class Driver(
     private fun refused(json: JSONObject) {
         if (json.optString("feature") == "account") return listener.onAccount(AccountNote.Failed(HELD))
         if (json.optString("feature") == "ask") return AskNote.refused(json)?.let { listener.onSync(SyncNote.Ask(it)) } ?: Unit
-        listener.onSync(SyncNote.Failed(heldCall(json), HELD))
+        listener.onSync(SyncNote.Failed(heldCall(json), HELD, comment = CommentChange.of(json)))
     }
 
     /**
@@ -1141,7 +1142,7 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
             // The view types' carry-over, on its every end: noted done only when it went through.
             call == "lists" && op.getJSONObject("call").optBoolean("movedViewTypes") -> SyncNote.ViewTypesMoved(error == null)
             error != null && call == "import" -> op.getJSONObject("call").let { c -> SyncNote.Imported(c.optInt("lists"), c.optInt("tasks"), error) }
-            error != null -> SyncNote.Failed(call, error, undid, batchIds(op))
+            error != null -> SyncNote.Failed(call, error, undid, batchIds(op), CommentChange.parse(op.optJSONObject("call")))
             call == "import" -> op.getJSONObject("call").let { c -> SyncNote.Imported(c.optInt("lists"), c.optInt("tasks")) }
             call == "add" -> op.getJSONObject("call").let { c -> if (c.isNull("id")) SyncNote.WriteDone else SyncNote.Added(c.getString("id")) }
             call == "write" -> SyncNote.WriteDone
