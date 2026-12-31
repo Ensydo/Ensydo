@@ -255,7 +255,7 @@ fn texts_de(kind: TrialMail, until: &str, deletes: &str, prices: &str) -> TrialT
                     with_prices(prices, " (", ")")
                 ),
             ],
-            notes: vec!["Das ist die letzte E-Mail zu deinem kostenlosen Test.".into()],
+            notes: vec!["Das ist die letzte E-Mail zu deiner kostenlosen Testphase.".into()],
         },
     }
 }
@@ -290,7 +290,7 @@ pub fn trial_mail(
     };
     let host = host(app_url);
     let footer = if german {
-        format!("Von Ensydo auf {host}, zu deinem kostenlosen Test von Ensydo Sync.")
+        format!("Von Ensydo auf {host}, zu deiner kostenlosen Testphase von Ensydo Sync.")
     } else {
         format!("Sent by Ensydo on {host} about your free trial of Ensydo Sync.")
     };
