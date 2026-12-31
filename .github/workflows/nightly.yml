@@ -24,6 +24,7 @@ name: Nightly
 # and one on a phone, for 25 minutes each with a fresh seed; CI does the same 40 steps each time. A
 # red run names the seed, the step and the last things done, and uploads a screenshot: replay it with
 # `RANDOM_SEED=<seed> RANDOM_MINUTES=25 pnpm test:e2e random-user -g <computer|phone>`.
+# Its step "Use the browser extension" goes through the extension (apps/extension, README "Check").
 # backups: random accounts through a backup and its restore (apps/web's
 # backup-roundtrip.property.test.ts, zrVb0iBW), also into the native apps' core, which CI's run
 # leaves out, and backups in the middle of several devices' changes (backup-devices). A red run
@@ -349,6 +350,7 @@ jobs:
           echo "MAILPIT=$RUNNER_TEMP/mailpit" >> "$GITHUB_ENV"
 
       - name: Build the app and the server
+        id: built
         timeout-minutes: 30
         run: |
           dev/build-cached.sh
@@ -363,6 +365,30 @@ jobs:
           RANDOM_SEED=$(date +%s)
           export RANDOM_SEED
           pnpm test:e2e "$RANDOM_USER" --retries=0 --trace off
+
+      # The browser extension in Chromium (apps/extension/dev/smoke.ts): here, where the server,
+      # Mailpit and Chromium are. After a red random user too, which says nothing about it.
+      - name: Use the browser extension
+        timeout-minutes: 15
+        if: ${{ !cancelled() && matrix.user == 'random-user' && steps.built.outcome == 'success' }}
+        env:
+          ENSYDO_DEFAULT_SERVER: http://127.0.0.1:8790
+          SERVER: http://127.0.0.1:8790
+          SHOTS: ${{ github.workspace }}/apps/web/test-results/extension
+        run: |
+          mkdir -p "$SHOTS"
+          pnpm --filter @ensydo/extension build
+          log="$SHOTS/server.log"
+          dev/e2e-server.sh > "$log" 2>&1 &
+          server=$!
+          trap 'kill $server; wait $server || true' EXIT
+          for _ in $(seq 120); do
+            grep -q 'e2e servers on' "$log" && break
+            kill -0 $server || break
+            sleep 1
+          done
+          grep 'e2e servers on' "$log" || { cat "$log"; exit 1; }
+          pnpm --filter @ensydo/extension exec tsx dev/smoke.ts
 
       # The account is a throwaway one: nothing private in its screens.
       - name: Upload what it saw

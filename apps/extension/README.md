@@ -94,4 +94,4 @@ off, then one-click (saved as the popup opens, the tick on the icon, Undo; comma
 file). `dev/smoke-firefox.ts` does the same with `dist-firefox` in a stock
 Firefox (Playwright's own opens no extension pages, and WebDriver may not script them in
 Firefox: it drives them over Firefox's remote debugging protocol). Neither covers the context
-menu.
+menu. `nightly.yml` runs `dev/smoke.ts` every night (job `web-user`); the Firefox one is run by hand.
