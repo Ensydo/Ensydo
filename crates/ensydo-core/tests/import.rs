@@ -12,7 +12,7 @@
     reason = "a test: a panic fails it"
 )]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_core::features::import::Event as ImportEvent;
 use ensydo_core::features::import::file::{
@@ -1330,6 +1330,7 @@ fn keeps_notes_come_into_lists_of_their_own() {
     let mut w = World::new("me", NOON, &here, &json!(null), None);
     let made = keep(&mut w, takeout(&[]));
     assert_eq!((made.lists, made.notes, made.already), (2, 3, 0));
+    assert_eq!(made.list, Some(w.list("Google Keep")));
 
     let list = w.list("Google Keep");
     let archive = w.list("Google Keep archive");
@@ -1409,18 +1410,67 @@ fn importing_keep_again_brings_only_whats_new() {
     let before = w.records.clone();
     let made = keep(&mut w, takeout(&[]));
     assert_eq!((made.lists, made.notes, made.already), (0, 0, 3));
+    assert_eq!(made.list, Some(w.list("Google Keep")), "where they are");
     assert!(made.attach.is_empty());
     assert_eq!(w.records, before);
 
     // A new note goes after the others, into the list there.
     let made = keep(&mut w, takeout(&[("new", json!({ "title": "New" }))]));
     assert_eq!((made.lists, made.notes, made.already), (0, 1, 3));
+    assert_eq!(made.list, Some(w.list("Google Keep")));
     let list = w.list("Google Keep");
     assert_eq!(w.tasks(&list).last().unwrap().0, "New");
     for (id, r) in &before {
         assert_eq!(&w.records[id], r);
     }
     assert!(others(&w).iter().all(|r| before.contains_key(&r.id)));
+}
+
+/// The app was closed in the middle: only the first notes are here, and none of their pictures.
+/// Importing again brings the rest, and each note and picture is there once.
+#[test]
+fn an_import_that_was_cut_off_is_completed_by_the_next() {
+    let input = || {
+        let titles: Vec<String> = (0..120).map(|i| format!("N{i:03}")).collect();
+        let notes: Vec<(&str, Value)> = titles
+            .iter()
+            .map(|t| {
+                let picture = json!([{ "filePath": format!("{t}.jpg") }]);
+                (t.as_str(), json!({ "title": t, "attachments": picture }))
+            })
+            .collect();
+        let mut input = takeout(&notes);
+        input
+            .entries
+            .extend(titles.iter().map(|t| ensydo_kernel::keep::KeepEntry {
+                name: format!("Takeout/Keep/{t}.jpg"),
+                size: Some(5),
+            }));
+        input
+    };
+    // What's written goes in order, 50 at a time: a cut leaves the first of them.
+    for stays in [0, 50, 100] {
+        let mut w = World::new("me", NOON, &[], &json!(null), None);
+        let all = keep(&mut w, input());
+        assert_eq!((all.notes, all.attach.len()), (123, 121));
+        let list = w.list("Google Keep");
+        let titles = w.tasks(&list);
+        let gone: BTreeSet<&str> = titles[stays..].iter().map(|(t, _)| t.as_str()).collect();
+        w.records.retain(|_, r| {
+            let p = r.payload.as_ref().unwrap();
+            p["type"] != "item"
+                || r.space_id == list && !gone.contains(p["fields"]["title"].as_str().unwrap())
+        });
+        assert_eq!(w.tasks(&list), titles[..stays]);
+
+        let made = keep(&mut w, input());
+        let stays = u32::try_from(stays).unwrap();
+        assert_eq!((made.notes, made.already), (123 - stays, stays));
+        assert_eq!(w.tasks(&list), titles);
+        assert_eq!(w.tasks(&w.list("Google Keep archive")).len(), 1);
+        let pictures: BTreeSet<&String> = made.attach.iter().map(|a| &a.item).collect();
+        assert_eq!((made.attach.len(), pictures.len()), (121, 121));
+    }
 }
 
 /// Pictures added to a note in Keep, or taken off it, since the last import: the new ones come,

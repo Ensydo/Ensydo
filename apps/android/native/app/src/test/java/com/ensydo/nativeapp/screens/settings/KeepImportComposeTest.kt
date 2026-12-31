@@ -46,6 +46,7 @@ class KeepImportComposeTest : NotesComposeTest() {
 
     private val words = KeepWords("Google Keep", "Google Keep archive", "Picture")
     private val opened = CopyOnWriteArrayList<FileChannel>()
+    private val lists = CopyOnWriteArrayList<String>()
 
     /** Whether a file is a note is the core's to say. */
     @Before
@@ -65,7 +66,7 @@ class KeepImportComposeTest : NotesComposeTest() {
 
     private fun open(fake: Fake): ImportViewModel {
         val vm = ImportViewModel(fake, ImportRun())
-        rule.setContent { EnsydoTheme { ImportSettings(vm) } }
+        rule.setContent { EnsydoTheme { ImportSettings(vm) { lists += it } } }
         await { shown("import-sources") }
         node("import-source-keep").performClick()
         await { shown("import-keep-file") }
@@ -93,7 +94,7 @@ class KeepImportComposeTest : NotesComposeTest() {
         node("import-keep-progress-count").assertTextEquals("0 of 5 notes")
         assertTrue("what stays out is still there", shown("import-keep-left"))
         // The notes are here: their pictures follow, one of which can't be read.
-        val came = syncNote(JSONObject("""{"op":"done","error":null,"call":{"call":"keep","lists":2,"notes":4,"already":1,"attach":[$PICTURE,$PICTURE]}}""")) as SyncNote.KeepCame
+        val came = syncNote(JSONObject("""{"op":"done","error":null,"call":{"call":"keep","lists":2,"list":"l1","notes":4,"already":1,"attach":[$PICTURE,$PICTURE]}}""")) as SyncNote.KeepCame
         assertNull(came.error)
         runBlocking {
             vm.run.keepMade(came.made, came.error) { from, files, tell ->
@@ -112,6 +113,8 @@ class KeepImportComposeTest : NotesComposeTest() {
                 "1 picture or file didn't come in: it can't be read, or there's no room for it. Import the file again to try once more.",
         )
         assertFalse(shown("import-keep-progress"))
+        node("import-keep-open").performClick()
+        assertEquals(listOf("l1"), lists)
     }
 
     @Test
@@ -125,6 +128,7 @@ class KeepImportComposeTest : NotesComposeTest() {
         val came = syncNote(JSONObject("""{"op":"done","error":"disk full","call":{"call":"keep","lists":1,"notes":2,"already":0,"attach":[$PICTURE]}}""")) as SyncNote.KeepCame
         runBlocking { vm.run.keepMade(came.made, came.error) { _, _, _ -> error("no pictures") } }
         await { shown("import-keep-error") }
+        assertFalse(shown("import-keep-open"))
         assertFalse(opened.single().isOpen)
         assertNull(vm.run.running.value)
     }
