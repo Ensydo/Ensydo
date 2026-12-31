@@ -1944,6 +1944,11 @@ with_db!(
         for who in [bob, dan, eve] {
             assert_eq!(w.role(list, who).await, "editor");
         }
+        // The role it has already: whom the owner set one by one stays (up and down).
+        let member = |u: &User| format!("/api/spaces/{list}/members/{}", u.sid);
+        w.ok(ann, "PUT", &member(eve), role("viewer")).await;
+        w.ok(ann, "PUT", &familys, role("editor")).await;
+        assert_eq!(w.role(list, eve).await, "viewer");
         let fay = w.user("fay").await;
         w.invite(bob, list, &fay, None).await;
         w.ok(ann, "PUT", &familys, role("viewer")).await;
@@ -1957,6 +1962,18 @@ with_db!(
         }
         assert!(w.shares(&fay).await.is_empty());
         assert!(w.rekey_at(list).await.is_some());
+        w.ok(ann, "PUT", &member(eve), role("editor")).await;
+        w.ok(ann, "PUT", &familys, role("viewer")).await;
+        assert_eq!(w.role(list, eve).await, "editor");
+        // Shared with one more group: the link's role is said when one is asked for, or it's to look.
+        let more = w.group(ann, &[]).await;
+        let a = w.call(ann, "POST", &link, to(more, "editor")).await;
+        assert_eq!(a.json(), json!({ "role": "editor" }));
+        let silent = |group: Uuid| Some(json!({ "group": group.to_string() }));
+        let a = w.call(ann, "POST", &link, silent(more)).await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT);
+        let a = w.call(ann, "POST", &link, silent(family)).await;
+        assert_eq!(a.json(), json!({ "role": "viewer" }));
         // The other group doesn't raise whom the family brought to look.
         w.ok(ann, "PUT", &format!("{link}/{club}"), role("editor"))
             .await;

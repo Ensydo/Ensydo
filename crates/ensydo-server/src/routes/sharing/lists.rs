@@ -553,7 +553,10 @@ pub(super) async fn incoming(
 }
 
 /// The members of a space, to notify.
-async fn member_ids(db: &impl GenericClient, space: Uuid) -> Result<Vec<Uuid>, ApiError> {
+pub(super) async fn member_ids(
+    db: &impl GenericClient,
+    space: Uuid,
+) -> Result<Vec<Uuid>, ApiError> {
     db.query(
         "select user_id from space_members where space_id = $1",
         &[&space],
