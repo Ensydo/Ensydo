@@ -20,6 +20,7 @@ import java.io.File
 import java.io.InputStream
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CompletableDeferred
@@ -210,24 +211,30 @@ class AttachActions(
      * The [all] pictures and files of an import go on their notes: each is first kept on this device as a taken one
      * ([open] reads it by its place in the import; [kept] tells how many are), then they go up behind, one at a time.
      * Returns how many couldn't be kept. One whose upload fails stays, as a photo's does, and goes up after a later
-     * sync ([sendImported]). One that waits here from an import before isn't brought twice.
+     * sync ([sendImported]). One that waits here from an import before isn't brought twice. Signed out meanwhile
+     * ([left]), it stops: nothing of it stays here.
      */
     suspend fun attachImported(all: List<KeepAttach>, open: (String) -> InputStream, kept: (Int) -> Unit): Int {
+        val account = left.get()
         // After the start's sweep, which would take them for ones an earlier run left.
         swept.await()
         val waiting = withContext(io) { taken.leftovers().mapNotNullTo(HashSet()) { (file, item) -> taken.imported(file)?.let { item to it.addedAt } } }
         var failed = 0
         val own = all.mapIndexedNotNull { i, f ->
+            if (left.get() != account) return all.size - i + failed
             val file = if (!waiting.add(f.item to f.addedAt)) null else withContext(io) {
                 val from = TakenFiles.Imported(f.addedAt, f.kind)
                 if (taken.fits(KeepTakeout.MAX_FILE)) taken.copy(f.name, f.item, imported = from) { open(f.entry) } else null
-            }.also { if (it == null) failed++ }
+            }.also { if (it != null && left.get() != account) withContext(io) { taken.discard(it) } }.also { if (it == null) failed++ }
             kept(i + 1)
             file?.let { f.item to it }
         }
         scope.launch(io) { importing.withLock { own.forEach { (item, file) -> attachImported(item, file) } } }
         return failed
     }
+
+    /** How often an account has left this device: an import that began before stops. */
+    private val left = AtomicInteger()
 
     /** Only one of an import's files goes up at a time. */
     private val importing = Mutex()
@@ -502,6 +509,7 @@ class AttachActions(
 
     /** The account's data was set aside, its kept files with it: nothing of them is offered to the next one here. */
     fun setAside() {
+        left.incrementAndGet()
         files.kept.value.forEach { files.unkeep(it.path) }
         forgetComments()
     }
@@ -511,6 +519,7 @@ class AttachActions(
      * account's), and so does a capture under way; the cards offer none of them any more.
      */
     fun forget() {
+        left.incrementAndGet()
         files.kept.value.forEach { files.unkeep(it.path) }
         drafts.forget()
         letGoStagedEdits()
