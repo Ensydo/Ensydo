@@ -1580,6 +1580,7 @@ nonisolated final class TourTests: XCTestCase {
     room.drag("the empty room", to: room.withOffset(CGVector(dx: 0, dy: up)))
     look(2.5)
     XCTAssertEqual(order(), before, "the empty room moved something")
+    XCTFail("TRIAL: red on purpose, for what it saves")
   }
 
   // @feature:views.browse-favourites
@@ -1896,6 +1897,7 @@ nonisolated final class TourTests: XCTestCase {
       "it's still in the section")
     app.swipeRight()
     see(peaches, "the task without a section")
+    XCTFail("TRIAL: red on purpose, for what it saves")
   }
 
   /// Taps a line of a held task's menu, once more if nothing came of it. While that menu is open iOS
