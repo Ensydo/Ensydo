@@ -19,7 +19,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::changes::notify;
+use super::changes::{notify, notify_by};
 use super::checks::{self, path_id, present};
 use super::links;
 use super::schema;
@@ -31,6 +31,7 @@ use crate::limits::SharedLimiter;
 use crate::mail::sharing::{
     InviteWhat, JoinWhat, send_invitation, send_share_join, send_share_notice,
 };
+use crate::push::invitations;
 use lists::ShareRequest;
 use pending::{Account, Target, Via};
 
@@ -57,6 +58,10 @@ struct Limits {
     profile_shares: SharedLimiter,
     /// Invitations for people without an account per inviter and day.
     pending_invites: SharedLimiter,
+    /// Notices of an invitation per invitee, from anyone (as the emails).
+    invite_notices: SharedLimiter,
+    /// Of those per inviter, so nobody uses up the others'.
+    invite_notices_from: SharedLimiter,
 }
 
 impl Limits {
@@ -68,6 +73,8 @@ impl Limits {
             invites: SharedLimiter::new(c(), "share-invite", 100, DAY_MS),
             profile_shares: SharedLimiter::new(c(), "share-profile", 1000, DAY_MS),
             pending_invites: SharedLimiter::new(c(), "pending-invite", 10, DAY_MS),
+            invite_notices: SharedLimiter::new(c(), "invite-notice", 5, HOUR_MS),
+            invite_notices_from: SharedLimiter::new(c(), "invite-notice-from", 3, DAY_MS),
         }
     }
 }
@@ -238,6 +245,33 @@ fn in_background(
     });
 }
 
+/// `to`'s devices pull, and they're told of the invitation (or request) `from` sent them, which
+/// waits for their answer (AbsnXt3G): their phones wake for it at once, and their browsers get a
+/// push that says no more than that there is one. In the background, so nothing in the answer (nor
+/// how long it took) tells the inviter of it; at most as often as [`Limits`] says.
+fn tell_invited(state: &AppRef, from: Uuid, to: Uuid) {
+    notify_by(state, &[to], None, Some(from));
+    let state = Arc::clone(state);
+    tokio::spawn(async move {
+        let told = async {
+            let limits = Limits::of(&state);
+            // The inviter's own first: over it, they take none of the invitee's.
+            if limits
+                .invite_notices_from
+                .take(&format!("{from}:{to}"), 1)
+                .await?
+                && limits.invite_notices.take(&to.to_string(), 1).await?
+            {
+                invitations::push(&state.pool, state.push.web.as_ref(), to).await?;
+            }
+            Ok::<(), ApiError>(())
+        };
+        if let Err(err) = told.await {
+            tracing::warn!(error = %err, "invitation notice failed");
+        }
+    });
+}
+
 /// `IdentitySchema`
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -354,6 +388,9 @@ pub(super) struct ShareBody {
     role: Option<String>,
     #[serde(default, deserialize_with = "present")]
     version: Option<f64>,
+    /// The invitee has to answer it (apps from before don't say, and nobody is told).
+    #[serde(default)]
+    asks: bool,
 }
 
 impl ShareBody {
@@ -378,6 +415,7 @@ impl ShareBody {
             group,
             role,
             version: checks::key_version(self.version)?,
+            asks: self.asks,
         })
     }
 }
@@ -405,11 +443,15 @@ pub(super) async fn share(
             "too_many_profile_shares",
         ));
     }
-    {
+    let asks = {
         let mut db = state.pool.get().await?;
-        lists::share(&mut db, space, user.id, &req).await?;
+        lists::share(&mut db, space, user.id, &req).await?
+    };
+    if asks {
+        tell_invited(&state, user.id, req.to);
+    } else {
+        notify(&state, &[req.to], None).await;
     }
-    notify(&state, &[req.to], None).await;
     if req.kind == "invite" {
         let job = mail_invitation(
             Arc::clone(&state),
@@ -454,7 +496,7 @@ async fn invite_pending(
     {
         return Err(refused(StatusCode::TOO_MANY_REQUESTS, "too_many_invites"));
     }
-    let token = {
+    let (token, fresh) = {
         let mut db = state.pool.get().await?;
         pending::create_pending(&mut db, &state.data_key, target, me, &email, via).await?
     };
@@ -463,13 +505,19 @@ async fn invite_pending(
     if !discovery_on(&state.config) {
         let state = Arc::clone(state);
         let email = email.clone();
+        let from = me.id;
         tokio::spawn(async move {
             let account = match state.pool.get().await {
                 Ok(db) => pending::account_state(&**db, &state.data_key, &email).await,
                 Err(err) => Err(err.into()),
             };
-            if let Ok(Account::Some { id, .. }) = account {
-                notify(&state, &[id], None).await;
+            match account {
+                // One asked again isn't told again: they may have declined it.
+                Ok(Account::Some {
+                    id, kind: "ready", ..
+                }) if fresh => tell_invited(&state, from, id),
+                Ok(Account::Some { id, .. }) => notify(&state, &[id], None).await,
+                _ => {}
             }
         });
     }

@@ -12,7 +12,9 @@ use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
-use super::{BoxFuture, PushError, PushSend, Sent, Subscription, reminder_mail, web_push};
+use super::{
+    BoxFuture, Delivery, PushError, PushSend, Sent, Subscription, Urgency, reminder_mail, web_push,
+};
 use crate::error::ApiError;
 
 /// push.ts `MAX_LATENESS_MS`: reminders older than this when the scheduler sees them are
@@ -33,6 +35,13 @@ pub const CLAIM_BATCH: i64 = 500;
 const SUBSCRIPTION_TRIES: u32 = 3;
 /// main.ts' scheduler interval (`startReminderScheduler`'s default `intervalMs`, 15 s).
 pub const TICK: Duration = Duration::from_secs(15);
+
+/// A reminder keeps an hour and goes out at high urgency.
+const DELIVERY: Delivery<'static> = Delivery {
+    ttl: 60 * 60,
+    urgency: Urgency::High,
+    topic: None,
+};
 
 /// A due reminder (push.ts `DueReminder`): its token, with the fire time as the claim read it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,23 +90,25 @@ async fn within(
     send: &dyn PushSend,
     subscription: &Subscription,
     payload: &str,
+    delivery: Delivery<'_>,
     timeout: Duration,
 ) -> Result<Sent, PushError> {
-    match tokio::time::timeout(timeout, send.send(subscription, payload)).await {
+    match tokio::time::timeout(timeout, send.send(subscription, payload, delivery)).await {
         Ok(result) => result,
         Err(_) => Err(PushError::Timeout(timeout)),
     }
 }
 
 /// One push; a subscription its push service no longer knows is deleted.
-async fn push_one(
+pub(super) async fn push_one(
     send: &dyn PushSend,
     pool: &Pool,
     subscription: &Subscription,
     body: &str,
+    delivery: Delivery<'_>,
     timeout: Duration,
 ) {
-    match within(send, subscription, body, timeout).await {
+    match within(send, subscription, body, delivery, timeout).await {
         Ok(Sent::Gone) => {
             let deleted = async {
                 let db = pool.get().await?;
@@ -265,7 +276,8 @@ pub async fn send_due_reminders(
                                 return;
                             };
                             let start = tokio::time::Instant::now();
-                            push_one(send.as_ref(), pool, &subscription, &body, timeout).await;
+                            push_one(send.as_ref(), pool, &subscription, &body, DELIVERY, timeout)
+                                .await;
                             *spent.lock().unwrap_or_else(PoisonError::into_inner) +=
                                 start.elapsed();
                         }
@@ -290,7 +302,7 @@ pub async fn send_due_reminders(
 }
 
 /// The devices of these users that take pushes.
-async fn subscriptions(
+pub(super) async fn subscriptions(
     pool: &Pool,
     users: &[Uuid],
 ) -> Result<BTreeMap<Uuid, Vec<Subscription>>, ApiError> {

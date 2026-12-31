@@ -26,7 +26,7 @@ use ensydo_server::data_key_check::{
 use ensydo_server::db;
 use ensydo_server::login_devices::{is_login_device, new_login_device};
 use ensydo_server::push::reminders::{TICK, send_due_reminders};
-use ensydo_server::push::{BoxFuture, PushError, PushSend, Sent, Subscription};
+use ensydo_server::push::{BoxFuture, Delivery, PushError, PushSend, Sent, Subscription};
 use ensydo_server::trial::{
     NoTrial, TrialFrom, legacy_trial_email_hash, start_trial, trial_email_hash,
 };
@@ -495,6 +495,7 @@ impl PushSend for NoPush {
         &'a self,
         _: &'a Subscription,
         _: &'a str,
+        _: Delivery<'a>,
     ) -> BoxFuture<'a, Result<Sent, PushError>> {
         Box::pin(async { Ok(Sent::Ok) })
     }

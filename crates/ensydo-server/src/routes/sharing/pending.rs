@@ -63,7 +63,8 @@ pub(super) enum Target {
     Group(Uuid),
 }
 
-/// The upsert both `createPending` and `createPendingGroup` make, on `column`'s conflict.
+/// The upsert both `createPending` and `createPendingGroup` make, on `column`'s conflict. `fresh`:
+/// this person hadn't asked yet (a subquery in `returning` sees the rows from before).
 fn upsert(column: &str) -> String {
     format!(
         "insert into pending_shares ({column}, from_user, email_enc, email_hmac, via, token_hash,
@@ -78,12 +79,15 @@ fn upsert(column: &str) -> String {
              then pending_shares.accepted_by end,
            declined_at = case when pending_shares.from_user = excluded.from_user
              then pending_shares.declined_at end
-         returning id"
+         returning id, not exists (
+           select 1 from pending_shares o where o.{column} = $1 and o.email_hmac = $4
+             and o.from_user = $2) as fresh"
     )
 }
 
 /// `createPending` / `createPendingGroup`: stores (or renews) a pending share. `Via::Email`
-/// comes with a sign-up link token (only its hash is stored), which is returned.
+/// comes with a sign-up link token (only its hash is stored), which is returned, with whether the
+/// share is new, not one this person sent again (its invitee may have declined it).
 pub(super) async fn create_pending(
     db: &mut deadpool_postgres::Object,
     key: &DataKey,
@@ -91,7 +95,7 @@ pub(super) async fn create_pending(
     from: &User,
     email: &str,
     via: Via,
-) -> Result<Option<String>, ApiError> {
+) -> Result<(Option<String>, bool), ApiError> {
     let hmac = key.email_lookup(email)?;
     let token = (via == Via::Email).then(new_token);
     let token_hash = token.as_deref().map(hash_token);
@@ -175,21 +179,23 @@ pub(super) async fn create_pending(
     }
     tx.execute("delete from pending_shares where expires_at < now()", &[])
         .await?;
-    tx.query_one(
-        &upsert(column),
-        &[
-            &id,
-            &from.id,
-            &sealed,
-            &hmac,
-            &via.as_str(),
-            &token_hash,
-            &PENDING_TTL_MS,
-        ],
-    )
-    .await?;
+    let fresh = tx
+        .query_one(
+            &upsert(column),
+            &[
+                &id,
+                &from.id,
+                &sealed,
+                &hmac,
+                &via.as_str(),
+                &token_hash,
+                &PENDING_TTL_MS,
+            ],
+        )
+        .await?
+        .try_get("fresh")?;
     tx.commit().await?;
-    Ok(token)
+    Ok((token, fresh))
 }
 
 /// `withdrawPending`: the list's owner, or whoever sent it.
@@ -237,35 +243,46 @@ pub(super) async fn withdraw_pending_group(
 }
 
 /// `pendingDone`: the real invitation went out (or they joined): the pending share for this
-/// user is done.
+/// user is done. Returns whose request they had said yes to with it: their app joins that
+/// person's invitation by itself.
 pub(super) async fn pending_done(
     tx: &impl GenericClient,
     space: Uuid,
     user: Uuid,
-) -> Result<(), ApiError> {
-    tx.execute(
-        "delete from pending_shares p using users u
-         where u.id = $1 and p.space_id = $2 and p.email_hmac = u.email_hmac",
-        &[&user, &space],
-    )
-    .await?;
-    Ok(())
+) -> Result<Option<Uuid>, ApiError> {
+    let gone = tx
+        .query_opt(
+            "delete from pending_shares p using users u
+             where u.id = $1 and p.space_id = $2 and p.email_hmac = u.email_hmac
+             returning case when p.accepted_by = u.id then p.from_user end as expected",
+            &[&user, &space],
+        )
+        .await?;
+    Ok(match gone {
+        Some(row) => row.try_get("expected")?,
+        None => None,
+    })
 }
 
 /// `pendingGroupDone`: the group invitation went out (or they joined): the group's pending share
-/// for them is done.
+/// for them is done. Returns what [`pending_done`] does.
 pub(super) async fn pending_group_done(
     tx: &impl GenericClient,
     group: Uuid,
     user: Uuid,
-) -> Result<(), ApiError> {
-    tx.execute(
-        "delete from pending_shares p using users u
-         where u.id = $2 and p.group_id = $1 and p.email_hmac = u.email_hmac",
-        &[&group, &user],
-    )
-    .await?;
-    Ok(())
+) -> Result<Option<Uuid>, ApiError> {
+    let gone = tx
+        .query_opt(
+            "delete from pending_shares p using users u
+             where u.id = $1 and p.group_id = $2 and p.email_hmac = u.email_hmac
+             returning case when p.accepted_by = u.id then p.from_user end as expected",
+            &[&user, &group],
+        )
+        .await?;
+    Ok(match gone {
+        Some(row) => row.try_get("expected")?,
+        None => None,
+    })
 }
 
 /// What the server knows of the account behind an email: `accountState`.

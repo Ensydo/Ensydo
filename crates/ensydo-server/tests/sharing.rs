@@ -21,6 +21,7 @@ use ensydo_server::auth::{create_password_user, create_session, new_token};
 use ensydo_server::config::{Env, load_config};
 use ensydo_server::http::AppState;
 use ensydo_server::mail::{MailSender, Outbox};
+use ensydo_server::push::{BoxFuture, Delivery, PushError, PushSend, Sent, Subscription};
 use ensydo_server::sync::limits;
 use ensydo_server::{db, routes};
 use ensydo_types::protocol::{
@@ -30,7 +31,7 @@ use ensydo_types::wire::{WIRE_TYPE, decode_wire, encode_wire};
 use http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -89,6 +90,24 @@ struct World {
     pool: Pool,
     state: Arc<AppState>,
     outbox: Outbox,
+    pushed: Arc<Browsers>,
+}
+
+/// What went to browsers: each push's endpoint and text.
+#[derive(Default)]
+struct Browsers(Mutex<Vec<(String, String)>>);
+
+impl PushSend for Browsers {
+    fn send<'a>(
+        &'a self,
+        subscription: &'a Subscription,
+        payload: &'a str,
+        _: Delivery<'a>,
+    ) -> BoxFuture<'a, Result<Sent, PushError>> {
+        let push = (subscription.endpoint.clone(), payload.to_owned());
+        self.0.lock().unwrap().push(push);
+        Box::pin(async { Ok(Sent::Ok) })
+    }
 }
 
 fn world(url: &str) -> World {
@@ -123,6 +142,8 @@ fn world_with(url: &str, pool_of_server: Pool, discovery: &str) -> World {
     let mut state = AppState::new(config, pool_of_server, "test".into(), 7).unwrap();
     let (sender, outbox) = MailSender::capture().unwrap();
     state.mail = Some(sender);
+    let pushed = Arc::new(Browsers::default());
+    state.push.web = pushed.clone();
     let state = Arc::new(state);
     let app = routes::api(state.clone()).unwrap().into_router();
     World {
@@ -130,6 +151,7 @@ fn world_with(url: &str, pool_of_server: Pool, discovery: &str) -> World {
         pool,
         state,
         outbox,
+        pushed,
     }
 }
 
@@ -4825,5 +4847,167 @@ with_db!(
             .unwrap();
         let counted: [i64; 3] = std::array::from_fn(|i| rows.get(i));
         assert_eq!(counted, [3; 3]);
+    }
+);
+
+impl World {
+    /// A browser of `user` with notifications on.
+    async fn browser(&self, user: &User) -> String {
+        let endpoint = format!("https://push.example.test/{}", new_id());
+        let db = self.pool.get().await.unwrap();
+        db.execute(
+            "insert into push_subscriptions (endpoint, session_id, user_id, p256dh, auth)
+             select $1, id, user_id, 'BPpublic', 'secret' from sessions where user_id = $2",
+            &[&endpoint, &user.id],
+        )
+        .await
+        .unwrap();
+        endpoint
+    }
+
+    /// The pushes since the last call, once as many as `expected` are there (and then no more).
+    async fn pushed(&self, expected: usize) -> Vec<(String, String)> {
+        for _ in 0..100 {
+            if self.pushed.0.lock().unwrap().len() >= expected {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        std::mem::take(&mut *self.pushed.0.lock().unwrap())
+    }
+
+    /// An invitation as the apps send one: `asks` when the invitee has to answer it.
+    async fn invite_asking(&self, by: &User, list: Uuid, to: &User, asks: bool) {
+        let share = json!({ "to": to.sid, "kind": "invite", "sealed": SEALED, "asks": asks });
+        let path = format!("/api/spaces/{list}/shares");
+        self.ok(by, "POST", &path, Some(share)).await;
+    }
+
+    /// The limits' counters start over.
+    async fn later(&self) {
+        self.sql("delete from rate_limits").await;
+    }
+}
+
+/// All a push says of an invitation.
+const NOTICE: &str = r#"{"type":"invitation"}"#;
+
+with_db!(
+    an_invitation_to_answer_is_pushed_once_without_saying_whose,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let phone = w.browser(&bob).await;
+        w.browser(&ann).await;
+        let to_bob = [(phone.clone(), NOTICE.to_owned())];
+
+        let list = w.list(&ann).await;
+        w.invite_asking(&ann, list, &bob, true).await;
+        assert_eq!(w.pushed(1).await, to_bob);
+        // Sent again (it replaces the open one): Bob was told.
+        w.later().await;
+        w.invite_asking(&ann, list, &bob, true).await;
+        // A list inside one he's in joins by itself, and an older app doesn't say.
+        w.invite_asking(&ann, w.list(&ann).await, &bob, false).await;
+        w.invite(&ann, w.list(&ann).await, &bob, None).await;
+        assert_eq!(w.pushed(0).await, []);
+
+        // Groups: the invitation, once; it carries its lists.
+        w.later().await;
+        let group = w.group(&ann, &[]).await;
+        w.invite_to_group(&ann, group, &bob, &[]).await;
+        assert_eq!(w.pushed(1).await, to_bob);
+        w.invite_to_group(&ann, group, &bob, &[]).await;
+        assert_eq!(w.pushed(0).await, []);
+
+        // Notifications off on that device: nothing to send to.
+        w.later().await;
+        w.sql(&format!(
+            "delete from push_subscriptions where user_id = '{}'",
+            bob.id
+        ))
+        .await;
+        w.invite_asking(&ann, w.list(&ann).await, &bob, true).await;
+        assert_eq!(w.pushed(0).await, []);
+    }
+);
+
+with_db!(
+    nobody_is_flooded_with_notices_of_invitations,
+    async |url: String| {
+        let w = world(&url);
+        let bob = w.user("bob").await;
+        w.browser(&bob).await;
+        // Taking an invitation back and sending it again: three a day from one person.
+        let ann = w.user("ann").await;
+        let list = w.list(&ann).await;
+        for _ in 0..8 {
+            w.invite_asking(&ann, list, &bob, true).await;
+            let path = format!("/api/spaces/{list}/members/{}", bob.id);
+            w.ok(&ann, "DELETE", &path, None).await;
+        }
+        assert_eq!(w.pushed(3).await.len(), 3);
+        // Five an hour from everyone together; what Ann sent over hers took none of them.
+        for name in ["cy", "dan", "eve", "fay"] {
+            let by = w.user(name).await;
+            w.invite_asking(&by, w.list(&by).await, &bob, true).await;
+        }
+        assert_eq!(w.pushed(2).await.len(), 2);
+        // The invitations themselves all came.
+        assert_eq!(w.shares(&bob).await.len(), 4);
+    }
+);
+
+with_db!(
+    a_request_to_share_is_pushed_once_and_not_after_a_no,
+    async |url: String| {
+        let w = world_with(&url, one_connection(&url), "off");
+        for group in [false, true] {
+            let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+            let phone = w.browser(&bob).await;
+            let to_bob = [(phone, NOTICE.to_owned())];
+            let target = if group {
+                w.group(&ann, &[]).await
+            } else {
+                w.list(&ann).await
+            };
+            let kind = if group { "groups" } else { "spaces" };
+            let path = format!("/api/{kind}/{target}/pending");
+            let ask = async |email: &str| {
+                let a = w
+                    .call(&ann, "POST", &path, Some(json!({ "email": email })))
+                    .await;
+                assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+            };
+            let answer = async |answer: &str| {
+                let id = w.requests(&bob, group).await[0]["id"].clone();
+                let path = format!("/api/shares/requests/{}/{answer}", id.as_str().unwrap());
+                w.ok(&bob, "POST", &path, None).await;
+            };
+            ask(&bob.email).await;
+            assert_eq!(w.pushed(1).await, to_bob);
+            // Asked again, and again after he said no: he isn't told.
+            ask(&bob.email).await;
+            answer("decline").await;
+            ask(&bob.email).await;
+            assert_eq!(w.pushed(0).await, []);
+
+            // After a yes the invitation joins by itself: nothing left to answer.
+            w.sql(&format!(
+                "delete from pending_shares where from_user = '{}'",
+                ann.id
+            ))
+            .await;
+            ask(&bob.email).await;
+            assert_eq!(w.pushed(1).await, to_bob);
+            answer("accept").await;
+            if group {
+                w.invite_to_group(&ann, target, &bob, &[]).await;
+            } else {
+                w.invite_asking(&ann, target, &bob, true).await;
+            }
+            assert_eq!(w.pushed(0).await, []);
+        }
     }
 );

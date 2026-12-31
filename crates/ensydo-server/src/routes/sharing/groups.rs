@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 use super::lists::{drop_agents, join_space, mark_rekey, membership, open_email, refused};
 use super::pending::{group_requests, pending_group_done, pending_of_group};
-use super::{Limits, MAX_SHARE_SEALED};
+use super::{Limits, MAX_SHARE_SEALED, tell_invited};
 use crate::config::discovery_on;
 use crate::data_key::DataKey;
 use crate::error::ApiError;
@@ -351,13 +351,14 @@ struct Invite {
 
 /// `inviteToGroup`: the owner invites someone to the group (replacing an earlier invitation),
 /// with invitations to the lists shared with it that the owner may invite to (bundled: accepted
-/// with the group). Returns who to notify.
+/// with the group). Returns whether it's a new invitation for them to answer, as `lists::share`
+/// does.
 async fn invite_to_group(
     db: &mut deadpool_postgres::Object,
     group: Uuid,
     by: Uuid,
     req: &Invite,
-) -> Result<Vec<Uuid>, ApiError> {
+) -> Result<bool, ApiError> {
     // Share box v2 only (oy3ABmLw): `isShareBox`.
     let boxes = std::iter::once(&req.sealed).chain(req.shares.iter().map(|(_, s)| s));
     if boxes.into_iter().any(|s| checks::first_byte(s) != Some(2)) {
@@ -401,8 +402,8 @@ async fn invite_to_group(
     if people >= MAX_GROUP_PEOPLE {
         return Err(refused(StatusCode::CONFLICT, "group_full"));
     }
-    withdraw(&*tx, group, req.to).await?;
-    pending_group_done(&*tx, group, req.to).await?;
+    let again = withdraw(&*tx, group, req.to).await?;
+    let expected = pending_group_done(&*tx, group, req.to).await? == Some(by);
     let invite: Uuid = tx
         .query_one(
             "insert into group_invites (group_id, from_user, to_user, sealed)
@@ -450,7 +451,7 @@ async fn invite_to_group(
         .await?;
     }
     tx.commit().await?;
-    Ok(vec![req.to])
+    Ok(!again && !expected)
 }
 
 /// `withdraw`: deletes an open group invitation and what it carried (the lists get new keys).
@@ -1214,11 +1215,15 @@ pub(in crate::routes) async fn invite(
     if !Limits::of(&state).invites.take(&me.to_string(), 1).await? {
         return Err(refused(StatusCode::TOO_MANY_REQUESTS, "too_many_invites"));
     }
-    let users = {
+    let asks = {
         let mut db = state.pool.get().await?;
         invite_to_group(&mut db, group, me, &req).await?
     };
-    notify(&state, &users, None).await;
+    if asks {
+        tell_invited(&state, me, req.to);
+    } else {
+        notify(&state, &[req.to], None).await;
+    }
     Ok(no_content())
 }
 

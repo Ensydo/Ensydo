@@ -21,6 +21,7 @@ use crate::config::Config;
 use crate::outbound::OutboundError;
 
 mod ece;
+pub mod invitations;
 pub mod reminder_mail;
 pub mod reminders;
 pub mod vapid;
@@ -131,32 +132,30 @@ pub(crate) fn unix_now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-/// Sends one reminder's Web Push message (push.ts `PushSender`).
+/// Sends one Web Push message to a browser (push.ts `PushSender`).
 pub trait PushSend: Send + Sync {
     /// Sends `payload` (JSON) to `subscription`.
     fn send<'a>(
         &'a self,
         subscription: &'a Subscription,
         payload: &'a str,
+        delivery: Delivery<'a>,
     ) -> BoxFuture<'a, Result<Sent, PushError>>;
 }
 
-/// push.ts `webPushSender`: a reminder keeps an hour and goes out at high urgency.
+/// push.ts `webPushSender`
 impl PushSend for WebPush {
     fn send<'a>(
         &'a self,
         subscription: &'a Subscription,
         payload: &'a str,
+        delivery: Delivery<'a>,
     ) -> BoxFuture<'a, Result<Sent, PushError>> {
         Box::pin(WebPush::send(
             self,
             subscription,
             payload.as_bytes(),
-            Delivery {
-                ttl: 60 * 60,
-                urgency: Urgency::High,
-                topic: None,
-            },
+            delivery,
         ))
     }
 }
@@ -167,7 +166,7 @@ pub struct Push {
     /// Wakes Android devices when their data changed elsewhere (`ctx.waker`): sync and the
     /// routes call [`wake::Waker::notify`].
     pub waker: Arc<wake::Waker>,
-    /// Sends reminders' Web Push messages.
+    /// Sends Web Push messages: reminders and invitations.
     pub web: Arc<dyn PushSend>,
 }
 

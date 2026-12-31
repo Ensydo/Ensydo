@@ -269,17 +269,20 @@ pub(super) struct ShareRequest {
     pub role: Option<&'static str>,
     /// The key's version, as its sender says (apps from before don't).
     pub version: Option<i64>,
+    /// An invitation its sender's app says the invitee has to answer (AbsnXt3G).
+    pub asks: bool,
 }
 
 /// `share`: passes a list key to another user: an invitation (an owner or editor, to someone
 /// not in the list yet; replaces an earlier one), a new key version (the owner, to a member), or
-/// the key of the sender's profile space.
+/// the key of the sender's profile space. Returns whether it's a new invitation for the invitee to
+/// answer: not one sent again, nor one they said yes to before it came (their app joins it).
 pub(super) async fn share(
     db: &mut deadpool_postgres::Object,
     space: Uuid,
     from: Uuid,
     req: &ShareRequest,
-) -> Result<(), ApiError> {
+) -> Result<bool, ApiError> {
     // Share box v2 only (oy3ABmLw): `isShareBox`.
     if super::super::checks::first_byte(&req.sealed) != Some(2) {
         return Err(refused(StatusCode::UPGRADE_REQUIRED, "update"));
@@ -367,15 +370,18 @@ pub(super) async fn share(
         if other.is_some() {
             pending_done(&*tx, space, req.to).await?;
             tx.commit().await?;
-            return Ok(());
+            return Ok(false);
         }
     }
+    let mut asks = req.kind == "invite" && req.asks;
     if req.kind != "key" {
-        tx.execute(
-            "delete from space_shares where space_id = $1 and to_user = $2 and kind = $3",
-            &[&space, &req.to, &req.kind],
-        )
-        .await?;
+        let replaced = tx
+            .execute(
+                "delete from space_shares where space_id = $1 and to_user = $2 and kind = $3",
+                &[&space, &req.to, &req.kind],
+            )
+            .await?;
+        asks &= replaced == 0;
     }
     let role = (req.role == Some("viewer")).then_some("viewer");
     tx.execute(
@@ -412,10 +418,10 @@ pub(super) async fn share(
         }
     }
     if req.kind == "invite" {
-        pending_done(&*tx, space, req.to).await?;
+        asks &= pending_done(&*tx, space, req.to).await? != Some(from);
     }
     tx.commit().await?;
-    Ok(())
+    Ok(asks)
 }
 
 /// `inviterMayInvite`: for a share `sh`, not an invitation, or one whose sender may still invite.
@@ -618,7 +624,8 @@ pub(super) async fn join_space(
             .await?;
         }
     }
-    pending_done(tx, space, user).await
+    pending_done(tx, space, user).await?;
+    Ok(())
 }
 
 /// groups.ts `optOut`: someone left a list shared with groups they're in; those groups' people

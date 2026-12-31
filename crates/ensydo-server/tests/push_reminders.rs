@@ -28,7 +28,7 @@ use ensydo_server::push::reminders::{
     CLAIM_BATCH, DueReminder, ReminderMail, SEND_CONCURRENCY, Scheduler, USER_CONCURRENCY,
     send_due_reminders,
 };
-use ensydo_server::push::{BoxFuture, PushError, PushSend, Sent, Subscription};
+use ensydo_server::push::{BoxFuture, Delivery, PushError, PushSend, Sent, Subscription};
 use uuid::Uuid;
 
 const DATA_KEY: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
@@ -278,6 +278,7 @@ impl PushSend for FakePush {
         &'a self,
         subscription: &'a Subscription,
         payload: &'a str,
+        _: Delivery<'a>,
     ) -> BoxFuture<'a, Result<Sent, PushError>> {
         Box::pin(async move {
             let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
