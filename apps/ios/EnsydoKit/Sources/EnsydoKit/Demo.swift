@@ -72,6 +72,32 @@ extension Session {
     }
   }
 
+  /// A task that a note, an open task and a finished one link to: "Pick up the keys".
+  public func fillDemoMentions() async {
+    guard let keys = await add("Pick up the keys", from: .other) else { return }
+    let card = ScreenModel<TaskCard>(.task(keys), hub)
+    let reading = Task { await card.run() }
+    defer { reading.cancel() }
+    for _ in 0..<200 where card.shown.model == nil { try? await Task.sleep(for: .milliseconds(10)) }
+    guard let model = card.shown.model else { return }
+    var made: [String] = []
+    for title in ["Handover checklist", "Meet the landlord", "Call the landlord"] {
+      guard let id = await add(title, from: .other) else { return }
+      made.append(id)
+      send(
+        "sync", "write",
+        [
+          "record": ["spaceId": .string(model.row.listId), "id": .string(id)],
+          "fields": ["body": .string("Before https://app.ensydo.com/t/\(model.code)")],
+        ])
+    }
+    guard made.count == 3 else { return }
+    convert([made[0]], toNote: true)
+    complete([made[2]])
+    for _ in 0..<200 where undoable == nil { try? await Task.sleep(for: .milliseconds(10)) }
+    if let undoable { forget(undoable) }
+  }
+
   /// A few routines with some days behind them, one of each kind and one counted in pages.
   public func fillDemoRoutines() async {
     let all: [(String, [RoutineEditor.Change], [Int])] = [
