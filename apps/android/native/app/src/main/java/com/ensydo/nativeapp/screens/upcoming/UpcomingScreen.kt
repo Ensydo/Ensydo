@@ -130,7 +130,7 @@ import com.ensydo.nativeapp.ui.LayoutKeys
 /** Upcoming's page header: its name, icon and colour, and what it holds. */
 @Composable
 private fun upcomingHead(): PageHead =
-    PageHead(stringResource(R.string.view_upcoming), LucidePaths.CalendarRange, LocalColors.current.red500, subtitle = stringResource(R.string.view_upcoming_subtitle))
+    PageHead(stringResource(R.string.view_upcoming), LucidePaths.CalendarRange, LocalColors.current.view("upcoming"), subtitle = stringResource(R.string.view_upcoming_subtitle))
 
 /** Upcoming from its view model: the screen's state in, taps out. */
 // @feature:views.upcoming
@@ -256,7 +256,7 @@ fun UpcomingContent(
     val head = PageHead(
         stringResource(R.string.view_upcoming),
         LucidePaths.CalendarRange,
-        c.red500,
+        c.view("upcoming"),
         // (The switch and the week strip say what the page is.)
         subtitle = if (switcher == null) stringResource(R.string.view_upcoming_subtitle) else null,
     )

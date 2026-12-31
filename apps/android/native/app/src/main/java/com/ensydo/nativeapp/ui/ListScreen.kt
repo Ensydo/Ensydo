@@ -119,13 +119,13 @@ fun pageHead(state: UiState, place: Place): PageHead {
         // The Inbox (or, before the core named it, the account's space that stands for it), else
         // the open list, named as Browse names it.
         Place.Inbox -> if (state.spaceId == null || state.spaceId == state.inboxId || state.spaceId == state.session?.userId) {
-            PageHead(stringResource(R.string.list_inbox), LucidePaths.Inbox, c.info)
+            PageHead(stringResource(R.string.list_inbox), LucidePaths.Inbox, c.inbox)
         } else {
             val list = state.browse?.place(state.spaceId)
             listHead(list?.name ?: "List", list?.icon, list?.color)
         }
-        Place.Today -> PageHead(stringResource(R.string.view_today), LucidePaths.CalendarCheck, c.amber500)
-        Place.Upcoming -> PageHead(stringResource(R.string.view_upcoming), LucidePaths.CalendarRange, c.red500)
+        Place.Today -> PageHead(stringResource(R.string.view_today), LucidePaths.CalendarCheck, c.view("today"))
+        Place.Upcoming -> PageHead(stringResource(R.string.view_upcoming), LucidePaths.CalendarRange, c.view("upcoming"))
         Place.Routines -> PageHead(stringResource(R.string.view_habits), LucidePaths.Repeat, c.foreground)
     }
 }

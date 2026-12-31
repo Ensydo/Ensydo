@@ -486,7 +486,7 @@ async function build(): Promise<Model> {
       else colorNames.push(n);
     }
     const expected =
-      `background foreground card card-foreground popover popover-foreground primary primary-foreground primary-text secondary muted muted-foreground accent border input ring destructive success warning info today inbox subtle-foreground fill-quiet outline state state-foreground selection link highlight destructive-soft scrim segment-on`.split(
+      `background foreground card card-foreground popover popover-foreground primary primary-foreground primary-text secondary muted muted-foreground accent border input ring destructive success warning info today inbox view-today view-upcoming view-anytime view-someday view-assigned view-start view-notes subtle-foreground fill-quiet outline state state-foreground selection link highlight destructive-soft scrim segment-on`.split(
         ' ',
       );
     const missing = expected.filter((n) => !colorNames.includes(n));
