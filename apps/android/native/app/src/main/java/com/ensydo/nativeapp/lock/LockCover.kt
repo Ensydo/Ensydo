@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
@@ -57,7 +58,8 @@ internal fun LockCover(look: CoverLook, onDrawn: () -> Unit, onUnlock: () -> Uni
 @Composable
 internal fun LockCoverPage(onUnlock: () -> Unit) {
     val c = LocalColors.current
-    Box(Modifier.fillMaxSize().background(c.background).testTag("app-lock"), contentAlignment = Alignment.Center) {
+    // (A root of its own: the app's testTagsAsResourceId doesn't reach it.)
+    Box(Modifier.fillMaxSize().background(c.background).semantics { testTagsAsResourceId = true }.testTag("app-lock"), contentAlignment = Alignment.Center) {
         // (Scrolls: the largest text on a phone on its side.)
         Column(
             Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().widthIn(max = 320.dp).fillMaxWidth().padding(24.dp),
