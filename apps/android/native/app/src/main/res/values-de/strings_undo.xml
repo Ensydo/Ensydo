@@ -32,11 +32,11 @@
         <item quantity="one">In eine Aufgabe umgewandelt</item>
         <item quantity="other">%d Einträge in Aufgaben umgewandelt</item>
     </plurals>
-    <string name="toast_wontdo">Nicht gemacht</string>
-    <string name="toast_wontdo_next">Nicht gemacht. Als Nächstes: %1$s</string>
+    <string name="toast_wontdo">Verworfen</string>
+    <string name="toast_wontdo_next">Verworfen. Als Nächstes: %1$s</string>
     <plurals name="toast_batch_wontdo">
-        <item quantity="one">%d Aufgabe nicht gemacht</item>
-        <item quantity="other">%d Aufgaben nicht gemacht</item>
+        <item quantity="one">%d Aufgabe verworfen</item>
+        <item quantity="other">%d Aufgaben verworfen</item>
     </plurals>
     <string name="toast_task_duplicated">Aufgabe dupliziert</string>
     <plurals name="toast_batch_duplicated">
@@ -44,7 +44,7 @@
         <item quantity="other">%d Aufgaben dupliziert</item>
     </plurals>
     <string name="duplicate_files_left">Die Kopie hat keine Dateien: Sie lassen sich nur online kopieren.</string>
-    <string name="undo_show_in">In %1$s zeigen</string>
+    <string name="undo_show_in">In %1$s anzeigen</string>
     <string name="undo_make_task">Zur Aufgabe machen</string>
     <string name="leave_again">Noch einmal zurück schließt Ensydo</string>
 </resources>

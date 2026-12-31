@@ -333,11 +333,12 @@ test('repeats: every 2 weeks, after completion, a number of times', async ({ bro
   await menu.getByRole('button', { name: /^Repeat/ }).click();
   await rep.unit('Week').click();
   await rep.more.click();
-  await expect(menu.getByTestId('repeat-interval')).toHaveText('2');
+  await expect(menu.getByTestId('repeat-interval')).toHaveText('Every 2 weeks');
   await closeWhenPanel(a);
   await expect(menu.getByTestId('repeat-value')).toHaveText('Every 2 weeks');
   await menu.getByRole('button', { name: /^Repeat/ }).click();
   await rep.less.click();
+  await expect(menu.getByTestId('repeat-interval')).toHaveText('Every week');
   await closeWhenPanel(a);
   await expect(menu.getByTestId('repeat-value')).toHaveText('Weekly');
   await done();

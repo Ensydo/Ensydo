@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sharelink_anyone">Alle mit dem Link</string>
-    <string name="sharelink_off">Aus. Nur die Personen oben können sie öffnen.</string>
+    <string name="sharelink_off">Aus. Nur die Leute oben können sie öffnen.</string>
     <string name="sharelink_create">Link erstellen</string>
     <string name="sharelink_access">Zugriff</string>
     <string name="sharelink_view_only">Nur ansehen</string>

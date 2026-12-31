@@ -24,7 +24,7 @@
     <string name="share_security_code">Sicherheitscode</string>
     <string name="share_security_hint">Derselbe Code auf ihrem Handy (Einstellungen › Profil)? Dann ist es wirklich die Person.</string>
     <string name="share_trust_and_invite">Neuem Schlüssel vertrauen und einladen</string>
-    <string name="share_new_none">Niemand mit der bestätigten E-Mail %1$s nutzt Ensydo hier bisher.</string>
+    <string name="share_new_none">Hier nutzt noch niemand mit der bestätigten E-Mail-Adresse %1$s Ensydo.</string>
     <string name="share_new_email_desc">Die Person bekommt einen Link, um sich mit dieser Adresse zu registrieren. Danach bekommt sie die Einladung zur Liste von selbst.</string>
     <string name="share_new_email">Per E-Mail einladen</string>
     <!-- The note under Share, With people (HabitMoveDialog.svelte `note()`) -->
@@ -40,6 +40,6 @@
     <string name="habit_move_yours">Deine bisherigen Check-ins kommen als deine mit.</string>
     <string name="routine_share_stays">Bei dir bleibt sie in %1$s; die anderen legen sie ab, wo sie wollen.</string>
     <string name="habit_move_prefs">Erinnerungen und ihr Platz auf deiner Routinen-Seite bleiben deine.</string>
-    <string name="habit_move_out">Nur du siehst sie dann. Die Spur, die du jetzt siehst, kommt mit.</string>
+    <string name="habit_move_out">Nur du siehst sie dann. Der Stand, den du jetzt siehst, kommt mit.</string>
     <string name="routine_share_watch">Für %1$s sind „%2$s“ und die Check-ins dann in der App zu sehen. Abhaken oder ändern geht dort nicht.</string>
 </resources>

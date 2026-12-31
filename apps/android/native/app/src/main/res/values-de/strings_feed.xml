@@ -48,7 +48,7 @@
     <string name="history_another_list">einer anderen Liste</string>
     <string name="history_gone_task">Eine gelöschte Aufgabe</string>
     <string name="history_gone_list">Eine gelöschte Liste</string>
-    <string name="history_show_more">Mehr zeigen</string>
+    <string name="history_show_more">Mehr anzeigen</string>
     <plurals name="history_more_changes">
         <item quantity="one">1 weitere Änderung</item>
         <item quantity="other">%1$d weitere Änderungen</item>

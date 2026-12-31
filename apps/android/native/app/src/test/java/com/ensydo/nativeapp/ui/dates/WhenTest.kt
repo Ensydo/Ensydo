@@ -376,6 +376,7 @@ class WhenTest {
         compose.onNodeWithTag("repeat-custom").assertIsSelected().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("repeat-summary").assertIsDisplayed()
+        compose.onNodeWithTag("repeat-interval").assertTextEquals("Every 2 weeks")
         compose.onNodeWithTag("repeat-day-5").performClick()
         compose.onNodeWithTag("repeat-less").performClick()
         compose.onNodeWithTag("repeat-unit-month").performClick()
@@ -410,6 +411,14 @@ class WhenTest {
         compose.onNodeWithTag("repeat-left").performTextReplacement("7")
         compose.onNodeWithTag("repeat-left").performImeAction()
         assertEquals(WhenEdit.Repeat(RepeatChange.Left(7)), sent.last())
+    }
+
+    // @feature:tasks.repeat
+    @Test
+    @Config(qualifiers = "+de")
+    fun everyOneOfAUnitIsAPhraseInGerman() {
+        show(repeatCard.replace("\"interval\":2", "\"interval\":1"), WhenPage.CustomRepeat)
+        compose.onNodeWithTag("repeat-interval").assertTextEquals("Jede Woche")
     }
 
     // @feature:tasks.repeat

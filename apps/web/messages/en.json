@@ -625,7 +625,6 @@
   "unit": "Unit",
   "unit_days": "days",
   "unit_weeks": "weeks",
-  "unit_months": "months",
   "repeat_on_schedule": "On schedule",
   "repeat_after_completion": "{every} after completion",
   "repeat_mode": "Repeat from",
@@ -722,21 +721,6 @@
       "match": {
         "countPlural=one": "month",
         "countPlural=other": "months"
-      }
-    }
-  ],
-  "repeat_step_years": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "year",
-        "countPlural=other": "years"
       }
     }
   ],

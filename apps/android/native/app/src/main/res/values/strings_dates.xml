@@ -82,10 +82,6 @@
         <item quantity="one">month</item>
         <item quantity="other">months</item>
     </plurals>
-    <plurals name="repeat_step_years">
-        <item quantity="one">year</item>
-        <item quantity="other">years</item>
-    </plurals>
     <plurals name="repeat_end_after">
         <item quantity="one">After %1$d time</item>
         <item quantity="other">After %1$d times</item>
