@@ -296,6 +296,18 @@ public final class ScreenHub {
     return { driver.screen(key) }
   }
 
+  /// A screen as it is now, for one that's not to be shown; `.loading` when it can't be read in time.
+  func once<Model: Decodable & Sendable>(_ key: ScreenKey, as _: Model.Type) async -> Shown<Model> {
+    let model = ScreenModel<Model>(key, self)
+    let running = Task { await model.run() }
+    defer { running.cancel() }
+    let end = ContinuousClock.now + .seconds(5)
+    while case .loading = model.shown, .now < end, !Task.isCancelled {
+      try? await Task.sleep(for: .milliseconds(10))
+    }
+    return model.shown
+  }
+
   private func send(_ event: String, _ key: String) {
     guard let key = try? JSON(text: key) else { return }
     driver?.send(["feature": "screens", "event": .string(event), "key": key])
