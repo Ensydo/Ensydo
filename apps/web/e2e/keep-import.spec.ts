@@ -105,6 +105,54 @@ test('import from Google Keep: preview, what stays out, notes, pictures, and a s
 });
 
 // @feature:import.google-keep
+test('an import from Google Keep that was cut off is said, until the same file brought the rest', async ({
+  page,
+}) => {
+  await setUp(page, `e2e-keep-cut-${Date.now()}`);
+  const open = async () => {
+    await account(page, 'Settings');
+    await settingsTab(page, 'Import');
+    await page.getByTestId('import-source-keep').click();
+  };
+  await open();
+  const again = async () => {
+    await page.reload();
+    // (Settings is open again.)
+    await settingsTab(page, 'Import');
+    await page.getByTestId('import-source-keep').click();
+  };
+  const choose = page.getByRole('button', { name: 'Choose Google Takeout…' });
+  const cutOff = page.getByText("The last import didn't finish.");
+  await expect(choose).toBeVisible();
+  await expect(cutOff).toBeHidden();
+  const file = page.getByTestId('import-keep-file');
+  await file.setInputFiles(takeout());
+  const go = page.getByRole('button', { name: 'Bring them in' });
+  await expect(go).toBeVisible();
+  // The notes come in, but their picture is never read out of the zip: the page is closed on it.
+  await page.evaluate(() => {
+    const never = () => new Promise<never>(() => {});
+    Blob.prototype.arrayBuffer = never;
+    Blob.prototype.stream = () => new ReadableStream({ pull: never });
+  });
+  await go.click();
+  await expect(page.getByTestId('import-keep-progress')).toContainText('1');
+  await again();
+  await expect(cutOff).toBeVisible();
+
+  await file.setInputFiles(takeout());
+  await expect(go).toBeVisible();
+  await expect(cutOff).toBeHidden();
+  await go.click();
+  await expect(page.getByTestId('import-keep-done')).toContainText('0 notes. 3 were here already');
+  await again();
+  await expect(choose).toBeVisible();
+  // (The line comes a moment after the button, if it does.)
+  await page.waitForTimeout(500);
+  await expect(cutOff).toBeHidden();
+});
+
+// @feature:import.google-keep
 test(
   "phone import: no empty gap between a row's text and the button under it",
   { tag: '@visual' },
