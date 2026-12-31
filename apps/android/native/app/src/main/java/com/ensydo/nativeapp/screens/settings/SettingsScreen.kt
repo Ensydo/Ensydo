@@ -44,6 +44,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.ensydo.nativeapp.BuildConfig
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.lock.LocalLockControl
+import com.ensydo.nativeapp.lock.LockSettings
 import com.ensydo.nativeapp.reminders.HealthFix
 import com.ensydo.nativeapp.reminders.rememberTurnOnNotifications
 import androidx.compose.foundation.lazy.LazyListScope
@@ -176,6 +178,7 @@ fun SettingsScreen(
         onDetailAction = synced::detailAction,
         linkTitles = linkTitles,
         onLinkTitles = { links.set(it) },
+        appLock = LocalLockControl.current?.let { { LockSettings(it) } },
         page = page,
         setting = setting,
         onBack = onBack,
@@ -278,6 +281,8 @@ fun SettingsContent(
     /** Privacy's Titles for links on this phone (null until read), and switching it. */
     linkTitles: Boolean? = null,
     onLinkTitles: (Boolean) -> Unit = {},
+    /** Privacy's lock of the app on this phone (lock/LockSettings.kt). */
+    appLock: (@Composable () -> Unit)? = null,
     list: LazyListState = rememberLazyListState(),
     /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
@@ -287,7 +292,7 @@ fun SettingsContent(
     SearchedPage(sectionHead(page), ui, list, Route.SettingsPage(page).tag, LocalSettingsSearch.current, page) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfile, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction, onExport, profileHint, imports, feedback, ui.takeTour, ui.restartGuide, linkTitles, onLinkTitles, lost, plan)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfile, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction, onExport, profileHint, imports, feedback, ui.takeTour, ui.restartGuide, linkTitles, onLinkTitles, lost, plan, appLock)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     }

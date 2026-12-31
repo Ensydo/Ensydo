@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_lock">Ensydo sperren</string>
+    <string name="app_lock_desc">Fragt beim Öffnen der App nach deinem Fingerabdruck, Gesicht oder der PIN des Handys.</string>
+    <string name="app_lock_needs">Dieses Handy hat keine Displaysperre. Richte zuerst in den Android-Einstellungen eine PIN, ein Muster oder ein Passwort ein.</string>
+    <string name="app_lock_paused">Pausiert: Dieses Handy hat keine Displaysperre. Sobald es wieder eine hat, fragt Ensydo wieder.</string>
+    <string name="app_lock_after">Wieder fragen</string>
+    <string name="app_lock_after_desc">Wie lange, nachdem du die App verlassen hast. Nach einem Neustart des Handys oder der App fragt sie immer.</string>
+    <string name="app_lock_at_once">Sofort</string>
+    <string name="app_lock_hour">Nach 1 Stunde</string>
+    <string name="app_lock_shows">Aufgaben in Benachrichtigungen und im Widget zeigen</string>
+    <string name="app_lock_shows_desc">Aus: Eine Erinnerung sagt nur, dass es eine gibt, und das Widget bleibt leer.</string>
+    <string name="app_lock_note">Für den Fall, dass jemand anderes dein entsperrtes Handy in der Hand hat. Wer die PIN kennt oder wessen Fingerabdruck oder Gesicht darauf gespeichert ist, kann auch Ensydo öffnen. Dateien, die du in Downloads speicherst, teilst oder in einer anderen App öffnest, sind nicht geschützt, und der Benachrichtigungsverlauf von Android kann ältere Titel behalten. Deine Aufgaben sind auf diesem Handy mit und ohne Sperre verschlüsselt.</string>
+    <string name="app_lock_note_screenshots">Solange sie an ist, kannst du von Ensydo keine Screenshots machen.</string>
+    <string name="app_lock_failed">Das konnte nicht gespeichert werden. Es hat sich nichts geändert.</string>
+    <string name="app_lock_locked">Ensydo ist gesperrt</string>
+    <string name="app_lock_unlock">Entsperren</string>
+    <string name="app_lock_prompt">Ensydo entsperren</string>
+    <plurals name="app_lock_minutes">
+        <item quantity="one">Nach %d Minute</item>
+        <item quantity="other">Nach %d Minuten</item>
+    </plurals>
+</resources>

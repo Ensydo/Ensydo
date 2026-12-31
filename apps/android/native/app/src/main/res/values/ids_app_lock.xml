@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The lock's cover (lock/LockHost.kt): its own saved state beside the app's. -->
+    <item name="app_lock_cover" type="id" />
+</resources>
