@@ -42,6 +42,7 @@ struct SmartBoardView<Model: Viewed>: View {
     }
     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
     .animation(.snappy, value: page.board)
+    .addsBelow { [page, from] in page.board?.adding(below: $0, of: from) }
   }
 
   private func columns(_ board: SmartBoard) -> some View {
