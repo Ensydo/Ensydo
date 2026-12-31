@@ -64,7 +64,7 @@ public struct Undoable: Hashable, Sendable {
   public var canUndo: Bool {
     ![
       "startDone", "startLater", "guideDone", "guideDoneAway", "usageThanks", "usageClosed",
-      "draftMoved", "draftDeleted", "crashed", "routineMoved",
+      "draftMoved", "draftDeleted", "crashed", "linkUnknown", "routineMoved",
       "routineLeft", "routineUnwatched", "routineInvited", "routineInviteFailed",
     ].contains(kind)
   }

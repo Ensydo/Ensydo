@@ -145,7 +145,6 @@ struct SessionTests {
       #expect(try reads(words) == ["Buy milk"])
     }
     #expect(try reads("the shopping") == ["the shopping"])
-    #expect(await s.target(of: url) == .task(milk))
     let list = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
     // The core's code: the last 8 digits of the id in Base62.
     var bits = try #require(UInt128(list.id.replacing("-", with: ""), radix: 16))
@@ -155,8 +154,36 @@ struct SessionTests {
       bits /= 62
     }
     let there = try #require(URL(string: "https://x.org/l/\(short)"))
-    #expect(await s.target(of: there) == .list(list.id))
-    #expect(await s.target(of: try #require(URL(string: "https://x.org/t/00000000"))) == nil)
+    #expect(await s.target(of: there) == .leads(LinkTarget(.inbox)))
+    // The task over its list, and the comment it's to.
+    #expect(await s.target(of: url) == .leads(LinkTarget(.inbox, task: milk)))
+    let comment = try #require(URL(string: "\(url.absoluteString)#c-AbCd1234"))
+    #expect(await s.target(of: comment) == .leads(LinkTarget(.inbox, task: milk, comment: "AbCd1234")))
+    #expect(await s.target(of: try #require(URL(string: "https://x.org/t/00000000"))) == .unknown)
+    s.sayLinkUnknown()
+    #expect(s.undoable?.kind == "linkUnknown")
+    #expect(s.undoable?.canUndo == false)
+  }
+
+  // @feature:comments.links
+  @Test func theDemosLinkLeadsToItsComment() async throws {
+    let s = try await started()
+    let url = try #require(await s.demoCommentLink())
+    guard case .leads(let to) = await s.target(of: url) else { return #expect(Bool(false), "\(url)") }
+    let card = try await screen(s, .task(try #require(to.task)), as: TaskCard.self)
+    #expect(card.comments.first { $0.code == to.comment }?.body == "We meet at the north gate")
+  }
+
+  // @feature:views.url-links
+  @Test(arguments: [
+    ("/", .inbox), ("/today", .page(.today)), ("/routines", .page(.routines)), ("/archive", .page(.archive)),
+    ("/settings", .settings("")), ("/settings/tags", .settings("tags")), ("/tag/home", .tag("home")),
+    ("/wontdo", nil), ("/pricing", nil),
+  ] as [(String, LinkTarget.View?)])
+  func aLinkLeadsToAView(_ path: String, _ view: LinkTarget.View?) async throws {
+    let s = try await started()
+    let answer = await s.target(of: try #require(URL(string: "https://x.org\(path)")))
+    #expect(answer == view.map { .leads(LinkTarget($0)) } ?? .elsewhere)
   }
 
   @Test func onlyTheAccountsServerHasOwnLinks() throws {
