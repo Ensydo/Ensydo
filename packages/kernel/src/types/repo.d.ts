@@ -97,6 +97,19 @@ export {
 } from './repo/checklist';
 export { type FilterValues, createFilter, updateFilter } from './repo/filters';
 export {
+  type KeepInput,
+  type KeepLeftWhy,
+  type KeepLeft,
+  type KeepPreview,
+  type KeepAttach,
+  type KeepMade,
+  KEEP_MAX_NOTE_FILE,
+  KEEP_MAX_FILES,
+  isKeepNote,
+  keepPreview,
+  importKeep,
+} from './repo/keep';
+export {
   markRead,
   markSeen,
   markLooked,

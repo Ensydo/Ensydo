@@ -582,6 +582,10 @@ export const identityKeys: typeof types.identityKeys = /* @__PURE__ */ port(
   'keys.ts',
   'identityKeys',
 );
+export const importKeep: typeof types.importKeep = /* @__PURE__ */ port(
+  'repo/keep.ts',
+  'importKeep',
+);
 export const inSomeday: typeof types.inSomeday = /* @__PURE__ */ port('tasks.ts', 'inSomeday');
 export const inToday: typeof types.inToday = /* @__PURE__ */ port('tasks.ts', 'inToday');
 export const inUpcoming: typeof types.inUpcoming = /* @__PURE__ */ port('tasks.ts', 'inUpcoming');
@@ -616,6 +620,10 @@ export const isFeedbackEmail: typeof types.isFeedbackEmail = /* @__PURE__ */ por
   'isFeedbackEmail',
 );
 export const isHlc: typeof types.isHlc = /* @__PURE__ */ port('hlc.ts', 'isHlc');
+export const isKeepNote: typeof types.isKeepNote = /* @__PURE__ */ port(
+  'repo/keep.ts',
+  'isKeepNote',
+);
 export const isLegacyDerivedId: typeof types.isLegacyDerivedId = /* @__PURE__ */ port(
   'protocol.ts',
   'isLegacyDerivedId',
@@ -662,6 +670,10 @@ export const kdfFallbacks: typeof types.kdfFallbacks = /* @__PURE__ */ port(
 export const keepMovedOn: typeof types.keepMovedOn = /* @__PURE__ */ port(
   'merge.ts',
   'keepMovedOn',
+);
+export const keepPreview: typeof types.keepPreview = /* @__PURE__ */ port(
+  'repo/keep.ts',
+  'keepPreview',
 );
 export const keyBlob: typeof types.keyBlob = /* @__PURE__ */ port('keys.ts', 'keyBlob');
 export const keyRecordId: typeof types.keyRecordId = /* @__PURE__ */ port('keys.ts', 'keyRecordId');
@@ -1805,6 +1817,7 @@ export {
   ATTACHMENT_TEXT_RECORD,
   ATTACHMENT_TEXT_VERSION,
 } from './data/repo/attachments';
+export { KEEP_MAX_FILES, KEEP_MAX_NOTE_FILE } from './data/repo/keep';
 export { DEFAULT_REMINDER } from './data/repo/settings';
 export { SUBTASK_SECTIONS_SINCE } from './data/repo/subtask-sections';
 export { PRUNED, TRASH_DAYS } from './data/repo/write';

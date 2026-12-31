@@ -419,6 +419,15 @@ pub struct ItemFields {
         deserialize_with = "crate::js::present::deserialize"
     )]
     pub occurrence: Option<u32>,
+    /// Which note or task of another app it was imported from (`keep:` and the note's time in
+    /// Google Keep): a second import of the same file leaves it out.
+    #[serde(
+        default,
+        rename = "importedFrom",
+        skip_serializing_if = "Option::is_none",
+        with = "crate::js::nullable"
+    )]
+    pub imported_from: Option<Option<String>>,
     /// The IDs it had before it was moved to another list, oldest first.
     #[serde(
         default,
