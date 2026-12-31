@@ -25,18 +25,7 @@ wait 900
 tap when-done
 wait 1200
 shot no-date
-tap when-type
-wait 600
-type " "
-wait 600
-back
-wait 900
-tap when-done
-wait 1200
-shot no-date-again
-back
-wait 900
-back
+tap "Close"
 wait 1200
 tap when-chip
 wait 1200
