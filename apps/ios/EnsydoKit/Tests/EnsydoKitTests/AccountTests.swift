@@ -1299,7 +1299,7 @@ struct AccountTests {
   }
 
   /// What the authenticator app shows (RFC 6238), its HMAC by openssl: Linux's Swift has none.
-  private static func totp(_ base32: String, _ step: Int64) throws -> String {
+  static func totp(_ base32: String, _ step: Int64) throws -> String {
     let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
     var bits = "", key = ""
     for c in base32 {
