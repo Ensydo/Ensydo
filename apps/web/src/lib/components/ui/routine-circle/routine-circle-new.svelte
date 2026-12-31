@@ -14,7 +14,7 @@
 <button
   type="button"
   class={cn(
-    'group/new focus-ring text-muted-foreground flex w-full flex-1 flex-col items-center rounded-md text-xs',
+    'group/new focus-ring-inset text-muted-foreground flex w-full flex-1 flex-col items-center rounded-md text-xs',
     className,
   )}
   {...rest}
