@@ -138,8 +138,10 @@ pub fn done_on(t: &Track, date: &str) -> bool {
     t.routine.kind != Kind::Avoid && day_progress(t, date).fraction >= 1.0
 }
 
+/// A day's count; one without a readable count has none (`f64::min` would make it the most).
 fn amount_of(t: &Track, date: &str) -> f64 {
-    t.data.checkins.get(date).map_or(0.0, |d| d.count)
+    let count = t.data.checkins.get(date).map_or(0.0, |d| d.count);
+    if count.is_nan() { 0.0 } else { count }
 }
 
 fn routine_amount(h: &Obj, key: &str) -> Option<Value> {
@@ -183,7 +185,7 @@ pub fn cycle_day(h: &Obj, date: &str) -> Change {
     let t = track(h);
     let need = day_progress(&t, date).need;
     let day = t.data.checkins.get(date);
-    let done = day.map_or(0.0, |d| d.count) >= need;
+    let done = amount_of(&t, date) >= need;
     let (count, skipped, for_user) = if t.routine.kind == Kind::Chore {
         (if done { 0.0 } else { need }, false, Some(None))
     } else if done {

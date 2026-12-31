@@ -85,3 +85,17 @@ fn every_tap_writes_what_the_web_writes() {
         }
     }
 }
+
+/// A day stored without a readable count counts as none: the tap writes one step, not the most
+/// a day holds.
+#[test]
+fn a_day_without_a_count_is_an_empty_one() {
+    for day in [json!({ "skipped": true }), json!({}), json!(null)] {
+        let h = json!({
+            "id": "h",
+            "data": { "startDate": "2026-11-01", "checkins": { "2026-11-20": day } },
+        });
+        let change = js(tap_change(h.as_object().unwrap(), "2026-11-20"));
+        assert_eq!(change["count"], json!(1), "{day}");
+    }
+}
