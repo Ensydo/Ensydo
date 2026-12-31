@@ -669,9 +669,28 @@ async function expectRestored(
   const emptied = trashed(await all(to.person.engine)).filter(
     (r) => h.world.records.get(`${r.spaceId}/${r.id}`)?.ciphertext === null,
   );
+  const taken = since?.gone ?? (await h.takenOut());
+  // What another device has back of them, not sent yet or sent as a new one, has to be everywhere at
+  // the end. (Its old copy that hasn't heard of the deletion goes, and what's in the trash again.)
+  const ids = new Set(emptied.map((r) => r.id));
+  const awaited = new Set<string>();
+  for (const d of since ? [] : h.everyone.filter((x) => x !== to)) {
+    const has = await all(d.person.engine);
+    const bin = new Set(trashed(has));
+    const isBack = (r: LocalRecord) =>
+      !bin.has(r) &&
+      ((ids.has(r.id) && !r.seq) ||
+        ((fieldsOf(r).formerIds as string[] | undefined)?.some((id) => ids.has(id)) ?? false));
+    const back = has.filter(isBack);
+    const tasks = new Set<unknown>(back.map((r) => r.id));
+    const on = has.filter((r) => !bin.has(r) && !tasks.has(r.id) && tasks.has(fieldsOf(r).item));
+    for (const t of texts([...back, ...on])) awaited.add(t);
+  }
+  const words = texts(emptied);
+  for (const t of awaited) if (!words.has(t) || taken.has(t)) awaited.delete(t);
   const month = Math.max(...h.everyone.map((d) => d.player.clock.now)) - 30 * 24 * 3600_000;
   const others = {
-    gone: since?.gone ?? (await h.takenOut()).union(texts(emptied)),
+    gone: since ? taken : taken.union(words),
     twice,
     mayLack: h.mayLack,
     called: (id: string, r: LocalRecord) => h.everyone.some((d) => d.titles.has(titled(id, r))),
@@ -708,6 +727,13 @@ async function expectRestored(
   }
   await h.see(to);
   const end = await expectSettled(h, await all(to.person.engine), apart, since);
+  for (const { person, name } of h.devices) {
+    const now = texts(await all(person.engine));
+    expect(
+      [...awaited].filter((t) => !now.has(t)),
+      `back on ${name}`,
+    ).toEqual([]);
+  }
   if (!apart) expect([...doubles(end)].filter((t) => !known.twice.has(t))).toEqual([]);
 }
 
