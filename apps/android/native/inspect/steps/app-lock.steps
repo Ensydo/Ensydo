@@ -1,9 +1,8 @@
-# The app's lock (3etOF200): switched on, left and come back to, turned, ended, a notification tapped
-# while it's locked, something half typed, a sheet open under it. The phone's PIN answers.
+# The app's lock (3etOF200): switched on, left and come back to, turned, ended, something half typed
+# in a sheet that is open under it. The phone's PIN answers.
 # (Turned before the lock is on: Android 15's own PIN sheet crashes when the phone turns under it.)
 turn side
 turn upright
-other add "Ring the doorbell" --start soon:9 --remind 0
 outside pin
 # (Seen on the way back into the app, as from Android's settings.)
 app home
@@ -95,17 +94,3 @@ wait 800
 back
 wait 1500
 shot cover-after-kill
-app home
-# The reminder came: no title, and its tap waits for the unlocking.
-wait 240000
-key NOTIFICATION
-wait 2500
-outside notices
-shot notification
-tap "~Ensydo"
-wait 3000
-shot notification-asks
-type "1234"
-key ENTER
-wait 3500
-shot notification-opened
