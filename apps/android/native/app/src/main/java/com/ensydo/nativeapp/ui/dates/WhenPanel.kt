@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -137,18 +139,17 @@ fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit:
     // Opened again before it was down: what was typed the last time was dropped.
     LaunchedEffect(panel.open) { if (panel.open) typed.text = "" }
     val edit by rememberUpdatedState(onEdit)
-    // A tap beside it only closes it, and goes on with the task: a date typed by then is meant.
+    // A tap beside it only closes it, and goes on with the task: a date typed by then is meant. (Once the
+    // finger is up: one from the edge may be the back gesture, which the system takes away and which drops it.)
     if (panel.open) {
         Box(
             Modifier.fillMaxSize().testTag("when-panel-beside").pointerInput(panel) {
                 awaitEachGesture {
                     awaitFirstDown().consume()
+                    val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+                    up.consume()
                     typed.leave { edit(it) }
                     panel.close()
-                    do {
-                        val e = awaitPointerEvent()
-                        e.changes.forEach { it.consume() }
-                    } while (e.changes.any { it.pressed })
                 }
             },
         )
@@ -206,6 +207,10 @@ fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit:
                     dismiss { panel.close(); true }
                 }
                 .testTag("when-panel")
+                // On its way down a tap does nothing more.
+                .pointerInput(panel) {
+                    awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).let { e -> if (!panel.open) e.changes.forEach { it.consume() } } }
+                }
                 .clip(shape)
                 .background(c.popover, shape)
                 // (A tap between its parts isn't one beside it.)
