@@ -79,6 +79,7 @@ private struct AddButton: ViewModifier {
   }
 
   @ViewBuilder private var plus: some View {
+    let _ = Stir.look()
     if picking?.on == true || planning?.on == true {
     } else if notes {
       PlusButton("New note", drags: spot != nil) { note(from: from) } menu: { EmptyView() }
@@ -139,15 +140,23 @@ struct PlusButton<Held: View>: View {
     self.menu = menu()
   }
 
-  var body: some View {
-    Button(action: action) {
-      face.shadow(color: .black.opacity(0.22), radius: 10, y: 5)
-        .contentShape([.contextMenuPreview, .dragPreview], .circle)
+  private var way: String { UserDefaults.standard.string(forKey: "plusway") ?? "asis" }
+
+  @ViewBuilder private var pressed: some View {
+    let shown = face.shadow(color: .black.opacity(0.22), radius: 10, y: 5)
+      .contentShape([.contextMenuPreview, .dragPreview], .circle)
+    if way == "bare" {
+      shown.onTapGesture(perform: action).accessibilityElement().accessibilityAddTraits(.isButton)
+    } else {
+      Button(action: action) { shown }.buttonStyle(PlusPress())
     }
-    .buttonStyle(PlusPress())
+  }
+
+  var body: some View {
+    pressed
     // With nothing in it there's none.
     .contextMenu { menu }
-    .modifier(PlusDrags(on: drags, face: face))
+    .modifier(PlusDrags(on: drags && way != "nodrag", face: face))
     .menuOrder(.fixed)
     .accessibilityLabel(name)
     .padding(.trailing, 20)

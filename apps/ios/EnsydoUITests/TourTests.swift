@@ -1685,6 +1685,35 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  /// TRIAL, never to land: quick taps in the plus's menu.
+  @MainActor func testTrialPlusMenu() {
+    let env = ProcessInfo.processInfo.environment
+    let app = launch(
+      "-demo", "YES", "-list", "Groceries", "-stir", env["STIR"] ?? "NO", "-plusway", env["WAY"] ?? "asis")
+    see(app.descendants(matching: .any)["open Oat milk"].firstMatch, "the list")
+    for _ in 0..<(Int(env["TIMES"] ?? "") ?? 2) {
+      app.buttons["add"].press(forDuration: 1)
+      let item = app.buttons["Section"]
+      guard item.waitForExistence(timeout: 15) else {
+        print(" | the menu didn't open")
+        continue
+      }
+      look(1)
+      item.tap()
+      let took = item.waitForNonExistence(timeout: 5)
+      let touch = Touch.all.last
+      Touch.tell("Section, taken \(took)", touch)
+      for line in touch?.by ?? [] where !took || !line.hasPrefix("state 0") { print(" |   \(line)") }
+      if !took {
+        app.coordinate(withNormalizedOffset: .init(dx: 0.1, dy: 0.95)).tap()
+        _ = item.waitForNonExistence(timeout: 4)
+      }
+      let cancel = app.buttons["Cancel"]
+      if cancel.waitForExistence(timeout: 3) { cancel.tap() }
+      look(1)
+    }
+  }
+
   // @feature:tasks.add-hold-menu
   // @feature:views.kind-filter
   @MainActor func testHoldingAdd() {

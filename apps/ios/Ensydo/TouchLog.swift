@@ -81,6 +81,8 @@ enum Stir {
       var carried: Double?
       /// The longest the main thread stood still until it was let go.
       var stall = 0.0
+      /// TRIAL: who had it as it was let go or taken away.
+      var by: [String]?
     }
 
     final class Listener: UIView {
@@ -116,6 +118,14 @@ enum Stir {
       func ended(_ touch: UITouch, lifted: Bool) {
         guard let at = log.indices.last else { return }
         if lifted { log[at].lifted = CACurrentMediaTime() } else { log[at].up = touch.timestamp }
+        var by: [String] = []
+        for one in touch.gestureRecognizers ?? [] {
+          let kind = String(describing: type(of: one)).prefix(70)
+          let view = one.view.map { String(describing: type(of: $0)).prefix(50) } ?? "none"
+          by.append("state \(one.state.rawValue) \(kind) name \(one.name ?? "none") on \(view)")
+        }
+        if lifted { by += Thread.callStackSymbols.prefix(30).map { "stack \($0)" } }
+        log[at].by = by
         Stir.after()
         write()
       }
