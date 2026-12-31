@@ -1,6 +1,6 @@
 import type { CalendarOccurrence } from '@ensydo/kernel/calendar';
 import { EVENT_NOTIFY, eventNotifyOf } from '@ensydo/kernel';
-import { addDays, dayLabel, localDate, reminderLabel } from './dates';
+import { addDays, dayInText, localDate, reminderLabel } from './dates';
 import { formatTime } from './format.svelte';
 import { m } from './i18n';
 import { colorBg, colorVars, parseColor, solidClass } from './colors';
@@ -91,7 +91,7 @@ const hm = (ms: number) => {
 export function eventTime(e: CalendarOccurrence, day = localDate()): string {
   if (e.allDay) {
     const last = addDays(e.end as string, -1);
-    return last > day ? m.schedule_until({ day: dayLabel(last, day) }) : m.schedule_all_day();
+    return last > day ? m.schedule_until({ day: dayInText(last, day) }) : m.schedule_all_day();
   }
   const start = e.start as number;
   const end = e.end as number;

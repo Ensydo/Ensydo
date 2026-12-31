@@ -3083,6 +3083,7 @@
   "filter_kind_all": "Show all types",
   "filter_kind_hide": "Hide {name}",
   "filter_kind_show": "Show {name}",
+  "filter_you": "You",
   "filter_not_you": "Not you",
   "filter_assignee_any": "Assigned",
   "filter_exclude_hint": "Choose again to leave them out",
