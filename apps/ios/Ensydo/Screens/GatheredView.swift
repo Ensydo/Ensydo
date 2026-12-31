@@ -168,10 +168,10 @@ struct GatheredView: View {
 
   @ViewBuilder private var mark: some View {
     switch what {
-    case .assigned: Glyph(.assigned, 30).foregroundStyle(Tone.pin)
-    case .anytime: Glyph(.area, 30).foregroundStyle(Tone.anytime)
-    case .someday: Glyph(.someday, 30).foregroundStyle(Tone.someday)
-    case .notes: Glyph(.description, 30).foregroundStyle(Tone.notes)
+    case .assigned: Glyph(.assigned, 30).foregroundStyle(Tone.view("assigned"))
+    case .anytime: Glyph(.area, 30).foregroundStyle(Tone.view("anytime"))
+    case .someday: Glyph(.someday, 30).foregroundStyle(Tone.view("someday"))
+    case .notes: Glyph(.description, 30).foregroundStyle(Tone.view("notes"))
     case .tag:
       Glyph(.tag, 30).foregroundStyle(
         model.shown.model?.tagColor.map { Tints.color($0.color) } ?? Tone.mutedForeground)
