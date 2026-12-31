@@ -1,3 +1,9 @@
+<script module lang="ts">
+  import { part } from '#lib/lazy.svelte.js';
+
+  const reauthPart = part(() => import('#lib/components/app/ReauthDialog.svelte'));
+</script>
+
 <script lang="ts">
   import { syncStatus } from '#lib/trial-status.js';
   import { billing } from '#lib/billing.svelte.js';
@@ -9,7 +15,8 @@
   import LogoutDialog from '#lib/components/app/LogoutDialog.svelte';
   import AppHandoffDialog from '#lib/components/app/AppHandoffDialog.svelte';
   import DeviceLinkDialog from '#lib/components/app/DeviceLinkDialog.svelte';
-  import ReauthDialog from '#lib/components/app/ReauthDialog.svelte';
+  import Lazy from '#lib/components/app/Lazy.svelte';
+  import { reauth } from '#lib/reauth.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import Guard from '#lib/components/app/Guard.svelte';
   import { isBundled, isDesktop } from '#lib/native/platform.js';
@@ -17,7 +24,6 @@
   import { hiddenSince } from '#lib/visibility.js';
   import { reportError } from '#lib/report.js';
   import { reloadOnUpdate, resetApp } from '#lib/update.js';
-  import { part } from '#lib/lazy.svelte.js';
   import type { Component } from 'svelte';
   import { MOTION, reducedMotion } from '#lib/motion.svelte.js';
   import { play, type Playing } from '#lib/motion/runtime/play.js';
@@ -339,7 +345,10 @@
 
   <LogoutDialog />
   <DeviceLinkDialog />
-  <ReauthDialog />
+  <!-- (Its part didn't load: as if it was closed, or whoever asked would wait for ever.) -->
+  <Lazy part={reauthPart} when={reauth.asking} keys={{ cancel: () => reauth.done(false) }}>
+    {#snippet children(ReauthDialog: Component)}<ReauthDialog />{/snippet}
+  </Lazy>
   <AppHandoffDialog />
   {#if JoinAsk}<JoinAsk />{/if}
 </Guard>

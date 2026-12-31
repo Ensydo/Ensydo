@@ -47,6 +47,21 @@ describe('withReauth', () => {
     expect(await both).toEqual([1, 2]);
   });
 
+  it('asks where the change says, not in the dialog', async () => {
+    const run = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new ReauthRequiredError())
+      .mockResolvedValueOnce('saved');
+    expect(await withReauth(run, async () => !reauth.asking)).toBe('saved');
+    await expect(
+      withReauth(
+        () => Promise.reject(new ReauthRequiredError()),
+        async () => false,
+      ),
+    ).rejects.toBeInstanceOf(ReauthCancelled);
+    expect(reauth.asking).toBe(false);
+  });
+
   it('passes other errors on without asking', async () => {
     await expect(withReauth(() => Promise.reject(new Error('offline')))).rejects.toThrow('offline');
     expect(reauth.asking).toBe(false);
