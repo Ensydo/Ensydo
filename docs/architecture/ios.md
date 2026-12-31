@@ -56,6 +56,8 @@ Calendars by link are fetched by the phone itself, never through the server (`Ca
 
 ## Words in files
 
+**Links** (`TaskLinks.swift`): the core says what a link of our own leads to, the kit whether it's here, and `RootView` opens it: a view, a list, a tag, a routine, a page of Settings, or a card at one of its comments, over the list the task is in. A half-written form isn't lost to it; the link waits. A link to something that isn't here says so. Links from outside the app arrive as a user activity, which iOS sends only with associated domains ([the roadmap](../ios-roadmap.md), step 4); until then a test starts the app with `-link`.
+
 `FileTexts.swift` reads the attachments of an open card that the core says are unread, for [search](attachments.md): downloaded and decrypted one at a time, loaded into memory, the plaintext file deleted at once, and the text given to the core. Text files and drawings are read in the kit; PDFs with PDFKit and the words in pictures and scanned pages with Vision, all on the device (`FileEyes.swift`). Pictures are decoded in the app only in everyday formats, told by their content (`Everyday`), as for the tiles. A file that ends the app is started twice at most, counted by its id in the user defaults.
 
 ## Files that wait

@@ -424,6 +424,7 @@ extension Words {
     case "sectionDeleted": String(localized: "Section deleted")
     case "calendarRemoved": String(localized: "Calendar removed")
     case "taskMade": String(localized: "Task added to the Inbox")
+    case "linkUnknown": String(localized: "That list or task isn’t shared with you, or it’s gone.")
     case "commentDeleted": String(localized: "Comment deleted")
     case "fileRemoved": String(localized: "Attachment removed")
     case "lineDeleted": String(localized: "Checklist item deleted")
