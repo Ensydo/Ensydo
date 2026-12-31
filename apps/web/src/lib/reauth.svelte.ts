@@ -29,14 +29,20 @@ export class ReauthCancelled extends Error {
   override name = 'ReauthCancelled';
 }
 
-/** Runs `run`; asked to sign in again first, asks the user and runs it once more. */
-export async function withReauth<T>(run: () => Promise<T>): Promise<T> {
+/**
+ * Runs `run`; asked to sign in again first, asks the user and runs it once more. `ask`: a dialog
+ * that's open already asks in its own place (ReauthForm in it) instead of ReauthDialog over it.
+ */
+export async function withReauth<T>(
+  run: () => Promise<T>,
+  ask: () => Promise<boolean> = () => reauth.ask(),
+): Promise<T> {
   try {
     return await run();
   } catch (err) {
     if (!(err instanceof ReauthRequiredError)) throw err;
   }
-  if (!(await reauth.ask())) throw new ReauthCancelled();
+  if (!(await ask())) throw new ReauthCancelled();
   return run();
 }
 

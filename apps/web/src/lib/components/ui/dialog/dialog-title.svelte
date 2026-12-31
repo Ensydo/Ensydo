@@ -8,8 +8,11 @@
     variant,
     ...restProps
   }: DialogPrimitive.TitleProps & {
-    /** `large`: over a whole editor or page; `quiet`: a small label over the one field */
-    variant?: 'large' | 'quiet';
+    /**
+     * `large`: over a whole editor or page; `step`: the same over a step of a
+     * flow, on two lines when it's long; `quiet`: a small label over the one field
+     */
+    variant?: 'large' | 'step' | 'quiet';
   } = $props();
 </script>
 
@@ -19,6 +22,7 @@
   class={cn(
     'text-base leading-none font-medium',
     variant === 'large' && 'text-lg font-semibold title-lg',
+    variant === 'step' && 'text-lg leading-tight font-semibold text-balance title-lg',
     variant === 'quiet' && 'text-muted-foreground text-sm font-semibold',
     className,
   )}

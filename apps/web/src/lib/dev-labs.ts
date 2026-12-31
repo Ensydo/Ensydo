@@ -32,6 +32,11 @@ export const devLabs = [
     desc: "Local mode on a phone whose Keystore can't open the kept key: the recovery key, once.",
   },
   {
+    href: resolve('/dev/two-step'),
+    name: 'Two-factor setup lab',
+    desc: 'Setting up two-factor authentication step by step, on made-up data.',
+  },
+  {
     href: resolve('/dev/motion'),
     name: 'Motion lab',
     desc: 'Animations on demo data: slowed down, paused, recorded frame by frame.',
