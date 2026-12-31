@@ -139,7 +139,7 @@ export const contentFixtures: Fixture[] = [
       who: { mode: 'turns', members: [id(50), id(51)], person: null, x: 1 },
       createdBy: id(50),
       formerIds: [id(60), id(61)],
-      broughtAt: { name: { t: hlc(28), fields: { at: hlc(26), later: 'kept' } } },
+      broughtAt: { name: { t: hlc(28), fields: { at: hlc(26), over: hlc(25), later: 'kept' } } },
     },
   }),
   payload('habit-nulls', {

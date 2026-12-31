@@ -5,6 +5,9 @@
 //! found what a move left behind.
 
 mod join;
+mod later;
+
+pub use later::later_written;
 
 use crate::sorted::{CollectSorted as _, sort_shared};
 use std::borrow::Cow;
@@ -224,20 +227,38 @@ fn brought_at(written: &str, newest: &str) -> Option<String> {
 /// The field of a task or comment that says when values brought over to it were written: per
 /// field an entry with the time the value got in the copy and, as `at`, when it was written. It
 /// holds as long as the value has that time, so whatever is written to the field later ends it.
+/// `over`: when the value it replaced there was written ([`later_written`]); none where the copy
+/// had no value, or from an app that didn't note it yet.
 pub(crate) const BROUGHT_AT: &str = "broughtAt";
 
 /// The entry of [`BROUGHT_AT`] for a value with the time `t` in the copy.
-fn brought_entry(t: &str, written: &str) -> Value {
-    json!({ "t": t, "fields": { "at": written } })
+fn brought_entry(t: &str, written: &str, over: Option<&str>) -> Value {
+    match over {
+        Some(over) => json!({ "t": t, "fields": { "at": written, "over": over } }),
+        None => json!({ "t": t, "fields": { "at": written } }),
+    }
+}
+
+/// What the entry of [`BROUGHT_AT`] for a value says. Entries merge property by property, so one
+/// written by an app that doesn't know a property leaves the one of an earlier entry in place:
+/// only what has the entry's own time is about this value.
+fn noted(p: &Obj, name: &str, property: &str) -> Option<String> {
+    let entry = fields_of(p).get(BROUGHT_AT)?.get(name)?.as_object()?;
+    let t = time_of(p, name);
+    if entry.get("t")?.as_str()? != t || time_of(entry, property) != t {
+        return None;
+    }
+    Some(str_field(fields_of(entry), property)?.to_owned())
 }
 
 /// When a value that was brought over was written (`broughtAt`), `None` for any other.
 fn brought(p: &Obj, name: &str) -> Option<String> {
-    let entry = fields_of(p).get(BROUGHT_AT)?.get(name)?;
-    if entry.get("t")?.as_str()? != time_of(p, name) {
-        return None;
-    }
-    Some(entry.get("fields")?.get("at")?.as_str()?.to_owned())
+    noted(p, name, "at")
+}
+
+/// When a value was written, brought over or not; '' for one never set.
+fn written_at(p: &Obj, name: &str) -> String {
+    brought(p, name).unwrap_or_else(|| time_of(p, name))
 }
 
 /// The oldest time of a payload's values (entries aside, which have their own). In a copy whose
@@ -450,13 +471,16 @@ pub fn merge_into_moved(
             if strategy != Some(Strategy::Text)
                 && let Some(at) = &at
             {
-                marks.insert(name.clone(), brought_entry(at, &written));
+                let over = theirs.map(|_| written_at(copy, name));
+                marks.insert(name.clone(), brought_entry(at, &written, over.as_deref()));
             }
             changes.push((name.clone(), Some(next)));
             times.push_back(at);
         } else if newer && strategy != Some(Strategy::Text) {
             // The same value, written again later: an edit from in between doesn't win over it.
-            marks.insert(name.clone(), brought_entry(&their_time, &written));
+            let over = noted(copy, name, "over");
+            let entry = brought_entry(&their_time, &written, over.as_deref());
+            marks.insert(name.clone(), entry);
         }
     }
     // The IDs of copies joined into it (`join`), which a move of it elsewhere didn't know: what's
@@ -769,7 +793,9 @@ pub(crate) async fn move_brought_comment<St: StorageAdapter, T: Transport, Sh: S
     // Another device may have made it already: one record, merged.
     engine
         .write(&target, |cur| match cur {
-            Some(cur) if type_of(cur) == "comment" => Ok(merge_payloads(cur, &next, None)?),
+            Some(cur) if type_of(cur) == "comment" => {
+                Ok(engine.later_written(merge_payloads(cur, &next, None)?, cur, &next)?)
+            }
             _ => Ok(next.clone()),
         })
         .await?;
