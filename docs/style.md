@@ -47,6 +47,8 @@ exception. Headings:
 
 - **Section label** (over a group of rows or settings): `section-label` (xs, medium, wide tracking,
   uppercase, muted). Not `font-semibold`, not a size of its own.
+- **Quiet title in sentence case** (a Settings group, "You often buy" under a shopping list):
+  `settings-title` (13 px, medium, muted), as the phone apps' label.
 - **Dialog title**: the ui `Dialog.Title` as it is (`text-base font-medium`); editors don't make
   theirs smaller or bolder.
 - **`<h3>` inside a panel**: `text-sm font-medium`.

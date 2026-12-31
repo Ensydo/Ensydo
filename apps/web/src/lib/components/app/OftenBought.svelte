@@ -54,7 +54,7 @@
 
 {#if titles.length}
   <section class="mt-6 px-2" aria-labelledby="often-bought" data-testid="often-bought">
-    <h2 id="often-bought" class="section-label mb-2">{m.often_bought()}</h2>
+    <h2 id="often-bought" class="settings-title mb-2">{m.often_bought()}</h2>
     <div class="flex flex-wrap gap-2">
       {#each titles as title (title)}
         <Chip
