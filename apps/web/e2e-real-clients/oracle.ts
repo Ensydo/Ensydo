@@ -1,3 +1,5 @@
+import { MERGE_STRATEGIES } from '@ensydo/kernel';
+
 import {
   checklist,
   commentKey,
@@ -254,7 +256,8 @@ export class Oracle {
     for (const [name, stamp, value] of pieces(p)) {
       const at = `${r.id} ${name}`;
       const was = this.#fields.get(at);
-      if (!was || stamp > was.stamp) this.#fields.set(at, { ...base, stamp, value });
+      if (!was || outdone(p, name, was, { stamp, value }))
+        this.#fields.set(at, { ...base, stamp, value });
       else if (stamp === was.stamp && (base.out || d.name !== was.device)) was.out = true;
     }
     if (!key) return;
@@ -416,7 +419,7 @@ export class Oracle {
         continue;
       }
       const [, stamp, value] = pieces(now.payload!).find(([n]) => n === name) ?? [name, '', ''];
-      if (stamp < s.stamp)
+      if (outdone(now.payload!, name, { stamp, value }, s))
         problems.push(
           `${s.on}: lost ${name} = ${s.value} (${s.stamp}, ${s.device}), it's ${value} (${stamp})`,
         );
@@ -497,6 +500,22 @@ export class Oracle {
 
 /** Texts of both may be put together under one time: their lines are checked by token */
 const MERGED = new Set(['body', 'broughtAt', 'formerIds']);
+
+/**
+ * Whether `b` is the one that stays of a field's two values: the newer one, but the larger one
+ * where the merge keeps that, whichever was written last (merge.rs, `max`).
+ */
+function outdone(
+  p: Payload,
+  name: string,
+  a: { stamp: string; value: string },
+  b: { stamp: string; value: string },
+) {
+  const strategies: Record<string, Record<string, string>> = MERGE_STRATEGIES;
+  if (strategies[p.type]?.[name] === 'max' && Number(a.value) !== Number(b.value))
+    return Number(a.value) < Number(b.value);
+  return a.stamp < b.stamp;
+}
 
 /** What has a time of its own in a record: a field, or one of a checklist line, a day, a file */
 function pieces(p: Payload): [name: string, stamp: string, value: string][] {

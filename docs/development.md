@@ -208,7 +208,8 @@ later change of the same task would bring back what an app had dropped). Then ev
 checks that
 
 - every device, and a fresh sign-in, holds the same;
-- each value is the newest one any device had stored, and nothing stored is gone;
+- each value is the newest one any device had stored (the largest, where the merge keeps that), and
+  nothing stored is gone;
 - nobody holds what was never shared with them, or what was written after they were taken out;
 - each person has one Inbox, the same on all their devices, also after a new sign-in, and what was
   quick-added is there, never in somebody else's list;
