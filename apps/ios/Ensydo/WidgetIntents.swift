@@ -22,7 +22,7 @@ enum WidgetAsks {
 /// A task's box. iOS runs a `LiveActivityIntent` in the app's process, which it starts for it in the
 /// background; any other intent of a widget would run in the widget's.
 /// https://developer.apple.com/documentation/appintents/liveactivityintent
-nonisolated struct TickOffIntent: LiveActivityIntent {
+struct TickOffIntent: LiveActivityIntent {
   static let title: LocalizedStringResource = "Complete a task"
   /// Only the widget's: it means nothing in Shortcuts.
   static let isDiscoverable = false
@@ -55,7 +55,7 @@ nonisolated struct TickOffIntent: LiveActivityIntent {
 }
 
 /// "Today" at the widget's top.
-nonisolated struct OpenTodayIntent: AppIntent {
+struct OpenTodayIntent: AppIntent {
   static let title: LocalizedStringResource = "Open Today"
   static let isDiscoverable = false
   static let openAppWhenRun = true
@@ -67,7 +67,7 @@ nonisolated struct OpenTodayIntent: AppIntent {
 }
 
 /// The widget's plus.
-nonisolated struct NewTaskIntent: AppIntent {
+struct NewTaskIntent: AppIntent {
   static let title: LocalizedStringResource = "New task"
   static let isDiscoverable = false
   static let openAppWhenRun = true
@@ -79,7 +79,7 @@ nonisolated struct NewTaskIntent: AppIntent {
 }
 
 /// A task's name.
-nonisolated struct OpenTaskIntent: AppIntent {
+struct OpenTaskIntent: AppIntent {
   static let title: LocalizedStringResource = "Open a task"
   static let isDiscoverable = false
   static let openAppWhenRun = true
