@@ -809,7 +809,10 @@ pub async fn turn_on_shopping<St: StorageAdapter, T: Transport, Sh: Shell>(
         .items()
         .filter_map(|(id, p)| {
             let f = fields_of(p);
-            let in_one = str_field(f, "section").is_some_and(|s| live.contains(s));
+            // One whose record isn't here yet counts: another device put it there, and only a part
+            // of what it sent has come.
+            let in_one = str_field(f, "section")
+                .is_some_and(|s| live.contains(s) || !shop.records.iter().any(|r| r.id == s));
             (to_buy(f) && !truthy(f.get("completedAt")) && !in_one)
                 .then(|| (id.to_owned(), f.clone()))
         })
