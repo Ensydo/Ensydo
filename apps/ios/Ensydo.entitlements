@@ -9,6 +9,8 @@
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)com.ensydo.ios</string>
+		<!-- What the Today widget shows. After the app's own, which is the default. -->
+		<string>$(AppIdentifierPrefix)com.ensydo.ios.glance</string>
 	</array>
 </dict>
 </plist>

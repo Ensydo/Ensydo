@@ -162,7 +162,7 @@ export const FEATURES: Feature[] = [
   { id: 'capture.quick-add-over-apps', title: 'Quick add over other apps, typed or spoken, also from selected text and the lock screen (Android)', web: 'done', android: 'done', ios: 'n/a:iOS lets no app open over another; the share sheet takes text from other apps' },
   { id: 'capture.quick-settings-tile', title: 'Quick Settings tile that opens quick add (Android)', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
   { id: 'capture.share-target', title: 'Share text, links or pictures from another app into Ensydo to save them as a task', web: 'done', android: 'done', ios: 'done' },
-  { id: 'capture.today-widget', title: 'Home screen widget with today\'s and overdue tasks: tick off, open, add (Android)', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
+  { id: 'capture.today-widget', title: 'Home screen widget with today\'s and overdue tasks: tick off, open, add (Android and iOS)', web: 'done', android: 'done', ios: 'done' },
   { id: 'capture.watch', title: 'See Today, Upcoming and the Inbox on a Wear OS watch, add tasks and tick them off there (Android)', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
   // Android: photos, files and drawings go with a comment and show under it; the paperclip also takes a photo or scans a document, and a picture of one's own comment can be edited.
   { id: 'comments.add', title: 'Comment on a task, with files and drawings', web: 'done', android: 'done', ios: 'done' },
