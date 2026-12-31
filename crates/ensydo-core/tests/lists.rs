@@ -22,9 +22,10 @@ use ensydo_core::screens::views::ViewKind;
 use ensydo_core::screens::{Event as ScreensEvent, Language, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
+use ensydo_kernel::js::stringify;
 use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
-use ensydo_types::payload::{NotifyLevel, ViewType};
+use ensydo_types::payload::{NotifyLevel, ViewType, parse_payload};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -769,7 +770,7 @@ fn edit_sets_the_description_and_the_screen_shows_it() {
     assert_eq!(w.fields("l1")["description"], "");
     assert!(w.screen(&key).get("description").is_none());
 
-    // `null` clears it.
+    // `null` clears it, to the same.
     w.lists(ListsEvent::Edit {
         now: NOON,
         id: "l1".into(),
@@ -780,7 +781,9 @@ fn edit_sets_the_description_and_the_screen_shows_it() {
         was: None,
         marked: None,
     });
-    assert!(w.fields("l1")["description"].is_null());
+    assert_eq!(w.fields("l1")["description"], "");
+    let json = stringify(&Value::Object(w.records["l1"].payload.clone().unwrap()));
+    assert!(parse_payload(&json, NOON).is_ok(), "{json}");
     assert!(w.screen(&key).get("description").is_none());
 }
 

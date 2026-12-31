@@ -133,8 +133,8 @@ pub enum Event {
             skip_serializing_if = "Option::is_none"
         )]
         color: Option<Option<String>>,
-        /// Its description as markdown, `null` for none; missing keeps it. The web's field saves
-        /// what it holds, an emptied one as `""`.
+        /// Its description as markdown, `null` for none (stored as `""`, as the web's field saves
+        /// an emptied one); missing keeps it.
         #[serde(
             default,
             deserialize_with = "given",
@@ -1114,7 +1114,8 @@ async fn run(
                 changes.insert("icon".into(), or_null(icon));
             }
             if let Some(description) = description {
-                changes.insert("description".into(), or_null(description));
+                let description = description.unwrap_or_default();
+                changes.insert("description".into(), description.into());
             }
             match was {
                 Some(was) => update_list_typed(engine, &id, changes, &was).await,
