@@ -97,6 +97,67 @@ extension AddedFrom: Identifiable {
   public func dropped(before to: Int, of rows: [String], in group: AddGroup) -> AddedFrom {
     .group(group, beside: .at(to, of: rows), of: self)
   }
+
+  /// Where the next one goes once `added` is there: below it, or they'd end up the wrong way round.
+  /// Above a task they do that by themselves.
+  // @feature:tasks.add-again
+  public func next(after added: String) -> AddedFrom {
+    let below = Beside(id: added, before: false)
+    switch self {
+    case .group(let group, let beside?, let page) where !beside.before:
+      return .group(group, beside: below, of: page)
+    case .place(var place, let list) where place.beside?.before == false:
+      place.beside = below
+      return .place(place, list: list)
+    default: return self
+    }
+  }
+
+  // @feature:keys.new-task
+  /// A new task right below `task`, which is in one of these groups of this page. Nil: it's in none,
+  /// or in one without a place for new tasks.
+  func below(_ task: String, in groups: [(AddGroup?, [TaskRow])]) -> AddedFrom? {
+    for (group, rows) in groups {
+      guard let at = rows.firstIndex(where: { $0.id == task }) else { continue }
+      return group.map { dropped(before: at + 1, of: rows.map(\.id), in: $0) }
+    }
+    return nil
+  }
+}
+
+// @feature:keys.new-task
+/// A page that can say where a new task goes for it to be right below one of its own.
+extension ListScreen {
+  public func adding(below task: String, folded: Set<String>) -> AddedFrom? {
+    let lines = lines(folded: folded)
+    guard let at = lines.firstIndex(where: { $0.row?.id == task }) else { return nil }
+    return adding(before: at + 1, of: lines)
+  }
+}
+
+extension Today {
+  public func adding(below task: String) -> AddedFrom? {
+    AddedFrom.today.below(
+      task,
+      in: [(.pinned, pinned), (.overdue, overdue)] + groups.map { (AddGroup($0.key), $0.rows) }
+        + [(.evening, evening)])
+  }
+}
+
+extension Upcoming {
+  public func adding(below task: String) -> AddedFrom? {
+    AddedFrom.upcoming.below(
+      task,
+      in: [(.pinned, pinned)] + groups.map { (AddGroup($0), $0.rows) }
+        + parts.map { (AddGroup($0.key), $0.rows) })
+  }
+}
+
+extension Gathered {
+  public func adding(below task: String, of page: AddedFrom) -> AddedFrom? {
+    page.below(
+      task, in: groups.map { ($0.key.kind == "earlier" ? nil : AddGroup($0.key), $0.rows) })
+  }
 }
 
 extension ListScreen {
@@ -148,6 +209,15 @@ extension Board {
     return .place(
       AddPlace(section: column.key.id, beside: options.sort == "manual" ? beside : nil), list: id)
   }
+
+  // @feature:keys.new-task
+  public func adding(below task: String) -> AddedFrom? {
+    for column in columns {
+      guard let at = column.cards.firstIndex(where: { $0.id == task }) else { continue }
+      return adding(in: column, before: column.cards.dropFirst(at + 1).first?.id)
+    }
+    return nil
+  }
 }
 
 extension SmartBoard {
@@ -159,5 +229,14 @@ extension SmartBoard {
     return page.dropped(
       before: next.flatMap(cards.firstIndex) ?? cards.count, of: cards,
       in: column.group.map(AddGroup.init) ?? .evening)
+  }
+
+  // @feature:keys.new-task
+  public func adding(below task: String, of page: AddedFrom) -> AddedFrom? {
+    for column in columns {
+      guard let at = column.cards.firstIndex(where: { $0.id == task }) else { continue }
+      return adding(in: column, before: column.cards.dropFirst(at + 1).first?.id, of: page)
+    }
+    return nil
   }
 }
