@@ -101,11 +101,13 @@ fun WhenSheet(
     /** Works out the "Add custom…" reminder's wheel (the core's `reminder_other`); null: not offered. */
     other: OtherSource? = null,
     full: Boolean = false,
+    /** What its field starts with: words the panel had that it couldn't set. */
+    words: String = "",
 ) {
     val open = visible && model != null
     val held = rememberHeld(open, model)
     EnsydoSheet(visible = open, onDismiss = onDismiss) {
-        if (held != null) WhenContent(held, first, onEdit, onDismiss, Modifier, read, other, full)
+        if (held != null) WhenContent(held, first, onEdit, onDismiss, Modifier, read, other, full, words)
     }
 }
 
@@ -120,8 +122,9 @@ internal fun WhenContent(
     read: (suspend (String) -> WhenReading?)? = null,
     other: OtherSource? = null,
     full: Boolean = false,
+    words: String = "",
 ) {
-    Column(modifier.testTag("due-editor")) { whenPages(m, first, onEdit, read, other, full)(SheetNav(null, onDismiss, onDismiss)) }
+    Column(modifier.testTag("due-editor")) { whenPages(m, first, onEdit, read, other, full, words)(SheetNav(null, onDismiss, onDismiss)) }
 }
 
 /** The typed date's field: its [text], and what that was [read] as (with the text it's of). */
@@ -152,7 +155,7 @@ internal class TypedDate(text: String) {
 }
 
 @Composable
-internal fun rememberTypedDate(): TypedDate = rememberSaveable(saver = Saver<TypedDate, String>({ it.text }, { TypedDate(it) })) { TypedDate("") }
+internal fun rememberTypedDate(words: String = ""): TypedDate = rememberSaveable(saver = Saver<TypedDate, String>({ it.text }, { TypedDate(it) })) { TypedDate(words) }
 
 /**
  * The start in one tap: a date typed in words ([reader]), whose reading takes the quick days' place
