@@ -32,6 +32,8 @@ features=panic-probe
 CARGO_PROFILE_RELEASE_STRIP=false cargo build --locked --quiet --release --target "$target" -p ensydo-wasm --features "$features"
 # shellcheck disable=SC2086 # $app is a list of flags on purpose
 wasm-bindgen --target web $app --out-dir target/shim-pkg "$dir/$target/release/ensydo_wasm.wasm"
+# The words of a shopping list, which the apps load only for one: beside the kernel that reads them.
+cp ensydo-kernel/data/shopping-words.txt target/shim-pkg/shopping-words.txt
 
 # Text into the WASM by the engine's own copy (encodeInto) instead of wasm-bindgen's loop over each
 # character: 700 characters took 1.5 µs, now 0.05 (Node 24), and every record that crosses is some.

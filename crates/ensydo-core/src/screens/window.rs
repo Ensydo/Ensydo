@@ -589,6 +589,8 @@ pub fn json(screen: &Screen, window: Window) -> Option<serde_json::Result<String
             tour: l.tour,
             link: l.link,
             notebook: l.notebook,
+            shopping: l.shopping,
+            often: l.often.clone(),
         })),
         Screen::View(v) => Screen::View(Box::new(ViewScreen {
             groups: Vec::new(),

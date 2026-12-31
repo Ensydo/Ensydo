@@ -253,7 +253,13 @@ pub(super) fn build_with(
         parts
             .into_iter()
             .enumerate()
-            .filter(|(i, p)| *i > 0 || !has_sections || !p.1.is_empty())
+            .filter(|(i, p)| {
+                // (A shopping list's group shows once something is in it.)
+                let group = i
+                    .checked_sub(1)
+                    .and_then(|i| sections.get(i)?.group.as_ref());
+                !p.1.is_empty() || !has_sections || (*i > 0 && group.is_none())
+            })
             .map(|(_, (section, mut cards))| {
                 let at: BTreeMap<&str, usize> = if config.sort == Sorting::Manual {
                     at_open.clone()

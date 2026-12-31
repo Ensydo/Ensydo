@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::Cx;
-use super::list::sections_of;
+use super::list::{is_shopping, sections_of};
 use super::start::{Started, tour_lists};
 
 /// Tasks with a time it takes before Calendar is offered (`CALENDAR_TIMED`).
@@ -188,9 +188,10 @@ pub fn build(
                 !board
                     && list.is_some_and(|l| {
                         own_list(l)
-                            && v.all_lists
-                                .get(l)
-                                .is_some_and(|l| sections_of(&l.fields).len() >= BOARD_SECTIONS)
+                            && v.all_lists.get(l).is_some_and(|l| {
+                                !is_shopping(&l.fields)
+                                    && sections_of(&l.fields).len() >= BOARD_SECTIONS
+                            })
                     })
             }
             OfferId::Lists => {

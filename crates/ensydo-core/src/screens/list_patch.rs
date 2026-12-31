@@ -166,6 +166,8 @@ fn patchable<'a>(
         || o.done_mode != DoneMode::Off
         || o.notes
         || model.notebook
+        // Its groups come and go with what's in them, and so does what's often bought.
+        || model.shopping
     {
         return None;
     }

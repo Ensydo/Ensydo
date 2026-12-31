@@ -1043,6 +1043,7 @@ fn parts_by_section_pinned_then_no_section_then_every_section_then_completed() {
         Some(list::PartHead::Section {
             id: "s3".into(),
             name: "Empty".into(),
+            group: None,
             first: false,
             last: true,
             plus: true,

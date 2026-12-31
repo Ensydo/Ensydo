@@ -1,9 +1,7 @@
 //! Shopping lists: `ensydo-kernel`'s `repo::shopping`.
 
-use std::rc::Rc;
-
 use ensydo_kernel::repo::shopping;
-use ensydo_kernel::shopping::Words;
+use ensydo_kernel::shopping::{Words, word_list};
 use wasm_bindgen::prelude::*;
 
 use super::repo::{on, run, strings_out, time_ms};
@@ -13,9 +11,9 @@ use crate::convert::{json_in, json_out};
 /// `setShoppingWords(engine, words, german)`: the word list's text.
 #[wasm_bindgen(js_name = "repo_shopping__setShoppingWords")]
 pub fn set_shopping_words(engine: &SyncEngineJs, words: &str, german: bool) {
-    engine
-        .engine()
-        .set_shopping_words(Rc::new(Words::parse(words)), german);
+    let words = Words::parse(words);
+    engine.engine().set_german(german);
+    engine.engine().set_shopping_words(word_list(|| words));
 }
 
 /// `sortShopping(engine, listId?)`
@@ -61,26 +59,32 @@ pub fn undo_shopping_on(
     }))
 }
 
-/// `turnOffShopping(engine, listId)`
+/// `turnOffShopping(engine, listId, now?)`: what it did, for `undoShoppingOff`.
 #[wasm_bindgen(js_name = "repo_shopping__turnOffShopping")]
-pub fn turn_off_shopping(engine: &SyncEngineJs, list_id: String) -> js_sys::Promise {
+pub fn turn_off_shopping(engine: &SyncEngineJs, list_id: String, now: &JsValue) -> js_sys::Promise {
+    let now = time_ms(now);
     run(engine, |e| async move {
-        shopping::turn_off_shopping(&e, &list_id)
+        let done = shopping::turn_off_shopping(&e, &list_id, now)
             .await
             .map_err(on(&e))?;
-        Ok(JsValue::UNDEFINED)
+        Ok(json_out(&done).unwrap_or(JsValue::NULL))
     })
 }
 
-/// `undoShoppingOff(engine, listId)`
+/// `undoShoppingOff(engine, listId, done)`
 #[wasm_bindgen(js_name = "repo_shopping__undoShoppingOff")]
-pub fn undo_shopping_off(engine: &SyncEngineJs, list_id: String) -> js_sys::Promise {
-    run(engine, |e| async move {
-        shopping::undo_shopping_off(&e, &list_id)
+pub fn undo_shopping_off(
+    engine: &SyncEngineJs,
+    list_id: String,
+    done: &JsValue,
+) -> Result<js_sys::Promise, JsValue> {
+    let done = json_in(done)?;
+    Ok(run(engine, |e| async move {
+        shopping::undo_shopping_off(&e, &list_id, &done)
             .await
             .map_err(on(&e))?;
         Ok(JsValue::UNDEFINED)
-    })
+    }))
 }
 
 /// `oftenBought(engine, listId)`
@@ -89,5 +93,16 @@ pub fn often_bought(engine: &SyncEngineJs, list_id: String) -> js_sys::Promise {
     run(engine, |e| async move {
         let titles = shopping::often_bought(&e, &list_id).await.map_err(on(&e))?;
         Ok(strings_out(&titles))
+    })
+}
+
+/// `buyAgain(engine, listId, title)`: the item's id.
+#[wasm_bindgen(js_name = "repo_shopping__buyAgain")]
+pub fn buy_again(engine: &SyncEngineJs, list_id: String, title: String) -> js_sys::Promise {
+    run(engine, |e| async move {
+        let id = shopping::buy_again(&e, &list_id, &title)
+            .await
+            .map_err(on(&e))?;
+        Ok(JsValue::from(id))
     })
 }
