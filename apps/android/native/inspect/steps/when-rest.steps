@@ -1,0 +1,104 @@
+# The small When everywhere else: for several tasks (a quick day, and a typed date), as a page of a card's
+# menu, over a new task with large text, on its side, in a split window and on a tablet.
+# tasks-several.json has the three as the account's other device sees them.
+hold "row:Call the dentist" 700
+wait 900
+tap "~Water the plants"
+wait 600
+tap bulk-date
+wait 1200
+shot several
+tap pick-tomorrow
+wait 1500
+shot several-picked
+tap bulk-clear
+wait 900
+hold "row:Seeded" 700
+wait 900
+tap "~Pay the electricity"
+wait 600
+tap bulk-date
+wait 1200
+tap when-type
+wait 900
+type "monday 9am"
+wait 1200
+shot several-typed
+tap when-typed
+wait 6000
+shot several-typed-picked
+tasks several
+app stop
+app start
+wait 6000
+tap "row:Renew passport"
+wait 1200
+tap detail-more
+wait 1200
+tap menu-when
+wait 1200
+shot menu-page
+tap pick-tomorrow
+wait 1500
+shot menu-picked
+back
+wait 900
+# A new task: the small part where there's little room. (A change of the text size or the window starts the
+# app's screen again: the draft is back, the picker closed.)
+tap new-task
+wait 1200
+type "Call the plumber"
+wait 600
+font 1.5
+wait 2500
+tap when-open
+wait 1200
+shot new-large
+tap pick-tomorrow
+wait 1500
+shot new-large-picked
+font 1.0
+wait 2500
+turn side
+wait 3000
+tap when-chip
+wait 1200
+shot new-side
+tap pick-today
+wait 1500
+shot new-side-picked
+turn upright
+wait 3000
+screen 411x430
+wait 3000
+tap when-chip
+wait 1200
+shot new-split
+tap pick-tomorrow
+wait 1500
+app stop
+screen 800x1280
+app start
+wait 6000
+tap new-task
+wait 1500
+shot tablet-upright-before
+tap when-chip
+wait 1200
+shot tablet-upright
+tap pick-today
+wait 1500
+shot tablet-upright-picked
+app stop
+screen 1280x800
+app start
+wait 6000
+tap new-task
+wait 1500
+shot tablet-side-before
+tap when-chip
+wait 1200
+shot tablet-side
+tap pick-tomorrow
+wait 1500
+shot tablet-side-picked
