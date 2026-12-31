@@ -94,16 +94,24 @@ export function circleName(name: string, width: number, measure: Measure): strin
 /**
  * `now` with those of `before` in their old order, and each new one after the one it comes after:
  * the ones done today go last, but a circle doesn't move away under the finger that ticked it.
+ * `dropped`: beside which one + was let go for it. It stands there then: what's shown can be in
+ * another order than what's stored, so its place there doesn't say.
  */
 export function steadyOrder<T extends { id: string }>(
   before: readonly string[],
   now: readonly T[],
+  dropped: (item: T) => { routine: string; before: boolean } | null = () => null,
 ): T[] {
   const byId = new Map(now.map((r) => [r.id, r]));
   const out = before.flatMap((id) => byId.get(id) ?? []);
   const old = new Set(before);
   now.forEach((r, i) => {
-    if (!old.has(r.id)) out.splice(i ? out.indexOf(now[i - 1]!) + 1 : 0, 0, r);
+    if (old.has(r.id)) return;
+    const by = dropped(r);
+    const beside = by ? out.findIndex((x) => x.id === by.routine) : -1;
+    const at =
+      by && beside >= 0 ? beside + (by.before ? 0 : 1) : i ? out.indexOf(now[i - 1]!) + 1 : 0;
+    out.splice(at, 0, r);
   });
   return out;
 }
