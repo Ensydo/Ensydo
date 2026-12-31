@@ -16,9 +16,11 @@ Part of [the architecture](../architecture.md).
 
 ## Local mode
 
-"Get started" makes a profile: a random user id and a random key for the store, kept in the Keychain (`Keys.swift`: only this device, readable after the first unlock since a restart, never in a backup), then `account.startLocal`, which makes the profile's keys in the core, and `lists.ensureInbox`. Every later start opens the store with that key and sends `account.unlock`; one that never finished is done again (the core keeps the keys it finds). The Keychain outlives the app on iOS and its files don't, so a profile without its store counts as none. **Losing the Keychain entry loses the data**, as in the Android app's local mode: there's no backup file yet.
+"Get started" makes a profile: a random user id and a random key for the store, kept in the Keychain (`Keys.swift`: only this device, readable after the first unlock since a restart, never in a backup), then `account.startLocal`, which makes the profile's keys in the core, and `lists.ensureInbox`. Every later start opens the store with that key and sends `account.unlock`; one that never finished is done again (the core keeps the keys it finds). The Keychain outlives the app on iOS and its files don't, so a profile without its store counts as none.
 
-A profile that doesn't open (a wrong or missing key) is kept and shown as such, never replaced by a new one. A store without a key (a backup restored to another phone) can be put aside to start anew; it isn't deleted.
+A profile that doesn't open is kept and shown as such, never replaced by a new one.
+
+**A store whose key is gone** (`LostStores.swift`: the Keychain lost it, or an iOS backup was restored to another iPhone, where this device's Keychain entries don't go) is never deleted by itself. Beside every store lies its way back, `<store>.way` ([what's in it](../crypto-details.md#the-devices-storage)): a log-in to the same account opens the old store before the first sync, a profile without an account opens with its recovery key, if that was ever shown. The page about them (`LostView.swift`) comes at the start, until the user goes on without them (`<store>.aside`); from then on they're behind a line on the start screen and in Backup & export. Each store has its own file name, so nothing is moved. When a log-in can't open the old store, it ends without having synced and can be tried again; after the second time, or when nothing opens it, the account goes on in a new store and the app says so. Logging out and deleting the account delete the same account's too, and say so first.
 
 ## Settings
 

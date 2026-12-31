@@ -541,6 +541,9 @@ struct SignInView: View {
       String(localized: "That code has run out. Send a new one.")
     case "too_many_attempts":
       String(localized: "Too many attempts. Wait 15 minutes, then try again.")
+    case "way_back":
+      String(
+        localized: "Your older tasks on this phone couldn’t be opened just now. Nothing is lost. Try again.")
     case "unreachable":
       String(localized: "The server can’t be reached. Check your connection and try again.")
     case "plain_http":
