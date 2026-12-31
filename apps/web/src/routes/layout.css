@@ -921,7 +921,7 @@ html[data-density='roomy'] {
     margin-right: 0.5rem;
     border-radius: 0.25rem;
   }
-  /* An area's heading: small capitals, its icon on a tile */
+  /* An area's heading: its icon on a tile */
   [data-shell='app'] #boot-shell .bs-area {
     padding-left: 7px;
   }
@@ -930,9 +930,6 @@ html[data-density='roomy'] {
     height: 22px;
     margin-right: 0.25rem;
     border-radius: 6px;
-  }
-  [data-shell='app'] #boot-shell .bs-area i {
-    height: 0.5625rem;
   }
   /* New, and History and Fold at the right */
   [data-shell='app'] #boot-shell .bs-foot {
