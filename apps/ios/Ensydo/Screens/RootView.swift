@@ -447,7 +447,7 @@ private struct Tabs: View {
     .sheet(item: $ways.start) {
       switch $0 {
       case .settings(let page): AccountView(page: page).environment(ways).says()
-      case .task(let inbox): AddSheet(from: .list(inbox), session: session) { _ in }
+      case .task(let from): AddSheet(from: from, session: session) { _ in }
       }
     }
     .says(above: 72 + ways.bar, besidePlus: ways.bar == 0, news: true, ways: ways)
@@ -533,7 +533,7 @@ private struct Tabs: View {
     case .search, .palette: if ways.pages[ways.tab]?.last != .search { ways.open(.search) }
     case .settings: ways.start = .settings(.all)
     // @feature:keys.new-note-habit-section
-    case .newTask, .newInInbox: if let inbox { ways.start = .task(inbox) }
+    case .newTask, .newInInbox: if let inbox { ways.start = .task(.list(inbox)) }
     case .newRoutine: routine.add(at: nil)
     case .newNote:
       Task {
@@ -656,7 +656,19 @@ private struct Tabs: View {
   private func openHomeAction() async {
     guard let action = HomeActions.shared.wanted else { return }
     let inbox = session.browse.shown.model?.inbox?.id
-    if action == .newTask, inbox == nil { return }
+    switch action {
+    case .newTask, .place, .add: if inbox == nil { return }
+    case .today, .task: break
+    }
+    // @feature:capture.list-widget
+    if case .place(let place, let store) = action, !session.shows(place, of: store) {
+      HomeActions.shared.wanted = nil
+      return
+    }
+    if case .add(let place, let store) = action, !session.shows(place, of: store) {
+      HomeActions.shared.wanted = nil
+      return
+    }
     // One that's gone since the widget was drawn, or another profile's, opens nothing.
     // @feature:capture.today-widget
     if case .task(let id, let store) = action {
@@ -681,11 +693,27 @@ private struct Tabs: View {
     if Task.isCancelled { return }
     HomeActions.shared.wanted = nil
     switch action {
-    case .newTask: if let inbox { ways.start = .task(inbox) }
+    case .newTask: if let inbox { ways.start = .task(.list(inbox)) }
     case .today:
       ways.tab = .today
       ways.pages[.today] = []
     case .task(let id, _): card.task = .init(id: id)
+    case .place(let place, _):
+      switch place {
+      case .inbox: show(.inbox)
+      case .today: show(.page(.today))
+      case .upcoming: show(.page(.upcoming))
+      case .list(let id): show(.list(id))
+      }
+    case .add(let place, _):
+      switch place {
+      case .inbox: ways.start = inbox.map { .task(.list($0)) }
+      case .today: ways.start = .task(.today)
+      case .upcoming: ways.start = .task(.upcoming)
+      case .list(let id):
+        if session.browse.shown.model?.anyPlace(id) == nil { return session.sayLinkUnknown() }
+        ways.start = .task(.list(id))
+      }
     }
   }
 
