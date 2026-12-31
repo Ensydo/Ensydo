@@ -167,6 +167,27 @@ fn learned_goes_first() {
     );
 }
 
+/// Anyone in a list can put a long text in it: each member's app sorts it, and must not hang.
+#[test]
+fn a_long_text_is_a_note_nobody_waits_for() {
+    let words = Words::parse(LIST);
+    let long = 400_000;
+    for typed in [
+        "Vollmilch Butter ".repeat(long / 17),
+        "Milch".repeat(long / 5),
+        "x".repeat(long),
+        "nudeln-".repeat(long / 7),
+    ] {
+        assert_eq!(place(&words, &typed), None);
+        assert_eq!(read(&typed).key(), None);
+    }
+    // What's in brackets or after a comma doesn't count, however long.
+    let remark = "sehr wichtig ".repeat(long / 13);
+    let dairy = Some("dairy".to_owned());
+    assert_eq!(place(&words, &format!("Milch ({remark})")), dairy);
+    assert_eq!(place(&words, &format!("Milch, {remark}")), dairy);
+}
+
 #[test]
 fn groups_have_names_in_both_languages() {
     assert_eq!(group_named(" kühlregal ").map(|g| g.key), Some("chilled"));
