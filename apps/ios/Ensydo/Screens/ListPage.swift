@@ -97,7 +97,8 @@ struct ListPage: View {
       from: from, section: model.shown.model.flatMap { $0.canAddSection ? $0.id : nil },
       notes: model.shown.model?.isNotebook == true,
       // An area's board has no columns of its own.
-      spot: board?.area == true ? nil : $spot
+      spot: board?.area == true ? nil : $spot,
+      below: { model.shown.model?.adding(below: $0, folded: model.folded) }
     ) { model.filter.keep($0) }
     // A board's columns go sideways.
     .jumps(board == nil ? model.shown.model.map(headings) : nil, finding: finding)

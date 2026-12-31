@@ -69,6 +69,7 @@ struct BoardView: View {
     .columns(of: page, model.shown?.options)
     .jumps(columns: jumps, to: $at)
     .animation(.snappy, value: model.shown)
+    .addsBelow { [model] in model.shown?.adding(below: $0) }
     .task(id: page.look) { await model.run(page.look) }
     .onChange(of: at) { place() }
     .onChange(of: model.shown?.columns.map(\.key)) { place() }

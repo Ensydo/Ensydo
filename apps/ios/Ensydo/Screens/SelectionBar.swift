@@ -19,6 +19,7 @@ private struct Selecting: ViewModifier {
         }
       }
       .environment(picking)
+      .keys(picking.on ? [.close] : []) { _, _ in picking.end() }
       .toolbarVisibility(picking.on ? .hidden : .automatic, for: .tabBar)
       .animation(.snappy, value: picking.on)
       .animation(.snappy(duration: 0.15), value: picking.ids)

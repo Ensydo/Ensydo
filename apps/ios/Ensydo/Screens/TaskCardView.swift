@@ -514,6 +514,14 @@ struct TaskCardView: View {
       .focused($focus, equals: .title)
       .allowsHitTesting(card.viewOnly != true)
       .submitLabel(.done)
+      // @feature:keys.title-fields
+      .onKeyPress(keys: [.tab], phases: .down) { press in
+        guard press.modifiers.isEmpty, card.viewOnly != true, !UIResponder.composing else {
+          return .ignored
+        }
+        write(nil)
+        return .handled
+      }
       .onChange(of: title.text) {
         // A title is one line: Return ends it.
         guard title.text.contains(where: \.isNewline) else { return }
@@ -680,6 +688,80 @@ struct TaskCardView: View {
           session.files.attach($0, to: card.id)
         }
     }
+    .modifier(
+      CardKeys(card: card, can: keys(card), attaching: $attaching) { pressed($0, card, comment) }
+        move: { list, section in
+          if list == card.row.listId {
+            session.move([card.id], to: list, section: section)
+          } else {
+            settled { session.move([card.id], to: list) }
+          }
+        })
+  }
+
+  // MARK: Keys
+
+  /// What a key can do to it: what its buttons and its menu can.
+  private func keys(_ card: TaskCard) -> Set<KeyAct> {
+    var keys: Set<KeyAct> = [.comment, .activity]
+    if offered(.link, card) { keys.insert(.link) }
+    if offered(.follow, card) { keys.insert(.follow) }
+    guard card.viewOnly != true, card.trashed != true else { return keys }
+    keys.formUnion([.pin, .tag, .move, .duplicate, .delete])
+    if !copying { keys.formUnion([.attach, .draw]) }
+    if offered(.checklist, card) { keys.insert(.checklist) }
+    if card.wontDo { keys.insert(.wontDo) }
+    guard !card.row.isNote else { return keys }
+    keys.formUnion([
+      .complete, .today, .tomorrow, .evening, .when, .deadline, .priority0, .priority1, .priority2,
+      .priority3, .subtask,
+    ])
+    if offered(.assign, card) { keys.insert(.assignee) }
+    if !card.row.done { keys.insert(.convert) }
+    return keys
+  }
+
+  private func pressed(_ act: KeyAct, _ card: TaskCard, _ comment: () -> Void) {
+    switch act {
+    // @feature:keys.complete-date-priority
+    case .complete:
+      leave { card.row.done ? session.reopen([card.id]) : session.complete([card.id]) }
+    case .today: session.when(card.id, .quick(Words.iso(.now), evening: false))
+    case .tomorrow:
+      guard let day = Calendar.current.date(byAdding: .day, value: 1, to: .now) else { return }
+      session.when(card.id, .quick(Words.iso(day), evening: false))
+    case .priority0: session.prioritise([card.id], 0)
+    case .priority1: session.prioritise([card.id], 1)
+    case .priority2: session.prioritise([card.id], 2)
+    case .priority3: session.prioritise([card.id], 3)
+    // @feature:keys.task-menu-keys
+    case .evening: session.when(card.id, .quick(Words.iso(.now), evening: true))
+    case .when: plan(.main)
+    case .deadline: plan(.deadline)
+    case .subtask: split(card)
+    case .checklist: turn(card)
+    case .tag: tag()
+    case .comment: comment()
+    case .draw: attaching = .drawing
+    case .assignee: assign()
+    case .pin: session.pin([card.id])
+    case .link: UIPasteboard.general.url = session.link(to: card.code)
+    case .follow: session.follow(card.id, !card.following)
+    case .activity: looking = true
+    case .duplicate: session.duplicate([card.id])
+    case .convert: session.convert([card.id], toNote: true)
+    case .wontDo:
+      if card.wontDoAsks { giving = true } else { leave { session.wontDo([card.id]) } }
+    case .delete: delete(card)
+    default: break
+    }
+  }
+
+  private func delete(_ card: TaskCard) {
+    save(typing)
+    leaving = true
+    session.trash([card.id])
+    dismiss()
   }
 
   // @feature:tasks.detail-actions
@@ -875,12 +957,34 @@ struct TaskCardView: View {
         if card.wontDoAsks { giving = true } else { leave { session.wontDo([card.id]) } }
       }
     }
-    Button("Delete", systemImage: "trash", role: .destructive) {
-      save(typing)
-      leaving = true
-      session.trash([card.id])
-      dismiss()
-    }
+    Button("Delete", systemImage: "trash", role: .destructive) { delete(card) }
+  }
+}
+
+/// What keys do on a card, with what only they open: a button's menu can't be opened for one.
+private struct CardKeys: ViewModifier {
+  let card: TaskCard
+  let can: Set<KeyAct>
+  @Binding var attaching: AttachWay?
+  let act: (KeyAct) -> Void
+  /// To a list, or to a section of its own.
+  let move: (String, String?) -> Void
+  @State private var moving = false
+  @State private var choosing = false
+
+  func body(content: Content) -> some View {
+    content
+      .keys(can, .card) { act, _ in
+        switch act {
+        case .move: moving = true
+        case .attach: choosing = true
+        default: self.act(act)
+        }
+      }
+      .sheet(isPresented: $moving) { TaskMoveSheet(card: card, move: move).says() }
+      .confirmationDialog("Attach a file", isPresented: $choosing, titleVisibility: .visible) {
+        AttachWays { attaching = $0 }
+      }
   }
 }
 
