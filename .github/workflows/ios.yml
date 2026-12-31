@@ -222,7 +222,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [pictures, tests-1, tests-2, tests-3, tests-4]
+        part: [tests]
     runs-on: macos-26
     timeout-minutes: 65
     defaults:
@@ -263,6 +263,14 @@ jobs:
         env:
           PART: ${{ matrix.part }}
         run: apps/ios/scripts/shots.sh "$RUNNER_TEMP/ios" "$PART"
+
+      - name: Where the tick ran
+        if: always()
+        run: |
+          . apps/ios/scripts/sim.sh
+          mkdir -p "$RUNNER_TEMP/ios"
+          xcrun simctl spawn "$sim" log show --last 25m --style compact --predicate 'subsystem == "com.ensydo.ios" OR (process CONTAINS "Ensydo" AND messageType >= 16)' >"$RUNNER_TEMP/ios/device.log" 2>&1 || true
+          grep "tick runs in" "$RUNNER_TEMP/ios/device.log" || echo "no tick in the log"
 
       - name: Upload the screenshots or the videos
         if: always()
