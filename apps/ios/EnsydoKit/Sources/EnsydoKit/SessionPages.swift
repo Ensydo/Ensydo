@@ -34,12 +34,14 @@ extension Session {
   public func edit(
     _ comment: TaskCard.Comment, on task: String, _ body: String, over was: String
   ) {
+    commentChanges.save(.init(text: body, over: was), of: comment.id)
     change(comment, on: task, was: was, "edit", ["body": .string(body)])
   }
 
   public func delete(_ comment: TaskCard.Comment, on task: String) {
-    change(comment, on: task, was: comment.body, "delete")
+    // First: it's taken back when the delete fails.
     say(Undoable(lost: .comment(comment, task: task)))
+    change(comment, on: task, was: comment.body, "delete")
   }
 
   public func restore(_ comment: TaskCard.Comment, on task: String) {
@@ -57,7 +59,13 @@ extension Session {
     if let at = comment.createdAt {
       fields["on"] = ["taskId": .string(task), "createdAt": .string(at)]
     }
-    send("comments", event, fields)
+    fields["event"] = .string(event)
+    let id = comment.id
+    let taken = sent("comments", fields) { [weak self] in
+      guard let self else { return }
+      Task { @MainActor in self.commentFailed(event, id, "refused") }
+    }
+    if !taken { commentFailed(event, id, "refused") }
   }
 
   /// Read up to the newest the card showed (`TaskCard.readUpTo`).
