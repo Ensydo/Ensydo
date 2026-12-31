@@ -103,9 +103,15 @@ fn never_placed(p: &Obj) -> bool {
 fn fields(of: &[(&str, Value)]) -> Obj {
     let mut fields = Obj::new();
     for (k, v) in of {
-        fields.insert((*k).to_owned(), v.clone());
+        put(&mut fields, k, v.clone());
     }
     fields
+}
+
+/// Sets one. (Its own function, never inlined: each `insert` is code of its own.)
+#[inline(never)]
+fn put(fields: &mut Obj, name: &str, value: Value) {
+    fields.insert(name.to_owned(), value);
 }
 
 /// How a write does what it does to one of the list's records.
@@ -174,8 +180,8 @@ struct Shop {
     records: Vec<LocalRecord>,
     /// Its ID key ([`Shop::with_key`]): groups are made with it.
     id_key: Option<ListKey>,
-    /// Sections to be written: groups made meanwhile.
-    made: Vec<Section>,
+    /// Groups made meanwhile, to be written ([`How::Make`]).
+    made: Changes,
     german: bool,
 }
 
@@ -239,8 +245,8 @@ impl Shop {
             } else if let Some(group) = group_in(&section) {
                 let name = [GROUP, group].concat();
                 if str_field(&shop.fields, &name) != Some("off") {
-                    shop.fields.insert(name.clone(), json!("off"));
-                    shop.off.insert(name, json!("off"));
+                    put(&mut shop.fields, &name, json!("off"));
+                    put(&mut shop.off, &name, json!("off"));
                 }
             }
         }
@@ -251,7 +257,7 @@ impl Shop {
             {
                 for one in words.singulars(key) {
                     if !shop.ones.contains_key(&one) {
-                        shop.ones.insert(one, value.clone());
+                        put(&mut shop.ones, &one, value.clone());
                     }
                 }
             }
@@ -265,7 +271,7 @@ impl Shop {
                 && !shop.is_gone(group)
                 && shop.in_section(&s.0).next().is_some()
             {
-                shop.made.push((s.0.clone(), Obj::new()));
+                shop.made.push((s.0.clone(), How::Make, Obj::new()));
                 Self::add_section(&mut shop.sections, s);
             }
         }
@@ -330,26 +336,21 @@ impl Shop {
     /// Where a new group goes: after the nearest one that comes before it in most shops, else
     /// before the nearest after it; Other, and one with none of them there, last.
     fn order_for(&self, at: usize) -> String {
-        // The nearest on each side: which group, and where its section is.
-        let (mut before, mut after) = (None, None);
+        // Of two sections of one group: after the last, before the first.
+        let (mut nearest, mut to) = (usize::MAX, self.sections.len());
         for (i, s) in self.sections.iter().enumerate() {
             let Some((g, _)) = group_in(s).and_then(group_of) else {
                 continue;
             };
-            if g < at {
-                before = before.max(Some((g, i)));
-            } else if g > at && after.is_none_or(|a| (g, i) < a) {
-                after = Some((g, i));
+            let (far, there) = if g < at {
+                (at - g, i + 1)
+            } else {
+                (GROUPS.len() + g, i)
+            };
+            if at + 1 < GROUPS.len() && (far < nearest || (far == nearest && g < at)) {
+                (nearest, to) = (far, there);
             }
         }
-        if at + 1 == GROUPS.len() {
-            (before, after) = (None, None);
-        }
-        let to = match (before, after) {
-            (Some((_, i)), _) => i + 1,
-            (None, Some((_, i))) => i,
-            (None, None) => self.sections.len(),
-        };
         let order = |i: usize| self.sections.get(i).and_then(order_in);
         let (from, to) = (to.checked_sub(1).and_then(order), order(to));
         order_between(from, to)
@@ -387,7 +388,7 @@ impl Shop {
             ("order", json!(self.order_for(at))),
             ("group", json!(group.key)),
         ]);
-        self.made.push((id.clone(), made.clone()));
+        self.made.push((id.clone(), How::Make, made.clone()));
         Self::add_section(&mut self.sections, (id.clone(), made));
         Some(id)
     }
@@ -409,12 +410,6 @@ impl Shop {
         }
     }
 
-    /// The groups made meanwhile, to be written.
-    fn made(&mut self) -> impl Iterator<Item = (String, How, Obj)> {
-        let made = std::mem::take(&mut self.made);
-        made.into_iter().map(|(id, f)| (id, How::Make, f))
-    }
-
     /// What sorts the list: items nobody gave a section, each with its group, and a note of the
     /// groups someone deleted.
     fn sorted(&mut self, words: &dyn Lookup) -> Changes {
@@ -432,7 +427,7 @@ impl Shop {
                 never.push((r.id, How::Sort, fields(&[("section", json!(section))])));
             }
         }
-        let mut changes: Changes = self.made().collect();
+        let mut changes = std::mem::take(&mut self.made);
         changes.append(&mut never);
         changes.push((
             self.list_id.clone(),
@@ -450,7 +445,7 @@ impl Shop {
             let to = str_field(f, "section").unwrap_or("");
             // In a section that's gone is in none: put in order there, it isn't moved.
             let was_there = self.sections.iter().any(|s| s.0 == *was)
-                && self.made.iter().all(|(made, _)| made != was);
+                && self.made.iter().all(|(made, ..)| made != was);
             if *list != self.list_id || to == if was_there { was } else { "" } {
                 continue;
             }
@@ -470,7 +465,7 @@ impl Shop {
                 }
                 count += 1;
             }
-            lesson.insert(name, json!(to));
+            put(&mut lesson, &name, json!(to));
         }
         vec![(self.list_id.clone(), How::Set, lesson)]
     }
@@ -595,7 +590,7 @@ async fn place_new<St: StorageAdapter, T: Transport, Sh: Shell>(
     values.insert("section".into(), json!(section));
     let now = engine.now();
     let sections = (shop.made.iter())
-        .map(|(id, v)| (shop.record_ref(id), section_payload(v, &now)))
+        .map(|(id, _, v)| (shop.record_ref(id), section_payload(v, &now)))
         .collect();
     Ok(Some(Placed { values, sections }))
 }
@@ -627,7 +622,9 @@ fn moved(r: Option<LocalRecord>, changes: &Obj) -> Option<Moved> {
     let mut f = fields_of(p).clone();
     let was = str_field(&f, "section").unwrap_or("").to_owned();
     f.extend(changes.clone());
-    to_buy(&f).then_some((r.space_id, was, f))
+    // Put in order where it is, it teaches nothing: the list isn't read for it.
+    let moved = str_field(&f, "section").unwrap_or("") != was;
+    (moved && to_buy(&f)).then_some((r.space_id, was, f))
 }
 
 /// Remembers in their shopping lists what was really put into another section. The move is written:
@@ -833,7 +830,7 @@ pub async fn turn_on_shopping<St: StorageAdapter, T: Transport, Sh: Shell>(
             to.push((id, How::After, there));
         }
     }
-    let made: Vec<String> = shop.made.iter().map(|(id, _)| id.clone()).collect();
+    let made: Vec<String> = shop.made.iter().map(|(id, ..)| id.clone()).collect();
     let mut list = fields(&[(SHOPPING, on)]);
     list.extend(off.iter().map(|f| (f.clone(), Value::Null)));
     let mut changes = vec![(list_id.to_owned(), How::Set, list)];
@@ -841,7 +838,7 @@ pub async fn turn_on_shopping<St: StorageAdapter, T: Transport, Sh: Shell>(
         let is = fields(&[("group", json!(group)), (KEPT, json!(true))]);
         (id.clone(), How::Set, is)
     }));
-    changes.extend(shop.made());
+    changes.append(&mut shop.made);
     changes.extend(to);
     shop.write(engine, changes).await?;
     Ok(json!({
@@ -922,13 +919,23 @@ async fn set_on<St: StorageAdapter, T: Transport, Sh: Shell>(
     sections: &[String],
     deleted_at: &Value,
 ) -> Result<()> {
-    let is = json!({ "on": on, "round": round_of(&shop.fields) });
-    let mut changes = vec![(shop.list_id.clone(), How::Set, fields(&[(SHOPPING, is)]))];
-    changes.extend(sections.iter().map(|id| {
-        let at = fields(&[("deletedAt", deleted_at.clone())]);
-        (id.clone(), How::Set, at)
-    }));
-    shop.write(engine, changes).await
+    let ids = std::iter::once(&shop.list_id).chain(sections);
+    let refs: Vec<RecordRef> = ids.map(|id| shop.record_ref(id)).collect();
+    let next = engine.edit_clock();
+    let write = |cur: Option<&Obj>, r: &RecordRef| {
+        let change = if r.id == shop.list_id {
+            // The round it has by now: a sync may have brought a newer one since it was read.
+            let round = cur.map_or(0, |c| round_of(fields_of(c)));
+            (SHOPPING, json!({ "on": on, "round": round }))
+        } else {
+            ("deletedAt", deleted_at.clone())
+        };
+        let clock = ("", "");
+        changed(How::Set, &fields(&[change]), cur, clock, &mut |p| next(p))
+    };
+    engine.write_many(&refs, write, false).await?;
+    engine.wrote_beside(refs.into_iter().map(|r| r.id));
+    Ok(())
 }
 
 /// Takes [`turn_on_shopping`] back (`done`: what it returned): the list as it was. An item moved
