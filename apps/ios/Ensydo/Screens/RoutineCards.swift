@@ -47,7 +47,7 @@ struct RoutineRing: View {
     .accessibilityLabel(
       Words.ring(Words.name(card.name), kind: card.kind, more: card.more == true))
     .accessibilityValue(
-      card.progress.map { Words.progress($0) } ?? (done ? String(localized: "Done") : ""))
+      card.progress.map { Words.progress($0) } ?? (done ? String(localized: "notice.done") : ""))
     .accessibilityAddTraits(done ? [.isButton, .isSelected] : .isButton)
     .accessibilityAction(.default, check)
     .accessibilityAction(named: "Add") {

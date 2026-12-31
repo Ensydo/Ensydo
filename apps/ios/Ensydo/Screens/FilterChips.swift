@@ -185,9 +185,9 @@ private struct People: View {
 
   static func name(_ person: ListFilters.Person, out: Bool? = nil) -> String {
     let out = out ?? (person.pick == .without)
-    if person.me { return out ? String(localized: "Not you") : String(localized: "You") }
+    if person.me { return out ? String(localized: "Not you") : String(localized: "filter.me") }
     if person.nobody {
-      return out ? String(localized: "Assigned") : String(localized: "Unassigned")
+      return out ? String(localized: "filter.assigned") : String(localized: "filter.unassigned")
     }
     let name = person.name.isEmpty ? String(localized: "Someone") : person.name
     return out ? String(localized: "Not \(name)") : name
