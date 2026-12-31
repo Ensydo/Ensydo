@@ -21758,6 +21758,36 @@
           }
         }
       }
+    },
+    "Complete a task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Aufgabe erledigen"
+          }
+        }
+      }
+    },
+    "Open Today": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute öffnen"
+          }
+        }
+      }
+    },
+    "Open a task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Aufgabe öffnen"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
