@@ -4,6 +4,7 @@ import android.os.Build
 import android.view.Choreographer
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.compose.runtime.Immutable
@@ -53,13 +54,13 @@ val LocalLockControl = staticCompositionLocalOf<LockControl?> { null }
 class LockHost(private val activity: ComponentActivity, private val opened: () -> Unit, private val drawn: () -> Boolean) {
     private val check = OwnerCheck(activity)
     private lateinit var lock: AppLock
-    private lateinit var root: View
+    private lateinit var shade: AppShade
     private lateinit var gate: LockGate
     private lateinit var look: CoverLook
 
     private var cover: ComposeView? = null
     private var opening: Job? = null
-    private var hidden = emptyList<View>()
+    private var hidden = emptyList<HiddenWindow>()
 
     /** This way back was asked already: a no leaves the cover with its button. */
     private var asked = false
@@ -83,9 +84,10 @@ class LockHost(private val activity: ComponentActivity, private val opened: () -
     /** The phone's own page is started by the lock itself: that isn't another app started for a result. */
     val startsPage: Boolean get() = check.starting
 
-    internal fun attach(lock: AppLock, root: View, gate: LockGate, look: CoverLook) {
+    internal fun attach(lock: AppLock, shade: AppShade, gate: LockGate, look: CoverLook) {
         this.lock = lock
-        this.root = root
+        this.shade = shade
+        shade.onEnter = ::unlock
         this.gate = gate
         this.look = look
         activity.lifecycleScope.launch { lock.locked.collect { follow() } }
@@ -166,9 +168,14 @@ class LockHost(private val activity: ComponentActivity, private val opened: () -
         opening?.cancel()
         opening = null
         gate.shut = true
-        root.visibility = View.INVISIBLE
+        shade.shut = true
+        // No keyboard of the phone's over the cover, and none that types into the field below it.
+        activity.window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
         WindowCompat.getInsetsController(activity.window, activity.window.decorView).hide(WindowInsetsCompat.Type.ime())
         hideWindows()
+        // Again, so it's before the app's own ways back, some of them newer than a cover that was about to go.
+        back.remove()
+        activity.onBackPressedDispatcher.addCallback(back)
         if (cover != null) return
         val content = activity.findViewById<ViewGroup>(android.R.id.content)
         cover = ComposeView(activity).also { v ->
@@ -176,17 +183,19 @@ class LockHost(private val activity: ComponentActivity, private val opened: () -
             v.id = R.id.app_lock_cover
             v.setParentCompositionContext(v.createLifecycleAwareWindowRecomposer(lifecycle = activity.lifecycle))
             v.setContent { LockCover(look, onDrawn = { coverDrawn = true }, onUnlock = ::unlock) }
+            // The cursor stays in the app's field ([AppShade]); without one the cover's button can have it.
+            v.descendantFocusability = if (shade.hasFocus()) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_AFTER_DESCENDANTS
             // Nothing falls through to what's below while it opens.
             @Suppress("ClickableViewAccessibility")
             v.setOnTouchListener { _, _ -> true }
             content.addView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
-        activity.onBackPressedDispatcher.addCallback(back)
     }
 
     private fun open() {
         gate.shut = false
-        root.visibility = View.VISIBLE
+        shade.shut = false
+        activity.window.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
         opened()
         val over = cover ?: return
         if (opening != null) return
@@ -197,7 +206,7 @@ class LockHost(private val activity: ComponentActivity, private val opened: () -
             back.remove()
             (over.parent as? ViewGroup)?.removeView(over)
             cover = null
-            for (v in hidden) v.visibility = View.VISIBLE
+            for (w in hidden) w.show()
             hidden = emptyList()
             opening = null
         }
@@ -205,8 +214,7 @@ class LockHost(private val activity: ComponentActivity, private val opened: () -
 
     private fun hideWindows() {
         val up = OwnWindows.of(activity).filter { it.visibility == View.VISIBLE }
-        for (v in up) v.visibility = View.INVISIBLE
-        hidden = hidden + up
+        hidden = hidden + up.map { HiddenWindow(it, activity.windowManager) }
     }
 
     /** The picture in the recent apps: none while the lock is on. Before Android 13 that takes the screenshots along. */
