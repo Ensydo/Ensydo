@@ -1717,6 +1717,76 @@ nonisolated final class TourTests: XCTestCase {
     }
   }
 
+  /// TRIAL, never to land: testBoard's own way to its held menu and its own tap, again and again, with
+  /// all that drew the menu again in the minute before each.
+  @MainActor func testTrialRealBoard() {
+    let env = ProcessInfo.processInfo.environment
+    let app = launch("-demo", "YES", "-list", "Groceries", "-noear", env["NOEAR"] ?? "NO")
+    see(app.descendants(matching: .any)["open Oat milk"].firstMatch, "the list")
+    app.buttons["list menu"].tap()
+    app.buttons["view options"].tap()
+    let board = app.buttons["Board"].firstMatch
+    see(board, "the layouts")
+    look(1)
+    board.tap()
+    see(app.switches["Cards"].firstMatch, "that it can have cards")
+    app.switches["Cards"].firstMatch.switches.firstMatch.tap()
+    look(1)
+    closeOptions(app)
+    see(app.descendants(matching: .any)["column noSection"].firstMatch, "the tasks without a section")
+    app.swipeLeft()
+    let add = app.buttons["add column"]
+    see(add, "that a section can be added")
+    add.tap()
+    let name = app.alerts.textFields.firstMatch
+    see(name, "the section's name")
+    name.enter("Market")
+    app.alerts.buttons["Add"].tap()
+    let market = app.descendants(matching: .any)["section Market"].firstMatch
+    see(market, "the new column")
+    look(1)
+    if market.frame.midX > app.frame.maxX { app.swipeLeft() }
+    app.buttons["add"].tap()
+    app.field("new task").enter("Peaches")
+    app.field("new task").typeText("\n")
+    look(1)
+    let peaches = app.descendants(matching: .any)["open Peaches"].firstMatch
+    see(peaches, "the new task")
+    look(1)
+    let quick = env["QUICK"] == "YES"
+    if quick { Restless.start() }
+    let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let beside = home.coordinate(withNormalizedOffset: .init(dx: 0.02, dy: 0.7))
+    var lost = 0
+    var taps = 0
+    let until = Date.now.addingTimeInterval(Double(env["SECONDS"] ?? "") ?? 400)
+    while Date.now < until {
+      peaches.press(forDuration: 1.2)
+      let section = app.buttons["Section"].firstMatch
+      guard section.waitForExistence(timeout: 15) else {
+        print(" | the menu didn't open")
+        continue
+      }
+      let none = app.buttons["No section"].firstMatch
+      // A second one in the same menu if the first is lost, as in the red run.
+      for turn in 1...2 {
+        let before = Touch.all.count
+        section.tap()
+        taps += 1
+        let took = none.waitForExistence(timeout: 5)
+        let touch = Touch.all.dropFirst(before).last
+        if !took { lost += 1 }
+        Touch.tell("Section \(taps), turn \(turn), taken \(took)", touch)
+        for one in touch?.by ?? [] where !took || one.hasPrefix("drawn MENU") { print(" |   \(one)") }
+        if took { break }
+      }
+      for _ in 0..<4 where section.exists || none.exists { beside.tap(); look(0.7) }
+      look(1)
+    }
+    print(
+      " | TOTAL real board, quick \(quick), without listener \(env["NOEAR"] ?? "NO"): \(lost) of \(taps) lost")
+  }
+
   /// TRIAL, never to land: a held menu's line tapped at a person's pace. Sent through the home
   /// screen's app, a tap doesn't wait a minute for this app's animations.
   @MainActor func testTrialQuickTaps() {

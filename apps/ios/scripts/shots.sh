@@ -309,13 +309,11 @@ go() {
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
     -only-testing:EnsydoUITests/TourTests/"$1" 2>&1 | tee -a "$out/tests.log" | grep " | \|error:\|Test Case.*\(passed\|failed\)" || true
 }
-quick() {
-  go testTrialQuickTaps TEST_RUNNER_ON="$1" TEST_RUNNER_HELD=NO TEST_RUNNER_NOEAR="$2" \
-    TEST_RUNNER_BUSY="$3" TEST_RUNNER_SECONDS=130
+real() {
+  go testTrialRealBoard TEST_RUNNER_QUICK="$1" TEST_RUNNER_NOEAR="$2" TEST_RUNNER_SECONDS="$3"
 }
-for busy in 0.15 0.3; do
-  for on in row plus header board; do quick $on NO $busy; quick $on YES $busy; done
-done
+real YES NO 240; real YES YES 240
+for _ in 1 2; do real NO NO 700; real NO YES 700; done
 kill -INT "$video" || true; sleep 5
 exit 0
 if [ "$part" != pictures ]; then

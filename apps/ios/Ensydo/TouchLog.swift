@@ -42,9 +42,7 @@ enum Stir {
     let new: @convention(block) (AnyObject, AnyObject) -> Void = { one, block in
       MainActor.assumeIsolated {
         drew("MENU UPDATED")
-        if down {
-          for line in Thread.callStackSymbols.prefix(24) { drew("  \(line)") }
-        }
+        for line in Thread.callStackSymbols.prefix(24) { drew("  \(line)") }
       }
       old(one, selector, block)
     }
@@ -164,7 +162,7 @@ enum Stir {
           let view = one.view.map { String(describing: Swift.type(of: $0)).prefix(50) } ?? "none"
           by.append("state \(one.state.rawValue) \(kind) name \(one.name ?? "none") on \(view)")
         }
-        for one in Stir.drawn where one.at > log[at].reached - 1 {
+        for one in Stir.drawn where one.at > log[at].reached - 70 {
           by.append("drawn \(one.what) at \(Int((one.at - log[at].reached) * 1000)) ms")
         }
         by.append("over at \(Int((CACurrentMediaTime() - log[at].reached) * 1000)) ms")
