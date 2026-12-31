@@ -18,6 +18,9 @@ part with the library.
 - After changing a schema or a sample: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-fixtures` in
   `packages/kernel`, then `cargo test` here.
 - A new fixture type: add its sample in TS and its line in `round_trip` (`tests/fixtures.rs`).
+- `ensydo-types/fixtures/empty-values.json`: the fields that have an empty value, and it, by type;
+  edited by hand. `ensydo-types/tests/fixtures.rs` and `packages/kernel/test/empty-values.test.ts`
+  run the same table.
 - The kernel's (`ensydo-kernel/fixtures/keys.fixture.json`): `packages/kernel/test/rust-kernel-fixtures.test.ts`
   computes them in TS (libsodium's primitives, keys.ts's derivations, and slots it sealed) and
   checks the file still holds that; `ensydo-kernel/tests/keys.rs` must compute the same and open

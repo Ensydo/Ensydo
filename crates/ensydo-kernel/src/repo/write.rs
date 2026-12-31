@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use ensydo_types::payload::empty_value;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
@@ -34,14 +35,17 @@ fn is_default(defaults: Option<&Obj>, k: &str, v: &Value) -> bool {
 }
 
 /// `fresh`: a new record's or entry's values, all stamped `t`; those at their default
-/// (`FIELD_DEFAULTS[kind]`) are left out. `{ t, fields }`.
+/// (`FIELD_DEFAULTS[kind]`; null: the field's `empty_value`) are left out. `{ t, fields }`.
 #[must_use]
 pub fn fresh(values: &Obj, t: &str, kind: &str) -> Obj {
     let defaults = field_defaults(kind);
     let fields: Obj = values
         .iter()
+        .map(|(k, v)| {
+            let empty = v.is_null().then(|| empty_value(kind, k)).flatten();
+            (k.clone(), empty.unwrap_or_else(|| v.clone()))
+        })
         .filter(|(k, v)| !is_default(defaults.as_ref(), k, v))
-        .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
     let mut out = Obj::new();
     out.insert("t".into(), Value::String(t.to_owned()));
@@ -291,7 +295,8 @@ async fn update_each_once<St: StorageAdapter, T: Transport, Sh: Shell>(
 
 /// `withChanges` / `changedBy`: a record with `asked` set, by the user `me` (a personal space
 /// ID): for an item also what its change sets (`editedBy`). Values still missing that `asked`
-/// sets to their default aren't written: missing reads as the default already.
+/// sets to their default (null: the field's `empty_value`) aren't written: missing reads as the
+/// default already.
 ///
 /// # Errors
 /// What `setFields` fails with.
@@ -319,6 +324,10 @@ pub fn changed_by(
     }
     let changes: Vec<(String, Option<Value>)> = wanted
         .into_iter()
+        .map(|(k, v)| {
+            let empty = v.is_null().then(|| empty_value(kind, &k)).flatten();
+            (k, empty.unwrap_or(v))
+        })
         .filter(|(k, v)| fields.contains_key(k) || !is_default(defaults.as_ref(), k, v))
         .map(|(k, v)| (k, Some(v)))
         .collect();
