@@ -1533,17 +1533,17 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(all.waitForNonExistence(timeout: 10), "Done doesn't close it")
     look(1)
 
-    app = launch("-demo", "YES", "-card", "Call Grandma")
+    app = launch("-demo", "YES", "-card", "Pay the electricity bill")
     let tags = app.buttons["tags"].firstMatch
     see(tags, "its tag")
     tags.tap()
-    let family = app.any("tag family")
-    see(family, "the tags there are")
+    let money = app.any("tag money")
+    see(money, "the tags there are")
     look(1.5)
-    family.tap()
-    XCTAssert(family.exists, "a tap closed it")
+    money.tap()
+    XCTAssert(money.exists, "a tap closed it")
     app.buttons["sheet done"].tap()
-    XCTAssert(family.waitForNonExistence(timeout: 10), "Done doesn't close it")
+    XCTAssert(money.waitForNonExistence(timeout: 10), "Done doesn't close it")
     XCTAssert(tags.waitForNonExistence(timeout: 10), "the tag is still on")
     look(1)
   }
