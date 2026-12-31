@@ -60,6 +60,9 @@ class BackgroundSyncTest {
     private var glanceAfter: String? = null
     private var invitationsAfter: Set<String>? = null
 
+    /** What happens while the run asks for the invitations. */
+    private var atInvitations: () -> Unit = {}
+
     /** The sessions whose wake subscription a run kept up. */
     private val wakes = mutableListOf<String>()
 
@@ -84,7 +87,10 @@ class BackgroundSyncTest {
 
         override fun glance(): String? = glanceAfter
 
-        override fun invitations(): Set<String>? = invitationsAfter
+        override fun invitations(): Set<String>? {
+            atInvitations()
+            return invitationsAfter
+        }
 
         override fun close() {
             asked += "close"
@@ -548,6 +554,68 @@ class BackgroundSyncTest {
         invitationsAfter = emptySet()
         offMain { BackgroundSync.run(c) { false } }
         assertEquals(0, nm.activeNotifications.size)
+    }
+
+    private fun nextAlarm() = AlarmBook.prefs(c).getLong("nextAlarm", 0)
+
+    private fun invitationsTold() = c.getSystemService(android.app.NotificationManager::class.java)
+        .activeNotifications.count { it.tag == InvitationNotices.TAG }
+
+    // @feature:share.invitation-notices
+    @Test
+    fun askingForTheInvitationsHoldsUpNoReminderAndFailsNoRun() {
+        alarmsAfter = alarms(now + hour)
+        var armedBefore = 0L
+        atInvitations = {
+            armedBefore = nextAlarm()
+            error("the core went away")
+        }
+        assertEquals(ListenableWorker.Result.success(), work())
+        assertEquals("the alarms are set before it asks", now + hour, armedBefore)
+        assertEquals(now + hour, nextAlarm())
+        assertEquals(0, invitationsTold())
+        assertEquals("the store is closed all the same", "close", asked.last())
+        assertFalse(ReminderActions.gate.isLocked)
+        // The next run tells it.
+        atInvitations = {}
+        invitationsAfter = setOf("l1")
+        work()
+        assertEquals(1, invitationsTold())
+    }
+
+    // The app opening first: it asks for them itself. The alarms the pull brought are set still.
+    // @feature:share.invitation-notices
+    @Test
+    fun theAppOpeningBeforeTheInvitationsLeavesThemToIt() {
+        alarmsAfter = alarms(now + hour)
+        invitationsAfter = setOf("l1")
+        var askedForThem = false
+        atInvitations = { askedForThem = true }
+        BackgroundSync.open = { _, _, _, _ ->
+            val steps = FakeSteps()
+            object : BackgroundSync.Steps by steps {
+                override fun alarms() = steps.alarms().also { ReminderActions.appWaiting.incrementAndGet() }
+            }
+        }
+        offMain { BackgroundSync.run(c) { false } }
+        assertFalse(askedForThem)
+        assertEquals(0, invitationsTold())
+        assertEquals(now + hour, nextAlarm())
+        assertFalse(ReminderActions.gate.isLocked)
+    }
+
+    // @feature:share.invitation-notices
+    @Test
+    fun signedOutOrWithALocalProfileNoInvitationIsAskedFor() {
+        invitationsAfter = setOf("l1")
+        var askedForThem = false
+        atInvitations = { askedForThem = true }
+        for (session in listOf(null, account.copy(local = true))) {
+            BackgroundSync.session = { session }
+            work()
+        }
+        assertFalse(askedForThem)
+        assertEquals(0, invitationsTold())
     }
 
     // @feature:share.invitation-notices

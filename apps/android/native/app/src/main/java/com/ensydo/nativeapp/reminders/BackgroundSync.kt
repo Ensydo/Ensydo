@@ -252,21 +252,33 @@ object BackgroundSync {
                 steps.notices()?.let { runCatching { ActivityNotices.post(c, it.events) } }
                 // @feature:capture.watch
                 if (WatchLink.inUse(c)) steps.watch()?.let { runCatching { WatchLink.publish(c, it) } }
-                // Last: it asks the server once more, and nothing above waits for that.
-                // @feature:share.invitation-notices
-                if (!stop()) steps.invitations()?.let { runCatching { InvitationNotices.tell(c, it, inView = false) } }
                 if (steps.died && !saved) return failed(stop)
+                // Last: it asks the server once more. The run is as good as done: the alarms are set
+                // first, and however this ends, it doesn't change how the run did.
+                // @feature:share.invitation-notices
+                if (!stop()) {
+                    if (saved) arm(c)
+                    try {
+                        steps.invitations()?.let { InvitationNotices.tell(c, it, inView = false) }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "the invitations weren't told: ${e::class.simpleName}")
+                    }
+                    return Outcome.Synced
+                }
                 saved
             } finally {
                 steps.close()
             }
         }
-        // As the app's alarms watch does, once kept (out of the gate: the app may open meanwhile).
-        if (kept) {
-            Notices.settle(c)
-            Notices.arm(c)
-        }
+        // Out of the gate: the app is opening.
+        if (kept) arm(c)
         return Outcome.Synced
+    }
+
+    /** As the app's alarms watch does, once they're kept. */
+    private fun arm(c: Context) {
+        Notices.settle(c)
+        Notices.arm(c)
     }
 
     /** Cut short by the app's start or WorkManager: not a failure to retry; else one. */
