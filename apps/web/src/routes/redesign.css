@@ -686,8 +686,8 @@ html
 }
 
 /* Paint the icons (an area's icon is a glyph on a square: the square takes the colour, the
-   glyph stays light). The rows: not the open list, not New task; not the open list's area. (A
-   menu opened from it: as over it, above.) */
+   glyph stays light). The rows: not the open list, not New task, not the Inbox, Today,
+   Upcoming and Notes; not the open list's area. (A menu opened from it: as over it, above.) */
 html
   [data-slot='sidebar-container'][data-probe='sidebar']:not(
     [data-hover],

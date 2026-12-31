@@ -10,19 +10,27 @@ import { localDay, setUp, tasks, test, viewChoice, viewOptions } from './helpers
 test.use({ viewport: { width: 1280, height: 800 } });
 
 const sidebar = (page: Page) => page.locator('[data-slot=sidebar-container][data-probe=sidebar]');
-/** The views' icons and a list's name in the sidebar: what its colour (even at rest, full over it) paints */
+/** The views' icons, and a list's name and icon and its area's tile in the sidebar: what
+ * its colour (even at rest, full over it) paints */
 const paint = (page: Page) =>
-  sidebar(page).evaluate((sb) => ({
-    icons: [
-      '[data-view-id=today]',
-      '[data-view-id=upcoming]',
-      '[data-view-id=notes]',
-      'li[data-inbox]',
-    ].map((v) => getComputedStyle(sb.querySelector(`${v} svg`)!).color),
-    name: getComputedStyle(
-      [...sb.querySelectorAll('[data-testid=list-name]')].find((n) => n.textContent === 'Garden')!,
-    ).color,
-  }));
+  sidebar(page).evaluate((sb) => {
+    const garden = [...sb.querySelectorAll('[data-testid=list]')].find(
+      (l) => l.querySelector('[data-testid=list-name]')?.textContent === 'Garden',
+    )!;
+    return {
+      icons: [
+        '[data-view-id=today]',
+        '[data-view-id=upcoming]',
+        '[data-view-id=notes]',
+        'li[data-inbox]',
+      ].map((v) => getComputedStyle(sb.querySelector(`${v} svg`)!).color),
+      name: getComputedStyle(garden.querySelector('[data-testid=list-name]')!).color,
+      listIcon: getComputedStyle(garden.querySelector('svg')!).color,
+      area: getComputedStyle(
+        sb.querySelector('[data-testid=area]:not([data-open-area]) [data-testid=area-icon]')!,
+      ).backgroundColor,
+    };
+  });
 /** The colours once their transitions (0.2 s) have ended */
 const settledPaint = async (page: Page) => {
   await expect
@@ -38,9 +46,16 @@ test(
     await setUp(page, `e2e-rd-menu-${Date.now()}`, async (s) => {
       const home = await createArea(s.engine, { name: 'Home', order: 'a0' });
       const open = await s.list('Errands', { tasks: ['Milk'] });
+      // (Another area: with one place for lists, areas have no headings)
+      await setPlacement(
+        s.engine,
+        open.id,
+        await createArea(s.engine, { name: 'Work', order: 'b0' }),
+      );
       // (Garden's name is measured: Chores', hovered, has the row's own hover colour)
       for (const name of ['Chores', 'Garden']) {
         const other = await s.list(name, { tasks: ['Vacuum'] });
+        await s.set(other, { color: 'green' });
         await setPlacement(s.engine, other.id, home);
       }
       s.open(open);
@@ -54,7 +69,8 @@ test(
     const rest = await settledPaint(page);
     await chores.hover();
     const over = await settledPaint(page);
-    expect(over.name).not.toEqual(rest.name);
+    for (const part of ['name', 'listIcon', 'area'] as const)
+      expect(over[part], part).not.toEqual(rest[part]);
     expect(over.icons).toEqual(rest.icons);
     expect(new Set(rest.icons).size).toBe(rest.icons.length);
 
