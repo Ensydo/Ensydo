@@ -29,7 +29,7 @@ wait 1200
 tap when-more
 wait 1500
 shot whole
-back
+tap when-done
 wait 1500
 record stop
 shot whole-closed
