@@ -976,6 +976,7 @@ describe('deleteRemovedFiles (aFGY0hzv)', () => {
     const { server, engine, list, state, attach, remove } = await online(store);
     const a = await attach('a');
     await remove(a);
+    await engine.sync();
     server.roles.set(list, 'viewer');
     await engine.sync().catch(() => undefined);
     expect(await deleteRemovedFiles(engine, state.now + 2 * HOUR)).toBe(0);

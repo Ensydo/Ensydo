@@ -36,6 +36,8 @@ use ensydo_types::protocol::{
 use serde_json::{Map, Value, json};
 use zeroize::Zeroizing;
 
+mod viewed;
+
 type Obj = Map<String, Value>;
 const MASTER: [u8; 32] = [7; 32];
 const NOW: i64 = 1_766_500_000_000;
@@ -74,8 +76,18 @@ struct Mem {
     typed: RefCell<Option<(String, LocalRecord)>>,
     /// Fails to write this setting.
     refuses_meta: RefCell<Option<String>>,
+    /// Writes this many times more, then no more: the app is gone.
+    writes_left: Cell<Option<u32>>,
 }
 impl Mem {
+    fn writes(&self) -> Result<(), StorageError> {
+        match self.writes_left.get() {
+            Some(0) => return Err(StorageError("the app is gone".into())),
+            Some(left) => self.writes_left.set(Some(left - 1)),
+            None => {}
+        }
+        Ok(())
+    }
     fn sel(&self, f: impl Fn(&LocalRecord) -> bool) -> Result<Vec<LocalRecord>, StorageError> {
         Ok(self.r.borrow().values().filter(|r| f(r)).cloned().collect())
     }
@@ -118,6 +130,7 @@ impl StorageAdapter for Mem {
         self.sel(|r| r.pending.is_some())
     }
     async fn modify(&self, ids: &[String], f: Modify<'_>) -> Result<(), StorageError> {
+        self.writes()?;
         let mut next = Vec::new();
         for id in ids {
             let cur = self.r.borrow().get(id).cloned();
@@ -165,12 +178,14 @@ impl StorageAdapter for Mem {
         Some(Ok(()))
     }
     async fn remove(&self, ids: &[String]) -> Result<(), StorageError> {
+        self.writes()?;
         for i in ids {
             self.r.borrow_mut().remove(i);
         }
         Ok(())
     }
     async fn remove_unchanged(&self, revs: &[(String, u64)]) -> Result<Vec<String>, StorageError> {
+        self.writes()?;
         let mut out = vec![];
         for (id, rev) in revs {
             let same = self.r.borrow().get(id).is_some_and(|r| r.rev == *rev);
@@ -186,6 +201,7 @@ impl StorageAdapter for Mem {
         Ok(self.m.borrow().get(k).cloned())
     }
     async fn set_meta(&self, k: &str, v: &str) -> Result<(), StorageError> {
+        self.writes()?;
         self.m.borrow_mut().insert(k.into(), v.into());
         Ok(())
     }
@@ -194,6 +210,7 @@ impl StorageAdapter for Mem {
         k: &str,
         f: &mut dyn FnMut(Option<String>) -> Option<String>,
     ) -> Result<(), StorageError> {
+        self.writes()?;
         let cur = self.m.borrow().get(k).cloned();
         if self.refuses_meta.borrow().as_deref() == Some(k) {
             return Err(StorageError("the disk is full".into()));
@@ -246,6 +263,10 @@ struct Srv {
     meanwhile: Option<Box<dyn FnOnce()>>,
     /// Has none of the files to copy.
     files_gone: bool,
+    /// What a device tried to write or delete where it may only look, which the server refuses.
+    refused: u32,
+    /// Does what the next push says, and loses its answer.
+    answer_lost: bool,
     pulls: u64,
     pushes: u64,
 }
@@ -261,6 +282,12 @@ impl Srv {
                 trashed: None,
             },
         );
+    }
+    fn looks_only(&mut self, space: &str, who: &str) -> bool {
+        let role = self.spaces.get(space).and_then(|m| m.get(who));
+        let looks = role == Some(&SpaceRole::Viewer);
+        self.refused += u32::from(looks);
+        looks
     }
     fn rec(k: &(String, String), r: &Row) -> Option<ServerRecord> {
         Some(ServerRecord {
@@ -409,6 +436,9 @@ impl Transport for Net {
             });
         }
         for r in &q.records {
+            if s.looks_only(&r.space_id, &self.me) {
+                continue;
+            }
             if r.space_id != self.me {
                 let me = self.me.clone();
                 s.spaces
@@ -438,6 +468,10 @@ impl Transport for Net {
             });
         }
         for p in &q.purges {
+            if s.looks_only(&p.space_id, &self.me) {
+                out.refused.get_or_insert_default().push(p.space_id.clone());
+                continue;
+            }
             let k = (p.space_id.clone(), p.id.clone());
             if s.always_newer
                 && let Some(Row { key_id, data, .. }) = s.rows.get(&k).cloned()
@@ -457,6 +491,9 @@ impl Transport for Net {
                 id: p.id.clone(),
                 seq: s.seq,
             });
+        }
+        if std::mem::take(&mut s.answer_lost) {
+            return Err(TransportError::Other("no answer".into()));
         }
         Ok(out)
     }
@@ -518,8 +555,12 @@ impl Shell for Sh {
 }
 type Eng = SyncEngine<Mem, Net, Sh>;
 fn device(srv: &Rc<RefCell<Srv>>) -> Eng {
+    device_with(srv, Mem::default())
+}
+
+fn device_with(srv: &Rc<RefCell<Srv>>, had: Mem) -> Eng {
     run(SyncEngine::create(
-        Mem::default(),
+        had,
         Net {
             srv: srv.clone(),
             me: me(),

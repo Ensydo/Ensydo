@@ -139,7 +139,10 @@ class Groups {
         if (!i) return false;
         this.invites = this.invites.filter((x) => x !== i);
         this.groups.get(i.groupId)!.members.set(me, { sealed: i.sealed, by: i.from.id });
-        for (const sh of i.shares) world.spaces.get(sh.spaceId)!.set(me, sh.role ?? 'editor');
+        // As the server: someone in the list already keeps their role.
+        for (const sh of i.shares)
+          if (!world.roleOf(sh.spaceId, me))
+            world.spaces.get(sh.spaceId)!.set(me, sh.role ?? 'editor');
         return true;
       },
       remove: async (id, user) => {
@@ -628,6 +631,14 @@ describe('a list shared with a group to look at only', () => {
     expect(world.roleOf(later, cy.id)).toBe('viewer');
     expect(world.roleOf(later, dee.id)).toBe('editor');
     expect(g.looks.has(`${later}:${group}`)).toBe(true);
+
+    // Whoever joins the group after all that: to look, in what was put inside later too.
+    const eve = g.wire(await world.user('eve'));
+    await join(eve);
+    for (const list of [area, trip, later]) expect(world.roleOf(list, eve.id)).toBe('viewer');
+    // Someone in the area directly who joins the group too can still change it.
+    await join(dee);
+    for (const list of [area, later]) expect(world.roleOf(list, dee.id)).toBe('editor');
   });
 
   it('is not shared at all by a server from before the role, and a link from before stays', async () => {

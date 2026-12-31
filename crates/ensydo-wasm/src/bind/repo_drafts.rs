@@ -24,6 +24,10 @@ pub fn drafts(rescued: &JsValue, records: &JsValue) -> Result<JsValue, JsValue> 
 /// `draftFate(records, draft)`
 #[wasm_bindgen(js_name = "repo_drafts__draftFate")]
 pub fn draft_fate(records: &JsValue, draft: &JsValue) -> Result<JsValue, JsValue> {
+    // Nothing happened to it: the user may only look at its list.
+    if get(draft, "viewed")?.is_truthy() {
+        return json_out(&serde_json::json!({ "how": "viewed", "by": null }));
+    }
     let records = records_from_js(records)?.unwrap_or_default();
     let text = |name: &str| get(draft, name).map(|v| v.as_string());
     let kind = text("type")?.unwrap_or_default();

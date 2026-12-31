@@ -17,7 +17,9 @@ use std::task::{Poll, Waker};
 
 use ensydo_kernel::merge::{MergeError, Obj};
 use ensydo_kernel::sodium::Key;
-use ensydo_kernel::sync::engine::{self as eng, EngineError, Options, RecordRef, SyncEngine};
+use ensydo_kernel::sync::engine::{
+    self as eng, EngineError, LookOnly, Options, RecordRef, SyncEngine,
+};
 use ensydo_kernel::sync::open::{OpenJob, OpenResult, results_from_json};
 use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
 use ensydo_kernel::sync::storage::{
@@ -826,6 +828,7 @@ pub struct JsShell {
     on_paused: Option<js_sys::Function>,
     on_full: Option<js_sys::Function>,
     on_refused: Option<js_sys::Function>,
+    on_look_only: Option<js_sys::Function>,
     open_records: Option<js_sys::Function>,
     before_merge: Option<js_sys::Function>,
     /// The engine said `'error'`: told with the JS error once the sync's caller has it.
@@ -854,6 +857,7 @@ impl JsShell {
             on_paused: function(opts, "onPaused"),
             on_full: function(opts, "onFull"),
             on_refused: function(opts, "onRefused"),
+            on_look_only: function(opts, "onLookOnly"),
             open_records: function(opts, "openRecords"),
             before_merge: function(opts, "beforeMerge"),
             status_error: Cell::new(false),
@@ -1023,6 +1027,13 @@ impl Shell for JsShell {
 
     fn on_refused(&self, count: usize) {
         Self::tell(self.on_refused.as_ref(), "onRefused", &count.into());
+    }
+
+    fn on_look_only(&self, lists: &[LookOnly]) {
+        match to_json(lists) {
+            Ok(lists) => Self::tell(self.on_look_only.as_ref(), "onLookOnly", &lists),
+            Err(e) => console_warn(&"onLookOnly failed".into(), Some(&e)),
+        }
     }
 
     fn warn(&self, message: &str) {
@@ -1676,6 +1687,24 @@ impl SyncEngineJs {
             e.forget_rescued(&strings(&ids))
                 .await
                 .map_err(|x| fail(&e, x))?;
+            Ok(JsValue::UNDEFINED)
+        })
+    }
+
+    /// `lookOnly()`
+    #[wasm_bindgen(js_name = "lookOnly")]
+    pub fn look_only(&self) -> js_sys::Promise {
+        run(&self.inner, |e| async move {
+            to_json(&e.look_only().await.map_err(|x| fail(&e, x))?)
+        })
+    }
+
+    /// `forgetLookOnly(told)`
+    #[wasm_bindgen(js_name = "forgetLookOnly")]
+    pub fn forget_look_only(&self, told: JsValue) -> js_sys::Promise {
+        run(&self.inner, |e| async move {
+            let told: Vec<LookOnly> = serde_json::from_value(json_in(&told)?).map_err(plain)?;
+            e.forget_look_only(&told).await.map_err(|x| fail(&e, x))?;
             Ok(JsValue::UNDEFINED)
         })
     }

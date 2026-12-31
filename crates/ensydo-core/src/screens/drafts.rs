@@ -37,6 +37,9 @@ pub struct DraftFate {
     /// Moved elsewhere (else deleted for good).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub moved: bool,
+    /// Neither: it's still there, but the user may only look at its list.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub viewed: bool,
     /// Who did it, when it was someone else (empty: the shell's "Someone"); none for the user
     /// (their other device) or when not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -234,7 +237,11 @@ fn row(
             .map(plain_title)
             .unwrap_or_default()
     };
-    let fate = draft_fate(records, &d.kind, &d.id, item, &d.space_id);
+    let fate = if d.viewed {
+        Value::Null
+    } else {
+        draft_fate(records, &d.kind, &d.id, item, &d.space_id)
+    };
     let by = fate
         .get("by")
         .and_then(Value::as_str)
@@ -247,6 +254,7 @@ fn row(
     let by = by.map(|by| person_known(view, names.emails, by).0);
     let fate = DraftFate {
         moved: fate.get("how").and_then(Value::as_str) == Some("moved"),
+        viewed: d.viewed,
         by,
         to: fate
             .get("to")

@@ -1,11 +1,19 @@
 import {
   LockedError,
   META_REMINDERS_UPLOADED,
+  META_LOOK_ONLY,
   META_RESCUED,
   NewerDataError,
   RecordTooLargeError,
 } from '../../data/sync/engine';
-export { LockedError, META_REMINDERS_UPLOADED, META_RESCUED, NewerDataError, RecordTooLargeError };
+export {
+  LockedError,
+  META_LOOK_ONLY,
+  META_REMINDERS_UPLOADED,
+  META_RESCUED,
+  NewerDataError,
+  RecordTooLargeError,
+};
 import { pauseForPage } from '../../shell/sync/engine';
 export { pauseForPage };
 import { Hlc } from '../hlc';
@@ -60,6 +68,21 @@ export interface Rescued {
   local?: true;
   /** A partial's: the records the move here made, where the changes go first */
   copies?: string[];
+  /**
+   * Kept because the user may only look at its list, where the record is still, as the others
+   * have it: false until it was taken out there, then true
+   */
+  viewed?: boolean;
+}
+/** What couldn't go out of a list the user may only look at (TZUZD20X) */
+export interface LookOnly {
+  spaceId: string;
+  /** The records kept as drafts (`rescued`): tasks and comments */
+  kept: string[];
+  /** The changed records no draft shows (a routine, a check-in, a section, the list's name): ID → type */
+  lost: Record<string, string>;
+  /** Whether something moved into it, or out of it, or deleted there is back where it was */
+  back: boolean;
 }
 /** SyncEngine.pulled */
 export interface PullStats {
@@ -114,6 +137,11 @@ export interface SyncEngineOptions {
    * a restart; everything else syncs.
    */
   onRefused?: (count: number) => void;
+  /**
+   * After a sync that got through: the lists the user may only look at (now) with changes made
+   * here that couldn't go out, until `forgetLookOnly` says they were told.
+   */
+  onLookOnly?: (lists: LookOnly[]) => void;
   /**
    * How long activity history collects on this device before it's pushed (history.ts): 0 for
    * short-lived clients (the CLI), which push it with their next sync.
@@ -465,6 +493,10 @@ export declare class SyncEngine {
   rescued(): Promise<Rescued[]>;
   /** Lets kept records go (rescued): brought over, or let go of by the user. */
   forgetRescued(ids: string[]): Promise<void>;
+  /** Lists the user may only look at with changes that couldn't go out, still to be told */
+  lookOnly(): Promise<LookOnly[]>;
+  /** The user was told these; what came since stays to be told. */
+  forgetLookOnly(told: LookOnly[]): Promise<void>;
   /** Brings over what moves left behind, if a sync step found something to look at (movesToCheck). */
   private rejoinMoved;
   /**

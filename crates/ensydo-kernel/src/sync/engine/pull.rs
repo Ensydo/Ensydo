@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use super::ahead::Ahead;
 use super::deletions::older_than;
+use super::viewed::as_the_servers;
 use super::{
     EngineError, FILE_CHECK_AFTER_MS, FileCheck, QueuedPurge, Result, SyncEngine, SyncRun, meta,
 };
@@ -190,6 +191,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let mut restarts = 0;
         let mut revivals = 0;
         let mut inbox_named = false;
+        let mut viewed = BTreeSet::new();
         loop {
             self.st().again = false;
             self.settle_reviving().await?;
@@ -215,6 +217,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             } else {
                 self.st().moves_to_check.len()
             };
+            self.settle_viewed(&mut viewed).await?;
             self.push().await?;
             // The Inbox made here is on the server now: once more, to name it in the settings.
             if inbox_waits && !inbox_named {
@@ -248,6 +251,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.shell.on_paused(&paused);
         self.shell.on_full(&full);
         self.shell.on_refused(refused);
+        let looked = self.look_only().await?;
+        if !looked.is_empty() {
+            self.shell.on_look_only(&looked);
+        }
         Ok(())
     }
 
@@ -654,13 +661,20 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .into_iter()
             .map(|r| r.id)
             .collect();
+        // Not what this user may only look at: it can't go out, nor is it a change of theirs.
+        let viewed: BTreeSet<&str> = listed
+            .iter()
+            .filter(|s| s.role == SpaceRole::Viewer)
+            .map(|s| s.id.as_str())
+            .collect_set();
         self.storage
             .modify(&ids, &mut |cur: Option<LocalRecord>, _id: &str| {
                 Ok(cur.map(|cur| LocalRecord {
                     seq: 0,
-                    synced: None,
+                    synced: cur.synced.clone().filter(|_| as_the_servers(&cur)),
                     sent: Vec::new(),
-                    dirty: cur.payload.is_some() || cur.dirty,
+                    dirty: cur.dirty
+                        || cur.payload.is_some() && !viewed.contains(cur.space_id.as_str()),
                     rev: cur.rev + 1,
                     ..cur
                 }))

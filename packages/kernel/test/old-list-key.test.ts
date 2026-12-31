@@ -203,6 +203,68 @@ describe('records under the list’s older key', () => {
   });
 });
 
+describe('with a viewer in the list', () => {
+  /** Ann's list with Bob, and Cy, who was made a viewer; Dan is taken out. */
+  async function without() {
+    const world = new World();
+    const [ann, bob, cy, dan] = await people(world);
+    const list = await sharedList(ann, [bob, cy, dan]);
+    await ann.s.api.setRole!(list, cy.id, 'viewer');
+    for (const p of [ann, bob, cy]) await p.housekeeping();
+    const milk = [...project(await ann.engine.storage.all()).tasks.values()][0]!.id;
+    return { world, ann, bob, cy, dan, list, milk };
+  }
+
+  it('the records wait under the old key until the new one was sent to them', async () => {
+    const { world, ann, bob, cy, dan, list, milk } = await without();
+    const { shareKey } = ann.s.api;
+    ann.s.api.shareKey = async (space, req) => {
+      if (req.to === cy.id && req.kind === 'key') throw new TypeError('Failed to fetch');
+      return shareKey(space, req);
+    };
+    await remove(ann, list, dan).catch(() => undefined);
+    for (const p of [ann, bob, ann, bob]) await p.housekeeping().catch(() => undefined);
+    // Bob holds the new key, Cy doesn't: nothing they'd need it for is only under that.
+    expect(versionAt(world, list, milk)).toBe(1);
+    await cy.housekeeping();
+    expect(await cy.titles(list)).toEqual(['Milk']);
+
+    ann.s.api.shareKey = shareKey;
+    for (const p of [ann, bob, ann]) await p.housekeeping();
+    // (A new one was made with every try.)
+    const newest = await version(ann, list);
+    expect(newest).toBeGreaterThan(1);
+    expect(versionAt(world, list, milk)).toBe(newest);
+    await cy.housekeeping();
+    expect(await version(cy, list)).toBe(newest);
+    await updateItem(bob.engine, milk, { title: 'Oat milk' });
+    await createItem(ann.engine, list, { title: 'Bread', order: 'a1' });
+    for (const p of [bob, ann, cy]) await p.housekeeping();
+    expect(await cy.titles(list)).toEqual(['Bread', 'Oat milk']);
+    await settled(cy.engine);
+  });
+
+  it('they read all of it on a new device, and what was written before', async () => {
+    const { ann, bob, cy, dan, list } = await without();
+    await remove(ann, list, dan);
+    for (const p of [ann, bob, cy, ann, bob, cy]) await p.housekeeping();
+    const other = await cy.device();
+    await cy.housekeeping(other);
+    const seen = project(await other.storage.all()).tasks;
+    expect([...seen.values()].map((t) => t.title)).toEqual(['Milk']);
+    expect((await other.storage.bySpace(list)).every((r) => r.payload && !r.pending)).toBe(true);
+  });
+
+  it('nobody but the owner says that everyone has the new key', async () => {
+    const { world, ann, bob, dan, list } = await without();
+    const id = await memberId(ann, list, ann);
+    await remove(ann, list, dan);
+    const before = versionAt(world, list, id);
+    for (let i = 0; i < 3; i++) await bob.housekeeping();
+    expect(versionAt(world, list, id)).toBe(before);
+  });
+});
+
 describe('honest changes around a new key all arrive', () => {
   it('edits and new tasks written offline under the old key, and one of the same task under the new', async () => {
     const world = new World();

@@ -5,6 +5,7 @@
 //! engine awaits are different: what `openRecords` or `beforeMerge` throws fails the call that
 //! awaited it, as in TS ([`ShellError`], [`crate::sync::engine::EngineError::Shell`]).
 
+use crate::sync::engine::LookOnly;
 use crate::sync::open::{OpenJob, OpenResult};
 
 /// What a hook the engine awaits threw (`openRecords`, `beforeMerge`), with its message. The
@@ -66,6 +67,9 @@ pub trait Shell {
     /// `onRefused`: after each sync that got through, how many records and deletions for good the
     /// server refused by themselves. They stay here and everything else syncs.
     fn on_refused(&self, _count: usize) {}
+    /// After a sync, the lists the user may only look at now with changes made here that couldn't
+    /// go out, until the app has told them (`SyncEngine::forget_look_only`).
+    fn on_look_only(&self, _lists: &[LookOnly]) {}
     /// `console.warn`: what the engine tells developers (never content or keys).
     fn warn(&self, message: &str);
     /// `openRecords`: decrypts and validates records, maybe in a worker. The default opens them

@@ -37,6 +37,8 @@ mod revived;
 mod trash;
 mod typing;
 pub use typing::Save;
+mod viewed;
+pub use viewed::LookOnly;
 mod write;
 
 use std::cell::{Cell, RefCell, RefMut};
@@ -182,6 +184,11 @@ pub struct Rescued {
     /// before the changes are brought over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copies: Option<Vec<String>>,
+    /// Kept as the user may only look at its list now (`viewed.rs`): it goes nowhere by itself,
+    /// also once they may write there again. `true` once the record was taken out: what's kept of
+    /// it later is another draft.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viewed: Option<bool>,
 }
 
 /// `QueuedPurge`: a purge waiting to go out (`META_PURGES`), with the records a move copied
@@ -473,6 +480,8 @@ pub mod meta {
     pub const SPACE_DELETE_LOG: &str = "spaceDeleteLog";
     /// `META_RESCUED`
     pub const RESCUED: &str = "rescued";
+    /// What to tell the user about lists they may only look at now (`viewed::LookOnly`).
+    pub const LOOK_ONLY: &str = "lookOnly";
     /// `META_MOVE_BASES`
     pub const MOVE_BASES: &str = "moveBases";
     /// What to look at for what a move left behind (`State::moves_to_check`), until that look

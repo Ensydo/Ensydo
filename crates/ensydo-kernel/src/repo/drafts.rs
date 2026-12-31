@@ -270,10 +270,12 @@ pub struct Draft {
     pub left: Vec<String>,
     /// A comment's task, by ID (`None`: undefined).
     pub item: Option<Value>,
+    /// Kept because the user may only look at its list: the task itself is still there.
+    pub viewed: bool,
 }
 
 impl Draft {
-    /// As TS builds the object (`item` only for a comment).
+    /// As TS builds the object (`item` only for a comment, `viewed` only when it is).
     #[must_use]
     pub fn to_json(&self) -> Value {
         let mut o = Obj::new();
@@ -295,6 +297,9 @@ impl Draft {
             && let Some(item) = &self.item
         {
             o.insert("item".into(), item.clone());
+        }
+        if self.viewed {
+            o.insert("viewed".into(), json!(true));
         }
         Value::Object(o)
     }
@@ -460,6 +465,7 @@ pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
             } else {
                 None
             },
+            viewed: k.viewed.is_some(),
         });
     }
     // Kept in the same sync: the one changed last first.
@@ -972,6 +978,7 @@ mod tests {
             partial: None,
             local: None,
             copies: None,
+            viewed: None,
         }
     }
 

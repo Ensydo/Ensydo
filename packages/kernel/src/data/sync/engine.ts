@@ -31,6 +31,8 @@ export class NewerDataError extends Error {
 }
 /** Records kept from a purge (Rescued, a JSON array; the web app's Drafts read it as it changes) */
 export const META_RESCUED = 'rescued';
+/** What to tell about lists the user may only look at now (LookOnly[] as JSON) */
+export const META_LOOK_ONLY = 'lookOnly';
 /**
  * The fingerprint of the reminder schedule last uploaded (the web app's uploadReminders): cleared
  * by `restart`, as the restored server has the dump's schedule again.

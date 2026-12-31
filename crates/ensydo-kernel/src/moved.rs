@@ -1249,6 +1249,10 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             done.push(kept);
             continue;
         }
+        // Its list was only to look at when this was kept: only the user brings it back.
+        if kept.viewed.is_some() {
+            continue;
+        }
         // Of several copies, one that can be written.
         let to: Option<&LocalRecord> = match type_of(p) {
             "item" => own_move(&kept, &kept.id, false)
@@ -1699,6 +1703,7 @@ mod tests {
             partial: None,
             local: None,
             copies: None,
+            viewed: None,
         };
         let list = [
             kept("t", json!({ "type": "item", "fields": {} })),

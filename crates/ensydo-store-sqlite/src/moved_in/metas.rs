@@ -18,7 +18,7 @@ const TYPED: &str = "typedEdits";
 
 /// The values that are lists: each entry counts by itself, and one the last move took already
 /// is the native app's to keep or to have done.
-pub(super) const LISTS: [&str; 16] = [
+pub(super) const LISTS: [&str; 17] = [
     kept::PURGES,
     kept::SPACE_DELETES,
     kept::FORGETS,
@@ -26,6 +26,7 @@ pub(super) const LISTS: [&str; 16] = [
     kept::MOVE_BASES,
     kept::MOVES_TO_CHECK,
     kept::MADE_TWICE,
+    kept::LOOK_ONLY,
     kept::CUT_MOVES,
     kept::TAKEN_BACK,
     kept::FILES_TO_CHECK,
@@ -196,6 +197,7 @@ fn same_as(key: &str, e: &Value) -> String {
             if let Some(e) = e.as_object_mut() {
                 e.shift_remove("at");
                 e.shift_remove("copies");
+                e.shift_remove("viewed");
             }
             canonical_json(&e)
         }

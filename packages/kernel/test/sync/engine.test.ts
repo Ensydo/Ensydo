@@ -309,6 +309,45 @@ describe('SyncEngine', () => {
       expect((await b.storage.get(other))?.payload?.type).toBe('list');
     });
 
+    it('changes made before it heard that it may only look at a list are drafts, and told until said so', async () => {
+      const server = new FakeServer();
+      const told: LookOnly[][] = [];
+      const engine = await SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId,
+        masterKey: await generateKey(),
+        onLookOnly: (lists) => told.push(lists),
+      });
+      const list = await createList(engine, { name: 'Shared', order: 'a0' });
+      const item = await createItem(engine, list, { title: 'theirs', order: 'a0' });
+      await engine.sync();
+      expect(told).toEqual([]);
+      server.roles.set(list, 'viewer');
+      await updateItem(engine, item, { title: 'mine' });
+      await updateList(engine, list, { name: 'My name' });
+      await engine.sync();
+
+      const looked = { spaceId: list, kept: [item], lost: { [list]: 'list' }, back: false };
+      expect(told).toEqual([[looked]]);
+      const now = (await engine.storage.get(item))?.payload;
+      expect(now?.type === 'item' && now.fields.title).toBe('theirs');
+      const [kept] = await engine.rescued();
+      expect(kept).toMatchObject({ id: item, viewed: true });
+      const [draft] = drafts(await engine.rescued(), await engine.storage.all());
+      expect(draft).toMatchObject({ title: 'mine', viewed: true });
+      expect(draftFate(await engine.storage.all(), draft!)).toEqual({ how: 'viewed', by: null });
+
+      // Told again after each sync, until the user saw it.
+      await engine.sync();
+      expect(told).toHaveLength(2);
+      expect(await engine.lookOnly()).toEqual([looked]);
+      await engine.forgetLookOnly([looked]);
+      await engine.sync();
+      expect(told).toHaveLength(2);
+      expect(await engine.rescued()).toHaveLength(1);
+    });
+
     it("after a restore, seen marks of the old history don't hide news and reminders upload again", async () => {
       const server = new FakeServer();
       server.epoch = E1;
@@ -2884,7 +2923,7 @@ describe('SyncEngine', () => {
         expect(await b.hasChangesToPush()).toBe(false);
       });
 
-      it('an edit in a list the user may only view stays here, and the rest syncs (0pTdpHbX)', async () => {
+      it('an edit in a list the user may only view is a draft, and the rest syncs (0pTdpHbX, TZUZD20X)', async () => {
         const { server, a, b, list } = await twoDevices();
         const shared = await createList(a, { name: 'Shared', order: 'a1' });
         const task = await createItem(a, shared, { title: 'x', order: 'a0' });
@@ -2898,7 +2937,12 @@ describe('SyncEngine', () => {
         expect(server.records.get(`${list}/${later}`)).toBeDefined();
         const sent = server.pushes.slice(pushes).flatMap((p) => p.records);
         expect(sent.some((r) => r.space_id === shared)).toBe(false);
-        expect((await b.storage.get(task))?.dirty).toBe(true);
+        const kept = drafts(await b.rescued(), await b.storage.all());
+        expect(kept.map((d) => [d.id, d.title])).toEqual([[task, 'edited offline']]);
+        expect(await b.storage.get(task)).toMatchObject({
+          dirty: false,
+          payload: { fields: { title: 'x' } },
+        });
         expect(await b.hasChangesToPush()).toBe(false);
       });
     });
@@ -4561,7 +4605,7 @@ describe('SyncEngine', () => {
       },
     );
 
-    it('a duplicate taken back takes one pull and one push, and waits in a list to be viewed only (fhuqhhzN)', async () => {
+    it('a duplicate taken back takes one pull and one push, and is back in a list to be viewed only (fhuqhhzN, TZUZD20X)', async () => {
       const { server, a, list } = await twoDevices();
       const id = await createItem(a, list, { title: 'trip', order: 'a0' });
       const { id: copy } = await duplicateItem(a, id);
@@ -4591,10 +4635,12 @@ describe('SyncEngine', () => {
       asked = [];
       await a.sync();
       expect(asked).toEqual(['pull']);
-      expect(await whereabouts([a], [other])).toEqual(['trash']);
+      // Nothing the user wrote, so no draft either.
+      expect(await whereabouts([a], [other])).toEqual(['live']);
+      expect(await a.rescued()).toEqual([]);
       server.roles.clear();
       await a.sync();
-      expect(await whereabouts([a], [other])).toEqual(['gone']);
+      expect(await whereabouts([a], [other])).toEqual(['live']);
     });
 
     it.each(['copy', 'list'] as const)(
@@ -9836,7 +9882,7 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     expect((await again.rescued()).map((k) => k.id)).toEqual([gone]);
   });
 
-  it('a line another device typed goes along to a list this user may only view by now (1dyej9gQ)', async () => {
+  it('a line another device typed is in the task that comes back from a list this user may only view by now (1dyej9gQ, TZUZD20X)', async () => {
     for (const how of ['directly', 'by way of others'] as const) {
       const { server, engines, from, to } = await devices(3);
       const [a, b, other] = engines as [SyncEngine, SyncEngine, SyncEngine];
@@ -9853,18 +9899,21 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       await b.sync();
       await a.sync();
       await a.sync();
-      expect((await fieldsOf(a, copy)).body, how).toBe('one');
-      // Nothing for the user to do about it: no draft.
-      expect(drafts(await a.rescued(), await a.storage.all()), how).toEqual([]);
+      const settled = async () => {
+        for (const e of [a, b, other]) {
+          expect((await fieldsOf(e, x)).body, how).toBe('one\ntwo');
+          expect(await e.storage.get(copy), how).toBeUndefined();
+          // Nothing for the user to do about it: no draft.
+          expect(await e.rescued(), how).toEqual([]);
+        }
+      };
+      await other.sync();
+      await settled();
 
+      // The move isn't made up for once they may write there again.
       server.roles.delete(to);
-      await a.sync();
-      for (const e of [b, other]) await e.sync();
-      for (const e of [a, b, other]) {
-        expect((await fieldsOf(e, copy)).body, how).toBe('one\ntwo');
-        expect(await e.storage.get(x), how).toBeUndefined();
-        expect(await e.rescued(), how).toEqual([]);
-      }
+      for (const e of [a, b, other]) await e.sync();
+      await settled();
     }
   });
 
@@ -9892,7 +9941,7 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     expect((await a.rescued()).filter((k) => k.partial)).toEqual([]);
   });
 
-  it('it goes along where the task is moved on out of that list (1dyej9gQ)', async () => {
+  it('it goes along where the task that came back is moved to another list (1dyej9gQ, TZUZD20X)', async () => {
     const { server, engines, from, to } = await devices();
     const [a, b] = engines as [SyncEngine, SyncEngine];
     const last = await createList(a, { name: 'Last', order: 'a2' });
@@ -9900,13 +9949,13 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     const note = await createComment(a, x, { body: 'a note', author: userId });
     await a.sync();
     await b.sync();
-    const stuck = await moveTree(a, x, to);
+    await moveTree(a, x, to);
     server.roles.set(to, 'viewer');
     await updateItem(b, x, { body: 'one\ntwo' });
     await editComment(b, note, 'a note, edited');
     await b.sync();
     await a.sync();
-    const copy = await moveTree(a, stuck, last);
+    const copy = await moveTree(a, x, last);
     await a.sync();
     await b.sync();
     for (const e of [a, b]) {

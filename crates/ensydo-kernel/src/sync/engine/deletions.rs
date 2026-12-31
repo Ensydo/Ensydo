@@ -74,6 +74,17 @@ pub(super) fn older_than(seq: u64) -> u64 {
     seq.saturating_sub(1).max(1)
 }
 
+/// Why records go from here, for what's kept of them ([`SyncEngine::keep_changed`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Goes {
+    /// The server says they were deleted.
+    Deleted,
+    /// They, or their list, aren't this user's any more.
+    Gone,
+    /// They're still there, but the user may only look at them (`viewed.rs`).
+    Viewed,
+}
+
 /// Whether a kept record holds changes made here: no partial, no comment's unchanged task.
 fn changed_here(k: &Rescued) -> bool {
     k.partial != Some(true)
@@ -85,7 +96,7 @@ fn changed_here(k: &Rescued) -> bool {
 }
 
 /// Whether a record is as its base has it: nothing in it was changed here.
-fn as_base(payload: &Obj, was: &Obj) -> bool {
+pub(super) fn as_base(payload: &Obj, was: &Obj) -> bool {
     // Not by the time a base keeps, which one from before that lacks.
     let now = merge_base(payload).ok();
     let but_ts = |(k, _): &(&String, &Value)| k.as_str() != "ts";
@@ -370,6 +381,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     partial: Some(true),
                     local: Some(true),
                     copies: None,
+                    viewed: None,
                 });
             }
         }
@@ -475,9 +487,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// `addRescued`: keeps these, in place of what was kept of the same records before (a local
-    /// partial apart). Changes kept before that were made to another synced version aren't in
-    /// these: they stay, as a draft with an ID of its own. However many there are: only the
-    /// user lets a draft go. A partial is kept with the copies its queued purge names, and those of
+    /// partial apart). Changes kept before that were made to another synced version, or taken out of
+    /// a list the user could only look at then, aren't in these: they stay, as a draft with an ID of
+    /// its own. However many there are: only the user lets a draft go. A partial is kept with the
+    /// copies its queued purge names, and those of
     /// one it replaces.
     pub(crate) async fn add_rescued(&self, mut kept: Vec<Rescued>) -> Result<()> {
         if kept.iter().any(|k| k.partial == Some(true)) {
@@ -521,6 +534,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         let other = kept
                             .iter()
                             .any(|n| key(n) == key(&k) && n.synced != k.synced);
+                        let other = other || k.viewed == Some(true);
                         if !other || !changed_here(&k) {
                             return None;
                         }
@@ -606,7 +620,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .filter(|p| p.waits_for(&deleting).is_some_and(&stays))
             .flat_map(|p| p.copies.iter().flatten().cloned())
             .collect_set();
-        self.take_back(&queue, lost).await
+        self.take_back(&queue, lost).await?;
+        Ok(())
     }
 
     /// `purgeKeys`: a deleted list's key records, and whom the user took for its owner
@@ -691,7 +706,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let going: BTreeSet<String> = records.iter().map(|r| r.id.clone()).collect_set();
         self.remove_keeping(records, async |now: &[LocalRecord]| {
             if keep {
-                self.keep_changed(now, &going, false).await
+                self.keep_changed(now, &going, Goes::Gone).await
             } else {
                 Ok(())
             }
@@ -714,7 +729,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             return Ok(());
         }
         let queue = self.queue::<QueuedPurge>(meta::PURGES).await?;
-        self.take_back(&queue, lost).await
+        self.take_back(&queue, lost).await?;
+        Ok(())
     }
 
     /// The same for a move whose copies were dropped before its purge was queued (a sync ran in
@@ -752,8 +768,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// Takes back the moves in the purge `queue` that made these copies, `lost` before they got to
-    /// the server.
-    async fn take_back(&self, queue: &[QueuedPurge], mut lost: BTreeSet<String>) -> Result<()> {
+    /// the server. Gives what they were made of.
+    pub(super) async fn take_back(
+        &self,
+        queue: &[QueuedPurge],
+        mut lost: BTreeSet<String>,
+    ) -> Result<BTreeSet<String>> {
         let mut stay: IndexMap<String, String> = IndexMap::new();
         // One moved on from here before it got there takes what it was copied from along.
         loop {
@@ -774,7 +794,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
         }
         if stay.is_empty() {
-            return Ok(());
+            return Ok(BTreeSet::new());
         }
         // First, so that a sync that ends in between still pulls them.
         let spaces: BTreeSet<String> = stay.values().cloned().collect_set();
@@ -794,7 +814,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .filter(|p| !stay.contains_key(&p.purge.id))
                 .collect()
         })
-        .await
+        .await?;
+        // What others changed there since comes with them, not to the copies.
+        self.update_queue::<Rescued>(meta::RESCUED, |mut list| {
+            let theirs = |k: &Rescued| k.partial == Some(true) && k.local != Some(true);
+            list.retain(|k| !(theirs(k) && stay.contains_key(&k.id)));
+            list
+        })
+        .await?;
+        Ok(stay.into_keys().collect_set())
     }
 
     /// Notes (`moves_to_check`) check-ins that stay when their routine goes (one of `going`), by their
@@ -894,7 +922,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.store_moves_to_check().await?;
         let going: BTreeSet<String> = had.iter().map(|h| h.id.clone()).collect_set();
         self.remove_keeping(records, async |now: &[LocalRecord]| {
-            self.keep_changed(now, &going, true).await
+            self.keep_changed(now, &going, Goes::Deleted).await
         })
         .await?;
         for list in keyless {
@@ -913,14 +941,16 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `keepChanged`: keeps (Rescued) what was changed here in these records, about to be
     /// dropped, and the task of a kept comment if it goes too (`going`) and wasn't changed here:
     /// what the comment was on. So is the task of a comment written here that stays
-    /// ([`Self::commented_here`]). `deleted`: the server says they were deleted, so it had them,
-    /// and one whose first push got no answer has what that sent as its synced version.
+    /// ([`Self::commented_here`]). [`Goes::Deleted`]: the server had them, and one whose first push
+    /// got no answer has what that sent as its synced version.
     pub(crate) async fn keep_changed(
         &self,
         records: &[LocalRecord],
         going: &BTreeSet<String>,
-        deleted: bool,
+        why: Goes,
     ) -> Result<()> {
+        let deleted = why == Goes::Deleted;
+        let viewed = (why == Goes::Viewed).then_some(false);
         let mut kept: Vec<Rescued> = Vec::new();
         let at = ms(self.wall());
         let mut lost: Vec<String> = Vec::new();
@@ -937,7 +967,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             if only_taken_back(&taken_back, cur)? {
                 continue;
             }
-            if rescued_type(payload) {
+            // (Check-ins go to a routine that was moved, and this one is where it was.)
+            if rescued_type(payload) && (viewed.is_none() || type_of(payload) != "habitLog") {
                 kept.push(Rescued {
                     id: cur.id.clone(),
                     space_id: cur.space_id.clone(),
@@ -950,6 +981,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     partial: None,
                     local: None,
                     copies: None,
+                    viewed,
                 });
             } else {
                 let kind = payload
@@ -1021,6 +1053,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 partial: None,
                 local: None,
                 copies: None,
+                viewed,
             });
         }
         if !kept.is_empty() {
@@ -1772,6 +1805,7 @@ mod tests {
             partial: None,
             local: None,
             copies: None,
+            viewed: None,
         };
         let is = |change: &dyn Fn(&mut Rescued)| {
             let mut k = kept.clone();

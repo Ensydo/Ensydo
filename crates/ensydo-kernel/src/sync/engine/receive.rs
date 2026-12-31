@@ -14,8 +14,9 @@ use serde_json::Value;
 use zeroize::Zeroizing;
 
 use super::ahead::Ahead;
-use super::deletions::older_than;
+use super::deletions::{Goes, older_than};
 use super::keyring::MayWrite;
+use super::viewed::as_the_servers;
 use super::{
     CrowdedOut, EngineError, MERGE_IN_STEPS, MoveBase, OPEN_BATCH, QueuedPurge, RESCUED_TYPES,
     RecordRef, Rescued, Result, SyncEngine, meta, parse_key_id, space_key_id,
@@ -67,17 +68,27 @@ fn space_kind_name(kind: SpaceKind) -> &'static str {
     }
 }
 
+/// Whether a copy without unsent changes merges with a server restored from a dump (`restart`), in a
+/// list the user may only look at: by the fields' times, as for those who may write, so that the
+/// server can't bring back what was replaced since. What's newer here isn't theirs to send.
+fn merges_again(cur: &LocalRecord, may_write: &MayWrite, space: &str) -> bool {
+    !cur.dirty && cur.seq == 0 && cur.synced.is_none() && !may_write.can(space)
+}
+
 /// Whether the server's version `r` is under an older version of its list's key than the copy
 /// here, `cur` (9RlP1tPL). No app of ours writes that: a device without the newer key can't
 /// merge the server's copy, so its push conflicts until it has the key, and then goes out under
 /// it. A copy with unsent changes may name a newer key than the server's copy ever had (`write`
 /// gives it the newest), so another member's edit under the older one still merges with it; not
 /// into a member record, which says who gets the list's next key.
-fn under_older_key(cur: &LocalRecord, r: &ServerRecord) -> bool {
+///
+/// Likewise for `again`, a copy that merges anew with a server restored from a dump
+/// ([`merges_again`]), which may be from before the newer key.
+fn under_older_key(cur: &LocalRecord, r: &ServerRecord, again: bool) -> bool {
     let Some(payload) = &cur.payload else {
         return false;
     };
-    if cur.space_id != r.space_id || (cur.dirty && kind(payload) != "member") {
+    if cur.space_id != r.space_id || ((cur.dirty || again) && kind(payload) != "member") {
         return false;
     }
     match (parse_key_id(&cur.key_id), parse_key_id(&r.key_id)) {
@@ -330,7 +341,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 break;
             }
             let old: Vec<LocalRecord> = displaced.values().cloned().collect();
-            self.keep_changed(&old, &BTreeSet::new(), false).await?;
+            self.keep_changed(&old, &BTreeSet::new(), Goes::Gone)
+                .await?;
             ids = displaced.keys().cloned().collect();
             kept.extend(std::mem::take(&mut displaced));
         }
@@ -816,6 +828,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     partial: Some(true),
                     local: None,
                     copies: None,
+                    viewed: None,
                 });
             }
         }
@@ -1244,8 +1257,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 _ => None,
             });
         }
+        let again = cur.is_some_and(|c| merges_again(c, may_write, &r.space_id));
         if let Some(c) = cur
-            && under_older_key(c, r)
+            && under_older_key(c, r, again)
         {
             self.shell.warn(&format!(
                 "record {} came back under an older key of its list, keeping the copy here",
@@ -1371,7 +1385,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 r.id
             ));
         }
-        let merging = cur_payload.filter(|cp| kind(payload) != "key" && kind(cp) == kind(payload));
+        // With a change taken out of it (`viewed.rs`): the server's as it is.
+        let theirs = cur.is_some_and(|c| !c.dirty && as_the_servers(c));
+        let merging =
+            cur_payload.filter(|cp| !theirs && kind(payload) != "key" && kind(cp) == kind(payload));
         let (merged, dirty, fresh) = match merging {
             Some(cp) => {
                 // Settings with nothing to push are their own base: the stored one may be from before
@@ -1381,10 +1398,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     _ => None,
                 };
                 let sent = self.sent_base(&r.id, cur.map_or(&[][..], |c| &c.sent), payload)?;
-                let base = own
-                    .as_ref()
-                    .or(sent.as_ref())
-                    .or(cur.and_then(|c| c.synced.as_ref()));
+                let base = own.as_ref().or(sent.as_ref()).or(cur
+                    .filter(|c| !as_the_servers(c))
+                    .and_then(|c| c.synced.as_ref()));
                 // Another text of the same time, without a base: from a backup restored over a
                 // deletion that was never sent. It goes by a restore's rule, as if it were restored
                 // now.
@@ -1399,7 +1415,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 let marked = r.trashed == Some(true)
                     && cur.is_some_and(|c| c.dirty)
                     && trash_parent_id(Some(cp)).is_some();
-                let dirty = marked || !payloads_equal(&merged, payload);
+                let dirty = !again && (marked || !payloads_equal(&merged, payload));
                 // Too large together, though neither is alone: no device would read it. The
                 // server's version stays, and what was written here is kept as a draft. (Other
                 // types stay merged here, and unsent: encrypt_for_push.)

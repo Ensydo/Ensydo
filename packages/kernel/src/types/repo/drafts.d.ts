@@ -74,10 +74,15 @@ export interface Draft {
   left: string[];
   /** A comment's task, by ID */
   item?: string;
+  /** Kept because the user may only look at its list: the task itself is still there */
+  viewed?: true;
 }
-/** What happened to a draft's task, from the list's history: moved away, or deleted for good */
+/**
+ * What happened to a draft's task, from the list's history: moved away, or deleted for good;
+ * viewed: nothing, but the user may only look at its list
+ */
 export interface DraftFate {
-  how: 'moved' | 'deleted';
+  how: 'moved' | 'deleted' | 'viewed';
   /** Who did it, when the history tells (moving logs it; a delete for good only the delete before) */
   by: string | null;
   /** moved: the list it went to */

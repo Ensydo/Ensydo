@@ -1207,6 +1207,7 @@ mod tests {
                 partial: Some(true),
                 local: None,
                 copies: None,
+                viewed: None,
             }]))
             .unwrap();
             engine.storage.room.set(Some(writes));
