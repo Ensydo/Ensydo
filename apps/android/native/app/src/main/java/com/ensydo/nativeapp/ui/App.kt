@@ -832,7 +832,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // Moved to another list it's another task there: the card goes on with that one.
                 val follow = remember { CardFollow(vm, ui, req.nonce) }
                 val first = remember { req.task?.id }
-                val card = follow.held(rememberCard(vm, req.task?.id, had = req.back && req.task?.id == first) { if (follow.moving) follow.lost = true else gone = true })
+                val card = follow.held(rememberCard(vm, req.task?.id, had = req.back && req.task?.id == first) { if (follow.closesFor(req.task?.id)) gone = true })
                 if (follow.lost && !follow.moving) LaunchedEffect(Unit) { gone = true }
                 // @feature:attachments.text-search
                 req.task?.let { task ->
