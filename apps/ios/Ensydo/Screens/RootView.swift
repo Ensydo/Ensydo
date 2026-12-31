@@ -351,6 +351,7 @@ private struct Tabs: View {
   @State private var favourites = Favourites(kept: Launch.looks)
   @State private var stack = Stack()
   @State private var pull = PullToSearch(kept: Launch.looks, hints: Launch.pullHint)
+  @State private var desk = KeyDesk()
 
   var body: some View {
     let hub = session.hub
@@ -397,7 +398,10 @@ private struct Tabs: View {
     .modifier(Pulling(pull: pull, covered: covered, calm: calm))
     .onChange(of: ways.tab) { if ways.tab == .routines { session.guide.went() } }
     // @feature:views.jump-to-recent
-    .onAppear { ways.recents = session.recents }
+    .onAppear {
+      ways.recents = session.recents
+      desk.card = card
+    }
     .onChange(of: card.task, initial: true) {
       if let id = card.task?.id { session.recents.opened(task: id) }
     }
@@ -420,7 +424,7 @@ private struct Tabs: View {
     .environment(routine)
     .environment(favourites)
     .sheet(item: $card.task) {
-      TaskCardView(id: $0.id, hub: session.hub).environment(card).says(above: 72, news: true)
+      TaskCardView(id: $0.id, hub: session.hub).environment(card).says(above: 72, news: true, keys: .keeps)
         .tint(Tone.primaryText)
     }
     .sheet(item: $card.held) {
@@ -450,8 +454,7 @@ private struct Tabs: View {
     .task(id: HomeAsk(action: HomeActions.shared.wanted, inbox: session.browse.shown.model?.inbox?.id)) {
       await openHomeAction()
     }
-    .environment(stack)
-    .modifier(Links(opened: opened, arrived: openLink))
+    .modifier(Links(stack: stack, desk: desk, pressed: pressed, opened: opened, arrived: openLink))
     // @feature:feedback.crash-report
     .task(id: tellsCrash) {
       guard tellsCrash, let prefs = session.settings.shown.model?.prefs else { return }
@@ -517,6 +520,26 @@ private struct Tabs: View {
       }
     }
     return .handled
+  }
+
+  /// A key that works on every page: its own comes first where it has one.
+  // @feature:keys.global
+  private func pressed(_ act: KeyAct) {
+    let inbox = session.browse.shown.model?.inbox?.id
+    switch act {
+    // @feature:keys.search-palette
+    case .search, .palette: if ways.pages[ways.tab]?.last != .search { ways.open(.search) }
+    case .settings: ways.start = .settings(.all)
+    // @feature:keys.new-note-habit-section
+    case .newTask, .newInInbox: if let inbox { ways.start = .task(inbox) }
+    case .newRoutine: routine.add(at: nil)
+    case .newNote:
+      Task {
+        guard let inbox, let id = await session.newNote(from: .list(inbox)) else { return }
+        card.open(note: id)
+      }
+    default: break
+    }
   }
 
   /// To the view a link leads to.
@@ -588,8 +611,12 @@ private struct Tabs: View {
     if let task = to.task { card.open(task, comment: to.comment) }
   }
 
-  /// The links tapped in the app, and the one it was opened with.
+  /// The links tapped in the app, and the one it was opened with; and the keys that work on every
+  /// page.
   private struct Links: ViewModifier {
+    let stack: Stack
+    let desk: KeyDesk
+    let pressed: (KeyAct) -> Void
     let opened: (URL) -> OpenURLAction.Result
     let arrived: () async -> Void
     @Environment(Session.self) private var session
@@ -607,6 +634,11 @@ private struct Tabs: View {
             unsaved: session.hasUnsaved)
         ) { await arrived() }
         .environment(\.openURL, OpenURLAction { opened($0) })
+        .keys([.search, .palette, .settings, .newTask, .newInInbox, .newRoutine, .newNote], .app) {
+          act, _ in pressed(act)
+        }
+        .environment(stack)
+        .environment(desk)
     }
   }
 
@@ -741,10 +773,13 @@ extension View {
   /// `ways`: what it says can lead to another page.
   /// `news`: a card of news may come here. It leads to a task or list, so not over a sheet that
   /// would have to close for it: there it waits.
+  /// `keys`: what a keyboard's do here (Look/Keys.swift).
   func says(
-    above bottom: CGFloat = 20, besidePlus: Bool = false, news: Bool = false, ways: Ways? = nil
+    above bottom: CGFloat = 20, besidePlus: Bool = false, news: Bool = false, ways: Ways? = nil,
+    keys: KeyLevel.Kind = .sheet
   ) -> some View {
     modifier(Says(bottom: bottom, besidePlus: besidePlus, news: news, ways: ways))
+      .modifier(KeyLevel(kind: ways == nil ? keys : .pages))
   }
 }
 
