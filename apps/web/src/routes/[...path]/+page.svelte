@@ -18,7 +18,7 @@
   import { reauth } from '#lib/reauth.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import Guard from '#lib/components/app/Guard.svelte';
-  import { isBundled, isDesktop } from '#lib/native/platform.js';
+  import { isBundled, isDesktop, reloadPage } from '#lib/native/platform.js';
   import { setupScreen, setupTab } from '#lib/native/extension-setup.svelte.js';
   import { hiddenSince } from '#lib/visibility.js';
   import { reportError } from '#lib/report.js';
@@ -145,6 +145,7 @@
     joinAsk: part(() => import('#lib/components/app/JoinAskDialog.svelte')),
     handoff: part(() => import('#lib/components/app/AppHandoffDialog.svelte')),
     deviceLink: part(() => import('#lib/components/app/DeviceLinkDialog.svelte')),
+    afresh: part(() => import('#lib/components/app/AfreshDialog.svelte')),
   };
   /**
    * Started from Start syncing with a recovery key nobody saw: the account's new one is shown
@@ -231,6 +232,7 @@
   const JoinAsk = $derived(screens.joinAsk.current);
   const Handoff = $derived(screens.handoff.current);
   const DeviceLink = $derived(screens.deviceLink.current);
+  const Afresh = $derived(screens.afresh.current);
   // (Stays once loaded, so it can close with its animation.)
   $effect(() => {
     if (app.pendingJoin)
@@ -264,6 +266,16 @@
         app.pendingLink = null;
       });
   });
+  $effect(() => {
+    if (app.pendingAfresh)
+      void screens.afresh.load().catch((err: unknown) => {
+        reportError('screen chunk', err);
+        app.answerAfresh(false);
+      });
+  });
+
+  /** (In the extension the page's address isn't its file: a plain reload finds none.) */
+  const tryAgain = () => (isBundled ? void reloadPage() : location.reload());
 
   /** The app's outline from app.html stands in until there's something to show. */
   $effect(() => {
@@ -372,7 +384,7 @@
       data-part-missing={partMissing ? '' : undefined}
     >
       <p class="text-sm">{app.message}</p>
-      <Button variant="outline" onclick={() => location.reload()}>{m.action_try_again()}</Button>
+      <Button variant="outline" onclick={tryAgain}>{m.action_try_again()}</Button>
     </div>
   {/if}
 
@@ -399,4 +411,5 @@
   </Lazy>
   {#if Handoff}<Handoff />{/if}
   {#if JoinAsk}<JoinAsk />{/if}
+  {#if Afresh}<Afresh />{/if}
 </Guard>
