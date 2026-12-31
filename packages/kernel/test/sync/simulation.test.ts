@@ -101,7 +101,7 @@ const SKEWED_SEEDS = [
  * Seeds every CI run plays with lists deleted and brought back too: a switch, as the others would
  * play something else with it.
  */
-const LIST_SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
+const LIST_SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 1296194114];
 const STEPS = 160;
 const DEVICES = 3;
 /** How far devices' clocks are off at most (SYNC_SIM_SKEW) */
