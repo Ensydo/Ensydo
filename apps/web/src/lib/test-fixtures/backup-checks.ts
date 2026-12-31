@@ -839,8 +839,23 @@ export async function expectNewer(
       );
     });
   };
+  // A subtask that's back without its task, which was moved since: top-level. (In a list that's
+  // still there only while the move hasn't been sent; after that it's as in the backup and follows
+  // its task with the next sync. The records don't show which.)
+  const top = (r: LocalRecord) => {
+    const { parent } = fieldsOf(r) as { parent?: string };
+    if (typeOf(r) !== 'item' || !parent || !(former.has(parent) || former.has(as(parent))))
+      return r;
+    if (now.some((n) => n.id === as(parent) || n.id === (c.items[parent] ?? parent))) return r;
+    const is = now.find((n) => n.id === (c.items[r.id] ?? r.id));
+    if (!c.copies.has(r.spaceId) && is && fieldsOf(is).parent !== null) return r;
+    return {
+      ...r,
+      payload: { ...r.payload!, fields: { ...fieldsOf(r), parent: null } },
+    } as LocalRecord;
+  };
   expectBack(
-    b.records.filter((r) => !isHere(r) && !moved(r) && !logged(r) && !newerPrefs(r)),
+    b.records.filter((r) => !isHere(r) && !moved(r) && !logged(r) && !newerPrefs(r)).map(top),
     now,
     c,
   );

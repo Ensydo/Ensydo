@@ -13,11 +13,15 @@ import {
   moveTree,
   newId,
   purgeItems,
+  purgeList,
   SyncEngine,
   type Transport,
   updateItem,
 } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
+
+const manifest = { userId: FAKE_USER_ID, spaces: [] };
+const other = '22222222-2222-4222-8222-222222222222';
 
 /** A device; a sync settles within 40 requests */
 async function device(
@@ -105,6 +109,128 @@ async function tree(e: SyncEngine) {
     ),
   );
 }
+
+describe.each([
+  ['this account’s', true],
+  ['another account’s', false],
+])('%s backup, its moved task’s subtasks deleted for good', (_, own) => {
+  /**
+   * The backup: a list "Trip" with one > sub > deep. It's here, "one" was moved to "Work" with
+   * them, they were deleted for good there, and then "Trip" was.
+   */
+  async function moved(count: number) {
+    const masterKey = await generateKey();
+    const first = new FakeServer();
+    const from = await device(first, FAKE_USER_ID, masterKey);
+    const trip = await createList(from.e, { name: 'Trip', order: 'a0' });
+    const one = await createItem(from.e, trip, { title: 'one', order: 'a0' });
+    const sub = await createItem(from.e, trip, { title: 'sub', order: 'a0', parent: one });
+    await createItem(from.e, trip, { title: 'deep', order: 'a0', parent: sub });
+    await from.sync();
+    const { records } = await from.e.backupRecords();
+
+    const server = own ? first : new FakeServer(undefined, other);
+    const key = own ? masterKey : await generateKey();
+    const devices = await Promise.all(
+      Array.from({ length: count }, () => device(server, own ? FAKE_USER_ID : other, key)),
+    );
+    const e = devices[0]!.e;
+    const sync = () => settle(server, devices);
+    const restore = async () => (await e.restoreBackup(records, manifest, { masterKey })).spaces;
+    /** Deletes these tasks for good, wherever they are */
+    const purge = async (...titles: string[]) => {
+      const gone = (await items(e)).filter((i) => titles.includes(i.fields.title));
+      expect(gone).toHaveLength(titles.length);
+      await purgeItems(
+        e,
+        gone.map((i) => i.id),
+      );
+      await sync();
+    };
+    const purgeTrip = async () => {
+      const list = (await e.storage.all()).find(
+        (r) => r.payload?.type === 'list' && r.payload.fields.name === 'Trip',
+      )!;
+      await purgeList(e, list.id);
+      await sync();
+    };
+    const shows = async (lists: Record<string, string[]>) => {
+      for (const d of devices) expect(await tree(d.e)).toEqual(lists);
+    };
+    if (!own) await restore();
+    await sync();
+    const work = await createList(e, { name: 'Work', order: 'a1' });
+    await moveTree(e, (await items(e)).find((i) => i.fields.title === 'one')!.id, work);
+    await sync();
+    await shows({ Trip: [], Work: ['one', 'one > sub', 'one > sub > deep'] });
+    return { e, sync, restore, purge, purgeTrip, shows };
+  }
+
+  describe.each([1, 2])('devices: %i', (count) => {
+    it('brings them back top-level, each time', async () => {
+      const { sync, restore, purge, purgeTrip, shows } = await moved(count);
+      await purge('sub', 'deep');
+      await purgeTrip();
+      for (let i = 0; i < 2; i++) {
+        await restore();
+        await sync();
+        await shows({ Trip: ['sub', 'sub > deep'], Work: ['one'] });
+        // Into the same list, which is still there.
+        await restore();
+        await sync();
+        await shows({ Trip: ['sub', 'sub > deep'], Work: ['one'] });
+        await purge('sub', 'deep');
+        await purgeTrip();
+      }
+    });
+
+    it('brings back only the one that’s gone', async () => {
+      const { sync, restore, purge, purgeTrip, shows } = await moved(count);
+      await purge('deep');
+      await purgeTrip();
+      await restore();
+      await sync();
+      await shows({ Trip: ['deep'], Work: ['one', 'one > sub'] });
+    });
+  });
+
+  it('leaves one where it was put since when the backup is restored once more', async () => {
+    const { e, sync, restore, purge, purgeTrip, shows } = await moved(1);
+    await purge('sub', 'deep');
+    await purgeTrip();
+    await restore();
+    await sync();
+    const deep = (await items(e)).find((i) => i.fields.title === 'deep')!;
+    await updateItem(e, deep.id, { parent: null });
+    await restore();
+    await sync();
+    await shows({ Trip: ['deep', 'sub'], Work: ['one'] });
+  });
+});
+
+/** Its list is still there, and nothing was sent since. */
+it('a subtask deleted for good offline comes back top-level in the list its task left', async () => {
+  const masterKey = await generateKey();
+  const server = new FakeServer();
+  const devices = [
+    await device(server, FAKE_USER_ID, masterKey),
+    await device(server, FAKE_USER_ID, masterKey),
+  ];
+  const { e } = devices[0]!;
+  const trip = await createList(e, { name: 'Trip', order: 'a0' });
+  const work = await createList(e, { name: 'Work', order: 'a1' });
+  const one = await createItem(e, trip, { title: 'one', order: 'a0' });
+  await createItem(e, trip, { title: 'sub', order: 'a0', parent: one });
+  await settle(server, devices);
+  const { records } = await e.backupRecords();
+  await moveTree(e, one, work);
+  const sub = (await items(e)).find((i) => i.fields.title === 'sub')!;
+  await purgeItems(e, [sub.id]);
+  await e.restoreBackup(records, manifest, { masterKey });
+  expect(await tree(e)).toEqual({ Trip: ['sub'], Work: ['one'] });
+  await settle(server, devices);
+  for (const d of devices) expect(await tree(d.e)).toEqual({ Trip: ['sub'], Work: ['one'] });
+});
 
 /** A move that was taken back isn't one whose copy was deleted: the next sync makes it again. */
 it('a subtask follows its task after a first try that failed', async () => {
