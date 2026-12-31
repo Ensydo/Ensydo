@@ -280,6 +280,15 @@ private struct OftenPart: View {
     .animation(.snappy, value: page)
   }
 
+  /// The unit after its number: "day" after 1, else "days".
+  private func unitName(_ unit: String, _ n: Int) -> LocalizedStringKey {
+    switch unit {
+    case "week": n == 1 ? "week" : "weeks"
+    case "month": n == 1 ? "month" : "months"
+    default: n == 1 ? "day" : "days"
+    }
+  }
+
   @ViewBuilder private var custom: some View {
     let panel = page.panel
     VStack(alignment: .leading, spacing: 16) {
@@ -293,17 +302,15 @@ private struct OftenPart: View {
       }
       switch page.draft.often {
       case .every(let n, let unit, let done):
-        Field("Every") {
+        Field("often.every") {
           HStack(spacing: 8) {
             NumberField(value: n, range: panel.minEvery...panel.maxEvery) { editor.change(.every($0)) }
             Menu {
-              Picker("Interval", selection: Binding { unit } set: { editor.change(.unit($0)) }) {
-                Text("days").tag("day")
-                Text("weeks").tag("week")
-                Text("months").tag("month")
+              Picker("Unit", selection: Binding { unit } set: { editor.change(.unit($0)) }) {
+                ForEach(["day", "week", "month"], id: \.self) { Text(unitName($0, n)).tag($0) }
               }
             } label: {
-              Drop(unit == "week" ? "weeks" : unit == "month" ? "months" : "days")
+              Drop(unitName(unit, n))
             }
           }
         }
