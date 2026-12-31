@@ -322,9 +322,13 @@ class User:
     def into(self, field, words):
         """Types into a field of the card that's open and says what it has then."""
         p = self.phone
+        card = self.card()
         for _ in range(2):
             # (The card may still grow from the last line typed: a tap where the field was would miss it.)
             p.settle()
+            # (Or it closes: its task was moved or deleted elsewhere, or its move undone. The tap would open what's under it.)
+            if self.card() != card and not self.hides_title(p.last):
+                raise Missed(f"{field.tag}, the card went away")
             field = field_there(p.last, field.tag) or field
             # (A long title: its first line, which is all that shows of it once the card is scrolled. 45: a title of
             # one line is drawn from 33 below its top, as Compose says it's 126 high for a finger.)
@@ -757,8 +761,13 @@ class User:
                 raise Missed("the undo, still covered" if there else "the undo")
             time.sleep(0.1)
         self.told("undo")
+        card = self.card()
         p.tap(button)
+        moved = card in self.tasks and card in self.before and self.tasks[card].list != self.before[card].list
         self.tasks, self.before = self.before, None
+        # Moved back, it's a new task once more: the card open on it closes, a moment later.
+        if moved:
+            p.wait(lambda s: self.card(s) != card)
 
     def drag(self):
         rows = self.rows()

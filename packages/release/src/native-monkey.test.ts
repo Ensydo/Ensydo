@@ -266,3 +266,90 @@ print(*sorted(who.phone.tapped))
     );
   });
 });
+
+describe("the random user's typing in a card that closes", () => {
+  /**
+   * Typing in the notes of "Qufax", whose card is gone `after` seconds from now: over its subtask
+   * "Qugax" in the list, which a finger opens where the notes were. `undo`: it goes because the
+   * move of the task was undone just before. Says what the finger hit, and what came of it.
+   */
+  const typing = (after: number | null, undo = false) =>
+    python(
+      `
+import json, sys, types
+sys.path.insert(0, sys.argv[1])
+import phone, user
+after, undo = json.loads(sys.argv[2])
+now, goes, card, typed, hit = 0.0, None if undo else after, "Qufax", None, []
+
+def sleep(seconds):
+    global now, card, goes
+    now += seconds
+    if goes is not None and now >= goes and card == "Qufax":
+        card = None
+phone.time = user.time = types.SimpleNamespace(monotonic=lambda: now, sleep=sleep)
+
+class Fake(phone.Phone):
+    wide, high = 1080, 2400
+    def __init__(self):
+        self.last = None
+    def keyboard_to_come(self):
+        return False
+    def ask(self, line):
+        global goes, card, typed
+        sleep(0.2)
+        if line.startswith("tap"):
+            x, y = map(int, line.split()[1:])
+            if undo and goes is None and y > 2000:
+                hit.append("Undo")
+                goes = now + after
+            elif card:
+                hit.append("notes of " + card)
+                typed = typed or ""
+            else:
+                hit.append("the row of Qugax")
+                card = "Qugax"
+        elif line.startswith("text"):
+            typed += line[5:]
+        elif line.startswith("tree"):
+            if not card:
+                return ["w\\t1\\tapp\\t0", "n\\t0\\t21,1338,1059,1464\\tvc\\ttask-2\\t\\t", "n\\t1\\t184,1372,446,1430\\tv\\t\\tQugax\\t"]
+            lines = ["n\\t0\\t0,300,1080,2400\\tv\\tcard-surface\\t\\t", f"n\\t0\\t100,320,900,420\\tv\\tcard-title\\t{card}\\t",
+                f"n\\t0\\t53,1350,1023,1450\\tcev{'f' if typed is not None else ''}\\tnotes-row-0\\t{typed or ''}\\t"]
+            if undo and goes is None:
+                lines.append("n\\t0\\t700,2100,900,2200\\tvc\\tundo-toast-undo\\t\\t")
+            return (["w\\t2\\tkeys\\t1600"] if typed is not None else []) + ["w\\t1\\tapp\\t0", *lines]
+        return []
+
+who = user.User(Fake(), 1)
+who.tasks["Qufax"] = task = user.Task("Qufax")
+if undo:
+    before = user.Task("Qufax")
+    task.list = "Quiet corner"
+    who.before = {"Qufax": before}
+who.phone.look()
+try:
+    if undo:
+        who.undo()
+        who.phone.look()
+    who.write_notes()
+    print(", ".join(hit), "typed")
+except phone.Missed as why:
+    print(", ".join(hit), "missed:", why)
+`,
+      after,
+      undo,
+    );
+
+  it('types in one that stays', () => {
+    expect(typing(null)).toBe('notes of Qufax typed');
+  });
+
+  it("doesn't tap where the notes were when it went", () => {
+    expect(typing(0.3)).toBe('missed: notes-row-0, the card went away');
+  });
+
+  it('waits until it has gone when the move of its task is undone', () => {
+    expect(typing(1.5, true)).toBe('Undo missed: an open task');
+  });
+});
