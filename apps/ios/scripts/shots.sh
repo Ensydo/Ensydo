@@ -119,6 +119,9 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both plan-week -demo YES -tab upcoming -upcoming week -planmode YES
   both upcoming-month -demo YES -tab upcoming -upcoming month
   both card -demo YES -card "Order internet for the new flat"
+  both when -demo YES -card "Order internet for the new flat" -when main
+  both when-whole -demo YES -card "Order internet for the new flat" -when main -whole YES
+  both when-typed -demo YES -card "Order internet for the new flat" -when main -written "friday 3pm"
   python3 inspect/picture.py "$out/../fence.png" 0.05 && {
     both new-task -demo YES -add "Paint the fence saturday" -attach "$(cd "$out/.." && pwd)/fence.png"
     # Black in both looks.
@@ -147,6 +150,8 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   shot today-large-text -demo YES
   shot list-large-text -demo YES -list "Moving to the new flat"
   shot upcoming-large-text -demo YES -tab upcoming
+  shot when-large-text -demo YES -card "Order internet for the new flat" -when main
+  shot when-whole-large-text -demo YES -card "Order internet for the new flat" -when main -whole YES
   shot plan-large-text -demo YES -tab upcoming -upcoming day -planmode YES
   shot week-large-text -demo YES -tab upcoming -upcoming week
   shot lists-large-text -demo YES -tab lists
@@ -158,6 +163,8 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   xcrun simctl ui "$sim" content_size large
   shot today-german -demo YES -AppleLanguages "(de)" -AppleLocale de_DE
   shot card-german -demo YES -card "Order internet for the new flat" -AppleLanguages "(de)" -AppleLocale de_DE
+  shot when-german -demo YES -card "Order internet for the new flat" -when main -AppleLanguages "(de)" -AppleLocale de_DE
+  shot when-whole-german -demo YES -card "Order internet for the new flat" -when main -whole YES -AppleLanguages "(de)" -AppleLocale de_DE
   shot routine-german -demo YES -routines YES -routine Stretch -AppleLanguages "(de)" -AppleLocale de_DE
   xcrun simctl terminate "$sim" com.ensydo.ios || true
 fi

@@ -207,6 +207,10 @@ enum Launch {
   static let routine = UserDefaults.standard.string(forKey: "routine")
   /// `-when main`, `-when repeats`: that card with a page of its When sheet (`WhenPage`).
   static let when = UserDefaults.standard.string(forKey: "when")
+  /// `-when main -whole YES`: the whole of it, not its small part.
+  static let whole = UserDefaults.standard.bool(forKey: "whole")
+  /// `-when main -written "friday 3pm"`: with that in its field.
+  static let written = UserDefaults.standard.string(forKey: "written")
   /// `-add "Buy milk tomorrow"`: a new task being typed.
   static let add = UserDefaults.standard.string(forKey: "add")
   /// `-tab search -search "web"`: with that typed.
