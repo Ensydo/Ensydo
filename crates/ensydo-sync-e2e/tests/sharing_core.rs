@@ -3758,6 +3758,180 @@ fn a_closed_app_takes_a_lists_new_key() {
     assert!(bob.warnings.is_empty(), "{:?}", bob.warnings);
 }
 
+/// Bob said yes to Alice's request to share a list; her invitation came, and one to another list
+/// of hers that he never answered, while his app is closed: (Alice, Bob, the list, the other).
+fn invitations_while_closed(server: &Server) -> (Phone, Phone, String, String) {
+    let clock = Clock::new();
+    let mut alice = sign_up(server, &clock, "alice");
+    let list = make_list(server, &mut alice, "alice", &task(1), "Milk");
+    let other = make_list(server, &mut alice, "alice", &task(2), "Eggs");
+    open(server, &mut alice);
+    assert_eq!(alice.sync(server), None);
+    let mut bob = sign_up(server, &clock, "bob");
+    open(server, &mut bob);
+    let event = SharingEvent::InviteByEmail {
+        now: alice.now(),
+        list: list.clone(),
+        email: email("bob"),
+        locale: Some("en".into()),
+    };
+    let out = alice.sharing(server, &event);
+    assert!(matches!(out, Outcome::InvitedByEmail { .. }), "{out:?}");
+    follow(server, &mut bob, "bob");
+    let asked = invitations_screen(&bob).requests.remove(0);
+    assert_eq!((&asked.space_id, asked.accepted), (&list, false));
+    let event = SharingEvent::AcceptRequest {
+        now: bob.now(),
+        request_id: asked.request_id,
+        expected_fingerprint: asked.fingerprint,
+        from: asked.from_id,
+        email: asked.email,
+        space_id: asked.space_id,
+        key_changed: asked.key_changed,
+    };
+    bob.run(server, ensydo_core::Event::Sharing(event));
+    assert!(invitations_screen(&bob).requests[0].accepted, "joining");
+    bob.sharing_ops.clear();
+    // Her app hears of his yes with its next sync.
+    assert_eq!(alice.sync(server), None);
+    sends_it(server, &mut alice);
+    let out = invite(server, &mut alice, &other, "bob", None);
+    assert!(matches!(out, Outcome::Invited { .. }), "{out:?}");
+    closed(server, &mut bob, "bob");
+    assert_eq!(bob.sync(server), None);
+    (alice, bob, list, other)
+}
+
+/// The Android background sync's last step: a core of its own shows the invitations screen, which
+/// asks for them (`BackgroundSync.kt`, `invitations`).
+fn asks_in_the_background(server: &Server, phone: &mut Phone, name: &str) {
+    follow(server, phone, name);
+}
+
+/// The lists the invitations screen shows as waiting for an answer.
+fn shown_waiting(phone: &Phone) -> Vec<String> {
+    let rows = invitations_screen(phone).invitations.into_iter();
+    rows.map(|i| i.space_id).collect()
+}
+
+/// Bob is in `list` once, with its tasks there, and nothing of it waits.
+fn is_whole(server: &Server, bob: &mut Phone, list: &str, at: &str) {
+    assert_eq!(bob.sync(server), None, "{at}");
+    assert_eq!(bob.title(&task(1)), Some(json!("Milk")), "{at}");
+    assert_eq!(role_on_server(server, &bob.user_id, list), "editor", "{at}");
+    let rows = |table: &str, column: &str| {
+        let me = &bob.user_id;
+        server.count(&format!(
+            "select count(*) from {table} where space_id = '{list}' and {column} = '{me}'"
+        ))
+    };
+    assert_eq!(rows("space_members", "user_id"), 1, "{at}");
+    assert_eq!(rows("space_shares", "to_user"), 0, "{at}");
+    let keys = keys_of(bob).into_values();
+    let versions = keys.filter(|(space, _)| *space == json!(list)).count();
+    assert_eq!(versions, 1, "{at}: one key, stored once");
+}
+
+/// AbsnXt3G: asked with the app closed, the invitations are taken as the open app takes them: the
+/// one Bob said yes to is joined. Another from the same person, whose key he has, stays as it was:
+/// no key taken, nothing answered, and it's what the notification is for.
+#[test]
+fn a_closed_app_joins_only_the_list_said_yes_to() {
+    let Some(server) = Server::start_with_mail() else {
+        return;
+    };
+    let (_alice, mut bob, list, other) = invitations_while_closed(&server);
+    // A stranger's request waits too.
+    let mut dan = sign_up(&server, &bob.clock.clone(), "dan");
+    let tent = make_list(&server, &mut dan, "dan", &task(7), "Tent");
+    open(&server, &mut dan);
+    assert_eq!(dan.sync(&server), None);
+    let event = SharingEvent::InviteByEmail {
+        now: dan.now(),
+        list: tent.clone(),
+        email: email("bob"),
+        locale: None,
+    };
+    let out = dan.sharing(&server, &event);
+    assert!(matches!(out, Outcome::InvitedByEmail { .. }), "{out:?}");
+    assert_eq!(bob.sync(&server), None);
+
+    asks_in_the_background(&server, &mut bob, "bob");
+    is_whole(&server, &mut bob, &list, "said yes to");
+    // His yes is used up: it stands for no later invitation.
+    let expected = records_of(&bob, "expected");
+    let used = expected.iter().filter(|e| e["fields"]["done"] == true);
+    assert_eq!((expected.len(), used.count()), (1, 1), "{expected:?}");
+    assert_eq!(shown_waiting(&bob), std::slice::from_ref(&other));
+    let requests = invitations_screen(&bob).requests;
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    assert_eq!(
+        (&requests[0].space_id, requests[0].accepted),
+        (&tent, false)
+    );
+    for untouched in [&other, &tent] {
+        assert!(!has_key(&bob, untouched));
+        assert_eq!(role_on_server(&server, &bob.user_id, untouched), "");
+    }
+    assert_eq!(bob.title(&task(2)), None);
+    let contacts = records_of(&bob, "contact");
+    let of_dan = |c: &&Obj| c["fields"]["userId"] == json!(dan.user_id);
+    assert_eq!(contacts.iter().filter(of_dan).count(), 0, "{contacts:?}");
+    assert!(bob.warnings.is_empty(), "{:?}", bob.warnings);
+}
+
+/// Closed at any point on the way (Android stops the job, the app opens), the next run, or the
+/// app itself, does the rest: joined once and whole, the other invitation still waiting.
+#[test]
+fn a_closed_app_cut_off_anywhere_joins_the_list_said_yes_to_the_next_time() {
+    // As in [`cut_off_anywhere`]: four rounds at a time.
+    for first in (0..).step_by(4) {
+        let cut: Option<Vec<bool>> = std::thread::scope(|threads| {
+            let rounds: Vec<_> = (first..first + 4)
+                .map(|step| threads.spawn(move || joining_cut_off_after(step)))
+                .collect();
+            rounds
+                .into_iter()
+                .map(|round| round.join().unwrap())
+                .collect()
+        });
+        let Some(cut) = cut else {
+            return;
+        };
+        if let Some(whole) = cut.iter().position(|cut| !cut) {
+            assert!(first + whole > 3, "never cut off halfway");
+            break;
+        }
+    }
+}
+
+/// One round of it: whether the run was cut off. None: no test database.
+fn joining_cut_off_after(step: usize) -> Option<bool> {
+    let server = Server::start_with_mail()?;
+    let (_alice, mut bob, list, other) = invitations_while_closed(&server);
+    let (_, master) = server.log_in(&Account::of(&email("bob"), &PW, &bob.user_id));
+    bob.kill_after_writes = Some(step);
+    asks_in_the_background(&server, &mut bob, "bob");
+    let cut = bob.killed;
+    bob.reopen(master);
+    assert_eq!(bob.open(&server), None);
+
+    let at = format!("closed after {step}");
+    assert_eq!(bob.sync(&server), None, "{at}");
+    // Never a member whose phone can't read the list.
+    if role_on_server(&server, &bob.user_id, &list) == "editor" {
+        assert_eq!(bob.title(&task(1)), Some(json!("Milk")), "{at}");
+    }
+    assert!(!has_key(&bob, &other), "{at}");
+    asks_in_the_background(&server, &mut bob, "bob");
+    is_whole(&server, &mut bob, &list, &at);
+    assert_eq!(shown_waiting(&bob), std::slice::from_ref(&other), "{at}");
+    assert!(!has_key(&bob, &other), "{at}");
+    assert_eq!(role_on_server(&server, &bob.user_id, &other), "", "{at}");
+    assert!(bob.warnings.is_empty(), "{at}: {:?}", bob.warnings);
+    Some(cut)
+}
+
 /// With nothing waiting, as on nearly every run, the shares aren't asked for.
 #[test]
 fn a_closed_app_asks_for_keys_only_when_something_waits() {
