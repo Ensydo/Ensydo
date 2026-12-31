@@ -400,6 +400,7 @@ async function seed(
         order: habitOrder,
         startDate: new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10),
         mode: h.mode ?? 'together',
+        ...(h.amount ? { amount: h.amount } : {}),
       },
       lists.get(h.list) ?? null,
     );
@@ -1418,8 +1419,9 @@ export async function bootStage(app: {
           );
         case 'routine-check':
           return middleOf(
+            // (By its label: its text says how far it is for a moment.)
             [...document.querySelectorAll('[data-testid=today-habits] [data-testid=list-habit]')]
-              .find((c) => c.textContent?.includes(scenario.task))
+              .find((c) => c.querySelector(`[aria-label="${scenario.task}"]`))
               ?.querySelector('[data-testid=habit-check]') ?? null,
           );
         case 'habit-open':
