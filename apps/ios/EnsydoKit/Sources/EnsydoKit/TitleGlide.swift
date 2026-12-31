@@ -44,7 +44,7 @@ public struct TitleGlide: Equatable, Sendable {
     end = max(side, Self.margin + lead) + (back ? Self.button + Self.gap : 0)
     self.small = min(1, small / size)
     half = size * 0.42
-    while haste < 12, !passes(haste) { haste += 0.5 }
+    while lead > 0, haste < 12, !passes(haste) { haste += 0.5 }
   }
 
   /// Pulled down past the top it goes along too.
