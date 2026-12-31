@@ -10,6 +10,7 @@ import { remPx } from '#lib/root-style.js';
 import { untrack } from 'svelte';
 import { assistant } from '#lib/assistant/state.svelte.js';
 import { assistantFlag } from '#lib/dev-flags.svelte.js';
+import { PHONE, MD_UP, LG_UP } from '#lib/breakpoints.js';
 
 /** How long a tool switch keeps the page's motion off (MainApp, redesign.css) */
 export const TOOL_SWITCH_MS = 300;
@@ -46,9 +47,9 @@ const minDetail = () => Math.round(20 * remPx());
 export class Shell {
   readonly #ws!: Workspace;
 
-  readonly #phone = media('(max-width: 639px)', false);
-  readonly #wide = media('(min-width: 1024px)', true);
-  readonly #mdUp = media('(min-width: 768px)', true);
+  readonly #phone = media(PHONE, false);
+  readonly #wide = media(LG_UP, true);
+  readonly #mdUp = media(MD_UP, true);
 
   /** The task moved to the side panel with its enlarge button (the setting stays inline) */
   expandedId = $state<string | null>(null);

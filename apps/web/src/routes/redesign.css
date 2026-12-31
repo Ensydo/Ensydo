@@ -58,7 +58,7 @@ html.dark:is([data-dark-bg='graphite'], [data-dark-bg='charcoal']) {
   --rd-desk: oklab(from var(--background) calc(l - 0.045) a b);
 }
 
-@media (min-width: 768px) {
+@media (min-width: 48rem) {
   /* ================================================================== The page and the desk */
 
   /* (html:root: as specific as islands.css's own rule for the wrapper's colour, which comes
@@ -562,7 +562,7 @@ html
   font-weight: var(--rd-fw);
 }
 
-@media (min-width: 768px) {
+@media (min-width: 48rem) {
   /* In the strip nothing of the extras shows: only the icon's chip */
   html[data-islands]:not([data-glass-phone])
     :is(
@@ -711,7 +711,7 @@ html {
 html :is([data-lists-step] [data-sidebar='menu-button'], [data-lists-step-row]) {
   padding-inline-start: calc(round(0.5rem, 1px) + var(--rd-lists-step));
 }
-@media (min-width: 768px) {
+@media (min-width: 48rem) {
   /* Folded to the strip, the icons are back on the one axis (moved, not laid out again) */
   html[data-islands]:not([data-glass-phone])
     [data-slot='sidebar-container'][data-probe='sidebar']
