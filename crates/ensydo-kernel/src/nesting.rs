@@ -134,7 +134,8 @@ pub struct ShareKeyRequest {
     /// ([`Sharer::make_owner`]). Whoever takes the share goes by the one sealed in it.
     pub version: Option<u64>,
     /// `asks`: an invitation its invitee has to answer, so their closed app may be told of it
-    /// (AbsnXt3G). Not one to a list inside another they're in or invited to: it comes along.
+    /// (AbsnXt3G). Not one to a list inside another they're in or invited to, nor
+    /// to the area made of a list they're in: those come along.
     pub asks: bool,
 }
 
@@ -442,7 +443,7 @@ async fn invite<S: Sharer>(
         group: how.group.map(str::to_owned),
         role: how.role.filter(|r| *r == SpaceRole::Viewer),
         version: None,
-        asks: how.parent.is_none(),
+        asks: how.parent.is_none() && how.holds.is_none(),
     };
     s.share_key(&list.id, &req).await?;
     vouch_for_self(engine, &list.id).await?;
