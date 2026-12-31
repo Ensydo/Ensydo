@@ -1116,6 +1116,9 @@ nonisolated final class TourTests: XCTestCase {
     app = launch()
     file = open(app)
     see(file, "the picture after a restart")
+    // Its size comes a moment after its row.
+    let sized = expectation(for: NSPredicate(format: "value.length > 0"), evaluatedWith: file)
+    wait(for: [sized], timeout: 15)
     XCTAssertEqual(file.value as? String, size, "it was replaced without being asked")
     let again = app.buttons["Try again"]
     see(again, "the drawn-on picture is offered", 30)
