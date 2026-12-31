@@ -254,6 +254,8 @@ struct AddSheet: View {
   /// The small When is open over the keyboard; the keyboard is on its field.
   @State private var planning = false
   @State private var typingDate = false
+  /// The small When closes once the title has the keyboard.
+  @State private var handingOver = false
   /// The date typed in it.
   @State private var typed = TypedDate()
   /// Where the sheet ends on the screen: at the keyboard, while that's up.
@@ -326,6 +328,7 @@ struct AddSheet: View {
     .presentationBackground(Tone.card)
     .takesFiles($attaching, off: copying || closing, corner: 0)
     .sensoryFeedback(.success, trigger: added)
+    .onChange(of: typingDate) { if handingOver, !typingDate { partGone() } }
     .onAppear {
       store = session.openStore
       session.files.forgetProblem(Files.Purpose.newTask.task)
@@ -576,6 +579,7 @@ struct AddSheet: View {
     guard page == .main, !size.isAccessibilitySize, room != .compact, partFits else {
       return open(page)
     }
+    (typingDate, handingOver) = (false, false)
     withAnimation(.snappy) { planning = true }
   }
 
@@ -592,9 +596,15 @@ struct AddSheet: View {
 
   private func closePart() {
     typed.text = ""
-    // The title takes the keyboard over before the field that had it is gone.
-    if typingDate { focus = .title }
-    typingDate = false
+    guard typingDate else { return partGone() }
+    // The title takes the keyboard over while the date's field is still there. That one isn't told
+    // to let go: the keyboard would go with it.
+    handingOver = true
+    focus = .title
+  }
+
+  private func partGone() {
+    handingOver = false
     withAnimation(.snappy) { planning = false }
   }
 
@@ -607,7 +617,7 @@ struct AddSheet: View {
       leaveTyped()
       typed.text = ""
     }
-    (planning, typingDate) = (false, false)
+    (planning, typingDate, handingOver) = (false, false, false)
     focus = nil
     noting = false
     grown = whole
