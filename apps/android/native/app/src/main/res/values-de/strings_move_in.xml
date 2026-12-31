@@ -4,9 +4,9 @@
     <string name="move_in_title">Deine Aufgaben ziehen um</string>
     <string name="move_in_text">Ensydo für Android ist neu. Lass es kurz offen, während es alles von vorher übernimmt.</string>
     <string name="move_in_failed_title">Deine Aufgaben konnten noch nicht umziehen</string>
-    <string name="move_in_failed_text">Nichts ist verloren. Alles aus der alten App ist noch auf diesem Handy. Versuch es noch mal.</string>
+    <string name="move_in_failed_text">Nichts ist verloren. Alles aus der alten App ist noch auf diesem Handy. Versuch es noch einmal.</string>
     <string name="move_in_space_title">Zu wenig freier Speicher</string>
-    <string name="move_in_space_text">Deine Aufgaben brauchen für den Umzug etwas mehr Platz. Gib auf diesem Handy Speicher frei und versuch es noch mal. Nichts ist verloren.</string>
+    <string name="move_in_space_text">Deine Aufgaben brauchen für den Umzug etwas mehr Platz. Gib auf diesem Handy Speicher frei und versuch es noch einmal. Nichts ist verloren.</string>
     <string name="move_in_left_title">Fast alles ist da</string>
     <plurals name="move_in_left_text">
         <item quantity="one">%d Eintrag aus der alten App war nicht lesbar und ist nicht mit umgezogen. Er ist noch auf diesem Handy.</item>
@@ -19,7 +19,7 @@
     <string name="move_in_passphrase_title">Gib deine Passphrase ein</string>
     <string name="move_in_passphrase_text">Dieses Handy kann die Daten der alten App nicht mehr allein öffnen. Deine Aufgaben sind nur auf diesem Handy, und deine Passphrase oder dein Wiederherstellungsschlüssel öffnet sie.</string>
     <string name="move_in_passphrase_label">Passphrase oder Wiederherstellungsschlüssel</string>
-    <string name="move_in_passphrase_wrong">Das passt nicht. Prüf die Eingabe und versuch es noch mal.</string>
+    <string name="move_in_passphrase_wrong">Das passt nicht. Prüf die Eingabe und versuch es noch einmal.</string>
     <string name="move_in_unlock">Entsperren</string>
     <string name="move_in_locked_title">Die Daten der alten App lassen sich nicht öffnen</string>
     <plurals name="move_in_locked_text">

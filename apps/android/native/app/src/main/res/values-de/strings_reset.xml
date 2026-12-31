@@ -2,7 +2,7 @@
 <!-- A forgotten password: the reset email and the reset link (W3vTuRs0). The web's messages of the same name (apps/web/messages/de.json); reset_signed_in is the app's own, after join_signed_in. -->
 <resources>
     <string name="login_forgot">Passwort vergessen?</string>
-    <string name="login_forgot_admin">Frag den Admin deines Servers, es zurückzusetzen.</string>
+    <string name="login_forgot_admin">Bitte den Admin deines Servers, es zurückzusetzen.</string>
     <string name="login_forgot_title">Passwort zurücksetzen</string>
     <string name="login_forgot_text">Wir schicken dir einen Link per E-Mail, mit dem du ein neues Passwort festlegst.</string>
     <string name="login_forgot_send">Link senden</string>
@@ -11,7 +11,7 @@
     <string name="login_forgot_warning">Ein neues Passwort bringt dich in dein Konto, öffnet aber deine Aufgaben nicht: Das können nur dein Wiederherstellungsschlüssel oder ein Passkey. Ohne beides sind deine Aufgaben, Listen und Anhänge für immer weg.</string>
     <string name="login_forgot_none">Nicht angekommen?</string>
     <string name="login_forgot_again">Erneut senden</string>
-    <string name="login_forgot_wait">Nicht angekommen? Du kannst ihn in %1$s noch mal schicken</string>
+    <string name="login_forgot_wait">Nicht angekommen? Du kannst ihn in %1$s noch einmal schicken</string>
     <string name="login_back_to_login">Zurück zur Anmeldung</string>
     <string name="login_sent_title">Schau in deine E-Mails</string>
     <string name="login_email">E-Mail</string>
@@ -35,7 +35,7 @@
     <string name="reset_start_over_tasks">alle deine Aufgaben, Notizen und Routinen</string>
     <string name="reset_start_over_lists">deine Listen, Tags und Einstellungen</string>
     <string name="reset_start_over_files">deine Anhänge</string>
-    <string name="reset_start_over_shared">Du behältst dein Konto und deine E-Mail, leer. Geteilte Listen bleiben bei den Leuten, mit denen du sie geteilt hast.</string>
+    <string name="reset_start_over_shared">Dein Konto und deine E-Mail-Adresse bleiben, aber das Konto ist danach leer. Geteilte Listen bleiben bei den Leuten, mit denen du sie geteilt hast.</string>
     <string name="reset_start_over_confirm">Ich verstehe, dass meine Aufgaben für immer weg sind.</string>
     <string name="reset_start_over_button">Meine Daten löschen und neu anfangen</string>
     <string name="reset_found_key">Ich habe meinen Wiederherstellungsschlüssel gefunden</string>
@@ -45,7 +45,7 @@
     <string name="reset_revoked_keys">Widerrufene API-Schlüssel: %1$d</string>
     <string name="reset_revoked_agents">Abgemeldete Agenten: %1$d</string>
     <string name="reset_revoked_passkeys">Entfernte Passkeys: %1$d</string>
-    <string name="reset_revoked_how">Erstell unter Einstellungen › Externer Zugriff neue Schlüssel und verbinde deine Agenten wieder.</string>
+    <string name="reset_revoked_how">Erstell unter Einstellungen › API-Schlüssel &amp; Agenten neue Schlüssel und verbinde deine Agenten wieder.</string>
     <string name="reset_revoked_passkeys_how">Füg deine Passkeys unter Einstellungen › Datenschutz &amp; Sicherheit wieder hinzu.</string>
     <string name="recovery_key">Wiederherstellungsschlüssel</string>
     <string name="two_step_login_label">Code</string>
@@ -54,7 +54,7 @@
     <string name="two_step_login_backup_sub">Gib einen der Ersatzcodes ein, die du beim Einrichten aufbewahrt hast. Jeder funktioniert einmal.</string>
     <string name="two_step_login_use_backup">Handy verloren? Ersatzcode nehmen</string>
     <string name="two_step_login_use_app">Authenticator-App nehmen</string>
-    <string name="two_step_login_wrong_backup">Dieser Ersatzcode geht nicht: er ist falsch oder schon benutzt.</string>
+    <string name="two_step_login_wrong_backup">Dieser Ersatzcode geht nicht: Er ist falsch oder schon benutzt.</string>
     <string name="action_try_again">Noch einmal versuchen</string>
     <string name="reset_signed_in">Diese App ist schon angemeldet. Melde dich zuerst ab, um das Passwort zurückzusetzen.</string>
 </resources>

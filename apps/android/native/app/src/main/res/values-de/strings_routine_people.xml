@@ -8,7 +8,7 @@
     </plurals>
     <string name="habit_not_in">%1$s: nicht dabei</string>
     <string name="habit_leave">Aussteigen (deine Check-ins bleiben im Verlauf)</string>
-    <string name="habit_reminders_yours">Erinnerungen gehören nur dir: die anderen stellen ihre eigenen ein.</string>
+    <string name="habit_reminders_yours">Erinnerungen gehören nur dir: Die anderen stellen ihre eigenen ein.</string>
     <string name="habit_shared_with">Geteilt mit %1$s</string>
     <string name="routine_watch_note">Die Routine von %1$s. Du siehst sie und die Check-ins, abhaken oder ändern kannst du hier nichts.</string>
     <string name="routine_watch_note_someone">Die Routine von jemand anderem. Du siehst sie und die Check-ins, abhaken oder ändern kannst du hier nichts.</string>

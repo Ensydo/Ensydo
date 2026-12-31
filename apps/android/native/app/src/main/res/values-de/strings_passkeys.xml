@@ -20,7 +20,7 @@
     <string name="passkeys_remove_desc">Er kann dich hier nicht mehr anmelden und deine Daten nicht mehr entsperren. Lösche ihn auch in %1$s, sonst wird er weiter angeboten.</string>
     <string name="passkeys_remove_desc_generic">Er kann dich hier nicht mehr anmelden und deine Daten nicht mehr entsperren. Lösche ihn auch in deinem Passwortmanager, sonst wird er weiter angeboten.</string>
     <string name="passkeys_load_failed">Deine Passkeys konnten nicht geladen werden. Bist du offline?</string>
-    <string name="passkeys_failed">Das hat nicht geklappt. Nochmal versuchen?</string>
+    <string name="passkeys_failed">Das hat nicht geklappt. Noch einmal versuchen?</string>
     <string name="passkeys_exists">Dieser Passwortmanager oder Schlüssel hat schon einen Passkey für dein Konto.</string>
     <string name="passkeys_unknown">Diesen Passkey kennt der Server nicht mehr (entfernt oder von einem anderen Konto). Lösche ihn in deinem Passwortmanager.</string>
     <string name="passkeys_none_here">Auf diesem Gerät gibt es keinen Passkey für Ensydo.</string>
@@ -31,5 +31,5 @@
     <string name="reset_use_passkey">Stattdessen einen Passkey verwenden</string>
     <string name="reset_passkey_cant">Dieser Passkey kann nicht entsperren. Verwende deinen Wiederherstellungsschlüssel.</string>
     <string name="reauth_passkey">Mit Passkey</string>
-    <string name="reauth_passkey_failed">Der Passkey hat nicht funktioniert. Noch mal?</string>
+    <string name="reauth_passkey_failed">Der Passkey hat nicht funktioniert. Noch einmal versuchen?</string>
 </resources>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Settings › API keys & agents (FBi7xRUQ): the web's api_keys_*, agent_keys_*, agents_* and reauth_* messages. -->
+<!-- Settings › API keys &amp; agents (FBi7xRUQ): the web's api_keys_*, agent_keys_*, agents_* and reauth_* messages. -->
 <resources>
     <string name="reauth_title">Bestätige, dass du es bist</string>
     <string name="reauth_desc">Um eine Anmeldemöglichkeit hinzuzufügen oder deine Schlüssel zu ändern, melde dich kurz neu an.</string>
