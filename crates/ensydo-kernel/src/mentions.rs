@@ -4,6 +4,7 @@
 //! Reading every task the first time can be done in steps ([`Mentions::read`]), ahead of being
 //! asked.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
@@ -38,9 +39,21 @@ pub fn origin_of(url: &str) -> Option<String> {
     (!host.is_empty()).then(|| format!("{scheme}://{host}"))
 }
 
-/// The start of the address that ends `before` a task link's `/t/`: its last `http(s)://` with
-/// nothing after it that ends an address.
-fn address(before: &str) -> Option<&str> {
+/// What ends an address.
+fn ends(c: char) -> bool {
+    c.is_whitespace() || "<>()[]\"?#".contains(c)
+}
+
+/// The address that ends `before` a task link's `/t/`: from its last `http(s)://`, with nothing
+/// after it that ends an address; or a Markdown link's without a scheme, which the apps open as
+/// https (`safeHref`).
+fn address(before: &str) -> Option<Cow<'_, str>> {
+    let own = before.rsplit(ends).next()?;
+    if !own.contains("://") {
+        let linked = before.strip_suffix(own)?.ends_with("](");
+        return (linked && own.split('/').next()?.contains('.'))
+            .then(|| Cow::Owned(format!("https://{own}")));
+    }
     let at = before.rfind("://")?;
     let scheme = before.get(..at)?;
     let len = ["https", "http"]
@@ -54,8 +67,7 @@ fn address(before: &str) -> Option<&str> {
         })?
         .len();
     let url = before.get(at.checked_sub(len)?..)?;
-    let ends = |c: char| c.is_whitespace() || "<>()[]\"?#".contains(c);
-    (!url.contains(ends)).then_some(url)
+    (!url.contains(ends)).then_some(Cow::Borrowed(url))
 }
 
 /// Adds the task links in `text` to `out`.
@@ -72,11 +84,13 @@ fn links_in(text: &str, out: &mut BTreeSet<Link>) {
         };
         // (A path that goes on is another page's.)
         let after = after.strip_prefix('/').unwrap_or(after);
-        let goes_on = after.starts_with(|c: char| c.is_alphanumeric() || "-_%/".contains(c));
+        // (A `_` can end a word in italics.)
+        let after = after.trim_start_matches('_');
+        let goes_on = after.starts_with(|c: char| c.is_alphanumeric() || "-%/".contains(c));
         if code.is_empty() || goes_on {
             continue;
         }
-        if let Some(origin) = text.get(..at).and_then(address).and_then(origin_of) {
+        if let Some(origin) = text.get(..at).and_then(address).and_then(|a| origin_of(&a)) {
             out.insert(Link {
                 origin,
                 code: code.to_owned(),
@@ -320,11 +334,19 @@ mod tests {
             "comment",
             &json!({ "comments": [{ "body": format!("{u}#c-12345678") }] }),
         );
+        put(
+            &mut view,
+            "bare",
+            &json!({ "body": format!("[it](ensydo.example/t/{})", link_code(A)) }),
+        );
+        put(&mut view, "italics", &json!({ "body": format!("_{u}_") }));
         let full = format!("<{HERE}/t/{}/>", short_id(A));
         put(&mut view, "full", &json!({ "body": full }));
         assert_eq!(
             found(&view, A),
-            ["body", "check", "comment", "full", "title"]
+            [
+                "bare", "body", "check", "comment", "full", "italics", "title"
+            ]
         );
     }
 
@@ -339,7 +361,10 @@ mod tests {
             format!("{HERE}/?a=/t/{code}"),
             format!("{HERE}/t/{code}/more"),
             format!("{HERE}/t/{code}-x"),
+            format!("{HERE}/t/{code}_x"),
             format!("{HERE}/t/"),
+            format!("ensydo.example/t/{code}"),
+            format!("[x](y/t/{code})"),
             format!("ps://é/t/{code} ://x/t/{code}"),
         ]
         .iter()

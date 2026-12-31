@@ -121,6 +121,6 @@ fun cardActionEntries(
         if (activityPage != null) add(CardMenuEntry("activity", history, LucidePaths.History, page = activityPage) { activity = true })
         // @feature:tasks.mentioned-in
         // (Only when something links to it, and last: coming a frame late it moves no other row.)
-        if (mentionsPage != null && mentions > 0) add(CardMenuEntry("mentions", mentioned, LucidePaths.Quote, page = mentionsPage) {})
+        if (mentionsPage != null && mentions > 0) add(CardMenuEntry("mentions", mentioned, LucidePaths.Quote, page = mentionsPage, late = true) {})
     }
 }

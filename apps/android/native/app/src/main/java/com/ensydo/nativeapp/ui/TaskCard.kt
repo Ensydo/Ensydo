@@ -1236,7 +1236,7 @@ fun TaskCardOverlay(
         }
         // @feature:tasks.suggest-steps
         if (stepsOn && offersSteps(subtaskAdd != null, task.done)) add(stepsMenuEntry(task.id))
-        addAll(moreEntries)
+        addAll(moreEntries.filterNot { it.late })
         if (facts.wontDo) {
             val asks = facts.wontDoAsks
             add(CardMenuEntry("wontdo", stringResource(R.string.wontdo_action), LucidePaths.CircleSlash, closesCard = !asks, page = wontDoPage.takeIf { asks }) {
@@ -1245,6 +1245,7 @@ fun TaskCardOverlay(
         }
         // @feature:tasks.open-details
         if (facts.skip && onSkip != null) add(CardMenuEntry("skip", stringResource(R.string.skip_this_one), LucidePaths.SkipForward) { onSkip(task) })
+        addAll(moreEntries.filter { it.late })
         add(CardMenuEntry("delete", stringResource(if (task.kind == "note") R.string.delete_note else R.string.delete_task), LucidePaths.Trash2, destructive = true, closesCard = true) { onDelete(task) })
     }
     val menu = if (moreOpen || keyed.value != null) fullMenu else emptyList()

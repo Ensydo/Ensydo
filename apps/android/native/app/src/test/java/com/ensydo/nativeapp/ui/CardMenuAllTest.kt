@@ -40,6 +40,7 @@ import com.ensydo.nativeapp.ui.lucide.ListChecks
 import com.ensydo.nativeapp.ui.lucide.ListTree
 import com.ensydo.nativeapp.ui.lucide.MessageSquarePlus
 import com.ensydo.nativeapp.ui.lucide.Paperclip
+import com.ensydo.nativeapp.ui.lucide.Quote
 import com.ensydo.nativeapp.ui.lucide.Pin
 import com.ensydo.nativeapp.ui.lucide.Signature
 import com.ensydo.nativeapp.ui.lucide.Tag
@@ -96,6 +97,9 @@ class CardMenuAllTest {
         CardMenuEntry("attach-$id", name, LucidePaths.Paperclip) { calls += "attach:$id" }
     }
 
+    /** What comes a frame after the menu opened (Mentioned in). */
+    private var late by mutableStateOf(emptyList<CardMenuEntry>())
+
     private fun show(task: TaskRow? = this.task) {
         compose.setContent {
             EnsydoTheme {
@@ -144,7 +148,8 @@ class CardMenuAllTest {
             CardMenuEntry("copy-link", "Copy link", LucidePaths.Link2, stays = true) { calls += "link" },
             CardMenuEntry("add-to-calendar", "Add to calendar", LucidePaths.CalendarPlus) { calls += "calendar" },
             CardMenuEntry("follow", "Follow", LucidePaths.Bell, stays = true) { calls += "follow" },
-        ),
+        ) + late,
+        onOpenTask = { calls += "open:$it" },
         comments = if (task == null) null else { m -> Box(m) },
         startMore = true,
         // (The real one is on the JVM only with -PrustLib: without it the empty description isn't drawn.)
@@ -215,6 +220,26 @@ class CardMenuAllTest {
         compose.onNodeWithTag("page-back").performClick()
         compose.waitForIdle()
         node("more").assertExists()
+    }
+
+    // @feature:tasks.mentioned-in
+    @Test
+    fun whatComesLateIsLastAndItsTaskOpensOnceTheCardIsClosed() {
+        show()
+        tap("more")
+        val before = tags()
+        val mentions: SheetPageBody = { nav ->
+            PickPage("mentions-page", "Mentioned in", nav) { PickGroup(listOf(PickRow("mention", "Measurements") { nav.openTask("t2") })) }
+        }
+        late = listOf(CardMenuEntry("mentions", "Mentioned in (1)", LucidePaths.Quote, page = mentions, late = true) {})
+        compose.waitForIdle()
+        assertEquals("it moves no other row", before + "mentions", tags())
+        tap("mentions")
+        page("mention").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("open:t2"), calls.filter { it.startsWith("open:") })
+        assertEquals("closed first", listOf("closed", "open:t2"), calls.sortedBy { it != "closed" })
+        assertEquals(emptyList<String>(), tags())
     }
 
     // @feature:tasks.priority
