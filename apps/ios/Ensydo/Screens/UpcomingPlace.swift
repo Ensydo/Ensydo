@@ -39,9 +39,27 @@ struct UpcomingPlace: View {
     }
   }
 
+  private var keys: Set<KeyAct> {
+    var keys: Set<KeyAct> = [.calendarDay, .calendarDays, .calendarWeek, .calendarMonth, .calendarList]
+    if shown != .list { keys.insert(.plan) }
+    return keys
+  }
+
   var body: some View {
     page
       .planning(planning, hub: hub)
+      // @feature:keys.calendar
+      .keys(keys) { act, _ in
+        switch act {
+        case .calendarDay: chosen.wrappedValue = .day
+        case .calendarDays: chosen.wrappedValue = .days
+        case .calendarWeek: chosen.wrappedValue = .week
+        case .calendarMonth: chosen.wrappedValue = .month
+        case .calendarList: chosen.wrappedValue = .list
+        case .plan: planning.turn(!planning.on)
+        default: break
+        }
+      }
       .onChange(of: planning.waiting) {
         if planning.waiting != nil, shown == .month { withAnimation(.snappy) { visit = .day } }
       }

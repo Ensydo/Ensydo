@@ -67,6 +67,18 @@ extension Session {
     unadded.filter { $0.store == store }.flatMap(\.rest.files)
   }
 
+  // @feature:comments.reply-edit-delete
+  /// The edit of a comment its card closed over, for when it's open again.
+  public func leave(_ edit: Typed, of comment: String, in store: String?) {
+    guard let store else { return }
+    commentEdits[store, default: [:]][comment] = edit
+  }
+
+  public func takeEdit(of comment: String) -> Typed? {
+    guard let store = openStore else { return nil }
+    return commentEdits[store]?.removeValue(forKey: comment)
+  }
+
   /// The next new task written and not added here, which is then its form's.
   public func takeUnadded() -> (title: String, rest: NewTask.Draft)? {
     guard let at = unadded.firstIndex(where: { $0.store == kept?.store }) else { return nil }
