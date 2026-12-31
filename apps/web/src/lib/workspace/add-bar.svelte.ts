@@ -391,10 +391,11 @@ export class AddBar {
       // column in sight: the board scrolled sideways, the first one's card opened out of sight,
       // under the sidebar's edge (8JcpedDy).
       const add = firstInSight(board.boardEl);
-      if (nav.board && add) add.click();
+      if (nav.board && add && !nav.list?.shopping) add.click();
       // A smart view's board (Sk7dTdLv): its columns are groups, no place of their own: the card
-      // floats in the middle, as the Inbox's + does, with the view's date.
-      else if (nav.board && !nav.list)
+      // floats in the middle, as the Inbox's + does, with the view's date. A shopping list's too:
+      // the word finds its column (MwduwHc4).
+      else if (nav.board && (!nav.list || nav.list.shopping))
         this.openNewCard({ section: null }, { floating: true, centered: true });
       else if (nav.list) this.openCardAtTop();
       else this.openCardHere();

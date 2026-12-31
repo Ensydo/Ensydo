@@ -10,6 +10,8 @@
   import { DragDropProvider } from '@dnd-kit/svelte';
   import { PINNED, sortTasks } from '#lib/arrange.js';
   import EmptyList from './EmptyList.svelte';
+  import { groupIcon, shoppingPart } from '#lib/shopping-lists.svelte.js';
+  import { whenIdle } from '#lib/calm.js';
   import { m } from '#lib/i18n.js';
   import { tips } from '#lib/tips.svelte.js';
   import type { Attachment } from 'svelte/attachments';
@@ -41,10 +43,16 @@
    */
   const { data, nav, model, sel, shell, act, lists, drag, addBar, filter } = getWorkspace();
   const list = $derived(nav.list);
-  const { sublists, listDone, config } = $derived(model);
+  const { sublists, listDone, config, sections } = $derived(model);
   const manual = $derived(config.sort === 'manual');
   const empty = $derived(!!list && !list.open.length && !sublists.length);
   type Group = (typeof drag.orderedGroups)[number];
+
+  // A shopping list's icons and what's often bought (MwduwHc4): after its first frame.
+  $effect(() => {
+    if (list?.shopping) whenIdle(() => void shoppingPart.ahead().catch(() => {}));
+  });
+  const OftenBought = $derived(list?.shopping ? shoppingPart.current?.OftenBought : undefined);
 
   /**
    * "Completed" chosen in the filter bar: the completed tasks show where they were, among the open
@@ -66,7 +74,7 @@
    * The sections' outline in the margin (SectionOutline; desktop, where the headings scroll by).
    * Phones draw none, but it still tells the header the section in view (B6UPcQs4).
    */
-  const outline = $derived((list?.sections.length ?? 0) >= 1);
+  const outline = $derived(sections.length >= 1);
   // Another list's sections left on the screen after a switch (seen once): reported.
   $effect(() => {
     const id = list?.id;
@@ -82,7 +90,7 @@
   // Phones, a long list with sections: scrolled through it a lot (three screens and more on one
   // visit), Go to would have jumped there (tips.svelte.ts).
   $effect(() => {
-    if (!shell.phone || !root || (list?.sections.length ?? 0) < 4) return;
+    if (!shell.phone || !root || sections.length < 4) return;
     const el = root;
     // (Not read now: the list was just built, reading it would lay it out before its first frame.)
     let last: number | null = null;
@@ -195,8 +203,13 @@
        under the pointer.) A new task's card written there (T) keeps it so on desktop: its mark
        takes no room, the card floats over the list, and nothing moves until the task is added
        (ufboJ7Fr). On phones a + dragged in keeps the room it made. -->
+  <!-- (A shopping list on desktop has its one Add a task there.) -->
   {@const flat =
-    !group.section && !!list?.sections.length && !(cardHere && shell.phone) && !looseShown}
+    !group.section &&
+    !!sections.length &&
+    !(cardHere && shell.phone) &&
+    !looseShown &&
+    (shell.phone || !list?.shopping)}
   <!-- A part of the list under the pointer shows its "Add a task" (flow-root: the heading's margin
        is inside it, so there are no gaps between the parts). -->
   <div
@@ -210,6 +223,8 @@
       {@const section = group.section}
       <SectionHeader
         {section}
+        icon={groupIcon(list!, section)}
+        iconClass="text-muted-foreground"
         tint={list!.color}
         count={group.tasks.length}
         collapsed={folded}
@@ -224,7 +239,7 @@
         onrename={(name) => void data.updateSection(section.id, { name })}
         ondelete={() => void lists.removeSection(section)}
         onmove={(dir) => void lists.moveSection(section, dir)}
-        canmove={[list!.sections[0]?.id !== section.id, list!.sections.at(-1)?.id !== section.id]}
+        canmove={[sections[0]?.id !== section.id, sections.at(-1)?.id !== section.id]}
       />
     {/if}
     <SectionDrop id={key} active={drag.dragging && !drag.columnIds && shell.phone} {flat}>
@@ -301,7 +316,9 @@
              tasks without a section have none: its New task says it (XOwptaez). -->
       <!-- (A new task's card floats over the list and leaves it where it is: nothing below
            moves, L2LOsbUH.) -->
-      {#if !shell.phone && (group.section || (!empty && !flat))}
+      <!-- (A shopping list has only the one at its top: what's added there finds its group; added
+           in a group, it would stay in that one, whatever it is. MwduwHc4) -->
+      {#if !shell.phone && (group.section ? !list?.shopping : !empty && !flat)}
         <li class="list-none" data-flip="add:{key}">
           <AddRow
             label={group.section
@@ -382,11 +399,11 @@
     {/if}
     <!-- Nothing left to do (completed ones don't count): what to start with, above the completed
          ones, or below the sections when there are some (completed ones then sit in theirs). -->
-    {#if empty && !list?.sections.length}<EmptyList />{/if}
+    {#if empty && !sections.length}<EmptyList />{/if}
     {#if outline && list}<SectionOutline
         sections={model.doneMode === 'section' && listDone.length
-          ? [...list.sections, { id: DONE_SECTION, name: m.view_completed() }]
-          : list.sections}
+          ? [...sections, { id: DONE_SECTION, name: m.view_completed() }]
+          : sections}
         tint={list.color}
         scroller={root}
         phone={shell.phone}
@@ -410,7 +427,7 @@
     {/each}
     <!-- An area's page: its lists' tasks, a section each. -->
     <SublistSections />
-    {#if empty && list?.sections.length}<EmptyList />{/if}
+    {#if empty && sections.length}<EmptyList />{/if}
 
     <!-- Completed tasks show in their places or in a section here (the filter bar's Completed);
          while a task is dragged, a place to drop it on to check it off. -->
@@ -422,6 +439,7 @@
       older={model.doneMode === 'section' ? list?.id : undefined}
     />
     {#if model.doneMode === 'inline' && list}<ShowOlder spaceId={list.id} />{/if}
+    {#if OftenBought && list && !filter.active}<OftenBought {list} />{/if}
     <DragPreview card={false} />
   </DragDropProvider>
 </div>

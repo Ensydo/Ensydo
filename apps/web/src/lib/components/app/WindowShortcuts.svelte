@@ -297,7 +297,11 @@
       const how = kind ? { kind } : {};
       // Below the task under the pointer (desktop), else below the open one, in a list, a board
       // or a view of tasks from several lists (in its group, with its date).
-      const over = (!shell.phone ? addBar.hoveredTask() : null) ?? addBar.openTask();
+      // (In a shopping list the word finds the group, not where the pointer happens to be:
+      // MwduwHc4.)
+      const sorts = !!nav.list?.shopping && !kind;
+      const near = (!shell.phone ? addBar.hoveredTask() : null) ?? addBar.openTask();
+      const over = sorts && !near?.pinnedAt ? null : near;
       // A pinned task in a list: below it in Pinned, in Pinned's group (added pinned, as dropped
       // there). As below, the card went into its section, where the task isn't shown: none showed
       // (bMqfyM8p).
@@ -322,7 +326,7 @@
       }
       // Over a section's heading (desktop): a new one at the top of that section.
       const section =
-        nav.list && !nav.board && !shell.phone
+        nav.list && !sorts && !nav.board && !shell.phone
           ? document.querySelector<HTMLElement>('main [data-testid=section]:hover')?.dataset
               .sectionId
           : undefined;
@@ -350,7 +354,8 @@
       // Over a board's column (desktop): a new one at the top of that column. Its whole width
       // down the board: a column is only as tall as its cards, and below a short one the pointer
       // missed it, so the card went to the first column, scrolled out of sight (8JcpedDy).
-      const column = nav.list && nav.board && !shell.phone ? columnAtPointer() : undefined;
+      const column =
+        nav.list && !sorts && nav.board && !shell.phone ? columnAtPointer() : undefined;
       if (column !== undefined) {
         e.preventDefault();
         addBar.openNewCard({ section: column || null }, how);

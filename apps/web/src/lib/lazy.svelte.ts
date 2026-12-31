@@ -38,8 +38,9 @@ export class Part<T> {
   #asked = false;
   readonly #importer: () => Promise<{ default: T }>;
 
-  constructor(importer: () => Promise<{ default: T }>, { first = false } = {}) {
+  constructor(importer: () => Promise<{ default: T }>, { first = false, rare = false } = {}) {
     this.#importer = importer;
+    if (rare) return;
     if (first) parts.unshift(this as Part<unknown>);
     else parts.push(this as Part<unknown>);
   }
@@ -73,10 +74,13 @@ export class Part<T> {
 
 /**
  * A part of the app loaded on its own (`() => import('./X.svelte')`); `first`: before the others
- * in the idle prefetch (what's opened from the keyboard, as soon as the first screen is up).
+ * in the idle prefetch (what's opened from the keyboard, as soon as the first screen is up);
+ * `rare`: not in it at all, for something few people use, which loads it itself.
  */
-export const part = <T>(importer: () => Promise<{ default: T }>, opts?: { first?: boolean }) =>
-  new Part(importer, opts);
+export const part = <T>(
+  importer: () => Promise<{ default: T }>,
+  opts?: { first?: boolean; rare?: boolean },
+) => new Part(importer, opts);
 
 let prefetching = false;
 

@@ -70,6 +70,7 @@ import {
 } from '#lib/tasks.js';
 import { tips } from '#lib/tips.svelte.js';
 import { undoable } from '#lib/undo.js';
+import { sortAdded } from '#lib/shopping-lists.svelte.js';
 import { plainTitle } from '#lib/links.js';
 import { linkTitles, linkTitlesOn, linksToTitle, withLinkTitles } from '#lib/link-titles.js';
 import { taskLinkCode } from '#lib/task-links.svelte.js';
@@ -543,6 +544,8 @@ export class TaskActions {
     // (c0Z8SoSs). Waited for, the card stayed open for the whole upload.
     if (id && files?.length) void this.#attach(id, files);
     if (id) this.#added = { id, at: Date.now() };
+    if (id && this.#view.lists.find((l) => l.id === listId)?.shopping)
+      void this.#edit(() => sortAdded(engine(), listId));
     if (id) this.#checkStays(id, listId);
     if (id) this.#titleLinks(id);
     // A task (not a note) added while the guide waits for one: it's the guide's (guide.svelte.ts).
