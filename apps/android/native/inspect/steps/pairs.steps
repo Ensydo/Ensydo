@@ -62,6 +62,8 @@ wait 1200
 tap when-chip
 wait 1200
 shot when
+tap when-more
+wait 900
 tap tile-deadline
 wait 1200
 shot when-deadline

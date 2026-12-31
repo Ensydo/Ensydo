@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import android.view.View
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -189,6 +190,10 @@ internal fun linesAt(maxLines: Int, fontScale: Float): Int =
  * comes, without being on it.
  */
 internal fun Modifier.announced() = semantics { liveRegion = LiveRegionMode.Polite }
+
+/** TalkBack says [words], about something that has left the screen. */
+@Suppress("DEPRECATION") // It has no node whose live region could say it.
+internal fun View.say(words: String) = announceForAccessibility(words)
 
 /** [Txt]'s limit for a name or title of one line ([usual]): [lines] with larger letters, which would lose more of it. */
 @Composable

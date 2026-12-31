@@ -258,7 +258,7 @@ class SheetsAccessibilityTest : NotesComposeTest() {
     @Test
     fun `When's tiles say what needs a start first`() {
         val noStart = JSONObject(emptyCard).apply { getJSONObject("picker").put("start", JSONObject.NULL) }
-        show { WhenContent(WhenModel.parse(noStart), WhenPage.Main, {}, {}, read = { null }) }
+        show { WhenContent(WhenModel.parse(noStart), WhenPage.Main, {}, {}, read = { null }, full = true) }
         assertNamed()
         for (tile in listOf("time", "duration", "repeat", "reminder")) {
             assertTrue(tile, rule.onNodeWithTag("tile-$tile").fetchSemanticsNode().at(SemanticsProperties.Disabled) != null)

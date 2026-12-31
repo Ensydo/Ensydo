@@ -44,6 +44,9 @@ shot tablet-card
 tap when-chip
 wait 1200
 shot tablet-when
+tap when-more
+wait 900
+shot tablet-when-whole
 back
 wait 900
 tap detail-more
