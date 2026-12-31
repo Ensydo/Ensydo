@@ -17,6 +17,8 @@ import java.io.FileInputStream
 import java.io.IOException
 import java.nio.channels.FileChannel
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -64,8 +66,8 @@ class KeepImportComposeTest : NotesComposeTest() {
         FileInputStream(file).channel.also { opened += it }
     }
 
-    private fun open(fake: Fake): ImportViewModel {
-        val vm = ImportViewModel(fake, ImportRun())
+    private fun open(fake: Fake, run: ImportRun = ImportRun()): ImportViewModel {
+        val vm = ImportViewModel(fake, run)
         rule.setContent { EnsydoTheme { ImportSettings(vm) { lists += it } } }
         await { shown("import-sources") }
         node("import-source-keep").performClick()
@@ -131,6 +133,34 @@ class KeepImportComposeTest : NotesComposeTest() {
         assertFalse(shown("import-keep-open"))
         assertFalse(opened.single().isOpen)
         assertNull(vm.run.running.value)
+    }
+
+    @Test
+    fun anImportCutOffIsSaidUntilOneGoesThrough() {
+        val folder = File.createTempFile("taken", "").apply { delete() }
+        val file = File(folder, ".importing")
+        val scope = CoroutineScope(SupervisorJob())
+        val cutOff = "The last import didn't finish. Choose the same file again to bring in the rest. What's here already isn't added again."
+        // It began, and the app was ended.
+        ImportRun(KeepOpen(scope) { file }).startKeep(3, KeepTakeout.read(listOf(picked())))
+        await { file.isFile }
+        val fake = Fake(FOUND)
+        val vm = open(fake, ImportRun(KeepOpen(scope) { file }))
+        await { shown("import-keep") && said(cutOff) }
+        vm.keep.open(words) { listOf(picked()) }
+        await { shown("import-keep-start") }
+        assertFalse("a file is picked", said(cutOff))
+        node("import-keep-start").performClick()
+        await { vm.run.running.value != null }
+        runBlocking {
+            vm.run.lookForCutOff()
+            assertFalse("this one runs", vm.run.cutOff.value)
+            vm.run.keepMade(KeepMade(notes = 2, already = 3), null) { _, _, _ -> 0 }
+        }
+        await { !file.exists() }
+        await { shown("import-keep-done") }
+        assertFalse(said(cutOff))
+        folder.deleteRecursively()
     }
 
     @Test
