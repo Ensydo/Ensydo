@@ -151,9 +151,11 @@
     const now = updates.map((u) => [u.id, { order: u.order, writing: !!write }] as const);
     for (const [line, place] of now) placed.set(line, place);
     // Back in the view (or not stored), unless the line has moved on since.
-    void write?.finally(() => {
+    const back = () => {
       for (const [line, place] of now) if (placed.get(line) === place) placed.delete(line);
-    });
+    };
+    // (Not stored: whoever writes it says so.)
+    void write?.then(back, back);
     return true;
   }
   const shownOpen = $derived.by(() => {
