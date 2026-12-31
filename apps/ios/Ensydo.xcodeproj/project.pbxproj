@@ -65,6 +65,7 @@
 		E5D00000000000000000003D /* Exceptions for "Ensydo" folder in "EnsydoWidget" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				ListWidgetIntents.swift,
 				Look/Color.swift,
 				Look/DayWords.swift,
 				Look/Icons.swift,
