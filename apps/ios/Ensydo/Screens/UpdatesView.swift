@@ -159,8 +159,8 @@ private struct MissedRow: View {
 
   private var why: String? {
     switch (missed.why?.why, missed.why?.day) {
-    case ("starts", let day?): String(localized: "Planned \(Words.day(day))")
-    case ("deadline", let day?): String(localized: "Deadline \(Words.day(day))")
+    case ("starts", let day?): String(localized: "Planned \(Words.within(day))")
+    case ("deadline", let day?): String(localized: "Deadline \(Words.within(day))")
     case ("routine", _): String(localized: "Routine, open today")
     default: nil
     }

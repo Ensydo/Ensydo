@@ -192,7 +192,7 @@ struct ListTools: View {
       Button("Export as JSON") { save(as: "json") }
       Button("Export as CSV") { save(as: "csv") }
     } label: {
-      label("Export", .imports)
+      label("export.action", .imports)
     }
     if !list.inbox, list.member != true {
       Button {

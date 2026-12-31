@@ -788,7 +788,7 @@ struct TaskCardView: View {
 
   @ViewBuilder private func more(_ card: TaskCard) -> some View {
     if !card.row.isNote {
-      Button(card.row.done ? "Reopen" : "Done", systemImage: card.row.done ? "arrow.uturn.backward" : "checkmark") {
+      Button(card.row.done ? "Reopen" : "task.done", systemImage: card.row.done ? "arrow.uturn.backward" : "checkmark") {
         leave { card.row.done ? session.reopen([card.id]) : session.complete([card.id]) }
       }
     }
