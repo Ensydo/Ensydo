@@ -190,7 +190,7 @@ fun EnsydoSheet(
         leaves()
     }
     SheetWindow({ if (open) onDismiss() }, dismissible, secure, state, peek, keepUp = { open }) {
-        CompositionLocalProvider(LocalSheetRides provides { state.isAnimationRunning }) {
+        CompositionLocalProvider(LocalSheetRides provides { state.isAnimationRunning }, LocalSheetStays provides { open }) {
             // On its way down a tap does nothing more, nor a key or TalkBack.
             Column(
                 Modifier.then(if (visible) Modifier else Modifier.clearAndSetSemantics { }).onPreviewKeyEvent { !open }.pointerInput(Unit) {
@@ -207,6 +207,9 @@ internal val LocalSheetPull = staticCompositionLocalOf<MutableState<NestedScroll
 
 /** What a tap beside the sheet does before it closes, set by what's in it (words typed but not set yet); null outside of one. */
 internal val LocalSheetBeside = staticCompositionLocalOf<MutableState<(() -> Unit)?>?> { null }
+
+/** Whether the sheet around is still open: a field left only because the sheet goes (back, a swipe down) isn't one the user has finished with. */
+internal val LocalSheetStays = staticCompositionLocalOf<() -> Boolean> { { true } }
 
 /** Whether the sheet around is riding up or down now: then its place can't follow a height that changes frame by frame. */
 internal val LocalSheetRides = staticCompositionLocalOf { { false } }
