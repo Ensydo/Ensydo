@@ -17,6 +17,8 @@ use http_body_util::BodyExt;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio_postgres::GenericClient;
+use tokio_postgres::types::ToSql;
+use tracing::Instrument as _;
 use uuid::Uuid;
 
 use crate::config::FilesConfig;
@@ -26,8 +28,21 @@ use crate::storage::{Store, StoredFile, partial_of, remove};
 /// How many files without an item [`clean_up_files`] looks up at a time.
 const CLEANUP_BATCH: i64 = 500;
 
-/// How long the cleanup waits for the store to delete one file: its row is locked meanwhile.
-const CLEANUP_DELETE_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long to wait for the store to delete one file: its row is locked meanwhile.
+const DELETE_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Requests to delete a file that run at once: each holds a database connection while the store
+/// answers, and one that hangs mustn't use them all up.
+const MAX_DELETES: usize = 2;
+/// How long a request to delete a file waits for its turn; the apps ask again another time.
+const DELETE_WAIT: Duration = Duration::from_secs(10);
+
+/// How long a file waits for a record that never came to the server: a device that copied it, then
+/// went offline before it could push, may still bring it. As long as the trash.
+const WAIT_DAYS: i32 = 30;
+
+/// How many other records one file may stand for ([`claim`]).
+const MAX_ALSO_FOR: usize = 64;
 
 /// quotas.ts `DEFAULT_LIMITS.files`: files one account's lists may hold.
 pub const DEFAULT_MAX_FILES: u64 = 20_000;
@@ -69,6 +84,8 @@ pub struct Files {
     pub store: Store,
     /// The uploads running now, per account.
     uploads: Turns,
+    /// [`MAX_DELETES`]
+    deletes: Arc<Semaphore>,
     /// Wakes the cleanup: a list was deleted, and its files count for nobody.
     pub list_deleted: tokio::sync::Notify,
 }
@@ -108,6 +125,7 @@ impl Files {
             store: Store::of(&cfg)?,
             cfg,
             uploads: Turns::default(),
+            deletes: Arc::new(Semaphore::new(MAX_DELETES)),
             list_deleted: tokio::sync::Notify::new(),
         })
     }
@@ -164,7 +182,8 @@ async fn may_add(db: &impl GenericClient, space: Uuid, user: Uuid) -> Result<(),
     Ok(())
 }
 
-/// `usedBytes`: what the files in the lists (and personal space) `owner` owns add up to.
+/// `usedBytes`: what the files in the lists (and personal space) `owner` owns add up to, but for
+/// those still waiting for their record after a day ([`clean_up_files`]).
 ///
 /// # Errors
 /// The database fails.
@@ -173,7 +192,7 @@ pub async fn used_bytes(db: &impl GenericClient, owner: Uuid) -> Result<i64, Api
         .query_one(
             "select coalesce(sum(f.size), 0)::bigint as used
              from space_members m join files f on f.space_id = m.space_id
-             where m.user_id = $1 and m.role = 'owner'",
+             where m.user_id = $1 and m.role = 'owner' and not f.waiting",
             &[&owner],
         )
         .await?
@@ -194,6 +213,26 @@ async fn quota_holder(db: &impl GenericClient, space: Uuid, user: Uuid) -> Resul
         .unwrap_or(user))
 }
 
+/// Whether `used` bytes are more than `owner` may have: the quota, or the free trial's smaller one
+/// (TRIAL_FILES_MB), looked up only past it.
+async fn over_quota(
+    db: &impl GenericClient,
+    files: &Files,
+    owner: Uuid,
+    used: u64,
+) -> Result<bool, ApiError> {
+    if used > files.cfg.quota_bytes {
+        return Ok(true);
+    }
+    Ok(match files.cfg.trial_quota_bytes {
+        Some(trial) if used > trial => crate::billing::trial_only(
+            &crate::billing::plan_of(db, owner).await?,
+            jiff::Timestamp::now().as_millisecond(),
+        ),
+        _ => false,
+    })
+}
+
 /// `checkQuota`: whether `owner`'s lists can take `adding` more bytes (0: the new row is in
 /// already).
 pub(crate) async fn check_quota(
@@ -203,17 +242,7 @@ pub(crate) async fn check_quota(
     adding: u64,
 ) -> Result<(), ApiError> {
     let used = u64::try_from(used_bytes(db, owner).await?).unwrap_or(0) + adding;
-    if used > files.cfg.quota_bytes {
-        return Err(refused(StatusCode::PAYLOAD_TOO_LARGE, "quota"));
-    }
-    // The free trial's smaller quota (TRIAL_FILES_MB), looked up only past it.
-    if let Some(trial) = files.cfg.trial_quota_bytes
-        && used > trial
-        && crate::billing::trial_only(
-            &crate::billing::plan_of(db, owner).await?,
-            jiff::Timestamp::now().as_millisecond(),
-        )
-    {
+    if over_quota(db, files, owner, used).await? {
         return Err(refused(StatusCode::PAYLOAD_TOO_LARGE, "quota"));
     }
     // Many tiny files fill the table and the disk's inodes long before the quota (quotas.ts).
@@ -222,7 +251,7 @@ pub(crate) async fn check_quota(
         .query_one(
             "select count(*)::bigint as n
              from space_members m join files f on f.space_id = m.space_id
-             where m.user_id = $1 and m.role = 'owner'",
+             where m.user_id = $1 and m.role = 'owner' and not f.waiting",
             &[&owner],
         )
         .await?
@@ -305,15 +334,80 @@ async fn add_row(db: &mut Object, files: &Files, f: NewFile) -> Result<bool, Api
     if added {
         check_quota(&*tx, files, owner, 0).await?;
     } else {
-        // Of two at once, the later write is the file: the row counts the larger one.
+        // Of two at once, the later write is the file: the row counts the larger one, and stands
+        // for both records.
         tx.execute(
             "update files set size = $3 where space_id = $1 and id = $2 and size < $3",
             &[&f.space, &f.id, &size],
         )
         .await?;
+        claim(&*tx, f.space, f.id, f.item, false).await?;
     }
     tx.commit().await?;
     Ok(added)
+}
+
+/// Which of these records the server has in `space`, and whether each is there (false: deleted for
+/// good). Records of another list under the same ID don't count.
+async fn known_records(
+    db: &impl GenericClient,
+    space: Uuid,
+    ids: &[Uuid],
+) -> Result<BTreeMap<Uuid, bool>, ApiError> {
+    Ok(db
+        .query(
+            "select id, ciphertext is not null as there from records
+             where space_id = $1 and id = any($2)",
+            &[&space, &ids],
+        )
+        .await?
+        .iter()
+        .map(|r| Ok((r.try_get("id")?, r.try_get("there")?)))
+        .collect::<Result<_, tokio_postgres::Error>>()?)
+}
+
+/// Has a stored file stand for `item` too, with a new wait for that record to be pushed (the
+/// cleanup). The row names `item` when `takes`, or when the record it named is gone or never
+/// came; the others stay in `also_for` until they're deleted for good, so the file stays while any
+/// of them is there. True when the row names `item` now, false when it goes on for the record it
+/// had, or there's no such file. In the caller's transaction, with the row locked: the cleanup
+/// either sees what's written here or ran before.
+async fn claim(
+    tx: &impl GenericClient,
+    space: Uuid,
+    id: Uuid,
+    item: Uuid,
+    takes: bool,
+) -> Result<bool, ApiError> {
+    let Some(row) = tx
+        .query_opt(
+            "select item_id, also_for from files where space_id = $1 and id = $2 for update",
+            &[&space, &id],
+        )
+        .await?
+    else {
+        return Ok(false);
+    };
+    let named: Uuid = row.try_get("item_id")?;
+    let mut others: Vec<Uuid> = row.try_get("also_for")?;
+    others.extend([named, item]);
+    let known = known_records(tx, space, &others).await?;
+    let takes = takes || named == item || known.get(&named) != Some(&true);
+    let names = if takes { item } else { named };
+    others.retain(|other| *other != names && known.get(other) != Some(&false));
+    others.sort_unstable();
+    others.dedup();
+    // Never one that's there or may still come: the app keeps the file where it is instead.
+    if others.len() > MAX_ALSO_FOR {
+        return Err(refused(StatusCode::CONFLICT, "too_many_copies"));
+    }
+    tx.execute(
+        "update files set item_id = $3, also_for = $4, created_at = now(), waiting = false
+         where space_id = $1 and id = $2",
+        &[&space, &id, &names, &others],
+    )
+    .await?;
+    Ok(takes)
 }
 
 /// `recordStored`: records a stored file (`add_row`). When it can't be, the stored file goes
@@ -416,10 +510,17 @@ pub async fn put_file(pool: &Pool, files: &Files, req: Upload, body: Body) -> Re
 /// Whether an upload of `size` bytes may be stored: the uploader writes to the list, the file
 /// isn't there yet and it fits the quota. On a connection of its own, given back at once.
 async fn may_put(pool: &Pool, files: &Files, req: &Upload, size: u64) -> Result<(), ApiError> {
-    let db = pool.get().await?;
+    let mut db = pool.get().await?;
     may_add(&**db, req.space, req.user).await?;
     if exists(&**db, req.space, req.id).await? {
-        return Err(refused(StatusCode::CONFLICT, "exists"));
+        // There already, perhaps for another record: it stands for this one too, as after a copy.
+        let tx = db.transaction().await?;
+        claim(&*tx, req.space, req.id, req.item, false).await?;
+        tx.commit().await?;
+        // Unless it was being deleted, which `claim` waited for: then it's stored anew.
+        if exists(&**db, req.space, req.id).await? {
+            return Err(refused(StatusCode::CONFLICT, "exists"));
+        }
     }
     let holder = quota_holder(&**db, req.space, req.user).await?;
     check_quota(&**db, files, holder, size).await
@@ -543,28 +644,89 @@ pub async fn missing_files(
     Ok(asked.into_iter().filter(|f| !have.contains(f)).collect())
 }
 
-/// `deleteFile`: deletes a file (owners and editors).
+/// `deleteFile`: deletes a file (owners and editors), for the record `item`. While it stands for
+/// other records that are there or may still come, it stays, and stands only for those from now on.
+/// An app that doesn't say which record it means (`None`) leaves a file that stands for several.
 ///
 /// # Errors
-/// `no_access` for anyone else; the disk or database fails.
+/// `no_access` for anyone else; `busy` when no turn came; the disk or database fails.
 pub async fn delete_file(
+    pool: &Pool,
+    files: &Arc<Files>,
+    space: Uuid,
+    id: Uuid,
+    item: Option<Uuid>,
+    user: Uuid,
+) -> Result<(), ApiError> {
+    // The turn first: who waits for one holds no connection.
+    let turn = tokio::time::timeout(DELETE_WAIT, Arc::clone(&files.deletes).acquire_owned());
+    let Ok(Ok(turn)) = turn.await else {
+        return Err(refused(StatusCode::SERVICE_UNAVAILABLE, "busy"));
+    };
+    let (pool, files) = (pool.clone(), Arc::clone(files));
+    // On its own from here: a client that hangs up drops the request, and dropped between the
+    // store's delete and the commit, the row would name a file that's gone.
+    let delete = async move {
+        let _turn = turn;
+        delete_file_now(&pool, &files, space, id, item, user).await
+    };
+    tokio::spawn(delete.in_current_span())
+        .await
+        .map_err(|err| ApiError::Internal(format!("files: {err}")))?
+}
+
+/// [`delete_file`], once it's its turn.
+async fn delete_file_now(
     pool: &Pool,
     files: &Files,
     space: Uuid,
     id: Uuid,
+    item: Option<Uuid>,
     user: Uuid,
 ) -> Result<(), ApiError> {
-    let db = pool.get().await?;
+    let mut db = pool.get().await?;
     if !writes(role_in(&**db, space, user).await?.as_deref()) {
         return Err(no_access());
     }
-    db.execute(
+    let tx = db.transaction().await?;
+    let Some(row) = tx
+        .query_opt(
+            "select item_id, also_for from files where space_id = $1 and id = $2 for update",
+            &[&space, &id],
+        )
+        .await?
+    else {
+        return Ok(());
+    };
+    let mut others: Vec<Uuid> = row.try_get("also_for")?;
+    others.push(row.try_get("item_id")?);
+    let known = known_records(&*tx, space, &others).await?;
+    others.retain(|other| Some(*other) != item && known.get(other) != Some(&false));
+    if item.is_none() && others.len() > 1 {
+        return Ok(());
+    }
+    // One that's there first, as the cleanup names it.
+    others.sort_unstable_by_key(|other| (!known.contains_key(other), *other));
+    if let (Some(_), Some((names, rest))) = (item, others.split_first()) {
+        tx.execute(
+            "update files set item_id = $3, also_for = $4 where space_id = $1 and id = $2",
+            &[&space, &id, names, &rest],
+        )
+        .await?;
+        return Ok(tx.commit().await?);
+    }
+    tx.execute(
         "delete from files where space_id = $1 and id = $2",
         &[&space, &id],
     )
     .await?;
-    drop(db);
-    files.store.delete(space, id).await
+    // The row stays locked until the file is gone: a copy or upload of the same file meanwhile
+    // waits, and then stores it anew, instead of losing it to this. A store that answers too late
+    // may delete it after all while the row stays, as in the cleanup.
+    tokio::time::timeout(DELETE_TIMEOUT, files.store.delete(space, id))
+        .await
+        .map_err(|_| refused(StatusCode::SERVICE_UNAVAILABLE, "timeout"))??;
+    Ok(tx.commit().await?)
 }
 
 /// A copy: file `source` of list `from` into list `space` as file `id`, for `item`.
@@ -609,11 +771,10 @@ pub async fn copy_file_to(pool: &Pool, files: &Files, req: Copy) -> Result<(), A
     let size = u64::try_from(src.try_get::<_, i64>("size")?).unwrap_or(0);
     may_add(&**db, req.space, req.user).await?;
     // There already: a task moved away and back (Undo) finds the row of its first record, which
-    // the move purges. The row follows the new item, with a new day's grace for its record to be
-    // pushed (the cleanup), or the cleanup deletes the file under it. A copy from another list
-    // under the same file ID (only a move back does that) always takes the row; otherwise a row
-    // whose item is still there stays as it is. One statement, so the cleanup either sees the new
-    // row or ran before.
+    // the move purges, or that of a copy another device moved there. The row stands for the new
+    // item from now on, and for those before while they're there (`claim`). A copy from another
+    // list under the same file ID (only a move back does that) always takes the row; otherwise a
+    // row whose item is still there goes on naming that one.
     let back = req.from != req.space && req.source == req.id;
     let moved = take_row(&mut db, files, &req, size, back).await?;
     if moved {
@@ -696,28 +857,36 @@ async fn take_row(
         tx.execute("select 1 from users where id = $1 for update", &[&holder])
             .await?;
     }
-    let moved = tx
-        .query_opt(
-            "update files f set item_id = $3, created_at = now(), size = greatest(f.size, $5)
-             where f.space_id = $1 and f.id = $2
-               and ($4 or not exists (
-                 select 1 from records r
-                 where r.space_id = f.space_id and r.id = f.item_id and r.ciphertext is not null))
-             returning 1",
-            &[&req.space, &req.id, &req.item, &back, &size],
-        )
-        .await?
-        .is_some();
+    let moved = claim(&*tx, req.space, req.id, req.item, back).await?;
     if moved && grows {
+        tx.execute(
+            "update files set size = greatest(size, $3) where space_id = $1 and id = $2",
+            &[&req.space, &req.id, &size],
+        )
+        .await?;
         check_quota(&*tx, files, holder, 0).await?;
     }
     tx.commit().await?;
     Ok(moved)
 }
 
-/// `cleanUpFiles`: deletes files whose item is gone (purged, its list deleted, or never pushed
-/// within `grace_hours`; those of a deleted list don't wait). How many. One the store fails to
-/// delete keeps its row, so the next run tries it again; the others go meanwhile.
+/// The file `f` stands for no record that's there. Record by record: with `= any(…)` the database
+/// may read the whole list for every file.
+const NO_RECORD: &str = "not exists (
+    select 1 from unnest(f.also_for || f.item_id) as i(id)
+    join records r on r.space_id = f.space_id and r.id = i.id
+    where r.ciphertext is not null)";
+
+/// The file `f` stands for a record that hasn't come to the server.
+const MAY_COME: &str = "exists (
+    select 1 from unnest(f.also_for || f.item_id) as i(id)
+    where not exists (select 1 from records r where r.space_id = f.space_id and r.id = i.id))";
+
+/// `cleanUpFiles`: deletes files whose items are all gone: deleted for good, `grace_hours` after the
+/// last upload or copy, or with their list, at once. One whose record never came may be a copy an
+/// offline device made before it could push: it waits [`WAIT_DAYS`], after `grace_hours` without
+/// counting toward the quota, but at most as much of an owner's as the quota is. How many. One the
+/// store fails to delete keeps its row, so the next run tries it again; the others go meanwhile.
 ///
 /// # Errors
 /// The database fails.
@@ -726,66 +895,159 @@ pub async fn clean_up_files(
     files: &Files,
     grace_hours: i32,
 ) -> Result<usize, ApiError> {
+    sort_waiting(db, grace_hours).await?;
     let mut deleted = 0;
+    let due = format!(
+        "{NO_RECORD} and (
+           exists (select 1 from spaces s where s.id = f.space_id and s.deleted_at is not null)
+           or f.created_at < now() - make_interval(hours => $1)
+             and (f.created_at < now() - make_interval(days => {WAIT_DAYS}) or not {MAY_COME}))"
+    );
+    let find = format!(
+        "select f.space_id, f.id from files f where (f.space_id, f.id) > ($2, $3) and {due}
+         order by f.space_id, f.id limit $4"
+    );
+    let delete = format!("delete from files f where f.space_id = $2 and f.id = $3 and {due}");
     // Past the last one looked at, so those that fail don't come up again in this run.
     let mut after = (Uuid::nil(), Uuid::nil());
     loop {
         let orphans = db
-            .query(
-                "select f.space_id, f.id from files f
-                 where (f.space_id, f.id) > ($2, $3)
-                   and (f.created_at < now() - make_interval(hours => $1)
-                     or exists (select 1 from spaces s
-                                where s.id = f.space_id and s.deleted_at is not null))
-                   and not exists (
-                     select 1 from records r
-                     where r.space_id = f.space_id and r.id = f.item_id
-                       and r.ciphertext is not null)
-                 order by f.space_id, f.id limit $4",
-                &[&grace_hours, &after.0, &after.1, &CLEANUP_BATCH],
-            )
+            .query(&find, &[&grace_hours, &after.0, &after.1, &CLEANUP_BATCH])
             .await?;
         for row in &orphans {
             after = (row.try_get("space_id")?, row.try_get("id")?);
-            // The row goes in a transaction that ends once the file is gone: a move back or an
-            // Undo that takes the row meanwhile (copy_file_to) waits, and then copies anew.
-            let tx = db.transaction().await?;
-            let gone = tx
-                .execute(
-                    "delete from files f
-                     where f.space_id = $2 and f.id = $3
-                       and (f.created_at < now() - make_interval(hours => $1)
-                         or exists (select 1 from spaces s
-                                    where s.id = f.space_id and s.deleted_at is not null))
-                       and not exists (
-                         select 1 from records r
-                         where r.space_id = f.space_id and r.id = f.item_id
-                           and r.ciphertext is not null)",
-                    &[&grace_hours, &after.0, &after.1],
-                )
-                .await?;
-            if gone == 0 {
-                continue;
-            }
-            let delete = files.store.delete(after.0, after.1);
-            match tokio::time::timeout(CLEANUP_DELETE_TIMEOUT, delete).await {
-                Ok(Ok(())) => {}
-                Ok(Err(err)) => {
-                    tracing::warn!("deleting a stored file failed, tried again next time: {err}");
-                    continue;
-                }
-                Err(_) => {
-                    tracing::warn!("deleting a stored file took too long, tried again next time");
-                    continue;
-                }
-            }
-            tx.commit().await?;
-            deleted += 1;
+            let params: [&(dyn ToSql + Sync); 3] = [&grace_hours, &after.0, &after.1];
+            deleted += usize::from(delete_orphan(db, files, after, &delete, &params).await?);
         }
         if i64::try_from(orphans.len()).map_or(true, |n| n < CLEANUP_BATCH) {
-            return Ok(deleted);
+            break;
         }
     }
+    let delete = format!(
+        "delete from files f where f.space_id = $1 and f.id = $2 and f.waiting and {NO_RECORD}"
+    );
+    for file in too_many_waiting(db, files).await? {
+        let params: [&(dyn ToSql + Sync); 2] = [&file.0, &file.1];
+        deleted += usize::from(delete_orphan(db, files, file, &delete, &params).await?);
+    }
+    Ok(deleted)
+}
+
+/// Deletes one file with its row, if `delete` still finds that: whether it did. The row goes in a
+/// transaction that ends once the file is gone: a move back or an Undo that takes the row meanwhile
+/// ([`copy_file_to`]) waits, and then copies anew.
+async fn delete_orphan(
+    db: &mut Object,
+    files: &Files,
+    file: (Uuid, Uuid),
+    delete: &str,
+    params: &[&(dyn ToSql + Sync)],
+) -> Result<bool, ApiError> {
+    let tx = db.transaction().await?;
+    if tx.execute(delete, params).await? == 0 {
+        return Ok(false);
+    }
+    let delete = files.store.delete(file.0, file.1);
+    match tokio::time::timeout(DELETE_TIMEOUT, delete).await {
+        Ok(Ok(())) => {
+            tx.commit().await?;
+            Ok(true)
+        }
+        Ok(Err(err)) => {
+            tracing::warn!("deleting a stored file failed, tried again next time: {err}");
+            Ok(false)
+        }
+        Err(_) => {
+            tracing::warn!("deleting a stored file took too long, tried again next time");
+            Ok(false)
+        }
+    }
+}
+
+/// Brings the files' rows up to date with the records that came or went since the last run: which
+/// records they stand for, and which files wait for one. Row by row, so it never holds one while it
+/// waits for another (an account deleted meanwhile).
+async fn sort_waiting(db: &Object, grace_hours: i32) -> Result<(), ApiError> {
+    // Those deleted for good are dropped, those that never came after their wait, and the row
+    // names one that's there, if any.
+    let sort = format!(
+        "select * from (
+           select o.*, array(
+             select i.id from unnest(o.also_for || o.item_id) as i(id)
+             left join records r on r.space_id = o.space_id and r.id = i.id
+             where i.id <> o.names and (r.ciphertext is not null
+               or r.id is null and o.created_at >= now() - make_interval(days => {WAIT_DAYS}))
+             order by i.id) as others
+           from (
+             select a.space_id, a.id, a.item_id, a.also_for, a.created_at, coalesce((
+               select r.id from unnest(a.also_for || a.item_id) as i(id)
+               join records r on r.space_id = a.space_id and r.id = i.id
+               where r.ciphertext is not null
+               order by r.id <> a.item_id, r.id limit 1), a.item_id) as names
+             from files a where a.also_for <> '{{}}') o) c
+         where (c.item_id, c.also_for) <> (c.names, c.others)"
+    );
+    for row in db.query(&sort, &[]).await? {
+        // Only where the row is still as read: a copy may have added a record meanwhile, or asked
+        // again for one that has waited long.
+        db.execute(
+            "update files set item_id = $6, also_for = $7
+             where space_id = $1 and id = $2 and item_id = $3 and also_for = $4 and created_at = $5",
+            &[
+                &row.try_get::<_, Uuid>("space_id")?,
+                &row.try_get::<_, Uuid>("id")?,
+                &row.try_get::<_, Uuid>("item_id")?,
+                &row.try_get::<_, Vec<Uuid>>("also_for")?,
+                &row.try_get::<_, std::time::SystemTime>("created_at")?,
+                &row.try_get::<_, Uuid>("names")?,
+                &row.try_get::<_, Vec<Uuid>>("others")?,
+            ],
+        )
+        .await?;
+    }
+    let changed =
+        format!("f.waiting <> ({NO_RECORD} and f.created_at < now() - make_interval(hours => $1))");
+    let find = format!("select f.space_id, f.id from files f where {changed}");
+    let change = format!(
+        "update files f set waiting = not f.waiting
+         where f.space_id = $2 and f.id = $3 and {changed}"
+    );
+    for row in db.query(&find, &[&grace_hours]).await? {
+        let (space, id): (Uuid, Uuid) = (row.try_get("space_id")?, row.try_get("id")?);
+        db.execute(&change, &[&grace_hours, &space, &id]).await?;
+    }
+    Ok(())
+}
+
+/// The files that wait for their record beyond what an account may have in files (its quota and
+/// their number), the oldest: they go before their time.
+async fn too_many_waiting(db: &Object, files: &Files) -> Result<Vec<(Uuid, Uuid)>, ApiError> {
+    let waiting = db
+        .query(
+            "select m.user_id, f.space_id, f.id, f.size
+             from files f join space_members m on m.space_id = f.space_id and m.role = 'owner'
+             where f.waiting order by m.user_id, f.created_at desc, f.space_id, f.id",
+            &[],
+        )
+        .await?;
+    let max = files.cfg.max_files.unwrap_or(DEFAULT_MAX_FILES);
+    let mut over = Vec::new();
+    let (mut owner, mut used, mut count, mut full) = (Uuid::nil(), 0, 0, false);
+    for row in &waiting {
+        let of: Uuid = row.try_get("user_id")?;
+        if of != owner {
+            (owner, used, count, full) = (of, 0, 0, false);
+        }
+        let size = u64::try_from(row.try_get::<_, i64>("size")?).unwrap_or(0);
+        full = full || count + 1 > max || over_quota(&***db, files, owner, used + size).await?;
+        if full {
+            over.push((row.try_get("space_id")?, row.try_get("id")?));
+        } else {
+            used += size;
+            count += 1;
+        }
+    }
+    Ok(over)
 }
 
 /// `deleteStoredFiles`: removes stored files of a list whose rows are gone already (a trial's

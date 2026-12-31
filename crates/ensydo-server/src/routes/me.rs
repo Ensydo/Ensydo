@@ -84,15 +84,7 @@ pub(super) async fn me(
     let files = match &config.files {
         None => Value::Null,
         Some(files) => {
-            let used: i64 = db
-                .query_one(
-                    "select coalesce(sum(f.size), 0)::bigint as used
-                     from space_members m join files f on f.space_id = m.space_id
-                     where m.user_id = $1 and m.role = 'owner'",
-                    &[&user.id],
-                )
-                .await?
-                .try_get("used")?;
+            let used = crate::files::used_bytes(&**db, user.id).await?;
             // On the trial alone: its smaller quota (TRIAL_FILES_MB).
             let quota = match (&plan, &config.billing) {
                 (Some(plan), Some(billing)) if crate::billing::trial_only(plan, now) => {
