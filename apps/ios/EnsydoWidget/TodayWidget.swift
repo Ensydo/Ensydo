@@ -32,13 +32,6 @@ nonisolated struct TodayEntry: TimelineEntry {
 
 /// Draws what the app left (`GlanceBook`): now, and by itself as each day begins.
 nonisolated struct TodayProvider: TimelineProvider {
-  private var book: GlanceBook {
-    GlanceBook(
-      Keychain(
-        service: "com.ensydo.ios.glance",
-        group: Bundle.main.object(forInfoDictionaryKey: "glanceGroup") as? String))
-  }
-
   func placeholder(in context: Context) -> TodayEntry { Self.sample }
 
   func getSnapshot(in context: Context, completion: @escaping (TodayEntry) -> Void) {
@@ -58,7 +51,7 @@ nonisolated struct TodayProvider: TimelineProvider {
 
   private func entries() -> [TodayEntry] {
     let now = Date.now
-    switch book.shown() {
+    switch WidgetAsks.book.shown() {
     case .nobody: return [.init(date: now, shown: .nobody)]
     case .unknown: return [.init(date: now, shown: .unknown)]
     case .tasks(let glance, let store):
