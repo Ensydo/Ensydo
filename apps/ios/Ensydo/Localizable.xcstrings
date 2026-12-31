@@ -21918,6 +21918,376 @@
           }
         }
       }
+    },
+    "Keyboard shortcuts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tastenkürzel"
+          }
+        }
+      }
+    },
+    "Anywhere": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überall"
+          }
+        }
+      }
+    },
+    "New task below the open one": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Aufgabe unter der offenen"
+          }
+        }
+      }
+    },
+    "New task in the Inbox": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Aufgabe im Eingang"
+          }
+        }
+      }
+    },
+    "New section at the end (no task open)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Abschnitt am Ende (keine Aufgabe offen)"
+          }
+        }
+      }
+    },
+    "Filter the tasks shown": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angezeigte Aufgaben filtern"
+          }
+        }
+      }
+    },
+    "Show the list as a list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste als Liste anzeigen"
+          }
+        }
+      }
+    },
+    "Show the list as a board": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste als Board anzeigen"
+          }
+        }
+      }
+    },
+    "Undo the last change (while its Undo shows)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Änderung rückgängig machen (solange ihr Rückgängig-Knopf zu sehen ist)"
+          }
+        }
+      }
+    },
+    "Close the open task or new task, clear the selection": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geöffnete oder neue Aufgabe schließen, Auswahl aufheben"
+          }
+        }
+      }
+    },
+    "Show this overview": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Übersicht anzeigen"
+          }
+        }
+      }
+    },
+    "Confirm the title": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel bestätigen"
+          }
+        }
+      }
+    },
+    "Add the new task and write the next one below": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Aufgabe hinzufügen und die nächste darunter schreiben"
+          }
+        }
+      }
+    },
+    "From the title to the description": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vom Titel zur Beschreibung"
+          }
+        }
+      }
+    },
+    "New task: keep the marked word at the cursor as text": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Aufgabe: markiertes Wort am Cursor als Text behalten"
+          }
+        }
+      }
+    },
+    "Save and close the task being edited": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeitete Aufgabe speichern und schließen"
+          }
+        }
+      }
+    },
+    "Complete the open task, or reopen it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geöffnete Aufgabe erledigen oder wieder öffnen"
+          }
+        }
+      }
+    },
+    "Set the open task’s date to today": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datum der geöffneten Aufgabe auf heute setzen"
+          }
+        }
+      }
+    },
+    "Set the open task’s date to tomorrow": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datum der geöffneten Aufgabe auf morgen setzen"
+          }
+        }
+      }
+    },
+    "Set the open task’s priority (0 none, 1 low, 2 medium, 3 high)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Priorität der geöffneten Aufgabe setzen (0 keine, 1 niedrig, 2 mittel, 3 hoch)"
+          }
+        }
+      }
+    },
+    "Move the open task to a list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geöffnete Aufgabe in eine Liste verschieben"
+          }
+        }
+      }
+    },
+    "On the open task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei der geöffneten Aufgabe"
+          }
+        }
+      }
+    },
+    "This evening": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute Abend"
+          }
+        }
+      }
+    },
+    "Command": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Befehl"
+          }
+        }
+      }
+    },
+    "Shift": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umschalt"
+          }
+        }
+      }
+    },
+    "Option": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Option"
+          }
+        }
+      }
+    },
+    "Return": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingabe"
+          }
+        }
+      }
+    },
+    "Tab": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabulator"
+          }
+        }
+      }
+    },
+    "Escape": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escape"
+          }
+        }
+      }
+    },
+    "Forward delete": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernen"
+          }
+        }
+      }
+    },
+    "Right arrow": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pfeil rechts"
+          }
+        }
+      }
+    },
+    "Left arrow": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pfeil links"
+          }
+        }
+      }
+    },
+    "Slash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schrägstrich"
+          }
+        }
+      }
+    },
+    "Comma": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komma"
+          }
+        }
+      }
+    },
+    "Question mark": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragezeichen"
+          }
+        }
+      }
+    },
+    "Number sign": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raute"
+          }
+        }
+      }
+    },
+    "At sign": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At-Zeichen"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

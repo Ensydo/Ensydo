@@ -46,6 +46,23 @@ public struct CommentEdit: Hashable, Sendable {
   public let over: String
 }
 
+extension Typed {
+  /// What a comment's `field` holds when its row is there (again), nil being closed. What was typed in
+  /// it comes first, then the edit its card closed over (`kept`), then one that couldn't be saved
+  /// (`failed`), which waits for its turn. `reopened`: the field has the failed one now.
+  // @feature:comments.reply-edit-delete
+  public static func resumed(_ field: Typed?, kept: Typed? = nil, failed: CommentEdit?) -> (
+    field: Typed?, reopened: Bool
+  ) {
+    if let field, field.changed { return (field, false) }
+    if let kept, kept.changed { return (kept, false) }
+    guard let failed else { return (field, false) }
+    var typed = Typed(failed.over)
+    typed.text = failed.text
+    return (typed, true)
+  }
+}
+
 extension TaskCard {
   /// The one of `edits` that `comment` of this card is to be opened with again: its own, or one of
   /// the comment it was before its task moved here.

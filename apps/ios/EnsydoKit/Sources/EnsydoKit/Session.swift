@@ -629,6 +629,8 @@ public final class Session {
   @ObservationIgnored var unadded: [Unadded] = []
   /// By store.
   @ObservationIgnored var unsent: [String: Unsent] = [:]
+  /// Begun on comments and not saved, by store and comment.
+  @ObservationIgnored var commentEdits: [String: [String: Typed]] = [:]
   /// The profile is on its way out: nothing else may take it there too.
   @ObservationIgnored var lettingGo = false
   /// The sync that's running left something out.
@@ -1480,6 +1482,7 @@ public final class Session {
     glancing?.forget(profile.store)
     unadded.removeAll { $0.store == profile.store }
     unsent[profile.store] = nil
+    commentEdits[profile.store] = nil
     try? FileManager.default.removeItem(at: files(of: profile))
     try? FileManager.default.removeItem(at: steps(of: profile))
     try? FileManager.default.removeItem(at: backups(of: profile))
