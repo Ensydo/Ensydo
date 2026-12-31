@@ -221,6 +221,7 @@ private struct MissedRow: View {
     .padding(.vertical, 5)
     .onChange(of: missed) { ticked = false }
     .onChange(of: session.problem) { if session.problem != nil { ticked = false } }
+    .onChange(of: session.undos) { ticked = false }
     .pageRow()
   }
 

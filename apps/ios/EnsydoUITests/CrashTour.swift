@@ -35,6 +35,34 @@ nonisolated extension TourTests {
     XCTAssert(offer.waitForNonExistence(timeout: 5), "the card can't be swiped away")
   }
 
+  /// "Done", with Undo: swiped away by its button it's only gone, and a tap on it still undoes.
+  // @feature:updates.card-swipe-away
+  // @feature:tasks.undo
+  @MainActor func testSwipedUndo() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES", "-toast", "60", "-tab", "today"]
+    app.start()
+    let check = app.buttons["check Water the plants"].firstMatch
+    let undo = app.buttons["undo"].firstMatch
+    XCTAssert(check.waitForExistence(timeout: 30), "no task")
+    check.tap()
+    XCTAssert(undo.waitForExistence(timeout: 10), "no Undo")
+    XCTAssert(check.waitForNonExistence(timeout: 10), "the ticked task stays")
+    undo.tapAtRest()
+    XCTAssert(check.waitForExistence(timeout: 10), "a tap doesn't undo it")
+    XCTAssert(undo.waitForNonExistence(timeout: 10), "it's undone and still offered")
+    XCTAssert(check.label.hasPrefix("Complete"), "it's undone and still ticked")
+
+    check.tapAtRest()
+    XCTAssert(undo.waitForExistence(timeout: 10), "no Undo")
+    XCTAssert(check.waitForNonExistence(timeout: 10), "the ticked task stays")
+    Thread.sleep(forTimeInterval: 1)
+    let start = undo.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+    start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: -160, dy: 0)))
+    XCTAssert(undo.waitForNonExistence(timeout: 5), "it can't be swiped away by its button")
+    XCTAssertFalse(check.waitForExistence(timeout: 3), "the swipe undid it")
+  }
+
   /// A change from another device: a tap opens its line into the card, and either can be swiped away.
   // @feature:updates.own-devices
   // @feature:updates.card-swipe-away
