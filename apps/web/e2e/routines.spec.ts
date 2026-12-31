@@ -260,8 +260,12 @@ test('phone: a long press on the ring opens Add; a slip asks in a sheet', async 
   await add.getByRole('button', { name: '+10', exact: true }).click();
   await expect(add.getByTestId('habit-day-count')).toHaveText('10 / 20 pages');
   await expect(ring).toHaveAttribute('data-amount', '10');
-  await a.keyboard.press('Escape');
+  // Done (9Y3J7A58) takes the amount typed and closes; the slip's sheet closes with its answer.
+  await add.getByTestId('routine-amount-field').fill('12');
+  await add.getByTestId('sheet-done').tap();
   await expect(add).toHaveCount(0);
+  await expect(ring).toHaveAttribute('data-amount', '12');
+  await expect(sheet).toBeVisible();
   await a.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
 

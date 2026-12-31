@@ -23,6 +23,7 @@
   import type { Habit } from '#lib/tasks.js';
   import { cn } from '#lib/utils.js';
   import SkipMark from './SkipMark.svelte';
+  import SheetDone from './SheetDone.svelte';
   import SheetMenu from './SheetMenu.svelte';
   import MemberAvatar from './MemberAvatar.svelte';
   import RoutineAmount from './RoutineAmount.svelte';
@@ -378,6 +379,7 @@
       title={shownDay ? dayLabel(shownDay.date, today) : ''}
       testid="habit-day-editor"
     >
+      {#snippet action()}<SheetDone onclick={() => (editing = null)} />{/snippet}
       {#if shownDay}<div class="flex flex-col gap-2 px-3 pb-1">
           {@render dayEditor(shownDay)}
         </div>{/if}

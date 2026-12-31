@@ -12,7 +12,7 @@
    * `fold`: quiet, with a chevron after it; `load`: the next part of a long list; `older`: the same for
    * what's been done longer ago, muted, with a chevron before it; `learn`: in the accent, leads to
    * more about it; `opens` (`-meta`): in the accent with a chevron
-   * after it, opens something more
+   * after it, opens something more; `done`: closes a phone's sheet, at the end of its title
    */
   type Variant =
     | 'quiet'
@@ -29,7 +29,8 @@
     | 'older'
     | 'learn'
     | 'opens'
-    | 'opens-meta';
+    | 'opens-meta'
+    | 'done';
   let {
     variant = 'quiet',
     class: className,
@@ -60,6 +61,7 @@
       'text-primary-text focus-ring rounded-sm font-medium underline-offset-2 hover:underline',
     opens: `${OPENS} text-sm`,
     'opens-meta': `${OPENS} text-meta`,
+    done: 'text-primary-text focus-ring h-control shrink-0 rounded-control px-3 text-row font-medium',
   };
 </script>
 
