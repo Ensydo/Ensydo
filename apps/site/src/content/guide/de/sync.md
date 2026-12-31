@@ -17,8 +17,7 @@ Gerät**.
 - **Nur dieses Gerät:** kein Konto, kein Server. Alles bleibt auf diesem Gerät, jede Funktion
   geht, und nichts wird irgendwohin gesendet. Mach eine [Sicherung](/de/guide/backup/), denn wenn
   das Gerät verloren geht, sind es deine Aufgaben auch.
-- **Synchronisieren starten** (in den Einstellungen, oder **Synchronisieren (Konto erstellen)** im
-  Menü) legt ein Konto an und nimmt alles mit, was du schon hast. Unterwegs geht nichts verloren:
+- **Synchronisieren starten** (in den Einstellungen oder im Menü) legt ein Konto an und nimmt alles mit, was du schon hast. Unterwegs geht nichts verloren:
   Das Gerät wechselt erst zum Konto, wenn alles sicher auf dem Server liegt.
 
 Meldest du dich mit einem Konto an, das schon Aufgaben hat? Dann fragt Ensydo, was mit denen auf

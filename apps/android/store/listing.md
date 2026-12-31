@@ -76,7 +76,7 @@ Aufgaben, Notizen, Routinen & geteilte Listen, Ende-zu-Ende-verschlüsselt.
 ### Vollständige Beschreibung
 
 ```text
-Deine Aufgaben können nur du und die Leute lesen, die du einlädst. Nicht mal wir. Titel, Notizen, Termine, Prioritäten, Wiederholungen, Kommentare und Dateien werden auf deinem Gerät Ende-zu-Ende-verschlüsselt, bevor sie synchronisiert werden, auch in geteilten Listen. Der Sync läuft auf Servern in der EU.
+Niemand außer dir und den Leuten, die du einlädst, kann deine Aufgaben lesen. Nicht mal wir. Titel, Notizen, Termine, Prioritäten, Wiederholungen, Kommentare und Dateien werden auf deinem Gerät Ende-zu-Ende-verschlüsselt, bevor sie synchronisiert werden, auch in geteilten Listen. Der Sync läuft auf Servern in der EU.
 
 Ensydo läuft komplett auf deinem Gerät: ohne Konto, ohne Server, ohne Internet. Sync kommt dazu, wenn du deine Geräte abgleichen oder Listen teilen willst.
 
@@ -91,7 +91,7 @@ Schnell gelernt, viel drin, wenn du mehr brauchst:
 • Termine einfach eintippen: „Oma anrufen 18 Uhr #familie“: Uhrzeit und #familie sind schon beim Tippen gesetzt
 • Erinnerungen und Wiederholungen, vom Handy selbst gestellt, also auch ohne Verbindung
 • Neue Aufgaben einsprechen statt tippen, oder ein Dokument in eine Aufgabe scannen
-• Teile eine Liste, weise Aufgaben zu, zieh Routinen gemeinsam durch. Wen du einlädst, ist kostenlos dabei.
+• Teile eine Liste, weise Aufgaben zu, zieh Routinen gemeinsam durch. Wen du einlädst, der ist kostenlos dabei.
 • Durchsuche Titel, Notizen und Kommentare, auch offline
 • Auf der Wear-OS-Uhr: Heute, Demnächst, neue Aufgaben per Sprache und eine Kachel für dein Zifferblatt
 • Nimm deine Aufgaben aus Todoist, TickTick, Google Tasks oder einer Kalenderdatei mit: gelesen und verschlüsselt auf deinem Gerät

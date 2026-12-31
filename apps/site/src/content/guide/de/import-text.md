@@ -31,7 +31,7 @@ nie an einen Server.
 | Leere Zeilen, `---`                                        | Werden übersprungen                                                     |
 | `morgen 15 Uhr`, `jeden Montag`, `#tag`, `!hoch`           | Termine, Wiederholungen, Tags, Priorität, wie beim schnellen Hinzufügen |
 
-Fügst du zu einer bestehenden Liste hinzu, kommen die Aufgaben hinter ihre eigenen. Ein Abschnitt,
+Fügst du die Aufgaben zu einer bestehenden Liste hinzu, kommen sie hinter deren eigene. Ein Abschnitt,
 der so heißt wie einer der Liste, wird mitbenutzt, die anderen kommen neu dazu.
 
 > **Nur einmal einfügen.** Fügst du denselben Text zweimal hinzu, kommt jede Aufgabe noch einmal

@@ -30,7 +30,7 @@ account (`apps/web/e2e-marketing/demo.ts`, made-up tasks, a fixed day: Tuesday 1
 | 3   | The calendar                                                  | Your week at a glance   | Deine Woche im Blick       |
 | 4   | "Pack the kitchen" open full screen: note, checklist, comment | Notes and checklists    | Notizen und Checklisten    |
 | 5   | Routines                                                      | Build good routines     | Routinen aufbauen          |
-| 6   | The moving list (sections, dates, tags), dark theme           | End-to-end encrypted    | Ende-zu-Ende verschlüsselt |
+| 6   | The moving list (sections, dates, tags), dark theme           | End-to-end encrypted    | Ende-zu-Ende-verschlüsselt |
 
 The feature graphic: the icon, "Ensydo" and the site's headline ("The private task manager." /
 "Der private Aufgabenplaner.") in the middle, two phones (Today, the calendar) cut off at the
