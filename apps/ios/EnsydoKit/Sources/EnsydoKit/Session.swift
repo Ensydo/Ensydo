@@ -84,6 +84,8 @@ public struct Undoable: Hashable, Sendable {
   public let archived: Bool
   /// A repeating task's next date, once it moved on; the date a dropped one took.
   public let next: DateFact?
+  /// Dropped into This Evening (true) or out of it (false).
+  public private(set) var evening: Bool?
   /// The priority a dropped task took.
   public let level: Int
   /// What a list's copy came without: `done`, `comments`, `files`, `assignees`.
@@ -254,6 +256,7 @@ public struct Undoable: Hashable, Sendable {
     routine = nil
     purge = nil
     if kind == "restoredToInbox" { restored = toast["task"]?.string }
+    evening = toast["evening"]?.bool
   }
 }
 
