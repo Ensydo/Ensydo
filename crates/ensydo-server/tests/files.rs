@@ -1361,6 +1361,66 @@ async fn an_upload_that_is_there_already_stands_for_its_record_too() {
     db.finish().await;
 }
 
+/// A deleted task restored on two devices at once is there twice in its list, and both name the
+/// same files: its own, its subtask's and its comment's. They stay while either copy is there.
+#[tokio::test]
+async fn the_files_of_a_task_restored_twice_stay_while_either_copy_is_there() {
+    let Some(db) = Db::new().await else { return };
+    let (files, dir) = files();
+    let ann = db.user("ann@example.com").await;
+    let list = db.list(ann).await;
+    // Whether the files are still stored when the devices ask, and which copy is deleted first.
+    for (stored, first) in [(true, 0), (true, 1), (false, 0), (false, 1)] {
+        let ids = [new_id(), new_id(), new_id()];
+        let copies = [(); 2].map(|()| ids.map(|id| upload(list, id, ann)));
+        if stored {
+            for id in ids {
+                let up = upload(list, id, ann);
+                put_file(&db.pool, &files, up, Body::from("sealed"))
+                    .await
+                    .unwrap();
+                db.record(list, up.item, false).await;
+            }
+        }
+        let restore = async |ups: [Upload; 3]| {
+            for up in ups {
+                let copy = Copy {
+                    from: list,
+                    source: up.id,
+                    space: list,
+                    id: up.id,
+                    item: up.item,
+                    user: ann,
+                };
+                if copy_file_to(&db.pool, &files, copy).await.is_err() {
+                    // Not stored any more: from the device. The other one's may have come first.
+                    let _ = put_file(&db.pool, &files, up, Body::from("sealed")).await;
+                }
+            }
+            for up in ups {
+                db.record(list, up.item, true).await;
+            }
+        };
+        tokio::join!(restore(copies[0]), restore(copies[1]));
+        db.age("25 hours").await;
+        assert_eq!(db.clean(&files).await, 0);
+        for up in copies[first] {
+            db.record(list, up.item, false).await;
+        }
+        assert_eq!(db.clean(&files).await, 0, "{stored} {first}");
+        for id in ids {
+            assert!(get_file(&db.pool, &files, list, id, ann).await.is_ok());
+        }
+        for up in copies[1 - first] {
+            db.record(list, up.item, false).await;
+        }
+        assert_eq!(db.clean(&files).await, 3);
+        assert!(db.rows(list).await.is_empty());
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
 /// A file is uploaded again while it's being deleted: it's stored anew, not answered as there.
 #[tokio::test]
 async fn an_upload_while_the_file_is_deleted_stores_it_anew() {
