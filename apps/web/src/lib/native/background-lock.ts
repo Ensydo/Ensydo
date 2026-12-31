@@ -9,7 +9,10 @@ const LOCK = 'ensydo:background';
 const CHANNEL = 'ensydo:background-stop';
 /** A run is asked to stop again this often: one that waited for another starts only then */
 const ASK_MS = 100;
-/** A run that hasn't stopped by then loses the lock */
+/**
+ * A run that hasn't stopped by then loses the lock. (So does another tab's sign-out that takes
+ * longer: a run starting then still closes when the database is deleted, native/background.ts.)
+ */
 const WAIT_MS = 5_000;
 
 export interface Stops {
