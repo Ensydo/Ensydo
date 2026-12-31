@@ -1562,11 +1562,7 @@ nonisolated final class TourTests: XCTestCase {
     func drag(_ title: String, to other: String, in app: XCUIApplication) {
       let (row, end) = (app.any("open \(title)"), app.any("open \(other)"))
       let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-      // As in `testDragging`.
-      start.press(
-        forDuration: 0.5,
-        thenDragTo: start.withOffset(CGVector(dx: 0, dy: end.frame.midY - row.frame.midY)),
-        withVelocity: .slow, thenHoldForDuration: 12)
+      start.drag(title, to: start.withOffset(CGVector(dx: 0, dy: end.frame.midY - row.frame.midY)))
       look(2.5)
     }
     let app = launch("-demo", "YES", "-tab", "today")

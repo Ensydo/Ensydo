@@ -1,5 +1,6 @@
 import EnsydoKit
 import GameController
+import OSLog
 import SwiftUI
 import UIKit
 
@@ -7,6 +8,8 @@ import UIKit
 // hears it. A page, the open card and the app itself each say what they can do now (`.keys`), and
 // every sheet has its own Escape (`KeyLevel`, part of `.says`). A key that types something is heard
 // only while nothing is typed in: by a view without a look, which then has the keyboard.
+
+let trial = Logger(subsystem: "com.ensydo.ios", category: "trial")
 
 /// Who does what a key asks for.
 @Observable
@@ -277,7 +280,8 @@ final class Front {
 
   /// Closes what's in front, whoever heard the key: iOS may still have the keyboard with the page
   /// below. Heard twice, by a button and the catcher, it's one press.
-  static func escape() {
+  static func escape(_ by: String = #function) {
+    trial.notice("escape: \(all.allObjects.map { "\($0.now)" }.joined(separator: " "), privacy: .public), first \(String(describing: UIResponder.first.map { type(of: $0) }), privacy: .public)")
     guard escaped.duration(to: .now) > .milliseconds(200),
       let front = all.allObjects.first(where: \.now)
     else { return }
@@ -384,7 +388,8 @@ private struct KeyCatcher: UIViewRepresentable {
           else { continue }
           // A field, or what stands for one.
           if let now = UIResponder.first, now is UIKeyInput { continue }
-          becomeFirstResponder()
+          let took = becomeFirstResponder()
+          trial.notice("catcher settles after \(wait): \(took)")
         }
       }
     }
@@ -392,6 +397,7 @@ private struct KeyCatcher: UIViewRepresentable {
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
       let mine = presses.filter { press in
         guard let key = press.key else { return false }
+        trial.notice("catcher \(key.keyCode.rawValue), front \(self.front.now)")
         if key.keyCode == .keyboardEscape {
           Front.escape()
           return true

@@ -564,13 +564,16 @@ private struct EndsWithField: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .onChange(of: searching) { was, now in ended = was && !now && blank }
+      .onChange(of: searching) { was, now in
+        trial.notice("searching \(was) to \(now), blank \(blank), path \(ways.pages[ways.tab]?.count ?? 0)")
+        ended = was && !now && blank }
       .task(id: ended) {
         // Not under a page opened from it.
         guard ended, ways.pages[ways.tab]?.last == .search else { return }
         ways.leave(.search)
         // Taken out while iOS still closed the field, it can stay up.
         try? await Task.sleep(for: .milliseconds(700))
+        trial.notice("search ended, still up: \(!Task.isCancelled)")
         if !Task.isCancelled { dismiss() }
       }
   }
