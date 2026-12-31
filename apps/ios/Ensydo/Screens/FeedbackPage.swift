@@ -293,14 +293,20 @@ private struct FeedbackText: View {
 /// The system's picker makes its label off the main actor, where `type` can't be called: a view of
 /// its own can be made there.
 private struct PickerLabel: View {
-  let reading: Bool
+  let name: LocalizedStringKey
+  let icon: Icon
+  let busy: Bool
 
-  nonisolated init(reading: Bool) { self.reading = reading }
+  nonisolated init(_ name: LocalizedStringKey, _ icon: Icon, busy: Bool) {
+    self.name = name
+    self.icon = icon
+    self.busy = busy
+  }
 
   var body: some View {
     HStack(spacing: 8) {
-      if reading { ProgressView() } else { Glyph(.picture, 18) }
-      Text("Add screenshot").type(Typography.bodyMedium)
+      if busy { ProgressView() } else { Glyph(icon, 18) }
+      Text(name).type(Typography.bodyMedium)
     }
     .foregroundStyle(Tone.primaryText)
     .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
@@ -319,6 +325,10 @@ private struct FeedbackForm: View {
   @State private var reading = false
   @State private var unreadable = false
   @State private var redacting = false
+  @State private var taking = false
+  /// Taken, and not the form's before its Done.
+  @State private var taken: ViewShot?
+  @State private var untaken = false
   @FocusState private var typing: String?
   private let device = FeedbackDevice.own
 
@@ -509,11 +519,23 @@ private struct FeedbackForm: View {
         BlackOut(image: image) { feedback.picture = $0 }
       }
     } else {
+      VStack(alignment: .leading, spacing: 2) {
+        Button(action: take) { PickerLabel("Take screenshot", .phone, busy: taking) }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("take screenshot")
+        Text("Your tasks’ and lists’ text is greyed out, and you see it before it’s sent.")
+          .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      .disabled(taking || reading || feedback.sending)
+      .sheet(item: $taken) { shot in
+        BlackOut(image: shot.greyed, shown: shot.shown) { feedback.picture = $0 }
+      }
       PhotosPicker(selection: $picked, matching: .images) { [reading] in
-        PickerLabel(reading: reading)
+        PickerLabel("Add screenshot", .picture, busy: reading)
       }
       .buttonStyle(.plain)
-      .disabled(reading || feedback.sending)
+      .disabled(taking || reading || feedback.sending)
       .accessibilityIdentifier("add screenshot")
       .task(id: picked) {
         guard let picked else { return }
@@ -523,10 +545,21 @@ private struct FeedbackForm: View {
       }
     }
     if unreadable { FormError(words: String(localized: "Couldn’t read the picture.")) }
+    if untaken { FormError(words: String(localized: "Couldn’t take a screenshot.")) }
+  }
+
+  // @feature:feedback.screenshot-take
+  private func take() {
+    typing = nil
+    (taking, unreadable, untaken) = (true, false, false)
+    Task {
+      taken = await ViewShot.take(words: session.hub.words())
+      (taking, untaken) = (false, taken == nil)
+    }
   }
 
   private func use(_ data: Data?) async {
-    reading = true
+    (reading, untaken) = (true, false)
     let ready = await Task.detached {
       data.flatMap { UIImage(data: $0) }.flatMap { Shot.jpeg($0) }
     }.value
@@ -580,13 +613,20 @@ enum Shot {
 // @feature:feedback.screenshot-redact
 private struct BlackOut: View {
   let image: UIImage
+  /// The same with the user's text, when `image` is one the app took and greyed out.
+  var shown: UIImage?
   let done: (Data) -> Void
+  // @feature:feedback.screenshot-take
+  @State private var withText = false
   @Environment(\.dismiss) private var dismiss
   /// In shares of the picture's width and height.
   @State private var boxes: [CGRect] = []
   @State private var drawing: CGRect?
   @State private var busy = false
   @State private var failed = false
+
+  /// The one that would go.
+  private var picture: UIImage { withText ? shown ?? image : image }
 
   var body: some View {
     VStack(spacing: 16) {
@@ -598,14 +638,18 @@ private struct BlackOut: View {
         TextAction("Done") { finish() }.disabled(busy)
           .accessibilityIdentifier("blacked out")
       }
-      Text("Drag over anything private to black it out. Only this copy is sent.")
+      Text(
+        shown != nil && !withText
+          ? "Your own text is greyed out. Drag over anything else private to black it out. Only this copy is sent."
+          : "Drag over anything private to black it out. Only this copy is sent."
+      )
         .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
         .frame(maxWidth: .infinity, alignment: .leading)
       if failed {
         FormError(
           words: String(localized: "Couldn’t black it out. Try again, or remove the screenshot."))
       }
-      Image(uiImage: image).resizable().scaledToFit()
+      Image(uiImage: picture).resizable().scaledToFit()
         .overlay {
           GeometryReader { place in
             let size = place.size
@@ -629,6 +673,14 @@ private struct BlackOut: View {
         .accessibilityLabel("Screenshot")
         .accessibilityIdentifier("feedback picture")
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+      if shown != nil {
+        Toggle(isOn: $withText) {
+          Text("Show task and list text").type(Typography.row).foregroundStyle(Tone.foreground)
+        }
+        .tint(Tone.primary)
+        .disabled(busy)
+        .accessibilityIdentifier("show own text")
+      }
     }
     .padding(16)
     .background(Tone.ground)
@@ -648,9 +700,10 @@ private struct BlackOut: View {
   }
 
   private func finish() {
-    if boxes.isEmpty { return dismiss() }
+    // One the app took isn't the form's yet.
+    if boxes.isEmpty, shown == nil { return dismiss() }
     busy = true
-    let (image, boxes) = (image, boxes)
+    let (image, boxes) = (picture, boxes)
     Task {
       let ready = await Task.detached { Shot.jpeg(image, black: boxes) }.value
       busy = false

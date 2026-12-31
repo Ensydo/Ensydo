@@ -40,6 +40,16 @@ public enum JSON: Sendable, Hashable {
     return (try? encoder.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "null"
   }
 
+  /// Every text in it, however deep.
+  func texts(into all: inout Set<String>) {
+    switch self {
+    case .string(let text): all.insert(text)
+    case .array(let list): for one in list { one.texts(into: &all) }
+    case .object(let fields): for one in fields.values { one.texts(into: &all) }
+    default: break
+    }
+  }
+
   public init(text: String) throws {
     self = try JSONDecoder().decode(JSON.self, from: Data(text.utf8))
   }

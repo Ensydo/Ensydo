@@ -296,6 +296,19 @@ public final class ScreenHub {
     return { driver.screen(key) }
   }
 
+  /// Every text in the screens on show and in Browse. The core words nothing itself, so whatever the
+  /// user named there is among them. Read off the main thread.
+  // @feature:feedback.screenshot-take
+  public func words() async -> Set<String> {
+    guard let driver else { return [] }
+    let keys = Set(watchers.keys).union([ScreenKey.browse.json.text])
+    return await Task.detached {
+      keys.reduce(into: []) { words, key in
+        if let model = driver.screen(key).flatMap({ try? JSON(text: $0) }) { model.texts(into: &words) }
+      }
+    }.value
+  }
+
   private func send(_ event: String, _ key: String) {
     guard let key = try? JSON(text: key) else { return }
     driver?.send(["feature": "screens", "event": .string(event), "key": key])

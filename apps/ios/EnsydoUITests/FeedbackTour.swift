@@ -58,4 +58,35 @@ nonisolated extension TourTests {
         NSPredicate(format: "label CONTAINS 'Screenshot'")).firstMatch.exists,
       "the picture isn't with it")
   }
+
+  /// The one the app takes itself: grey, with a switch for the text, and the form's only after Done.
+  // @feature:feedback.screenshot-take
+  @MainActor func testFeedbackTakesAScreenshot() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES", "-tab", "today", "-settings", "yourfeedback", "-feedback", "YES"]
+    app.start()
+    let take = app.buttons["take screenshot"]
+    XCTAssert(take.waitForExistence(timeout: 20), "no form")
+    take.tap()
+    let picture = app.any("feedback picture")
+    XCTAssert(picture.waitForExistence(timeout: 30), "nothing was taken")
+    let text = app.switches["show own text"]
+    XCTAssertEqual(text.value as? String, "0", "the text shows at first")
+    Thread.sleep(forTimeInterval: 2)
+    text.switches.firstMatch.tap()
+    let on = NSPredicate(format: "value == '1'")
+    wait(for: [XCTNSPredicateExpectation(predicate: on, object: text)], timeout: 5)
+    Thread.sleep(forTimeInterval: 2)
+    text.switches.firstMatch.tap()
+    app.buttons["Cancel"].firstMatch.tap()
+    XCTAssert(take.waitForExistence(timeout: 10), "it's the form's without Done")
+
+    take.tap()
+    XCTAssert(picture.waitForExistence(timeout: 30), "nothing was taken again")
+    Thread.sleep(forTimeInterval: 1)
+    app.buttons["blacked out"].tap()
+    XCTAssert(app.buttons["black out"].waitForExistence(timeout: 15), "it isn't in the form")
+    XCTAssertFalse(take.exists)
+    Thread.sleep(forTimeInterval: 1)
+  }
 }
