@@ -315,6 +315,24 @@ function table(results: Map<string, Marks[]>) {
   return lines.join('\n');
 }
 
+/** How many records the app has stored in the browser */
+const stored = (page: Page): Promise<number> =>
+  page.evaluate(async () => {
+    const name = (await indexedDB.databases()).find((d) => d.name?.startsWith('ensydo-'))?.name;
+    if (!name) return 0;
+    const db = await new Promise<IDBDatabase>((ok, fail) => {
+      const r = indexedDB.open(name);
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => fail(r.error);
+    });
+    // (Opened before the app made its tables)
+    if (!db.objectStoreNames.contains('records')) return (db.close(), 0);
+    const count = db.transaction('records').objectStore('records').count();
+    const got = await new Promise<number>((ok) => (count.onsuccess = () => ok(count.result)));
+    db.close();
+    return got;
+  });
+
 async function main() {
   serve(builds[0]!);
   await startServer(false);
@@ -340,23 +358,11 @@ async function main() {
     await page.locator('#password').press('Enter');
     await page.getByText('Task 25').first().waitFor({ timeout: 120_000 });
     log('logged in; waiting for the first sync to store every record');
-    await page.waitForFunction(
-      async (n) => {
-        const name = (await indexedDB.databases()).find((d) => d.name?.startsWith('ensydo-'))?.name;
-        if (!name) return false;
-        const db = await new Promise<IDBDatabase>((ok, fail) => {
-          const r = indexedDB.open(name);
-          r.onsuccess = () => ok(r.result);
-          r.onerror = () => fail(r.error);
-        });
-        const count = db.transaction('records').objectStore('records').count();
-        const got = await new Promise<number>((ok) => (count.onsuccess = () => ok(count.result)));
-        db.close();
-        return got >= n;
-      },
-      RECORDS,
-      { timeout: 30 * 60_000, polling: 5000 },
-    );
+    const until = Date.now() + 30 * 60_000;
+    while ((await stored(page)) < RECORDS) {
+      if (Date.now() > until) throw new Error('the first sync did not store every record');
+      await sleep(5000);
+    }
     // Settled: the first sync's writes, tagLater and the like after the first screen
     await sleep(15_000);
 

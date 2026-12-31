@@ -18,12 +18,11 @@ test('the stage starts without page or service worker errors', async ({ page }) 
   });
   await openStage(page, 'phone-fab-drag');
   // Long enough for a registration to fail (2-5 s under vite dev) or to finish installing.
-  await page
-    .waitForFunction(
-      async () => !!(await navigator.serviceWorker?.getRegistration())?.active,
-      null,
-      { timeout: 10_000 },
-    )
+  const active = () =>
+    page.evaluate(async () => !!(await navigator.serviceWorker?.getRegistration())?.active);
+  await expect
+    .poll(active, { timeout: 10_000 })
+    .toBe(true)
     .catch(() => {});
   expect(errors).toEqual([]);
 });
