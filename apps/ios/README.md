@@ -153,6 +153,9 @@ What another signature changes:
 - **The Keychain:** our group belongs to another team then, and iOS refuses it. The app takes the group
   of its own identifier instead, whatever else the tool wrote into the signature (`KeyGroup` in
   `Keys.swift`). Another account means another identifier, and an app that starts empty.
+  Every app signed with the same Apple Account can read this one's keys (the tools allow each of them
+  all of the account's groups). So sign nothing else with it: best a separate Apple Account just for
+  this, since the tool is given its password too.
 - **Sharing to Ensydo** needs the App Group `group.com.ensydo.ios`. Without it the share sheet's page
   says that this copy can't take anything; everything else works.
 - **Push and links that open the app** aren't in the app yet, so nothing is lost.
