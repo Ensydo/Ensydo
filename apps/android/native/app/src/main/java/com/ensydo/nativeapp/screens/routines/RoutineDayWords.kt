@@ -4,15 +4,21 @@ import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.dateFormat
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-/** `habit_day`: "Read, Yesterday: done" (`HabitHistory.svelte` `label`, `routineStateLabel`). */
+/**
+ * `habit_day`: "Read, 14 Dec: done" (`HabitHistory.svelte` `said`, `routineStateLabel`). The day shows
+ * its number, so today and yesterday say their date too ("Read, Yesterday, 15 Dec: done"): Voice
+ * Access finds a button by what's on it.
+ */
 @Composable
 internal fun dayWords(d: MonthDay, name: String, thisYear: Boolean): String {
     val state = if (d.state == "partial") {
@@ -20,7 +26,14 @@ internal fun dayWords(d: MonthDay, name: String, thisYear: Boolean): String {
     } else {
         stringResource(stateWord(d.state))
     }
-    return stringResource(R.string.habit_day, name, dayLabel(d.date, d.days, thisYear), state)
+    val label = dayLabel(d.date, d.days, thisYear)
+    val day = if (d.days in -1L..0L) {
+        val locale = LocalConfiguration.current.locales[0]
+        "$label, ${LocalDate.parse(d.date).format(dateFormat(locale, "dMMM"))}"
+    } else {
+        label
+    }
+    return stringResource(R.string.habit_day, name, day, state)
 }
 
 /** How a day went, in a word (a part-done day's amounts are [MonthDay]'s only). */

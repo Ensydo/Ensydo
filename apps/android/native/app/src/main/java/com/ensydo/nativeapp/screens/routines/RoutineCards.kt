@@ -421,7 +421,7 @@ private fun DenseLine(r: Routine, c: EnsydoColors) {
 @Composable
 private fun Streak(n: Int, c: EnsydoColors) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("routine-card-streak")) {
-        Ico(LucidePaths.Flame, c.warning, 12.dp)
+        Ico(LucidePaths.Flame, c.warning, 12.dp, description = stringResource(R.string.routine_streak))
         Spacer(Modifier.width(2.dp))
         Txt(n.toString(), Type.xs, c.foreground)
     }
