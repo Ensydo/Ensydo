@@ -160,19 +160,6 @@ public struct TitlePiece: Hashable, Sendable {
   public let url: URL?
 }
 
-public struct DateFact: Hashable, Sendable, Decodable {
-  public enum Word: String, Sendable, Decodable {
-    case today, tomorrow, yesterday, weekday, date, dateWithYear
-  }
-  /// `2026-12-22`
-  public let date: String
-  /// `18:00`
-  public let time: String?
-  /// Days from today.
-  public let days: Int
-  public let word: Word
-}
-
 /// The date a row shows, and how.
 public struct RowDate: Hashable, Sendable, Decodable {
   public enum Said: String, Sendable, Decodable { case date, time, nothing }
