@@ -868,13 +868,14 @@ html[data-density='roomy'] {
     background: color-mix(in oklab, var(--foreground) 5%, transparent);
   }
   /* (The sidebar's width as dragged: lib/sidebar-width.ts, 290 by default, 270 to 480, times
-     sidebarScale: 1rem/16 from a root of 20 px on, else 1 px. The app comes up at the same width.) */
+     sidebarScale: 1rem/16 from a root of 20 px on, else 1 px (no round() for that: old-css.js takes
+     them out). The app comes up at the same width.) */
   [data-shell='app'] #boot-shell .bs-side {
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
     width: round(
-      clamp(270, var(--boot-side, 290), 480) * max(1px, min(1rem / 16, round(down, 1rem, 20px))),
+      clamp(270, var(--boot-side, 290), 480) * max(1px, min(1rem / 16, (1rem - 19.9px) * 100)),
       1px
     );
     padding: 16px 12px 12px 16px;
