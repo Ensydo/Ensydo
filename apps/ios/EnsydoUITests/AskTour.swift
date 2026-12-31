@@ -46,6 +46,20 @@ nonisolated extension TourTests {
     tap(app.buttons["settings"], "the way to the settings", in: app)
   }
 
+  /// The developer switches: in About, with seven taps on the version.
+  @MainActor private func showSwitches(_ app: XCUIApplication) {
+    tap(app.buttons["settings about"], "About", in: app)
+    let version = app.any("about version")
+    see(version, "the version")
+    for _ in 0..<7 { version.tap() }
+  }
+
+  /// On the switch itself, at the row's end.
+  @MainActor private func flip(_ e: XCUIElement, to value: String) {
+    e.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+    XCTAssert(e.wait(for: \.stringValue, toEqual: value, timeout: 10), "it isn't \(value)")
+  }
+
   @MainActor private func ask(_ question: String, in app: XCUIApplication) {
     let field = app.field("ask question")
     see(field, "the question's field")
@@ -75,16 +89,10 @@ nonisolated extension TourTests {
       app.swipeUp(velocity: .slow)
       XCTAssertFalse(page.exists, "Ask's page is there with the switch off")
     }
-    tap(app.buttons["settings about"], "About", in: app)
-    let version = app.any("about version")
-    see(version, "the version")
-    for _ in 0..<7 { version.tap() }
     let on = app.switches["dev ask"]
+    showSwitches(app)
     see(on, "Ask's switch")
-    // On the switch itself, at the row's end.
-    func flip() { on.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() }
-    flip()
-    XCTAssert(on.wait(for: \.stringValue, toEqual: "1", timeout: 10), "it doesn't go on")
+    flip(on, to: "1")
     app.goBack()
     see(page, "Ask's page")
     closeTop(app)
@@ -144,10 +152,38 @@ nonisolated extension TourTests {
     app.goBack()
     tap(app.buttons["settings about"], "About", in: app)
     see(on, "Ask's switch, without the taps")
-    flip()
-    XCTAssert(on.wait(for: \.stringValue, toEqual: "0", timeout: 10), "it doesn't go off")
+    flip(on, to: "0")
     app.goBack()
     XCTAssert(page.waitForNonExistence(timeout: 10), "Ask's page stays")
+  }
+
+  /// Search by meaning: its page comes with the switch, says where it stands, and goes off and on.
+  /// (The app is built without what runs the model, so there is nothing to download or to find.)
+  // @feature:search.by-meaning
+  @MainActor func testMeaning() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES", "-tab", "lists", "-settings", "all"]
+    app.start()
+    showSwitches(app)
+    let finds = app.switches["dev meaning"]
+    see(finds, "search by meaning's switch")
+    flip(finds, to: "1")
+    app.goBack()
+    tap(app.buttons["settings ai"], "Assist & search", in: app)
+    let on = app.switches["meaning"]
+    see(on, "the setting")
+    XCTAssertFalse(app.any("ask provider").exists, "Ask's settings are there with its switch off")
+    let status = app.staticTexts["meaning status"]
+    XCTAssert(
+      status.wait(for: \.label, toEqual: "This server doesn’t offer it.", timeout: 20),
+      "it says \(status.label)")
+    flip(on, to: "0")
+    XCTAssert(
+      status.wait(for: \.label, toEqual: "Off on this device.", timeout: 10), "it says \(status.label)")
+    flip(on, to: "1")
+    XCTAssert(
+      status.wait(for: \.label, toEqual: "This server doesn’t offer it.", timeout: 10),
+      "it says \(status.label)")
   }
 
   /// Steps for a task, one kept and the others left.

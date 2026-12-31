@@ -7757,6 +7757,36 @@
         }
       }
     },
+    "Download now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt laden"
+          }
+        }
+      }
+    },
+    "Downloading… %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird geladen… %@"
+          }
+        }
+      }
+    },
+    "Downloads by itself on Wi-Fi while charging (%@).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lädt von selbst im WLAN, während das Gerät lädt (%@)."
+          }
+        }
+      }
+    },
     "Drafts": {
       "localizations": {
         "de": {
@@ -13305,6 +13335,16 @@
         }
       }
     },
+    "Not downloaded yet (%@).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nicht geladen (%@)."
+          }
+        }
+      }
+    },
     "Not everyone could be invited: share it with them again in a moment.": {
       "localizations": {
         "de": {
@@ -13761,6 +13801,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aus"
+          }
+        }
+      }
+    },
+    "Off on this device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Gerät aus."
           }
         }
       }
@@ -15159,12 +15209,32 @@
         }
       }
     },
+    "Reading your tasks… %@ of %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liest deine Aufgaben… %@ von %@"
+          }
+        }
+      }
+    },
     "Reading…": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Wird gelesen…"
+          }
+        }
+      }
+    },
+    "Ready.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereit."
           }
         }
       }
@@ -15245,6 +15315,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jetzt aktualisieren"
+          }
+        }
+      }
+    },
+    "Related": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ähnliche"
           }
         }
       }
@@ -15465,6 +15545,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tag entfernen"
+          }
+        }
+      }
+    },
+    "Remove the downloaded model": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geladenes Modell entfernen"
           }
         }
       }
@@ -16275,6 +16365,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Suchen"
+          }
+        }
+      }
+    },
+    "Search also finds related tasks, in any language, with a model on this device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Suche findet auch verwandte Aufgaben, in jeder Sprache, mit einem Modell auf diesem Gerät."
+          }
+        }
+      }
+    },
+    "Search by meaning": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche nach Bedeutung"
           }
         }
       }
@@ -19059,6 +19169,16 @@
         }
       }
     },
+    "The download didn’t work. Check your connection and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Laden hat nicht geklappt. Prüfe deine Verbindung und versuche es noch einmal."
+          }
+        }
+      }
+    },
     "The export didn’t work.": {
       "localizations": {
         "de": {
@@ -19185,6 +19305,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Mitglieder der Liste sehen sie und ihren Verlauf."
+          }
+        }
+      }
+    },
+    "The model couldn’t be used on this device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Modell ließ sich auf diesem Gerät nicht verwenden."
           }
         }
       }
@@ -20015,6 +20145,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Auf diesem Server kann man sich nicht mit Passwort anmelden."
+          }
+        }
+      }
+    },
+    "This server doesn’t offer it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Server bietet sie nicht an."
           }
         }
       }

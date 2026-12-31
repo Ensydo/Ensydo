@@ -90,6 +90,14 @@ public final class Driver: @unchecked Sendable {
   /// (the core publishes after each call), but decoding is too much for the main one.
   public func screen(_ key: String) -> String? { try? core.screen(key: key) }
 
+  /// Search by meaning's index in the file `index`, sealed with the store's `key`.
+  func meaning(_ index: URL, key: String, models: URL) throws -> CoreMeaning {
+    CoreMeaning(
+      meaning: try Meaning.open(
+        path: index.path, key: key, seed: Session.random32(), modelsDir: models.path),
+      core: core)
+  }
+
   /// What quick add reads out of a title being typed. Not on the main thread either.
   func quickAdd(_ input: JSON) -> String? { try? core.quickAdd(input: input.text) }
   func draftCard(_ input: JSON) -> String? { try? core.draftCard(input: input.text) }

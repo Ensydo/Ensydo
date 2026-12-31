@@ -887,6 +887,13 @@ public struct SearchResults: Hashable, Sendable, Decodable {
     /// How many more times they appear.
     public let more: Int
     public var id: String { row.id }
+
+    /// A related one: no words are marked in it.
+    public init(_ related: Related) { (row, title, context, more) = (related.row, [], nil, 0) }
+  }
+  /// A task found by meaning. (What it matched by isn't shown.)
+  public struct Related: Hashable, Sendable, Decodable {
+    public let row: TaskRow
   }
   public struct ListHit: Hashable, Sendable, Decodable, Identifiable {
     public let id: String
@@ -972,6 +979,8 @@ public struct SearchResults: Hashable, Sendable, Decodable {
   public let options: [Filter]
   /// The colours of the tags it names as stored, by tag.
   public let tagColors: [String: String]?
+  /// The tasks related by meaning that the words didn't find, the best first; nil: none.
+  public let related: [Related]?
 
   /// A filter other than a tag is being typed: only what can follow it shows.
   public var picking: Bool { typing != nil && typing != .tag }

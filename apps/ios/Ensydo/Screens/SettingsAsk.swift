@@ -1,18 +1,86 @@
 import EnsydoKit
 import SwiftUI
 
-/// Settings › Assist: the model Ask uses, and what was sent to it.
+/// Settings › Assist: search by meaning, the model Ask uses, and what was sent to it.
 struct AskSettings: View {
   @Environment(Session.self) private var session
+  @AppStorage(DevSwitch.ask, store: Launch.looks) private var asks = Launch.asks
+  @AppStorage(DevSwitch.meaning, store: Launch.looks) private var finds = Launch.meaning != nil
 
   var body: some View {
     List {
-      AskModelGroup(ask: session.ask)
-      SentGroup(ask: session.ask)
+      if finds { MeaningGroup(meaning: session.meaning) }
+      if asks {
+        AskModelGroup(ask: session.ask)
+        SentGroup(ask: session.ask)
+      }
     }
     .settingsList()
     .scrollDismissesKeyboard(.interactively)
     .onDisappear { session.ask.leaveSettings() }
+  }
+}
+
+/// Whether search also finds what's related, on this phone, and where its model stands.
+// @feature:search.by-meaning
+private struct MeaningGroup: View {
+  let meaning: MeaningModel
+
+  var body: some View {
+    SettingsGroup {
+      Toggle(isOn: .init(get: { meaning.on }, set: { meaning.turn($0) })) {
+        SettingsWithHint(
+          "Search by meaning",
+          "Search also finds related tasks, in any language, with a model on this device.")
+      }
+      .tint(Tone.primary)
+      .accessibilityIdentifier("meaning")
+      // (Its numbers run on: not said aloud at each.)
+      if let words {
+        Text(verbatim: words).type(Typography.meta)
+          .foregroundStyle(failed ? Tone.destructive : Tone.mutedForeground)
+          .monospacedDigit()
+          .fixedSize(horizontal: false, vertical: true)
+          .accessibilityIdentifier("meaning status")
+      }
+      switch meaning.status {
+      case .absent, .failed(.download), .failed(.model):
+        SettingsAction("Download now", id: "meaning download") { meaning.downloadNow() }
+      case .off(present: true):
+        SettingsAction("Remove the downloaded model", id: "meaning remove", destructive: true) {
+          meaning.removeModel()
+        }
+      case .off, .starting, .unavailable, .downloading, .indexing, .ready: EmptyView()
+      }
+    }
+  }
+
+  private var failed: Bool { if case .failed = meaning.status { true } else { false } }
+
+  /// Nothing while it isn't known: the first seconds.
+  private var words: String? {
+    switch meaning.status {
+    case .starting: nil
+    case .off: String(localized: "Off on this device.")
+    case .unavailable: String(localized: "This server doesn’t offer it.")
+    case .absent(true, let bytes):
+      String(localized: "Downloads by itself on Wi-Fi while charging (\(size(bytes))).")
+    case .absent(false, let bytes): String(localized: "Not downloaded yet (\(size(bytes))).")
+    case .downloading(let percent):
+      String(localized: "Downloading… \(percent.formatted(.percent))")
+    case .indexing(let done, let total):
+      String(localized: "Reading your tasks… \(done.formatted()) of \(total.formatted())")
+    case .ready: String(localized: "Ready.")
+    case .failed(.download):
+      String(localized: "The download didn’t work. Check your connection and try again.")
+    case .failed(.model): String(localized: "The model couldn’t be used on this device.")
+    }
+  }
+
+  /// "76 MB".
+  private func size(_ bytes: UInt64) -> String {
+    Measurement(value: (Double(bytes) / 1e6).rounded(), unit: UnitInformationStorage.megabytes)
+      .formatted(.measurement(width: .abbreviated, usage: .asProvided))
   }
 }
 
