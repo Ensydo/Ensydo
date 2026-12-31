@@ -2,7 +2,7 @@
 <!-- History's Drafts: words from apps/web/messages/de.json. -->
 <resources>
     <string name="drafts_tab">Entwürfe</string>
-    <string name="drafts_note">Deine Änderungen an Aufgaben, die inzwischen auf einem anderen Gerät endgültig gelöscht oder weggeschoben wurden. Sie sind nur auf diesem Gerät, bis du sie wiederherstellst oder loslässt.</string>
+    <string name="drafts_note">Deine Änderungen an Aufgaben, die inzwischen auf einem anderen Gerät endgültig gelöscht oder in eine Liste verschoben wurden, die du nicht bearbeiten kannst. Sie sind nur auf diesem Gerät, bis du sie wiederherstellst oder verwirfst.</string>
     <string name="drafts_empty">Keine Entwürfe.</string>
     <string name="drafts_comment_on">Kommentar zu %1$s</string>
     <string name="drafts_deleted_by">%1$s hat sie endgültig gelöscht</string>
@@ -11,17 +11,17 @@
     <string name="drafts_moved_to">Nach %1$s verschoben, wo du nichts bearbeiten kannst</string>
     <string name="drafts_moved_by">%1$s hat sie in eine Liste verschoben, die du nicht bearbeiten kannst</string>
     <string name="drafts_moved">In eine Liste verschoben, die du nicht bearbeiten kannst</string>
-    <string name="drafts_changed_at">Deine Änderungen von %1$s</string>
+    <string name="drafts_changed_at">Deine Änderungen vom %1$s</string>
     <string name="drafts_body_added">Beschreibung: + %1$s</string>
     <string name="drafts_other">Weitere Änderungen</string>
     <string name="drafts_comment">Kommentar: %1$s</string>
     <string name="restore">Wiederherstellen</string>
-    <string name="drafts_let_go">Loslassen</string>
+    <string name="drafts_let_go">Verwerfen</string>
     <string name="drafts_kept_deleted">Deine Änderungen an „%1$s“ wurden behalten: Die Aufgabe wurde auf einem anderen Gerät gelöscht</string>
     <string name="drafts_kept_moved">Deine Änderungen an „%1$s“ wurden behalten: Die Aufgabe wurde in eine Liste verschoben, die du nicht bearbeiten kannst</string>
     <plurals name="drafts_checklist">
-        <item quantity="one">%1$d Checklisten-Punkt</item>
-        <item quantity="other">%1$d Checklisten-Punkte</item>
+        <item quantity="one">%1$d Checklistenpunkt</item>
+        <item quantity="other">%1$d Checklistenpunkte</item>
     </plurals>
     <plurals name="drafts_files">
         <item quantity="one">%1$d Datei</item>

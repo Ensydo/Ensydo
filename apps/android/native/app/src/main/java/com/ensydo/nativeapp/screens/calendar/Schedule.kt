@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.routines.dayInText
 import com.ensydo.nativeapp.screens.routines.dayLabel
 import com.ensydo.nativeapp.screens.today.TodayEvent
 import com.ensydo.nativeapp.ui.Ico
@@ -58,7 +59,7 @@ import kotlinx.coroutines.flow.StateFlow
 @Composable
 private fun scheduleTime(t: EventTime): String = when (t) {
     EventTime.AllDay -> stringResource(R.string.schedule_all_day)
-    is EventTime.Until -> stringResource(R.string.schedule_until, dayLabel(t.day, t.days, t.thisYear))
+    is EventTime.Until -> stringResource(R.string.schedule_until, dayInText(t.day, t.days, t.thisYear))
     is EventTime.UntilTime -> stringResource(R.string.schedule_until, clock(t.end))
     is EventTime.Between -> "${clock(t.start)}–${clock(t.end)}"
     is EventTime.At -> clock(t.start)

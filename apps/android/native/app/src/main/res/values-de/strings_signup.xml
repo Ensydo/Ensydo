@@ -3,7 +3,7 @@
 <resources>
     <string name="login_title_signup">Konto erstellen</string>
     <string name="login_create_account">Konto erstellen</string>
-    <string name="login_password_hint">Mindestens 8 Zeichen. Es entsperrt auch deine Aufgaben, bewahre es am besten in einem Passwort-Manager auf.</string>
+    <string name="login_password_hint">Mindestens 8 Zeichen. Es entsperrt auch deine Aufgaben, bewahre es am besten in einem Passwortmanager auf.</string>
     <string name="login_to_signup">Noch kein Konto? Erstelle eins</string>
     <string name="login_to_login">Schon ein Konto? Melde dich an</string>
     <string name="login_email_taken">Mit dieser E-Mail gibt es schon ein Konto.</string>

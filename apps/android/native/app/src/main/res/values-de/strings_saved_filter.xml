@@ -23,7 +23,7 @@
     <string name="filter_date_later">Später</string>
     <string name="filter_date_any">Irgendein Datum</string>
     <string name="filter_date_none">Ohne Datum</string>
-    <string name="filter_assignee_me">Ich</string>
+    <string name="filter_assignee_me">Mir</string>
     <string name="filter_assignee_not_me">Nicht mir</string>
     <string name="filter_status_open">Offen</string>
     <string name="filter_status_done">Erledigt</string>

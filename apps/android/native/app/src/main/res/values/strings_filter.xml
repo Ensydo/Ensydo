@@ -6,6 +6,7 @@
     <string name="filter_all">All</string>
     <string name="filter_exclude_hint">Choose again to leave them out</string>
     <string name="filter_not">Not %1$s</string>
+    <string name="filter_you">You</string>
     <string name="filter_not_you">Not you</string>
     <string name="filter_assignee_none">Unassigned</string>
     <string name="filter_assignee_any">Assigned</string>
