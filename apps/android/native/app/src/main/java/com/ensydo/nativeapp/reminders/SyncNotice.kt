@@ -220,6 +220,6 @@ object SyncNotice {
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_ERROR)
             .setContentIntent(Notices.open(c, TAG.hashCode() + id))
-        return NoticeGroup.post(c, TAG, id, b)
+        return NoticeGroup.post(c, TAG, id, b, plain = true)
     }
 }

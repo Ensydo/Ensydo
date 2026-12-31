@@ -18,6 +18,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.OffMain
+import com.ensydo.nativeapp.lock.AppLock
 import com.ensydo.nativeapp.reminders.AlarmReceiver
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.PendingActions
@@ -82,11 +83,12 @@ class TodayWidget : AppWidgetProvider() {
 
         private val worker = Executors.newSingleThreadExecutor { Thread(it, "ensydo-widget").apply { isDaemon = true } }
 
-        /** What the widget shows now; null: nobody signed in, or nothing worked out yet. */
+        /** What the widget shows now; null: nobody signed in, nothing worked out yet, or the app's lock keeps it out. */
         internal class Shown(val rows: List<GlanceRow>, val timeFormat: String)
 
         /** Today's rows, without the occurrences ticked off on this phone and not written yet. */
         internal fun shown(c: Context): Shown? {
+            if (AppLock.of(c).hidesTasks()) return null
             val model = GlanceBook.load(c) ?: return null
             val ticked = PendingActions.done(c)
             return Shown(model.on(LocalDate.now().toString()).filterNot { it.id to it.occ in ticked }, model.timeFormat)
@@ -127,6 +129,8 @@ class TodayWidget : AppWidgetProvider() {
         internal fun ticked(c: Context, id: String, occ: String) {
             val now = System.currentTimeMillis()
             worker.execute {
+                // A row the launcher still had: the lock shows none.
+                if (AppLock.of(c).hidesTasks()) return@execute update(c)
                 try {
                     PendingActions.add(c, AlarmReceiver.doneEvent(id, occ, now))
                 } catch (e: Exception) {
@@ -169,6 +173,7 @@ class TodayWidget : AppWidgetProvider() {
                 // The old app's data is on its way (MoveGate): nobody has to log in for it.
                 !MoveGate.settled(c) -> ""
                 GlanceBook.signedIn(c) == null -> l.getString(R.string.open_to_log_in)
+                AppLock.of(c).hidesTasks() -> l.getString(R.string.app_lock_locked)
                 // Signed in, and the core hasn't worked them out yet.
                 else -> ""
             }

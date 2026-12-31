@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's lock (lock/): Settings › Privacy, its cover and Android's prompt. -->
+    <string name="app_lock">Lock Ensydo</string>
+    <string name="app_lock_desc">Asks for your fingerprint, face or the phone\'s PIN when you open the app.</string>
+    <string name="app_lock_needs">This phone has no screen lock. Set up a PIN, pattern or password in Android\'s settings first.</string>
+    <string name="app_lock_paused">Paused: this phone has no screen lock. Once it has one again, Ensydo asks again.</string>
+    <string name="app_lock_after">Ask again</string>
+    <string name="app_lock_after_desc">How long after you leave the app. After a restart of the phone or the app it always asks.</string>
+    <string name="app_lock_at_once">At once</string>
+    <string name="app_lock_hour">After 1 hour</string>
+    <string name="app_lock_shows">Show tasks in notifications and the widget</string>
+    <string name="app_lock_shows_desc">Off: a reminder only says that there is one, and the widget stays empty.</string>
+    <string name="app_lock_note">For when someone else holds your unlocked phone. Anyone who knows its PIN, or whose fingerprint or face is saved on it, can open Ensydo too. Files you save to Downloads, share or open in another app aren\'t covered, and Android\'s notification history may keep older titles. Your tasks are encrypted on this phone with or without the lock.</string>
+    <string name="app_lock_note_screenshots">While it\'s on, you can\'t take screenshots of Ensydo.</string>
+    <string name="app_lock_failed">This couldn\'t be saved. Nothing has changed.</string>
+    <string name="app_lock_locked">Ensydo is locked</string>
+    <string name="app_lock_unlock">Unlock</string>
+    <string name="app_lock_prompt">Unlock Ensydo</string>
+    <plurals name="app_lock_minutes">
+        <item quantity="one">After %d minute</item>
+        <item quantity="other">After %d minutes</item>
+    </plurals>
+</resources>

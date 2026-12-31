@@ -95,6 +95,10 @@ together: a target with a space needs them. The list is checked before the emula
 | `outside panel\|tile`                                | quick settings with Ensydo's tile; a tap on that tile                                         |
 | `outside shortcuts`                                  | the shortcuts as Android has them, into `shortcuts.txt`                                       |
 | `outside lock\|unlock`                               | locks the phone with a PIN, its screen on; unlocks it and takes the PIN away                  |
+| `outside pin\|no-pin`                                | gives the phone the PIN 1234, or takes it away, without locking it                            |
+| `outside enroll`                                     | Android's page to add a fingerprint (after `outside pin`; `app-lock.steps`)                   |
+| `outside finger\|wrong-finger`                       | a finger on the sensor, the one that was added or another                                     |
+| `outside notices`                                    | the notifications with their words, into `notices.txt`                                        |
 | `outside widgets`                                    | the widgets on the home screen, into `widgets.txt`                                            |
 | `outside killed`                                     | ends the app's process as Android does in the background                                      |
 | `outside reboot`                                     | restarts the phone, back to its home screen, the app not opened                               |
