@@ -12,7 +12,7 @@
 //! device's choice in the key), each row's line (`reminder-rows.ts` `reminderNote`: the facts of
 //! `reminder-text.ts` `taskLine` and `routineRowLine`), and the coming ones by day, today first.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_kernel::dates::add_days;
 use ensydo_kernel::habits::HabitRecord;
@@ -525,10 +525,11 @@ pub(super) fn note(view: &ViewData, e: &TimelineEntry, cx: &Cx) -> Note {
 }
 
 /// The Reminders tool at `cx.now`, from the records that have a part in reminders (any others
-/// are passed over), of the `chosen` kinds (none: all).
+/// are passed over), of the `chosen` kinds (none: all), without tasks in `watched` lists.
 #[must_use]
 pub fn build(
     records: &[HabitRecord<'_>],
+    watched: &BTreeSet<String>,
     view: &ViewData,
     cx: &Cx,
     chosen: &[Kind],
@@ -542,6 +543,7 @@ pub fn build(
         to + DAY_MS,
         now,
         cx.week_start,
+        watched,
         &cx.tz,
     )
     .unwrap_or_default();

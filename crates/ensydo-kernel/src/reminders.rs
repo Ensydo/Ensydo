@@ -404,7 +404,8 @@ fn start_date(f: &Obj) -> String {
 
 /// `reminderTimeline`: the reminders of open tasks and of habits from `from` to `to`, in order.
 /// Those up to `now` are the ones that fired and still wait. A record's dates that can't be read
-/// have no reminders; every other date's and record's are there.
+/// have no reminders; every other date's and record's are there. A task in a list in `watched`
+/// reminds nobody who may only look at it.
 ///
 /// # Errors
 /// When `now` isn't a time.
@@ -414,6 +415,7 @@ pub fn reminder_timeline(
     to: f64,
     now: f64,
     week_start: i64,
+    watched: &BTreeSet<String>,
     zone: &dyn Zone,
 ) -> Result<Vec<TimelineEntry>> {
     let mut trashed: BTreeSet<&str> = BTreeSet::new();
@@ -472,7 +474,10 @@ pub fn reminder_timeline(
     }
     for r in records {
         let Some(p) = r.payload else { continue };
-        if p.get("type").and_then(Value::as_str) != Some("item") || trashed.contains(r.space_id) {
+        if p.get("type").and_then(Value::as_str) != Some("item")
+            || trashed.contains(r.space_id)
+            || watched.contains(r.space_id)
+        {
             continue;
         }
         let empty = Obj::new();
@@ -676,7 +681,7 @@ pub fn scheduled_reminders(
     zone: &dyn Zone,
 ) -> Result<Vec<Scheduled>> {
     let mut all: Vec<(f64, String, String)> =
-        reminder_timeline(records, now, f64::INFINITY, now, week_start, zone)?
+        reminder_timeline(records, now, f64::INFINITY, now, week_start, watched, zone)?
             .into_iter()
             .map(|r| (r.at, r.space_id, r.id))
             .collect();

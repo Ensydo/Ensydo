@@ -66,5 +66,8 @@ describe('withReminders', () => {
     const rows = (r: LocalRecord[]) => reminderTimeline(r, now - 2e8, now + 2e8, now);
     expect(new Set(rows(kept).map((e) => e.id))).toEqual(new Set(['starts', 'due', 'snoozed']));
     expect(rows(kept)).toEqual(rows(records));
+    // None in a list this user may only look at (TZUZD20X).
+    const seen = new Set(['list']);
+    expect(reminderTimeline(kept, now - 2e8, now + 2e8, now, undefined, seen)).toEqual([]);
   });
 });

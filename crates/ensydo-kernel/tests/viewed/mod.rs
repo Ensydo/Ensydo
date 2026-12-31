@@ -722,13 +722,34 @@ fn nothing_is_written_where_one_may_only_look() {
     let refused: Vec<Result<(), EngineError>> = vec![
         run(update_item(&a, &t, fields(json!({"title": "no"})))),
         run(update_items(&a, two, false)),
-        run(create_item(&a, &l, &fields(json!({"title": "no", "order": "a1"})), None)).map(drop),
+        run(create_item(
+            &a,
+            &l,
+            &fields(json!({"title": "no", "order": "a1"})),
+            None,
+        ))
+        .map(drop),
         run(duplicate_item(&a, &t, None)).map(drop),
         run(create_comment(&a, &t, words, "2025-12-23T10:00:00.000Z")).map(drop),
-        run(update_fields(&a, "comment", &old, fields(json!({"body": "no"})))),
+        run(update_fields(
+            &a,
+            "comment",
+            &old,
+            fields(json!({"body": "no"})),
+        )),
         run(update_fields(&a, "list", &l, fields(json!({"name": "no"})))),
-        run(update_fields(&a, "habit", &r, fields(json!({"name": "no"})))),
-        run(set_checkin(&a, &r, "2025-12-23", &fields(json!({"count": 1})))),
+        run(update_fields(
+            &a,
+            "habit",
+            &r,
+            fields(json!({"name": "no"})),
+        )),
+        run(set_checkin(
+            &a,
+            &r,
+            "2025-12-23",
+            &fields(json!({"count": 1})),
+        )),
         run(move_habit(&a, &r, None, "each", 1_766_500_000_000.0)).map(drop),
         run(trash_tree(&a, &t, 1_766_500_000_000.0)).map(drop),
         run(purge_items(&a, std::slice::from_ref(&t))),

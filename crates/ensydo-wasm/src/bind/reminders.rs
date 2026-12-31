@@ -326,6 +326,7 @@ pub fn reminder_timeline(
     to: f64,
     now: &JsValue,
     week: &JsValue,
+    watched: &JsValue,
 ) -> Result<Array, JsValue> {
     let r = Records::read(records)?;
     kernel::reminder_timeline(
@@ -334,6 +335,7 @@ pub fn reminder_timeline(
         to,
         ms_or_now(now),
         week_start(week),
+        &string_set(watched)?,
         &JsZone,
     )
     .map_err(|e| error(&e))?

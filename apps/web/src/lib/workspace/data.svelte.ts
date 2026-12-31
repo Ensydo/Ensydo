@@ -168,6 +168,10 @@ export class LocalData {
       .sort()
       .join(),
   );
+  /** The IDs of those lists: a new set only when they change */
+  readonly watched: ReadonlySet<string> = $derived(
+    new Set((this.#watched ? this.#watched.split(',') : []).map((x) => x.split(':')[0] ?? '')),
+  );
   /** The stored spaces the view is built with; only the reads set them, in their order */
   #spaces: readonly SpaceInfo[] = [];
   readonly #builder = new ViewBuilder({

@@ -223,7 +223,7 @@ pub struct Alarms {
 }
 
 /// The alarms at `cx.now`, from the records that have a part in reminders (any others are
-/// passed over), the nudges from `all` the records, but for lists in `watched`, and the
+/// passed over), the nudges from `all` the records, neither for tasks in `watched` lists, and the
 /// calendars' event reminders `events` gives over the alarms' days (the kernel's
 /// `eventReminders`, from [`LOOK_BACK_MS`] back to [`REMINDER_HORIZON_DAYS`] ahead).
 #[must_use]
@@ -245,6 +245,7 @@ pub fn build(
         now + ahead,
         now,
         cx.week_start,
+        watched,
         &cx.tz,
     )
     .unwrap_or_default();

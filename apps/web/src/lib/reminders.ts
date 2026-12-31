@@ -18,6 +18,7 @@ const META = META_REMINDERS_UPLOADED;
 /** The records (and this device's event reminders) the reminders were last uploaded from */
 let uploaded: LocalRecord[] | null = null;
 let uploadedEvents: string | undefined;
+let uploadedWatched = '';
 let uploadedAt = 0;
 const RECHECK_MS = 10 * 60 * 1000;
 
@@ -48,11 +49,15 @@ export async function uploadReminders(
   const events = withEvents
     ? (await storage.getMeta(META_EVENT_REMINDERS)) || undefined
     : undefined;
+  // Lists this user may only look at remind of nothing, nudge included (6p0xZrPZ, TZUZD20X)
+  const watched = watchedLists(await engine.spaces());
+  const watchedNow = [...watched].sort().join();
   // Nothing that moves a reminder changed since the last upload, and it's recent: what's upcoming
   // moves on with time.
   if (
     uploaded &&
     events === uploadedEvents &&
+    watchedNow === uploadedWatched &&
     Date.now() - uploadedAt < RECHECK_MS &&
     sameReminderTimes(uploaded, records) &&
     // (Cleared: the server was restored and has the dump's schedule.)
@@ -61,8 +66,6 @@ export async function uploadReminders(
     return;
   const key = await engine.reminderKey();
   await rememberReminderKey(storage, key, await engine.oldReminderKey());
-  // Lists this user only watches get no nudge (6p0xZrPZ)
-  const watched = watchedLists(await engine.spaces());
   const reminders = await reminderSchedule(
     records,
     key,
@@ -80,5 +83,6 @@ export async function uploadReminders(
   }
   uploaded = records;
   uploadedEvents = events;
+  uploadedWatched = watchedNow;
   uploadedAt = Date.now();
 }

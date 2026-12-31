@@ -279,7 +279,7 @@ pub(super) fn build(records: &[&Record], options: &ViewOptions<'_>) -> ViewData 
     for b in parts.base.values() {
         out.tasks.insert(
             b.id.clone(),
-            shown_task(b, &parts, parent_of.get(b.id.as_str())),
+            shown_task(b, &parts, parent_of.get(b.id.as_str()), options),
         );
     }
 
@@ -422,7 +422,12 @@ pub(super) fn build(records: &[&Record], options: &ViewOptions<'_>) -> ViewData 
 }
 
 /// `ViewBuilder#shownTask`: the task as shown, with its comments, read state and checked parent.
-fn shown_task(base: &Base, parts: &Parts<'_>, parent: Option<&String>) -> Obj {
+fn shown_task(
+    base: &Base,
+    parts: &Parts<'_>,
+    parent: Option<&String>,
+    options: &ViewOptions<'_>,
+) -> Obj {
     let mut comments: Vec<&Obj> = parts
         .comments
         .iter()
@@ -459,6 +464,9 @@ fn shown_task(base: &Base, parts: &Parts<'_>, parent: Option<&String>) -> Obj {
         "parent".into(),
         parent.map_or(Value::Null, |p| Value::String(p.clone())),
     );
+    if options.watched.contains_key(&base.list_id) {
+        t.insert("lookOnly".into(), true.into());
+    }
     t
 }
 

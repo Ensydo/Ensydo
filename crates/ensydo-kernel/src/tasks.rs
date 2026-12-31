@@ -331,10 +331,17 @@ pub fn missed_deadline(t: &Obj, today: &str) -> bool {
         && lt(due_date(t, "deadline"), today)
 }
 
-/// `overdueTask`: open and started on an earlier day, or past its deadline.
+/// Whether its list may only be looked at (`ViewOptions::watched`): not this user's to do.
+fn look_only(t: &Obj) -> bool {
+    truthy(t.get("lookOnly"))
+}
+
+/// `overdueTask`: open and started on an earlier day, or past its deadline, in a list this user
+/// may change.
 #[must_use]
 pub fn overdue_task(t: &Obj, today: &str) -> bool {
-    !truthy(t.get("completedAt"))
+    !look_only(t)
+        && !truthy(t.get("completedAt"))
         && ((set(t, "start").is_some() && lt(due_date(t, "start"), today))
             || missed_deadline(t, today))
 }
@@ -450,17 +457,20 @@ pub fn with_tag(tags: &[String], tag: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
-/// `inToday`: started, or the deadline is today or past.
+/// `inToday`: started, or the deadline is today or past, in a list this user may change.
 #[must_use]
 pub fn in_today(t: &Obj, today: &str) -> bool {
-    (set(t, "start").is_some() && le(due_date(t, "start"), today))
-        || (set(t, "deadline").is_some() && le(due_date(t, "deadline"), today))
+    !look_only(t)
+        && ((set(t, "start").is_some() && le(due_date(t, "start"), today))
+            || (set(t, "deadline").is_some() && le(due_date(t, "deadline"), today)))
 }
 
-/// `inUpcoming`: not in Today yet, and starts or has a deadline later.
+/// `inUpcoming`: not in Today yet, and starts or has a deadline later, in a list this user may
+/// change.
 #[must_use]
 pub fn in_upcoming(t: &Obj, today: &str) -> bool {
-    !in_today(t, today)
+    !look_only(t)
+        && !in_today(t, today)
         && ((set(t, "start").is_some() && gt(due_date(t, "start"), today))
             || (set(t, "deadline").is_some() && gt(due_date(t, "deadline"), today)))
 }

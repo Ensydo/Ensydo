@@ -96,7 +96,16 @@ fn all(payloads: &[Obj]) -> Vec<HabitRecord<'_>> {
 }
 
 fn timeline(payloads: &[Obj]) -> Vec<TimelineEntry> {
-    reminder_timeline(&all(payloads), NOW - DAY, NOW + 7.0 * DAY, NOW, 1, &Utc).unwrap()
+    reminder_timeline(
+        &all(payloads),
+        NOW - DAY,
+        NOW + 7.0 * DAY,
+        NOW,
+        1,
+        &BTreeSet::new(),
+        &Utc,
+    )
+    .unwrap()
 }
 
 fn schedule(payloads: &[Obj]) -> Vec<Scheduled> {
@@ -410,4 +419,21 @@ fn a_record_with_very_many_fields_merges_and_changes() {
     let mut next = |_: &str| "3".to_owned();
     let changed = set_fields(&a, &changes, &mut next).unwrap();
     assert_eq!(changed["fields"].as_object().unwrap().len(), 60_000);
+}
+
+#[test]
+fn tasks_in_a_list_one_may_only_look_at_remind_of_nothing() {
+    let task = task("2025-12-23", &json!([0]), &Value::Null);
+    let records = [task, habit("2025-12-01", &Value::Null), reminds("r1")];
+    let kinds = |watched: &BTreeSet<String>| {
+        let at = reminder_timeline(&all(&records), NOW - DAY, NOW + DAY, NOW, 1, watched, &Utc);
+        let kinds: BTreeSet<&str> = at.unwrap().iter().map(|e| e.kind).collect();
+        kinds
+    };
+    assert_eq!(kinds(&BTreeSet::new()), BTreeSet::from(["habit", "item"]));
+    // (One's own reminders of a routine watched there stay.)
+    let seen = BTreeSet::from(["s".to_owned()]);
+    assert_eq!(kinds(&seen), BTreeSet::from(["habit"]));
+    let schedule = scheduled_reminders(&all(&records), NOW, 100.0, 1, &[], &seen, &Utc).unwrap();
+    assert!(schedule.iter().all(|s| s.item_id != "r0"));
 }

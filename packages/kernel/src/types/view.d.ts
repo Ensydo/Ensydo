@@ -82,6 +82,8 @@ export interface Task {
   attachments: Attachment[];
   /** The IDs it had before it was moved: links to them open it */
   formerIds: string[];
+  /** Its list may only be looked at by this user (`ViewOptions.watched`): shown, not to do */
+  lookOnly?: true;
 }
 export interface ChecklistItem {
   id: string;
@@ -327,9 +329,9 @@ export interface ViewOptions {
    */
   me?: () => string | null;
   /**
-   * (6p0xZrPZ) The lists this user only watches (a viewer), each with whose track an Each-of-us
+   * (6p0xZrPZ, TZUZD20X) The lists this user may only look at (a viewer), each with whose track an Each-of-us
    * habit there shows (its owner; null: none): their habits are shown, not done
-   * (`Habit.watching`). After it changes, `watchedChanged`.
+   * (`Habit.watching`), their tasks too (`Task.lookOnly`: in no Today). After it changes, `watchedChanged`.
    */
   watched?: () => ReadonlyMap<string, string | null>;
   /**

@@ -140,7 +140,7 @@ fn the_reminders_tool_is_the_webs() {
     for case in fx["cases"].as_array().unwrap() {
         let cx = cx(&fx, case);
         assert_eq!(cx.tz.local_hour(cx.now), case["hour"].as_i64().unwrap());
-        let s = build(&concerned, &v, &cx, &[]);
+        let s = build(&concerned, &std::collections::BTreeSet::new(), &v, &cx, &[]);
         let missed: Vec<Value> = s
             .missed
             .iter()
@@ -183,7 +183,7 @@ fn a_missed_one_says_why_it_waits() {
     let mut said = std::collections::BTreeSet::new();
     for case in fx["cases"].as_array().unwrap() {
         let cx = cx(&fx, case);
-        for m in build(&concerned, &v, &cx, &[]).missed {
+        for m in build(&concerned, &std::collections::BTreeSet::new(), &v, &cx, &[]).missed {
             let r = &m.last;
             let task = v.tasks.get(&r.id);
             let date = |field: &str| {
@@ -336,7 +336,7 @@ fn a_date_that_cant_be_read_leaves_every_other_reminder() {
             .collect();
         let watched = std::collections::BTreeSet::new();
         let alarms = alarms::build(&all, &all, &watched, &v, None, &cx, &|_, _| Vec::new());
-        let tool = build(&all, &v, &cx, &[]);
+        let tool = build(&all, &watched, &v, &cx, &[]);
         let other = |id: &str| !id.starts_with("unreadable");
         let alarms: Vec<_> = alarms
             .reminders
@@ -432,10 +432,16 @@ fn the_reminders_page_is_the_webs() {
     for case in fx["cases"].as_array().unwrap() {
         let cx = cx(&fx, case);
         let at = case["today"].as_str().unwrap();
-        let all = build(&concerned, &v, &cx, &[]);
+        let all = build(&concerned, &std::collections::BTreeSet::new(), &v, &cx, &[]);
         for want in case["pages"].as_array().unwrap() {
             let chosen: Vec<Kind> = serde_json::from_value(want["chosen"].clone()).unwrap();
-            let s = build(&concerned, &v, &cx, &chosen);
+            let s = build(
+                &concerned,
+                &std::collections::BTreeSet::new(),
+                &v,
+                &cx,
+                &chosen,
+            );
             let got = json!({
                 "chosen": want["chosen"],
                 "kinds": s.kinds,

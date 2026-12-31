@@ -59,6 +59,7 @@ export class Reminders {
           this.now + COMING_DAYS * DAY,
           this.now,
           weekStartsOn(),
+          this.#data.watched,
         )
       : [],
   );

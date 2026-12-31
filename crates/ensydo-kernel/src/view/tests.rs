@@ -682,3 +682,70 @@ fn hands_back_every_record_whole() {
         assert_eq!(b.get(kind), Some(&r));
     }
 }
+
+#[test]
+fn tasks_of_a_list_one_may_only_look_at_are_marked_and_in_no_today() {
+    use crate::tasks::{done_today, in_today, in_upcoming, overdue_task};
+    let item = |id: &str, list: &str, start: &str, done: Value| Record {
+        id: id.into(),
+        space_id: list.into(),
+        payload: json!({
+            "type": "item", "t": "1",
+            "fields": { "title": id, "order": id, "start": { "date": start, "time": null },
+                        "completedAt": done },
+        })
+        .as_object()
+        .cloned(),
+    };
+    let records = [
+        item("late", "seen", "2026-10-01", Value::Null),
+        item("later", "seen", "2026-11-01", Value::Null),
+        item(
+            "done",
+            "seen",
+            "2026-10-01",
+            json!("2026-10-12T08:00:00.000Z"),
+        ),
+        item("mine", "own", "2026-10-01", Value::Null),
+    ];
+    let none = IndexMap::new();
+    let viewed = IndexMap::from([("seen".to_owned(), None)]);
+    let owners = ListOwners::default();
+    let options = |watched| ViewOptions {
+        inbox_name: "Inbox",
+        me: None,
+        watched,
+        owners: &owners,
+    };
+    let today = "2026-10-12";
+    // Which are in Today, overdue, coming up, or done today.
+    let planned = |b: &ViewBuilder| -> Vec<String> {
+        (b.view().tasks.iter())
+            .filter(|(_, t)| {
+                in_today(t, today)
+                    || overdue_task(t, today)
+                    || in_upcoming(t, today)
+                    || done_today(t, today, &|iso| iso.get(..10).unwrap_or("").to_owned())
+            })
+            .map(|(id, _)| id.clone())
+            .collect()
+    };
+    let mut b = ViewBuilder::new();
+    b.apply(records.clone(), [], &options(&none));
+    assert_eq!(planned(&b).len(), 4);
+    assert!(b.view().tasks.values().all(|t| !t.contains_key("lookOnly")));
+    // Made a viewer: no record changed, but the tasks did.
+    let delta = b.apply([], [], &options(&viewed));
+    assert_eq!(delta.tasks.len(), 3);
+    assert_eq!(planned(&b), ["mine"]);
+    assert_eq!(b.view().tasks["late"].get("lookOnly"), Some(&json!(true)));
+    same(
+        b.view(),
+        &project(records.clone(), &options(&viewed)),
+        "viewer",
+    );
+    // May change it again.
+    b.apply([], [], &options(&none));
+    assert_eq!(planned(&b).len(), 4);
+    same(b.view(), &project(records, &options(&none)), "editor");
+}

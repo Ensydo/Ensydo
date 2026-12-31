@@ -137,7 +137,8 @@ export interface TimelineEntry {
  * records as they are (nothing is logged, by design). Those up to `now` are the ones
  * that fired and still wait: the task is still open (a repeat's missed occurrences included,
  * none from before a snooze, which put them off) or the habit isn't done today. Past habit
- * reminders only count today's: an earlier day can't be made up.
+ * reminders only count today's: an earlier day can't be made up. Tasks in `watched` lists
+ * (`watchedLists`) are left out: this user may only look at them.
  */
 export declare function reminderTimeline(
   records: LocalRecord[],
@@ -145,6 +146,7 @@ export declare function reminderTimeline(
   to: number,
   now?: number,
   weekStart?: WeekStart,
+  watched?: ReadonlySet<string>,
 ): TimelineEntry[];
 /**
  * Whether a record has a part in `reminderTimeline`, `scheduledReminders` (the overdue nudge's

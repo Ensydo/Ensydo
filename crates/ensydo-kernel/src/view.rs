@@ -138,8 +138,8 @@ pub struct ViewOptions<'a> {
     pub inbox_name: &'a str,
     /// `me()`: the user's ID (by default [`ViewBuilder::personal_guess`]).
     pub me: Option<&'a str>,
-    /// `watched()`: the lists this user only watches, with whose track an Each-of-us habit there
-    /// shows.
+    /// `watched()`: the lists this user may only look at, with whose track an Each-of-us habit
+    /// there shows. Their tasks are marked `lookOnly`.
     pub watched: &'a IndexMap<String, Option<String>>,
     /// Whose each list is: which of those marked as the Inbox is the user's.
     pub owners: &'a ListOwners,
@@ -287,7 +287,7 @@ fn newest_first(key: &str, a: &Obj, b: &Obj) -> Ordering {
 
 /// A task's fields in the order the TS has them, each with what it is when the view leaves it out
 /// ([`ViewData::tasks`]); `None`: left out as the TS leaves it out (`undefined`).
-static TASK_FIELDS: LazyLock<[(&str, Option<Value>); 33]> = LazyLock::new(|| {
+static TASK_FIELDS: LazyLock<[(&str, Option<Value>); 34]> = LazyLock::new(|| {
     let null = || Some(Value::Null);
     let no = || Some(Value::Bool(false));
     let none = || Some(Value::Array(Vec::new()));
@@ -325,6 +325,8 @@ static TASK_FIELDS: LazyLock<[(&str, Option<Value>); 33]> = LazyLock::new(|| {
         ("readAt", null()),
         ("attachments", none()),
         ("formerIds", none()),
+        // (Only there when set.)
+        ("lookOnly", None),
     ]
 });
 
@@ -379,6 +381,7 @@ fn task_of(
     parent: Option<&str>,
     comments: Vec<Value>,
     read_at: Option<&Value>,
+    look_only: bool,
 ) -> Option<Obj> {
     let payload = r.payload.as_ref()?;
     let f = fields_of(r);
@@ -419,6 +422,7 @@ fn task_of(
             ))),
             "comments" => comments.take().map(Value::Array),
             "readAt" => read_at.cloned(),
+            "lookOnly" => look_only.then_some(Value::Bool(true)),
             "attachments" => Some(Value::Array(attachments_of(
                 f.get("attachments").and_then(Value::as_object),
             ))),
@@ -788,8 +792,13 @@ impl ViewBuilder {
     }
 
     /// `ViewBuilder#shownTask`: the task as shown, with its comments, read state and checked
-    /// parent.
-    fn shown_task(&self, t: &Tree, parent: Option<&String>) -> Option<Obj> {
+    /// parent, and whether its list may only be looked at (`watched`).
+    fn shown_task(
+        &self,
+        t: &Tree,
+        parent: Option<&String>,
+        watched: &IndexMap<String, Option<String>>,
+    ) -> Option<Obj> {
         let r = self.get(&t.id)?;
         let mut comments: Vec<Obj> = self
             .records(under(&self.index.comments_of, &t.id))
@@ -812,6 +821,7 @@ impl ViewBuilder {
             parent.map(String::as_str),
             comments.into_iter().map(Value::Object).collect(),
             read.and_then(|(_, at)| at),
+            watched.contains_key(&t.list_id),
         )
     }
 
@@ -870,7 +880,7 @@ impl ViewBuilder {
             .filter_map(|t| Some((t.id.as_str(), self.shown_parent(t)?)))
             .collect();
         for t in &trees {
-            if let Some(task) = self.shown_task(t, parent_of.get(t.id.as_str())) {
+            if let Some(task) = self.shown_task(t, parent_of.get(t.id.as_str()), options.watched) {
                 out.tasks.insert(t.id.clone(), task);
             }
         }

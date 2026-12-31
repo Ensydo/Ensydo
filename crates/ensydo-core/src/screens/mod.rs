@@ -1211,7 +1211,8 @@ impl Screens {
                 payload: r.payload.as_ref(),
             })
             .collect();
-        let missed = reminders::build(&reminders, v, cx, &[]).missed;
+        let watched = alarms::watched_lists(&self.spaces);
+        let missed = reminders::build(&reminders, &watched, v, cx, &[]).missed;
         let record = |id: &str| {
             let r = self.builder.get(id)?;
             let (_, seq) = self.revs.get(id)?;
@@ -1434,10 +1435,11 @@ impl Screens {
                         payload: r.payload.as_ref(),
                     })
                     .collect();
+                let watched = alarms::watched_lists(&self.spaces);
                 match key {
-                    ScreenKey::Reminders { kinds } => {
-                        Screen::Reminders(Box::new(reminders::build(&records, v, cx, kinds)))
-                    }
+                    ScreenKey::Reminders { kinds } => Screen::Reminders(Box::new(
+                        reminders::build(&records, &watched, v, cx, kinds),
+                    )),
                     _ => {
                         // The nudge reads every record (what's overdue, the settings, the lists).
                         let all: Vec<HabitRecord<'_>> = self
@@ -1450,7 +1452,6 @@ impl Screens {
                                 payload: r.payload.as_ref(),
                             })
                             .collect();
-                        let watched = alarms::watched_lists(&self.spaces);
                         let events = |from: f64, days: f64| {
                             calendars::event_alarms(&self.calendars, v, cx, from, days)
                         };
