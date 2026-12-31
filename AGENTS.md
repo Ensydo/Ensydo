@@ -11,6 +11,7 @@ This file holds the rules every contributor and coding agent needs. The internal
 - [docs/crypto.md](docs/crypto.md) (overview, diagrams) and [docs/crypto-details.md](docs/crypto-details.md) (exactly as implemented): the cryptography
 - [docs/design.md](docs/design.md): how Ensydo should look and feel, and how design rounds work (options, at most two rounds); read it before any mockup, lab or visible UI change
 - [docs/style.md](docs/style.md): the style kit; [docs/ui-libraries.md](docs/ui-libraries.md): where UI components come from; [docs/motion.md](docs/motion.md): how animations are built and checked
+- [docs/german.md](docs/german.md): the German word list and how Ensydo speaks German; read it before writing German
 - [docs/landing.md](docs/landing.md): pull requests (`dev/pr`); [docs/release-gates.md](docs/release-gates.md): CI, release gates, quarantine
 - [docs/development.md](docs/development.md): commands and tooling in depth; [docs/site.md](docs/site.md): the website (`apps/site`)
 - [crates/AGENTS.md](crates/AGENTS.md): the Rust workspace (the server the image ships; the kernel in the image's web app), its guardrails and fixtures
