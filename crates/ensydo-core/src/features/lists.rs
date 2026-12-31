@@ -148,7 +148,7 @@ pub enum Event {
         /// Edit list's "Show the list colour on its tasks in Today and other mixed views" (the
         /// web's ListEditor `marked`, YAFjltcK): on, the list's `tint` is its colour (the new one
         /// when it changes; one of its own an older list has is kept while its colour doesn't
-        /// change); off, none. Missing keeps the tint.
+        /// change); off, none. Missing: as the list has it, so its tint follows a new colour too.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         marked: Option<bool>,
     },
@@ -1085,7 +1085,7 @@ async fn run(
             ..
         } => {
             let mut changes = Obj::new();
-            if let Some(marked) = marked {
+            if marked.is_some() || color.is_some() {
                 let stored = list_fields(engine, &id).await?.unwrap_or_default();
                 let text = |key: &str| {
                     stored
@@ -1094,15 +1094,15 @@ async fn run(
                         .filter(|v| !v.is_empty())
                         .map(str::to_owned)
                 };
-                changes.insert(
-                    "tint".into(),
-                    or_null(tint_of(
-                        marked,
-                        color.clone().unwrap_or_else(|| text("color")),
-                        text("color").as_deref(),
-                        text("tint"),
-                    )),
+                let tint = tint_of(
+                    marked.unwrap_or_else(|| text("tint").is_some()),
+                    color.clone().unwrap_or_else(|| text("color")),
+                    text("color").as_deref(),
+                    text("tint"),
                 );
+                if marked.is_some() || tint != text("tint") {
+                    changes.insert("tint".into(), or_null(tint));
+                }
             }
             if let Some(name) = name {
                 changes.insert("name".into(), Value::String(name));
