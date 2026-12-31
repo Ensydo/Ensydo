@@ -560,6 +560,9 @@ pub mod meta {
     pub const FORGETS: &str = "forgets";
     /// `META_TRASH_MARKS`
     pub const TRASH_MARKS: &str = "trashMarks";
+    /// Records whose trash mark the server needs, in lists the user may only view: they go out
+    /// once the user may write there (`SyncEngine::mark_owed`).
+    pub const OWED_MARKS: &str = "owedMarks";
     /// `META_FORGET_TOMBSTONES`
     pub const FORGET_TOMBSTONES: &str = "forgetTombstones";
     /// Set once a whole pull looked for spaces that went before this device knew them

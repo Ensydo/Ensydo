@@ -7,8 +7,13 @@ use std::collections::BTreeMap;
 
 use ensydo_types::protocol::SpaceRole;
 use indexmap::{IndexMap, IndexSet};
+use serde_json::Value;
 
-use super::{Result, SyncEngine};
+use super::deletions::as_base;
+use super::{Result, SyncEngine, meta};
+use crate::hlc::parse_hlc;
+use crate::merge::{Obj, Strategy, fields_merged_by, time_of};
+use crate::repo::{fields_of, type_of};
 use crate::sync::shell::{Received, Shell};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
@@ -16,7 +21,7 @@ use crate::sync::trash_mark::{in_trash, trash_mark, trash_parent_id};
 
 /// A record's identity, as `Pick<LocalRecord, 'id' | 'spaceId' | 'payload'>` in TS: the rest of
 /// the fields are never read by `trash_mark`.
-fn bare(id: &str, space_id: &str, payload: &crate::merge::Obj) -> LocalRecord {
+fn bare(id: &str, space_id: &str, payload: &Obj) -> LocalRecord {
     LocalRecord {
         id: id.to_owned(),
         space_id: space_id.to_owned(),
@@ -29,6 +34,62 @@ fn bare(id: &str, space_id: &str, payload: &crate::merge::Obj) -> LocalRecord {
         pending: None,
         sent: Vec::new(),
     }
+}
+
+/// Whether a record waits to go out as the server has it, for its mark alone. A base says only of
+/// texts and sets what they were, so everything else goes by the times: one that the base doesn't
+/// name may be of a change that hasn't been sent. Only in someone else's comment or check-ins it's
+/// theirs, where this device (`device`) didn't write it.
+fn only_marked(r: &LocalRecord, me: &str, device: &str) -> bool {
+    let (Some(p), Some(was)) = (&r.payload, &r.synced) else {
+        return false;
+    };
+    if r.seq == 0 || !r.sent.is_empty() || !as_base(p, was) {
+        return false;
+    }
+    let fields = fields_of(p);
+    let whose = match type_of(p) {
+        "comment" => "author",
+        "habitLog" | "habitPrefs" => "user",
+        _ => "",
+    };
+    let whose = fields.get(whose).and_then(Value::as_str);
+    let theirs = whose.is_some_and(|user| user != me);
+    let sent = times(was);
+    // Deleting it isn't only theirs: a base names that time.
+    let deleted = time_of(p, "deletedAt");
+    if !deleted.is_empty() && !sent.contains(&&*deleted) {
+        return false;
+    }
+    let as_sent = |of: &Obj| {
+        times(of)
+            .iter()
+            .all(|t| sent.contains(t) || (theirs && parse_hlc(t).is_ok_and(|t| t.device != device)))
+    };
+    if !as_sent(p) {
+        return false;
+    }
+    for name in fields_merged_by(type_of(p), Strategy::Entries) {
+        let Some(entries) = fields.get(name).and_then(Value::as_object) else {
+            continue;
+        };
+        if !entries.values().all(|e| e.as_object().is_none_or(as_sent)) {
+            return false;
+        }
+    }
+    true
+}
+
+/// The times a record, an entry of one or a base names.
+fn times(of: &Obj) -> Vec<&str> {
+    let mut all = Vec::new();
+    all.extend(of.get("t").and_then(Value::as_str));
+    if let Some(ts) = of.get("ts").and_then(Value::as_object) {
+        for t in ts.values() {
+            all.extend(t.as_str());
+        }
+    }
+    all
 }
 
 impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
@@ -58,7 +119,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `followTrash`: marks the comments of tasks, and the log and prefs of habits, that went
     /// into the trash or came back out, to be pushed again with their parent's mark: a restored
     /// task's comments must lose theirs, or the server would empty them from the trash with the
-    /// rest. `flipped`: ID → (type, space).
+    /// rest. Those in a list the user may only view wait until they may write there
+    /// ([`Self::mark_owed`]). `flipped`: ID → (type, space).
     pub(crate) async fn trash_follow(
         &self,
         flipped: &IndexMap<String, (String, String)>,
@@ -82,17 +144,109 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         for space in habit_spaces {
             candidates.extend(self.storage.by_space(space).await?);
         }
-        let followers: IndexSet<String> = candidates
-            .into_iter()
-            .filter(|r| {
-                flipped
-                    .get(trash_parent_id(r.payload.as_ref()).unwrap_or(""))
-                    .is_some_and(|(_, space)| *space == r.space_id)
-            })
-            .map(|r| r.id)
-            .collect();
-        let ids: Vec<String> = followers.into_iter().collect();
-        self.touch(&ids).await
+        let viewed = self.viewed().await?;
+        let (mut now, mut later) = (IndexSet::new(), IndexSet::new());
+        for r in candidates {
+            let follows = trash_parent_id(r.payload.as_ref())
+                .and_then(|p| flipped.get(p))
+                .is_some_and(|(_, space)| *space == r.space_id);
+            if follows {
+                let ids = if viewed.contains(&r.space_id) {
+                    &mut later
+                } else {
+                    &mut now
+                };
+                ids.insert(r.id);
+            }
+        }
+        self.owe_marks(&later, true).await?;
+        let now: Vec<String> = now.into_iter().collect();
+        self.touch(&now).await
+    }
+
+    /// The lists the user may only view. (Not one whose role isn't known yet: it may turn out to
+    /// be one they may write in.)
+    async fn viewed(&self) -> Result<Vec<String>> {
+        let mut lists = Vec::new();
+        for s in self.spaces().await? {
+            if s.role == SpaceRole::Viewer {
+                lists.push(s.id);
+            }
+        }
+        Ok(lists)
+    }
+
+    /// Notes records whose mark the server needs, of a list the user may only view
+    /// ([`meta::OWED_MARKS`]), or forgets them (`owed` false).
+    async fn owe_marks(&self, ids: &IndexSet<String>, owed: bool) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        self.update_queue::<String>(meta::OWED_MARKS, |mut list| {
+            list.retain(|id| !ids.contains(id));
+            if owed {
+                list.extend(ids.iter().cloned());
+            }
+            list
+        })
+        .await
+    }
+
+    /// Before a push: the noted records ([`Self::owe_marks`]) go out with their mark, but for
+    /// those in lists the user may still only view. Those that are gone are forgotten.
+    pub(crate) async fn mark_owed(&self) -> Result<()> {
+        let owed = self.queue::<String>(meta::OWED_MARKS).await?;
+        if owed.is_empty() {
+            return Ok(());
+        }
+        let viewed = self.viewed().await?;
+        let mut due: IndexSet<String> = owed.iter().cloned().collect();
+        for r in self.storage.get_many(&owed).await?.into_iter().flatten() {
+            if viewed.contains(&r.space_id) {
+                due.swap_remove(&r.id);
+            }
+        }
+        let ids: Vec<String> = due.iter().cloned().collect();
+        self.touch(&ids).await?;
+        // After it: cut off in between, they go out twice, which changes nothing.
+        self.owe_marks(&due, false).await
+    }
+
+    /// In the lists the user may only view, records that wait to go out for their mark alone wait
+    /// no more: the server takes none of them. They'd count as changes the user made when logging
+    /// out, and be kept as such when the list goes. They're noted instead ([`Self::owe_marks`]).
+    /// What the user changed stays unsent, and so does what can't be told from it.
+    pub(crate) async fn unmark_viewed(&self) -> Result<()> {
+        let viewed = self.viewed().await?;
+        if viewed.is_empty() {
+            return Ok(());
+        }
+        let (me, device) = (self.personal_space(), self.device());
+        let marked = |r: &LocalRecord| {
+            r.dirty && viewed.contains(&r.space_id) && only_marked(r, me, &device)
+        };
+        let mut ids = Vec::new();
+        let mut owed = IndexSet::new();
+        for r in self.storage.dirty().await? {
+            if marked(&r) {
+                // (A list's own record is its owner's to mark.)
+                if r.id != r.space_id {
+                    owed.insert(r.id.clone());
+                }
+                ids.push(r.id);
+            }
+        }
+        self.owe_marks(&owed, true).await?;
+        for chunk in ids.chunks(49) {
+            self.storage
+                .modify(chunk, &mut |cur, _| {
+                    Ok(cur
+                        .filter(|c| marked(c))
+                        .map(|c| LocalRecord { dirty: false, ..c }))
+                })
+                .await?;
+        }
+        Ok(())
     }
 
     /// `backfillTrashMarks` (trash-sync.ts): once per device, what's in the trash goes out again
@@ -195,12 +349,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let roles = self.markable().await?;
         let mut restored: IndexMap<String, (String, String)> = IndexMap::new();
         for (x, trashed) in received {
-            let kind = x.after.get("type").and_then(serde_json::Value::as_str);
+            let kind = x.after.get("type").and_then(Value::as_str);
             let before_kind = x
                 .before
                 .as_ref()
                 .and_then(|b| b.get("type"))
-                .and_then(serde_json::Value::as_str);
+                .and_then(Value::as_str);
             if matches!(kind, Some("item" | "habit"))
                 && before_kind == kind
                 && (in_trash(&x.id, &x.space_id, x.before.as_ref())

@@ -18,7 +18,7 @@ use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::keys::{moved_record_id, record_ids};
 use ensydo_kernel::record_crypto::{RecordAddress, decrypt_json, encrypt_json};
 use ensydo_kernel::rekey::is_old_derived_id;
-use ensydo_kernel::repo::comments::{CommentValues, create_comment};
+use ensydo_kernel::repo::comments::{CommentValues, create_comment, edit_comment};
 use ensydo_kernel::repo::drafts::{self, let_go_draft, restore_draft};
 use ensydo_kernel::repo::habits::{create_habit, habit_of, set_checkin, update_habit};
 use ensydo_kernel::repo::items::{create_item, move_item, update_item};
@@ -3146,4 +3146,400 @@ fn a_restore_of_a_kept_routine_cut_off_makes_one_routine() {
         assert!(drafts(&a).is_empty());
         settled(&srv, &[&a, &b]);
     }
+}
+
+// ---- marks to go out again, in a list that can only be viewed ----
+
+/// A list this user is in with `role`: a task and a routine another member took into the trash and
+/// restored, each with something on it: a comment, and a check-in of the other one's.
+struct Back {
+    srv: Rc<RefCell<Srv>>,
+    a: Eng,
+    /// The other member's times.
+    o: Eng,
+    l: String,
+    k: Vec<u8>,
+    t: String,
+    /// The other member's comment and check-ins.
+    on: [String; 2],
+    /// The user's own comment: written, sent, then changed and sent again.
+    mine: String,
+}
+
+const GONE: &str = "2025-12-23T10:00:00.000Z";
+
+impl Back {
+    fn new(role: SpaceRole) -> Self {
+        let (srv, a) = setup();
+        let (l, k, t) = one_task(&srv, &a);
+        let o = device(&srv);
+        sync(&o);
+        let h = routine(&a, Some(&l), "Stretch");
+        let who = uuid(0xb0b);
+        let key = run(a.list_id_key(&l, false)).unwrap().unwrap();
+        let on = [
+            uuid(3),
+            record_ids::habit_log(&key, &h, &who, 2025).unwrap(),
+        ];
+        sync(&a);
+        let comment = json!({"item": t, "body": "hi", "author": who, "createdAt": GONE});
+        put(&srv, &l, &on[0], &k, &record(&o, "comment", comment));
+        let days = json!({"2025-12-20": {"t": o.now(), "fields": {"count": 1}}});
+        let log = json!({"habit": h, "user": who, "year": 2025, "days": days});
+        put(&srv, &l, &on[1], &k, &record(&o, "habitLog", log));
+        let mine = self::comment(&a, &t, "first");
+        sync(&a);
+        run(edit_comment(&a, &mine, "mine".into(), GONE.into(), None)).unwrap();
+        sync(&a);
+        set_role(&srv, &l, role);
+        sync(&a);
+        let back = Self {
+            srv,
+            a,
+            o,
+            l,
+            k,
+            t: t.clone(),
+            on,
+            mine,
+        };
+        for gone in [true, false] {
+            let at = json!(gone.then_some(GONE));
+            for id in [&t, &h] {
+                back.theirs(id, "deletedAt", at.clone(), gone);
+            }
+            if gone {
+                for id in back.on.iter().chain([&back.mine]) {
+                    back.mark(id);
+                }
+            }
+            sync(&back.a);
+        }
+        back
+    }
+
+    /// The other member changes a field.
+    fn theirs(&self, id: &str, name: &str, to: Value, trashed: bool) {
+        let at = (self.l.clone(), id.to_owned());
+        let data = self.srv.borrow().rows[&at].data.clone().unwrap();
+        let mut p = obj(open(&self.l, id, &self.k, &data).unwrap());
+        p["fields"][name] = to;
+        let ts = p.entry("ts").or_insert(json!({}));
+        ts[name] = json!(self.o.now());
+        put(&self.srv, &self.l, id, &self.k, &p);
+        self.srv.borrow_mut().rows.get_mut(&at).unwrap().trashed = Some(trashed);
+    }
+
+    /// The server has it in the trash with its task or routine.
+    fn mark(&self, id: &str) {
+        let mut s = self.srv.borrow_mut();
+        s.seq += 1;
+        let seq = s.seq;
+        let row = s.rows.get_mut(&(self.l.clone(), id.to_owned())).unwrap();
+        (row.seq, row.trashed) = (seq, Some(true));
+    }
+
+    fn on_server(&self, id: &str) -> Obj {
+        let row = &self.srv.borrow().rows[&(self.l.clone(), id.to_owned())];
+        obj(open(&self.l, id, &self.k, row.data.as_ref().unwrap()).unwrap())
+    }
+
+    fn marked(&self, id: &str) -> bool {
+        self.srv.borrow().rows[&(self.l.clone(), id.to_owned())].trashed == Some(true)
+    }
+
+    /// As an app from before left what's on them: to be sent again, unchanged.
+    fn waits(&self) {
+        let mut all = self.a.storage.r.borrow_mut();
+        for id in &self.on {
+            let r = all.get_mut(id).unwrap();
+            r.dirty = true;
+            r.rev += 1;
+        }
+    }
+
+    fn unsent(&self) -> usize {
+        run(unsynced_changes(&self.a.storage)).unwrap()
+    }
+
+    /// The user is taken out of the list.
+    fn leaves(&self) {
+        let mut s = self.srv.borrow_mut();
+        s.spaces.get_mut(&self.l).unwrap().remove(&me());
+        drop(s);
+        sync(&self.a);
+    }
+}
+
+#[test]
+fn nothing_waits_to_be_sent_in_a_list_that_can_only_be_viewed_when_a_task_is_restored() {
+    let b = Back::new(SpaceRole::Viewer);
+    for id in b.on.iter().chain([&b.mine]) {
+        assert!(!local(&b.a, id).dirty);
+    }
+    assert_eq!(b.unsent(), 0);
+    settled(&b.srv, &[&b.a]);
+    b.leaves();
+    assert!(drafts(&b.a).is_empty());
+
+    // Who may write there takes them out of the trash too, as ever.
+    let b = Back::new(SpaceRole::Editor);
+    for id in b.on.iter().chain([&b.mine]) {
+        assert!(!b.marked(id));
+        assert!(!local(&b.a, id).dirty);
+    }
+    settled(&b.srv, &[&b.a]);
+}
+
+/// The marks a viewer couldn't clear go out once they may write there, or the server would empty
+/// what's on the restored task from the trash; nothing older than what's there goes along.
+#[test]
+fn who_may_write_in_a_list_again_takes_what_was_restored_out_of_the_trash() {
+    // What an app from before left to be sent, and what this one noted.
+    for waits in [true, false] {
+        let b = Back::new(SpaceRole::Viewer);
+        if waits {
+            b.waits();
+        }
+        sync(&b.a);
+        let [c, log] = &b.on;
+        assert!(b.marked(c) && b.marked(log), "waits: {waits}");
+        b.theirs(c, "body", json!("newer"), true);
+        set_role(&b.srv, &b.l, SpaceRole::Editor);
+        sync(&b.a);
+        assert!(!b.marked(c) && !b.marked(log), "waits: {waits}");
+        assert_eq!(value(&b.a, c, "body"), "newer");
+        assert_eq!(b.on_server(c)["fields"]["body"], "newer");
+        settled(&b.srv, &[&b.a]);
+        // Once: nothing is left to do.
+        let before = b.srv.borrow().seq;
+        sync(&b.a);
+        assert_eq!(b.srv.borrow().seq, before);
+    }
+
+    // The same pull says that the task is back and that the user may write.
+    let b = Back::new(SpaceRole::Viewer);
+    let [c, _] = &b.on;
+    b.theirs(&b.t, "deletedAt", json!(GONE), true);
+    sync(&b.a);
+    b.theirs(&b.t, "deletedAt", json!(null), false);
+    set_role(&b.srv, &b.l, SpaceRole::Editor);
+    sync(&b.a);
+    assert!(!b.marked(c));
+    settled(&b.srv, &[&b.a]);
+}
+
+#[test]
+fn what_waited_unchanged_in_a_list_that_can_only_be_viewed_is_no_change() {
+    // With a sync before the user is taken out, and without.
+    for synced in [true, false] {
+        let b = Back::new(SpaceRole::Viewer);
+        b.waits();
+        assert_eq!(b.unsent(), 2);
+        if synced {
+            sync(&b.a);
+            assert_eq!(b.unsent(), 0);
+        }
+        b.leaves();
+        assert!(drafts(&b.a).is_empty(), "synced: {synced}");
+        assert_eq!(b.unsent(), 0);
+    }
+
+    // Who may write there sends it.
+    let b = Back::new(SpaceRole::Editor);
+    b.on.iter().for_each(|id| b.mark(id));
+    b.waits();
+    sync(&b.a);
+    for id in b.on.iter().chain([&b.mine]) {
+        assert!(!b.marked(id));
+        assert!(!local(&b.a, id).dirty);
+    }
+}
+
+#[test]
+fn what_was_changed_in_a_list_that_can_only_be_viewed_stays_a_change() {
+    // Also when someone changed something else in it later: its newest time is the synced one then.
+    for later in [false, true] {
+        let b = Back::new(SpaceRole::Viewer);
+        let [c, log] = &b.on;
+        b.waits();
+        run(update_fields(
+            &b.a,
+            "comment",
+            c,
+            obj(json!({"body": "mine"})),
+        ))
+        .unwrap();
+        if later {
+            let here = b.a.now();
+            while b.o.now() <= here {}
+            b.theirs(c, "editedAt", json!(GONE), false);
+        }
+        sync(&b.a);
+        sync(&b.a);
+        assert_eq!(value(&b.a, c, "body"), "mine", "later: {later}");
+        assert!(local(&b.a, c).dirty, "later: {later}");
+        assert!(!local(&b.a, log).dirty);
+        assert_eq!(b.unsent(), 1);
+        b.leaves();
+        let kept = drafts(&b.a);
+        let mine = kept.iter().find(|k| k.id == *c).unwrap();
+        assert_eq!(mine.payload["fields"]["body"], "mine", "later: {later}");
+        assert!(!kept.iter().any(|k| k.id == *log));
+    }
+}
+
+/// The user took someone else's comment into the trash on another device of theirs (a move brings
+/// it over), and it changed there later: that wasn't sent, though its time looks like the author's.
+#[test]
+fn a_comment_deleted_in_a_list_that_can_only_be_viewed_stays_a_change() {
+    let b = Back::new(SpaceRole::Viewer);
+    let [c, _] = &b.on;
+    let old = b.o.now();
+    b.theirs(c, "editedAt", json!(GONE), false);
+    sync(&b.a);
+    let mut all = b.a.storage.r.borrow_mut();
+    let r = all.get_mut(c).unwrap();
+    let p = r.payload.as_mut().unwrap();
+    p["fields"]["deletedAt"] = json!(GONE);
+    p["ts"]["deletedAt"] = json!(old);
+    r.dirty = true;
+    drop(all);
+    sync(&b.a);
+    assert!(local(&b.a, c).dirty);
+    assert_eq!(b.unsent(), 1);
+}
+
+/// The user's own check-ins, all sent, don't wait when the routine is restored elsewhere. Some that
+/// weren't sent stay a change, also those another device of theirs wrote (a move brings them over):
+/// they look like someone else's by their time alone.
+#[test]
+fn check_ins_of_the_user_in_a_list_that_can_only_be_viewed_wait_only_if_they_were_not_sent() {
+    let b = Back::new(SpaceRole::Viewer);
+    let [_, log] = &b.on;
+    // Long before anything else.
+    let old = b.o.now().replacen(|_: char| true, "0", 1);
+    let mut row = b.on_server(log);
+    row["fields"]["user"] = json!(me());
+    row["fields"]["days"]["2025-12-18"] = json!({"t": old, "fields": {"count": 1}});
+    put(&b.srv, &b.l, log, &b.k, &row);
+    sync(&b.a);
+    let h = row["fields"]["habit"].as_str().unwrap();
+    for gone in [Some(GONE), None] {
+        b.theirs(h, "deletedAt", json!(gone), gone.is_some());
+        sync(&b.a);
+    }
+    assert_eq!(b.unsent(), 0);
+
+    let mut all = b.a.storage.r.borrow_mut();
+    let r = all.get_mut(log).unwrap();
+    let days = &mut r.payload.as_mut().unwrap()["fields"]["days"];
+    days["2025-12-19"] = json!({"t": old, "fields": {"count": 1}});
+    r.dirty = true;
+    drop(all);
+    sync(&b.a);
+    assert!(local(&b.a, log).dirty);
+    assert_eq!(b.unsent(), 1);
+}
+
+/// The comment of a task restored here goes out with it once the user may write there again:
+/// the server would else empty it from the trash.
+#[test]
+fn what_follows_a_task_restored_here_goes_out_with_it_once_the_list_can_be_edited_again() {
+    let b = Back::new(SpaceRole::Editor);
+    let [c, _] = &b.on;
+    b.theirs(&b.t, "deletedAt", json!(GONE), true);
+    b.mark(c);
+    b.mark(&b.mine);
+    sync(&b.a);
+    edit(&b.a, &b.t, json!({"deletedAt": null}));
+    set_role(&b.srv, &b.l, SpaceRole::Viewer);
+    sync(&b.a);
+    sync(&b.a);
+    assert!(b.marked(c));
+    // What the user did themselves counts, and their own changed comment: its time could be of a
+    // change that wasn't sent.
+    assert!(!local(&b.a, c).dirty);
+    assert_eq!(b.unsent(), 2);
+    set_role(&b.srv, &b.l, SpaceRole::Editor);
+    sync(&b.a);
+    assert!([c, &b.t, &b.mine].iter().all(|id| !b.marked(id)));
+    settled(&b.srv, &[&b.a]);
+}
+
+/// Putting the marks right only tidies up: a device that has no room for it still syncs, and does it
+/// once it has.
+#[test]
+fn a_full_device_syncs_though_it_cannot_put_the_marks_right() {
+    for role in [SpaceRole::Viewer, SpaceRole::Editor] {
+        for note in [true, false] {
+            let b = Back::new(SpaceRole::Viewer);
+            let [c, log] = &b.on;
+            let (other, _) = list(&b.a, "Other");
+            if role == SpaceRole::Viewer {
+                b.waits();
+            }
+            set_role(&b.srv, &b.l, role);
+            let refuses = |yes: bool| {
+                let s = &b.a.storage;
+                *s.refuses_meta.borrow_mut() = (yes && note).then(|| meta::OWED_MARKS.into());
+                *s.refuses.borrow_mut() = (yes && !note).then(|| c.clone());
+            };
+            refuses(true);
+            for title in ["one", "two"] {
+                let t = task(&b.a, &other, json!({"title": title, "order": "a0"}));
+                sync(&b.a);
+                assert!(!local(&b.a, &t).dirty, "{role:?}, note: {note}");
+            }
+            if role == SpaceRole::Viewer {
+                assert_eq!(b.unsent(), 2);
+            }
+            refuses(false);
+            sync(&b.a);
+            assert_eq!(b.unsent(), 0);
+            let viewer = role == SpaceRole::Viewer;
+            assert_eq!([c, log].map(|id| b.marked(id)), [viewer; 2]);
+            settled(&b.srv, &[&b.a]);
+            // What waited still goes out later.
+            set_role(&b.srv, &b.l, SpaceRole::Editor);
+            sync(&b.a);
+            assert!(!b.marked(c) && !b.marked(log));
+        }
+    }
+}
+
+#[test]
+fn an_app_killed_while_it_puts_the_marks_right_does_it_the_next_time() {
+    // Noted, but still to be sent.
+    let mut b = Back::new(SpaceRole::Viewer);
+    b.waits();
+    let first = b.on.iter().min().unwrap().clone();
+    b.a = killed_at(&b.srv, &b.a, &first, async |a| {
+        a.sync().await.unwrap();
+    });
+    assert_eq!(b.unsent(), 2);
+    let noted = run(b.a.storage.get_meta(meta::OWED_MARKS))
+        .unwrap()
+        .unwrap();
+    assert!(b.on.iter().all(|id| noted.contains(id)));
+    sync(&b.a);
+    assert_eq!(b.unsent(), 0);
+    settled(&b.srv, &[&b.a]);
+
+    // To be sent, but still noted.
+    set_role(&b.srv, &b.l, SpaceRole::Editor);
+    b.a = killed_at(&b.srv, &b.a, meta::OWED_MARKS, async |a| {
+        a.sync().await.unwrap();
+    });
+    assert!(b.on.iter().all(|id| b.marked(id) && local(&b.a, id).dirty));
+    sync(&b.a);
+    for id in b.on.iter().chain([&b.mine]) {
+        assert!(!b.marked(id));
+        assert!(!local(&b.a, id).dirty);
+    }
+    let noted = run(b.a.storage.get_meta(meta::OWED_MARKS))
+        .unwrap()
+        .unwrap();
+    assert_eq!(noted, "[]");
+    settled(&b.srv, &[&b.a]);
 }

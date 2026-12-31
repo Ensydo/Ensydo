@@ -1351,4 +1351,42 @@ mod tests {
         let _ = run(engine.push());
         assert!(dirty());
     }
+
+    /// A task restored elsewhere takes its comments out of the trash, unless this user is known to
+    /// be one who may only look at the list: a role not heard of yet may turn out to be another.
+    #[test]
+    fn comments_follow_a_task_restored_elsewhere_unless_the_list_can_only_be_viewed() {
+        for (role, follows) in [
+            (None, true),
+            (Some("editor"), true),
+            (Some("viewer"), false),
+        ] {
+            let engine = engine();
+            let of = |id: &str, p: Value| LocalRecord {
+                space_id: "l".into(),
+                seq: 1,
+                dirty: false,
+                ..crate::repo::shown::new_record(id, "l", "l:1", p.as_object().unwrap()).unwrap()
+            };
+            let comment = json!({"type": "comment", "t": "1", "fields": {"item": "a"}});
+            let mut records = engine.storage.records.borrow_mut();
+            records.insert("a".into(), of("a", task("a", None)));
+            records.insert("c".into(), of("c", comment));
+            drop(records);
+            if let Some(role) = role {
+                let spaces = json!([{"id": "l", "kind": "list", "role": role, "members": 2}]);
+                run(engine.storage.set_meta(meta::SPACES, &spaces.to_string())).unwrap();
+            }
+            let came = Received {
+                space_id: "l".into(),
+                id: "a".into(),
+                before: task("a", Some(5)).as_object().cloned(),
+                after: task("a", None).as_object().cloned().unwrap(),
+                seq: Some(2),
+            };
+            run(engine.heal_trash_marks(&[(came, false)])).unwrap();
+            let dirty = engine.storage.records.borrow()["c"].dirty;
+            assert_eq!(dirty, follows, "{role:?}");
+        }
+    }
 }

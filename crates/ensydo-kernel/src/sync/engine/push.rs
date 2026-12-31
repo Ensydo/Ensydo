@@ -277,6 +277,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     async fn push_records(&self, flush: bool) -> Result<()> {
         self.trash_catch_up().await?;
         self.backfill_trash_marks().await?;
+        // Both only tidy up: where the device refuses it (it's full), it's left for the next sync.
+        let _ = self.unmark_viewed().await;
+        let _ = self.mark_owed().await;
         self.push_deletions().await?;
         self.push_record_rounds(flush).await?;
         // Moves' purges that waited for their copies, pushed just now.
