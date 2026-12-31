@@ -3511,8 +3511,11 @@ pub(crate) async fn move_back(
             list: &tree.list,
             parent: parent.as_deref(),
             members: members.as_deref(),
-            // (It goes back as it was, notebook or not.)
-            notebook: false,
+            // It goes back as it was, notebook or not; a subtask it got since is what it is there.
+            notebook: tree
+                .was
+                .first()
+                .is_some_and(|(_, was)| was.get("note") == Some(&Value::Bool(true))),
         };
         move_to_list(engine, &tree.copy, &to, &tree.was, &mut moved)
             .await

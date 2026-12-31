@@ -2497,6 +2497,12 @@ fn undo_of_a_move_out_of_a_notebook_puts_each_back_as_the_note_or_task_it_was() 
         now: NOON,
         ids: vec![c],
     }));
+    // A subtask each got since: a note with the note, a task with the task.
+    for (title, of) in [("a+", "a"), ("d+", "d")] {
+        let parent = id(&w, of);
+        let r = item(title, "l2", &json!({ "parent": parent }));
+        w.records.insert(r.id.clone(), r);
+    }
     done_well(&undo(&mut w, &u));
     let mut kinds: Vec<(String, bool)> = in_list(&w, "l1")
         .iter()
@@ -2506,7 +2512,14 @@ fn undo_of_a_move_out_of_a_notebook_puts_each_back_as_the_note_or_task_it_was() 
         })
         .collect();
     kinds.sort();
-    let want = [("a", true), ("b", true), ("c", false), ("d", false)];
+    let want = [
+        ("a", true),
+        ("a+", true),
+        ("b", true),
+        ("c", false),
+        ("d", false),
+        ("d+", false),
+    ];
     assert_eq!(kinds, want.map(|(t, note)| (t.to_owned(), note)));
 }
 

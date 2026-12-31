@@ -217,12 +217,41 @@ describe('Undo of a move to another list', () => {
     ws.sel.pickedTasks = [shown('x'), shown('y')];
     await batch.actions.onmove(shared);
     await updateItem(a, (await at(a, 'y')).id, { kind: 'task' });
+    // A subtask each got since: a task with the task, a note with the note.
+    for (const t of ['x', 'y'])
+      await createItem(a, shared, { title: `${t}+`, order: 'a0', parent: (await at(a, t)).id });
     await offered.undo!();
     const kinds = (await a.storage.all()).flatMap((r) =>
       r.payload?.type === 'item' ? [[r.payload.fields.title, r.payload.fields.kind ?? 'task']] : [],
     );
-    expect(Object.fromEntries(kinds)).toEqual({ x: 'task', y: 'note' });
+    expect(Object.fromEntries(kinds)).toEqual({
+      x: 'task',
+      'x+': 'task',
+      y: 'note',
+      'y+': 'note',
+    });
     for (const t of ['x', 'y']) expect(await at(a, t)).toMatchObject({ listId: third });
+  });
+
+  // @feature:tasks.move
+  it('a task a notebook made a note is still one to the app after a move and its Undo', async () => {
+    const { a, shared, priv, third } = await devices();
+    await createItem(a, priv, { title: 'x', order: 'a0' });
+    const { ws } = await screen(a);
+    ws.nav.isNotebook = (id?: string) => id === third;
+    const kind = async () => {
+      const r = await a.storage.get((await at(a, 'x')).id);
+      return r?.payload?.type === 'item' ? (r.payload.fields.kind ?? 'task') : undefined;
+    };
+    const to = async (list: string) => ws.act.moveTree((await at(a, 'x')).id, list, null);
+    await to(third);
+    expect(await kind()).toBe('note');
+    const { id, was } = await to(shared);
+    expect(await kind()).toBe('task');
+    await ws.act.moveBack(id, was);
+    expect(await kind()).toBe('note');
+    await to(shared);
+    expect(await kind()).toBe('task');
   });
 
   it('leaves one alone that another device has moved on since', async () => {

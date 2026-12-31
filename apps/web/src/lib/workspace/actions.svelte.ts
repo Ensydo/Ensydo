@@ -941,6 +941,8 @@ export class TaskActions {
     markMoving(id, QUICK_MARK_MS);
     const earlier = new Map(this.#left);
     for (const [of, section] of sections) earlier.set(of, { ...earlier.get(of), section });
+    const before = earlier.get(id);
+    const undo = before && 'section' in before ? before : undefined;
     const gone: string[] = [];
     const { id: copy, tree } = await moveToList(
       this.#engine(),
@@ -949,7 +951,8 @@ export class TaskActions {
         list: listId,
         parent,
         members: app.membersOf(listId).map((u) => u.id),
-        notebook: this.#ws.nav.isNotebook(listId),
+        // An Undo: as it was there, and a subtask it got since is what it is again.
+        notebook: undo ? undo.note === true : this.#ws.nav.isNotebook(listId),
       },
       [...earlier],
       (from, to) => {

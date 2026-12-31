@@ -342,7 +342,7 @@ impl<St, T, Sh, M> Fitted<'_, St, T, Sh, M> {
         if note(old) {
             was.insert("note".to_owned(), Value::Bool(true));
         }
-        if becomes_note && (was_task || (undo.is_none() && !note(old))) {
+        if becomes_note && (was_task || !note(old)) {
             was.insert("kind".to_owned(), Value::from("task"));
         }
         if becomes_note && !note(old) {
