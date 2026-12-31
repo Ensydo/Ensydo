@@ -1,6 +1,43 @@
 import SwiftUI
 
-// What the sheets with fields to fill in are made of: log-in, passwords, codes, the recovery key.
+// What the pages and sheets with fields to fill in are made of: log-in, passwords, codes, the
+// recovery key.
+
+extension EnvironmentValues {
+  /// Fields and quiet buttons lie on the page's own ground, not on a card: they're as light as one.
+  @Entry var onGround = false
+}
+
+/// A page to fill in, its name at the top; the way back is in the bar.
+struct FormPage<Content: View>: View {
+  let title: String
+  @ViewBuilder let content: Content
+
+  init(_ title: String, @ViewBuilder content: () -> Content) {
+    self.title = title
+    self.content = content()
+  }
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 16) { content }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 24)
+        .frame(maxWidth: 480)
+        // On a wide screen in line with the page's name.
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .scrollBounceBehavior(.basedOnSize)
+    .scrollDismissesKeyboard(.interactively)
+    .background(Tone.ground.ignoresSafeArea())
+    .header(title, finds: false) {}
+    .environment(\.grounded, true)
+    .environment(\.onGround, true)
+    // Nobody finds out here what a cut off name would have said.
+    .environment(\.titleLines, 4)
+  }
+}
 
 /// A sheet with its title at the left and Cancel at the right, as tall as what it holds. Its fields
 /// lie on cards, lighter than the sheet.
@@ -53,6 +90,7 @@ struct FormCard<Content: View>: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) { content }
+      .environment(\.onGround, false)
       .padding(16)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.card, style: .continuous))
@@ -72,6 +110,7 @@ struct FormField: View {
   @Binding var text: String
   /// A secret one's letters can be seen.
   @State private var seen = false
+  @Environment(\.onGround) private var onGround
   /// The field being typed into, by its `id`.
   private let focus: FocusState<String?>.Binding
 
@@ -117,8 +156,10 @@ struct FormField: View {
       }
       .padding(.leading, 12)
       .padding(.trailing, secret ? 6 : 12)
-      .frame(minHeight: ControlSize.control)
-      .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+      .frame(minHeight: onGround ? ControlSize.controlLg : ControlSize.control)
+      .background(
+        onGround ? Tone.cardsCard : Tone.fillQuiet,
+        in: .rect(cornerRadius: Corner.control, style: .continuous))
       .contentShape(.rect)
       .onTapGesture { focus.wrappedValue = id }
     }
@@ -155,6 +196,76 @@ struct FormField: View {
   }
 }
 
+/// Six digits, each in its box: they go off by themselves with the last one. One field to iOS and to
+/// VoiceOver, so that a code from a mail or a password manager is offered for it.
+struct CodeBoxes: View {
+  let name: LocalizedStringKey
+  @Binding var text: String
+  let full: () -> Void
+  private let focus: FocusState<String?>.Binding
+  /// The code that went off already.
+  @State private var sent: String?
+
+  private static let count = 6
+  static let id = "code"
+
+  init(
+    _ name: LocalizedStringKey, _ text: Binding<String>, focus: FocusState<String?>.Binding,
+    full: @escaping () -> Void
+  ) {
+    self.name = name
+    _text = text
+    self.focus = focus
+    self.full = full
+  }
+
+  var body: some View {
+    HStack(spacing: 8) {
+      ForEach(0..<Self.count, id: \.self) { box($0) }
+    }
+    .accessibilityHidden(true)
+    .overlay {
+      TextField(name, text: $text, prompt: Text(verbatim: ""))
+        .keyboardType(.numberPad)
+        .textContentType(.oneTimeCode)
+        .focused(focus, equals: Self.id)
+        // The boxes show it.
+        .foregroundStyle(.clear)
+        .tint(.clear)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityLabel(Text(name))
+        .accessibilityIdentifier(Self.id)
+    }
+    .contentShape(.rect)
+    .onTapGesture { focus.wrappedValue = Self.id }
+    .onChange(of: text) {
+      let digits = String(text.filter { $0.isASCII && $0.isNumber }.prefix(Self.count))
+      guard digits == text else { return text = digits }
+      if digits.count < Self.count { return sent = nil }
+      guard digits != sent else { return }
+      sent = digits
+      full()
+    }
+  }
+
+  private func box(_ at: Int) -> some View {
+    let digits = Array(text.prefix(Self.count))
+    let next = focus.wrappedValue == Self.id && at == min(digits.count, Self.count - 1)
+    return Text(verbatim: at < digits.count ? String(digits[at]) : " ")
+      .type(Typography.title).monospacedDigit()
+      .foregroundStyle(Tone.foreground)
+      .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+      .frame(maxWidth: .infinity, minHeight: 56)
+      .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.control, style: .continuous))
+      .overlay {
+        if next {
+          RoundedRectangle(cornerRadius: Corner.control, style: .continuous)
+            .strokeBorder(Tone.primary, lineWidth: 2)
+        }
+      }
+  }
+}
+
 /// What went wrong, said aloud as it comes.
 struct FormError: View {
   let words: String?
@@ -188,6 +299,32 @@ struct TextAction: View {
       Text(name).type(Typography.bodyMedium)
         .foregroundStyle(quiet ? Tone.mutedForeground : Tone.primaryText)
         .frame(minHeight: ControlSize.control).contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+/// The way to the other page at a form's end: a question, and what to do then.
+struct Aside: View {
+  let ask: LocalizedStringKey
+  let name: LocalizedStringKey
+  let action: () -> Void
+
+  init(_ ask: LocalizedStringKey, _ name: LocalizedStringKey, action: @escaping () -> Void) {
+    self.ask = ask
+    self.name = name
+    self.action = action
+  }
+
+  var body: some View {
+    Button(action: action) {
+      (Text(ask).foregroundStyle(Tone.mutedForeground) + Text(verbatim: " ")
+        + Text(name).foregroundStyle(Tone.primaryText))
+        .type(Typography.bodyMedium)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, minHeight: ControlSize.control)
+        .contentShape(.rect)
     }
     .buttonStyle(.plain)
   }

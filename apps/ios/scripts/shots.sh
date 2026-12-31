@@ -80,11 +80,13 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both login-ended -fresh YES -ended YES
   both lost-key -fresh YES -lost YES
   both signin -fresh YES -signin YES
-  both signin-browser -fresh YES -signin YES -server https://tasks.example.com
-  both signin-passkey -fresh YES -signin YES -passkeys YES
+  both signin-other-server -fresh YES -signin otherserver
+  both signin-ways -fresh YES -signin ways -passkeys YES -server https://tasks.example.com
+  both signin-server -fresh YES -signin server
   both signup -fresh YES -signin signup
   both signin-mailed -fresh YES -signin mailed
   both signin-code -fresh YES -signin code
+  both signin-backup-code -fresh YES -signin backupcode
   both signin-forgot -fresh YES -signin forgot
   both signin-sent -fresh YES -signin sent
   both reset-key -fresh YES -signin resetkey
@@ -160,6 +162,10 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both routine-share -demo YES -routines YES -routine Stretch -share YES
   both routine-amount -demo YES -routines YES -routine Read
   xcrun simctl ui "$sim" content_size accessibility-large
+  shot welcome-large-text -fresh YES
+  shot signin-large-text -fresh YES -signin otherserver
+  shot signin-ways-large-text -fresh YES -signin ways -passkeys YES -server https://tasks.example.com
+  shot signin-code-large-text -fresh YES -signin code
   shot today-large-text -demo YES
   shot list-large-text -demo YES -list "Moving to the new flat"
   shot upcoming-large-text -demo YES -tab upcoming
@@ -175,6 +181,13 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   shot crash-offer-large-text -demo YES -crash YES -tab inbox
   shot crash-report-large-text -demo YES -crash sheet -tab inbox
   xcrun simctl ui "$sim" content_size large
+  shot welcome-german -fresh YES -AppleLanguages "(de)" -AppleLocale de_DE
+  shot signin-german -fresh YES -signin YES -AppleLanguages "(de)" -AppleLocale de_DE
+  shot signin-ways-german -fresh YES -signin ways -passkeys YES -server https://tasks.example.com -AppleLanguages "(de)" -AppleLocale de_DE
+  shot signup-german -fresh YES -signin signup -AppleLanguages "(de)" -AppleLocale de_DE
+  shot reset-key-german -fresh YES -signin resetkey -AppleLanguages "(de)" -AppleLocale de_DE
+  shot reset-start-over-german -fresh YES -signin startover -AppleLanguages "(de)" -AppleLocale de_DE
+  shot recovery-key-german -demo YES -recoverykey YES -AppleLanguages "(de)" -AppleLocale de_DE
   shot today-german -demo YES -AppleLanguages "(de)" -AppleLocale de_DE
   shot card-german -demo YES -card "Order internet for the new flat" -AppleLanguages "(de)" -AppleLocale de_DE
   shot settings-ai-german -demo YES -asks YES -tab lists -settings ai -AppleLanguages "(de)" -AppleLocale de_DE

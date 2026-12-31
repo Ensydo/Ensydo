@@ -21,18 +21,17 @@ extension SignInView {
     case checking, key, startOver, password
   }
 
-  func title(_ page: ResetPage) -> LocalizedStringKey {
+  func title(_ page: ResetPage) -> String {
     switch page {
-    case .ask: "Reset your password on \(host)?"
-    case .checking: "Reset your password"
-    case .key: "Enter your recovery key"
-    case .startOver: "Your tasks can’t be recovered"
-    case .password: "Set a new password"
+    case .ask, .checking: String(localized: "Reset your password")
+    case .key: String(localized: "Enter your recovery key")
+    case .startOver: String(localized: "Your tasks can’t be recovered")
+    case .password: String(localized: "Set a new password")
     }
   }
 
-  private var host: String { reset.map { Self.host($0.link.server) } ?? "" }
-  private var resetEmail: String { reset?.link.email ?? email }
+  private var host: String { flow.reset.map { Self.host($0.link.server) } ?? "" }
+  private var resetEmail: String { flow.reset?.link.email ?? email }
 
   @ViewBuilder func resetting(_ page: ResetPage) -> some View {
     switch page {
@@ -48,41 +47,40 @@ extension SignInView {
 
   /// Where the mailed link goes. Tapped in the mail it opens in the browser, which can do the same.
   @ViewBuilder var pasteLink: some View {
-    FormCard {
-      FormField("Link from the email", $link, .link, id: "reset link", focus: $focus)
-        .submitLabel(.go).onSubmit(takeLink)
-        .onChange(of: link) { old, new in
-          // Many letters at once aren't typed.
-          if new.count > old.count + 8 { pasted = UIPasteboard.general.changeCount }
-        }
-      FormError(words: problem)
-    }
-    FormButton("Continue", busy: busy, action: takeLink).disabled(link.isEmpty)
+    FormField("Link from the email", $flow.link, .link, id: "reset link", focus: $focus)
+      .submitLabel(.go).onSubmit(takeLink)
+      .onChange(of: flow.link) { old, new in
+        // Many letters at once aren't typed.
+        if new.count > old.count + 8 { flow.pasted = UIPasteboard.general.changeCount }
+      }
+    FormError(words: problem)
+    FormButton("Continue", busy: busy, action: takeLink).disabled(flow.link.isEmpty)
   }
 
   func takeLink() {
-    guard !link.isEmpty, !busy else { return }
+    guard !flow.link.isEmpty, !busy else { return }
     focus = nil
-    guard let found = PasswordReset(text: link) else {
-      problem = String(
-        localized: "That isn’t the link from the email. Copy the whole link and paste it again.")
-      return
+    guard let found = PasswordReset(text: flow.link) else {
+      return say(
+        String(
+          localized: "That isn’t the link from the email. Copy the whole link and paste it again."))
     }
     // It opens the account until it's used: not left lying there. Never read, which iOS asks about;
     // what was copied since stays.
-    if let pasted, pasted == UIPasteboard.general.changeCount { UIPasteboard.general.items = [] }
-    pasted = nil
-    link = ""
-    reset = Reset(link: found)
+    if let pasted = flow.pasted, pasted == UIPasteboard.general.changeCount {
+      UIPasteboard.general.items = []
+    }
+    flow.pasted = nil
+    flow.link = ""
+    flow.reset = Reset(link: found)
     if let own = Self.url(server), found.isFor(own) { check() } else { go(.reset(.ask)) }
   }
 
   @ViewBuilder private var asked: some View {
     FormText(
-      "This link is for another server than \(Self.url(server).map(Self.host) ?? server). Continue only if you asked for it there."
+      "This link sets a new password on \(host), not on \(Self.url(server).map(Self.host) ?? server). Continue only if you asked for it there."
     )
     FormButton("Continue", busy: busy, action: check)
-    TextAction("Back to log in") { back(to: .logIn) }.frame(maxWidth: .infinity)
   }
 
   @ViewBuilder private var checking: some View {
@@ -96,18 +94,21 @@ extension SignInView {
       FormError(words: problem)
       FormButton("Try again", busy: busy, action: check)
     }
-    TextAction("Back to log in") { back(to: .logIn) }.frame(maxWidth: .infinity)
   }
 
   private func check() {
-    guard let link = reset?.link else { return }
-    go(.reset(.checking))
-    Task {
-      switch await session.checkReset(link) {
+    guard let link = flow.reset?.link, !busy else { return }
+    flow.run {
+      await session.checkReset(link)
+    } then: {
+      switch $0 {
       case .success(let found):
-        reset?.check = found
+        flow.reset?.check = found
         go(.reset(found.step == .key ? .key : .password))
-      case .failure(let why): failed(why)
+      case .failure(let why):
+        // There it can be tried again, unless the link is no good.
+        go(.reset(.checking))
+        failed(why)
       }
     }
   }
@@ -119,16 +120,14 @@ extension SignInView {
     FormText(
       "For \(resetEmail). Your tasks are locked with your old password: the recovery key opens them, and from then on your new password does."
     )
-    FormCard {
-      FormField("Recovery key", $key, .key, id: "recovery key", focus: $focus)
-      FormError(words: problem)
-    }
-    FormButton("Continue", busy: busy, action: tryKey).disabled(key.isEmpty)
+    FormField("Recovery key", $flow.key, .key, id: "recovery key", focus: $focus)
+    FormError(words: problem)
+    FormButton("Continue", busy: busy, action: tryKey).disabled(flow.key.isEmpty)
       .onAppear { focus = "recovery key" }
     VStack(spacing: 0) {
       if passkeyOpens { TextAction("Use a passkey instead", action: openWithPasskey) }
       TextAction("I don’t have my recovery key") {
-        reset?.understood = false
+        flow.reset?.understood = false
         go(.reset(.startOver))
       }
     }
@@ -137,12 +136,12 @@ extension SignInView {
   }
 
   private var passkeyOpens: Bool {
-    reset?.check?.passkeys == true && session.usesPasskeys(reset?.link.server)
+    flow.reset?.check?.passkeys == true && session.usesPasskeys(flow.reset?.link.server)
   }
 
   /// The account has one that iOS doesn't let the app use: nobody starts over for that.
   @ViewBuilder private var passkeyElsewhere: some View {
-    if reset?.check?.passkeys == true, !passkeyOpens {
+    if flow.reset?.check?.passkeys == true, !passkeyOpens {
       FormText(
         "Your account has a passkey. It may open your tasks too: open the link from the email in your browser and use it there."
       )
@@ -150,30 +149,32 @@ extension SignInView {
   }
 
   private func openWithPasskey() {
-    guard let link = reset?.link, !busy else { return }
-    problem = nil
+    guard let link = flow.reset?.link, !busy else { return }
     focus = nil
-    Task {
-      if let why = await session.openReset(link) {
+    flow.run {
+      await session.openReset(link)
+    } then: { why in
+      if let why {
         if why.code != "cancelled" { failed(why) }
       } else {
-        reset?.way = .passkey
+        flow.reset?.way = .passkey
         go(.reset(.password))
       }
     }
   }
 
   private func tryKey() {
-    guard let link = reset?.link, !key.isEmpty, !busy else { return }
-    problem = nil
+    guard let link = flow.reset?.link, !flow.key.isEmpty, !busy else { return }
     focus = nil
-    let typed = key
-    Task {
-      switch await session.checkReset(link, recoveryKey: typed) {
+    let typed = flow.key
+    flow.run {
+      await session.checkReset(link, recoveryKey: typed)
+    } then: {
+      switch $0 {
       case .success(let found):
-        reset?.check = found
+        flow.reset?.check = found
         guard found.step != .key else { return }
-        reset?.way = .recoveryKey(typed)
+        flow.reset?.way = .recoveryKey(typed)
         go(.reset(.password))
       case .failure(let why): failed(why)
       }
@@ -199,7 +200,9 @@ extension SignInView {
       "You keep your account and email, empty. Lists you shared stay with the people you shared them with."
     )
     FormCard {
-      Toggle(isOn: Binding { reset?.understood == true } set: { reset?.understood = $0 }) {
+      Toggle(
+        isOn: Binding { flow.reset?.understood == true } set: { flow.reset?.understood = $0 }
+      ) {
         Text("I understand my tasks are gone for good.").type(Typography.body)
           .foregroundStyle(Tone.foreground)
           .fixedSize(horizontal: false, vertical: true)
@@ -209,16 +212,16 @@ extension SignInView {
     }
     // Nothing goes before the new password is set.
     WideButton("Delete my data and start over", destructive: true) {
-      reset?.way = .startOver
+      flow.reset?.way = .startOver
       go(.reset(.password))
     }
-    .disabled(reset?.understood != true)
+    .disabled(flow.reset?.understood != true)
     .accessibilityIdentifier("start over")
     TextAction("I found my recovery key") { go(.reset(.key)) }.frame(maxWidth: .infinity)
   }
 
   /// A login of this address ended here, and its store goes with the account.
-  private var waitsHere: Bool { reset.map { session.waits(for: $0.link) } ?? false }
+  private var waitsHere: Bool { flow.reset.map { session.waits(for: $0.link) } ?? false }
 
   private func gone(_ what: LocalizedStringKey) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -232,15 +235,15 @@ extension SignInView {
   // MARK: The new password
 
   @ViewBuilder private var newPassword: some View {
-    switch reset?.way {
+    switch flow.reset?.way {
     case .recoveryKey, .passkey: FormText("For \(resetEmail). Your tasks stay.")
     case .startOver:
       FormText("For \(resetEmail). Your tasks are deleted as soon as the new password is set.")
     default: FormText("For \(resetEmail).")
     }
-    FormCard {
+    Group {
       VStack(alignment: .leading, spacing: 6) {
-        FormField("New password", $newOne, .newPassword, id: "new password", focus: $focus)
+        FormField("New password", $flow.newOne, .newPassword, id: "new password", focus: $focus)
           .submitLabel(asksCode ? .next : .go)
           .onSubmit { if asksCode { focus = "code" } else { setPassword() } }
         PasswordHint()
@@ -248,45 +251,47 @@ extension SignInView {
       if asksCode {
         VStack(alignment: .leading, spacing: 6) {
           FormField(
-            reset?.backup == true ? "Backup code" : "Code", $form.code, .code, id: "code",
+            flow.reset?.backup == true ? "Backup code" : "Code", $flow.form.code, .code, id: "code",
             focus: $focus
           )
           .onSubmit(setPassword)
           Text(
-            reset?.backup == true
+            flow.reset?.backup == true
               ? "Type one of the backup codes you kept when you set it up. Each works once."
               : "Two-factor authentication is on: the code from your authenticator app too."
           )
           .type(Typography.xs).foregroundStyle(Tone.mutedForeground)
           .fixedSize(horizontal: false, vertical: true)
           TextAction(
-            reset?.backup == true ? "Use the authenticator app" : "Lost your phone? Use a backup code"
+            flow.reset?.backup == true
+              ? "Use the authenticator app" : "Lost your phone? Use a backup code"
           ) {
-            form.code = ""
-            problem = nil
-            reset?.backup.toggle()
+            flow.form.code = ""
+            flow.problems[step] = nil
+            flow.reset?.backup.toggle()
           }
         }
       }
       FormError(words: problem)
     }
     FormButton("Set password", busy: busy, action: setPassword)
-      .disabled(newOne.count < 8 || (asksCode && code.isEmpty))
+      .disabled(flow.newOne.count < 8 || (asksCode && code.isEmpty))
       .accessibilityIdentifier("set password")
       .onAppear { focus = "new password" }
   }
 
-  var asksCode: Bool { reset?.check?.twoStep == true }
+  var asksCode: Bool { flow.reset?.check?.twoStep == true }
 
   private func setPassword() {
-    guard let now = reset, newOne.count >= 8, !(asksCode && code.isEmpty), !busy else { return }
-    problem = nil
+    guard let now = flow.reset, flow.newOne.count >= 8, !(asksCode && code.isEmpty), !busy
+    else { return }
     focus = nil
-    Task {
-      let why = await session.resetPassword(
-        now.link, to: newOne, now.way, code: asksCode ? code : nil)
-      // Nil: the app opens underneath.
-      if let why { failed(why) } else { dismiss() }
+    let (password, code) = (flow.newOne, asksCode ? code : nil)
+    flow.run {
+      await session.resetPassword(now.link, to: password, now.way, code: code)
+    } then: { why in
+      // Nil: the app opens in its place.
+      if let why { failed(why) }
     }
   }
 
@@ -296,30 +301,23 @@ extension SignInView {
     // Said for the page it happened on, and after the page changed, which clears it.
     let said = words(why.code)
     switch why.step {
-    case .key where step != .reset(.key): go(.reset(.key))
+    case .key where flow.path.last != .reset(.key): go(.reset(.key))
     case .forgot: startAnew(why.code == "maybe_set" ? .logIn : .forgot)
-    case .code: reset?.check?.twoStep = true
+    case .code: flow.reset?.check?.twoStep = true
     default:
       if why.code == "password_set" { startAnew(.logIn) }
     }
-    problem = said
+    say(said)
   }
 
   /// The link is done with, and what was typed for it.
   private func startAnew(_ next: Step) {
-    if let reset {
-      form.email = reset.link.email
-      form.server = reset.link.server.absoluteString
+    let link = flow.reset?.link
+    back(to: next)
+    if let link {
+      flow.form.email = link.email
+      flow.form.server = link.server.absoluteString
     }
-    forgetReset()
-    go(next)
-  }
-
-  func forgetReset() {
-    reset = nil
-    newOne = ""
-    key = ""
-    form.code = ""
   }
 }
 
@@ -341,11 +339,8 @@ struct RevokedPage: View {
   @Environment(Session.self) private var session
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 16) {
-        Text("Your new password is set").type(Typography.title).foregroundStyle(Tone.foreground)
-          .accessibilityAddTraits(.isHeader)
-          .padding(.top, 32)
+    NavigationStack {
+      FormPage(String(localized: "Your new password is set")) {
         FormText(
           "The password reset removed ways into your account that someone else may have added.")
         FormCard {
@@ -365,12 +360,7 @@ struct RevokedPage: View {
         }
         WideButton("Done", action: done).accessibilityIdentifier("revoked done")
       }
-      .padding(.horizontal, 16)
-      .padding(.bottom, 20)
-      .frame(maxWidth: 480)
-      .frame(maxWidth: .infinity)
     }
-    .background(Tone.ground.ignoresSafeArea())
   }
 
   private func line(_ words: LocalizedStringKey) -> some View {
