@@ -332,6 +332,22 @@ describe('a drawing that waits', () => {
     expect(undos).toEqual([]);
   });
 
+  it('goes up once when a sync sent it before its own save came to it', async () => {
+    const drop = db.drafts.delete.bind(db.drafts);
+    let sync: ReturnType<typeof drop> | undefined;
+    vi.spyOn(db.drafts, 'delete').mockImplementation((key) => {
+      const first = !sync;
+      sync ??= drop(key).then(() => sendWaitingDrawings(never));
+      return first ? sync : drop(key);
+    });
+    await openDrawing(owner(), null);
+    expect(puts).toHaveLength(1);
+    expect(said).toEqual(['Drawing attached']);
+    expect(undos).toEqual([]);
+    expect(await filesOf(task)).toHaveLength(1);
+    expect(await countWaiting(db)).toBe(0);
+  });
+
   it('is attached after a restart too, and an edit of it saved, with Undo', async () => {
     await drawOffline();
     restart();

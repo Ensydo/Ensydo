@@ -363,8 +363,10 @@ async function deliver(
       // (Logged out, or into another account, meanwhile: it stays kept with its own.)
       if (app.engine !== engine) return false;
       const stored = memory ? null : await readPending(key);
-      const kept = stored?.p ?? direct?.p;
-      const json = stored ? await stored.json.text() : direct?.json;
+      // (Kept here and gone: a sync has sent it already, whole, since it was kept.)
+      const unkept = direct?.kept ? undefined : direct;
+      const kept = stored?.p ?? unkept?.p;
+      const json = stored ? await stored.json.text() : unkept?.json;
       if (!kept || json === undefined) return false;
       let owner = await ownerNow(engine, adopted.get(key) ?? kept.owner);
       if (!owner) {
