@@ -107,6 +107,27 @@ public struct NoteText: Hashable, Sendable {
     return try? JSONDecoder().decode(Edited.self, from: Data(json.utf8)).markdown
   }
 
+  /// The links written in it, each once, by their words.
+  public func links(linking tasks: [LinkedTask]) -> [Piece] {
+    let lines = blocks.flatMap { block in
+      switch block {
+      case .line(let line): [line]
+      case .table(let table): table.cells.flatMap(\.lines)
+      }
+    }
+    var out: [Piece] = []
+    for piece in lines.flatMap({ $0.pieces(linking: tasks) }) where piece.url != nil && !piece.picture {
+      if let last = out.last, last.url == piece.url {
+        // Its words have several looks.
+        out[out.count - 1] = Piece(text: last.text + piece.text, marks: [], url: piece.url)
+      } else {
+        out.append(Piece(text: piece.text, marks: [], url: piece.url))
+      }
+    }
+    var seen: Set<URL?> = []
+    return out.filter { seen.insert($0.url).inserted }
+  }
+
   static func name(_ server: URL?) -> String { server?.absoluteString ?? "" }
 
   private static func blocks(_ rows: [Row]) -> [Block] {

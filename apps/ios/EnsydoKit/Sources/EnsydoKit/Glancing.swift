@@ -102,14 +102,7 @@ extension Session {
   /// has the task, not in the trash.
   public func shows(_ id: String, of store: String) async -> Bool {
     guard phase == .open, kept?.store == store, Self.isId(id) else { return false }
-    let model = ScreenModel<TaskCard>(.task(id), hub)
-    let running = Task { await model.run() }
-    defer { running.cancel() }
-    let end = ContinuousClock.now + .seconds(5)
-    while case .loading = model.shown, .now < end, !Task.isCancelled {
-      try? await Task.sleep(for: .milliseconds(10))
-    }
-    guard case .model(let card) = model.shown else { return false }
+    guard let card = await hub.once(.task(id), as: TaskCard.self).model else { return false }
     return card.trashed != true && phase == .open && kept?.store == store
   }
 
