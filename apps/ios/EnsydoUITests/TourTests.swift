@@ -2297,6 +2297,15 @@ nonisolated final class TourTests: XCTestCase {
       look(1)
     }
 
+    // It ends right under its last row (once the status bar's height was left empty there).
+    let last = app.buttons["no date"]
+    see(last, "the small When")
+    let bottom = app.windows.firstMatch.frame.maxY
+    let snug = NSPredicate { _, _ in bottom - last.frame.maxY < 90 }
+    XCTAssertEqual(
+      XCTWaiter().wait(for: [expectation(for: snug, evaluatedWith: nil)], timeout: 5),
+      .completed, "the small When has \(bottom - last.frame.maxY) points under its last row")
+
     // Pulled down with a date in its field: it's as it was.
     type("someday")
     closeSheet(app, "When")
