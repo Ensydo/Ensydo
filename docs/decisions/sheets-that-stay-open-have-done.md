@@ -16,8 +16,9 @@
 - **One component per platform:** `SheetDone` (`ui/SheetMenu.kt`, `Look/PickRows.swift`,
   `components/app/SheetDone.svelte`).
 
-- **Nothing stands between the title and Done.** Show all, Hide all and Configure are the first row
-  under the title.
+- **Nothing stands between the title and Done.** Show all, Hide all and Configure, where they stood
+  there (iPhone, web), are the first row under the title. Android's routines keep theirs in the line at
+  the foot that says how many are hidden.
 
   **Why:** in German, or in large letters, the three don't fit side by side on a small phone, and the
   text shouldn't shrink for it.
