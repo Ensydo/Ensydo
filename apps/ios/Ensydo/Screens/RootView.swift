@@ -450,7 +450,7 @@ private struct Tabs: View {
       await openHomeAction()
     }
     .environment(stack)
-    .environment(\.openURL, OpenURLAction { opened($0) })
+    .modifier(Links(opened: opened, arrived: openLink))
     // @feature:feedback.crash-report
     .task(id: tellsCrash) {
       guard tellsCrash, let prefs = session.settings.shown.model?.prefs else { return }
@@ -503,15 +503,110 @@ private struct Tabs: View {
     else { return .systemAction }
     Task {
       switch await session.target(of: url) {
-      case .task(let id): card.task = .init(id: id)
-      case .list(let id):
-        guard let list = session.browse.shown.model?.anyPlace(id) else { return openURL(url) }
-        card.task = nil
-        ways.open(.list(list))
-      case nil: openURL(url)
+      case .leads(let to):
+        if let task = to.task {
+          card.open(task, comment: to.comment)
+        } else if let view = to.view {
+          let hidden = await hidden(to)
+          card.task = nil
+          show(view, hidden: hidden)
+        }
+      case .unknown: session.sayLinkUnknown()
+      case .elsewhere, .late: openURL(url)
       }
     }
     return .handled
+  }
+
+  /// To the view a link leads to.
+  // @feature:views.url-links
+  private func show(_ view: LinkTarget.View, hidden: Browse.Place? = nil, under task: Bool = false) {
+    let browse = session.browse.shown.model
+    func page(_ place: Place?) {
+      guard let place else {
+        // The task's card opens all the same.
+        if !task { session.sayLinkUnknown() }
+        return
+      }
+      ways.tab = .browse
+      ways.pages[.browse] = []
+      ways.open(place)
+    }
+    switch view {
+    case .inbox:
+      ways.pages[.inbox] = []
+      ways.go(.inbox)
+    case .page(let to):
+      ways.pages[Ways.opening(.page(to)).tab] = []
+      ways.go(.page(to))
+    case .list(let id): page((browse?.anyPlace(id) ?? hidden).map(Place.list))
+    case .filter(let id): page(browse?.filters.first { $0.id == id }.map(Place.filter))
+    case .tag(let tag): page(.tag(tag))
+    case .settings(let section): ways.start = .settings(SettingsPage(rawValue: section) ?? .all)
+    case .routine(let id):
+      ways.go(.page(.routines))
+      routine.open(id)
+    }
+  }
+
+  /// The list a link leads to, when Browse doesn't show it.
+  private func hidden(_ to: LinkTarget) async -> Browse.Place? {
+    guard case .list(let id) = to.view, session.browse.shown.model?.anyPlace(id) == nil else { return nil }
+    return await session.hiddenList(id)
+  }
+
+  /// The app was opened with a link: its view, and its task's card over that. What's open goes
+  /// first; something half written keeps the link waiting until it's done.
+  // @feature:views.url-links
+  private func openLink() async {
+    guard let url = HomeActions.shared.link, session.browse.shown.model != nil, !session.hasUnsaved
+    else { return }
+    var answer = LinkAnswer.late
+    while answer == .late, !Task.isCancelled { answer = await session.target(of: url) }
+    if Task.isCancelled { return }
+    guard case .leads(let to) = answer else {
+      HomeActions.shared.link = nil
+      // A page only the web has: iOS opens the app's own links in the browser when the app asks.
+      if answer == .unknown { session.sayLinkUnknown() } else { openURL(url) }
+      return
+    }
+    let hidden = await hidden(to)
+    // Something may have been written meanwhile: then it waits.
+    if Task.isCancelled || session.hasUnsaved { return }
+    let stays = to.task != nil && card.task?.id == to.task
+    if !stays {
+      let wasCovered = covered || card.event != nil
+      (card.task, card.held, card.day, card.event) = (nil, nil, nil, nil)
+      (routine.routine, routine.new, ways.start) = (nil, nil, nil)
+      // One sheet has to be gone before the next can come.
+      if wasCovered { try? await Task.sleep(for: .milliseconds(600)) }
+      if Task.isCancelled { return }
+    }
+    HomeActions.shared.link = nil
+    if let view = to.view { show(view, hidden: hidden, under: to.task != nil) }
+    if let task = to.task { card.open(task, comment: to.comment) }
+  }
+
+  /// The links tapped in the app, and the one it was opened with.
+  private struct Links: ViewModifier {
+    let opened: (URL) -> OpenURLAction.Result
+    let arrived: () async -> Void
+    @Environment(Session.self) private var session
+
+    private struct Ask: Equatable {
+      let link: URL?
+      let ready, unsaved: Bool
+    }
+
+    func body(content: Content) -> some View {
+      content
+        .task(
+          id: Ask(
+            link: HomeActions.shared.link, ready: session.browse.shown.model != nil,
+            unsaved: session.hasUnsaved)
+        ) { await arrived() }
+        .environment(\.openURL, OpenURLAction { opened($0) })
+    }
   }
 
   /// What was tapped on the card of news, or on its notification.

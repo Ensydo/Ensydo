@@ -7,6 +7,9 @@ struct CommentsView: View {
   let card: TaskCard
   /// Counts up: the next one is to be typed.
   var writing = 0
+  /// The one a link led to.
+  var lit: String?
+  @AccessibilityFocusState private var spoken: String?
   @Environment(Session.self) private var session
   @Environment(\.scenePhase) private var scene
   /// Those new when the card opened keep their dot after they're marked read.
@@ -24,16 +27,74 @@ struct CommentsView: View {
       ForEach(card.comments) { comment in
         CommentRow(
           comment: comment, task: card.code, linked: card.linked,
-          new: comment.unread || fresh.contains(comment.id))
+          new: comment.unread || fresh.contains(comment.id)
+        )
+        .background {
+          Tone.primary.opacity(lit == comment.id ? 0.12 : 0)
+            .clipShape(.rect(cornerRadius: Corner.tile, style: .continuous)).padding(-8)
+        }
+        .accessibilityFocused($spoken, equals: comment.id)
       }
       Composer(card: card, writing: writing)
     }
+    .onChange(of: lit) { if let lit { spoken = lit } }
     // @feature:comments.unread
     .task(id: Read(upTo: card.readUpTo, active: scene == .active)) {
       guard scene == .active, let upTo = card.readUpTo else { return }
       fresh.formUnion(card.comments.filter(\.unread).map(\.id))
       session.read(commentsOn: card.id, upTo: upTo)
     }
+  }
+}
+
+/// Brings the card to the comment a link asked for and lights it. One that isn't there yet may still
+/// come from the server: it's waited for, a minute at most.
+// @feature:comments.links
+struct Aiming: ViewModifier {
+  let card: TaskCard
+  let scroller: ScrollViewProxy
+  @Binding var whole: Bool
+  @Binding var lit: String?
+  @Environment(OpenCard.self) private var open
+  @Environment(\.accessibilityReduceMotion) private var still
+
+  private struct Ask: Equatable {
+    let aim: OpenCard.Aim?
+    let comment: String?
+  }
+
+  private var ask: Ask {
+    let aim = open.aim.flatMap { $0.task == card.id ? $0 : nil }
+    return Ask(aim: aim, comment: aim.flatMap { aim in card.comments.first { $0.code == aim.code }?.id })
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .task(id: ask) { await go(ask) }
+      .task(id: lit) {
+        guard lit != nil else { return }
+        try? await Task.sleep(for: .seconds(2))
+        if !Task.isCancelled { withAnimation(.easeOut(duration: 0.6)) { lit = nil } }
+      }
+      .onDisappear { if open.aim?.task == card.id { open.aim = nil } }
+  }
+
+  private func go(_ ask: Ask) async {
+    guard ask.aim != nil else { return }
+    guard let comment = ask.comment else {
+      try? await Task.sleep(for: .seconds(60))
+      if !Task.isCancelled { open.aim = nil }
+      return
+    }
+    // The card arrives and grows first: then the comment stays where it's brought.
+    whole = true
+    try? await Task.sleep(for: .milliseconds(600))
+    if Task.isCancelled { return }
+    withAnimation(still ? nil : .snappy) {
+      scroller.scrollTo(comment, anchor: .center)
+      lit = comment
+    }
+    open.aim = nil
   }
 }
 
@@ -73,7 +134,7 @@ private struct CommentRow: View {
             Text("New").type(Typography.xs).foregroundStyle(Tone.primaryText)
           }
           Spacer(minLength: 0)
-          if edited == nil, comment.own || link != nil { menu }
+          if edited == nil, comment.own || link != nil || !links.isEmpty { menu }
         }
         .frame(minHeight: 20)
         if edited != nil {
@@ -95,6 +156,32 @@ private struct CommentRow: View {
     .unsaved(edited?.changed ?? false)
   }
 
+  /// Those written in it, each once.
+  private var links: [NoteText.Piece] {
+    guard comment.body.contains("://") || comment.body.contains("www."),
+      let note = NoteText(comment.body, server: session.server)
+    else { return [] }
+    return note.links(linking: linked)
+  }
+
+  // @feature:comments.links
+  @ViewBuilder private var copies: some View {
+    let links = links
+    if links.count == 1, let url = links[0].url {
+      Button { UIPasteboard.general.url = url } label: {
+        Label { Text("Copy link in this comment") } icon: { Icon.link.image() }
+      }
+    } else if !links.isEmpty {
+      Menu {
+        ForEach(links, id: \.url) { link in
+          Button(link.text) { UIPasteboard.general.url = link.url }
+        }
+      } label: {
+        Label { Text("Copy a link in this comment") } icon: { Icon.link.image() }
+      }
+    }
+  }
+
   // @feature:comments.reply-edit-delete
   private var menu: some View {
     Menu {
@@ -103,6 +190,7 @@ private struct CommentRow: View {
           Label { Text("Copy link to this comment") } icon: { Icon.link.image() }
         }
       }
+      copies
       if comment.own {
         Button {
           edited = Typed(comment.body)

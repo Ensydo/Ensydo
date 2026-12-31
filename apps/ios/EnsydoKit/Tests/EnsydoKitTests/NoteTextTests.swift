@@ -98,6 +98,18 @@ import Testing
     #expect(NoteText.columns(wanted: [90, 90, 90], least: 60, room: 100) == [60, 60, 60])
   }
 
+  // @feature:comments.links
+  @Test func itsLinksAreListedOnce() throws {
+    let note = try #require(
+      NoteText(
+        "See [the **big** map](https://x.org/map) and https://example.com/a\n\n- https://example.com/a",
+        server: server))
+    let links = note.links(linking: [])
+    #expect(links.map(\.url?.absoluteString) == ["https://x.org/map", "https://example.com/a"])
+    #expect(links.first?.text == "the big map")
+    #expect(try #require(NoteText("No link", server: server)).links(linking: []).isEmpty)
+  }
+
   @Test func plainWordsStayAsTheyAre() throws {
     #expect(try lines("One\nTwo").map(\.text) == ["One\nTwo"])
     #expect(NoteText("", server: nil)?.blocks.allSatisfy { if case .line(let l) = $0 { l.text.isEmpty } else { false } } == true)
