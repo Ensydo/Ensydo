@@ -159,6 +159,59 @@ for _ in $(seq 1 30); do
 done
 "${cli[@]}" ls 2>/dev/null | grep -F "Renamed on the phone" | grep -q "start 20" || { echo "the CLI never saw the phone's start date" >&2; "${cli[@]}" ls >&2 || true; exit 1; }
 
+# The keyboard closed on a card stays closed after its ⋯ moved the task, and Undo can be tapped, not a
+# key over it (OUMnxrsm).
+# (On a phone without keys of its own: with some the field keeps the focus, on purpose.)
+# @feature:tasks.move
+as_root
+no_keys || { echo "the emulator keeps its hardware keyboard" >&2; exit 1; }
+"${cli[@]}" list add "Errands"
+"${cli[@]}" add "Moved with the keyboard closed"
+see "Moved with the keyboard closed" 150
+# (The message stays as long as this emulator needs to find its Undo.)
+adb shell settings put secure accessibility_interactive_ui_timeout_ms 60000
+id=$(task_id "Moved with the keyboard closed") || true
+[ -n "$id" ] || { echo "no row for the task to move" >&2; exit 1; }
+tap "task-$id"
+tap notes-row-0
+keyboard_up || { echo "no keyboard in the notes" >&2; exit 1; }
+type_text "Two stamps"
+hide_keyboard
+tap detail-more
+tap menu-move
+tap Errands
+# (The menu goes back to its first page; the message is in the window behind it.)
+see menu-delete
+for _ in $(seq 1 5); do
+  look
+  grep -q 'resource-id="more-menu"' "$OUT/ui.xml" || break
+  # (Back would close a keyboard that came back, and hide what this looks for.)
+  keyboard_now && break
+  adb shell input keyevent KEYCODE_BACK
+  sleep 1
+done
+if keyboard_up 5; then
+  shot 03c-keyboard-back
+  echo "the keyboard closed on the card came back after its menu" >&2
+  exit 1
+fi
+see "Moved to Errands"
+shot 03c-moved-keyboard-closed
+tap undo-toast-undo
+undone=
+for _ in $(seq 1 30); do
+  "${cli[@]}" ls Errands 2>/dev/null | grep -qF "Moved with the keyboard closed" || { undone=1 && break; }
+  sleep 2
+done
+[ -n "$undone" ] || { echo "Undo didn't take the move back" >&2; exit 1; }
+cli_sees "Moved with the keyboard closed"
+id=$("${cli[@]}" ls --json | python3 -c 'import json, sys
+print(next(t["id"] for t in json.load(sys.stdin) if t["title"] == "Moved with the keyboard closed"))')
+"${cli[@]}" show "$id" | grep -qF "Two stamps" || { echo "the notes aren't what was typed:" >&2; "${cli[@]}" show "$id" >&2; exit 1; }
+adb shell settings delete secure accessibility_interactive_ui_timeout_ms
+# (The card closed with the Undo: the task it showed is gone from Errands.)
+see new-task
+
 # 3. Another device's change reaches the app's next cold start; each start is timed from the
 # process's start to the last opened list painted (MainActivity's EnsydoStart line).
 "${cli[@]}" add "Second from the CLI"

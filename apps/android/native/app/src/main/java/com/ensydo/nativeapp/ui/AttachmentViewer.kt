@@ -200,6 +200,7 @@ fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Un
     shown?.let { v ->
         // @feature:attachments.edit-picture
         val editor = editing?.takeIf { it.of === v }
+        OwnWindow()
         Dialog(
             // Back leaves the editor first, asking when there are edits.
             onDismissRequest = {
