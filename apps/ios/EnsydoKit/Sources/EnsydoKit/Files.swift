@@ -114,6 +114,7 @@ public struct CommentFiles: Hashable, Sendable {
   /// What an import brought, on its way up one at a time; and how often each went again by itself.
   @ObservationIgnored private var brought: [Upload] = []
   @ObservationIgnored private var goingUp = false
+  @ObservationIgnored private var bringing = false
   @ObservationIgnored private var tries: [String: Int] = [:]
   /// Told which plaintext files a transfer that ended had open.
   @ObservationIgnored var onEnded: (@MainActor ([String]) -> Void)?
@@ -485,11 +486,16 @@ public struct CommentFiles: Hashable, Sendable {
     kept: (Int) -> Void
   ) async -> Int {
     var failed = 0
+    bringing = true
+    tellBusy()
     for (i, one) in all.enumerated() {
       guard !forgotten else { break }
       let here = (uploads + brought).contains { $0.item == one.item && $0.importedAt == one.addedAt }
       if !here {
-        if let file = await unpacked(one, write) {
+        let file = await unpacked(one, write)
+        // Locked meanwhile: it's offered at the next start.
+        guard !forgotten else { break }
+        if let file {
           brought.append(
             Upload(id: UUID().uuidString, item: one.item, file: file, importedAt: one.addedAt))
         } else {
@@ -498,6 +504,7 @@ public struct CommentFiles: Hashable, Sendable {
       }
       kept(i + 1)
     }
+    bringing = false
     tellBusy()
     Task { await goUp() }
     return failed
@@ -616,7 +623,7 @@ public struct CommentFiles: Hashable, Sendable {
 
   private func tellBusy() {
     let now =
-      goingUp || !brought.isEmpty || uploads.contains { $0.problem == nil }
+      bringing || goingUp || !brought.isEmpty || uploads.contains { $0.problem == nil }
       || comments.values.contains(where: \.sending)
     guard now != busy else { return }
     busy = now
@@ -629,6 +636,7 @@ public struct CommentFiles: Hashable, Sendable {
     if upload.importedAt != nil {
       brought.append(
         Upload(id: UUID().uuidString, item: upload.item, file: upload.file, importedAt: upload.importedAt))
+      tellBusy()
       Task { await goUp() }
       return
     }

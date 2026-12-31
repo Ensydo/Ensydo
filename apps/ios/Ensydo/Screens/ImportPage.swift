@@ -47,6 +47,8 @@ struct ImportSourcePage: View {
     .settingsList()
     .scrollDismissesKeyboard(.interactively)
     .unsaved(source == .pasted && !session.importer.text.isEmpty)
+    // The page's, not a row's: those go as they scroll away.
+    .onDisappear { if source == .keep { session.importer.closeKeep() } }
   }
 }
 

@@ -234,6 +234,15 @@ struct KeepImportTests {
     #expect(stand.sent.count == 5)
   }
 
+  @Test func lockedWhileTheyreKeptItIsntBusyForever() async throws {
+    let stand = FilesTests.Stand(folder)
+    let files = try #require(stand.files)
+    var busy: [Bool] = []
+    files.onBusy = { busy.append($0) }
+    _ = await files.bring([1, 2].map(attach), { try KeepImportTests.write($0, $1) }) { _ in files.forget() }
+    #expect(busy.first == true && !files.busy && files.behind == 0 && stand.sent.isEmpty)
+  }
+
   @Test func oneTheServerRefusesDoesntHoldUpTheOthers() async throws {
     let stand = FilesTests.Stand(folder)
     let files = try #require(stand.files)
