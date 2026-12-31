@@ -236,8 +236,11 @@ import com.ensydo.nativeapp.core.CoreDied
 import com.ensydo.nativeapp.core.CoreLibrary
 import com.ensydo.nativeapp.core.rust
 import com.ensydo.nativeapp.core.Kept
+import com.ensydo.nativeapp.core.PasskeyCeremony
+import com.ensydo.nativeapp.core.ServerFound
 import com.ensydo.nativeapp.ui.Icons
 import com.ensydo.nativeapp.core.StartMarks
+import com.ensydo.nativeapp.core.lookForServer
 import com.ensydo.nativeapp.screens.list.deviceLook
 import com.ensydo.nativeapp.screens.list.listKey
 import com.ensydo.nativeapp.screens.list.listWindow
@@ -257,6 +260,7 @@ import uniffi.ensydo_core_uniffi.markdownSerialize
 import uniffi.ensydo_core_uniffi.resetLink
 import uniffi.ensydo_core_uniffi.loginRedirect
 import java.io.File
+import com.ensydo.shared.Passkeys
 
 enum class Phase { Starting, SignedOut, Ready }
 
@@ -292,6 +296,8 @@ data class UiState(
     val syncNoticeClosed: Boolean = false,
     /** The server of the signed-in browser whose Play link installed the app: its sign-in offers Continue with the browser first. */
     val fromBrowser: String? = null,
+    /** The browser was asked to sign this app in: its page shows, until that's done or left ([AppViewModel.leaveBrowser]). */
+    val browserAsked: Boolean = false,
     /** The question whether to share anonymous usage statistics shows (the core's `usage` said it's due), until it's answered. */
     val usageOffer: Boolean = false,
     /** The start screen's restore is in where sync is sold: Start syncing is offered once, until it's tapped or closed (the web's `offerSyncAfterRestore`). */
@@ -367,7 +373,7 @@ data class UiState(
     val browse: BrowseModel? = null,
     /** A list page has its first content (the core's list screen is Ready). */
     val pagePainted: Boolean = false,
-    /** The sign-in sheet creates an account (its "Create account" mode). */
+    /** Signing in creates an account (its "Create account" mode). */
     val signingUp: Boolean = false,
     /** Sign-up's second step: the code mailed to this address. */
     val signUpCodeTo: String? = null,
@@ -1619,7 +1625,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             val store = rust { SqliteStore.open(dbPath(), key, DeviceKeys.random32()) }
             StartMarks.mark("store")
             val h = Http(server, token)
-            (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listening(h), Transfers.of(getApplication(), h), ::isOnline, PasskeyHost) to h).also { (d, _) ->
+            (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listening(h), Transfers.of(getApplication(), h), ::isOnline, passkeyHost(h)) to h).also { (d, _) ->
                 ReminderActions.live = reminderActions
                 unclaimed.set(d)
                 if (cleared) closeUnclaimed()
@@ -1809,6 +1815,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (state.phase != Phase.SignedOut || state.signingIn || flow != null) return
         state = state.copy(signingIn = true, signInError = null)
         viewModelScope.launch {
+            offerGone()
             if (!asItIs) {
                 // The kept move read again: one that didn't open at the start may now.
                 localMove.load()
@@ -2382,8 +2389,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         /** Settings › Account › Passkeys' flows ([passkeySettings]). */
         data class Passkey(val action: PasskeyAction) : Flow
 
-        /** Signing in with a passkey on [server] (the sign-in sheet's). */
-        data class PasskeySignIn(val server: String) : Flow
+        /** Signing in with a passkey on [server] (the log-in's). */
+        data class PasskeySignIn(
+            val server: String,
+            /** Offered by itself as the log-in opened ([offerPasskey]), and none picked yet: how it ends isn't said. */
+            val offered: Boolean = false,
+        ) : Flow
 
         /** A reset link's data opened with a passkey (`resetPasskey`). */
         data object ResetPasskey : Flow
@@ -2539,6 +2550,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     @VisibleForTesting
     internal fun signedIn(f: Flow.SignIn, note: AccountNote) {
+        // What the browser started goes on here (one that failed: its page says so).
+        if (state.browserAsked && note !is AccountNote.Failed) state = state.copy(browserAsked = false)
         // @feature:account.unlock-recovery-key
         if (note is AccountNote.NeedsRecoveryKey) {
             // Signed in on the core, which keeps the session until the recovery key opens the data.
@@ -2746,6 +2759,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** [listener] for a core whose requests [http] sends: a sync the server refused is told with the session it was for. */
     private fun listening(http: Http): DriverListener = object : DriverListener by listener {
+        // Of a core that gave way to another (a passkey offered while a password was typed): not that one's answer.
+        override fun onAccount(note: AccountNote) {
+            viewModelScope.launch { if (http === this@AppViewModel.http) accountDone(note) }
+        }
+
         override fun onSync(note: SyncNote) {
             listener.onSync(note)
             if (note is SyncNote.Failed && note.call == "sync" && BackgroundSync.endedSession(note.error)) viewModelScope.launch { sessionRefused(http) }
@@ -4726,6 +4744,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val e = email.trim()
         val at = now()
         viewModelScope.launch {
+            offerGone()
             closeDriver()
             val device = withContext(Dispatchers.IO) {
                 // (The old app kept them by the address in small letters.)
@@ -4806,7 +4825,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     private fun sendDropSignIn() {
         val d = driver ?: return signInDropped()
-        state = state.copy(signingIn = true, signInError = null)
+        state = state.copy(signingIn = true, signInError = null, recoverKey = null, linkShown = null)
         flow = Flow.DropSignIn
         val at = now()
         if (!d.send { event("account", "dropSignIn").put("now", at) }) {
@@ -5011,6 +5030,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         state = state.copy(signingIn = true, signInError = null, twoStep = false, forgotAdmin = false)
         val at = now()
         viewModelScope.launch {
+            offerGone()
             closeDriver()
             val s = typedServer(server)
             val d = openCore(s, null) ?: return@launch
@@ -5020,11 +5040,86 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
     }
 
+    /** The passkey offer that still stands: until something else is done ([dropOffer]) or a later one replaces it. */
+    private var offer: Any? = null
+
+    /** The offer's core opening: another one waits for it, so there are never two over one store. */
+    private var offerOpening: Job? = null
+
+    /**
+     * The log-in opened: a passkey of [server]'s that this phone has offers itself (the system's sheet,
+     * `immediate`: without one nothing shows). It keeps nobody waiting: the fields can be typed in
+     * meanwhile, which drops it, and until a passkey is picked it ends without a word.
+     */
+    // @feature:account.login-passkey
+    fun offerPasskey(server: String) {
+        if (state.keptLocal || state.localMoving || state.session != null || state.signingIn || server.isBlank()) return
+        if (state.join != null || state.reset != null || state.forgot != null || state.recoveryKey != null) return
+        if (flow != null || handoff != null || twoStep != null || recovering != null || !Passkeys.available()) return
+        val mine = Any()
+        offer = mine
+        val at = now()
+        val before = offerOpening
+        offerOpening = viewModelScope.launch {
+            before?.join()
+            if (offer !== mine) return@launch
+            closeDriver()
+            val s = typedServer(server)
+            val d = openCore(s, null) ?: return@launch
+            if (offer !== mine) return@launch closeDriver()
+            flow = Flow.PasskeySignIn(s, offered = true)
+            val host = serverHost()
+            d.send { event("account", "passkeySignIn").put("now", at).put("serverHost", host).put("immediate", true) }
+        }
+    }
+
+    /** Something else is done than taking the offered passkey: it's gone, unless one was picked already. */
+    fun dropOffer() {
+        offer = null
+        if ((flow as? Flow.PasskeySignIn)?.offered != true) return
+        flow = null
+        PasskeyHost.takeBackOffer()
+        closeDriver()
+    }
+
+    /** [dropOffer], and its core is out of the way of the next one. */
+    private suspend fun offerGone() {
+        dropOffer()
+        offerOpening?.join()
+        offerOpening = null
+    }
+
+    /** The passkey ceremonies of the core over [http]: once an offered one is picked, the sign-in runs as a tapped one's does. */
+    private fun passkeyHost(http: Http) = PasskeyCeremony { op, answer ->
+        PasskeyHost.run(op) { a ->
+            if (op.optBoolean("immediate") && runCatching { JSONObject(a).optString("answer") }.getOrNull() == "passkey") {
+                viewModelScope.launch {
+                    val f = flow as? Flow.PasskeySignIn
+                    if (http === this@AppViewModel.http && f?.offered == true) {
+                        flow = f.copy(offered = false)
+                        state = state.copy(signingIn = true, signInError = null)
+                    }
+                }
+            }
+            answer(a)
+        }
+    }
+
+    /** Whether an Ensydo server answers at the address typed for another one ([typedServer]), asked before it's used. */
+    suspend fun findServer(typed: String): ServerFound = withContext(Dispatchers.IO) { lookForServer(typed, ::isOnline) }
+
+    /** Back from the browser's page: what's finished there still signs this app in. */
+    fun leaveBrowser() {
+        if (state.signingIn) return
+        state = state.copy(browserAsked = false, signInError = null)
+    }
+
     /** A passkey's sign-in ended: kept as a password's is; closing the passkey sheet says nothing. */
     private fun passkeySignedIn(f: Flow.PasskeySignIn, note: AccountNote) {
-        if (note is AccountNote.Failed && note.code == "cancelled") {
+        if (note is AccountNote.Failed && (f.offered || note.code == "cancelled")) {
             closeDriver()
-            state = state.copy(signingIn = false, signInError = null)
+            // (One only offered said nothing before, and takes away nothing that was said.)
+            if (!f.offered) state = state.copy(signingIn = false, signInError = null)
             return
         }
         signedIn(Flow.SignIn(f.server, (note as? AccountNote.SignedIn)?.email.orEmpty()), note)
@@ -5037,7 +5132,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private var handoff: Pair<Driver, String>? = null
 
     /**
-     * The sign-in sheet's "Continue with the browser" (the web's `startHandoff`): the system browser
+     * The log-in's "Use the browser" (the web's `startHandoff`): the system browser
      * opens the server's /app-signin, which asks there, once signed in and unlocked, to sign this
      * app in; it comes back by [openLink] with the redirect.
      */
@@ -5047,9 +5142,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // Signed in already (or a local profile in use): nothing for the browser to sign in.
         if (state.session != null || state.signingIn || server.isBlank()) return
         twoStep = null
-        state = state.copy(signingIn = true, signInError = null, twoStep = false, forgotAdmin = false)
+        state = state.copy(signingIn = true, signInError = null, twoStep = false, forgotAdmin = false, browserAsked = true)
         val at = now()
         viewModelScope.launch {
+            offerGone()
             closeDriver()
             handoff = null
             val s = typedServer(server)
@@ -5099,7 +5195,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /**
      * A redirect with no sign-in waiting for it: signed in, a toast; signed out, the sheet says to
-     * try again; with a local profile kept here, nothing (no sign-in sheet over it).
+     * try again; with a local profile kept here, nothing (no log-in over it).
      */
     private fun handoffExpired() {
         if (state.session != null) {
@@ -5161,6 +5257,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
         val at = now()
         viewModelScope.launch {
+            offerGone()
             closeDriver()
             val d = openCore(s, null) ?: return@launch
             flow = Flow.Methods
@@ -5419,6 +5516,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             join = Join(server, token),
             // (The invitation names the server now.)
             fromBrowser = null,
+            browserAsked = false,
             signingUp = true,
             signingIn = true,
             signInError = null,
@@ -5429,6 +5527,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // A local profile's tasks wait: this one is kept with them for a restart, in place of one kept before.
         localMove.keepInvite(MoveInvite(server, token))
         val at = now()
+        offerGone()
         closeDriver()
         val d = openCore(server, null) ?: return
         flow = Flow.Invitation
@@ -5610,6 +5709,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         state = state.copy(signingIn = true, signInError = null, forgotAdmin = false, twoStep = false)
         val at = now()
         viewModelScope.launch {
+            offerGone()
             closeDriver()
             val d = openCore(s, null) ?: return@launch
             flow = Flow.ForgotMethods(s, email.trim())
@@ -5714,6 +5814,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             reset = Reset(server, token, email),
             forgot = null,
             forgotAdmin = false,
+            browserAsked = false,
             join = null,
             signingUp = false,
             signingIn = true,
@@ -5721,6 +5822,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             signUpCodeTo = null,
             twoStep = false,
         )
+        offerGone()
         closeDriver()
         openCore(server, null) ?: return
         sendCheckReset(null)

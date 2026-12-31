@@ -6,10 +6,7 @@ import android.os.Build
 import android.os.PersistableBundle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,8 +32,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.PrimaryButton
-import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.AuthPage
+import com.ensydo.nativeapp.ui.PAGE_INSET
+import com.ensydo.nativeapp.ui.PagePrimary
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
@@ -44,7 +42,6 @@ import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.FieldGroup
-import com.ensydo.nativeapp.ui.SheetText
 import com.ensydo.nativeapp.ui.TextAction
 import kotlinx.coroutines.launch
 import uniffi.ensydo_core_uniffi.DeviceLink
@@ -148,71 +145,77 @@ class DeviceLinkActions(val onNew: () -> Unit = {}, val onBack: () -> Unit = {})
 /**
  * This phone waits for an unlocked device (the web's DeviceLinkPanel on the unlock screen): the
  * QR code to scan, dark on white in both themes, and its link to copy (marked sensitive: it holds
- * the secret). Its sheet is kept out of screenshots while it's shown (App.kt, `secure`).
+ * the secret). The page is kept out of screenshots (SignInPages).
  */
 // @feature:account.unlock-other-device
 @Composable
-internal fun ColumnScope.DeviceLinkBody(shown: LinkShown, actions: DeviceLinkActions) {
-    val c = LocalColors.current
+internal fun DeviceLinkBody(shown: LinkShown, actions: DeviceLinkActions) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var copied by remember(shown.url) { mutableStateOf(false) }
-    SheetHead(stringResource(R.string.link_title), lines = 3)
-    SheetText(stringResource(R.string.link_desc))
-    when (shown.phase) {
-        LinkPhase.Asking, LinkPhase.Waiting -> {
-            val url = shown.url
-            FieldGroup {
-                QrBox(shown.qr, Modifier.align(Alignment.CenterHorizontally))
-                Txt(
-                    stringResource(R.string.link_waiting),
-                    Type.meta,
-                    c.mutedForeground,
-                    Modifier.align(Alignment.CenterHorizontally).testTag("device-link-waiting"),
-                    maxLines = atLarge(),
-                    align = TextAlign.Center,
-                )
-                TextAction(
-                    stringResource(if (copied) R.string.link_copied else R.string.link_copy),
-                    "device-link-copy",
-                    Modifier.align(Alignment.CenterHorizontally),
-                    enabled = url != null,
-                    // Neutral: colour is kept for what means something (an error).
-                    color = if (url != null) c.foreground else c.mutedForeground,
-                ) {
-                    url ?: return@TextAction
-                    val clip = ClipData.newPlainText("", url).apply {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+    AuthPage(
+        stringResource(R.string.link_title),
+        "device-link-page",
+        actions.onBack,
+        backTag = "device-link-back",
+        sub = stringResource(R.string.link_desc),
+        foot = {
+            if (shown.phase != LinkPhase.Asking && shown.phase != LinkPhase.Waiting) PagePrimary(stringResource(R.string.link_new), "device-link-new", onClick = actions.onNew)
+        },
+    ) {
+        val c = LocalColors.current
+        when (shown.phase) {
+            LinkPhase.Asking, LinkPhase.Waiting -> {
+                val url = shown.url
+                FieldGroup {
+                    QrBox(shown.qr, Modifier.align(Alignment.CenterHorizontally))
+                    Txt(
+                        stringResource(R.string.link_waiting),
+                        Type.meta,
+                        c.mutedForeground,
+                        Modifier.align(Alignment.CenterHorizontally).testTag("device-link-waiting"),
+                        maxLines = atLarge(),
+                        align = TextAlign.Center,
+                    )
+                    TextAction(
+                        stringResource(if (copied) R.string.link_copied else R.string.link_copy),
+                        "device-link-copy",
+                        Modifier.align(Alignment.CenterHorizontally),
+                        enabled = url != null,
+                        // Neutral: colour is kept for what means something (an error).
+                        color = if (url != null) c.foreground else c.mutedForeground,
+                    ) {
+                        url ?: return@TextAction
+                        val clip = ClipData.newPlainText("", url).apply {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+                            }
                         }
-                    }
-                    scope.launch {
-                        clipboard.setClipEntry(ClipEntry(clip))
-                        copied = true
+                        scope.launch {
+                            clipboard.setClipEntry(ClipEntry(clip))
+                            copied = true
+                        }
                     }
                 }
             }
-        }
-        LinkPhase.Expired, LinkPhase.Wrong, LinkPhase.Failed -> {
-            Txt(
-                stringResource(
-                    when (shown.phase) {
-                        LinkPhase.Expired -> R.string.link_expired
-                        LinkPhase.Wrong -> R.string.link_wrong
-                        else -> R.string.settings_offline
-                    },
-                ),
-                Type.body,
-                // Red only for a link that isn't this account's; an expired code or offline isn't wrong.
-                if (shown.phase == LinkPhase.Wrong) c.destructive else c.foreground,
-                Modifier.padding(horizontal = 20.dp, vertical = 8.dp).announced().testTag("device-link-status"),
-                maxLines = 3,
-            )
-            PrimaryButton(stringResource(R.string.link_new), "device-link-new", onClick = actions.onNew)
+            LinkPhase.Expired, LinkPhase.Wrong, LinkPhase.Failed -> {
+                Txt(
+                    stringResource(
+                        when (shown.phase) {
+                            LinkPhase.Expired -> R.string.link_expired
+                            LinkPhase.Wrong -> R.string.link_wrong
+                            else -> R.string.settings_offline
+                        },
+                    ),
+                    Type.body,
+                    // Red only for a link that isn't this account's; an expired code or offline isn't wrong.
+                    if (shown.phase == LinkPhase.Wrong) c.destructive else c.foreground,
+                    Modifier.padding(horizontal = PAGE_INSET, vertical = 8.dp).announced().testTag("device-link-status"),
+                    maxLines = 3,
+                )
+            }
         }
     }
-    TextAction(stringResource(R.string.action_back), "device-link-back", Modifier.align(Alignment.CenterHorizontally), onClick = actions.onBack)
-    Spacer(Modifier.height(8.dp))
 }
 
 /** The QR code's modules on white, with a two-module quiet zone (uqr's `border: 2`). */

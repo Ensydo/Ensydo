@@ -1,28 +1,23 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.RecoveryKey
+import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.rust
 import com.ensydo.nativeapp.ui.account.KeyBox
 import com.ensydo.nativeapp.ui.account.RecoveryKeyActions
-import com.ensydo.nativeapp.UiState
 import uniffi.ensydo_core_uniffi.sameRecoveryKey
 
 /** A sign-up's failure code in the web's words (LoginScreen's map); null for the sign-in's own codes. */
@@ -39,41 +34,35 @@ internal fun signUpMessage(code: String, signUp: Boolean = true): String? = when
     else -> null
 }
 
-/** Sign-up's second step: the 6-digit code mailed to the address (the web's "Check your email"). */
+/** Sign-up's second step: the 6-digit code mailed to the address, which sends itself with its last digit. */
 @Composable
-internal fun ColumnScope.SignUpCodeBody(state: UiState, onSubmit: (String) -> Unit, onResend: () -> Unit, onBack: () -> Unit) {
+internal fun SignUpCodeBody(state: UiState, onSubmit: (String) -> Unit, onResend: () -> Unit, onBack: () -> Unit) {
     var code by rememberSaveable { mutableStateOf("") }
-    SheetHead(stringResource(R.string.signup_code_title), lines = 3)
-    SheetText(stringResource(R.string.signup_code_sub, state.signUpCodeTo.orEmpty()))
-    FieldGroup {
-        SheetField(
-            stringResource(R.string.email_code_label),
-            code,
-            { code = it.trim() },
-            "signup-code",
-            ContentType.SmsOtpCode,
-            KeyboardType.NumberPassword,
-            ImeAction.Done,
-            inset = 0.dp,
-        )
-        // The two-step's "isn't right" is about an authenticator; this one is the email's.
-        if (state.signInError == "wrong_code") {
-            FormError(stringResource(R.string.email_code_wrong), "signin-error")
-        } else {
-            SignInError(state.signInError, signUp = true)
-        }
+    // A wrong one is typed again.
+    LaunchedEffect(state.signInError) { if (state.signInError == "wrong_code") code = "" }
+    // The two-step's "isn't right" is about an authenticator; this one is the email's.
+    val wrong = if (state.signInError == "wrong_code") stringResource(R.string.email_code_wrong) else null
+    val send = { typed: String -> if (!state.signingIn) onSubmit(typed) }
+    AuthPage(
+        stringResource(R.string.signup_code_title),
+        "signup-code-page",
+        onBack,
+        backTag = "signup-code-back",
+        backEnabled = !state.signingIn,
+        sub = stringResource(R.string.signup_code_sub, state.signUpCodeTo.orEmpty()),
+        foot = {
+            // The digits send themselves; the button is there when they weren't taken for another reason than being wrong.
+            if (code.length == CODE_DIGITS && state.signInError != null && wrong == null) PagePrimary(stringResource(R.string.action_continue), "signup-code-submit", enabled = !state.signingIn) { send(code) }
+            PageAsk(stringResource(R.string.signup_code_none), stringResource(R.string.email_code_again), "signup-code-again", enabled = !state.signingIn) {
+                // The one typed is an old one from here on.
+                code = ""
+                onResend()
+            }
+        },
+    ) {
+        CodeField(stringResource(R.string.email_code_label), code, { code = it }, "signup-code", send, ContentType.SmsOtpCode, busy = state.signingIn, error = wrong)
+        if (wrong != null) FormError(wrong, "signin-error", PAGE_INSET) else SignInError(state.signInError, signUp = true, inset = PAGE_INSET)
     }
-    PrimaryButton(stringResource(R.string.action_continue), "signup-code-submit", enabled = !state.signingIn && code.isNotBlank()) {
-        onSubmit(code)
-    }
-    TextAction(
-        stringResource(R.string.signup_code_none) + " " + stringResource(R.string.email_code_again),
-        "signup-code-again",
-        Modifier.align(Alignment.CenterHorizontally),
-        onClick = onResend,
-    )
-    TextAction(stringResource(R.string.action_back), "signup-code-back", Modifier.align(Alignment.CenterHorizontally), onClick = onBack)
-    Spacer(Modifier.height(8.dp))
 }
 
 /**
@@ -84,36 +73,51 @@ internal fun ColumnScope.SignUpCodeBody(state: UiState, onSubmit: (String) -> Un
  */
 // @feature:backup.recovery-key
 @Composable
-internal fun ColumnScope.RecoveryKeyBody(
+internal fun RecoveryKeyBody(
     key: RecoveryKey,
     account: String,
     same: (typed: String, key: RecoveryKey) -> Boolean = ::sameAsKey,
     onDone: () -> Unit,
 ) {
-    val c = LocalColors.current
     var fileError by remember { mutableStateOf<String?>(null) }
     // The key typed in again stays in memory only: never in the saved state a rotation or process death writes.
     var typed by remember { mutableStateOf("") }
     var confirming by remember(key) { mutableStateOf(false) }
     var notSame by remember { mutableStateOf(false) }
-    val title = stringResource(if (confirming) R.string.rk_confirm_title else R.string.rk_title)
     val wrong = if (notSame) stringResource(R.string.rk_not_same) else null
+    val finish = { if (same(typed, key)) onDone() else notSame = true }
     // Each step starts at its top.
-    SheetForm(confirming) {
-        SheetHead(title, lines = 3)
+    androidx.compose.runtime.key(confirming) {
         if (!confirming) {
-            SheetText(stringResource(R.string.rk_desc_password))
-            KeyBox(key)
-            RecoveryKeyActions(key, account, onError = { fileError = it })
-            fileError?.let { FormError(it, "rk-file-error", inset = 20.dp) }
-            PrimaryButton(stringResource(R.string.rk_saved_next), "rk-next") {
-                typed = ""
-                notSame = false
-                confirming = true
+            // No way back: only the key typed in again goes on, or the one copy of it would be lost.
+            AuthPage(
+                stringResource(R.string.rk_title),
+                "rk-page",
+                onBack = null,
+                sub = stringResource(R.string.rk_desc_password),
+                foot = {
+                    PagePrimary(stringResource(R.string.rk_saved_next), "rk-next") {
+                        typed = ""
+                        notSame = false
+                        confirming = true
+                    }
+                },
+            ) {
+                KeyBox(key)
+                RecoveryKeyActions(key, account, onError = { fileError = it }, onPage = true)
+                fileError?.let { FormError(it, "rk-file-error", inset = PAGE_INSET) }
             }
         } else {
-            SheetText(stringResource(R.string.rk_confirm_desc))
-            FieldGroup {
+            AuthPage(
+                stringResource(R.string.rk_confirm_title),
+                "rk-confirm-page",
+                onBack = null,
+                sub = stringResource(R.string.rk_confirm_desc),
+                foot = {
+                    PagePrimary(stringResource(R.string.rk_finish), "rk-save", enabled = typed.isNotBlank(), onClick = finish)
+                    PageSecondary(stringResource(R.string.rk_show_again), "rk-show-again") { confirming = false }
+                },
+            ) {
                 // No autofill: a password manager would offer to save it as the account's password.
                 SheetField(
                     stringResource(R.string.rk_confirm),
@@ -127,23 +131,15 @@ internal fun ColumnScope.RecoveryKeyBody(
                     KeyboardType.Password,
                     ImeAction.Done,
                     capitals = KeyboardCapitalization.Characters,
+                    onDone = if (typed.isNotBlank()) finish else null,
                     autoCorrect = false,
                     error = wrong,
-                    inset = 0.dp,
+                    inset = PAGE_INSET,
+                    outlined = true,
                 )
-                wrong?.let { FormError(it, "rk-confirm-error") }
+                wrong?.let { FormError(it, "rk-confirm-error", PAGE_INSET) }
             }
-            PrimaryButton(stringResource(R.string.rk_finish), "rk-save", enabled = typed.isNotBlank()) {
-                if (same(typed, key)) onDone() else notSame = true
-            }
-            TextAction(
-                stringResource(R.string.rk_show_again),
-                "rk-show-again",
-                Modifier.align(Alignment.CenterHorizontally),
-                color = c.primaryText,
-            ) { confirming = false }
         }
-        Spacer(Modifier.height(8.dp))
     }
 }
 

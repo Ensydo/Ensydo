@@ -31,7 +31,7 @@ enum class Place { Inbox, Today, Upcoming, Routines }
 /** What pops from the header: a page's ⋮, its View options; the calendar's ⋮ and the page in it with what it shows. */
 enum class HeaderMenu { More, View, Calendar, CalendarLayers }
 
-enum class SheetKind { SignIn, NewList, EditList, NewArea, EditArea, Account, Arrange, ShareList }
+enum class SheetKind { NewList, EditList, NewArea, EditArea, Account, Arrange, ShareList }
 
 /**
  * The screen's chrome state, shared by the bar, the list, the card and the sheets: which card or
@@ -39,6 +39,9 @@ enum class SheetKind { SignIn, NewList, EditList, NewArea, EditArea, Account, Ar
  */
 @Stable
 class Chrome {
+    /** Signed out: past the first screen, on the pages that log in or create an account ([SignInPages]). */
+    var signIn by mutableStateOf(false)
+
     var barCard by mutableStateOf<BarCard?>(null)
 
     /** A Share in a local profile: the name of what was to be shared, while its sheet says sharing needs sync ([SyncNeededHost]). */

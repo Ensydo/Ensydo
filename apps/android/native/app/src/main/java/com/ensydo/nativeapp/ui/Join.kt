@@ -1,24 +1,9 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import com.ensydo.nativeapp.Join
 import com.ensydo.nativeapp.LinkAsk
 import com.ensydo.nativeapp.R
-
-/** The join form's header (the web's LoginScreen in join mode): who invited, to which server. */
-// @feature:account.sign-up-invite-only
-@Composable
-internal fun ColumnScope.JoinHeader(join: Join) {
-    SheetHead(join.from?.let { stringResource(R.string.join_title, it) } ?: stringResource(R.string.join_title_anon), lines = 3)
-    SheetText(stringResource(R.string.join_sub, join.host), "join-sub")
-}
 
 /**
  * The invitation was used, expired or withdrawn (the web's expired join screen): go on without an
@@ -27,17 +12,19 @@ internal fun ColumnScope.JoinHeader(join: Join) {
  */
 // @feature:account.sign-up-invite-only
 @Composable
-internal fun ColumnScope.JoinExpiredBody(onStart: () -> Unit, onLogin: () -> Unit, onKeepThisDevice: (() -> Unit)? = null) {
-    SheetHead(stringResource(R.string.join_expired_title), lines = 3)
-    SheetText(stringResource(R.string.join_invalid), "join-expired")
-    PrimaryButton(stringResource(R.string.join_expired_start), "join-expired-start", onClick = onStart)
-    TextAction(stringResource(R.string.action_login), "join-expired-login", Modifier.align(Alignment.CenterHorizontally), onClick = onLogin)
-    // @feature:account.app-handoff
-    if (onKeepThisDevice != null) {
-        TextAction(stringResource(R.string.move_back), "move-cancel", Modifier.align(Alignment.CenterHorizontally), onClick = onKeepThisDevice)
-    }
-    Spacer(Modifier.height(8.dp))
-}
+internal fun JoinExpiredBody(onStart: () -> Unit, onLogin: () -> Unit, onKeepThisDevice: (() -> Unit)? = null, onBack: () -> Unit = {}) = AuthPage(
+    stringResource(R.string.join_expired_title),
+    "join-expired-page",
+    onBack,
+    sub = stringResource(R.string.join_invalid),
+    subTag = "join-expired",
+    foot = {
+        PagePrimary(stringResource(R.string.join_expired_start), "join-expired-start", onClick = onStart)
+        PageSecondary(stringResource(R.string.action_login), "join-expired-login", onClick = onLogin)
+        // @feature:account.app-handoff
+        if (onKeepThisDevice != null) TextAction(stringResource(R.string.move_back), "move-cancel", onClick = onKeepThisDevice)
+    },
+)
 
 /**
  * A join link came while an account is signed in (the web's `join_signed_in` note), or a reset

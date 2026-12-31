@@ -131,7 +131,7 @@ private fun Store(lost: Aside.Lost, among: List<Aside.Lost>, problem: LostData.K
 @Composable
 private fun RecoveryKeyField(lost: Aside.Lost, among: List<Aside.Lost>, wrong: Boolean, enabled: Boolean, on: LostActions) {
     val n = lost.n
-    Secret(n)
+    Secret("lost-key-$n")
     // Not kept in the activity's saved state: that goes to the disk.
     var typed by remember { mutableStateOf("") }
     val open = {
@@ -158,13 +158,13 @@ private fun RecoveryKeyField(lost: Aside.Lost, among: List<Aside.Lost>, wrong: B
     OutlinedButton(open, Modifier.named(R.string.move_in_unlock, lost, among).testTag("lost-open-$n"), enabled = enabled && typed.isNotBlank()) { Text(stringResource(R.string.move_in_unlock)) }
 }
 
-/** A recovery key is typed here: kept out of screenshots and the recent apps while it shows. */
+/** A recovery key is typed or shown here: kept out of screenshots and the recent apps while it shows, for a [reason] of its own (SecretWindow). */
 @Composable
-private fun Secret(n: Int) {
+internal fun Secret(reason: String) {
     val window = LocalActivity.current?.window ?: return
-    DisposableEffect(window) {
-        SecretWindow.set(window, "lost-key-$n", true)
-        onDispose { SecretWindow.set(window, "lost-key-$n", false) }
+    DisposableEffect(window, reason) {
+        SecretWindow.set(window, reason, true)
+        onDispose { SecretWindow.set(window, reason, false) }
     }
 }
 
