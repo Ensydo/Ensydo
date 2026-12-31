@@ -5,10 +5,10 @@
     <string name="purge_list">Liste endgültig löschen</string>
     <string name="toast_purged">Aus dem Papierkorb entfernt</string>
     <string name="share_left">Du hast die Liste verlassen</string>
-    <string name="wontdo_name">Nicht gemacht</string>
-    <string name="wontdo_count">%1$d nicht gemacht</string>
+    <string name="wontdo_name">Verworfen</string>
+    <string name="wontdo_count">%1$d verworfen</string>
     <string name="wontdo_kind_all">Alle</string>
     <string name="wontdo_kind_done">Erledigt</string>
     <string name="empty_completed">Noch nichts erledigt.</string>
-    <string name="empty_wontdo">Nichts als nicht gemacht markiert.</string>
+    <string name="empty_wontdo">Nichts verworfen.</string>
 </resources>

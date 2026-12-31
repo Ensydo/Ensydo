@@ -151,32 +151,37 @@ private fun WeekDays(week: List<Int>, on: List<Int>, onToggle: (Int) -> Unit) {
     ConnectedRow(days, "repeat-days", Modifier.semantics { contentDescription = label }, many = true) { onToggle(week[it]) }
 }
 
-/** Every [n] [units], with − and + (1 to 999). */
+/** Every so many units, in one phrase ("Every day", "Every 2 days"), with − and + (1 to 999). */
 @Composable
 private fun Interval(r: RepeatFacts, onStep: (Int) -> Unit) {
     val c = LocalColors.current
     val label = stringResource(R.string.interval)
-    Row(Modifier.semantics { contentDescription = label }, verticalAlignment = Alignment.CenterVertically) {
-        Txt(stringResource(R.string.repeat_every), Type.row, c.foreground)
-        Spacer(Modifier.width(10.dp))
-        Row(
-            Modifier.clip(RoundedCornerShape(EnsydoTokens.radius.control)).background(c.fillQuiet),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StepButton(LucidePaths.Minus, stringResource(R.string.repeat_step_less), r.interval > 1, "repeat-less") { onStep(-1) }
-            Txt(r.interval.toString(), Type.rowSemibold, c.foreground, Modifier.widthIn(min = 24.dp).testTag("repeat-interval"), align = TextAlign.Center)
-            StepButton(LucidePaths.Plus, stringResource(R.string.repeat_step_more), r.interval < 999, "repeat-more") { onStep(1) }
-        }
-        Spacer(Modifier.width(10.dp))
-        val step = when (r.freq) {
-            "daily" -> R.plurals.repeat_step_days
-            "weekly" -> R.plurals.repeat_step_weeks
-            "monthly" -> R.plurals.repeat_step_months
-            else -> R.plurals.repeat_step_years
-        }
-        Txt(pluralStringResource(step, r.interval), Type.row, c.foreground)
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(EnsydoTokens.radius.control))
+            .background(c.fillQuiet)
+            .semantics { contentDescription = label },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StepButton(LucidePaths.Minus, stringResource(R.string.repeat_step_less), r.interval > 1, "repeat-less") { onStep(-1) }
+        // Wide enough that + stays put from one number to the next.
+        Txt(everyLabel(r), Type.rowSemibold, c.foreground, Modifier.widthIn(min = 152.dp).testTag("repeat-interval"), align = TextAlign.Center)
+        StepButton(LucidePaths.Plus, stringResource(R.string.repeat_step_more), r.interval < 999, "repeat-more") { onStep(1) }
     }
 }
+
+/** "Every day", "Every 2 weeks". */
+@Composable
+private fun everyLabel(r: RepeatFacts): String = pluralStringResource(
+    when (r.freq) {
+        "daily" -> R.plurals.repeat_every_days
+        "weekly" -> R.plurals.repeat_every_weeks
+        "monthly" -> R.plurals.repeat_every_months
+        else -> R.plurals.repeat_every_years
+    },
+    r.interval,
+    r.interval,
+)
 
 @Composable
 private fun StepButton(icon: List<String>, label: String, enabled: Boolean, tag: String, onClick: () -> Unit) {
@@ -370,8 +375,7 @@ private fun endLabel(r: RepeatFacts): String = when {
 @Composable
 internal fun repeatLabel(r: RepeatFacts): String {
     val locale = locale()
-    val count = r.interval
-    val every = if (count == 1) {
+    val every = if (r.interval == 1) {
         stringResource(
             when (r.freq) {
                 "daily" -> R.string.repeat_daily
@@ -381,12 +385,7 @@ internal fun repeatLabel(r: RepeatFacts): String {
             },
         )
     } else {
-        when (r.freq) {
-            "daily" -> pluralStringResource(R.plurals.repeat_every_days, count, count)
-            "weekly" -> pluralStringResource(R.plurals.repeat_every_weeks, count, count)
-            "monthly" -> pluralStringResource(R.plurals.repeat_every_months, count, count)
-            else -> pluralStringResource(R.plurals.repeat_every_years, count, count)
-        }
+        everyLabel(r)
     }
     val label = when {
         r.workdays -> stringResource(R.string.repeat_weekdays)

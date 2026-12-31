@@ -52,5 +52,5 @@
     <string name="feedback_take_hint">Der Text deiner Aufgaben und Listen wird ausgegraut, und du siehst alles vor dem Senden.</string>
     <string name="feedback_take_failed">Der Screenshot hat nicht geklappt.</string>
     <string name="feedback_redact_hint_greyed">Deine eigenen Texte sind ausgegraut. Zieh über alles andere Private, um es zu schwärzen. Nur diese Fassung wird gesendet.</string>
-    <string name="feedback_show_text">Text von Aufgaben und Listen zeigen</string>
+    <string name="feedback_show_text">Text von Aufgaben und Listen anzeigen</string>
 </resources>

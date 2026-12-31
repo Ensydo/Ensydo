@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="start_tagline">Kopf frei. Ensydo behält die Liste.</string>
+    <string name="start_tagline">Kopf frei. Ensydo merkt sich den Rest.</string>
     <string name="start_get_started">Loslegen</string>
     <string name="start_continue">Weiter</string>
     <string name="start_caption">Kostenlos, alle Funktionen, privat auf diesem Gerät</string>

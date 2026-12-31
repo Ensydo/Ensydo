@@ -55,3 +55,12 @@ words on every platform. `packages/release/src/german.test.ts` checks what a tes
 | quick add               | Schnell hinzufügen                | Schnelleingabe              |
 | try again               | noch einmal versuchen             | nochmal, noch mal, erneut   |
 | dates (of tasks)        | Datum, Termine                    | Daten (reads as data)       |
+| won’t do                | verwerfen; the state: Verworfen   | nicht gemacht               |
+| Do, Avoid, Chore        | Tun, Lassen, Hausarbeit           | Aufhören, Aufgabe           |
+| track (of a routine)    | Stand                             | Spur                        |
+| best (streak)           | Rekord                            | Bestwert                    |
+| 3 days overdue          | 3 Tage überfällig                 | seit 3 Tagen fällig         |
+| button                  | Knopf                             | Button                      |
+| people                  | Personen; in a sentence: Leute    | Menschen                    |
+| show (a command)        | anzeigen                          | zeigen                      |
+| every 1 day             | Jeden Tag                         | Alle 1 Tage                 |

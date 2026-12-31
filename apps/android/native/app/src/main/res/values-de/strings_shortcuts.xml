@@ -12,8 +12,8 @@
     <string name="shortcut_new_habit">Neue Routine</string>
     <string name="shortcut_new_section">Neuer Abschnitt am Ende (keine Aufgabe offen)</string>
     <string name="shortcut_filter">Angezeigte Aufgaben filtern</string>
-    <string name="shortcut_list_view">Liste als Liste zeigen</string>
-    <string name="shortcut_board_view">Liste als Board zeigen</string>
+    <string name="shortcut_list_view">Liste als Liste anzeigen</string>
+    <string name="shortcut_board_view">Liste als Board anzeigen</string>
     <string name="shortcut_search">Suchen</string>
     <string name="shortcut_commands">Befehlspalette: suchen, zu etwas gehen und die geöffnete Aufgabe bearbeiten</string>
     <string name="shortcut_close">Geöffnete oder neue Aufgabe schließen, Auswahl aufheben</string>

@@ -198,7 +198,7 @@ const de: Record<keyof typeof en, string> = {
     'Desktop: die Seitenleiste, oben mit dem Umschalter **Listen**, **Routinen** und **Kalender**. Handy: In **Übersicht** findest du Listen, Routinen und Kalender. Strg/⌘+K findet alles.',
   routines: 'Halte in Routinen fest, was du regelmäßig tust',
   'routines.body':
-    'Eine Routine hältst du täglich fest, mit Serie: etwas zum **Tun**, zum **Aufhören** oder eine **Aufgabe**. **Routinen** findest du in der Seitenleiste, am Handy in der Übersicht.',
+    'Eine Routine hältst du täglich fest, mit Serie: etwas zum **Tun**, zum **Lassen** oder eine **Hausarbeit**. **Routinen** findest du in der Seitenleiste, am Handy in der Übersicht.',
   nested: 'Listen liegen in Bereichen',
   'nested.body':
     'Diese Listen liegen im Bereich *Rundgang*. Ziehe eine Liste in der Seitenleiste auf einen anderen Bereich oder wähle in ihrem Menü **In Bereich verschieben**.',
