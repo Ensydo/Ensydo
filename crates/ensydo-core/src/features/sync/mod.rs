@@ -456,6 +456,10 @@ pub enum Call {
         /// The tasks it made.
         tasks: usize,
     },
+    /// [`crate::features::import::Event::Keep`]: what it made, and the files the shell now
+    /// attaches (the zip is the shell's).
+    #[cfg(feature = "screens")]
+    Keep(ensydo_kernel::repo::keep::KeepMade),
 }
 
 /// What an engine request waits for: the task that asked, the ticket its future picks the

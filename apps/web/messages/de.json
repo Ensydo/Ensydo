@@ -1608,6 +1608,139 @@
   "import_google_desc": "Auf takeout.google.com alle abwählen, Tasks auswählen und exportieren. Dann die ZIP-Datei, die du bekommst, hier wählen, so wie sie ist.",
   "import_google_choose": "Google Takeout wählen…",
   "import_not_google": "Das sieht nicht nach einem Google-Tasks-Export aus (die ZIP-Datei von takeout.google.com mit ausgewähltem Tasks).",
+  "import_keep_desc": "Auf takeout.google.com alle abwählen, Google Notizen (Keep) auswählen und als ZIP exportieren. Dann die ZIP-Datei, die du bekommst, hier wählen, so wie sie ist; hat Google sie aufgeteilt, alle zusammen wählen.",
+  "import_keep_not": "{name} enthält keine Notizen aus Google Keep (die ZIP-Datei von takeout.google.com mit ausgewähltem Keep).",
+  "import_keep_found": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} Notiz gefunden",
+        "countPlural=other": "{count} Notizen gefunden"
+      }
+    }
+  ],
+  "import_keep_notes": "Notizen",
+  "import_keep_checklists": "Checklisten",
+  "import_keep_archived": "Archiviert, in eine eigene Liste",
+  "import_keep_labels": "Labels, als Tags",
+  "import_keep_pictures": "Bilder",
+  "import_keep_files": "Aufnahmen und andere Dateien",
+  "import_keep_go": "Übernehmen",
+  "import_keep_adds": "Es kommt nur etwas dazu. Deine Notizen in Keep bleiben, wo sie sind, und was Ensydo schon hat, wird nicht angefasst.",
+  "import_keep_left": "Was draußen bleibt",
+  "import_keep_left_trashed": "Im Papierkorb von Keep",
+  "import_keep_left_empty": "Notizen ohne Inhalt",
+  "import_keep_left_broken": "Nicht lesbare Notizen",
+  "import_keep_left_too_long": "Zu lang für eine Notiz",
+  "import_keep_left_files_off": "Bilder und Dateien: Nur ein Server kann sie aufbewahren",
+  "import_keep_left_file_missing": "Bilder und Dateien, die im Export fehlen",
+  "import_keep_left_file_too_big": "Bilder und Dateien über dem Limit des Servers",
+  "import_keep_left_labels": "Labels nach dem 20. einer Notiz",
+  "import_keep_left_colours": "Farben der Notizen",
+  "import_keep_left_formatting": "Fett, Überschriften und Ähnliches: Der Text kommt ohne",
+  "import_keep_left_people": "Mit wem eine Notiz geteilt war: Sie kommt nur für dich",
+  "import_keep_left_reminders": "Erinnerungen: Google lässt ihre Zeit weg",
+  "import_keep_done": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Übernommen: {count} Notiz.",
+        "countPlural=other": "Übernommen: {count} Notizen."
+      }
+    }
+  ],
+  "import_keep_already": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} war schon da.",
+        "countPlural=other": "{count} waren schon da."
+      }
+    }
+  ],
+  "import_keep_files_coming": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} Bild oder Datei wird im Hintergrund hochgeladen.",
+        "countPlural=other": "{count} Bilder und Dateien werden im Hintergrund hochgeladen."
+      }
+    }
+  ],
+  "import_keep_files_failed": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} Bild oder Datei kam nicht mit: nicht lesbar oder kein Platz dafür. Importiere die Datei noch einmal, um es erneut zu versuchen.",
+        "countPlural=other": "{count} Bilder und Dateien kamen nicht mit: nicht lesbar oder kein Platz dafür. Importiere die Datei noch einmal, um es erneut zu versuchen."
+      }
+    }
+  ],
+  "import_keep_progress": [
+    {
+      "declarations": [
+        "input done",
+        "input total",
+        "local totalPlural = total: plural"
+      ],
+      "selectors": [
+        "totalPlural"
+      ],
+      "match": {
+        "totalPlural=one": "{done} von {total} Notiz",
+        "totalPlural=other": "{done} von {total} Notizen"
+      }
+    }
+  ],
+  "import_keep_files_progress": [
+    {
+      "declarations": [
+        "input done",
+        "input total",
+        "local totalPlural = total: plural"
+      ],
+      "selectors": [
+        "totalPlural"
+      ],
+      "match": {
+        "totalPlural=one": "{done} von {total} Bild oder Datei",
+        "totalPlural=other": "{done} von {total} Bildern und Dateien"
+      }
+    }
+  ],
+  "import_keep_list": "Google Keep",
+  "import_keep_archive": "Google Keep Archiv",
+  "import_keep_picture": "Bild",
   "import_todoist_desc": "In Todoist unter Einstellungen → Integrationen → Entwickler dein API-Token kopieren und hier einfügen. Dieses Gerät liest deine Projekte, Aufgaben und Kommentare direkt von Todoist; das Token wird nur für dieses eine Lesen verwendet und nirgends gespeichert.",
   "import_todoist_token": "API-Token",
   "import_todoist_read": "Von Todoist lesen",

@@ -13,6 +13,11 @@
 //! tells [`SyncOp::ImportProgress`] after each task a Todoist or file import makes (the web's
 //! `importProgress`), and ends in one [`SyncOp::Done`] for [`Call::Import`] with what it made;
 //! the screens then read every record again.
+//!
+//! Google Keep's notes (qBqE1nsP, `KeepImport.svelte`) are read and written by the kernel, which the
+//! web calls too: [`ensydo_kernel::keep`] and [`ensydo_kernel::repo::keep`]. The shell unpacks the
+//! Takeout, asks [`crate::Core::import_keep`] what's in it and sends [`Event::Keep`]; it ends in a
+//! [`Call::Keep`], whose pictures the shell then attaches.
 
 pub mod emoji;
 pub mod file;
@@ -27,12 +32,14 @@ use std::rc::Rc;
 
 use ensydo_kernel::dates::days_from_civil;
 use ensydo_kernel::ids::new_id;
+pub use ensydo_kernel::keep::KeepInput;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::{order_between, orders_between};
 use ensydo_kernel::quickadd::{self, Due};
 use ensydo_kernel::repo::comments::{CommentValues, create_comment};
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{create_item, new_checklist};
+use ensydo_kernel::repo::keep::{KeepMade, import_keep};
 use ensydo_kernel::repo::lists::{create_list, create_section, update_list};
 use ensydo_kernel::repo::settings::{default_reminder, with_default_reminder};
 use ensydo_kernel::sharing::set_placement;
@@ -192,6 +199,15 @@ pub enum Event {
         /// "Personal" in the user's language (`m.area_personal()`): the area made first when a
         /// folder makes one and the user has no area of their own yet.
         personal_name: String,
+    },
+    /// Google Keep's Import (`KeepImport.svelte`): the notes in what the shell read go into a
+    /// list of their own, those already here stay out
+    /// ([`ensydo_kernel::repo::keep::import_keep`]). Ends in [`Call::Keep`].
+    Keep {
+        /// The time (ms).
+        now: i64,
+        /// What the shell read.
+        input: KeepInput,
     },
 }
 
@@ -585,6 +601,27 @@ pub fn update(screens: &Screens, host: &mut sync::Host, event: Event, fx: &mut E
                 ended(made, result)
             });
         }
+        Event::Keep { now, input } => run_import(host, now, fx, move |engine| async move {
+            let result = match engine {
+                None => Err("the engine isn't open".to_owned()),
+                Some(engine) => import_keep(engine.as_ref(), &input, ms(now), |count, total| {
+                    bridge.tell(Effect::Sync(SyncOp::ImportProgress { count, total }));
+                })
+                .await
+                .map_err(|e| e.to_string()),
+            };
+            let (made, error) = match result {
+                Ok(made) => (made, None),
+                Err(e) => (KeepMade::default(), Some(e)),
+            };
+            vec![
+                Effect::Sync(SyncOp::Done {
+                    call: Call::Keep(made),
+                    error,
+                }),
+                Effect::Sync(SyncOp::PushSoon),
+            ]
+        }),
     }
 }
 
