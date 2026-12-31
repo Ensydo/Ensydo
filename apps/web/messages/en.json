@@ -184,6 +184,9 @@
   "action_back": "Back",
   "action_logout": "Log out",
   "action_cancel": "Cancel",
+  "afresh_title": "Sync again from scratch?",
+  "afresh_text": "What this device kept from an earlier login can't be read any more. It may hold changes that were never synced; they'd be lost. Everything else comes back from the server.",
+  "afresh_ok": "Sync again",
   "logout_title": "Log out anyway?",
   "logout_unsynced": [
     {
