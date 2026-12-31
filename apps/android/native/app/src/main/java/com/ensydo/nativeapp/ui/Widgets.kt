@@ -471,14 +471,14 @@ fun listGlyph(icon: JSONObject): ListGlyph {
 }
 
 /**
- * A list's mark (ListIcon.svelte): its icon in its colour (the Inbox's in the info colour, a list
+ * A list's mark (ListIcon.svelte): its icon in its colour (the Inbox's in its own blue, a list
  * with none in the foreground), or its emoji. [mono] overrides the colour.
  */
 @Composable
 fun ListMark(inbox: Boolean, color: String?, glyph: ListGlyph? = null, size: Dp = 20.dp, mono: Color? = null) {
     val c = LocalColors.current
     val tint = mono ?: when {
-        inbox -> c.info
+        inbox -> c.inbox
         color == null -> c.foreground
         else -> c.tint(color)
     }

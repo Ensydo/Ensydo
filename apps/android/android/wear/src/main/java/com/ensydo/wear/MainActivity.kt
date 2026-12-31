@@ -163,9 +163,17 @@ class MainActivity : ComponentActivity() {
 
 /** The brand, dark theme (apps/web/src/lib/brand.ts, `brand('dark')`): its solid, for the + */
 private val Brand = Color(0xFF0067C9)
-/** Its text colour: page titles, Undo's arrow and ring */
+/** Its text colour: Undo's arrow and ring, New task */
 private val BrandText = Color(0xFF53A0FF)
 private val OnBrand = Color.White
+
+/**
+ * The built-in views' colours, for their pages' titles: the app's dark `--inbox`, `--view-today` and
+ * `--view-upcoming` (kit.css; packages/release view-colours.test.ts holds them to it)
+ */
+private val ViewInbox = Color(0xFF50A2FF)
+private val ViewToday = Color(0xFFFE9A00)
+private val ViewUpcoming = Color(0xFFFB2C36)
 /** Overdue dates are red everywhere (docs/decisions/overdue-dates-are-red-everywhere.md): the app's dark `--destructive` */
 private val Late = Color(0xFFFF6467)
 /** The app's dark muted text (`--muted-foreground`) */
@@ -413,7 +421,11 @@ private fun Tasks(page: Page, rows: List<PhoneView.Task>, onOpen: (PhoneView.Tas
                             Page.INBOX -> R.string.inbox
                         }
                     ),
-                    color = BrandText,
+                    color = when (page) {
+                        Page.TODAY -> ViewToday
+                        Page.UPCOMING -> ViewUpcoming
+                        Page.INBOX -> ViewInbox
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),

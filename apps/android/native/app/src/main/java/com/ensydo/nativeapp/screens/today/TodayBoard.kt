@@ -45,7 +45,7 @@ fun TodayBoard(
 ) {
     val c = LocalColors.current
     val today = (state as? ScreenState.Ready)?.model?.today
-    val head = PageHead(stringResource(R.string.view_today), LucidePaths.CalendarCheck, c.amber500, subtitle = longDate(today))
+    val head = PageHead(stringResource(R.string.view_today), LucidePaths.CalendarCheck, c.view("today"), subtitle = longDate(today))
     SmartBoardPage(
         state, head, Route.Today.tag, ui, listState, onOpenTask, onCheck, onShowDone,
         // Done for the day once something was checked off today (the web's SmartEmpty).

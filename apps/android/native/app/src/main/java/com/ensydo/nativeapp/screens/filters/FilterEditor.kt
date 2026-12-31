@@ -155,7 +155,7 @@ private fun Rules(model: FilterEditorModel, onChange: (FilterChange) -> Unit) {
             model.lists.forEach { l ->
                 val name = if (l.inbox) stringResource(R.string.list_inbox) else l.name.ifEmpty { stringResource(R.string.untitled) }
                 ChoiceChip(name, l.on, "filter-list-${l.id}", icon = { on ->
-                    val own = if (l.inbox) c.info else if (l.color == null) c.foreground else c.tint(l.color)
+                    val own = if (l.inbox) c.inbox else if (l.color == null) c.foreground else c.tint(l.color)
                     GlyphMark(l.icon, if (on) c.stateForeground else own, 16.dp)
                 }) { onChange(FilterChanges.list(l.id)) }
             }

@@ -28,7 +28,7 @@ import com.ensydo.nativeapp.ui.lucide.NotebookText
 /** The Notes view's head: its name by its icon in the web's colour (`VIEW_COLOURS.notes`), and what it is. */
 // @feature:notes.view
 @Composable
-fun notesHead(): PageHead = PageHead(stringResource(R.string.view_notes), LucidePaths.NotebookText, LocalColors.current.notesView, subtitle = stringResource(R.string.view_notes_subtitle))
+fun notesHead(): PageHead = PageHead(stringResource(R.string.view_notes), LucidePaths.NotebookText, LocalColors.current.view("notes"), subtitle = stringResource(R.string.view_notes_subtitle))
 
 /**
  * The Notes view (the web's `notes` view): every open note of every list, grouped and sorted by

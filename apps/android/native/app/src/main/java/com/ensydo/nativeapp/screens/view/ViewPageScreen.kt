@@ -102,15 +102,15 @@ fun tagHead(tag: String, color: String? = null): PageHead =
 @Composable
 fun tagEmpty(): String = stringResource(R.string.empty_tag)
 
-/** Anytime's, Someday's or Assigned's page head: its name by its icon, in the web's colour (`VIEW_COLOURS`), and what it is. */
+/** Anytime's, Someday's or Assigned's page head: its name by its icon, in the web's colour (kit.css `--view-*`), and what it is. */
 @Composable
 fun viewHead(kind: Route.ViewKind): PageHead {
     val c = LocalColors.current
     return when (kind) {
-        Route.ViewKind.Anytime -> PageHead(stringResource(R.string.view_anytime), LucidePaths.Layers, c.anytime, subtitle = stringResource(R.string.view_anytime_subtitle))
-        Route.ViewKind.Someday -> PageHead(stringResource(R.string.view_someday), LucidePaths.Sofa, c.someday, subtitle = stringResource(R.string.view_someday_subtitle))
+        Route.ViewKind.Anytime -> PageHead(stringResource(R.string.view_anytime), LucidePaths.Layers, c.view(kind.key), subtitle = stringResource(R.string.view_anytime_subtitle))
+        Route.ViewKind.Someday -> PageHead(stringResource(R.string.view_someday), LucidePaths.Sofa, c.view(kind.key), subtitle = stringResource(R.string.view_someday_subtitle))
         // @feature:views.assigned-to-me
-        Route.ViewKind.Assigned -> PageHead(stringResource(R.string.view_assigned), LucidePaths.UserRoundCheck, c.violet500, subtitle = stringResource(R.string.view_assigned_subtitle))
+        Route.ViewKind.Assigned -> PageHead(stringResource(R.string.view_assigned), LucidePaths.UserRoundCheck, c.view(kind.key), subtitle = stringResource(R.string.view_assigned_subtitle))
         // @feature:notes.view
         Route.ViewKind.Notes -> notesHead()
     }
