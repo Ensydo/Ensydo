@@ -17,6 +17,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -31,6 +32,7 @@ import com.ensydo.nativeapp.ui.lucide.ArrowLeft
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.tokens.Radii
+import kotlin.math.min
 
 // What bottom sheets are made of: a head, and rows in groups. Grey throughout: colour only where it
 // says something.
@@ -85,6 +87,24 @@ fun SheetHead(title: String, onBack: (() -> Unit)? = null, tag: String? = null, 
         Txt(title, Type.section, c.foreground, Modifier.weight(1f).semantics { heading() }.then(if (tag != null) Modifier.testTag(tag) else Modifier), maxLines = lines)
         end?.invoke()
     }
+}
+
+/**
+ * Done at the end of a [SheetHead], on a sheet that saves each tap and stays: it only closes. It takes
+ * no more height than the title, so a head that gets one ([modifier]) doesn't move.
+ */
+@Composable
+fun SheetDone(tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        modifier = modifier
+            .layout { m, k ->
+                val p = m.measure(k)
+                val h = min(p.height, 40.dp.roundToPx())
+                layout(p.width, h) { p.place(0, (h - p.height) / 2) }
+            }
+            .testTag(tag),
+    ) { Txt(stringResource(R.string.action_done), Type.rowMedium, LocalColors.current.primaryText, maxLines = 1) }
 }
 
 /** A sheet's menu: what's used often as tiles on top, the rest of its [groups] as rows under them (empty ones are left out). */
