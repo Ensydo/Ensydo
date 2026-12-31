@@ -42,8 +42,13 @@ struct WhenSheet: View {
     ) {
       content($0)
     }
-    // It goes on with the task: a date typed by then is meant. Pulled down it isn't.
-    .background(TapBeside { typed.leave(edit) })
+    // It goes on with the task: a date typed by then is meant. Pulled down it isn't. The sheet
+    // changes with the date just as iOS would close it, and stayed open: so it closes itself.
+    .background(
+      TapBeside {
+        typed.leave(edit)
+        dismiss()
+      })
   }
 
   private var deadline: DateFact? { dates.chip?.deadline }

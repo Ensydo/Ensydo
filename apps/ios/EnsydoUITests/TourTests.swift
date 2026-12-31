@@ -2309,7 +2309,8 @@ nonisolated final class TourTests: XCTestCase {
     type("someday")
     app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
       .withOffset(.init(dx: 60, dy: 64)).tap()
-    XCTAssert(more.waitForNonExistence(timeout: 15), "a tap beside it leaves When open")
+    XCTAssert(
+      app.staticTexts["sheet title"].waitForNonExistence(timeout: 15), "a tap beside it leaves When open")
     let someday = NSPredicate(format: "label CONTAINS 'Someday'")
     XCTAssertEqual(
       XCTWaiter().wait(for: [expectation(for: someday, evaluatedWith: chip)], timeout: 15),
