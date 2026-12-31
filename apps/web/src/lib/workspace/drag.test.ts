@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { reorder } from '#lib/tasks.js';
-import { liftSubtask, staysNested, withDone } from './drag.js';
+import { liftSubtask, placeIn, staysNested, withDone } from './drag.js';
 
 describe('liftSubtask', () => {
   it('puts the subtask right below the topmost task it is under', () => {
@@ -71,5 +71,31 @@ describe('withDone', () => {
   it('takes one dragged in from another section', () => {
     const z = t('z', 'a0');
     expect(ids(withDone([a, b, z, c], [x], { id: 'z', stored: [a, b, c] }))).toBe('axbzc');
+  });
+});
+
+describe('placeIn', () => {
+  const at = (rows: string, shown: string, id: string, dragged = id) =>
+    placeIn([...rows], [...shown], id, new Set(dragged));
+
+  it('goes above the row it was let go above', () => {
+    expect(at('abcd', 'bacd', 'a')).toBe(1);
+    expect(at('abcd', 'bcda', 'a')).toBe(3);
+    expect(at('abc', 'xabc', 'x')).toBe(0);
+    expect(at('', 'x', 'x')).toBe(0);
+  });
+
+  it("isn't shifted by what came in or left during the drag", () => {
+    // n came in at the top, b was deleted: still between c and d.
+    expect(at('nacd', 'bcad', 'a')).toBe(2);
+    // The row below it left: below the one above it.
+    expect(at('nabc', 'bcad', 'a')).toBe(3);
+    // Everything shown left: at the end.
+    expect(at('nm', 'bac', 'a')).toBe(2);
+  });
+
+  it('counts none of the ones dragged along', () => {
+    expect(at('sxy', 'xay', 'a', 'as')).toBe(1);
+    expect(at('abcd', 'bcad', 'a', 'ac')).toBe(1);
   });
 });

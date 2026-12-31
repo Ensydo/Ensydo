@@ -64,6 +64,32 @@ export const groupKey = (g: { section: Section | null }) => g.section?.id ?? NO_
 /** Task IDs per drag group, in order. */
 export type DragIds = Record<string, string[]>;
 
+/**
+ * Where a task let go in a part goes: its index among the part's `rows` as they are now, without
+ * the `dragged` ones. `shown` is the part in the drag's order, frozen when the drag began, so the
+ * place goes by the row it was let go above (else the one below which it is): what synced in or
+ * left meanwhile doesn't shift it.
+ */
+export function placeIn(
+  rows: readonly string[],
+  shown: readonly string[],
+  id: string,
+  dragged: ReadonlySet<string>,
+): number {
+  const rest = rows.filter((x) => !dragged.has(x));
+  const index = new Map(rest.map((x, i) => [x, i]));
+  const at = shown.indexOf(id);
+  for (let i = at + 1; i < shown.length; i++) {
+    const to = index.get(shown[i]!);
+    if (to !== undefined) return to;
+  }
+  for (let i = at - 1; i >= 0; i--) {
+    const to = index.get(shown[i]!);
+    if (to !== undefined) return to + 1;
+  }
+  return rest.length;
+}
+
 /** The task the dragged one would become a subtask of: the one above it, if dragged far enough. */
 export function nestTargetFor(
   dragIds: DragIds | null,

@@ -39,6 +39,7 @@ import {
   nestTargetFor,
   crossesSections,
   liftSubtask,
+  placeIn,
   intoOtherSection,
   staysNested,
   type DragIds,
@@ -124,6 +125,8 @@ export class Drag {
   #startedAt = 0;
   /** The dragged task's place in its group when the drag started */
   #startIndex = -1;
+  /** `#startIds`, kept while the drop is worked out */
+  #before: DragIds | null = null;
   #moved = false;
   #holdTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -421,18 +424,30 @@ export class Drag {
   /** Pinned shows, empty or not: while a drag that started with pinned tasks goes on */
   readonly pinnedShown = $derived(!!this.dragIds?.[PINNED] || this.#ws.model.listPinned.length > 0);
 
+  /** Whether `key` is a part a drop can go into now (its section may have been deleted meanwhile) */
+  #takesDrop = (key: string | undefined): key is string =>
+    key === PINNED || this.#ws.model.groups.some((g) => groupKey(g) === key);
+
   /**
-   * What letting `tasks` (in the order shown) go at `to` among the others of part `key` changes:
-   * the kernel's rules, over the part as it is without the drag. `out`: a subtask dragged out of
-   * its parent.
+   * What letting `tasks` (in the order shown; `id` is the one under the pointer) go where it is in
+   * `shown`, part `key` in the drag's order, changes: the kernel's rules, over the part as it is
+   * now without the drag. `out`: a subtask dragged out of its parent.
    */
-  #dropPlan(tasks: Task[], key: string, to: number, out = false) {
+  #dropPlan(tasks: Task[], key: string, shown: string[], id: string, out = false) {
     const { config, groups, listPinned } = this.#ws.model;
     const pinned = key === PINNED;
+    const rows = pinned ? listPinned : (groups.find((g) => groupKey(g) === key)?.tasks ?? []);
+    const now = rows.map((t) => t.id);
+    // Let go where it was: it's still there, whatever came in beside it meanwhile.
+    const stays =
+      tasks.length === 1 &&
+      now.includes(id) &&
+      this.#before?.[key]?.indexOf(id) === shown.indexOf(id);
+    const to = stays ? now.indexOf(id) : placeIn(now, shown, id, new Set(tasks.map((t) => t.id)));
     return dropTasks({
       // (One that's opened again stays pinned.)
       tasks: tasks.map((t) => (t.completedAt ? { ...t, pinnedAt: null } : t)),
-      rows: pinned ? listPinned : (groups.find((g) => groupKey(g) === key)?.tasks ?? []),
+      rows,
       to,
       pinned,
       section: key === NO_SECTION ? null : key,
@@ -467,9 +482,8 @@ export class Drag {
     const { config, groups, listDone, listPinned } = this.#ws.model;
     const task = this.#ws.data.view.tasks.get(id);
     const key = Object.keys(ids).find((k) => ids[k]!.includes(id));
-    const into = groups.some((g) => groupKey(g) === key);
-    if (!task || key === undefined || (!into && key !== PINNED)) return void (this.dragIds = null);
-    const at = ids[key]!.indexOf(id);
+    if (!task || !this.#takesDrop(key)) return void (this.dragIds = null);
+    const into = key !== PINNED;
     // A completed card dragged into a section: open again, where it was dropped.
     if (into && listDone.some((t) => t.id === id)) markMoving(id);
     else if (into) {
@@ -479,7 +493,7 @@ export class Drag {
       if (config.sort !== 'manual')
         return void this.#droppedSorted(task, ids[key]!, key, !from || groupKey(from) !== key);
     }
-    this.#save(this.#dropPlan([task], key, at));
+    this.#save(this.#dropPlan([task], key, ids[key]!, id));
   }
 
   /**
@@ -492,7 +506,7 @@ export class Drag {
     const ws = this.#ws;
     const { id } = task;
     const at = list.indexOf(id);
-    const changes = this.#dropPlan([task], key, at)[0]?.changes ?? {};
+    const changes = this.#dropPlan([task], key, list, id)[0]?.changes ?? {};
     const neighbour = ws.data.view.tasks.get(list[at - 1] ?? list[at + 1] ?? '');
     // Into another section only the section changes (P5T0rBpB).
     const placeChanged = !moved && this.#startIndex !== at;
@@ -522,16 +536,22 @@ export class Drag {
     const key = Object.keys(ids).find((k) => ids[k]!.includes(id));
     const byId = new Map((this.#list?.open ?? []).map((t) => [t.id, t]));
     if (!key || key === DONE || !byId.has(id)) return this.#dropped(id, ids);
+    if (!this.#takesDrop(key)) return void (this.dragIds = null);
     const open = (x: string) => {
       const t = byId.get(x);
       // (A subtask shown on its own isn't pinned with them.)
       return !!t && !(key === PINNED && t.parent);
     };
-    // The order from before the drag (`ids` has the dragged task moved already). On a board the
-    // pinned ones are in their columns too.
+    const { listPinned, groups, config } = this.#ws.model;
+    const sorted = key !== PINNED && config.sort !== 'manual';
+    // The order from before the drag (`ids` has the dragged task moved already). A board has no
+    // Pinned part: there the pinned ones are in their columns.
     const shown = new Set([
-      ...this.#ws.model.listPinned.map((t) => t.id),
-      ...this.#ws.model.groups.flatMap((g) => g.tasks.map((t) => t.id)),
+      ...(this.#ws.nav.board ? [] : listPinned.map((t) => t.id)),
+      ...groups.flatMap((g) => g.tasks.map((t) => t.id)),
+      // Sorted, a drop is only about the section: the selected ones that aren't rows of their own
+      // (a subtask under its parent) go there too.
+      ...(sorted ? picked : []),
     ]);
     // All of them together at the drop position, in the order they had.
     const block = [...shown].filter((x) => x === id || (picked.has(x) && open(x)));
@@ -541,10 +561,11 @@ export class Drag {
     const updates = this.#dropPlan(
       block.map((x) => byId.get(x)!),
       key,
-      at,
+      ids[key]!,
+      id,
     );
     // Sorted: they go into the section, the sorting places them.
-    if (key !== PINNED && this.#ws.model.config.sort !== 'manual') this.dragIds = null;
+    if (sorted) this.dragIds = null;
     else {
       const next = { ...ids, [key]: [...rest.slice(0, at), ...block, ...rest.slice(at + 1)] };
       for (const k of Object.keys(next))
@@ -593,10 +614,10 @@ export class Drag {
   #droppedOut(task: Task, ids: DragIds, startIds: DragIds | null) {
     const id = task.id;
     const key = Object.keys(ids).find((k) => ids[k]!.includes(id));
-    if (!key || key === DONE || staysNested(startIds, ids, id, this.#dx))
+    if (!this.#takesDrop(key) || staysNested(startIds, ids, id, this.#dx))
       return void (this.dragIds = null);
     if (intoOtherSection(startIds, ids, id)) return this.#droppedApart(task, ids, key);
-    const writes = this.#dropPlan([task], key, ids[key]!.indexOf(id), true);
+    const writes = this.#dropPlan([task], key, ids[key]!, id, true);
     const parent = this.#ws.data.view.tasks.get(task.parent ?? '');
     void this.#ws.data.updateItems(writes).then(
       () =>
@@ -623,7 +644,7 @@ export class Drag {
     const { act } = this.#ws;
     const id = task.id;
     const section = key === NO_SECTION ? null : key;
-    const writes = this.#dropPlan([task], key, ids[key]!.indexOf(id));
+    const writes = this.#dropPlan([task], key, ids[key]!, id);
     const back = act.sectionsBack(task, section, { order: task.order });
     void this.#ws.data.updateItems(writes).then(
       () => act.movedApart(task, section, back),
@@ -1157,6 +1178,7 @@ export class Drag {
         }
         this.dragIds = ids;
         this.#startIds = ids;
+        this.#before = ids;
         const src = this.dragSource;
         this.#startIndex = src
           ? (Object.values(ids)

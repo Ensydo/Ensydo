@@ -2390,7 +2390,8 @@ async fn run(
             }
             // Several selected: with it those of this list that are open rows of their own (the
             // web's `block`; an area's page shows other lists' tasks too, which stay). A subtask
-            // shown apart goes alone (`#withOthers`), and into Pinned none goes along.
+            // shown apart goes alone (`#withOthers`), and into Pinned none goes along. (One checked
+            // off meanwhile stays checked off.)
             let mut block: Vec<(String, Obj)> = Vec::new();
             if !with.is_empty() && text(&task, "parent").is_none() {
                 for t in &shown.open {
@@ -2399,6 +2400,7 @@ async fn run(
                     } else if with.contains(t)
                         && let Some((list, f)) = stored(engine, t).await?
                         && list == list_id
+                        && !truthy(f.get("completedAt"))
                         && (part != PINNED || text(&f, "parent").is_none())
                     {
                         block.push((t.clone(), f));

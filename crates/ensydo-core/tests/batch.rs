@@ -3984,6 +3984,47 @@ fn a_subtask_shown_apart_takes_no_others_along_nor_goes_along_into_pinned() {
     assert_eq!(order_of(&w, "a"), "a0");
 }
 
+// @feature:tasks.drag-reorder
+#[test]
+fn drop_of_several_leaves_one_checked_off_meanwhile_as_it_is() {
+    let mut w = world(
+        &[
+            list("l1"),
+            section("s1", "l1"),
+            ordered("a", "a0", &json!({})),
+            ordered("b", "a1", &json!({})),
+            ordered("c", "a2", &json!({})),
+            ordered("x", "a3", &json!({ "section": "s1" })),
+        ],
+        &json!("unset"),
+    );
+    let key = ScreenKey::List {
+        id: "l1".into(),
+        look: ensydo_core::screens::list::ListLook::default(),
+    };
+    w.event(Event::Screens(ScreensEvent::Show { key }));
+    w.settle();
+    // Checked off while the screen still shows it open.
+    let done = json!("2026-12-02T08:00:00.000Z");
+    let b = w.records.get_mut("b").unwrap().payload.as_mut().unwrap();
+    b["fields"]["completedAt"] = done.clone();
+    let notes = w.batch(BatchEvent::Drop {
+        now: NOON,
+        id: "a".into(),
+        list_id: "l1".into(),
+        part: "sec:s1".into(),
+        place: Place::Before("x".into()),
+        with: vec!["b".into(), "c".into()],
+    });
+    done_well(&notes);
+    assert_eq!(field(&w, "b", "completedAt"), done);
+    assert_eq!(field(&w, "b", "section"), json!(null));
+    for t in ["a", "c"] {
+        assert_eq!(field(&w, t, "section"), json!("s1"), "{t}");
+    }
+    assert!(order_of(&w, "a") < order_of(&w, "c") && order_of(&w, "c") < order_of(&w, "x"));
+}
+
 #[test]
 fn a_drop_with_others_as_json() {
     let e: BatchEvent = serde_json::from_value(json!({
@@ -4041,6 +4082,20 @@ fn drop_on_a_board_takes_its_place_among_the_columns_cards() {
     // Right before the pinned card, which the list's section (pinned cards apart) doesn't hold.
     let c = order_of(&w, "c");
     assert!("a0" < c.as_str() && c.as_str() < "a1", "{c}");
+    // Several with the pinned one, below the last: in the order they had in the column.
+    w.settle();
+    let notes = w.batch(BatchEvent::Drop {
+        now: NOON,
+        id: "x".into(),
+        list_id: "l1".into(),
+        part: "sec:s1".into(),
+        place: Place::End,
+        with: vec!["p".into()],
+    });
+    done_well(&notes);
+    let mut column = ["x", "p", "y", "c"].map(|t| (order_of(&w, t), t));
+    column.sort();
+    assert_eq!(column.map(|(_, t)| t), ["c", "y", "x", "p"]);
 }
 
 #[test]
