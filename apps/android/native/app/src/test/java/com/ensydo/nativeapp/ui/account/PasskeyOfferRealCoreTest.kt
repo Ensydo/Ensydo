@@ -11,6 +11,7 @@ import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.screens.RealCore
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.shared.Vault
+import java.io.File
 import java.net.ServerSocket
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.spec.SecretKeySpec
@@ -127,6 +128,24 @@ class PasskeyOfferRealCoreTest {
         until("the server was asked again") { asked.get() > 0 }
         quiet(vm)
         assertEquals(one, asked.get())
+    }
+
+    /** The store whose key this phone lost stays in its place until somebody logs in: an offer moves nothing. */
+    // @feature:account.login-passkey
+    // @feature:app.lost-key
+    @Test
+    fun anOfferNeverMovesAStoreAside() {
+        val vm = signedOut()
+        val lost = File(app.noBackupFilesDir, AppViewModel.DB).apply { writeText("sealed") }
+        val aside = File(app.noBackupFilesDir, "aside")
+        vm.offerPasskey(server)
+        quiet(vm)
+        assertEquals(0, asked.get())
+        assertEquals("sealed", lost.readText())
+        assertFalse(aside.exists())
+        vm.signInWithPasskey(server)
+        until("it said so") { vm.states.value.signInError != null && !vm.states.value.signingIn }
+        assertEquals("sealed", File(aside, "1/${AppViewModel.DB}").readText())
     }
 
     // @feature:account.login-passkey

@@ -375,6 +375,8 @@ data class UiState(
     val pagePainted: Boolean = false,
     /** Signing in creates an account (its "Create account" mode). */
     val signingUp: Boolean = false,
+    /** [signingUp] only asks the server what it offers so far: Back gives that up ([AppViewModel.toSignIn]). */
+    val askingSignUp: Boolean = false,
     /** Sign-up's second step: the code mailed to this address. */
     val signUpCodeTo: String? = null,
     /** A sign-up's new recovery key, shown once until the user says it's saved. */
@@ -418,6 +420,9 @@ data class UiState(
      * needs one, and a link that does says to delete the profile or move it to an account first.
      */
     val localProfile: Boolean get() = keptLocal || session?.local == true
+
+    /** The question about the profile's tasks, once a new account's recovery key is saved: it would cover the only copy. */
+    val localTasksNow: LocalTasksAsk? get() = localTasks.takeIf { recoveryKey == null }
 
     /** Whether the Inbox is here: as the core's Browse has it, or as it was at the last start until that's known. */
     val inboxHere: Boolean get() = if (browse != null) browse.inbox != null else inboxId != null
@@ -1600,9 +1605,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     }
 
     /** Opens the store and a core over it, off the main thread; null (and signed out) when it can't. */
-    private suspend fun openCore(server: String, token: String?): Driver? =
+    private suspend fun openCore(server: String, token: String?, room: Boolean = true): Driver? =
         // NonCancellable: opening isn't cut off halfway; a view model cleared meanwhile closes it ([unclaimed]).
-        opened(withContext(Dispatchers.IO + NonCancellable) { openOffMain(server, token, room = true) })
+        opened(withContext(Dispatchers.IO + NonCancellable) { openOffMain(server, token, room) })
             // One that made room is listed under another number now.
             .also { viewModelScope.launch { lost.look() } }
 
@@ -5021,6 +5026,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** Back from the code to the password: the sign-in starts over. */
     fun cancelTwoStep() {
+        // (A code still being checked: its core goes, so its answer never comes.)
+        if (twoStep != null && flow === twoStep?.first) flow = null
         twoStep = null
         closeDriver()
         state = state.copy(twoStep = false, signingIn = false, signInError = null)
@@ -5072,10 +5079,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val before = offerOpening
         offerOpening = viewModelScope.launch {
             before?.join()
-            if (offer !== mine) return@launch
+            // @feature:app.lost-key
+            // Nobody asked for anything yet: a store that would have to make room first stays where it is.
+            val free = withContext(Dispatchers.IO) { runCatching { !Aside.busy(getApplication()) && !Aside.lost(getApplication()) }.getOrDefault(false) }
+            if (!free || offer !== mine) return@launch
             closeDriver()
             val s = typedServer(server)
-            val d = openCore(s, null) ?: return@launch
+            val d = openCore(s, null, room = false) ?: return@launch
             if (offer !== mine) return@launch closeDriver()
             flow = Flow.PasskeySignIn(s, offered = true)
             val host = serverHost()
@@ -5259,18 +5269,20 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         pendingSignUp = null
         // Busy until the server answers: no second core, and no sign-up racing this question.
         state = state.copy(signingUp = true, signingIn = true, signInError = null, signUpCodeTo = null, twoStep = false, forgotAdmin = false)
-        val s = typedServer(server)
-        // An invitation to this server signs up even where sign-up is by invitation only.
-        if (state.join?.server == s) {
+        // An invitation signs up at its own server, whichever was chosen for the log-in since, and even
+        // where sign-up is by invitation only.
+        if (state.join != null) {
             state = state.copy(signingIn = false)
             return
         }
+        val s = typedServer(server)
         val at = now()
         viewModelScope.launch {
             offerGone()
             closeDriver()
             val d = openCore(s, null) ?: return@launch
             flow = Flow.Methods
+            state = state.copy(askingSignUp = true)
             d.send { event("account", "methods").put("now", at) }
         }
     }
@@ -5607,12 +5619,22 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** Back from creating an account to signing in. */
     fun toSignIn() {
+        // Only asking what the server offers: that is given up, however long it would take.
+        if (flow == Flow.Methods) stopAsking()
         if (state.signingIn) return
         pendingSignUp = null
         state = state.copy(signingUp = false, signUpCodeTo = null, signInError = null)
     }
 
+    /** A question of what the server offers is given up: its core goes, and its answer with it. */
+    private fun stopAsking() {
+        flow = null
+        closeDriver()
+        state = state.copy(signingIn = false, askingSignUp = false)
+    }
+
     private fun methods(note: AccountNote) {
+        state = state.copy(askingSignUp = false)
         state = when {
             note is AccountNote.Methods && !note.signup ->
                 state.copy(signingIn = false, signingUp = false, signInError = if (note.inviteOnly) "invite_only" else "signup_disabled")
@@ -5629,8 +5651,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (state.keptLocal) return // never an account over a kept local profile (UiState.keptLocal)
         if (state.signingIn) return
         state = state.copy(signingIn = true, signInError = null)
-        val s = typedServer(server)
-        val join = state.join?.takeIf { it.server == s && !it.expired }
+        // (The page names the invitation's server: the address and the password go there and nowhere else.)
+        val join = state.join?.takeIf { !it.expired }
+        val s = join?.server ?: typedServer(server)
         val p = PendingSignUp(s, email.trim(), password, join?.token)
         val at = now()
         viewModelScope.launch {
@@ -5787,6 +5810,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** Back to signing in from the forgot form, its "Check your email" or a reset (the sheet closed). */
     fun leaveForgot() {
+        if (flow is Flow.ForgotMethods) stopAsking()
         if (state.signingIn) return
         if (state.forgot == null && state.reset == null && !state.forgotAdmin) return
         resetKey = null

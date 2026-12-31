@@ -1,17 +1,22 @@
 package com.ensydo.nativeapp.ui
 
 import android.app.Application
+import android.os.Looper
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
@@ -19,6 +24,7 @@ import androidx.test.espresso.Espresso
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.RealCore
@@ -29,15 +35,18 @@ import com.ensydo.shared.Vault
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import javax.crypto.spec.SecretKeySpec
 import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
+import org.robolectric.Shadows
 
 /** The pages in the app itself, with Android's Back: one step back each, on the real core (`-PrustLib`, skipped without it). */
 class SignInPagesRealCoreTest : NotesComposeTest() {
@@ -111,19 +120,23 @@ class SignInPagesRealCoreTest : NotesComposeTest() {
         assertNull(vm.states.value.forgot)
     }
 
-    /** An Ensydo server that says once what it offers and then keeps everyone waiting, until [close]. */
-    private class SlowServer : AutoCloseable {
+    /** An Ensydo server that says [answers] times what it offers and then keeps everyone waiting, until [close]; the [first] answer once it may. */
+    private class SlowServer(answers: Int = 1, private val first: CountDownLatch = CountDownLatch(0)) : AutoCloseable {
         private val socket = ServerSocket(0)
         private val waiting = CopyOnWriteArrayList<Socket>()
+        val held get() = waiting.size
         val url = "http://127.0.0.1:${socket.localPort}"
 
         init {
             thread(isDaemon = true) {
                 runCatching {
-                    socket.accept().use { s ->
-                        s.getInputStream().bufferedReader().run { while (!readLine().isNullOrEmpty()) Unit }
-                        val body = "{\"signup\":true}"
-                        s.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray())
+                    repeat(answers) {
+                        socket.accept().use { s ->
+                            s.getInputStream().bufferedReader().run { while (!readLine().isNullOrEmpty()) Unit }
+                            first.await()
+                            val body = "{\"signup\":true}"
+                            s.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray())
+                        }
                     }
                     while (true) waiting += socket.accept()
                 }
@@ -150,21 +163,117 @@ class SignInPagesRealCoreTest : NotesComposeTest() {
     // @feature:account.sign-up
     @Test
     fun backWorksAgainAfterItWasPressedTooEarly() {
-        val server = SlowServer()
+        val server = SlowServer(answers = 2)
         server.use {
             open = true
             use(server.url)
             tap("signin-mode")
             shows("signup-page")
+            await { !vm.states.value.signingIn }
+            rule.onNodeWithTag("signin-email").performTextInput("ada@example.com")
+            rule.onNodeWithTag("signin-password").performTextInput("secret words")
+            tap("signup-submit")
             assertTrue(vm.states.value.signingIn)
             Espresso.pressBack()
             rule.waitForIdle()
             shows("signup-page")
         }
-        await { !vm.states.value.signingIn }
+        await { count("signin-error") == 1 }
         Espresso.pressBack()
         await { count("signup-page") == 0 }
         shows("login-page")
+    }
+
+    /** Only asked what it offers, a server that never answers keeps nobody: Back gives the question up. */
+    // @feature:account.sign-up
+    // @feature:account.forgot-password
+    @Test
+    fun backGivesUpAskingTheServer() = SlowServer().use { server ->
+        open = true
+        use(server.url)
+        tap("signin-mode")
+        shows("signup-page")
+        await { vm.states.value.askingSignUp }
+        Espresso.pressBack()
+        await { count("signup-page") == 0 }
+        shows("login-page")
+        assertFalse(vm.states.value.signingIn)
+        // And the next thing works: here the other question, given up as well.
+        tap("login-forgot")
+        assertTrue(vm.states.value.signingIn)
+        await { server.held == 2 }
+        Espresso.pressBack()
+        await { !open && !vm.states.value.signingIn }
+    }
+
+    /** A second tap on the arrow of a page that slides away isn't the next page's back. */
+    // @feature:account.login
+    @Test
+    fun aDoubleTapOnTheArrowGoesOnePageBack() {
+        open = true
+        tap("signin-more")
+        tap("signin-server-open")
+        shows("server-page")
+        rule.waitForIdle()
+        val arrow = rule.onNode(hasTestTag("page-back") and hasAnyAncestor(hasTestTag("server-page")))
+        rule.mainClock.autoAdvance = false
+        arrow.performClick()
+        rule.mainClock.advanceTimeBy(80)
+        // (Still there, on its way out.)
+        arrow.performSemanticsAction(SemanticsActions.OnClick)
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.mainClock.autoAdvance = true
+        await { count("server-page") == 0 }
+        assertTrue(open)
+        shows("login-page")
+    }
+
+    /** Back from the server's page was quicker than its answer: it isn't used. */
+    // @feature:account.login
+    @Test
+    fun anAnswerAfterBackChangesNoServer() {
+        val may = CountDownLatch(1)
+        SlowServer(first = may).use { server ->
+            open = true
+            tap("signin-more")
+            tap("signin-server-open")
+            await { count("signin-server") == 1 }
+            rule.onNodeWithTag("signin-server").performTextInput(server.url)
+            rule.mainClock.autoAdvance = false
+            rule.onNodeWithTag("signin-server-use").performScrollTo().performClick()
+            rule.mainClock.advanceTimeBy(50)
+            rule.onNode(hasTestTag("page-back") and hasAnyAncestor(hasTestTag("server-page"))).performClick()
+            rule.mainClock.advanceTimeBy(50)
+            may.countDown()
+            // The answer comes while the page is still sliding.
+            val end = System.currentTimeMillis() + 1_000
+            while (System.currentTimeMillis() < end) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(5)
+            }
+            assertEquals(1, count("server-page"))
+            rule.mainClock.advanceTimeBy(1_000)
+            rule.mainClock.autoAdvance = true
+            await { count("server-page") == 0 }
+            assertEquals(0, count("signin-server-line"))
+        }
+    }
+
+    /** Back while the second step's code is still checked: the app goes on without that sign-in. */
+    // @feature:account.login-two-step
+    // @feature:onboarding.start-choice
+    @Test
+    fun getStartedWorksAfterACodeWasGivenUp() {
+        rule.runOnIdle {
+            vm.signedIn(AppViewModel.Flow.SignIn("https://tasks.example.org", "ada@example.com"), AccountNote.TwoStep("c"))
+            // (The log-in's page isn't open, so no core is: nothing answers this one.)
+            vm.signInCode("123456")
+            assertTrue(vm.states.value.signingIn)
+            vm.cancelTwoStep()
+            assertFalse(vm.states.value.signingIn)
+            vm.getStarted()
+        }
+        await { vm.states.value.phase == Phase.Ready }
     }
 
     /** The password is gone with the log-in; the address isn't secret. */
