@@ -185,7 +185,8 @@ final class TinyHost: @unchecked Sendable {
   private var open = true
   private var silent: [Int32] = []
 
-  init(_ answer: @escaping @Sendable (String) -> String?) throws {
+  /// `answer` is told the path, or with `whole` the request as it came, headers and body.
+  init(whole: Bool = false, _ answer: @escaping @Sendable (String) -> String?) throws {
     #if canImport(Glibc)
       let stream = Int32(SOCK_STREAM.rawValue)
     #else
@@ -208,10 +209,7 @@ final class TinyHost: @unchecked Sendable {
       while true {
         let one = accept(fd, nil, nil)
         guard one >= 0 else { return }
-        var asked = [UInt8](repeating: 0, count: 8192)
-        let n = recv(one, &asked, asked.count, 0)
-        let line = String(decoding: asked.prefix(max(n, 0)), as: UTF8.self).split(separator: " ")
-        guard let said = answer(line.count > 1 ? String(line[1]) : "") else {
+        guard let said = answer(whole ? Self.request(one) : Self.path(one)) else {
           lock.withLock { silent.append(one) }
           continue
         }
@@ -219,6 +217,28 @@ final class TinyHost: @unchecked Sendable {
         _ = send(one, bytes, bytes.count, 0)
         close(one)
       }
+    }
+  }
+
+  private static func path(_ one: Int32) -> String {
+    let line = request(one).split(separator: " ")
+    return line.count > 1 ? String(line[1]) : ""
+  }
+
+  private static func request(_ one: Int32) -> String {
+    var all: [UInt8] = []
+    var part = [UInt8](repeating: 0, count: 65536)
+    while true {
+      let text = String(decoding: all, as: UTF8.self)
+      if let head = text.range(of: "\r\n\r\n") {
+        let length = text[..<head.lowerBound].lowercased().split(separator: "\r\n")
+          .first { $0.hasPrefix("content-length:") }
+          .flatMap { Int($0.dropFirst(15).trimmingCharacters(in: .whitespaces)) }
+        if text[head.upperBound...].utf8.count >= length ?? 0 { return text }
+      }
+      let n = recv(one, &part, part.count, 0)
+      guard n > 0 else { return text }
+      all += part.prefix(n)
     }
   }
 

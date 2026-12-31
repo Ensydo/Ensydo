@@ -179,22 +179,25 @@ enum WebPage {
     guard getaddrinfo(host, nil, &hints, &first) == 0, let first else { return false }
     defer { freeaddrinfo(first) }
     for one in sequence(first: first, next: { $0.pointee.ai_next }) {
-      guard let address = one.pointee.ai_addr else { return false }
-      let bytes: [UInt8]
-      switch one.pointee.ai_family {
-      case AF_INET:
-        bytes = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
-          withUnsafeBytes(of: $0.pointee.sin_addr) { Array($0) }
-        }
-      case AF_INET6:
-        bytes = address.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) {
-          withUnsafeBytes(of: $0.pointee.sin6_addr) { Array($0) }
-        }
-      default: return false
-      }
-      guard isPublic(bytes) else { return false }
+      guard let bytes = bytes(of: one.pointee), isPublic(bytes) else { return false }
     }
     return true
+  }
+
+  /// The address of a lookup's answer: 4 bytes, or 16.
+  static func bytes(of one: addrinfo) -> [UInt8]? {
+    guard let address = one.ai_addr else { return nil }
+    return switch one.ai_family {
+    case AF_INET:
+      address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+        withUnsafeBytes(of: $0.pointee.sin_addr) { Array($0) }
+      }
+    case AF_INET6:
+      address.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) {
+        withUnsafeBytes(of: $0.pointee.sin6_addr) { Array($0) }
+      }
+    default: nil
+    }
   }
 
   /// An address on the internet: not this phone, its network, the carrier's shared one, a benchmark,

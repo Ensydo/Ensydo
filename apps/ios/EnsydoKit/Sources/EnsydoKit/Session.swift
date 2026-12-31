@@ -520,6 +520,8 @@ public final class Session {
       guard let self else { return Self.closed }
       return await run(.object(feedbackEvent("send", $0)), call: "feedback")
     })
+  /// Asking a model of the person's own about their tasks, and what it suggests.
+  @ObservationIgnored public private(set) lazy var ask = Ask()
   /// The server that takes feedback, wherever this app syncs.
   @ObservationIgnored public var feedbackServer = "https://app.ensydo.com"
   /// `Files.paints`, set before anything opens.
@@ -1702,6 +1704,7 @@ public final class Session {
     keepWay()
     phase = .open
     tellFeedback("start")
+    ask.attach { [weak self] in self?.tellAsk($0) ?? false }
     // An account's comes after its sync, with what other devices changed.
     if profile.server == nil { backUpIfDue() }
     Task { await takeShared() }
@@ -1832,6 +1835,7 @@ public final class Session {
     // Of this account's lists.
     shareAsks = []
     hub.attach(nil)
+    ask.detach()
     driver?.close()
     driver = nil
     opened += 1
@@ -1935,6 +1939,12 @@ public final class Session {
     send("add", "subtask", ["parent": .string(parent), "text": .string(text)])
   }
 
+  /// A suggested step that's kept: a subtask word for word, as it was shown.
+  // @feature:tasks.suggest-steps
+  public func keepStep(of parent: String, _ step: String) {
+    send("add", "subtask", ["parent": .string(parent), "text": .string(step), "asWritten": true])
+  }
+
   public func comment(on task: String, _ body: String) {
     send("comments", "add", ["taskId": .string(task), "body": .string(body)])
   }
@@ -1985,6 +1995,20 @@ public final class Session {
   @discardableResult private func sent(_ feature: String, _ event: [String: JSON]) -> Bool {
     guard let driver else { return false }
     driver.send(.object(event.merging(["feature": .string(feature), "now": now]) { $1 }))
+    return true
+  }
+
+  /// False when no core takes it. One that's closing says so later, as a failure of its own.
+  private func tellAsk(_ event: [String: JSON]) -> Bool {
+    guard let driver else { return false }
+    let mine = opened
+    let event = JSON.object(event.merging(["now": now]) { $1 })
+    driver.send(event) { [weak self] in
+      Task { @MainActor in
+        guard let self, self.opened == mine, let note = AskNote(refused: event) else { return }
+        self.ask.note(note)
+      }
+    }
     return true
   }
 
@@ -2646,6 +2670,8 @@ public final class Session {
     switch note {
     case .done(let call, let error):
       let name = call["call"]?.string ?? ""
+      // With an error too: each says so where it was asked for.
+      if let said = AskNote(call, failed: error != nil) { return ask.note(said) }
       if name == "sync" {
         // What it left out was told before.
         if error == nil, !leftOut { syncLimit = nil }
