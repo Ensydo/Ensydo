@@ -4,6 +4,7 @@ import { expect, type Locator } from '@playwright/test';
 import { createCalendar } from '@ensydo/kernel';
 import {
   account,
+  clippedEdges,
   emailOf,
   localDay,
   now,
@@ -681,6 +682,8 @@ for (const phone of [false, true]) {
       const sheet = a.getByTestId('calendar-sheet');
       // Its name is the sheet's title; Done takes one just typed and closes (9Y3J7A58).
       await expect(sheet.getByRole('heading', { name: 'Team' })).toBeVisible();
+      // Its first card's edge isn't cut off under it.
+      expect(await clippedEdges(a, '[data-testid="calendar-sheet"]')).toEqual([]);
       await sheet.getByTestId('calendar-name').fill('Crew');
       await sheet.getByTestId('sheet-done').click();
       await expect(sheet).toHaveCount(0);
