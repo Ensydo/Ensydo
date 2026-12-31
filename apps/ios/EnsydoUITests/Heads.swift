@@ -101,6 +101,46 @@ nonisolated extension TourTests {
     drag(180)
   }
 
+  /// A row that has scrolled to where the page's name was, directly under the bar, opens as any
+  /// other: the room the name has left there takes no taps.
+  @MainActor func testRowUnderTheBar() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES", "-tab", "lists", "-settings", "all"]
+    app.start()
+    let row = app.buttons["settings notifications"]
+    XCTAssert(row.waitForExistence(timeout: 20), "Notifications")
+    let titles = app.staticTexts.matching(identifier: "page title")
+    let title = titles.matching(NSPredicate(format: "label == 'Settings'")).firstMatch
+    XCTAssert(title.waitForExistence(timeout: 10), "the page's name")
+    Thread.sleep(forTimeInterval: 1.5)
+    let place = title.frame.midY
+    for _ in 0..<6 where abs(row.frame.midY - place) > 4 {
+      // The first points of a drag don't move the list.
+      let short = place - row.frame.midY
+      let way = CGVector(dx: 0, dy: short + (short < 0 ? -10 : 10))
+      let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+      from.press(
+        forDuration: 0.05, thenDragTo: from.withOffset(way), withVelocity: 60,
+        thenHoldForDuration: 0.4)
+      Thread.sleep(forTimeInterval: 0.4)
+    }
+    // A tap on a list that still moves only stops it.
+    var last = CGRect.null
+    for _ in 0..<20 where row.frame != last {
+      last = row.frame
+      Thread.sleep(forTimeInterval: 0.5)
+    }
+    XCTAssertEqual(row.frame, last, "the list doesn't come to rest")
+    let bars = app.navigationBars.allElementsBoundByIndex.map(\.frame)
+    print(" | under the bar: the row \(last), the name \(title.frame), the bars \(bars)")
+    XCTAssertEqual(row.frame.midY, place, accuracy: 6, "it isn't where the name was")
+    XCTAssertLessThan(title.frame.midY, place - 20, "the name isn't in the bar")
+    // On the spot itself: `tap()` may look for a better one.
+    row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+    let page = titles.matching(NSPredicate(format: "label == 'Notifications'")).firstMatch
+    XCTAssert(page.waitForExistence(timeout: 15), "its page didn't open")
+  }
+
   /// Upcoming's views and its week stay below the bar while its list goes on.
   @MainActor func testUpcomingStays() {
     let app = XCUIApplication()
