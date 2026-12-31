@@ -187,6 +187,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             st.full_spaces.clear();
         }
         self.personal_rekeyed().await?;
+        // Before the pull, which may bring that such a list is gone. It only tidies up: where the
+        // device refuses it (it's full), it's left for the next sync.
+        let _ = self.unmark_viewed().await;
         let mut restarts = 0;
         let mut revivals = 0;
         let mut inbox_named = false;

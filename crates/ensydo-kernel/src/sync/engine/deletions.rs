@@ -107,7 +107,7 @@ fn replaces(now: &Rescued, was: &Rescued) -> bool {
 }
 
 /// Whether a record is as its base has it: nothing in it was changed here.
-fn as_base(payload: &Obj, was: &Obj) -> bool {
+pub(super) fn as_base(payload: &Obj, was: &Obj) -> bool {
     // Not by the time a base keeps, which one from before that lacks.
     let now = merge_base(payload).ok();
     let but_ts = |(k, _): &(&String, &Value)| k.as_str() != "ts";
