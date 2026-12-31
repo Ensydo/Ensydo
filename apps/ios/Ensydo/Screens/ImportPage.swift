@@ -8,6 +8,7 @@ extension ImportSource {
     switch self {
     case .ticktick: .ticktick
     case .google: .google
+    case .keep: .keep
     case .todoist: .todoist
     case .ics: .ics
     case .pasted: .pasted
@@ -39,6 +40,7 @@ struct ImportSourcePage: View {
       switch source {
       case .pasted: PastedImport(importer: session.importer)
       case .todoist: TodoistImport(importer: session.importer)
+      case .keep: KeepImport(importer: session.importer)
       default: FileImport(source: source, importer: session.importer)
       }
     }
@@ -460,7 +462,7 @@ private struct ClashRow: View {
 
 /// How far the import under way is, or how the last one from here ended.
 // @feature:import.progress
-private struct ImportEnd: View {
+struct ImportEnd: View {
   let importer: Importer
   let source: ImportSource
 
@@ -468,7 +470,8 @@ private struct ImportEnd: View {
     if let running = importer.running, running.source == source {
       VStack(alignment: .leading, spacing: 8) {
         HStack {
-          Text("Importing…").type(Typography.rowMedium).foregroundStyle(Tone.foreground)
+          Text(running.files ? "Pictures and files" : "Importing…")
+            .type(Typography.rowMedium).foregroundStyle(Tone.foreground)
           Spacer(minLength: 0)
           Text("\(running.done) of \(running.total)").monospacedDigit()
             .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
@@ -490,6 +493,7 @@ private struct ImportEnd: View {
     if let error = ended.error {
       return String(localized: "The import stopped: \(error). What was imported so far stays.")
     }
+    if ended.source == .keep { return ended.keepWords }
     let tasks = String(localized: "\(ended.tasks) tasks")
     if let into = ended.into { return String(localized: "Added \(tasks) to \(into).") }
     let lists = String(localized: "\(ended.lists) new lists")

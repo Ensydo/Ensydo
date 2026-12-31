@@ -9,7 +9,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
   /// Under About.
   case licenses
   /// Under Import, one for each `ImportSource`.
-  case ticktick, google, todoist, ics, pasted
+  case ticktick, google, keep, todoist, ics, pasted
 
   var name: String {
     switch self {
@@ -33,6 +33,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .licenses: String(localized: "Open-source licenses")
     case .ticktick: "TickTick"
     case .google: "Google Tasks"
+    case .keep: "Google Keep"
     case .todoist: "Todoist"
     case .ics: String(localized: "Calendar tasks (.ics)")
     case .pasted: String(localized: "Text or Markdown")
@@ -87,6 +88,11 @@ enum SettingsPage: String, Hashable, CaseIterable {
         localized:
           "On takeout.google.com, deselect all, select Tasks and export. Then choose the zip file you get here, as it is."
       )
+    case .keep:
+      String(
+        localized:
+          "On takeout.google.com, deselect all, select Keep and export as a zip. Then choose the zip file you get here, as it is; if Google split it into several, choose them all together."
+      )
     case .todoist:
       String(
         localized:
@@ -125,7 +131,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .feedback: .feedback
     case .about: .about
     case .licenses: .licenses
-    case .importing, .ticktick, .google, .todoist, .ics, .pasted: .imports
+    case .importing, .ticktick, .google, .keep, .todoist, .ics, .pasted: .imports
     }
   }
 }
@@ -452,7 +458,7 @@ private struct SettingsPageView: View {
   @ViewBuilder private var rows: some View {
     switch page {
     case .all, .privacy, .data, .calendars, .licenses, .feedback, .templates, .groups, .agents, .plan,
-      .ticktick, .google, .todoist, .ics, .pasted:
+      .ticktick, .google, .keep, .todoist, .ics, .pasted:
       EmptyView()
     case .importing: ImportPage()
     case .appearance: AppearancePage()
