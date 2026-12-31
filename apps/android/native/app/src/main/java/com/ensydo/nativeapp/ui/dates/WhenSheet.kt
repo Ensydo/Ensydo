@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.settings.PlanHours
+import com.ensydo.nativeapp.ui.TextInput
 import com.ensydo.nativeapp.ui.largestLetters
 import com.ensydo.nativeapp.ui.lucide.CalendarArrowRight
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
@@ -25,7 +26,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -39,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -167,12 +166,11 @@ internal fun TypedAndQuick(m: WhenModel, onEdit: (WhenEdit) -> Unit, reader: (su
 private fun TypedField(text: String, onChange: (String) -> Unit, invalid: Boolean, onDone: () -> Unit) {
     val c = LocalColors.current
     val label = stringResource(R.string.when_type)
-    BasicTextField(
+    TextInput(
         value = text,
         onValueChange = onChange,
         singleLine = true,
         textStyle = Type.input.copy(color = c.foreground),
-        cursorBrush = SolidColor(c.primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
         modifier = Modifier
