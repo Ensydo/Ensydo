@@ -30,7 +30,6 @@ struct KeepImport: View {
             open([URL(filePath: file)])
           }
         }
-        .onDisappear { if !choosing { importer.closeKeep() } }
       ForEach(problems, id: \.self) { SettingsNote($0, bad: true) }
       ImportEnd(importer: importer, source: .keep)
     }

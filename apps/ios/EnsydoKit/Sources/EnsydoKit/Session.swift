@@ -1629,7 +1629,10 @@ public final class Session {
     phase = .open
     tellFeedback("start")
     // An account's comes after its sync, with what other devices changed.
-    if profile.server == nil { backUpIfDue() }
+    if profile.server == nil {
+      backUpIfDue()
+      files.goUpAgain()
+    }
     Task { await takeShared() }
     Task { [files] in
       await files.paintLeft { [weak self] in self?.leave($0, of: $1, in: profile.store) }
