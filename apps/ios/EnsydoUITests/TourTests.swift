@@ -576,7 +576,9 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(stretch.waitForNonExistence(timeout: 10), "the list is still there")
     see(app.staticTexts["routine amount"], "how many pages")
     look(1.5)
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+    app.buttons["sheet done"].tap()
+    XCTAssert(
+      app.staticTexts["routine amount"].waitForNonExistence(timeout: 10), "Done doesn't close it")
     see(ring, "the ring again")
     XCTAssertNotEqual(ring.label, before, "the ring counts it")
   }
@@ -1431,8 +1433,7 @@ nonisolated final class TourTests: XCTestCase {
         app.buttons["routine layers"].tap()
         see(app.any("layer kind:avoid"), "the kinds")
       } else {
-        // Above it, and below the status bar, which takes no taps for the page.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        app.buttons["sheet done"].tap()
         XCTAssert(app.any("layer kind:avoid").waitForNonExistence(timeout: 10), "still open")
       }
       look(1)
@@ -1468,6 +1469,38 @@ nonisolated final class TourTests: XCTestCase {
     see(smoking, "all of them again")
   }
 
+  /// The sheets that save each tap and stay have Done, which only closes them.
+  // @feature:tags.filter
+  // @feature:tags.add
+  @MainActor func testTagSheetsAreDone() {
+    var app = launch("-demo", "YES")
+    let filter = app.buttons["tag filter"]
+    see(filter, "the tags' filter")
+    filter.tap()
+    let all = app.any("filter all")
+    see(all, "the tags to choose from")
+    app.any("filter family").tap()
+    look(1.5)
+    XCTAssert(all.exists, "a tap closed it")
+    app.buttons["sheet done"].tap()
+    XCTAssert(all.waitForNonExistence(timeout: 10), "Done doesn't close it")
+    look(1)
+
+    app = launch("-demo", "YES", "-card", "Call Grandma")
+    let tags = app.buttons["tags"].firstMatch
+    see(tags, "its tag")
+    tags.tap()
+    let family = app.any("tag family")
+    see(family, "the tags there are")
+    look(1.5)
+    family.tap()
+    XCTAssert(family.exists, "a tap closed it")
+    app.buttons["sheet done"].tap()
+    XCTAssert(family.waitForNonExistence(timeout: 10), "Done doesn't close it")
+    XCTAssert(tags.waitForNonExistence(timeout: 10), "the tag is still on")
+    look(1)
+  }
+
   // @feature:calendar.layers
   @MainActor func testCalendarLayers() {
     let app = launch("-demo", "YES", "-tab", "upcoming")
@@ -1483,8 +1516,7 @@ nonisolated final class TourTests: XCTestCase {
     look(1.5)
     func sheet(closed: Bool) {
       if closed {
-        // Above it, and below the status bar, which takes no taps for the page.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        app.buttons["sheet done"].tap()
         XCTAssert(app.buttons["Show all"].waitForNonExistence(timeout: 10), "the sheet is still open")
       } else {
         app.buttons["page menu"].tap()

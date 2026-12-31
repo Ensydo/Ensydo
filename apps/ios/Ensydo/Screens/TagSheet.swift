@@ -9,6 +9,7 @@ struct TagSheet: View {
   private let draft: [String]?
   private let change: ((String, Bool) -> Void)?
   @Environment(Session.self) private var session
+  @Environment(\.dismiss) private var dismiss
   @State private var finder: TagFinder
   @State private var typed = ""
   /// Return was hit before the core had read what's typed.
@@ -36,7 +37,7 @@ struct TagSheet: View {
   }
 
   var body: some View {
-    PickPages(first: 0, path: .constant([]), title: { _ in "Tags" }) { _ in
+    PickPages(first: 0, path: .constant([]), done: { dismiss() }, title: { _ in "Tags" }) { _ in
       field
       if let found = finder.found, found.canCreate || !found.rows.isEmpty {
         PickGroup {

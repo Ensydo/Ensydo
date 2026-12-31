@@ -152,6 +152,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   shot upcoming-large-text -demo YES -tab upcoming
   shot when-large-text -demo YES -card "Order internet for the new flat" -when main
   shot when-whole-large-text -demo YES -card "Order internet for the new flat" -when main -whole YES
+  shot calendar-layers-large-text -demo YES -tab calendar -layers YES
   shot plan-large-text -demo YES -tab upcoming -upcoming day -planmode YES
   shot week-large-text -demo YES -tab upcoming -upcoming week
   shot lists-large-text -demo YES -tab lists
@@ -166,6 +167,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   shot when-german -demo YES -card "Order internet for the new flat" -when main -AppleLanguages "(de)" -AppleLocale de_DE
   shot when-whole-german -demo YES -card "Order internet for the new flat" -when main -whole YES -AppleLanguages "(de)" -AppleLocale de_DE
   shot routine-german -demo YES -routines YES -routine Stretch -AppleLanguages "(de)" -AppleLocale de_DE
+  shot calendar-layers-german -demo YES -tab calendar -layers YES -AppleLanguages "(de)" -AppleLocale de_DE
   xcrun simctl terminate "$sim" com.ensydo.ios || true
 fi
 
@@ -207,6 +209,7 @@ reminders testRemindersPage 100
 length testLengthAndOwnReminder
 when-keyboard testWhenOverTheKeyboard
 typed-date testTypedDateAndTheSheetsEnd
+tag-sheets testTagSheetsAreDone
 import testGoogleTakeout
 backup-folder testBackupFolderAndRestore 350
 appearance testAppearance

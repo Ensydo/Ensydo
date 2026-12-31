@@ -181,10 +181,29 @@ struct SheetDone: View {
   var body: some View {
     Button(action: action) {
       Text("Done").type(Typography.rowMedium).foregroundStyle(Tone.primaryText)
+        // Beside a long title in large letters it's the title that wraps.
+        .lineLimit(1).fixedSize()
         .frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect)
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("sheet done")
+  }
+}
+
+/// The head of a sheet with its own rows: its title, Done at the end. What it has to do for all its
+/// rows is the first of them: beside Done there's no room for it in German or in large letters.
+struct SheetHead: View {
+  let title: Text
+  let done: () -> Void
+
+  var body: some View {
+    HStack(spacing: 12) {
+      title.type(Typography.sheetTitle).foregroundStyle(Tone.foreground)
+        .accessibilityAddTraits(.isHeader)
+      Spacer(minLength: 0)
+      SheetDone(action: done)
+    }
+    .frame(minHeight: ControlSize.control)
   }
 }
 

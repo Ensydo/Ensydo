@@ -7,21 +7,16 @@ import SwiftUI
 // @feature:habits.sidebar
 struct RoutineLayersSheet: View {
   @Environment(Session.self) private var session
+  @Environment(\.dismiss) private var dismiss
   /// As the page has them; nil until it does.
   let layers: RoutineLayers?
   @Binding var switches: RoutineSwitches
 
   var body: some View {
     VStack(alignment: .leading, spacing: 20) {
-      HStack(spacing: 12) {
-        Text("Show on the page").type(Typography.sheetTitle).foregroundStyle(Tone.foreground)
-          .accessibilityAddTraits(.isHeader)
-        Spacer(minLength: 0)
-        if let layers { all(layers) }
-      }
-      .frame(minHeight: ControlSize.control)
       if let layers {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+          all(layers)
           Toggle(isOn: $switches.todayOnly) {
             HStack(spacing: 12) {
               Glyph(.calendarCheck, 20).foregroundStyle(Tone.foreground)
@@ -39,9 +34,14 @@ struct RoutineLayersSheet: View {
       }
     }
     .padding(.horizontal, 20)
-    .padding(.top, 16)
+    .padding(.top, 12)
     .padding(.bottom, 20)
-    .fitted()
+    .fitted {
+      SheetHead(title: Text("Show on the page"), done: { dismiss() })
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
+    }
   }
 
   private func act(_ act: RoutineLayers.Act) { session.changeRoutines(act, &switches) }
