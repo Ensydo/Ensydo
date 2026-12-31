@@ -170,6 +170,20 @@ struct SheetTitle<End: View>: View {
   }
 }
 
+/// Done at the end of a sheet's title, for one that saves each tap and stays: it only closes.
+struct SheetDone: View {
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Text("Done").type(Typography.rowMedium).foregroundStyle(Tone.primaryText)
+        .frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("sheet done")
+  }
+}
+
 extension SheetTitle where End == EmptyView {
   init(_ name: LocalizedStringKey) { self.init(name) { EmptyView() } }
 }
@@ -207,11 +221,14 @@ extension View {
 private enum PickSpace { static let page = "pick page" }
 
 /// Pages of rows in a sheet that's as tall as the page it shows: the first under its title, those
-/// it opens under iOS's own bar with the way back. With `small` the first page opens small.
+/// it opens under iOS's own bar with the way back, and no second way out beside it. With `small` the
+/// first page opens small, and `done` is there once it's the whole.
 struct PickPages<Page: Hashable, Content: View>: View {
   let first: Page
   @Binding var path: [Page]
   var small: SmallSheet?
+  /// Done on the first page; nil: none.
+  var done: (() -> Void)?
   let title: (Page) -> LocalizedStringKey
   @ViewBuilder let content: (Page) -> Content
   @State private var heights: [Page: CGFloat] = [:]
@@ -220,7 +237,12 @@ struct PickPages<Page: Hashable, Content: View>: View {
   var body: some View {
     NavigationStack(path: $path) {
       page(first)
-        .safeAreaInset(edge: .top, spacing: 0) { SheetTitle(title(first)) }
+        .safeAreaInset(edge: .top, spacing: 0) {
+          SheetTitle(title(first)) {
+            if let done, whole { SheetDone(action: done).transition(.opacity) }
+          }
+          .animation(.snappy, value: whole)
+        }
         .toolbarVisibility(.hidden, for: .navigationBar)
         .navigationDestination(for: Page.self) { at in
           page(at)
@@ -236,6 +258,8 @@ struct PickPages<Page: Hashable, Content: View>: View {
     .presentationDragIndicator(.visible)
     .presentationBackground(Tone.ground)
   }
+
+  private var whole: Bool { small?.grown ?? true }
 
   private var tall: CGFloat { heights[path.last ?? first] ?? 480 }
 
