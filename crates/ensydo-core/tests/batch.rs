@@ -2021,6 +2021,36 @@ fn when_a_time_and_a_deadline_go_to_each() {
     }
 }
 
+// @feature:tasks.date-picker-type
+#[test]
+fn when_typed_text_sets_what_it_reads_as_on_each() {
+    let start = |date: &str| json!({ "start": { "date": date, "time": null } });
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &start("2026-12-20")),
+            item("b", "l1", &json!({ "someday": true })),
+        ],
+        &json!("unset"),
+    );
+    let typed = |text: &str| when(&["a", "b"], &json!({ "edit": "typed", "text": text }));
+    let notes = w.batch(typed("tomorrow 3pm"));
+    done_well(&notes);
+    assert_eq!(wrote(&notes), vec!["a".to_owned(), "b".to_owned()]);
+    for id in ["a", "b"] {
+        let f = w.fields(id);
+        assert_eq!(f["start"], json!({ "date": "2026-12-17", "time": "15:00" }));
+        assert_ne!(f["someday"], json!(true));
+    }
+    // One Undo puts back each one's own.
+    done_well(&undo(&mut w, &undoable(&notes)));
+    assert_eq!(w.fields("a")["start"], start("2026-12-20")["start"]);
+    assert_eq!(w.fields("b")["someday"], json!(true));
+    // Not all date: nothing changes.
+    nothing_to_do(&w.batch(typed("tomorrow 3pm please")));
+    assert_eq!(w.fields("a")["start"], start("2026-12-20")["start"]);
+}
+
 #[test]
 fn when_clear_takes_every_date_away() {
     let mut w = world(
