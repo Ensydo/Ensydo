@@ -358,15 +358,20 @@ pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
             left.entry(on.id.as_str()).or_default().push(r.id.clone());
         }
     }
+    // Only kept for a comment, and moved: with another draft it would be restored a second time.
+    let elsewhere = |k: &Rescued| k.context == Some(true) && moved.contains(k.id.as_str());
     let parent_of = |k: &Rescued| -> Option<String> {
+        if elsewhere(k) {
+            return None;
+        }
         let p = &k.payload;
         let id = match type_of(p) {
             "item" => str_field(fields_of(p), "parent"),
             "comment" => str_field(fields_of(p), "item"),
             _ => None,
         }?;
-        (!id.is_empty() && by_id.get(id).is_some_and(|k| type_of(&k.payload) == "item"))
-            .then(|| id.to_owned())
+        let on = by_id.get(id)?;
+        (type_of(&on.payload) == "item" && !elsewhere(on)).then(|| id.to_owned())
     };
     let mut under: IndexMap<String, Vec<&Rescued>> = IndexMap::new();
     for k in &kept {
@@ -563,10 +568,8 @@ async fn draft_of<St: StorageAdapter, T: Transport, Sh: Shell>(
     kept: &[Rescued],
     id: &str,
 ) -> Result<Option<Draft>> {
-    let Some(k) = kept.iter().find(|k| k.id == id) else {
-        return Ok(None);
-    };
-    let records = engine.storage.by_space(&k.space_id).await?;
+    // All: the task may have been moved to another list.
+    let records = engine.storage.all().await?;
     Ok(drafts(kept, &records).into_iter().find(|d| d.id == id))
 }
 
@@ -794,7 +797,9 @@ async fn look<'e, St: StorageAdapter, T: Transport, Sh: Shell>(
     inbox_id: &str,
     now: &str,
 ) -> Result<Restore<'e, St, T, Sh>> {
-    let kept = engine.rescued().await?;
+    // (Others' changes on their way to a moved copy have only part of the task.)
+    let mut kept = engine.rescued().await?;
+    kept.retain(|k| k.partial != Some(true));
     let Some(draft) = draft_of(engine, &kept, id).await? else {
         return Err(fail(format!("No draft {id}")));
     };
