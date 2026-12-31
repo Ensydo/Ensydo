@@ -2,7 +2,7 @@
 <!-- Adding: + held, the web's messages of the same name (its kinds are in strings_bar.xml). -->
 <resources>
     <string name="header_add">Add</string>
-    <string name="add_hold_ask_soon">Ask answers questions about your tasks and turns what you write into tasks, with an AI model you pick. It comes with Settings › Assist.</string>
+    <string name="add_hold_ask_soon">Ask answers questions about your tasks and turns what you write into tasks, with an AI model you pick. It comes with Settings › Assist &amp; search.</string>
     <string name="add_drag_cancel">Cancel</string>
     <string name="add_below">Add a task below</string>
     <string name="add_routine_below">Add a routine below</string>
