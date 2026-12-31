@@ -2064,16 +2064,53 @@ struct SessionTests {
     card = try await screen(s, .task(id), as: TaskCard.self) { !$0.comments.isEmpty }
     let comment = try #require(card.comments.first)
     #expect(comment.own && !comment.unread)
-    s.edit(comment, "The front one", over: comment.body)
+    s.edit(comment, on: id, "The front one", over: comment.body)
     card = try await screen(s, .task(id), as: TaskCard.self) { $0.comments.first?.editedAt != nil }
     #expect(card.comments.map(\.body) == ["The front one"])
-    s.deleteComment(comment.id)
+    s.delete(comment, on: id)
     card = try await screen(s, .task(id), as: TaskCard.self) { $0.comments.isEmpty }
     #expect(card.comments.isEmpty)
     let done = try #require(s.undoable)
     s.undo(done)
     card = try await screen(s, .task(id), as: TaskCard.self) { !$0.comments.isEmpty }
     #expect(card.comments.map(\.body) == ["The front one"])
+  }
+
+  /// Moved to another list, a task and its comments are new ones: what's still on the screen is
+  /// the comment as it was.
+  // @feature:comments.reply-edit-delete
+  // @feature:tasks.move
+  @Test func aCommentChangedAsItsTaskMovesIsTheOneOnTheMovedTask() async throws {
+    let s = try await started()
+    let list = try #require(await s.createList("Errands"))
+    let id = try #require(await s.add("Fix the bike", from: .today))
+    s.comment(on: id, "The rear one")
+    let shown = try #require(
+      try await screen(s, .task(id), as: TaskCard.self) { !$0.comments.isEmpty }.comments.first)
+    s.move([id], to: list)
+    let there = try #require(
+      try await screen(s, .list(list), as: ListScreen.self) { !$0.parts.flatMap(\.rows).isEmpty }
+        .parts.flatMap(\.rows).first?.task.id)
+    #expect(there != id)
+    func says(_ right: @escaping ([String]) -> Bool) async throws -> [String] {
+      try await screen(s, .task(there), as: TaskCard.self) { right($0.comments.map(\.body)) }
+        .comments.map(\.body)
+    }
+    #expect(try await says { !$0.isEmpty } == ["The rear one"])
+    s.edit(shown, on: id, "The front one", over: shown.body)
+    #expect(try await says { $0 != ["The rear one"] } == ["The front one"])
+    s.delete(shown, on: id)
+    #expect(try await says(\.isEmpty) == [])
+    s.undo(try #require(s.undoable))
+    #expect(try await says { !$0.isEmpty } == ["The front one"])
+    #expect(s.problem == nil)
+
+    // One that's nowhere is said not to be found, never that it was deleted.
+    s.delete(shown, on: "nowhere")
+    await until { s.problem != nil }
+    #expect(s.problem == "comment_gone")
+    #expect(s.undoable?.kind != "commentDeleted")
+    #expect(try await screen(s, .task(there), as: TaskCard.self).comments.count == 1)
   }
 
   @Test func aCommentsEditKeepsWhatCameIntoItMeanwhile() async throws {
@@ -2083,11 +2120,11 @@ struct SessionTests {
     var card = try await screen(s, .task(id), as: TaskCard.self) { !$0.comments.isEmpty }
     let opened = try #require(card.comments.first)
     // Another device adds a line while this one's edit is open.
-    s.edit(opened, "Tyre\nBell\nLamp\nLock", over: opened.body)
+    s.edit(opened, on: id, "Tyre\nBell\nLamp\nLock", over: opened.body)
     card = try await screen(s, .task(id), as: TaskCard.self) {
       $0.comments.first?.body.hasSuffix("Lock") == true
     }
-    s.edit(opened, "Front tyre\nBell\nLamp", over: opened.body)
+    s.edit(opened, on: id, "Front tyre\nBell\nLamp", over: opened.body)
     card = try await screen(s, .task(id), as: TaskCard.self) {
       $0.comments.first?.body.hasPrefix("Front") == true
     }
