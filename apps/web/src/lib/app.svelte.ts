@@ -617,15 +617,20 @@ class App {
     if (!db || !me || this.local || this.demo) return false;
     const left = await import('./app/leftover').then((l) => l.leftoverOf(db)).catch(() => null);
     if (!left) return false;
-    const there = await api.getMe().catch(() => null);
-    if (there?.id !== me.id) return false;
+    // An offline-first start's session is checked now, while the copy it's checked with is here:
+    // the first sync would find none in the new database, and start over at the unlock.
+    const there = this.booting.unchecked
+      ? this.booting.checkSession()
+      : api.getMe().then((now) => now?.id === me.id);
+    if (!(await there.catch(() => false))) return false;
     if (left.unsent && !(await new Promise<boolean>((ok) => (this.pendingAfresh = ok))))
       return false;
     this.stop();
     await this.stopBackground();
     try {
       this.booting.dropEarly();
-      db.close();
+      // For good: a read still going would open it again, and the deletion then reload the page.
+      db.close({ disableAutoOpen: true });
       await deleteUserDbs(db.name);
       this.booting.openDb(me);
     } finally {
@@ -737,6 +742,9 @@ class App {
       // Edits still in the queue are stored with the profile (9iibZyYQ).
       await storePending();
       await this.engine?.flushHistory();
+      // So is what the popup queued: it goes with the snapshot (forget).
+      await this.stopBackground();
+      await this.applyNativeQueue();
       await this.loop.running?.catch(() => {});
       const me = this.me!;
       this.stop();
@@ -744,6 +752,7 @@ class App {
       await this.forget(true, null, true);
       return true;
     } finally {
+      this.letBackground();
       this.leaving = false;
     }
   }
@@ -757,9 +766,11 @@ class App {
       // changes not synced yet has them (9iibZyYQ).
       await storePending();
       await this.engine?.flushHistory();
-      // The extension's background page too: what it applied is in the sync and the count below,
-      // and it doesn't open the database again once that's deleted.
+      // The extension's background page too: it doesn't open the database again once that's
+      // deleted. What it hadn't applied yet of what the popup queued is applied here instead, so
+      // the sync and the count below have it.
       await this.stopBackground();
+      await this.applyNativeQueue();
       // A sync still going (the start's) may write after this one's push, in its housekeeping:
       // this one starts once it's over.
       await this.loop.running?.catch(() => {});
@@ -772,7 +783,9 @@ class App {
       // Local mode: everything is only here, so it always asks (LogoutDialog says so).
       // Files that aren't up yet are lost with it as well (waiting.ts).
       const changes = this.local ? 1 : await this.unsynced();
-      const unsynced = changes + (this.local ? 0 : await countWaiting(this.db));
+      // So does what the popup queued and couldn't be applied yet.
+      const queued = (await native.queue()).length;
+      const unsynced = changes + queued + (this.local ? 0 : await countWaiting(this.db));
       if (unsynced > 0 && !force) {
         this.logoutPending = unsynced;
         return false;
@@ -849,6 +862,14 @@ class App {
    */
   private async forget(local: boolean, restart: Ended | null = null, keep = false) {
     await this.stopBackground();
+    try {
+      await this.forgetAll(local, restart, keep);
+    } finally {
+      // From here on it finds nobody logged in.
+      this.letBackground();
+    }
+  }
+  private async forgetAll(local: boolean, restart: Ended | null, keep: boolean) {
     this.booting.dropEarly();
     if (this.db) {
       this.db.close();
@@ -894,8 +915,6 @@ class App {
       await saveToken(null);
       await native.loggedOut().catch(() => {});
     }
-    // From here on it finds nobody logged in.
-    this.letBackground();
     this.db = null;
     this.me = null;
     stopTelemetry();

@@ -308,6 +308,11 @@ try {
   });
   await app.bringToFront();
   await app.getByRole('button', { name: 'Account' }).first().click();
+  // Queued by the popup and not applied by any run yet: the logout takes it along.
+  await worker.evaluate(() => {
+    const entry = { qid: 'late', at: Date.now(), type: 'add', title: 'Saved at the last moment' };
+    return chrome.storage.local.set({ 'q:late': entry });
+  });
   const leaving = app.waitForRequest(logout);
   await app.getByRole('menuitem', { name: 'Log out' }).click();
   await leaving;
@@ -351,7 +356,54 @@ try {
     timeout: 20_000,
   });
   await app.screenshot({ path: join(shots, 'handoff-done.png') });
+  await expect(
+    app.getByText('Saved at the last moment').first(),
+    'queued before logging out',
+  ).toBeVisible();
   console.log('continue with the browser: signed in and unlocked');
+
+  // A database no key opens any more, as an earlier version's logout could leave one behind
+  // (bOl5nuCD): it goes and is synced anew, and is asked about when it may hold unsynced changes.
+  const loseKey = (dirty: boolean) =>
+    app.evaluate(async (dirty) => {
+      const name = (await indexedDB.databases()).find((d) =>
+        /^ensydo-[0-9a-f-]{36}$/.test(d.name!),
+      );
+      const open = indexedDB.open(name!.name!);
+      await new Promise((r) => (open.onsuccess = r));
+      const tx = open.result.transaction(['meta', 'records'], 'readwrite');
+      for (const key of ['localKey', 'localKeyMk']) tx.objectStore('meta').delete(key);
+      const rows = tx.objectStore('records').openCursor();
+      rows.onsuccess = () => {
+        const row = rows.result;
+        if (!row) return;
+        row.update({ ...(row.value as object), dirty });
+        row.continue();
+      };
+      await new Promise((r) => (tx.oncomplete = r));
+      open.result.close();
+    }, dirty);
+  for (const dirty of [false, true]) {
+    await app.waitForTimeout(2_000); // (synced)
+    await loseKey(dirty);
+    await app.goto(url('app.html'));
+    // (Where the kept master key went with it, the password is asked for first.)
+    const locked = app.getByLabel('Password', { exact: true });
+    const question = app.getByTestId('afresh-ok');
+    await expect(locked.or(question).or(inbox)).toBeVisible({ timeout: 20_000 });
+    if (await locked.isVisible()) {
+      await locked.fill(PASSWORD);
+      await app.getByRole('button', { name: 'Unlock', exact: true }).click();
+    }
+    if (dirty) await question.click({ timeout: 20_000 });
+    await expect(inbox).toBeVisible({ timeout: 20_000 });
+    await expect(app.getByTestId('afresh-ask')).toHaveCount(0);
+    await inbox.click();
+    await expect(app.getByText('Saved at the last moment').first()).toBeVisible({
+      timeout: 20_000,
+    });
+  }
+  console.log('an unreadable database: synced anew, asked first when it may hold changes');
 
   // The setup tab the popup opens (`app.html?setup`, 3MPPhQi0): once logged in there it closes
   // itself (and opens the popup where the browser allows). Logged out first, then the same
