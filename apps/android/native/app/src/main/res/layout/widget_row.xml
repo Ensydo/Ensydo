@@ -14,6 +14,13 @@
         android:layout_height="44dp"
         android:padding="11dp" />
 
+    <!-- In its place in a list that's only looked at: the titles start where the header's does. (A Space may not stand in a widget.) -->
+    <FrameLayout
+        android:id="@+id/row_no_check"
+        android:layout_width="12dp"
+        android:layout_height="1dp"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/row_text"
         android:layout_width="0dp"
