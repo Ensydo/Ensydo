@@ -11253,6 +11253,26 @@
         }
       }
     },
+    "Moved to This Evening": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf heute Abend verschoben"
+          }
+        }
+      }
+    },
+    "Out of This Evening": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr heute Abend"
+          }
+        }
+      }
+    },
     "Moved to a list you can’t edit": {
       "localizations": {
         "de": {
