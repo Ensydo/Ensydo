@@ -8,7 +8,7 @@
   import { app } from '#lib/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Popover from '#lib/components/ui/popover/index.js';
-  import { dayLabel } from '#lib/dates.js';
+  import { dayLabel, dayMonth } from '#lib/dates.js';
   import { weekdayName, type CheckinChange } from '#lib/habits.js';
   import {
     dayOf,
@@ -103,6 +103,19 @@
       date: dayLabel(date, today),
       state: routineStateLabel(habit, date, s),
     });
+  /**
+   * What a day's button says: in the month its number shows, so "Today" and "Yesterday" say their
+   * date too (speech control finds a button by what's on it)
+   */
+  const said = (date: string, s: RoutineDayState) => {
+    const day = dayLabel(date, today);
+    const named = mode === 'month' && (date === today || date === shiftDate(today, -1));
+    return m.habit_day({
+      name: habit.name || m.untitled(),
+      date: named ? `${day}, ${dayMonth(date)}` : day,
+      state: routineStateLabel(habit, date, s),
+    });
+  };
 
   /** A chore in a shared list: who each done day is credited to (the last of the day) */
   const faces = $derived.by(() => {
@@ -189,7 +202,7 @@
         'cursor-pointer',
       )}
       style={mode !== 'year' ? dayPie(habit, date, s).style : undefined}
-      aria-label={label(date, s)}
+      aria-label={said(date, s)}
       data-date={date}
       data-state={s}
       data-today={date === today || undefined}

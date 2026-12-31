@@ -7,8 +7,10 @@ import Item from './dropdown-menu-item.svelte';
 import Label from './dropdown-menu-label.svelte';
 import Late from './dropdown-menu-late.svelte';
 import Portal from './dropdown-menu-portal.svelte';
+import Press from './dropdown-menu-press.svelte';
 import RadioGroup from './dropdown-menu-radio-group.svelte';
 import RadioItem from './dropdown-menu-radio-item.svelte';
+import RadioPress from './dropdown-menu-radio-press.svelte';
 import Separator from './dropdown-menu-separator.svelte';
 import Shortcut from './dropdown-menu-shortcut.svelte';
 import SubContent from './dropdown-menu-sub-content.svelte';
@@ -44,8 +46,10 @@ export {
   Item,
   Label,
   Late,
+  Press,
   RadioGroup,
   RadioItem,
+  RadioPress,
   Root,
   Separator,
   Shortcut,

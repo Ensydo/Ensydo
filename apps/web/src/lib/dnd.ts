@@ -229,7 +229,7 @@ const calmPlugins: PluginsFn = (defaults) =>
     : defaults;
 
 /**
- * The drag areas of lists, boards, checklists and the sidebar: those without Accessibility. It
+ * The drag areas of lists, boards, checklists, routines and the sidebar: those without Accessibility. It
  * made every row a button around its own buttons, explained in English only, and went over every
  * registered row each time one more came, which took over a minute to open a list of 10 000 tasks
  * (docs/performance.md). The keyboard moves things there with Alt and an arrow key (lib/keys-only).

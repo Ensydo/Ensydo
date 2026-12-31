@@ -873,7 +873,10 @@ test("buttons show a styled in-app tooltip quickly, with their shortcut as keys,
   await expect(card.getByTestId('sync-card')).toHaveAttribute('data-state', 'synced');
   await card.getByTestId('sync-now').click();
   await expect(card.getByTestId('sync-card')).toContainText('Last synced');
-  await expect(card.getByRole('radio', { name: 'System' })).toHaveAttribute('aria-checked', 'true');
+  await expect(card.getByRole('menuitemradio', { name: 'System' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
   // The theme row's icon sits in the menu items' icon column (uoFJ9Acp).
   const [themeIcon, settingsIcon] = await Promise.all([
     a.getByTestId('account-theme').locator('..').locator('svg').first().boundingBox(),
