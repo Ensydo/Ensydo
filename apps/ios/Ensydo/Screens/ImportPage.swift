@@ -33,6 +33,8 @@ struct ImportPage: View {
 /// One source's page.
 struct ImportSourcePage: View {
   let source: ImportSource
+  /// Out of Settings to a list.
+  let open: (Browse.Place) -> Void
   @Environment(Session.self) private var session
 
   var body: some View {
@@ -40,7 +42,7 @@ struct ImportSourcePage: View {
       switch source {
       case .pasted: PastedImport(importer: session.importer)
       case .todoist: TodoistImport(importer: session.importer)
-      case .keep: KeepImport(importer: session.importer)
+      case .keep: KeepImport(importer: session.importer, open: open)
       default: FileImport(source: source, importer: session.importer)
       }
     }
