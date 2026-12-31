@@ -749,12 +749,7 @@
       onclick={() => {
         // Only a press that began on it: the finger of a long press that opened it (a task's
         // checkbox) lifts over it, and the click that follows is the shade's (Vs2rG8qZ).
-        if (shadePressed) {
-          // The field being typed in is left before it goes, as Done does: what's in it counts.
-          const active = document.activeElement;
-          if (active instanceof HTMLElement && sheet?.contains(active)) active.blur();
-          open = false;
-        }
+        if (shadePressed) open = false;
         shadePressed = false;
       }}
     ></div>
