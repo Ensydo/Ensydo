@@ -641,7 +641,7 @@ struct TaskCardView: View {
       save(typing)
       dismiss()
     } place: {
-      Menu { places(card) } label: {
+      HeldMenu { places(card) } label: {
         let place = session.browse.shown.model?.place(card.row.listId)
         PlaceLabel(
           name: card.row.listName, icon: place?.icon ?? .lucide("list"),
@@ -655,7 +655,7 @@ struct TaskCardView: View {
       BandTools(count: shown.count) {
         ForEach(shown, id: \.self) { quick($0, card, comment: comment) }
       }
-      Menu { more(card) } label: { BandIcon(icon: .more) }
+      HeldMenu { more(card) } label: { BandIcon(icon: .more) }
         .simultaneousGesture(
           TapGesture().onEnded { session.guide.ok(.more) },
           including: guided && session.guide.beat == .more ? .all : .subviews)
@@ -705,7 +705,7 @@ struct TaskCardView: View {
         color: card.checklistMode ? Tone.primaryText : Tone.mutedForeground
       ) { turn(card) }
     case .attach:
-      Menu { AttachWays { attaching = $0 } } label: {
+      HeldMenu { AttachWays { attaching = $0 } } label: {
         BandIcon(icon: .attachment).opacity(copying ? 0 : 1)
           .overlay { if copying { ProgressView() } }
       }
@@ -713,7 +713,7 @@ struct TaskCardView: View {
       .accessibilityLabel(action.name)
       .accessibilityIdentifier("attach")
     case .priority:
-      Menu {
+      HeldMenu {
         Priorities(on: card.row.priority) { session.prioritise([card.id], $0) }
       } label: {
         BandIcon(icon: .flag, color: Tone.priority(card.row.priority) ?? Tone.mutedForeground)

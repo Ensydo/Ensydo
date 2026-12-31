@@ -89,7 +89,7 @@ struct ActivityView: View {
   ) -> some View {
     let chosen = all.filter(\.chosen)
     let more = chosen.count > 1 ? " +\(chosen.count - 1)" : ""
-    return Menu {
+    return HeldMenu {
       Toggle("All", isOn: .init(get: { chosen.isEmpty }, set: { _ in filter[keyPath: part] = [] }))
       Divider()
       ForEach(all, id: \.id) { one in

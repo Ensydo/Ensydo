@@ -1111,7 +1111,7 @@ private struct DeleteAccountSheet: View {
             .foregroundStyle(list.to == nil ? Tone.destructive : Tone.mutedForeground)
         }
         Spacer(minLength: 0)
-        Menu {
+        HeldMenu {
           ForEach(list.heirs) { heir in
             Button("Hand over to \(heir.name)") { pick(list.id, heir.id) }
           }

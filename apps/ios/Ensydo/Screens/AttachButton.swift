@@ -28,7 +28,7 @@ struct AttachButton<Label: View>: View {
   @State private var busy = false
 
   var body: some View {
-    Menu {
+    HeldMenu {
       AttachWays { way = $0 }
     } label: {
       label.opacity(busy ? 0 : 1).overlay { if busy { ProgressView() } }
