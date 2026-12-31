@@ -337,17 +337,34 @@ export class Oracle {
     return stuck;
   }
 
-  /** Each device has what it had, as it was: nobody changed anything since */
+  /**
+   * Each device has what it had, as it was: nobody changed anything since. (A backup may bring a
+   * task back that was deleted for good. It comes under a new ID, and a subtask that outlived it
+   * goes back under it: `name_revived` in the kernel's revived.rs.)
+   */
   unchanged(when: string, before: Held[], after: Held[]) {
     for (const { device, view } of before) {
       const now = after.find((a) => a.device === device)!.view;
       const records = new Map(now.records.map((r) => [r.id, r]));
+      const had = new Set(view.records.filter((r) => r.payload).map((r) => r.id));
+      const cameBack = (was: unknown, is: unknown) => {
+        if (typeof was !== 'string' || typeof is !== 'string' || had.has(was) || had.has(is))
+          return false;
+        const task = records.get(is);
+        const key = this.#keys.get(was);
+        if (!task?.payload || !key || !this.#purged.has(key) || keyOf(task) !== key) return false;
+        const former = field(task, 'formerIds');
+        return Array.isArray(former) && former.includes(was);
+      };
       for (const r of view.records) {
         const is = records.get(r.id);
         if (!r.payload || !is?.payload || !(isOf('item')(r) || isOf('comment')(r))) continue;
         const values = new Map(pieces(is.payload).map(([name, , value]) => [name, value]));
         for (const [name, , value] of pieces(r.payload))
-          if (values.get(name) !== value)
+          if (
+            values.get(name) !== value &&
+            !(name === 'parent' && cameBack(field(r, 'parent'), field(is, 'parent')))
+          )
             this.problems.push(
               `${when}, ${device.name}: ${describe(r)}: ${name} was ${value}, and is ${values.get(name)}`,
             );
