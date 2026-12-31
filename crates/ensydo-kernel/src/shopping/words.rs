@@ -4,7 +4,7 @@ use std::cell::LazyCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use super::{GROUPS, Thing, group_of, letters, place_of, read, singulars};
+use super::{GROUPS, group_of, letters, place_of, read, singulars};
 
 /// A known word: its group, and whether what ends in it is there too (German compounds).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,27 +13,45 @@ struct Known {
     ends: bool,
 }
 
-/// The word list (`data/shopping-words.txt`), read, with what goes by it: called through here, a
-/// build that never gets the words doesn't carry the reading of them either.
+/// The word list (`data/shopping-words.txt`), read.
 #[derive(Debug, Clone)]
 pub struct Words {
     known: BTreeMap<String, Known>,
-    read: fn(&str) -> Thing,
-    place: Place,
-    singulars: fn(&str) -> Vec<String>,
 }
 
-/// [`place_of`].
-type Place = fn(&Thing, &Words, &dyn Fn(&str) -> Option<String>) -> Option<String>;
+/// What a list is sorted by. Asked through here, a build that never gets the words doesn't carry
+/// the reading of them either.
+pub trait Lookup: std::fmt::Debug {
+    /// What a list remembers what was typed by ([`Thing::key`](super::Thing::key)).
+    fn key(&self, typed: &str) -> Option<String>;
+    /// Where what was typed goes ([`place_of`]).
+    fn place(&self, typed: &str, learned: &dyn Fn(&str) -> Option<String>) -> Option<String>;
+    /// The singulars a key may be of ([`singulars`]).
+    fn singulars(&self, key: &str) -> Vec<String>;
+}
 
-/// The word list, read when something first looks a word up in it: a start without a shopping list
-/// doesn't pay for it.
-pub type WordList = Rc<LazyCell<Words, Box<dyn FnOnce() -> Words>>>;
+/// The words as an engine has them.
+pub type WordList = Rc<dyn Lookup>;
 
-/// A [`WordList`] read by `load`.
+impl<F: FnOnce() -> Words> Lookup for LazyCell<Words, F> {
+    fn key(&self, typed: &str) -> Option<String> {
+        read(typed).key()
+    }
+
+    fn place(&self, typed: &str, learned: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+        place_of(&read(typed), self, learned)
+    }
+
+    fn singulars(&self, key: &str) -> Vec<String> {
+        singulars(key)
+    }
+}
+
+/// The word list `load` reads, once something first looks a word up in it: a start without a
+/// shopping list doesn't pay for it.
 #[must_use]
 pub fn word_list(load: impl FnOnce() -> Words + 'static) -> WordList {
-    Rc::new(LazyCell::new(Box::new(load)))
+    Rc::new(LazyCell::new(load))
 }
 
 /// The letters a German word needs to place what ends in it, unless marked `~`.
@@ -76,31 +94,7 @@ impl Words {
                 known.entry(word).or_insert(Known { group, ends });
             }
         }
-        Self {
-            known,
-            read,
-            place: place_of,
-            singulars,
-        }
-    }
-
-    /// [`read`].
-    pub(crate) fn read(&self, typed: &str) -> Thing {
-        (self.read)(typed)
-    }
-
-    /// [`place_of`].
-    pub(crate) fn place(
-        &self,
-        thing: &Thing,
-        learned: &dyn Fn(&str) -> Option<String>,
-    ) -> Option<String> {
-        (self.place)(thing, self, learned)
-    }
-
-    /// [`singulars`].
-    pub(crate) fn singulars(&self, word: &str) -> Vec<String> {
-        (self.singulars)(word)
+        Self { known }
     }
 
     /// How many words it has.

@@ -650,14 +650,14 @@ impl Host {
     }
 
     /// Puts what came into these shopping lists without a section under its group
-    /// ([`sort_shopping`](ensydo_kernel::repo::shopping::sort_shopping)): from an app that doesn't know
+    /// ([`sort_list`](ensydo_kernel::repo::shopping::sort_list)): from an app that doesn't know
     /// them, from a list moved here. A failure is left to the next sync.
     #[cfg(feature = "screens")]
     pub(crate) fn sort_shopping(&mut self, lists: Vec<String>, fx: &mut Effects<'_>) {
         self.spawn_with_engine(|engine| async move {
             let Some(engine) = engine else { return };
             for list in lists {
-                let _ = ensydo_kernel::repo::shopping::sort_shopping(&engine, Some(&list)).await;
+                let _ = ensydo_kernel::repo::shopping::sort_list(&engine, &list).await;
             }
         });
         self.run(fx);
