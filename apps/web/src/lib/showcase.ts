@@ -7,7 +7,7 @@ export type ShowcaseLocale = 'en' | 'de';
 /** The project's description, by which an untouched one is known (`findShowcase`) */
 export const projectBodies: Record<ShowcaseLocale, string> = {
   en: "Real tasks to try the app on: change, complete or delete them. Each list covers one part of the app; a task's title says what to try.\n\nDone? The banner below ends the tour; **Settings › Help** starts it again.",
-  de: 'Echte Aufgaben zum Ausprobieren: ändere, erledige oder lösche sie. Jede Liste zeigt einen Teil der App; der Titel einer Aufgabe sagt, was du ausprobieren kannst.\n\nFertig? Das Banner darunter beendet den Rundgang; unter **Einstellungen › Hilfe** startest du ihn wieder.',
+  de: 'Echte Aufgaben zum Ausprobieren: Ändere, erledige oder lösche sie. Jede Liste zeigt einen Teil der App; der Titel einer Aufgabe sagt, was du ausprobieren kannst.\n\nFertig? Das Banner darunter beendet den Rundgang; unter **Einstellungen › Hilfe** startest du ihn wieder.',
 };
 
 /** The saved filter's name */
@@ -21,6 +21,8 @@ export const filterNames: Record<ShowcaseLocale, string> = {
  * `showcases`): how `findShowcase` still knows them
  */
 export const legacyProjectBodies = [
+  // „ändere“ small after the colon (before the German texts were gone over)
+  'Echte Aufgaben zum Ausprobieren: ändere, erledige oder lösche sie. Jede Liste zeigt einen Teil der App; der Titel einer Aufgabe sagt, was du ausprobieren kannst.\n\nFertig? Das Banner darunter beendet den Rundgang; unter **Einstellungen › Hilfe** startest du ihn wieder.',
   // "Each list in this area" (older text, before the shorter tour copy)
   "Real tasks to try the app on: change, complete or delete them. Each list in this area covers one part of the app; each task's title says what to try, its description explains the feature.\n\nDone? The banner below ends the tour; **Settings › Help** starts it again.",
   'Echte Aufgaben zum Ausprobieren: ändere, erledige oder lösche sie. Jede Liste hier zeigt einen Teil der App; der Titel jeder Aufgabe sagt, was du ausprobieren kannst, die Beschreibung erklärt die Funktion.\n\nFertig? Das Banner darunter beendet den Rundgang; unter **Einstellungen › Hilfe** startest du ihn wieder.',

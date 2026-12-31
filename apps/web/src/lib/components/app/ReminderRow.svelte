@@ -10,7 +10,7 @@
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
   import { SwipeButton } from '#lib/components/ui/swipe-button/index.js';
   import { RowButton } from '#lib/components/ui/row-button/index.js';
-  import { dayLabel, localDate, weekdayShort } from '#lib/dates.js';
+  import { dayInText, localDate, weekdayShort } from '#lib/dates.js';
   import { m } from '#lib/i18n.js';
   import { priority } from '#lib/priority.js';
   import { SNOOZE_MINUTES } from '#lib/reminder-notification.js';
@@ -86,9 +86,9 @@
     let rest: string | undefined;
     if (task) {
       if (e.source === 'start' && task.start)
-        rest = m.reminders_starts({ when: dayLabel(task.start.date, today) });
+        rest = m.reminders_starts({ when: dayInText(task.start.date, today) });
       else if (e.source === 'deadline' && task.deadline)
-        rest = m.deadline_label({ when: dayLabel(task.deadline.date, today) });
+        rest = m.deadline_label({ when: dayInText(task.deadline.date, today) });
     } else rest = m.reminders_habit_open_short();
     return { first: days ?? at, rest };
   });
