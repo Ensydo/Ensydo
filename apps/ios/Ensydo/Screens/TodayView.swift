@@ -11,6 +11,7 @@ struct TodayView: View {
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var card
   @Environment(OpenRoutine.self) private var routine
+  @Environment(TaskDrag.self) private var drag
 
   init(hub: ScreenHub) { _model = State(initialValue: Listing(today: hub, kept: Launch.looks)) }
 
@@ -41,6 +42,7 @@ struct TodayView: View {
     .addButton(from: .today, spot: $spot, below: { model.shown.model?.adding(below: $0) }) { model.filter.keep($0) }
     .jumps(model.isBoard ? nil : model.shown.model.map(headings), finding: finding)
     .selecting(picking)
+    .sensoryFeedback(.selection, trigger: drag.over) { $1 != nil }
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
     .sheet(item: $filtering) {
@@ -167,26 +169,47 @@ struct TodayView: View {
         text: "Tap + to add a task or note.")
     }
     ForEach(today.groups) { group in
+      empties(today, before: group)
       if let list = group.list {
-        Heading(list: list.name, icon: list.icon, color: Tone.list(list.color, inbox: list.inbox))
-          .id(group.key.place)
+        heading(list, .init(part: group.part)).id(group.key.place)
       } else {
         GroupHeading(group.key).id(group.key.place)
       }
-      rows(group.rows, today, in: .init(group.key))
+      rows(group.rows, today, in: .init(group.key), part: group.part)
     }
+    empties(today, before: nil)
     if !today.evening.isEmpty {
-      Heading(
-        String(localized: "This Evening"), icon: .moon, iconColor: Tone.mutedForeground,
-        color: Tone.foreground
-      ).id("evening")
-      rows(today.evening, today, in: .evening)
+      evening(.init(part: .evening)).id("evening")
+      rows(today.evening, today, in: .evening, part: .evening)
     }
     if today.options.overdue == .bottom { overdue(today) }
     if today.options.doneMode == "section", !today.done.isEmpty {
       Heading(String(localized: "Completed")).id("done")
       rows(today.done, today, in: nil, showList: true)
     }
+  }
+
+  /// The lists without tasks today, and This Evening: while a task is dragged it can go there.
+  @ViewBuilder private func empties(_ today: Today, before group: Today.Group?) -> some View {
+    if drag.moves {
+      ForEach(today.empties(before: group)) { one in
+        let place = TaskPlace(part: one.part, last: true)
+        if let list = one.list { heading(list, place) } else { evening(place) }
+      }
+    }
+  }
+
+  private func heading(_ list: Today.Group.List, _ place: TaskPlace) -> some View {
+    Heading(list: list.name, icon: list.icon, color: Tone.list(list.color, inbox: list.inbox))
+      .takesTask(place).pageRow()
+  }
+
+  private func evening(_ place: TaskPlace) -> some View {
+    Heading(
+      String(localized: "This Evening"), icon: .moon, iconColor: Tone.mutedForeground,
+      color: Tone.foreground
+    )
+    .takesTask(place).pageRow()
   }
 
   @ViewBuilder private func overdue(_ today: Today) -> some View {
@@ -204,11 +227,15 @@ struct TodayView: View {
 
   /// Each says its list, but for Completed only where the headings don't (Android's TodayScreen).
   private func rows(
-    _ tasks: [TaskRow], _ today: Today, in group: AddGroup?, showList: Bool = false
+    _ tasks: [TaskRow], _ today: Today, in group: AddGroup?, part: DropPart? = nil,
+    showList: Bool = false
   ) -> some View {
     ForEach(tasks) {
       TaskRowView(
-        task: $0, showList: showList || today.options.group != "list", lines: today.options.lines)
+        task: $0, showList: showList || today.options.group != "list", lines: today.options.lines,
+        // Not the finished ones.
+        place: group == nil || !today.takesDrops
+          ? nil : TaskPlace(part: part, row: $0.id, last: $0.id == tasks.last?.id))
     }
     .takesPlus(tasks, in: group, of: .today, at: $spot)
   }

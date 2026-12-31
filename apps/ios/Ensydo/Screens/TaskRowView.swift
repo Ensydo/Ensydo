@@ -22,11 +22,13 @@ struct TaskRowView: View {
   var fold: Bool?
   /// Held, it shows its menu; not on a card, which has the menu itself.
   var menu = true
+  /// Where it stands on a page whose tasks can be dragged to another part.
+  var place: TaskPlace?
   var onFold: () -> Void = {}
   /// Ticked here, until the core's screen says so.
   @State private var ticked = false
   /// The box's place: as high as the title's first line with the air around it.
-  @ScaledMetric(relativeTo: .body) private var place = 30.0
+  @ScaledMetric(relativeTo: .body) private var box = 30.0
 
   private var done: Bool { task.done || ticked }
   private var selecting: Bool { picking?.on == true }
@@ -35,18 +37,18 @@ struct TaskRowView: View {
   var body: some View {
     HStack(alignment: .top, spacing: 0) {
       if selecting {
-        SelectionMark(on: selected).frame(width: place, height: place, alignment: .leading)
+        SelectionMark(on: selected).frame(width: box, height: box, alignment: .leading)
           .transition(.opacity)
       } else if task.isNote {
         // A note has nothing to tick.
         Glyph(.notes, 18).foregroundStyle(Tone.mutedForeground)
-          .frame(width: place, height: place, alignment: .leading)
+          .frame(width: box, height: box, alignment: .leading)
       } else {
         Button(action: toggle) {
           TaskBox(done: done, priority: task.priority)
             .guideMark(.check, task: task.id)
             .scaleEffect(ticked && !still ? 1.12 : 1)
-            .frame(width: place, height: place, alignment: .leading)
+            .frame(width: box, height: box, alignment: .leading)
             // A finger's worth around the box, without moving the title.
             .padding(.vertical, 7).padding(.leading, 16)
             .contentShape(.rect)
@@ -85,7 +87,7 @@ struct TaskRowView: View {
 
       if let fold {
         FoldArrow(title: task.name, progress: task.progress, folded: fold, action: onFold)
-          .frame(width: place, height: place)
+          .frame(width: box, height: box)
           .padding(.trailing, -8)
           .accessibilityHidden(selecting)
       }
@@ -111,6 +113,8 @@ struct TaskRowView: View {
     .onChange(of: task) { ticked = false }
     .onChange(of: session.problem) { if session.problem != nil { ticked = false } }
     .modifier(TaskSwipes(task: task, done: done, toggle: toggle))
+    .takesTask(place)
+    .lifts(task: task.id, from: selecting ? nil : place)
     .modifier(Holding(task: selecting ? nil : task, own: menu))
     .pageRow()
   }
