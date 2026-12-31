@@ -38,12 +38,14 @@ public struct SharedInbox: Sendable {
       CFNotificationCenterPostNotification(
         CFNotificationCenterGetDarwinNotifyCenter(), .init(arrived.rawValue as CFString), nil, nil, true)
     }
-    /// The app's, once: `arrived` comes to `NotificationCenter.default` from here on.
-    public static func listen() {
+    /// The app's, once: `name` comes to `NotificationCenter.default` from here on.
+    public static func listen(for name: Notification.Name = arrived) {
       CFNotificationCenterAddObserver(
         CFNotificationCenterGetDarwinNotifyCenter(), nil,
-        { _, _, _, _, _ in NotificationCenter.default.post(name: SharedInbox.arrived, object: nil) },
-        arrived.rawValue as CFString, nil, .deliverImmediately)
+        { _, _, name, _, _ in
+          guard let name else { return }
+          NotificationCenter.default.post(name: .init(name.rawValue as String), object: nil)
+        }, name.rawValue as CFString, nil, .deliverImmediately)
     }
   #endif
 
