@@ -53,7 +53,8 @@ struct SearchView: View {
     }
     .onSubmit(of: .search) { remember() }
     .onAppear { if blank { typing = true } }
-    .onChange(of: typing) { if !typing, blank { ways.leave(.search) } }
+    // A moment later: a page isn't left while iOS still closes its field.
+    .onChange(of: typing) { if !typing, blank { Task { ways.leave(.search) } } }
     .autocorrectionDisabled()
     .textInputAutocapitalization(.never)
     .task(id: Asked(query: query, opened: blank ? session.recents.tasks : [])) {
