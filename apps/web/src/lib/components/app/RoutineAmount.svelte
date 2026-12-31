@@ -54,6 +54,7 @@
   let typed = $derived(String(amount));
   /** The last press was on one that drops it */
   let drops = false;
+  let root = $state<HTMLElement>();
   function leave() {
     if (open && !drops) apply();
     else typed = String(amount);
@@ -67,14 +68,19 @@
 
 <svelte:window
   onpointerdowncapture={(e) => {
-    drops =
-      e.target instanceof Element &&
-      !!e.target.closest('[data-drops-typed], [data-slot="dialog-close"]');
+    if (!(e.target instanceof Element)) return;
+    drops = !!e.target.closest('[data-drops-typed], [data-slot="dialog-close"]');
+    // Beside what it's in: counted at the press, as Safari leaves the field focused on a tap there
+    // and what it's in is gone by the time it's blurred.
+    const around = root?.closest(
+      '[data-sheet], [data-slot="dialog-content"], [data-slot="popover-content"]',
+    );
+    if (open && around && !around.contains(e.target)) apply();
   }}
   onkeydowncapture={() => (drops = false)}
 />
 
-<div class="flex flex-col gap-2" data-testid="routine-amount">
+<div bind:this={root} class="flex flex-col gap-2" data-testid="routine-amount">
   <div class="flex items-center justify-between gap-2">
     <Button
       variant="outline"
