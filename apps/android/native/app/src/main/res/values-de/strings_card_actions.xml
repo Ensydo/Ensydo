@@ -5,4 +5,7 @@
     <string name="follow_task">Folgen</string>
     <string name="unfollow_task">Nicht mehr folgen</string>
     <string name="history_task_toggle">Aktivität (%1$d)</string>
+    <string name="mentioned_in">Erwähnt in</string>
+    <string name="mentioned_in_count">Erwähnt in (%1$d)</string>
+    <string name="mentioned_in_none">Nichts verlinkt mehr hierher.</string>
 </resources>
