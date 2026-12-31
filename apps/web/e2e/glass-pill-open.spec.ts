@@ -108,6 +108,9 @@ for (const theme of ['light'] as ('light' | 'dark')[])
       await expect
         .poll(() => surface.evaluate((e) => getComputedStyle(e).clipPath))
         .toMatch(/^inset\(1px/);
+      // The scrim over both is there too: still fading in, it darkened the header pill between the
+      // black and the white shot, which counted as showing through (AGvzrtMO).
+      await expect(a.getByTestId('nav-scrim')).toHaveCSS('opacity', '1');
 
       // What's under it shows through as little as under the header pill (the rim's hairline
       // aside): nothing, both solid (Ir5myzEx). In a strip of the pill between its
