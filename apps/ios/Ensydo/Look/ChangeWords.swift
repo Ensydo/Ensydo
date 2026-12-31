@@ -42,11 +42,11 @@ extension Words {
     switch one.said {
     case "created": return String(localized: "Created")
     case "completed": return String(localized: "Completed")
-    case "cancelled": return String(localized: "Won’t do")
+    case "cancelled": return String(localized: "history.wontdo")
     case "reopened": return String(localized: "Reopened")
     case "deleted": return String(localized: "Moved to the trash")
     case "restored": return String(localized: "Restored from the trash")
-    case "movedTo": return String(localized: "Moved to \(list(one))")
+    case "movedTo": return String(localized: "history.movedTo \(list(one))")
     case "movedFrom": return String(localized: "Moved here from \(list(one))")
     case "commented": return String(localized: "Commented")
     case "unassigned": return String(localized: "Unassigned")
@@ -103,7 +103,7 @@ extension Words {
   static func detail(_ detail: Updates.Detail?) -> String? {
     let none = String(localized: "none")
     switch detail {
-    case .names(let old, let new): return "“\(old)” → “\(new)”"
+    case .names(let old, let new): return String(localized: "“\(old)” → “\(new)”")
     case .dates(let old, let new): return "\(old.map(due) ?? none) → \(new.map(due) ?? none)"
     case .priorities(let old, let new): return "\(priority(old)) → \(priority(new))"
     case .tags(let text): return text
