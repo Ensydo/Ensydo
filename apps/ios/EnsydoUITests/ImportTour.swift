@@ -47,8 +47,10 @@ nonisolated extension TourTests {
     XCTAssertEqual(found.label, "4 notes found")
     let left = app.descendants(matching: .any).matching(
       NSPredicate(format: "label CONTAINS 'Thrown away'"))
-    XCTAssert(left.firstMatch.exists, "what stays out isn't said")
     Thread.sleep(forTimeInterval: 2)
+    for _ in 0..<3 where !left.firstMatch.exists { app.swipeUp() }
+    XCTAssert(left.firstMatch.exists, "what stays out isn't said")
+    for _ in 0..<3 where !app.buttons["import start"].isHittable { app.swipeDown() }
     app.buttons["import start"].tap()
     let ended = app.staticTexts["import ended"]
     XCTAssert(ended.waitForExistence(timeout: 20), "the import never ended")

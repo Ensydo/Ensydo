@@ -61,14 +61,58 @@ final class BigZip: Sendable {
       while let part = try next(Self.step) { try took(part) }
     } else {
       #if canImport(Compression)
-        let filter = try InputFilter(.decompress, using: .zlib) { try next($0) }
-        while let part = try filter.readData(ofLength: Self.step), !part.isEmpty { try took(part) }
+        try Self.inflate({ try next(Self.step) }, took)
       #else
         throw Broken()
       #endif
     }
     guard left == 0 else { throw Broken() }
   }
+
+  #if canImport(Compression)
+    /// Raw deflate (Apple's `.zlib`), a step at a time. `InputFilter` doesn't say what it does with
+    /// data that stops in the middle: here that throws, as does a call that gets nowhere.
+    private static func inflate(_ next: () throws -> Data?, _ took: (Data) throws -> Void) throws {
+      let out = UnsafeMutablePointer<UInt8>.allocate(capacity: step)
+      defer { out.deallocate() }
+      let stream = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)
+      defer { stream.deallocate() }
+      guard compression_stream_init(stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK
+      else { throw Broken() }
+      defer { compression_stream_destroy(stream) }
+
+      var over = false
+      while true {
+        let part = try next()
+        let flags = part == nil ? Int32(COMPRESSION_STREAM_FINALIZE.rawValue) : 0
+        // What a call leaves of `part` goes into the next one: the bytes stay where they are.
+        try (part ?? Data([0])).withUnsafeBytes { (from: UnsafeRawBufferPointer) in
+          guard let base = from.bindMemory(to: UInt8.self).baseAddress else { throw Broken() }
+          stream.pointee.src_ptr = base
+          stream.pointee.src_size = part?.count ?? 0
+          while !over {
+            let before = stream.pointee.src_size
+            stream.pointee.dst_ptr = out
+            stream.pointee.dst_size = step
+            let status = compression_stream_process(stream, flags)
+            let made = step - stream.pointee.dst_size
+            if made > 0 { try took(Data(bytes: out, count: made)) }
+            switch status {
+            case COMPRESSION_STATUS_END: over = true
+            case COMPRESSION_STATUS_OK:
+              if made == 0, stream.pointee.src_size == before {
+                // It wants more: fine unless there is no more.
+                guard part != nil, before == 0 else { throw Broken() }
+                return
+              }
+            default: throw Broken()
+            }
+          }
+        }
+        if over { return }
+      }
+    }
+  #endif
 
   private func bytes(_ place: ZipPlace) throws -> Data {
     guard let count = Int(exactly: place.length) else { throw Broken() }
