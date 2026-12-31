@@ -56,7 +56,7 @@ class ImportComposeTest : NotesComposeTest() {
 
     private fun open(fake: Fake, todoist: TodoistReader = TodoistReader { JSONObject().put("projects", org.json.JSONArray()) }): ImportViewModel {
         val vm = ImportViewModel(fake, ImportRun(), todoist)
-        rule.setContent { EnsydoTheme { ImportSettings(vm) } }
+        rule.setContent { EnsydoTheme { ImportSettings(vm, onOpenList = {}) } }
         await { shown("import-sources") }
         return vm
     }

@@ -12,6 +12,7 @@
   import { m } from '#lib/i18n.js';
   import { importProgress } from '#lib/import-progress.svelte.js';
   import { keepFitting, readKeep, type KeepTakeout } from '#lib/keep-takeout.js';
+  import { ui } from '#lib/ui.svelte.js';
   import { attachImported } from '#lib/waiting-files.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -23,7 +24,7 @@
    * Settings › Import › Google Keep (qBqE1nsP): the notes of a Google Takeout, counted first with
    * what stays out and why, then brought into lists of their own. It only adds.
    */
-  const { data } = getWorkspace();
+  const { data, nav } = getWorkspace();
   const testid = 'import-keep';
 
   let fileInput = $state<HTMLInputElement | null>(null);
@@ -39,6 +40,9 @@
   /** How its last import ended (kept while Settings is closed: import-progress) */
   const ended = $derived(importProgress.ended(testid));
   const count = $derived(preview ? preview.notes + preview.checklists : 0);
+
+  /** The next step is another button: Bring them in, then Open the list */
+  const quiet = $derived(ended ? !ended.error : count > 0);
 
   /** What was found, a row each for what there is */
   const rows = $derived(
@@ -127,7 +131,11 @@
         coming && m.import_keep_files_coming({ count: coming }),
         failed && m.import_keep_files_failed({ count: failed }),
       ];
-      importProgress.outcome = { source: testid, done: said.filter(Boolean).join(' ') };
+      importProgress.outcome = {
+        source: testid,
+        done: said.filter(Boolean).join(' '),
+        list: made.list,
+      };
       getStarted.mark('import');
     } catch (err) {
       importProgress.outcome = {
@@ -137,6 +145,11 @@
     } finally {
       running = false;
     }
+  }
+
+  function openList(id: string) {
+    ui.settings = false;
+    nav.show(id);
   }
 
   /** Puts the pictures on the notes, as many as the server has room for; returns how many not. */
@@ -169,6 +182,7 @@
   <SettingsRow label={m.import_file()} desc={m.import_keep_desc()} stacks>
     <Button
       size="sm"
+      variant={quiet ? 'secondary' : 'default'}
       class="shrink-0 max-sm:w-full"
       onclick={() => fileInput?.click()}
       disabled={busy}
@@ -180,9 +194,17 @@
 {#if error ?? ended?.error}<p class="text-destructive text-sm max-sm:px-4" role="alert">
     {error ?? ended?.error}
   </p>{/if}
-{#if ended?.done}<p class="text-sm max-sm:px-4" role="status" data-testid="{testid}-done">
-    {ended.done}
-  </p>{/if}
+{#if ended?.done}
+  {@const list = ended.list}
+  <div class="flex flex-col items-start gap-3 max-sm:px-4">
+    <p class="text-sm" role="status" data-testid="{testid}-done">{ended.done}</p>
+    {#if list && nav.shownLists.some((l) => l.id === list)}
+      <Button size="sm" class="max-sm:w-full" onclick={() => openList(list)}>
+        {m.import_keep_open()}
+      </Button>
+    {/if}
+  </div>
+{/if}
 <ImportProgressBar testid="{testid}-progress" />
 {#if preview && count && !brought}
   <SettingsGroup testid="{testid}-preview" note={m.import_keep_adds()}>

@@ -1739,6 +1739,7 @@
       }
     }
   ],
+  "import_keep_open": "Liste öffnen",
   "import_keep_list": "Google Keep",
   "import_keep_archive": "Google Keep Archiv",
   "import_keep_picture": "Bild",

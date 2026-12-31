@@ -53,6 +53,7 @@
         <item quantity="one">%1$d of %2$d picture or file</item>
         <item quantity="other">%1$d of %2$d pictures and files</item>
     </plurals>
+    <string name="import_keep_open">Open the list</string>
     <string name="import_keep_list">Google Keep</string>
     <string name="import_keep_archive">Google Keep archive</string>
     <string name="import_keep_picture">Picture</string>

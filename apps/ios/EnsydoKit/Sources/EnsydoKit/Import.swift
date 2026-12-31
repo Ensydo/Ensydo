@@ -155,6 +155,8 @@ public final class Importer {
     public fileprivate(set) var already = 0
     public fileprivate(set) var coming = 0
     public fileprivate(set) var filesFailed = 0
+    /// The list to open.
+    public fileprivate(set) var list: String?
   }
   /// Google Keep's page.
   public struct Keep: Hashable, Sendable {
@@ -386,7 +388,7 @@ public final class Importer {
     ended = Ended(
       source: .keep, lists: Int(call["lists"]?.int ?? 0), tasks: Int(call["notes"]?.int ?? 0),
       error: error, into: nil, already: Int(call["already"]?.int ?? 0),
-      coming: attach.count - failed, filesFailed: failed)
+      coming: attach.count - failed, filesFailed: failed, list: call["list"]?.string)
     if error == nil { imported() }
   }
 
