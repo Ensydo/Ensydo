@@ -101,7 +101,7 @@ enum Stir {
 
       func began(_ touch: UITouch) {
         let now = CACurrentMediaTime()
-        let on = touch.view.map { String(String(describing: type(of: $0)).prefix(60)) }
+        let on = touch.view.map { String(String(describing: Swift.type(of: $0)).prefix(60)) }
         log.append(Entry(down: touch.timestamp, reached: now, on: on))
         if let window { lists = Self.lists(in: window) }
         last = now
@@ -120,8 +120,8 @@ enum Stir {
         if lifted { log[at].lifted = CACurrentMediaTime() } else { log[at].up = touch.timestamp }
         var by: [String] = []
         for one in touch.gestureRecognizers ?? [] {
-          let kind = String(describing: type(of: one)).prefix(70)
-          let view = one.view.map { String(describing: type(of: $0)).prefix(50) } ?? "none"
+          let kind = String(describing: Swift.type(of: one)).prefix(70)
+          let view = one.view.map { String(describing: Swift.type(of: $0)).prefix(50) } ?? "none"
           by.append("state \(one.state.rawValue) \(kind) name \(one.name ?? "none") on \(view)")
         }
         if lifted { by += Thread.callStackSymbols.prefix(30).map { "stack \($0)" } }
