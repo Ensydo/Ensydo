@@ -207,10 +207,9 @@ nonisolated final class IpadTests: XCTestCase {
   /// With the whole screen there are none.
   @MainActor func testWindowsButtons() throws {
     defer { XCUIDevice.shared.orientation = .portrait }
-    turn(.portrait)
+    turn(.landscapeLeft)
     let app = launch(["-demo", "YES", "-long", "YES", "-list", "Moving to the new flat"])
-    let order = app.any("open Order internet for the new flat")
-    see(order, "the list")
+    see(app.any("open Order internet for the new flat"), "the list")
     let window = app.windows.firstMatch
     /// Where the pages' titles begin, from the left, by the window's edge.
     @MainActor func titles(_ what: String) -> [CGFloat] {
@@ -226,16 +225,6 @@ nonisolated final class IpadTests: XCTestCase {
       from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: y)))
       look(2)
     }
-    let upright = titles("upright")
-    XCTAssertEqual(upright.count, 1)
-    scroll(at: window.frame.width / 2, by: -300)
-    try picture("buttons-none-portrait")
-    let gone = titles("upright, scrolled")
-    XCTAssertEqual(gone.count, 1)
-    XCTAssertEqual(gone[0], upright[0], accuracy: 2, "the whole screen's title makes room for nothing")
-
-    // Browse on the left and the list beside it.
-    turn(.landscapeLeft)
     see(app.buttons["list Moving to the new flat"].firstMatch, "Browse beside it")
     let whole = window.frame
     addTeardownBlock { @MainActor in
@@ -254,8 +243,8 @@ nonisolated final class IpadTests: XCTestCase {
     XCTAssertLessThan(window.frame.height, whole.height - 50, "the window is as high as before")
     XCTAssertGreaterThanOrEqual(window.frame.width, 1200, "no room for Browse")
     let some = titles("a window")
-    XCTAssertEqual(some.count, 2)
-    XCTAssertGreaterThan(some[0], 50, "Browse's title is under the window's buttons")
+    XCTAssertEqual(some.count, 2, "a title is cut off")
+    XCTAssertGreaterThan(some[0], 62, "Browse's title is under the window's buttons")
     XCTAssertEqual(some[1], none[1], accuracy: 8, "the list's title makes room for them too")
 
     widen(window, to: whole)

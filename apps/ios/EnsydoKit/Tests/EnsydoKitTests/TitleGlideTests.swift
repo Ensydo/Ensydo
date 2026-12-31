@@ -23,9 +23,11 @@ struct TitleGlideTests {
 
   /// An iPad's window with its own three buttons where the bar begins.
   @Test func itEndsAfterTheWindowsButtons() {
-    let tab = TitleGlide(way: 54, back: false, size: 34, small: 18, lead: 63)
+    let tab = TitleGlide(way: 54, back: false, size: 34, small: 18, lead: 66)
     #expect(tab.at(0).x == 16)
-    #expect(tab.at(54).x == 79)
+    #expect(tab.at(54).x == 70)
+    // Browse's column: its name whole between them and its three buttons.
+    #expect(tab.room(in: 302, tools: 144) * tab.small >= 62)
     let list = TitleGlide(way: 54, back: true, size: 34, small: 18, lead: 63)
     #expect(list.at(0).x == 16)
     #expect(list.at(54).x == 131)
