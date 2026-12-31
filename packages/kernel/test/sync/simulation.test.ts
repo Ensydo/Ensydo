@@ -21,8 +21,12 @@
  * src/sync/simulation.test.ts` (random seeds; a failure prints its seed); one seed again:
  * `SYNC_SIM_SEED=<seed>`, which replays exactly. `SYNC_SIM_LISTS=1` with either: lists are deleted
  * and brought back too, and tasks restored from deleted ones to the Inbox (Y4PC6e3H), as for
- * LIST_SEEDS.
+ * LIST_SEEDS. `SYNC_SIM_SHOPPING=1` with either: two lists are turned into shopping lists and back,
+ * things are added to them and moved between their groups on devices of both languages, and one
+ * device's app doesn't know them (MwduwHc4), as for SHOPPING_SEEDS. Then also: where a person put
+ * something holds, every group is there once (unless the list was turned on again), and nothing open is left without one.
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { canonicalJson } from '@ensydo/kernel';
 import { newId } from '@ensydo/kernel';
@@ -36,9 +40,16 @@ import {
   descendantIds,
   editComment,
   moveTree,
+  project,
   purgeItems,
   restoreItem,
+  setShoppingWords,
+  sortShopping,
   trashTree,
+  turnOffShopping,
+  turnOnShopping,
+  undoShoppingOff,
+  undoShoppingOn,
   updateChecklist,
   updateItem,
   updateList,
@@ -102,12 +113,22 @@ const SKEWED_SEEDS = [
  * play something else with it.
  */
 const LIST_SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
+/** Seeds every CI run plays with shopping lists: a switch too, for the same reason */
+const SHOPPING_SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 const STEPS = 160;
 const DEVICES = 3;
 /** How far devices' clocks are off at most (SYNC_SIM_SKEW) */
 const SKEW_MINUTES = Number(env.SYNC_SIM_SKEW ?? 0);
 /** Whether seeds given by hand delete lists (SYNC_SIM_LISTS) */
 const DELETE_LISTS = env.SYNC_SIM_LISTS === '1';
+/** Whether seeds given by hand have shopping lists (SYNC_SIM_SHOPPING) */
+const SHOPPING = env.SYNC_SIM_SHOPPING === '1';
+const WORDS = readFileSync(
+  new URL('../../../../crates/ensydo-kernel/data/shopping-words.txt', import.meta.url),
+  'utf8',
+);
+/** Things to buy: of several groups, one of them twice, and one no list knows */
+const THINGS = ['Milch', 'Butter', '2 apples', 'Brot', 'Hafermilch', 'Batteries', 'Zorgblatt'];
 
 /** mulberry32: small, seedable, good enough to pick operations */
 function random(seed: number) {
@@ -154,6 +175,8 @@ interface Task {
   titles: { token: string; t: string }[];
   lines: string[];
   entries: string[];
+  /** The sections people put it into */
+  places: { section: string; t: string }[];
   comments: Comment[];
   moved: boolean;
   purged: boolean;
@@ -192,12 +215,21 @@ class Simulation {
   readonly arrived = new Map<string, { seq: number; pulled: number; trashed: Set<string> }>();
   /** The copies of a task a list had when the user moved the task there once more, by the new ID */
   readonly besides = new Map<string, Set<string>>();
+  /** Lists whose turning on was undone */
+  readonly undone = new Set<string>();
+  /** How many tasks are where a person put them, checked */
+  placed = 0;
+  /** What the last turning on or off of a shopping list did, to undo it */
+  private turned: { d: Device; list: string; undo: () => Promise<void> } | null = null;
+  /** Lists turned on more than once: a device that didn't know may have left groups of before */
+  readonly again = new Set<string>();
   private tokens = 0;
 
   constructor(
     readonly seed: number,
     readonly skewMinutes: number,
     readonly deleteLists: boolean,
+    readonly shopping = false,
     readonly commentEdits = !WITHOUT_COMMENT_EDITS.has(seed),
   ) {
     this.rand = random(seed);
@@ -275,6 +307,8 @@ class Simulation {
         clock: () => Math.round(this.now + skew),
         historyHoldMs: 0,
       });
+      // The last device's app doesn't know shopping lists; the others' speak a language each.
+      if (this.shopping && i < DEVICES - 1) setShoppingWords(engine, WORDS, i === 1);
       this.devices.push({ name: `d${i}`, engine, storage, online: true, syncing: null });
     }
     const first = this.devices[0]!.engine;
@@ -338,7 +372,7 @@ class Simulation {
     } catch (err) {
       // A sync left running took the task away meanwhile (moved or deleted for good elsewhere),
       // as when someone edits a task that just went: the edit isn't made.
-      if (!(err instanceof Error && /^No (item|comment) /.test(err.message))) throw err;
+      if (!(err instanceof Error && /^No (item|comment|record) /.test(err.message))) throw err;
       this.log(d, `gone meanwhile: ${err.message.slice(-36, -30)}`);
     }
   }
@@ -391,12 +425,93 @@ class Simulation {
     this.log(d, `restore ${at(x)}${moved.length ? ` to the Inbox: ${moved.join(',')}` : ''}`);
   }
 
+  /** Turns a shopping list on or off, undoes that, or adds or moves something in one */
+  private async shop(d: Device, open: Awaited<ReturnType<Simulation['local']>>) {
+    if (!this.rand.chance(0.35)) return false;
+    const list = this.rand.pick(this.lists.slice(1))!;
+    const n = this.lists.indexOf(list);
+    const knows = d !== this.devices.at(-1);
+    const roll = this.rand.int(100);
+    if (roll < 18) {
+      if (!knows) return false;
+      const on = project(await d.storage.all()).lists.find((l) => l.id === list)?.shopping;
+      if (!on) {
+        const done = await turnOnShopping(d.engine, list);
+        const { fields } = (await d.storage.get(list))!.payload as {
+          fields: { shopping?: unknown };
+        };
+        if ((fields.shopping as { round: number }).round > 1) this.again.add(list);
+        this.turned = {
+          d,
+          list,
+          undo: () => (this.undone.add(list), undoShoppingOn(d.engine, list, done, this.now)),
+        };
+      } else {
+        const done = await turnOffShopping(d.engine, list, this.now);
+        this.turned = { d, list, undo: () => undoShoppingOff(d.engine, list, done) };
+      }
+      this.log(d, `shopping ${on ? 'off' : 'on'} ${n}`);
+    } else if (roll < 24) {
+      const last = this.turned;
+      if (!last) return false;
+      this.turned = null;
+      await last.undo();
+      this.log(last.d, `undo shopping ${this.lists.indexOf(last.list)}`);
+    } else if (roll < 34) {
+      if (!knows) return false;
+      this.log(d, `sort: ${await sortShopping(d.engine)}`);
+    } else if (roll < 65) {
+      const token = `${this.rand.pick(THINGS)!} (${this.token('title')})`;
+      await this.create(d, list, token);
+    } else {
+      const view = project(await d.storage.all());
+      const x = this.rand.pick(open.filter((x) => x.record.spaceId === list));
+      const to = this.rand.pick(view.lists.find((l) => l.id === list)?.sections ?? []);
+      if (!x || !to || to.id === x.payload.fields.section) return false;
+      await updateItem(d.engine, x.record.id, { section: to.id });
+      const p = item((await d.storage.get(x.record.id)) ?? undefined);
+      if (p) x.task.places.push({ section: to.id, t: timeOf(p, 'section') });
+      else x.task.moved = true;
+      this.log(d, `put ${at(x)} under ${to.name}`);
+    }
+    return true;
+  }
+
+  private async create(
+    d: Device,
+    list: string,
+    token: string,
+    parent?: { id: string; of?: string },
+  ) {
+    const id = await createItem(d.engine, list, {
+      title: token,
+      order: 'a0',
+      ...(parent ? { parent: parent.id } : {}),
+    });
+    const t: Task = {
+      origin: id,
+      list,
+      titles: [],
+      lines: [],
+      entries: [],
+      places: [],
+      comments: [],
+      moved: false,
+      purged: false,
+    };
+    this.tasks.push(t);
+    this.alias.set(id, id);
+    await this.titleOf(d, id, t, token);
+    this.log(d, `create ${token} ${id.slice(0, 6)}${parent ? ` under ${parent.of}` : ''}`);
+  }
+
   private async act(d: Device) {
     const local = await this.local(d);
     const open = local.filter((x) => !x.payload.fields.deletedAt);
     const trashed = local.filter((x) => x.payload.fields.deletedAt);
     const pickOpen = () => this.rand.pick(open);
     if (this.deleteLists && (await this.actOnLists(d, trashed))) return;
+    if (this.shopping && (await this.shop(d, open))) return;
     const roll = this.rand.int(100);
 
     if (roll < 14) {
@@ -405,28 +520,11 @@ class Simulation {
       const parent = this.rand.chance(0.3)
         ? this.rand.pick(open.filter((x) => x.record.spaceId === list))
         : undefined;
-      const token = this.token('title');
-      const id = await createItem(d.engine, list, {
-        title: token,
-        order: 'a0',
-        ...(parent ? { parent: parent.record.id } : {}),
-      });
-      const t: Task = {
-        origin: id,
-        list,
-        titles: [],
-        lines: [],
-        entries: [],
-        comments: [],
-        moved: false,
-        purged: false,
-      };
-      this.tasks.push(t);
-      this.alias.set(id, id);
-      await this.titleOf(d, id, t, token);
-      this.log(
+      await this.create(
         d,
-        `create ${token} ${id.slice(0, 6)}${parent ? ` under ${parent.task.titles[0]?.token}` : ''}`,
+        list,
+        this.token('title'),
+        parent && { id: parent.record.id, of: parent.task.titles[0]?.token },
       );
     } else if (roll < 26) {
       const x = pickOpen();
@@ -585,6 +683,8 @@ class Simulation {
         // The owner's re-encryption after each sync (nesting.ts reencryptLists)
         for (const list of this.lists) await d.engine.reencrypt(list);
         await d.engine.sync();
+        // What an app does after a sync that brought something
+        if (this.shopping && d !== this.devices.at(-1)) await sortShopping(d.engine);
       }
       const dirty = (await Promise.all(this.devices.map((d) => d.storage.dirty()))).flat();
       if (this.server.seq === seq && !dirty.length) return round;
@@ -667,6 +767,26 @@ async function check(sim: Simulation): Promise<string[]> {
       if (!tokens.includes(f.title)) problems.push(`${name}: title "${f.title}" nobody gave it`);
       else if (!t.moved && f.title !== last.token)
         problems.push(`${name}: title "${f.title}", but the last one written was "${last.token}"`);
+    // Where the last person put it, whatever the lists' own sorting did meanwhile. (Not a subtask,
+    // which goes where its task goes; nor where someone turned the shopping list off and its
+    // section went, back or not: turned on again meanwhile, what was there is sorted anew.)
+    const nested = 'parent' in fields[0]! || 'parent' in (item(copies[0])!.ts ?? {});
+    if (t.places.length && !t.moved && !nested) {
+      const place = t.places.reduce((a, b) => (b.t > a.t ? b : a)).section;
+      const section = records.get(place)?.payload?.fields;
+      if (section && !('deletedAt' in section)) {
+        sim.placed++;
+        // The same group of another turning on is the same place; and the Undo of turning on takes
+        // an item out of the group it chose, though a person chose that one too.
+        const is = records.get(fields[0]!.section ?? '')?.payload?.fields as { group?: string };
+        const same = is?.group && is.group === (section as { group?: string }).group;
+        const undone = !fields[0]!.section && sim.undone.has(copies[0]!.spaceId);
+        if (fields[0]!.section !== place && !same && !undone)
+          problems.push(
+            `${name}: in ${fields[0]!.section}, but the last one to move it chose ${place}`,
+          );
+      }
+    }
     const lines = new Set(fields.flatMap((f) => (f.body ?? '').split('\n')));
     for (const line of t.lines)
       if (!lines.has(line)) problems.push(`${name}: lost the description line ${line}`);
@@ -695,6 +815,19 @@ async function check(sim: Simulation): Promise<string[]> {
     }
   }
 
+  if (sim.shopping)
+    for (const l of project([...records.values()]).lists) {
+      const groups = l.sections.flatMap((s) => (s.group ? [s.group] : []));
+      if (!sim.again.has(l.id) && new Set(groups).size !== groups.length)
+        problems.push(`list ${sim.lists.indexOf(l.id)} has a group twice: ${groups.join(', ')}`);
+      if (!l.shopping || l.deletedAt) continue;
+      for (const r of records.values()) {
+        const f = r.spaceId === l.id ? item(r)?.fields : undefined;
+        if (f && !f.section && !f.parent && !f.deletedAt && !f.completedAt)
+          problems.push(`${f.title} is under no group in list ${sim.lists.indexOf(l.id)}`);
+      }
+    }
+
   // Every list's records under the newest version of its key (YVQr8X52)
   const newest = new Map<string, number>();
   for (const k of [...records.values()].map((r) => r.payload))
@@ -716,12 +849,12 @@ async function check(sim: Simulation): Promise<string[]> {
 /** How coarse the kernel's clock is, so that some things get the same time (as an import's do) */
 const SAME_TIME_MS = 20_000;
 
-async function run(seed: number, skew: number, lists: boolean) {
+async function run(seed: number, skew: number, lists: boolean, shopping = false) {
   // IDs, device IDs and nonces from the seed too, and the time from the simulation's, so a seed
   // replays exactly: which ID is smaller decides between copies and ties. The kernel draws both
   // from its host.
   const bytes = random(seed ^ 0x5eed);
-  const sim = new Simulation(seed, skew, lists);
+  const sim = new Simulation(seed, skew, lists, shopping);
   const restore = setHost({
     randomBytes: (n) => Uint8Array.from({ length: n }, () => bytes.int(256)),
     now: () => Math.floor(sim.now / SAME_TIME_MS) * SAME_TIME_MS,
@@ -805,7 +938,8 @@ function report(seed: number, sim: Simulation, problems: string[], places: strin
           l.startsWith('  ') ||
           l.endsWith(' sync started') ||
           l.endsWith(' sync done') ||
-          / (on|off)line$/.test(l),
+          / (on|off)line$/.test(l) ||
+          / (undo )?shopping /.test(l),
       ),
     ]),
     ...places,
@@ -814,26 +948,43 @@ function report(seed: number, sim: Simulation, problems: string[], places: strin
   ].join('\n');
 }
 
-const runs: { seed: number; skew: number; lists: boolean }[] = env.SYNC_SIM_SEED
-  ? [{ seed: Number(env.SYNC_SIM_SEED), skew: SKEW_MINUTES, lists: DELETE_LISTS }]
+const runs: { seed: number; skew: number; lists: boolean; shopping?: boolean }[] = env.SYNC_SIM_SEED
+  ? [
+      {
+        seed: Number(env.SYNC_SIM_SEED),
+        skew: SKEW_MINUTES,
+        lists: DELETE_LISTS,
+        shopping: SHOPPING,
+      },
+    ]
   : env.SYNC_SIM_RUNS
     ? Array.from({ length: Number(env.SYNC_SIM_RUNS) }, () => ({
         seed: Math.floor(Math.random() * 2 ** 31),
         skew: SKEW_MINUTES,
         lists: DELETE_LISTS,
+        shopping: SHOPPING,
       }))
     : [
         ...SEEDS.map((seed) => ({ seed, skew: SKEW_MINUTES, lists: false })),
         ...SKEWED_SEEDS.map((seed) => ({ seed, skew: 5, lists: false })),
         ...LIST_SEEDS.map((seed) => ({ seed, skew: SKEW_MINUTES, lists: true })),
+        ...SHOPPING_SEEDS.map((seed) => ({
+          seed,
+          skew: SKEW_MINUTES,
+          lists: false,
+          shopping: true,
+        })),
       ];
 
 describe('sync simulation: devices converge and lose nothing', () => {
   let toInbox = 0;
-  const title = 'seed $seed, clocks off by up to $skew min, lists deleted: $lists';
+  let placed = 0;
+  const title =
+    'seed $seed, clocks off by up to $skew min, lists deleted: $lists, shopping: $shopping';
   it.each(runs)(title, { timeout: 120_000 }, async (r) => {
-    const { sim, problems } = await run(r.seed, r.skew, r.lists);
+    const { sim, problems } = await run(r.seed, r.skew, r.lists, r.shopping);
     toInbox += sim.toInbox;
+    placed += sim.placed;
     const first = problems.join(' ').match(/task ([0-9a-f]{6})/)?.[1];
     const places = first ? ['--- where it is now:', ...(await whereIs(sim, first))] : [];
     expect(problems, report(r.seed, sim, problems, places)).toEqual([]);
@@ -842,5 +993,10 @@ describe('sync simulation: devices converge and lose nothing', () => {
   it.runIf(runs.filter((r) => r.lists).length >= LIST_SEEDS.length)(
     'restored tasks of deleted lists to the Inbox on the way',
     () => expect(toInbox).toBeGreaterThan(0),
+  );
+
+  it.runIf(runs.filter((r) => r.shopping).length >= SHOPPING_SEEDS.length)(
+    'checked where people put things in shopping lists on the way',
+    () => expect(placed).toBeGreaterThan(0),
   );
 });
