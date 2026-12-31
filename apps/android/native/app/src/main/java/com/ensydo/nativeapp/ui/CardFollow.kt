@@ -110,6 +110,16 @@ internal class CardFollow(private val vm: AppViewModel, private val ui: Chrome, 
         }
     }
 
+    /**
+     * The task [id], which the card showed, isn't there any more: whether the card closes for it. Not while
+     * it moves ([lost] then), nor once the card has gone on with the new task: the old one's word can come
+     * right after that, before the next frame shows the new one.
+     */
+    fun closesFor(id: String?): Boolean {
+        if (moving) lost = true
+        return !moving && open()?.task.let { it == null || it.id == id }
+    }
+
     private fun open() = ui.card?.takeIf { it.nonce == nonce }
 }
 
