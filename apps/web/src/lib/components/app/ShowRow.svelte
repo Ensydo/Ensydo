@@ -108,8 +108,7 @@
             class={cn(
               'min-w-0 flex-1 truncate transition-opacity',
               !shown && 'text-muted-foreground opacity-70',
-            )}
-            data-show-label>{label}</span
+            )}>{label}</span
           >
           <EyeIcon
             class={cn(
