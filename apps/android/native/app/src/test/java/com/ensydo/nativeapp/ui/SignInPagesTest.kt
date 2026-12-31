@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import com.ensydo.nativeapp.Forgot
@@ -18,6 +19,8 @@ import com.ensydo.nativeapp.Reset
 import com.ensydo.nativeapp.ResetStep
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.HttpResponse
+import com.ensydo.nativeapp.core.LocalCounts
+import com.ensydo.nativeapp.core.LocalTasksAsk
 import com.ensydo.nativeapp.core.PlainHttpRefused
 import com.ensydo.nativeapp.core.ServerFound
 import com.ensydo.nativeapp.core.lookForServer
@@ -28,6 +31,7 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -100,7 +104,7 @@ class SignInPagesTest : NotesComposeTest() {
             assertTrue(signInHeld(page, busy = true))
         }
         // An invitation's is only closed, and a code's check is given up.
-        assertFalse(signInHeld(SignInPage.SignUp, busy = true, joining = true))
+        assertFalse(signInHeld(SignInPage.SignUp, busy = true, free = true))
         assertFalse(signInHeld(SignInPage.TwoStep, busy = true))
         assertFalse(signInHeld(SignInPage.LogIn, busy = true))
     }
@@ -166,12 +170,46 @@ class SignInPagesTest : NotesComposeTest() {
         }
         rule.onNodeWithTag("signin-server-line").assertDoesNotExist()
         rule.runOnIdle { fields.server = "https://tasks.example.org" }
+        // Plain http is said; https isn't.
+        rule.onNodeWithTag("signin-server-line").assertTextContains("tasks.example.org")
+        rule.runOnIdle { fields.server = "http://192.0.2.7:8080" }
+        rule.onNodeWithTag("signin-server-line").assertTextContains("http://192.0.2.7:8080")
+        rule.runOnIdle { fields.server = "https://tasks.example.org" }
         rule.onNodeWithTag("signin-server-line").assertTextContains("tasks.example.org").performClick()
         rule.onNodeWithTag("signin-server").assertTextContains("tasks.example.org")
         rule.onNodeWithTag("signin-server-default").performClick()
         rule.onNodeWithTag("signin-server-line").assertDoesNotExist()
         assertEquals(listOf("server"), taps)
         assertEquals(DEFAULT_SERVER, fields.server)
+    }
+
+    /** The page says whose invitation it is: what's typed goes to that server, whichever was chosen for the log-in since. */
+    // @feature:account.sign-up-invite-only
+    @Test
+    fun anInvitationGoesToItsOwnServer() {
+        val sent = mutableListOf<String>()
+        lateinit var fields: SignInFields
+        rule.setContent {
+            val joining = out.copy(join = Join("https://tasks.example.org", "tok"), signingUp = true)
+            fields = rememberSignInFields(joining)
+            EnsydoTheme { SignInBody(joining, onSignUp = { s, _, _ -> sent += s }, fields = fields) { _, _, _ -> } }
+        }
+        rule.runOnIdle { fields.server = "https://other.example.com" }
+        rule.onNodeWithTag("join-sub").assertTextContains("tasks.example.org", substring = true)
+        rule.onNodeWithTag("signin-email").performTextInput("ada@example.com")
+        rule.onNodeWithTag("signin-password").performTextInput("secret words")
+        rule.onNodeWithTag("signup-submit").performScrollTo().performClick()
+        assertEquals(listOf("https://tasks.example.org"), sent)
+    }
+
+    /** The question about tasks kept aside waits until the only copy of the recovery key is saved. */
+    // @feature:sync.start
+    // @feature:backup.recovery-key
+    @Test
+    fun aNewRecoveryKeyIsSavedBeforeTheKeptTasksAreAskedAbout() {
+        val asks = out.copy(localTasks = LocalTasksAsk(LocalCounts(3, emptyList(), 0, 0)))
+        assertEquals(asks.localTasks, asks.localTasksNow)
+        assertNull(asks.copy(recoveryKey = RecoveryKey("ABCD")).localTasksNow)
     }
 
     /** What was typed is still there on the way back from another page. */

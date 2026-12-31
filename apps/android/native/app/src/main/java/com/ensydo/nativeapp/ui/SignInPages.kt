@@ -113,9 +113,12 @@ private val WAITS = setOf(
     SignInPage.ResetCheck, SignInPage.ResetKey, SignInPage.StartOver, SignInPage.ResetPassword, SignInPage.SignUpCode,
 )
 
-/** Whether Back does nothing on [page] just now: it waits ([busy]), or it shows the one copy of the recovery key. ([joining]: a sign-up from an invitation is only closed.) */
-internal fun signInHeld(page: SignInPage, busy: Boolean, joining: Boolean = false): Boolean =
-    page == SignInPage.SaveKey || (busy && page in WAITS && !(joining && page == SignInPage.SignUp))
+/**
+ * Whether Back does nothing on [page] just now: it waits ([busy]), or it shows the one copy of the recovery
+ * key. ([free]: a sign-up from an invitation is only closed, and one that only asks the server gives that up.)
+ */
+internal fun signInHeld(page: SignInPage, busy: Boolean, free: Boolean = false): Boolean =
+    page == SignInPage.SaveKey || (busy && page in WAITS && !(free && page == SignInPage.SignUp))
 
 /**
  * Signing in, from the first screen ([start]) to the app: whole pages over everything, as long as nobody
@@ -195,10 +198,12 @@ internal fun SignInPages(vm: AppViewModel, state: UiState, visible: Boolean, ope
                 .pointerInput(Unit) {}
                 .then(if (now.recoveryKey != null) Modifier.keyFocus() else Modifier),
         ) {
-            SheetPages(stack, back, fill = LocalColors.current.greyPage.background, full = true, held = signInHeld(stack.last(), now.signingIn, joining = now.join != null)) { page ->
+            SheetPages(stack, back, fill = LocalColors.current.greyPage.background, full = true, held = signInHeld(stack.last(), now.signingIn, free = now.join != null || now.askingSignUp)) { page ->
                 // Each page keeps what it showed while another one is on top or it slides away.
                 val top = page == stack.last()
                 val s = rememberHeld(top, if (top) now else now.copy(signInError = null))
+                // The arrow of a page that slides away does nothing more: a second tap isn't the next page's back.
+                val leave = { if (page == stack.last()) back() }
                 when (page) {
                     SignInPage.Start -> start()
                     // @feature:account.sign-up-invite-only
@@ -209,7 +214,7 @@ internal fun SignInPages(vm: AppViewModel, state: UiState, visible: Boolean, ope
                         },
                         onLogin = { vm.dropJoin(signIn = true) },
                         onKeepThisDevice = if (s.localMoving) vm::keepThisDevice else null,
-                        onBack = back,
+                        onBack = leave,
                     )
                     SignInPage.LogIn, SignInPage.SignUp -> SignInBody(
                         s,
@@ -227,23 +232,26 @@ internal fun SignInPages(vm: AppViewModel, state: UiState, visible: Boolean, ope
                             server = true
                         },
                         onTyping = vm::dropOffer,
-                        onBack = back,
+                        onBack = leave,
                     )
                     SignInPage.Server -> ServerBody(
                         fields.server,
                         check = vm::findServer,
                         onUse = {
-                            fields.server = it
-                            server = false
+                            // (Back was quicker than the answer: that one isn't used.)
+                            if (server) {
+                                fields.server = it
+                                server = false
+                            }
                         },
-                        onBack = back,
+                        onBack = leave,
                     )
                     // @feature:account.app-handoff
-                    SignInPage.Browser -> BrowserBody(s, onAgain = { vm.signInWithBrowser(fields.server) }, onBack = back)
+                    SignInPage.Browser -> BrowserBody(s, onAgain = { vm.signInWithBrowser(fields.server) }, onBack = leave)
                     SignInPage.TwoStep, SignInPage.BackupCode -> TwoStepBody(
                         if (switched) s.copy(signInError = null) else s,
                         onSubmit = vm::signInCode,
-                        onBack = back,
+                        onBack = leave,
                         backup = page == SignInPage.BackupCode,
                         onBackup = {
                             backup = true
@@ -251,16 +259,16 @@ internal fun SignInPages(vm: AppViewModel, state: UiState, visible: Boolean, ope
                         },
                     )
                     // @feature:account.unlock-recovery-key
-                    SignInPage.Recover -> s.recoverKey?.let { RecoveryUnlockBody(s, it, onUnlock = vm::unlockWithRecoveryKey, onBack = back, onOtherDevice = vm::askLink) }
+                    SignInPage.Recover -> s.recoverKey?.let { RecoveryUnlockBody(s, it, onUnlock = vm::unlockWithRecoveryKey, onBack = leave, onOtherDevice = vm::askLink) }
                     // @feature:account.unlock-other-device
-                    SignInPage.DeviceLink -> s.linkShown?.let { DeviceLinkBody(it, DeviceLinkActions(onNew = vm::askLink, onBack = back)) }
+                    SignInPage.DeviceLink -> s.linkShown?.let { DeviceLinkBody(it, DeviceLinkActions(onNew = vm::askLink, onBack = leave)) }
                     // @feature:account.forgot-password
-                    SignInPage.Forgot -> ForgotBody(s, onSend = vm::sendForgot, onBack = back)
-                    SignInPage.ForgotSent -> ForgotSentBody(s, onAgain = vm::forgotAgain, onBack = back)
+                    SignInPage.Forgot -> ForgotBody(s, onSend = vm::sendForgot, onBack = leave)
+                    SignInPage.ForgotSent -> ForgotSentBody(s, onAgain = vm::forgotAgain, onBack = leave)
                     SignInPage.ResetCheck, SignInPage.ResetKey, SignInPage.StartOver, SignInPage.ResetPassword -> ResetBody(
                         s,
                         remember(vm) { ResetActions(onKey = vm::resetWithKey, onSave = vm::resetSave, onStep = vm::resetStep, onRetry = vm::checkResetAgain, onPasskey = vm::resetWithPasskey) },
-                        onBack = back,
+                        onBack = leave,
                         step = when (page) {
                             SignInPage.ResetKey -> ResetStep.Key
                             SignInPage.StartOver -> ResetStep.StartOver
@@ -269,7 +277,7 @@ internal fun SignInPages(vm: AppViewModel, state: UiState, visible: Boolean, ope
                         },
                     )
                     // @feature:account.sign-up
-                    SignInPage.SignUpCode -> SignUpCodeBody(s, onSubmit = vm::signUpWithCode, onResend = vm::resendSignUpCode, onBack = back)
+                    SignInPage.SignUpCode -> SignUpCodeBody(s, onSubmit = vm::signUpWithCode, onResend = vm::resendSignUpCode, onBack = leave)
                     SignInPage.SaveKey -> s.recoveryKey?.let { RecoveryKeyBody(it, s.session?.email.orEmpty(), onDone = vm::recoveryKeyDone) }
                 }
             }

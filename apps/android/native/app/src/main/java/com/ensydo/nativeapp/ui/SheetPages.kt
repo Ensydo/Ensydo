@@ -144,6 +144,11 @@ fun <P : Enum<P>> SheetPages(
             if (now == top && done[0] !== top) {
                 done[0] = top
                 back()
+                // Refused (a tap just before it made the page wait, not drawn yet): the next one counts again.
+                scope.launch {
+                    repeat(2) { withFrameNanos {} }
+                    if (now == top && done[0] === top) done[0] = null
+                }
             }
         } catch (e: CancellationException) {
             settling[0] = scope.launch {
