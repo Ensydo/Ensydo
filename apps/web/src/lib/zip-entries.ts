@@ -80,6 +80,7 @@ export async function zipEntries(file: Blob): Promise<ZipEntry[]> {
   const utf8 = new TextDecoder();
   const out: ZipEntry[] = [];
   let at = 0;
+  let packed = 0;
   while (at + 46 <= length && list.getUint32(at, true) === ENTRY) {
     const names = at + 46;
     const extra = names + list.getUint16(at + 28, true);
@@ -94,6 +95,9 @@ export async function zipEntries(file: Blob): Promise<ZipEntry[]> {
       encrypted: (list.getUint16(at + 8, true) & 1) === 1,
     };
     bigNumbers(list, extra, extra + list.getUint16(at + 30, true), entry);
+    // More than the whole file: some share their bytes, and a small zip could fill a device.
+    packed += entry.packed;
+    if (packed > file.size) throw new NotZipError();
     if (!entry.name.endsWith('/')) out.push(entry);
     at = next;
   }

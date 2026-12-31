@@ -137,6 +137,7 @@ private fun outcome(e: ImportEnded): String = listOfNotNull(
 private fun whyLeft(why: String): Int? = when (why) {
     "trashed" -> R.string.import_keep_left_trashed
     "empty" -> R.string.import_keep_left_empty
+    "twice" -> R.string.import_keep_left_twice
     "broken" -> R.string.import_keep_left_broken
     "tooLong" -> R.string.import_keep_left_too_long
     "filesOff" -> R.string.import_keep_left_files_off
