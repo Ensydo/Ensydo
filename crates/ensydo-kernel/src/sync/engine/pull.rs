@@ -237,6 +237,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 break;
             }
         }
+        self.drop_carried_texts().await?;
         let (paused, full, refused) = {
             let st = self.st();
             (

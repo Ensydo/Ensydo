@@ -724,6 +724,34 @@ fn text<'v>(a: &Timed<'v>, b: &Timed<'v>, base: &Timed<'_>) -> Won<'v> {
     Won::Both(Value::String(merge_text(first, was, second)), newer.time)
 }
 
+/// The two versions of the text `name` in `a` and `b` that [`merge_payloads`] merges line by line,
+/// the older first, with the one they merge from between them. `None` where it takes one side's.
+pub(crate) fn texts_merged<'v>(
+    a: &'v Obj,
+    b: &'v Obj,
+    base: &'v Obj,
+    name: &str,
+) -> Option<[&'v str; 3]> {
+    let value = |p: &'v Obj| p.get("fields").and_then(|f| f.get(name));
+    let (x, y) = (value(a)?.as_str()?, value(b)?.as_str()?);
+    let was = match value(base) {
+        None | Some(Value::Null) => "",
+        Some(was) => was.as_str()?,
+    };
+    if x == y || x == was || y == was {
+        return None;
+    }
+    let timed = |p: &'v Obj| Timed {
+        value: value(p),
+        time: time_of(p, name),
+    };
+    Some(if lww_picks_a(&timed(a), &timed(b)) {
+        [y, was, x]
+    } else {
+        [x, was, y]
+    })
+}
+
 /// `set`: a three-way merge against the synced base; anything but lists as last-write-wins.
 fn set<'v>(a: &Timed<'v>, b: &Timed<'v>, base: &Timed<'_>) -> Won<'v> {
     let (older, newer) = if lww_picks_a(a, b) { (b, a) } else { (a, b) };
@@ -797,7 +825,7 @@ pub fn merge_typed(stored: &str, was: &str, text: &str) -> (String, usize) {
 }
 
 /// (An empty text has no lines, not an empty one: that would stay beside the other's.)
-fn lines_of(text: &str) -> Vec<&str> {
+pub(crate) fn lines_of(text: &str) -> Vec<&str> {
     if text.is_empty() {
         Vec::new()
     } else {

@@ -100,15 +100,21 @@ impl Lcs {
 
 /// The lines two texts have in common, in their order; none where finding them takes too long.
 pub fn common_lines<'s>(a: &[&'s str], b: &[&str]) -> Vec<&'s str> {
+    let places = common_places(a, b).into_iter();
+    places.filter_map(|i| a.get(i).copied()).collect()
+}
+
+/// Where in `a` the lines are that it has in common with `b` ([`common_lines`]).
+pub(crate) fn common_places(a: &[&str], b: &[&str]) -> Vec<usize> {
     let Some(found) = lcs(a, b, MAX_CANDIDATES) else {
         return Vec::new();
     };
-    let mut lines: Vec<&str> = found
+    let mut places: Vec<usize> = found
         .walk()
-        .filter_map(|c| a.get(usize::try_from(c.b1).ok()?).copied())
+        .filter_map(|c| usize::try_from(c.b1).ok())
         .collect();
-    lines.reverse();
-    lines
+    places.reverse();
+    places
 }
 
 /// `LCS`'s `taken`, `slotOf` and the segment tree over the large classes' slots (`free`, `size`).
