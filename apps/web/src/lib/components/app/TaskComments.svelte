@@ -17,8 +17,8 @@
   import {
     commentPayload,
     createComment,
-    deleteComment,
-    editComment,
+    saveCommentEdit,
+    setCommentGone,
     markRead,
     mergeTyped,
     newIdNow,
@@ -724,9 +724,10 @@
     editingId = null;
     const editedAt = new Date().toISOString();
     let elsewhere = () => false;
+    const shown = { id, task: task.id, createdAt: old.createdAt };
     const write = data.edit(
       async () => {
-        if (!elsewhere()) await editComment(data.engine(), id, typed, editedAt, from);
+        if (!elsewhere()) await saveCommentEdit(data.engine(), shown, typed, from, editedAt);
         return true;
       },
       { shows: [{ id, fields: { body, editedAt } }] },
@@ -761,9 +762,11 @@
   }
 
   async function remove(id: string) {
+    const { createdAt, body } = task.comments.find((c) => c.id === id) ?? {};
+    const shown = { id, task: task.id, createdAt, body };
     if (!data) return;
     const gone = (deletedAt: string | null) =>
-      data.edit(() => deleteComment(data.engine(), id, deletedAt), {
+      data.edit(() => setCommentGone(data.engine(), shown, deletedAt), {
         shows: [{ id, fields: { deletedAt } }],
       });
     await gone(new Date().toISOString());

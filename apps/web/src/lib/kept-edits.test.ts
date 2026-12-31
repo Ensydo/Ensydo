@@ -707,7 +707,12 @@ describe('acts the page went away with', () => {
 
   it("a comment's saved edit is stored once, unless it was edited since", async () => {
     const at = '2026-12-28T10:00:00.000Z';
-    await createComment(engine, id, { id: OTHER, body: 'Milk', author: 'u1', createdAt: at });
+    await createComment(engine, id, {
+      id: OTHER,
+      body: 'Milk',
+      author: engine.personalSpace,
+      createdAt: at,
+    });
     const now = async () => (await engine.storage.get(OTHER))?.payload;
     const save = async (was: string, body: string) => {
       const page = new KeptEdits();
@@ -799,7 +804,12 @@ describe('acts the page went away with', () => {
 
   it("a comment's saved edit that fails again isn't kept: it's open as an edit, to save or cancel", async () => {
     const at = '2026-12-28T10:00:00.000Z';
-    await createComment(engine, id, { id: OTHER, body: 'Milk', author: 'u1', createdAt: at });
+    await createComment(engine, id, {
+      id: OTHER,
+      body: 'Milk',
+      author: engine.personalSpace,
+      createdAt: at,
+    });
     const page = new KeptEdits();
     const comment = { id: OTHER, was: 'Milk', body: 'Oat milk', editedAt: at };
     page.noteAct(DB, { id, op: 'comment-edit', comment, draft: 'its row' }, never);

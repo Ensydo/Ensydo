@@ -51,3 +51,32 @@ export declare const deleteComment: (
   id: string,
   deletedAt: string | null,
 ) => Promise<void>;
+/**
+ * A comment as it was shown: with its task and when it was written, it's also found on a task that
+ * was moved to another list since (it has a new ID there). `body` tells it from another one written
+ * at the same moment.
+ */
+export interface CommentShown {
+  id: string;
+  task?: string;
+  createdAt?: string;
+  body?: string;
+}
+/**
+ * Saves an edit of the user's own comment. `was`: the text it was typed over; what came into it
+ * since stays, and text that wasn't changed from it writes nothing. Fails for one that isn't here
+ * any more or isn't theirs.
+ */
+export declare function saveCommentEdit(
+  engine: SyncEngine,
+  comment: CommentShown,
+  typed: string,
+  was?: string,
+  editedAt?: string,
+): Promise<void>;
+/** Deletes the user's own comment, or brings it back (null). Fails as `saveCommentEdit`. */
+export declare function setCommentGone(
+  engine: SyncEngine,
+  comment: CommentShown,
+  deletedAt: string | null,
+): Promise<void>;

@@ -143,6 +143,24 @@ test('a comment edited by the AI app keeps what came into it since it was read',
   expect((await onPhone(comment)).body).toBe('Night bus\nTrain\nBike');
 });
 
+test('a comment edited twice by the AI app says the second text only, spaces around the first or not', async () => {
+  const call = await app();
+  await call('show_task', { json: true });
+  const edit = (body: string) => call('comment_task', { comment_id: base62(comment), body });
+  await edit('  Ferry ');
+  expect((await onPhone(comment)).body).toBe('Ferry');
+  await edit('Plane');
+  expect((await onPhone(comment)).body).toBe('Plane');
+});
+
+test('a comment is not edited to nothing', async () => {
+  const call = await app();
+  await expect(call('comment_task', { comment_id: base62(comment), body: '  ' })).rejects.toThrow(
+    'A comment needs some text',
+  );
+  expect((await onPhone(comment)).body).toBe('Bus\nTrain\nBoat');
+});
+
 test('add_tags and remove_tags leave the tags they do not name', async () => {
   const call = await app();
   await call('show_task', {});

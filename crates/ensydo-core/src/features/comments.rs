@@ -18,7 +18,7 @@ use ensydo_kernel::js::truthy;
 use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::repo::comments::{
-    CommentValues, comment_here, create_comment, delete_comment, edit_comment,
+    CommentAt, CommentChange, CommentValues, create_comment, save_comment_edit, set_comment_gone,
 };
 use ensydo_kernel::repo::gone::id_here;
 use ensydo_kernel::repo::iso_string;
@@ -168,28 +168,21 @@ async fn fields(engine: &Engine, id: &str, kind: &str) -> Result<Option<Obj>, St
         .and_then(|p| p.get("fields").and_then(Value::as_object).cloned()))
 }
 
-/// Comment `id`, where it is now, when it's the user's own (only its author edits it, `schema.ts`):
-/// its ID and fields. `was`: what it said, to tell it from others written at the same moment.
-async fn own(
-    engine: &Engine,
-    id: &str,
-    on: Option<&Written>,
-    was: Option<&str>,
-) -> Result<Option<(String, Obj)>, String> {
-    let me = engine.personal_space();
-    let id = match on {
-        Some(on) => comment_here(engine, id, &on.task_id, me, &on.created_at, was)
-            .await
-            .map_err(|e| e.to_string())?,
-        None => Some(id.to_owned()),
-    };
-    let Some(id) = id else {
-        return Ok(None);
-    };
-    Ok(fields(engine, &id, "comment")
-        .await?
-        .filter(|c| c.get("author").and_then(Value::as_str) == Some(me))
-        .map(|c| (id, c)))
+/// Where a comment was shown, for the kernel to find it.
+fn at<'a>(id: &'a str, on: Option<&'a Written>) -> CommentAt<'a> {
+    CommentAt {
+        id,
+        on: on.map(|on| (on.task_id.as_str(), on.created_at.as_str())),
+        says: None,
+    }
+}
+
+/// The records a change wrote: none where there was nothing to change.
+fn written(change: CommentChange) -> Vec<String> {
+    match change {
+        CommentChange::Wrote(id) => vec![id],
+        CommentChange::Same | CommentChange::NotHere => Vec::new(),
+    }
 }
 
 /// The engine task: the records it wrote.
@@ -230,43 +223,23 @@ async fn run(engine: &Rc<Engine>, event: &Event) -> Result<Vec<String>, String> 
             was,
             on,
         } => {
-            let body = body.trim();
-            if was.as_deref().is_some_and(|w| w.trim() == body) {
-                return Ok(Vec::new());
-            }
-            let Some((id, old)) = own(engine, id, on.as_ref(), was.as_deref()).await? else {
-                return Ok(Vec::new());
-            };
-            if body.is_empty() || old.get("body").and_then(Value::as_str) == Some(body) {
-                return Ok(Vec::new());
-            }
-            edit_comment(
-                engine,
-                &id,
-                json!(body),
-                json!(stamp(*now)?),
-                was.as_deref(),
-            )
+            let now = stamp(*now)?;
+            save_comment_edit(engine, at(id, on.as_ref()), body, was.as_deref(), &now)
+                .await
+                .map(written)
+                .map_err(err)
+        }
+        Event::Delete { now, id, on } => {
+            let now = stamp(*now)?;
+            set_comment_gone(engine, at(id, on.as_ref()), Some(&now))
+                .await
+                .map(written)
+                .map_err(err)
+        }
+        Event::Restore { id, on, .. } => set_comment_gone(engine, at(id, on.as_ref()), None)
             .await
-            .map_err(err)?;
-            Ok(vec![id])
-        }
-        Event::Delete { now, id, on } | Event::Restore { now, id, on } => {
-            let Some((id, old)) = own(engine, id, on.as_ref(), None).await? else {
-                return Ok(Vec::new());
-            };
-            let deleting = matches!(event, Event::Delete { .. });
-            if truthy(old.get("deletedAt")) == deleting {
-                return Ok(Vec::new());
-            }
-            let at = if deleting {
-                json!(stamp(*now)?)
-            } else {
-                Value::Null
-            };
-            delete_comment(engine, &id, at).await.map_err(err)?;
-            Ok(vec![id])
-        }
+            .map(written)
+            .map_err(err),
         Event::Follow { task_id, on, .. } => {
             set_follow(engine, task_id, &json!(on)).await.map_err(err)?;
             let key = engine.id_key().await.map_err(err)?;

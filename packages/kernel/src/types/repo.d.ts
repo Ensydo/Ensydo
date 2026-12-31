@@ -20,7 +20,15 @@ export {
   removedFileRefs,
   deleteRemovedFiles,
 } from './repo/attachments';
-export { createComment, commentPayload, editComment, deleteComment } from './repo/comments';
+export {
+  createComment,
+  commentPayload,
+  type CommentShown,
+  editComment,
+  deleteComment,
+  saveCommentEdit,
+  setCommentGone,
+} from './repo/comments';
 export {
   type ItemValues,
   createItem,

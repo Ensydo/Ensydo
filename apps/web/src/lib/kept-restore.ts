@@ -4,7 +4,6 @@ import {
   completeItem,
   createComment,
   createItem,
-  editComment,
   mergeTyped,
   orderAtEnd,
   RecordTooLargeError,
@@ -16,6 +15,7 @@ import {
   type ItemValues,
   type Payload,
   type SyncEngine,
+  saveCommentEdit,
 } from '@ensydo/kernel';
 import {
   ACTS,
@@ -186,7 +186,8 @@ async function redo(
     if (comment?.type !== 'comment' || comment.fields.deletedAt) return [];
     // Edited since (another device): that text stays, and this one opens as the edit it was.
     if (![was, body].includes(comment.fields.body)) return [];
-    if (comment.fields.body !== body) await editComment(engine, id, body, editedAt);
+    if (comment.fields.body !== body)
+      await saveCommentEdit(engine, { id }, body, undefined, editedAt);
     await drafts?.put({ key: act.draft, draft: null, at: Date.parse(editedAt) });
     return [];
   }

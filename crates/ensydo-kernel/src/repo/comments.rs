@@ -6,10 +6,10 @@ use indexmap::IndexSet;
 use serde_json::{Value, json};
 
 use super::attachments::file_entry;
-use super::gone::{find_item, id_here, item_here};
+use super::gone::{LOOKS, find_item, id_here, item_here};
 use super::items::CopyIds;
 use super::write::{fresh, key_id_for, update_fields, update_fields_typed};
-use super::{Result, fail, fields_of, iso_string, parse_date, str_field, type_of};
+use super::{Result, fail, fields_of, iso_string, parse_date, str_field, truthy, type_of};
 use crate::files::encrypt_file;
 use crate::ids::new_id;
 use crate::merge::Obj;
@@ -169,7 +169,7 @@ pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: She
         Some(v) if !v.is_null() => Some(v),
         _ => engine.via.clone().map(Value::String),
     }
-    .filter(|v| super::truthy(Some(v)));
+    .filter(|v| truthy(Some(v)));
     if let Some(via) = via {
         fields.insert("via".into(), via);
     }
@@ -217,7 +217,8 @@ async fn moved_copy<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// Where `author`'s comment `id` is now: its own ID, or if it's gone because its task (`item_id`) was
 /// moved, its copy's on the task there. A move gives that a new random ID and keeps who wrote it and
 /// when (`created_at`), so it's found by those; of several written at the same moment (an import's)
-/// it's the one that says `was`. `None`: nowhere, or can't tell which.
+/// it's the one that says `was`. While the task is still where it was, one found so is another
+/// comment unless it says `was` too. `None`: nowhere, or can't tell which.
 ///
 /// # Errors
 /// The storage's.
@@ -233,6 +234,7 @@ pub async fn comment_here<St: StorageAdapter, T: Transport, Sh: Shell>(
         return Ok(Some(id.to_owned()));
     }
     let item = id_here(engine, item_id).await?;
+    let moved = item != item_id;
     let mut same = comments_of(engine, &[item], None).await?;
     let says = |r: &LocalRecord, field: &str, value: &str| {
         r.payload
@@ -240,7 +242,7 @@ pub async fn comment_here<St: StorageAdapter, T: Transport, Sh: Shell>(
             .is_some_and(|p| str_field(fields_of(p), field) == Some(value))
     };
     same.retain(|r| says(r, "author", author) && says(r, "createdAt", created_at));
-    if same.len() > 1 {
+    if same.len() > 1 || (!moved && was.is_some()) {
         same.retain(|r| was.is_some_and(|w| says(r, "body", w)));
     }
     Ok(match same.as_slice() {
@@ -286,6 +288,135 @@ pub fn comment_payload(values: &Obj, t: &str) -> Obj {
     p.insert("schema".into(), json!(PAYLOAD_SCHEMA));
     p.extend(fresh(&values, t, "comment"));
     p
+}
+
+/// A comment as the screen that changes it has it: its ID and, to find it on a task that was moved
+/// to another list since (it has a new ID there), the task and when it was written.
+#[derive(Debug, Clone, Copy)]
+pub struct CommentAt<'a> {
+    /// Its ID.
+    pub id: &'a str,
+    /// The task it was on and its `createdAt`; `None`: only looked for under its ID.
+    pub on: Option<(&'a str, &'a str)>,
+    /// What it said, to tell it from others written at the same moment.
+    pub says: Option<&'a str>,
+}
+
+/// What a change to a comment came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CommentChange {
+    /// Written, to the comment of this ID.
+    Wrote(String),
+    /// It is that way already (or the new text is empty): nothing to write.
+    Same,
+    /// It isn't here, or isn't the user's own: only its author changes a comment.
+    NotHere,
+}
+
+/// Comment `at` where it is now, when it's the user's own: its ID and fields.
+async fn own_comment<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    at: CommentAt<'_>,
+) -> Result<Option<(String, Obj)>> {
+    let me = engine.personal_space();
+    let mut looks = 0;
+    let (id, payload) = loop {
+        let id = match at.on {
+            Some((item, created_at)) => {
+                comment_here(engine, at.id, item, me, created_at, at.says).await?
+            }
+            None => Some(at.id.to_owned()),
+        };
+        let Some(id) = id else {
+            return Ok(None);
+        };
+        looks += 1;
+        match engine.storage.get(&id).await? {
+            Some(r) => break (id, r.payload),
+            // Gone since it was found: its task was moved just now.
+            None if at.on.is_some() && looks < LOOKS => {}
+            None => return Ok(None),
+        }
+    };
+    Ok(payload
+        .filter(|p| type_of(p) == "comment" && str_field(fields_of(p), "author") == Some(me))
+        .map(|p| (id, fields_of(&p).clone())))
+}
+
+/// Whether a change to comment `id`, shown at `at`, that ended as `done` is to look for it again: a
+/// sync dropped it before the write, which wrote nothing, as its task was moved. `looks` counts them.
+async fn left<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    at: CommentAt<'_>,
+    id: &str,
+    done: &Result<()>,
+    looks: &mut usize,
+) -> Result<bool> {
+    *looks += 1;
+    Ok(*looks < LOOKS
+        && done.is_err()
+        && at.on.is_some()
+        && engine.storage.get(id).await?.is_none())
+}
+
+/// Saves an edit of the user's own comment: `typed`, without the spaces around it, at `now` (ISO).
+/// `was`: the text it was typed over; what came into the comment since stays, and text that wasn't
+/// changed from it writes nothing.
+///
+/// # Errors
+/// The engine's.
+pub async fn save_comment_edit<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    at: CommentAt<'_>,
+    typed: &str,
+    was: Option<&str>,
+    now: &str,
+) -> Result<CommentChange> {
+    let body = typed.trim();
+    if body.is_empty() || was.is_some_and(|w| w.trim() == body) {
+        return Ok(CommentChange::Same);
+    }
+    let at = CommentAt {
+        says: was.or(at.says),
+        ..at
+    };
+    let mut looks = 0;
+    loop {
+        let Some((id, old)) = own_comment(engine, at).await? else {
+            return Ok(CommentChange::NotHere);
+        };
+        if str_field(&old, "body") == Some(body) {
+            return Ok(CommentChange::Same);
+        }
+        let done = edit_comment(engine, &id, json!(body), json!(now), was).await;
+        if !left(engine, at, &id, &done, &mut looks).await? {
+            return done.map(|()| CommentChange::Wrote(id));
+        }
+    }
+}
+
+/// Deletes the user's own comment at `gone` (ISO time), or brings it back (`None`).
+///
+/// # Errors
+/// The engine's.
+pub async fn set_comment_gone<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    at: CommentAt<'_>,
+    gone: Option<&str>,
+) -> Result<CommentChange> {
+    let mut looks = 0;
+    loop {
+        let Some((id, old)) = own_comment(engine, at).await? else {
+            return Ok(CommentChange::NotHere);
+        };
+        if truthy(old.get("deletedAt")) == gone.is_some() {
+            return Ok(CommentChange::Same);
+        }
+        let done = delete_comment(engine, &id, json!(gone)).await;
+        if !left(engine, at, &id, &done, &mut looks).await? {
+            return done.map(|()| CommentChange::Wrote(id));
+        }
+    }
 }
 
 /// `editComment`: changes a comment's text, `edited_at` its ISO time. `was`: the text it was typed

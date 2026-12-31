@@ -48,7 +48,6 @@ import {
   type Sharer,
   createItem,
   createComment,
-  editComment,
   createList,
   createSection,
   deleteSection,
@@ -71,6 +70,7 @@ import {
   type Repeat,
   type SyncEngine,
   type UserInfo,
+  saveCommentEdit,
 } from '@ensydo/kernel';
 import {
   CliError,
@@ -719,8 +719,10 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
           const c = t.comments.find((x) => base62(x.id) === flags.edit || x.id === flags.edit);
           if (!c) throw new CliError(`No comment "${flags.edit}" on "${oneLine(t.title)}"`);
           if (c.author !== o.session.userId) throw new CliError('Only its author edits a comment');
-          const body = args.slice(1).join(' ');
-          await editComment(o.engine, c.id, body, undefined, env.seen?.get(c.id));
+          // (As it's stored: what the next edit is compared with.)
+          const body = args.slice(1).join(' ').trim();
+          if (!body) throw new CliError('A comment needs some text');
+          await saveCommentEdit(o.engine, { id: c.id }, body, env.seen?.get(c.id));
           env.seen?.set(c.id, body);
           return out(
             flags.json ? { id: base62(c.id) } : `Edited a comment on "${oneLine(t.title)}".`,

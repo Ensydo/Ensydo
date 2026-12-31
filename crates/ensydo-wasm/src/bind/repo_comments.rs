@@ -3,8 +3,9 @@
 
 use std::rc::Rc;
 
-use ensydo_kernel::repo::comments::{self, CommentFile, CommentValues};
+use ensydo_kernel::repo::comments::{self, CommentAt, CommentChange, CommentFile, CommentValues};
 use ensydo_kernel::repo::iso_string;
+use ensydo_kernel::sync::engine::EngineError;
 use ensydo_kernel::sync::transport::Progress;
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
@@ -128,6 +129,75 @@ pub fn delete_comment(
             .await
             .map_err(on(&e))?;
         Ok(JsValue::UNDEFINED)
+    }))
+}
+
+/// `{ id, task?, createdAt?, body? }`: a comment as it was shown.
+struct Shown {
+    id: String,
+    on: Option<(String, String)>,
+    says: Option<String>,
+}
+
+impl Shown {
+    fn new(comment: &JsValue) -> Result<Self, JsValue> {
+        let text = |key: &str| get(comment, key).map(|v| v.as_string());
+        Ok(Self {
+            id: text("id")?.ok_or_else(|| plain("comment.id must be a string"))?,
+            on: text("task")?.zip(text("createdAt")?),
+            says: text("body")?,
+        })
+    }
+
+    fn at(&self) -> CommentAt<'_> {
+        CommentAt {
+            id: &self.id,
+            on: self.on.as_ref().map(|(t, c)| (t.as_str(), c.as_str())),
+            says: self.says.as_deref(),
+        }
+    }
+
+    /// A change that found no comment of the user's own is an error to the web's screens.
+    fn found(&self, change: &CommentChange) -> Result<JsValue, EngineError> {
+        if *change == CommentChange::NotHere {
+            return Err(EngineError::Other(format!("No comment {}", self.id)));
+        }
+        Ok(JsValue::UNDEFINED)
+    }
+}
+
+/// `saveCommentEdit(engine, comment, typed, was?, editedAt?)`
+#[wasm_bindgen(js_name = "repo_comments__saveCommentEdit")]
+pub fn save_comment_edit(
+    engine: &SyncEngineJs,
+    comment: &JsValue,
+    typed: String,
+    was: Option<String>,
+    edited_at: Option<String>,
+) -> Result<js_sys::Promise, JsValue> {
+    let shown = Shown::new(comment)?;
+    let at = match edited_at {
+        Some(at) => at,
+        None => now_iso()?,
+    };
+    Ok(run(engine, |e| async move {
+        let done = comments::save_comment_edit(&e, shown.at(), &typed, was.as_deref(), &at).await;
+        done.and_then(|c| shown.found(&c)).map_err(on(&e))
+    }))
+}
+
+/// `setCommentGone(engine, comment, deletedAt)`
+#[wasm_bindgen(js_name = "repo_comments__setCommentGone")]
+pub fn set_comment_gone(
+    engine: &SyncEngineJs,
+    comment: &JsValue,
+    deleted_at: &JsValue,
+) -> Result<js_sys::Promise, JsValue> {
+    let shown = Shown::new(comment)?;
+    let deleted_at = defined(deleted_at, "deletedAt")?;
+    Ok(run(engine, |e| async move {
+        let done = comments::set_comment_gone(&e, shown.at(), deleted_at.as_str()).await;
+        done.and_then(|c| shown.found(&c)).map_err(on(&e))
     }))
 }
 

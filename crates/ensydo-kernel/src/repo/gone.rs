@@ -17,7 +17,7 @@ use crate::sync::transport::Transport;
 use ensydo_types::protocol::{SpaceInfo, SpaceRole};
 
 /// How often an edit looks for its task when that went just before the write.
-const LOOKS: usize = 5;
+pub(super) const LOOKS: usize = 5;
 
 /// Whether an edit that ended as `done` is to look for its task again: the task was there when the
 /// edit looked, and a sync dropped it before the write, which wrote nothing. `looks` counts them.

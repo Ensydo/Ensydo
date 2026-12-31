@@ -1245,6 +1245,10 @@ export const sameRecoveryKey: typeof types.sameRecoveryKey = /* @__PURE__ */ por
 );
 export const sameShown: typeof types.sameShown = /* @__PURE__ */ port('repo/shown.ts', 'sameShown');
 export const saveAgent: typeof types.saveAgent = /* @__PURE__ */ port('agents.ts', 'saveAgent');
+export const saveCommentEdit: typeof types.saveCommentEdit = /* @__PURE__ */ port(
+  'repo/comments.ts',
+  'saveCommentEdit',
+);
 export const saveKeyBlob: typeof types.saveKeyBlob = /* @__PURE__ */ port(
   'account.ts',
   'saveKeyBlob',
@@ -1319,6 +1323,10 @@ export const setCheckin: typeof types.setCheckin = /* @__PURE__ */ port(
 export const setChecklistMode: typeof types.setChecklistMode = /* @__PURE__ */ port(
   'repo/checklist.ts',
   'setChecklistMode',
+);
+export const setCommentGone: typeof types.setCommentGone = /* @__PURE__ */ port(
+  'repo/comments.ts',
+  'setCommentGone',
 );
 export const setContactProfile: typeof types.setContactProfile = /* @__PURE__ */ port(
   'sharing.ts',
