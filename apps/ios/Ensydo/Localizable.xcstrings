@@ -11063,6 +11063,26 @@
         }
       }
     },
+    "Log out and delete them": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abmelden und löschen"
+          }
+        }
+      }
+    },
+    "Log out and keep them": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abmelden und behalten"
+          }
+        }
+      }
+    },
     "Log out and lose them": {
       "localizations": {
         "de": {
@@ -17171,12 +17191,32 @@
         }
       }
     },
+    "Tasks of yours are on this phone that it can’t open right now. Kept, your next log-in tries to open them again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem iPhone liegen Aufgaben von dir, die es gerade nicht öffnen kann. Behältst du sie, versucht es das bei deiner nächsten Anmeldung wieder."
+          }
+        }
+      }
+    },
     "Tasks this phone can’t open": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Aufgaben, die dieses iPhone nicht öffnen kann"
+          }
+        }
+      }
+    },
+    "tasks waiting on this phone for this email, even if they never synced": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben, die auf diesem iPhone auf diese E-Mail-Adresse warten, auch nie synchronisierte"
           }
         }
       }
@@ -18627,6 +18667,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieses iPhone kann deine Aufgaben nicht öffnen"
+          }
+        }
+      }
+    },
+    "This phone lost the key to these. To try again to open your account’s, log out, keep them and log in again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses iPhone hat den Schlüssel dazu verloren. Um die deines Kontos noch einmal zu öffnen, melde dich ab, behalte sie und melde dich wieder an."
           }
         }
       }
@@ -20969,6 +21019,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dein neues Passwort ist festgelegt. Melde dich damit an."
+          }
+        }
+      }
+    },
+    "Your new password may be set already. Log in with it, or send a new link if that doesn’t work.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein neues Passwort ist vielleicht schon gesetzt. Melde dich damit an, oder fordere einen neuen Link an, wenn das nicht klappt."
           }
         }
       }

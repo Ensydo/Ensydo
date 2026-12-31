@@ -209,6 +209,7 @@ extension Session {
   }
   public func lostHeard() { lostSaid = nil }
 
-  /// Logging out deletes one of this account's too: asked first.
-  public var lostGoesToo: Bool { kept.map { me in lost.contains { $0.belongs(to: me) } } ?? false }
+  /// One of the open account's own: logging out asks whether it goes too.
+  public func isMine(_ store: LostStore) -> Bool { kept.map(store.belongs(to:)) ?? false }
+  public var lostGoesToo: Bool { lost.contains(where: isMine) }
 }

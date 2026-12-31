@@ -155,8 +155,9 @@ struct LostGroup: View {
     if !stores.isEmpty {
       SettingsGroup(
         "Tasks this phone can’t open",
-        hint:
-          "This phone lost the key to these. You can open them from the start screen, when nobody is logged in."
+        hint: stores.contains(where: session.isMine)
+          ? "This phone lost the key to these. To try again to open your account’s, log out, keep them and log in again."
+          : "This phone lost the key to these. You can open them from the start screen, when nobody is logged in."
       ) {
         ForEach(stores) { store in
           HStack(spacing: 12) {
@@ -206,13 +207,16 @@ extension View {
     modifier(DeletingLost(store: store))
   }
 
-  /// Asked before a log-out deletes what this phone can't open of the same account.
-  func leavingLost(_ asked: Binding<Bool>, leave: @escaping () -> Void) -> some View {
+  /// Asked at a log-out: whether what this phone can't open of the same account goes too.
+  func leavingLost(_ asked: Binding<Bool>, leave: @escaping (_ goes: Bool) -> Void) -> some View {
     alert("Log out?", isPresented: asked) {
-      Button("Log out", role: .destructive, action: leave)
+      Button("Log out and keep them") { leave(false) }
+      Button("Log out and delete them", role: .destructive) { leave(true) }
       Button("Cancel", role: .cancel) {}
     } message: {
-      Text("This also deletes tasks of yours on this phone that it can’t open right now.")
+      Text(
+        "Tasks of yours are on this phone that it can’t open right now. Kept, your next log-in tries to open them again."
+      )
     }
   }
 

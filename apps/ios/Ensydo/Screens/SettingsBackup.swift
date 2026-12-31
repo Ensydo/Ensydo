@@ -53,6 +53,8 @@ struct BackupPage: View {
   @State private var unsynced: Int?
   @State private var files: Int?
   @State private var lost = false
+  /// The answer to it, for the questions after.
+  @State private var lostGoes: Bool?
   @State private var deleteFailed = false
 
   private var local: Bool { session.server == nil }
@@ -93,7 +95,7 @@ struct BackupPage: View {
       Button("Log out and lose them", role: .destructive) { deleteAll(force: true) }
     }
     .leavingFiles($files) { deleteAll(force: false, dropping: true) }
-    .leavingLost($lost) { deleteAll(force: false, dropping: true, lost: true) }
+    .leavingLost($lost) { deleteAll(force: false, dropping: true, lost: $0) }
     .fileMover(isPresented: $saving, file: leaving?.url) { result in
       moved((try? result.get()) != nil)
     } onCancellation: {
@@ -387,6 +389,8 @@ struct BackupPage: View {
   }
 
   private func deleteAll(force: Bool, dropping: Bool = false, lost goes: Bool? = nil) {
+    lostGoes = goes ?? (force || dropping ? lostGoes : nil)
+    let goes = lostGoes
     deleteFailed = false
     Task {
       if local {

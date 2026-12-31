@@ -51,6 +51,10 @@ extension SignInView {
     FormCard {
       FormField("Link from the email", $link, .link, id: "reset link", focus: $focus)
         .submitLabel(.go).onSubmit(takeLink)
+        .onChange(of: link) { old, new in
+          // Many letters at once aren't typed.
+          if new.count > old.count + 8 { pasted = UIPasteboard.general.changeCount }
+        }
       FormError(words: problem)
     }
     FormButton("Continue", busy: busy, action: takeLink).disabled(link.isEmpty)
@@ -59,11 +63,15 @@ extension SignInView {
   func takeLink() {
     guard !link.isEmpty, !busy else { return }
     focus = nil
-    guard let found = PasswordReset(text: link)?.reached(at: Launch.server.flatMap(Self.url)) else {
+    guard let found = PasswordReset(text: link) else {
       problem = String(
         localized: "That isn’t the link from the email. Copy the whole link and paste it again.")
       return
     }
+    // It opens the account until it's used: not left lying there. Never read, which iOS asks about;
+    // what was copied since stays.
+    if let pasted, pasted == UIPasteboard.general.changeCount { UIPasteboard.general.items = [] }
+    pasted = nil
     link = ""
     reset = Reset(link: found)
     if let own = Self.url(server), found.isFor(own) { check() } else { go(.reset(.ask)) }
@@ -153,6 +161,7 @@ extension SignInView {
       gone("all your tasks, notes and routines")
       gone("your lists, tags and settings")
       gone("your attachments")
+      if waitsHere { gone("tasks waiting on this phone for this email, even if they never synced") }
     }
     FormText(
       "You keep your account and email, empty. Lists you shared stay with the people you shared them with."
@@ -175,6 +184,9 @@ extension SignInView {
     .accessibilityIdentifier("start over")
     TextAction("I found my recovery key") { go(.reset(.key)) }.frame(maxWidth: .infinity)
   }
+
+  /// A login of this address ended here, and its store goes with the account.
+  private var waitsHere: Bool { reset.map { session.waits(for: $0.link) } ?? false }
 
   private func gone(_ what: LocalizedStringKey) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -253,11 +265,10 @@ extension SignInView {
     let said = words(why.code)
     switch why.step {
     case .key where step != .reset(.key): go(.reset(.key))
-    case .forgot: startAnew(.forgot)
+    case .forgot: startAnew(why.code == "maybe_set" ? .logIn : .forgot)
     case .code: reset?.check?.twoStep = true
     default:
-      // The password is set and the link used up; only this phone's store is another account's.
-      if why.code == "bound" { startAnew(.logIn) }
+      if why.code == "password_set" { startAnew(.logIn) }
     }
     problem = said
   }

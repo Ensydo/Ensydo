@@ -900,6 +900,8 @@ public final class Session {
     var again = false
     /// It's for a new password, set with this link.
     var reset: PasswordReset?
+    /// The new password was sent, and no answer came.
+    var resetUnheard = false
   }
 
   /// The store of a login that ended which a sign-in may go on with.
@@ -912,6 +914,8 @@ public final class Session {
 
   /// What setting a new password ended, until the user has read it.
   public internal(set) var revoked: Revoked?
+  /// Of a reset whose log-in is still to come: whose, and what it ended.
+  @ObservationIgnored var revokedLater: (email: String, what: Revoked)?
 
   /// A new account's recovery key, to show once: here only until the user has it
   /// (`keptRecoveryKey`), on no disk.
@@ -1099,6 +1103,8 @@ public final class Session {
     let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
     do {
       let waiting = waitingStore(for: server, email, again)
+      // The browser says only later whose account it is: the next one may be theirs.
+      if waiting == nil, email.isEmpty { notTheirs[""] = nil }
       let http = Http(server: server, token: nil)
       let profile: Profile
       if let waiting {
@@ -1194,10 +1200,14 @@ public final class Session {
     guard !signingIn else { return }
     if pending?.waits == true {
       signingIn = true
-      await endPending(["feature": "account", "event": "dropSignIn", "now": now], call: "dropSignIn")
+      await dropSignIn()
       signingIn = false
     }
     dropPending()
+  }
+
+  func dropSignIn() async {
+    await endPending(["feature": "account", "event": "dropSignIn", "now": now], call: "dropSignIn")
   }
 
   /// Drops a sign-in with the session the server made for it.
@@ -1260,6 +1270,8 @@ public final class Session {
           ["feature": "account", "event": "signOut", "now": now, "force": true], call: "signOut")
         return .failed("way_back")
       }
+      if let later = revokedLater, later.email == p.email.lowercased() { revoked = later.what }
+      revokedLater = nil
       do {
         // The server's new-device mail is skipped next time. Not worth failing for.
         if let device = result["device"]?.string, let server = p.profile.server {
@@ -1359,7 +1371,7 @@ public final class Session {
       }
       return .failed(result["code"]?.string ?? "failed")
     }
-    await gone(profile, .loggedOut, lost: lost ?? true)
+    await gone(profile, .loggedOut, lost: lost ?? false)
     return .signedOut
   }
 
@@ -1373,7 +1385,10 @@ public final class Session {
     // Before anything that takes time: an app stopped in between would find an empty store.
     remove(profile)
     // The same account's that has no key, once the user was asked: nobody else's.
-    for old in lost where goes && old.belongs(to: profile) { remove(old.id) }
+    // Kept, the next log-in tries it again.
+    for old in lost where old.belongs(to: profile) {
+      if goes { remove(old.id) } else { tries[old.id] = nil }
+    }
     try? keys.delete(Self.profile)
     try? keys.delete(Self.leaving)
     try? keys.delete(Self.over)
