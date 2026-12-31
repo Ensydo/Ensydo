@@ -601,7 +601,10 @@ impl Copies {
                         // Another device may have made it already (a derived ID): one record,
                         // merged.
                         match cur.filter(|c| type_of(c) == type_of(payload)) {
-                            Some(cur) => Ok(merge_payloads(cur, payload, None)?),
+                            Some(cur) => {
+                                let merged = merge_payloads(cur, payload, None)?;
+                                Ok(engine.later_written(merged, cur, payload)?)
+                            }
                             None => Ok(payload.clone()),
                         }
                     },
