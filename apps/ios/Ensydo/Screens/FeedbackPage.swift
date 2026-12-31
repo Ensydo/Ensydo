@@ -70,10 +70,10 @@ struct FeedbackPage: View {
       }
     }
     .sheet(isPresented: $writing, onDismiss: { feedback.begin() }) {
-      FeedbackForm(feedback: feedback)
+      FeedbackForm(feedback: feedback).escapes()
     }
     .sheet(item: Binding { feedback.threads.first { $0.id == open } } set: { open = $0?.id }) {
-      ThreadSheet(id: $0.id, feedback: feedback)
+      ThreadSheet(id: $0.id, feedback: feedback).escapes()
     }
   }
 }

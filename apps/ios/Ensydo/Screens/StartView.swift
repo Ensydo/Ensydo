@@ -59,7 +59,7 @@ struct StartView: View {
       SignInView(
         signUp: session.startingSync && ended == nil, again: ended)
     }
-    .sheet(isPresented: $restoring) { RestoreSheet(merge: false) }
+    .sheet(isPresented: $restoring) { RestoreSheet(merge: false).escapes() }
     .onDisappear { Launch.started = true }
     .task {
       guard let url = SignInView.url(SignInView.firstServer) else { return }
