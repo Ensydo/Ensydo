@@ -1,3 +1,4 @@
+import { mergePayloads, type FieldPayload } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 
 import type { Device, Person, Rec, View } from '../e2e-real-clients/device';
@@ -74,5 +75,62 @@ describe('what a restored backup may change, for the real clients test', () => {
     );
     expect(found).toHaveLength(1);
     expect(found[0]).toContain('parent was "T1"');
+  });
+});
+
+describe('which of two values stays, for the real clients test', () => {
+  const record = (type: string, fields: Record<string, number>, t: string) =>
+    ({
+      id: 'R',
+      spaceId: 'u1',
+      seq: 1,
+      dirty: false,
+      payload: { type, v: 1, t, fields },
+    }) as unknown as Rec;
+  const view = (r: Rec) => ({ records: [r], spaces: [], purges: [], rescued: '' }) as View;
+  /** Both were seen, one after the other, and `kept` is what's there at the end */
+  const found = (seen: Rec[], kept: Rec) => {
+    const oracle = new Oracle([person]);
+    for (const r of seen) oracle.look(device, view(r));
+    return oracle.check([{ device, view: view(kept) }]);
+  };
+  // Nightly seed 343744: two devices of the owner noted when somebody was gone. One took the time
+  // first (…871) and wrote it last, the other in between (…882). The later time is right.
+  const [first, larger] = [
+    record('inviteTimes', { goneAt: 1798755145871 }, '0myc4ddb5000w07va9s2t5'),
+    record('inviteTimes', { goneAt: 1798755145882 }, '0myc4dday00344rkm0ruoh'),
+  ];
+
+  it('as the merge has it', () => {
+    const [a, b] = [first, larger].map((r) => r.payload as unknown as FieldPayload);
+    expect(mergePayloads(a!, b!).fields).toEqual({ goneAt: 1798755145882 });
+    expect(mergePayloads(b!, a!).fields).toEqual({ goneAt: 1798755145882 });
+  });
+
+  it.each([
+    ['first', [larger, first]],
+    ['last', [first, larger]],
+  ])('the larger one where the merge keeps that, seen %s, though written earlier', (_, seen) => {
+    expect(found(seen, larger)).toEqual([]);
+  });
+
+  it.each([
+    ['first', [larger, first]],
+    ['last', [first, larger]],
+  ])('but not the smaller one, though written later (the larger one seen %s)', (_, seen) => {
+    expect(found(seen, first)).toEqual([
+      'inviteTimes R: lost goneAt = 1798755145882 (0myc4dday00344rkm0ruoh, ann-phone), ' +
+        "it's 1798755145871 (0myc4ddb5000w07va9s2t5)",
+    ]);
+  });
+
+  it('nor none at all', () => {
+    expect(found([larger], record('inviteTimes', {}, '0myc4ddb5'))).toHaveLength(1);
+  });
+
+  it('and the newest one everywhere else, larger or not', () => {
+    const [older, newer] = [record('list', { order: 9 }, '1'), record('list', { order: 3 }, '2')];
+    expect(found([older, newer], newer)).toEqual([]);
+    expect(found([older, newer], older)).toHaveLength(1);
   });
 });
