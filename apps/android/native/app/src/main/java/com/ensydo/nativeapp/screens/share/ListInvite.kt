@@ -49,6 +49,7 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.MenuRow
+import com.ensydo.nativeapp.ui.SheetDone
 import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -368,8 +369,8 @@ internal fun NoMail(server: String?, tag: String = "list-invite") {
 
 /** The top of a list's (or an [area]'s) Share sheet: "Share “{name}”" and what sharing does (the web's dialog title and description). */
 @Composable
-fun ListShareHead(name: String, area: Boolean = false) {
-    SheetHead(stringResource(R.string.share_title, name.ifEmpty { stringResource(R.string.untitled) }), lines = 3)
+fun ListShareHead(name: String, area: Boolean = false, onDone: () -> Unit) {
+    SheetHead(stringResource(R.string.share_title, name.ifEmpty { stringResource(R.string.untitled) }), lines = 3, end = { SheetDone(onClick = onDone) })
     SheetText(stringResource(if (area) R.string.share_area_desc else R.string.share_desc), modifier = Modifier.padding(bottom = 6.dp))
 }
 
@@ -390,6 +391,7 @@ fun ColumnScope.ListShareSheet(
     area: Boolean = false,
     confirm: ShareConfirm? = null,
     onPeople: (PeopleDone) -> Unit = {},
+    onClose: () -> Unit,
     onDone: (Sent) -> Unit,
 ) {
     val invite = rememberListInvite(screens, listId)
@@ -433,7 +435,7 @@ fun ColumnScope.ListShareSheet(
         BackHandler { people.details(null) }
         PersonDetails(shown, onBack = { people.details(null) })
     } else {
-        ListShareHead(name, area)
+        ListShareHead(name, area, onClose)
         SheetGroups {
             // What's typed stays while a person's details show.
             saved.SaveableStateProvider("invite") {
@@ -485,7 +487,7 @@ fun ListShareHost(
             ListShareSheet(title, screens, id, server, area, confirm, onPeople = {
                 if (it == PeopleDone.Left) onDismiss()
                 onPeople(it)
-            }) {}
+            }, onClose = onDismiss) {}
         }
     }
 }

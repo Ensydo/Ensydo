@@ -84,6 +84,7 @@ import com.ensydo.nativeapp.ui.lucide.UserRound
 import com.ensydo.nativeapp.ui.PICK_GAP
 import com.ensydo.nativeapp.ui.PickRow
 import com.ensydo.nativeapp.ui.PickRowView
+import com.ensydo.nativeapp.ui.SheetDone
 import com.ensydo.nativeapp.ui.SheetGroups
 import com.ensydo.nativeapp.ui.SheetHead
 import kotlinx.coroutines.flow.StateFlow
@@ -189,14 +190,14 @@ internal fun FilterBar(
     val close = { sheet = null }
     HeldSheet(f.kinds.takeIf { sheet == FilterSheet.Kinds && it.isNotEmpty() }, onDismiss = close) { offered ->
         val kinds = offered.map { it.kind }
-        SheetBody(stringResource(R.string.filter_types), "kind-filter-sheet") {
+        SheetBody(stringResource(R.string.filter_types), "kind-filter-sheet", close) {
             offered.forEachIndexed { i, k ->
                 KindRow(k, joinedShape(i, offered.size), filter.isOnlyKind(k.kind, kinds), { onFilter { it.focusKind(k.kind, kinds) } }) { onFilter { it.toggleKind(k.kind) } }
             }
         }
     }
     HeldSheet(f.takeIf { sheet == FilterSheet.Assignees && it.assignees.isNotEmpty() }, onDismiss = close) { f ->
-        SheetBody(stringResource(R.string.filter_assigned), "assignee-filter-sheet", hint = true) {
+        SheetBody(stringResource(R.string.filter_assigned), "assignee-filter-sheet", close, hint = true) {
             val rows = f.assignees.size + 1
             AllRow(f.assigneesChip == null, joinedShape(0, rows)) { onFilter { it.copy(assignees = emptyMap()) } }
             f.assignees.forEachIndexed { i, p ->
@@ -208,7 +209,7 @@ internal fun FilterBar(
         }
     }
     HeldSheet(f.takeIf { sheet == FilterSheet.Tags && it.tags.isNotEmpty() }, onDismiss = close) { f ->
-        SheetBody(stringResource(R.string.tags), "tag-filter-sheet", hint = true) {
+        SheetBody(stringResource(R.string.tags), "tag-filter-sheet", close, hint = true) {
             val rows = f.tags.size + 1
             AllRow(f.tagsChip == null, joinedShape(0, rows)) { onFilter { it.copy(tags = emptyMap()) } }
             f.tags.forEachIndexed { i, t ->
@@ -321,10 +322,10 @@ private fun PersonIcon(p: PersonOption, size: Int) {
     if (p.nobody) Ico(LucidePaths.CircleDashed, c.mutedForeground, size.dp) else Face(p.avatar, c, size.dp)
 }
 
-/** A filter's sheet: its [title] and [rows], one group; [hint]: how to leave something out. */
+/** A filter's sheet: its [title], Done ([onDone]) and [rows], one group; [hint]: how to leave something out. */
 @Composable
-private fun ColumnScope.SheetBody(title: String, tag: String, hint: Boolean = false, rows: @Composable () -> Unit) {
-    SheetHead(title)
+private fun ColumnScope.SheetBody(title: String, tag: String, onDone: () -> Unit, hint: Boolean = false, rows: @Composable () -> Unit) {
+    SheetHead(title, end = { SheetDone(onClick = onDone) })
     SheetGroups(Modifier.testTag(tag)) {
         Column(verticalArrangement = Arrangement.spacedBy(PICK_GAP)) { rows() }
         if (hint) Txt(stringResource(R.string.filter_exclude_hint), Type.meta, LocalColors.current.mutedForeground, Modifier.padding(horizontal = 8.dp), maxLines = Int.MAX_VALUE)
