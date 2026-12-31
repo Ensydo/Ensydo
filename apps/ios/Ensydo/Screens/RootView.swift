@@ -78,7 +78,8 @@ enum MainTab: Hashable {
     case "upcoming": .upcoming
     case "inbox": .inbox
     case "routines": .routines
-    default: Launch.tab == nil && Launch.list == nil && Launch.tag == nil ? nil : .today
+    default:
+      Launch.tab == nil && Launch.list == nil && Launch.tag == nil && !Launch.onToday ? nil : .today
     }
   }
 
