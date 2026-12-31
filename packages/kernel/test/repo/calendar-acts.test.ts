@@ -106,12 +106,12 @@ describe('changing a calendar', () => {
     const id = await addCalendar(a, URL, ['Team'], 'red', false);
     await settle();
     await updateCalendar(a, id, { source: { kind: 'ics', url: 'https://cal.example/b.ics' } });
-    await updateCalendar(b, id, { viaServer: true, notify: 'notifications' });
+    await updateCalendar(b, id, { color: 'blue', notify: 'notifications' });
     await settle();
     for (const e of [a, b])
       expect((await calendars(e))[0]).toMatchObject({
         source: { url: 'https://cal.example/b.ics' },
-        viaServer: true,
+        color: 'blue',
         notify: 'notifications',
       });
   });

@@ -125,8 +125,8 @@ async fn role_in<St: StorageAdapter, T: Transport, Sh: Shell>(
     Ok(space.map_or(SpaceRole::Owner, |s| s.role))
 }
 
-/// List `id` was made for a routine, it's the user's, and no routine is in it (archived ones
-/// count: they'd go to the trash with it).
+/// List `id` was made for a routine, it's the user's, and nothing is in it: no routine (archived
+/// ones count) and no task, which would go to the trash with it.
 async fn emptied<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
@@ -139,7 +139,7 @@ async fn emptied<St: StorageAdapter, T: Transport, Sh: Shell>(
     }
     let records = engine.storage.by_space(id).await?;
     Ok(!records.iter().any(|r| match &r.payload {
-        Some(p) => type_of(p) == "habit" && !truthy(fields_of(p).get("deletedAt")),
+        Some(p) => matches!(type_of(p), "habit" | "item") && !truthy(fields_of(p).get("deletedAt")),
         // (Not readable here: it may be a routine.)
         None => true,
     }))

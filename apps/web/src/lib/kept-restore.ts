@@ -225,7 +225,8 @@ async function redo(
     const is = (field: string, to: unknown) => same((now as Fields)[field], to);
     // Where it was moved on, its old place there means nothing, nor does opening it for a section.
     const moved = record!.id !== act.id;
-    const placed = (f: string) => PLACE.has(f) || (f === 'completedAt' && 'section' in act.to);
+    const placed = (f: string) =>
+      PLACE.has(f) || (f === 'completedAt' && act.to.completedAt === null && 'section' in act.to);
     const left = Object.entries(act.to).filter(
       ([f, to]) => !(moved && placed(f)) && (is(f, to) || untouched(f)),
     );

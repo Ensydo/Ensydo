@@ -344,8 +344,12 @@ describe('the native queue', () => {
     const items = (await records()).filter((r) => r.payload?.type === 'item');
     expect(items.map((r) => r.id)).toEqual([moved]);
     expect((await item(e, moved)).start).toEqual({ date: '2030-01-07', time: null });
+    // Ticked off, after the move.
+    queue.splice(0, 2, { qid: 'q3', at, type: 'done', itemId: id });
+    expect(await applyQueue(e, false)).toBe(1);
+    expect((await item(e, moved)).completedAt).toBeTruthy();
     // Its Undo, after the move: into the trash.
-    queue.splice(0, 2, { qid: 'q3', at, type: 'trash', itemId: id });
+    queue.splice(0, 1, { qid: 'q4', at, type: 'trash', itemId: id });
     expect(await applyQueue(e, false)).toBe(1);
     expect((await item(e, moved)).deletedAt).toBeTruthy();
   });

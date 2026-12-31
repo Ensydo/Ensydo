@@ -5,6 +5,7 @@ import {
   addHabitCategory,
   createArea,
   createHabit,
+  createItem,
   createList,
   describeHabit,
   generateKey,
@@ -18,6 +19,7 @@ import {
   setHabitCategoryGone,
   SyncEngine,
   updateHabit,
+  updateItem,
   updateList,
 } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
@@ -256,6 +258,18 @@ describe('the list made for a routine', () => {
       expect.objectContaining({ name: 'Floss', list: null }),
     );
     expect(await habitOf(a, out)).not.toBeNull();
+  });
+
+  it('stays while a task is in it, until that one is deleted', async () => {
+    const { a, home } = await setUp();
+    const { list, id } = await ownList(a, 'Floss');
+    const task = await createItem(a, list, { title: 'Buy floss', order: 'a1' });
+    const out = await moveHabit(a, id, home);
+    expect(await listNames(a)).toContain('Floss');
+    const back = await moveHabit(a, out, list);
+    await updateItem(a, task, { deletedAt: '2025-11-02T08:00:00.000Z' });
+    await moveHabit(a, back, home);
+    expect(await listNames(a)).not.toContain('Floss');
   });
 
   it("stays when it's someone else's; and a list of the user's always does", async () => {
