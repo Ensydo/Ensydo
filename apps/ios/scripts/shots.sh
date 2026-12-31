@@ -80,6 +80,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both login-ended -fresh YES -ended YES
   both lost-key -fresh YES -lost YES
   both signin -fresh YES -signin YES
+  both signin-browser -fresh YES -signin YES -server https://tasks.example.com
   both signup -fresh YES -signin signup
   both signin-mailed -fresh YES -signin mailed
   both signin-code -fresh YES -signin code
