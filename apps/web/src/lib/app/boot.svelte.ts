@@ -382,33 +382,38 @@ export class Boot {
       const mk = unlockOnDevice(new DexieStorage(db), id);
       mk.catch(() => {}); // startOnDevice awaits it and says why it failed
       this.earlyUnlock = { userId: id, mk };
-      const changed = (parts: Record<string, unknown>) => {
-        const records = Object.keys(parts).some((k) => k.startsWith(`idb://${db.name}/records/`));
-        if (!records && !spacesIn(parts, db.name)) return;
-        early.read = null;
-        early.stop();
-      };
-      const read = async (): Promise<EarlyRead> => {
-        const storage = new DexieStorage(db);
-        // Without the cold records and those read after the first screen, as the workspace
-        // reads them (lib/workspace/data).
-        const records = await readHot(storage, startCutoff, true);
-        // (After the records: a sync stores the spaces first.)
-        return { records, spaces: await storedSpaces(storage) };
-      };
-      const early = {
-        db,
-        read: read().catch(() => null) as Promise<EarlyRead | null> | null,
-        stop: () => Dexie.on('storagemutated').unsubscribe(changed),
-      };
-      Dexie.on('storagemutated', changed);
-      this.early = early;
+      this.readFirst(db);
     } catch {
       // Read the normal way later.
     }
   }
 
-  /** Stops reading the last user's local data early (a logout, Start syncing). */
+  /** Reads what the app's first frame shows, for `earlyRead` and `takeEarly`. */
+  readFirst(db: EnsydoDb): void {
+    const changed = (parts: Record<string, unknown>) => {
+      const records = Object.keys(parts).some((k) => k.startsWith(`idb://${db.name}/records/`));
+      if (!records && !spacesIn(parts, db.name)) return;
+      early.read = null;
+      early.stop();
+    };
+    const read = async (): Promise<EarlyRead> => {
+      const storage = new DexieStorage(db);
+      // Without the cold records and those read after the first screen, as the workspace
+      // reads them (lib/workspace/data).
+      const records = await readHot(storage, startCutoff, true);
+      // (After the records: a sync stores the spaces first.)
+      return { records, spaces: await storedSpaces(storage) };
+    };
+    const early = {
+      db,
+      read: read().catch(() => null) as Promise<EarlyRead | null> | null,
+      stop: () => Dexie.on('storagemutated').unsubscribe(changed),
+    };
+    Dexie.on('storagemutated', changed);
+    this.early = early;
+  }
+
+  /** Stops the early read and forgets what it has (a logout, Start syncing). */
   dropEarly() {
     this.early?.stop();
     this.early = null;

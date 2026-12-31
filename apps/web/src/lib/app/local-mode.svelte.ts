@@ -72,7 +72,7 @@ export interface LocalModeHost {
   screen: Screen;
   readonly sync: SyncState;
   unsynced(): Promise<number>;
-  start(masterKey: Uint8Array | null, opts?: { bind?: boolean }): Promise<void>;
+  start(masterKey: Uint8Array | null, opts?: { bind?: boolean; fresh?: boolean }): Promise<void>;
   syncNow(): Promise<boolean>;
   logout(force?: boolean, startOver?: boolean): Promise<boolean>;
 }
@@ -117,7 +117,7 @@ export class LocalMode {
     const left = leftLocal();
     try {
       if (left) return await this.continueLocal(left);
-      await this.app.start(await this.newLocalProfile());
+      await this.app.start(await this.newLocalProfile(), { fresh: true });
     } catch (err) {
       this.app.message = startError(err);
       this.app.screen = 'error';
