@@ -16,7 +16,7 @@ jobs:
       matrix:
         part: [1, 2, 3, 4, 5]
         of:
-          - { name: d, sha: f2d0e71f125238eb4009cf34aca3b39b110939a0, run: 52972472115 }
+          - { name: d, sha: 7b8c181890be0548a8814cb890394dd0f95118c5, run: 52996352841 }
     env:
       ENSYDO_IMAGE: ensydo:ci
       COMPOSE: docker compose -p ensydo-e2e -f dev/compose.e2e.yaml
