@@ -1,5 +1,4 @@
 import {
-  decryptFile,
   openViewLink,
   openViewRecords,
   project,
@@ -12,6 +11,7 @@ import {
   type ViewLinkLayout,
   type ViewPage,
 } from '@ensydo/kernel';
+import { endFileWorker, openFile } from '../file-worker';
 
 /**
  * A list opened by its read-only link (`/s/<token>#<secret>`, core view-links.ts): no account,
@@ -177,6 +177,7 @@ export class SharedView {
 
   #clear() {
     this.stop();
+    endFileWorker();
     this.view = null;
     this.#raw.clear();
     this.#opened.clear();
@@ -188,15 +189,15 @@ export class SharedView {
     (userId && this.people.get(userId)?.name) || null;
 
   /** A file of the list, decrypted here */
-  async file(a: Attachment): Promise<Blob> {
-    const res = await fetch(
-      `/api/view/${encodeURIComponent(this.token)}/files/${encodeURIComponent(a.id)}`,
-      { cache: 'no-store', credentials: 'omit' },
-    );
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const plain = await decryptFile(new Uint8Array(await res.arrayBuffer()), a.key);
-    return new Blob([plain as Uint8Array<ArrayBuffer>], {
-      type: a.type || 'application/octet-stream',
-    });
+  file(a: Attachment): Promise<Blob> {
+    const load = async () => {
+      const res = await fetch(
+        `/api/view/${encodeURIComponent(this.token)}/files/${encodeURIComponent(a.id)}`,
+        { cache: 'no-store', credentials: 'omit' },
+      );
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return new Uint8Array(await res.arrayBuffer());
+    };
+    return openFile(load, a.key, a.type);
   }
 }

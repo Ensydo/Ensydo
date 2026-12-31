@@ -17,6 +17,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { attachmentsOf } from './attachments';
 import { SealedStore } from './sealed-store';
+import { m } from './i18n';
 import { EnsydoDb } from './storage';
 import type { Adopt } from './waiting';
 
@@ -54,7 +55,8 @@ vi.mock('./drawing/island', () => ({ merge: (...json: string[]) => json.join('+'
 
 const { attachFiles, replacePicture, sendWaitingFiles } = await import('./waiting-files');
 const { openDrawing, sendWaitingDrawings } = await import('./drawing/drawings');
-const { countWaiting, ownerNow, refused } = await import('./waiting');
+const { endFileWorker } = await import('./file-worker');
+const { countWaiting, ownerNow, refused, unkept } = await import('./waiting');
 
 const nothing: Transport = {
   pull: () => Promise.reject(new TypeError('Failed to fetch')),
@@ -205,6 +207,38 @@ describe("a new task's files", () => {
     expect(errors).toEqual([]);
   });
 
+  it('stay for next time when the account closes while one is being encrypted (ErCyAbIj)', async () => {
+    let asked = 0;
+    vi.stubGlobal(
+      'Worker',
+      class {
+        onmessage: ((e: object) => void) | null = null;
+        constructor() {
+          setTimeout(() => this.onmessage?.({ data: { ready: true } }));
+        }
+        postMessage() {
+          asked++;
+        }
+        terminate() {}
+      },
+    );
+    const big = 'x'.repeat(300_000);
+    const sent = attachFiles(owner(), [file('scan.txt', big), file('ticket.txt', big)]);
+    await vi.waitFor(() => expect(asked).toBe(1));
+    app.engine = null;
+    endFileWorker();
+    await sent;
+    expect([puts, said, errors]).toEqual([[], [], []]);
+    expect(await countWaiting(db)).toBe(2);
+    vi.stubGlobal('Worker', undefined);
+    app.engine = Object.create(engine) as SyncEngine;
+    await vi.waitFor(async () => {
+      await sendWaitingFiles(never);
+      expect(await filesOf(task)).toEqual(['scan.txt', 'ticket.txt']);
+    });
+    expect(puts).toHaveLength(2);
+  });
+
   it('are not attached twice when the app closed before forgetting one', async () => {
     void pickOffline('scan.txt');
     await vi.waitFor(() => expect(said).toHaveLength(1));
@@ -275,6 +309,23 @@ describe("a new task's files", () => {
     const put = vi.spyOn(db.drafts, 'put').mockRejectedValue(new Error('QuotaExceededError'));
     await attachFiles(owner(), [file('scan.txt')]);
     expect(await filesOf(task)).toEqual(['scan.txt']);
+    put.mockRestore();
+  });
+
+  it("say so when the account closes and the device had no room for them: they're gone (ErCyAbIj)", async () => {
+    const put = vi.spyOn(db.drafts, 'put').mockRejectedValue(new Error('QuotaExceededError'));
+    let asked = -1;
+    // Closed while the first is on its way, before the second's turn. Logging out asks before.
+    answer = () => {
+      asked = unkept.size;
+      app.engine = null;
+      app.db = null;
+      throw new TypeError('Failed to fetch');
+    };
+    await attachFiles(owner(), [file('scan.txt'), file('ticket.txt')]);
+    expect(asked).toBe(2);
+    expect(said).toEqual([m.attachment_failed(), m.attachment_failed()]);
+    expect(await countWaiting(db)).toBe(0);
     put.mockRestore();
   });
 });
@@ -645,6 +696,22 @@ describe('a drawing whose page goes away with the editor open (bYlq1O45)', () =>
     newPage();
     await sendWaitingDrawings(never);
     expect(await drawn()).toEqual(['dot']);
+  });
+
+  it('without room is counted while it waits, and said to be gone when the account closes (ErCyAbIj)', async () => {
+    editor.edit = () => 'circle';
+    await openDrawing(owner(), null);
+    const open = await reopen();
+    said.length = 0;
+    answer = offline;
+    const closing = closeFull(open, 'dot');
+    await vi.waitFor(() => expect(said).toEqual([m.drawing_waiting()]));
+    expect(await countWaiting(db)).toBe(1);
+    app.engine = null;
+    online();
+    await closing;
+    expect(said.at(-1)).toBe(m.attachment_failed());
+    expect(await countWaiting(db)).toBe(0);
   });
 
   it('is not taken again when the page went right after it was saved', async () => {

@@ -38,9 +38,15 @@ export async function waitingKeys(
   return keys.filter((k): k is string => typeof k === 'string' && is(k));
 }
 
+/** The keys of those on their way from memory: this device had no room to keep them */
+export const unkept = new Set<string>();
+
 /** How many files only this device has yet: logging out would lose them. */
 export const countWaiting = async (db: EnsydoDb | null): Promise<number> =>
-  (await waitingKeys(db, (k) => isPendingKey(k) || isOpenKey(k) || isFileKey(k))).length;
+  new Set([
+    ...unkept,
+    ...(await waitingKeys(db, (k) => isPendingKey(k) || isOpenKey(k) || isFileKey(k))),
+  ]).size;
 
 /**
  * Whose file it is now. A task moved to another list is a new record that names the old one in

@@ -4,6 +4,7 @@ import {
   ATTACHMENT_TEXT_VERSION,
 } from '../../data/repo/attachments';
 export { ATTACHMENT_TEXT_FILE, ATTACHMENT_TEXT_RECORD, ATTACHMENT_TEXT_VERSION };
+import type { FileContents } from '../files';
 import type { AttachmentEntry } from '../schema';
 import type { SyncEngine } from '../sync/engine';
 import type { LocalRecord } from '../sync/storage';
@@ -25,11 +26,10 @@ export declare function addAttachment(
   file: {
     name: string;
     type: string;
-    data: Uint8Array;
     addedAt?: string;
     replaces?: string[];
     onProgress?: (fraction: number) => void;
-  },
+  } & FileContents,
   now?: number,
 ): Promise<string>;
 /**

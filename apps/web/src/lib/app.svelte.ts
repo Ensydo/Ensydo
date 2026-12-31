@@ -644,8 +644,11 @@ class App {
    * Local mode keeps its data (leaveLocal); its Delete everything is `deleteLocal`.
    */
   logout(force = false, startOver = true): Promise<boolean> {
-    return this.local ? this.leaveLocal() : this.end(force, startOver);
+    if (!this.local) return this.end(force, startOver);
+    // (Asked again while the first still waits: once, or the second finds no profile to keep.)
+    return (this.#leavingLocal ??= this.leaveLocal().finally(() => (this.#leavingLocal = null)));
   }
+  #leavingLocal: Promise<boolean> | null = null;
 
   /** Local mode's Delete everything: asks first (LogoutDialog) unless `force`. */
   deleteLocal(force = false): Promise<boolean> {
@@ -674,8 +677,9 @@ class App {
   private async leaveLocal(): Promise<boolean> {
     this.leaving = true;
     try {
-      // Edits still in the queue are stored with the profile (9iibZyYQ).
-      await storePending();
+      // Edits still in the queue are stored with the profile (9iibZyYQ). Longer than elsewhere:
+      // nothing waits for a server here, but a big file takes a slow phone a while (ErCyAbIj).
+      await storePending(10_000);
       await this.engine?.flushHistory();
       await this.loop.running?.catch(() => {});
       const me = this.me!;

@@ -19,9 +19,7 @@ use serde::Serialize;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::*;
 
-use crate::convert::{
-    bytes, call, error_args, from_js, get, object, opt_bytes, plain, promise, resolve,
-};
+use crate::convert::{bytes, call, error_args, from_js, get, object, plain, promise, resolve};
 
 /// What one `fetchTransport` keeps: its base, `fetch`, the upload, and its uploads' pause.
 struct Fetcher {
@@ -116,8 +114,9 @@ async fn failure(res: &JsValue) -> Failed {
     http_error(status(res), code.as_deref())
 }
 
-/// A request's `init`, as TS writes it (no `method` for a GET).
-fn init(req: &HttpRequest, credentials: bool) -> Result<JsValue, JsValue> {
+/// A request's `init`, as TS writes it (no `method` for a GET). `body`: an upload's bytes, the JS
+/// array they came in, instead of the request's.
+fn init(req: &HttpRequest, credentials: bool, body: Option<&JsValue>) -> Result<JsValue, JsValue> {
     let mut entries: Vec<(&str, JsValue)> = Vec::new();
     if credentials {
         entries.push(("credentials", "same-origin".into()));
@@ -133,10 +132,11 @@ fn init(req: &HttpRequest, credentials: bool) -> Result<JsValue, JsValue> {
             .collect();
         entries.push(("headers", object(&headers)?));
     }
-    match &req.body {
-        Body::None => {}
-        Body::Bytes(b) => entries.push(("body", bytes(b))),
-        Body::Text(t) => entries.push(("body", t.as_str().into())),
+    match (body, &req.body) {
+        (Some(b), _) => entries.push(("body", b.clone())),
+        (None, Body::None) => {}
+        (None, Body::Bytes(b)) => entries.push(("body", bytes(b))),
+        (None, Body::Text(t)) => entries.push(("body", t.as_str().into())),
     }
     object(&entries)
 }
@@ -167,14 +167,23 @@ impl Fetcher {
     }
 
     /// `fetchFn(url, init)`: the answer, whatever its status.
-    async fn fetch(&self, req: &HttpRequest) -> Result<JsValue, Failed> {
-        let init = init(req, true).map_err(thrown)?;
+    async fn fetch(&self, req: &HttpRequest, body: Option<&JsValue>) -> Result<JsValue, Failed> {
+        let init = init(req, true, body).map_err(thrown)?;
         wait(self.fetch.call2(&JsValue::UNDEFINED, &self.url(req), &init)).await
     }
 
     /// `send`: the answer if it's ok, else its failure.
     async fn send(&self, req: &HttpRequest) -> Result<JsValue, Failed> {
-        let res = self.fetch(req).await?;
+        self.send_body(req, None).await
+    }
+
+    /// [`Fetcher::send`] with an upload's bytes.
+    async fn send_body(
+        &self,
+        req: &HttpRequest,
+        body: Option<&JsValue>,
+    ) -> Result<JsValue, Failed> {
+        let res = self.fetch(req, body).await?;
         if is_ok(&res) {
             Ok(res)
         } else {
@@ -199,11 +208,16 @@ impl Fetcher {
     }
 
     /// One try of an upload: through `upload` with progress, else `send`.
-    async fn put_once(&self, req: &HttpRequest, progress: &JsValue) -> Result<(), Failed> {
+    async fn put_once(
+        &self,
+        req: &HttpRequest,
+        data: &JsValue,
+        progress: &JsValue,
+    ) -> Result<(), Failed> {
         let Some(upload) = self.upload.as_ref().filter(|_| progress.is_function()) else {
-            return self.send(req).await.map(drop);
+            return self.send_body(req, Some(data)).await.map(drop);
         };
-        let init = init(req, false).map_err(thrown)?;
+        let init = init(req, false, Some(data)).map_err(thrown)?;
         let args = js_sys::Array::of3(&self.url(req), &init, progress);
         let res = wait(upload.apply(&JsValue::UNDEFINED, &args)).await?;
         if is_ok(&res) {
@@ -213,8 +227,14 @@ impl Fetcher {
         }
     }
 
-    /// `files.put`: tries again as the kernel's `Upload` says.
-    async fn put(&self, req: HttpRequest, progress: JsValue) -> Result<JsValue, JsValue> {
+    /// `files.put`: tries again as the kernel's `Upload` says. `data` stays in JS: a try sends the
+    /// very array the caller gave, without a copy through this memory.
+    async fn put(
+        &self,
+        req: HttpRequest,
+        data: JsValue,
+        progress: JsValue,
+    ) -> Result<JsValue, JsValue> {
         let tell = |p: f64| {
             if let Ok(f) = progress.clone().dyn_into::<js_sys::Function>() {
                 let _ = f.call1(&JsValue::UNDEFINED, &JsValue::from(p));
@@ -222,7 +242,7 @@ impl Fetcher {
         };
         let mut tries = tr::Upload::default();
         loop {
-            let (outcome, js) = match self.put_once(&req, &progress).await {
+            let (outcome, js) = match self.put_once(&req, &data, &progress).await {
                 Ok(()) => (Ok(()), JsValue::UNDEFINED),
                 Err(f) => (Err(f.err), f.js),
             };
@@ -248,7 +268,7 @@ impl Fetcher {
     async fn missing(&self, files_js: JsValue) -> Result<JsValue, JsValue> {
         let files: Vec<FileRef> = from_js(files_js.clone())?;
         let req = tr::missing_request(&files).map_err(plain)?;
-        let res = self.fetch(&req).await.map_err(|f| f.js)?;
+        let res = self.fetch(&req, None).await.map_err(|f| f.js)?;
         let status = status(&res);
         // An older server can't tell: all of them, then (the same array).
         if status == 404 {
@@ -346,9 +366,13 @@ pub fn fetch_transport(base: &str, fetch: JsValue, upload: JsValue) -> Result<Js
         t.sync::<ForgetResponse>(tr::forget_request(&request)).await
     });
     let put = method(&fetcher, |t, a| async move {
-        let data = opt_bytes(&a.get(3)).unwrap_or_default();
-        let req = tr::put_request(&text(&a.get(0)), &text(&a.get(1)), &text(&a.get(2)), data);
-        t.put(req, a.get(4)).await
+        let data = match a.get(3) {
+            d if d.is_undefined() || d.is_null() => bytes(&[]),
+            d => d,
+        };
+        let (space, id, item) = (text(&a.get(0)), text(&a.get(1)), text(&a.get(2)));
+        let req = tr::put_request(&space, &id, &item, Vec::new());
+        t.put(req, data, a.get(4)).await
     });
     let get_file = method(&fetcher, |t, a| async move {
         let res = t

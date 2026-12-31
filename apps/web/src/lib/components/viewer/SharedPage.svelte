@@ -11,6 +11,7 @@
   import { app } from '#lib/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { timeAgo } from '#lib/devices.js';
+  import { endFileWorker } from '#lib/file-worker.js';
   import { m } from '#lib/i18n.js';
   import { markdownLite } from '#lib/markdown-lite.js';
   import { scrollFade } from '#lib/scroll-fade.js';
@@ -66,6 +67,7 @@
       clearInterval(tick);
       removeEventListener('online', online);
       shared.stop();
+      endFileWorker();
       app.guest = null;
     };
   });

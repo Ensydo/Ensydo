@@ -1,6 +1,6 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -76,6 +76,28 @@ test('serves the app with a Content-Security-Policy and keeps the window on it',
   await page.evaluate(() => (location.href = 'https://example.com/'));
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => location.origin)).toBe('app://local');
+  await app.close();
+});
+
+test('encrypts and opens a big file in the web app’s worker, which its policy allows (ErCyAbIj)', async () => {
+  const app = await launch(dir);
+  const page = await getStarted(app);
+  const add = page.getByTestId('fab-add').or(page.getByTestId('add-row'));
+  await add.or(page.getByTestId('empty-new-task')).first().click();
+  const card = page.getByTestId('new-task-card');
+  await card.getByLabel('Title').fill('Survey');
+  await card.getByLabel('Title').press('Enter');
+  await page.keyboard.press('Escape');
+  await page.locator(TASK).filter({ hasText: 'Survey' }).getByTestId('task-title').click();
+  // Text, so its page card shows that it was opened again.
+  const words = `Measured twice. ${randomBytes(200 * 1024).toString('hex')}`;
+  const worker = page.waitForEvent('worker', (w) => /\/files\.worker[.-]/.test(w.url()));
+  await page
+    .getByTestId('attach-input')
+    .first()
+    .setInputFiles({ name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from(words) });
+  expect((await worker).url()).toContain('app://local/');
+  await expect(page.getByTestId('attachment')).toContainText('Measured twice.');
   await app.close();
 });
 

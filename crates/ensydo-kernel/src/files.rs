@@ -39,6 +39,9 @@ pub enum FileError {
     /// A key that isn't 32 bytes (libsodium.js).
     #[error("invalid key length")]
     KeyLength,
+    /// A file sealed elsewhere whose key, size and bytes don't belong together ([`check_sealed`]).
+    #[error("The sealed file doesn't match its key or size")]
+    Mismatch,
     /// A key that isn't base64.
     #[error(transparent)]
     Base64(#[from] DecodeError),
@@ -234,4 +237,36 @@ pub fn decrypt_file(data: &[u8], key: &str) -> Result<Vec<u8>, FileError> {
     }
     opener.finish()?;
     Ok(out)
+}
+
+/// How much of a sealed file [`check_sealed`] reads: the header and the first chunk.
+pub const SEALED_HEAD: usize = HEADER_BYTES + FILE_CHUNK + ABYTES;
+
+/// Whether a file sealed elsewhere (the web app's worker) is what it says, before it's uploaded:
+/// `len` bytes is what `size` bytes of plaintext seal to, and its `head` (the first
+/// [`SEALED_HEAD`] bytes, or all of a shorter one) opens with `key`. So neither plaintext nor
+/// another file's key gets through: such a file could never be opened again.
+///
+/// # Errors
+/// [`FileError::Mismatch`].
+pub fn check_sealed(head: &[u8], len: u64, key: &str, size: u64) -> Result<(), FileError> {
+    #[expect(clippy::cast_precision_loss, reason = "file sizes stay below 2^53")]
+    let expected = encrypted_size(size as f64);
+    #[expect(clippy::cast_precision_loss, reason = "file sizes stay below 2^53")]
+    let whole = len as f64;
+    #[expect(clippy::float_cmp, reason = "whole numbers below 2^53")]
+    if whole != expected || head.len() as u64 != len.min(SEALED_HEAD as u64) {
+        return Err(FileError::Mismatch);
+    }
+    let (header, first) = head
+        .split_at_checked(HEADER_BYTES)
+        .ok_or(FileError::Mismatch)?;
+    let mut opener = FileOpener::new(key, header).map_err(|_| FileError::Mismatch)?;
+    let _plain = Zeroizing::new(opener.pull(first).map_err(|_| FileError::Mismatch)?);
+    // The first chunk is the last one just when there's no other.
+    if opener.last == (len <= SEALED_HEAD as u64) {
+        Ok(())
+    } else {
+        Err(FileError::Mismatch)
+    }
 }

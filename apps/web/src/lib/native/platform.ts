@@ -195,16 +195,33 @@ export function apiUpload(
   onProgress: (fraction: number) => void,
 ): Promise<{ ok: boolean; status: number }> {
   return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open(init.method, isBundled && url.startsWith('/') ? serverUrl() + url : url);
-    for (const [name, value] of Object.entries(init.headers)) xhr.setRequestHeader(name, value);
-    const t = token();
-    if (t) xhr.setRequestHeader('authorization', `Bearer ${t}`);
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && e.total) onProgress(e.loaded / e.total);
+    const send = (body: Blob | Uint8Array<ArrayBuffer>, failed: () => void) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open(init.method, isBundled && url.startsWith('/') ? serverUrl() + url : url);
+      for (const [name, value] of Object.entries(init.headers)) xhr.setRequestHeader(name, value);
+      const t = token();
+      if (t) xhr.setRequestHeader('authorization', `Bearer ${t}`);
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && e.total) onProgress(e.loaded / e.total);
+      };
+      xhr.onload = () => resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status });
+      xhr.onerror = xhr.onabort = failed;
+      xhr.send(body);
     };
-    xhr.onload = () => resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status });
-    xhr.onerror = xhr.onabort = () => reject(new TypeError('Upload failed: network error'));
-    xhr.send(init.body);
+    const failed = () => reject(new TypeError('Upload failed: network error'));
+    // As a Blob: given the bytes themselves, Chromium copies them on this thread, longer than
+    // encrypting them took (25 MB: 1.3 s on a slow phone, ErCyAbIj). (Without a type: the header
+    // above stays the only one.)
+    const blob = new Blob([init.body]);
+    // Chromium may keep a Blob on the disk: a full one makes it unreadable, which looks like no
+    // connection and would be tried again for ever. Then the bytes go themselves.
+    send(
+      blob,
+      () =>
+        void blob
+          .slice(-1)
+          .arrayBuffer()
+          .then(failed, () => send(init.body, failed)),
+    );
   });
 }

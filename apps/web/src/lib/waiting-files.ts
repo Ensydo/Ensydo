@@ -2,6 +2,7 @@ import { addAttachment, setAttachmentDeleted, type SyncEngine } from '@ensydo/ke
 import { app } from './app.svelte';
 import { attachmentBlob, fileErrorMessage, type Attachment } from './attachments';
 import { feedback } from './feedback.svelte';
+import { sealFile } from './file-worker';
 import { m } from './i18n';
 import { reportError } from './report';
 import { saving } from './saving';
@@ -16,6 +17,7 @@ import {
   ownerNow,
   refused,
   refusedForGood,
+  unkept,
   waitingKeys,
   type Adopt,
   type Owner,
@@ -102,7 +104,10 @@ export async function attachFiles(owner: Owner, files: File[]) {
   // Every one is kept before the first goes up: that may take a while, and the app may close.
   for (const { key, kept } of jobs)
     // (No room on the device: sent from memory.)
-    await write(key, kept).catch((err: unknown) => reportError('new task: keeping a file', err));
+    await write(key, kept).catch((err: unknown) => {
+      unkept.add(key);
+      reportError('new task: keeping a file', err);
+    });
   const batch = { told: false };
   await Promise.all(
     jobs.map(({ key, kept, coming }) => deliver(engine, key, { direct: kept, coming, batch })),
@@ -136,7 +141,10 @@ export async function replacePicture(
     sending.delete(key);
     return;
   }
-  await write(key, kept).catch((err: unknown) => reportError('edited picture: keeping it', err));
+  await write(key, kept).catch((err: unknown) => {
+    unkept.add(key);
+    reportError('edited picture: keeping it', err);
+  });
   void deliver(engine, key, { direct: kept, coming, batch: { told: false } });
 }
 
@@ -169,6 +177,7 @@ async function deliver(engine: SyncEngine, key: string, how: How) {
   } finally {
     how.coming?.done();
     sending.delete(key);
+    unkept.delete(key);
   }
 }
 
@@ -183,10 +192,16 @@ async function send(
   { direct, coming, adopt, batch }: How,
 ): Promise<void> {
   let shownFor = coming ? direct?.w.owner.taskId : undefined;
+  /** The account closed: one kept here stays its own, one that isn't goes, and that's said. */
+  const closed = () => {
+    if (unkept.has(key) && direct)
+      feedback.warn({ key: `attach:${direct.file.name}`, message: m.attachment_failed() });
+    return false;
+  };
   /** Whether to try again */
   const attempt = async (first: boolean): Promise<boolean> => {
     // (Logged out, or into another account, meanwhile: it isn't this one's anymore.)
-    if (app.engine !== engine) return false;
+    if (app.engine !== engine) return closed();
     // The one just picked needn't be opened again. (Later it may have changed on the disk.)
     const kept = first && direct ? direct : ((await read(key)) ?? direct);
     if (!kept) return false;
@@ -224,7 +239,7 @@ async function send(
       const id = await addAttachment(engine, owner.id, {
         name: file.name,
         type: file.type,
-        data: new Uint8Array(await file.arrayBuffer()),
+        sealed: await sealFile(file),
         addedAt: w.addedAt,
         replaces,
         onProgress: coming?.progress,
@@ -233,6 +248,8 @@ async function send(
       app.changed();
       if (replaces.length) tellEdited(engine, owner, id, replaces);
     } catch (err) {
+      // (While it was in work)
+      if (app.engine !== engine) return closed();
       if (!(await isKept(key))) {
         // This device had no room for it either: nothing would try again after a restart.
         feedback.warn({ key: `attach:${file.name}`, message: fileErrorMessage(err) });
@@ -253,8 +270,13 @@ async function send(
     await forget(key);
     return false;
   };
+  /** (The app's own reload waits for one that's only in memory, as for a local write.) */
+  const now = (first: boolean) => {
+    const going = attempt(first);
+    return unkept.has(key) ? saving(going) : going;
+  };
   try {
-    for (let tried = 1; await inTurn(() => attempt(tried === 1)); tried++) await connection(tried);
+    for (let tried = 1; await inTurn(() => now(tried === 1)); tried++) await connection(tried);
   } finally {
     coming?.done();
   }

@@ -1,6 +1,5 @@
 import {
   attachmentRefs,
-  decryptFile,
   HttpError,
   randomUuid,
   restoreFiles,
@@ -11,6 +10,7 @@ import {
   type Transport,
 } from '@ensydo/kernel';
 import { feedback } from './feedback.svelte';
+import { openFile } from './file-worker';
 import { getLocale, m } from './i18n';
 import type { EnsydoDb } from './storage';
 
@@ -135,18 +135,16 @@ export function attachmentBlob(
   }
   let blob = blobs.get(a.id);
   if (!blob) {
-    blob = (async () => {
+    const load = async () => {
       const cached = await db?.files.get(a.id).catch(() => undefined);
       let data = cached?.data;
       if (!data) {
         data = await engine.files.get(listId, a.id);
         void cache(db, a.id, data);
       } else void db?.files.update(a.id, { at: Date.now() }).catch(() => undefined);
-      const plain = await decryptFile(data, a.key);
-      return new Blob([plain as Uint8Array<ArrayBuffer>], {
-        type: a.type || 'application/octet-stream',
-      });
-    })();
+      return data;
+    };
+    blob = openFile(load, a.key, a.type);
     if (!remember) return blob;
     blobs.set(a.id, blob);
     blob.catch(() => blobs.delete(a.id));

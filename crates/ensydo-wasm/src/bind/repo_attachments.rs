@@ -7,13 +7,14 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::rc::Rc;
 
-use ensydo_kernel::repo::attachments::{self as at, AttachmentRef, NewFile};
+use ensydo_kernel::repo::attachments::{self as at, AttachmentRef, NewEntry};
 use ensydo_kernel::sync::engine::EngineError;
 use ensydo_kernel::sync::transport::{FileRef, Progress};
 use wasm_bindgen::prelude::*;
 
 use ensydo_kernel::sync::storage::LocalRecord;
 
+use super::contents::Contents;
 use super::sync::{Engine, SyncEngineJs, carry, error_of};
 use crate::convert::{bytes, get, object, plain, resolve};
 
@@ -95,7 +96,8 @@ fn refs_in(value: &JsValue) -> Result<Vec<AttachmentRef>, JsValue> {
         .collect()
 }
 
-/// `addAttachment(engine, itemId, { name, type, data, addedAt?, replaces?, onProgress? }, now)`
+/// `addAttachment(engine, itemId, { name, type, data | sealed, addedAt?, replaces?, onProgress? },
+/// now)`
 #[wasm_bindgen(js_name = "repo_attachments__addAttachment")]
 pub fn add_attachment(
     engine: &SyncEngineJs,
@@ -105,10 +107,7 @@ pub fn add_attachment(
 ) -> Result<js_sys::Promise, JsValue> {
     let name = get(file, "name")?.as_string().unwrap_or_default();
     let kind = get(file, "type")?.as_string().unwrap_or_default();
-    let data = get(file, "data")?
-        .dyn_into::<js_sys::Uint8Array>()
-        .map_err(|_| plain("file.data must be a Uint8Array"))?
-        .to_vec();
+    let contents = Contents::of(file)?;
     let added_at = get(file, "addedAt")?.as_string();
     let replaces: Vec<String> = match get(file, "replaces")?.dyn_into::<js_sys::Array>() {
         Ok(ids) => ids.iter().filter_map(|id| id.as_string()).collect(),
@@ -123,15 +122,17 @@ pub fn add_attachment(
                 let _ = f.call1(&JsValue::UNDEFINED, &fraction.into());
             })
         });
-        let file = NewFile {
+        let file = NewEntry {
             name: &name,
             kind: &kind,
-            data: &data,
+            size: contents.size(),
             added_at,
             replaces: &replaces,
-            progress,
         };
-        let id = at::add_attachment(&e, &item_id, file, now)
+        let upload = async |space: &str, id: &str, item: &str| {
+            contents.upload(&e, space, id, item, progress).await
+        };
+        let id = at::add_uploaded(&e, &item_id, file, now, upload)
             .await
             .map_err(on(&e))?;
         Ok(id.into())

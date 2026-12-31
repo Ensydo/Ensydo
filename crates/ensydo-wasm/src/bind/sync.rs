@@ -631,6 +631,30 @@ pub struct JsFiles {
     thrown: Rc<Thrown>,
 }
 
+impl JsFiles {
+    /// `put` with the ciphertext as the JS array it is: a file sealed on another thread never
+    /// goes through this WASM's memory.
+    pub(crate) async fn put_js(
+        &self,
+        space: &str,
+        id: &str,
+        item: &str,
+        data: &JsValue,
+        progress: Option<Progress>,
+    ) -> Result<(), TransportError> {
+        // `onProgress` as a JS function for the call's length; `undefined` without one.
+        let heard = progress.map(|p| Closure::<dyn Fn(f64)>::new(move |f: f64| p(f)));
+        let on = heard
+            .as_ref()
+            .map_or(JsValue::UNDEFINED, |c| c.as_ref().clone());
+        let obj = self.obj.borrow().clone();
+        let args = [&space.into(), &id.into(), &item.into(), data, &on];
+        let done = ask_transport(&self.thrown, &obj, "put", &args).await;
+        drop(heard);
+        done.map(drop)
+    }
+}
+
 impl FileTransport for JsFiles {
     async fn put(
         &self,
@@ -640,16 +664,7 @@ impl FileTransport for JsFiles {
         data: &[u8],
         progress: Option<Progress>,
     ) -> Result<(), TransportError> {
-        // `onProgress` as a JS function for the call's length; `undefined` without one.
-        let heard = progress.map(|p| Closure::<dyn Fn(f64)>::new(move |f: f64| p(f)));
-        let on = heard
-            .as_ref()
-            .map_or(JsValue::UNDEFINED, |c| c.as_ref().clone());
-        let obj = self.obj.borrow().clone();
-        let args = [&space.into(), &id.into(), &item.into(), &bytes(data), &on];
-        let done = ask_transport(&self.thrown, &obj, "put", &args).await;
-        drop(heard);
-        done.map(drop)
+        self.put_js(space, id, item, &bytes(data), progress).await
     }
 
     async fn get(&self, space: &str, id: &str) -> Result<Vec<u8>, TransportError> {

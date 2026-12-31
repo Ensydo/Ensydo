@@ -3,12 +3,14 @@
 
 use std::rc::Rc;
 
-use ensydo_kernel::repo::comments::{self, CommentFile, CommentValues};
+use ensydo_kernel::repo::comments::{self, CommentEntry, CommentValues, UploadTo};
 use ensydo_kernel::repo::iso_string;
+use ensydo_kernel::sync::engine::EngineError;
 use ensydo_kernel::sync::transport::Progress;
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
+use super::contents::Contents;
 use super::repo::{obj_in, obj_out, on, run};
 use super::sync::SyncEngineJs;
 use crate::convert::{get, json_in, plain};
@@ -34,19 +36,15 @@ pub fn create_comment(
     item_id: String,
     values: &JsValue,
 ) -> Result<js_sys::Promise, JsValue> {
-    // `{ name, type, data }[]`
-    let mut files: Vec<(String, String, Vec<u8>)> = Vec::new();
+    // `{ name, type, data | sealed }[]`
+    let mut files: Vec<(String, String, Contents)> = Vec::new();
     let list = get(values, "files")?;
     if js_sys::Array::is_array(&list) {
         for f in js_sys::Array::from(&list).iter() {
-            let data = get(&f, "data")?
-                .dyn_into::<js_sys::Uint8Array>()
-                .map_err(|_| plain("file.data must be a Uint8Array"))?
-                .to_vec();
             files.push((
                 get(&f, "name")?.as_string().unwrap_or_default(),
                 get(&f, "type")?.as_string().unwrap_or_default(),
-                data,
+                Contents::of(&f)?,
             ));
         }
     }
@@ -76,13 +74,24 @@ pub fn create_comment(
                 let _ = f.call1(&JsValue::UNDEFINED, &fraction.into());
             })
         });
-        let files: Vec<CommentFile<'_>> = files
+        let entries: Vec<CommentEntry<'_>> = files
             .iter()
-            .map(|(name, kind, data)| CommentFile { name, kind, data })
+            .map(|(name, kind, contents)| CommentEntry {
+                name,
+                kind,
+                size: contents.size(),
+            })
             .collect();
-        let id = comments::create_comment_with_files(&e, &item_id, values, &files, progress, &now)
-            .await
-            .map_err(on(&e))?;
+        let upload = async |i: usize, to: UploadTo<'_>, heard: Option<Progress>| match files.get(i)
+        {
+            Some((_, _, c)) => c.upload(&e, to.space, to.id, to.item, heard).await,
+            None => Err(EngineError::Other("No such file".into())),
+        };
+        let id = comments::create_comment_uploading(
+            &e, &item_id, values, &entries, progress, &now, upload,
+        )
+        .await
+        .map_err(on(&e))?;
         Ok(id.into())
     }))
 }

@@ -117,6 +117,28 @@ pub fn file_entry(name: &str, kind: &str, size: u64, key: &str, added_at: &str) 
     entry
 }
 
+/// Encrypts `data` with a new key and uploads it as the file `id` of the record `item` in `space`.
+/// Returns the key (base64).
+///
+/// # Errors
+/// `No file storage`; the upload's.
+pub async fn seal_and_put<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    space: &str,
+    id: &str,
+    item: &str,
+    data: &[u8],
+    progress: Option<Progress>,
+) -> Result<String> {
+    let sealed =
+        encrypt_file(data, &mut ShellRandom(&engine.shell)).map_err(|e| fail(e.to_string()))?;
+    engine
+        .files()?
+        .put(space, id, item, &sealed.data, progress)
+        .await?;
+    Ok(sealed.key)
+}
+
 /// `addAttachment`: attaches a file to an item or a comment (`item_id`: either). Encrypts,
 /// uploads (needs a connection), then records it. Returns its ID.
 ///
@@ -128,6 +150,54 @@ pub async fn add_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
     file: NewFile<'_>,
     now: f64,
 ) -> Result<String> {
+    let NewFile {
+        name,
+        kind,
+        data,
+        added_at,
+        replaces,
+        progress,
+    } = file;
+    let entry = NewEntry {
+        name,
+        kind,
+        size: data.len() as u64,
+        added_at,
+        replaces,
+    };
+    let upload = async |space: &str, id: &str, item: &str| {
+        seal_and_put(engine, space, id, item, data, progress).await
+    };
+    add_uploaded(engine, item_id, entry, now, upload).await
+}
+
+/// A file [`add_uploaded`] attaches: [`NewFile`] without its contents.
+pub struct NewEntry<'a> {
+    /// Its name.
+    pub name: &'a str,
+    /// Its MIME type; empty: by the name's ending.
+    pub kind: &'a str,
+    /// Its size before encryption.
+    pub size: u64,
+    /// When it was picked; else `now`.
+    pub added_at: Option<String>,
+    /// The attachments it takes the place of.
+    pub replaces: &'a [String],
+}
+
+/// [`add_attachment`] around `upload`, which stores the file, encrypted, under the space, file ID
+/// and record ID it's given, and returns the file's key: a shell that encrypts on another thread
+/// hands over what it sealed there. The entry is written once `upload` is done.
+///
+/// # Errors
+/// `No item <id>`; `upload`'s and the engine's.
+pub async fn add_uploaded<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    item_id: &str,
+    file: NewEntry<'_>,
+    now: f64,
+    upload: impl AsyncFnOnce(&str, &str, &str) -> Result<String>,
+) -> Result<String> {
     let record = engine.storage.get(item_id).await?;
     let record = match record.filter(|r| r.payload.as_ref().is_some_and(is_item_or_comment)) {
         Some(record) => record,
@@ -135,18 +205,7 @@ pub async fn add_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
     };
     let item_id = record.id.as_str();
     let id = new_id(&mut ShellRandom(&engine.shell));
-    let encrypted = encrypt_file(file.data, &mut ShellRandom(&engine.shell))
-        .map_err(|e| fail(e.to_string()))?;
-    engine
-        .files()?
-        .put(
-            &record.space_id,
-            &id,
-            item_id,
-            &encrypted.data,
-            file.progress,
-        )
-        .await?;
+    let key = upload(&record.space_id, &id, item_id).await?;
     record_attachment(
         engine,
         &record.space_id,
@@ -154,8 +213,8 @@ pub async fn add_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
         &id,
         file.name,
         file.kind,
-        file.data.len() as u64,
-        &encrypted.key,
+        file.size,
+        &key,
         file.added_at,
         file.replaces,
         now,

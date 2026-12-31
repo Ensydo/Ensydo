@@ -5,7 +5,8 @@
 
 use ensydo_kernel::encoding::{from_base64, to_hex};
 use ensydo_kernel::files::{
-    FILE_CHUNK, FileError, FileOpener, FileSealer, decrypt_file, encrypt_file, encrypted_size,
+    FILE_CHUNK, FileError, FileOpener, FileSealer, SEALED_HEAD, check_sealed, decrypt_file,
+    encrypt_file, encrypted_size,
 };
 use ensydo_kernel::random::Random;
 use ensydo_kernel::sodium::SodiumError;
@@ -305,4 +306,69 @@ fn a_sealer_refuses_a_misuse() {
     // Nothing after the final chunk.
     assert!(sealer.push(&[], true).is_err());
     assert!(sealer.push(&[1], false).is_err());
+}
+
+/// Draws bytes that differ from one call to the next, so two files get two keys.
+struct Counting(u8);
+impl Random for Counting {
+    fn fill(&mut self, dest: &mut [u8]) {
+        for b in dest {
+            self.0 = self.0.wrapping_add(7);
+            *b = self.0;
+        }
+    }
+}
+
+#[test]
+fn a_file_sealed_elsewhere_goes_up_only_with_its_own_key_and_size() {
+    let mut random = Counting(1);
+    let check = |data: &[u8], key: &str, size: usize| {
+        let head = &data[..data.len().min(SEALED_HEAD)];
+        check_sealed(head, data.len() as u64, key, size as u64)
+    };
+    for size in [
+        0,
+        1,
+        FILE_CHUNK - 1,
+        FILE_CHUNK,
+        FILE_CHUNK + 1,
+        2 * FILE_CHUNK,
+        3 * FILE_CHUNK + 5,
+    ] {
+        let plain = bytes(size, 3);
+        let a = encrypt_file(&plain, &mut random).unwrap();
+        let b = encrypt_file(&plain, &mut random).unwrap();
+        assert_eq!(check(&a.data, &a.key, size), Ok(()), "{size}");
+        // Another file's key, another size, a cut-off file, a key that isn't one.
+        let refused = Err(FileError::Mismatch);
+        assert_eq!(check(&a.data, &b.key, size), refused, "{size}");
+        assert_eq!(check(&a.data, &a.key, size + 1), refused, "{size}");
+        assert_eq!(
+            check(&a.data[..a.data.len() - 1], &a.key, size),
+            refused,
+            "{size}"
+        );
+        assert_eq!(check(&a.data, "", size), refused, "{size}");
+        assert_eq!(
+            check(&a.data, a.key.get(..20).unwrap(), size),
+            refused,
+            "{size}"
+        );
+        // Plaintext, also as long as the ciphertext would be.
+        assert_eq!(check(&plain, &a.key, size), refused, "{size}");
+        assert_eq!(check(&bytes(a.data.len(), 3), &a.key, size), refused);
+        // Less of the file than it says.
+        assert_eq!(
+            check_sealed(&a.data[..10], a.data.len() as u64, &a.key, size as u64),
+            refused
+        );
+    }
+    // As long as two chunks, but the first says it's the last.
+    let one = encrypt_file(&bytes(FILE_CHUNK, 3), &mut random).unwrap();
+    let mut longer = one.data.clone();
+    longer.extend_from_slice(&bytes(ABYTES + 1, 3));
+    assert_eq!(
+        check(&longer, &one.key, FILE_CHUNK + 1),
+        Err(FileError::Mismatch)
+    );
 }

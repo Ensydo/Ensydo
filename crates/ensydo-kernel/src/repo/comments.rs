@@ -5,19 +5,18 @@
 use indexmap::IndexSet;
 use serde_json::{Value, json};
 
-use super::attachments::file_entry;
+use super::attachments::{file_entry, seal_and_put};
 use super::gone::{find_item, id_here, item_here};
 use super::items::CopyIds;
 use super::write::{fresh, key_id_for, update_fields, update_fields_typed};
-use super::{Result, fail, fields_of, iso_string, parse_date, str_field, type_of};
-use crate::files::encrypt_file;
+use super::{Result, fields_of, iso_string, parse_date, str_field, type_of};
 use crate::ids::new_id;
 use crate::merge::Obj;
 use crate::moved::{MovedIds, copy_files};
 use crate::sync::engine::{RecordRef, SyncEngine};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
-use crate::sync::transport::{FileTransport, Progress, Transport};
+use crate::sync::transport::{Progress, Transport};
 use ensydo_types::payload::PAYLOAD_SCHEMA;
 
 /// `createComment`'s values without the files: `body`, `author`, and optionally `createdAt`
@@ -55,6 +54,17 @@ pub struct CommentFile<'a> {
     pub data: &'a [u8],
 }
 
+/// A file [`create_comment_uploading`] uploads: [`CommentFile`] without its contents.
+#[derive(Debug, Clone, Copy)]
+pub struct CommentEntry<'a> {
+    /// Its name.
+    pub name: &'a str,
+    /// Its MIME type; empty: by the name's ending.
+    pub kind: &'a str,
+    /// Its size before encryption.
+    pub size: u64,
+}
+
 /// `createComment` without files: comments a task. `now` is the ISO time `createdAt` defaults
 /// to. Returns the comment's ID.
 ///
@@ -84,6 +94,47 @@ pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: She
     progress: Option<Progress>,
     now: &str,
 ) -> Result<String> {
+    let entries: Vec<CommentEntry<'_>> = files
+        .iter()
+        .map(|f| CommentEntry {
+            name: f.name,
+            kind: f.kind,
+            size: f.data.len() as u64,
+        })
+        .collect();
+    let upload = async |i: usize, to: UploadTo<'_>, heard: Option<Progress>| {
+        let data = files.get(i).map_or(&[][..], |f| f.data);
+        seal_and_put(engine, to.space, to.id, to.item, data, heard).await
+    };
+    create_comment_uploading(engine, item_id, values, &entries, progress, now, upload).await
+}
+
+/// Where [`create_comment_uploading`]'s `upload` stores a file.
+#[derive(Debug, Clone, Copy)]
+pub struct UploadTo<'a> {
+    /// The list.
+    pub space: &'a str,
+    /// The file's ID.
+    pub id: &'a str,
+    /// The comment's ID.
+    pub item: &'a str,
+}
+
+/// [`create_comment_with_files`] around `upload`, which stores the file at that index of `files`,
+/// encrypted, and returns its key: a shell that encrypts on another thread hands over what it
+/// sealed there.
+///
+/// # Errors
+/// `No item …`; `upload`'s and the engine's.
+pub async fn create_comment_uploading<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    item_id: &str,
+    values: CommentValues,
+    files: &[CommentEntry<'_>],
+    progress: Option<Progress>,
+    now: &str,
+    upload: impl AsyncFn(usize, UploadTo<'_>, Option<Progress>) -> Result<String>,
+) -> Result<String> {
     let mut item = item_here(engine, item_id).await?;
     let id = match values.id {
         Some(id) => id,
@@ -105,24 +156,24 @@ pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: She
         .map(|(id, entry)| (id, Value::Object(entry)))
         .collect();
     #[expect(clippy::cast_precision_loss, reason = "file sizes stay below 2^53")]
-    let total = files.iter().map(|f| f.data.len()).sum::<usize>() as f64;
+    let total = files.iter().map(|f| f.size).sum::<u64>() as f64;
     let mut before = 0.0;
     let mut here = Vec::with_capacity(files.len());
     let created_ms = parse_date(&created_at);
     for (i, file) in files.iter().enumerate() {
         let file_id = new_id(&mut ShellRandom(&engine.shell));
-        let encrypted = encrypt_file(file.data, &mut ShellRandom(&engine.shell))
-            .map_err(|e| fail(e.to_string()))?;
         #[expect(clippy::cast_precision_loss, reason = "file sizes stay below 2^53")]
-        let size = file.data.len() as f64;
+        let size = file.size as f64;
         let heard = progress.clone().map(|p| -> Progress {
             let all = if total == 0.0 { 1.0 } else { total };
             std::rc::Rc::new(move |done: f64| p((before + done * size) / all))
         });
-        engine
-            .files()?
-            .put(&to, &file_id, &id, &encrypted.data, heard)
-            .await?;
+        let place = UploadTo {
+            space: &to,
+            id: &file_id,
+            item: &id,
+        };
+        let key = upload(i, place, heard).await?;
         before += size;
         // `i && Number.isFinite(ms) ? new Date(ms + i).toISOString() : createdAt`
         #[expect(clippy::cast_precision_loss, reason = "a few files")]
@@ -131,13 +182,7 @@ pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: She
         } else {
             created_at.clone()
         };
-        let entry = file_entry(
-            file.name,
-            file.kind,
-            file.data.len() as u64,
-            &encrypted.key,
-            &added_at,
-        );
+        let entry = file_entry(file.name, file.kind, file.size, &key, &added_at);
         here.push(file_id.clone());
         uploaded.insert(file_id, Value::Object(entry));
     }

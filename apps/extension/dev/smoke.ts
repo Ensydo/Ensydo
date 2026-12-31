@@ -105,6 +105,27 @@ try {
   await expect(inbox).toBeVisible();
   console.log('logged in and set up');
 
+  // A big file is encrypted and opened again in the web app's worker, which the extension's
+  // policy allows (ErCyAbIj).
+  await (await context.newCDPSession(app)).send('Page.bringToFront');
+  await app.getByTestId('add-row').or(app.getByTestId('empty-new-task')).first().click();
+  const card = app.getByTestId('new-task-card');
+  await card.getByLabel('Title').fill('Survey');
+  const filesWorker = app.waitForEvent('worker', (w) => /\/files\.worker[.-]/.test(w.url()));
+  await card.getByTestId('draft-attach-input').setInputFiles({
+    name: 'plan.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(`Measured twice. ${'0123456789'.repeat(40_000)}`),
+  });
+  await card.getByLabel('Title').press('Enter');
+  await filesWorker;
+  await app.keyboard.press('Escape');
+  await app.getByText('Survey', { exact: true }).first().click();
+  const plan = app.getByTestId('task-detail').getByTestId('attachment');
+  await expect(plan).toContainText('Measured twice.', { timeout: 20_000 });
+  await app.keyboard.press('Escape');
+  console.log('a big file: encrypted and opened in the worker');
+
   // Opening the popup doesn't save; the Save button (focused: Enter) does.
   const opened = await popup();
   p = opened.p;

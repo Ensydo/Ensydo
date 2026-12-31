@@ -38,6 +38,7 @@ import { HOLD_MAX_MS, afterMotion, holdForMotion, whenIdle } from '../calm';
 import { unbindDevice, unlockFromSession } from '../device';
 import { showEmailConfirm } from '../email-confirm';
 import { feedback } from '../feedback.svelte';
+import { endFileWorker } from '../file-worker';
 import { m } from '../i18n';
 import { native } from '../native/bridge';
 import { apiFetch, apiUpload, isBundled, isDesktop, isExtension } from '../native/platform';
@@ -972,6 +973,7 @@ export class SyncLoop {
     this.tabReminders?.stop();
     this.tabReminders = null;
     this.app.engine = null;
+    endFileWorker();
     this.account.stop();
   }
 }

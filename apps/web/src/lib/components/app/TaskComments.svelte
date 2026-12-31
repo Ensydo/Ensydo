@@ -34,6 +34,8 @@
     type Attachment,
   } from '#lib/attachments.js';
   import { editAttached } from '#lib/edit-attached.js';
+  import { sealFile } from '#lib/file-worker.js';
+  import { saving } from '#lib/saving.js';
   import { feedback } from '#lib/feedback.svelte.js';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -672,25 +674,25 @@
     sending = true;
     uploaded = 0;
     try {
-      const uploads = await Promise.all(
-        files.map(async (f) => ({
-          name: f.name,
-          type: f.type,
-          data: new Uint8Array(await f.arrayBuffer()),
-        })),
-      );
-      // Long: the upload doesn't hold up other edits. A failed one says so (data.edit) and keeps
-      // the text and files.
-      const sent = await data.edit(
-        () =>
-          createComment(data.engine(), taskId, {
-            body,
-            author,
-            files: uploads,
-            onProgress: (fraction) => (uploaded = fraction),
-          }),
-        { long: true },
-      );
+      const write = async () => {
+        const uploads = await Promise.all(
+          files.map(async (f) => ({ name: f.name, type: f.type, sealed: await sealFile(f) })),
+        );
+        // Long: the upload doesn't hold up other edits. A failed one says so (data.edit) and keeps
+        // the text and files.
+        return data.edit(
+          () =>
+            createComment(data.engine(), taskId, {
+              body,
+              author,
+              files: uploads,
+              onProgress: (fraction) => (uploaded = fraction),
+            }),
+          { long: true },
+        );
+      };
+      // (A logout or the app's own reload waits for their encryption too.)
+      const sent = await saving(write());
       if (sent) {
         // Only what was sent goes: more may be written by now, or another task be open.
         pending = pending.filter((f) => !files.includes(f));

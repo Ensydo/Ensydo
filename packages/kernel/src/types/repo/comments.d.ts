@@ -1,3 +1,4 @@
+import type { FileContents } from '../files';
 import { type AttachmentEntry, type CommentPayload, type Via } from '../schema';
 import type { SyncEngine } from '../sync/engine';
 /**
@@ -14,11 +15,10 @@ export declare function createComment(
     createdAt?: string;
     /** Came through an AI app (default: the engine's, SyncEngineOptions.via) */
     via?: Via;
-    files?: {
+    files?: ({
       name: string;
       type: string;
-      data: Uint8Array;
-    }[];
+    } & FileContents)[];
     attachments?: Record<string, AttachmentEntry>;
     id?: string;
     /** How much of `files` is uploaded, all together (0 to 1), where the transport can tell */

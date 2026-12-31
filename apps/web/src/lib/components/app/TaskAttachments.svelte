@@ -2,6 +2,8 @@
   import { addAttachment, setAttachmentDeleted } from '@ensydo/kernel';
   import { FilePick } from '#lib/components/ui/file-pick/index.js';
   import { editAttached } from '#lib/edit-attached.js';
+  import { sealFile } from '#lib/file-worker.js';
+  import { saving } from '#lib/saving.js';
   import { SvelteSet } from 'svelte/reactivity';
   import { app } from '#lib/app.svelte.js';
   import { fileErrorMessage, formatSize, type Attachment } from '#lib/attachments.js';
@@ -76,20 +78,24 @@
         const coming = startUpload(taskId, file.name, file);
         let id: string | undefined;
         try {
-          const bytes = new Uint8Array(await file.arrayBuffer());
           const addedAt = new Date(picked + i).toISOString();
-          // Long: an upload doesn't hold up other edits. A failed one says so (data.edit).
-          id = await data.edit(
-            () =>
-              addAttachment(data.engine(), taskId, {
-                name: file.name,
-                type: file.type,
-                data: bytes,
-                addedAt,
-                onProgress: coming.progress,
-              }),
-            { long: true },
-          );
+          const write = async () => {
+            const sealed = await sealFile(file);
+            // Long: an upload doesn't hold up other edits. A failed one says so (data.edit).
+            return data.edit(
+              () =>
+                addAttachment(data.engine(), taskId, {
+                  name: file.name,
+                  type: file.type,
+                  sealed,
+                  addedAt,
+                  onProgress: coming.progress,
+                }),
+              { long: true },
+            );
+          };
+          // (A logout or the app's own reload waits for its encryption too.)
+          id = await saving(write());
         } catch (err) {
           errors.push(fileErrorMessage(err));
         } finally {

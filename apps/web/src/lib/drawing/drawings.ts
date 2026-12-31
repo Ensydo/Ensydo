@@ -16,6 +16,7 @@ import {
   versionsOf,
 } from './drawing.js';
 import { edit } from './editor.svelte.js';
+import { sealFile } from '../file-worker';
 import { saving } from '../saving.js';
 import { sealed } from '../sealed-store';
 import {
@@ -24,6 +25,7 @@ import {
   ownerNow,
   refused,
   refusedForGood,
+  unkept,
   waitingKeys,
   oneTab,
   type Adopt,
@@ -358,15 +360,23 @@ async function deliver(
   let tried = 0;
   /** Not kept here: from memory, before an older one that waits (it's in it) */
   let memory = direct?.kept === false ? direct : undefined;
+  // (By its open editor's row, if there's one: counted once.)
+  const inMemory = memory?.p.from ?? key;
+  if (memory) unkept.add(inMemory);
+  /** The account closed: one only in memory goes with it, and that's said. */
+  const closed = () => {
+    if (memory) feedback.warn({ key: 'drawing', message: m.attachment_failed() });
+    return false;
+  };
   try {
     for (;;) {
       // (Logged out, or into another account, meanwhile: it stays kept with its own.)
-      if (app.engine !== engine) return false;
+      if (app.engine !== engine) return closed();
       const stored = memory ? null : await readPending(key);
       // (Kept here and gone: a sync has sent it already, whole, since it was kept.)
-      const unkept = direct?.kept ? undefined : direct;
-      const kept = stored?.p ?? unkept?.p;
-      const json = stored ? await stored.json.text() : unkept?.json;
+      const fresh = direct?.kept ? undefined : direct;
+      const kept = stored?.p ?? fresh?.p;
+      const json = stored ? await stored.json.text() : fresh?.json;
       if (!kept || json === undefined) return false;
       let owner = await ownerNow(engine, adopted.get(key) ?? kept.owner);
       if (!owner) {
@@ -390,12 +400,15 @@ async function deliver(
         if (as) for (const e of editing) if (e.key === key && e.base === p.at) e.up(as);
         const newer = await oneTab(key, () => sent(key, p, as, !!memory));
         memory = undefined;
+        unkept.delete(inMemory);
         // A newer edit came meanwhile: it goes up next, over this one.
         if (newer) continue;
         app.changed();
         if (added !== null) tell(engine, p, added, replaced.removed);
         return true;
       } catch (err) {
+        // (Closed while it was in work: one kept here stays its account's, one that isn't goes.)
+        if (app.engine !== engine) return closed();
         if (refusedForGood(err)) {
           // No room, no access: kept here, tried again at the next start.
           refused.add(key);
@@ -414,6 +427,7 @@ async function deliver(
   } finally {
     coming?.done();
     sending.delete(key);
+    unkept.delete(inMemory);
   }
 }
 
@@ -487,7 +501,7 @@ async function upload(
   const added = await addAttachment(engine, p.owner.id, {
     name: p.name,
     type: DRAWING_TYPE,
-    data: new TextEncoder().encode(json),
+    sealed: await sealFile(new Blob([json])),
     addedAt: p.addedAt,
     replaces: removed,
     onProgress: progress,
