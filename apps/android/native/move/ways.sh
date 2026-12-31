@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Every way into an account after the switch (EHKDBskl), cases of move.sh, which sources this: against
 # today's server and the ones in ways.yaml. Not in move.sh's own list: name them in MOVE_CASES
-# (`servers revoked twostep browser invited unsynced clock reset passkey behind`, about 30 minutes together).
+# (`servers revoked twostep givenup kept browser invited unsynced clock reset passkey behind`, about 35 minutes together).
 
 ways() { docker compose -p ensydo-ways -f "$MOVE/ways.yaml" "$@"; }
 # From here on the phone's http://localhost:8080 is this server of ways.yaml, and so is the CLI's.
@@ -80,8 +80,8 @@ api_call() {
   curl -sf -X "$1" "$host_server$2" -H "authorization: Bearer $token" -H 'content-type: application/json' ${3:+-d "$3"}
 }
 json() { python3 -c 'import json,sys; print(eval(sys.argv[1], {"d": json.load(sys.stdin)}))' "$1"; }
-# After an account was made in the app: its recovery key, typed in again as the sheet asks, and the account.
-made() {
+# The recovery key of an account just made in the app: typed in again as its page asks.
+keyed() {
   local key
   comes 'resource-id="rk-key"' 180
   heard "$1-key" 9
@@ -92,9 +92,20 @@ made() {
   tap rk-next
   fill rk-confirm "${key%-}"
   tap rk-save
+}
+# After an account was made in the app: its recovery key, then its list.
+made() {
+  keyed "$1"
   comes 'resource-id="new-task"' 60
   dump > "$OUT/ui.xml"
   ! grep -q 'resource-id="guide-skip"' "$OUT/ui.xml" || tap guide-skip
+}
+# Get started, without an account.
+starts() {
+  tap start-go
+  # The tour's first hint takes the first tap.
+  tap guide-skip
+  comes 'resource-id="new-task"' 60
 }
 # The CLI as the second device of an account made in the app.
 cli_signs_in() {
@@ -232,6 +243,81 @@ case_twostep() {
   tap signin-code-submit
   says signin-error "That backup code doesn"
   shot twostep-used
+}
+
+# Back while the server still checks a two-step code, then Get started: the app opens without an account,
+# and the answer that comes after all signs nobody in.
+case_givenup() {
+  local key
+  serve v0.715.0
+  # shellcheck disable=SC2064 # as it is now
+  trap "ways unpause v0.715.0 > /dev/null 2>&1 || true; host_server=$home_server; network on" EXIT
+  account
+  "${cli[@]}" add "Task from the CLI"
+  key=$(api_call POST /api/two-step/setup '{}' | json 'd["secret"]')
+  secret "$key"
+  api_call POST /api/two-step/confirm "{\"code\":\"$("$MOVE/totp.py" "$key" -1)\"}" > /dev/null
+  bare
+  sign_in "" 'resource-id="signin-code"'
+  # It takes the code and doesn't answer.
+  ways pause v0.715.0
+  fill_code signin-code "$("$MOVE/totp.py" "$key")"
+  comes 'resource-id="signin-code"'
+  ! grep -q 'resource-id="signin-error"' "$OUT/ui.xml" || { echo "the code was answered already" >&2; return 1; }
+  shot givenup-checking
+  for _ in 1 2 3; do
+    device input keyevent BACK
+    sleep 2
+    dump > "$OUT/ui.xml"
+    ! grep -q 'resource-id="start-go"' "$OUT/ui.xml" || break
+  done
+  shot givenup-back
+  starts
+  write_task "Made without an account"
+  ways unpause v0.715.0
+  sleep 15
+  hasnt "Task from the CLI"
+  see "Made without an account"
+  shot givenup
+}
+
+# Tasks made without an account, then Start syncing with a new one: first its recovery key, and only then
+# the question about the tasks.
+case_kept() {
+  bare
+  starts
+  write_task "Made before the account"
+  tap nav-browse
+  tap account-open
+  tap start-syncing
+  tap start-login 60
+  open_sign_in
+  # It may offer the new account first; the server is chosen from the log-in.
+  ! grep -q 'resource-id="signup-submit"' "$OUT/ui.xml" || tap signin-mode
+  use_server
+  tap signin-mode
+  password="Ways$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+  export ENSYDO_PASSWORD=$password
+  email="ways-$(date +%s)-$RANDOM@example.test"
+  secret "$password"
+  fill signin-email "$email"
+  fill signin-password "$password" secret
+  tap signup-submit
+  comes 'resource-id="rk-key"' 180
+  # Long enough for the question to have come over it.
+  sleep 5
+  dump > "$OUT/ui.xml"
+  grep -q 'resource-id="rk-key"' "$OUT/ui.xml" || { echo "the recovery key is gone" >&2; return 1; }
+  ! grep -q 'resource-id="local-tasks' "$OUT/ui.xml" || { echo "the tasks are asked about before the key is saved" >&2; return 1; }
+  keyed kept
+  comes 'resource-id="local-tasks-add"' 60
+  shot kept-question
+  tap local-tasks-add
+  see "Made before the account" 120
+  shot kept
+  cli_signs_in kept "$email"
+  cli_sees "Made before the account"
+  once "Made before the account"
 }
 
 # Continue with the browser: the phone's Chrome logs in at the server's page and sends this app back.
