@@ -54,7 +54,15 @@ interface Kind {
 const CI: Kind = { workflow: WORKFLOW, mark: 'ci-pass' };
 export const IOS = '.github/workflows/ios.yml';
 /** What ios.yml's push runs, by its jobs' names: a run counts only with each of them green. */
-export const IOS_JOBS = ['build', 'pictures', 'tests-1', 'tests-2', 'tests-3', 'tests-4'];
+export const IOS_JOBS = [
+  'build',
+  'pictures',
+  'tests-1',
+  'tests-2',
+  'tests-3',
+  'tests-4',
+  'tests-5',
+];
 
 export interface Run {
   id: number;
