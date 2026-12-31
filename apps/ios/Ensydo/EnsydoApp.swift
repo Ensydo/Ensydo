@@ -172,6 +172,9 @@ enum Launch {
   static let crashSheet = UserDefaults.standard.string(forKey: "crash") == "sheet"
   /// `-slowtoast YES`: what was just done takes its time to leave, for a tap where it passes.
   static let slowToast = UserDefaults.standard.bool(forKey: "slowtoast")
+  /// `-plusstays 10`: how many seconds the plus stays up when it shows that it can be dragged.
+  static let plusStays = UserDefaults.standard.object(forKey: "plusstays") == nil
+    ? Duration.milliseconds(800) : .seconds(UserDefaults.standard.double(forKey: "plusstays"))
   /// `-toast 30`: how many seconds it stays (what the other devices changed too), for a
   /// simulator too slow to tap it in time; the share extension's "Saved" as well.
   static let toast = UserDefaults.standard.object(forKey: "toast") == nil
@@ -292,6 +295,11 @@ enum Launch {
   @MainActor static let looks: UserDefaults = {
     guard demo || fresh, let own = UserDefaults(suiteName: "throwaway") else { return .standard }
     own.removePersistentDomain(forName: "throwaway")
+    // `-add-demo 2`: after two taps on the plus.
+    let said = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+    if said[PlusDemo.key] != nil {
+      own.set(UserDefaults.standard.integer(forKey: PlusDemo.key), forKey: PlusDemo.key)
+    }
     return own
   }()
 
@@ -306,6 +314,7 @@ enum Launch {
       }
       // What's written in a throwaway profile isn't meant for the team.
       session.elsewhere = { _ in NoServer() }
+      session.tips.plus = PlusDemo(kept: looks)
       session.hub.late = slowPages
       return session
     }
