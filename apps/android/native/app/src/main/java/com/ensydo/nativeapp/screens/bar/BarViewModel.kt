@@ -40,6 +40,9 @@ class BarViewModel(private val screens: ScreenSource, private val store: BarStor
     /** The place shown, as the bar's places name it (null: none of them). */
     private val current = MutableStateFlow<String?>(null)
 
+    /** The place shown and its going first are one step: the load's own [remember] could else put the place before it on top. */
+    private val newest = Any()
+
     /** Saves the recent places and the favourites one after another, so the last one written is the newest. */
     private val saving = Dispatchers.IO.limitedParallelism(1)
 
@@ -78,16 +81,20 @@ class BarViewModel(private val screens: ScreenSource, private val store: BarStor
 
     /** The app shows place [id] now (null: none to keep): an empty search offers it next time. */
     fun shown(id: String?) {
-        current.value = id
-        remember()
+        synchronized(newest) {
+            current.value = id
+            remember()
+        }
     }
 
     /** The web's `rememberList`: the place shown goes first among the recent ones (saved off the main thread). */
     private fun remember() {
-        val id = current.value ?: return
-        // (update retries when the load or another place lands at once.)
-        val next = recent.updateAndGet { it?.let { r -> BarModel.remember(r, id) } } ?: return
-        viewModelScope.launch(saving) { store.saveRecent(next) }
+        synchronized(newest) {
+            val id = current.value ?: return
+            val next = BarModel.remember(recent.value ?: return, id)
+            recent.value = next
+            viewModelScope.launch(saving) { store.saveRecent(next) }
+        }
     }
 
     /** Browse's favourite [was] becomes [value] ([BarModel.withFavourite]: null adds, or takes out). */
