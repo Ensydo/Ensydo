@@ -23,6 +23,7 @@ use crate::moved::{copy_files, not_there};
 use crate::order::order_between;
 use crate::repeat::split_repeat;
 use crate::sync::engine::{EngineError, QueuedPurge, RecordRef, SyncEngine, meta};
+use crate::sync::gate::Boxed;
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{FileRef, FileTransport, Transport, TransportError};
@@ -702,9 +703,23 @@ fn is_routine(copied: &[LocalRecord]) -> bool {
         .is_some_and(|p| type_of(p) == "habit")
 }
 
-/// [`CopyIds::RANDOM`] of these.
-const fn noted<I: CopyIds>(_: &I) -> bool {
-    I::RANDOM
+/// [`CopyIds`] behind a pointer, so that a move's code is compiled once for all kinds of them.
+trait AnyIds {
+    /// [`CopyIds::RANDOM`] of these.
+    fn random(&self) -> bool;
+
+    /// [`CopyIds::copy_id`].
+    fn next<'a>(&'a mut self, old_id: &'a str, under_id: &'a str) -> Boxed<'a, Result<String>>;
+}
+
+impl<I: CopyIds> AnyIds for I {
+    fn random(&self) -> bool {
+        I::RANDOM
+    }
+
+    fn next<'a>(&'a mut self, old_id: &'a str, under_id: &'a str) -> Boxed<'a, Result<String>> {
+        Box::pin(self.copy_id(old_id, under_id))
+    }
 }
 
 /// A move that has begun ([`meta::CUT_MOVES`]): noted before its copies are written and forgotten
@@ -1205,7 +1220,7 @@ async fn copy_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: &str,
     to: &Target<'_>,
     copy: String,
-    ids: &mut impl CopyIds,
+    ids: &mut dyn AnyIds,
     copies: &mut Copies,
 ) -> Result<String> {
     let list_id = to.list_id;
@@ -1271,7 +1286,7 @@ async fn copy_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         .collect();
     let mut moved = Vec::with_capacity(comment_records.len());
     for c in &comment_records {
-        moved.push(ids.copy_id(&c.id, &copy).await?);
+        moved.push(ids.next(&c.id, &copy).await?);
     }
     copy_files(engine, &record.space_id, list_id, &copy, attachments.keys()).await?;
     for (c, to) in comment_records.iter().zip(&moved) {
@@ -1512,6 +1527,18 @@ pub trait Moved {
     async fn moved(&mut self, from: &str, to: &str) -> Result<()>;
 }
 
+/// [`Moved`] behind a pointer, as [`AnyIds`].
+trait AnyMoved {
+    /// [`Moved::moved`].
+    fn tell<'a>(&'a mut self, from: &'a str, to: &'a str) -> Boxed<'a, Result<()>>;
+}
+
+impl<M: Moved> AnyMoved for M {
+    fn tell<'a>(&'a mut self, from: &'a str, to: &'a str) -> Boxed<'a, Result<()>> {
+        Box::pin(self.moved(from, to))
+    }
+}
+
 /// No [`Moved`] callback.
 pub struct NoMoved;
 
@@ -1566,7 +1593,7 @@ async fn copy_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     list_id: &str,
     parent: Option<String>,
     members: Option<&[String]>,
-    ids: &mut impl CopyIds,
+    ids: &mut dyn AnyIds,
     what: MoveFor,
 ) -> Result<Result<(Copies, Vec<(String, String)>)>> {
     let mut tree = tree_of(engine, id).await?;
@@ -1578,16 +1605,14 @@ async fn copy_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     }
     let kids = tree.kids;
     let mut copies = Copies {
-        noted: noted(ids),
+        noted: ids.random(),
         ..Copies::default()
     };
     let mut pairs: Vec<(String, String)> = Vec::new();
     // `move`, depth first as TS recurses: a task, then each of its subtasks with theirs.
     let mut stack: Vec<(String, Option<String>)> = vec![(id.to_owned(), parent)];
     while let Some((from, under)) = stack.pop() {
-        let copy = ids
-            .copy_id(&from, under.as_deref().unwrap_or(list_id))
-            .await?;
+        let copy = ids.next(&from, under.as_deref().unwrap_or(list_id)).await?;
         let to = Target {
             list_id,
             under: under.as_deref(),
@@ -1650,14 +1675,14 @@ async fn move_with<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: &str,
     list_id: &str,
     parent: Option<&str>,
-    moved: &mut impl Moved,
+    moved: &mut dyn AnyMoved,
     members: Option<&[String]>,
-    ids: &mut impl CopyIds,
+    ids: &mut dyn AnyIds,
     what: MoveFor,
 ) -> Result<Option<String>> {
-    let mut tries = if noted(ids) { MOVE_TRIES } else { 1 };
+    let mut tries = if ids.random() { MOVE_TRIES } else { 1 };
     let (mut copies, pairs) = loop {
-        let (id, under) = if noted(ids) {
+        let (id, under) = if ids.random() {
             moved_to(engine, id, list_id, parent).await?
         } else {
             (id.to_owned(), parent.map(str::to_owned))
@@ -1694,7 +1719,7 @@ async fn move_with<St: StorageAdapter, T: Transport, Sh: Shell>(
         return Ok(None);
     }
     for (from, to) in &pairs {
-        if let Err(e) = moved.moved(from, to).await {
+        if let Err(e) = moved.tell(from, to).await {
             copies.undo(engine).await?;
             return Err(e);
         }
