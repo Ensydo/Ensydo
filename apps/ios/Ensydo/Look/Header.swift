@@ -238,12 +238,13 @@ private struct Lead: ViewModifier {
     if #available(iOS 26, *), UIDevice.current.userInterfaceIdiom == .pad, !sheet {
       content.background {
         // Up to the window's edge, where they are.
-        Color.clear.ignoresSafeArea(edges: .top)
+        Color.clear
           .onGeometryChange(for: CGFloat.self) {
             $0.containerCornerInsets.topLeading.width
           } action: {
             slide.lead = $0
           }
+          .ignoresSafeArea(edges: .top)
       }
     } else {
       content
