@@ -113,28 +113,46 @@ describe("the native smoke's emulator download", () => {
 /**
  * Runs one adb call (a tap) as the smoke does, with an adb whose first `failures` calls (but for
  * wait-for-device and the tunnel's) print `error` and exit `code`, after `cut`, the part of the
- * answer that still came. Then the device runs what it's asked: `ran` stands for its command.
+ * answer that still came. Then the device runs what it's asked: `ran` stands for its command. A
+ * tap really goes through its shell (`taps` has those it did), with `begun` in the failing calls too;
+ * with `hangup` those lose their connection in the middle of it, and the device hangs up on the shell.
  */
 function tap(
   failures: number,
   error: string,
   call = 'shell input tap 1 2',
   cut = '',
-  { code = 1, answers = 0, appServer = 'http://10.0.2.2:1' } = {},
+  { code = 1, answers = 0, appServer = 'http://10.0.2.2:1', begun = false, hangup = false } = {},
 ) {
   const bin = join(dir, 'platform-tools');
   mkdirSync(bin, { recursive: true });
   const calls = join(dir, 'calls');
   writeFileSync(calls, '');
   rmSync(`${calls}.tunnel`, { force: true });
+  const taps = join(dir, 'taps');
+  writeFileSync(taps, '');
   writeFileSync(
     join(bin, 'adb'),
     `#!/bin/sh
 [ "$1" != wait-for-device ] || exit 0
 [ "$1" != reverse ] || { echo "$*" >> "${calls}.tunnel"; exit 0; }
 echo "$*" >> "${calls}"
-[ "$(wc -l < "${calls}")" -gt ${failures} ] || { printf '%s' '${cut}'; printf '%s' '${error}' >&2; exit ${code}; }
+input() { echo "$*" >> "${taps}"; echo "ran shell input $*"; return ${answers}; }
+device() { eval "$(echo "$2" | sed 's|/data/local/tmp|${dir}|')"; }
+# In a process group of its own, which gets the hangup while the tap is on its way.
+lost_midway() {
+  setsid sh -c 'input() { touch "${dir}/on-its-way"; sleep 0.5; echo "$*" >> "${taps}"; }; eval "$1"' sh \
+    "$(echo "$2" | sed 's|/data/local/tmp|${dir}|')" > /dev/null 2>&1 &
+  until [ -e "${dir}/on-its-way" ]; do sleep 0.02; done
+  kill -HUP "-$!"
+}
+[ "$(wc -l < "${calls}")" -gt ${failures} ] || {
+  ${begun ? 'device "$@" > /dev/null' : ':'}
+  ${hangup ? 'lost_midway "$@"' : ':'}
+  printf '%s' '${cut}'; printf '%s' '${error}' >&2; exit ${code}
+}
 case "$*" in
+  *"input "[tks]*) device "$@" ;;
   *"; printf "*) echo "ran \${*%%; printf *}"; sh -c "exit ${answers}; $2" || c=$?; printf 'smoke-exit:%s' "\${c:-0}" ;;
   *) echo "ran $*" ;;
 esac
@@ -163,7 +181,8 @@ esac
     },
   );
   const tunnel = existsSync(`${calls}.tunnel`) ? readFileSync(`${calls}.tunnel`, 'utf8') : '';
-  return { ...run, calls: readFileSync(calls, 'utf8').trim().split('\n'), tunnel };
+  const lines = (file: string) => readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
+  return { ...run, calls: lines(calls), taps: lines(taps), tunnel };
 }
 
 describe("the native smoke's adb", () => {
@@ -194,8 +213,8 @@ describe("the native smoke's adb", () => {
     expect(calls).toHaveLength(3);
   });
 
-  it('asks once when anything else fails: a tap may have gone through', () => {
-    const { status, stderr, calls } = tap(1, 'error: closed');
+  it("asks once when what isn't safe to repeat fails", () => {
+    const { status, stderr, calls } = tap(1, 'error: closed', 'shell am start app');
     expect(status).not.toBe(0);
     expect(stderr).toContain('error: closed');
     expect(calls).toHaveLength(1);
@@ -255,10 +274,32 @@ describe("the native smoke's adb", () => {
     expect(existsSync(join(dir, 'tunnel-lost'))).toBe(false);
   });
 
-  it('never repeats a tap that was cut off', () => {
-    const { status, calls } = tap(1, '');
-    expect(status).not.toBe(0);
-    expect(calls).toHaveLength(1);
+  // Red run 52913432035: the drop came with a Back, and nobody knew whether it had gone through.
+  it.each([
+    { what: 'had gone through', begun: true },
+    { what: "hadn't reached the device", begun: false },
+  ])('taps once when the answer was cut off and the tap $what', ({ begun }) => {
+    for (const call of ['shell input tap 1 2', 'shell input keyevent KEYCODE_BACK']) {
+      const { status, calls, taps } = tap(2, '', call, '', { begun, code: 255 });
+      expect(status).toBe(0);
+      expect(calls).toHaveLength(3);
+      expect(taps).toEqual([call.replace('shell input ', '')]);
+    }
+  });
+
+  it('taps once when the connection is lost in the middle of the tap', () => {
+    const { status, calls, taps } = tap(1, '', undefined, '', { hangup: true, code: 255 });
+    expect(status).toBe(0);
+    expect(calls).toHaveLength(2);
+    expect(taps).toEqual(['tap 1 2']);
+  });
+
+  it('gives the exit code of a tap that failed, also when asked again', () => {
+    for (const failures of [0, 1]) {
+      const { status, taps } = tap(failures, '', undefined, '', { answers: 7, begun: true });
+      expect(status).toBe(7);
+      expect(taps).toHaveLength(1);
+    }
   });
 });
 
