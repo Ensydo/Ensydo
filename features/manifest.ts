@@ -284,7 +284,7 @@ export const FEATURES: Feature[] = [
   { id: 'search.events', title: 'Search finds calendar events', web: 'done', android: 'done', ios: 'done' },
   { id: 'search.filters', title: 'Filter search with chips: tag, list, person, status (#tag in:list @person is:done)', web: 'done', android: 'done', ios: 'done' },
   { id: 'search.older-done', title: 'Search older completed tasks too', web: 'done', android: 'done', ios: 'done' },
-  { id: 'search.open-shortcut', title: 'Open search with / or Ctrl/Cmd+K, and pull a phone list down to search', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'search.open-shortcut', title: 'Open search with / or Ctrl/Cmd+K, and pull a phone list down to search', web: 'done', android: 'done', ios: 'done' },
   { id: 'search.pull-hint', title: 'A list briefly shows the pull-down-to-search hint until it is learned', web: 'done', android: 'done', ios: 'done' },
   // search.recent: on phones, the keyboard closed with nothing typed closes the search on the web and on Android; Android keeps it when something else took the keyboard (a turn, another app), which a browser doesn't tell. iOS: its system search has Cancel for that.
   { id: 'search.recent', title: 'Recently changed tasks and recent searches when nothing is typed', web: 'done', android: 'done', ios: 'done' },
