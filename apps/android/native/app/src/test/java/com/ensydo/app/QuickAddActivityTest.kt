@@ -405,7 +405,14 @@ class QuickAddActivityTest {
             at.start()
             assertTrue(at.get().isFinishing)
             // A new task needs no unlocking.
-            assertFalse(open().isFinishing)
+            val new = open()
+            assertFalse(new.isFinishing)
+            // Handed to the app, what was typed goes as a share, which is kept before the unlocking.
+            new.titleField.setText("half typed")
+            new.findViewById<ImageButton>(R.id.qa_expand).performClick()
+            val next = shadowOf(new).nextStartedActivity
+            assertEquals(Intent.ACTION_SEND, next.action)
+            assertEquals("half typed", next.getStringExtra(Intent.EXTRA_SUBJECT))
         } finally {
             AppLock.replace(null)
             file.delete()

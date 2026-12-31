@@ -95,9 +95,10 @@ class AppLock(private val file: LockFile, private val now: () -> Long = SystemCl
         if (!lets) _locked.value = true
     }
 
-    /** In front and used: a grace that wasn't needed ends (a picker that only lay over the app). */
+    /** In front and used: a grace that wasn't needed ends (a picker that only lay over the app), and so does what it let in. */
     fun resumed() {
         grace = false
+        byGrace = false
     }
 
     /** Another app is started for a result. */
