@@ -346,8 +346,8 @@ class MainActivity : ComponentActivity() {
         if (moving) outState.putBoolean(MOVING, true)
         if (held.isEmpty()) return
         // A link with a code in it isn't written down. Android keeps the one that started the app itself.
-        val (rest, codes) = held.partition { it.writable }
-        outState.putBoolean(LINK_WAITS, codes.any { it.started })
+        outState.putBoolean(LINK_WAITS, held.any { it.started && !it.writable })
+        val rest = held.filter { it.writable }
         outState.putParcelableArrayList(HELD, ArrayList(rest.map { it.intent }))
         outState.putBooleanArray(HELD_STARTED, rest.map { it.started }.toBooleanArray())
     }
