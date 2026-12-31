@@ -1415,6 +1415,8 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     }
     let is_cut: BTreeSet<&str> = cut.iter().map(|r| r.id.as_str()).collect_set();
 
+    // What was deleted for good: nothing is copied under such an ID again.
+    let gone = engine.purged_ids().await?;
     let mut followed = false;
     for r in &all {
         if is_cut.contains(r.id.as_str()) {
@@ -1440,7 +1442,16 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             continue;
         }
         let is_comment = r.payload.as_ref().is_some_and(|p| type_of(p) == "comment");
-        if is_comment {
+        let copy = MovedIds(engine).copy_id(&r.id, &to.id).await?;
+        if to.space_id != r.space_id && gone.contains(&copy) && !here.contains(copy.as_str()) {
+            // It was there and was deleted for good since, but is back here (a restored backup). A
+            // task stays in this list, top-level; a comment has nowhere to show, and stays as it is.
+            if !is_comment {
+                let mut c = Obj::new();
+                c.insert("parent".into(), Value::Null);
+                update_item(engine, &r.id, c).await?;
+            }
+        } else if is_comment {
             if to.space_id == r.space_id {
                 let mut c = Obj::new();
                 c.insert("item".into(), json!(to.id));
