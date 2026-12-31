@@ -174,6 +174,7 @@
         <RoutineAmount
           {habit}
           date={shown.date}
+          open={!!ui.ask}
           onchange={(c) => shown && ui.checkin(shown.id, shown.date, c)}
         />
       </div>
