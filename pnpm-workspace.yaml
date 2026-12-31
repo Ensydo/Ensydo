@@ -44,6 +44,8 @@ overrides:
   # GHSA-2xrw-5p2q-h55j (high), via apps/desktop > electron-builder and ESLint, and
   # electron-updater, which ships in the Windows app.
   js-yaml@>=4.0.0 <4.3.3: ^4.3.3
+  # GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525 (high), via happy-dom (unit tests only; none of it ships).
+  ws@>=8.0.0 <8.23.4: ^8.23.4
 patchedDependencies:
   '@dnd-kit/abstract@0.5.3': patches/@dnd-kit__abstract@0.5.3.patch
   '@dnd-kit/dom@0.5.3': patches/@dnd-kit__dom@0.5.3.patch
