@@ -29,8 +29,12 @@ export class Profiles {
     profiles: new Map(),
     profileSpaces: new Map(),
   });
-  /** The contacts this user's profile last went to, so it's only sent again when they change */
-  private sentTo = '';
+  /**
+   * Whom this user's profile last went to and who was in their shared lists, so the server is only
+   * asked again when they change; null until a run has checked the profile's members, so each start
+   * of the app checks them once
+   */
+  private sentTo: string | null = null;
 
   constructor(private readonly host: ProfilesHost) {}
 
@@ -62,15 +66,16 @@ export class Profiles {
 
   reset() {
     this.space = null;
-    this.sentTo = '';
+    this.sentTo = null;
   }
 
   /**
    * This user's profile: its space and record exist, and it's shared with everyone they share a
-   * list with (and no one else). `members` are the people in the user's shared lists. Returns whether
-   * something changed locally.
+   * list with (and no one else). `members` are the people in the user's shared lists,
+   * `complete` whether every shared list's are known (else nobody is taken out in this run: they
+   * may be in one of the others). Returns whether something changed locally.
    */
-  async sync(members: Record<string, Member[]>): Promise<boolean> {
+  async sync(members: Record<string, Member[]>, complete = true): Promise<boolean> {
     const engine = this.host.engine!;
     const me = this.host.me;
     if (!me) return false;
@@ -108,7 +113,8 @@ export class Profiles {
         };
         if (await vouched(engine, listId, user)) named.set(u.id, user);
       }
-    const sentTo = [...named.keys()].sort().join();
+    // Both whom it goes to and everyone in a shared list: the profile's people follow both.
+    const sentTo = `${[...named.keys()].sort().join()}|${Object.keys(people).sort().join()}`;
     if (sentTo === this.sentTo) return changed;
     const { members: inProfile, invited } = await api.getMembers(space);
     const has = new Set([...inProfile, ...invited].map((u) => u.id));
@@ -124,9 +130,10 @@ export class Profiles {
       await api.shareKey(space, { to: user.id, kind: 'profile', sealed });
     }
     // No shared list with them any more: they don't get updates.
-    for (const u of [...inProfile, ...invited])
-      if (u.id !== me.id && !people[u.id]) await api.removeMember(space, u.id);
-    if (!waiting) this.sentTo = sentTo;
+    if (complete)
+      for (const u of [...inProfile, ...invited])
+        if (u.id !== me.id && !people[u.id]) await api.removeMember(space, u.id);
+    if (!waiting && complete) this.sentTo = sentTo;
     return changed;
   }
 }

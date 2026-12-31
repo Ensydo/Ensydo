@@ -402,6 +402,13 @@ fn a_seed_that_lost_a_task_moved_to_a_deleted_list_once_loses_nothing() {
     run_wide(1_798_622_128, 500);
 }
 
+/// Another where someone is taken out of the only shared list on one device and the list deleted
+/// for good on another: every device ends with the same profiles (AfgZ1ESQ).
+#[test]
+fn a_seed_whose_only_shared_list_ends_settles_the_profiles() {
+    run_wide(875_015, 100);
+}
+
 /// The same with devices that are full now and then ([`lists::Run::full`]).
 #[test]
 fn full_devices_lose_nothing_saved() {
