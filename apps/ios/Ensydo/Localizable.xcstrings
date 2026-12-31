@@ -21798,6 +21798,16 @@
           }
         }
       }
+    },
+    "Column width": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spaltenbreite"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
