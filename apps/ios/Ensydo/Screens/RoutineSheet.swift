@@ -501,7 +501,10 @@ private struct RoutineMonthView: View {
 
   private func cell(_ d: RoutineMonth.Day, _ m: RoutineMonth) -> some View {
     let strong = ["missed", "open", "none", "skipped", "partial"].contains(d.state)
-    let day = Words.routineDay(d.date, days: d.days, thisYear: m.thisYear)
+    let named = Words.routineDay(d.date, days: d.days, thisYear: m.thisYear)
+    // The day shows its number, so today and yesterday say their date too: Voice Control finds a
+    // button by what's on it.
+    let day = (-1...0).contains(d.days) ? "\(named), \(Words.shortDate(d.date))" : named
     return Button {
       switch d.tap {
       case .cycle: session.tap(routine: id, on: d.date, .day)
