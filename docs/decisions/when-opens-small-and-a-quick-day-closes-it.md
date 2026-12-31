@@ -1,0 +1,25 @@
+# When opens small, and a quick day closes it (Android, iPhone)
+
+- **Decision (cCs95fCa, 31 December 2026).** In the native apps the When sheet opens small: the
+  field for a typed date, the four quick days, and one row for the rest ("Date, time, repeat…"), which
+  says what else is set. That row or a pull up shows the whole sheet with the month. The web's stays
+  as it is.
+  - **A quick day sets the date and closes everything**, the ⋯ menu above it too, and also when the
+    sheet is pulled up. So does a typed date, and "No date" in the small sheet.
+  - **A day of the month stays open**, as do tags and reminders.
+
+  **Why:** nearly every date is one of the four quick days, and it took a tall sheet, a tap and a
+  swipe to get there and out again. Who picks a day in the month often sets a time or a repeat next,
+  so there the sheet has to stay.
+
+- **In a new task the small When stands above the keyboard, in the same window.** The keyboard and
+  the cursor stay; typing a date moves the keyboard to that field and back to the title. Only the
+  whole sheet sends the keyboard away, once, and it doesn't come back by itself after.
+
+  **Why:** a sheet of its own closes the keyboard and opens it again when it's done, which made the
+  page jump twice for one tap.
+
+- **Where the small part doesn't fit over the keyboard** (very large text, a phone on its side) it's
+  the sheet there too.
+
+  **Why:** a part that scrolls inside a few lines is worse than a keyboard that closes.
