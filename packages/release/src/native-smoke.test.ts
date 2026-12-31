@@ -211,8 +211,9 @@ describe("the native smoke's adb", () => {
   });
 
   it('fails the run when a question gets no whole answer in three tries', () => {
-    const { status, calls } = tap(9, '', 'shell dumpsys input_method', 'mInputSh');
+    const { status, stderr, calls } = tap(9, '', 'shell dumpsys input_method', 'mInputSh');
     expect(status).not.toBe(0);
+    expect(stderr).toContain('giving up (adb shell dumpsys input_method)');
     expect(calls).toHaveLength(3);
   });
 
@@ -323,6 +324,58 @@ function sourced(script: string) {
     },
   });
 }
+
+describe("the native smoke's keyboard", () => {
+  // Red run 52913432035: at the whole dump the emulator's connection dropped, three times running.
+  it('is asked for in one line, and Back goes only to one that is up', () => {
+    const { status, stderr } = sourced(
+      `sleep() { :; }
+      adb() {
+        echo "$*" >&2
+        [ "$2" != input ] || touch "$OUT/closed"
+        [ -e "$OUT/closed" ] && echo mInputShown=false || echo mInputShown=true
+      }
+      hide_keyboard`,
+    );
+    const ask = 'shell set -o pipefail; dumpsys input_method | { grep mInputShown= || true; }';
+    expect(status).toBe(0);
+    expect(stderr.trim().split('\n')).toEqual([ask, 'shell input keyevent KEYCODE_BACK', ask]);
+  });
+
+  /** hide_keyboard against an adb whose device runs `dumpsys` as `phone` says (or goes away) */
+  const hide = (phone: string) => {
+    const bin = join(dir, 'platform-tools');
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(
+      join(bin, 'adb'),
+      `#!/bin/bash
+[ "$1" = shell ] || exit 0
+echo asked >> "${join(dir, 'asked')}"
+dumpsys() { ${phone}; }
+eval "$2"
+`,
+    );
+    chmodSync(join(bin, 'adb'), 0o755);
+    const run = sourced('hide_keyboard; echo hidden');
+    return { ...run, asked: readFileSync(join(dir, 'asked'), 'utf8').trim().split('\n').length };
+  };
+
+  it('is down when the phone says so, or has no such line', () => {
+    expect(hide('echo "  mInputShown=false"').stdout).toBe('hidden\n');
+    expect(hide('echo "another line"').stdout).toBe('hidden\n');
+  });
+
+  it("isn't taken for down when the answer never came whole, or the dump failed", () => {
+    const cut = hide('kill -9 $$');
+    expect(cut.status).not.toBe(0);
+    expect(cut.stdout).toBe('');
+    expect(cut.asked).toBe(3);
+    expect(cut.stderr).toContain('giving up');
+    const failed = hide('return 5');
+    expect(failed.status).not.toBe(0);
+    expect(failed.stdout).toBe('');
+  });
+});
 
 describe("the native smoke's hangs and crashes", () => {
   // "Messages isn't responding" lay over the sign-in, and the smoke didn't find its field.
