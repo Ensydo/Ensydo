@@ -289,6 +289,17 @@ class TodayWidgetTest {
         assertEquals("a", sent.single().getString("id"))
     }
 
+    /** Its tick couldn't be written: a task of a list one may only look at has its place without a box. */
+    // @feature:capture.today-widget
+    @Test
+    fun aTaskOnlyLookedAtHasNoBox() {
+        keep(task("mine"), task("theirs").put("viewOnly", true), task("again"))
+        val f = factory()
+        val boxes = (0..2).map { row(f, it).findViewById<View>(R.id.row_check).visibility }
+        assertEquals(listOf(View.VISIBLE, View.GONE, View.VISIBLE), boxes)
+        assertEquals("theirs", (row(f, 1).findViewById<TextView>(R.id.row_title)).text.toString())
+    }
+
     // @feature:capture.today-widget
     @Test
     fun aTapOnARowOpensItsTask() {

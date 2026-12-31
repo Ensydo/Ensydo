@@ -33,8 +33,6 @@ class TodayWidgetService : RemoteViewsService() {
         private var words: RowWords? = null
         private var l: Context = c
 
-        /** Its rows have no boxes. */
-        private var viewOnly = false
         private var place: GlancePlace? = null
 
         override fun onCreate() = Unit
@@ -50,7 +48,6 @@ class TodayWidgetService : RemoteViewsService() {
                 val shown = ListWidget.shown(c, list)
                 items = shown.items
                 place = shown.place
-                viewOnly = shown.glance?.viewOnly == true
                 timeFormat = shown.glance?.timeFormat
             }
             words = words(l, clock24(timeFormat ?: "auto", DateFormat.is24HourFormat(c)))
@@ -85,9 +82,9 @@ class TodayWidgetService : RemoteViewsService() {
             v.setViewVisibility(R.id.row_due_late, if (due.isEmpty() || !r.late) View.GONE else View.VISIBLE)
             v.setOnClickFillInIntent(R.id.row_text, Intent().setAction(TodayWidget.OPEN).putExtra(TodayWidget.ITEM, r.id))
             // (Said either way: a row's views are used again for the next.)
-            v.setViewVisibility(R.id.row_check, if (viewOnly) View.GONE else View.VISIBLE)
-            v.setViewVisibility(R.id.row_no_check, if (viewOnly) View.VISIBLE else View.GONE)
-            if (viewOnly) return v
+            v.setViewVisibility(R.id.row_check, if (r.viewOnly) View.GONE else View.VISIBLE)
+            v.setViewVisibility(R.id.row_no_check, if (r.viewOnly) View.VISIBLE else View.GONE)
+            if (r.viewOnly) return v
             val check = when (r.priority) {
                 3 -> R.drawable.widget_check_high
                 2 -> R.drawable.widget_check_medium

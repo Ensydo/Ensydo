@@ -113,7 +113,8 @@ pub struct GlanceList {
     pub icon: Option<ListIcon>,
     /// The list's colour as stored; `None` for none.
     pub color: Option<String>,
-    /// The user may only look at the list: no boxes, no +.
+    /// The user may only look at the list: no +, and each of its tasks is
+    /// [`GlanceTask::view_only`].
     pub view_only: bool,
     /// The tasks its days show.
     pub tasks: Vec<GlanceTask>,
@@ -124,18 +125,27 @@ pub struct GlanceList {
 }
 
 /// The tasks collected for the days, each once.
-#[derive(Default)]
 struct Picked<'v> {
+    /// The user's roles in the lists.
+    spaces: &'v [SpaceInfo],
     at: BTreeMap<&'v str, usize>,
     tasks: Vec<GlanceTask>,
 }
 
 impl<'v> Picked<'v> {
+    fn new(spaces: &'v [SpaceInfo]) -> Self {
+        Self {
+            spaces,
+            at: BTreeMap::new(),
+            tasks: Vec::new(),
+        }
+    }
+
     fn add(&mut self, t: &'v Obj) -> usize {
         let next = self.tasks.len();
         let at = *self.at.entry(text(t, "id")).or_insert(next);
         if at == next {
-            self.tasks.push(glance_task(t));
+            self.tasks.push(glance_task(t, self.spaces));
         }
         at
     }
@@ -184,9 +194,9 @@ pub(super) fn build(
     place: &GlancePlace,
 ) -> Option<GlanceList> {
     if *place == GlancePlace::Today {
-        return Some(today(view, settings, cx));
+        return Some(today(view, settings, cx, spaces));
     }
-    let mut picked = Picked::default();
+    let mut picked = Picked::new(spaces);
     let list = list_of(view, place);
     let fields = match (place, list) {
         (GlancePlace::Upcoming, _) => None,
@@ -226,8 +236,8 @@ pub(super) fn build(
 }
 
 /// Today's: the Today widget's rows.
-fn today(view: &ViewData, settings: Option<&Obj>, cx: &Cx) -> GlanceList {
-    let g = super::glance::build(view, settings, cx);
+fn today(view: &ViewData, settings: Option<&Obj>, cx: &Cx, spaces: &[SpaceInfo]) -> GlanceList {
+    let g = super::glance::build(view, settings, cx, spaces);
     let due = super::glance::due(view, cx);
     let until = |day: &str| {
         due.iter()
