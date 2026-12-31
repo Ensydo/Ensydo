@@ -232,3 +232,37 @@ print("ticked" if ticked else "not ticked", "counted" if task.done else "", f"wa
     expect(tick(3, true, { lost: true })).toBe('not ticked counted watched 1');
   });
 });
+
+describe('what the random user of the native app taps on a page', () => {
+  /** What it taps of what shows, over many turns. */
+  const taps = (...tags: string[]) =>
+    python(
+      `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import phone, user
+
+class Fake(phone.Phone):
+    wide, high = 1080, 2400
+    def __init__(self):
+        self.last, self.tapped = None, set()
+    def ask(self, line):
+        return ["w\\t1\\tapp\\t0", *(f"n\\t0\\t0,{i * 100},900,{i * 100 + 90}\\tvc\\t{tag}\\t\\t" for i, tag in enumerate(json.loads(sys.argv[2])))]
+    def tap(self, node, *_):
+        self.tapped.add(node.tag)
+
+who = user.User(Fake(), 1)
+who.maybe_left = lambda: None
+for _ in range(100):
+    who.anything()
+print(*sorted(who.phone.tapped))
+`,
+      ...tags,
+    );
+
+  it('never makes a list a notebook, where + adds a note', () => {
+    expect(taps('view-layout-list', 'view-layout-board', 'view-layout-notebook')).toBe(
+      'view-layout-board view-layout-list',
+    );
+  });
+});
