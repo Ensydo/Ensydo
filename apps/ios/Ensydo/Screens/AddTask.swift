@@ -599,8 +599,14 @@ struct AddSheet: View {
   }
 
   private func open(_ page: WhenPage, grown whole: Bool = false) {
-    // Words that aren't a date go along.
-    takeTyped()
+    if page == .main {
+      // Words that aren't a date go along.
+      takeTyped()
+    } else {
+      // There's no field for them there.
+      leaveTyped()
+      typed.text = ""
+    }
     (planning, typingDate) = (false, false)
     focus = nil
     noting = false
