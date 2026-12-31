@@ -6,13 +6,24 @@ import SwiftUI
 extension Tone {
   static let pin = Color(light: 0xFF7F22FE, dark: 0xFFA684FF)
   static let star = Color(light: 0xFFE08A01, dark: 0xFFFFB02F)
-  static let anytime = Color(light: 0xFF009689, dark: 0xFF00BBA7)
-  static let someday = Color(light: 0xFF79716B, dark: 0xFFA6A09B)
-  static let notes = Color(light: 0xFF0084D1, dark: 0xFF00A6F4)
   static let orange = Tints.color("orange")
-  static let red = Tints.color("red")
   /// Behind a new task's "Add and start another", beside the solid ✓.
   static let again = Color(light: 0xFFD8E8FC, dark: 0xFF2C4361)
+
+  /// A built-in view's icon wherever it's drawn in colour, by its key (`today`, `notes`…): the
+  /// web's (kit.css `--view-*`). Grey for what has none.
+  // @feature:views.sidebar
+  static func view(_ key: String) -> Color {
+    switch key {
+    case "today": Tone.viewToday
+    case "upcoming": Tone.viewUpcoming
+    case "anytime": Tone.viewAnytime
+    case "someday": Tone.viewSomeday
+    case "assigned": Tone.viewAssigned
+    case "notes": Tone.viewNotes
+    default: Tone.mutedForeground
+    }
+  }
 
   /// A list's colour: the Inbox's blue, its own, or the text's without one.
   static func list(_ color: String?, inbox: Bool = false) -> Color {
