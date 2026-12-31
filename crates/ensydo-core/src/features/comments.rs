@@ -6,7 +6,8 @@
 //! Each runs as a task on the engine and ends in one [`SyncOp::Done`] for [`Call::Batch`] with
 //! the records it wrote (the comment, or the task's read mark), so the screens read them again,
 //! then [`SyncOp::PushSoon`] when it wrote. Nothing written is no error: an empty comment, an
-//! edit that changes nothing, someone else's comment, a mark already that far.
+//! edit that changes nothing, someone else's comment, a mark already that far. A comment that
+//! can't be found is one ([`GONE`]): the shell says that nothing was changed.
 //!
 //! Files with a comment need the server first (uploads): not here yet. The unsent comment isn't a
 //! record: the screens keep it on the device (`screens::comment_drafts`, the web's
@@ -41,6 +42,10 @@ pub struct Written {
     /// Its `createdAt` (ISO time), as the card gives it.
     pub created_at: String,
 }
+
+/// The error of an edit, a delete or its Undo whose comment isn't there, nor on its task where that
+/// was moved to (or can't be told from others written at the same moment). Nothing was written.
+pub const GONE: &str = "comment_gone";
 
 /// What the shell asks of this feature.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,6 +89,10 @@ pub enum Event {
         now: i64,
         /// The comment.
         id: String,
+        /// What it said as shown: tells it from others written at the same moment (an import's)
+        /// when its task has just been moved.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        was: Option<String>,
         /// Where it was: finds it when its task has just been moved.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         on: Option<Written>,
@@ -94,6 +103,10 @@ pub enum Event {
         now: i64,
         /// The comment.
         id: String,
+        /// What it said as shown: tells it from others written at the same moment (an import's)
+        /// when its task has just been moved.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        was: Option<String>,
         /// Where it was: finds it when its task has just been moved.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         on: Option<Written>,
@@ -170,6 +183,9 @@ async fn fields(engine: &Engine, id: &str, kind: &str) -> Result<Option<Obj>, St
 
 /// Comment `id`, where it is now, when it's the user's own (only its author edits it, `schema.ts`):
 /// its ID and fields. `was`: what it said, to tell it from others written at the same moment.
+///
+/// # Errors
+/// [`GONE`] when it isn't there; the storage's.
 async fn own(
     engine: &Engine,
     id: &str,
@@ -183,13 +199,13 @@ async fn own(
             .map_err(|e| e.to_string())?,
         None => Some(id.to_owned()),
     };
-    let Some(id) = id else {
-        return Ok(None);
+    let there = match id {
+        Some(id) => fields(engine, &id, "comment").await?.map(|c| (id, c)),
+        None => None,
     };
-    Ok(fields(engine, &id, "comment")
-        .await?
-        .filter(|c| c.get("author").and_then(Value::as_str) == Some(me))
-        .map(|c| (id, c)))
+    let (id, c) = there.ok_or_else(|| GONE.to_owned())?;
+    let mine = c.get("author").and_then(Value::as_str) == Some(me);
+    Ok(mine.then_some((id, c)))
 }
 
 /// The engine task: the records it wrote.
@@ -251,8 +267,8 @@ async fn run(engine: &Rc<Engine>, event: &Event) -> Result<Vec<String>, String> 
             .map_err(err)?;
             Ok(vec![id])
         }
-        Event::Delete { now, id, on } | Event::Restore { now, id, on } => {
-            let Some((id, old)) = own(engine, id, on.as_ref(), None).await? else {
+        Event::Delete { now, id, was, on } | Event::Restore { now, id, was, on } => {
+            let Some((id, old)) = own(engine, id, on.as_ref(), was.as_deref()).await? else {
                 return Ok(Vec::new());
             };
             let deleting = matches!(event, Event::Delete { .. });
