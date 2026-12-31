@@ -15,6 +15,9 @@ type "9999"
 key ENTER
 wait 2500
 shot wrong-pin
+# (The first closes the keyboard.)
+back
+wait 900
 back
 wait 2000
 shot still-locked
@@ -33,6 +36,9 @@ wait 1500
 app start
 wait 5000
 shot asked-after-kill
+# (Without a touch before it, Android's page has its Cancel focused, which the Enter would press.)
+tap com.android.settings:id/password_entry
+wait 800
 type "1234"
 key ENTER
 wait 3000
