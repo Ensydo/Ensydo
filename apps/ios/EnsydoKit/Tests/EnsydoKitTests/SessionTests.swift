@@ -2999,6 +2999,83 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:tasks.drag-reorder
+  @Test func aTaskIsLetGoOnAnotherPartOfToday() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    await s.add("Water the plants today", from: .other)
+    await s.add("Pay the rent today", from: .other)
+    var look = ListLook()
+    func today(_ until: @escaping (Today) -> Bool) async throws -> Today {
+      try await screen(s, .view("today", look), until: until)
+    }
+    guard case .object(var view) = try await today({ _ in true }).options.view else {
+      return #expect(Bool(false))
+    }
+    view["group"] = "list"
+    look.view = .object(view)
+    func titles(_ group: Today.Group) -> [String] { group.rows.map(\.title).sorted() }
+
+    var at = try await today { $0.groups.first?.rows.count == 2 }
+    #expect(at.takesDrops)
+    let inbox = try #require(at.groups.first)
+    let id = try #require(inbox.rows.first { $0.title == "Pay the rent" }).id
+    // The list without tasks and This Evening are there for a drag, after the Inbox.
+    #expect(at.empties(before: inbox).isEmpty)
+    #expect(at.empties(before: nil).map(\.list?.name) == ["Home", nil])
+    #expect(at.empties(before: nil).last?.part == .evening)
+
+    s.drop(id, on: .evening)
+    at = try await today { !$0.evening.isEmpty }
+    #expect(at.evening.map(\.title) == ["Pay the rent"])
+    #expect(s.undoable?.kind == "droppedToday" && s.undoable?.evening == true)
+    #expect(at.empties(before: nil).map(\.list?.name) == ["Home"])
+
+    s.drop(id, on: try #require(at.groups.first?.part))
+    at = try await today { $0.evening.isEmpty }
+    #expect(at.groups.map(titles) == [["Pay the rent", "Water the plants"]])
+    #expect(s.undoable?.evening == false)
+    s.undo(try #require(s.undoable))
+    at = try await today { !$0.evening.isEmpty }
+    s.drop(id, on: try #require(at.groups.first?.part))
+    at = try await today { $0.evening.isEmpty }
+
+    s.drop(id, on: try #require(at.empties(before: nil).first).part)
+    at = try await today { $0.groups.count == 2 }
+    #expect(at.groups.map(titles) == [["Water the plants"], ["Pay the rent"]])
+    #expect(at.groups.last?.list?.listId == home)
+    #expect(s.problem == nil)
+  }
+
+  // @feature:tasks.drag-reorder
+  @Test func aTaskIsLetGoOnAnotherDayOfUpcoming() async throws {
+    let s = try await started()
+    await s.add("Call Ben tomorrow", from: .other)
+    func upcoming(_ until: @escaping (Upcoming) -> Bool) async throws -> Upcoming {
+      try await screen(s, .view("upcoming", ListLook()), until: until)
+    }
+    var at = try await upcoming { !$0.groups.isEmpty }
+    let tomorrow = try #require(at.groups.first { !$0.rows.isEmpty })
+    let id = try #require(tomorrow.rows.first).id
+    #expect(at.takesDrops && tomorrow.part != nil)
+    let free = at.groups.flatMap(at.empties) + at.empties(before: nil)
+    #expect(free.map(\.kind).suffix(2) == [.later, .none])
+    let day = try #require(free.first { ($0.days ?? 0) > 2 })
+    #expect(day.group.date == day.date && day.group.part == day.part)
+
+    s.drop(id, on: try #require(day.part))
+    at = try await upcoming { $0.groups.contains { $0.date == day.date && !$0.rows.isEmpty } }
+    #expect(at.groups.first { !$0.rows.isEmpty }?.date == day.date)
+    // Its own day is free now.
+    #expect((at.groups.flatMap(at.empties) + at.empties(before: nil)).contains { $0.date == tomorrow.date })
+
+    s.drop(id, on: try #require(free.last?.part))
+    // Without a date it isn't coming up any more.
+    at = try await upcoming { $0.groups.allSatisfy(\.rows.isEmpty) }
+    #expect(!at.groups.contains { !$0.rows.isEmpty })
+    #expect(s.problem == nil)
+  }
+
   // @feature:views.today-default
   @Test func todayIsByDateTheMostImportantFirstUntilChosenOtherwise() async throws {
     let s = try await started()
