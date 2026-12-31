@@ -1555,6 +1555,31 @@ nonisolated final class TourTests: XCTestCase {
     heading.tap()
     see(basil, "the section's task")
     look(1)
+
+    // Sorted by title a task has no other place in its section: let go elsewhere, it goes back.
+    app.buttons["list menu"].tap()
+    app.buttons["view options"].tap()
+    see(app.buttons["view sort"], "the view options")
+    app.buttons["view sort"].tap()
+    app.buttons["Title"].tap()
+    closeOptions(app)
+    let coffee = app.buttons["check Coffee beans"]
+    XCTAssertLessThan(coffee.frame.minY, milk.frame.minY, "it isn't sorted by title")
+    drag("Coffee beans", to: milk.frame.maxY + 4)
+    XCTAssertLessThan(coffee.frame.minY, milk.frame.minY, "it didn't go back")
+
+    // Nor does the empty room under the last one move anything.
+    func order() -> [String] {
+      ["Coffee beans", "Oat milk", "Sourdough", "Basil"].map { ($0, app.buttons["check \($0)"].frame.minY) }
+        .sorted { $0.1 < $1.1 }.map(\.0)
+    }
+    let before = order()
+    let room = app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: 120, dy: basil.frame.maxY + 40))
+    let up = milk.frame.maxY - basil.frame.maxY - 36
+    room.drag("the empty room", to: room.withOffset(CGVector(dx: 0, dy: up)))
+    look(2.5)
+    XCTAssertEqual(order(), before, "the empty room moved something")
   }
 
   // @feature:views.browse-favourites
