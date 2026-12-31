@@ -358,6 +358,7 @@ record_each() {
 if [ "$part" != pictures ]; then
   only=()
   while read -r _ test _; do only+=(-only-testing:"EnsydoUITests/TourTests/$test"); done <<<"$tests"
+  drags=$(scripts/drag-service.sh)
   listen
   # All in one xcodebuild: starting it takes about 20 s, as long as many a test.
   if ! xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
@@ -374,6 +375,7 @@ if [ "$part" != pictures ]; then
     fi
   done <<<"$tests"
   heard
+  echo "iOS's drag service: process $drags before the tests, $(scripts/drag-service.sh running) after them"
 fi
 # Why it crashed, if it did.
 find ~/Library/Logs/DiagnosticReports -name 'Ensydo*.ips' -exec cp {} "$out/" \; 2>/dev/null || true
