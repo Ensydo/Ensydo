@@ -24,6 +24,7 @@ struct EnsydoApp: App {
             }
             switch Launch.link {
             case "comment": HomeActions.shared.link = await session.demoCommentLink()
+            case "diagram": HomeActions.shared.link = await session.demoDiagramLink()
             case let path?: HomeActions.shared.link = URL(string: "https://app.ensydo.com\(path)")
             case nil: break
             }
@@ -197,7 +198,8 @@ enum Launch {
   static let list = UserDefaults.standard.string(forKey: "list")
   static let tag = UserDefaults.standard.string(forKey: "tag")
   static let card = UserDefaults.standard.string(forKey: "card")
-  /// `-demo YES -link /settings/tags`: opened with a link to that; `-link comment`: to a comment.
+  /// `-demo YES -link /settings/tags`: opened with a link to that; `-link comment`: to a comment;
+  /// `-link diagram`: to a task with a diagram.
   static let link = UserDefaults.standard.string(forKey: "link")
   /// `-demo YES -routines YES`: the demo with routines too.
   static let routines = UserDefaults.standard.bool(forKey: "routines")
