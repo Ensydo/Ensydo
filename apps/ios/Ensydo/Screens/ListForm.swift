@@ -120,9 +120,9 @@ struct ListForm: View {
   }
 
   var body: some View {
-    PickPages(first: Page.form, path: $path) {
-      $0 == .form ? title : "Icon and colour"
-    } content: { page in
+    PickPages(
+      first: Page.form, path: $path, title: { $0 == .form ? title : "Icon and colour" }
+    ) { page in
       switch page {
       case .form: form
       case .look: look

@@ -20,17 +20,19 @@ struct WhenSheet: View {
   @Environment(\.dismiss) private var dismiss
   @State private var path: [WhenPage] = []
   @State private var sheet: SmallSheet
-  @State private var typed = TypedDate()
+  @State private var typed: TypedDate
 
-  /// `grown`: the whole of it at once, for who asked for more in a small one.
+  /// `grown`: the whole of it at once, for who asked for more in a small one; `typed`: with the
+  /// words that one had.
   init(
-    _ dates: Dates, first: WhenPage = .main, grown: Bool = false,
+    _ dates: Dates, first: WhenPage = .main, grown: Bool = false, typed: TypedDate? = nil,
     edit: @escaping (WhenEdit) -> Void
   ) {
     self.dates = dates
     self.first = first
     self.edit = edit
     _sheet = State(initialValue: SmallSheet(grown: grown))
+    _typed = State(initialValue: typed ?? TypedDate())
   }
 
   var body: some View {
@@ -170,12 +172,12 @@ extension View {
 /// A small When over the keyboard, in a new task: the keyboard and the text above it stay.
 struct WhenPart: View {
   let dates: Dates
+  let typed: TypedDate
   @Binding var typing: Bool
   let edit: (WhenEdit) -> Void
   let close: () -> Void
   /// The whole sheet.
   let more: () -> Void
-  @State private var typed = TypedDate()
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -194,10 +196,7 @@ struct WhenPart: View {
       }
       .padding(.leading, 8)
       WhenTop(dates: dates, typed: typed, typing: $typing, edit: edit, close: close)
-      WhenRest(dates: dates, edit: edit, close: close) {
-        typed.take(edit)
-        more()
-      }
+      WhenRest(dates: dates, edit: edit, close: close, more: more)
     }
     .padding(.horizontal, 12)
     .padding(.top, 4)
@@ -213,7 +212,7 @@ struct WhenPart: View {
 /// What's typed as a date, and what it reads as.
 @MainActor
 @Observable
-private final class TypedDate {
+final class TypedDate {
   var text = "" {
     didSet { if text != oldValue { asked = false } }
   }
@@ -280,7 +279,10 @@ private struct WhenTop: View {
 
   private func apply() {
     guard !typed.isEmpty, let reading = typed.reading else { return }
-    set(.typed(typed.text), Words.reading(reading))
+    let text = typed.text
+    // Once: it may still be there for a moment.
+    typed.text = ""
+    set(.typed(text), Words.reading(reading))
   }
 
   /// Answers Done, once what's typed has been read.
