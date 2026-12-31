@@ -258,6 +258,7 @@ impl<'a> Parts<'a> {
                 o.insert("forRoutine".into(), or(f, "forRoutine", false.into()));
                 if is_shopping(f) {
                     o.insert("shopping".into(), true.into());
+                    super::cart_for_none(&mut o);
                 }
                 self.list_meta.insert(id, o);
             }
