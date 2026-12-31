@@ -18,6 +18,7 @@
     <string name="import_keep_left">What stays out</string>
     <string name="import_keep_left_trashed">In Keep\'s trash</string>
     <string name="import_keep_left_empty">Notes with nothing in them</string>
+    <string name="import_keep_left_twice">The same note more than once</string>
     <string name="import_keep_left_broken">Notes that can\'t be read</string>
     <string name="import_keep_left_too_long">Too long for one note</string>
     <string name="import_keep_left_files_off">Pictures and files: only a server can keep them</string>

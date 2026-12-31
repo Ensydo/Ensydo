@@ -109,16 +109,18 @@ pub fn zip_list_place(tail: Vec<u8>, size: u64) -> Option<ZipPlace> {
 }
 
 /// The files in a zip's `list` of contents ([`zip_list_place`]), in its order: no folders. None
-/// when it's broken, also when only a part of it can be read.
+/// when it's broken, also when only a part of it can be read, or when they say they hold more than
+/// the zip's `size`: then some share their bytes, and a small zip could fill a device with them.
 #[uniffi::export]
 #[must_use]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "uniffi hands a shell's bytes over by value"
 )]
-pub fn zip_files(list: Vec<u8>) -> Option<Vec<ZipFileEntry>> {
+pub fn zip_files(list: Vec<u8>, size: u64) -> Option<Vec<ZipFileEntry>> {
     let mut out = Vec::new();
     let mut at = 0_usize;
+    let mut packed = 0_u64;
     while u32_at(&list, at) == Some(ENTRY) {
         let head = list.get(at..at.checked_add(46)?)?;
         let names = at.checked_add(46)?;
@@ -137,6 +139,10 @@ pub fn zip_files(list: Vec<u8>) -> Option<Vec<ZipFileEntry>> {
             readable: false,
         };
         big_numbers(list.get(extra..comment)?, &mut entry);
+        packed = packed.checked_add(entry.packed)?;
+        if packed > size {
+            return None;
+        }
         let stored = u16_at(head, 10)? == 0 && entry.size == entry.packed;
         let encrypted = u16_at(head, 8)? & 1 == 1;
         entry.readable = !encrypted && (entry.deflated || stored);
@@ -309,7 +315,7 @@ mod tests {
             .iter()
             .fold(big, |b, n| [b, n.to_le_bytes().to_vec()].concat());
         let other = [vec![9, 9, 2, 0, 1, 1], big].concat();
-        let files = zip_files(listed("a.json", [u32::MAX; 3], 8, 0, &other)).unwrap();
+        let files = zip_files(listed("a.json", [u32::MAX; 3], 8, 0, &other), size).unwrap();
         assert_eq!(
             files,
             [ZipFileEntry {
@@ -335,7 +341,7 @@ mod tests {
             listed("../../b.png", [9, 5, 80], 8, 0, &[]),
         ]
         .concat();
-        let files = zip_files(list.clone()).unwrap();
+        let files = zip_files(list.clone(), 1000).unwrap();
         assert_eq!(files.len(), 6);
         let (yes, no): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| f.readable);
         let names: Vec<_> = yes.into_iter().map(|f| f.name).collect();
@@ -347,19 +353,23 @@ mod tests {
                 .all(|f| zip_data_place(f, head.clone(), 1000).is_none())
         );
         // A signature after the files is none; anything else is a list that breaks off.
-        let after = |more: &[u8]| zip_files([&list, more].concat()).map(|f| f.len());
+        let after = |more: &[u8]| zip_files([&list, more].concat(), 1000).map(|f| f.len());
         assert_eq!(after(&SIGNATURE.to_le_bytes()), Some(6));
         assert_eq!(after(b"more"), None);
         // Cut off anywhere it's broken or shorter, never a panic.
         for cut in 0..list.len() {
-            let _ = zip_files(list[..cut].to_vec());
+            let _ = zip_files(list[..cut].to_vec(), 1000);
         }
-        assert_eq!(zip_files(Vec::new()), Some(Vec::new()));
+        assert_eq!(zip_files(Vec::new(), 0), Some(Vec::new()));
+        // Files that hold more than the whole zip share their bytes.
+        let same = listed("a.png", [90, 50, 0], 8, 0, &[]).repeat(3);
+        assert!(zip_files(same.clone(), 150).is_some());
+        assert_eq!(zip_files(same, 149), None);
     }
 
     #[test]
     fn an_entrys_bytes_are_inside_the_zip() {
-        let entry = zip_files(listed("a", [9, 5, 10], 8, 0, &[]))
+        let entry = zip_files(listed("a", [9, 5, 10], 8, 0, &[]), 48)
             .unwrap()
             .remove(0);
         let mut head = LOCAL.to_le_bytes().to_vec();
