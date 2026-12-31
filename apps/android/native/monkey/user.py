@@ -698,10 +698,10 @@ class User:
         if self.before is None:
             raise Missed("something to undo")
         p = self.phone
-        # With a field still focused, Android brings the keyboard back a moment after a menu over it has closed, and it
-        # comes up over the button: a tap meanwhile would hit a key. The message's time waits under the keyboard.
+        # With a field still focused, Android brings the keyboard back after a menu over it has closed, seconds later on a
+        # slow emulator, and it comes up over the button: a tap meanwhile would hit a key. So Android is asked whether it
+        # still comes. The message's time waits under the keyboard.
         began = time.monotonic()
-        returning = began + 2.5
         while True:
             s = p.look()
             if not s.find("undo-toast-undo", seen=False):
@@ -709,10 +709,9 @@ class User:
                     raise Missed("the undo")
             elif s.keyboard:
                 p.hide_keyboard()
-                returning = 0
             else:
                 button = s.find("undo-toast-undo")
-                if button and (not s.focused or time.monotonic() > returning):
+                if button and not (s.focused and p.keyboard_to_come()):
                     break
             if time.monotonic() > began + 15:
                 raise Missed("the undo, still covered")
