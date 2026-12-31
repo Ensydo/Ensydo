@@ -67,6 +67,7 @@ struct ColumnsView<Pages: View>: View {
         HStack(spacing: 0) {
           if ways.aside {
             NavigationStack { BrowseView(hub: hub) }
+              .overlay { GuideHost(browsing: true, inBrowse: true) }
               .tint(Tone.primaryText)
               .environment(\.paper, Tone.cardsColumn)
               .environment(\.horizontalSizeClass, .compact)

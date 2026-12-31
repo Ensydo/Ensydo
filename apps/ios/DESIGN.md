@@ -148,16 +148,18 @@ Pictures: 09, 28 to 31; 08. Routines: the day circles stand right, grey until do
 
 One, two or three columns by the window's width, as in the Android app (`Columns` in EnsydoKit, from `ui/Columns.kt`). The width counts divided by the text's size, so large text gets fewer columns.
 
-| Room         | What's beside each other                                                                                                                                   |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| under 600    | one column: the iPhone's app exactly, in a narrow Split View too. Also any window under 480 high, and every iPhone                                         |
-| 600 to 1199  | the page, and the open task beside it. No task open: the page alone. The tab bar stays                                                                     |
-| 1200 or more | Browse (302), the page, and the open task. No tab bar: Browse has all of it. The page's row in Browse is on `fillQuiet`, and there's no way back beside it |
+| Room         | What's beside each other                                                                                                                                                       |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| under 600    | one column: the iPhone's app exactly, in a narrow Split View too. Also any window under 480 high, and every iPhone                                                             |
+| 600 to 1199  | the page, and the open task beside it. No task open: the page alone. The tab bar stays                                                                                         |
+| 1200 or more | Browse (302), the page, and the open task. No tab bar: Browse has all of it. The page's row or tile in Browse has `fillQuiet` laid under it, and there's no way back beside it |
 
 - **Ground:** `cardsColumn` under all of them, no lines between them. The task is an island on it: `card`, corner 24, 10 from the top and the list, 12 from the right and the bottom.
-- **On that ground** Browse's tiles are on `fillQuiet`, as `chip` would hardly show, and their second line may take two. In dark the card's band is lighter than the card, not darker: the ground's colour would end the island above it.
-- **Rows** are 660 wide at most and stay in the middle of a wide page, with the title and the buttons above them.
+- **On that ground** Browse's tiles are on `fillQuiet`, as `chip` would hardly show, and their second line goes under the icon and the name, for the whole of it to fit on one line. In dark the card's band is lighter than the card, not darker: the ground's colour would end the island above it.
+- **Rows** are 660 wide at most and stay in the middle of a wide page, with the title and the buttons above them. A page that fills its width (the calendar) has its title at the edge, too.
 - **The open task's row** is on `fillQuiet`. Another task takes its place at once, another page closes it. What was being typed is saved.
+- **An × in the card's top right corner** closes it (44, 6 from the edges, the icon 20 in `mutedForeground`), as on Android's tablet, and so does the band's Done. The title leaves it 34. A sheet has none.
+- **The guide** points at Browse's tiles for Routines and the calendar, from Browse's own column.
 - **It comes** 28 from the right, fading in, in 220 ms. Reduce Motion: at once.
 - **A card stays what it was opened as,** a sheet or an island, until it's closed, so that turning the iPad loses nothing half typed. An island in a window that became narrow fills it.
 - Everything else that's a sheet on the iPhone (new task, When, Settings) is one here too, the system's.
