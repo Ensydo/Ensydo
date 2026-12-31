@@ -1195,12 +1195,15 @@ fn alarms(core: &Core) -> Vec<(String, f64, String)> {
 
 /// The app was closed while a reminder synced and rang: its start tells no alarms before the
 /// records are read, as the last run's don't have that reminder (the phone would take it off
-/// the screen), nor the last run's tasks for the Today widget, also when an older build kept them
+/// the screen), nor the last run's tasks for the widgets, also when an older build kept them
 /// (YQCq19dX).
 #[test]
 fn a_start_never_tells_the_last_runs_alarms() {
     let mut core = loaded();
-    let phones = [ScreenKey::Alarms, ScreenKey::Glance];
+    let widget = ScreenKey::GlanceList {
+        place: screens::glance_list::GlancePlace::Upcoming,
+    };
+    let phones = [ScreenKey::Alarms, ScreenKey::Glance, widget];
     for key in phones.clone() {
         core.update(ev(screens::Event::Show { key }));
     }
@@ -1229,7 +1232,7 @@ fn a_start_never_tells_the_last_runs_alarms() {
         let [(id, StorageOp::GetMeta { .. })] = asked(&out)[..] else {
             panic!("{out:?}")
         };
-        for key in [ScreenKey::Alarms, ScreenKey::Glance, task_key("a")] {
+        for key in phones.iter().cloned().chain([task_key("a")]) {
             core.update(ev(screens::Event::Show { key }));
         }
         let out = core
