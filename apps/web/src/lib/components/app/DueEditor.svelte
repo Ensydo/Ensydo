@@ -1,3 +1,10 @@
+<script module lang="ts">
+  import { part } from '#lib/lazy.svelte.js';
+
+  /** The Reminder page, a start's and a deadline's: apart from the start (lib/lazy.svelte.ts) */
+  const reminderPanelPart = part(() => import('./ReminderPanel.svelte'));
+</script>
+
 <script lang="ts">
   import { MenuRow } from '#lib/components/ui/menu-row/index.js';
   import { EASE, MOTION, reducedMotion } from '#lib/motion.svelte.js';
@@ -60,7 +67,7 @@
   import { undoEach, type Undos } from '#lib/workspace/put-back.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import DueCalendar from './DueCalendar.svelte';
-  import ReminderPanel from './ReminderPanel.svelte';
+  import Lazy from './Lazy.svelte';
   import SegmentSwitch from './SegmentSwitch.svelte';
   import RepeatPanel from './RepeatPanel.svelte';
   import TimePanel from './TimePanel.svelte';
@@ -1264,16 +1271,20 @@
     {:else if p === 'reminder'}
       <div class="flex flex-col pb-1">
         {#if start}
-          <ReminderPanel
-            anchor="start"
-            due={start}
-            {reminders}
-            large={large && !dense}
-            {evening}
-            onchange={(r) => onchange({ reminders: r })}
-            {askEvery}
-            onask={(every) => onchange({ askEvery: every })}
-          />
+          <Lazy part={reminderPanelPart}>
+            {#snippet children(ReminderPanel)}
+              <ReminderPanel
+                anchor="start"
+                due={start}
+                {reminders}
+                large={large && !dense}
+                {evening}
+                onchange={(r) => onchange({ reminders: r })}
+                {askEvery}
+                onask={(every) => onchange({ askEvery: every })}
+              />
+            {/snippet}
+          </Lazy>
         {/if}
       </div>
     {:else if p === 'repeat'}
@@ -1295,15 +1306,19 @@
     {:else if p === 'deadline-reminder'}
       {#if deadline}
         <div class="flex flex-col pb-1">
-          <ReminderPanel
-            anchor="deadline"
-            due={deadline}
-            reminders={deadlineReminders}
-            large={large && !dense}
-            onchange={(r) => onchange({ deadlineReminders: r })}
-            {askEvery}
-            onask={(every) => onchange({ askEvery: every })}
-          />
+          <Lazy part={reminderPanelPart}>
+            {#snippet children(ReminderPanel)}
+              <ReminderPanel
+                anchor="deadline"
+                due={deadline}
+                reminders={deadlineReminders}
+                large={large && !dense}
+                onchange={(r) => onchange({ deadlineReminders: r })}
+                {askEvery}
+                onask={(every) => onchange({ askEvery: every })}
+              />
+            {/snippet}
+          </Lazy>
         </div>
       {/if}
     {:else if large}
