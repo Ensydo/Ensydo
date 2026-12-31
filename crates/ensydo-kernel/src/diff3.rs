@@ -843,9 +843,15 @@ pub fn apply_change<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> (Vec<&'s
                 (h.b1_start == at).then(|| (i, moved_here(lines, written(*s, h), once)))
             });
             for (i, (s, h)) in region.iter().enumerate() {
+                let lines = written(*s, h);
+                if let Some((at, moved)) = others.filter(|_| i == 0) {
+                    let again = region.get(at).map_or(&[][..], |(s, h)| written(*s, h));
+                    let again = again.get(..moved).unwrap_or_default();
+                    put(&mut out, &mut gap, &with_gaps(lines, again));
+                    continue;
+                }
                 let moved = others.take_if(|(at, _)| *at == i).map_or(0, |(_, n)| n);
-                let lines = written(*s, h).get(moved..).unwrap_or_default();
-                put(&mut out, &mut gap, lines);
+                put(&mut out, &mut gap, lines.get(moved..).unwrap_or_default());
             }
         }
     }
@@ -880,6 +886,28 @@ fn moved_here(first: &[&str], second: &[&str], once: &BTreeMap<&str, bool>) -> u
         moved = i + 1;
     }
     moved
+}
+
+/// `lines`, whose first written ones are those of `again`, with the empty lines `again` has before
+/// one of them where it has more: they were written too, and only `lines` is kept of the two.
+fn with_gaps<'s>(lines: &[&'s str], again: &[&'s str]) -> Vec<&'s str> {
+    let gap = |of: &[&str]| of.iter().take_while(|line| blank(line)).count();
+    let (mut lines, mut again) = (lines, again);
+    let mut out = Vec::new();
+    while !again.is_empty() {
+        let (own, other) = (gap(lines), gap(again));
+        let gaps = if other > own {
+            again.get(..other)
+        } else {
+            lines.get(..own)
+        };
+        out.extend(gaps.unwrap_or_default());
+        out.extend(lines.get(own));
+        lines = lines.get(own + 1..).unwrap_or_default();
+        again = again.get(other + 1..).unwrap_or_default();
+    }
+    out.extend(lines);
+    out
 }
 
 /// Adds `lines` to `out`, with the empty line `gap` before them if they'd run together without it.
@@ -1313,6 +1341,40 @@ mod tests {
         assert_eq!(
             merged("1\n2\n# x\ny\neggs", "# x\ny\n1\n2", "1\n2\n# x\ny\nbread"),
             "1\n2\n# x\ny\neggs\nbread"
+        );
+    }
+
+    /// Seed 452296287 of the kernel's property test `keeps every line either side added`.
+    #[test]
+    fn the_empty_line_one_side_wrote_between_lines_both_moved_stays() {
+        let base = "text\n- item";
+        let close = "- item\ntext\nolder";
+        // Above the moved line, above the one that stayed, and more of them than the older has.
+        for (older, newer, both) in [
+            (close, "- item\n\ntext", "- item\n\ntext\nolder"),
+            (close, "\n- item\ntext", "\n- item\ntext\nolder"),
+            (
+                "- item\n\ntext\nolder",
+                "- item\n\n\ntext",
+                "- item\n\n\ntext\nolder",
+            ),
+        ] {
+            assert_eq!(merged(older, base, newer), both);
+        }
+        // Two lines both moved, with the newer's above the first and between the two.
+        let base = "# x\ny\n1\n2";
+        assert_eq!(
+            merged("1\n2\n# x\ny\nolder", base, "1\n2\n\n# x\n\ny\nnewer"),
+            "1\n2\n\n# x\n\ny\nolder\nnewer"
+        );
+    }
+
+    #[test]
+    fn the_empty_lines_the_older_side_wrote_there_stay() {
+        let base = "text\n- item";
+        assert_eq!(
+            merged("- item\n\ntext\nolder", base, "- item\ntext"),
+            "- item\n\ntext\nolder"
         );
     }
 
