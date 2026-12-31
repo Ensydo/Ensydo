@@ -18,10 +18,13 @@
   let {
     habit,
     date,
+    open,
     onchange,
   }: {
     habit: Habit;
     date: string;
+    /** What it's in is open: false from the moment that goes */
+    open: boolean;
     onchange: (change: CheckinChange) => void;
   } = $props();
 
@@ -44,14 +47,32 @@
   const set = (n: number) =>
     onchange({ count: Math.max(0, Math.min(MAX_DAY_AMOUNT, Math.round(n))), skipped: false });
 
-  /** The number field: what's typed, applied on Enter or leaving it */
+  /**
+   * The number field: what's typed, applied on Enter or leaving it (Done, a tap beside the sheet);
+   * Skip, the dialog's X and what closes it otherwise (Escape, back, a swipe down) drop it.
+   */
   let typed = $derived(String(amount));
+  /** The last press was on one that drops it */
+  let drops = false;
+  function leave() {
+    if (open && !drops) apply();
+    else typed = String(amount);
+  }
   function apply() {
     const n = Number(typed);
     if (typed.trim() !== '' && Number.isFinite(n) && n !== amount) set(n);
     else typed = String(amount);
   }
 </script>
+
+<svelte:window
+  onpointerdowncapture={(e) => {
+    drops =
+      e.target instanceof Element &&
+      !!e.target.closest('[data-drops-typed], [data-slot="dialog-close"]');
+  }}
+  onkeydowncapture={() => (drops = false)}
+/>
 
 <div class="flex flex-col gap-2" data-testid="routine-amount">
   <div class="flex items-center justify-between gap-2">
@@ -111,7 +132,7 @@
             apply();
           }
         }}
-        onblur={apply}
+        onblur={leave}
       />
       <span class="shrink-0">{unitWord(unit, Number(typed) || 0)}</span>
     </label>
@@ -123,7 +144,11 @@
           variant="muted"
           size="sm"
           class="flex-1"
-          onclick={() => onchange({ count: 0, skipped: !skipped })}
+          data-drops-typed
+          onclick={() => {
+            typed = String(amount);
+            onchange({ count: 0, skipped: !skipped });
+          }}
         >
           {skipped ? m.habit_unskip_day() : m.habit_skip_day()}
         </Button>
