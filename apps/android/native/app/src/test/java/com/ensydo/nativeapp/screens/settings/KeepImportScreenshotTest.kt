@@ -33,7 +33,7 @@ class KeepImportScreenshotTest {
     private fun capture(name: String, state: KeepState, ended: ImportEnded? = null) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             SettingsFrame {
-                Column(Modifier.fillMaxWidth().background(LocalColors.current.background).padding(vertical = 8.dp)) { KeepImportSection(state, null, ended, {}, {}) }
+                Column(Modifier.fillMaxWidth().background(LocalColors.current.background).padding(vertical = 8.dp)) { KeepImportSection(state, null, ended, {}, {}, {}) }
             }
         }
     }
@@ -52,5 +52,5 @@ class KeepImportScreenshotTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun done() = capture("import-keep-done-light", KeepState(found = found, sent = true), ImportEnded(ImportRun.KEEP, 2, 50, null, "", coming = 19))
+    fun done() = capture("import-keep-done-light", KeepState(found = found, sent = true), ImportEnded(ImportRun.KEEP, 2, 50, null, "", coming = 19, list = "l1"))
 }

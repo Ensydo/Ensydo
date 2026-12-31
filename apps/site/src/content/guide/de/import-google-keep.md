@@ -18,6 +18,7 @@ Google Keep ändert sich nichts, und an dem, was du schon in Ensydo hast, auch n
    Grund draußen bleibt.
 3. **Übernehmen.** Die Notizen sind sofort da, ihre Bilder kommen im Hintergrund nach. Mit einem
    Konto wird danach alles mit deinen anderen Geräten synchronisiert, wie jede andere Änderung auch.
+   **Liste öffnen** bringt dich zu deinen Notizen.
 
 Deine Notizen liegen in einer neuen Liste namens **Google Keep**. Die, die du archiviert hattest,
 liegen in einer eigenen Liste im Archiv: **Google Keep Archiv**.
