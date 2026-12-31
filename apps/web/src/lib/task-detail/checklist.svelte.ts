@@ -149,16 +149,17 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
   }
   /**
    * One change to a line: the core's Event for a saved task (DR-2), the lines it changes for a
-   * draft's; either way kept as not seen yet, as `editLines` does.
+   * draft's; either way kept as not seen yet, as `editLines` does. A saved task's ends once it's
+   * back in the view.
    */
   function changeLine(
     id: string,
     change: ChecklistChange,
     lines: Record<string, Partial<ChecklistValues>>,
-  ) {
-    if (!p.onchecklistchange) return editLines(id, lines);
+  ): Promise<unknown> | undefined {
+    if (!p.onchecklistchange) return void editLines(id, lines);
     note(id, lines);
-    p.onchecklistchange(id, change);
+    return p.onchecklistchange(id, change);
   }
   /**
    * The mode set, with the notes that go with it and what becomes of the lines: the core's Event for
