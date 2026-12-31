@@ -3,7 +3,9 @@ package com.ensydo.nativeapp.ui.account
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,13 +24,16 @@ import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.SheetForm
+import com.ensydo.nativeapp.ui.BrowserBody
 import com.ensydo.nativeapp.ui.SignInBody
+import com.ensydo.nativeapp.ui.SignInFields
+import com.ensydo.nativeapp.ui.rememberSignInFields
 import com.ensydo.nativeapp.ui.UndoHost
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The sign-in sheet's "Continue with the browser" (account.app-handoff). */
+/** Logging in through the browser this phone is signed in with (account.app-handoff). */
 class BrowserSignInComposeTest : NotesComposeTest() {
     // @feature:account.app-handoff
     @Test
@@ -47,8 +52,13 @@ class BrowserSignInComposeTest : NotesComposeTest() {
     fun aServerTypedOverItStaysWhenTheActivityIsMadeAnew() {
         var asked: String? = null
         val restore = StateRestorationTester(rule)
-        restore.setContent { EnsydoTheme { Column { SignInBody(UiState(fromBrowser = "https://tasks.example"), onBrowser = { asked = it }) { _, _, _ -> } } } }
-        rule.onNodeWithTag("signin-server").performTextReplacement("https://typed.example")
+        lateinit var fields: SignInFields
+        restore.setContent {
+            val state = UiState(fromBrowser = "https://tasks.example")
+            fields = rememberSignInFields(state)
+            EnsydoTheme { SignInBody(state, fields = fields, onBrowser = { asked = it }) { _, _, _ -> } }
+        }
+        rule.runOnIdle { fields.server = "https://typed.example" }
         restore.emulateSavedInstanceStateRestore()
         rule.onNodeWithTag("signin-browser").performClick()
         assertEquals("https://typed.example", asked)
@@ -69,10 +79,12 @@ class BrowserSignInComposeTest : NotesComposeTest() {
 
     // @feature:account.app-handoff
     @Test
-    fun theSignInSheetContinuesWithTheBrowserForTheServerTyped() {
+    fun theOtherWaysOfferTheBrowserForTheServerUsed() {
         var asked: String? = null
         rule.setContent { EnsydoTheme { Column { SheetForm { SignInBody(UiState(), onBrowser = { asked = it }) { _, _, _ -> } } } } }
-        rule.onNodeWithText("Logged in on this phone's browser? One tap there").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("signin-browser").assertDoesNotExist()
+        rule.onNodeWithTag("signin-more").performScrollTo().performClick()
+        rule.onNodeWithText("Logged in on this phone's browser? One tap there.").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("signin-browser").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         assertEquals("https://app.ensydo.com", asked)
     }
@@ -80,8 +92,9 @@ class BrowserSignInComposeTest : NotesComposeTest() {
     // @feature:account.app-handoff
     @Test
     fun itWaitsWhileASignInRuns() {
-        rule.setContent { EnsydoTheme { Column { SignInBody(UiState(signingIn = true), onBrowser = {}) { _, _, _ -> } } } }
+        rule.setContent { EnsydoTheme { Column { SignInBody(UiState(signingIn = true, fromBrowser = "https://tasks.example"), onBrowser = {}) { _, _, _ -> } } } }
         rule.onNodeWithTag("signin-browser").assertIsNotEnabled()
+        rule.onNodeWithTag("signin-more").assertIsNotEnabled()
     }
 
     // @feature:account.app-handoff
@@ -96,6 +109,23 @@ class BrowserSignInComposeTest : NotesComposeTest() {
     fun creatingAnAccountDoesntOfferIt() {
         rule.setContent { EnsydoTheme { Column { SignInBody(UiState(signingUp = true), onBrowser = {}) { _, _, _ -> } } } }
         rule.onNodeWithTag("signin-browser").assertDoesNotExist()
+        rule.onNodeWithTag("signin-more").assertDoesNotExist()
+    }
+
+    /** While the browser is asked, its page says what to do there, and opens it again. */
+    // @feature:account.app-handoff
+    @Test
+    fun itsPageOpensTheBrowserAgainAndSaysWhatWentWrong() {
+        val taps = mutableListOf<String>()
+        var state by mutableStateOf(UiState(browserAsked = true))
+        rule.setContent { EnsydoTheme { BrowserBody(state, onAgain = { taps += "again" }, onBack = { taps += "back" }) } }
+        rule.onNodeWithTag("signin-browser-again").performClick()
+        rule.onNodeWithTag("page-back").performClick()
+        assertEquals(listOf("again", "back"), taps)
+        state = state.copy(signInError = "handoff_expired")
+        rule.onNodeWithText("That sign-in expired. Try again.").assertIsDisplayed()
+        state = state.copy(signInError = null, signingIn = true)
+        rule.onNodeWithTag("signin-browser-again").assertIsNotEnabled()
     }
 
     // @feature:account.app-handoff

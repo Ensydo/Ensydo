@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.ui
 
 import android.os.SystemClock
 import androidx.activity.BackEventCompat
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
@@ -24,6 +25,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -50,16 +53,22 @@ private const val PEEK = 0.4f
  * take the last one off the stack) slides it out again, and the back gesture pulls it along. The
  * sheet's height goes with it, in the same time. On the first page back is the sheet's own. A page
  * under another one keeps its scroll and its fields. Reduced motion: the pages change at once.
+ * The sign-in's whole pages move by it too ([full], SignInPages).
  */
 @Composable
 fun <P : Enum<P>> SheetPages(
     stack: List<P>,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** What the pages lie on. */
+    fill: Color = LocalColors.current.popover,
+    /** Each page is as tall as there is room (the whole screen), not as its content. */
+    full: Boolean = false,
+    /** Back does nothing just now (the page waits for an answer, or has to be finished). */
+    held: Boolean = false,
     page: @Composable ColumnScope.(P) -> Unit,
 ) {
     val motion = LocalMotion.current
-    val fill = LocalColors.current.popover
     val at = remember { SeekableTransitionState(stack) }
     val kept = rememberSaveableStateHolder()
     val scope = rememberCoroutineScope()
@@ -99,7 +108,8 @@ fun <P : Enum<P>> SheetPages(
         forget(from, stack)
         if (slides != null) slid.done(top)
     }
-    PredictiveBackHandler(enabled = stack.size > 1) { progress ->
+    BackHandler(enabled = held) {}
+    PredictiveBackHandler(enabled = stack.size > 1 && !held) { progress ->
         val top = now
         val under = top.dropLast(1)
         settling[0]?.cancel()
@@ -151,7 +161,7 @@ fun <P : Enum<P>> SheetPages(
         }
     }
     rememberTransition(at, label = "sheet-pages").AnimatedContent(
-        modifier = modifier.fillMaxWidth(),
+        modifier = if (full) modifier.fillMaxSize() else modifier.fillMaxWidth(),
         contentKey = { key(it) },
         transitionSpec = {
             // Linear here: the curve is the seek's own, so a gesture and its end run on one line.
@@ -184,7 +194,7 @@ fun <P : Enum<P>> SheetPages(
         },
     ) { s ->
         kept.SaveableStateProvider(key(s)) {
-            Column(Modifier.fillMaxWidth().then(style?.takeIf { it.slides }?.let { Modifier.slidden(slid, s, it, fill) } ?: Modifier.background(fill))) { page(s.last()) }
+            Column((if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).then(style?.takeIf { it.slides }?.let { Modifier.slidden(slid, s, it, fill) } ?: Modifier.background(fill))) { page(s.last()) }
         }
     }
 }
