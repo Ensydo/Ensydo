@@ -8,10 +8,6 @@ what cost: [e2ee-features.md](e2ee-features.md).
 - **A push relay for self-hosted servers.** Only a server with the Firebase key can wake the Play
   build through FCM; self-hosted servers fall back to UnifiedPush or periodic sync
   ([apps/android/README.md](../apps/android/README.md)).
-- **Read-only list members.** Today every member of a shared list can edit; only share links are
-  view-only. A `viewer` role would be enforced by the server on pushes, as it already is for
-  profile spaces. A viewer still holds the list key, so be honest that read-only is a policy, not
-  cryptography.
 - **Organisations and teams:** an org key wrapped for each member, list keys wrapped with the org
   key. Billing accounts already allow for teams, but nothing creates one. Admin-driven account
   recovery is a separate, big decision.

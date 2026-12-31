@@ -124,6 +124,12 @@ sequenceDiagram
   Note over B: opens it with his secret key,<br/>keeps the list key in his key records
 ```
 
+**Someone who can only look holds the key too.** They need it to read the list, so what keeps them
+from changing it is the server, which refuses their changes, and not the encryption. Making a member
+someone who can only look makes no new key for that reason alone: they keep reading. A server that
+works with them could let a change of theirs through, and the others' devices couldn't tell. To shut
+someone out of what comes next, remove them: that makes a new key.
+
 **A link that only reads.** A list's owner can make one link that opens the list read-only in any
 browser, without an account. The part after the `#` is a secret the browser never sends: it opens
 a small blob holding the list's keys, sealed on the owner's device. The server keeps the blob and a

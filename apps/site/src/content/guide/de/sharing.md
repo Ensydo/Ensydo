@@ -38,11 +38,18 @@ sie verschiebt.
 
 ## Wer was darf
 
-Eine geteilte Liste hat einen **Besitzer** und beliebig viele Mitglieder (**Kann bearbeiten**):
+Eine geteilte Liste hat einen **Besitzer** und beliebig viele Mitglieder. Für jedes wählst du im
+Teilen-Dialog eins von beiden, vor dem Hinzufügen oder später:
 
-- Mitglieder legen Aufgaben an, ändern, erledigen und löschen sie, kommentieren und laden weitere
+- **Kann ändern:** legt Aufgaben an, ändert, erledigt und löscht sie, kommentiert und lädt weitere
   Leute ein.
-- Nur der Besitzer entfernt Mitglieder, schaltet den Ansichtslink an oder aus, löscht die Liste und
+- **Kann ansehen:** sieht alles in der Liste, auch Kommentare und Dateien, und kann nichts ändern.
+  Ihre Aufgaben stehen bei der Person nicht in Heute und erinnern sie nicht.
+
+Darf jemand nur noch ansehen, der offline gerade etwas geändert hat, bleibt das nicht Gesendete unter
+**Verlauf › Entwürfe** erhalten; die Liste ist dann wieder so, wie alle anderen sie haben.
+
+- Nur der Besitzer legt fest, wer ändern und wer ansehen kann, entfernt Mitglieder, schaltet den Ansichtslink an oder aus, löscht die Liste und
   gibt sie mit **Zum Besitzer machen** an jemand anderen ab (der bisherige Besitzer bleibt als
   Mitglied dabei).
 
@@ -86,6 +93,8 @@ Schlüssel.
 
 ## Teilen und Verschlüsselung
 
+- Wer nur ansehen kann, hat trotzdem den Schlüssel der Liste, sonst könnte die Person sie nicht
+  lesen. Ihre Änderungen weist der Server ab; die Verschlüsselung allein täte es nicht.
 - Dein Gerät sperrt den Schlüssel der Liste für jedes Mitglied mit dessen eigenem Schlüssel, und
   der Server reicht ihn nur weiter. Er kann weder die Liste noch ihren Namen lesen, noch wer was
   zugewiesen hat.

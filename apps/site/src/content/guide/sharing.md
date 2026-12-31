@@ -34,10 +34,17 @@ area is shared with everyone in it; Ensydo asks before it moves.
 
 ## Who can do what
 
-A shared list has one **Owner** and any number of members, who **Can edit**:
+A shared list has one **Owner** and any number of members. For each of them, pick
+one of two in the share dialog, before you add them or later:
 
-- Members add, change, complete and delete tasks, comment, and invite more people.
-- Only the owner removes members, turns the view link on or off, deletes the list, and hands it to
+- **Can change:** they add, change, complete and delete tasks, comment, and invite more people.
+- **Can look:** they see everything in the list, its comments and files too, and can't change it.
+  Its tasks stay out of their Today and don't remind them.
+
+If you let someone only look who was still changing things offline, what hadn't been sent is kept in
+their **History › Drafts**; the list goes back to how everyone else has it.
+
+- Only the owner says who can change and who can look, removes members, turns the view link on or off, deletes the list, and hands it to
   someone else with **Make owner** (the old owner stays on as a member).
 
 ## Assigning tasks
@@ -74,6 +81,8 @@ anyone you send it to can read the list: share it like a key.
 
 ## Sharing and encryption
 
+- Someone who can only look holds the list's key, or they couldn't read it. The server refuses their
+  changes; the encryption alone wouldn't.
 - Your device locks the list's key for each member with their own key, and the server only passes
   it on. It can't read the list, its name or who is assigned what.
 - What the server does know: the members' email addresses, who is in which list, and how much is
