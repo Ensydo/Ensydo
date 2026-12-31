@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -29,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -44,6 +42,7 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.MenuRow
+import com.ensydo.nativeapp.ui.TextInput
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ListFilter
@@ -189,12 +188,11 @@ fun PageFilterField(filter: PageFilter, modifier: Modifier = Modifier) {
         Ico(LucidePaths.ListFilter, c.mutedForeground, 18.dp)
         Box(Modifier.weight(1f).padding(vertical = 11.dp)) {
             if (filter.text.isEmpty()) Txt(stringResource(R.string.filter_tasks), Type.input, c.mutedForeground, maxLines = 1)
-            BasicTextField(
+            TextInput(
                 value = filter.text,
                 onValueChange = filter::type,
                 singleLine = true,
                 textStyle = Type.input.copy(color = c.foreground),
-                cursorBrush = SolidColor(c.primary),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search),
                 // Enter: the keyboard goes, the filter stays (the web's blur).
                 keyboardActions = KeyboardActions(onSearch = {

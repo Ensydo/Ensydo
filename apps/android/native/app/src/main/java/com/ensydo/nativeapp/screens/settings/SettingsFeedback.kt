@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,7 +22,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,6 +57,7 @@ import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextAction
+import com.ensydo.nativeapp.ui.TextInput
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
@@ -265,11 +264,10 @@ internal fun maskEmail(email: String): String {
 @Composable
 internal fun FeedbackText(value: String, onChange: (String) -> Unit, hint: String, tag: String, min: Dp, modifier: Modifier = Modifier, max: Dp = Dp.Unspecified) {
     val c = LocalColors.current
-    BasicTextField(
+    TextInput(
         value = value,
         onValueChange = onChange,
         textStyle = Type.input.copy(color = c.foreground),
-        cursorBrush = SolidColor(c.primary),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
         modifier = modifier.fillMaxWidth().heightIn(min = min, max = max).tabLeaves().testTag(tag).semantics { contentDescription = hint },
         decorationBox = { field ->
