@@ -3346,6 +3346,53 @@ fn a_restored_file_goes_along_with_its_task_to_another_list() {
 // @feature:backup.include-attachments
 #[cfg(feature = "screens")]
 #[test]
+fn a_file_a_restore_could_not_upload_goes_up_after_a_later_sync() {
+    // Attached just before the backup, so nothing about its age puts it on the list (VYhfcewm).
+    // Offline, refused, and with trouble at the server: the last answer (0: not even tried).
+    // Or cancelled in between.
+    for (status, waits, cancel) in [
+        (0, vec![], false),
+        (413, vec![], false),
+        (503, vec![1_000, 4_000, 15_000], false),
+        (503, vec![1_000], true),
+    ] {
+        let (mut w, id) = with_file();
+        restore_file(&mut w, &id, USER, TASK, status != 0, &[]);
+        for ms in waits {
+            w.upload(status, b"");
+            if cancel {
+                w.cancel("r1");
+            }
+            w.wait(ms);
+        }
+        if status != 0 && !cancel {
+            w.upload(status, b"");
+        }
+        w.flow_outcome();
+        w.files.clear();
+        w.uploads.clear();
+        w.restore_files();
+        w.expect_missing(&[&id]);
+        w.upload(204, b"");
+        assert_eq!(restored(w.flow_outcome()), (1, 0), "{status}");
+        assert_eq!(w.uploads, vec![b"sealed".to_vec()]);
+        // Once.
+        w.files.clear();
+        w.restore_files();
+        assert!(w.open.is_empty(), "{:?}", w.open);
+    }
+    // One that went up isn't looked for.
+    let (mut w, id) = with_file();
+    restore_file(&mut w, &id, USER, TASK, true, &[]);
+    w.upload(200, b"");
+    w.files.clear();
+    w.restore_files();
+    assert!(w.open.is_empty(), "{:?}", w.open);
+}
+
+// @feature:backup.include-attachments
+#[cfg(feature = "screens")]
+#[test]
 fn a_restore_leaves_the_copy_kept_here_and_uploads_that_one() {
     // A damaged or altered zip must not replace the good copy: in a local profile it's the
     // only one.

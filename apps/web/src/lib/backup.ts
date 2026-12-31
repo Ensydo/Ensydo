@@ -505,6 +505,13 @@ export async function readHead(file: Blob): Promise<BackupHead> {
 export const backupKey = (manifest: BackupManifest, recoveryKey: string) =>
   openBackupKey(manifest, recoveryKey);
 
+/**
+ * A restored file the server didn't get: `restoreFiles` uploads the copy kept here after a later
+ * sync, however new the file is. (Not being able to note that, a full disk say, stops nothing.)
+ */
+const lookLater = (engine: SyncEngine, f: { space: string; id: string; item: string }) =>
+  engine.lookForFile(f.space, f.id, f.item).catch(() => {});
+
 export interface Restored {
   restored: number;
   unchanged: number;
@@ -585,6 +592,7 @@ export async function restoreFrom(
         if (err instanceof HttpError && err.status === 409) out.files++;
         else {
           out.failedFiles++;
+          await lookLater(engine, f);
           // (One too big for what's left on this device says nothing about the next.)
           if (!(err instanceof HttpError) && !storageFull(err)) reachable = false;
         }
@@ -626,6 +634,7 @@ export async function uploadMissing(
         if (err instanceof HttpError && err.status === 409) out.uploaded++;
         else {
           out.failed++;
+          await lookLater(engine, ref);
           if (!(err instanceof HttpError)) reachable = false;
         }
       }

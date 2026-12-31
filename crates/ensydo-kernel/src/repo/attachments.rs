@@ -680,14 +680,28 @@ pub async fn restore_files_with<St: StorageAdapter, T: Transport, Sh: Shell>(
     if !restart && checks.is_empty() {
         return Ok(None);
     }
-    let refs = attachment_refs(&engine.storage.all().await?);
+    let records = engine.storage.all().await?;
+    let refs = attachment_refs(&records);
+    // Of a record the server hasn't got yet: it may not know its list either, and then names no
+    // file of it as missing. They stay on the list, too.
+    let unsent: IndexSet<&str> = records
+        .iter()
+        .filter(|r| r.seq == 0)
+        .map(|r| r.id.as_str())
+        .collect();
+    let unsent: IndexSet<&str> = refs
+        .iter()
+        .filter(|r| unsent.contains(r.item.as_str()))
+        .map(|r| r.id.as_str())
+        .collect();
     // A move puts its files on the list before it writes their record: those stay on it.
     let waits = |c: &FileCheck| {
-        c.since
-            .is_some_and(|at| at.abs_diff(engine.wall()) < FILE_WAIT_MS)
-            && !refs
-                .iter()
-                .any(|r| r.id == c.file.id && r.space == c.file.space)
+        unsent.contains(c.file.id.as_str())
+            || c.since
+                .is_some_and(|at| at.abs_diff(engine.wall()) < FILE_WAIT_MS)
+                && !refs
+                    .iter()
+                    .any(|r| r.id == c.file.id && r.space == c.file.space)
     };
     let done: Vec<FileRef> = checks
         .iter()
