@@ -73,6 +73,8 @@ describe('the inspection steps', () => {
     "act ''",
     'keys',
     'keys some',
+    'hidden',
+    'back signed-in twice',
     'fly',
   ])('refuses %s', (step) => {
     expect(python('words.py', file(step)).status).toBe(1);

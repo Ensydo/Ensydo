@@ -44,11 +44,19 @@ wait 800
 back
 wait 1500
 shot cover
+# (On Android 11 the buttons `turn` adds start the activity again, which asks once more: a no again.
+# Nothing of the app may show either way.)
 turn side
 wait 2500
+hidden signed-in
+back app-lock-unlock
+hidden signed-in
 shot cover-side
 turn upright
 wait 2500
+hidden signed-in
+back app-lock-unlock
+hidden signed-in
 tap app-lock-unlock
 wait 2000
 type "1234"
