@@ -137,6 +137,16 @@ pub enum Call {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         undid: Option<u64>,
     },
+    /// An edit, a delete or its Undo of a comment ([`crate::features::comments::Event`]) that
+    /// failed: nothing was written. One that didn't fail ends as a [`Call::Batch`] (`screens`
+    /// feature).
+    #[cfg(feature = "screens")]
+    Comment {
+        /// The comment, as it was asked for.
+        id: String,
+        /// What was asked.
+        change: crate::features::comments::Change,
+    },
     /// [`crate::features::routine::Event::Checkin`] (`screens` feature).
     #[cfg(feature = "screens")]
     Checkin {

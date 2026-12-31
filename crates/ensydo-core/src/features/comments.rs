@@ -7,7 +7,9 @@
 //! the records it wrote (the comment, or the task's read mark), so the screens read them again,
 //! then [`SyncOp::PushSoon`] when it wrote. Nothing written is no error: an empty comment, an
 //! edit that changes nothing, someone else's comment, a mark already that far. A comment that
-//! can't be found is one ([`GONE`]): the shell says that nothing was changed.
+//! can't be found is one ([`GONE`]): the shell says that nothing was changed. An edit, a delete or
+//! its Undo that fails ends as [`Call::Comment`] instead, which names the comment: the shell takes
+//! back what it said of that one.
 //!
 //! Files with a comment need the server first (uploads): not here yet. The unsent comment isn't a
 //! record: the screens keep it on the device (`screens::comment_drafts`, the web's
@@ -24,6 +26,7 @@ use ensydo_kernel::repo::comments::{
 use ensydo_kernel::repo::gone::id_here;
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::marks::{mark_read, set_follow};
+use ensydo_kernel::sync::engine::EngineError;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -46,6 +49,21 @@ pub struct Written {
 /// The error of an edit, a delete or its Undo whose comment isn't there, nor on its task where that
 /// was moved to (or can't be told from others written at the same moment). Nothing was written.
 pub const GONE: &str = "comment_gone";
+
+/// How often a change looks for its comment again when that went just before the write.
+const LOOKS: usize = 5;
+
+/// What was asked of a comment ([`Call::Comment`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Change {
+    /// [`Event::Edit`]
+    Edit,
+    /// [`Event::Delete`]
+    Delete,
+    /// [`Event::Restore`]
+    Restore,
+}
 
 /// What the shell asks of this feature.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,19 +175,30 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
             Err(e) => (Vec::new(), Some(e)),
         };
         let pushes = !wrote.is_empty();
-        let mut out = vec![Effect::Sync(SyncOp::Done {
-            call: Call::Batch {
+        let call = match asked_of(&event) {
+            Some((change, id)) if error.is_some() => Call::Comment { id, change },
+            _ => Call::Batch {
                 ids: wrote,
                 undo: None,
                 undid: None,
             },
-            error,
-        })];
+        };
+        let mut out = vec![Effect::Sync(SyncOp::Done { call, error })];
         if pushes {
             out.push(Effect::Sync(SyncOp::PushSoon));
         }
         out
     });
+}
+
+/// The change an [`Event`] asks of a comment that's there, and the ID it was asked under.
+fn asked_of(event: &Event) -> Option<(Change, String)> {
+    match event {
+        Event::Edit { id, .. } => Some((Change::Edit, id.clone())),
+        Event::Delete { id, .. } => Some((Change::Delete, id.clone())),
+        Event::Restore { id, .. } => Some((Change::Restore, id.clone())),
+        Event::Add { .. } | Event::Follow { .. } | Event::MarkRead { .. } => None,
+    }
 }
 
 /// Record `id`'s fields when it's a record of `kind` (deleted ones too).
@@ -193,25 +222,43 @@ async fn own(
     was: Option<&str>,
 ) -> Result<Option<(String, Obj)>, String> {
     let me = engine.personal_space();
-    let id = match on {
-        Some(on) => comment_here(engine, id, &on.task_id, me, &on.created_at, was)
-            .await
-            .map_err(|e| e.to_string())?,
-        None => Some(id.to_owned()),
-    };
-    let there = match id {
-        Some(id) => fields(engine, &id, "comment").await?.map(|c| (id, c)),
-        None => None,
-    };
-    let (id, c) = there.ok_or_else(|| GONE.to_owned())?;
-    let mine = c.get("author").and_then(Value::as_str) == Some(me);
-    Ok(mine.then_some((id, c)))
+    // Again when it went between finding and reading it.
+    for _ in 0..LOOKS {
+        let there = match on {
+            Some(on) => comment_here(engine, id, &on.task_id, me, &on.created_at, was)
+                .await
+                .map_err(|e| e.to_string())?,
+            None => Some(id.to_owned()),
+        };
+        let Some(there) = there else { break };
+        if let Some(c) = fields(engine, &there, "comment").await? {
+            let mine = c.get("author").and_then(Value::as_str) == Some(me);
+            return Ok(mine.then_some((there, c)));
+        }
+    }
+    Err(GONE.to_owned())
+}
+
+/// How a change of comment `id` ended; none when the comment went before the write (a sync brought
+/// its task's move): nothing was written, and it's to be looked for again.
+async fn ended(
+    engine: &Engine,
+    id: String,
+    done: Result<(), EngineError>,
+) -> Option<Result<Vec<String>, String>> {
+    match done {
+        Ok(()) => Some(Ok(vec![id])),
+        Err(e) => match engine.storage.get(&id).await {
+            Ok(None) => None,
+            _ => Some(Err(e.to_string())),
+        },
+    }
 }
 
 /// The engine task: the records it wrote.
 async fn run(engine: &Rc<Engine>, event: &Event) -> Result<Vec<String>, String> {
     let engine = engine.as_ref();
-    let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
+    let err = |e: EngineError| e.to_string();
     #[expect(
         clippy::cast_precision_loss,
         reason = "ms since 1970 fit an f64 exactly"
@@ -250,38 +297,41 @@ async fn run(engine: &Rc<Engine>, event: &Event) -> Result<Vec<String>, String> 
             if was.as_deref().is_some_and(|w| w.trim() == body) {
                 return Ok(Vec::new());
             }
-            let Some((id, old)) = own(engine, id, on.as_ref(), was.as_deref()).await? else {
-                return Ok(Vec::new());
-            };
-            if body.is_empty() || old.get("body").and_then(Value::as_str) == Some(body) {
-                return Ok(Vec::new());
+            for _ in 0..LOOKS {
+                let Some((id, old)) = own(engine, id, on.as_ref(), was.as_deref()).await? else {
+                    return Ok(Vec::new());
+                };
+                if body.is_empty() || old.get("body").and_then(Value::as_str) == Some(body) {
+                    return Ok(Vec::new());
+                }
+                let at = json!(stamp(*now)?);
+                let done = edit_comment(engine, &id, json!(body), at, was.as_deref()).await;
+                if let Some(end) = ended(engine, id, done).await {
+                    return end;
+                }
             }
-            edit_comment(
-                engine,
-                &id,
-                json!(body),
-                json!(stamp(*now)?),
-                was.as_deref(),
-            )
-            .await
-            .map_err(err)?;
-            Ok(vec![id])
+            Err(GONE.to_owned())
         }
         Event::Delete { now, id, was, on } | Event::Restore { now, id, was, on } => {
-            let Some((id, old)) = own(engine, id, on.as_ref(), was.as_deref()).await? else {
-                return Ok(Vec::new());
-            };
             let deleting = matches!(event, Event::Delete { .. });
-            if truthy(old.get("deletedAt")) == deleting {
-                return Ok(Vec::new());
-            }
             let at = if deleting {
                 json!(stamp(*now)?)
             } else {
                 Value::Null
             };
-            delete_comment(engine, &id, at).await.map_err(err)?;
-            Ok(vec![id])
+            for _ in 0..LOOKS {
+                let Some((id, old)) = own(engine, id, on.as_ref(), was.as_deref()).await? else {
+                    return Ok(Vec::new());
+                };
+                if truthy(old.get("deletedAt")) == deleting {
+                    return Ok(Vec::new());
+                }
+                let done = delete_comment(engine, &id, at.clone()).await;
+                if let Some(end) = ended(engine, id, done).await {
+                    return end;
+                }
+            }
+            Err(GONE.to_owned())
         }
         Event::Follow { task_id, on, .. } => {
             set_follow(engine, task_id, &json!(on)).await.map_err(err)?;

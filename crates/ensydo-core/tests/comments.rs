@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use ensydo_core::features::batch::Event as BatchEvent;
-use ensydo_core::features::comments::{Event as CommentsEvent, GONE, Written};
+use ensydo_core::features::comments::{Change, Event as CommentsEvent, GONE, Written};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::search::AgoUnit;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
@@ -143,21 +143,26 @@ impl World {
     /// Answers what's asked, the first asked first; or, `last_first`, the last asked first.
     fn settle_from(&mut self, last_first: bool) {
         while !self.open.is_empty() {
-            let r = if last_first {
-                self.open.pop().unwrap()
-            } else {
-                self.open.remove(0)
-            };
-            let answer = match &r.effect {
-                Effect::Storage(op) => self.store(op),
-                other => panic!("not a storage request: {other:?}"),
-            };
-            let requests = self
-                .core
-                .resolve_at(r.id.unwrap(), self.now, answer)
-                .unwrap();
-            self.take(requests);
+            self.answer(last_first);
         }
+    }
+
+    /// Answers one request that's open, the first asked or the last.
+    fn answer(&mut self, last: bool) {
+        let r = if last {
+            self.open.pop().unwrap()
+        } else {
+            self.open.remove(0)
+        };
+        let answer = match &r.effect {
+            Effect::Storage(op) => self.store(op),
+            other => panic!("not a storage request: {other:?}"),
+        };
+        let requests = self
+            .core
+            .resolve_at(r.id.unwrap(), self.now, answer)
+            .unwrap();
+        self.take(requests);
     }
 
     /// The store: each op in one transaction.
@@ -356,16 +361,15 @@ fn wrote(notes: &[SyncOp]) -> Vec<String> {
     }
 }
 
-/// Whether a comments call ended with [`GONE`], nothing written.
-fn gone(notes: &[SyncOp]) -> bool {
-    let said = matches!(
-        notes.first(),
+/// The comment and the change that ended with [`GONE`], nothing written.
+fn gone(notes: &[SyncOp]) -> Option<(&str, Change)> {
+    match notes.first() {
         Some(SyncOp::Done {
-            call: Call::Batch { ids, .. },
+            call: Call::Comment { id, change },
             error: Some(e),
-        }) if ids.is_empty() && e == GONE
-    );
-    said && !pushes(notes)
+        }) if e == GONE && !pushes(notes) => Some((id, *change)),
+        _ => None,
+    }
 }
 
 /// Whether the call asked for a push.
@@ -765,7 +769,10 @@ fn an_edit_of_a_comment_whose_task_has_just_moved_reaches_it() {
             was: was.map(str::to_owned),
             on: on(twice),
         };
-        assert!(gone(&w.comments(delete("c4", None))));
+        assert_eq!(
+            gone(&w.comments(delete("c4", None))),
+            Some(("c4", Change::Delete))
+        );
         let notes = w.comments(delete("c5", Some("another")));
         assert_eq!(wrote(&notes), vec![fifth.clone()]);
         assert!(w.fields(&fifth)["deletedAt"].is_string());
@@ -780,18 +787,88 @@ fn an_edit_of_a_comment_whose_task_has_just_moved_reaches_it() {
         assert!(w.fields(&fifth)["deletedAt"].is_null());
         assert_eq!(wrote(&w.comments(edit("c4", on(twice)))), vec![fourth]);
         // One that's nowhere is said to be: someone else's of that moment stays as it was.
-        assert!(gone(
-            &w.comments(edit("c9", on("2026-12-16T08:00:00.000Z")))
-        ));
-        assert!(gone(&w.comments(edit("c9", None))));
-        assert!(gone(&w.comments(CommentsEvent::Restore {
+        for on in [on("2026-12-16T08:00:00.000Z"), None] {
+            let notes = w.comments(edit("c9", on));
+            assert_eq!(gone(&notes), Some(("c9", Change::Edit)));
+        }
+        let notes = w.comments(CommentsEvent::Restore {
             now: NOON,
             id: "c9".into(),
             was: None,
             on: None,
-        })));
+        });
+        assert_eq!(gone(&notes), Some(("c9", Change::Restore)));
         find(&w, "u2", at, "from u2");
         assert!(!w.records.contains_key("c1"));
+    }
+}
+
+/// A sync brings the task's move while the change runs: whenever that is, the change is on the
+/// comment where it is now.
+// @feature:comments.reply-edit-delete
+#[test]
+fn a_comment_that_moves_while_it_is_changed_is_changed_where_it_went() {
+    let at = "2026-12-16T10:00:00.000Z";
+    let before = || {
+        world(&[
+            comment("c1", "u1", at),
+            record("l2", "l2", "list", &json!({ "name": "l2", "order": "a1" })),
+        ])
+    };
+    let mut w = before();
+    w.event(Event::Batch(BatchEvent::Move {
+        now: NOON,
+        ids: vec!["t1".into()],
+        list_id: "l2".into(),
+        section: None,
+        notebook: false,
+        members: None,
+    }));
+    w.settle();
+    let after = w.records.clone();
+    let there = w.ids("comment").remove(0);
+    let on = || {
+        Some(Written {
+            task_id: "t1".into(),
+            created_at: at.into(),
+        })
+    };
+    let edit = CommentsEvent::Edit {
+        now: NOON,
+        id: "c1".into(),
+        body: "Oat milk".into(),
+        was: Some("from u1".into()),
+        on: on(),
+    };
+    let delete = CommentsEvent::Delete {
+        now: NOON,
+        id: "c1".into(),
+        was: Some("from u1".into()),
+        on: on(),
+    };
+    for (event, field) in [(edit, "body"), (delete, "deletedAt")] {
+        // After each of its requests to the store, up to its write.
+        let mut answered = 0;
+        loop {
+            let mut w = before();
+            let was = w.fields("c1");
+            w.notes.clear();
+            w.event(Event::Comments(event.clone()));
+            for _ in 0..answered {
+                w.answer(false);
+            }
+            if w.fields("c1") != was {
+                break;
+            }
+            w.records.clone_from(&after);
+            w.settle();
+            assert_eq!(wrote(&w.notes), vec![there.clone()], "after {answered}");
+            assert!(w.fields(&there)[field].is_string(), "after {answered}");
+            assert_ne!(w.fields(&there)[field], was[field], "after {answered}");
+            assert!(!w.records.contains_key("c1"));
+            answered += 1;
+        }
+        assert!(answered > 1);
     }
 }
 
