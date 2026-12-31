@@ -300,7 +300,7 @@ class LockHostTest {
         a.lock.screenOff()
         settle()
         val late = Dialog(a).apply { setContentView(View(a)); show() }
-        a.host.focusChanged()
+        a.host.focusChanged(false)
         assertEquals(listOf(View.INVISIBLE, View.INVISIBLE), listOf(open, late).map { it.window!!.decorView.visibility })
         fun secret() = listOf(open, late).map { (it.window!!.decorView.layoutParams as WindowManager.LayoutParams).flags and FLAG_SECURE != 0 }
         assertEquals(listOf(true, true), secret())
@@ -366,6 +366,18 @@ class LockHostTest {
         a.answers(a.page(), Activity.RESULT_CANCELED)
         until { !a.host.control.state.value.busy }
         assertEquals(LockSetting(), a.lock.setting.value)
+    }
+
+    @Test
+    fun aPinSetBesideTheAppInSplitScreenIsSeen() {
+        phoneLock(false)
+        val a = start(null).get()
+        assertEquals(false, a.host.control.state.value.secure)
+        phoneLock(true)
+        // (Never paused: only the window's focus went and came.)
+        a.host.focusChanged(false)
+        a.host.focusChanged(true)
+        until { a.host.control.state.value.secure == true }
     }
 
     @Test

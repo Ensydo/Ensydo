@@ -477,7 +477,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!moving) lockHost.focusChanged()
+        if (!moving) lockHost.focusChanged(hasFocus)
     }
 
     /** Every camera, picker and scanner is started by here, the ones Compose's launchers ask for too: the lock gives their way back some time. */
