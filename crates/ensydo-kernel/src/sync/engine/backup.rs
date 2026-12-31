@@ -1008,7 +1008,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         taken.insert(id.to_owned());
                         return Ok(None);
                     }
-                    match restore_one(cur, &next.space_id, &next.key_id, &next.payload, id) {
+                    match restore_one(self, cur, &next.space_id, &next.key_id, &next.payload, id) {
                         Ok(Some(mut next)) => {
                             changed.insert(id.to_owned());
                             // The server may still have it in the trash: merged with that, it

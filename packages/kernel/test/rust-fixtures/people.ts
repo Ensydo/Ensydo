@@ -185,7 +185,7 @@ export const peopleFixtures: Fixture[] = [
           },
         },
       },
-      broughtAt: { body: { t: hlc(47), fields: { at: hlc(46) } } },
+      broughtAt: { body: { t: hlc(47), fields: { at: hlc(46), over: hlc(45) } } },
       via: 'mcp',
     },
   }),

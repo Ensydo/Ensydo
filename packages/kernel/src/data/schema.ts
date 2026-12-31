@@ -228,9 +228,10 @@ export const ChecklistEntrySchema = stamped({
 
 /**
  * When a value brought over to a moved task was written: `t` is the time it got in the copy, and it
- * holds as long as the value has that one (moved.rs `brought`).
+ * holds as long as the value has that one (moved.rs `brought`). `over`: when the value it replaced
+ * there was written (moved/later.rs).
  */
-export const BroughtEntrySchema = stamped({ at: v.string() });
+export const BroughtEntrySchema = stamped({ at: v.string(), over: v.optional(v.string()) });
 
 /** How many former IDs a moved task or routine keeps (the oldest go first) */
 export const MAX_FORMER_IDS = 50;
