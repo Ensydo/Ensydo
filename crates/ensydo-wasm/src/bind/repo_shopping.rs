@@ -20,9 +20,11 @@ pub fn set_shopping_words(engine: &SyncEngineJs, words: &str, german: bool) {
 #[wasm_bindgen(js_name = "repo_shopping__sortShopping")]
 pub fn sort_shopping(engine: &SyncEngineJs, list_id: Option<String>) -> js_sys::Promise {
     run(engine, |e| async move {
-        let n = shopping::sort_shopping(&e, list_id.as_deref())
-            .await
-            .map_err(on(&e))?;
+        let n = match &list_id {
+            Some(id) => shopping::sort_list(&e, id).await,
+            None => shopping::sort_shopping(&e).await,
+        }
+        .map_err(on(&e))?;
         #[expect(
             clippy::cast_precision_loss,
             reason = "a count of records, far below 2^53"
