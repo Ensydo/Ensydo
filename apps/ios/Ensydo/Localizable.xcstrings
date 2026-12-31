@@ -17851,6 +17851,16 @@
         }
       }
     },
+    "This comment couldn’t be found. Nothing was changed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Kommentar wurde nicht gefunden. Es wurde nichts geändert."
+          }
+        }
+      }
+    },
     "This device": {
       "localizations": {
         "de": {

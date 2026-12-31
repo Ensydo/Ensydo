@@ -23,7 +23,7 @@ struct CommentsView: View {
         .accessibilityAddTraits(.isHeader)
       ForEach(card.comments) { comment in
         CommentRow(
-          comment: comment, task: card.code, linked: card.linked,
+          comment: comment, on: card.id, task: card.code, linked: card.linked,
           new: comment.unread || fresh.contains(comment.id))
       }
       Composer(card: card, writing: writing)
@@ -39,6 +39,8 @@ struct CommentsView: View {
 
 private struct CommentRow: View {
   let comment: TaskCard.Comment
+  /// The task it's on.
+  let on: String
   /// The task's code, for a link to it.
   let task: String
   let linked: [LinkedTask]
@@ -111,7 +113,7 @@ private struct CommentRow: View {
         } label: {
           Label { Text("Edit comment") } icon: { Icon.edit.image() }
         }
-        Button(role: .destructive) { session.deleteComment(comment.id) } label: {
+        Button(role: .destructive) { session.delete(comment, on: on) } label: {
           Label { Text("Delete comment") } icon: { Icon.trash.image() }
         }
       }
@@ -142,7 +144,7 @@ private struct CommentRow: View {
           .frame(minWidth: 44, minHeight: 44).padding(.horizontal, 8)
         Button("Save") {
           if let was = edited?.over, let text = edited?.take(cleaned: Typed.trimmed) {
-            session.edit(comment, text, over: was)
+            session.edit(comment, on: on, text, over: was)
           }
           edited = nil
         }

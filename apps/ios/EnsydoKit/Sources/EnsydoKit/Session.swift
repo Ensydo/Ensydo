@@ -103,7 +103,7 @@ public struct Undoable: Hashable, Sendable {
   public private(set) var restored: String?
 
   enum Lost: Hashable, Sendable {
-    case comment(String)
+    case comment(TaskCard.Comment, task: String)
     case file(String, item: String)
     case calendar(String)
     /// A line of a task's checklist.
@@ -2031,7 +2031,7 @@ public final class Session {
     if done.kind == "startHidden" { return first.show() }
     if let left = done.guide { return guide.resume(left) }
     switch done.lost {
-    case .comment(let id): return restoreComment(id)
+    case .comment(let comment, let task): return restore(comment, on: task)
     case .line(let line, let task):
       return send("checklist", "restore", ["id": .string(task), "line": .string(line)])
     case .file(let id, let item): return files.restore(id, to: item)
@@ -2593,6 +2593,8 @@ public final class Session {
         if Self.sessionGone.contains(where: error.contains) {
           if name != "sync" { askWhetherEnded() }
         } else if !Self.quiet.contains(name) {
+          // The comment that was to be deleted is nowhere: that's said instead.
+          if error == "comment_gone", case .comment = undoable?.lost { undoable = nil }
           problem = error
         }
       } else if name == "guide" {

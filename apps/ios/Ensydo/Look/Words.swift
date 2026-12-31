@@ -338,6 +338,8 @@ enum Words {
         localized:
           "The app can’t save backups to your folder any more: it was deleted, or the app’s access to it was taken away. Choose a folder again in Settings › Backup & export."
       )
+    case "comment_gone":
+      String(localized: "This comment couldn’t be found. Nothing was changed.")
     case "shared_unreadable": String(localized: "What you shared couldn’t be read.")
     case "shared_kept":
       String(localized: "Something you shared couldn’t be added. Ensydo tries again later.")
