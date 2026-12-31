@@ -428,12 +428,17 @@ public final class Finder {
 public final class RoutinesModel {
   public private(set) var page: RoutinesPage?
   @ObservationIgnored private let hub: ScreenHub
+  @ObservationIgnored private weak var screen: ScreenModel<RoutinesPage>?
 
   public init(_ hub: ScreenHub) { self.hub = hub }
+
+  /// As a screen's `written`.
+  public func written() async { await screen?.written() }
 
   /// Until it's cancelled: in a `.task(id:)` of the look and the switches.
   public func run(_ look: RoutinesPage.Look, _ switches: RoutineSwitches = .init()) async {
     let screen = ScreenModel<RoutinesPage>(.routines(look, switches), hub)
+    self.screen = screen
     screen.onModel = { [weak self] in self?.page = $0 }
     await screen.run()
   }
