@@ -38,9 +38,26 @@ fn hlc_at(ms: u64) -> String {
 /// `device`: newer than the value it replaces, older than any edit since.
 pub(super) fn just_after(previous: &str, device: &str) -> Result<String> {
     if previous.is_empty() {
-        return Ok(["000000001000", device].concat()); // One ms in, counter 0.
+        return Ok(format_hlc(&HlcParts {
+            wall: 1,
+            counter: 0,
+            device: device.to_owned(),
+        }));
     }
-    crate::hlc::just_after(previous, device).map_err(|e| fail(e.to_string()))
+    let p = parse_hlc(previous).map_err(|e| fail(e.to_string()))?;
+    Ok(if p.counter >= 36u64.pow(3) - 1 {
+        format_hlc(&HlcParts {
+            wall: p.wall + 1,
+            counter: 0,
+            device: device.to_owned(),
+        })
+    } else {
+        format_hlc(&HlcParts {
+            wall: p.wall,
+            counter: p.counter + 1,
+            device: device.to_owned(),
+        })
+    })
 }
 
 /// `Stored`: a task as the walk reads it.
