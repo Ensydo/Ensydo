@@ -434,13 +434,19 @@ export const MAX_SCHEDULED_REMINDERS = 2000;
 export const ScheduledReminderSchema = v.object({
   token: v.pipe(v.string(), v.regex(/^[0-9a-f]{32}$/)),
   fire_at: v.pipe(v.string(), v.isoTimestamp()),
-  /** It asks again for one before it (`askEvery`): pushed, not emailed. Left out: no. */
-  again: v.optional(v.boolean()),
 });
 
 /** PUT /api/reminders: replaces all of the user's scheduled reminders. */
 export const PutRemindersSchema = v.object({
   reminders: v.pipe(v.array(ScheduledReminderSchema), v.maxLength(MAX_SCHEDULED_REMINDERS)),
+  /**
+   * The times a reminder asks again (`askEvery`, BgjFBfdv): pushed, not emailed. Apart from the
+   * reminders, so a server that doesn't know them leaves them out rather than emailing each. Left
+   * out: none. With the reminders at most MAX_SCHEDULED_REMINDERS.
+   */
+  repeats: v.optional(
+    v.pipe(v.array(ScheduledReminderSchema), v.maxLength(MAX_SCHEDULED_REMINDERS)),
+  ),
   /**
    * External calendars' event reminders (Rv6Ratd8), kept apart: when given, they replace the
    * user's event reminders; left out, those stay (a device that hasn't read the calendars).

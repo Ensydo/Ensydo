@@ -171,6 +171,11 @@ export function reminderNotification(
   // Put off, or the repeating task done, since the schedule was made: it doesn't ask again.
   if (asks && (askedLater(fields, at) || !stillCurrent(fields, msg.fireAt))) return null;
   const asked = asks ? askedAt(fields, +at) : null;
+  // Moved since: it asks at other times now.
+  if (asks && !asked && !ownTime(fields, at)) return null;
+  // It has asked again since (the computer slept, and all of them arrive at once): only the
+  // newest shows.
+  if (asked?.next && +asked.next <= Date.now()) return null;
   const line = !of
     ? null
     : asked && asked.times > 1
@@ -198,8 +203,16 @@ export function reminderNotification(
 /** Whether a task was put off past `at`, and none of its own reminders is then: a repeat it ended */
 function askedLater(fields: ItemFields, at: Date): boolean {
   if (!fields.snoozedUntil || Date.parse(fields.snoozedUntil) <= +at) return false;
-  return !taggedFireTimes(fields).some((t) => Math.abs(+t.at - +at) < 60_000);
+  return !ownTime(fields, at);
 }
+
+/** Whether one of a task's own reminders is at `at` */
+const ownTime = (fields: ItemFields, at: Date) =>
+  taggedFireTimes(fields).some((t) => Math.abs(+t.at - +at) < 60_000);
+
+/** Whether a reminder at `at` asks again for one before it (`askEvery`) */
+export const asksAgain = (fields: ItemFields, at: Date) =>
+  !!fields.askEvery && (askedAt(fields, +at)?.times ?? 0) > 1;
 
 /** Whether a reminder is an external calendar event's (core's event-reminders.ts) */
 export const isEvent = (msg: { itemId?: string } | null | undefined) =>

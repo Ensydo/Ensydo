@@ -93,7 +93,12 @@ export declare function reminderSchedule(
   weekStart?: WeekStart,
   /** The lists this user only watches (nudge.ts `watchedLists`) */
   watched?: ReadonlySet<string>,
-): Promise<ScheduledReminder[]>;
+): Promise<
+  (ScheduledReminder & {
+    /** It asks again for one before it (`askEvery`): goes up as one of `repeats` */
+    again?: true;
+  })[]
+>;
 /**
  * This device's external calendar event reminders (event-reminders.ts) as the server keeps them,
  * in their own slot beside the tasks' (PutRemindersSchema's `events`): the coming ones, nearest

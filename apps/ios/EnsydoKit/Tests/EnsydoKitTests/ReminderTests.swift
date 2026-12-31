@@ -342,6 +342,12 @@ struct ReminderTests {
     try await wait("the free places") { reminders.idle }
     #expect(center.coming.count == Reminders.most)
     #expect(again() == 50)
+    // Those that come after every place is taken leave none empty.
+    let late = asking("ask-late", from: 90 * 1_440, count: 13)
+    reminders.show(Alarms(reminders: plain(70) + late, nudges: [], events: []))
+    try await wait("the last places") { reminders.idle }
+    #expect(center.coming.count == Reminders.most)
+    #expect(center.coming.keys.allSatisfy { !$0.contains("ask") })
   }
 
   /// The list is from before the app was put away: only the newest that's due is told.

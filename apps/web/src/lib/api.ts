@@ -363,14 +363,25 @@ export async function deletePushSubscription(): Promise<void> {
   await call(client.api.push.subscription.$delete());
 }
 
-/** `events`: external calendars' event reminders, their own slot (left out, they stay; Rv6Ratd8) */
+/**
+ * `events`: external calendars' event reminders, their own slot (left out, they stay; Rv6Ratd8).
+ * Those that ask `again` go apart (PutRemindersSchema's `repeats`).
+ */
 export async function putReminders(
-  reminders: ScheduledReminder[],
+  all: (ScheduledReminder & { again?: true })[],
   events?: ScheduledReminder[],
 ): Promise<void> {
+  const times = (again: boolean) =>
+    all.filter((r) => !!r.again === again).map(({ token, fire_at }) => ({ token, fire_at }));
+  const repeats = times(true);
   const res = await call(
     client.api.reminders.$put({
-      json: { reminders, protocol: SYNC_PROTOCOL, ...(events ? { events } : {}) },
+      json: {
+        reminders: times(false),
+        ...(repeats.length ? { repeats } : {}),
+        protocol: SYNC_PROTOCOL,
+        ...(events ? { events } : {}),
+      },
     }),
   );
   if (!res.ok) throw new Error(`Saving reminders failed: HTTP ${res.status}`);

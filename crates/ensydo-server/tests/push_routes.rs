@@ -403,18 +403,12 @@ with_db!(
         let w = world(&url);
         let ann = w.person("ann@example.com").await;
         let at = w.in_hours(3).await;
-        let put = async |again: Vec<Option<Value>>| {
-            let reminders: Vec<Value> = again
-                .into_iter()
-                .map(|again| {
-                    let mut r = json!({ "token": "ab".repeat(16), "fire_at": at });
-                    if let Some(v) = again {
-                        r["again"] = v;
-                    }
-                    r
-                })
-                .collect();
-            let body = json!({ "reminders": reminders, "protocol": SYNC_PROTOCOL });
+        let one = json!([{ "token": "ab".repeat(16), "fire_at": at }]);
+        let put = async |reminders: &Value, repeats: Option<&Value>| {
+            let mut body = json!({ "reminders": reminders, "protocol": SYNC_PROTOCOL });
+            if let Some(repeats) = repeats {
+                body["repeats"] = repeats.clone();
+            }
             w.call("PUT", "/api/reminders", Some(body), &ann.token)
                 .await
                 .status
@@ -428,15 +422,16 @@ with_db!(
                 .map(|r| (r.get(0), r.get(1)))
                 .collect::<Vec<(bool, bool)>>()
         };
-        // An app that doesn't know it says nothing: a reminder of its own.
-        for (again, expected) in [
-            (vec![None], false),
-            (vec![Some(json!(true))], true),
+        let none = json!([]);
+        for (reminders, repeats, expected) in [
+            // An app that doesn't know them says nothing.
+            (&one, None, false),
+            (&none, Some(&one), true),
+            (&one, Some(&none), false),
             // The same time again as the task's own reminder: emailed too.
-            (vec![Some(json!(false))], false),
-            (vec![Some(json!(true)), Some(json!(false))], false),
+            (&one, Some(&one), false),
         ] {
-            assert_eq!(put(again).await, StatusCode::NO_CONTENT);
+            assert_eq!(put(reminders, repeats).await, StatusCode::NO_CONTENT);
             assert_eq!(kept().await, [(expected, false)]);
         }
         // One that was sent isn't sent twice.
@@ -444,9 +439,17 @@ with_db!(
         db.execute("update reminders set sent_at = now()", &[])
             .await
             .unwrap();
-        assert_eq!(put(vec![Some(json!(true))]).await, StatusCode::NO_CONTENT);
+        assert_eq!(put(&none, Some(&one)).await, StatusCode::NO_CONTENT);
         assert_eq!(kept().await, [(false, true)]);
-        assert_eq!(put(vec![Some(json!(1))]).await, StatusCode::BAD_REQUEST);
+        // At most as many as without them, together.
+        let many = Value::Array(vec![one[0].clone(); 1001]);
+        for bad in [json!(null), json!([1]), many.clone()] {
+            let reminders = if bad == many { &many } else { &none };
+            assert_eq!(put(reminders, Some(&bad)).await, StatusCode::BAD_REQUEST);
+        }
+        // An older app was the last to upload: its schedule is all there is.
+        assert_eq!(put(&none, None).await, StatusCode::NO_CONTENT);
+        assert!(kept().await.is_empty());
     }
 );
 

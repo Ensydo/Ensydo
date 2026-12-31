@@ -322,7 +322,7 @@ fn iso_timestamp(value: &str) -> bool {
 struct Scheduled {
     tokens: Vec<String>,
     fire_ats: Vec<String>,
-    /// Whether it asks again for one before it; missing (an older app) is no.
+    /// Whether it asks again for one before it (`repeats`).
     again: Vec<bool>,
 }
 
@@ -357,15 +357,9 @@ fn scheduled(value: &Value, key: &str) -> Result<Scheduled, ApiError> {
                 "fire_at: not an ISO timestamp".to_owned(),
             ));
         }
-        let again = match item.get("again") {
-            None => false,
-            Some(v) => v
-                .as_bool()
-                .ok_or_else(|| ApiError::Invalid("again: not a boolean".to_owned()))?,
-        };
         out.tokens.push(token.to_owned());
         out.fire_ats.push(fire_at.to_owned());
-        out.again.push(again);
+        out.again.push(false);
     }
     Ok(out)
 }
@@ -378,7 +372,18 @@ async fn put_reminders(
     caller: Caller,
     JsonBody(body): JsonBody<Map<String, Value>>,
 ) -> Result<Response, ApiError> {
-    let mut slots = vec![(scheduled(field(&body, "reminders")?, "reminders")?, false)];
+    let mut own = scheduled(field(&body, "reminders")?, "reminders")?;
+    // The times one asks again; left out (an older app): none.
+    if let Some(repeats) = body.get("repeats") {
+        let repeats = scheduled(repeats, "repeats")?;
+        if own.tokens.len() + repeats.tokens.len() > MAX_SCHEDULED_REMINDERS {
+            return Err(ApiError::Invalid("repeats: too many".to_owned()));
+        }
+        own.again.extend(repeats.tokens.iter().map(|_| true));
+        own.tokens.extend(repeats.tokens);
+        own.fire_ats.extend(repeats.fire_ats);
+    }
+    let mut slots = vec![(own, false)];
     if let Some(events) = body.get("events") {
         slots.push((scheduled(events, "events")?, true));
     }

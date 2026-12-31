@@ -667,15 +667,12 @@ fn upload_carries_every_time_a_reminder_asks_until_its_put_off_or_done() {
                          "reminders": [0], "askEvery": 30 });
     let mut w = world(&[list("l1"), item("a", "l1", &asking)]);
     let times = |body: &Value| -> Vec<(String, bool)> {
-        body["reminders"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|r| {
-                (
-                    r["fire_at"].as_str().unwrap().to_owned(),
-                    r["again"] == json!(true),
-                )
+        [("reminders", false), ("repeats", true)]
+            .into_iter()
+            .flat_map(|(key, again)| {
+                let of = body[key].as_array().cloned().unwrap_or_default();
+                of.into_iter()
+                    .map(move |r| (r["fire_at"].as_str().unwrap().to_owned(), again))
             })
             .filter(|(at, _)| at.starts_with("2026-12-16"))
             .collect()
@@ -710,6 +707,7 @@ fn upload_carries_every_time_a_reminder_asks_until_its_put_off_or_done() {
     w.fetched.clear();
     assert!(uploaded(&w.reminder(ReminderEvent::Upload { now: later })));
     assert_eq!(w.fetched[0].2["reminders"], json!([]));
+    assert_eq!(w.fetched[0].2.get("repeats"), None);
 }
 
 #[test]

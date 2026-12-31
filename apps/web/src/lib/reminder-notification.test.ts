@@ -1,5 +1,5 @@
 import { routineOf, type Payload, type ReminderPush, type ResolvedHabit } from '@ensydo/kernel';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { localDate } from './dates';
 import {
   habitToday,
@@ -35,6 +35,8 @@ function resolved(count: number, target: number, extra: Partial<ResolvedHabit> =
 }
 
 describe('reminderNotification', () => {
+  afterEach(() => void vi.useRealTimers());
+
   it('shows a task’s title and why it reminds, with its list, with Done and Snooze', () => {
     const n = reminderNotification(
       msg,
@@ -57,6 +59,7 @@ describe('reminderNotification', () => {
   it('one that keeps asking says when it asked and asks again, with In an hour (BgjFBfdv)', () => {
     const day = localDate(new Date(msg.fireAt));
     const first = new Date(`${day}T08:00`);
+    vi.useFakeTimers({ now: +first });
     const at = (minutes: number): ReminderPush => ({
       ...msg,
       fireAt: new Date(+first + minutes * 60_000).toISOString(),
@@ -82,10 +85,23 @@ describe('reminderNotification', () => {
     const last = reminderNotification(at(120), asking());
     expect(last?.options.body).toMatch(/^Asked 13 times since \d?\d:00( AM)?\.$/);
 
-    // Put off, moved, or switched off since this one was planned: nothing.
+    // Put off, done or moved since this one was planned: nothing.
     const until = new Date(+first + 65 * 60_000).toISOString();
     expect(reminderNotification(at(10), asking({ snoozedUntil: until }))).toBeNull();
     expect(reminderNotification(at(10), asking({ completedAt: until }))).toBeNull();
+    const moved = { date: day, time: '15:00' };
+    expect(reminderNotification(at(10), asking({ start: moved }))).toBeNull();
+  });
+
+  it('of those that arrive at once after a sleep, only the newest shows (BgjFBfdv)', () => {
+    const day = localDate(new Date(msg.fireAt));
+    const first = new Date(`${day}T08:00`);
+    const task = item({ start: { date: day, time: '08:00' }, reminders: [0], askEvery: 10 });
+    vi.useFakeTimers({ now: +first + 32 * 60_000 });
+    const shown = [0, 10, 20, 30].map((m) =>
+      reminderNotification({ ...msg, fireAt: new Date(+first + m * 60_000).toISOString() }, task),
+    );
+    expect(shown.map((n) => !!n)).toEqual([false, false, false, true]);
   });
 
   it('shows a task without a title or due date as untitled, with no body', () => {

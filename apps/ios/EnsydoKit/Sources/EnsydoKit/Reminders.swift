@@ -350,13 +350,19 @@ final class Reminders {
   // @feature:reminders.ask-until-done
   private static func places(_ ahead: [(notice: Notice, at: Double)]) -> Set<String> {
     let soonest = ahead.sorted { ($0.at, $0.notice.id) < ($1.at, $1.notice.id) }
-    let repeats = soonest.filter(\.notice.again)
-    let own = soonest.filter { !$0.notice.again }
-    let first = own.prefix(most - min(repeats.count, Self.repeats))
-    // Those after the last reminder that has a place would come back without having come.
-    let end = first.count < own.count ? first.last?.at ?? 0 : .infinity
-    let rest = repeats.filter { $0.at < end }.prefix(most - first.count)
-    return Set((first + rest).map(\.notice.id))
+    // In turn: one that comes after the last reminder with a place takes none from it.
+    var placed: [Notice] = []
+    var waiting: [Notice] = []
+    var again = 0
+    for (notice, _) in soonest where placed.count < most {
+      if notice.again, again == Self.repeats {
+        waiting.append(notice)
+      } else {
+        placed.append(notice)
+        if notice.again { again += 1 }
+      }
+    }
+    return Set((placed + waiting.prefix(most - placed.count)).map(\.id))
   }
 
   /// Those whose time came while they were being handed over: iOS fires none that reaches it after

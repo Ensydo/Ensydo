@@ -209,9 +209,9 @@ fn upload(screens: &Screens, host: &mut sync::Host, now: i64, fx: &mut Effects<'
     });
 }
 
-/// The body of `PUT /api/reminders` (`putReminders`): each reminder's token and time, `again` on
-/// those that ask once more, and the
-/// event reminders' when this device works them out (`events`; left out, the server keeps its).
+/// The body of `PUT /api/reminders` (`putReminders`): each reminder's token and time, those of the
+/// times one asks again apart (`repeats`: pushed, not emailed; a server from before them leaves
+/// them out), and the event reminders' when this device works them out (`events`; left out, the server keeps its).
 ///
 /// # Errors
 /// When locked (no reminder key) or a time isn't one.
@@ -223,20 +223,19 @@ pub fn schedule_body(key: &[u8], s: &Schedule, now: i64) -> Result<Value, String
         let fire_at = iso_string(at).map_err(|e| e.to_string())?;
         Ok(serde_json::json!({ "token": token, "fire_at": fire_at }))
     };
-    let reminders = s
-        .reminders
-        .iter()
-        .map(|r| {
-            let mut one = token(&r.item_id, parse_date(&r.fire_at))?;
-            // One that asks again: the server pushes it, but mails only the first.
-            if let (true, Some(o)) = (r.again, one.as_object_mut()) {
-                o.insert("again".to_owned(), Value::Bool(true));
-            }
-            Ok(one)
-        })
-        .collect::<Result<Vec<Value>, String>>()?;
+    let times = |again: bool| {
+        s.reminders
+            .iter()
+            .filter(|r| r.again == again)
+            .map(|r| token(&r.item_id, parse_date(&r.fire_at)))
+            .collect::<Result<Vec<Value>, String>>()
+    };
     let mut body = serde_json::Map::new();
-    body.insert("reminders".to_owned(), Value::Array(reminders));
+    body.insert("reminders".to_owned(), Value::Array(times(false)?));
+    let repeats = times(true)?;
+    if !repeats.is_empty() {
+        body.insert("repeats".to_owned(), Value::Array(repeats));
+    }
     body.insert("protocol".to_owned(), serde_json::json!(SYNC_PROTOCOL));
     if let Some(events) = &s.events {
         // `eventSchedule`: the coming ones, nearest first, ties by id, at most as many as the
