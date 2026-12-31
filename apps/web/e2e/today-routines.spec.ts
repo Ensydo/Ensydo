@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { createHabit, setCheckin } from '@ensydo/kernel';
 import { clippedEdges, localDay, saved, settled, setUp, test } from './helpers';
 
@@ -118,6 +118,47 @@ test('an amount says how far it is in its short name’s place, and nothing belo
   await circle(a, 'Read').getByTestId('habit-check').click();
   await expect(a.getByTestId('list-habit-name')).toHaveText('5 / 20 pages');
   expect((await task.boundingBox())!.y).toBe(before.y);
+  await ctx.close();
+});
+
+// As on Android: a finger held on a circle opens its details, and lifting it checks nothing in. The
+// Add sheet is a hold on the ring there.
+// @feature:habits.today-strip @feature:habits.check-in
+test('phone: holding a circle opens its details, and holding the ring there adds an amount', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 800 },
+  });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-circles-hold-${Date.now()}`, async (s) => {
+    await createHabit(s.engine, { name: 'Stretch', order: 'a0', startDate: localDay(-3) });
+    s.open('/today');
+  });
+  const cdp = await ctx.newCDPSession(a);
+  /** A real finger, held on `on` until `opens` shows, then lifted */
+  const hold = async (on: Locator, opens: Locator) => {
+    await settled(a);
+    const r = (await on.boundingBox())!;
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }],
+    });
+    await expect(opens).toBeVisible();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await settled(a);
+    await expect(opens).toBeVisible();
+  };
+  const check = circle(a, 'Stretch').getByTestId('habit-check');
+  const sheet = a.getByTestId('habit-sheet');
+  await hold(check, sheet);
+  await expect(sheet.getByTestId('habit-title')).toHaveText('Stretch');
+  await expect(check).toHaveAttribute('data-amount', '0');
+  // Also of a plain routine, which has no Add button there.
+  await expect(sheet.getByTestId('routine-add-open')).toHaveCount(0);
+  await hold(sheet.getByTestId('habit-check'), a.getByTestId('routine-amount'));
   await ctx.close();
 });
 

@@ -29,10 +29,10 @@
   /**
    * The routines due today above Today's tasks, as the Android app shows them (g2TSR48S;
    * RoutineCircles.kt): circles in a row that scrolls sideways, each filling round its icon as the
-   * day goes, its name under it. A circle's tap is its check, its name opens its details, the
-   * heading opens all routines and the last circle makes a new one. They keep their order while
-   * the view is open: one done doesn't move away under the finger. Today as a board has them in a
-   * column of rows (ListHabits).
+   * day goes, its name under it. A circle's tap is its check, its name (or holding the circle)
+   * opens its details, the heading opens all routines and the last circle makes a new one. They
+   * keep their order while the view is open: one done doesn't move away under the finger. Today as
+   * a board has them in a column of rows (ListHabits).
    */
   let { class: className = '' }: { class?: string } = $props();
 
@@ -49,7 +49,7 @@
       app.personalSpace,
       ui.people,
     ).map((x) => x.habit);
-    const order = steadyOrder(shown, due);
+    const order = steadyOrder(shown, due, ui.droppedBy);
     shown = order.map((h) => h.id);
     return order;
   });
@@ -169,7 +169,7 @@
               {today}
               size="ring"
               ontap={() => tap(h)}
-              onhold={() => (ui.ask = { kind: 'add', id: h.id, date: today })}
+              onhold={() => ui.show(h.id)}
               state={far}
             >
               <ListIcon list={habitIcon(h)} class="size-5" />
