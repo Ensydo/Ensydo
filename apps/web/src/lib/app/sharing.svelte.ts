@@ -266,10 +266,17 @@ export class Sharing {
       (await completePendingInvites(sharer)) +
       // Invitations sealed to keys from before the identity reset, sent again to the new ones.
       (await resendInvites(sharer));
-    const profileChanged = await this.profiles.sync(
-      this.members,
-      this.spaces.every((s) => s.kind !== 'list' || s.members < 2 || !!this.members[s.id]),
-    );
+    // A failure is told at the end: it doesn't hold back the invitations and what follows.
+    const failed: unknown[] = [];
+    const profileChanged = await this.profiles
+      .sync(
+        this.members,
+        this.spaces.every((s) => s.kind !== 'list' || s.members < 2 || !!this.members[s.id]),
+      )
+      .catch((err: unknown) => {
+        failed.push(err);
+        return false;
+      });
     const { received, seen } = await receiveChangedShares(
       api.account,
       engine,
@@ -300,6 +307,7 @@ export class Sharing {
       grouped
     )
       this.host.changed();
+    if (failed.length) throw failed[0];
   }
 
   /**
