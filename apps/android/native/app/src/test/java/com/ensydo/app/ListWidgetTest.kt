@@ -117,11 +117,10 @@ class ListWidgetTest {
 
     private fun lucide(name: String) = JSONObject().put("kind", "lucide").put("name", name)
 
-    private fun groceries(viewOnly: Boolean = false, more: Int = 0) = model(
+    private fun groceries(more: Int = 0) = model(
         "Groceries",
         listOf(task("milk", "Milk"), task("bread", "Bread", priority = 2), task("rice", "Rice", "2026-12-01")),
         day(today, at(0), head("section", "Bakery"), at(1), head("section", ""), at(2, fact(today.minusDays(1), "yesterday", "09:05"), late = true), more = more),
-        viewOnly = viewOnly,
     )
 
     private val missing = """{"screen":"missing"}"""
@@ -233,9 +232,20 @@ class ListWidgetTest {
     // @feature:capture.list-widget
     @Test
     fun aListOnlyLookedAtHasNoBoxesAndNoPlus() {
-        val w = placed(shop, groceries(viewOnly = true))
+        val w = placed(shop, model("Groceries", listOf(task("milk", "Milk").put("viewOnly", true)), day(today, at(0)), viewOnly = true))
         assertFalse(drawn(w).shows(R.id.widget_add))
         assertFalse(factory(w).getViewAt(0).apply(c, FrameLayout(c)).shows(R.id.row_check))
+    }
+
+    /** Today and Upcoming have tasks of several lists: only those of a list one may only look at have no box. */
+    // @feature:capture.list-widget
+    @Test
+    fun aTaskOnlyLookedAtHasNoBoxAmongOthers() {
+        val tasks = listOf(task("mine", "Mine"), task("theirs", "Theirs").put("viewOnly", true), task("again", "Mine again"))
+        val w = placed(GlancePlace(GlancePlace.Kind.Upcoming), model(null, tasks, day(today, at(0), at(1), at(2)), icon = null, color = null))
+        assertTrue(drawn(w).shows(R.id.widget_add))
+        val f = factory(w)
+        assertEquals(listOf(true, false, true), (0..2).map { f.getViewAt(it).apply(c, FrameLayout(c)).shows(R.id.row_check) })
     }
 
     // @feature:capture.list-widget
