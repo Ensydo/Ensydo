@@ -419,10 +419,11 @@ attachments() {
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
 
   # Each step on its own (a subshell, where `set -e` holds), so one that fails leaves the others
-  # their say; after one fails the app starts afresh.
+  # their say; after one fails the app starts afresh. The command it ended at is named (as written
+  # here, without its values): most say nothing themselves.
   for step in "${steps[@]}"; do
     set +e
-    (set -e; "$step")
+    (set -eE; trap 'echo "$step ended at ${BASH_SOURCE[0]##*/}:$LINENO: $BASH_COMMAND" >&2' ERR; "$step")
     code=$?
     set -e
     if [ "$code" != 0 ]; then
