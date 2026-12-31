@@ -93,6 +93,7 @@ class User:
         self.dragged = set()  # the tasks (their `made`) a drag may have put under another, until the other device surely knows
         self.told_at = 0.0  # when the other device last changed something a row shows
         self.pluses = 0  # taps of +: after the third, it shows once that it can be dragged
+        self.watched = 0  # how often that was waited for since the last tap of +: see `watch_plus`
 
     # --- words
 
@@ -178,7 +179,10 @@ class User:
         # (There + makes a note at once, no card to type into first, and notes aren't in the model.)
         if self.phone.last.text("list-title") == "Notes":
             raise Missed("a page where + adds a task")
-        self.pluses += 1
+        # (Only where it can be dragged between tasks does the app count it.)
+        if self.phone.last.text("list-title") not in ("Routines", "Assigned to me"):
+            self.pluses += 1
+            self.watched = 0
         self.phone.tap(node)
 
     def left_there(self):
@@ -215,6 +219,7 @@ class User:
             p.key(BACK)
         if not p.wait(lambda s: not self.new_card(s)):
             raise Broken("the new task's card stayed open")
+        self.watch_plus()
 
     def abandon(self):
         """A new task typed and left: it's kept as a draft, never added by itself."""
@@ -236,8 +241,37 @@ class User:
             time.sleep(0.5)
             p.look()
         self.before = None
+        self.watch_plus()
+
+    def watch_plus(self):
+        """
+        After its third tap + shows once, as soon as a list is calm, that it can be dragged: it glides into the list and the
+        rows part. A tap on a row it moved only ends that. So this user watches it first, and every tap after that counts.
+        """
+        p = self.phone
+        if self.pluses < 3 or self.watched == 3 or p.last.text("list-title") in ("Routines", "Assigned to me"):
+            return
+        s = p.look()
+        shown = s.has("plus-drop")
+        if not shown and not (s.has("new-task") and self.rows(s)):
+            return
+
+        def there_and_back(s):
+            # (+ itself stays where it was in the tree. The room it opens between the rows comes and goes.)
+            nonlocal shown
+            room = s.find("plus-drop", seen=False)
+            shown = shown or room is not None
+            return shown and room is None
+
+        self.watched += 1
+        seen = p.wait(there_and_back, 5)
+        self.told("watch + show that it can be dragged" if seen else "wait for + to show that it can be dragged")
+        # (Not seen: it hadn't been calm for long enough, or it doesn't show it here, as in a saved filter.)
+        if seen:
+            self.pluses = float("-inf")
 
     def open_task(self):
+        self.watch_plus()
         # (A row still on its way to its place isn't where it was seen.)
         rows = self.rows(self.phone.settle())
         if not rows:
@@ -250,11 +284,6 @@ class User:
             now = self.rows(self.phone.settle()).get(title)
             if now and now.top != rows[title].top:
                 raise Missed(f"card, {title!r} moved from {rows[title].top} to {now.top} under the finger")
-            # (+ shows once, after its third tap, that it can be dragged: the rows part for it, and a touch closes them
-            # again under the finger.)
-            if self.pluses >= 3:
-                self.pluses = float("-inf")
-                raise Missed(f"card, + showed that it can be dragged over {title!r}")
             raise Broken(f"tapped {title!r} at {rows[title].top}: its card never opened")
         if self.card() != title:
             raise Broken(f"tapped {title!r}: the card has {self.card()!r}")
@@ -281,6 +310,10 @@ class User:
         """The open task. A repeating one is only moved and ticked: what else is on it, its finished dates have too."""
         title = self.card()
         if title is None or title not in self.tasks or self.tasks[title].start and not repeating:
+            raise Missed("an open task")
+        # (The calendar opens those dates too, each a task of its own with the same title. The repeating one is never ticked.)
+        box = self.phone.last.find("card-check")
+        if self.tasks[title].start and not (box and "x" not in box):
             raise Missed("an open task")
         return self.tasks[title]
 
@@ -646,6 +679,7 @@ class User:
         raise Missed("a checklist line")
 
     def tick(self):
+        self.watch_plus()
         rows = self.rows(self.phone.settle())
         # Ticking one with subtasks or an open checklist may ask first: not this user's business.
         parents = {t.parent for t in self.tasks.values()}
@@ -698,24 +732,27 @@ class User:
         if self.before is None:
             raise Missed("something to undo")
         p = self.phone
-        # With a field still focused, Android brings the keyboard back a moment after a menu over it has closed, and it
-        # comes up over the button: a tap meanwhile would hit a key. The message's time waits under the keyboard.
+        # With a field still focused, Android brings the keyboard back after a menu over it has closed, seconds later on a
+        # slow emulator, and it comes up over the button: a tap meanwhile would hit a key. So Android is asked whether it
+        # still comes. The message's time waits under the keyboard; it may be over before, then a person misses it too.
+        # But a keyboard that's due has to come, else this would miss every Undo and nobody would know.
         began = time.monotonic()
-        returning = began + 2.5
         while True:
             s = p.look()
-            if not s.find("undo-toast-undo", seen=False):
-                if time.monotonic() > began + 3:
-                    raise Missed("the undo")
-            elif s.keyboard:
-                p.hide_keyboard()
-                returning = 0
+            there, button = s.find("undo-toast-undo", seen=False), s.find("undo-toast-undo")
+            coming = False
+            if s.keyboard:
+                if there:
+                    p.hide_keyboard()
             else:
-                button = s.find("undo-toast-undo")
-                if button and (not s.focused or time.monotonic() > returning):
+                coming = bool(s.focused) and p.keyboard_to_come()
+                if button and not coming:
                     break
-            if time.monotonic() > began + 15:
-                raise Missed("the undo, still covered")
+            waited = time.monotonic() - began
+            if coming and waited > 15:
+                raise Broken("Android was to bring the keyboard back over Undo, and it never came")
+            if not coming and waited > (15 if there else 3):
+                raise Missed("the undo, still covered" if there else "the undo")
             time.sleep(0.1)
         self.told("undo")
         p.tap(button)
@@ -1099,6 +1136,61 @@ class User:
         return n
 
 
+def lines(user, until):
+    """Adds a line, closes the keyboard and ticks the line, over and over: how often is that tap lost, and when?"""
+    p = user.phone
+    user.begin()
+    tally, n = {}, 0
+    while time.monotonic() < until:
+        title = f"{user.word()} {user.word()}"
+        cli("add", title, "--body", "\n\n".join(user.word() for _ in range(user.random.choice([0, 4, 8]))) or " ")
+        user.make(title) if hasattr(user, "make") else user.tasks.__setitem__(title, Task(title))
+        user.go_home()
+        p.tap("nav-slot-0")
+        if not p.wait(lambda s: title in user.rows(s), 60):
+            print("no row", title, flush=True)
+            continue
+        row = user.rows(p.settle())[title]
+        p.tap(next(x for x in row.all() if title in (x.text, x.desc)), 0.5, 0.2)
+        if not p.wait(lambda s: s.find("card-title")):
+            print("no card", title, flush=True)
+            continue
+        for _ in range(5):
+            try:
+                user.checklist()
+                word = list(user.tasks[title].lines)[-1]
+                t0 = time.monotonic()
+                p.hide_keyboard()
+                p.settle()
+                extra = user.random.choice([0, 0, 0, 0.3, 1.5])
+                time.sleep(extra)
+                find = lambda s: next((b for b in s.every("checklist-check-") if s.text("checklist-text-" + b.tag[16:]) == word), None)
+                box = find(p.last)
+                if not box or box.bottom - box.top < 100:
+                    print("no box", word, flush=True)
+                    continue
+                x = user.random.choice([0.5, 0.95])
+                p.tap(box, x, 0.5)
+                t1 = time.monotonic() - t0
+            except Missed as why:
+                print("missed", why, flush=True)
+                break
+            n += 1
+            ok = bool(p.wait(lambda s: (b := find(s)) is None or "x" in b, 3))
+            key = (extra, x)
+            tally.setdefault(key, [0, 0])[0 if ok else 1] += 1
+            if not ok:
+                now = find(p.last)
+                print(f"LOST {word} of {title} extra {extra} x {x} after {t1:.2f} s, box {box.left},{box.top}-{box.right},{box.bottom} now {now and now.top}", time.strftime("%H:%M:%S", time.gmtime()), flush=True)
+                p.keep(f"lost-{n}")
+                p.tap(now)
+                print("  again:", bool(p.wait(lambda s: (b := find(s)) is None or "x" in b, 3)), flush=True)
+            elif n % 10 == 0:
+                print(n, "taps", tally, flush=True)
+    print("TALLY", tally, flush=True)
+    return n
+
+
 def main():
     ask = argparse.ArgumentParser()
     ask.add_argument("--seed", type=int, required=True)
@@ -1109,7 +1201,7 @@ def main():
     phone = Phone()
     user = User(phone, asked.seed)
     try:
-        n = user.run(time.monotonic() + asked.minutes * 60, asked.steps)
+        n = lines(user, time.monotonic() + asked.minutes * 60)
     except Exception as e:
         if not isinstance(e, Broken):
             traceback.print_exc()
