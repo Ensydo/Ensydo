@@ -426,11 +426,11 @@ object QuickAdds {
     private val writer = worker("ensydo-quick-write")
 
     /** Keeps a task off the main thread, says so to [then] (on [keeper]'s thread), and has it written. [id]: the card's own, so saved twice it's one task; the kept one's when it was opened with that ([offer]). */
-    fun save(c: Context, title: String, body: String, link: String, id: String = UUID.randomUUID().toString(), then: (Kept) -> Unit) {
+    fun save(c: Context, title: String, body: String, link: String, id: String = UUID.randomUUID().toString(), list: String = "", start: String = "", then: (Kept) -> Unit) {
         val app = c.applicationContext
         val at = System.currentTimeMillis()
         keeper.execute {
-            val kept = add(app, title, body, link, at, id).let { if (it == Kept.Moving) hold(app, id, title, body, link, at) else it }
+            val kept = add(app, title, body, link, at, id, list, start).let { if (it == Kept.Moving) hold(app, id, title, body, link, at) else it }
             then(kept)
             // (The move may have ended while it was being held, and looked for it already.)
             if (kept == Kept.Kept || kept == Kept.Later && MoveGate.settled(app)) write(app)

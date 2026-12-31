@@ -124,6 +124,9 @@ object BackgroundSync {
         /** The Today widget's tasks now ([ReminderActions.glance]); null when they aren't worked out in time. */
         fun glance(): String? = null
 
+        /** The list widgets' screens now, by their keys ([ReminderActions.lists]), and the lists to choose from. */
+        fun lists(): Map<String, String> = emptyMap()
+
         /** What the sync brought in to tell (updates.shared-notices), said to the core as told; null when it isn't worked out in time. */
         fun notices(): NoticesModel? = null
 
@@ -239,7 +242,9 @@ object BackgroundSync {
                 // Kept under the gate: the app's core, opened after this one, keeps newer ones.
                 val saved = steps.alarms()?.let { AlarmBook.save(c, it) } == true
                 // @feature:capture.today-widget
-                steps.glance()?.let { if (GlanceBook.save(c, s.userId, it)) TodayWidget.update(c) }
+                val today = steps.glance()?.let { GlanceBook.save(c, s.userId, it) } == true
+                // @feature:capture.list-widget
+                if (GlanceBook.saveLists(c, s.userId, steps.lists(), whole = true) || today) TodayWidget.update(c)
                 // Others' news in shared lists, as notifications (the app isn't open).
                 steps.notices()?.let { runCatching { ActivityNotices.post(c, it.events) } }
                 // @feature:capture.watch
@@ -265,7 +270,7 @@ object BackgroundSync {
     private fun openCore(c: Context, s: Session, deadline: Long, stop: () -> Boolean): Steps? {
         val notes = ReminderActions.Notes(deadline, stop)
         val d = ReminderActions.open(c, s, notes) ?: return null
-        return CoreSteps(d, notes, deadline)
+        return CoreSteps(c, d, notes, deadline)
     }
 
     /** The kernel's words for a request the server refused with a 401 (transport.rs `http_message`), without or with a code. */
@@ -284,7 +289,7 @@ object BackgroundSync {
     internal fun keysResult(note: Any): JSONObject? =
         (note as? JSONObject)?.takeIf { it.optJSONObject("call")?.optString("call") == TAKE_KEYS }?.optJSONObject("result")
 
-    internal class CoreSteps(private val d: Driver, private val notes: ReminderActions.Notes, private val deadline: Long) : Steps {
+    internal class CoreSteps(private val c: Context, private val d: Driver, private val notes: ReminderActions.Notes, private val deadline: Long) : Steps {
         override var ended = false
             private set
         override var refused = false
@@ -320,6 +325,8 @@ object BackgroundSync {
         override fun alarms(): String? = ReminderActions.alarms(d, deadline, notes.stop)
 
         override fun glance(): String? = ReminderActions.glance(d, deadline, notes.stop)
+
+        override fun lists(): Map<String, String> = ReminderActions.lists(c, d, deadline, notes.stop, choices = true)
 
         // @feature:updates.shared-notices
         override fun notices(): NoticesModel? {
