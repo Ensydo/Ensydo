@@ -31,7 +31,9 @@ import com.ensydo.nativeapp.ui.announced
 internal val privacyPage: SettingsPage = { a ->
     val account = a.account
     val linkTitles = a.linkTitles
-    // Signed in: the Sign-in group (the web's SignInGroup.svelte, at the page's top).
+    // First, on this phone alone: the account below ends with deleting it, and nobody looks for more there.
+    a.appLock?.let { lock -> item(key = "app-lock", contentType = "section") { lock() } }
+    // Signed in: the Sign-in group (the web's SignInGroup.svelte).
     if (account != null) {
         item(key = "account", contentType = "section") { Box(Modifier.padding(bottom = 24.dp)) { account() } }
     } else {
@@ -58,7 +60,6 @@ internal val privacyPage: SettingsPage = { a ->
             }
         }
     }
-    a.appLock?.let { lock -> item(key = "app-lock", contentType = "section") { lock() } }
     // Titles for typed links (u16iJLeB): on this phone, on unless switched off here. The phone
     // reads the page itself, which tells that website the link; the switch stops it
     // (LinkTitlesStore). Without an account too: no server is involved.

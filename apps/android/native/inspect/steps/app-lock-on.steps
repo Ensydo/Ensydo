@@ -1,5 +1,10 @@
 # Switches the app's lock on in Settings, for the scripts that need it; the phone has a PIN then.
 outside pin
+# (Seen on the way back into the app, as from Android's settings.)
+app home
+wait 1500
+app start
+wait 2500
 tap nav-browse
 wait 800
 tap account-open
