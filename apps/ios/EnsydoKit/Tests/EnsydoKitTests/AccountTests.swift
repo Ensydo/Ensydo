@@ -6,6 +6,7 @@ import Foundation
 import Observation
 import Testing
 
+@testable import EnsydoGlance
 @testable import EnsydoKit
 
 private let server = ProcessInfo.processInfo.environment["ENSYDO_TEST_SERVER"].flatMap {
@@ -891,6 +892,40 @@ struct AccountTests {
     #expect(await s.signOut(force: true) == .signedOut)
     #expect(s.stream == nil)
     #expect(phone.files.isEmpty)
+  }
+
+  /// Ticked off in the widget and not written yet: it's among what a sign-out would lose.
+  // @feature:capture.today-widget
+  @Test func aTickOfTheWidgetHoldsUpASignOut() async throws {
+    let server = try #require(server)
+    let (phone, shared) = (Device(), MemoryKeys())
+    let s = Session(keys: phone.keys, folder: phone.folder, widget: shared)
+    await s.start()
+    #expect(await s.signUp(server: server, email: email, password: password) == .signedIn)
+    await s.add("Water the plants today", from: .today)
+    #expect(await s.sync())
+    let book = GlanceBook(shared)
+    func row() -> (Glance.Tick, String)? {
+      guard case .tasks(let glance, let of) = book.shown(), let day = glance.dates.first,
+        let row = glance.rows(on: day).first
+      else { return nil }
+      return (row.done, of)
+    }
+    try await wait("the row") { row() != nil }
+    let (tick, of) = try #require(row())
+    let profile = try JSON(text: String(decoding: #require(phone.keys.read("profile")), as: UTF8.self))
+    var request = URLRequest(url: server.appendingPathComponent("api/auth/logout"))
+    request.httpMethod = "POST"
+    request.setValue(
+      "Bearer \(try #require(profile["token"]?.string))", forHTTPHeaderField: "authorization")
+    _ = try await URLSession.shared.data(for: request)
+    #expect(try book.tick(tick, of: of))
+    guard case .unsynced = await s.signOut() else {
+      Issue.record("the tick was dropped without a word")
+      return
+    }
+    #expect(await s.signOut(force: true) == .signedOut)
+    try await wait("nothing kept") { book.shown() == .nobody }
   }
 
   @Test func aCallThatIsRefusedFindsOutThatTheLoginEnded() async throws {
