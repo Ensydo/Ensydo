@@ -487,12 +487,14 @@ fn due(d: Option<Due>) -> Value {
     d.map_or(Value::Null, |d| json!({ "date": d.date, "time": d.time }))
 }
 
-/// A list's first section (`NewTaskDraft.svelte` `firstSection`).
+/// A list's first section (`NewTaskDraft.svelte` `firstSection`); none for a shopping list, which
+/// puts what's added under its group.
 fn first_section(view: &ViewData, id: &str) -> Option<String> {
-    view.all_lists
-        .get(id)?
-        .fields
-        .get("sections")?
+    let list = &view.all_lists.get(id)?.fields;
+    if list.get("shopping") == Some(&Value::Bool(true)) {
+        return None;
+    }
+    list.get("sections")?
         .as_array()?
         .first()?
         .get("id")?

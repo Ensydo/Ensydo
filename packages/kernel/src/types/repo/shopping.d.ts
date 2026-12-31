@@ -34,9 +34,33 @@ export declare function undoShoppingOn(
   done: ShoppingOn | null,
   now?: number,
 ): Promise<void>;
-/** Turns it off: the groups stay as sections, and what was learned for the next time. */
-export declare function turnOffShopping(engine: SyncEngine, listId: string): Promise<void>;
+/** What turning it off did, for `undoShoppingOff`. */
+export interface ShoppingOff {
+  emptied: string[];
+}
+/**
+ * Turns it off: the groups stay as sections with what's in them, and what was learned for the next
+ * time; groups with nothing in them go. `null` when it's none.
+ */
+export declare function turnOffShopping(
+  engine: SyncEngine,
+  listId: string,
+  now?: number,
+): Promise<ShoppingOff | null>;
 /** Takes `turnOffShopping` back. */
-export declare function undoShoppingOff(engine: SyncEngine, listId: string): Promise<void>;
+export declare function undoShoppingOff(
+  engine: SyncEngine,
+  listId: string,
+  done: ShoppingOff | null,
+): Promise<void>;
 /** What this list's people buy often and isn't on it now, the most often bought first. */
 export declare function oftenBought(engine: SyncEngine, listId: string): Promise<string[]>;
+/**
+ * Puts something often bought on the list again, under its group. What's on it already stays the
+ * only one. Returns the item's id.
+ */
+export declare function buyAgain(
+  engine: SyncEngine,
+  listId: string,
+  title: string,
+): Promise<string>;

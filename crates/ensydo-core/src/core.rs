@@ -405,6 +405,7 @@ impl Core {
             follow_share_links(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
             follow_calendars(&mut self.screens, &mut self.sync, &mut fx);
             follow_notices(&mut self.screens, &self.sync, &mut fx);
+            follow_shopping(&self.screens, &mut self.sync, &mut fx);
         }
         let out = fx.finish();
         self.commit(out)
@@ -452,6 +453,7 @@ impl Core {
                     follow_share_links(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
                     follow_calendars(&mut self.screens, &mut self.sync, &mut fx);
                     follow_notices(&mut self.screens, &self.sync, &mut fx);
+                    follow_shopping(&self.screens, &mut self.sync, &mut fx);
                     if let Some(now) = self.screens.upload_due() {
                         let upload = reminder::Event::Upload { now };
                         reminder::update(
@@ -843,6 +845,29 @@ fn follow_calendars(screens: &mut Screens, sync: &mut sync::Host, fx: &mut Effec
     if let Some(w) = screens::calendar_write(screens) {
         let now = sync.now();
         calendar::write(sync, now, w, fx);
+    }
+}
+
+/// Shopping lists get their groups in the app's language, and what a sync brought into them without
+/// a section (from an app that doesn't know them) goes under its group.
+#[cfg(feature = "screens")]
+fn follow_shopping(screens: &Screens, sync: &mut sync::Host, fx: &mut Effects<'_>) {
+    use crate::boundary::{Effect, SyncOp};
+    sync.set_german(screens.cx_at(sync.now()).language.is_german());
+    let synced = fx.requests().iter().any(|r| {
+        matches!(
+            &r.effect,
+            Effect::Sync(SyncOp::Done {
+                call: sync::Call::Sync,
+                error: None,
+            })
+        )
+    });
+    if synced {
+        let lists = screens::list::unsorted_shopping(screens.view());
+        if !lists.is_empty() {
+            sync.sort_shopping(lists, fx);
+        }
     }
 }
 
