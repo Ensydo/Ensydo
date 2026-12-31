@@ -1580,7 +1580,6 @@ nonisolated final class TourTests: XCTestCase {
     room.drag("the empty room", to: room.withOffset(CGVector(dx: 0, dy: up)))
     look(2.5)
     XCTAssertEqual(order(), before, "the empty room moved something")
-    XCTFail("TRIAL: red on purpose, for what it saves")
   }
 
   // @feature:views.browse-favourites
@@ -1897,7 +1896,6 @@ nonisolated final class TourTests: XCTestCase {
       "it's still in the section")
     app.swipeRight()
     see(peaches, "the task without a section")
-    XCTFail("TRIAL: red on purpose, for what it saves")
   }
 
   /// Taps a line of a held task's menu, once more if nothing came of it. While that menu is open iOS
@@ -1912,10 +1910,12 @@ nonisolated final class TourTests: XCTestCase {
 
   // @feature:tasks.context-menu
   @MainActor func testHoldingATask() {
-    let app = launch("-demo", "YES", "-list", "Groceries")
-    let milk = app.descendants(matching: .any)["open Oat milk"].firstMatch
-    see(milk, "the list")
-    milk.press(forDuration: 1.2)
+    // Where rows can't be dragged: elsewhere a test waits a minute before each touch while this menu
+    // is open. testMenuWhileTheRowsMove and testBoard choose in one that can.
+    let app = launch("-demo", "YES", "-tag", "client")
+    let slides = app.descendants(matching: .any)["open Slides for the client presentation"].firstMatch
+    see(slides, "the tag's page")
+    slides.press(forDuration: 1.2)
     let priority = app.buttons["Priority"].firstMatch
     see(priority, "its menu")
     look(1)
@@ -1924,11 +1924,11 @@ nonisolated final class TourTests: XCTestCase {
     see(high, "the priorities")
     choose(high) { high.waitForNonExistence(timeout: 15) }
     look(1)
-    let box = app.buttons["check Oat milk"]
+    let box = app.buttons["check Slides for the client presentation"]
     XCTAssert((box.value as? String)?.hasPrefix("High") == true, "it has no priority")
 
     // Its dates, without its card.
-    milk.press(forDuration: 1.2)
+    slides.press(forDuration: 1.2)
     let when = app.buttons["When"].firstMatch
     see(when, "its menu again")
     let tomorrow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tomorrow'")).firstMatch
