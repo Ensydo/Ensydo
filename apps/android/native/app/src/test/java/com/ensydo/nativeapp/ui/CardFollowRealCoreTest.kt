@@ -122,6 +122,9 @@ class CardFollowRealCoreTest {
         assertNotEquals(id, now.task!!.id)
         assertEquals(list, now.task!!.listId)
         assertFalse(follow.moving)
+        // The old task's screen may say only now that it's gone: the card is the new one's already.
+        assertFalse(follow.closesFor(id))
+        assertTrue(follow.closesFor(now.task!!.id))
         // What was being written goes along.
         assertEquals("Oat or cow?", vm.commentDrafts.value[now.task!!.id])
         assertEquals("", vm.commentDrafts.value[id])
