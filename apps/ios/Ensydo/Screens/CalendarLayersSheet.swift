@@ -9,7 +9,7 @@ struct CalendarMenu: View {
   @State private var open = Launch.layers
 
   var body: some View {
-    Menu {
+    HeldMenu {
       Button { open = true } label: {
         Label { Text("Show in calendar") } icon: { Icon.view.image() }
       }
