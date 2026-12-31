@@ -43,6 +43,9 @@ class LinkOpenerTest {
                     """{"view":"list","id":"l1","task":"t1","row":{"id":"t1","title":"Milk","done":false,"listId":"l1"}}"""
                 }
                 "/today" -> """{"view":"today"}"""
+                // A list goes by its code; its whole ID leads nowhere (the core's screens_link.rs).
+                "/l/0c5e6f13" -> """{"view":"list","id":"7c1d9e52-3b6a-4f08-8d47-2a9b0c5e6f13"}"""
+                "/l/7c1d9e52-3b6a-4f08-8d47-2a9b0c5e6f13" -> """{"unknown":true}"""
                 "/settings/account" -> """{"view":"settings","section":"account"}"""
                 "/t/AAAAAAAA" -> """{"unknown":true}"""
                 else -> "{}"
@@ -72,6 +75,19 @@ class LinkOpenerTest {
         assertEquals(listOf(Route.Upcoming, Route.Tag("home"), Route.Today), nav.stack.value)
         assertTrue(nav.back())
         assertEquals(listOf(Route.Upcoming, Route.Tag("home")), nav.stack.value)
+    }
+
+    /** 48V5Jn4B: the tap opened the app and nothing more, as its link had the list's ID for the code. */
+    // @feature:capture.list-widget
+    @Test
+    fun aWidgetsListOpensByItsId() = runBlocking {
+        val list = "7c1d9e52-3b6a-4f08-8d47-2a9b0c5e6f13"
+        val nav = Nav(Route.Upcoming)
+        var unknown = 0
+        val opener = LinkOpener(Core(loadingFor = 1), nav) { unknown++ }
+        assertTrue(opener.openList(list, fresh = false))
+        assertEquals(listOf(Route.Upcoming, Route.List(list)), nav.stack.value)
+        assertEquals(0, unknown)
     }
 
     // @feature:comments.links
