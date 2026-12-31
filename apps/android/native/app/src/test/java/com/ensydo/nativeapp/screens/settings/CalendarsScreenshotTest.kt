@@ -55,7 +55,7 @@ class CalendarsScreenshotTest {
     /** A calendar's sheet: Family, notifying 30 minutes before, so the all-day switch shows too. */
     private fun sheet(name: String) = capture(name) {
         SheetSurface {
-            CalendarBody(model.calendars.first(), null, colors, model.notifyChoices, model.allDayAt, {}, {}, {}, {}, {})
+            CalendarBody(model.calendars.first(), null, colors, model.notifyChoices, model.allDayAt, {}, {}, {}, {}, {}, {})
         }
     }
 
