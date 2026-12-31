@@ -117,14 +117,21 @@ private struct MainPage: View {
   let edit: (WhenEdit) -> Void
   let close: () -> Void
   let show: (WhenPage) -> Void
+  @Environment(\.dynamicTypeSize) private var size
+  @Environment(\.verticalSizeClass) private var room
 
   var body: some View {
-    let pulled = sheet.pulled
+    // Where the small part alone about fills the screen there's no way up to follow.
+    let still = size.isAccessibilitySize || room == .compact
+    let pulled = still ? (sheet.grown ? 1 : 0) : sheet.pulled
     WhenTop(
       dates: dates, typing: Binding { sheet.typing } set: { sheet.typing = $0 }, edit: edit,
       close: close)
     ZStack(alignment: .top) {
-      WhenRest(dates: dates, edit: edit, close: close) { withAnimation(.snappy) { sheet.grown = true } }
+      WhenRest(dates: dates, edit: edit, close: close) {
+        sheet.typing = false
+        withAnimation(.snappy) { sheet.grown = true }
+      }
         .endsSmall(sheet)
         .seen(1 - pulled)
       VStack(alignment: .leading, spacing: 10) {
@@ -185,7 +192,7 @@ struct WhenPart: View {
 /// A date typed in words, and the quick days: either sets it and closes.
 private struct WhenTop: View {
   let dates: Dates
-  /// The keyboard is on its field.
+  /// The keyboard is on its field; set to false, it goes.
   @Binding var typing: Bool
   let edit: (WhenEdit) -> Void
   let close: () -> Void
@@ -205,6 +212,7 @@ private struct WhenTop: View {
     .autocorrectionDisabled()
     .onSubmit(apply)
     .onChange(of: focused) { typing = focused }
+    .onChange(of: typing) { if !typing { focused = false } }
     .padding(.horizontal, 14)
     .frame(minHeight: 44)
     .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.control, style: .continuous))

@@ -254,6 +254,10 @@ struct AddSheet: View {
   /// The small When is open over the keyboard; the keyboard is on its field.
   @State private var planning = false
   @State private var typingDate = false
+  /// Where the sheet ends on the screen: at the keyboard, while that's up.
+  @State private var end: CGFloat = 0
+  /// What of the small When grows with the text.
+  @ScaledMetric private var partText: CGFloat = 100
   @State private var tagging = false
   @State private var assigning = false
   @State private var attaching: AttachWay?
@@ -311,6 +315,7 @@ struct AddSheet: View {
       }
       .background(Tone.card)
       .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { foot = $0 }
+      .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { end = $0 }
     }
     .overlay(alignment: .bottom) { EditedToast().padding(.horizontal, 16).padding(.bottom, foot + 8) }
     .animation(.snappy, value: new.card)
@@ -556,13 +561,24 @@ struct AddSheet: View {
   /// The small When comes over the keyboard, which stays. Where it doesn't fit, or for a page of
   /// its own, there's the sheet.
   private func plan(_ page: WhenPage) {
-    guard page == .main, !size.isAccessibilitySize, room != .compact else { return open(page) }
-    if planning { closePart() } else { withAnimation(.snappy) { planning = true } }
+    if planning, page == .main { return closePart() }
+    guard page == .main, !size.isAccessibilitySize, room != .compact, partFits else {
+      return open(page)
+    }
+    withAnimation(.snappy) { planning = true }
+  }
+
+  /// Over the keyboard, with a line of the title still seen above it.
+  private var partFits: Bool {
+    let chip = new.card?.when.chip
+    let noDate: CGFloat = chip?.start != nil || chip?.someday == true ? 62 : 0
+    return end - 30 >= 160 + partText + noDate + foot + 48
   }
 
   private func closePart() {
     // The title takes the keyboard over before the field that had it is gone.
     if typingDate { focus = .title }
+    typingDate = false
     withAnimation(.snappy) { planning = false }
   }
 
