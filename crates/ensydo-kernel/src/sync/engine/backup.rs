@@ -13,7 +13,8 @@ use serde_json::{Map, Value, json};
 use zeroize::Zeroizing;
 
 use super::{
-    EngineError, OPEN_BATCH, RecordRef, Result, joined_mark, meta, parse_key_id, space_key_id,
+    EngineError, OPEN_BATCH, RecordRef, Result, joined_mark, meta, parse_key_id, remade_mark,
+    space_key_id,
 };
 use crate::encoding::{from_base64, to_base64};
 use crate::js::truthy;
@@ -643,6 +644,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         spaces.insert(from.to_owned(), self.personal_space().to_owned());
         // The backup's lists that come back as new ones of the user's own (by their old IDs).
         let mut copies: IndexSet<String> = IndexSet::new();
+        // Another account's that came here before and was deleted for good here, made again:
+        // what had gone on from there in another list stays out, as with `copies`.
+        let mut remade: IndexSet<String> = IndexSet::new();
         let mut decided: IndexSet<String> = IndexSet::new();
         decided.insert(from.to_owned());
         for r in records {
@@ -678,17 +682,26 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     }
                     before => before,
                 };
-                match before {
-                    Some(id) => {
-                        moved.insert(r.space_id.clone(), id.clone());
-                        id
-                    }
-                    None => {
-                        let id = crate::ids::new_id(&mut ShellRandom(&self.shell));
-                        moved.insert(r.space_id.clone(), id.clone());
-                        id
-                    }
+                let mark = remade_mark(&r.space_id);
+                let again = moving
+                    && match &before {
+                        // (Restored into once more.)
+                        Some(id) => moved.get(&mark) == Some(id),
+                        // (Not one a restore that was cut off had only named: it was never here.)
+                        None => moved
+                            .get(&r.space_id)
+                            .is_some_and(|id| deleted.contains(id)),
+                    };
+                let id = match before {
+                    Some(id) => id,
+                    None => crate::ids::new_id(&mut ShellRandom(&self.shell)),
+                };
+                if again {
+                    remade.insert(r.space_id.clone());
+                    moved.insert(mark, id.clone());
                 }
+                moved.insert(r.space_id.clone(), id.clone());
+                id
             } else {
                 r.space_id.clone()
             };
@@ -780,7 +793,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
             purging.insert(p.purge.id);
         }
-        let moved_away = self.moved_away(moves_out, !copies.is_empty()).await?;
+        let moved_away = self
+            .moved_away(moves_out, !copies.is_empty() || !remade.is_empty())
+            .await?;
         // The backup's list keys, from its key records: what its other records are opened with.
         let mut keys: IndexMap<String, Zeroizing<Vec<u8>>> = IndexMap::new();
         let mut restored = 0usize;
@@ -889,7 +904,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 };
                 let copy = spaces
                     .get(&r.space_id)
-                    .filter(|_| copies.contains(&r.space_id));
+                    .filter(|_| copies.contains(&r.space_id) || remade.contains(&r.space_id));
                 let Some((next_id, mut next_payload)) = next.filter(|(id, p)| {
                     (!purging.contains(id) || may_revive(p) && !moved_away.has(id, p))
                         && !copy.is_some_and(|to| moved_away.left(id, p, to))
