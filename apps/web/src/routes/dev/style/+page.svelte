@@ -66,6 +66,13 @@
     ['text-destructive', 'destructive'],
     ['text-today', 'today'],
     ['text-inbox', 'inbox'],
+    ['text-view-today', 'view-today'],
+    ['text-view-upcoming', 'view-upcoming'],
+    ['text-view-anytime', 'view-anytime'],
+    ['text-view-someday', 'view-someday'],
+    ['text-view-assigned', 'view-assigned'],
+    ['text-view-start', 'view-start'],
+    ['text-view-notes', 'view-notes'],
     ['text-habit-neutral', 'habit-neutral · a routine without a colour'],
   ] as const;
   const corners = [

@@ -40,7 +40,7 @@ fun RouteScope.listRoutes() {
 private fun RouteScope.ListRoute(route: Route) {
     // The list's id: the route's, or the Inbox's once the core's Browse named it.
     val listId = if (route is Route.List) route.id else state.inboxId
-    val head = if (route is Route.List && route.id != state.inboxId) state.browse?.place(route.id).let { listHead(it?.name ?: "List", it?.icon, it?.color) } else PageHead(stringResource(R.string.list_inbox), LucidePaths.Inbox, LocalColors.current.info)
+    val head = if (route is Route.List && route.id != state.inboxId) state.browse?.place(route.id).let { listHead(it?.name ?: "List", it?.icon, it?.color) } else PageHead(stringResource(R.string.list_inbox), LucidePaths.Inbox, LocalColors.current.inbox)
     // One per list, in the route's own saved state: a list under another view keeps its place, and
     // another account's Inbox opens at its top.
     val listState = rememberSaveable(listId, saver = LazyListState.Saver) { LazyListState() }
