@@ -869,12 +869,13 @@ html[data-density='roomy'] {
     border-radius: 9999px;
     background: color-mix(in oklab, var(--foreground) 5%, transparent);
   }
-  /* (The sidebar's width as dragged: lib/sidebar-width.ts, 290 by default, 270 to 480) */
+  /* (The sidebar's width as dragged: lib/sidebar-width.ts, 290 by default, 270 to 480; with
+     large text in the browser about as much wider as sidebarScale makes it) */
   [data-shell='app'] #boot-shell .bs-side {
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
-    width: clamp(270px, var(--boot-side, 290px), 480px);
+    width: max(clamp(270px, var(--boot-side, 290px), 480px), 18.125rem - 36px);
     padding: 16px 12px 12px 16px;
     overflow: hidden;
   }
