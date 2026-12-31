@@ -3,7 +3,7 @@ import { COLD_DAYS } from '../../data/sync/storage';
 import { kernelFunction } from '../../port';
 
 import type { LocalRecord, StorageAdapter } from '../../types/sync/storage';
-import type { Stamped } from '../../types/schema';
+import type { Payload, Stamped } from '../../types/schema';
 import type * as $merge from '../../types/merge';
 import type * as $canonical from '../../types/canonical';
 
@@ -14,19 +14,84 @@ const canonicalJson = kernelFunction<typeof $canonical.canonicalJson>(
 );
 
 /**
- * A record as read from local storage, with an item's two names of the start date made one
- * (`normalize`, docs/decisions.md). Stored records are like that already, unless a
- * client from before wrote to the same storage since (an old tab open next to a new one, an old
- * CLI binary): its change of `due` reads right too. Otherwise it costs a look at two small values.
+ * The empty values of the fields of an item and of a list that are never null (the kernel's
+ * `empty_value`, crates/ensydo-types; test/empty-values.test.ts compares the two).
+ */
+const EMPTY: Readonly<Record<'item' | 'list', Readonly<Record<string, unknown>>>> = {
+  item: {
+    kind: 'task',
+    body: '',
+    priority: 0,
+    someday: false,
+    evening: false,
+    cancelled: false,
+    checklistMode: false,
+    reminders: [],
+    deadlineReminders: [],
+    tags: [],
+  },
+  list: { description: '' },
+};
+
+type Fields = Record<string, unknown>;
+
+/** `fields` of an item or a list with the empty value for each that's null and has one */
+function fill(type: 'item' | 'list', fields: Fields): Fields {
+  const empty = EMPTY[type];
+  let out: Fields | undefined;
+  for (const name in empty)
+    if (fields[name] === null) (out ??= { ...fields })[name] = structuredClone(empty[name]);
+  return out ?? fields;
+}
+
+/** What a template holds of a list and its tasks, filled the same way */
+function fillContent(content: Fields): Fields {
+  const list = fill('list', content);
+  if (!Array.isArray(list.tasks)) return list;
+  const before = list.tasks as ({ fields?: Fields } | null)[];
+  const tasks = before.map((t) => {
+    const fields = t?.fields && fill('item', t.fields);
+    return fields === t?.fields ? t : { ...t, fields };
+  });
+  return tasks.some((t, i) => t !== before[i]) ? { ...list, tasks } : list;
+}
+
+/**
+ * A payload of an item, a list or a template with the empty value for each field that's null and
+ * has one (the kernel's `fill_empty`), the same object if there is none.
+ */
+function filled<P extends Payload | null>(p: P): P {
+  const fields = (p as Partial<Stamped> | null)?.fields as Fields | undefined;
+  if (!p || !fields) return p;
+  let out = fields;
+  if (p.type === 'item' || p.type === 'list') out = fill(p.type, fields);
+  else if (p.type === 'template' && fields.content) {
+    const content = fillContent(fields.content as Fields);
+    if (content !== fields.content) out = { ...fields, content };
+  }
+  return out === fields ? p : ({ ...p, fields: out } as P);
+}
+
+/**
+ * A record as read from local storage, with an item's two names of the start date made one and
+ * the empty values of an item's and a list's fields filled in, in its last synced version too
+ * (`normalize`, docs/decisions.md). Stored records are like that already, unless a client from
+ * before wrote to the same storage since (an old tab open next to a new one, an old CLI binary):
+ * its change of `due` reads right too. Otherwise it costs a look at a few small values.
  */
 export function withStart<R extends LocalRecord | undefined>(r: R): R {
-  const p = r?.payload;
-  if (p?.type === 'template') return { ...r!, payload: normalize(p) };
-  if (p?.type !== 'item') return r;
-  const f = p.fields as Record<string, unknown>;
+  if (!r) return r;
+  const synced = filled(r.synced);
+  const rec = synced === r.synced ? r : { ...r, synced };
+  const p = rec.payload;
+  if (p?.type === 'template') return { ...rec, payload: normalize(p) };
+  if (p?.type !== 'item' && p?.type !== 'list') return rec;
+  if (filled(p) !== p) return { ...rec, payload: normalize(p) };
+  if (p.type === 'list') return rec;
+  const f = p.fields as Fields;
   const ts = (p as Stamped).ts ?? {};
-  if (canonicalJson(f.start) === canonicalJson(f.due) && ts.start === ts.due) return r;
-  return { ...r!, payload: normalize(p) };
+  if (canonicalJson(f.start) === canonicalJson(f.due) && ts.start === ts.due) return rec;
+  return { ...rec, payload: normalize(p) };
 }
 
 /** Items completed before this time (ISO) are cold */

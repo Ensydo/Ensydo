@@ -513,6 +513,35 @@ fn a_null_is_a_value_not_a_removal() {
     assert_eq!(fields.get("completedAt"), Some(&Value::Null), "{fields}");
 }
 
+/// `null` for a field with an empty value writes that value, and nothing where the field is
+/// missing.
+#[test]
+fn a_null_is_the_empty_value_of_a_field_that_has_one() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    w.settle();
+    let write = |w: &mut World, fields: Value| {
+        w.event(SyncEvent::Write {
+            now: T0,
+            record: at("a"),
+            fields: obj(fields),
+        });
+        w.settle();
+        assert_eq!(w.done().last(), Some(&write_ok("a")));
+        w.records["a"].payload.clone().unwrap()
+    };
+    let before = w.records["a"].payload.clone().unwrap();
+    let nulls = json!({ "priority": null, "tags": null, "body": null });
+    assert_eq!(write(&mut w, nulls.clone()), before);
+    write(&mut w, json!({ "priority": 2, "tags": ["x"], "body": "b" }));
+    let after = write(&mut w, nulls);
+    let fields = &after["fields"];
+    assert_eq!(
+        (&fields["priority"], &fields["tags"], &fields["body"]),
+        (&json!(0), &json!([]), &json!(""))
+    );
+}
+
 /// A write sets fields of any stored record, a list's too (its description, as the web's
 /// `updateList` writes it and the native app's list page does), and keeps it a list.
 #[test]

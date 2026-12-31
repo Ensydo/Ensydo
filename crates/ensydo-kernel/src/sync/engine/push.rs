@@ -18,7 +18,7 @@ use super::{
     parse_key_id,
 };
 use crate::js::stringify_fields;
-use crate::merge::{Obj, Strategy, fields_merged_by, merge_base, time_of};
+use crate::merge::{Obj, Strategy, fields_merged_by, filled, merge_base, time_of};
 use crate::moved::changed_since;
 use crate::record_crypto::{RecordAddress, encrypt_json};
 use crate::sync::shell::{Shell, ShellRandom};
@@ -754,7 +754,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let fields = now.get("fields").and_then(Value::as_object);
         let same_write = |s: &&Obj| {
             s.get("type") == now.get("type")
-                && s.get("fields") == now.get("fields")
+                && filled(s).get("fields") == now.get("fields")
                 && fields.is_none_or(|f| f.keys().all(|k| time_of(s, k) == time_of(&now, k)))
         };
         Ok(sent

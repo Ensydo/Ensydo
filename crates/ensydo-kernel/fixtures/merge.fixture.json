@@ -2988,7 +2988,7 @@
             "unit": "month",
             "day": 1
           },
-          "tags": null,
+          "tags": [],
           "__proto__x": {
             "01": [false],
             "B": false
@@ -4437,7 +4437,7 @@
           },
           "occurrence": 2,
           "body": "one\n\none",
-          "tags": null
+          "tags": []
         },
         "type": "item",
         "extra": 1e21,
@@ -5043,7 +5043,7 @@
             "unit": "month",
             "day": 3
           },
-          "tags": null,
+          "tags": [],
           "4294967295": [1.5],
           "title": "a",
           "b": null
@@ -6319,7 +6319,7 @@
               }
             }
           },
-          "tags": null,
+          "tags": [],
           "a": {
             "aa": " ",
             "01": true,
@@ -11897,7 +11897,7 @@
             "unit": "month",
             "day": 1
           },
-          "tags": null,
+          "tags": [],
           "__proto__x": {
             "01": [false],
             "B": false
@@ -18989,7 +18989,7 @@
             "unit": "month",
             "day": 1
           },
-          "tags": null,
+          "tags": [],
           "__proto__x": {
             "01": [false],
             "B": false
@@ -19018,7 +19018,7 @@
             "unit": "month",
             "day": 1
           },
-          "tags": null,
+          "tags": [],
           "__proto__x": {
             "01": [false],
             "B": false
@@ -19267,15 +19267,13 @@
           },
           "occurrence": 2,
           "tags": "\"q\"\\",
-          "😀": true,
-          "body": null
+          "😀": true
         },
         "type": "item",
         "extra": null,
         "ts": {
           "tags": "0lzk2a8x0000-000-dev2",
-          "😀": "0lzk2a8x0000-000-dev2",
-          "body": "|0"
+          "😀": "0lzk2a8x0000-000-dev2"
         }
       }
     },
@@ -23867,7 +23865,7 @@
             "unit": "month",
             "day": 1
           },
-          "tags": null,
+          "tags": [],
           "__proto__x": {
             "01": [false],
             "B": false
@@ -23977,7 +23975,7 @@
             "unit": "month",
             "day": 1
           },
-          "tags": null,
+          "tags": [],
           "__proto__x": {
             "01": [false],
             "B": false
@@ -24770,7 +24768,7 @@
           },
           "occurrence": 2,
           "body": "one\n\none",
-          "tags": null
+          "tags": []
         },
         "type": "item",
         "extra": 1e21,
@@ -24867,7 +24865,7 @@
           },
           "occurrence": 2,
           "body": "one\n\none",
-          "tags": null
+          "tags": []
         },
         "type": "item",
         "extra": 1e21,
@@ -25101,7 +25099,7 @@
             "unit": "month",
             "day": 3
           },
-          "tags": null,
+          "tags": [],
           "4294967295": [1.5],
           "title": "a",
           "b": null
@@ -25219,7 +25217,7 @@
             "unit": "month",
             "day": 3
           },
-          "tags": null,
+          "tags": [],
           "4294967295": [1.5],
           "title": "a",
           "b": null
@@ -25970,7 +25968,7 @@
               }
             }
           },
-          "tags": null,
+          "tags": [],
           "a": {
             "aa": " ",
             "01": true,
@@ -26063,7 +26061,7 @@
               }
             }
           },
-          "tags": null,
+          "tags": [],
           "a": {
             "aa": " ",
             "01": true,

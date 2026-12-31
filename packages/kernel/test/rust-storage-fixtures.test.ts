@@ -55,28 +55,65 @@ function payloads(): (Payload | null)[] {
     item({ completedAt: null, parent: null }),
     item({ completedAt: 1765000000000, parent: 7 }),
     item({ completedAt: '', parent: '' }),
+    item({ priority: null, tags: null, start: null }, { priority: hlc(21), start: hlc(22) }),
+    { type: 'list', schema: 4, t: hlc(24), fields: { name: 'L', order: 'a0', description: null } },
+    { type: 'list', schema: 4, t: hlc(24), fields: { name: 'L', order: 'a0', icon: null } },
     {
       type: 'comment',
       schema: 4,
       t: hlc(24),
       fields: { item: id(9), text: 'hi' },
     } as unknown as Payload,
-  ];
+  ] as (Payload | null)[];
+}
+
+/** Last synced versions with null in fields that have an empty value, and some without. */
+function synced() {
+  const nulls = { priority: null, tags: null, start: null, body: 'b' };
+  const template = (content: unknown) => ({
+    type: 'template',
+    schema: 4,
+    t: hlc(24),
+    fields: { name: 'T', content },
+  });
+  const versions = [
+    { type: 'item', schema: 4, t: hlc(20), fields: { title: 'x', order: 'a0', ...nulls } },
+    { type: 'item', schema: 4, t: hlc(20), fields: { title: 'x', order: 'a0' } },
+    { type: 'item', schema: 1 },
+    { type: 'list', schema: 4, t: hlc(24), fields: { name: 'L', order: 'a0', description: null } },
+    template({
+      description: null,
+      sections: [],
+      tasks: [{ id: 'a', fields: { title: 'x', ...nulls } }, { id: 'b' }],
+    }),
+    template({ description: 'd', sections: [], tasks: [{ id: 'a', fields: { title: 'x' } }] }),
+    template({ description: null }),
+    template(null),
+    { type: 'comment', schema: 4, t: hlc(24), fields: { item: id(9), text: null } },
+  ] as unknown as Payload[];
+  return versions.map((version) => {
+    const r = { ...record(0, null), synced: version };
+    return { record: r, synced: JSON.stringify(withStart(r).synced) };
+  });
+}
+
+function record(i: number, payload: Payload | null): LocalRecord {
+  return {
+    id: id(1000 + i),
+    spaceId: id(1),
+    keyId: `${id(1)}:1`,
+    payload,
+    seq: i,
+    dirty: false,
+    rev: 1,
+    synced: null,
+    pending: null,
+  };
 }
 
 function cases() {
   return payloads().map((payload, i) => {
-    const r: LocalRecord = {
-      id: id(1000 + i),
-      spaceId: id(1),
-      keyId: `${id(1)}:1`,
-      payload,
-      seq: i,
-      dirty: false,
-      rev: 1,
-      synced: null,
-      pending: null,
-    };
+    const r = record(i, payload);
     let start: unknown;
     try {
       start = { payload: JSON.stringify(withStart(r).payload) };
@@ -97,7 +134,7 @@ function cases() {
 
 describe('the Rust kernel’s storage fixtures', () => {
   it('storage.fixture.json holds what sync/storage.ts computes', () => {
-    const now = JSON.parse(JSON.stringify({ cutoffs: CUTOFFS, cases: cases() }));
+    const now = JSON.parse(JSON.stringify({ cutoffs: CUTOFFS, cases: cases(), synced: synced() }));
     if (update) writeFileSync(file, utf8(`${JSON.stringify(now, null, 2)}\n`));
     expect(JSON.parse(new TextDecoder().decode(readFileSync(file)))).toEqual(now);
   });

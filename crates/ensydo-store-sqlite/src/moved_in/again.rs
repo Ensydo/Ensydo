@@ -26,7 +26,9 @@ use zeroize::Zeroizing;
 
 use super::join::{Rules, join};
 use super::metas::{Metas, Restart, entries, join_metas, object, same_epoch, take_back};
-use super::{DRAFT, LOCAL_RECOVERY, MoveIn, Read, digest, entry_digest, extra_digest};
+use super::{
+    DRAFT, Digests, LOCAL_RECOVERY, MoveIn, Read, digest, digest_before, entry_digest, extra_digest,
+};
 use crate::{META, Result, SqliteReader, SqliteStore, failed};
 
 /// Records of the native app's that only it has, per transaction.
@@ -148,15 +150,29 @@ impl Again {
         Ok(same)
     }
 
+    /// Whether the native app's `r` is still what the last move took.
+    fn untouched(&self, r: &LocalRecord) -> Result<bool> {
+        let Some(noted) = self.native.taken(&r.id)? else {
+            return Ok(false);
+        };
+        let key = &self.native.key;
+        if noted == digest(key, r)? {
+            return Ok(true);
+        }
+        let stored = self.native.as_stored(&r.id)?;
+        let before = stored.map(|r| digest_before(key, &r)).transpose()?;
+        Ok(before.flatten() == Some(noted))
+    }
+
     /// The record an old one becomes; none for one the native app deleted.
-    fn joined(&self, old: LocalRecord, now: &[u8; 32], read: Read) -> Result<Option<LocalRecord>> {
+    fn joined(&self, old: LocalRecord, now: &Digests, read: Read) -> Result<Option<LocalRecord>> {
         let rules = Rules {
             same_epoch: self.epoch()?,
             device: &self.device,
             now: self.now,
         };
         let taken = self.native.taken(&old.id)?;
-        let unchanged = taken.as_ref() == Some(now);
+        let unchanged = now.fit(taken.as_ref());
         let native = SqliteReader::get(&self.native, &old.id)?;
         let mut found = match read {
             Read::First => &self.first,
@@ -189,7 +205,7 @@ impl Again {
             if unchanged {
                 return Ok(Some(native));
             }
-            if taken.is_some() && taken == Some(digest(&self.native.key, &native)?) {
+            if self.untouched(&native)? {
                 return Ok(Some(old));
             }
         }
@@ -268,7 +284,7 @@ impl MoveIn {
     pub(super) fn joined(
         &self,
         old: LocalRecord,
-        now: &[u8; 32],
+        now: &Digests,
         read: Read,
     ) -> Result<Option<LocalRecord>> {
         match &self.again {
@@ -505,7 +521,7 @@ impl Unsent {
         if !in_list && !self.records.contains(&r.id) {
             return Ok(());
         }
-        let changed = again.native.taken(&r.id)? != Some(digest(&again.native.key, r)?);
+        let changed = !again.untouched(r)?;
         if in_list {
             self.of_lists.push((list.to_owned(), r.id.clone()));
             if changed {

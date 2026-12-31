@@ -54,3 +54,15 @@ fn storage_helpers_give_what_ts_gives() {
         assert_eq!(parent_of(&r), c["parentOf"].as_str(), "{what}");
     }
 }
+
+#[test]
+fn a_last_synced_version_is_read_as_ts_reads_it() {
+    let f = fixtures();
+    let cases = f["synced"].as_array().unwrap();
+    assert!(cases.len() > 5, "the fixture's cases");
+    for c in cases {
+        let r: LocalRecord = serde_json::from_value(c["record"].clone()).unwrap();
+        let synced = with_start(r).unwrap().synced.map(Value::Object).unwrap();
+        assert_eq!(stringify(&synced), c["synced"].as_str().unwrap());
+    }
+}

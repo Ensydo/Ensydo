@@ -4,6 +4,9 @@
 //! engine's ordinary behaviour is tested in `packages/kernel/test/sync/engine.test.ts`.
 #![cfg(test)]
 
+#[path = "sync_robustness/empty_values.rs"]
+mod empty_values;
+
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -25,7 +28,7 @@ use ensydo_kernel::sharing::{ensure_profile, store_space_key, update_profile};
 use ensydo_kernel::sync::engine::{Options, RecordRef, Rescued, SyncEngine, space_key_id};
 use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
 use ensydo_kernel::sync::storage::{
-    Abort, LocalRecord, Modify, Steps, StorageAdapter, StorageError,
+    Abort, LocalRecord, Modify, Steps, StorageAdapter, StorageError, with_start,
 };
 use ensydo_kernel::sync::transport::{FileRef, FileTransport, Transport, TransportError};
 use ensydo_types::js::Record;
@@ -77,9 +80,14 @@ struct Mem {
     /// What a sync brings right after this many reads of its ID found nothing.
     arrives: RefCell<Option<(u32, LocalRecord)>>,
 }
+/// A record as every store reads it.
+fn read(r: LocalRecord) -> LocalRecord {
+    with_start(r).unwrap()
+}
 impl Mem {
     fn sel(&self, f: impl Fn(&LocalRecord) -> bool) -> Result<Vec<LocalRecord>, StorageError> {
-        Ok(self.r.borrow().values().filter(|r| f(r)).cloned().collect())
+        let all = self.r.borrow();
+        Ok(all.values().cloned().map(read).filter(f).collect())
     }
 }
 fn field<'a>(r: &'a LocalRecord, kind: &str, name: &str) -> Option<&'a str> {
@@ -89,7 +97,7 @@ fn field<'a>(r: &'a LocalRecord, kind: &str, name: &str) -> Option<&'a str> {
 }
 impl StorageAdapter for Mem {
     async fn get(&self, id: &str) -> Result<Option<LocalRecord>, StorageError> {
-        let found = self.r.borrow().get(id).cloned();
+        let found = self.r.borrow().get(id).cloned().map(read);
         let now = self.arrives.borrow_mut().take_if(|(reads, r)| {
             if r.id == id {
                 *reads -= 1;
@@ -104,7 +112,7 @@ impl StorageAdapter for Mem {
     async fn get_many(&self, ids: &[String]) -> Result<Vec<Option<LocalRecord>>, StorageError> {
         Ok(ids
             .iter()
-            .map(|i| self.r.borrow().get(i).cloned())
+            .map(|i| self.r.borrow().get(i).cloned().map(read))
             .collect())
     }
     async fn all(&self) -> Result<Vec<LocalRecord>, StorageError> {
@@ -132,7 +140,7 @@ impl StorageAdapter for Mem {
     async fn modify(&self, ids: &[String], f: Modify<'_>) -> Result<(), StorageError> {
         let mut next = Vec::new();
         for id in ids {
-            let cur = self.r.borrow().get(id).cloned();
+            let cur = self.r.borrow().get(id).cloned().map(read);
             match f(cur, id) {
                 Ok(r) => next.push((id.clone(), r)),
                 Err(Abort) => return Err(StorageError::aborted()),
@@ -289,6 +297,8 @@ impl Srv {
 struct Net {
     srv: Rc<RefCell<Srv>>,
     me: String,
+    /// Sends null where a field has its empty value, in the lists of these keys.
+    nulls: BTreeMap<String, Vec<u8>>,
 }
 impl FileTransport for Net {
     async fn copy(
@@ -443,7 +453,11 @@ impl Transport for Net {
                 }
                 continue;
             }
-            s.put(&r.space_id, &r.id, &r.key_id, Some(r.ciphertext.clone()));
+            let data = match self.nulls.get(&r.space_id) {
+                Some(key) => empty_values::as_null(&r.space_id, &r.id, key, &r.ciphertext),
+                None => r.ciphertext.clone(),
+            };
+            s.put(&r.space_id, &r.id, &r.key_id, Some(data));
             s.rows.get_mut(&k).unwrap().trashed = r.trashed;
             out.accepted.push(Accepted {
                 space_id: k.0,
@@ -532,11 +546,16 @@ impl Shell for Sh {
 }
 type Eng = SyncEngine<Mem, Net, Sh>;
 fn device(srv: &Rc<RefCell<Srv>>) -> Eng {
+    over(srv, Mem::default(), BTreeMap::new())
+}
+/// The app over what a device has stored.
+fn over(srv: &Rc<RefCell<Srv>>, storage: Mem, nulls: BTreeMap<String, Vec<u8>>) -> Eng {
     run(SyncEngine::create(
-        Mem::default(),
+        storage,
         Net {
             srv: srv.clone(),
             me: me(),
+            nulls,
         },
         Sh::default(),
         Options {

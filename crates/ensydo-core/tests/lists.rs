@@ -25,7 +25,7 @@ use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::js::stringify;
 use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
-use ensydo_types::payload::{NotifyLevel, ViewType, parse_payload};
+use ensydo_types::payload::{NotifyLevel, ViewType, has_null_for_empty, parse_payload};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -793,6 +793,10 @@ fn edit_sets_the_description_and_the_screen_shows_it() {
     assert_eq!(w.fields("l1")["description"], "");
     let json = stringify(&Value::Object(w.records["l1"].payload.clone().unwrap()));
     assert!(parse_payload(&json, NOON).is_ok(), "{json}");
+    assert!(
+        !has_null_for_empty(w.records["l1"].payload.as_ref().unwrap()),
+        "{json}"
+    );
     assert!(w.screen(&key).get("description").is_none());
 }
 
@@ -2887,6 +2891,68 @@ fn a_new_list_from_a_template_has_its_sections_and_tasks_with_dates_moved() {
     assert!(socks["section"].is_string());
     assert_ne!(pairs["parent"], "t1");
     assert!(pairs["parent"].is_string());
+}
+
+/// A template whose list and tasks hold nulls makes a list and tasks with none, and so does one
+/// saved from a list whose description is null.
+// @feature:tasks.templates
+#[test]
+fn a_list_from_a_template_has_empty_values_and_no_nulls() {
+    let nulls = json!({
+        "title": "Socks", "order": "a", "kind": null, "body": null, "priority": null,
+        "someday": null, "evening": null, "cancelled": null, "checklistMode": null,
+        "reminders": null, "deadlineReminders": null, "tags": null,
+    });
+    let mut w = world(&[
+        list("a1", &json!({ "description": null })),
+        template(
+            "tp",
+            &json!({
+                "name": "Packing", "order": "a5",
+                "content": {
+                    "base": "2026-12-01", "color": "teal", "layout": "list", "description": null,
+                    "sections": [], "tasks": [{ "id": "t1", "fields": nulls }],
+                },
+            }),
+        ),
+    ]);
+    let (_, saved, error) = done(&w.lists(ListsEvent::SaveTemplate {
+        now: NOON,
+        id: "a1".into(),
+        name: "Trip".into(),
+        layout: None,
+        view: None,
+    }));
+    assert_eq!(error, None);
+    let clean = |w: &World, id: &str| {
+        let payload = w.records[id].payload.as_ref().unwrap();
+        assert!(!has_null_for_empty(payload), "{payload:?}");
+    };
+    clean(&w, &saved[0]);
+    for (from, tasks) in [("tp", 1), (saved[0].as_str(), 0)] {
+        let (made, _, error) = done(&w.lists(ListsEvent::Create {
+            now: NOON,
+            name: String::new(),
+            icon: None,
+            color: None,
+            board: false,
+            template: Some(from.into()),
+            into: None,
+            for_routine: false,
+        }));
+        assert_eq!(error, None, "{from}");
+        let id = made.unwrap();
+        let here: Vec<String> = (w.records.values())
+            .filter(|r| r.space_id == id && r.payload.as_ref().is_some_and(|p| p["type"] == "item"))
+            .map(|r| r.id.clone())
+            .collect();
+        assert_eq!(here.len(), tasks, "{from}");
+        clean(&w, &id);
+        for task in &here {
+            clean(&w, task);
+            assert_eq!(w.fields(task)["title"], "Socks");
+        }
+    }
 }
 
 // One that isn't there fails and makes nothing.

@@ -16,9 +16,11 @@
 //! without `t` gets `"t":""`.
 
 use crate::sorted::CollectSorted as _;
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
+use ensydo_types::payload::{empty_value, fill_empty, has_null_for_empty};
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
@@ -611,7 +613,20 @@ fn fold_template_starts(fields: &Obj) -> Obj {
     out
 }
 
-/// `normalize`: a payload in its stamped form; writes and merges always produce it.
+/// A payload with the empty value for each field that is null and has one (`fill_empty`), at the
+/// field's time: what every version is compared and merged as, so one that says null and one that
+/// says the empty value are the same.
+pub(crate) fn filled(p: &Obj) -> Cow<'_, Obj> {
+    if !has_null_for_empty(p) {
+        return Cow::Borrowed(p);
+    }
+    let mut out = p.clone();
+    fill_empty(&mut out);
+    Cow::Owned(out)
+}
+
+/// `normalize`: a payload in its stamped form, with its fields' empty values (`filled`); writes
+/// and merges always produce it.
 ///
 /// # Errors
 /// An unknown record type or a malformed `entries` field.
@@ -619,6 +634,7 @@ pub fn normalize(p: &Obj) -> Result<Obj, MergeError> {
     if is_whole(p) {
         return Ok(p.clone());
     }
+    let p = &*filled(p);
     let strategies = strategies_of(type_of(p))?;
     let s = match type_of(p) {
         "item" => fold_start(p)?,
@@ -940,6 +956,8 @@ pub fn merge_payloads(a: &Obj, b: &Obj, base: Option<&Obj>) -> Result<Obj, Merge
     if type_of(a) != type_of(b) {
         return Err(MergeError::DifferentTypes);
     }
+    let (a, b, base) = (filled(a), filled(b), base.map(filled));
+    let (a, b, base) = (a.as_ref(), b.as_ref(), base.as_deref());
     if type_of(a) == "log" {
         let len = |p: &Obj| {
             p.get("entries")
@@ -984,6 +1002,8 @@ pub fn merge_payloads(a: &Obj, b: &Obj, base: Option<&Obj>) -> Result<Obj, Merge
 /// # Errors
 /// As [`merge_payloads`].
 pub fn merge_restored(here: &Obj, backup: &Obj, base: Option<&Obj>) -> Result<Obj, MergeError> {
+    let (here, backup, base) = (filled(here), filled(backup), base.map(filled));
+    let (here, backup, base) = (here.as_ref(), backup.as_ref(), base.as_deref());
     let mut merged = merge_payloads(here, backup, base)?;
     if is_whole(here) {
         return Ok(merged);
@@ -1165,11 +1185,21 @@ fn set_stamped(
 ) -> Result<Obj, MergeError> {
     // TS takes an object: a name once, the last value, in the place of the first.
     let unique: IndexMap<&String, &Option<Value>> = changes.iter().map(|(n, v)| (n, v)).collect();
+    let s = &*filled(s);
     let mut fields = fields_of(s)?.clone();
     let mut changed = Times::new();
     // TS reads `fields[name]`: without an own `__proto__`, that's `Object.prototype`, as JSON `{}`.
     let prototype = Value::Object(Map::new());
     for (name, value) in unique {
+        let empty = match value {
+            Some(Value::Null) => empty_value(type_of(s), name),
+            _ => None,
+        };
+        // Without the field it reads as that already.
+        if empty.is_some() && !fields.contains_key(name) {
+            continue;
+        }
+        let value = if empty.is_some() { &empty } else { value };
         let current = fields
             .get(name)
             .or_else(|| (name == "__proto__").then_some(&prototype));
@@ -1227,7 +1257,8 @@ pub(crate) fn out_of_trash(p: &Obj, since: &str, device: &str) -> Result<Obj, Me
 }
 
 /// `setFields`: sets values of a record with fresh times from `next` (given the value's previous
-/// time, '' if none); unchanged values are skipped, `None` removes one.
+/// time, '' if none); unchanged values are skipped, `None` removes one, null is the empty value of
+/// a field that has one (`empty_value`): no change where the field is missing.
 ///
 /// # Errors
 /// An unknown record type or a payload without fields.
@@ -1264,6 +1295,7 @@ pub fn merge_base(p: &Obj) -> Result<Obj, MergeError> {
     if is_whole(p) {
         return Ok(p.clone());
     }
+    let p = &*filled(p);
     let strategies = strategies_of(type_of(p))?;
     let mut fields: Obj = fields_of(p)?
         .iter()
@@ -1326,5 +1358,32 @@ mod tests {
         assert_eq!(merged["fields"]["title"], json!("new"));
         // One that says so later already stays as it is.
         assert_eq!(out_of_trash(&back, T2, "dd").unwrap(), back);
+    }
+
+    /// Null for a field with an empty value: no change, and no time, where the field is missing
+    /// or empty; else that value at a fresh time. One that may be null gets null.
+    #[test]
+    fn null_sets_the_empty_value_and_nothing_where_it_is_missing() {
+        const T1: &str = "0000000rs000aa";
+        let obj = |v: Value| v.as_object().cloned().unwrap();
+        let set = |p: &Obj, name: &str| {
+            set_fields(p, &[(name.into(), Some(Value::Null))], &mut |_| {
+                "0000000rt000aa".into()
+            })
+            .unwrap()
+        };
+        let task = normalize(&obj(json!({
+            "type": "item", "schema": 4, "t": T1,
+            "fields": { "title": "a", "order": "a0", "tags": [], "priority": 2 },
+        })))
+        .unwrap();
+        for name in ["body", "kind", "reminders", "tags"] {
+            assert_eq!(set(&task, name), task, "{name}");
+        }
+        let set_priority = set(&task, "priority");
+        assert_eq!(set_priority["fields"]["priority"], json!(0));
+        assert_eq!(time_of(&set_priority, "priority"), "0000000rt000aa");
+        let set_done = set(&task, "completedAt");
+        assert_eq!(set_done["fields"].get("completedAt"), Some(&Value::Null));
     }
 }

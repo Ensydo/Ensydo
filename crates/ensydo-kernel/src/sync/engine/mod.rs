@@ -43,9 +43,10 @@ use std::cell::{Cell, RefCell, RefMut};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use ensydo_types::payload::fill_empty;
 use ensydo_types::protocol::{IDENTITY_EPOCH, MAX_PAYLOAD_BYTES, Purge, PurgedRecord, SpaceInfo};
 use indexmap::{IndexMap, IndexSet};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use zeroize::Zeroizing;
 
 use crate::hlc::Hlc;
@@ -164,8 +165,10 @@ pub struct Rescued {
     /// Its key ID.
     pub key_id: String,
     /// What it held here.
+    #[serde(deserialize_with = "read_filled")]
     pub payload: Obj,
     /// Its last synced version.
+    #[serde(default, deserialize_with = "read_filled_option")]
     pub synced: Option<Obj>,
     /// When it was kept (this device's clock, ms).
     #[serde(serialize_with = "js_number")]
@@ -183,6 +186,24 @@ pub struct Rescued {
     /// before the changes are brought over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copies: Option<Vec<String>>,
+}
+
+/// A payload with its fields' empty values (`fill_empty`), as `with_start` reads a record's.
+fn read_filled<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Obj, D::Error> {
+    let mut p = Obj::deserialize(d)?;
+    fill_empty(&mut p);
+    Ok(p)
+}
+
+/// [`read_filled`], of one that may be missing.
+fn read_filled_option<'de, D: Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Obj>, D::Error> {
+    let mut p = Option::<Obj>::deserialize(d)?;
+    if let Some(p) = &mut p {
+        fill_empty(p);
+    }
+    Ok(p)
 }
 
 /// `QueuedPurge`: a purge waiting to go out (`META_PURGES`), with the records a move copied
@@ -237,15 +258,21 @@ pub struct MoveBase {
     /// Its seq then.
     pub seq: u64,
     /// Its payload then.
+    #[serde(deserialize_with = "read_filled")]
     pub payload: Obj,
     /// Its last synced version.
+    #[serde(default, deserialize_with = "read_filled_option")]
     pub synced: Option<Obj>,
     /// What had gone out of it then without an answer ([`LocalRecord::sent`]): should the server
     /// have one of these, the copy was written on it, not on `synced` (Zyx6h8Tk).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sent: Vec<Sent>,
     /// The newest server version whose changes went to the copy already.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "read_filled_option"
+    )]
     pub seen: Option<Obj>,
 }
 
@@ -946,6 +973,30 @@ mod tests {
         assert_eq!(identity_epoch_of("99999999999"), IDENTITY_EPOCH);
         assert_eq!(identity_epoch_of("1e300"), IDENTITY_EPOCH);
         assert_eq!(identity_epoch_of("Infinity"), 1);
+    }
+
+    /// What a move kept is read with its fields' empty values, each version of it.
+    #[test]
+    fn a_kept_move_is_read_with_empty_values() {
+        let task = |body: &str| {
+            format!(
+                r#"{{"type":"item","schema":4,"t":"1","fields":{{"title":"a","body":{body}}}}}"#
+            )
+        };
+        let of = |body: &str| {
+            let p = task(body);
+            serde_json::from_str::<MoveBase>(&format!(
+                r#"{{"id":"a","spaceId":"s","seq":1,"payload":{p},"synced":{p},"seen":{p}}}"#
+            ))
+            .unwrap()
+        };
+        assert_eq!(of("null"), of(r#""""#));
+        let without = format!(
+            r#"{{"id":"a","spaceId":"s","seq":1,"payload":{}}}"#,
+            task("null")
+        );
+        let kept: MoveBase = serde_json::from_str(&without).unwrap();
+        assert_eq!((kept.synced, kept.seen), (None, None));
     }
 }
 

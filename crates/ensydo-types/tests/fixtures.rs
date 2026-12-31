@@ -161,3 +161,116 @@ fn payload_enum_reads_what_parse_payload_reads() {
         }
     }
 }
+
+/// Every field of a task (`ItemFields`).
+const ITEM: &[&str] = &[
+    "kind",
+    "title",
+    "body",
+    "completedAt",
+    "order",
+    "deletedAt",
+    "start",
+    "due",
+    "reminders",
+    "snoozedUntil",
+    "repeat",
+    "repeatEnd",
+    "priority",
+    "section",
+    "parent",
+    "tags",
+    "checklistMode",
+    "checklist",
+    "pinnedAt",
+    "assignee",
+    "deadline",
+    "deadlineReminders",
+    "someday",
+    "duration",
+    "evening",
+    "attachments",
+    "createdBy",
+    "assignedBy",
+    "completedBy",
+    "cancelled",
+    "occurrence",
+    "formerIds",
+    "broughtAt",
+];
+/// Every field of a list (`ListFields`).
+const LIST: &[&str] = &[
+    "name",
+    "inbox",
+    "order",
+    "deletedAt",
+    "color",
+    "tint",
+    "icon",
+    "layout",
+    "archivedAt",
+    "parent",
+    "kind",
+    "view",
+    "description",
+    "idKey",
+    "forRoutine",
+];
+
+/// `empty_value` for every field of a task and a list, by the table TS is tested with too
+/// (`packages/kernel/test/empty-values.test.ts`).
+#[test]
+fn empty_values_are_the_tables() {
+    use ensydo_types::payload::{empty_value, parse_payload};
+    use serde_json::{Map, Value, json};
+    const NOW: i64 = 1_797_418_800_000;
+    let table: Value = serde_json::from_str(include_str!("../fixtures/empty-values.json")).unwrap();
+    let payload = |kind: &str, name: &str, v: &Value| {
+        let mut fields = match kind {
+            "item" => json!({ "title": "x", "order": "a0" }),
+            _ => json!({ "name": "x", "order": "a0" }),
+        };
+        fields[name] = v.clone();
+        json!({ "type": kind, "schema": 4, "t": "0mfxb1ib5000dev1", "fields": fields }).to_string()
+    };
+    for (kind, fields) in [("item", ITEM), ("list", LIST)] {
+        let of_kind: &Map<String, Value> = table[kind].as_object().unwrap();
+        assert!(
+            of_kind.keys().all(|k| fields.contains(&k.as_str())),
+            "{kind}"
+        );
+        for &name in fields {
+            let empty = empty_value(kind, name);
+            assert_eq!(empty.as_ref(), of_kind.get(name), "{kind}.{name}");
+            let read = parse_payload(&payload(kind, name, &Value::Null), NOW);
+            if let Some(empty) = empty {
+                // Read as the empty value.
+                let same = parse_payload(&payload(kind, name, &empty), NOW).unwrap();
+                assert_eq!(read.unwrap(), same, "{kind}.{name}");
+            }
+        }
+    }
+    for name in [
+        "title",
+        "order",
+        "checklist",
+        "attachments",
+        "occurrence",
+        "formerIds",
+    ] {
+        let read = parse_payload(&payload("item", name, &Value::Null), NOW);
+        assert!(read.is_err(), "{name}");
+    }
+    // What a template holds of a list and its tasks too.
+    let template = |tags: Value, description: Value| {
+        json!({ "type": "template", "schema": 4, "t": "0mfxb1ib5000dev1", "fields": {
+            "name": "x", "order": "a0",
+            "content": { "base": "x", "sections": [], "description": description, "tasks": [{ "id": "1", "fields": {
+                "title": "x", "order": "a0", "tags": tags, "start": null } }] } } })
+        .to_string()
+    };
+    assert_eq!(
+        parse_payload(&template(Value::Null, Value::Null), NOW).unwrap(),
+        parse_payload(&template(json!([]), json!("")), NOW).unwrap()
+    );
+}

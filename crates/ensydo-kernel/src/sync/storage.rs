@@ -3,6 +3,7 @@
 //! shell's (IndexedDB, SQLite, the tests' `MemoryStorage`); this is the interface and the pure
 //! helpers. Tested by `sync/storage.test.ts` and `sync/engine.test.ts` on the WASM shim.
 
+use ensydo_types::payload::{fill_empty, has_null_for_empty};
 use ensydo_types::protocol::ServerRecord;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -167,12 +168,16 @@ pub trait Steps {
     async fn pause(&mut self) -> Result<(), StorageError>;
 }
 
-/// `withStart`: an item's two names of its start date made one (`normalize`), a template's
-/// tasks too; anything else as it is. Fixtures: `fixtures/storage.fixture.json`.
+/// `withStart`: an item's two names of its start date made one and its fields' empty values filled
+/// in (`normalize`), a template's tasks and a list's fields too, and those of its last synced
+/// version; anything else as it is. Fixtures: `fixtures/storage.fixture.json`.
 ///
 /// # Errors
 /// A payload `normalize` refuses.
-pub fn with_start(r: LocalRecord) -> Result<LocalRecord, MergeError> {
+pub fn with_start(mut r: LocalRecord) -> Result<LocalRecord, MergeError> {
+    if let Some(synced) = &mut r.synced {
+        fill_empty(synced);
+    }
     let Some(p) = &r.payload else {
         return Ok(r);
     };
@@ -181,10 +186,13 @@ pub fn with_start(r: LocalRecord) -> Result<LocalRecord, MergeError> {
         let fields = p.get("fields").and_then(Value::as_object);
         let ts = p.get("ts").and_then(Value::as_object);
         let of = |o: Option<&Obj>, k: &str| o.and_then(|o| o.get(k)).map(canonical_json);
-        if of(fields, "start") == of(fields, "due") && of(ts, "start") == of(ts, "due") {
+        if of(fields, "start") == of(fields, "due")
+            && of(ts, "start") == of(ts, "due")
+            && !has_null_for_empty(p)
+        {
             return Ok(r);
         }
-    } else if kind != Some("template") {
+    } else if kind != Some("template") && !has_null_for_empty(p) {
         return Ok(r);
     }
     let payload = normalize(p)?;

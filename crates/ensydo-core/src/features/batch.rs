@@ -3342,17 +3342,9 @@ pub(crate) fn to_write(mut was: Obj) -> Obj {
     was
 }
 
-/// The empty value of a task's field `key`: what a task without the field is read as. None for
-/// one whose empty value is null.
+/// The empty value of a task's field `key`. None for one whose empty value is null.
 fn empty(key: &str) -> Option<Value> {
-    Some(match key {
-        "kind" => "task".into(),
-        "body" => "".into(),
-        "priority" => 0.into(),
-        "someday" | "evening" | "cancelled" | "checklistMode" => false.into(),
-        "reminders" | "deadlineReminders" | "tags" => Value::Array(Vec::new()),
-        _ => return None,
-    })
+    ensydo_types::payload::empty_value("item", key)
 }
 
 /// A task's fields as stored where it is now, in the trash too.
@@ -4072,6 +4064,10 @@ mod tests {
             let json = json!({ "type": "item", "schema": 4, "t": t, "fields": fields }).to_string();
             let read = ensydo_types::payload::parse_payload(&json, 1_797_418_800_000);
             assert!(read.is_ok(), "{key}: {read:?}");
+            assert!(
+                !fields[key].is_null() || super::empty(key).is_none(),
+                "{key}"
+            );
         }
     }
 
