@@ -14,8 +14,8 @@
     <string name="habit_only_me">Nur ich</string>
     <string name="habit_archived">Archiviert</string>
     <string name="routine_kind_build">Tun</string>
-    <string name="routine_kind_avoid">Aufhören</string>
-    <string name="routine_kind_chore">Aufgabe</string>
+    <string name="routine_kind_avoid">Lassen</string>
+    <string name="routine_kind_chore">Hausarbeit</string>
     <plurals name="often_times_day">
         <item quantity="one">Einmal am Tag</item>
         <item quantity="other">%1$d-mal am Tag</item>
@@ -82,8 +82,8 @@
         <item quantity="other">%1$d Tage ohne</item>
     </plurals>
     <plurals name="routine_card_best_days">
-        <item quantity="one">Bestwert: %1$d Tag</item>
-        <item quantity="other">Bestwert: %1$d Tage</item>
+        <item quantity="one">Rekord: %1$d Tag</item>
+        <item quantity="other">Rekord: %1$d Tage</item>
     </plurals>
     <string name="routine_card_turn">%1$s ist dran</string>
     <string name="routine_card_turn_you">Du bist dran</string>
@@ -95,8 +95,8 @@
         <item quantity="other">In %1$d Tagen fällig</item>
     </plurals>
     <plurals name="routine_card_overdue">
-        <item quantity="one">Seit %1$d Tag fällig</item>
-        <item quantity="other">Seit %1$d Tagen fällig</item>
+        <item quantity="one">%1$d Tag überfällig</item>
+        <item quantity="other">%1$d Tage überfällig</item>
     </plurals>
     <string name="view_habits">Routinen</string>
     <plurals name="goal_label_weekly">
@@ -205,7 +205,6 @@
     <string name="often_per_month">im Monat</string>
     <string name="unit_days">Tage</string>
     <string name="unit_weeks">Wochen</string>
-    <string name="unit_months">Monate</string>
     <string name="often_after_done">Nach Erledigung</string>
     <string name="repeat_mode">Wiederholen ab</string>
     <string name="amount_target">Ziel</string>
@@ -251,7 +250,7 @@
     <string name="routines_legend_skipped">Ausgesetzt</string>
     <string name="routines_legend_off">An dem Tag nicht fällig</string>
     <string name="routines_legend_today">Heute</string>
-    <string name="routines_legend_avoid">Aufhören</string>
+    <string name="routines_legend_avoid">Lassen</string>
     <string name="routines_legend_kept">Ein Tag ohne</string>
     <string name="routines_legend_slip">Ein Ausrutscher, im Rahmen deines Limits</string>
     <string name="routines_legend_over">Über deinem Limit</string>

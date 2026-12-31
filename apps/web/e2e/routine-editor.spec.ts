@@ -133,8 +133,13 @@ test('routine editor: each kind, How often presets and custom shapes, How much, 
   await a.getByRole('option', { name: 'a month' }).click();
   await expect(often).toContainText('4 times a month');
   await custom.getByRole('button', { name: 'Every', exact: true }).click();
+  // The unit follows its number: 1 day, 2 days.
+  await custom.getByLabel('Interval').fill('1');
+  await custom.getByLabel('Interval').press('Tab');
+  await expect(custom.getByRole('combobox', { name: 'Unit' })).toHaveText('day');
   await custom.getByLabel('Interval').fill('2');
   await custom.getByLabel('Interval').press('Tab');
+  await expect(custom.getByRole('combobox', { name: 'Unit' })).toHaveText('days');
   await custom.getByRole('button', { name: "After it's done" }).click();
   await expect(often).toContainText("Every 2 days, after it's done");
   await custom.getByRole('button', { name: 'On days' }).click();
