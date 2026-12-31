@@ -1511,6 +1511,24 @@ nonisolated final class TourTests: XCTestCase {
 
   // @feature:tasks.drag-reorder
   // @feature:sections.manage
+  // TRIAL, never to land: the first drag since the simulator's start, then the same again.
+  @MainActor func testColdDrag() {
+    for turn in ["cold", "warm"] {
+      let app = launch("-demo", "YES", "-list", "Groceries")
+      let milk = app.buttons["check Oat milk"]
+      let basil = app.buttons["check Basil"]
+      see(milk, "the list")
+      look(1)
+      let row = app.descendants(matching: .any)["open Oat milk"].firstMatch
+      let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+      let end = start.withOffset(CGVector(dx: 0, dy: basil.frame.maxY + 14 - row.frame.midY))
+      start.press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 12)
+      look(2.5)
+      print(" | DRAG \(turn) \(milk.frame.minY > basil.frame.minY ? "moved" : "STAYED")")
+      app.terminate()
+    }
+  }
+
   @MainActor func testDragging() {
     let app = launch("-demo", "YES", "-list", "Groceries")
     let milk = app.buttons["check Oat milk"]
