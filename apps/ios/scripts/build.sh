@@ -57,7 +57,7 @@ if [ "$mode" = device ]; then
   signed=$(find "$app" -name embedded.mobileprovision -o -name _CodeSignature)
   [ -z "$signed" ] || { echo "signed: $signed" >&2; exit 1; }
   echo "needs iOS $(plutil -extract MinimumOSVersion raw "$app/Info.plist")"
-  ditto -c -k --keepParent build/device/Payload build/Ensydo.ipa
+  ditto -c -k --norsrc --noextattr --keepParent build/device/Payload build/Ensydo.ipa
   ls -l build/Ensydo.ipa
   shasum -a 256 build/Ensydo.ipa
   exit
@@ -80,6 +80,10 @@ if [ "${ENSYDO_SIGNED_AGAIN:-no}" = yes ]; then
   # The simulator takes what an app may do from its binary, not its signature: it's linked again.
   build CODE_SIGN_ENTITLEMENTS=scripts/signed-again.entitlements
   mkdir "$products/SignedAgain"
+  # The group it was built for is another team's then. Xcode lets it into the one of its own
+  # identifier, as a real signature does.
+  plutil -replace keychainGroup -string OTHERTEAM0.com.ensydo.ios "$app/Info.plist"
+  codesign --force --sign - --preserve-metadata=identifier,entitlements,flags "$app"
   mv "$app" "$products/SignedAgain/"
   mv build/as-built "$app"
 fi

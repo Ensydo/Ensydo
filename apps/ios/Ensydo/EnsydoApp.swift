@@ -304,7 +304,8 @@ enum Launch {
     let group = Bundle.main.object(forInfoDictionaryKey: "keychainGroup") as? String
     return told { notices in
       Session(
-        keys: Keychain.app(service: "com.ensydo.ios", named: group),
+        keys: Keychain.app(
+          service: "com.ensydo.ios", named: group, app: Bundle.main.bundleIdentifier ?? ""),
         folder: URL.applicationSupportDirectory.appendingPathComponent("ensydo"), notices: notices,
         calendars: FinishedCalendars(), group: Session.group)
     }

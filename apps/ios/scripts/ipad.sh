@@ -38,6 +38,17 @@ xcrun simctl uninstall "$sim" com.ensydo.ios
 mv "$app" "$products/as-built"
 cp -R "$products/SignedAgain/Ensydo.app" "$app"
 run testSignedAgain signed-again
+# Not in the group it was built for, or this would show nothing.
+xcrun simctl spawn "$sim" log show --last 30m --style compact \
+  --predicate 'subsystem == "com.ensydo.ios" AND category == "keys"' >"$out/signed-again-keys.log" || true
+group=$(sed -n 's/.*keys in \([^ ]*\).*/\1/p' "$out/signed-again-keys.log" | tail -1)
+echo "signed again, its keys are in ${group:-no group}"
+case $group in
+OTHERTEAM0.* | *'*' | '')
+  echo "that isn't the group of its own identifier" >&2
+  status=1
+  ;;
+esac
 rm -rf "$app"
 mv "$products/as-built" "$app"
 
