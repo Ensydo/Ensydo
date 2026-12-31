@@ -1279,6 +1279,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     };
     let mut waits: Option<TransportError> = None;
     let mut done: Vec<Rescued> = Vec::new();
+    let mut on: Vec<Rescued> = Vec::new();
     // The tasks with a comment, here or kept: what a task is kept for that wasn't changed here.
     let commented: BTreeSet<String> = all
         .iter()
@@ -1335,10 +1336,8 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         }
         match to {
             // Only what a comment was on: nothing of it was changed here, and the comment follows
-            // below.
-            Some(to) if writable(&to.space_id) && kept.context == Some(true) => {
-                done.push(kept.clone());
-            }
+            // below. Until it has (its file may not be copied now), it needs this.
+            Some(_) if kept.context == Some(true) => on.push(kept),
             Some(to) if writable(&to.space_id) && type_of(p) == "habitLog" => {
                 match bring_days(engine, p, &kept.space_id, to).await {
                     Ok(_) => done.push(kept.clone()),
@@ -1528,6 +1527,21 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     // one is still to come. Before the push, as only a copy that's just here is joined.
     if followed {
         join::join_copies(engine, None).await?;
+    }
+    // Those whose comment has followed. (One only kept by now is a draft of its own.)
+    if !on.is_empty() {
+        let ids: Vec<String> = on.iter().map(|k| k.id.clone()).collect();
+        let left = engine.storage.children_of(&ids).await?;
+        let waiting: BTreeSet<&str> = left
+            .iter()
+            .filter_map(|r| r.payload.as_ref())
+            .filter(|p| type_of(p) == "comment")
+            .filter_map(|p| str_field(fields_of(p), "item"))
+            .collect_set();
+        on.retain(|k| !waiting.contains(k.id.as_str()));
+        if !on.is_empty() {
+            engine.forget_brought(&on).await?;
+        }
     }
     // Failed, so that the next sync looks at these again.
     waits.map_or(Ok(()), |e| Err(e.into()))
