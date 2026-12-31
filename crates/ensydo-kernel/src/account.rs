@@ -1056,6 +1056,20 @@ pub struct SharesSeen {
     pub at: i64,
 }
 
+impl SharesSeen {
+    /// These shares, by that tag and those spaces.
+    fn key_of(tag: &str, spaces: &[String]) -> String {
+        format!("{tag}|{}", spaces.join(","))
+    }
+
+    /// Whether nothing waited, as the pull's empty tag says: no share, no request, and nothing of a
+    /// group either.
+    #[must_use]
+    pub fn nothing(&self) -> bool {
+        self.key.starts_with('|')
+    }
+}
+
 /// `SHARES_RECHECK_MS`: shares are fetched again after this long even with the tag unchanged.
 pub const SHARES_RECHECK_MS: i64 = 60 * 60 * 1000;
 
@@ -1104,7 +1118,7 @@ pub async fn receive_changed_shares<St: StorageAdapter, T: Transport, Sh: Shell>
         Some(tag) => {
             let mut ids: Vec<String> = engine.spaces().await?.into_iter().map(|s| s.id).collect();
             crate::sorted::sort_shared(&mut ids, |a, b| crate::js::cmp_utf16(a, b));
-            Some(format!("{tag}|{}", ids.join(",")))
+            Some(SharesSeen::key_of(tag, &ids))
         }
     };
     if let (Some(key), Some(seen)) = (&key, &seen)
@@ -1358,6 +1372,21 @@ pub async fn receive_shares<St: StorageAdapter, T: Transport, Sh: Shell>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_waited_only_with_an_empty_tag() {
+        let seen = |tag: &str, spaces: &[&str]| SharesSeen {
+            key: SharesSeen::key_of(
+                tag,
+                &spaces.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>(),
+            ),
+            at: 0,
+        };
+        assert!(seen("", &["a", "b"]).nothing());
+        assert!(seen("", &[]).nothing());
+        assert!(!seen("0f3a", &["a", "b"]).nothing());
+        assert!(!seen("0f3a", &[]).nothing());
+    }
 
     #[test]
     fn device_context_names_the_user() {

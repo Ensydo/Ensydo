@@ -2191,11 +2191,6 @@ async fn receive_changed(
         .as_ref()
         .filter(|k| k.me == me)
         .map(|k| k.seen.clone());
-    let nothing = s
-        .engine
-        .shares_tag()
-        .await
-        .is_ok_and(|tag| tag.as_deref() == Some(""));
     let (received, seen) = ensydo_kernel::account::receive_changed_shares(
         &s.api,
         &s.engine,
@@ -2227,7 +2222,11 @@ async fn receive_changed(
     // Groups (their failure keeps nothing else back): not known then, and asked again.
     // Nothing at all waits (the tag has the groups too): not asked, as the shares weren't. A
     // background run has a new core each time, so nothing else would spare the server the request.
-    let about_groups = if nothing {
+    // (By the very tag `seen` keeps: a pull meanwhile may bring another.)
+    let about_groups = if seen
+        .as_ref()
+        .is_some_and(ensydo_kernel::account::SharesSeen::nothing)
+    {
         Some(crate::features::groups::Received::nothing())
     } else {
         crate::features::groups::receive(s, now).await.ok()
