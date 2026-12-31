@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { routineDayState, routineStats } from '@ensydo/kernel';
+  import { dayAsItWas, routineDayState, routineStats, tapChange, turnAfter } from '@ensydo/kernel';
   import { app } from '#lib/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -9,7 +9,6 @@
   import { withTaps } from '#lib/habit-taps.svelte.js';
   import { m } from '#lib/i18n.js';
   import { colorText } from '#lib/lists.js';
-  import { tapChange, turnAfter } from '#lib/routine-view.js';
   import type { Habit } from '#lib/tasks.js';
   import { undoable } from '#lib/undo.js';
   import type { RoutineAsk } from '#lib/workspace/habits.svelte.js';
@@ -78,12 +77,10 @@
   function logSlip() {
     if (!habit || !shown) return;
     const { id, date } = shown;
-    const was = habit.data.checkins[date];
+    const was = dayAsItWas(habit, date);
     ui.checkin(id, date, tapChange(habit, date));
     close();
-    undoable(m.routine_card_slip_logged(), () =>
-      ui.checkin(id, date, { count: was?.count ?? 0, skipped: !!was?.skipped }),
-    );
+    undoable(m.routine_card_slip_logged(), () => ui.checkin(id, date, was));
   }
 
   /** Who did it, on someone else's turn: `member` is credited (them: logged for them) */

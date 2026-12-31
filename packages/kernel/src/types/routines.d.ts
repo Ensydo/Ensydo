@@ -290,3 +290,63 @@ export declare function turnOf(
   },
   inList?: readonly string[],
 ): string | null;
+/** What a tap needs of a habit as the view resolves it. */
+export interface TappedHabit {
+  listId?: string | null;
+  routine: Routine;
+  data: RoutineTrack;
+  byPerson: Record<string, HabitDays>;
+}
+/** What a day's check-in becomes. `for`: whom it's for (null: the user); absent: as it is. */
+export interface DayChange {
+  count: number;
+  skipped: boolean;
+  for?: string | null;
+}
+/**
+ * What a tap on the ring writes for a day. Do and chores: one step more, and back to nothing once
+ * the goal is reached (as counts started over). Avoid: one step of slips more (asked first, see
+ * `tapPlan`). Never past MAX_DAY_AMOUNT. A chore's tap is done by the user (`for: null`): `for`
+ * stays on the day until set again.
+ */
+export declare function tapChange(h: TappedHabit, date: string): DayChange;
+/**
+ * A calendar's tap on a plain routine's day (counted in times): not done → done (with the day's
+ * whole count) → skipped → nothing; a chore done → nothing (it has no skipped days).
+ */
+export declare function cycleDay(h: TappedHabit, date: string): DayChange;
+/**
+ * What a tap on a day of a routine's history does: a plain once-a-day routine cycles
+ * (`cycleDay`); counts, amounts and Avoid's slips open the day's Add sheet ('edit').
+ */
+export declare function dayTap(h: TappedHabit, date: string): DayChange | 'edit';
+/**
+ * What a tap on a routine's ring does: Avoid asks "Log a slip" first; a chore in a list shared
+ * with others asks "Who did it?" when it completes the day on someone else's turn; anything else
+ * writes, and a chore completed by the user in a shared list says so in a toast ("Done by you ·
+ * Change"). `people`: the list's, the user first.
+ */
+export type TapPlan =
+  { ask: 'slip' } | { ask: 'who'; turn: string } | { write: DayChange; toast: boolean };
+export declare function tapPlan(
+  h: TappedHabit,
+  date: string,
+  me: string,
+  people?: readonly string[],
+): TapPlan;
+/**
+ * Whose turn it is once `member` is credited for `date`: the "Who did it?" choices say what
+ * happens to the turn.
+ */
+export declare function turnAfter(
+  h: TappedHabit,
+  date: string,
+  member: string,
+  me: string,
+  people?: readonly string[],
+): string | null;
+/**
+ * The day as the habit has it, as a toast's Undo writes it back: its count and skip, and whom
+ * `credited`'s own check-in was for (left out: `for` stays as it is then).
+ */
+export declare function dayAsItWas(h: TappedHabit, date: string, credited?: string): DayChange;

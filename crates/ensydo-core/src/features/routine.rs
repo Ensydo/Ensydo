@@ -2,7 +2,7 @@
 //! `checkin`, `credit`, and `RoutineAsk.svelte`'s and `RoutineAmount.svelte`'s buttons), through
 //! the kernel's `setHabitDay` and `setCheckin`.
 //!
-//! The shell says what was tapped; the core works out the change ([`crate::screens::routine_taps`])
+//! The shell says what was tapped; the core works out the change ([`ensydo_kernel::routine_taps`])
 //! from the habit as stored when the check-in runs. Check-ins run first in first out, each after
 //! the one before it is written, so taps in a row each see the last (the web's `withTaps`). Done
 //! tells [`SyncOp::Done`] with [`Call::Checkin`]: what was written and its toast, or what the
@@ -50,7 +50,7 @@ use crate::screens::Screens;
 use crate::screens::routine_editor::{self, Draft};
 use crate::screens::routine_move;
 use crate::screens::routine_share::{self, Pick, SharePlan, email_id, email_of_id};
-use crate::screens::routine_taps::{self, Change, Plan};
+use ensydo_kernel::routine_taps::{self, Change, Plan};
 
 /// What the shell asks of this feature.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -777,32 +777,6 @@ pub fn update(
     });
 }
 
-/// The day of the stored habit, as the toast's Undo writes it back: its count and skip, and
-/// (for "Done by you") whom the user's own was for.
-fn day_as_it_was(h: &Obj, date: &str, me: &str, with_for: bool) -> Change {
-    let day = h
-        .get("data")
-        .and_then(|d| d.get("checkins"))
-        .and_then(|c| c.get(date));
-    let count = day
-        .and_then(|d| d.get("count"))
-        .and_then(Value::as_f64)
-        .unwrap_or(0.0);
-    let skipped = ensydo_kernel::js::truthy(day.and_then(|d| d.get("skipped")));
-    let was_for = h
-        .get("byPerson")
-        .and_then(|b| b.get(me))
-        .and_then(|d| d.get(date))
-        .and_then(|d| d.get("for"))
-        .and_then(Value::as_str)
-        .map(str::to_owned);
-    Change {
-        count,
-        skipped,
-        for_user: with_for.then_some(was_for),
-    }
-}
-
 /// `member` as `for` takes it: the user's own is `null`.
 fn credit_of(member: Option<String>, me: &str) -> Option<String> {
     member.filter(|m| m != me)
@@ -829,7 +803,7 @@ async fn checkin(engine: Rc<Engine>, i: &Inputs) -> Result<(Outcome, Vec<String>
             change,
             toast.then(|| Toast {
                 kind: ToastKind::DoneByYou,
-                undo: day_as_it_was(h, date, me, true),
+                undo: routine_taps::day_as_it_was(h, date, Some(me)),
             }),
         )),
     };
@@ -847,7 +821,7 @@ async fn checkin(engine: Rc<Engine>, i: &Inputs) -> Result<(Outcome, Vec<String>
             routine_taps::tap_change(&h, date),
             Some(Toast {
                 kind: ToastKind::SlipLogged,
-                undo: day_as_it_was(&h, date, me, false),
+                undo: routine_taps::day_as_it_was(&h, date, None),
             }),
         )),
         Tap::Who { member } => {

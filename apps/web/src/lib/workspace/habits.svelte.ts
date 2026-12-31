@@ -9,6 +9,7 @@ import {
   type RoutineKind,
   createHabit,
   createList,
+  dayAsItWas,
   deleteList,
   joinHabit,
   moveHabit,
@@ -16,6 +17,7 @@ import {
   placeAt,
   setCheckin,
   setHabitDay,
+  tapPlan,
   updateHabit,
   type HabitMode,
   type HabitOften,
@@ -29,7 +31,7 @@ import { habitMoved } from '#lib/calendar-layers.svelte.js';
 import { feedback } from '#lib/feedback.svelte.js';
 import { routineChanges } from '#lib/form-changes.js';
 import { tapped, withTaps } from '#lib/habit-taps.svelte.js';
-import { listPeople, tapPlan } from '#lib/routine-view.js';
+import { listPeople } from '#lib/routine-view.js';
 import { sharedWith } from '#lib/shared-with.js';
 import type { Member } from '#lib/app/sharing.svelte.js';
 import type { CheckinChange, HabitChanges } from '#lib/habits.js';
@@ -630,19 +632,13 @@ export class HabitUi {
           : { kind: 'who', id: h.id, date, turn: plan.turn };
       return false;
     }
-    const was = h.byPerson[me]?.[date];
-    const before = h.data.checkins[date];
+    const was = dayAsItWas(h, date, me);
     this.checkin(h.id, date, plan.write);
     if (!plan.toast) return true;
     undoable(
       m.routine_card_done_by_you(),
       // (The day's total as it was: setHabitDay takes the others' share off it.)
-      () =>
-        this.checkin(h.id, date, {
-          count: before?.count ?? 0,
-          skipped: !!before?.skipped,
-          for: was?.for ?? null,
-        }),
+      () => this.checkin(h.id, date, was),
       {
         action: {
           label: m.routine_card_change(),

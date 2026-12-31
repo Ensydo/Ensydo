@@ -14,8 +14,8 @@ use serde_json::Value;
 use super::Cx;
 use super::members::{self, People};
 use super::routine_day::Person;
-use super::routines::by_person_days;
 use super::routines_page::{HistoryDay, day_state_from};
+use ensydo_kernel::routine_taps::by_person_days;
 
 /// One of a day's people, or of Together's "By person": who, and how much.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

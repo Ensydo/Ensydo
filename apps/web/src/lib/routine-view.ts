@@ -14,7 +14,6 @@ import {
 } from '@ensydo/kernel';
 import { colorText } from './colors';
 import { weekStartsOn } from './format.svelte';
-import type { CheckinChange } from './habits';
 import { amountValue, oftenLabel as editorOften, unitLabel } from './routine-editor';
 import { intlLocale, m } from './i18n';
 import type { Habit } from './tasks';
@@ -23,7 +22,7 @@ import type { Habit } from './tasks';
  * How the three kinds of routine show and log (4hmBGNL8; spec routines-spec.md on GJmdMsRM):
  * Do (a tap adds its step, "12 / 20 pages"), Avoid (a tap logs a slip, "9 days without") and
  * Chore ("Due in 3 days", "Last: Sam, 25 days ago", whose turn). The model is core's
- * routines.ts; this is its words and what a tap writes.
+ * routines.ts, what a tap writes its `tapPlan` and `dayTap`; this is its words.
  */
 
 /** A unit's word for an amount: "pages", "glasses"; the user's own word as typed (the editor's) */
@@ -83,46 +82,6 @@ export function progressText(h: Habit, today: string): string {
 export const doneOn = (h: Habit, date: string) =>
   h.routine.kind !== 'avoid' && dayProgress(h.data, date).fraction >= 1;
 
-/**
- * What a tap on the ring writes for a day. Do and chores: one step more, and back to nothing once
- * the goal is reached (as counts started over). Avoid: one step of slips more (asked first, see
- * HabitUi.tap). Never past MAX_DAY_AMOUNT. A chore's tap is done by the user (`for: null`): `for`
- * stays on the day until set again.
- */
-export function tapChange(h: Habit, date: string): CheckinChange {
-  const r = h.routine;
-  const amount = h.data.checkins[date]?.count ?? 0;
-  const step = Math.max(1, r.amount.step);
-  if (r.kind === 'avoid') return { count: Math.min(MAX_DAY_AMOUNT, amount + step), skipped: false };
-  const { need } = dayProgress(h.data, date);
-  const count = amount >= need ? 0 : Math.min(MAX_DAY_AMOUNT, amount + step);
-  return r.kind === 'chore' ? { count, skipped: false, for: null } : { count, skipped: false };
-}
-
-/**
- * A calendar's tap on a plain routine's day (counted in times): not done → done (with the day's
- * whole count) → skipped → nothing; a chore done → nothing (it has no skipped days).
- */
-export function cycleDay(h: Habit, date: string): CheckinChange {
-  const { need } = dayProgress(h.data, date);
-  const c = h.data.checkins[date];
-  const done = (c?.count ?? 0) >= need;
-  if (h.routine.kind === 'chore') return { count: done ? 0 : need, skipped: false, for: null };
-  if (done) return { count: 0, skipped: true };
-  if (c?.skipped) return { count: 0, skipped: false };
-  return { count: need, skipped: false };
-}
-
-/**
- * What a tap on a day of a routine's history does: a plain once-a-day routine cycles
- * (`cycleDay`); counts, amounts and Avoid's slips open the day's Add sheet ('edit').
- */
-export function dayTap(h: Habit, date: string): CheckinChange | 'edit' {
-  const r = h.routine;
-  if (r.kind === 'avoid' || r.amount.unit !== 'times') return 'edit';
-  return dayProgress(h.data, date).need > 1 ? 'edit' : cycleDay(h, date);
-}
-
 /** Steps the Add sheet offers: the step, twice and four times it (+5 +10 +20), within the day's most */
 export function addSteps(step: number): number[] {
   const s = Math.max(1, step);
@@ -150,33 +109,6 @@ export function listPeople(
   // Who only watches (6p0xZrPZ) takes no turns.
   const ids = people.filter((p) => p.role !== 'viewer').map((p) => p.id);
   return [me ?? '', ...ids].filter((id, i, all) => id && all.indexOf(id) === i);
-}
-
-/**
- * What a tap on a routine's ring does (HabitUi.tap): Avoid asks "Log a slip" first; a chore in a
- * list shared with others asks "Who did it?" when it completes the day on someone else's turn;
- * anything else writes, and a chore completed by the user in a shared list says so in a toast
- * ("Done by you · Change"). `people`: the list's (listPeople).
- */
-export type TapPlan =
-  { ask: 'slip' } | { ask: 'who'; turn: string } | { write: CheckinChange; toast: boolean };
-
-export function tapPlan(
-  h: Habit,
-  date: string,
-  me: string,
-  people: readonly string[] | undefined,
-): TapPlan {
-  const r = h.routine;
-  if (r.kind === 'avoid') return { ask: 'slip' };
-  const write = tapChange(h, date);
-  const shared = !!h.listId && (people?.length ?? 0) > 1;
-  if (r.kind !== 'chore' || !shared) return { write, toast: false };
-  const completes = write.count >= dayProgress(h.data, date).need && !doneOn(h, date);
-  if (!completes) return { write, toast: false };
-  const turn = turnOf(h, people);
-  if (turn && turn !== me) return { ask: 'who', turn };
-  return { write, toast: true };
 }
 
 /** A chore's due line, or null when it has none */
@@ -221,27 +153,6 @@ export function turnText(
   if (turn === me) return m.routine_card_turn_you();
   const name = nameOf(turn);
   return name ? m.routine_card_turn({ name }) : null;
-}
-
-/**
- * Whose turn it is once `member` is credited for `date`: the "Who did it?" choices say what
- * happens to the turn.
- */
-export function turnAfter(
-  h: Habit,
-  date: string,
-  member: string,
-  me: string,
-  members: readonly string[] | undefined,
-): string | null {
-  const own = h.byPerson[me] ?? {};
-  const target = Math.max(1, h.routine.amount.target);
-  const day = {
-    count: Math.max(target, own[date]?.count ?? 0),
-    skipped: false,
-    ...(member === me ? {} : { for: member }),
-  };
-  return turnOf({ ...h, byPerson: { ...h.byPerson, [me]: { ...own, [date]: day } } }, members);
 }
 
 /** A day of the month or year grid: how it went (core's routineDayState) */

@@ -2,9 +2,8 @@
   import { m } from '#lib/i18n.js';
   import { withTaps } from '#lib/habit-taps.svelte.js';
   import Check from '@lucide/svelte/icons/check';
-  import { dayProgress } from '@ensydo/kernel';
+  import { dayProgress, tapChange } from '@ensydo/kernel';
   import { colorText } from '#lib/lists.js';
-  import { tapChange } from '#lib/routine-view.js';
   import type { Habit } from '#lib/tasks.js';
   import { cn } from '#lib/utils.js';
 

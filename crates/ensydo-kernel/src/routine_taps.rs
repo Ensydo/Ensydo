@@ -1,14 +1,15 @@
-//! What a tap on a routine writes: `routine-view.ts` `tapChange`, `cycleDay`, `dayTap` and
-//! `tapPlan`, over a habit as the view resolves it (`ResolvedHabit`: `routine`, `data`,
-//! `byPerson`, `listId`). The shell sends the tap; the core works out the change from the habit
-//! as stored, so taps in a row each see the one before them (the web's `withTaps`).
+//! What a tap on a routine writes, over a habit as the view resolves it (`ResolvedHabit`:
+//! `routine`, `data`, `byPerson`, `listId`): the core works it out from the habit as stored, the
+//! web from the one it shows (its `withTaps`), so taps in a row each see the one before them.
 
-use ensydo_kernel::merge::Obj;
-use ensydo_kernel::routines::{Kind, Track, day_progress, turn_of};
+use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::routines::{by_person_days, done_on};
+use crate::habits::{Day, HabitDays, days_from_json};
+use crate::js::truthy;
+use crate::merge::Obj;
+use crate::routines::{Kind, Track, day_progress, routine_day_state, routine_stats, turn_of};
 
 /// `routines.ts` `MAX_DAY_AMOUNT`: the most a day holds.
 pub const MAX_DAY_AMOUNT: f64 = 99_999.0;
@@ -120,6 +121,23 @@ fn track(h: &Obj) -> Track {
     Track::from_json(h.get("data").unwrap_or(&Value::Null))
 }
 
+/// A habit's `byPerson`: each person's days.
+#[must_use]
+pub fn by_person_days(h: &Obj) -> IndexMap<String, HabitDays> {
+    h.get("byPerson")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(k, v)| (k.clone(), days_from_json(Some(v))))
+        .collect()
+}
+
+/// Whether the day's goal is reached (Do, chores); Avoid: never "done".
+#[must_use]
+pub fn done_on(t: &Track, date: &str) -> bool {
+    t.routine.kind != Kind::Avoid && day_progress(t, date).fraction >= 1.0
+}
+
 fn amount_of(t: &Track, date: &str) -> f64 {
     t.data.checkins.get(date).map_or(0.0, |d| d.count)
 }
@@ -131,21 +149,13 @@ fn routine_amount(h: &Obj, key: &str) -> Option<Value> {
         .cloned()
 }
 
-/// `r.amount.step`, at least 1.
-pub(super) fn step_of(h: &Obj) -> f64 {
-    routine_amount(h, "step")
-        .and_then(|s| s.as_f64())
-        .unwrap_or(1.0)
-        .max(1.0)
-}
-
 /// `tapChange`: Do and chores, one step more, and back to nothing once the goal is reached;
 /// Avoid, one slip more. Never past [`MAX_DAY_AMOUNT`]. A chore's tap is done by the user.
 #[must_use]
 pub fn tap_change(h: &Obj, date: &str) -> Change {
     let t = track(h);
     let amount = amount_of(&t, date);
-    let step = step_of(h);
+    let step = step(h);
     if t.routine.kind == Kind::Avoid {
         return Change {
             count: MAX_DAY_AMOUNT.min(amount + step),
@@ -261,7 +271,7 @@ pub fn turn_after(
     let count = own.get(date).map_or(0.0, |d| d.count);
     own.insert(
         date.to_owned(),
-        ensydo_kernel::habits::Day {
+        Day {
             count: t.routine.target.max(1.0).max(count),
             skipped: false,
             for_user: (member != me).then(|| member.to_owned()),
@@ -270,17 +280,42 @@ pub fn turn_after(
     turn_of(&by_person, &t.routine, people)
 }
 
+/// The day as the habit has it, as a toast's Undo writes it back: its count and skip, and whom
+/// `credited`'s own check-in was for ("Done by you"; `None`: left as it is then).
+#[must_use]
+pub fn day_as_it_was(h: &Obj, date: &str, credited: Option<&str>) -> Change {
+    let day = h
+        .get("data")
+        .and_then(|d| d.get("checkins"))
+        .and_then(|c| c.get(date));
+    let was_for = |me: &str| {
+        h.get("byPerson")
+            .and_then(|b| b.get(me))
+            .and_then(|d| d.get(date))
+            .and_then(|d| d.get("for"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    Change {
+        count: day
+            .and_then(|d| d.get("count"))
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0),
+        skipped: truthy(day.and_then(|d| d.get("skipped"))),
+        for_user: credited.map(was_for),
+    }
+}
+
 /// The slip note's run (`RoutineAsk`'s `slipNote`): the streak a slip on `date` ends, when it
 /// makes the day go over the limit and there is one; `None`: "You can undo it."
 #[must_use]
 pub fn slip_ends(h: &Obj, date: &str, today: &str, week_start: i64) -> Option<f64> {
-    use ensydo_kernel::routines::{routine_day_state, routine_stats};
     let t = track(h);
     let mut after = t.clone();
     let change = tap_change(h, date);
     after.data.checkins.insert(
         date.to_owned(),
-        ensydo_kernel::habits::Day {
+        Day {
             count: change.count,
             skipped: false,
             for_user: None,
@@ -323,7 +358,10 @@ pub fn need_of(h: &Obj, date: &str) -> f64 {
 /// The routine's step, at least 1.
 #[must_use]
 pub fn step(h: &Obj) -> f64 {
-    step_of(h)
+    routine_amount(h, "step")
+        .and_then(|s| s.as_f64())
+        .unwrap_or(1.0)
+        .max(1.0)
 }
 
 /// `HabitDetail`'s minus: one step less, the day's skip kept.
@@ -331,7 +369,7 @@ pub fn step(h: &Obj) -> f64 {
 pub fn less(h: &Obj, date: &str) -> Change {
     let (amount, skipped) = day_of(h, date);
     Change {
-        count: (amount - step_of(h)).max(0.0),
+        count: (amount - step(h)).max(0.0),
         skipped,
         for_user: None,
     }

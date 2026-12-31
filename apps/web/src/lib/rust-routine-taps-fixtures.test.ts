@@ -1,11 +1,16 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cwd, env } from 'node:process';
 import {
+  cycleDay,
   dayProgress,
+  dayTap,
   routineDayState,
   routineOf,
   routineStats,
   shiftDate,
+  tapChange,
+  tapPlan,
+  turnAfter,
   type HabitAmount,
   type HabitDays,
   type HabitGoal,
@@ -15,14 +20,13 @@ import {
 } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import type { CheckinChange } from './habits';
-import { addSteps, cycleDay, dayTap, tapChange, tapPlan, turnAfter } from './routine-view';
+import { addSteps } from './routine-view';
 import type { Habit } from './tasks';
 
 /**
- * Vectors for what a tap on a routine writes in the Rust core
- * (`crates/ensydo-core/src/screens/routine_taps.rs`, `tests/routine_taps.rs`): the web's real
- * `tapChange`, `cycleDay`, `dayTap`, `tapPlan`, `turnAfter` and `addSteps`; what lives in Svelte
- * is followed below: `RoutineAsk.svelte`'s slip note, `HabitDetail.svelte`'s minus and Skip
+ * Vectors for what a tap on a routine writes (`crates/ensydo-kernel/src/routine_taps.rs`,
+ * the core's `tests/routine_taps.rs`): `tapChange`, `cycleDay`, `dayTap`, `tapPlan` and
+ * `turnAfter` as the web calls them, and its `addSteps`; what lives in Svelte is followed below: `RoutineAsk.svelte`'s slip note, `HabitDetail.svelte`'s minus and Skip
  * today, `RoutineAmount.svelte`'s Skip this day, `HabitTable.svelte`'s tap on a day.
  *
  * After changing any of them: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-routine-taps` in

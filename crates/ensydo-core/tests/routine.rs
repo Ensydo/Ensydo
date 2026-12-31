@@ -30,11 +30,11 @@ use ensydo_core::screens::routine_move::{MoveAction, MoveList, MovePick, Routine
 use ensydo_core::screens::routine_share::{
     Action as ShareAction, NotePart, Pick, RoutineShare, SharePlan, Way, WidenOffer,
 };
-use ensydo_core::screens::routine_taps::Change;
 use ensydo_core::screens::routines_page::{GroupKind, RoutinesLook};
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use ensydo_kernel::keys::{derive_id_key, record_ids};
+use ensydo_kernel::routine_taps::Change;
 use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_kernel::sync::transport::Method;
 use serde_json::{Value, json};

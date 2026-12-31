@@ -83,7 +83,6 @@ pub mod routine_month;
 pub mod routine_move;
 pub mod routine_people;
 pub mod routine_share;
-pub mod routine_taps;
 pub mod routines;
 pub mod routines_page;
 pub mod row;

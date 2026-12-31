@@ -40,9 +40,9 @@ use super::Cx;
 use super::arrange::plain_title;
 use super::glance::time_format;
 use super::reminders::{Note, Subject, counts_to, note, reminded_earlier, subject};
-use super::routine_taps::step_of;
 use super::row::{DateFact, fact_on};
 use super::watch;
+use ensydo_kernel::routine_taps::step;
 
 /// How far back reminders still show: the Capacitor app's `LOOK_BACK_MS` (`Reminders.kt`).
 pub const LOOK_BACK_MS: f64 = 12.0 * 3_600_000.0;
@@ -357,7 +357,7 @@ impl<'a> Tapped<'a> {
         Some(Self {
             routine,
             track: Track::from_json(routine.get("data").unwrap_or(&Value::Null)),
-            step: step_of(routine),
+            step: step(routine),
         })
     }
 }

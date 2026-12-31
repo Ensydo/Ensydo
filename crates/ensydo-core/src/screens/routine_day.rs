@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use super::Cx;
 use super::members::{self, Avatar, Fetch, People};
-use super::routine_taps::{self, MAX_DAY_AMOUNT, Plan};
+use ensydo_kernel::routine_taps::{self, MAX_DAY_AMOUNT, Plan};
 
 /// One of the list's people, for the sheets.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

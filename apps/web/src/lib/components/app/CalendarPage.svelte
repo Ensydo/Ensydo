@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { cycleDay } from '@ensydo/kernel';
   import { noteUsage } from '#lib/usage-note.js';
   import { ticked } from '#lib/motion.svelte.js';
   import Hourglass from '@lucide/svelte/icons/hourglass';
@@ -12,7 +13,7 @@
   import { colorText } from '#lib/colors.js';
   import { dayLabel } from '#lib/dates.js';
   import { habitIcon } from '#lib/habits.js';
-  import { cycleDay, dayOf } from '#lib/routine-view.js';
+  import { dayOf } from '#lib/routine-view.js';
   import { withTaps } from '#lib/habit-taps.svelte.js';
   import { m } from '#lib/i18n.js';
   import type { Habit } from '#lib/tasks.js';

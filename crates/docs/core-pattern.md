@@ -937,8 +937,8 @@ by you") and `undo` (a toast's, with the change the toast gave). Check-ins run o
 in first out, as adds do, and each reads the habit as stored when it runs (`habit_of`; its logs by
 the store's index, `StorageOp::HabitLogs`), so taps in a row each see the one before (the web's
 `withTaps`). The change comes from
-`screens/routine_taps.rs` (`tapChange`, `cycleDay`, `dayTap`, `tapPlan`, `turnAfter`, and the
-components' minus, skips and slip note, checked against `fixtures/routine-taps.fixture.json`
+the kernel's `routine_taps.rs`, which the web calls too (`tapChange`, `cycleDay`, `dayTap`,
+`tapPlan`, `turnAfter`, `dayAsItWas` for an Undo, and the components' minus, skips and slip note, checked against `fixtures/routine-taps.fixture.json`
 from `apps/web/src/lib/rust-routine-taps-fixtures.test.ts` by `tests/routine_taps.rs`) and is
 written with the kernel's `set_habit_day` (a credit: `set_checkin`, `for` only). A routine the user
 only watches writes nothing. Then `Done { call: checkin, id, date, outcome, written }`: `written`

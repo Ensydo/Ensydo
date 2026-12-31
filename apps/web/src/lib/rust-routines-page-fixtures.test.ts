@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { cwd, env } from 'node:process';
 import {
   dayProgress,
+  dayTap,
   areaGroups,
   dueIn,
   habitStats,
@@ -35,7 +36,7 @@ import {
   type ListFacts,
   type RoutinesGroupBy,
 } from './routine-groups';
-import { dayTap, doneOn, progressText, turnFor } from './routine-view';
+import { doneOn, progressText, turnFor } from './routine-view';
 import type { Habit } from './tasks';
 
 /**

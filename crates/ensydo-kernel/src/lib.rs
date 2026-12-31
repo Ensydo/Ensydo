@@ -63,6 +63,7 @@ pub mod reminders;
 pub mod repeat;
 pub mod repo;
 pub mod routine_place;
+pub mod routine_taps;
 pub mod routines;
 pub mod schema;
 pub mod share_requests;

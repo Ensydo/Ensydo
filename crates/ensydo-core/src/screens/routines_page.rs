@@ -32,8 +32,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::Cx;
-use super::routines::{Progress, by_person_days, done_on, progress, unit_of};
+use super::routines::{Progress, progress, unit_of};
 use super::row::list_name;
+use ensydo_kernel::routine_taps::{self, by_person_days, done_on};
 
 /// Grouped by category: the routines without one (no heading).
 pub const NO_CATEGORY: &str = "";
@@ -1533,7 +1534,7 @@ pub fn details<'a>(
         d = next;
     }
     let dp = day_progress(&t, today);
-    let plain = super::routine_taps::day_tap(h, today) != super::routine_taps::DayTap::Edit;
+    let plain = routine_taps::day_tap(h, today) != routine_taps::DayTap::Edit;
     let watching = truthy(h.get("watching"));
     let takes_part = truthy(h.get("takesPart"));
     let year = year_days(&t, today, ws);

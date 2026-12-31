@@ -25,10 +25,10 @@ use super::colors::{self, ColorChange, PALETTE, hue_of};
 pub use super::colors::{ColorPanel, CustomHue, Swatch};
 use super::members::{self, Fetch, People};
 use super::routine_day::Person;
-use super::routine_taps::MAX_DAY_AMOUNT;
 use super::routines::list_people;
 use super::routines_page::OftenSays;
 use super::task::RepeatFacts;
+use ensydo_kernel::routine_taps::MAX_DAY_AMOUNT;
 
 type Obj = Map<String, Value>;
 

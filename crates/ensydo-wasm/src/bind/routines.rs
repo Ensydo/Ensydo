@@ -2,13 +2,15 @@
 
 use ensydo_kernel::habits::{HabitDays, HabitError, days_from_json};
 use ensydo_kernel::js::{num_value, to_number};
+use ensydo_kernel::merge::Obj;
 use ensydo_kernel::routine_place::{self, Spot};
+use ensydo_kernel::routine_taps::{self, Change, DayTap, Plan};
 use ensydo_kernel::routines::{self, Credit, DateRange, Kind, Often, Period, Routine, Track};
 use indexmap::IndexMap;
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
-use crate::convert::{int, json_in, json_out};
+use crate::convert::{get, int, json_in, json_out};
 
 /// `routines.ts` `routineOf`
 #[wasm_bindgen(js_name = "routines__routineOf")]
@@ -298,4 +300,144 @@ pub fn turn_of(h: &JsValue, in_list: Option<Vec<String>>) -> Result<JsValue, JsV
         &routine,
         in_list.as_deref(),
     )))
+}
+
+/// What the rules for `date` read of a habit as the view resolves it: a tap copies that day's
+/// check-in, not the years of them.
+fn tapped(h: &JsValue, date: &str) -> Result<Obj, JsValue> {
+    let data = get(h, "data")?;
+    let mut day = picked(&data, &["startDate", "routine", "goal"])?;
+    day.insert("checkins".into(), day_only(&get(&data, "checkins")?, date)?);
+    let mut out = picked(h, &["listId", "routine"])?;
+    out.insert("data".into(), Value::Object(day));
+    Ok(out)
+}
+
+/// These fields of `o`, those it has.
+fn picked(o: &JsValue, keys: &[&str]) -> Result<Obj, JsValue> {
+    let mut out = Obj::new();
+    for key in keys {
+        let part = get(o, key)?;
+        if !part.is_undefined() {
+            out.insert((*key).to_owned(), json_in(&part)?);
+        }
+    }
+    Ok(out)
+}
+
+/// `days` with `date` alone, if it's there.
+fn day_only(days: &JsValue, date: &str) -> Result<Value, JsValue> {
+    if !days.is_object() {
+        return Ok(Value::Object(Obj::new()));
+    }
+    let day = get(days, date)?;
+    Ok(object_json(if day.is_undefined() {
+        Vec::new()
+    } else {
+        vec![(date, json_in(&day)?)]
+    }))
+}
+
+/// `tapped` with who did what, all of it: whose turn it is goes by that.
+fn with_people(h: &JsValue, mut tapped: Obj) -> Result<Obj, JsValue> {
+    tapped.extend(picked(h, &["byPerson"])?);
+    Ok(tapped)
+}
+
+fn change_out(c: &Change) -> Result<JsValue, JsValue> {
+    json_out(&Value::Object(c.to_obj()))
+}
+
+/// `routines.ts` `tapChange`: what a tap on the ring writes for a day
+#[wasm_bindgen(js_name = "routines__tapChange")]
+pub fn tap_change(h: &JsValue, date: &str) -> Result<JsValue, JsValue> {
+    change_out(&routine_taps::tap_change(&tapped(h, date)?, date))
+}
+
+/// `routines.ts` `cycleDay`: a calendar's tap on a plain routine's day
+#[wasm_bindgen(js_name = "routines__cycleDay")]
+pub fn cycle_day(h: &JsValue, date: &str) -> Result<JsValue, JsValue> {
+    change_out(&routine_taps::cycle_day(&tapped(h, date)?, date))
+}
+
+/// `routines.ts` `dayTap`: a tap on a day of the history: its change, or `edit`
+#[wasm_bindgen(js_name = "routines__dayTap")]
+pub fn day_tap(h: &JsValue, date: &str) -> Result<JsValue, JsValue> {
+    match routine_taps::day_tap(&tapped(h, date)?, date) {
+        DayTap::Edit => Ok("edit".into()),
+        DayTap::Write { change } => change_out(&change),
+    }
+}
+
+/// `routines.ts` `tapPlan`: asked first, or written
+#[wasm_bindgen(js_name = "routines__tapPlan")]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "wasm-bindgen hands over an owned array"
+)]
+pub fn tap_plan(
+    h: &JsValue,
+    date: &str,
+    me: &str,
+    people: Option<Vec<String>>,
+) -> Result<JsValue, JsValue> {
+    let day = tapped(h, date)?;
+    let mut plan = routine_taps::tap_plan(&day, date, me, people.as_deref());
+    // Only these two go by whose turn it is.
+    if matches!(plan, Plan::AskWho { .. } | Plan::Write { toast: true, .. }) {
+        plan = routine_taps::tap_plan(&with_people(h, day)?, date, me, people.as_deref());
+    }
+    let plan = match plan {
+        Plan::AskSlip => vec![("ask", Value::from("slip"))],
+        Plan::AskWho { turn } => vec![("ask", Value::from("who")), ("turn", Value::from(turn))],
+        Plan::Write { change, toast } => vec![
+            ("write", Value::Object(change.to_obj())),
+            ("toast", Value::from(toast)),
+        ],
+    };
+    json_out(&object_json(plan))
+}
+
+/// `routines.ts` `turnAfter`: whose turn it is once `member` is credited for the day
+#[wasm_bindgen(js_name = "routines__turnAfter")]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "wasm-bindgen hands over an owned array"
+)]
+pub fn turn_after(
+    h: &JsValue,
+    date: &str,
+    member: &str,
+    me: &str,
+    people: Option<Vec<String>>,
+) -> Result<JsValue, JsValue> {
+    let h = with_people(h, tapped(h, date)?)?;
+    let next = routine_taps::turn_after(&h, date, member, me, people.as_deref());
+    Ok(opt_string(next))
+}
+
+/// `routines.ts` `dayAsItWas`: the day as an Undo writes it back
+#[wasm_bindgen(js_name = "routines__dayAsItWas")]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "wasm-bindgen hands over an owned string"
+)]
+pub fn day_as_it_was(
+    h: &JsValue,
+    date: &str,
+    credited: Option<String>,
+) -> Result<JsValue, JsValue> {
+    let mut day = tapped(h, date)?;
+    if let Some(me) = &credited {
+        let own = get(&get(h, "byPerson")?, me)?;
+        day.insert(
+            "byPerson".into(),
+            object_json(vec![(me, day_only(&own, date)?)]),
+        );
+    }
+    change_out(&routine_taps::day_as_it_was(
+        &day,
+        date,
+        credited.as_deref(),
+    ))
 }

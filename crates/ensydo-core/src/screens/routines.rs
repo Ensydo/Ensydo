@@ -6,6 +6,7 @@
 //! the shell writes them in its language and units.
 
 use ensydo_kernel::js::truthy;
+use ensydo_kernel::routine_taps::{by_person_days, done_on};
 use ensydo_kernel::routines::{Kind, Period, Track, day_progress, is_due_on, period_progress};
 use ensydo_kernel::tasks::Obj;
 use ensydo_kernel::view::ViewData;
@@ -118,11 +119,6 @@ pub(super) fn unit_of(h: &Obj) -> String {
         .to_owned()
 }
 
-/// `doneOn`: the day's goal is reached (never for Avoid).
-pub(super) fn done_on(t: &Track, date: &str) -> bool {
-    t.routine.kind != Kind::Avoid && day_progress(t, date).fraction >= 1.0
-}
-
 /// `routine-view.ts` `mine`: whether a chore in a shared list is the user's to do today.
 fn mine(h: &Obj, t: &Track, today: &str, me: &str, members: Option<&[String]>) -> bool {
     use ensydo_kernel::routines::Who;
@@ -150,18 +146,6 @@ fn mine(h: &Obj, t: &Track, today: &str, me: &str, members: Option<&[String]>) -
                 .is_none_or(|turn| turn == me)
         }
     }
-}
-
-/// `byPerson` typed for `turnOf`.
-pub(super) fn by_person_days(
-    h: &Obj,
-) -> indexmap::IndexMap<String, ensydo_kernel::habits::HabitDays> {
-    h.get("byPerson")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .map(|(k, v)| (k.clone(), ensydo_kernel::habits::days_from_json(Some(v))))
-        .collect()
 }
 
 /// `progressText`, as numbers.

@@ -1,4 +1,4 @@
-//! What a tap on a routine writes (`screens/routine_taps.rs`) against the web's
+//! What a tap on a routine writes (the kernel's `routine_taps`) against the web's
 //! (`fixtures/routine-taps.fixture.json`, written by `apps/web/src/lib/rust-routine-taps-fixtures.test.ts`:
 //! the real `tapChange`, `cycleDay`, `dayTap`, `tapPlan`, `turnAfter` and `addSteps`, and the
 //! Svelte components' minus, skips and slip note).
@@ -9,7 +9,7 @@
     reason = "tests; whole numbers as JS prints them"
 )]
 
-use ensydo_core::screens::routine_taps::{
+use ensydo_kernel::routine_taps::{
     DayTap, Plan, add_steps, cycle_day, day_tap, less, need_of, skip_day, skip_keeping, slip_ends,
     step, table_change, tap_change, tap_plan, turn_after,
 };

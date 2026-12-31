@@ -271,17 +271,23 @@ export const createViewLink: typeof types.createViewLink = /* @__PURE__ */ port(
   'createViewLink',
 );
 export const credits: typeof types.credits = /* @__PURE__ */ port('routines.ts', 'credits');
+export const cycleDay: typeof types.cycleDay = /* @__PURE__ */ port('routines.ts', 'cycleDay');
 export const cyclePick: typeof types.cyclePick = /* @__PURE__ */ port('filters.ts', 'cyclePick');
 export const dateMatches: typeof types.dateMatches = /* @__PURE__ */ port(
   'filters.ts',
   'dateMatches',
 );
 export const dateSpans: typeof types.dateSpans = /* @__PURE__ */ port('quickadd.ts', 'dateSpans');
+export const dayAsItWas: typeof types.dayAsItWas = /* @__PURE__ */ port(
+  'routines.ts',
+  'dayAsItWas',
+);
 export const dayProgress: typeof types.dayProgress = /* @__PURE__ */ port(
   'routines.ts',
   'dayProgress',
 );
 export const dayState: typeof types.dayState = /* @__PURE__ */ port('habits.ts', 'dayState');
+export const dayTap: typeof types.dayTap = /* @__PURE__ */ port('routines.ts', 'dayTap');
 export const daysBetween: typeof types.daysBetween = /* @__PURE__ */ port(
   'routines.ts',
   'daysBetween',
@@ -1455,6 +1461,8 @@ export const takeNewKeys: typeof types.takeNewKeys = /* @__PURE__ */ port(
   'nesting.ts',
   'takeNewKeys',
 );
+export const tapChange: typeof types.tapChange = /* @__PURE__ */ port('routines.ts', 'tapChange');
+export const tapPlan: typeof types.tapPlan = /* @__PURE__ */ port('routines.ts', 'tapPlan');
 export const tidyText: typeof types.tidyText = /* @__PURE__ */ port(
   'repo/attachments.ts',
   'tidyText',
@@ -1473,6 +1481,7 @@ export const trustContact: typeof types.trustContact = /* @__PURE__ */ port(
   'sharing.ts',
   'trustContact',
 );
+export const turnAfter: typeof types.turnAfter = /* @__PURE__ */ port('routines.ts', 'turnAfter');
 export const turnOf: typeof types.turnOf = /* @__PURE__ */ port('routines.ts', 'turnOf');
 export const turnOffViewLink: typeof types.turnOffViewLink = /* @__PURE__ */ port(
   'view-links.ts',

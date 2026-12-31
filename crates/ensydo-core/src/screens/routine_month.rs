@@ -13,9 +13,8 @@ use serde_json::Value;
 
 use super::Cx;
 use super::members::{self, Avatar, Fetch, People};
-use super::routine_taps::{self, DayTap};
-use super::routines::by_person_days;
 use super::routines_page::day_state_from;
+use ensydo_kernel::routine_taps::{self, DayTap, by_person_days};
 
 /// What a tap on a day does (`dayTap`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
