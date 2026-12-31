@@ -149,6 +149,18 @@ struct GuideTests {
 }
 
 extension SessionTests {
+  // @feature:onboarding.plus-drag-demo
+  @Test func thePlusDraggedOnOneDeviceIsKnownOnTheOthers() async throws {
+    let s = try await started()
+    _ = try await screen(s, .settings, as: Settings.self) { !$0.prefs.knowsPlusDrag }
+    s.tips.draggedPlus()
+    let known = try await screen(s, .settings, as: Settings.self) { $0.prefs.knowsPlusDrag }
+    #expect(known.prefs.knowsPlusDrag)
+    s.tips.reset()
+    let again = try await screen(s, .settings, as: Settings.self) { !$0.prefs.knowsPlusDrag }
+    #expect(!again.prefs.knowsPlusDrag)
+  }
+
   // @feature:onboarding.tips
   // @feature:settings.tips-reset
   @Test func aTipComesAfterTheSlowWayAndGoesWithTheFastOne() async throws {
