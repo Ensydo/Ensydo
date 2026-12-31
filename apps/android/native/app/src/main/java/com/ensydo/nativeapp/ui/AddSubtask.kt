@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -29,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -160,11 +158,10 @@ internal fun SubtaskAddField(add: SubtaskAdd, subtasks: Int) {
         Box(Modifier.size(width = 26.dp, height = 36.dp), contentAlignment = Alignment.CenterStart) {
             Ico(LucidePaths.Plus, c.primaryText, 16.dp)
         }
-        BasicTextField(
+        TextInput(
             value = line.text,
             onValueChange = line::typed,
             textStyle = Type.body.copy(color = c.foreground),
-            cursorBrush = SolidColor(c.primary),
             // Enter adds it and the field stays, empty, for the next one.
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { addTyped(line) }),

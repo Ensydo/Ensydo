@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -24,7 +23,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -42,6 +40,7 @@ import com.ensydo.nativeapp.ui.PickPage
 import com.ensydo.nativeapp.ui.PickRow
 import com.ensydo.nativeapp.ui.PickRowView
 import com.ensydo.nativeapp.ui.SheetNav
+import com.ensydo.nativeapp.ui.TextInput
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.currentRowWords
@@ -134,12 +133,11 @@ private fun TypedLength(text: String, onText: (String) -> Unit, leaving: Boolean
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(leaving) { if (leaving) send() }
     DisposableEffect(Unit) { onDispose { send() } }
-    BasicTextField(
+    TextInput(
         value = text,
         onValueChange = onText,
         singleLine = true,
         textStyle = Type.rowTitle.copy(color = c.foreground),
-        cursorBrush = SolidColor(c.primary),
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         modifier = Modifier
