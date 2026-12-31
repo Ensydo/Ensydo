@@ -61,7 +61,7 @@ wait 900
 back
 wait 900
 # Half a task typed, its sheet open, and the app left.
-tap nav-inbox
+tap nav-slot-0
 wait 1500
 tap new-task
 wait 1500
