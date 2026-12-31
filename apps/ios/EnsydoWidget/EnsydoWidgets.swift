@@ -5,5 +5,6 @@ import WidgetKit
 struct EnsydoWidgets: WidgetBundle {
   var body: some Widget {
     TodayWidget()
+    NewTaskControl()
   }
 }
