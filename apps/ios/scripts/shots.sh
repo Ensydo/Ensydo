@@ -167,7 +167,7 @@ fi
 tests="tour testTour
 restart testLocalProfileSurvivesARestart 150
 reminder testReminder 130
-today-widget testTodayWidget 200
+today-widget testTodayWidget 185
 page-loading testAPageStillLoading 60
 paste-picture testPasteAPicture
 new-task-files testFilesOnANewTask 60
@@ -187,13 +187,14 @@ routine-new testNewRoutine
 routine-move testMoveRoutine
 routine-share testShareRoutine
 routine-category testRoutineCategory
-routine-filing testFilingRoutines 150
-plus-demo testThePlusShowsItsDrag
-links testLinks 200
-keys testKeys 150
-diagram testDiagrams 120
+routine-filing testFilingRoutines 135
+plus-demo testThePlusShowsItsDrag 65
+links testLinks 60
+keys testKeys 165
+diagram testDiagrams 50
 list-new testNewList
 dragging testDragging 145
+dragging-parts testDraggingToAnotherPart 305
 selecting testSelecting 60
 finding testFindingAndJumping 80
 commands testCommands 60
@@ -201,7 +202,7 @@ searching-again testSearchingAgain 50
 history testHistory 155
 menu-held testMenuWhileThePageChanges
 menu-moved testMenuWhileTheRowsMove 150
-pull-search testPullToSearch 50
+pull-search testPullToSearch 75
 control testNewTaskControl 60
 settings-search testSettingsSearch
 settings-search-early testSettingsSearchFromTheStart
@@ -213,7 +214,7 @@ backup-folder testBackupFolderAndRestore 350
 appearance testAppearance
 access testAccessibleSettings 450
 feedback testFeedback
-feedback-shot testFeedbackTakesAScreenshot 60
+feedback-shot testFeedbackTakesAScreenshot 70
 licenses testLicenses
 notification testSettingsNotification
 help testTourFromHelp

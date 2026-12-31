@@ -438,6 +438,13 @@ extension Words {
       } else {
         String(localized: "Date removed")
       }
+    case "droppedToday":
+      [
+        done.evening.map {
+          $0 ? String(localized: "Moved to This Evening") : String(localized: "Out of This Evening")
+        },
+        done.next.map { String(localized: "Moved to \(due($0))") },
+      ].compactMap(\.self).joined(separator: " · ")
     case "droppedPriority":
       if done.level == 0 {
         String(localized: "No priority")
