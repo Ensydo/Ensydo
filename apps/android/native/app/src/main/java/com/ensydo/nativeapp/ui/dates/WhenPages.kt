@@ -101,6 +101,9 @@ fun whenPages(
     val edit by rememberUpdatedState(onEdit)
     // (In a task's menu it may be sliding off, after a way back that dropped the date.)
     val stays by rememberUpdatedState(LocalPageStays.current)
+    // Opened again before it's gone, it starts empty.
+    val here = stays()
+    LaunchedEffect(here) { if (!here) typed.text = "" }
     DisposableEffect(beside) {
         beside?.value = { if (stays()) typed.leave { edit(it) } }
         onDispose { beside?.value = null }

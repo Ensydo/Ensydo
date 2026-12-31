@@ -3,16 +3,26 @@ package com.ensydo.nativeapp.ui.dates
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.SheetNav
+import com.ensydo.nativeapp.ui.SheetPages
 import kotlinx.coroutines.awaitCancellation
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -106,6 +116,39 @@ class WhenBesideTest : NotesComposeTest() {
         touch(60f)
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
+        assertEquals(emptyList<WhenEdit>() to false, sent to open)
+    }
+
+    private enum class P { Menu, When }
+
+    /** In a task's menu: back to it drops the date, also when When is opened again while its page slides off. */
+    @Test
+    fun openedAgainFromTheMenuItsFieldIsEmpty() {
+        var stack by mutableStateOf(listOf(P.Menu, P.When))
+        val page = whenPages(WhenModel.parse(JSONObject(emptyCard)), WhenPage.Main, { sent += it }, read = { if (it == "some") someday else null })
+        rule.setContent {
+            EnsydoTheme {
+                EnsydoSheet(open, { open = false }) {
+                    SheetPages(stack, { stack = listOf(P.Menu) }) { p ->
+                        if (p == P.When) page(SheetNav({ stack = listOf(P.Menu) }, { stack = listOf(P.Menu) }, { open = false })) else Box(Modifier.fillMaxWidth().height(300.dp))
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("when-type").performTextInput("some")
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread {
+            stack = listOf(P.Menu)
+            Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeBy(100)
+        rule.onNodeWithTag("when-page").assertExists()
+        rule.runOnUiThread { stack = listOf(P.Menu, P.When) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        touch(60f)
         assertEquals(emptyList<WhenEdit>() to false, sent to open)
     }
 }
