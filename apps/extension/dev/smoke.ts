@@ -288,11 +288,42 @@ try {
   // where the web app (signed in in this browser) asks; a yes signs the extension in with a
   // session of its own and the master key sealed to a key only it holds. The tab closes, the
   // extension is signed in and unlocked: no password asked, its tasks readable.
+  // The background page runs into the logout, both on a slow connection: nothing of the account
+  // stays or comes back (bOl5nuCD), and the login after it reads its tasks.
+  const background = await context.newPage();
+  await background.addInitScript(() => {
+    const real = window.fetch;
+    window.fetch = async (input, init) => {
+      const answer = await real(input, init);
+      const asked = input instanceof Request ? input.url : String(input);
+      if (asked.includes('/sync/pull')) await new Promise((r) => setTimeout(r, 3_000));
+      return answer;
+    };
+  });
+  // (Not `route.fetch`: it sends the browser's cookies along, which log the web app out too.)
+  const logout = `${server}/api/auth/logout`;
+  await app.route(logout, async (route) => {
+    await new Promise((r) => setTimeout(r, 2_000));
+    await route.continue();
+  });
   await app.bringToFront();
   await app.getByRole('button', { name: 'Account' }).first().click();
+  const leaving = app.waitForRequest(logout);
   await app.getByRole('menuitem', { name: 'Log out' }).click();
+  await leaving;
+  await background.goto(url('background.html')).catch(() => {}); // (it closes when it's done)
   const browserLogin = app.getByTestId('browser-login');
   await expect(browserLogin).toBeVisible({ timeout: 20_000 });
+  await app.waitForTimeout(3_500); // the held answer has come
+  if (!background.isClosed()) await background.close();
+  const left = await app.evaluate(async () => ({
+    databases: (await indexedDB.databases()).map((d) => d.name),
+    snapshot: (await chrome.storage.local.get('snapshot')).snapshot ?? null,
+  }));
+  expect(left, 'left after logging out').toEqual({ databases: [], snapshot: null });
+  await app.unroute(logout);
+  await app.bringToFront();
+  console.log('logged out while the background page ran: nothing left');
   await app.screenshot({ path: join(shots, 'login-browser.png') });
   const [signin] = await Promise.all([context.waitForEvent('page'), browserLogin.click()]);
   watch(signin);
