@@ -583,6 +583,53 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertNotEqual(ring.label, before, "the ring counts it")
   }
 
+  // @feature:habits.check-in
+  @MainActor func testTypedRoutineAmount() {
+    let app = launch("-demo", "YES", "-routines", "YES", "-tab", "upcoming")
+    see(app.segment("3 days"), "the views")
+    app.segment("3 days").tap()
+    let ring = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'routines '")).firstMatch
+    let amount = app.staticTexts["routine amount"]
+    let field = app.textFields["routine amount typed"]
+    func open() {
+      see(ring, "today's ring")
+      ring.tapAtRest()
+      see(app.buttons["routine Read"], "the day's routines")
+      app.buttons["routine Read"].tapAtRest()
+      see(amount, "how many pages")
+    }
+    func type(_ n: String) {
+      field.tap()
+      field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + n)
+      XCTAssertEqual(field.stringValue, n)
+      look(1)
+    }
+    func gone(_ way: String) {
+      XCTAssert(amount.waitForNonExistence(timeout: 15), "\(way) doesn't close it")
+    }
+
+    // Pulled down with a number in its field: the day is as it was.
+    open()
+    let before = amount.label
+    type("7")
+    closeSheet(app, "how many pages")
+    gone("pulling it down")
+    open()
+    XCTAssertEqual(amount.label, before, "pulled down it's counted")
+
+    // Done and a tap beside the sheet count it.
+    type("12")
+    app.buttons["sheet done"].tap()
+    gone("Done")
+    open()
+    XCTAssert(amount.label.hasPrefix("12"), "Done doesn't count it: \(amount.label)")
+    type("13")
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+    gone("a tap beside it")
+    open()
+    XCTAssert(amount.label.hasPrefix("13"), "a tap beside it doesn't count it: \(amount.label)")
+  }
+
   // @feature:tasks.detail-actions
   @MainActor func testDetailActions() {
     let app = launch("-demo", "YES", "-settings", "appearance")
