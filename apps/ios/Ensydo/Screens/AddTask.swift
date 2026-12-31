@@ -254,6 +254,8 @@ struct AddSheet: View {
   /// The small When is open over the keyboard; the keyboard is on its field.
   @State private var planning = false
   @State private var typingDate = false
+  /// The date typed in it.
+  @State private var typed = TypedDate()
   /// Where the sheet ends on the screen: at the keyboard, while that's up.
   @State private var end: CGFloat = 0
   /// What of the small When grows with the text.
@@ -307,7 +309,7 @@ struct AddSheet: View {
         band
         if planning, let card = new.card {
           WhenPart(
-            dates: Dates(card), typing: $typingDate, edit: { new.pick(.when($0)) },
+            dates: Dates(card), typed: typed, typing: $typingDate, edit: { new.pick(.when($0)) },
             close: closePart, more: { open(.main, grown: true) }
           )
           .transition(.opacity)
@@ -349,9 +351,9 @@ struct AddSheet: View {
       new.retitle(text)
     }
     // The keyboard went with it, once: it comes back with a tap on the title.
-    .sheet(item: $dating) { page in
+    .sheet(item: $dating, onDismiss: { typed.text = "" }) { page in
       if let card = new.card {
-        WhenSheet(Dates(card), first: page, grown: grown) { new.pick(.when($0)) }
+        WhenSheet(Dates(card), first: page, grown: grown, typed: typed) { new.pick(.when($0)) }
       }
     }
     .sheet(isPresented: $tagging, onDismiss: { focus = .title }) {
@@ -561,7 +563,10 @@ struct AddSheet: View {
   /// The small When comes over the keyboard, which stays. Where it doesn't fit, or for a page of
   /// its own, there's the sheet.
   private func plan(_ page: WhenPage) {
-    if planning, page == .main { return closePart() }
+    if planning, page == .main {
+      takeTyped()
+      return closePart()
+    }
     guard page == .main, !size.isAccessibilitySize, room != .compact, partFits else {
       return open(page)
     }
@@ -575,7 +580,11 @@ struct AddSheet: View {
     return end - 30 >= 160 + partText + noDate + foot + 48
   }
 
+  /// Going on with the task or to the sheet: a date typed by then is meant.
+  private func takeTyped() { typed.take { new.pick(.when($0)) } }
+
   private func closePart() {
+    typed.text = ""
     // The title takes the keyboard over before the field that had it is gone.
     if typingDate { focus = .title }
     typingDate = false
@@ -583,6 +592,8 @@ struct AddSheet: View {
   }
 
   private func open(_ page: WhenPage, grown whole: Bool = false) {
+    // Words that aren't a date go along.
+    takeTyped()
     (planning, typingDate) = (false, false)
     focus = nil
     noting = false
@@ -709,7 +720,10 @@ struct AddSheet: View {
     guard !closing, !copying else { return }
     NoteEditor.settle()
     guard ready else { return dismiss() }
-    if planning { closePart() }
+    if planning {
+      takeTyped()
+      closePart()
+    }
     let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
     var rest = written
     rest.unnamed = String(localized: "Unnamed task")

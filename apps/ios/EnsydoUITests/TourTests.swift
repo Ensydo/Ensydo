@@ -2253,6 +2253,30 @@ nonisolated final class TourTests: XCTestCase {
     app.typeText("!")
     XCTAssertEqual(field.value as? String, "Call the plumber soon!")
     look(1.2)
+
+    // Typed and on with the task: it's set all the same.
+    let chip = app.buttons["when"].firstMatch
+    chip.tap()
+    see(part, "the small When a third time")
+    words.tap()
+    words.typeText("someday")
+    see(app.buttons["when-typed"], "what it reads as")
+    chip.tap()
+    XCTAssert(part.waitForNonExistence(timeout: 15), "the chip leaves When open")
+    let someday = NSPredicate(format: "label CONTAINS 'Someday'")
+    XCTAssertEqual(
+      XCTWaiter().wait(for: [expectation(for: someday, evaluatedWith: chip)], timeout: 15),
+      .completed, "the typed date is gone")
+
+    // Words that aren't a date go along to the whole sheet.
+    chip.tap()
+    see(part, "the small When once more")
+    words.tap()
+    words.typeText("asdf")
+    more.tap()
+    see(app.buttons["sheet done"], "the whole When")
+    XCTAssertEqual(words.value as? String, "asdf", "the words are gone")
+    look(1.2)
   }
 
   // @feature:tasks.duration
