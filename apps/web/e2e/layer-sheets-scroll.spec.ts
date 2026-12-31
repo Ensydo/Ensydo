@@ -60,6 +60,8 @@ test('phones: the calendar\'s "Show in calendar" sheet scrolls under its title a
   // Configure stays in sight at the top, however far the rows scrolled.
   const configure = sheet.getByRole('button', { name: 'Configure' });
   await expect(configure).toBeInViewport();
+  // The rows fade out under it, not cut off.
+  await expect(sheet.getByTestId('calendar-layers-scroll')).toHaveAttribute('data-fade-top');
   // It's a row as the others are: its icon and name start where theirs do.
   const row = sheet.getByTestId('calendar-layer').first().getByRole('switch');
   const start = async (l: Locator) => (await l.locator('svg').first().boundingBox())!.x;
