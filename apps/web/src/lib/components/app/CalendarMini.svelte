@@ -96,7 +96,7 @@
           on ? 'bg-accent' : 'rounded-full',
           on && (d === from || i % 7 === 0) && 'rounded-l-control',
           on && (addDays(d, 1) === to || i % 7 === 6) && 'rounded-r-control',
-          d.slice(0, 7) !== month.slice(0, 7) && 'text-subtle-foreground',
+          d.slice(0, 7) !== month.slice(0, 7) && 'text-other-month',
           d === today && (phone ? 'font-semibold' : 'font-bold text-today'),
         )}
         aria-label={fullDate(d)}
