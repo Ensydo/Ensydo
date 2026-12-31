@@ -8,6 +8,10 @@ import SwiftUI
 
   static let shared = HomeActions()
   var wanted: Action?
+  /// The link to a view or task that the app was opened with. It waits for the pages too, and for
+  /// signing in.
+  // @feature:views.url-links
+  var link: URL?
 
   fileprivate func take(_ item: UIApplicationShortcutItem?) {
     switch item?.type {
