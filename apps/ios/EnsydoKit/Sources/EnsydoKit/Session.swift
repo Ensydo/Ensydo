@@ -522,6 +522,8 @@ public final class Session {
     })
   /// Asking a model of the person's own about their tasks, and what it suggests.
   @ObservationIgnored public private(set) lazy var ask = Ask()
+  /// Finding tasks by what they're about, with a model on this phone.
+  @ObservationIgnored public let meaning = MeaningModel()
   /// The server that takes feedback, wherever this app syncs.
   @ObservationIgnored public var feedbackServer = "https://app.ensydo.com"
   /// `Files.paints`, set before anything opens.
@@ -1493,6 +1495,7 @@ public final class Session {
       first.check()
     }
     onScreen = shown
+    meaning.visible(shown)
     if shown {
       lockSoon()
       backUpIfDue()
@@ -1536,9 +1539,11 @@ public final class Session {
     // SQLite's own files beside it too, and what says whose it is last.
     for end in [
       "files", "steps", "backups", "db", "db-wal", "db-shm", "db-journal", "way", "aside",
-    ] {
+    ] + MeaningFiles.ends {
       try? FileManager.default.removeItem(at: folder.appendingPathComponent("\(store).\(end)"))
     }
+    // Again once search by meaning is done with its own: a round under way may still write.
+    MeaningRunner.delete(MeaningFiles.ends.map { folder.appendingPathComponent("\(store).\($0)") })
   }
 
   /// The attachments' files of a profile, sealed ones and what's being picked and opened.
@@ -1639,6 +1644,7 @@ public final class Session {
       importer.type(left.pasted)
     }
     hub.attach(driver)
+    find(profile, driver)
     browsing = Task { [browse] in await browse.run() }
     setting = Task { [settings] in await settings.run() }
     drafting = Task { [drafts] in await drafts.run() }
@@ -1649,6 +1655,23 @@ public final class Session {
       // Shown while signed in, whatever page is open: by it the core knows the app itself is in
       // front, and gives the account its profile (`in_front_for_account`).
       fronting = Task { [front = ScreenModel<Front>(.invitations, hub)] in await front.run() }
+    }
+  }
+
+  private func find(_ profile: Profile, _ driver: Driver) {
+    let files = MeaningFiles(folder: folder)
+    let (index, key, server) = (files.index(profile.store), profile.storageKey, profile.server)
+    meaning.attach { on, said in
+      MeaningRunner(
+        on: on, server: server, files: files, downloads: ModelDownloads(),
+        open: {
+          let opened = try driver.meaning(index, key: key, models: files.models)
+          // Large, and made again from the tasks: no backup of the phone's takes it.
+          var (file, facts) = (index, URLResourceValues())
+          facts.isExcludedFromBackup = true
+          try? file.setResourceValues(facts)
+          return opened
+        }, said: said)
     }
   }
 
@@ -1836,6 +1859,7 @@ public final class Session {
     shareAsks = []
     hub.attach(nil)
     ask.detach()
+    meaning.detach()
     driver?.close()
     driver = nil
     opened += 1
@@ -2670,12 +2694,16 @@ public final class Session {
     if case .done(_, let error?) = await run(event, call: call) { throw Failure.call(error) }
   }
 
+  /// The calls that change no task.
+  private static let unwritten: Set = ["sync", "guide", "tips", "usage", "plan", "feedbackThreads"]
+
   func noted(_ note: Note) {
     switch note {
     case .done(let call, let error):
       let name = call["call"]?.string ?? ""
       // With an error too: each says so where it was asked for.
       if let said = AskNote(call, failed: error != nil) { return ask.note(said) }
+      if !Self.unwritten.contains(name) { meaning.changed() }
       if name == "sync" {
         // What it left out was told before.
         if error == nil, !leftOut { syncLimit = nil }
@@ -2758,8 +2786,9 @@ public final class Session {
       syncLimit = SyncLimit(rawValue: code) ?? syncLimit
     case .firstSync(let on, let pulled): firstSync = on ? pulled : nil
     // The screens follow by themselves.
-    case .received: break
+    case .received: meaning.changed()
     case .pushSoon:
+      meaning.changed()
       guard let poll else { break }
       // A moment later, so a few taps go in one push.
       pushing?.cancel()

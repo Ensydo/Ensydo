@@ -6,6 +6,7 @@ import SwiftUI
 /// What isn't finished, off until it's switched on in About.
 enum DevSwitch {
   static let ask = "dev-ask"
+  static let meaning = "dev-meaning"
 }
 
 extension AskProvider {

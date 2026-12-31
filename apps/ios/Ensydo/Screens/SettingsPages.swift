@@ -512,6 +512,7 @@ struct HelpPage: View {
 
 struct AboutPage: View {
   @AppStorage(DevSwitch.ask, store: Launch.looks) private var asks = Launch.asks
+  @AppStorage(DevSwitch.meaning, store: Launch.looks) private var finds = Launch.meaning != nil
   /// Taps on the name: at the seventh what isn't finished can be switched on.
   @State private var taps = 0
 
@@ -561,9 +562,11 @@ struct AboutPage: View {
       }
       .accessibilityIdentifier("settings licenses")
     }
-    if taps >= 7 || asks {
+    if taps >= 7 || asks || finds {
       SettingsGroup("Developer") {
         Toggle("Ask", isOn: $asks).tint(Tone.primary).accessibilityIdentifier("dev ask")
+        Toggle("Search by meaning", isOn: $finds).tint(Tone.primary)
+          .accessibilityIdentifier("dev meaning")
       }
     }
   }
