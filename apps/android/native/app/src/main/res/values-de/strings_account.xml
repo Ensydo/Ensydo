@@ -3,7 +3,7 @@
 <resources>
     <string name="account">Konto</string>
     <string name="account_synced_head">Alles synchronisiert</string>
-    <string name="sync_syncing">Synchronisiere…</string>
+    <string name="sync_syncing">Wird synchronisiert…</string>
     <string name="sync_offline">Offline</string>
     <string name="account_error_head">Sync fehlgeschlagen</string>
     <string name="account_synced_detail">Alles ist auf dem Server.</string>

@@ -3,7 +3,7 @@
 <resources>
     <string name="channel_quick_add">Schnell hinzufügen</string>
     <string name="quick_add_placeholder">Neue Aufgabe im Eingang</string>
-    <string name="quick_add_failed">Konnte nicht gespeichert werden. Versuch es noch mal.</string>
+    <string name="quick_add_failed">Konnte nicht gespeichert werden. Versuch es noch einmal.</string>
     <string name="settings_quick_add_notification">Neue Aufgabe in der Benachrichtigungsleiste</string>
     <string name="settings_quick_add_notification_desc">Eine stille Benachrichtigung, die bleibt, um eine Aufgabe hinzuzufügen, ohne die App zu öffnen.</string>
     <!-- The notification's title, its line (today's count, the core's), and its buttons (the Capacitor app's words). -->

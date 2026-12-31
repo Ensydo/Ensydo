@@ -9,7 +9,7 @@
     <string name="reminders_mark_seen">Gesehen</string>
     <string name="reminders_open">Öffnen</string>
     <string name="reminders_actions">Aktionen der Erinnerung</string>
-    <string name="reminders_empty">Diese Woche gibt es nichts zu erinnern. Erinnerungen von Aufgaben und Routinen erscheinen hier.</string>
+    <string name="reminders_empty">Diese Woche stehen keine Erinnerungen an. Erinnerungen von Aufgaben und Routinen erscheinen hier.</string>
     <string name="reminders_empty_filtered">Diese Woche keine Erinnerungen dieser Art.</string>
     <string name="reminders_filter">Erinnerungen filtern</string>
     <string name="reminders_kind_tasks">Aufgaben</string>
@@ -22,7 +22,7 @@
     <string name="history_new">Neu</string>
     <string name="notif_overdue">Überfällig seit %1$s</string>
     <string name="notif_deadline">Frist %1$s</string>
-    <string name="notif_snoozed_at">Geschlummert, war %1$s</string>
+    <string name="notif_snoozed_at">Geschlummert, war um %1$s</string>
     <string name="notif_snoozed_was">Geschlummert, war %1$s</string>
     <string name="notif_due">Fällig %1$s</string>
     <string name="notif_at">Um %1$s</string>

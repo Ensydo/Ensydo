@@ -7,7 +7,7 @@
     <string name="shortcuts_task_menu">Im Menü einer Aufgabe und bei der offenen Aufgabe</string>
     <string name="shortcut_new_task">Neue Aufgabe</string>
     <string name="shortcut_new_below">Neue Aufgabe unter der Aufgabe unter dem Mauszeiger oder der geöffneten</string>
-    <string name="shortcut_new_in_inbox">Neue Aufgabe in der Inbox</string>
+    <string name="shortcut_new_in_inbox">Neue Aufgabe im Eingang</string>
     <string name="shortcut_new_note">Neue Notiz</string>
     <string name="shortcut_new_habit">Neue Routine</string>
     <string name="shortcut_new_section">Neuer Abschnitt am Ende (keine Aufgabe offen)</string>

@@ -44,6 +44,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.notes.linkStyle
+import com.ensydo.nativeapp.screens.routines.dayInText
 import com.ensydo.nativeapp.screens.routines.dayLabel
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.Button
@@ -71,7 +72,7 @@ import com.ensydo.nativeapp.ui.SheetHead
 @Composable
 private fun timeText(t: EventTime): String = when (t) {
     EventTime.AllDay -> stringResource(R.string.calendar_event_all_day)
-    is EventTime.Until -> stringResource(R.string.calendar_event_until, dayLabel(t.day, t.days, t.thisYear))
+    is EventTime.Until -> stringResource(R.string.calendar_event_until, dayInText(t.day, t.days, t.thisYear))
     is EventTime.Between -> "${clock(t.start)}–${clock(t.end)}"
     is EventTime.At -> clock(t.start)
     is EventTime.From -> "${clock(t.start)}–"

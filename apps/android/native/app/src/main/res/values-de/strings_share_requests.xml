@@ -3,9 +3,9 @@
 <resources>
     <string name="share_request_title">%1$s möchte eine Liste mit dir teilen</string>
     <string name="groups_request_title">%1$s möchte dich zu einer Gruppe hinzufügen</string>
-    <string name="groups_request_joining">Du trittst der Gruppe von %1$s bei …</string>
-    <string name="share_request_joining">Du trittst der Liste von %1$s bei …</string>
+    <string name="groups_request_joining">Du trittst der Gruppe von %1$s bei…</string>
+    <string name="share_request_joining">Du trittst der Liste von %1$s bei…</string>
     <string name="share_request_joining_desc">Sie kommt an, sobald eines der Geräte von %1$s online ist.</string>
     <!-- No web wording: the web accepts the request it showed, so it is never refused. -->
-    <string name="share_request_changed">Wer fragt oder dessen Schlüssel hat sich geändert, seit das angezeigt wurde: prüfe es noch einmal, bevor du annimmst.</string>
+    <string name="share_request_changed">Die anfragende Person oder ihr Schlüssel hat sich geändert, seit das angezeigt wurde: Prüfe es noch einmal, bevor du annimmst.</string>
 </resources>

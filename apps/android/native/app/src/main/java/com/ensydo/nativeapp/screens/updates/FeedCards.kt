@@ -329,7 +329,7 @@ internal fun detailText(d: Detail): String {
     val none = stringResource(R.string.history_none)
     val untitled = stringResource(R.string.untitled)
     return when (d) {
-        is Detail.Names -> "“${d.old.ifEmpty { untitled }}” → “${d.new.ifEmpty { untitled }}”"
+        is Detail.Names -> stringResource(R.string.updates_renamed, d.old.ifEmpty { untitled }, d.new.ifEmpty { untitled })
         is Detail.Dates -> "${d.old?.let { words.due(it) } ?: none} → ${d.new?.let { words.due(it) } ?: none}"
         is Detail.Priorities -> "${priority(d.old)} → ${priority(d.new)}"
         is Detail.Tags -> d.text
