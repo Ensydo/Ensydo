@@ -15,7 +15,7 @@ use super::write::key_id_for;
 use super::{Result, fail, fields_of, iso_string, str_field, truthy, type_of};
 use crate::hlc::{HlcParts, format_hlc, parse_hlc};
 use crate::ids::new_id;
-use crate::keep::{KeepInput, KeepNote, read};
+use crate::keep::{FILE_DIGITS, KeepInput, KeepNote, KeepPicture, read};
 use crate::merge::Obj;
 use crate::order::orders_between;
 use crate::sync::engine::{RecordRef, SyncEngine};
@@ -41,7 +41,7 @@ pub struct KeepAttach {
     pub name: String,
     /// Its MIME type, empty when unknown.
     pub kind: String,
-    /// When it counts as added: the same in every import, so none comes twice.
+    /// When it counts as added ([`added_at`]): it says which file it is, so none comes twice.
     pub added_at: String,
 }
 
@@ -65,7 +65,7 @@ struct Here {
     /// In the trash (or its list is), or in a list where this user can't write: nothing is added
     /// to it.
     closed: bool,
-    /// When each of its files was added, removed ones too.
+    /// Which of Keep's files it has ([`file_of`]), removed ones too.
     files: BTreeSet<String>,
 }
 
@@ -121,6 +121,7 @@ fn before(
                         .into_iter()
                         .flat_map(|a| a.values())
                         .filter_map(|a| a.get("fields")?.get("addedAt")?.as_str())
+                        .filter_map(file_of)
                         .map(str::to_owned)
                         .collect();
                     let here = Here {
@@ -178,12 +179,26 @@ fn orders_after(last: Option<&str>, n: usize) -> Result<Vec<String>> {
         .map_err(|e| fail(e.to_string()))
 }
 
-/// When the note's file at `place` counts as added: the same in every import, so it says which
-/// file it is.
-fn added_at(note: &KeepNote, place: usize) -> Result<String> {
-    let ms = note.created.saturating_add(place as u64);
+/// How much of an ISO time is before the digits after its milliseconds.
+const TO_THE_MS: usize = "2020-09-13T12:26:40.123".len();
+
+/// When a file of the note's counts as added: when the note was made, a millisecond later for each
+/// file before it, which keeps their order. The digits after the milliseconds say which file it is
+/// ([`file_of`]), also once others were added to the note in Keep or taken off it.
+fn added_at(note: &KeepNote, file: &KeepPicture) -> Result<String> {
+    let ms = note.created.saturating_add(file.place as u64);
     #[expect(clippy::cast_precision_loss, reason = "ms since 1970 fit an f64")]
-    iso_string(ms as f64)
+    let at = iso_string(ms as f64)?;
+    let ms = at.get(..TO_THE_MS).unwrap_or_default();
+    Ok(format!("{ms}{}Z", file.file))
+}
+
+/// Which file of Keep's an attachment is, by its `addedAt`; none for one that isn't of an import.
+fn file_of(added_at: &str) -> Option<&str> {
+    added_at
+        .get(TO_THE_MS..)?
+        .strip_suffix('Z')
+        .filter(|digits| digits.len() == FILE_DIGITS)
 }
 
 /// A note as a new item's payload, stamped `t`. The stamp of `importedFrom` alone is from the day
@@ -286,15 +301,14 @@ pub async fn import_keep<St: StorageAdapter, T: Transport, Sh: Shell>(
     let mut made = KeepMade::default();
     let mut attach = |note: &KeepNote, item: &str, list: &str, had: &BTreeSet<String>| {
         for p in &note.pictures {
-            let added_at = added_at(note, p.place)?;
-            if !had.contains(&added_at) {
+            if !had.contains(&p.file) {
                 made.attach.push(KeepAttach {
                     item: item.to_owned(),
                     list: list.to_owned(),
                     entry: p.entry.clone(),
                     name: p.name.clone(),
                     kind: p.kind.clone(),
-                    added_at,
+                    added_at: added_at(note, p)?,
                 });
             }
         }

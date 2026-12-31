@@ -15,6 +15,7 @@ export interface KeepInput {
 export type KeepLeftWhy =
   | 'trashed'
   | 'empty'
+  | 'twice'
   | 'broken'
   | 'tooLong'
   | 'filesOff'
@@ -50,7 +51,7 @@ export interface KeepAttach {
   entry: string;
   name: string;
   kind: string;
-  /** The same in every import, so none comes twice */
+  /** Says which file it is, so none comes twice */
   addedAt: string;
 }
 export interface KeepMade {
