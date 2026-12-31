@@ -88,11 +88,8 @@ struct NewRecoveryKeyPage: View {
   @Environment(Session.self) private var session
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 16) {
-        Text("Save your recovery key").type(Typography.title).foregroundStyle(Tone.foreground)
-          .accessibilityAddTraits(.isHeader)
-          .padding(.top, 32)
+    NavigationStack {
+      FormPage(String(localized: "Save your recovery key")) {
         RecoveryKeySteps(
           key: key,
           about:
@@ -103,12 +100,6 @@ struct NewRecoveryKeyPage: View {
           return nil
         }
       }
-      .padding(.horizontal, 16)
-      .padding(.bottom, 20)
-      .frame(maxWidth: 480)
-      .frame(maxWidth: .infinity)
     }
-    .scrollDismissesKeyboard(.interactively)
-    .background(Tone.ground.ignoresSafeArea())
   }
 }
