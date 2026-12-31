@@ -53,6 +53,7 @@ pub mod event_text;
 pub mod feed;
 pub mod filter_editor;
 pub mod glance;
+pub mod glance_list;
 pub mod groups;
 pub mod guide;
 mod held;
@@ -351,6 +352,14 @@ pub enum ScreenKey {
     TodayCount,
     /// What the phone's Today widget shows, today and on the days after ([`glance`]).
     Glance,
+    /// What a phone's widget of a list, the Inbox, Today or Upcoming shows ([`glance_list`]);
+    /// [`Screen::Missing`] once its list is deleted or not shared any more.
+    GlanceList {
+        /// What the widget is of.
+        place: glance_list::GlancePlace,
+    },
+    /// The lists such a widget can be put on ([`glance_list::places`]).
+    GlancePlaces,
     /// What the phone hands to a paired watch ([`watch`]).
     Watch,
     /// What a sync just brought in that the user hears about ([`notices`]): others' activity
@@ -783,6 +792,10 @@ pub enum Screen {
     TodayCount(today::TodayCount),
     /// [`ScreenKey::Glance`].
     Glance(Box<glance::Glance>),
+    /// [`ScreenKey::GlanceList`].
+    GlanceList(Box<glance_list::GlanceList>),
+    /// [`ScreenKey::GlancePlaces`].
+    GlancePlaces(Box<glance_list::GlancePlaces>),
     /// [`ScreenKey::Watch`].
     Watch(Box<watch::Watch>),
     /// [`ScreenKey::Notices`].
@@ -1660,6 +1673,13 @@ impl Screens {
             ScreenKey::Glance => {
                 Screen::Glance(Box::new(glance::build(v, self.settings_fields(), cx)))
             }
+            ScreenKey::GlanceList { place } => {
+                glance_list::build(&rows, v, self.settings_fields(), cx, &self.spaces, place)
+                    .map_or(Screen::Missing, |g| Screen::GlanceList(Box::new(g)))
+            }
+            ScreenKey::GlancePlaces => {
+                Screen::GlancePlaces(Box::new(glance_list::places(v, cx, &self.spaces)))
+            }
             ScreenKey::Watch => Screen::Watch(Box::new(watch::build(
                 v,
                 self.settings_fields(),
@@ -1991,6 +2011,9 @@ impl Screens {
             // Only a task Today picks (as it was or is now).
             ScreenKey::TodayCount => any(&|t| today::concerns(cx, t)),
             ScreenKey::Glance => any(&|t| glance::concerns(cx, t)),
+            ScreenKey::GlanceList { place } => any(&|t| glance_list::concerns(v, cx, place, t)),
+            // Lists, never a task.
+            ScreenKey::GlancePlaces => false,
             ScreenKey::Watch => any(&|t| watch::concerns(t)),
             // What it tells comes from syncs ([`Screens::notices`]), not from what tasks are.
             ScreenKey::Notices => false,
@@ -2020,6 +2043,9 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             | ScreenKey::CalendarLayers
             // Which lists the user only watches, and whose the others are.
             | ScreenKey::Watch
+            // The same of a widget's list, and the areas its lists are in.
+            | ScreenKey::GlanceList { .. }
+            | ScreenKey::GlancePlaces
             | ScreenKey::Alarms
             | ScreenKey::Invitations
             // Its people are asked again when a pull says they changed (`people_moved`).
