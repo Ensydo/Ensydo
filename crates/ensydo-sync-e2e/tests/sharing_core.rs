@@ -4547,9 +4547,14 @@ fn group_invitations_stay_when_the_server_cannot_say() {
     let Some(server) = Server::start_discoverable() else {
         return;
     };
-    let (_alice, mut bob, _list, _group) = invited_to_group(&server);
+    let (mut alice, mut bob, _list, _group) = invited_to_group(&server);
     let row = group_row(&bob);
-    // His other phone declines it; this one's ask fails.
+    // A list's invitation waits too, so the pull says that something does, not what.
+    let trip = make_list(&server, &mut alice, "alice", &task(9), "Tent");
+    assert_eq!(alice.sync(&server), None);
+    let out = invite(&server, &mut alice, &trip, "bob", Some(Role::Editor));
+    assert!(matches!(out, Outcome::Invited { .. }), "{out:?}");
+    // His other phone declines the group's; this one's ask fails.
     let (status, _) = server.json(
         "DELETE",
         &format!("/api/groups/invites/{}", row.invite_id),
@@ -4565,6 +4570,23 @@ fn group_invitations_stay_when_the_server_cannot_say() {
     assert!(bob.faults.len() < 4, "never asked");
     bob.faults.clear();
     assert_eq!(group_row(&bob), row);
+    assert_eq!(bob.sync(&server), None);
+    assert!(invitations_screen(&bob).groups.is_empty());
+}
+
+/// Nothing waits any more, as the pull says itself: gone at once, without asking for it.
+#[test]
+fn a_group_invitation_answered_elsewhere_goes_with_the_pull() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (_alice, mut bob, _list, _group) = invited_to_group(&server);
+    let path = format!("/api/groups/invites/{}", group_row(&bob).invite_id);
+    let (status, _) = server.json("DELETE", &path, bob.token.as_deref(), Value::Null);
+    assert_eq!(status, 204);
+    for _ in 0..4 {
+        bob.faults.push(("/groups".into(), Fault::Unavailable));
+    }
     assert_eq!(bob.sync(&server), None);
     assert!(invitations_screen(&bob).groups.is_empty());
 }
