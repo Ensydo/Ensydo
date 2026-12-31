@@ -26,6 +26,7 @@ use crate::merge::{
     MergeError, Obj, Strategy, fields_merged_by, keep_moved_on, max_t, merge_base, merge_payloads,
     merge_restored, payloads_equal, set_fields, time_of,
 };
+use crate::moved::{CarriedText, carried_names, carried_once};
 use crate::record_crypto::DecryptionError;
 use crate::repo::items::MAX_FORMER_IDS;
 use crate::repo::lists::list_payload;
@@ -221,6 +222,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let days = finished_days(ready)?;
         let mut ids: Vec<String> = ready.keys().chain(days.keys()).cloned().collect();
         let may_write = self.may_write().await?;
+        // Only where a task says that notes were brought over to it.
+        let named = (ready.values()).any(|(_, payload)| {
+            payload
+                .as_ref()
+                .is_some_and(|p| !carried_names(p).is_empty())
+        });
+        let carried = if named {
+            self.carried_texts().await?
+        } else {
+            Vec::new()
+        };
         // (Before the merge reads what's stored: what's written meanwhile is merged with.)
         let held = Cell::new(0_i64);
         self.hold_for_merge(&held).await?;
@@ -263,6 +275,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         r,
                         payload.as_ref(),
                         &may_write,
+                        &carried,
                         &mut gave_way,
                     ) {
                         Ok(Some(next)) => next,
@@ -1135,6 +1148,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         r: &ServerRecord,
         payload: Option<&Obj>,
         may_write: &MayWrite,
+        carried: &[CarriedText],
         gave_way: &mut Option<LocalRecord>,
     ) -> Result<Option<(LocalRecord, bool)>> {
         let personal = self.personal_space();
@@ -1148,7 +1162,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 pending: None,
                 ..c.clone()
             };
-            let merged = self.merge_incoming(Some(&bare), r, payload, may_write, gave_way)?;
+            let merged =
+                self.merge_incoming(Some(&bare), r, payload, may_write, carried, gave_way)?;
             return Ok(merged.map(|(next, fresh)| {
                 (
                     LocalRecord {
@@ -1400,6 +1415,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     None => merge_restored(cp, payload, None)?,
                     base => merge_payloads(cp, payload, base)?,
                 };
+                let merged = carried_once(merged, cp, payload, base, carried)?;
                 let merged = self.later_written(merged, cp, payload)?;
                 let merged = keep_moved_on(merged, cp, payload, || self.edit_clock())?;
                 let merged = self.late_lines(merged, cp, payload)?;
