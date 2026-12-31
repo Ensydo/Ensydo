@@ -190,7 +190,15 @@ export class RandomUser {
   get #field() {
     return this.#detail.getByLabel('Title', { exact: true });
   }
-  #row = (title: string) => tasks(this.page).filter({ hasText: title }).first();
+  /** By its own title: a subtask's row names its parent too. */
+  #row = (title: string) =>
+    tasks(this.page)
+      .filter({
+        has: this.page
+          .getByTestId('task-title')
+          .filter({ hasText: new RegExp(`^\\s*${title}\\s*$`) }),
+      })
+      .first();
   #press = (el: Locator) =>
     this.#phone ? el.tap({ timeout: PRESS }) : el.click({ timeout: PRESS });
   /**
