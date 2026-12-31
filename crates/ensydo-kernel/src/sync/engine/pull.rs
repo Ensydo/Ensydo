@@ -36,6 +36,11 @@ const MAX_RESTARTS: u32 = 3;
 /// good (`SyncEngine::revive`): once for most, more where it was brought back before.
 const MAX_REVIVAL_ROUNDS: u32 = 8;
 
+/// How often the push of one sync leaves copies that moves made meanwhile for the next round's look
+/// (`SyncEngine::rejoin_before_push`). Then they go out as they are: one that takes this long, or
+/// can't be finished (the device is full), must not keep changes from the server.
+const MAX_LOOKS: u32 = 3;
+
 /// Milliseconds as the `number` TS keeps them.
 #[expect(
     clippy::cast_precision_loss,
@@ -189,6 +194,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.personal_rekeyed().await?;
         let mut restarts = 0;
         let mut revivals = 0;
+        let mut looks = 0;
         let mut inbox_named = false;
         loop {
             self.st().again = false;
@@ -210,12 +216,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 self.finish_cut_moves(Some(&cut)).await;
             }
             // (Where that failed, what's left is for the next sync, not another round of this one.)
-            let failed = if self.rejoin_moved().await {
+            let failed = if self.rejoin_before_push(looks < MAX_LOOKS).await? {
                 0
             } else {
                 self.st().moves_to_check.len()
             };
             self.push().await?;
+            // (Counted by itself: not every copy names what it came from.)
+            if std::mem::take(&mut self.st().copies_wait) {
+                looks += 1;
+                self.st().again = true;
+            }
             // The Inbox made here is on the server now: once more, to name it in the settings.
             if inbox_waits && !inbox_named {
                 inbox_named = true;

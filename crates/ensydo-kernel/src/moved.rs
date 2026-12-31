@@ -572,6 +572,16 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> CopyIds for MovedIds<'_, St, T
     }
 }
 
+/// Whether a look at what a move left behind made this copy: [`MovedIds`] gave it its ID, from what
+/// it was copied from and what it's under.
+pub(crate) fn made_by_a_look(r: &LocalRecord) -> Result<bool, crate::keys::KeyError> {
+    let Some(from) = former_ids(r).last() else {
+        return Ok(false);
+    };
+    let under = ref_of(r).unwrap_or(&r.space_id);
+    Ok(r.id == moved_record_id(from, under)? || r.id == old_moved_id(from, under)?)
+}
+
 /// `copyFiles`: copies files to another list's space (under `item` there). One the server doesn't
 /// copy (404: its list was left, or it was cleaned up a day after its task's purge) keeps its
 /// entry in the record all the same: it's put on the list of files to look for (`filesToCheck`),
@@ -942,7 +952,7 @@ pub(crate) fn former_ids_in(p: &Obj) -> impl Iterator<Item = &str> {
 }
 
 /// The task or parent a comment or subtask names.
-fn ref_of(r: &LocalRecord) -> Option<&str> {
+pub(crate) fn ref_of(r: &LocalRecord) -> Option<&str> {
     let p = r.payload.as_ref()?;
     match type_of(p) {
         "comment" => str_field(fields_of(p), "item"),
@@ -1606,6 +1616,36 @@ mod tests {
         // Written since: the entry is about an earlier value.
         copy["ts"]["title"] = json!("6");
         assert_eq!(brought(&copy, "title"), None);
+    }
+
+    #[test]
+    fn a_copy_a_look_made_is_known_by_its_id() {
+        let copy = |id: String, under: Option<&str>| {
+            let mut p = item(("a", "1"), ("x", "1"));
+            p["fields"]["formerIds"] = json!(["first", "last"]);
+            if let Some(under) = under {
+                p["fields"]["parent"] = json!(under);
+            }
+            LocalRecord {
+                id,
+                space_id: "list".to_owned(),
+                key_id: String::new(),
+                payload: Some(p),
+                seq: 0,
+                dirty: true,
+                rev: 0,
+                synced: None,
+                pending: None,
+                sent: Vec::new(),
+            }
+        };
+        let by = |from: &str, under: &str| moved_record_id(from, under).unwrap();
+        assert!(made_by_a_look(&copy(by("last", "list"), None)).unwrap());
+        assert!(made_by_a_look(&copy(by("last", "kid"), Some("kid"))).unwrap());
+        let old = old_moved_id("last", "list").unwrap();
+        assert!(made_by_a_look(&copy(old, None)).unwrap());
+        assert!(!made_by_a_look(&copy("random".to_owned(), None)).unwrap());
+        assert!(!made_by_a_look(&copy(by("last", "list"), Some("kid"))).unwrap());
     }
 
     #[test]

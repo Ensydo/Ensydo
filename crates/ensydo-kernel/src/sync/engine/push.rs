@@ -305,6 +305,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 self.know_spaces(&targets.unsure).await?;
                 self.st().again = true;
             }
+            let unlooked = self.copies_to_look_at(&dirty).await?;
+            if !unlooked.is_empty() {
+                self.st().copies_wait = true;
+            }
             let mut prepared: Vec<(PushRecord, LocalRecord)> = Vec::new();
             let mut key_ready: BTreeMap<String, bool> = BTreeMap::new();
             let mut newest: BTreeMap<String, Option<String>> = BTreeMap::new();
@@ -324,6 +328,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 }
                 // Deleted for good there, or moved: here until the next pull has said which.
                 if self.st().pushed_away.iter().any(|(p, _)| p.id == local.id) {
+                    continue;
+                }
+                // Another device's copy of the same task may be here: joined first.
+                if unlooked.contains(&local.id) {
                     continue;
                 }
                 // One rekeyDirty couldn't move: the server would refuse the whole push for it.
