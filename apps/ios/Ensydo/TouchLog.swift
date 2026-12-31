@@ -54,6 +54,10 @@ extension View {
         log.append(Entry(down: touch.timestamp, reached: now))
         if let window { lists = Self.lists(in: window) }
         last = now
+        // Once, while the finger is down.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+          NotificationCenter.default.post(name: .init("stir"), object: nil)
+        }
         beat?.invalidate()
         let beat = Timer(timeInterval: 0.02, repeats: true) { [weak self] _ in
           MainActor.assumeIsolated { self?.look() }

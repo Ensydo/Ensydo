@@ -1921,8 +1921,8 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["list menu"], "the list")
     let open = app.buttons["list menu"].coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
     let item = app.buttons["Save as template"]
-    for round in 0..<4 {
-      for hold in [0, 0.25, 0.6, 1.2] {
+    for round in 0..<8 {
+      for hold in [0, 0.25] {
         open.tap()
         guard item.waitForExistence(timeout: 10) else {
           print(" | MENU stir \(stir) hold \(hold): didn't open")

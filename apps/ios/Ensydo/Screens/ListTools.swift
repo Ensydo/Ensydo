@@ -42,11 +42,8 @@ struct ListTools: View {
           page: page, finding: $finding, selects: false, finds: !list.isBoard, viewing: Launch.view)
       }
     }
-    .task {
-      while stirs != "no", !Task.isCancelled {
-        try? await Task.sleep(for: .milliseconds(50))
-        stir += 1
-      }
+    .onReceive(NotificationCenter.default.publisher(for: .init("stir"))) { _ in
+      if stirs != "no" { stir += 1 }
     }
     .sheet(isPresented: $editing) { ListForm(list).says() }
     .sheet(isPresented: $sharing) {
