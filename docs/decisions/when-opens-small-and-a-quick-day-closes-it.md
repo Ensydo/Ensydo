@@ -32,9 +32,10 @@
   **Why:** every tap is saved at once, and a sheet that stays open without a button left people
   unsure whether it was. Two ways out side by side would raise that question again.
 
-- **A typed date that isn't set yet isn't lost by going on.** Another page, the whole sheet, a tap
-  outside (of the sheet or, in a new task, of the small part) or adding the task sets it; words that
-  aren't a date go along to the whole sheet. Back, a swipe down and the X drop it.
+- **A typed date that isn't set yet isn't lost by going on.** Another page, a tap outside (of the
+  sheet or, in a new task, of the small part), going from that small part to the whole sheet, or
+  adding the task sets it; words that aren't a date go along to the whole sheet. A sheet pulled up
+  keeps them in its field. Back, a swipe down and the X drop it, whatever is tapped while it goes.
 
   **Why:** who goes on means the date they read there; who goes back doesn't.
 

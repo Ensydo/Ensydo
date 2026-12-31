@@ -27,6 +27,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.reminders.NotificationsOffNote
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalPageStays
 import com.ensydo.nativeapp.ui.LocalSheetBeside
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PickGroup
@@ -98,8 +99,10 @@ fun whenPages(
     // A tap beside the sheet goes on with the task, as one beside a new task's small part does; back and a swipe down don't.
     val beside = LocalSheetBeside.current
     val edit by rememberUpdatedState(onEdit)
+    // (In a task's menu it may be sliding off, after a way back that dropped the date.)
+    val stays by rememberUpdatedState(LocalPageStays.current)
     DisposableEffect(beside) {
-        beside?.value = { typed.take { edit(it) } }
+        beside?.value = { if (stays()) typed.leave { edit(it) } }
         onDispose { beside?.value = null }
     }
     var stack by rememberSaveable { mutableStateOf(listOf(first)) }
