@@ -1,11 +1,16 @@
 package com.ensydo.nativeapp.screens.settings
 
 import androidx.compose.runtime.Immutable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
 
 /** A row of pasted text's preview (the core's `import::PreviewRow`): a task, its depth, and the section starting above it. */
 @Immutable
@@ -88,11 +93,37 @@ data class ImportRunning(val source: String, val done: Int = 0, val total: Int =
 data class ImportEnded(val source: String, val lists: Int, val tasks: Int, val error: String?, val into: String, val already: Int = 0, val coming: Int = 0, val filesFailed: Int = 0, val list: String? = null)
 
 /**
+ * Whether a Google Keep import is under way, as a file so it's still known after the app was
+ * ended in the middle. It's among the taken files, so it goes with them at a sign-out. One thing at
+ * a time and in order, off the main thread.
+ */
+// @feature:import.google-keep
+class KeepOpen(private val scope: CoroutineScope, fileOf: () -> File) {
+    private val io = Dispatchers.IO.limitedParallelism(1)
+    private val file by lazy(fileOf)
+
+    fun begin() {
+        scope.launch(io) {
+            runCatching {
+                file.parentFile?.mkdirs()
+                file.createNewFile()
+            }
+        }
+    }
+
+    fun end() {
+        scope.launch(io) { file.delete() }
+    }
+
+    suspend fun there(): Boolean = withContext(io) { file.isFile }
+}
+
+/**
  * The import running and how the last one ended (the web's `import-progress.svelte.ts`), held by
  * the app (AppViewModel), so it carries on and is still told when Settings was left meanwhile. The
  * core says how far ([progress]) and when it ended ([end]).
  */
-class ImportRun {
+class ImportRun(private val keepOpen: KeepOpen? = null) {
     private val _running = MutableStateFlow<ImportRunning?>(null)
     val running: StateFlow<ImportRunning?> = _running.asStateFlow()
     private val _ended = MutableStateFlow<ImportEnded?>(null)
@@ -114,6 +145,17 @@ class ImportRun {
         _ended.value = ImportEnded(was.source, lists, tasks, error, into)
     }
 
+    private val _cutOff = MutableStateFlow(false)
+
+    /** The last Google Keep import didn't finish: the app was ended, or it stopped, before all of it was here. */
+    val cutOff: StateFlow<Boolean> = _cutOff.asStateFlow()
+
+    /** Google Keep's page is on screen: says whether the last import was cut off. */
+    suspend fun lookForCutOff() {
+        val was = keepOpen?.there() ?: return
+        _cutOff.value = was && takeout == null
+    }
+
     /** The Takeout a Google Keep import takes its pictures from, until it ended. */
     private var takeout: KeepTakeout? = null
 
@@ -123,6 +165,8 @@ class ImportRun {
         _running.update { it?.copy(unit = ImportUnit.Notes) }
         takeout?.close()
         takeout = from
+        _cutOff.value = false
+        keepOpen?.begin()
     }
 
     /**
@@ -140,6 +184,7 @@ class ImportRun {
             // (Signed out meanwhile: nothing to say.)
             if (takeout !== from) return
             _running.value = null
+            if (error == null) keepOpen?.end() else _cutOff.value = keepOpen != null
             _ended.value = ImportEnded(KEEP, made.lists, made.notes, error, "", made.already, if (error == null) total - failed else 0, failed, made.list)
         } finally {
             from.close()
@@ -154,6 +199,7 @@ class ImportRun {
         takeout = null
         _running.value = null
         _ended.value = null
+        _cutOff.value = false
     }
 
     /** [source]'s last outcome put away (a new read or text). */

@@ -55,5 +55,6 @@ die Notizen, die eine hatten. Auch Notizen im Papierkorb von Keep bleiben drauß
 - **Einige Bilder sind nicht mitgekommen:** Sie fehlen im Export, sind zu groß für den Server, oder
   es ist kein Platz mehr. Hattest du nur eine von mehreren ZIP-Dateien gewählt, wähl alle und
   importiere noch einmal: Die fehlenden Bilder kommen zu ihren Notizen dazu.
-- **Der Import hat mittendrin abgebrochen:** Was schon importiert ist, bleibt. Importiere dieselbe
-  Datei noch einmal, dann kommt der Rest.
+- **Der Import hat mittendrin abgebrochen,** oder die App wurde dabei geschlossen: Was schon
+  importiert ist, bleibt, und auf der Import-Seite steht, dass er nicht fertig wurde. Importiere
+  dieselbe Datei noch einmal, dann kommt der Rest.

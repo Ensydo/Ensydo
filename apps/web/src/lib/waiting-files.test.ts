@@ -39,7 +39,14 @@ vi.mock('./feedback.svelte', () => ({
     },
   },
 }));
-vi.mock('./uploads.svelte', () => ({ startUpload: () => ({ progress() {}, done() {} }) }));
+/** The files shown from their own bytes, which are kept in memory */
+const shown = vi.hoisted(() => [] as string[]);
+vi.mock('./uploads.svelte', () => ({
+  startUpload: (_: string, name: string, file?: File) => {
+    if (file) shown.push(name);
+    return { progress() {}, done() {} };
+  },
+}));
 const errors = vi.hoisted(() => [] as unknown[]);
 vi.mock('./report', () => ({ reportError: (_: string, err: unknown) => void errors.push(err) }));
 
@@ -310,6 +317,21 @@ describe("an import's files (qBqE1nsP)", () => {
     expect(told).toEqual([1, 2, 3, 4]);
     await vi.waitFor(async () => expect(await filesOf(task)).toEqual(['a', 'b']));
     await vi.waitFor(async () => expect(await db.drafts.count()).toBe(0));
+    expect(errors).toEqual([]);
+  });
+
+  it('are kept in memory only when they are few (qBqE1nsP)', async () => {
+    const some = (count: number, name: string) =>
+      Array.from({ length: count }, (_, i) =>
+        from(i, () => Promise.resolve(file(`${name}${i}`))),
+      ).map((f, i) => ({ ...f, addedAt: `${name}${at(i)}` }));
+    shown.length = 0;
+    await attachImported(some(2, 'few'), () => {});
+    await vi.waitFor(async () => expect(await filesOf(task)).toHaveLength(2));
+    expect(shown.sort()).toEqual(['few0', 'few1']);
+    await attachImported(some(21, 'many'), () => {});
+    await vi.waitFor(async () => expect(await filesOf(task)).toHaveLength(23));
+    expect(shown).toHaveLength(2);
     expect(errors).toEqual([]);
   });
 

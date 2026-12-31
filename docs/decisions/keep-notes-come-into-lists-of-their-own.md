@@ -19,3 +19,7 @@
 - **The pictures follow the notes.** They're kept on the device first and go up behind the import.
 
   **Why:** the notes are there at once, offline too, and an upload that stops loses nothing.
+
+- **An import that was cut off is said on its page, quietly,** until the same file brought the rest. This device notes that one began (`keepImportOpen` on the web, a file among the account's taken ones on the phones) and forgets it at the end.
+
+  **Why:** a big export takes minutes, and an app closed meanwhile looks like it had everything. It isn't an error to stop anyone for: importing again completes it.

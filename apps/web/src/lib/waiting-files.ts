@@ -56,9 +56,20 @@ interface How {
   direct?: Kept;
   coming?: Coming;
   adopt?: Adopt;
-  /** Shared by files that start together: one note says that they wait */
-  batch: { told: boolean };
+  batch: Batch;
 }
+/** Files that start together */
+interface Batch {
+  /** One note says that they wait */
+  told: boolean;
+  /**
+   * So many that a picture isn't shown from its own bytes while it goes up: those stay in memory
+   * from then on (uploads.svelte.ts), and an import's hundreds would fill a phone's (qBqE1nsP).
+   */
+  many?: boolean;
+}
+/** The most files that are kept in memory once they're up */
+const FEW = 20;
 
 async function read(key: string): Promise<Kept | null> {
   const row = app.db
@@ -120,7 +131,7 @@ export async function attachImported(
 ): Promise<number> {
   const engine = app.engine;
   if (!engine) return files.length;
-  const batch = { told: false };
+  const batch = { told: false, many: files.length > FEW };
   let failed = 0;
   for (const [i, { owner, addedAt, open }] of files.entries()) {
     // (Logged out, or into another account, meanwhile: the rest isn't this one's.)
@@ -244,7 +255,7 @@ async function send(
     }
     if (shownFor !== owner.taskId) {
       coming?.done();
-      coming = startUpload(owner.taskId, file.name, w.edit ? undefined : file);
+      coming = startUpload(owner.taskId, file.name, w.edit || batch.many ? undefined : file);
       shownFor = owner.taskId;
     }
     try {
@@ -376,6 +387,6 @@ export async function sendWaitingFiles(adopt: Adopt) {
   // In the order they were picked; claimed at once, for the sync that ends meanwhile.
   keys.sort();
   for (const k of keys) sending.add(k);
-  const batch = { told: false };
+  const batch = { told: false, many: keys.length > FEW };
   await Promise.all(keys.map((k) => deliver(engine, k, { adopt, batch })));
 }
