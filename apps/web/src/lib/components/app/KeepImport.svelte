@@ -11,6 +11,7 @@
   import { getStarted } from '#lib/get-started.svelte.js';
   import { m } from '#lib/i18n.js';
   import { importProgress } from '#lib/import-progress.svelte.js';
+  import { keepBegins, keepWasCutOff } from '#lib/keep-cut-off.js';
   import { keepFitting, readKeep, type KeepTakeout } from '#lib/keep-takeout.js';
   import { ui } from '#lib/ui.svelte.js';
   import { attachImported } from '#lib/waiting-files.js';
@@ -36,6 +37,14 @@
   let reading = $state(false);
   let running = $state(false);
   let error = $state<string | null>(null);
+  /** The app was closed in the middle of the last one: the same file brings the rest */
+  let cutOff = $state(false);
+  /** (Read again when the tab is back: another one may have ended or cut off its own.) */
+  async function lookForCutOff() {
+    const reader = data.reader();
+    if (reader) cutOff = await keepWasCutOff(reader);
+  }
+  void lookForCutOff();
   const busy = $derived(reading || running || importProgress.current !== null);
   /** How its last import ended (kept while Settings is closed: import-progress) */
   const ended = $derived(importProgress.ended(testid));
@@ -115,15 +124,23 @@
     if (!what || !from || !data.reader() || busy) return;
     error = null;
     running = true;
+    const engine = data.engine();
+    let ends: Awaited<ReturnType<typeof keepBegins>> | undefined;
+    let whole = false;
     try {
       // Long: many records. Refused (too large to sync): data.edit says so.
       const made = await data.edit(
-        () => importProgress.run(total, (tell) => importKeep(data.engine(), what, tell), 'notes'),
+        async () => {
+          ends = await keepBegins(engine);
+          return importProgress.run(total, (tell) => importKeep(engine, what, tell), 'notes');
+        },
         { long: true },
       );
       if (!made) return;
       brought = true;
       const failed = await attach(made, from);
+      // (Logged out meanwhile: the rest of its pictures didn't come.)
+      whole = data.reader() === engine;
       const coming = made.attach.length - failed;
       const said = [
         m.import_keep_done({ count: made.notes }),
@@ -144,6 +161,10 @@
       };
     } finally {
       running = false;
+      if (ends) {
+        await ends(whole);
+        await lookForCutOff();
+      }
     }
   }
 
@@ -171,6 +192,8 @@
   }
 </script>
 
+<svelte:document onvisibilitychange={() => !document.hidden && void lookForCutOff()} />
+
 <FilePick
   bind:ref={fileInput}
   accept=".zip,.json,application/zip,application/json"
@@ -178,7 +201,10 @@
   data-testid="{testid}-file"
   onchange={picked}
 />
-<SettingsGroup title="Google Keep">
+<SettingsGroup
+  title="Google Keep"
+  note={cutOff && !busy && !preview && !ended ? m.import_keep_cut_off() : undefined}
+>
   <SettingsRow label={m.import_file()} desc={m.import_keep_desc()} stacks>
     <Button
       size="sm"

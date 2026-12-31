@@ -777,7 +777,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** Settings › Templates' buttons: the core's lists events; a new list from one opens once written. */
     /** Settings › Import's running import and how the last ended (the core's `import` events), kept while Settings is closed. */
-    val imports = com.ensydo.nativeapp.screens.settings.ImportRun()
+    val imports = com.ensydo.nativeapp.screens.settings.ImportRun(
+        com.ensydo.nativeapp.screens.settings.KeepOpen(viewModelScope) { TakenFiles.importOpen(getApplication()) },
+    )
 
     // @feature:settings.templates
     val templateActions: com.ensydo.nativeapp.screens.settings.TemplateActions = object : com.ensydo.nativeapp.screens.settings.TemplateActions {
