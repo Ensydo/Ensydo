@@ -653,6 +653,15 @@ final class NoteTextView: UITextView {
     ]
   }
 
+  /// Command+Return, Search and Settings: nothing around it hears them from here.
+  override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+    let mine = presses.filter { press in
+      guard markedTextRange == nil, let command = press.key.flatMap({ KeyCommand($0) }) else { return false }
+      return Front.command(command, in: window)
+    }
+    if mine.count < presses.count { super.pressesBegan(presses.subtracting(mine), with: event) }
+  }
+
   @objc private func bold() { owner?.toggle(.bold) }
   @objc private func slanted() { owner?.toggle(.italic) }
   @objc private func struck() { owner?.toggle(.strike) }
