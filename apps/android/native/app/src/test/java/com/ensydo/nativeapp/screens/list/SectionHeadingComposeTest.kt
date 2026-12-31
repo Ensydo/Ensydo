@@ -104,7 +104,7 @@ class SectionHeadingComposeTest : NotesComposeTest() {
                 assertEquals(c.tint("violet"), sectionTone("violet"))
                 assertNull(sectionTone("nonsense"))
                 assertNull(sectionTone(null))
-                assertEquals(c.info, sectionTone(null, inbox = true))
+                assertEquals(c.inbox, sectionTone(null, inbox = true))
             }
         }
         rule.waitForIdle()
