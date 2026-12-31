@@ -62,7 +62,8 @@ crate's `lib.rs` starts with `#![forbid(unsafe_code)]`. A new rule gets its cana
   its own pull request, with whatever new lints it brings fixed.
 - **Size** (`wasm-budget.txt`): the WASM build of the probe (`ensydo-types/examples/size_probe.rs`)
   has a gzipped budget, printed in the job summary. A placeholder until the kernel's binding crate
-  exists; raise it only with the reason in the pull request.
+  exists; raise it only with the reason in the pull request. Built as the WASM ships, with the
+  profile in `ensydo-wasm/shim/size.toml`.
 
 ## Adding a crate
 
