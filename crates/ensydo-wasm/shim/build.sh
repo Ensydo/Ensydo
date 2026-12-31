@@ -29,7 +29,7 @@ remap="--remap-path-prefix=$(cd .. && pwd)=. --remap-path-prefix=${CARGO_HOME:-$
 # The tests' build adds the panic probe (Cargo.toml `panic-probe`); what ships never has it.
 features=panic-probe
 [ -n "$app" ] && features=
-CARGO_PROFILE_RELEASE_STRIP=false cargo build --locked --quiet --release --target "$target" -p ensydo-wasm --features "$features"
+CARGO_PROFILE_RELEASE_STRIP=false cargo --config ensydo-wasm/shim/size.toml build --locked --quiet --release --target "$target" -p ensydo-wasm --features "$features"
 # shellcheck disable=SC2086 # $app is a list of flags on purpose
 wasm-bindgen --target web $app --out-dir target/shim-pkg "$dir/$target/release/ensydo_wasm.wasm"
 
