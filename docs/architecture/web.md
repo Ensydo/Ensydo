@@ -17,3 +17,13 @@ SvelteKit in SPA mode (`adapter-static`), Tailwind v4, shadcn-svelte (bits-ui), 
 - **Search by meaning** (on unless turned off in Settings › Assist, [decision](../decisions/search-by-meaning-runs-on-the-device.md)): `src/lib/meaning/`. `meaning.svelte.ts` follows the open account (MainApp): it downloads the model where `/api/instance` says (`model.ts`: files by hash), indexes changed tasks a while after they change (`chunks.ts` says what's read) and answers SearchDialog, which adds the related tasks after the words' results (`fuse.ts`). The model runs in `embed.worker.ts` (ended when idle), the vectors in `index.worker.ts` (`index-store.ts`, blocks sealed in a database of their own, `db.ts`). Settings › Assist shows its state; `/dev/meaning` measures it on the device.
 - **Argon2id runs in a Web Worker** (`apps/web/src/lib/kdf.worker.ts`), calling the same core functions.
 - **Offline start:** the last `/api/me` response is kept in `localStorage` and the key blob in the local database. A device bound to its session opens its local data without a network (locked: syncing waits for the server); one that isn't can still be unlocked with the passphrase.
+
+## Keyboard and screen readers
+
+- `lib/keys-only.ts` (loaded with the first Tab): the focus goes into an opened task and back to its row, and Alt with an arrow key moves tasks (`ws.drag.moveByKey`, the same save as a drag). Checklist lines and sidebar lists take the same keys through `lib/move-key.ts`.
+- `lib/choice-keys.ts` (loaded with the first Tab): every `radiogroup` and `tablist` is one Tab stop, the arrows go through it.
+- `lib/announce.ts` says what the screen shows without words; `lib/named.ts` names a control with what it acts on ("Mark as done: Buy milk"), since a list of them is read without the rows around them.
+- What's drawn in `<main>` is in one landmark (SidebarInset, or AuthFrame before signing in); a windowed list's blocks have no role, so its rows are the list's own.
+- `e2e/keyboard-only.spec.ts` uses the app with keys only; axe runs with the screenshots (`dev/axe-report.ts` has the known findings).
+
+Why: [decision](../decisions/2026-12-31-without-a-mouse.md).

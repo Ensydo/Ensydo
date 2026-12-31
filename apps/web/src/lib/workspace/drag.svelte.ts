@@ -19,6 +19,7 @@ import { lightPlugins } from '#lib/dnd.js';
 import { tick as buzz } from '#lib/haptics.js';
 import { dayInText, dayLabel } from '#lib/dates.js';
 import { m } from '#lib/i18n.js';
+import type { MoveDir } from '#lib/move-key.js';
 import { priority as priorityOf } from '#lib/priority.js';
 import { plainTitle } from '#lib/links.js';
 import { slowed } from '#lib/animation-speed.js';
@@ -38,6 +39,7 @@ import {
   moveToStart,
   nestTargetFor,
   crossesSections,
+  keyMove,
   liftSubtask,
   intoOtherSection,
   staysNested,
@@ -1201,6 +1203,57 @@ export class Drag {
   }
 
   /** Dragging tasks within and between sections, in the list and on the board. */
+  /** The groups by their keys, as shown: top to bottom, or left to right */
+  #keyOrder(): string[] {
+    if (this.groupMode) return withEmptyGroups(this.#viewGroups, this.#slots).map((g) => g.key);
+    const groups = this.#ws.nav.board ? this.orderedBoardGroups : this.orderedGroups;
+    return [PINNED, ...groups.map(groupKey)];
+  }
+
+  /**
+   * A task moved with the keyboard (lib/keys-only), saved as the same move made by dragging. Where
+   * it is afterwards: its place there, and the group's name if it's another one; null: it stayed.
+   */
+  moveByKey = async (
+    id: string,
+    dir: MoveDir,
+  ): Promise<{ n: number; count: number; group: string | null } | null> => {
+    const { model, data, nav } = this.#ws;
+    if (this.dragging || this.dragIds || this.#withOthers(id)) return null;
+    const ids = this.#idsOf(model.groups);
+    const next = keyMove(ids, this.#keyOrder(), id, dir, {
+      board: nav.board,
+      sorted: model.config.sort !== 'manual',
+    });
+    if (!next) return null;
+    const placeIn = (all: DragIds) => {
+      const key = Object.keys(all).find((k) => all[k]!.includes(id));
+      return key === undefined ? null : { key, at: all[key]!.indexOf(id), count: all[key]!.length };
+    };
+    const was = placeIn(ids)!;
+    const drop = ++this.#drops;
+    this.moved = id;
+    this.dragIds = next;
+    this.#startIds = ids;
+    this.#startIndex = was.at;
+    if (this.groupMode) await this.#groupDropped(id, next, ids);
+    else this.#dropped(id, next);
+    if (drop !== this.#drops) return null;
+    this.#startIds = null;
+    await data.landed();
+    // (As after a drag: what was saved shows, also where that isn't the order asked for.)
+    if (drop === this.#drops && !this.dragging) this.dragIds = null;
+    const now = placeIn(this.#idsOf(model.groups));
+    if (!now || (now.key === was.key && now.at === was.at)) return null;
+    const section = model.groups.find((g) => groupKey(g) === now.key)?.section;
+    const name = this.groupMode
+      ? this.#viewGroups.find((g) => g.key === now.key)?.label
+      : section
+        ? section.name || m.untitled()
+        : m.no_section();
+    return { n: now.at + 1, count: now.count, group: now.key === was.key ? null : (name ?? null) };
+  };
+
   readonly dnd: ComponentProps<typeof DragDropProvider> = {
     plugins: lightPlugins,
     onDragStart: (e, manager) => {
