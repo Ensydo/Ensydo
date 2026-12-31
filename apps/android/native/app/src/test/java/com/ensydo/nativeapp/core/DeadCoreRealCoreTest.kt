@@ -177,7 +177,7 @@ class DeadCoreRealCoreTest {
             val notes = ReminderActions.Notes(deadline, stop)
             ReminderActions.open(c, local, notes)?.let { d ->
                 if (dies) d.send { PANIC }
-                BackgroundSync.CoreSteps(d, notes, deadline).also { ran = it }
+                BackgroundSync.CoreSteps(c, d, notes, deadline).also { ran = it }
             }
         }
         val at = System.nanoTime()
