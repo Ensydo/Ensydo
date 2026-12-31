@@ -124,7 +124,7 @@ private struct RoutineCircle: View {
         .onLongPressGesture { open.open(routine.id) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Words.ring(name, kind: routine.kind, more: routine.more == true))
-        .accessibilityValue(far ?? (done ? String(localized: "Done") : ""))
+        .accessibilityValue(far ?? (done ? String(localized: "notice.done") : ""))
         .accessibilityAddTraits(done ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, check)
         .accessibilityAction(named: "Open details") { open.open(routine.id) }

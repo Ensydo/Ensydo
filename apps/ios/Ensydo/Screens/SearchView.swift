@@ -488,7 +488,7 @@ struct SearchView: View {
     switch filter.kind {
     case .person where filter.you: String(localized: "You")
     case .status:
-      filter.token == "is:done" ? String(localized: "Done") : String(localized: "Open")
+      filter.token == "is:done" ? String(localized: "notice.done") : String(localized: "Open")
     case .list where filter.name.isEmpty: String(localized: "Untitled")
     default: filter.name
     }

@@ -385,7 +385,7 @@ private struct PastedRow: View {
         .accessibilityHidden(true)
         Text(verbatim: row.title).type(Typography.body).strikethrough(row.done)
           .foregroundStyle(row.done ? Tone.mutedForeground : Tone.foreground)
-          .accessibilityValue(row.done ? Text("Done") : Text(verbatim: ""))
+          .accessibilityValue(row.done ? Text("notice.done") : Text(verbatim: ""))
         if !facts.isEmpty {
           Text(verbatim: facts).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
         }
