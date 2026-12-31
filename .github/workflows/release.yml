@@ -307,18 +307,20 @@ jobs:
           name: shard-timings
 
       - name: Run the suite
+        id: specs
         env:
           LIMIT: 45
           SHARD: ${{ matrix.shard }}
           SHARD_TIMINGS: e2e-timings.json
         run: dev/gate.sh e2e "e2e-$SHARD" -- --grep-invert @visual --shard="$SHARD/4"
 
+      # As ci.yml's: also when a test failed only on its first try.
       - name: Collect the test results
-        if: ${{ failure() }}
+        if: ${{ failure() || steps.specs.outputs.flaky > 0 }}
         run: docker cp e2e:/repo/apps/web/test-results test-results || true
 
       - name: Upload the test results
-        if: ${{ failure() }}
+        if: ${{ failure() || steps.specs.outputs.flaky > 0 }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-results-${{ matrix.shard }}
