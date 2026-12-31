@@ -64,15 +64,20 @@ pub struct BackupRecord {
     pub key_id: String,
     /// Its ciphertext.
     pub ciphertext: Vec<u8>,
+    /// The server had it as it is here when the backup was made. Backups from before it was noted
+    /// don't say: false.
+    pub sent: bool,
 }
 
-/// A record as `records.msgpack` holds it: an array, the ciphertext as bin.
+/// A record as `records.msgpack` holds it: an array, the ciphertext as bin, then whether it was
+/// sent (older apps read the first four).
 #[derive(Serialize)]
 struct Tuple(
     String,
     String,
     String,
     #[serde(with = "ensydo_types::parts::bytes")] Vec<u8>,
+    bool,
 );
 
 /// A msgpack `str` and nothing else (`v.string()`: not bin, as serde's `String` would take).
@@ -113,8 +118,9 @@ impl<'de> Deserialize<'de> for Bin {
     }
 }
 
-/// A record's array as `RecordTupleSchema` reads it: its four items typed, more ignored.
-struct Read(Str, Str, Str, Bin);
+/// A record's array as `RecordTupleSchema` reads it: its first four items typed, the fifth
+/// (`sent`) false when it's missing or something else, more ignored.
+struct Read(Str, Str, Str, Bin, bool);
 
 impl<'de> Deserialize<'de> for Read {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
@@ -130,8 +136,9 @@ impl<'de> Deserialize<'de> for Read {
                 let id = seq.next_element()?.ok_or_else(missing)?;
                 let key = seq.next_element()?.ok_or_else(missing)?;
                 let ciphertext = seq.next_element()?.ok_or_else(missing)?;
+                let sent = matches!(seq.next_element::<Value>()?, Some(Value::Bool(true)));
                 while seq.next_element::<de::IgnoredAny>()?.is_some() {}
-                Ok(Read(space, id, key, ciphertext))
+                Ok(Read(space, id, key, ciphertext, sent))
             }
         }
         d.deserialize_seq(V)
@@ -192,6 +199,7 @@ pub fn encode_records(records: &[BackupRecord]) -> Result<Vec<u8>, ensydo_types:
                 r.id.clone(),
                 r.key_id.clone(),
                 r.ciphertext.clone(),
+                r.sent,
             )
         })
         .collect();
@@ -350,22 +358,25 @@ pub fn parse_records(data: &[u8]) -> Result<Vec<BackupRecord>, BackupError> {
     }
     tuples
         .into_iter()
-        .map(|Read(Str(space), Str(id), Str(key_id), Bin(ciphertext))| {
-            let space_id = uuid(Some(&Value::from(space)))?;
-            let id = uuid(Some(&Value::from(id)))?;
-            if !is_key_id(&key_id)
-                || ciphertext.is_empty()
-                || ciphertext.len() > MAX_CIPHERTEXT_BYTES
-            {
-                return Err(BackupError::Format);
-            }
-            Ok(BackupRecord {
-                space_id,
-                id,
-                key_id,
-                ciphertext,
-            })
-        })
+        .map(
+            |Read(Str(space), Str(id), Str(key_id), Bin(ciphertext), sent)| {
+                let space_id = uuid(Some(&Value::from(space)))?;
+                let id = uuid(Some(&Value::from(id)))?;
+                if !is_key_id(&key_id)
+                    || ciphertext.is_empty()
+                    || ciphertext.len() > MAX_CIPHERTEXT_BYTES
+                {
+                    return Err(BackupError::Format);
+                }
+                Ok(BackupRecord {
+                    space_id,
+                    id,
+                    key_id,
+                    ciphertext,
+                    sent,
+                })
+            },
+        )
         .collect()
 }
 
@@ -471,12 +482,26 @@ mod tests {
             id: B.into(),
             key_id: format!("{B}:12"),
             ciphertext: vec![1, 2, 3],
+            sent: true,
         }];
         let bytes = encode_records(&records).unwrap();
-        // fixarray(1), fixarray(4), str8… and bin8 (0xc4) for the ciphertext, as @msgpack writes.
-        assert_eq!(bytes.get(..2), Some(&[0x91, 0x94][..]));
-        assert_eq!(bytes.get(bytes.len() - 5..), Some(&[0xc4, 3, 1, 2, 3][..]));
-        assert_eq!(parse_records(&bytes), Ok(records));
+        // fixarray(1), fixarray(5), str8…, bin8 (0xc4) for the ciphertext and true (0xc3), as
+        // @msgpack writes.
+        assert_eq!(bytes.get(..2), Some(&[0x91, 0x95][..]));
+        assert_eq!(
+            bytes.get(bytes.len() - 6..),
+            Some(&[0xc4, 3, 1, 2, 3, 0xc3][..])
+        );
+        assert_eq!(parse_records(&bytes), Ok(records.clone()));
+        // One from before `sent` was noted has four.
+        let mut old = bytes;
+        old.pop();
+        old[1] = 0x94;
+        let unsaid = BackupRecord {
+            sent: false,
+            ..records[0].clone()
+        };
+        assert_eq!(parse_records(&old), Ok(vec![unsaid]));
     }
 
     #[test]
@@ -487,6 +512,7 @@ mod tests {
                 id: B.into(),
                 key_id: key.into(),
                 ciphertext,
+                sent: false,
             }])
             .unwrap()
         };

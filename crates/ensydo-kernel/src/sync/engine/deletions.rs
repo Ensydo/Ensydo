@@ -193,8 +193,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         // A move's history looks up the record it was moved from.
         self.history_written().await?;
         // Deleted by the user now: not to come back.
-        self.unmark_reviving(&ids.iter().cloned().collect_set())
-            .await?;
+        let back = ids.iter().cloned().collect_set();
+        self.forget_restored(&back).await?;
+        self.unmark_reviving(&back).await?;
         let records: Vec<LocalRecord> = self
             .storage
             .get_many(ids)
@@ -370,6 +371,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     partial: Some(true),
                     local: Some(true),
                     copies: None,
+                    restored: None,
                 });
             }
         }
@@ -925,6 +927,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let at = ms(self.wall());
         let mut lost: Vec<String> = Vec::new();
         let taken_back = self.queue::<String>(meta::TAKEN_BACK).await?;
+        let mut restored = self.restored_times().await?;
         for cur in records {
             let Some(payload) = cur.payload.as_ref().filter(|_| cur.dirty) else {
                 continue;
@@ -950,6 +953,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     partial: None,
                     local: None,
                     copies: None,
+                    restored: restored.remove(&cur.id).filter(|_| cur.seq == 0),
                 });
             } else {
                 let kind = payload
@@ -1021,6 +1025,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 partial: None,
                 local: None,
                 copies: None,
+                restored: None,
             });
         }
         if !kept.is_empty() {
@@ -1772,6 +1777,7 @@ mod tests {
             partial: None,
             local: None,
             copies: None,
+            restored: None,
         };
         let is = |change: &dyn Fn(&mut Rescued)| {
             let mut k = kept.clone();

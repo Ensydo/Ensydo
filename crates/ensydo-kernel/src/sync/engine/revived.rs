@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_types::protocol::{Purge, PurgedRecord};
 use indexmap::IndexMap;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::keyring::{MayWrite, restore_one};
 use super::restored::{
@@ -17,7 +17,7 @@ use super::restored::{
 };
 use super::{EngineError, FileCheck, MoveBase, QueuedPurge, Result, SyncEngine, meta};
 use crate::keys::{record_ids, revived_id};
-use crate::merge::{Obj, merge_restored};
+use crate::merge::{Obj, max_t, merge_restored};
 use crate::moved::live_files;
 use crate::sorted::CollectSorted as _;
 use crate::sync::shell::Shell;
@@ -49,6 +49,11 @@ pub(super) fn may_revive(p: &Obj) -> bool {
             | "template"
             | "calendar"
     )
+}
+
+/// The record an entry of [`meta::RESTORED`] is about.
+fn restored_id(entry: &Value) -> Option<&str> {
+    entry.get(0)?.as_str()
 }
 
 fn text<'p>(p: &'p Obj, name: &str) -> Option<&'p str> {
@@ -110,22 +115,69 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         Ok(None)
     }
 
-    /// Notes that a restore writes those of `records` that aren't here, before it does.
+    /// Notes that a restore writes those of `records` that aren't here, before it does. How new
+    /// one was in the backup only if it was `sent`: what never was is known nowhere else.
     pub(super) async fn mark_reviving<'r>(
         &self,
-        records: impl Iterator<Item = (&'r String, &'r Obj)>,
+        records: impl Iterator<Item = (&'r String, &'r Obj, bool)>,
     ) -> Result<()> {
-        let of: Vec<String> = records
-            .filter(|(_, p)| may_revive(p))
-            .map(|(id, _)| id.clone())
+        let of: IndexMap<String, (&Obj, bool)> = records
+            .filter(|(_, p, _)| may_revive(p))
+            .map(|(id, p, sent)| (id.clone(), (p, sent)))
             .collect();
-        let here = self.storage.get_many(&of).await?;
-        let new: BTreeSet<String> = of
-            .into_iter()
-            .zip(here)
-            .filter_map(|(id, r)| r.is_none().then_some(id))
-            .collect_set();
+        let ids: Vec<String> = of.keys().cloned().collect();
+        let here = self.storage.get_many(&ids).await?;
+        let mut new: BTreeSet<String> = BTreeSet::new();
+        let mut times: BTreeMap<String, String> = BTreeMap::new();
+        for ((id, (p, sent)), r) in of.into_iter().zip(here) {
+            if r.is_none() {
+                if sent {
+                    times.insert(id.clone(), max_t(p)?);
+                }
+                new.insert(id);
+            }
+        }
+        self.forget_restored(&new).await?;
+        self.note_restored(&times).await?;
         self.note_reviving(&new).await
+    }
+
+    /// Notes the newest time each of these had in the backup ([`meta::RESTORED`]).
+    async fn note_restored(&self, new: &BTreeMap<String, String>) -> Result<()> {
+        if new.is_empty() {
+            return Ok(());
+        }
+        self.update_queue::<Value>(meta::RESTORED, |mut noted| {
+            noted.retain(|e| restored_id(e).is_none_or(|id| !new.contains_key(id)));
+            noted.extend(new.iter().map(|(id, t)| json!([id, t])));
+            noted
+        })
+        .await
+    }
+
+    /// The newest time each record had in the backup that brought it here, until it's synced.
+    pub(super) async fn restored_times(&self) -> Result<BTreeMap<String, String>> {
+        let noted = self.queue::<Value>(meta::RESTORED).await?;
+        Ok(noted
+            .iter()
+            .filter_map(|e| Some((restored_id(e)?.to_owned(), e.get(1)?.as_str()?.to_owned())))
+            .collect_map())
+    }
+
+    pub(super) async fn forget_restored(&self, done: &BTreeSet<String>) -> Result<()> {
+        if self
+            .restored_times()
+            .await?
+            .keys()
+            .all(|id| !done.contains(id))
+        {
+            return Ok(());
+        }
+        self.update_queue::<Value>(meta::RESTORED, |mut noted| {
+            noted.retain(|e| restored_id(e).is_none_or(|id| !done.contains(id)));
+            noted
+        })
+        .await
     }
 
     async fn note_reviving(&self, new: &BTreeSet<String>) -> Result<()> {
@@ -156,6 +208,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .filter(|r| r.seq > 0)
             .map(|r| r.id)
             .collect_set();
+        self.forget_restored(&done).await?;
         self.unmark_reviving(&done).await
     }
 
@@ -295,9 +348,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .filter(|p| here.get(p.id.as_str()).is_none_or(|r| r.seq == 0))
             .cloned()
             .collect();
-        self.unmark_reviving(&gone.iter().map(|p| p.id.clone()).collect_set())
-            .await?;
+        let ids = gone.iter().map(|p| p.id.clone()).collect_set();
+        self.unmark_reviving(&ids).await?;
+        // (What's kept of them says how old it was in the backup.)
         let had = self.drop_purged(&gone).await?;
+        self.forget_restored(&ids).await?;
         self.log_purges(&had).await?;
         if plan.ids.is_empty() {
             return Ok(());
@@ -320,7 +375,16 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .ids
             .values()
             .filter(|to| !here.contains_key(to.as_str()));
-        self.note_reviving(&new.cloned().collect_set()).await?;
+        let new = new.cloned().collect_set();
+        let mut times = self.restored_times().await?;
+        let as_old = plan
+            .ids
+            .iter()
+            .filter(|(_, to)| new.contains(*to))
+            .filter_map(|(id, to)| Some((to.clone(), times.remove(id)?)))
+            .collect_map();
+        self.note_restored(&as_old).await?;
+        self.note_reviving(&new).await?;
         // (Deleted for good here again, with the purge not sent yet.)
         self.take_back_purges(&plan.ids.values().cloned().collect_set())
             .await?;
@@ -345,8 +409,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.st()
             .revived
             .extend(plan.ids.iter().map(|(from, to)| (from.clone(), to.clone())));
-        self.unmark_reviving(&removed.iter().map(|p| p.id.clone()).collect_set())
-            .await?;
+        let removed = removed.iter().map(|p| p.id.clone()).collect_set();
+        self.forget_restored(&removed).await?;
+        self.unmark_reviving(&removed).await?;
         self.swap_brought(
             &plan
                 .ids

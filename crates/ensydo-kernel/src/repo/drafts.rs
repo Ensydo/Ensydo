@@ -972,6 +972,7 @@ mod tests {
             partial: None,
             local: None,
             copies: None,
+            restored: None,
         }
     }
 

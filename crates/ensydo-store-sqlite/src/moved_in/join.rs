@@ -227,6 +227,7 @@ fn rescued(r: &LocalRecord, rules: Rules<'_>) -> Result<Rescued> {
         partial: None,
         local: None,
         copies: None,
+        restored: None,
     })
 }
 
