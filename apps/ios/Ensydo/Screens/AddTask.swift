@@ -8,11 +8,15 @@ extension View {
   /// `notes`: the page holds notes alone, so a new one is made at once and opened.
   /// `added` hears of each, by its id.
   /// `spot`: where on the page the plus was let go; nil: it can't be dragged there.
+  /// `below`: where a new task right below one of the page goes, for a keyboard's.
   func addButton(
     from: AddedFrom, section list: String? = nil, over: Bool = false, notes: Bool = false,
-    spot: Binding<AddedFrom?>? = nil, added: @escaping (String) -> Void
+    spot: Binding<AddedFrom?>? = nil, below: ((String) -> AddedFrom?)? = nil,
+    added: @escaping (String) -> Void
   ) -> some View {
-    modifier(AddButton(from: from, list: list, over: over, notes: notes, spot: spot, added: added))
+    modifier(
+      AddButton(
+        from: from, list: list, over: over, notes: notes, spot: spot, below: below, added: added))
   }
 }
 
@@ -31,13 +35,17 @@ private struct AddButton: ViewModifier {
   let over: Bool
   let notes: Bool
   let spot: Binding<AddedFrom?>?
+  let below: ((String) -> AddedFrom?)?
   let added: (String) -> Void
+  /// Right below the task that was open.
+  @State private var under: AddedFrom?
   @State private var adding = false
   @State private var routine = false
   @State private var naming = false
   @State private var section = ""
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var card
+  @Environment(KeyDesk.self) private var desk: KeyDesk?
   @Environment(Picking.self) private var picking: Picking?
   @Environment(Planning.self) private var planning: Planning?
 
@@ -48,7 +56,10 @@ private struct AddButton: ViewModifier {
       }
       .overlay(alignment: .bottomTrailing) { if over { plus } }
       .sensoryFeedback(.impact(weight: .light), trigger: adding) { _, now in now }
-      .sheet(isPresented: $adding) { AddSheet(from: from, session: session, onAdd: added) }
+      .sheet(isPresented: $adding, onDismiss: { under = nil }) {
+        AddSheet(from: under ?? from, session: session, onAdd: added)
+      }
+      .keys(keys, run: pressed)
       .background {
         // A view of its own: one view's sheets would take each other's place.
         Color.clear
@@ -85,8 +96,32 @@ private struct AddButton: ViewModifier {
     if case .calendar = from { false } else { spot != nil }
   }
 
+  /// There's no plus: tasks are being selected or planned.
+  private var off: Bool { picking?.on == true || planning?.on == true }
+
+  private var keys: Set<KeyAct> {
+    off ? [] : (list == nil ? [] : [.newSection] as Set).union([.newTask, .newNote, .newRoutine])
+  }
+
+  private func pressed(_ act: KeyAct, below open: String?) {
+    // @feature:keys.new-task
+    let at = open.flatMap { desk?.below($0) ?? below?($0) }
+    switch act {
+    case .newTask where notes, .newNote: note(from: at ?? from)
+    case .newTask:
+      under = at
+      adding = true
+    // @feature:keys.new-note-habit-section
+    case .newRoutine: routine = true
+    case .newSection:
+      section = ""
+      naming = true
+    default: break
+    }
+  }
+
   @ViewBuilder private var plus: some View {
-    if picking?.on == true || planning?.on == true {
+    if off {
     } else if notes {
       PlusButton("New note", drags: spot != nil, teaches: teaches) {
         tapped()
@@ -432,6 +467,7 @@ struct AddSheet: View {
       }
     }
     .onDisappear(perform: keep)
+    .modifier(KeyLevel(kind: .keeps, save: { add() }))
     .unsaved(ready || copying)
     .onChange(of: text) {
       if !blank { failed = false }
@@ -462,6 +498,7 @@ struct AddSheet: View {
           .focused($focus, equals: .title)
           .submitLabel(.done)
           .lineLimit(4)
+          .onKeyPress(keys: [.return, .tab], phases: .down, action: titleKey)
           // Before the marks, or their text goes by this name too.
           .accessibilityIdentifier("new task")
           .background(alignment: .topLeading) { marks }
@@ -758,6 +795,31 @@ struct AddSheet: View {
         }
       }
     }
+  }
+
+  // @feature:keys.title-fields
+  /// A plain Return is the field's own.
+  private func titleKey(_ press: KeyPress) -> KeyPress.Result {
+    // It confirms what's being put together (Japanese, Chinese).
+    guard !UIResponder.composing else { return .ignored }
+    switch (press.key, press.modifiers) {
+    case (.tab, []): noting = true
+    case (.return, .shift): add(again: true)
+    case (.return, .option): keepMark()
+    default: return .ignored
+    }
+    return .handled
+  }
+
+  /// The marked words at the cursor stay words.
+  private func keepMark() {
+    guard let read = new.read, read.text == text else { return }
+    let marks = read.what.spans.map { $0.start..<max($0.start, $0.end) }
+    let units = Array(text.utf16)
+    guard let mark = KeyMap.mark(at: UIResponder.cursor ?? units.count, of: marks),
+      !mark.isEmpty, mark.upperBound <= units.count
+    else { return }
+    new.keep(asText: String(decoding: units[mark], as: UTF16.self))
   }
 
   // @feature:tasks.add-again

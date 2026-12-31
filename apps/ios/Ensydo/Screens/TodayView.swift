@@ -38,7 +38,7 @@ struct TodayView: View {
       below: PageFilter.below(
         model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
     ) { Glyph(.calendarCheck, 30).foregroundStyle(Tints.color("amber")) }
-    .addButton(from: .today, spot: $spot) { model.filter.keep($0) }
+    .addButton(from: .today, spot: $spot, below: { model.shown.model?.adding(below: $0) }) { model.filter.keep($0) }
     .jumps(model.isBoard ? nil : model.shown.model.map(headings), finding: finding)
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.

@@ -87,6 +87,18 @@ struct PageMenu<Model: Viewed>: View {
     .accessibilityLabel("More")
     .accessibilityIdentifier("page menu")
     .viewCard(of: page, open: $viewing)
+    // @feature:keys.layout
+    .keys(keys) { act, _ in
+      if act == .filter {
+        withAnimation(.snappy) { finding = true }
+      } else {
+        page.isBoard = act == .boardLayout
+      }
+    }
+  }
+
+  private var keys: Set<KeyAct> {
+    (finds ? [.filter] : []).union(page.boards == nil ? [] : [.listLayout, .boardLayout])
   }
 }
 

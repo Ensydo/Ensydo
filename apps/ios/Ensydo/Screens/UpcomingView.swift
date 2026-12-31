@@ -88,7 +88,7 @@ struct UpcomingView: View {
       below: PageFilter.below(
         model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
     ) { Glyph(.calendarRange, 30).foregroundStyle(Tone.red) }
-    .addButton(from: .upcoming, spot: $spot) { model.filter.keep($0) }
+    .addButton(from: .upcoming, spot: $spot, below: { model.shown.model?.adding(below: $0) }) { model.filter.keep($0) }
     .jumps(model.isBoard ? nil : model.shown.model.map(headings), finding: finding)
     .selecting(picking)
     .onScrollPhaseChange { if $1 == .interacting { picked = nil } }

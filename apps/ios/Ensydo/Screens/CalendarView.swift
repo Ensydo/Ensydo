@@ -58,6 +58,10 @@ struct CalendarView: View {
       Glyph(tabs == nil ? .calendar : .calendarRange, 30).foregroundStyle(Tone.red)
     }
     .addButton(from: .calendar(date: day, minute: nil), over: true, spot: $spot) { _ in }
+    .keys([.later, .earlier]) { act, _ in
+      guard let shown = page.shown else { return }
+      go(to: act == .later ? shown.next : shown.prev, shown, act == .later ? 1 : -1)
+    }
     .task(id: month) { [month] in await page.run(.calendar(month: month)) }
     .task(id: page.shown?.nextDayAt) {
       guard let at = page.shown?.nextDayAt else { return }

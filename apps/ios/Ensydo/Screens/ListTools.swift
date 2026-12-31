@@ -39,6 +39,14 @@ struct ListTools: View {
           page: page, finding: $finding, selects: false, finds: !list.isBoard, viewing: Launch.view)
       }
     }
+    // @feature:keys.layout
+    .keys(keys) { act, _ in
+      if act == .filter {
+        withAnimation(.snappy) { finding = true }
+      } else {
+        session.setLayout(list.id, to: act == .boardLayout ? "board" : "list")
+      }
+    }
     .sheet(isPresented: $editing) { ListForm(list).says() }
     .sheet(isPresented: $sharing) {
       ShareSheet(list: list.id, name: list.name, session: session, left: close).says()
@@ -86,6 +94,11 @@ struct ListTools: View {
         Text("Everyone in \(area(to.name)) will see “\(name)” and its tasks.")
       }
     }
+  }
+
+  /// A notebook is always a list. An area's filter is its `PageMenu`'s.
+  private var keys: Set<KeyAct> {
+    (list.isNotebook ? [] : [.listLayout, .boardLayout] as Set).union(list.area == true ? [] : [.filter])
   }
 
   /// Makes the file, then asks where it goes.

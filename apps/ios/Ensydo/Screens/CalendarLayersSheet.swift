@@ -26,6 +26,8 @@ struct CalendarMenu: View {
     .buttonStyle(.plain)
     .accessibilityLabel("More")
     .accessibilityIdentifier("page menu")
+    // @feature:keys.calendar
+    .keys([.layers]) { _, _ in open = true }
     .sheet(isPresented: $open) { CalendarLayersSheet(hub: hub) }
   }
 }

@@ -106,7 +106,8 @@ struct GatheredView: View {
     ) { mark }
     .addButton(
       // What a new task gets may not show it on the others.
-      from: from, notes: what == .notes, spot: from == .other ? nil : $spot
+      from: from, notes: what == .notes, spot: from == .other ? nil : $spot,
+      below: { from == .other ? nil : model.shown.model?.adding(below: $0, of: from) }
     ) { model.filter.keep($0) }
     .jumps(model.isBoard ? nil : model.shown.model.map(headings), finding: finding)
     .selecting(picking)
