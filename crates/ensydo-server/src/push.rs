@@ -168,6 +168,8 @@ pub struct Push {
     pub waker: Arc<wake::Waker>,
     /// Sends Web Push messages: reminders and invitations.
     pub web: Arc<dyn PushSend>,
+    /// How many invitations' notices go out at a time ([`invitations::push`]).
+    pub(crate) notices: Arc<tokio::sync::Semaphore>,
 }
 
 impl std::fmt::Debug for Push {
@@ -191,6 +193,7 @@ impl Push {
         Ok(Self {
             waker: wake::Waker::new(pool.clone(), Some(Arc::new(wake)), wake::DEBOUNCE),
             web: Arc::new(web),
+            notices: Arc::new(tokio::sync::Semaphore::new(invitations::AT_ONCE)),
         })
     }
 }

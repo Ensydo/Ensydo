@@ -58,8 +58,10 @@ struct Limits {
     profile_shares: SharedLimiter,
     /// Invitations for people without an account per inviter and day.
     pending_invites: SharedLimiter,
-    /// Notices of an invitation per invitee, from anyone (as the emails).
+    /// Notices of an invitation per invitee and hour, from anyone (as the emails).
     invite_notices: SharedLimiter,
+    /// The same per day: a handful of accounts can't ring someone's browser all day long.
+    invite_notices_day: SharedLimiter,
     /// Of those per inviter, so nobody uses up the others'.
     invite_notices_from: SharedLimiter,
 }
@@ -74,6 +76,7 @@ impl Limits {
             profile_shares: SharedLimiter::new(c(), "share-profile", 1000, DAY_MS),
             pending_invites: SharedLimiter::new(c(), "pending-invite", 10, DAY_MS),
             invite_notices: SharedLimiter::new(c(), "invite-notice", 5, HOUR_MS),
+            invite_notices_day: SharedLimiter::new(c(), "invite-notice-day", 10, DAY_MS),
             invite_notices_from: SharedLimiter::new(c(), "invite-notice-from", 3, DAY_MS),
         }
     }
@@ -248,7 +251,8 @@ fn in_background(
 /// `to`'s devices pull, and they're told of the invitation (or request) `from` sent them, which
 /// waits for their answer (AbsnXt3G): their phones wake for it at once, and their browsers get a
 /// push that says no more than that there is one. In the background, so nothing in the answer (nor
-/// how long it took) tells the inviter of it; at most as often as [`Limits`] says.
+/// how long it took) tells the inviter of it; at most as often as [`Limits`] says, and a few at a
+/// time ([`invitations::push`]).
 fn tell_invited(state: &AppRef, from: Uuid, to: Uuid) {
     notify_by(state, &[to], None, Some(from));
     let state = Arc::clone(state);
@@ -261,8 +265,9 @@ fn tell_invited(state: &AppRef, from: Uuid, to: Uuid) {
                 .take(&format!("{from}:{to}"), 1)
                 .await?
                 && limits.invite_notices.take(&to.to_string(), 1).await?
+                && limits.invite_notices_day.take(&to.to_string(), 1).await?
             {
-                invitations::push(&state.pool, state.push.web.as_ref(), to).await?;
+                invitations::push(&state.pool, &state.push, to).await?;
             }
             Ok::<(), ApiError>(())
         };

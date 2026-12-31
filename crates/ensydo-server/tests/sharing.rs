@@ -20,6 +20,7 @@ use deadpool_postgres::Pool;
 use ensydo_server::auth::{create_password_user, create_session, new_token};
 use ensydo_server::config::{Env, load_config};
 use ensydo_server::http::AppState;
+use ensydo_server::limits::sweep_rate_limits;
 use ensydo_server::mail::{MailSender, Outbox};
 use ensydo_server::push::{BoxFuture, Delivery, PushError, PushSend, Sent, Subscription};
 use ensydo_server::sync::limits;
@@ -31,6 +32,7 @@ use ensydo_types::wire::{WIRE_TYPE, decode_wire, encode_wire};
 use http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -93,9 +95,23 @@ struct World {
     pushed: Arc<Browsers>,
 }
 
-/// What went to browsers: each push's endpoint and text.
-#[derive(Default)]
-struct Browsers(Mutex<Vec<(String, String)>>);
+/// What went to browsers: each push's endpoint and text. The push service answers each once
+/// `answers` has a permit (then all of them do), with an error while `down`.
+struct Browsers {
+    sent: Mutex<Vec<(String, String)>>,
+    answers: tokio::sync::Semaphore,
+    down: AtomicBool,
+}
+
+impl Default for Browsers {
+    fn default() -> Self {
+        Self {
+            sent: Mutex::default(),
+            answers: tokio::sync::Semaphore::new(1),
+            down: AtomicBool::new(false),
+        }
+    }
+}
 
 impl PushSend for Browsers {
     fn send<'a>(
@@ -105,8 +121,14 @@ impl PushSend for Browsers {
         _: Delivery<'a>,
     ) -> BoxFuture<'a, Result<Sent, PushError>> {
         let push = (subscription.endpoint.clone(), payload.to_owned());
-        self.0.lock().unwrap().push(push);
-        Box::pin(async { Ok(Sent::Ok) })
+        self.sent.lock().unwrap().push(push);
+        Box::pin(async {
+            drop(self.answers.acquire().await);
+            if self.down.load(Ordering::Relaxed) {
+                return Err(PushError::Status(500));
+            }
+            Ok(Sent::Ok)
+        })
     }
 }
 
@@ -4868,13 +4890,13 @@ impl World {
     /// The pushes since the last call, once as many as `expected` are there (and then no more).
     async fn pushed(&self, expected: usize) -> Vec<(String, String)> {
         for _ in 0..100 {
-            if self.pushed.0.lock().unwrap().len() >= expected {
+            if self.pushed.sent.lock().unwrap().len() >= expected {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         tokio::time::sleep(Duration::from_millis(150)).await;
-        std::mem::take(&mut *self.pushed.0.lock().unwrap())
+        std::mem::take(&mut *self.pushed.sent.lock().unwrap())
     }
 
     /// An invitation as the apps send one: `asks` when the invitee has to answer it.
@@ -4956,6 +4978,180 @@ with_db!(
         assert_eq!(w.pushed(2).await.len(), 2);
         // The invitations themselves all came.
         assert_eq!(w.shares(&bob).await.len(), 4);
+    }
+);
+
+with_db!(
+    a_handful_of_accounts_cannot_ring_a_browser_all_day,
+    async |url: String| {
+        let w = world(&url);
+        let bob = w.user("bob").await;
+        w.browser(&bob).await;
+        // Within everyone's own limit, and an hour apart: ten a day in all.
+        for (hour, expected) in [5, 5, 0, 0].into_iter().enumerate() {
+            for name in ["ann", "cy"] {
+                let by = w.user(&format!("{name}{hour}")).await;
+                for _ in 0..3 {
+                    w.invite_asking(&by, w.list(&by).await, &bob, true).await;
+                }
+            }
+            assert_eq!(w.pushed(expected).await.len(), expected, "hour {hour}");
+            w.sql("update rate_limits set since = since - interval '61 minutes'")
+                .await;
+        }
+        // The next day they come again.
+        w.sql("update rate_limits set since = since - interval '1 day'")
+            .await;
+        let dan = w.user("dan").await;
+        w.invite_asking(&dan, w.list(&dan).await, &bob, true).await;
+        assert_eq!(w.pushed(1).await.len(), 1);
+    }
+);
+
+with_db!(
+    who_invited_whom_leaves_the_limits_after_a_day,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        w.browser(&bob).await;
+        w.invite_asking(&ann, w.list(&ann).await, &bob, true).await;
+        assert_eq!(w.pushed(1).await.len(), 1);
+        let db = w.pool.get().await.unwrap();
+        let keys = async || -> i64 {
+            let count = "select count(*) from rate_limits";
+            db.query_one(count, &[]).await.unwrap().get(0)
+        };
+        assert!(keys().await >= 3);
+        // The hourly "rate limit sweep" (jobs.rs).
+        w.sql("update rate_limits set since = since - interval '25 hours'")
+            .await;
+        sweep_rate_limits(&**db).await.unwrap();
+        assert_eq!(keys().await, 0);
+    }
+);
+
+with_db!(
+    slow_push_services_hold_up_neither_the_inviter_nor_the_server,
+    async |url: String| {
+        let w = world_on(&url, db::connect(&url).unwrap());
+        let ann = w.user("ann").await;
+        w.pushed.answers.forget_permits(1);
+        let list = w.list(&ann).await;
+        // (`invite_asking` returns: Ann has her answers while nothing is through.)
+        for n in 0..10 {
+            let to = w.user(&format!("guest{n}")).await;
+            w.browser(&to).await;
+            w.invite_asking(&ann, list, &to, true).await;
+        }
+        // Eight at a time; the others go once one is through.
+        assert_eq!(w.pushed(9).await.len(), 8);
+        w.pushed.answers.add_permits(1);
+        assert_eq!(w.pushed(2).await.len(), 2);
+    }
+);
+
+/// A log kept in memory.
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .lock()
+            .map_err(|_| std::io::ErrorKind::Other)?
+            .extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+with_db!(
+    a_push_that_fails_is_logged_without_saying_whose,
+    async |url: String| {
+        let log = Log::default();
+        let to = log.clone();
+        let _logging = tracing::subscriber::set_default(
+            tracing_subscriber::fmt()
+                .with_ansi(false)
+                .with_writer(move || to.clone())
+                .finish(),
+        );
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let phone = w.browser(&bob).await;
+        let list = w.list(&ann).await;
+        w.pushed.down.store(true, Ordering::Relaxed);
+        // (Ann's answer is as ever: `invite_asking` checks it.)
+        w.invite_asking(&ann, list, &bob, true).await;
+        assert_eq!(w.pushed(1).await.len(), 1);
+        let logged = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+        assert!(logged.contains("push failed"), "{logged}");
+        for private in [&ann.sid, &ann.email, &bob.sid, &bob.email, &phone] {
+            assert!(!logged.contains(private), "{private} in {logged}");
+        }
+        assert!(!logged.contains(&list.to_string()), "{logged}");
+    }
+);
+
+with_db!(
+    only_a_signed_in_browser_is_told_of_an_invitation,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        w.browser(&bob).await;
+        w.ok(&bob, "POST", "/api/auth/logout", None).await;
+        w.invite_asking(&ann, w.list(&ann).await, &bob, true).await;
+        assert_eq!(w.pushed(0).await, []);
+    }
+);
+
+with_db!(
+    what_the_app_says_of_an_invitation_decides_only_the_notice,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        w.browser(&bob).await;
+        // Any `asks`, none, and a field this server doesn't know (as `asks` is to an older one).
+        let said = [
+            json!({ "asks": true }),
+            json!({ "asks": false }),
+            json!({}),
+            json!({ "fromALaterApp": true }),
+        ];
+        let mut lists = Vec::new();
+        for said in &said {
+            let list = w.list(&ann).await;
+            let mut share = json!({ "to": bob.sid, "kind": "invite", "sealed": SEALED });
+            share
+                .as_object_mut()
+                .unwrap()
+                .extend(said.as_object().unwrap().clone());
+            w.ok(
+                &ann,
+                "POST",
+                &format!("/api/spaces/{list}/shares"),
+                Some(share),
+            )
+            .await;
+            lists.push(list);
+        }
+        assert_eq!(w.pushed(1).await.len(), 1);
+        // The same invitation each time: Bob is in none of the lists, and answers each himself.
+        let mut shares = w.shares(&bob).await;
+        assert_eq!(shares.len(), said.len());
+        for share in &mut shares {
+            let share = share.as_object_mut().unwrap();
+            for own in ["id", "spaceId", "createdAt"] {
+                share.remove(own);
+            }
+        }
+        assert!(shares.iter().all(|s| *s == shares[0]), "{shares:?}");
+        for list in lists {
+            let path = format!("/api/spaces/{list}/members");
+            assert_ne!(w.get(&bob, &path).await.status, StatusCode::OK);
+        }
     }
 );
 
