@@ -24,12 +24,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.screens.bar.BarChoice
@@ -52,6 +55,7 @@ import com.ensydo.nativeapp.widget.GlanceChoices
 import com.ensydo.nativeapp.widget.GlancePlace
 import com.ensydo.nativeapp.widget.WidgetPlaces
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -86,35 +90,51 @@ class ListWidgetSetup : ComponentActivity() {
                 enableEdgeToEdge(clear, clear)
             }
             var page by remember { mutableStateOf<SetupPage>(SetupPage.Loading) }
-            var picked by remember { mutableStateOf<GlancePlace?>(null) }
+            // (Kept over a turn of the phone: the choice is on its way.)
+            var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+            val picked = GlancePlace.of(chosen)
             val kept by GlanceBook.choicesKept.collectAsState()
             LaunchedEffect(kept) { page = withContext(Dispatchers.IO) { read(c, widget) } }
             LaunchedEffect(Unit) {
-                // The lists as they are now, should the app be closed.
-                withContext(Dispatchers.IO) { runCatching { ReminderActions.widgets(c) } }
-                page = withContext(Dispatchers.IO) { read(c, widget) }
+                // The lists as they are now, should the app be closed; again while there are none
+                // to choose from yet, as long as the page is seen.
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (true) {
+                        val done = work(c)
+                        page = withContext(Dispatchers.IO) { read(c, widget) }
+                        if (done || (page as? SetupPage.Ready)?.choices != null) break
+                        delay(RETRY_MS)
+                    }
+                }
             }
             LaunchedEffect(picked) {
                 val place = picked ?: return@LaunchedEffect
                 withContext(Dispatchers.IO) {
                     WidgetPlaces.put(c, widget, place)
-                    if (GlanceBook.load(c, place) == null) runCatching { ReminderActions.widgets(c) }
-                    TodayWidget.update(c)
                 }
                 setResult(Activity.RESULT_OK, result)
+                // Shown at once if it can be; else the app or the next sync works it out.
+                var tries = 0
+                while (withContext(Dispatchers.IO) { GlanceBook.load(c, place) } == null && !work(c) && ++tries < TRIES) delay(RETRY_MS)
+                withContext(Dispatchers.IO) { TodayWidget.update(c) }
                 finish()
             }
-            Setup(look, page, picked) { if (picked == null) picked = it }
+            Setup(look, page, picked) { if (chosen == null) chosen = it.text }
         }
     }
 
     private fun read(c: Context, widget: Int): SetupPage {
         if (GlanceBook.signedIn(c) == null) return SetupPage.SignedOut
-        val choices = GlanceBook.choices(c) ?: return SetupPage.Loading
-        return SetupPage.Ready(choices, WidgetPlaces.of(c, widget))
+        return SetupPage.Ready(GlanceBook.choices(c), WidgetPlaces.of(c, widget))
     }
 
+    private suspend fun work(c: Context): Boolean = withContext(Dispatchers.IO) { runCatching { ReminderActions.widgets(c) }.getOrDefault(false) }
+
     companion object {
+        /** Between two tries while the app or another action has the core. */
+        private const val RETRY_MS = 1_000L
+        private const val TRIES = 3
+
         /** Opens it for [widget], from a tap on it. */
         internal fun intent(c: Context, widget: Int): Intent = Intent(c, ListWidgetSetup::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -126,8 +146,8 @@ internal sealed interface SetupPage {
     data object Loading : SetupPage
     data object SignedOut : SetupPage
 
-    /** The lists there are, and the widget's place [now]. */
-    data class Ready(val choices: GlanceChoices, val now: GlancePlace?) : SetupPage
+    /** The lists there are (null: still being worked out; the other places are there already), and the widget's place [now]. */
+    data class Ready(val choices: GlanceChoices?, val now: GlancePlace?) : SetupPage
 }
 
 @Composable
@@ -145,6 +165,7 @@ internal fun Setup(look: Appearance, page: SetupPage, picked: GlancePlace?, onPi
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
                     Txt(stringResource(R.string.widget_choose_seen), Type.label, c.mutedForeground, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), maxLines = 3)
                     PlaceRows(rows, ui, now) { value -> rows.firstNotNullOfOrNull { r -> r.choice?.takeIf { it.value == value } }?.let { onPick(it.place()) } }
+                    if (page.choices == null) Txt(stringResource(R.string.loading), Type.label, c.mutedForeground, Modifier.padding(12.dp))
                 }
             }
         }
@@ -157,14 +178,14 @@ private fun Said(text: String) = Box(Modifier.fillMaxSize().padding(24.dp), cont
 }
 
 /** The Inbox, Today and Upcoming, then the lists, under their areas when there's more than one. */
-private fun rows(choices: GlanceChoices): List<BarRow> = listOf(
+private fun rows(choices: GlanceChoices?): List<BarRow> = listOf(
     BarRow(BarChoice("inbox", ChoiceKind.Inbox), null, "views", 0),
     BarRow(BarChoice("today", ChoiceKind.View), null, "views", 0),
     BarRow(BarChoice("upcoming", ChoiceKind.View), null, "views", 0),
-) + choices.areas.filter { it.lists.isNotEmpty() }.flatMapIndexed { n, area ->
+) + choices?.areas.orEmpty().filter { it.lists.isNotEmpty() }.flatMapIndexed { n, area ->
     // An area is a group of its own; without headings all are one.
-    val group = if (choices.headings) "area-$n" else "lists"
-    val head = if (choices.headings) listOf(BarRow(null, BarHeading(area.name, area.shared), group, 0)) else emptyList()
+    val group = if (choices?.headings == true) "area-$n" else "lists"
+    val head = if (choices?.headings == true) listOf(BarRow(null, BarHeading(area.name, area.shared), group, 0)) else emptyList()
     head + area.lists.map { BarRow(BarChoice(it.id, ChoiceKind.List, it.name, it.icon, it.color), null, group, 0) }
 }
 
