@@ -1,0 +1,1039 @@
+//! Shopping lists (MwduwHc4, docs/decisions/shopping-lists.md): the records' side of
+//! [`crate::shopping`]. What's added without a section goes under its group of the shop, a move is
+//! remembered for the list, and what's often bought can be bought again.
+//!
+//! All of it is in the list's own records, encrypted like the rest, and unknown to older apps,
+//! which keep it and show the groups as the sections they are:
+//! - the list's `shopping` (`{ on, round }`), a `word:<key>` for each thing learned (a group's
+//!   key, a section's ID, or `""` for none), and `group:<key>` = `"off"` for a group someone
+//!   deleted, so nobody makes it again;
+//! - a section's `group`: which group it is, whatever it's called now.
+//!
+//! A group's section is made when something first goes there, under an ID made from the list's key
+//! ([`record_ids::shopping_section`]): two people adding offline make the same one. New here, with
+//! no TS twin.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+use indexmap::IndexMap;
+use serde_json::{Value, json};
+
+use super::lists::section_payload;
+use super::subtask_sections::just_after;
+use super::write::key_id_for;
+use super::{Result, fail, fields_of, iso_string, parse_date, str_field, truthy, type_of};
+use crate::hlc::parse_hlc;
+use crate::keys::record_ids;
+use crate::merge::{Obj, set_fields, time_of};
+use crate::order::order_between;
+use crate::shopping::{
+    GROUPS, Group, OTHER, Thing, Words, group_named, group_of, place_of, read, same_word, singulars,
+};
+use crate::sorted::CollectSorted as _;
+use crate::sync::engine::{EngineError, RecordRef, SyncEngine};
+use crate::sync::shell::Shell;
+use crate::sync::storage::{LocalRecord, StorageAdapter};
+use crate::sync::transport::Transport;
+
+/// The list's field that says it's a shopping list.
+pub const SHOPPING: &str = "shopping";
+/// Before a thing's key: the list's field with where it goes.
+pub const WORD: &str = "word:";
+/// Before a group's key: the list's field that says someone deleted it.
+pub const GROUP: &str = "group:";
+/// How many things a list learns: its record stays small however long it's used.
+const MOST_WORDS: usize = 500;
+/// How many things [`often_bought`] gives.
+const MOST_OFTEN: usize = 6;
+
+/// Whether a list's fields say it's a shopping list.
+#[must_use]
+pub fn is_shopping(list: &Obj) -> bool {
+    list.get(SHOPPING)
+        .and_then(Value::as_object)
+        .is_some_and(|s| s.get("on") == Some(&Value::Bool(true)))
+}
+
+/// Whether a list's field is a shopping list's own note: nothing a screen shows.
+#[must_use]
+pub fn is_note(field: &str) -> bool {
+    field.starts_with(WORD) || field.starts_with(GROUP)
+}
+
+/// How often it was turned on.
+fn round_of(list: &Obj) -> u64 {
+    list.get(SHOPPING)
+        .and_then(|s| s.get("round"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+}
+
+/// A section of the list, not deleted.
+#[derive(Debug, Clone)]
+struct Section {
+    id: String,
+    name: String,
+    order: Option<String>,
+    group: Option<String>,
+}
+
+/// Whether an item is something to buy by itself: a task, not a note, a subtask or trash.
+fn to_buy(f: &Obj) -> bool {
+    !truthy(f.get("deletedAt"))
+        && !truthy(f.get("parent"))
+        && str_field(f, "kind").unwrap_or("task") == "task"
+}
+
+/// A list as sorting needs it.
+struct Shop {
+    list_id: String,
+    key_id: String,
+    fields: Obj,
+    /// When it was turned on last.
+    since: String,
+    sections: Vec<Section>,
+    /// Groups whose section was deleted since it's a shopping list.
+    gone: BTreeSet<String>,
+    /// What it learned, by each singular of the key; the key itself goes before.
+    learned: BTreeMap<String, String>,
+    /// The last order in each section.
+    last: BTreeMap<String, String>,
+    /// Its items.
+    items: Vec<LocalRecord>,
+    /// Its ID key, once a group has to be made.
+    id_key: Option<Vec<u8>>,
+    /// Sections to be written: groups made meanwhile.
+    made: IndexMap<String, Obj>,
+    /// Sections that become a group.
+    adopted: IndexMap<String, &'static str>,
+    german: bool,
+}
+
+impl Shop {
+    /// The list's records. None for one that isn't here.
+    async fn load<St: StorageAdapter, T: Transport, Sh: Shell>(
+        engine: &SyncEngine<St, T, Sh>,
+        list_id: &str,
+        german: bool,
+    ) -> Result<Option<Self>> {
+        let mut shop = Self {
+            list_id: list_id.to_owned(),
+            key_id: key_id_for(engine, list_id).await?,
+            fields: Obj::new(),
+            since: String::new(),
+            sections: Vec::new(),
+            gone: BTreeSet::new(),
+            learned: BTreeMap::new(),
+            last: BTreeMap::new(),
+            items: Vec::new(),
+            id_key: None,
+            made: IndexMap::new(),
+            adopted: IndexMap::new(),
+            german,
+        };
+        let records = engine.storage.by_space(list_id).await?;
+        let Some(list) = records
+            .iter()
+            .find(|r| r.id == list_id)
+            .and_then(|r| r.payload.as_ref())
+            .filter(|p| type_of(p) == "list")
+        else {
+            return Ok(None);
+        };
+        shop.fields = fields_of(list).clone();
+        shop.since = time_of(list, SHOPPING);
+        for r in records {
+            let Some(p) = r.payload.as_ref() else {
+                continue;
+            };
+            let f = fields_of(p);
+            match type_of(p) {
+                "section" => {
+                    let group = str_field(f, "group").map(str::to_owned);
+                    if !truthy(f.get("deletedAt")) {
+                        shop.sections.push(Section {
+                            id: r.id.clone(),
+                            name: str_field(f, "name").unwrap_or("").to_owned(),
+                            order: str_field(f, "order").map(str::to_owned),
+                            group,
+                        });
+                    } else if let Some(group) = group
+                        && time_of(p, "deletedAt") > shop.since
+                    {
+                        shop.gone.insert(group);
+                    }
+                }
+                "item" => {
+                    if !truthy(f.get("deletedAt"))
+                        && let Some(section) = str_field(f, "section")
+                        && let Some(order) = str_field(f, "order")
+                    {
+                        let last = shop.last.entry(section.to_owned()).or_default();
+                        if last.as_str() < order {
+                            order.clone_into(last);
+                        }
+                    }
+                    shop.items.push(r);
+                }
+                _ => {}
+            }
+        }
+        shop.sections
+            .sort_by(|a, b| (&a.order, &a.id).cmp(&(&b.order, &b.id)));
+        for (field, value) in &shop.fields {
+            if let Some(group) = field.strip_prefix(GROUP)
+                && value == "off"
+            {
+                shop.gone.insert(group.to_owned());
+            }
+        }
+        shop.learn_index();
+        Ok(Some(shop))
+    }
+
+    /// Reads what the list has learned: each word first, then what it's one or several of.
+    fn learn_index(&mut self) {
+        let words: Vec<(&str, &str)> = self
+            .fields
+            .iter()
+            .filter_map(|(k, v)| Some((k.strip_prefix(WORD)?, v.as_str()?)))
+            .collect();
+        for (key, place) in &words {
+            self.learned.insert((*key).to_owned(), (*place).to_owned());
+        }
+        for (key, place) in words {
+            for one in singulars(key) {
+                self.learned.entry(one).or_insert_with(|| place.to_owned());
+            }
+        }
+    }
+
+    /// The group's section, if the list has one.
+    fn live(&self, group: &str) -> Option<&Section> {
+        self.sections
+            .iter()
+            .find(|s| s.group.as_deref() == Some(group))
+    }
+
+    /// Where a learned place is now: `Some("")` for no section. None when it's gone.
+    fn learned(&self, key: &str) -> Option<String> {
+        let place = self.learned.get(key)?;
+        let there = place.is_empty()
+            || group_of(place).is_some()
+            || self.live(place).is_some()
+            || self.sections.iter().any(|s| s.id == *place);
+        there.then(|| place.clone())
+    }
+
+    /// Where a thing goes: a group's key, a section's ID, or `""`; none if nobody knows.
+    fn place(&self, thing: &Thing, words: &Words) -> Option<String> {
+        place_of(thing, words, &|key| self.learned(key))
+    }
+
+    /// Where a new group goes: after the nearest one that comes before it in most shops, else
+    /// before the nearest after it; Other, and one with none of them there, last.
+    fn order_for(&self, at: usize) -> String {
+        let of = |s: &Section| s.group.as_deref().and_then(group_of).map(|(i, _)| i);
+        let before = (at + 1 < GROUPS.len())
+            .then(|| {
+                let near = self.sections.iter().enumerate();
+                near.filter_map(|(i, s)| Some((of(s).filter(|g| *g < at)?, i)))
+                    .max()
+            })
+            .flatten();
+        let after = (before.is_none() && at + 1 < GROUPS.len())
+            .then(|| {
+                let near = self.sections.iter().enumerate();
+                near.filter_map(|(i, s)| Some((of(s).filter(|g| *g > at)?, i)))
+                    .min()
+            })
+            .flatten();
+        let order = |i: Option<usize>| self.sections.get(i?).and_then(|s| s.order.as_deref());
+        let (from, to) = match (before, after) {
+            (Some((_, i)), _) => (order(Some(i)), order(Some(i + 1))),
+            (None, Some((_, i))) => (order(i.checked_sub(1)), order(Some(i))),
+            (None, None) => (order(self.sections.len().checked_sub(1)), None),
+        };
+        order_between(from, to)
+            .or_else(|_| order_between(from, None))
+            .unwrap_or_else(|_| from.unwrap_or_default().to_owned())
+    }
+
+    /// The ID of the section a place means; a group's is made when it isn't there. None: no
+    /// section.
+    async fn section_for<St: StorageAdapter, T: Transport, Sh: Shell>(
+        &mut self,
+        engine: &SyncEngine<St, T, Sh>,
+        place: &str,
+    ) -> Result<Option<String>> {
+        if place.is_empty() {
+            return Ok(None);
+        }
+        if self.sections.iter().any(|s| s.id == place) {
+            return Ok(Some(place.to_owned()));
+        }
+        let mut place = place;
+        if self.live(place).is_none() && self.gone.contains(place) {
+            place = OTHER;
+        }
+        if let Some(s) = self.live(place) {
+            return Ok(Some(s.id.clone()));
+        }
+        let Some((at, group)) = group_of(place).filter(|_| !self.gone.contains(place)) else {
+            return Ok(None);
+        };
+        if self.id_key.is_none() {
+            self.id_key = engine
+                .list_id_key(&self.list_id, true)
+                .await?
+                .map(|k| k.to_vec());
+        }
+        let Some(key) = &self.id_key else {
+            return Ok(None); // No key yet: the next look finds it.
+        };
+        let id = record_ids::shopping_section(key, group.key, round_of(&self.fields))
+            .map_err(|e| fail(e.to_string()))?;
+        let name = if self.german { group.de } else { group.en };
+        let order = self.order_for(at);
+        let mut values = Obj::new();
+        values.insert("name".into(), json!(name));
+        values.insert("order".into(), json!(order));
+        values.insert("group".into(), json!(group.key));
+        self.made.insert(id.clone(), values);
+        self.sections.push(Section {
+            id: id.clone(),
+            name: name.to_owned(),
+            order: Some(order),
+            group: Some(group.key.to_owned()),
+        });
+        self.sections
+            .sort_by(|a, b| (&a.order, &a.id).cmp(&(&b.order, &b.id)));
+        Ok(Some(id))
+    }
+
+    /// The order that puts something last in a section.
+    fn at_end(&mut self, section: &str) -> Result<String> {
+        let last = self.last.get(section).filter(|l| !l.is_empty());
+        let order =
+            order_between(last.map(String::as_str), None).map_err(|e| fail(e.to_string()))?;
+        self.last.insert(section.to_owned(), order.clone());
+        Ok(order)
+    }
+
+    fn record_ref(&self, id: &str) -> RecordRef {
+        RecordRef {
+            space_id: self.list_id.clone(),
+            id: id.to_owned(),
+            key_id: self.key_id.clone(),
+        }
+    }
+
+    /// The section record `id` as this makes it: a group's new one (another device's, if that
+    /// came meanwhile), or one that becomes a group.
+    fn section_written(
+        &self,
+        id: &str,
+        cur: Option<&Obj>,
+        now: &str,
+        next: &mut dyn FnMut(&str) -> String,
+    ) -> Option<Result<Obj>> {
+        if let Some(values) = self.made.get(id) {
+            return Some(Ok(cur
+                .filter(|c| type_of(c) == "section")
+                .cloned()
+                .unwrap_or_else(|| section_payload(values, now))));
+        }
+        let group = self.adopted.get(id)?;
+        Some(set(cur, id, vec![("group", json!(group))], next))
+    }
+}
+
+/// `set_fields` on a record that has to be there.
+fn set(
+    cur: Option<&Obj>,
+    id: &str,
+    changes: Vec<(&str, Value)>,
+    next: &mut dyn FnMut(&str) -> String,
+) -> Result<Obj> {
+    let cur = cur.ok_or_else(|| EngineError::Went(format!("No record {id}")))?;
+    let changes: Vec<(String, Option<Value>)> = changes
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), Some(v)))
+        .collect();
+    Ok(set_fields(cur, &changes, next)?)
+}
+
+/// The list's fields, when it's a shopping list and the words are here.
+async fn shopping_list<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+) -> Result<Option<Rc<Words>>> {
+    let Some(words) = engine.shopping_words() else {
+        return Ok(None);
+    };
+    let list = engine.storage.get(list_id).await?;
+    let on = list
+        .and_then(|r| r.payload)
+        .is_some_and(|p| type_of(&p) == "list" && is_shopping(fields_of(&p)));
+    Ok(on.then_some(words))
+}
+
+/// A new item for a list, with the sections to be made with it: what's added to a shopping list
+/// without a section goes under its group, at its end. None: as it is.
+pub(super) struct Placed {
+    /// The item's values.
+    pub values: Obj,
+    /// The groups made for it.
+    pub sections: Vec<(RecordRef, Obj)>,
+}
+
+/// [`Placed`] for a new item.
+pub(super) async fn placed<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    values: &Obj,
+) -> Result<Option<Placed>> {
+    if !to_buy(values) || truthy(values.get("completedAt")) {
+        return Ok(None);
+    }
+    let Some(words) = shopping_list(engine, list_id).await? else {
+        return Ok(None);
+    };
+    let Some(mut shop) = Shop::load(engine, list_id, engine.german()).await? else {
+        return Ok(None);
+    };
+    let thing = read(str_field(values, "title").unwrap_or(""));
+    let known = shop.place(&thing, &words);
+    if let Some(section) = str_field(values, "section").filter(|s| !s.is_empty()) {
+        // The person's own place wins; for a thing nobody knew, it's where the next one goes.
+        if known.is_none() {
+            learn(engine, &shop, &words, &[(thing, Some(section.to_owned()))]).await?;
+        }
+        return Ok(None);
+    }
+    let place = known.unwrap_or_else(|| OTHER.to_owned());
+    let Some(section) = shop.section_for(engine, &place).await? else {
+        return Ok(None);
+    };
+    let mut values = values.clone();
+    values.insert("order".into(), json!(shop.at_end(&section)?));
+    values.insert("section".into(), json!(section));
+    let now = engine.now();
+    let sections = shop
+        .made
+        .iter()
+        .map(|(id, v)| (shop.record_ref(id), section_payload(v, &now)))
+        .collect();
+    Ok(Some(Placed { values, sections }))
+}
+
+/// Remembers where these things go (a section's ID, none for no section), for everyone in the
+/// list: only what the list wouldn't know without.
+async fn learn<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    shop: &Shop,
+    words: &Words,
+    things: &[(Thing, Option<String>)],
+) -> Result<()> {
+    if !engine.may_write().await?.can(&shop.list_id) {
+        return Ok(());
+    }
+    let mut count = shop.fields.keys().filter(|k| k.starts_with(WORD)).count();
+    let mut changes: IndexMap<String, Value> = IndexMap::new();
+    for (thing, section) in things {
+        let Some(key) = thing.key() else { continue };
+        let to = match section.as_deref().filter(|s| !s.is_empty()) {
+            None => String::new(),
+            Some(id) => match shop.sections.iter().find(|s| s.id == id) {
+                Some(s) => s.group.clone().unwrap_or_else(|| s.id.clone()),
+                None => continue,
+            },
+        };
+        let field = format!("{WORD}{key}");
+        let has = shop.fields.contains_key(&field) || changes.contains_key(&field);
+        if !has {
+            if shop.place(thing, words).as_deref() == Some(to.as_str()) || count >= MOST_WORDS {
+                continue;
+            }
+            count += 1;
+        }
+        changes.insert(field, json!(to));
+    }
+    if changes.is_empty() {
+        return Ok(());
+    }
+    let next = engine.edit_clock();
+    engine
+        .write_many(
+            &[shop.record_ref(&shop.list_id)],
+            |cur, r| {
+                let set_to = changes.iter().map(|(k, v)| (k.as_str(), v.clone()));
+                set(cur, &r.id, set_to.collect(), &mut |p| next(p))
+            },
+            false,
+        )
+        .await
+}
+
+/// What a change of these items teaches their shopping lists: those really put into another
+/// section, by list. Read before the change is written, for [`learn_moves`] after it.
+pub(super) async fn moves_in<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    updates: &[(String, Obj)],
+) -> Result<Moves> {
+    let mut moves = Moves::new();
+    if engine.shopping_words().is_none() {
+        return Ok(moves);
+    }
+    let mut on: BTreeMap<String, bool> = BTreeMap::new();
+    for (id, changes) in updates {
+        let Some(to) = changes.get("section") else {
+            continue;
+        };
+        let Some(r) = engine.storage.get(id).await? else {
+            continue;
+        };
+        let Some(p) = r.payload.as_ref().filter(|p| type_of(p) == "item") else {
+            continue;
+        };
+        let here = match on.get(&r.space_id) {
+            Some(here) => *here,
+            None => {
+                let here = shopping_list(engine, &r.space_id).await?.is_some();
+                on.insert(r.space_id.clone(), here);
+                here
+            }
+        };
+        let mut f = fields_of(p).clone();
+        let to = to.as_str().map(str::to_owned);
+        if !here || str_field(&f, "section") == to.as_deref() {
+            continue;
+        }
+        f.extend(changes.clone());
+        if to_buy(&f) {
+            let thing = read(str_field(&f, "title").unwrap_or(""));
+            moves.entry(r.space_id).or_default().push((thing, to));
+        }
+    }
+    Ok(moves)
+}
+
+/// Things moved and the sections they're in now, by list.
+pub(super) type Moves = IndexMap<String, Vec<(Thing, Option<String>)>>;
+
+/// Remembers them ([`moves_in`]). The move is written: a failure here only leaves them unlearned.
+pub(super) async fn learn_moves<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    moves: &Moves,
+) {
+    let Some(words) = engine.shopping_words() else {
+        return;
+    };
+    for (list_id, things) in moves {
+        let learned = async {
+            match Shop::load(engine, list_id, engine.german()).await? {
+                Some(shop) => learn(engine, &shop, &words, things).await,
+                None => Ok(()),
+            }
+        };
+        if let Err(e) = learned.await {
+            engine
+                .shell
+                .warn(&format!("a shopping list didn't learn a move: {e}"));
+        }
+    }
+}
+
+/// Puts what was moved into a shopping list under its group. The move is through: a failure
+/// leaves it to the next look.
+pub(super) async fn moved_into<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+) {
+    if let Err(e) = sort_shopping(engine, Some(list_id)).await {
+        engine
+            .shell
+            .warn(&format!("a moved task waits for its group: {e}"));
+    }
+}
+
+/// Sorts what came into shopping lists without a section ever set: from an app that doesn't know
+/// them, an import, a move from another list. What's written says "just after never", so where a
+/// person put it holds on every device. Also notes groups an older app deleted. `list_id`: only
+/// that list. Returns how many it sorted.
+///
+/// # Errors
+/// The engine's.
+pub async fn sort_shopping<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: Option<&str>,
+) -> Result<usize> {
+    let Some(words) = engine.shopping_words() else {
+        return Ok(0);
+    };
+    let lists = match list_id {
+        Some(id) => engine.storage.get(id).await?.into_iter().collect(),
+        None => engine.storage.list_records().await?,
+    };
+    let mut sorted = 0;
+    for list in lists {
+        let on = list.payload.as_ref().is_some_and(|p| {
+            type_of(p) == "list"
+                && is_shopping(fields_of(p))
+                && !truthy(fields_of(p).get("deletedAt"))
+        });
+        if on && engine.may_write().await?.can(&list.id) {
+            sorted += sort_list(engine, &list.id, &words).await?;
+        }
+    }
+    Ok(sorted)
+}
+
+/// [`sort_shopping`] for one list.
+async fn sort_list<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    words: &Words,
+) -> Result<usize> {
+    let Some(mut shop) = Shop::load(engine, list_id, engine.german()).await? else {
+        return Ok(0);
+    };
+    let never: Vec<(String, Thing)> = shop
+        .items
+        .iter()
+        .filter_map(|r| {
+            let p = r.payload.as_ref()?;
+            let f = fields_of(p);
+            (to_buy(f) && !truthy(f.get("completedAt")) && time_of(p, "section").is_empty())
+                .then(|| (r.id.clone(), read(str_field(f, "title").unwrap_or(""))))
+        })
+        .collect();
+    let mut to: BTreeMap<String, String> = BTreeMap::new();
+    for (id, thing) in never {
+        let place = shop.place(&thing, words);
+        let place = place.unwrap_or_else(|| OTHER.to_owned());
+        if let Some(section) = shop.section_for(engine, &place).await? {
+            to.insert(id, section);
+        }
+    }
+    let off: Vec<String> = shop
+        .gone
+        .iter()
+        .map(|g| format!("{GROUP}{g}"))
+        .filter(|f| shop.fields.get(f).and_then(Value::as_str) != Some("off"))
+        .collect();
+    let mut refs: Vec<RecordRef> = shop.made.keys().map(|id| shop.record_ref(id)).collect();
+    refs.extend(to.keys().map(|id| shop.record_ref(id)));
+    if !off.is_empty() {
+        refs.push(shop.record_ref(list_id));
+    }
+    if refs.is_empty() {
+        return Ok(0);
+    }
+    let now = engine.now();
+    let device = parse_hlc(&now).map_err(|e| fail(e.to_string()))?.device;
+    let first = just_after("", &device)?;
+    let next = engine.edit_clock();
+    let written = engine
+        .write_many(
+            &refs,
+            |cur, r| {
+                if let Some(written) = shop.section_written(&r.id, cur, &now, &mut |p| next(p)) {
+                    return written;
+                }
+                if r.id == list_id {
+                    let changes = off.iter().map(|f| (f.as_str(), json!("off")));
+                    return set(cur, &r.id, changes.collect(), &mut |p| next(p));
+                }
+                match (cur, to.get(&r.id)) {
+                    (Some(cur), Some(section)) if time_of(cur, "section").is_empty() => {
+                        let changes = vec![("section", json!(section))];
+                        set(Some(cur), &r.id, changes, &mut |_| first.clone())
+                    }
+                    _ => cur
+                        .cloned()
+                        .ok_or_else(|| EngineError::Went(format!("No item {}", r.id))),
+                }
+            },
+            false,
+        )
+        .await;
+    match written {
+        Ok(()) => Ok(to.len()),
+        // One of them went meanwhile: the next look sorts the rest.
+        Err(EngineError::Went(_)) => Ok(0),
+        Err(e) => Err(e),
+    }
+}
+
+/// A group's section was deleted: noted with the list, so it isn't made again.
+pub(super) async fn group_deleted<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    section_id: &str,
+) -> Result<()> {
+    let Some(section) = engine.storage.get(section_id).await? else {
+        return Ok(());
+    };
+    let group = section.payload.as_ref().and_then(|p| {
+        let g = str_field(fields_of(p), "group")?;
+        Some(g.to_owned())
+    });
+    let Some(group) = group else { return Ok(()) };
+    let list = engine.storage.get(&section.space_id).await?;
+    let on = list
+        .and_then(|r| r.payload)
+        .is_some_and(|p| is_shopping(fields_of(&p)));
+    if !on {
+        return Ok(());
+    }
+    let mut changes = Obj::new();
+    changes.insert(format!("{GROUP}{group}"), json!("off"));
+    super::write::update_fields(engine, "list", &section.space_id, changes).await
+}
+
+/// Turns a list into a shopping list: a section named like a group becomes it, and what's open
+/// without a section goes under its group. What's in a section stays there. Returns what it did,
+/// for [`undo_shopping_on`].
+///
+/// # Errors
+/// `No list …`, `No words`; the engine's.
+pub async fn turn_on_shopping<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+) -> Result<Value> {
+    let words = engine
+        .shopping_words()
+        .ok_or_else(|| fail("No words for a shopping list".to_owned()))?;
+    let mut shop = Shop::load(engine, list_id, engine.german())
+        .await?
+        .ok_or_else(|| fail(format!("No list {list_id}")))?;
+    let before = shop.fields.get(SHOPPING).cloned().unwrap_or(Value::Null);
+    if is_shopping(&shop.fields) {
+        return Ok(Value::Null);
+    }
+    // Every group is there again, under new IDs: a deleted one's was used up.
+    let on = json!({ "on": true, "round": round_of(&shop.fields) + 1 });
+    let off: Vec<String> = shop
+        .fields
+        .iter()
+        .filter(|(k, v)| k.starts_with(GROUP) && *v == "off")
+        .map(|(k, _)| k.clone())
+        .collect();
+    shop.gone.clear();
+    shop.fields.insert(SHOPPING.into(), on.clone());
+    let mut has: BTreeSet<String> = shop
+        .sections
+        .iter()
+        .filter_map(|s| s.group.clone())
+        .collect_set();
+    for s in &mut shop.sections {
+        if s.group.is_none()
+            && let Some(Group { key, .. }) = group_named(&s.name)
+            && has.insert((*key).to_owned())
+        {
+            s.group = Some((*key).to_owned());
+            shop.adopted.insert(s.id.clone(), key);
+        }
+    }
+    let live: BTreeSet<String> = shop.sections.iter().map(|s| s.id.clone()).collect_set();
+    let mut loose: Vec<(String, Obj)> = shop
+        .items
+        .iter()
+        .filter_map(|r| {
+            let f = fields_of(r.payload.as_ref()?);
+            let in_one = str_field(f, "section").is_some_and(|s| live.contains(s));
+            (to_buy(f) && !truthy(f.get("completedAt")) && !in_one)
+                .then(|| (r.id.clone(), f.clone()))
+        })
+        .collect();
+    loose.sort_by(|a, b| (str_field(&a.1, "order"), &a.0).cmp(&(str_field(&b.1, "order"), &b.0)));
+    // Where each goes, and where it was.
+    let mut to: IndexMap<String, (String, String)> = IndexMap::new();
+    let mut sorted: Vec<Value> = Vec::new();
+    for (id, f) in loose {
+        let place = shop.place(&read(str_field(&f, "title").unwrap_or("")), &words);
+        let place = place.unwrap_or_else(|| OTHER.to_owned());
+        if let Some(section) = shop.section_for(engine, &place).await? {
+            let order = shop.at_end(&section)?;
+            sorted.push(json!({
+                "id": id, "to": section,
+                "section": f.get("section").cloned().unwrap_or(Value::Null),
+                "order": f.get("order").cloned().unwrap_or(Value::Null),
+            }));
+            to.insert(id, (section, order));
+        }
+    }
+    let mut refs = vec![shop.record_ref(list_id)];
+    refs.extend(shop.adopted.keys().map(|id| shop.record_ref(id)));
+    refs.extend(shop.made.keys().map(|id| shop.record_ref(id)));
+    refs.extend(to.keys().map(|id| shop.record_ref(id)));
+    let now = engine.now();
+    let next = engine.edit_clock();
+    engine
+        .write_many(
+            &refs,
+            |cur, r| {
+                if let Some(written) = shop.section_written(&r.id, cur, &now, &mut |p| next(p)) {
+                    return written;
+                }
+                let changes = match to.get(&r.id) {
+                    Some((section, order)) => {
+                        vec![("section", json!(section)), ("order", json!(order))]
+                    }
+                    None => {
+                        let back = off.iter().map(|f| (f.as_str(), Value::Null));
+                        std::iter::once((SHOPPING, on.clone()))
+                            .chain(back)
+                            .collect()
+                    }
+                };
+                set(cur, &r.id, changes, &mut |p| next(p))
+            },
+            false,
+        )
+        .await?;
+    let ids = |of: Vec<&String>| of.into_iter().cloned().collect::<Vec<_>>();
+    Ok(json!({
+        "before": before,
+        "off": off,
+        "adopted": ids(shop.adopted.keys().collect()),
+        "made": ids(shop.made.keys().collect()),
+        "sorted": sorted,
+    }))
+}
+
+/// Turns it off again: the groups stay as sections, with what's in them, and what was learned
+/// stays for the next time.
+///
+/// # Errors
+/// `No list …`; the engine's.
+pub async fn turn_off_shopping<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+) -> Result<()> {
+    set_on(engine, list_id, false).await
+}
+
+/// Takes [`turn_off_shopping`] back.
+///
+/// # Errors
+/// `No list …`; the engine's.
+pub async fn undo_shopping_off<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+) -> Result<()> {
+    set_on(engine, list_id, true).await
+}
+
+async fn set_on<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    on: bool,
+) -> Result<()> {
+    super::write::update_fields_with(engine, "list", list_id, |f| {
+        let mut changes = Obj::new();
+        changes.insert(SHOPPING.into(), json!({ "on": on, "round": round_of(f) }));
+        changes
+    })
+    .await
+}
+
+/// Takes [`turn_on_shopping`] back (`done`: what it returned): the list as it was. An item moved
+/// since stays where it was put, and a group someone put something into stays too.
+///
+/// # Errors
+/// `No list …`; the engine's.
+pub async fn undo_shopping_on<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    done: &Value,
+    now: f64,
+) -> Result<()> {
+    let Some(done) = done.as_object() else {
+        return Ok(()); // It was one already.
+    };
+    let shop = Shop::load(engine, list_id, engine.german())
+        .await?
+        .ok_or_else(|| fail(format!("No list {list_id}")))?;
+    let list = |name: &str| {
+        done.get(name)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+    };
+    let texts = |name: &str| -> Vec<&str> { list(name).filter_map(Value::as_str).collect() };
+    let back: BTreeMap<&str, &Obj> = list("sorted")
+        .filter_map(Value::as_object)
+        .filter_map(|s| Some((str_field(s, "id")?, s)))
+        .collect_map();
+    // What stays in the groups made for it, whatever its state: then they stay.
+    let mut items: Vec<&str> = Vec::new();
+    let mut used: BTreeSet<&str> = BTreeSet::new();
+    for r in &shop.items {
+        let Some(p) = r.payload.as_ref() else {
+            continue;
+        };
+        let f = fields_of(p);
+        let Some(section) = str_field(f, "section") else {
+            continue;
+        };
+        match back.get(r.id.as_str()) {
+            Some(was) if str_field(was, "to") == Some(section) => items.push(&r.id),
+            _ => {
+                if !truthy(f.get("deletedAt")) {
+                    used.insert(section);
+                }
+            }
+        }
+    }
+    let live = |id: &&str| shop.sections.iter().any(|s| s.id == *id);
+    let made: Vec<&str> = texts("made")
+        .into_iter()
+        .filter(|id| live(id) && !used.contains(id))
+        .collect();
+    let adopted: Vec<&str> = texts("adopted").into_iter().filter(live).collect();
+    let off = texts("off");
+    let was_on = done.get("before").cloned().unwrap_or(Value::Null);
+    // The round stays used up.
+    let before = json!({
+        "on": was_on.get("on") == Some(&Value::Bool(true)),
+        "round": round_of(&shop.fields),
+    });
+    let deleted_at = iso_string(now)?;
+    let ids = std::iter::once(list_id)
+        .chain(items)
+        .chain(made.clone())
+        .chain(adopted.clone());
+    let refs: Vec<RecordRef> = ids.map(|id| shop.record_ref(id)).collect();
+    let next = engine.edit_clock();
+    engine
+        .write_many(
+            &refs,
+            |cur, r| {
+                let id = r.id.as_str();
+                let changes = if let Some(was) = back.get(id) {
+                    let value = |k: &str| was.get(k).cloned().unwrap_or(Value::Null);
+                    vec![("section", value("section")), ("order", value("order"))]
+                } else if made.contains(&id) {
+                    vec![("deletedAt", json!(deleted_at))]
+                } else if adopted.contains(&id) {
+                    vec![("group", Value::Null)]
+                } else {
+                    let off = off.iter().map(|f| (*f, json!("off")));
+                    std::iter::once((SHOPPING, before.clone()))
+                        .chain(off)
+                        .collect()
+                };
+                set(cur, id, changes, &mut |p| next(p))
+            },
+            false,
+        )
+        .await
+}
+
+/// What a duplicate of a shopping list takes over: that it is one, and what it learned.
+pub(super) fn copied(list: &Obj) -> Obj {
+    list.iter()
+        .filter(|(k, _)| is_shopping(list) && (*k == SHOPPING || is_note(k)))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
+/// [`copied`] for the new list, whose sections have the IDs `sections` gives them.
+pub(super) fn pasted(copied: &Obj, sections: &BTreeMap<String, String>) -> Obj {
+    copied
+        .iter()
+        .map(|(k, v)| {
+            let to = v.as_str().filter(|_| k.starts_with(WORD));
+            let to = to.and_then(|id| sections.get(id));
+            (k.clone(), to.map_or_else(|| v.clone(), |id| json!(id)))
+        })
+        .collect()
+}
+
+/// What this list's people buy often: ticked off here on two days or more, and not on the list
+/// now; the most often bought first. Titles without amounts, as last typed.
+///
+/// # Errors
+/// Storage failures.
+pub async fn often_bought<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+) -> Result<Vec<String>> {
+    let records = engine.storage.by_space(list_id).await?;
+    Ok(often_in(
+        records
+            .iter()
+            .filter_map(|r| r.payload.as_ref())
+            .filter(|p| type_of(p) == "item")
+            .map(fields_of),
+    ))
+}
+
+/// A thing bought: when last, as what, and on which days.
+struct Bought {
+    last: f64,
+    title: String,
+    days: BTreeSet<i64>,
+}
+
+/// [`often_bought`] of a list's items.
+pub fn often_in<'f>(items: impl Iterator<Item = &'f Obj>) -> Vec<String> {
+    let mut bought: Vec<(String, Bought)> = Vec::new();
+    // Each singular of the keys seen, and whose it is.
+    let mut at: BTreeMap<String, usize> = BTreeMap::new();
+    let mut open: Vec<String> = Vec::new();
+    for f in items.filter(|f| to_buy(f)) {
+        let thing = read(str_field(f, "title").unwrap_or(""));
+        let Some(key) = thing.key() else { continue };
+        let Some(done) = str_field(f, "completedAt").filter(|d| !d.is_empty()) else {
+            open.push(key);
+            continue;
+        };
+        let when = parse_date(done);
+        if truthy(f.get("cancelled")) || !when.is_finite() {
+            continue;
+        }
+        let ones = singulars(&key);
+        let i = ones
+            .iter()
+            .find_map(|w| at.get(w))
+            .copied()
+            .unwrap_or(bought.len());
+        for one in ones {
+            at.entry(one).or_insert(i);
+        }
+        #[expect(clippy::cast_possible_truncation, reason = "days since 1970")]
+        let day = (when / super::DAY_MS).floor() as i64;
+        match bought.get_mut(i) {
+            Some((_, b)) => {
+                b.days.insert(day);
+                if when > b.last {
+                    (b.last, b.title) = (when, thing.title);
+                }
+            }
+            None => bought.push((
+                key,
+                Bought {
+                    last: when,
+                    title: thing.title,
+                    days: BTreeSet::from([day]),
+                },
+            )),
+        }
+    }
+    bought.retain(|(key, b)| b.days.len() > 1 && !open.iter().any(|o| same_word(o, key)));
+    bought.sort_by(|(ka, a), (kb, b)| {
+        b.days
+            .len()
+            .cmp(&a.days.len())
+            .then(b.last.total_cmp(&a.last))
+            .then_with(|| ka.cmp(kb))
+    });
+    bought
+        .into_iter()
+        .take(MOST_OFTEN)
+        .map(|(_, b)| b.title)
+        .collect()
+}

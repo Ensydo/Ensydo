@@ -546,6 +546,7 @@ mod tests {
                 me: Some("me"),
                 watched: &watched,
                 owners: &ListOwners::default(),
+                german: false,
             },
         )
     }

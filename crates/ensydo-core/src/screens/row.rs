@@ -956,6 +956,7 @@ mod looks_tests {
                 me: Some("u1"),
                 watched: &watched,
                 owners: &ListOwners::default(),
+                german: false,
             },
         )
     }

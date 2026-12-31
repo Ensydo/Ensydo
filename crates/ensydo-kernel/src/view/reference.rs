@@ -16,6 +16,8 @@ use crate::habits::{HabitParts, resolve_habit};
 use crate::js::{cmp_utf16, to_number, truthy};
 use crate::merge::max_t;
 use crate::repeat::join_repeat;
+use crate::repo::shopping::is_shopping;
+use crate::shopping::shown_name;
 use crate::task_tree::{TreeTask, shown_parent};
 
 /// A task made from its record, for the tree rules.
@@ -236,6 +238,7 @@ impl<'a> Parts<'a> {
                 o.insert("listId".into(), r.space_id.clone().into());
                 copy(&mut o, f, "name");
                 copy(&mut o, f, "order");
+                copy(&mut o, f, "group");
                 self.sections.push((r.space_id.as_str(), o));
             }
             Some("list") if r.id == r.space_id => {
@@ -253,6 +256,9 @@ impl<'a> Parts<'a> {
                 o.insert("kind".into(), or(f, "kind", "list".into()));
                 o.insert("view".into(), or_null(f, "view"));
                 o.insert("forRoutine".into(), or(f, "forRoutine", false.into()));
+                if is_shopping(f) {
+                    o.insert("shopping".into(), true.into());
+                }
                 self.list_meta.insert(id, o);
             }
             _ => {}
@@ -333,9 +339,18 @@ pub(super) fn build(records: &[&Record], options: &ViewOptions<'_>) -> ViewData 
             .map(|(_, s)| s)
             .collect();
         sections.sort_by(|a, b| by_order(a, b));
+        let named = |s: &Obj| {
+            let mut s = s.clone();
+            let group = s.get("group").and_then(Value::as_str);
+            let name = group.map(|g| shown_name(g, str_of(&s, "name"), options.german).to_owned());
+            if let Some(name) = name {
+                s.insert("name".into(), name.into());
+            }
+            Value::Object(s)
+        };
         fields.insert(
             "sections".into(),
-            Value::Array(sections.into_iter().cloned().map(Value::Object).collect()),
+            Value::Array(sections.into_iter().map(named).collect()),
         );
         let (mut open, mut done, mut trashed) = (Vec::new(), Vec::new(), Vec::new());
         for t in out.tasks.values().filter(|t| str_of(t, "listId") == *id) {

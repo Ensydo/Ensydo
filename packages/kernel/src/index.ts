@@ -864,6 +864,10 @@ export const occurrences: typeof types.occurrences = /* @__PURE__ */ port(
   'reminders.ts',
   'occurrences',
 );
+export const oftenBought: typeof types.oftenBought = /* @__PURE__ */ port(
+  'repo/shopping.ts',
+  'oftenBought',
+);
 export const oldDerivedIds: typeof types.oldDerivedIds = /* @__PURE__ */ port(
   'legacy-labels.ts',
   'oldDerivedIds',
@@ -1319,6 +1323,10 @@ export const setPlacement: typeof types.setPlacement = /* @__PURE__ */ port(
   'setPlacement',
 );
 export const setRole: typeof types.setRole = /* @__PURE__ */ port('nesting.ts', 'setRole');
+export const setShoppingWords: typeof types.setShoppingWords = /* @__PURE__ */ port(
+  'repo/shopping.ts',
+  'setShoppingWords',
+);
 export const setViewLinkExpiry: typeof types.setViewLinkExpiry = /* @__PURE__ */ port(
   'view-links.ts',
   'setViewLinkExpiry',
@@ -1350,6 +1358,10 @@ export const skipItem: typeof types.skipItem = /* @__PURE__ */ port('repo/comple
 export const somedayTasks: typeof types.somedayTasks = /* @__PURE__ */ port(
   'tasks.ts',
   'somedayTasks',
+);
+export const sortShopping: typeof types.sortShopping = /* @__PURE__ */ port(
+  'repo/shopping.ts',
+  'sortShopping',
 );
 export const spaceKeyId: typeof types.spaceKeyId = /* @__PURE__ */ port(
   'sync/engine.ts',
@@ -1465,9 +1477,17 @@ export const trustContact: typeof types.trustContact = /* @__PURE__ */ port(
   'trustContact',
 );
 export const turnOf: typeof types.turnOf = /* @__PURE__ */ port('routines.ts', 'turnOf');
+export const turnOffShopping: typeof types.turnOffShopping = /* @__PURE__ */ port(
+  'repo/shopping.ts',
+  'turnOffShopping',
+);
 export const turnOffViewLink: typeof types.turnOffViewLink = /* @__PURE__ */ port(
   'view-links.ts',
   'turnOffViewLink',
+);
+export const turnOnShopping: typeof types.turnOnShopping = /* @__PURE__ */ port(
+  'repo/shopping.ts',
+  'turnOnShopping',
 );
 export const typeByName: typeof types.typeByName = /* @__PURE__ */ port(
   'file-types.ts',
@@ -1480,6 +1500,14 @@ export const unbindDevice: typeof types.unbindDevice = /* @__PURE__ */ port(
 export const undoComplete: typeof types.undoComplete = /* @__PURE__ */ port(
   'repo/complete.ts',
   'undoComplete',
+);
+export const undoShoppingOff: typeof types.undoShoppingOff = /* @__PURE__ */ port(
+  'repo/shopping.ts',
+  'undoShoppingOff',
+);
+export const undoShoppingOn: typeof types.undoShoppingOn = /* @__PURE__ */ port(
+  'repo/shopping.ts',
+  'undoShoppingOn',
 );
 export const unlockFromSession: typeof types.unlockFromSession = /* @__PURE__ */ port(
   'account.ts',

@@ -65,6 +65,7 @@ fn view(with_inbox: bool) -> ViewData {
             me: Some("u1"),
             watched: &watched,
             owners: &ListOwners::default(),
+            german: false,
         },
     )
 }
