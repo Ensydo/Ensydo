@@ -23,3 +23,16 @@
   the sheet there too.
 
   **Why:** a part that scrolls inside a few lines is worse than a keyboard that closes.
+
+- **The whole sheet has Done at the top right, which only closes it.** The small one has none: a
+  quick day closes that. A date still in the typing field is set by Done; words that aren't a date
+  stay, with "No date in that". The pages under it (time, repeat, reminders…) have only the way
+  back. A page opened by itself, as the deadline from the card's hourglass, has Done.
+
+  **Why:** every tap is saved at once, and a sheet that stays open without a button left people
+  unsure whether it was. Two ways out side by side would raise that question again.
+
+- **The chosen quick day is filled with the state colour**, as the day in the month is, and a
+  deadline's in red. Only one is marked: on a Sunday, when Tomorrow is Monday too, the first.
+
+  **Why:** its grey was hardly another grey than the others'.

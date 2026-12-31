@@ -68,6 +68,9 @@ internal class SheetGrow(full: Boolean) : NestedScrollConnection {
     val showsSmall by derivedStateOf { at < 1f }
     val showsFull by derivedStateOf { at > 0f }
 
+    /** How much the full page's parts are seen on the way. */
+    val fullSeen: Float get() = ((at - 0.1f) / 0.5f).coerceIn(0f, 1f)
+
     /** From small to full in px, as last measured; below 0: not both are drawn. */
     var way = -1f
     lateinit var scope: CoroutineScope
@@ -172,7 +175,7 @@ internal fun GrowingPage(
             contents = listOf(
                 { Column(Modifier.fillMaxWidth(), content = top) },
                 { if (grow.showsSmall) Column(Modifier.fillMaxWidth().graphicsLayer { alpha = (1f - grow.at / 0.4f).coerceIn(0f, 1f) }, content = small) },
-                { if (grow.showsFull) Column(Modifier.fillMaxWidth().graphicsLayer { alpha = ((grow.at - 0.1f) / 0.5f).coerceIn(0f, 1f) }, content = full) },
+                { if (grow.showsFull) Column(Modifier.fillMaxWidth().graphicsLayer { alpha = grow.fullSeen }, content = full) },
             ),
             modifier = Modifier
                 .layout { m, k ->
