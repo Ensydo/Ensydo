@@ -346,6 +346,7 @@ private struct Tabs: View {
   /// `Launch.list` was opened.
   @State private var placed = false
   @State private var card = OpenCard()
+  @State private var drag = TaskDrag()
   @State private var routine = OpenRoutine()
   @State private var favourites = Favourites(kept: Launch.looks)
   @State private var stack = Stack()
@@ -420,6 +421,7 @@ private struct Tabs: View {
     }
     .environment(ways)
     .environment(card)
+    .environment(drag)
     .environment(routine)
     .environment(favourites)
     .sheet(item: $card.task) {
