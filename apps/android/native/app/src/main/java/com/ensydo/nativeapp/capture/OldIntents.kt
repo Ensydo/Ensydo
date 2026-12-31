@@ -12,6 +12,9 @@ sealed interface OldIntents {
     /** A view, a task or a page of Settings, as the web's link to it. */
     data class Link(val url: String) : OldIntents
 
+    /** A list widget's list, by its ID: a link names a list by a code, which only the core knows ([com.ensydo.nativeapp.links.LinkOpener.openList]). */
+    data class OpenList(val id: String) : OldIntents
+
     /** The new task card for the Inbox, or for [place] (a list widget's), with [text] typed already. */
     data class NewTask(val text: String, val place: GlancePlace? = null) : OldIntents
 
@@ -49,7 +52,8 @@ sealed interface OldIntents {
                 settings != null -> Link("$WEB/settings/$settings").takeIf { NAME.matches(settings) }
                 add != null -> NewTask("")
                 draft != null -> NewTask(draft, place)
-                place != null -> Link("$WEB/${place.path}")
+                place?.kind == GlancePlace.Kind.List -> OpenList(place.list)
+                place != null -> Link("$WEB/${place.kind.key}")
                 else -> null
             }
         }
