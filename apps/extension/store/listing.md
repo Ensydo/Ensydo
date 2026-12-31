@@ -28,7 +28,7 @@ most) can be longer.
 - AMO, en: `Save the page you're on as a task in one click, with the selected text or the article,
 and tick off what's due today. End-to-end encrypted: the server can't read your tasks.`
 - AMO, de: `Speichert die Seite, auf der du bist, mit einem Klick als Aufgabe, mit dem markierten Text
-oder dem Artikel, und zeigt, was heute fällig ist. Ende-zu-Ende-verschlüsselt: der Server kann
+oder dem Artikel, und zeigt, was heute fällig ist. Ende-zu-Ende-verschlüsselt: Der Server kann
 deine Aufgaben nicht lesen.`
 
 ## Description
@@ -60,14 +60,14 @@ Privacy: https://ensydo.com/privacy
 ```text
 Speichere die Seite, auf der du bist, als Aufgabe, ohne sie zu verlassen, und sieh, was heute fällig ist.
 
-• Klick auf das Symbol (oder Alt+Umschalt+S) und Speichern: der Titel der Seite wird die Aufgabe, mit Link zur Seite. Markierter Text kommt als Zitat in die Aufgabe, ohne Markierung der Artikel der Seite als Text.
+• Klick auf das Symbol (oder Alt+Umschalt+S) und Speichern: Der Titel der Seite wird die Aufgabe, mit Link zur Seite. Markierter Text kommt als Zitat in die Aufgabe, ohne Markierung der Artikel der Seite als Text.
 • Danach einen anderen Tag wählen (Heute, Morgen, Nächste Woche, Kein Datum), die Aufgabe öffnen oder rückgängig machen.
-• Ein-Klick-Modus (aus, bis du ihn einschaltest): schon das Öffnen des Popups speichert die Seite.
-• Rechtsklick auf eine Seite, einen Link oder markierten Text: „In Ensydo speichern“ speichert ohne Popup.
-• Darunter Heute: deine Aufgaben für heute und überfällige. Abhaken, öffnen oder eine Aufgabe schnell hinzufügen (#Tag, ~Liste, Daten wie „morgen 9 Uhr“).
+• Ein-Klick-Modus (aus, bis du ihn einschaltest): Schon das Öffnen des Popups speichert die Seite.
+• Rechtsklick auf eine Seite, einen Link oder markierten Text: „… in Ensydo speichern“ speichert ohne Popup.
+• Darunter Heute: deine Aufgaben für heute und überfällige. Abhaken, öffnen oder eine Aufgabe schnell hinzufügen (#Tag, ~Liste, ein Datum wie „morgen 9 Uhr“).
 • Einstellungen: an welchem Tag gespeicherte Seiten landen, in welcher Liste neue Aufgaben landen und ob der Artikel mitkommt.
 
-Ensydo ist eine Aufgabenverwaltung mit Ende-zu-Ende-Verschlüsselung. Deine Aufgaben werden in deinem Browser verschlüsselt, bevor sie hochgeladen werden: der Server und wer ihn betreibt können sie nicht lesen. Die Erweiterung braucht ein Ensydo-Konto, auf https://app.ensydo.com oder deinem eigenen Server (Ensydo ist selbst gehostet, der Quellcode ist öffentlich).
+Ensydo ist eine Aufgabenverwaltung mit Ende-zu-Ende-Verschlüsselung. Deine Aufgaben werden in deinem Browser verschlüsselt, bevor sie hochgeladen werden: Der Server und wer ihn betreibt können sie nicht lesen. Die Erweiterung braucht ein Ensydo-Konto, auf https://app.ensydo.com oder deinem eigenen Server (Ensydo kannst du selbst hosten, der Quellcode ist öffentlich).
 
 Die Erweiterung liest eine Seite nur, wenn du sie speicherst, und schickt sie nirgendwohin außer in dein eigenes Ensydo-Konto. Keine Werbung, kein Tracking.
 

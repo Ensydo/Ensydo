@@ -12,7 +12,7 @@ ganz oben, und die Seite **Routinen** zeigt alle mit ihrem Verlauf.
 
 ## Ziele
 
-Wenn du eine Routine anlegst, wählst du unter **Ziel**, wie oft:
+Wenn du eine Routine anlegst, wählst du unter **Wie oft**:
 
 - **Einmal am Tag**, zum Beispiel 20 Seiten lesen.
 - **Mehrmals am Tag**, zum Beispiel sechs Gläser Wasser. Jeder Tipp zählt eins.

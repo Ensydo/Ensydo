@@ -1,6 +1,6 @@
 ---
 title: Heute und deine Termine
-description: Was in Heute erscheint, wie Startdatum, Deadline und Wiederholungen funktionieren und wie du eine Aufgabe in einer Zeile eintippst.
+description: Was in Heute erscheint, wie Startdatum, Frist und Wiederholungen funktionieren und wie du eine Aufgabe in einer Zeile eintippst.
 order: 1
 shot: today-phone
 device: phone
@@ -16,17 +16,17 @@ und **Irgendwann**, was du für später geparkt hast.
 - **Aufgaben, die heute starten.** Eine Aufgabe mit Startdatum erscheint an diesem Tag in Heute.
 - **Überfällige Aufgaben**, oben unter **Überfällig**, bis du sie verschiebst oder erledigst. Ein
   Datum, das vorbei ist, ist rot: ein Startdatum in der Vergangenheit genauso wie eine verpasste
-  Deadline.
+  Frist.
 - **Heute Abend**, ein Teil von Heute für alles, was erst nach Feierabend dran ist. Wähl in der
   Datumsauswahl **Abend**, oder schreib „heute Abend“, wenn du eine Aufgabe hinzufügst.
 - **Deine Routinen** für den Tag, als Reihe ganz oben.
 
-## Startdatum und Deadline
+## Startdatum und Frist
 
 Eine Aufgabe kann zwei Daten haben, und die bedeuten Verschiedenes:
 
 - Das **Startdatum** sagt, wann du anfangen willst. An diesem Tag kommt die Aufgabe in Heute.
-- Die **Deadline** sagt, wann es zu spät ist. Bis dahin steht die Aufgabe weiter in ihrer Liste, mit
+- Die **Frist** sagt, wann es zu spät ist. Bis dahin steht die Aufgabe weiter in ihrer Liste, mit
   „noch 3 Tage“ daneben.
 
 Beide können eine **Uhrzeit** und **Erinnerungen** haben. Die kommen als Benachrichtigung auf den

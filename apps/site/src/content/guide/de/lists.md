@@ -41,7 +41,7 @@ Handy öffnet sie sich direkt an ihrer Stelle.
 - **Checkliste:** Zeilen zum Abhaken in einer Aufgabe, leichter als Unteraufgaben. Eine
   Einkaufsliste, eine Packliste.
 - **Unteraufgaben:** echte Aufgaben unter dieser, jede mit eigenen Terminen und Tags. Die Zeile
-  zeigt, wie viele erledigt sind.
+  zeigt, wie viele erledigt sind. Verschiebst du eine Unteraufgabe in einen anderen Abschnitt, steht sie dort, mit dem Namen ihrer Aufgabe (↰), und bleibt ihre Unteraufgabe. Verschiebst du die Aufgabe, kommen die Unteraufgaben aus ihrem Abschnitt mit.
 - **Dateien:** Zieh sie auf die Aufgabe, oder teile sie vom Handy aus in die App.
 - **Kommentare:** Die Diskussion bleibt bei der Aufgabe. Ungelesene Kommentare zeigen einen Punkt
   in der Liste.
@@ -59,7 +59,7 @@ Handy öffnet sie sich direkt an ihrer Stelle.
 
 - Mit **Anheften** bleibt eine Aufgabe oben in ihrer Liste, egal wie sortiert ist.
 - **Erledigte** Aufgaben verlassen die Liste und warten eine Weile unter **Erledigt**. Nimm den
-  Haken wieder raus, dann ist die Aufgabe zurück. **Verwerfen** schließt eine Aufgabe, ohne dass sie
+  Haken wieder raus, dann ist die Aufgabe zurück. **Nicht machen** schließt eine Aufgabe, ohne dass sie
   als erledigt zählt.
 - **Notizen** sind Einträge ohne Kästchen, für Dinge, die du aufheben statt erledigen willst: Ideen,
   ein Protokoll, ein Rezept. Wo eine Aufgabe ihr Kästchen hat, zeigt eine Notiz eine Seite mit
@@ -69,7 +69,7 @@ Handy öffnet sie sich direkt an ihrer Stelle.
 ## Eine Liste oder einen Bereich teilen
 
 Mit **Teilen…** im Menü einer Liste lädst du jemanden ein. Mitglieder sehen dieselben Aufgaben,
-können Aufgaben übernehmen und kommentieren, und alles bleibt zwischen euch verschlüsselt. Wer
+können Aufgaben zugewiesen bekommen und kommentieren, und alles bleibt zwischen euch verschlüsselt. Wer
 eingeladen wird, braucht keinen eigenen Tarif, um mitzumachen.
 
 Teilst du einen **Bereich**, teilst du alle seine Listen. Eine Liste, die du in einen geteilten
