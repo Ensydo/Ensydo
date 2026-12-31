@@ -13,6 +13,8 @@ Read next: [how it's put together](../../docs/architecture/ios.md),
 - `Ensydo/`: the app. `Look/` has colours, icons and words, `Screens/` the screens.
 - `EnsydoShare/`: the share extension: Ensydo in other apps' share sheets. It only puts what's
   shared aside (`EnsydoKit/Sources/EnsydoShares`), and the app makes tasks of it when it opens.
+- `EnsydoWidget/`: the Today widget. It only draws what the app left for it
+  (`EnsydoKit/Sources/EnsydoGlance`); its buttons run in the app (`Ensydo/WidgetIntents.swift`).
 - `EnsydoUITests/`: the app driven in the simulator; their recordings are the videos.
 - `inspect/`: the app logged in to a seeded account, for pictures beside Android's.
 - `Ensydo.xcodeproj`: files in the folders above are in the project by being there. A new file needs

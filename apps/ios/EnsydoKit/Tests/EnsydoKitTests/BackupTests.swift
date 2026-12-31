@@ -1,3 +1,4 @@
+import EnsydoGlance
 import Foundation
 import Testing
 
@@ -142,6 +143,27 @@ struct BackupTests {
     let copy = try #require(kept().first)
     let bytes = try Data(contentsOf: device.folder.appendingPathComponent(copy))
     #expect(!bytes.isEmpty && bytes.range(of: words) == nil)
+  }
+
+  // @feature:capture.today-widget
+  @Test func theWidgetHasARestoredProfilesTasks() async throws {
+    let (one, key) = try await written(Device())
+    await one.add("Stretch today", from: .today)
+    let made = try await one.makeBackup(withFiles: false).get()
+    let shared = MemoryKeys()
+    let two = Session(
+      keys: MemoryKeys(),
+      folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+      widget: shared)
+    await two.start()
+    _ = try await two.startLocal(from: two.pick(backup: made.url).get(), recoveryKey: key).get()
+    for _ in 0..<500 {
+      if case .tasks(let glance, _) = GlanceBook(shared).shown(), let day = glance.dates.first,
+        glance.rows(on: day).map(\.title) == ["Stretch"]
+      { return }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    Issue.record("the widget never got them")
   }
 
   // @feature:backup.download
