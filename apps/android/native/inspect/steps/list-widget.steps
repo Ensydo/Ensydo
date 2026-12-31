@@ -1,0 +1,66 @@
+# Lists as widgets, placed as a user places them: the page that asks which list, Upcoming and Groceries, a tick, a task added into the list, another list, dark, German, after a restart.
+app home
+# The first hold only brings the launcher's own hint up, which covers the menu.
+hold "~Ensydo" 1200
+wait 1000
+app home
+wait 5000
+hold "~Ensydo" 1200
+wait 1500
+tap "Widgets"
+wait 2500
+tap "~Your tasks from a list"
+wait 1500
+shot picker
+tap "~Add"
+wait 4000
+shot choose
+tap "Groceries"
+wait 5000
+app home
+wait 2000
+outside widgets
+shot groceries
+tap "~Oat milk"
+wait 3000
+shot row-opened
+app home
+wait 1000
+outside killed
+tap "Done"
+wait 9000
+tasks ticked
+shot ticked-without-the-app
+tap "New task"
+wait 2000
+shot quick-add
+type "Rice"
+key ENTER
+wait 9000
+tasks added
+app home
+wait 1000
+shot added
+tap "~Groceries"
+wait 3000
+shot list-opened
+app home
+wait 1000
+hold "~Groceries" 1500
+wait 1500
+shot held
+theme dark
+wait 2000
+app home
+wait 1000
+shot dark
+theme light
+language de
+wait 4000
+app home
+shot german
+language en
+wait 3000
+app home
+outside reboot
+shot after-reboot

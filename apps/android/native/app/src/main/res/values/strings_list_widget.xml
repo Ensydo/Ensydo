@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The list widget (app/ListWidget.kt) and the page that chooses its list (app/ListWidgetSetup.kt). -->
+<resources>
+    <string name="widget_list">List</string>
+    <string name="widget_list_description">Your tasks from a list you choose</string>
+    <string name="widget_choose">Choose a list</string>
+    <string name="widget_list_none">Nothing to do</string>
+    <string name="widget_gone">This list is no longer available. Tap to choose another.</string>
+    <string name="widget_more">%d more</string>
+    <string name="widget_choose_seen">Anyone who sees your home screen sees the list.</string>
+</resources>
