@@ -1690,8 +1690,7 @@ async fn move_with<St: StorageAdapter, T: Transport, Sh: Shell>(
     }
     // One gone by now (deleted for good, or moved) leaves its copy, as any move's.
     if let Some(id) = restores
-        && engine.storage.get(id).await?.is_some()
-        && !in_a_deleted_list(engine, id).await?
+        && came_back(engine, id).await?
     {
         copies.undo(engine).await?;
         return Ok(None);
@@ -1718,6 +1717,25 @@ async fn in_a_deleted_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     Ok(list
         .and_then(|l| l.payload)
         .is_some_and(|p| truthy(fields_of(&p).get("deletedAt"))))
+}
+
+/// Whether a task is here and is out of the trash, or its list is. Not one that goes (with its list)
+/// while this looks: taken for back, its copy would stay without what the end of a move notes, and
+/// nothing would join it into another device's (jJkcOMJ9).
+async fn came_back<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+) -> Result<bool> {
+    let Some(task) = engine.storage.get(id).await? else {
+        return Ok(false);
+    };
+    if !trashed_item(&task) {
+        return Ok(true);
+    }
+    let list = engine.storage.get(&task.space_id).await?;
+    Ok(list
+        .and_then(|l| l.payload)
+        .is_some_and(|p| !truthy(fields_of(&p).get("deletedAt"))))
 }
 
 /// What [`restore_item`] did.

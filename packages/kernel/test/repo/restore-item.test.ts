@@ -261,6 +261,34 @@ describe('a task restored from a deleted list while another device', () => {
     for (const d of [a, b]) expect(await items(d)).toEqual(whole(there));
   });
 
+  it('restores it, heard of as this one looks at it: one task', async () => {
+    // jJkcOMJ9: a sync took it away between two reads, and its second copy was joined into nothing.
+    const { a, b, inbox, task } = await deletedList();
+    await restoreItem(b, task);
+    await b.sync();
+    const get = a.storage.get.bind(a.storage);
+    let syncing: Promise<unknown> | undefined;
+    vi.spyOn(a.storage, 'get').mockImplementation(async (id) => {
+      const found = await get(id);
+      const copied = async () =>
+        (await a.storage.all()).some((r) => r.payload?.type === 'item' && r.spaceId === inbox);
+      if (id === task && !syncing && (await copied())) {
+        syncing = a.sync();
+        while (await get(task)) await Promise.resolve();
+      }
+      return found;
+    });
+    const moved: string[] = [];
+    const restored = await restoreItem(a, task, (from) => void moved.push(from));
+    expect(syncing).toBeDefined();
+    await syncing;
+    await settle(a, b);
+    for (const d of [a, b])
+      expect((await items(d)).filter((i) => i.startsWith('Pack'))).toEqual([`Pack ${inbox}`]);
+    expect(restored).toEqual({ id: expect.any(String), inbox });
+    expect(moved[0]).toBe(task);
+  });
+
   it('adds a subtask to the trash as its files are copied: it goes along', async () => {
     let meanwhile = async () => {};
     const { a, b, inbox, list, task } = await deletedList({ files: fileServer(() => meanwhile()) });
