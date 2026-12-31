@@ -638,8 +638,8 @@ fn edit_marked(w: &mut World, color: Option<Option<String>>, marked: Option<bool
 }
 
 // Edit list's "Show the list colour on its tasks" (the web's ListEditor `marked`): on, the tint
-// is the list's colour, and follows a new colour; an older list's own tint stays while its colour
-// doesn't change; off, none; not given, kept. Browse says whether it's on.
+// is the list's colour, and follows a new colour, the switch given or not; an older list's own
+// tint stays while its colour doesn't change; off, none. Browse says whether it's on.
 // @feature:lists.color-on-tasks
 #[test]
 fn edit_marks_a_lists_tasks_with_its_colour_and_browse_says_so() {
@@ -658,16 +658,25 @@ fn edit_marks_a_lists_tasks_with_its_colour_and_browse_says_so() {
     // A new colour: the tint follows it.
     edit_marked(&mut w, Some(Some("blue".into())), Some(true));
     assert_eq!(w.fields("l1")["tint"], "blue");
-    // Not given: kept, a colour change too.
+    // The switch not given: the tint follows a new colour all the same.
     edit_marked(&mut w, Some(Some("green".into())), None);
-    assert_eq!(w.fields("l1")["tint"], "blue");
-    // The same colour again keeps a tint of its own.
-    edit_marked(&mut w, Some(Some("green".into())), Some(true));
-    assert_eq!(w.fields("l1")["tint"], "blue");
+    assert_eq!(w.fields("l1")["tint"], "green");
+    // No colour any more: the tint stays, one of its own now, also when that's saved again.
+    for marked in [None, Some(true)] {
+        edit_marked(&mut w, Some(None), marked);
+        assert!(w.fields("l1")["color"].is_null());
+        assert_eq!(w.fields("l1")["tint"], "green");
+    }
+    // The next colour takes it along.
+    edit_marked(&mut w, Some(Some("pink".into())), None);
+    assert_eq!(w.fields("l1")["tint"], "pink");
     // Off: none.
     edit_marked(&mut w, None, Some(false));
     assert!(w.fields("l1")["tint"].is_null());
     assert!(!marked(&w));
+    // And a new colour doesn't mark them.
+    edit_marked(&mut w, Some(Some("red".into())), None);
+    assert!(w.fields("l1")["tint"].is_null());
 }
 
 #[test]
