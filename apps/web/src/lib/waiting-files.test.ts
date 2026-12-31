@@ -732,6 +732,89 @@ describe('a new task for a file whose own is gone', () => {
   });
 });
 
+describe('a file for a task in a list that can only be looked at now', () => {
+  const kinds = [
+    { what: 'a file', wait: () => void attachFiles(owner(), [file('a')]), send: sendWaitingFiles },
+    { what: 'a drawing', wait: () => void openDrawing(owner(), null), send: sendWaitingDrawings },
+  ];
+  let inbox: string;
+  let made: string[];
+  const adopt: Adopt = async (title) => {
+    const id = await createItem(engine, inbox, { title, order: 'a1' });
+    made.push(id);
+    return { id, taskId: id, listId: inbox };
+  };
+  /** It waits, the user was made a viewer, and the page was opened again. */
+  async function viewer(wait: () => void) {
+    made = [];
+    inbox = await createList(engine, { name: 'Inbox', order: 'a1' });
+    answer = offline;
+    wait();
+    await vi.waitFor(() => expect(said).toHaveLength(1));
+    vi.spyOn(engine, 'spaces').mockResolvedValue([{ id: list, role: 'viewer' } as never]);
+    restart();
+    // (The page before has stopped sending.)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    answer = () => {};
+  }
+  const kept = (id: string, viewed?: boolean) =>
+    vi.spyOn(engine, 'rescued').mockResolvedValue([
+      {
+        id,
+        spaceId: list,
+        keyId: 'k',
+        payload: { type: 'item' } as never,
+        synced: null,
+        at: 1,
+        ...(viewed !== undefined && { viewed }),
+      },
+    ]);
+
+  it.each(kinds)('goes on a new task: $what, and says why', async (k) => {
+    await viewer(k.wait);
+    await k.send(adopt);
+    expect(made).toHaveLength(1);
+    expect(await filesOf(made[0]!)).toHaveLength(1);
+    expect(await filesOf(task)).toEqual([]);
+    expect(said.join('\n')).toContain('you can only look at its list');
+    expect(await countWaiting(db)).toBe(0);
+  });
+
+  it.each(kinds)(
+    'waits with a draft of the task, and goes where it is restored: $what',
+    async (k) => {
+      await viewer(k.wait);
+      kept(task, true);
+      await k.send(adopt);
+      expect([made, puts]).toEqual([[], []]);
+      expect(await countWaiting(db)).toBe(1);
+      const again = await createItem(engine, inbox, {
+        title: 'Pack',
+        order: 'a0',
+        formerIds: [task],
+      });
+      await k.send(adopt);
+      expect(await filesOf(again)).toHaveLength(1);
+      expect(made).toEqual([]);
+      expect(await countWaiting(db)).toBe(0);
+    },
+  );
+
+  it.each(kinds)('waits too when the task was never sent and is only a draft: $what', async (k) => {
+    await viewer(k.wait);
+    await purgeItems(engine, [task]);
+    const drafts = kept(task, true);
+    await k.send(adopt);
+    expect(made).toEqual([]);
+    expect(await countWaiting(db)).toBe(1);
+    // Let go: a task of its own, rather than lost.
+    drafts.mockResolvedValue([]);
+    await k.send(adopt);
+    expect(made).toHaveLength(1);
+    expect(await countWaiting(db)).toBe(0);
+  });
+});
+
 describe('an edited picture', () => {
   const png = (text: string) => new File([text], 'tap.png', { type: 'image/png' });
   /** What the pictures of a record show, by their place (not the removed ones) */

@@ -3,10 +3,12 @@ import {
   draftFate,
   drafts,
   letGoDraft,
+  META_LOOK_ONLY,
   META_RESCUED,
   restoreDraft,
   type Draft,
   type DraftFate,
+  type LookOnly,
   type Rescued,
 } from '@ensydo/kernel';
 import { untrack } from 'svelte';
@@ -28,6 +30,8 @@ import type { Workspace } from './workspace.svelte.js';
  */
 export class Drafts {
   #kept = $state.raw<Rescued[]>([]);
+  /** Changes in lists the user may only look at, to be told until the banner is closed */
+  #looked = $state.raw<LookOnly[]>([]);
   readonly #w!: Workspace;
 
   constructor(w: Workspace) {
@@ -64,6 +68,8 @@ export class Drafts {
           if (stopped) return;
           this.#kept = saved ? (JSON.parse(saved) as Rescued[]) : [];
           this.#read = true;
+          const looked = await storage.getMeta(META_LOOK_ONLY);
+          if (!stopped) this.#looked = looked ? (JSON.parse(looked) as LookOnly[]) : [];
         } catch (err) {
           reportError('drafts', err);
         }
@@ -72,7 +78,7 @@ export class Drafts {
         const part = parts[`idb://${db.name}/meta/`];
         if (!part) return;
         const keys = keysOf(part);
-        if (!keys || keys.includes(META_RESCUED)) void read();
+        if (!keys || keys.includes(META_RESCUED) || keys.includes(META_LOOK_ONLY)) void read();
       };
       Dexie.on('storagemutated', changed);
       void read();
@@ -80,7 +86,31 @@ export class Drafts {
         stopped = true;
         Dexie.on('storagemutated').unsubscribe(changed);
         this.#kept = [];
+        this.#looked = [];
         this.#read = false;
+      };
+    });
+
+    $effect(() => {
+      const looked = this.#looked;
+      if (!looked.length || !this.#w.data.loaded) return;
+      // (Not again with every change of the data: the banner would leave and come back.)
+      const view = untrack(() => this.#w.data.view);
+      const name = (id: string) =>
+        [...view.lists, ...view.archivedLists].find((l) => l.id === id)?.name || m.untitled();
+      const named = looked.map((l) => [l, name(l.spaceId)] as const);
+      let gone = false;
+      void import('#lib/look-only.js')
+        .then(({ lookOnlyNotice }) => {
+          if (gone) return;
+          for (const [l, list] of named)
+            feedback.warn(lookOnlyNotice(l, list, { told: () => this.#told(l), show: this.open }));
+        })
+        .catch((err: unknown) => reportError('look-only', err));
+      return () => {
+        gone = true;
+        // (Closed in another tab, or more of it by now.)
+        for (const l of looked) feedback.clear(`look-only:${l.spaceId}`);
       };
     });
 
@@ -109,7 +139,8 @@ export class Drafts {
     if (document.visibilityState !== 'visible') return;
     // Its fate (moved, deleted) is in the history, read after the first screen (ZnGKmo13).
     if (!this.#w.data.complete) return void setTimeout(() => this.#tell(ids), Drafts.TELL_AFTER_MS);
-    const d = this.list.find((x) => ids.includes(x.id));
+    // (Its list's banner says it of these.)
+    const d = this.list.find((x) => ids.includes(x.id) && !x.viewed);
     if (!d) return;
     const title = plainTitle(this.#title(d)) || m.untitled();
     const text =
@@ -124,6 +155,19 @@ export class Drafts {
     if (d.type === 'item' || !d.item) return d.title;
     return this.#w.data.view.tasks.get(d.item)?.title ?? d.title;
   }
+
+  /** The banner was closed: it isn't shown again. */
+  #told = (l: LookOnly) =>
+    this.#w.data
+      .engine()
+      .forgetLookOnly([l])
+      .catch((err: unknown) => reportError('look-only', err));
+
+  /** History's Drafts tab */
+  open = () => {
+    const { nav } = this.#w;
+    nav.fromOutside(() => nav.show('drafts'));
+  };
 
   /** History's Drafts tab, scrolled to this one, lit up */
   show = (id: string) => {

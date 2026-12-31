@@ -102,15 +102,13 @@ import {
   project,
   shortId,
   idMatches,
-  oneLine,
-  quoted,
-  safe,
   taskJson,
   taskUrl,
   type List,
   type Task,
   type View,
 } from './view';
+import { oneLine, quoted, safe } from './text';
 
 export { CliError, type CliEnv } from './session';
 

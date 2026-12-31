@@ -54,6 +54,7 @@ export function draftFateText(
   nameOf: (userId: string) => string,
   listName: (listId: string) => string | null,
 ): string {
+  if (fate.how === 'viewed') return m.drafts_viewed();
   const name = fate.by && fate.by !== me ? nameOf(fate.by) : '';
   if (fate.how === 'deleted') return name ? m.drafts_deleted_by({ name }) : m.drafts_deleted();
   const list = fate.to ? listName(fate.to) : null;

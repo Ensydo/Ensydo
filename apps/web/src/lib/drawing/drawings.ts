@@ -24,6 +24,7 @@ import {
   ownerNow,
   refused,
   refusedForGood,
+  tellAdopted,
   waitingKeys,
   oneTab,
   type Adopt,
@@ -369,14 +370,16 @@ async function deliver(
       const kept = stored?.p ?? direct?.p;
       const json = stored ? await stored.json.text() : direct?.json;
       if (!kept || json === undefined) return false;
-      let owner = await ownerNow(engine, adopted.get(key) ?? kept.owner);
-      if (!owner) {
+      const now = await ownerNow(engine, adopted.get(key) ?? kept.owner);
+      let owner = typeof now === 'object' ? now : null;
+      if (now === null || now === 'viewed') {
         if (!adopt || tried) return false;
         owner = await adoptOnce(engine, key, kept, json, adopt);
         // (Another tab was first, and is sending it; or another account is open by now.)
         if (!owner) return false;
-        feedback.note(m.attachment_adopted({ name: kept.name }));
+        tellAdopted(now, kept.name);
       }
+      if (!owner) return false;
       const p = { ...kept, owner };
       if (!coming || shownFor !== owner.taskId) {
         coming?.done();

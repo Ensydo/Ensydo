@@ -36,5 +36,8 @@ describe('drafts (History › Drafts)', () => {
     expect(draftFateText({ how: 'moved', by: 'me', to: 'gone' }, 'me', nameOf, listName)).toBe(
       "Moved to a list you can't edit",
     );
+    expect(draftFateText({ how: 'viewed', by: null }, 'me', nameOf, listName)).toBe(
+      'You can only look at this list',
+    );
   });
 });

@@ -1804,6 +1804,7 @@
   "attachment_waiting": "Offline: {name} bleibt auf diesem Gerät und wird angehängt, sobald du online bist.",
   "attachment_kept": "{name} bleibt auf diesem Gerät und wird später noch einmal versucht.",
   "attachment_adopted": "{name} liegt jetzt in deinem Eingang, denn die Aufgabe dazu gibt es nicht mehr.",
+  "attachment_adopted_viewed": "{name} liegt jetzt in deinem Eingang, denn du kannst die Liste nur noch ansehen.",
   "attachment_load_failed": "Diese Datei konnte nicht geladen werden.",
   "picture_edit": "Bild bearbeiten",
   "diagram": "Diagramm",
@@ -2942,7 +2943,7 @@
   ],
   "history_tab": "Aktivität",
   "drafts_tab": "Entwürfe",
-  "drafts_note": "Deine Änderungen an Aufgaben, die inzwischen auf einem anderen Gerät endgültig gelöscht oder weggeschoben wurden. Sie sind nur auf diesem Gerät, bis du sie wiederherstellst oder loslässt.",
+  "drafts_note": "Deine Änderungen an Aufgaben, die inzwischen auf einem anderen Gerät endgültig gelöscht oder weggeschoben wurden oder in einer Liste liegen, die du nur noch ansehen kannst. Sie sind nur auf diesem Gerät, bis du sie wiederherstellst oder loslässt.",
   "drafts_empty": "Keine Entwürfe.",
   "drafts_deleted": "Auf einem anderen Gerät endgültig gelöscht",
   "drafts_deleted_by": "{name} hat sie endgültig gelöscht",
@@ -3015,6 +3016,31 @@
       }
     }
   ],
+  "drafts_viewed": "Du kannst diese Liste nur ansehen",
+  "look_only_now": "Du kannst {list} jetzt nur noch ansehen",
+  "look_only_kept": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 Änderung wurde nicht gesendet. Sie liegt in den Entwürfen.",
+        "countPlural=other": "{count} Änderungen wurden nicht gesendet. Sie liegen in den Entwürfen."
+      }
+    }
+  ],
+  "look_only_lost": "Nicht gesendet und nicht behalten: {what}.",
+  "look_only_back": "Was du dort verschoben oder gelöscht hast, ist wieder, wo es war.",
+  "look_only_routines": "Routinen",
+  "look_only_checkins": "Check-ins",
+  "look_only_sections": "Abschnitte",
+  "look_only_list": "Name und Einstellungen der Liste",
+  "look_only_other": "andere Änderungen",
+  "look_only_show": "Entwürfe zeigen",
   "drafts_let_go": "Loslassen",
   "drafts_kept_deleted": "Deine Änderungen an „{title}“ wurden behalten: Die Aufgabe wurde auf einem anderen Gerät gelöscht",
   "drafts_kept_moved": "Deine Änderungen an „{title}“ wurden behalten: Die Aufgabe wurde in eine Liste verschoben, die du nicht bearbeiten kannst",

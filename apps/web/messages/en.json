@@ -1804,6 +1804,7 @@
   "attachment_waiting": "Offline: {name} stays on this device and is attached once you're online.",
   "attachment_kept": "{name} stays on this device and is tried again later.",
   "attachment_adopted": "{name} is in your Inbox now, as its task is gone.",
+  "attachment_adopted_viewed": "{name} is in your Inbox now, as you can only look at its list.",
   "attachment_load_failed": "This file couldn't be loaded.",
   "picture_edit": "Edit picture",
   "diagram": "Diagram",
@@ -2942,7 +2943,7 @@
   ],
   "history_tab": "Activity",
   "drafts_tab": "Drafts",
-  "drafts_note": "Your changes to tasks that were deleted for good or moved away on another device meanwhile. They're only on this device, until you restore them or let them go.",
+  "drafts_note": "Your changes to tasks that were deleted for good or moved away on another device meanwhile, or are in a list you can only look at now. They're only on this device, until you restore them or let them go.",
   "drafts_empty": "No drafts.",
   "drafts_deleted": "Deleted for good on another device",
   "drafts_deleted_by": "{name} deleted it for good",
@@ -3015,6 +3016,31 @@
       }
     }
   ],
+  "drafts_viewed": "You can only look at this list",
+  "look_only_now": "You can only look at {list} now",
+  "look_only_kept": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 change wasn't sent. It's kept in Drafts.",
+        "countPlural=other": "{count} changes weren't sent. They're kept in Drafts."
+      }
+    }
+  ],
+  "look_only_lost": "Not sent and not kept: {what}.",
+  "look_only_back": "What you moved or deleted there is back where it was.",
+  "look_only_routines": "routines",
+  "look_only_checkins": "check-ins",
+  "look_only_sections": "sections",
+  "look_only_list": "the list's name and settings",
+  "look_only_other": "other changes",
+  "look_only_show": "Show drafts",
   "drafts_let_go": "Let go",
   "drafts_kept_deleted": "Your changes to \"{title}\" were kept: it was deleted on another device",
   "drafts_kept_moved": "Your changes to \"{title}\" were kept: it was moved to a list you can't edit",

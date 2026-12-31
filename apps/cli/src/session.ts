@@ -81,6 +81,7 @@ import {
   type UserInfo,
   type Via,
 } from '@ensydo/kernel';
+import { sayLookOnly } from './look-only';
 import { SqliteStorage } from './storage';
 
 export class CliError extends Error {}
@@ -596,11 +597,14 @@ async function withSession<T>(
       if (err instanceof UnauthorizedError) await unbindDevice(storage);
       throw err;
     }
+    const lookOnly = () => sayLookOnly(engine, storage, env.err);
+    await lookOnly();
     const before = requests;
     const result = await fn(opened);
     if (requests === before && !(await engine.hasChangesToPush())) return result;
     try {
       await sync(opened);
+      await lookOnly();
     } catch (err) {
       const why =
         err instanceof UnauthorizedError

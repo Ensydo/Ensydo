@@ -16,6 +16,7 @@ import {
   ownerNow,
   refused,
   refusedForGood,
+  tellAdopted,
   waitingKeys,
   type Adopt,
   type Owner,
@@ -192,10 +193,12 @@ async function send(
     if (!kept) return false;
     const { w, file } = kept;
     const known = adopted.get(key) ?? w.owner;
-    let owner =
-      (w.edit && (await commentWith(engine, known, w.edit.of))) ?? (await ownerNow(engine, known));
-    if (!owner) {
-      if (!adopt || !first) return false;
+    const follows = (w.edit && (await commentWith(engine, known, w.edit.of))) ?? known;
+    const now = await ownerNow(engine, follows);
+    let owner: Owner;
+    if (typeof now === 'object' && now) owner = now;
+    else {
+      if (now === 'later' || !adopt || !first) return false;
       owner = await adopt(file.name);
       adopted.set(key, owner);
       // (Another account's data is open by now: it isn't kept there.)
@@ -205,7 +208,7 @@ async function send(
         () => adopted.delete(key),
         (err: unknown) => reportError('new task: keeping whose a file is', err),
       );
-      feedback.note(m.attachment_adopted({ name: file.name }));
+      tellAdopted(now, file.name);
     }
     if (shownFor !== owner.taskId) {
       coming?.done();

@@ -1,5 +1,7 @@
 import { HttpError, type SyncEngine } from '@ensydo/kernel';
 import { isOpenKey, isPendingKey } from './drawing/drawing';
+import { feedback } from './feedback.svelte';
+import { m } from './i18n';
 import { sealed } from './sealed-store';
 import type { EnsydoDb } from './storage';
 
@@ -47,18 +49,33 @@ export const countWaiting = async (db: EnsydoDb | null): Promise<number> =>
  * `formerIds`. Its comments have new IDs that say nothing of the old ones, so a comment's file goes
  * on the task itself. Null when neither is here: the task was deleted for good, or its list was
  * left.
+ *
+ * In a list the user may only look at by now nothing can be attached (`viewed`). What they changed
+ * in the task is a draft then, and its file waits for what becomes of that (`later`): restored,
+ * it's a new task that names the old one.
  */
-export async function ownerNow(engine: SyncEngine, owner: Owner): Promise<Owner | null> {
+export async function ownerNow(
+  engine: SyncEngine,
+  owner: Owner,
+): Promise<Owner | 'later' | 'viewed' | null> {
   const here = await engine.storage.get(owner.id);
+  const spaces = await engine.spaces();
+  const viewer = (listId: string) => spaces.some((s) => s.id === listId && s.role === 'viewer');
   // (One whose key hasn't come yet is still there.)
-  if (here) return { ...owner, listId: here.spaceId };
+  if (here && !viewer(here.spaceId)) return { ...owner, listId: here.spaceId };
+  let viewed = !!here;
   // Rare (the file waited while its task was moved), and after a frame: every record is read.
   for (const r of await engine.storage.all()) {
     if (r.payload?.type !== 'item') continue;
     const former = r.payload.fields.formerIds ?? [];
-    if (former.includes(owner.taskId)) return { id: r.id, taskId: r.id, listId: r.spaceId };
+    if (!former.includes(owner.taskId)) continue;
+    if (!viewer(r.spaceId)) return { id: r.id, taskId: r.id, listId: r.spaceId };
+    viewed = true;
   }
-  return null;
+  const ids = [owner.id, owner.taskId];
+  if ((await engine.rescued()).some((k) => k.viewed !== undefined && ids.includes(k.id)))
+    return 'later';
+  return viewed ? 'viewed' : null;
 }
 
 /** The server said no and would again: no room, no access. Anything else is worth another try. */
@@ -86,6 +103,10 @@ export const connection = (tried: number) =>
 
 /** What makes a new task in the Inbox for a file whose own task is gone (App's Launch) */
 export type Adopt = (name: string) => Promise<Owner>;
+
+/** Says that a file is on a new task, and why (`was`: as {@link ownerNow} said) */
+export const tellAdopted = (was: 'viewed' | null, name: string) =>
+  feedback.note(was ? m.attachment_adopted_viewed({ name }) : m.attachment_adopted({ name }));
 
 /**
  * The new task a file got, where this device had no room to note it with the file: without this,
