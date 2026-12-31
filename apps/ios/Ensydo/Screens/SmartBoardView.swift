@@ -73,6 +73,7 @@ struct SmartBoardView<Model: Viewed>: View {
       }
       .scrollTargetLayout()
     }
+    .columns(of: page, board.options)
     .scrollIndicators(.hidden)
     .contentMargins(.horizontal, 12, for: .scrollContent)
     .scrollTargetBehavior(.viewAligned)
