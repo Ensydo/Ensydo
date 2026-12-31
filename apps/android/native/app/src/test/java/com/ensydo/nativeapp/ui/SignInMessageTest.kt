@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertTextEquals
@@ -47,24 +48,59 @@ class SignInMessageTest : NotesComposeTest() {
         assertEquals(listOf("E-Mail oder Passwort falsch. Prüf beides oder setz dein Passwort zurück."), said("invalid_credentials"))
     }
 
+    // @feature:account.login-two-step
     @Test
-    fun aBackupCodeCanBeTypedInstead() {
+    fun aBackupCodeHasAPageAndWordsOfItsOwn() {
         val sent = mutableListOf<String>()
+        var asked = 0
+        var backup by mutableStateOf(false)
         var state by mutableStateOf(UiState(phase = Phase.SignedOut, signInError = "wrong_code"))
         rule.setContent {
-            EnsydoTheme { Column { TwoStepBody(state, { sent += it }, {}) } }
+            EnsydoTheme { key(backup) { TwoStepBody(state, { sent += it }, {}, backup = backup, onBackup = { asked++ }) } }
         }
         rule.onNodeWithTag("signin-error").assertTextEquals("That code doesn't match. Try the newest one.")
         rule.onNodeWithTag("signin-code-other").performClick()
+        assertEquals(1, asked)
+        state = state.copy(signInError = null)
+        backup = true
+        rule.onNodeWithTag("backup-code-page").assertExists()
         rule.onNodeWithText("Backup code").assertExists()
-        rule.onNodeWithTag("signin-error").assertDoesNotExist()
         rule.onNodeWithTag("signin-code").performTextInput("abcd-1234")
         rule.onNodeWithTag("signin-code-submit").performClick()
         assertEquals(listOf("abcd-1234"), sent)
-        // As the view model does: gone while it's sent, then the answer.
-        state = state.copy(signInError = null)
-        rule.waitForIdle()
         state = state.copy(signInError = "wrong_code")
         rule.onNodeWithTag("signin-error").assertTextEquals("That backup code doesn't work: it's wrong or used already.")
+    }
+
+    /** Six digits are all there is to it: they send themselves, once, and a wrong code is typed anew. */
+    // @feature:account.login-two-step
+    @Test
+    fun theSixthDigitSendsTheCode() {
+        val sent = mutableListOf<String>()
+        var state by mutableStateOf(UiState(phase = Phase.SignedOut))
+        rule.setContent { EnsydoTheme { TwoStepBody(state, { sent += it }, {}) } }
+        rule.onNodeWithTag("signin-code").performTextInput("12345")
+        assertEquals(emptyList<String>(), sent)
+        rule.onNodeWithTag("signin-code").performTextInput("6")
+        assertEquals(listOf("123456"), sent)
+        state = state.copy(signingIn = true)
+        rule.waitForIdle()
+        state = state.copy(signingIn = false, signInError = "wrong_code")
+        rule.onNodeWithTag("signin-code").performTextInput("654321")
+        assertEquals(listOf("123456", "654321"), sent)
+    }
+
+    /** One that wasn't taken for another reason (offline) stays, with a button to send it again. */
+    // @feature:account.login-two-step
+    @Test
+    fun aCodeThatDidntGetThroughCanBeSentAgain() {
+        val sent = mutableListOf<String>()
+        var state by mutableStateOf(UiState(phase = Phase.SignedOut))
+        rule.setContent { EnsydoTheme { TwoStepBody(state, { sent += it }, {}) } }
+        rule.onNodeWithTag("signin-code-submit").assertDoesNotExist()
+        rule.onNodeWithTag("signin-code").performTextInput("123456")
+        state = state.copy(signInError = "unreachable")
+        rule.onNodeWithTag("signin-code-submit").performClick()
+        assertEquals(listOf("123456", "123456"), sent)
     }
 }

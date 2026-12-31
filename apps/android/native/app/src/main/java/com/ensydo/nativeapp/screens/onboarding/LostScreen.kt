@@ -158,9 +158,9 @@ private fun RecoveryKeyField(lost: Aside.Lost, among: List<Aside.Lost>, wrong: B
     OutlinedButton(open, Modifier.named(R.string.move_in_unlock, lost, among).testTag("lost-open-$n"), enabled = enabled && typed.isNotBlank()) { Text(stringResource(R.string.move_in_unlock)) }
 }
 
-/** A recovery key is typed here: kept out of screenshots and the recent apps while it shows. */
+/** A recovery key is typed or shown here: kept out of screenshots and the recent apps while it shows. */
 @Composable
-private fun Secret() {
+internal fun Secret() {
     val window = LocalActivity.current?.window ?: return
     DisposableEffect(window) {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)

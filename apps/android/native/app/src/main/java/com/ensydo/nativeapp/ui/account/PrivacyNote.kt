@@ -57,7 +57,7 @@ private const val LINES = Int.MAX_VALUE
 internal fun ColumnScope.EncryptedNote(onPrivacy: () -> Unit) {
     val c = LocalColors.current
     Row(
-        Modifier.align(Alignment.CenterHorizontally).padding(start = 20.dp, end = 20.dp, top = 4.dp).testTag("privacy-short"),
+        Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp).testTag("privacy-short"),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Ico(LucidePaths.Lock, c.mutedForeground, 14.dp, modifier = Modifier.padding(top = 1.dp))

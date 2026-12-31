@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.core
 
 import android.app.Activity
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import com.ensydo.shared.Passkeys
@@ -95,19 +96,30 @@ object PasskeyHost : PasskeyCeremony {
 
     fun detach(activity: Activity) = front.detach(activity)
 
+    /** Takes back the sheet of the passkey offered last (`immediate`), if it hasn't come up or been answered yet. */
+    fun takeBackOffer() {
+        offered?.cancel()
+        offered = null
+    }
+
+    @Volatile
+    private var offered: CancellationSignal? = null
+
     override fun run(op: JSONObject, answer: (String) -> Unit) {
         if (!Passkeys.available()) return answer(passkeyFailed("none"))
         val kind = op.optString("op")
         val request = op.optString("request")
         val immediate = op.optBoolean("immediate")
+        val signal = if (immediate) CancellationSignal().also { offered = it } else null
         val done = { r: Passkeys.Result -> answer(passkeyAnswer(r)) }
         val failed = { answers.execute { answer(passkeyFailed("failed")) } }
         main.post {
             front.withActivity(
                 start = { activity ->
+                    if (signal?.isCanceled == true) return@withActivity answers.execute { answer(passkeyFailed("cancelled")) }
                     when (kind) {
                         "create" -> Passkeys.create(activity, request, answers, done)
-                        "get" -> Passkeys.get(activity, request, immediate, answers, done)
+                        "get" -> Passkeys.get(activity, request, immediate, answers, signal, done)
                         else -> failed()
                     }
                 },

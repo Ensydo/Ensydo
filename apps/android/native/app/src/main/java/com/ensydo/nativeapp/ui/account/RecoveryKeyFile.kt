@@ -121,7 +121,7 @@ private suspend fun writeTo(context: Context, uri: Uri, write: (java.io.OutputSt
  */
 // @feature:backup.recovery-key
 @Composable
-fun RecoveryKeyActions(key: RecoveryKey, account: String, onError: (String?) -> Unit, modifier: Modifier = Modifier) {
+fun RecoveryKeyActions(key: RecoveryKey, account: String, onError: (String?) -> Unit, modifier: Modifier = Modifier, onPage: Boolean = false) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -139,7 +139,7 @@ fun RecoveryKeyActions(key: RecoveryKey, account: String, onError: (String?) -> 
         scope.launch { onError(if (writeTo(context, uri) { writeRecoveryPdf(text, it) }) null else pdfFailed) }
     }
     ButtonRow(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        KeyAction(stringResource(if (copied) R.string.action_copied else R.string.action_copy), "rk-copy") {
+        KeyAction(stringResource(if (copied) R.string.action_copied else R.string.action_copy), "rk-copy", onPage) {
             val clip = ClipData.newPlainText("", key.value).apply {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
@@ -151,12 +151,12 @@ fun RecoveryKeyActions(key: RecoveryKey, account: String, onError: (String?) -> 
                     .onFailure { onError(copyFailed) }
             }
         }
-        KeyAction(stringResource(R.string.action_download), "rk-download") { saveText.launch("ensydo-recovery-key.txt") }
-        KeyAction(stringResource(R.string.rk_save_pdf), "rk-pdf") { savePdf.launch("ensydo-recovery-key.pdf") }
+        KeyAction(stringResource(R.string.action_download), "rk-download", onPage) { saveText.launch("ensydo-recovery-key.txt") }
+        KeyAction(stringResource(R.string.rk_save_pdf), "rk-pdf", onPage) { savePdf.launch("ensydo-recovery-key.pdf") }
     }
 }
 
 /** One of [RecoveryKeyActions]' buttons: three share a row, so less room beside the words, which take up to two lines. */
 @Composable
-private fun KeyAction(label: String, tag: String, onClick: () -> Unit) =
-    SecondaryButton(label, tag, modifier = Modifier, lines = 2, inset = 6.dp, onClick = onClick)
+private fun KeyAction(label: String, tag: String, onPage: Boolean, onClick: () -> Unit) =
+    SecondaryButton(label, tag, modifier = Modifier, lines = 2, onPage = onPage, inset = 6.dp, onClick = onClick)

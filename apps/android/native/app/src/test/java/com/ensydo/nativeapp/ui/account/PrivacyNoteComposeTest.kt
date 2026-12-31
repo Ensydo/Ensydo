@@ -18,7 +18,7 @@ import com.ensydo.nativeapp.ui.SignInBody
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The privacy note: under Create account (the web's EncryptedNote), and Sign in's Privacy link. */
+/** The privacy note: under Create account (the web's EncryptedNote), and the Privacy link of the other ways to log in. */
 class PrivacyNoteComposeTest : NotesComposeTest() {
     // @feature:account.privacy-note
     @Test
@@ -34,6 +34,7 @@ class PrivacyNoteComposeTest : NotesComposeTest() {
     fun signingInOffersTheNoteByItsLink() {
         rule.setContent { EnsydoTheme { Column { SheetForm { SignInBody(UiState(phase = Phase.SignedOut)) { _, _, _ -> } } } } }
         assertEquals(0, count("privacy-short"))
+        rule.onNodeWithTag("signin-more").performScrollTo().performClick()
         rule.onNodeWithTag("login-privacy").performScrollTo().performClick()
         rule.onNodeWithTag("privacy-note").assertExists()
     }

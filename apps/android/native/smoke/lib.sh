@@ -254,7 +254,7 @@ swipe() {
   adb shell "$events input motionevent UP $3 $4"
 }
 # Waits until the screen shows this text (up to $2 seconds, default 60), measured by the clock:
-# a dump can take seconds on the emulator. Stops early when the sign-in sheet shows its error.
+# a dump can take seconds on the emulator. Stops early when signing in shows its error.
 see() {
   local end=$((SECONDS + ${2:-60}))
   while [ "$SECONDS" -lt "$end" ]; do
@@ -368,15 +368,15 @@ cli_sees() {
   return 1
 }
 
-# Opens the sign-in sheet of a signed-out app: Log in on its start screen, unless the sheet is
+# Opens the log-in page of a signed-out app: Log in on its start screen, unless the page is
 # there already. Up to $1 seconds (default 60); returns 1 when it never came.
 open_sign_in() {
   local end=$((SECONDS + ${1:-60})) tapped=-10 at
   while [ "$SECONDS" -lt "$end" ]; do
     dump > "$OUT/ui.xml"
     grep -q 'resource-id="signin-email"' "$OUT/ui.xml" && return 0
-    # From this dump, not through tap: the sheet covers the button while it comes up, and tap would
-    # wait for it in vain. Tapped again only when no sheet came for a while.
+    # From this dump, not through tap: the page covers the button while it comes in, and tap would
+    # wait for it in vain. Tapped again only when no page came for a while.
     at=$(python3 "$SMOKE/uifind.py" "$OUT/ui.xml" start-login)
     if [ -n "$at" ] && [ $((SECONDS - tapped)) -ge 10 ]; then
       # shellcheck disable=SC2086 # "x y"
@@ -385,25 +385,83 @@ open_sign_in() {
     fi
     sleep 1
   done
-  echo "the sign-in sheet never opened" >&2
+  echo "the log-in page never opened" >&2
   cp "$OUT/ui.xml" "$OUT/ui-missing.xml"
   return 1
 }
-# Signs the app in, from its start screen or its sign-in sheet, and waits for the text $2 (a task
-# of the account) to show. $1: the filled sheet's screenshot name, or empty for none.
+# Is $app_server the server the log-in page names? (One that isn't Ensydo's own stands on it.) Reads the
+# last dump.
+names_server() {
+  grep -q 'resource-id="signin-server-line"' "$OUT/ui.xml" && grep -qF "text=\"${app_server#*://}\"" "$OUT/ui.xml"
+}
+# Chooses $app_server on the log-in page: its server line, or More ways to log in > Another server. The
+# app asks the server before it takes it. The emulator's route to the host (10.0.2.2) can refuse the
+# connection right after boot, or for the whole run (run 49955963352): from the second such try on it
+# goes through adb's reverse tunnel instead (127.0.0.1 on the device is the server's port here).
+use_server() {
+  local try end
+  hide_keyboard
+  dump > "$OUT/ui.xml"
+  ! names_server || return 0
+  if grep -q 'resource-id="signin-server-line"' "$OUT/ui.xml"; then
+    tap signin-server-line
+  else
+    tap signin-more
+    tap signin-server-open
+  fi
+  for try in 1 2 3 4 5; do
+    fill signin-server "$app_server"
+    hide_keyboard
+    tap signin-server-use
+    end=$((SECONDS + 60))
+    while [ "$SECONDS" -lt "$end" ]; do
+      dump > "$OUT/ui.xml"
+      ! names_server || return 0
+      ! grep -q 'resource-id="signin-server-error"' "$OUT/ui.xml" || break
+      sleep 1
+    done
+    echo "the app didn't reach $app_server (try $try)" >&2
+    [ "$try" -lt 2 ] || tunnel_server
+    sleep $((try * 3))
+  done
+  echo "the app never took the server" >&2
+  cp "$OUT/ui.xml" "$OUT/ui-missing.xml"
+  return 1
+}
+# From here on, for the rest of the run (l76lgnYB), the app reaches the server through adb's reverse tunnel.
+tunnel_server() {
+  local tunnel="http://127.0.0.1:${app_server##*:}"
+  [ "$app_server" != "$tunnel" ] || return 0
+  adb reverse "tcp:${app_server##*:}" "tcp:${host_server##*:}" > /dev/null
+  echo "the emulator doesn't reach $app_server, signing in at $tunnel through adb's tunnel" >&2
+  app_server=$tunnel
+}
+# Types a six-digit code: the last digit sends it, so there's nothing to read back.
+fill_code() {
+  local tag=$1
+  tap "$tag"
+  for _ in $(seq 1 10); do
+    dump > "$OUT/ui.xml"
+    [ "$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" "$tag" focused)" = true ] && break
+    sleep 1
+  done
+  sleep 1
+  type_text "$2"
+}
+# Signs the app in, from its start screen or its log-in page, and waits for the text $2 (a task
+# of the account) to show. $1: the filled page's screenshot name, or empty for none.
 sign_in() {
-  # Keys meant for one field can still land in the one before it (the server read
-  # "…example.test", run 49883993977), so read every field back and fill again what's wrong.
-  local filled try tunnel
+  # Keys meant for one field can still land in the one before it (run 49883993977), so read the
+  # address back and fill again what's wrong.
+  local filled try
   open_sign_in
+  use_server
   filled=
   for _ in 1 2 3; do
-    fill signin-server "$app_server"
     fill signin-email "$email"
     fill signin-password "$password" secret
     dump > "$OUT/ui.xml"
-    [ "$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" signin-server text)" = "$app_server" ] &&
-      [ "$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" signin-email text)" = "$email" ] && filled=1 && break
+    [ "$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" signin-email text)" = "$email" ] && filled=1 && break
     echo "the sign-in fields changed after they were filled, filling them again" >&2
   done
   if [ -z "$filled" ]; then
@@ -413,24 +471,17 @@ sign_in() {
   [ -z "${1:-}" ] || shot "$1"
   tap signin-submit
   # Argon2id on the emulator's CPU, then the first sync. Right after boot the emulator's network
-  # can still refuse the connection to the host ("unreachable", queue run 49711672863): the sheet
-  # says so and stays open, so try again as a person would, a few times, and say so in the log.
-  # The emulator's route to the host (10.0.2.2) can refuse it for the whole run (every try within a
-  # second, run 49955963352): from the second such try on, the app signs in through adb's reverse
-  # tunnel instead (127.0.0.1 on the device is the server's port here), which doesn't go through it.
-  tunnel=
+  # can still refuse the connection to the host ("unreachable", queue run 49711672863): the page
+  # says so and stays, so try again as a person would, a few times, and say so in the log.
+  # From the second such try on it goes through adb's tunnel (use_server).
   for try in 1 2 3 4 5; do
     see "$2" 180 && break
-    # Only when this try failed as unreachable (the app's warning, not the sheet's wording).
+    # Only when this try failed as unreachable (the app's warning, not the page's wording).
     [ "$try" -lt 5 ] && [ "$(adb logcat -d -s Ensydo:W | grep -c 'sign-in failed: unreachable')" -ge "$try" ] || exit 1
     echo "the sign-in couldn't reach the server (try $try), signing in again" >&2
-    if [ "$try" -ge 2 ] && [ -z "$tunnel" ]; then
-      tunnel="http://127.0.0.1:${app_server##*:}"
-      adb reverse "tcp:${app_server##*:}" "tcp:${host_server##*:}" > /dev/null
-      echo "the emulator doesn't reach $app_server, signing in at $tunnel through adb's tunnel" >&2
-      # The rest of the run too: the sign-up filled in the unreachable address again (l76lgnYB).
-      app_server=$tunnel
-      fill signin-server "$app_server"
+    if [ "$try" -ge 2 ]; then
+      tunnel_server
+      use_server
     fi
     sleep $((try * 3))
     tap signin-submit

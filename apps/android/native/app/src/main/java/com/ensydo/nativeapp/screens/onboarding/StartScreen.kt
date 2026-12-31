@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -77,17 +76,15 @@ import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.HttpResponse
 import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EnsydoTheme
-import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalTasksDeleteDialog
-import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Ok
 import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.SecondaryButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
-import com.ensydo.nativeapp.ui.lucide.ShieldCheck
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.TextSizes
 import java.util.concurrent.atomic.AtomicBoolean
@@ -97,7 +94,7 @@ import org.json.JSONObject
 class StartActions(
     /** Get started: a profile on this device only. */
     val onStart: () -> Unit,
-    /** Sync my devices: an account on the server, created in the sign-in sheet. */
+    /** Sync my devices: an account on the server, created on the sign-in pages. */
     val onSync: () -> Unit,
     /** Log in to an account another device set up. */
     val onLogin: () -> Unit,
@@ -116,8 +113,8 @@ class StartActions(
  * app's icon, its name large and bold and the tagline in ink on two lines, centred in the space
  * above the buttons; the buttons at the bottom, in reach of a thumb; the mark blind-stamped into
  * the top right corner, partly off the screen. [local]: Get started (this device only) is the big
- * button, a line under it says it's free, with every feature, private here, and the ways with an
- * account are a row of quiet links, Sync my devices · Log in; without it (behind the developer
+ * button, a line under it says it's free, with every feature, private here, and one quieter
+ * button is for an account, to log in or create one; without it (behind the developer
  * switch, VGdZPQAR) Sync my devices is the big button, Log in the link under it. [accounts]: the
  * ways with an account are offered (over a local profile kept here too: its tasks leave its store
  * first; not over a kept move that can't be read). [ways]: which ways with an account the server offers ([StartWays], the web's rule); null
@@ -221,15 +218,15 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                 // @feature:onboarding.local-mode
                 if (local) {
                     PrimaryButton(stringResource(if (kept) R.string.start_continue else R.string.start_get_started), "start-go", !busy, modifier = button, onClick = actions.onStart)
-                    // What Get started gives, in one line with a shield: free, all features, private here.
-                    Row(
-                        Modifier.padding(top = 8.dp).testTag("start-fine"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Ico(LucidePaths.ShieldCheck, c.mutedForeground, size = 14.dp)
-                        Txt(stringResource(R.string.start_caption), Type.xs, c.mutedForeground, maxLines = atLarge(4, 2))
-                    }
+                    // What Get started gives, in one line: free, all features, private here.
+                    Txt(
+                        stringResource(R.string.start_caption),
+                        Type.xs,
+                        c.mutedForeground,
+                        Modifier.fillMaxWidth().padding(top = 8.dp).testTag("start-fine"),
+                        maxLines = atLarge(4, 2),
+                        align = TextAlign.Center,
+                    )
                 } else if (accounts) {
                     // Without Get started, the first way with an account is the one big button:
                     // Sync my devices where it's for sale, else Log in (or sign up). Not decided
@@ -243,28 +240,17 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                         }
                     }
                 }
-                // The ways with an account as one row of quiet links (the web's), always as tall
-                // as one: what the server's answer puts in it moves nothing.
-                if (accounts) Box(Modifier.padding(top = 26.dp).fillMaxWidth().heightIn(min = 44.dp).testTag("start-ways"), contentAlignment = Alignment.Center) {
-                    FlowRow(
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                    ) {
-                        when {
-                            // The big button says it already.
-                            !local && ways != StartWays.SyncAndLogIn -> Unit
-                            ways == StartWays.SyncAndLogIn -> {
-                                if (local) {
-                                    QuietLink(stringResource(R.string.start_sync_link), "start-create", !busy, actions.onSync)
-                                    Txt("·", Type.body, c.mutedForeground, Modifier.clearAndSetSemantics {})
-                                }
-                                QuietLink(stringResource(R.string.action_login), "start-login", !busy, actions.onLogin)
-                            }
-                            ways == StartWays.LogInOrSignUp -> QuietLink(stringResource(R.string.start_have_account), "start-login", !busy, actions.onLogin)
-                            ways == StartWays.LogIn -> QuietLink(stringResource(R.string.action_login), "start-login", !busy, actions.onLogin)
-                            else -> Unit
-                        }
+                // An account, logging in and signing up alike, is one button: which of them is
+                // decided on its page. Its place is kept until the server's answer is there.
+                if (accounts && local) Box(Modifier.padding(top = 20.dp).fillMaxWidth().testTag("start-ways")) {
+                    if (ways == null) {
+                        Box(Modifier.alpha(0f).clearAndSetSemantics {}) { SecondaryButton(stringResource(R.string.start_account), "start-pending", false, modifier = button, lines = 3) {} }
+                    } else {
+                        SecondaryButton(stringResource(if (ways == StartWays.LogIn) R.string.action_login else R.string.start_account), "start-login", !busy, modifier = button, lines = 3, onClick = actions.onLogin)
                     }
+                } else if (accounts) Box(Modifier.padding(top = 26.dp).fillMaxWidth().heightIn(min = 44.dp).testTag("start-ways"), contentAlignment = Alignment.Center) {
+                    // Without Get started the big button is one of them already: Log in stands under Sync my devices.
+                    if (ways == StartWays.SyncAndLogIn) QuietLink(stringResource(R.string.action_login), "start-login", !busy, actions.onLogin)
                 }
                 // @feature:sync.start
                 // Delete only for kept tasks that will never come back here (they can't be read

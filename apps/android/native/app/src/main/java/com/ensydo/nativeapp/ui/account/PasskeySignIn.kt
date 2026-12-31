@@ -3,19 +3,6 @@ package com.ensydo.nativeapp.ui.account
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.ui.SecondaryButton
-
-/**
- * The sign-in sheet's "Log in with a passkey" (the web's LoginScreen): no address needed, the
- * system's sheet offers this phone's passkeys for the server. It unlocks too, where the passkey can
- * (its PRF output opens the data).
- */
-// @feature:account.login-passkey
-// @feature:account.unlock-passkey
-@Composable
-internal fun PasskeySignInButton(enabled: Boolean, onClick: () -> Unit) {
-    SecondaryButton(stringResource(R.string.login_passkey), "signin-passkey", enabled = enabled, lines = 2, onClick = onClick)
-}
 
 /** A passkey's failure on signing in or in a reset, in the web's words; null for the other codes. */
 @Composable

@@ -29,7 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** The first screen without an account (the web's): Get started (this device only), Sync my devices, Log in. */
+/** The first screen without an account: Get started (this device only), or an account. */
 class StartScreenTest : NotesComposeTest() {
     private val taps = mutableListOf<String>()
     private val actions = StartActions(onStart = { taps += "start" }, onSync = { taps += "sync" }, onLogin = { taps += "login" }, onRestore = { taps += "restore" })
@@ -39,8 +39,8 @@ class StartScreenTest : NotesComposeTest() {
     @Test
     fun eachWayInHandsOnItsTap() {
         rule.setContent { EnsydoTheme { StartScreen(busy = false, error = null, actions = actions) } }
-        for (tag in listOf("start-go", "start-create", "start-login", "start-restore")) rule.onNodeWithTag(tag).performClick()
-        assertEquals(listOf("start", "sync", "login", "restore"), taps)
+        for (tag in listOf("start-go", "start-login", "start-restore")) rule.onNodeWithTag(tag).performClick()
+        assertEquals(listOf("start", "login", "restore"), taps)
     }
 
     // @feature:onboarding.local-mode
@@ -94,15 +94,15 @@ class StartScreenTest : NotesComposeTest() {
         assertEquals(listOf("start"), taps)
     }
 
-    // Over a kept local profile both ways with an account are offered, a restore isn't: it would
+    // Over a kept local profile an account is offered, a restore isn't: it would
     // make a second profile over it.
     // @feature:onboarding.start-choice
     @Test
-    fun aKeptProfileOffersBothWaysWithAnAccount() {
+    fun aKeptProfileOffersAnAccountButNoRestore() {
         rule.setContent { EnsydoTheme { StartScreen(busy = false, error = null, actions = actions, local = true, accounts = true, ways = StartWays.SyncAndLogIn, kept = true) } }
         assertEquals(0, rule.onAllNodesWithTag("start-restore").fetchSemanticsNodes().size)
-        for (tag in listOf("start-create", "start-login")) rule.onNodeWithTag(tag).performClick()
-        assertEquals(listOf("sync", "login"), taps)
+        rule.onNodeWithTag("start-login").performClick()
+        assertEquals(listOf("login"), taps)
     }
 
     /** A profile's tasks kept aside by Start syncing: no backup restored over them, only Get started back or their Delete. */
@@ -218,17 +218,17 @@ class StartScreenTest : NotesComposeTest() {
         assertEquals(listOf("login"), taps)
     }
 
-    // The same with Get started: the quiet row says it.
+    // The same with Get started: one button for an account, whether it's made or logged in to.
     // @feature:onboarding.local-mode
     @Test
-    fun withGetStartedTheRowFollowsTheServer() {
+    fun withGetStartedOneButtonFollowsTheServer() {
         var ways by mutableStateOf<StartWays?>(null)
         rule.setContent { EnsydoTheme { StartScreen(busy = false, error = null, actions = actions, local = true, ways = ways) } }
         assertEquals(emptyList<String>(), waysShown())
         ways = StartWays.SyncAndLogIn
-        assertEquals(listOf("start-create:Sync my devices", "start-login:Log in"), waysShown())
+        assertEquals(listOf("start-login:Log in or create an account"), waysShown())
         ways = StartWays.LogInOrSignUp
-        assertEquals(listOf("start-login:Log in or sign up"), waysShown())
+        assertEquals(listOf("start-login:Log in or create an account"), waysShown())
         rule.onNode(hasTestTag("start-login") and inSight).performClick()
         ways = StartWays.LogIn
         assertEquals(listOf("start-login:Log in"), waysShown())
@@ -348,18 +348,18 @@ class StartScreenTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { StartScreen(busy = false, error = "back", actions = actions) } }
         val config = rule.onNodeWithTag("start-error").fetchSemanticsNode().config
         assertTrue(config.contains(SemanticsProperties.LiveRegion))
-        rule.onNodeWithTag("start-create").assertExists()
+        rule.onNodeWithTag("start-login").assertExists()
         rule.onAllNodes(androidx.compose.ui.test.hasText("·")).assertCountEquals(0)
     }
 
-    // German at the largest letters on a small phone: the links go under each other, whole.
+    // German at the largest letters on a small phone: the buttons and the line between them are whole.
     // @feature:onboarding.start-choice
     @Test
     @Config(qualifiers = "de-w360dp-h640dp-xhdpi")
-    fun theLinksAreWholeInGermanAtTheLargestLetters() {
+    fun theButtonsAreWholeInGermanAtTheLargestLetters() {
         org.robolectric.RuntimeEnvironment.setFontScale(2f)
         rule.setContent { EnsydoTheme { StartScreen(busy = false, error = null, actions = actions) } }
-        for (tag in listOf("start-create", "start-login")) {
+        for (tag in listOf("start-go", "start-fine", "start-login")) {
             val texts = mutableListOf<TextLayoutResult>()
             val link = rule.onNodeWithTag(tag)
             link.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(texts) }
