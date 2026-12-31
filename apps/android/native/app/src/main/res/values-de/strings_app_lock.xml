@@ -8,7 +8,7 @@
     <string name="app_lock_after_desc">Wie lange, nachdem du die App verlassen hast. Nach einem Neustart des Handys oder der App fragt sie immer.</string>
     <string name="app_lock_at_once">Sofort</string>
     <string name="app_lock_hour">Nach 1 Stunde</string>
-    <string name="app_lock_shows">Aufgaben in Benachrichtigungen und im Widget zeigen</string>
+    <string name="app_lock_shows">Aufgaben in Benachrichtigungen und im Widget anzeigen</string>
     <string name="app_lock_shows_desc">Aus: Eine Erinnerung sagt nur, dass es eine gibt, und das Widget bleibt leer.</string>
     <string name="app_lock_note">Für den Fall, dass jemand anderes dein entsperrtes Handy in der Hand hat. Wer die PIN kennt oder wessen Fingerabdruck oder Gesicht darauf gespeichert ist, kann auch Ensydo öffnen. Dateien, die du in Downloads speicherst, teilst oder in einer anderen App öffnest, sind nicht geschützt, und der Benachrichtigungsverlauf von Android kann ältere Titel behalten. Deine Aufgaben sind auf diesem Handy mit und ohne Sperre verschlüsselt.</string>
     <string name="app_lock_note_screenshots">Solange sie an ist, kannst du von Ensydo keine Screenshots machen.</string>
