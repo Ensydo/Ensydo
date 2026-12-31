@@ -340,8 +340,14 @@ export class RandomUser {
     this.#told(abandoned ? 'type a new task and leave it' : 'add', title);
     // (A phone shows it as a card or, where the card doesn't fit, as a sheet.)
     const card = page.locator('[data-testid=new-task-card], [data-testid=new-task-sheet]');
+    let over: Known | undefined;
     if (this.#phone) await this.#press(page.getByTestId('fab-add'));
-    else await page.keyboard.press('t');
+    else {
+      const row = page.locator('main [data-testid=task]:hover').getByTestId('task-title');
+      const [title] = await row.allInnerTexts();
+      over = this.#tasks.get(title?.trim() ?? '');
+      await page.keyboard.press('t');
+    }
     await this.#sees("the new task's card", () => expect(card).toBeVisible({ timeout: SHOWS }));
     const field = card.getByLabel('Title');
     await field.fill(title, { timeout: PRESS });
@@ -350,8 +356,9 @@ export class RandomUser {
     await field.press('Enter');
     const list = this.#lists.includes(this.#at!) ? this.#at! : 'Inbox';
     // (A phone's + adds to the section in sight, `t` to the one worked in last.)
-    // (Added in one of these it's for a day.)
-    const day = { Today: localDay(0), Upcoming: localDay(1) }[this.#at!] ?? null;
+    // (Added in one of these it's for a day: `t` below the open task under the pointer, for its.)
+    const first = { Today: localDay(0), Upcoming: localDay(1) }[this.#at!];
+    const day = first ? ((over?.done ? null : over?.day) ?? first) : null;
     this.#change(() => this.#new(title, { list, section: undefined, day }));
   };
 
@@ -728,6 +735,9 @@ export class RandomUser {
     const high = page.viewportSize()!.height;
     if (!a || !b || [a, b].some((r) => r.y < 80 || r.y + r.height > high - 120))
       throw new Missed('two rows on the screen');
+    // (A finger here goes up or down only. Beside each other on a board it stays where it is, and a
+    // finger held still picks the row.)
+    if (this.#phone && Math.abs(a.x - b.x) > a.width / 2) throw new Missed('two rows in a column');
     const below = b.y > a.y;
     this.#told('drag', what, below ? 'below' : 'above', onto);
     this.#moved = [what, ...this.#under(what)];
