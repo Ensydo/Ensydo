@@ -299,7 +299,7 @@ export async function openDrawing(owner: Owner, a: Attachment | null, readOnly =
     await open.keep(out);
   }
   if (kept) await open.closed();
-  const up = await deliver(engine, open.key, { direct: { fresh: !a, json: out, p, kept } });
+  const up = await deliver(engine, open.key, { direct: { json: out, p, kept } });
   if (!kept) await open.closed(up);
 }
 
@@ -349,10 +349,7 @@ const sending = new Set<string>();
 async function deliver(
   engine: SyncEngine,
   key: string,
-  {
-    direct,
-    adopt,
-  }: { direct?: { fresh: boolean; json: string; p: Pending; kept: boolean }; adopt?: Adopt },
+  { direct, adopt }: { direct?: { json: string; p: Pending; kept: boolean }; adopt?: Adopt },
 ): Promise<boolean> {
   if (sending.has(key)) return false;
   sending.add(key);
@@ -394,7 +391,7 @@ async function deliver(
         // A newer edit came meanwhile: it goes up next, over this one.
         if (newer) continue;
         app.changed();
-        if (added !== null) tell(engine, p, replaced, !!direct?.fresh);
+        if (added !== null) tell(engine, p, added, replaced.removed);
         return true;
       } catch (err) {
         if (refusedForGood(err)) {
@@ -496,21 +493,14 @@ async function upload(
   return { added, removed, merged: newer.length > 0 };
 }
 
-/** The note once it's up: a new one attached, or an edit saved, with Undo */
-function tell(
-  engine: SyncEngine,
-  p: Pending,
-  { added, removed }: { added: string | null; removed: string[] },
-  fresh: boolean,
-) {
+/**
+ * The note once it's up, as `added`: a new one attached, or an edit saved, with Undo. By what it
+ * replaced, not by who sends it: a sync's resend (sendWaitingDrawings) can be first with one just
+ * saved, and Undo would take a new drawing away.
+ */
+function tell(engine: SyncEngine, p: Pending, added: string, removed: string[]) {
   const { id: ownerId, listId } = p.owner;
-  if (fresh || !added) {
-    feedback.note(m.drawing_attached());
-    // Nothing to undo: the versions it replaced (merged into it) go now. Best effort, as for a
-    // removed file; the sync's sweep (deleteRemovedFiles) deletes what this misses.
-    void Promise.all(removed.map((id) => engine.files.delete(listId, id).catch(() => undefined)));
-    return;
-  }
+  if (!removed.length) return void feedback.note(m.drawing_attached());
   feedback.undoable(
     m.drawing_saved(),
     async () => {

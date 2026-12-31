@@ -304,6 +304,49 @@ describe('a drawing that waits', () => {
     expect(await countWaiting(db)).toBe(0);
   });
 
+  it('is attached, with no Undo that takes it away, when a sync sends it first', async () => {
+    const put = engine.files.put.bind(engine.files);
+    let go!: () => void;
+    const held = new Promise<void>((resolve) => (go = resolve));
+    const uploading = vi.fn();
+    vi.spyOn(engine.files, 'put').mockImplementation(async (...a) => {
+      uploading();
+      await held;
+      return put(...a);
+    });
+    // Just saved and kept, the editor's own row about to go: a sync comes in before it's sent.
+    const drop = db.drafts.delete.bind(db.drafts);
+    let sync: Promise<void> | undefined;
+    vi.spyOn(db.drafts, 'delete').mockImplementation((key) =>
+      drop(key).then(async () => {
+        sync ??= sendWaitingDrawings(never);
+        await vi.waitFor(() => expect(uploading).toHaveBeenCalled());
+      }),
+    );
+    await openDrawing(owner(), null);
+    expect(said).toEqual([]);
+    go();
+    await sync;
+    expect(await filesOf(task)).toHaveLength(1);
+    expect(said).toEqual(['Drawing attached']);
+    expect(undos).toEqual([]);
+  });
+
+  it('is attached after a restart too, and an edit of it saved, with Undo', async () => {
+    await drawOffline();
+    restart();
+    said.length = 0;
+    await sendWaitingDrawings(never);
+    expect(said).toEqual(['Drawing attached']);
+    expect(undos).toEqual([]);
+    const p = (await engine.storage.get(task))?.payload;
+    const [first] = attachmentsOf(p?.type === 'item' ? p.fields.attachments : undefined);
+    editor.edit = async (_n, json) => (await json, 'square');
+    await openDrawing(owner(), first!);
+    expect(said).toEqual(['Drawing attached', 'Drawing saved']);
+    expect(undos).toHaveLength(1);
+  });
+
   it("isn't sent anymore once another account is open", async () => {
     await drawOffline();
     const other = new EnsydoDb(`waiting-${n++}`);
