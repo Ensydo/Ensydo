@@ -2279,6 +2279,39 @@ nonisolated final class TourTests: XCTestCase {
     look(1.2)
   }
 
+  // @feature:tasks.date-picker-type
+  @MainActor func testTypedDateAndTheSheetsEnd() {
+    let app = launch(
+      "-demo", "YES", "-card", "Order internet for the new flat", "-when", "main")
+    let more = app.buttons["when more"]
+    let words = app.textFields["when-type"]
+    let chip = app.buttons["when"].firstMatch
+    func type(_ date: String) {
+      see(more, "the small When")
+      words.tap()
+      words.typeText(date)
+      see(app.buttons["when-typed"], "what it reads as")
+      look(1)
+    }
+
+    // Pulled down with a date in its field: it's as it was.
+    type("someday")
+    closeSheet(app, "When")
+    see(chip, "the task's date")
+    XCTAssertFalse(chip.label.contains("Someday"), "pulled down it's set")
+
+    // A tap beside the sheet sets it.
+    chip.tap()
+    type("someday")
+    app.windows.firstMatch.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.1)).tap()
+    XCTAssert(more.waitForNonExistence(timeout: 15), "a tap beside it leaves When open")
+    let someday = NSPredicate(format: "label CONTAINS 'Someday'")
+    XCTAssertEqual(
+      XCTWaiter().wait(for: [expectation(for: someday, evaluatedWith: chip)], timeout: 15),
+      .completed, "the typed date is gone")
+    look(1.2)
+  }
+
   // @feature:tasks.duration
   // @feature:reminders.set
   @MainActor func testLengthAndOwnReminder() {

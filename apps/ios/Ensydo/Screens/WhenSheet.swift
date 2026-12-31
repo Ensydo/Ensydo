@@ -42,6 +42,8 @@ struct WhenSheet: View {
     ) {
       content($0)
     }
+    // It goes on with the task: a date typed by then is meant. Pulled down it isn't.
+    .background(TapBeside { typed.take(edit) })
   }
 
   private var deadline: DateFact? { dates.chip?.deadline }
