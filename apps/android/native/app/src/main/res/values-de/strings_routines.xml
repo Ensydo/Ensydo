@@ -26,15 +26,15 @@
     </plurals>
     <plurals name="often_at_most_day">
         <item quantity="one">Höchstens einmal am Tag</item>
-        <item quantity="other">Höchstens %1$d am Tag</item>
+        <item quantity="other">Höchstens %1$d-mal am Tag</item>
     </plurals>
     <plurals name="often_at_most_week">
         <item quantity="one">Höchstens einmal pro Woche</item>
-        <item quantity="other">Höchstens %1$d pro Woche</item>
+        <item quantity="other">Höchstens %1$d-mal pro Woche</item>
     </plurals>
     <plurals name="often_at_most_month">
         <item quantity="one">Höchstens einmal im Monat</item>
-        <item quantity="other">Höchstens %1$d im Monat</item>
+        <item quantity="other">Höchstens %1$d-mal im Monat</item>
     </plurals>
     <string name="often_weekdays">An Werktagen</string>
     <string name="often_every_week">Jede Woche</string>
@@ -128,7 +128,7 @@
     <string name="routine_card_at_most">Höchstens %1$s %2$s</string>
     <string name="routine_card_per_day">am Tag</string>
     <string name="routine_card_per_week">pro Woche</string>
-    <string name="routine_card_per_month">pro Monat</string>
+    <string name="routine_card_per_month">im Monat</string>
     <string name="often_few_days">Alle paar Tage</string>
     <!-- Checking in (RoutineAsk.svelte, RoutineAmount.svelte, HabitDetail.svelte) -->
     <string name="routine_card_slip_log">Ausrutscher eintragen</string>
@@ -152,7 +152,7 @@
     <string name="routine_card_amount">Menge</string>
     <string name="routine_card_less">%1$s weniger</string>
     <string name="routine_card_more">%1$s mehr</string>
-    <string name="habit_remove_one">Einmal weniger</string>
+    <string name="habit_remove_one">Eins weniger</string>
     <string name="habit_one_more">Einmal mehr</string>
     <string name="habit_skip_day">Tag aussetzen</string>
     <string name="habit_unskip_day">Nicht aussetzen</string>
@@ -182,8 +182,8 @@
     <string name="toast_habit_archived">„%1$s“ archiviert</string>
     <string name="toast_habit_deleted">„%1$s“ gelöscht</string>
     <string name="change_not_saved">Deine letzte Änderung wurde nicht gespeichert.</string>
-    <string name="change_not_saved_full">Auf diesem Gerät ist kein Platz mehr. Mach etwas frei und versuch es dann noch mal.</string>
-    <string name="change_not_saved_retry">Lade die App neu und versuch es dann noch mal.</string>
+    <string name="change_not_saved_full">Auf diesem Gerät ist kein Platz mehr. Mach etwas frei und versuch es dann noch einmal.</string>
+    <string name="change_not_saved_retry">Lade die App neu und versuch es dann noch einmal.</string>
     <string name="habit_new">Neue Routine</string>
     <string name="habit_edit">Routine bearbeiten</string>
     <string name="habit_create">Routine erstellen</string>
@@ -246,9 +246,9 @@
     <string name="routines_legend">Was die Zeichen bedeuten</string>
     <string name="routines_legend_days">Tage</string>
     <string name="routines_legend_done">Erledigt</string>
-    <string name="routines_legend_partial">Teilweise: das Tortenstück zeigt, wie weit (2 von 3)</string>
+    <string name="routines_legend_partial">Teilweise: Das Tortenstück zeigt, wie weit (2 von 3)</string>
     <string name="routines_legend_missed">Nicht erledigt</string>
-    <string name="routines_legend_skipped">Übersprungen</string>
+    <string name="routines_legend_skipped">Ausgesetzt</string>
     <string name="routines_legend_off">An dem Tag nicht fällig</string>
     <string name="routines_legend_today">Heute</string>
     <string name="routines_legend_avoid">Aufhören</string>
@@ -267,5 +267,5 @@
     <string name="routine_layer_fold">%1$s zuklappen</string>
     <string name="routine_layer_unfold">%1$s aufklappen</string>
     <!-- A routine's change (a check-in, edit, archive, move or share) that can't be saved yet: whose list the routine is in isn't known while the stored lists can't be read. -->
-    <string name="routine_not_saved_yet">Das lässt sich gerade nicht speichern. Versuch es gleich noch mal.</string>
+    <string name="routine_not_saved_yet">Das lässt sich gerade nicht speichern. Versuch es gleich noch einmal.</string>
 </resources>

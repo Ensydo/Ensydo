@@ -2,7 +2,7 @@
 <!-- Settings › Import (fYlVvK8D): the web's import_* messages (apps/web/messages/de.json). -->
 <resources>
     <string name="import_pasted">Text oder Markdown</string>
-    <string name="import_pasted_desc">Füge eine Liste aus Notizen, Notion, Obsidian, einer E-Mail… ein: eine Aufgabe pro Zeile. Einrücken für Unteraufgaben, - [ ] und - [x] für offen und erledigt, # Überschriften für Abschnitte. Daten, #Tags und !Priorität gehen wie beim schnellen Hinzufügen.</string>
+    <string name="import_pasted_desc">Füge eine Liste aus Notizen, Notion, Obsidian, einer E-Mail… ein: eine Aufgabe pro Zeile. Einrücken für Unteraufgaben, - [ ] und - [x] für offen und erledigt, # Überschriften für Abschnitte. Datumsangaben, #Tags und !Priorität gehen wie beim schnellen Hinzufügen.</string>
     <string name="import_pasted_placeholder">Hier einfügen</string>
     <plurals name="import_pasted_found">
         <item quantity="one">%d Aufgabe</item>

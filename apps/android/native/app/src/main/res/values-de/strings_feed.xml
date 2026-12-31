@@ -44,8 +44,8 @@
     <string name="history_set_checklist">Checkliste geändert</string>
     <string name="history_set_attachments">Anhänge geändert</string>
     <string name="history_changed">Geändert</string>
-    <string name="history_none">keins</string>
-    <string name="history_another_list">eine andere Liste</string>
+    <string name="history_none">ohne</string>
+    <string name="history_another_list">einer anderen Liste</string>
     <string name="history_gone_task">Eine gelöschte Aufgabe</string>
     <string name="history_gone_list">Eine gelöschte Liste</string>
     <string name="history_show_more">Mehr zeigen</string>

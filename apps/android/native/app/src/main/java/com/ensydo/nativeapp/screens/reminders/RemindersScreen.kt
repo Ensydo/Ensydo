@@ -472,8 +472,8 @@ private fun When(time: String, rest: String?, fresh: Boolean, modifier: Modifier
 private fun whyText(why: MissedWhy?): String? {
     val words = currentRowWords()
     return when (why) {
-        is MissedWhy.Starts -> stringResource(R.string.reminders_starts, words.due(why.day))
-        is MissedWhy.Deadline -> stringResource(R.string.deadline_label, words.due(why.day))
+        is MissedWhy.Starts -> stringResource(R.string.reminders_starts, words.dueInText(why.day))
+        is MissedWhy.Deadline -> stringResource(R.string.deadline_label, words.dueInText(why.day))
         MissedWhy.Routine -> stringResource(R.string.reminders_habit_open_short)
         null -> null
     }

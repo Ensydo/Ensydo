@@ -102,7 +102,7 @@ fun undoText(t: UndoToast): String? {
             t.name.ifEmpty { stringResource(R.string.untitled) },
         )
         // @feature:tasks.reschedule
-        "rescheduled" -> pluralStringResource(R.plurals.toast_rescheduled, t.count, t.count, t.day?.let { currentRowWords().due(it) }.orEmpty())
+        "rescheduled" -> pluralStringResource(R.plurals.toast_rescheduled, t.count, t.count, t.day?.let { currentRowWords().dueInText(it) }.orEmpty())
         "unnested" -> if (one) {
             stringResource(R.string.toast_unnested)
         } else {
@@ -183,7 +183,7 @@ fun undoText(t: UndoToast): String? {
         "templateDeleted" -> stringResource(R.string.toast_template_deleted, t.name.ifEmpty { stringResource(R.string.untitled) })
         "dated" -> stringResource(R.string.batch_date)
         // A drop in a sorted list that took its neighbour's date or priority.
-        "droppedDay" -> t.day?.let { stringResource(R.string.drop_day, currentRowWords().due(it)) } ?: stringResource(R.string.drop_no_date)
+        "droppedDay" -> t.day?.let { stringResource(R.string.drop_day, currentRowWords().dueInText(it)) } ?: stringResource(R.string.drop_no_date)
         "droppedPriority" -> stringResource(R.string.drop_priority, priorityName(t.level))
         // @feature:attachments.remove
         "pictureEdited" -> stringResource(R.string.picture_edited)
@@ -197,7 +197,7 @@ fun undoText(t: UndoToast): String? {
                 false -> stringResource(R.string.drop_not_evening)
                 null -> null
             },
-            t.day?.let { stringResource(R.string.drop_day, currentRowWords().due(it)) },
+            t.day?.let { stringResource(R.string.drop_day, currentRowWords().dueInText(it)) },
         ).joinToString(" · ")
         // A drop in a smart view's board's column: what changed (the web's labels, joined).
         // @feature:views.smart-board
@@ -207,7 +207,7 @@ fun undoText(t: UndoToast): String? {
                 false -> stringResource(R.string.drop_not_evening)
                 null -> null
             },
-            t.day?.let { stringResource(R.string.drop_day, currentRowWords().due(it)) },
+            t.day?.let { stringResource(R.string.drop_day, currentRowWords().dueInText(it)) },
             if (t.noDate) stringResource(R.string.drop_no_date) else null,
             if (t.leveled) stringResource(R.string.drop_priority, priorityName(t.level)) else null,
             t.tag.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.drop_tag, it) },

@@ -131,6 +131,14 @@ internal fun dayLabel(r: Resources, day: LocalDate, days: Long, thisYear: Boolea
     }
 }
 
+/** [dayLabel] inside a sentence ("bis morgen", the web's `dayInText`): German writes heute, morgen and gestern small there. */
+@Composable
+internal fun dayInText(date: String, days: Long, thisYear: Boolean): String {
+    val label = dayLabel(date, days, thisYear)
+    val locale = LocalContext.current.resources.configuration.locales[0]
+    return if (locale.language == "de" && days in -1..1) label.replaceFirstChar { it.lowercase(locale) } else label
+}
+
 /** Log a slip: what it does to the run, then Cancel and Log a slip (the phone stacks them, Log a slip on top). */
 // @feature:habits.slips
 @Composable

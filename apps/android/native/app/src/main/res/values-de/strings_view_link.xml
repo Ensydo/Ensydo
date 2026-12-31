@@ -27,7 +27,7 @@
     <string name="sharelink_off_title">Link ausschalten?</string>
     <string name="sharelink_off_desc">Er funktioniert sofort nicht mehr. Wer ihn geöffnet hat, behält, was er schon gesehen hat.</string>
     <string name="sharelink_off_rekey">Ensydo erstellt einen neuen Schlüssel für „%1$s“, damit der alte Link nichts Neues mehr lesen kann.</string>
-    <string name="sharelink_off_members">%1$s bekommen den neuen Schlüssel bei ihrer nächsten Synchronisierung.</string>
+    <string name="sharelink_off_members">Den neuen Schlüssel gibt es für %1$s bei der nächsten Synchronisierung.</string>
     <string name="sharelink_off_confirm">Ausschalten</string>
     <string name="sharelink_owner_only">Nur wer die Liste besitzt, kann ihn kopieren, ändern oder ausschalten.</string>
     <plurals name="sharelink_opened">
