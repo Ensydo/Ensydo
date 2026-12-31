@@ -75,13 +75,9 @@ extension Session {
 
   /// A task with long notes and a few comments, and the link to one in their middle.
   public func demoCommentLink() async -> URL? {
-    guard let task = await add("Plan the trip to the lake", from: .other) else { return nil }
-    let screen = ScreenModel<TaskCard>(.task(task), hub)
-    let reading = Task { await screen.run() }
+    let stops = (1...12).map { "- Stop \($0): a place to swim and something to eat" }.joined(separator: "\n")
+    guard let (task, screen, reading) = await demoTask("Plan the trip to the lake", stops) else { return nil }
     defer { reading.cancel() }
-    for _ in 0..<200 where screen.shown.model == nil { try? await Task.sleep(for: .milliseconds(10)) }
-    guard let row = screen.shown.model?.row else { return nil }
-    note(row, (1...12).map { "- Stop \($0): a place to swim and something to eat" }.joined(separator: "\n"), over: "")
     let words = [
       "The train leaves at nine", "Bring the big towel", "We meet at the north gate",
       "Tickets: https://example.com/lake", "Back by eight",
@@ -95,6 +91,48 @@ extension Session {
     guard let card = screen.shown.model, let comment = card.comments.first(where: { $0.body == words[2] })
     else { return nil }
     return URL(string: "https://app.ensydo.com/t/\(card.code)#c-\(comment.code)")
+  }
+
+  /// A task with a diagram in its notes, and one Mermaid can't draw, and the link to it.
+  public func demoDiagramLink() async -> URL? {
+    let notes = """
+      The order of things:
+
+      ```mermaid
+      flowchart TD
+        A[Pack the boxes] --> B{Van booked?}
+        B -->|Yes| C[Load it]
+        B -->|No| D[Ask Tom]
+        D --> C
+        C --> E[Hand over the keys]
+      ```
+
+      And one with a mistake:
+
+      ```mermaid
+      flowchart TD
+        A[Never closed --> B
+      ```
+      """
+    guard let (_, screen, reading) = await demoTask("Plan the moving day", notes) else { return nil }
+    defer { reading.cancel() }
+    return (screen.shown.model?.code).flatMap { URL(string: "https://app.ensydo.com/t/\($0)") }
+  }
+
+  /// A task with notes, its card being read until `reading` is cancelled.
+  private func demoTask(_ title: String, _ notes: String) async
+    -> (id: String, screen: ScreenModel<TaskCard>, reading: Task<Void, Never>)?
+  {
+    guard let task = await add(title, from: .other) else { return nil }
+    let screen = ScreenModel<TaskCard>(.task(task), hub)
+    let reading = Task { await screen.run() }
+    for _ in 0..<200 where screen.shown.model == nil { try? await Task.sleep(for: .milliseconds(10)) }
+    guard let row = screen.shown.model?.row else {
+      reading.cancel()
+      return nil
+    }
+    note(row, notes, over: "")
+    return (task, screen, reading)
   }
 
   /// A few routines with some days behind them, one of each kind and one counted in pages.
