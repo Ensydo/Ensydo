@@ -94,6 +94,13 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
                         ui.describe = System.nanoTime()
                     }
                 }
+                // @feature:lists.shopping
+                ui.setShopping?.takeIf { list != null && !list.archived && (list.shopping || !list.notebook) }?.let { set ->
+                    ShoppingListRow(list?.shopping == true) { on ->
+                        ui.headerMenu = null
+                        set(on)
+                    }
+                }
             },
             {
                 // Share… (the web's list ⋯): inviting people to it; in a local profile, why that needs sync.

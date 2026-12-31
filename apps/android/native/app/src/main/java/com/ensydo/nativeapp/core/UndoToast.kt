@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `wontDo`, `trashed`, `moved`, `restoredToInbox`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `sectionDeleted`, `templateSaved`, `templateDeleted`, `filterDeleted`, `droppedDay`, `droppedPriority`, `droppedColumn`, `tagRenamed`, `tagRemoved`, `taskMade`, `routineMade` or the shell's `commentDeleted`, `commentGone`, `checklistDeleted`, `exportFailed`, `calendarRemoved`, `attachmentRemoved`, `pictureEdited`, `drawingSaved`, `attachFailed`, `linkCopied`, `linkUnknown`, `trashEmptied`, `notSaved`, `notSavedFull`, `startHidden`, `startDone` and `startLater`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `restoredToInbox`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `shopping`, `sectionDeleted`, `templateSaved`, `templateDeleted`, `filterDeleted`, `droppedDay`, `droppedPriority`, `droppedColumn`, `tagRenamed`, `tagRemoved`, `taskMade`, `routineMade` or the shell's `commentDeleted`, `commentGone`, `checklistDeleted`, `exportFailed`, `calendarRemoved`, `attachmentRemoved`, `pictureEdited`, `drawingSaved`, `attachFailed`, `linkCopied`, `linkUnknown`, `trashEmptied`, `notSaved`, `notSavedFull`, `startHidden`, `startDone` and `startLater`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */
@@ -33,6 +33,8 @@ data class UndoToast(
     val name: String = "",
     /** Archived, or taken out of the archive. */
     val archived: Boolean = false,
+    /** A list became a shopping list, or stopped being one (`shopping`). */
+    val turnedOn: Boolean = false,
     /** A list's Delete took the lists inside it along (`listTrashed`). */
     val inside: Boolean = false,
     /** The date a drop took from its neighbour (`droppedDay`); none: no date. */
@@ -117,6 +119,7 @@ data class UndoToast(
                 filesLeft = t.optBoolean("filesLeft"),
                 name = t.optString("name"),
                 archived = t.optBoolean("archived"),
+                turnedOn = t.optBoolean("on"),
                 inside = t.optBoolean("inside"),
                 day = t.optJSONObject("day")?.let(TaskRow::date),
                 level = t.optInt("level"),

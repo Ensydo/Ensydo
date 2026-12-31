@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Eine Einkaufsliste: die Meldungen des Webs gleichen Namens. -->
+<resources>
+    <string name="shopping_list">Einkaufsliste</string>
+    <string name="toast_shopping_on">Einkaufsliste an</string>
+    <string name="toast_shopping_off">Einkaufsliste aus</string>
+    <string name="often_bought">Das kaufst du oft</string>
+    <string name="often_bought_add">%1$s wieder hinzufügen</string>
+</resources>

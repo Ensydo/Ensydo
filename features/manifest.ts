@@ -244,7 +244,7 @@ export const FEATURES: Feature[] = [
   { id: 'lists.notifications', title: 'Per-list notification choice for shared activity', web: 'done', android: 'done', ios: 'done' },
   { id: 'lists.progress', title: 'List progress pie and task counts in the sidebar', web: 'done', android: 'done', ios: 'done' },
   { id: 'lists.reorder', title: 'Reorder lists in the sidebar by dragging', web: 'done', android: 'done', ios: 'done' },
-  { id: 'lists.shopping', title: 'Shopping list: what you add goes under its group of the shop, moves are remembered, often bought again with one tap', web: 'done', android: 'gap:MwduwHc4', ios: 'gap:MwduwHc4' },
+  { id: 'lists.shopping', title: 'Shopping list: what you add goes under its group of the shop, moves are remembered, often bought again with one tap', web: 'done', android: 'done', ios: 'gap:MwduwHc4' },
   { id: 'notes.add', title: 'Add a note (an item without checkbox or dates) with N or note:', web: 'done', android: 'done', ios: 'done' },
   { id: 'notes.list-description', title: 'Write a description for a list or saved filter', web: 'done', android: 'done', ios: 'done' },
   { id: 'notes.notebook', title: 'Notebook layout: each note is a page with its own tasks', web: 'done', android: 'done', ios: 'done' },

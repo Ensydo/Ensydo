@@ -41,6 +41,17 @@ import org.robolectric.annotation.Config
 class UndoToastTest : NotesComposeTest() {
     private fun parse(toast: String) = UndoToast.parse(JSONObject("""{"undo":7,"toast":$toast}"""))!!
 
+    // @feature:lists.shopping
+    @Test
+    fun aShoppingListsToastSaysOnOrOff() {
+        var t by mutableStateOf(parse("""{"kind":"shopping","name":"Food","on":true}"""))
+        rule.setContent { EnsydoTheme { Text(undoText(t)!!) } }
+        rule.onNodeWithText("Shopping list on").assertExists()
+        t = parse("""{"kind":"shopping","name":"Food","on":false}""")
+        rule.waitForIdle()
+        rule.onNodeWithText("Shopping list off").assertExists()
+    }
+
     // Only an Undo's own end answers it: another batch call ending meanwhile doesn't (YAFjltcK).
     // @feature:tasks.undo
     @Test

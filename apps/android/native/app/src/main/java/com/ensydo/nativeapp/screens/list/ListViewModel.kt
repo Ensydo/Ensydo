@@ -107,6 +107,11 @@ class ListViewModel(
         setLook(look.copy(columnWidth = w))
     }
 
+    /** The view it had before it became a shopping list, and whether the core's model says it's one by now. */
+    private data class Regrouped(val before: ViewConfig, val set: ViewConfig, val seen: Boolean = false)
+
+    private val regrouped = AtomicReference<Regrouped?>(null)
+
     init {
         // Past midnight, the core works the list out again: its routines check in on the new day.
         viewModelScope.tickAtDayEnd(screens, _state.map { (it as? ScreenState.Ready)?.model?.nextDayAt })
@@ -217,6 +222,7 @@ class ListViewModel(
                 else -> ScreenState.Ready(ListModel.parse(requireNotNull(json))).also {
                     StartMarks.mark("model")
                     isBoard?.value = it.model.board
+                    shoppingSeen(it.model)
                     // The core applies the width the drag ended on: the columns follow its model again.
                     _columnWidth.compareAndSet(it.model.options.columnWidth, null)
                     // A whole model: the core didn't have the window (it opened anew, or the ask
@@ -303,6 +309,36 @@ class ListViewModel(
         val look = _look.value ?: return
         val shown = (_state.value as? ScreenState.Ready)?.model?.let { look.shownAs(it.board, it.notebook) } ?: look
         setLook(shown.copy(view = view))
+    }
+
+    /**
+     * ⋮'s Shopping list. Its groups are sections, so a list grouped another way shows its
+     * sections from now on; its Undo puts the earlier view back ([shoppingSeen]).
+     */
+    // @feature:lists.shopping
+    fun setShopping(on: Boolean) {
+        val view = (_state.value as? ScreenState.Ready)?.model?.options?.view
+        regrouped.set(null)
+        if (on && view != null && view.group != SECTIONS) {
+            val set = view.copy(group = SECTIONS)
+            regrouped.set(Regrouped(view, set))
+            setView(set)
+        }
+        lists("setShopping") { put("id", listId).put("on", on) }
+    }
+
+    /** One of "You often buy": on the list again, under its group. */
+    // @feature:lists.shopping
+    fun buyAgain(title: String) = lists("buyAgain") { put("list", listId).put("title", title) }
+
+    /** The core's model says whether it's a shopping list: no longer one, it's grouped as before, unless that was changed since. */
+    private fun shoppingSeen(model: ListModel) {
+        val r = regrouped.get() ?: return
+        if (model.shopping) {
+            regrouped.compareAndSet(r, r.copy(seen = true))
+        } else if (r.seen && regrouped.compareAndSet(r, null) && model.options.view == r.set) {
+            setView(r.before)
+        }
     }
 
     /** A section heading's ⋯ Rename: the core's `lists` `renameSection` (it trims). */
@@ -449,3 +485,6 @@ private const val WIDE = 4 * AROUND
 /** How many parents up [ListViewModel.unfoldFor] looks, and how long it waits for each one's card. */
 private const val MAX_DEPTH = 32
 private const val PARENT_MS = 2000L
+
+/** The grouping by the list's own sections (the core's `Grouping`). */
+private const val SECTIONS = "section"

@@ -163,6 +163,8 @@ fun undoText(t: UndoToast): String? {
             if (t.inside) R.string.toast_list_trashed_inside else R.string.toast_list_trashed,
             t.name.ifEmpty { stringResource(R.string.untitled) },
         )
+        // @feature:lists.shopping
+        "shopping" -> stringResource(if (t.turnedOn) R.string.toast_shopping_on else R.string.toast_shopping_off)
         "sectionDeleted" -> stringResource(R.string.toast_section_deleted)
         // How many open tasks came along; a second line for what stayed in the original (`list_duplicated_left`).
         "listDuplicated" -> {
