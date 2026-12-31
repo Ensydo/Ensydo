@@ -57,7 +57,7 @@ class MoveInWork(c: Context, params: WorkerParameters) : Worker(c, params) {
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_ERROR)
             .setContentIntent(Notices.open(c, TAG.hashCode()))
-        NoticeGroup.post(c, TAG, ID, b)
+        NoticeGroup.post(c, TAG, ID, b, plain = true)
         return Result.failure()
     }
 
