@@ -19,9 +19,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +49,8 @@ import com.ensydo.nativeapp.ui.OutlinedButton
 import com.ensydo.nativeapp.ui.OutlinedIconButton
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalSheetBeside
+import com.ensydo.nativeapp.ui.LocalSheetStays
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetDone
@@ -213,6 +218,8 @@ internal fun Face(a: PersonAvatar?, c: EnsydoColors, size: Dp = 28.dp) {
 private fun Amount(d: RoutineDayModel, onTap: (Tap) -> Unit) {
     val c = LocalColors.current
     val stepWords = if (d.field) amountText(d.step, d.unit) else null
+    // Skipping the day drops what's typed: else Done would count it after all.
+    var dropped by remember { mutableIntStateOf(0) }
     Column(Modifier.testTag("routine-amount"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val less = stepWords?.let { stringResource(R.string.routine_card_less, it) } ?: stringResource(R.string.habit_remove_one)
@@ -238,12 +245,12 @@ private fun Amount(d: RoutineDayModel, onTap: (Tap) -> Unit) {
                     ) { Text("+" + num(n)) }
                 }
             }
-            AmountField(d, onTap)
+            AmountField(d, dropped, onTap)
         }
         if (d.canAll) {
             ButtonRow(Modifier.fillMaxWidth(), gap = 4.dp) {
                 if (d.canSkipDay) {
-                    TextButton({ onTap(Taps.skipDay()) }) {
+                    TextButton({ dropped++; onTap(Taps.skipDay()) }, Modifier.testTag("routine-skip-day")) {
                         Text(stringResource(if (d.skipped) R.string.habit_unskip_day else R.string.habit_skip_day), color = c.mutedForeground)
                     }
                 }
@@ -264,18 +271,28 @@ private fun Amount(d: RoutineDayModel, onTap: (Tap) -> Unit) {
 internal fun amountOf(typed: String, comma: Boolean): Double? =
     typed.trim().let { if (comma) it.replace(',', '.') else it }.toDoubleOrNull()
 
-/** "Amount [  20 ] pages": what's typed goes in on Done or leaving the field. */
+/**
+ * "Amount [  20 ] pages": what's typed goes in on Done, leaving the field or a tap beside the sheet; back, a
+ * swipe down and [dropped] (counted up) forget it.
+ */
 @Composable
-private fun AmountField(d: RoutineDayModel, onTap: (Tap) -> Unit) {
+private fun AmountField(d: RoutineDayModel, dropped: Int, onTap: (Tap) -> Unit) {
     val c = LocalColors.current
     val locale = LocalConfiguration.current.locales[0]
     val comma = remember(locale) { DecimalFormatSymbols.getInstance(locale).decimalSeparator == ',' }
     fun shown(n: Double) = num(n).let { if (comma) it.replace('.', ',') else it }
     // What's typed; back to the day's amount whenever that changes.
-    var typed by remember(d.amount) { mutableStateOf(shown(d.amount)) }
+    var typed by remember(d.amount, dropped) { mutableStateOf(shown(d.amount)) }
     val apply = {
         val n = amountOf(typed, comma)
         if (n != null && n.isFinite() && n != d.amount) onTap(Taps.set(n)) else typed = shown(d.amount)
+    }
+    val stays = LocalSheetStays.current
+    val beside = LocalSheetBeside.current
+    val now by rememberUpdatedState(apply)
+    DisposableEffect(beside) {
+        beside?.value = { now() }
+        onDispose { beside?.value = null }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Txt(stringResource(R.string.routine_card_amount), Type.xs, c.mutedForeground)
@@ -289,7 +306,7 @@ private fun AmountField(d: RoutineDayModel, onTap: (Tap) -> Unit) {
             ime = ImeAction.Done,
             inset = 0.dp,
             modifier = Modifier.weight(1f).onFocusChanged {
-                if (focused && !it.hasFocus) apply()
+                if (focused && !it.hasFocus && stays()) apply()
                 focused = it.hasFocus
             },
             onDone = { apply() },
