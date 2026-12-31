@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import com.ensydo.nativeapp.ui.say
 import com.ensydo.nativeapp.R
 import java.time.LocalDate
 
@@ -51,9 +52,6 @@ private fun dayMoves(r: Resources, view: View, id: String, date: String, moveToD
             true
         }
     }
-
-@Suppress("DEPRECATION") // What left the screen has no node whose live region could say it.
-private fun View.say(words: String) = announceForAccessibility(words)
 
 /** A task's block [b] on [date]: another time, the days beside it, all day, or another end. */
 // @feature:calendar.drag-move
