@@ -173,6 +173,17 @@
     });
   });
 
+  // In view the banner tells it: the push's notification goes, however the app was opened.
+  $effect(() => {
+    const seen = async () => {
+      if (document.visibilityState !== 'visible') return;
+      for (const n of await shownNotices(await serviceWorker(), INVITATION_TAG)) n.close();
+    };
+    void seen();
+    document.addEventListener('visibilitychange', seen);
+    return () => document.removeEventListener('visibilitychange', seen);
+  });
+
   /** An invitation by name, in place of the push's that says only that there is one. */
   async function tellInvitation(inv: (typeof app.invitations)[number]) {
     const pushed = await shownNotices(await serviceWorker(), INVITATION_TAG);

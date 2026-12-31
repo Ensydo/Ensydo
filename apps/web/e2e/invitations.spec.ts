@@ -82,6 +82,57 @@ async function clearName(page: Page) {
   await page.keyboard.press('Escape');
 }
 
+// @feature:share.invitation-notices
+test('a push for a new invitation shows a notification that names nobody', async ({ browser }) => {
+  const { ctx, page } = await device(browser, `e2e-inv-push-${Date.now()}`);
+  const origin = new URL(page.url()).origin;
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  const sw = ctx.serviceWorkers()[0]!;
+  // Headless Chromium can't grant service workers the permission: record what would be shown.
+  await sw.evaluate(() => {
+    const scope = self as unknown as {
+      registration: { showNotification: unknown };
+      shown: unknown[];
+    };
+    scope.shown = [];
+    scope.registration.showNotification = async (title: string, o: NotificationOptions) => {
+      scope.shown.push([title, o.body]);
+    };
+  });
+  const cdp = await ctx.newCDPSession(page);
+  const registration = new Promise<string>((resolve) =>
+    cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => {
+      const r = e.registrations.find((r) => !r.isDeleted);
+      if (r) resolve(r.registrationId);
+    }),
+  );
+  await cdp.send('ServiceWorker.enable');
+  const push = {
+    origin,
+    registrationId: await registration,
+    data: JSON.stringify({ type: 'invitation' }),
+  };
+  const shown = () => sw.evaluate(() => (self as unknown as { shown: unknown[] }).shown);
+
+  // Ensydo is in view: its banner tells it. Then no tab has it open.
+  // (It tells the open tabs to sync, then looks whether one is in view.)
+  await page.evaluate(() => {
+    const w = window as unknown as { pushed: Promise<void> };
+    w.pushed = new Promise((resolve) =>
+      navigator.serviceWorker.addEventListener('message', (e) => {
+        if ((e.data as { type?: string }).type === 'sync') resolve();
+      }),
+    );
+  });
+  await cdp.send('ServiceWorker.deliverPushMessage', push);
+  await page.evaluate(() => (window as unknown as { pushed: Promise<void> }).pushed);
+  await page.goto('about:blank');
+  expect(await shown()).toEqual([]);
+  await cdp.send('ServiceWorker.deliverPushMessage', push);
+  await expect.poll(shown).toEqual([['New invitation', "Open Ensydo to see who it's from."]]);
+  await ctx.close();
+});
+
 // @feature:share.invitations @feature:share.name-prompt @feature:share.invite
 test('an invitation: a banner arrives live, asks a nameless person for a name, Accept opens the list', async ({
   browser,

@@ -11,7 +11,7 @@ export const INVITATION_TAG = 'invitation';
 export const namedTag = (shareId: string) => `invite:${shareId}`;
 
 /** How long after a hidden tab told by name a push is about the same invitation. */
-const SAME_MS = 60_000;
+const SAME_MS = 15_000;
 
 /** Whether the notification is a hidden tab's by name, shown just now. */
 export function toldByName(n: Pick<Notification, 'tag' | 'data'>, now: number): boolean {
