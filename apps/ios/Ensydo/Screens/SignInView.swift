@@ -13,31 +13,39 @@ struct SignInView: View {
     case mailed
     /// The second step: the authenticator app's code, or a backup code.
     case code(backup: Bool)
-    case forgot, sent
+    case forgot
+    /// The mail is on its way, or `asked` for earlier: its link is pasted here.
+    case sent(asked: Bool)
+    case reset(ResetPage)
     /// The password signed in and opens nothing (`Session.SignIn.needsRecoveryKey`).
     case unlock(reset: Bool)
     /// Another device unlocks this one.
     case link(reset: Bool)
   }
 
-  @Environment(Session.self) private var session
-  @Environment(\.dismiss) private var dismiss
-  @State private var step: Step
-  @State private var form: SignInForm
-  @State private var key = ""
-  @State private var link = ""
-  @State private var problem: String?
+  // Not private: the steps of a reset are in ResetSteps.swift.
+  @Environment(Session.self) var session
+  @Environment(\.dismiss) var dismiss
+  @State var step: Step
+  @State var form: SignInForm
+  @State var key = ""
+  @State var link = ""
+  /// The mailed link that's being followed, and the password to set with it.
+  @State var reset: Reset?
+  @State var newOne = ""
+  @State var problem: String?
   /// Said quietly: why there's no sign-up here, that a new code is on its way.
   @State private var note: String?
   @State private var working = false
   @State private var privacy = false
-  @FocusState private var focus: String?
+  @FocusState var focus: String?
 
   static var firstServer: String { Launch.server ?? "https://app.ensydo.com" }
 
   /// `again`: the account that was open here until its login ended.
   init(signUp: Bool = false, again: Session.Waiting? = nil) {
     _step = State(initialValue: signUp ? .signUp : Self.first(Launch.signIn))
+    _reset = State(initialValue: Launch.sampleReset)
     _form = State(
       initialValue: SignInForm(
         server: again?.server.absoluteString ?? Self.firstServer,
@@ -52,19 +60,22 @@ struct SignInView: View {
     case "invitation": .invitation
     case "code": .code(backup: false)
     case "forgot": .forgot
-    case "sent": .sent
+    case "sent": .sent(asked: false)
+    case "resetkey": .reset(.key)
+    case "startover": .reset(.startOver)
+    case "resetpassword": .reset(.password)
     case "unlock": .unlock(reset: false)
     default: .logIn
     }
   }
 
-  private var server: String { form.server }
-  private var email: String { form.email }
+  var server: String { form.server }
+  var email: String { form.email }
   private var password: String { form.password }
-  private var code: String { form.code }
+  var code: String { form.code }
   private var invitation: Invitation? { form.invitation }
 
-  private var busy: Bool { working || session.signingIn }
+  var busy: Bool { working || session.signingIn }
 
   var body: some View {
     SheetForm(title, close: busy ? nil : { close() }) {
@@ -76,7 +87,8 @@ struct SignInView: View {
         case .mailed: mailed
         case .code(let backup): codes(backup)
         case .forgot: forgot
-        case .sent: sent
+        case .sent(let asked): sent(asked)
+        case .reset(let page): resetting(page)
         case .unlock(let reset): unlock(reset)
         case .link(let reset): LinkStep(back: { go(.unlock(reset: reset)) }, end: ended)
         }
@@ -100,9 +112,10 @@ struct SignInView: View {
         "Create your account"
       }
     case .invitation: "Join with an invitation"
-    case .mailed, .sent: "Check your email"
+    case .mailed, .sent(asked: false): "Check your email"
     case .code(let backup): backup ? "Backup code" : "Enter the code"
-    case .forgot: "Reset your password"
+    case .forgot, .sent(asked: true): "Reset your password"
+    case .reset(let page): title(page)
     case .unlock: "Enter your recovery key"
     case .link: "Unlock with another device"
     }
@@ -111,7 +124,7 @@ struct SignInView: View {
   /// Something of this sign-in is held for its next step.
   private var waits: Bool {
     switch step {
-    case .mailed, .code, .unlock, .link: true
+    case .mailed, .code, .unlock, .link, .reset: true
     case .logIn, .signUp, .invitation, .forgot, .sent: false
     }
   }
@@ -121,16 +134,17 @@ struct SignInView: View {
     dismiss()
   }
 
-  private func go(_ next: Step) {
+  func go(_ next: Step) {
     note = nil
     problem = nil
     step = next
   }
 
-  private func back(to next: Step) {
+  func back(to next: Step) {
     Task { await session.cancelSignIn() }
     form.code = ""
     key = ""
+    forgetReset()
     go(next)
   }
 
@@ -185,8 +199,7 @@ struct SignInView: View {
       VStack(alignment: .leading, spacing: 6) {
         FormField("Password", $form.password, .newPassword, id: "password", focus: $focus)
           .submitLabel(.go).onSubmit(sendSignUp)
-        Text("At least 8 characters. It also unlocks your tasks, so keep it in a password manager.")
-          .type(Typography.xs).foregroundStyle(Tone.mutedForeground)
+        PasswordHint()
       }
       FormError(words: problem)
     }
@@ -285,7 +298,7 @@ struct SignInView: View {
     }
   }
 
-  private static func host(_ server: URL) -> String {
+  static func host(_ server: URL) -> String {
     let host = server.host() ?? ""
     return server.port.map { "\(host):\($0)" } ?? host
   }
@@ -363,16 +376,32 @@ struct SignInView: View {
     }
     FormButton("Send link", busy: busy, action: sendForgot)
       .disabled(!email.contains("@") || Self.url(server) == nil)
-    TextAction("Back to log in") { go(.logIn) }.frame(maxWidth: .infinity)
+    VStack(spacing: 0) {
+      TextAction("I already have the link") { go(.sent(asked: true)) }
+      TextAction("Back to log in") { go(.logIn) }
+    }
+    .frame(maxWidth: .infinity)
   }
 
-  @ViewBuilder private var sent: some View {
-    FormText(
-      "If there’s an account for \(email), a link is on its way. It works once and expires after an hour. Have your recovery key ready when you open it."
-    )
-    FormError(words: problem)
-    FormButton("Back to log in", busy: busy) { go(.logIn) }
-    TextAction("Send it again", action: sendForgot).frame(maxWidth: .infinity)
+  @ViewBuilder private func sent(_ asked: Bool) -> some View {
+    if asked {
+      FormText("Copy the link from the email and paste it here. Have your recovery key ready.")
+    } else {
+      FormText(
+        "If there’s an account for \(email), a link is on its way. It works once and expires after an hour. Copy it and paste it here, with your recovery key ready."
+      )
+    }
+    pasteLink
+    VStack(spacing: 0) {
+      TextAction(asked ? "Send a new link" : "Send it again") {
+        if asked { go(.forgot) } else { sendForgot() }
+      }
+      TextAction("Back to log in") {
+        link = ""
+        go(.logIn)
+      }
+    }
+    .frame(maxWidth: .infinity)
   }
 
   private func sendForgot() {
@@ -382,7 +411,7 @@ struct SignInView: View {
         return problem = String(localized: "Ask your server’s admin to reset it.")
       }
       let end = await session.forgotPassword(server: url, email: email)
-      if let end { problem = words(end) } else { go(.sent) }
+      if let end { problem = words(end) } else { go(.sent(asked: false)) }
     }
   }
 
@@ -406,8 +435,9 @@ struct SignInView: View {
     FormButton("Unlock", busy: busy, action: sendKey).disabled(key.isEmpty)
     WideButton("Unlock with another device", quiet: true) { go(.link(reset: reset)) }
     FormText(
-      "No recovery key and no other device? Then nobody can open your tasks again. On the web you can start over with an empty account."
+      "No recovery key and no other device? Then nobody can open your tasks again. You can reset your password and start over with an empty account."
     )
+    TextAction("Reset your password") { back(to: .forgot) }.frame(maxWidth: .infinity)
   }
 
   private func sendKey() {
@@ -480,11 +510,11 @@ struct SignInView: View {
     return url
   }
 
-  private func words(_ why: String) -> String {
+  func words(_ why: String) -> String {
     switch why {
     case "invalid_credentials", "wrong_password":
       switch step {
-      case .unlock: String(localized: "That isn’t this account’s recovery key.")
+      case .unlock, .reset: String(localized: "That isn’t this account’s recovery key.")
       default: String(localized: "Wrong email or password. Check both, or reset your password.")
       }
     case "wrong_recovery_key": String(localized: "That isn’t this account’s recovery key.")
@@ -492,11 +522,21 @@ struct SignInView: View {
     case "wrong_code":
       switch step {
       case .mailed: String(localized: "That code doesn’t match. Check the newest email from Ensydo.")
-      case .code(backup: true):
+      case .code(backup: true), .reset where reset?.backup == true:
         String(localized: "That backup code doesn’t work: it’s wrong or used already.")
       default: String(localized: "That code doesn’t match. Try the newest one.")
       }
     case "expired": String(localized: "That took too long. Sign in with your password again.")
+    case "code_required" where reset != nil:
+      String(localized: "Two-factor authentication is on: the code from your authenticator app too.")
+    case "invalid_token":
+      String(localized: "This link was used or has expired. Send a new one.")
+    case "keys_changed":
+      String(
+        localized:
+          "Your keys were changed on another device in the meantime. Send yourself a new link.")
+    case "bound" where reset != nil:
+      String(localized: "Your new password is set. Log in with it.")
     case "expired_code", "code_required":
       String(localized: "That code has run out. Send a new one.")
     case "too_many_attempts":
@@ -518,7 +558,10 @@ struct SignInView: View {
     case "password_login_disabled":
       String(localized: "This server doesn’t allow logging in with a password.")
     case "blocked": String(localized: "This account is blocked. Ask the server’s admin.")
-    default: String(localized: "Couldn’t log you in. Try again. (\(why))")
+    default:
+      reset == nil
+        ? String(localized: "Couldn’t log you in. Try again. (\(why))")
+        : String(localized: "That didn’t work. Try again. (\(why))")
     }
   }
 }

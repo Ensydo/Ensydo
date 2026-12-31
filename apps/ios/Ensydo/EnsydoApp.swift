@@ -120,10 +120,20 @@ enum Launch {
   /// `-fresh YES -local YES`: started without an account, no task yet.
   static let local = fresh && UserDefaults.standard.bool(forKey: "local")
   /// `-signin YES`: the welcome page with the sign-in open; `signup`, `mailed`, `code`, `forgot`,
-  /// `sent` and `unlock` open that step of it.
+  /// `sent`, `unlock`, `resetkey`, `startover` and `resetpassword` open that step of it.
   static var signIn: String? {
     started ? nil : UserDefaults.standard.string(forKey: "signin")
   }
+  /// `-signin resetkey`, `startover` and `resetpassword`: a made-up link, for how those steps look.
+  static var sampleReset: SignInView.Reset? {
+    guard let signIn, ["resetkey", "startover", "resetpassword"].contains(signIn) else { return nil }
+    return PasswordReset(
+      text: "https://app.ensydo.com/reset-password#token=none&email=ana@example.com"
+    ).map { SignInView.Reset(link: $0) }
+  }
+  /// `-demo YES -revoked YES`: what a password reset ended besides the other devices' logins.
+  static let sampleRevoked =
+    UserDefaults.standard.bool(forKey: "revoked") ? Revoked(apiKeys: 2, agents: 1, passkeys: 1) : nil
   /// The start screen was left once: it's a plain one when it comes back (the account deleted).
   static var started = false
   /// `-typedpassword YES`: iOS neither offers a password of its own nor asks to save one, whose sheets

@@ -197,6 +197,18 @@ struct MailedCodeTests {
 
   private let next = "another long 1 of these"
 
+  @Test func aResetLinkKnowsItsServer() throws {
+    let link = try #require(
+      PasswordReset(text: "https://tasks.example.org:8443/reset-password#token=abc&email=a%40example.org"))
+    #expect(link.isFor(try #require(URL(string: "https://TASKS.example.org:8443/"))))
+    #expect(!link.isFor(try #require(URL(string: "https://example.org"))))
+    // Only a test's own server, with the link's host and port, is taken in its place.
+    let test = try #require(URL(string: "http://tasks.example.org:8443"))
+    #expect(link.reached(at: test).server == test)
+    #expect(link.reached(at: URL(string: "http://example.org:8443")) == link)
+    #expect(link.reached(at: nil) == link)
+  }
+
   // @feature:account.forgot-password
   // @feature:account.reset-recovery-key
   @Test func theRecoveryKeyKeepsTheTasksOverAReset() async throws {
