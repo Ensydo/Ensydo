@@ -60,6 +60,8 @@ nonisolated final class AccountTests: XCTestCase {
     // Both ways: the other device answers this task with one of its own.
     app.buttons["add"].firstMatch.tap()
     XCTAssert(app.field("new task").waitForExistence(timeout: 15), "no quick add")
+    // The field takes the keyboard by itself, on a busy Mac seconds after the sheet is there.
+    XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 30), "no keyboard for the new task")
     app.field("new task").enter("Added on the iPhone")
     app.field("new task").typeText("\n")
     // @feature:updates.own-devices
