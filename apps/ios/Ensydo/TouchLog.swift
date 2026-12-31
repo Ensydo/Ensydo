@@ -136,6 +136,7 @@ enum FocusLog {
       private var last = 0.0
       private var written = 0.0
       private var lists: [UICollectionView] = []
+      private weak var on: UIView?
 
       override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -152,6 +153,7 @@ enum FocusLog {
         let on = touch.view.map { String(String(describing: Swift.type(of: $0)).prefix(60)) }
         log.append(Entry(down: touch.timestamp, reached: now, on: on))
         if let window { lists = Self.lists(in: window) }
+        self.on = touch.view
         last = now
         Stir.soon()
         beat?.invalidate()
@@ -165,7 +167,7 @@ enum FocusLog {
 
       func ended(_ touch: UITouch, lifted: Bool) {
         guard let at = log.indices.last else { return }
-        if lifted { RedrawLog.taken(touch) }
+        if lifted { RedrawLog.taken(off: on) }
         if lifted { log[at].lifted = CACurrentMediaTime() } else { log[at].up = touch.timestamp }
         Stir.after()
         write()
