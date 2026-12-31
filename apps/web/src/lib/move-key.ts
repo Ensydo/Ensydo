@@ -30,14 +30,26 @@ export const onMoveKey = (move: (step: 1 | -1) => void) => (e: KeyboardEvent) =>
   return true;
 };
 
-/** What was moved is put elsewhere in the page, and loses the focus as it is: it gets it back. */
-export function refocusMoved(selector: string) {
+/**
+ * What was moved is put elsewhere in the page, and loses the focus as it is: it gets it back, for a
+ * second, unless something else is pressed meanwhile. Returns what ends it (nothing moved).
+ */
+export function refocusMoved(selector: string): () => void {
   const until = performance.now() + 1000;
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  const options = { capture: true, signal: controller.signal };
+  document.addEventListener('pointerdown', stop, options);
+  // (The same keys again: another move, or nothing.)
+  document.addEventListener('keydown', (e) => moveDir(e) || e.key === 'Alt' || stop(), options);
   const look = () => {
+    if (controller.signal.aborted) return;
     const el = document.querySelector<HTMLElement>(selector);
     if (document.activeElement === document.body) el?.focus();
-    else if (document.activeElement !== el) return;
+    else if (document.activeElement !== el) return stop();
     if (performance.now() < until) requestAnimationFrame(look);
+    else stop();
   };
   requestAnimationFrame(look);
+  return stop;
 }

@@ -466,7 +466,7 @@ export class ListActions {
    * `index` among `lists`, the lists shown there now. A move that changes who sees the list asks
    * first (docs/decisions, q4).
    */
-  moveToArea = (l: List, place: string, lists: readonly List[], index: number) => {
+  moveToArea = async (l: List, place: string, lists: readonly List[], index: number) => {
     const parent = place === DEFAULT_AREA || place === SHARED_WITH_YOU ? null : place;
     const sharedArea = (id: string | null) => {
       const a = id ? this.#view.lists.find((x) => x.id === id && x.kind === 'area') : undefined;
@@ -485,7 +485,7 @@ export class ListActions {
         return;
       }
     }
-    void this.#moveToArea(l, parent, lists, index);
+    await this.#moveToArea(l, parent, lists, index);
   };
 
   /** The answer to `areaMove`: go ahead (sharing it, or keeping it shared), stop sharing, or not */

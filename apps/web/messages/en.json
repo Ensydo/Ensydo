@@ -4809,6 +4809,7 @@
   "assistant_demo": "Demo",
   "moved_place": "Moved to place {n} of {count}",
   "moved_place_in": "Moved to {section}, place {n} of {count}",
+  "move_only_one": "Several tasks are selected. Clear the selection to move one with the keyboard.",
   "search_results": "Results",
   "search_result_count": "Results: {n}"
 }

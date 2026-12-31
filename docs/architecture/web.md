@@ -20,7 +20,7 @@ SvelteKit in SPA mode (`adapter-static`), Tailwind v4, shadcn-svelte (bits-ui), 
 
 ## Keyboard and screen readers
 
-- `lib/keys-only.ts` (loaded with the first Tab): the focus goes into an opened task and back to its row, and Alt with an arrow key moves tasks (`ws.drag.moveByKey`, the same save as a drag). Checklist lines and sidebar lists take the same keys through `lib/move-key.ts`.
+- `lib/keys-only.ts` (loaded with the first Tab): the focus goes into an opened task and back to its row, and Alt with an arrow key moves tasks (`ws.drag.moveByKey`, the same save as a drag, but only into groups that are on the page and unfolded, past tasks the filter hides). Checklist lines and sidebar lists take the same keys through `lib/move-key.ts`.
 - `lib/choice-keys.ts` (loaded with the first Tab): every `radiogroup` and `tablist` is one Tab stop, the arrows go through it.
 - `lib/announce.ts` says what the screen shows without words; `lib/named.ts` names a control with what it acts on ("Mark as done: Buy milk"), since a list of them is read without the rows around them.
 - What's drawn in `<main>` is in one landmark (SidebarInset, or AuthFrame before signing in); a windowed list's blocks have no role, so its rows are the list's own.
