@@ -67,6 +67,7 @@ const SEEDS: number[] = [
   1285077342, // A file taken out of a task on one device, and out of its duplicate on another
   704711416, // …a file taken out offline, and the task with it moved to a list I'm not in: it stays out
   1078127392, // A task moved, then a month in the trash there: that's newer than the backup
+  299105151, // A comment edited offline, its task deleted for good: it's back with its newer text
 ];
 
 /** …those about one that was cut off */
@@ -89,7 +90,7 @@ interface Device {
   ids: Set<string>;
   /** Every list key it ever had */
   keys: Set<string>;
-  /** Every name a task ever had there (`titled`) */
+  /** Every name a task and text a comment ever had there (`titled`) */
   titles: Set<string>;
 }
 
@@ -610,10 +611,7 @@ async function expectRestored(
     gone: since ?? (await h.takenOut()),
     twice,
     mayLack: h.mayLack,
-    called: (r: LocalRecord) =>
-      ((fieldsOf(r).formerIds as string[]) ?? []).some((id) =>
-        h.everyone.some((d) => d.titles.has(titled(id, r))),
-      ),
+    called: (id: string, r: LocalRecord) => h.everyone.some((d) => d.titles.has(titled(id, r))),
     // (Another device's copy: not taken for one's own once it's shared, or before it's heard of.)
     lists: (r: LocalRecord) =>
       apart || unheard.has(r.id) || !!h.world.roleOf(r.spaceId, h.friend.id),
