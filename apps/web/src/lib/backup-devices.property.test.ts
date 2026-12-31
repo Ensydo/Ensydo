@@ -68,6 +68,7 @@ const SEEDS: number[] = [
   704711416, // …a file taken out offline, and the task with it moved to a list I'm not in: it stays out
   1078127392, // A task moved, then a month in the trash there: that's newer than the backup
   299105151, // A comment edited offline, its task deleted for good: it's back with its newer text
+  1122283884, // A task renamed offline by one while another deleted it for good: it's back with the newer name
 ];
 
 /** …those about one that was cut off */
@@ -315,22 +316,34 @@ async function household(seed: number) {
   };
 
   /**
-   * What someone took out of a task of `b` (a file, a line) after the backup, and hadn't sent when
-   * the task was deleted for good: their device keeps that change, and the task that comes back gets
-   * it, as it gets a newer name. Only what they took out: not if it's anywhere else, and only what
-   * was put in before they did.
+   * What someone changed in a task of `b` after the backup, and hadn't sent when the task was
+   * deleted for good: their device keeps that change, and the task that comes back gets it. `gone`:
+   * what they took out (a file, a line); `newer`: what they wrote over (a name), with what has to be
+   * there instead on that same task or comment. Not what's anywhere else, and only what was put in
+   * before they did. (Two notes merge: nothing of one is written over.)
    */
   const takenOutSince = async (b: Backup) => {
-    const words = (x: string) => x.match(/\b[a-z]+-[a-z]\d+\b/g) ?? [];
+    const words = (x: string): string[] => x.match(/\b[a-z]+-[a-z]\d+\b/g) ?? [];
     const [out, left] = [new Set<string>(), new Set<string>()];
     const removed = new Map<string, string>();
+    const over = new Map<string, (Since & { time: string })[]>();
+    const newer: Newer = new Map();
     for (const d of everyone)
       for (const k of await d.person.engine.rescued())
-        for (const [at, v] of values(k.payload))
+        for (const [at, v] of values(k.payload)) {
           if (at.endsWith('/deletedAt') && v.value !== 'null') {
             const entry = `${k.id} ${at.slice(0, at.lastIndexOf('/') + 1)}`;
             if (v.time > (removed.get(entry) ?? '')) removed.set(entry, v.time);
           }
+          const merges = at === 'body' && (k.payload as { type?: string }).type !== 'comment';
+          // (One without a word to look for proves nothing.)
+          const said = words(v.value);
+          if (!merges && said.length)
+            over.set(`${k.id} ${at}`, [
+              ...(over.get(`${k.id} ${at}`) ?? []),
+              { by: d.person.id, words: said, time: v.time },
+            ]);
+        }
     const live = (r: LocalRecord) => {
       const has = values(r.payload);
       return [...has].filter(([k]) => {
@@ -341,14 +354,21 @@ async function household(seed: number) {
     for (const r of b.records)
       for (const [k, v] of live(r)) {
         const at = k.includes('/') && removed.get(`${r.id} ${k.slice(0, k.lastIndexOf('/') + 1)}`);
-        for (const t of words(v.value)) (at && at > v.time ? out : left).add(t);
+        const since = (over.get(`${r.id} ${k}`) ?? [])
+          .filter((x) => x.time > v.time)
+          .sort((x, y) => (x.time < y.time ? 1 : -1));
+        for (const t of words(v.value))
+          if (at && at > v.time) out.add(t);
+          else if (since.length) newer.set(t, [...(newer.get(t) ?? []), { on: r, since }]);
+          else left.add(t);
       }
     // (What the friend moved to a list I'm not in is no longer anywhere for me.)
     for (const d of everyone)
       for (const r of await all(d.person.engine))
         if (d.person.id === me.id || world.roleOf(r.spaceId, me.id))
           for (const [, v] of live(r)) for (const t of words(v.value)) left.add(t);
-    return out.difference(left);
+    for (const t of left) newer.delete(t);
+    return { gone: out.difference(left), newer };
   };
 
   /**
@@ -538,6 +558,17 @@ async function expectPrivate(h: Household) {
   expect(open).toEqual([]);
 }
 
+/** Someone's own words for a field, written over what a backup has there */
+type Since = { by: string; words: string[] };
+/** What was written over since a backup, by its words: the record, and what it may say instead, newest first */
+type Newer = Map<string, { on: LocalRecord; since: Since[] }[]>;
+
+/** `r` is `was`, or what it came back as (a comment doesn't say which one it was) */
+const isIt = (r: LocalRecord, was: LocalRecord) =>
+  r.id === was.id ||
+  ((fieldsOf(r).formerIds as string[] | undefined)?.includes(was.id) ?? false) ||
+  (typeOf(r) === 'comment' && typeOf(was) === 'comment');
+
 /**
  * After a restore: everyone syncs, and nothing is lost, twice or different anywhere. `apart`: two
  * devices may have brought the same list back before they heard of each other, as two lists: each
@@ -549,9 +580,9 @@ async function expectSettled(
   restored: LocalRecord[],
   apart = false,
   /** What may go; unset: what anyone took out themselves */
-  may?: Set<string>,
+  may?: { gone: Set<string>; newer: Newer },
 ) {
-  const taken = may ?? (await h.takenOut());
+  const { gone, newer } = may ?? { gone: await h.takenOut(), newer: new Map() as Newer };
   await settle(h);
   const [first, ...rest] = h.devices.map((d) => d.person);
   const end = await all(first!.engine);
@@ -561,8 +592,19 @@ async function expectSettled(
   }
   for (const p of rest) if (!apart) expectEqual((await all(p.engine)).map(whole), end.map(whole));
   for (const p of [first!, ...rest]) {
-    const now = texts(await all(p.engine));
-    expect([...texts(restored)].filter((t) => !now.has(t) && !taken.has(t))).toEqual([]);
+    const has = await all(p.engine);
+    const now = texts(has);
+    // (A friend's words reach only a list they're in, and one brought back is mine alone.)
+    const reaches = (by: string, r: LocalRecord) =>
+      by === h.me.id || !!h.world.roleOf(r.spaceId, by);
+    const instead = ({ on, since }: { on: LocalRecord; since: Since[] }) =>
+      has.some((r) => {
+        const its = isIt(r, on) && texts([r]);
+        return its && since.find((x) => reaches(x.by, r))?.words.every((w) => its.has(w));
+      });
+    // (Taken out in one place, written over in another: the other still has to say so.)
+    const allowed = (t: string) => newer.get(t)?.every(instead) ?? gone.has(t);
+    expect([...texts(restored)].filter((t) => !now.has(t) && !allowed(t))).toEqual([]);
   }
   await expectFiles(first!, end, h.mayLack);
   await expectPrivate(h);
@@ -608,7 +650,7 @@ async function expectRestored(
   const out = await allTakenOut(h.everyone.map((d) => d.person.engine));
   const month = Math.max(...h.everyone.map((d) => d.player.clock.now)) - 30 * 24 * 3600_000;
   const others = {
-    gone: since ?? (await h.takenOut()),
+    gone: since?.gone ?? (await h.takenOut()),
     twice,
     mayLack: h.mayLack,
     called: (id: string, r: LocalRecord) => h.everyone.some((d) => d.titles.has(titled(id, r))),
