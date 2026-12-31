@@ -135,7 +135,7 @@
     <SettingsRow
       label={m.import_found({ lists: lists.length, tasks: taskCount })}
       desc={clashes.length ? m.import_clash_desc() : undefined}
-      class="max-sm:flex-col max-sm:items-stretch max-sm:gap-3"
+      stacks
     >
       <Button size="sm" class="shrink-0 max-sm:w-full" onclick={() => void run()} disabled={busy}>
         {busy ? m.import_running() : m.import_start()}
