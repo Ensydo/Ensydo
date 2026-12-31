@@ -330,7 +330,7 @@ struct ShareSheet: View {
       if who.invited, who.canRemove {
         withdraw(who.said) { await remove(who) }
       } else if who.canRemove || who.canMakeOwner {
-        Menu {
+        HeldMenu {
           if who.canMakeOwner {
             Button { ask(.owner(who)) } label: { Text("Make owner") }
           }
@@ -767,7 +767,7 @@ private struct LinkPart: View {
     return HStack {
       Text(title).type(Typography.row).foregroundStyle(Tone.foreground)
       Spacer(minLength: 8)
-      Menu { options } label: {
+      HeldMenu { options } label: {
         HStack(spacing: 4) {
           Text(value).type(Typography.row)
           Glyph(.chevronDown, 14)
