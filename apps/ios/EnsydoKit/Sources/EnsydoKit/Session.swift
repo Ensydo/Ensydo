@@ -1,4 +1,5 @@
 import EnsydoCore
+import EnsydoGlance
 import EnsydoShares
 import Foundation
 import Observation
@@ -557,6 +558,13 @@ public final class Session {
   /// The reminders to come, on show for as long as the session too.
   @ObservationIgnored private let alarms: ScreenModel<Alarms>
   @ObservationIgnored private var alarming: Task<Void, Never>?
+  /// What the Today widget shows; nil without one, as in most tests.
+  @ObservationIgnored let glancing: Glancing?
+  @ObservationIgnored private let glance: ScreenModel<Glance>
+  @ObservationIgnored private var glanced: Task<Void, Never>?
+  /// Whose tasks it shows: the store that's open, a restored one's too before it's kept.
+  @ObservationIgnored private var glancingAt: String?
+  @ObservationIgnored var ticking: Task<Void, Never>?
   @ObservationIgnored private var fronting: Task<Void, Never>?
   private struct Front: Decodable, Sendable {}
   @ObservationIgnored let reminders: Reminders?
@@ -683,7 +691,7 @@ public final class Session {
   public init(
     keys: any KeyStore, folder: URL, locality: @autoclosure @escaping @Sendable () -> Locality = .current,
     clock: @escaping @Sendable () -> Date = { Date() }, notices: (any NoticeCenter)? = nil,
-    calendars: any CalendarNet = CalendarHttp(), group: URL? = nil
+    calendars: any CalendarNet = CalendarHttp(), group: URL? = nil, widget: (any KeyStore)? = nil
   ) {
     self.keys = keys
     self.folder = folder
@@ -700,12 +708,17 @@ public final class Session {
     drafts = ScreenModel(.drafts, hub)
     invitations = ScreenModel(.page(.invitations), hub)
     alarms = ScreenModel(.alarms, hub)
+    glance = ScreenModel(.glance, hub)
+    glancing = widget.map(Glancing.init)
     newsCenter = notices
     reminders = notices.map { 
       Reminders(
         center: $0, clock: clock, zone: { TimeZone(identifier: locality().zone) ?? .current })
     }
     alarms.onModel = { [reminders] in reminders?.show($0) }
+    glance.onModel = { [weak self] in
+      if let self, let store = self.glancingAt { self.glancing?.show($0, of: store) }
+    }
     drafts.onModel = { [weak self] in self?.draftWatch.look($0) }
     browse.onModel = { [weak self] in
       guard let self, $0.inbox != nil, self.sharedDue else { return }
@@ -741,6 +754,7 @@ public final class Session {
     }
     // The app was stopped in a sign-out, or its files are gone.
     if phase == .welcome, ended.isEmpty { await reminders?.clear() }
+    if phase == .welcome { glancing?.clear() }
   }
 
   private func openKept() async {
@@ -1291,6 +1305,9 @@ public final class Session {
     guard phase == .open, kept?.store == profile.store, !lettingGo else { return .failed("busy") }
     // Shares go to it again, unless it's gone.
     defer { offerShares() }
+    // They count among what isn't synced yet.
+    await writeTicks()
+    guard phase == .open, kept?.store == profile.store, !lettingGo else { return .failed("busy") }
     let open = shared + files.uploads.count + files.comments.values.reduce(0) { $0 + $1.files.count }
       + unaddedFiles(in: profile.store).count
     guard force || dropping || open == 0 else { return .files(open) }
@@ -1455,6 +1472,7 @@ public final class Session {
   func remove(_ profile: Profile) {
     shares?.forget(profile.store)
     recents.forget(profile.store)
+    glancing?.forget(profile.store)
     unadded.removeAll { $0.store == profile.store }
     unsent[profile.store] = nil
     try? FileManager.default.removeItem(at: files(of: profile))
@@ -1557,6 +1575,10 @@ public final class Session {
     guard let driver else { return }
     tell(profile.userId)
     recents.open(profile.store)
+    glancingAt = profile.store
+    glancing?.open(profile.store) { [weak self] in
+      self?.glancingAt == profile.store
+    }
     if let left = unsent.removeValue(forKey: profile.store) {
       feedback.draft = left.feedback
       importer.type(left.pasted)
@@ -1568,6 +1590,7 @@ public final class Session {
     if profile.server != nil { inviting = Task { [invitations] in await invitations.run() } }
     newsing = Task { [screen = news.screen] in await screen.run() }
     if reminders != nil { alarming = Task { [alarms] in await alarms.run() } }
+    if glancing != nil { glanced = Task { [glance] in await glance.run() } }
     if profile.server != nil {
       // Shown while signed in, whatever page is open: by it the core knows the app itself is in
       // front, and gives the account its profile (`in_front_for_account`).
@@ -1623,6 +1646,8 @@ public final class Session {
     }
     leave(await files.offerLeft(), in: profile.store)
     if profile.server != nil { await askLocalTasks() }
+    // Before anyone can reopen what they ticked off.
+    await writeTicks(opening: true)
     phase = .open
     tellFeedback("start")
     // An account's comes after its sync, with what other devices changed.
@@ -1748,6 +1773,8 @@ public final class Session {
     newsing?.cancel()
     news.close()
     alarming?.cancel()
+    glanced?.cancel()
+    glancingAt = nil
     fronting?.cancel()
     // One on its way out for good stays: its Undo can't be pressed any more.
     purging = []
@@ -1993,6 +2020,34 @@ public final class Session {
           ? now != before : now.reminders.contains { $0.id == id && $0.source == .snooze }
       }
     }
+    await syncBriefly()
+  }
+
+  /// A task ticked off in the widget; the core as with a reminder's Done. False when it
+  /// couldn't be written; true too when there was nothing to do.
+  func tickedOff(_ id: String, occ: String) async -> Bool {
+    let end = await run(
+      [
+        "feature": "reminder", "event": "done", "now": now, "id": .string(id), "occ": .string(occ),
+      ], call: "reminder")
+    guard case .done(_, nil) = end else { return false }
+    return true
+  }
+
+  /// What was written is with iOS (a repeating task's next reminder) and, with an account, sent, or
+  /// it took too long.
+  func settled() async {
+    guard phase == .open else { return }
+    if let reminders {
+      await within(.seconds(3)) { self.alarms.shown.model != nil }
+      // Most tasks have no reminder: only a moment for a change to arrive.
+      try? await Task.sleep(for: .milliseconds(300))
+      await within(.seconds(3)) { reminders.idle }
+    }
+    await syncBriefly()
+  }
+
+  private func syncBriefly() async {
     guard server != nil else { return }
     // iOS gives a button about half a minute.
     await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
