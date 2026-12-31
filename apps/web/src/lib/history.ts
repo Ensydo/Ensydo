@@ -119,7 +119,7 @@ export interface Describe {
 export const withoutAreasMade = (events: HistoryEvent[], isArea: (id: string) => boolean) =>
   events.filter((e) => !(e.on === 'list' && e.kind === 'created' && isArea(e.item)));
 
-const quote = (s: string) => `“${s}”`;
+const quote = (s: string) => (getLocale() === 'de' ? `„${s}“` : `“${s}”`);
 const dueText = (v: unknown) => (v ? dueLabel(v as Due) : m.history_none());
 
 /** What an event says: its line, and the values changed (or null). */
