@@ -897,7 +897,7 @@ mod tests {
             typed_changes(&t, &TypedWhen::Someday, "2026-10-29"),
             changes(&t, &Edit::Someday, "2026-10-29")
         );
-        // A batch never sends typed text: it changes nothing there.
+        // Only read text sets something ([`typed_changes`]).
         assert_eq!(
             changes(&t, &Edit::Typed { text: "fri".into() }, "2026-10-29"),
             None
