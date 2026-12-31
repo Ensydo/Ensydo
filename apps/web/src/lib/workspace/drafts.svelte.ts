@@ -11,6 +11,7 @@ import {
 } from '@ensydo/kernel';
 import { untrack } from 'svelte';
 import { app } from '#lib/app.svelte.js';
+import type { Missing } from '#lib/drafts.js';
 import { feedback } from '#lib/feedback.svelte.js';
 import { m } from '#lib/i18n.js';
 import { plainTitle } from '#lib/links.js';
@@ -54,6 +55,20 @@ export class Drafts {
 
   /** A routine that was in no list (Only me) */
   own = (d: Draft) => d.spaceId === app.engine?.personalSpace;
+
+  /**
+   * What isn't here any more when nothing here says why (the core's `DraftFate.gone` and `lost`):
+   * the list (deleted for good, left, or removed from it), or a routine out of a list that's
+   * still here (deleted for good, or moved to one the user isn't in: the history tells of tasks
+   * and lists only)
+   */
+  missing = (d: Draft, fate = this.fate(d)): Missing | undefined => {
+    if (fate.how === 'moved' || fate.by || this.own(d)) return undefined;
+    const { lists, archivedLists, trashedLists } = this.#w.data.view;
+    if (![lists, archivedLists, trashedLists].some((ls) => ls.some((l) => l.id === d.spaceId)))
+      return 'list';
+    return d.type === 'habit' ? 'routine' : undefined;
+  };
 
   init() {
     $effect(() => {
@@ -115,10 +130,16 @@ export class Drafts {
     const d = this.list.find((x) => ids.includes(x.id));
     if (!d) return;
     const title = plainTitle(this.#title(d)) || m.untitled();
+    const fate = this.fate(d);
+    const missing = this.missing(d, fate);
     const text =
-      this.fate(d).how === 'moved'
+      fate.how === 'moved'
         ? m.drafts_kept_moved({ title })
-        : m.drafts_kept_deleted({ title });
+        : missing === 'list'
+          ? m.drafts_kept_gone({ title })
+          : missing === 'routine'
+            ? m.drafts_kept_lost({ title })
+            : m.drafts_kept_deleted({ title });
     feedback.offer(text, { label: m.undo_show(), run: () => this.show(d.id) });
   }
 

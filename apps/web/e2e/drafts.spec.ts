@@ -224,10 +224,14 @@ test('a routine made in a list that another device deleted for good is in Drafts
   browser,
 }) => {
   const { a, b } = await routineOfADeletedList(browser, `e2e-drafts-routine-${Date.now()}`);
+  await expect(
+    toast(b, 'Your changes to "Stretch" were kept: you no longer have its list'),
+  ).toBeVisible();
   await openHistory(b, 'Completed');
   await b.getByTestId('history-tab-drafts').click();
   const draft = b.getByTestId('draft');
   await expect(draft.getByTestId('draft-title')).toHaveText(['Stretch']);
+  await expect(draft.getByTestId('draft-where')).toHaveText('You no longer have this list');
 
   // Restore: a routine again, there on A too.
   await draft.getByTestId('draft-restore').click();

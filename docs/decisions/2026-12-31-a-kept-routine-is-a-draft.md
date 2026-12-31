@@ -4,3 +4,6 @@
 - **Restore makes a new routine** in the list it was in, or in Only me when that's gone or can't be written. **Why:** routines without a list live in Only me, as tasks without one live in the Inbox.
 - **Its kept check-ins go with it:** they come back with Restore and go with Let go, and wait as long as the draft does. Check-ins without their routine are still no draft and go after 30 days ([why](check-ins-made-while-a-routine-is-moved-follow-it.md)).
 - **What was changed in a list itself isn't kept once the list is gone for this user:** its name, its description, a new section. **Why:** there's nothing left they belong to; tasks, routines and comments stand on their own.
+- **A draft whose list the user no longer has says just that,** "You no longer have this list", unless something here says more. **Why:** the device only sees that the list is missing. It may have been deleted, or the user left it or was removed, and "deleted for good" would be wrong for two of the three.
+- **A routine that isn't in its list any more, while the list is still here, is just "gone".** **Why:** the history tells of tasks and lists, not of routines. It may have been deleted for good or moved to a list the user isn't in.
+- **The texts fit a task and a routine alike,** in the note on top, the rows and the toast. **Why:** one text for both can't name the wrong one.

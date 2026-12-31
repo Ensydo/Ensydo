@@ -834,7 +834,7 @@ fn a_kept_task_shows_with_what_happened_to_it_and_comes_back() {
 }
 
 /// Routines made or changed here, without the lists they were in: each a row with its name, one of
-/// Only me without a list; Restore makes it again as the user's own.
+/// Only me without a list, and none says more of what happened to it than this device knows; Restore makes it again as the user's own.
 // @feature:history.drafts
 #[test]
 fn a_kept_routine_shows_and_comes_back() {
@@ -849,6 +849,7 @@ fn a_kept_routine_shows_and_comes_back() {
     let list = json!([
         kept("h1", "gone", "Stretch", NOON - 60_000),
         kept("h2", &me, "Read", NOON - 120_000),
+        kept("h3", "l2", "Run", NOON - 180_000),
     ]);
     w.meta.insert("rescued".into(), list.to_string());
     w.event(Event::Screens(ScreensEvent::Show {
@@ -857,13 +858,14 @@ fn a_kept_routine_shows_and_comes_back() {
     w.settle();
     let s = w.screen(&ScreenKey::Drafts);
     let rows: Vec<Value> = (s["drafts"].as_array().unwrap().iter())
-        .map(|d| json!([d["id"], d["title"], d["own"], d["list"], d["comment"]]))
+        .map(|d| json!([d["id"], d["title"], d["own"], d["list"], d["fate"]]))
         .collect();
     assert_eq!(
         json!(rows),
         json!([
-            ["h1", "Stretch", null, null, null],
-            ["h2", "Read", true, null, null]
+            ["h1", "Stretch", null, null, { "gone": true }],
+            ["h2", "Read", true, null, {}],
+            ["h3", "Run", null, { "name": "Old" }, { "lost": true }]
         ])
     );
 

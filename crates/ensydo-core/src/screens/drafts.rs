@@ -44,6 +44,14 @@ pub struct DraftFate {
     /// The list it moved to, when the user can see it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<DraftList>,
+    /// The user no longer has its list, and nothing here says why: deleted for good, left, or
+    /// removed from it. The shell says that, and names no list.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gone: bool,
+    /// A routine that isn't in its list any more, and nothing here says why: deleted for good, or
+    /// moved to a list the user isn't in (the history tells of tasks and lists only).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lost: bool,
 }
 
 /// A change kept here (`DraftChange`), as the shell words it (`draftChanges`).
@@ -250,8 +258,14 @@ fn row(
         unnamed_in.insert(d.space_id.clone());
     }
     let by = by.map(|by| person_known(view, names.emails, by).0);
+    let own = cx.me.as_deref() == Some(d.space_id.as_str());
+    let list = list_of(view, &d.space_id);
+    let moved = fate.get("how").and_then(Value::as_str) == Some("moved");
+    let untold = !moved && !own && fate.get("by").and_then(Value::as_str).is_none();
     let fate = DraftFate {
-        moved: fate.get("how").and_then(Value::as_str) == Some("moved"),
+        moved,
+        gone: untold && list.is_none(),
+        lost: untold && list.is_some() && d.kind == "habit",
         by,
         to: fate
             .get("to")
@@ -264,8 +278,8 @@ fn row(
         id: d.id.clone(),
         comment,
         title,
-        own: cx.me.as_deref() == Some(d.space_id.as_str()),
-        list: list_of(view, &d.space_id),
+        own,
+        list,
         fate,
         days: days_between(&cx.today, &day).unwrap_or(0),
         this_year: day.get(..4) == cx.today.get(..4),

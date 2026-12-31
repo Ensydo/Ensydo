@@ -44,16 +44,23 @@ function changeText(c: DraftChange): string {
 /** What was changed here, in a line: "Description: + Notes from the train · 1 checklist line" */
 export const draftChanges = (changes: DraftChange[]) => changes.map(changeText).join(' · ');
 
+/** What isn't here any more, without a word why: a draft's list, or a routine out of its list */
+export type Missing = 'list' | 'routine';
+
 /**
  * What happened to a draft's task: "Ben deleted it for good", "Moved to Work, which you can't
- * edit". The user's own other device isn't named (`me`).
+ * edit". The user's own other device isn't named (`me`). `missing`: what isn't here any more
+ * when nothing here says why (Drafts.missing).
  */
 export function draftFateText(
   fate: DraftFate,
   me: string | null | undefined,
   nameOf: (userId: string) => string,
   listName: (listId: string) => string | null,
+  missing?: Missing,
 ): string {
+  if (missing === 'list') return m.drafts_gone();
+  if (missing === 'routine') return m.ask_why_gone();
   const name = fate.by && fate.by !== me ? nameOf(fate.by) : '';
   if (fate.how === 'deleted') return name ? m.drafts_deleted_by({ name }) : m.drafts_deleted();
   const list = fate.to ? listName(fate.to) : null;
