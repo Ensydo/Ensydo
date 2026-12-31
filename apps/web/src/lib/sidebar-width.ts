@@ -7,6 +7,8 @@
  * head (the account, search, Updates and Tasks · Habits · Calendar) and the lists. The narrowest
  * is 270 (with the 12 px padding), and the
  * default stays 20 px wider than it (290).
+ *
+ * All of these are widths at the normal text size; `sidebarScale` is what they're shown at.
  */
 export const SIDEBAR_DEFAULT = 290;
 export const SIDEBAR_MIN = 270;
@@ -21,6 +23,13 @@ export function sidebarWidth(w: number | null | undefined): number {
   if (typeof w !== 'number' || !Number.isFinite(w)) return SIDEBAR_DEFAULT;
   return Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, w)));
 }
+
+/**
+ * How much wider the sidebar is for a larger text size set in the browser (its words had the room of
+ * half as many at 200 %, bOl5nuCD). `rem`: the root's font size (px). The app's own text sizes end
+ * at 18 and the browsers' next one up is 20: those of the app alone leave it as it is.
+ */
+export const sidebarScale = (rem: number) => (rem >= 20 ? rem / 16 : 1);
 
 /** Where a drag that started at `from` is with the pointer `dx` px further: a width, or folded. */
 export function draggedWidth(from: number, dx: number): number | 'fold' {
