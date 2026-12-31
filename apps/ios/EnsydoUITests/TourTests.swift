@@ -2303,10 +2303,12 @@ nonisolated final class TourTests: XCTestCase {
     see(chip, "the task's date")
     XCTAssertFalse(chip.label.contains("Someday"), "pulled down it's set")
 
-    // A tap beside the sheet sets it.
+    // A tap beside the sheet sets it. Over the keyboard the sheet stands up to 72 points below
+    // the screen's top, so the tap goes into the strip over it, beside its grabber.
     chip.tap()
     type("someday")
-    app.windows.firstMatch.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.1)).tap()
+    app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+      .withOffset(.init(dx: 60, dy: 64)).tap()
     XCTAssert(more.waitForNonExistence(timeout: 15), "a tap beside it leaves When open")
     let someday = NSPredicate(format: "label CONTAINS 'Someday'")
     XCTAssertEqual(
