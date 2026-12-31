@@ -113,8 +113,41 @@ describe('where a step points', () => {
     ['~& eggs[2]', '30 50'],
     ['row:Milk & eggs@10%,50%', '10 10'],
     ['+10%,-5%', '60 40'],
+    ['Eggs||row:Milk & eggs[2]', '50 50'],
+    ['Eggs||Milk', ''],
   ])('%s is at "%s"', (where, place) => {
     expect(at(where)).toBe(place);
+  });
+});
+
+describe('whether Android has stopped the app', () => {
+  const record = (activity: string, state: string) =>
+    [
+      `      * Hist  #0: ActivityRecord{1a2b3c u0 ${activity} t8}`,
+      '        packageName=com.ensydo.app processName=com.ensydo.app',
+      '        mHaveState=true mIcicle=Bundle[mParcelledData.dataSize=1]',
+      `        state=${state} delayedResume=false finishing=false`,
+    ].join('\n');
+  const stopped = (...records: string[]) => {
+    const { status, stdout } = spawnSync(
+      'python3',
+      [join(inspect, 'stopped.py'), 'com.ensydo.app'],
+      {
+        input: records.join('\n'),
+        encoding: 'utf8',
+      },
+    );
+    return [status, stdout.trim()];
+  };
+  const app = 'com.ensydo.app/.MainActivity';
+
+  it('says so only when it is, whatever other apps and pages are', () => {
+    const other = record('com.android.launcher/.MainActivity', 'STOPPED');
+    expect(stopped(other, record(app, 'STOPPED'))).toEqual([0, `${app} state=STOPPED`]);
+    expect(stopped(other, record(app, 'STOPPING'))).toEqual([1, `${app} state=STOPPING`]);
+    expect(stopped(record(app, 'STOPPED'), record(app, 'PAUSED'))[0]).toBe(1);
+    expect(stopped(other)[0]).toBe(1);
+    expect(stopped('')[0]).toBe(1);
   });
 });
 
