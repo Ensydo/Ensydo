@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // What the sheets of rows to pick are made of: a title, and white rows joined into groups on grey
 // (Android's PickRows.kt).
@@ -219,6 +220,59 @@ extension View {
 }
 
 private enum PickSpace { static let page = "pick page" }
+
+/// Behind what's in a sheet: tells of a tap beside that, which closes it. A swipe down doesn't call it;
+/// SwiftUI says only that the sheet is gone.
+struct TapBeside: UIViewRepresentable {
+  let action: () -> Void
+
+  func makeUIView(context: Context) -> Listener { Listener(action) }
+  func updateUIView(_ view: Listener, context: Context) { view.action = action }
+  static func dismantleUIView(_ view: Listener, coordinator: ()) { view.stop() }
+
+  final class Listener: UIView, UIGestureRecognizerDelegate {
+    var action: () -> Void
+    private let tap = UITapGestureRecognizer()
+
+    init(_ action: @escaping () -> Void) {
+      self.action = action
+      super.init(frame: .zero)
+      isUserInteractionEnabled = false
+      // It only listens: iOS's own tap closes the sheet.
+      tap.cancelsTouchesInView = false
+      tap.delegate = self
+      tap.addTarget(self, action: #selector(tapped))
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      stop()
+      window?.addGestureRecognizer(tap)
+    }
+
+    func stop() { tap.view?.removeGestureRecognizer(tap) }
+
+    @objc private func tapped() { action() }
+
+    func gestureRecognizer(_ tap: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+      var one: UIResponder? = self
+      while let now = one, !(now is UIViewController) { one = now.next }
+      guard var sheet = one as? UIViewController else { return false }
+      while let over = sheet.parent { sheet = over }
+      // Not while another one stands over it.
+      guard sheet.presentedViewController == nil,
+        let shown = sheet.presentationController?.presentedView ?? sheet.view
+      else { return false }
+      return !shown.bounds.contains(touch.location(in: shown))
+    }
+
+    func gestureRecognizer(
+      _ tap: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool { true }
+  }
+}
 
 /// Pages of rows in a sheet that's as tall as the page it shows: the first under its title, those
 /// it opens under iOS's own bar with the way back, and no second way out beside it. With `small` the

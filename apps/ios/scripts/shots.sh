@@ -199,6 +199,7 @@ areas testAreas 130
 reminders testRemindersPage 100
 length testLengthAndOwnReminder
 when-keyboard testWhenOverTheKeyboard
+typed-date testTypedDateAndTheSheetsEnd
 import testGoogleTakeout
 backup-folder testBackupFolderAndRestore 350
 appearance testAppearance
