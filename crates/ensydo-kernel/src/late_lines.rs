@@ -4,7 +4,7 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
 use crate::diff3::checkbox;
-use crate::merge::{MergeError, Obj, set_entry, set_fields};
+use crate::merge::{MergeError, Obj, set_entry, set_fields, time_of};
 use crate::repo::{iso_string, truthy};
 use crate::sync::engine::{EngineError, SyncEngine};
 use crate::sync::shell::Shell;
@@ -133,11 +133,12 @@ pub(crate) fn alone(side: &Obj, id: &str) -> bool {
 /// or with all of them, by turning the text into a checklist again.
 ///
 /// Only the device that receives the other's version merges, and what it sends has the line, with
-/// its words, deleted: it's there once. A line the text's version has with the same words stays as
-/// it is: several devices have that one, and each would write it. One whose words the other changed
-/// since goes there as well, next to its old box: that box may be somebody else's by now, who typed
-/// the same words. Nothing changes in a
-/// task that was no checklist on either. `now`: an ISO time and the clock, asked only when there is such a line.
+/// its words, deleted as of the switch: it's there once, and a device that turned the text into a
+/// checklist again before it heard of this has it back. A line the text's version has with the same
+/// words stays as it is: several devices have that one, and each would write it. One whose words
+/// the other changed since goes there as well, next to its old box: that box may be somebody
+/// else's by now, who typed the same words. Nothing changes in a task that was no checklist on
+/// either. `now`: an ISO time and the clock, asked only when there is such a line.
 ///
 /// # Errors
 /// A malformed payload; what `now` fails with.
@@ -156,7 +157,12 @@ pub fn late_lines<N: FnMut(&str) -> String, E: From<MergeError>>(
         _ => return Ok(merged),
     };
     if is_checklist(m) {
-        return Ok(merged);
+        let Some(body) = without_boxes_of(m, text_side, list_side) else {
+            return Ok(merged);
+        };
+        let (_, mut next) = now()?;
+        let change = [("body".to_owned(), Some(json!(body)))];
+        return Ok(set_fields(&merged, &change, &mut next)?);
     }
     let Some(entries) = m.get("checklist").and_then(Value::as_object) else {
         return Ok(merged);
@@ -227,13 +233,27 @@ pub fn late_lines<N: FnMut(&str) -> String, E: From<MergeError>>(
         return Ok(merged);
     }
     let (at, mut next) = now()?;
+    let off = time_of(&merged, "checklistMode");
     let mut entries = entries.clone();
     for id in late {
         if let Some(Value::Object(entry)) = entries.get_mut(&id) {
+            // Deleted as of the switch, as the others: a device that turned the text into a checklist
+            // again meanwhile has the line back, and its later change counts (TnEimPdQ).
+            let since = time_of(entry, "deletedAt");
+            if has(m, &id) == Has::Deleted && since >= off {
+                continue;
+            }
+            let mut then = |was: &str| {
+                if off.as_str() > since.as_str() {
+                    off.clone()
+                } else {
+                    next(was)
+                }
+            };
             *entry = set_entry(
                 entry,
                 &[("deletedAt".to_owned(), Some(json!(at)))],
-                &mut next,
+                &mut then,
             )?;
         }
     }
@@ -242,6 +262,40 @@ pub fn late_lines<N: FnMut(&str) -> String, E: From<MergeError>>(
         ("body".to_owned(), Some(json!(body))),
     ];
     Ok(set_fields(&merged, &changes, &mut next)?)
+}
+
+/// The notes of `m`, a task that's a checklist again, without the boxes its lines got in the version
+/// that is text: turning it on takes them out, but these came from a device it hadn't heard of
+/// (TnEimPdQ). Only a box that says the same as a line that's there on both, and that the
+/// checklist's version doesn't have; `None`: there is none.
+fn without_boxes_of(m: &Obj, text_side: &Obj, list_side: &Obj) -> Option<String> {
+    let notes = m.get("body")?.as_str()?;
+    let mut lines: Vec<&str> = notes.split('\n').collect();
+    let mut any = false;
+    for line in checklist_items(m.get("checklist").and_then(Value::as_object)) {
+        let Some(id) = line.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        let text = words(Some(&line));
+        let same = |side: &Obj| words(line_of(side, id)) == text;
+        if text.is_empty()
+            || has(text_side, id) != Has::Deleted
+            || has(list_side, id) != Has::Live
+            || !same(text_side)
+            || !same(list_side)
+        {
+            continue;
+        }
+        let done = truthy(line.get("done"));
+        let says = |l: &&str| checkbox(l).is_some_and(|(d, t)| d == done && t.trim() == text);
+        if lines.iter().filter(|l| says(l)).count() > boxes_of(list_side, &text)
+            && let Some(at) = lines.iter().rposition(says)
+        {
+            lines.remove(at);
+            any = true;
+        }
+    }
+    any.then(|| lines.join("\n").trim_end().to_owned())
 }
 
 impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
@@ -347,6 +401,73 @@ mod tests {
             let notes = Some(("- [ ] milk".to_owned(), vec![]));
             assert_eq!(after(&merged, &here, &there), notes, "{text:?} {deleted}");
         }
+    }
+
+    /// On again on a device that hadn't heard of the box the line got elsewhere: the line has it.
+    #[test]
+    fn a_checklist_turned_on_again_takes_the_boxes_its_lines_got_elsewhere() {
+        let of = |body: &str, on: bool, was: Option<&str>| {
+            let line = json!({ "text": "milk", "order": "1", "done": null, "deletedAt": was });
+            let mut p = task(body, Some(on), &[]);
+            p["fields"]["checklist"] = json!({ "1": { "t": "00000000100aadev1", "fields": line } });
+            p
+        };
+        let notes = |merged: &str, text: &str, list: &str| {
+            let (text, list) = (of(text, false, Some("x")), of(list, true, None));
+            let clock = |_: &str| "00000000200aadev1".to_owned();
+            let next = late_lines::<_, MergeError>(of(merged, true, None), &text, &list, || {
+                Ok(("2026-12-29T11:00:00.000Z".to_owned(), clock))
+            });
+            next.unwrap()["fields"]["body"].as_str().unwrap().to_owned()
+        };
+        assert_eq!(notes("Tea\n\n- [ ] milk", "- [ ] milk", "Tea"), "Tea");
+        assert_eq!(notes("- [ ] milk\nTea", "- [ ] milk", "Tea"), "Tea");
+        // Somebody's own box with the same words, one ticked in the notes, other words
+        let (own, two) = ("- [ ] milk", "- [ ] milk\n- [ ] milk");
+        assert_eq!(notes(own, own, own), own);
+        assert_eq!(notes(two, two, own), own);
+        assert_eq!(notes("- [x] milk", "- [x] milk", ""), "- [x] milk");
+        assert_eq!(
+            notes("- [ ] oat milk", "- [ ] oat milk", ""),
+            "- [ ] oat milk"
+        );
+    }
+
+    /// Another device may have turned the text into a checklist again since the switch, before this
+    /// merge: the lines it has back must win.
+    #[test]
+    fn a_late_line_is_deleted_as_of_the_switch_unless_it_is_newer() {
+        let deleted_at = |was: Option<&str>, since: &str| {
+            let of = |body: &str, on: bool, was: Option<&str>, since: &str| {
+                let line = json!({ "text": "milk", "order": "1", "done": null, "deletedAt": was });
+                let ts = json!({ "deletedAt": since });
+                let entry = json!({ "t": "00000000100aadev1", "ts": ts, "fields": line });
+                let mut p = task(body, Some(on), &[]);
+                p["fields"]["checklist"] = json!({ "1": entry });
+                p.insert("ts".into(), json!({ "checklistMode": "00000000150aadev1" }));
+                p
+            };
+            let here = of("- [ ] milk", false, Some("x"), "00000000150aadev1");
+            let there = of("", true, None, "00000000120aadev1");
+            let merged = of("", false, was, since);
+            let clock = |_: &str| "00000000200aadev1".to_owned();
+            let next = late_lines::<_, MergeError>(merged, &here, &there, || {
+                Ok(("2026-12-29T11:00:00.000Z".to_owned(), clock))
+            });
+            let next = next.unwrap();
+            assert_eq!(next["fields"]["body"], "- [ ] milk");
+            let line = next["fields"]["checklist"]["1"].as_object().unwrap();
+            assert!(truthy(line["fields"].get("deletedAt")));
+            time_of(line, "deletedAt")
+        };
+        let (off, now) = ("00000000150aadev1", "00000000200aadev1");
+        assert_eq!(deleted_at(Some("x"), off), off);
+        assert_eq!(
+            deleted_at(Some("x"), "00000000170aadev1"),
+            "00000000170aadev1"
+        );
+        assert_eq!(deleted_at(None, "00000000120aadev1"), off);
+        assert_eq!(deleted_at(None, "00000000170aadev1"), now);
     }
 
     #[test]
