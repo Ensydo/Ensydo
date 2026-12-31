@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.EnsydoMenu
@@ -112,6 +113,8 @@ internal fun RoutineLayers(
 ) {
     val taps = RowTaps(onToggle, onSolo, onAct, onFold)
     val c = LocalColors.current
+    // Every row's icon starts here: a sheet's groups have their own margin.
+    val start = if (sheet) 16.dp else 20.dp
     val showAll = model.showAll.takeIf { model.hidden > 0 }
     Column(modifier.fillMaxWidth().testTag("habits-layers-content")) {
         if (!sheet) Txt(stringResource(R.string.habits_shown_title), Type.sheetTitle, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -119,7 +122,7 @@ internal fun RoutineLayers(
         val today = stringResource(R.string.routines_today_only)
         Group(sheet) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = if (sheet) 16.dp else 20.dp, end = 16.dp).testTag("routine-layers-today"),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = start, end = 16.dp).testTag("routine-layers-today"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -131,12 +134,12 @@ internal fun RoutineLayers(
                 modifier = Modifier.semantics { contentDescription = today }.testTag("routine-layers-today-switch"),
             )
         }
-        for (r in model.kinds) key(r.key) { LayerRowItem(r, showAll, taps) }
+        for (r in model.kinds) key(r.key) { LayerRowItem(r, showAll, taps, start) }
         }
         if (model.categories.isNotEmpty()) {
             if (model.titled) Title(stringResource(R.string.routines_group_categories))
             else if (sheet) Spacer(Modifier.height(10.dp))
-            Group(sheet) { for (r in model.categories) key(r.key) { LayerRowItem(r, showAll, taps) } }
+            Group(sheet) { for (r in model.categories) key(r.key) { LayerRowItem(r, showAll, taps, start) } }
         }
         if (model.titled) Title(stringResource(R.string.routines_group_lists))
         else if (sheet && model.lists.isNotEmpty()) Spacer(Modifier.height(10.dp))
@@ -144,7 +147,7 @@ internal fun RoutineLayers(
         for (r in model.lists) {
             // A folded area's lists go with it (the web's `isFolded`).
             if (r.under != null && r.under in folded) continue
-            key(r.key) { LayerRowItem(r, showAll, taps, folded = r.key in folded) }
+            key(r.key) { LayerRowItem(r, showAll, taps, start, folded = r.key in folded) }
         }
         }
         // How many are hidden with Show all, and Hide all (the web's ShowStatus).
@@ -190,7 +193,7 @@ private fun Title(text: String) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LayerRowItem(r: RoutineLayerRow, showAll: LayerAct?, taps: RowTaps, folded: Boolean = false) {
+private fun LayerRowItem(r: RoutineLayerRow, showAll: LayerAct?, taps: RowTaps, start: Dp, folded: Boolean = false) {
     val c = LocalColors.current
     var menu by remember { mutableStateOf(false) }
     val name = rowName(r)
@@ -199,7 +202,7 @@ private fun LayerRowItem(r: RoutineLayerRow, showAll: LayerAct?, taps: RowTaps, 
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 44.dp)
-                .padding(start = if (r.nested) 32.dp else 20.dp, end = 8.dp)
+                .padding(start = if (r.nested) start + 12.dp else start, end = 8.dp)
                 .testTag("routine-layer-${r.key}"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
