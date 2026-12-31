@@ -30,7 +30,9 @@ nonisolated extension TourTests {
     drag(0.3, 400)
     XCTAssert(field.waitForExistence(timeout: 10), "the pull didn't open Search")
     Thread.sleep(forTimeInterval: 1)
-    app.buttons["Cancel"].firstMatch.tap()
+    // iOS' own button beside the field, whose name changes with its version.
+    app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: app.frame.width * 0.905, dy: field.frame.midY)).tap()
     XCTAssert(field.waitForNonExistence(timeout: 10), "still in Search")
     XCTAssert(app.tabBars.buttons["Today"].isSelected, "not back on Today")
   }
@@ -45,14 +47,18 @@ nonisolated extension TourTests {
       print(home.debugDescription)
       XCTFail("not there: \(what)")
     }
+    func openControls() {
+      let corner = home.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.005))
+      corner.press(
+        forDuration: 0.05,
+        thenDragTo: home.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.6)))
+      Thread.sleep(forTimeInterval: 2)
+    }
     app.launchArguments = ["-demo", "YES"]
     app.start()
     XCUIDevice.shared.press(.home)
     Thread.sleep(forTimeInterval: 2)
-    let corner = home.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.005))
-    corner.press(
-      forDuration: 0.05, thenDragTo: home.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.6)))
-    Thread.sleep(forTimeInterval: 2)
+    openControls()
     // An empty place, held.
     home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.93)).press(forDuration: 2)
     let more = home.buttons["Add a Control"].firstMatch
@@ -68,9 +74,10 @@ nonisolated extension TourTests {
     Thread.sleep(forTimeInterval: 1)
     ours.tap()
     Thread.sleep(forTimeInterval: 2)
-    // Out of editing, then used.
-    home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.93)).tap()
+    // Closed while it was edited, opened again, then used.
+    XCUIDevice.shared.press(.home)
     Thread.sleep(forTimeInterval: 2)
+    openControls()
     see(ours, "the control in Control Center")
     ours.tap()
     see(app.descendants(matching: .any)["new task"].firstMatch, "the new task's sheet")

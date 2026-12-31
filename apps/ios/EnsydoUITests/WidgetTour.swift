@@ -38,9 +38,8 @@ nonisolated extension TourTests {
     // From the gallery, where each size has its picture.
     XCUIDevice.shared.press(.home)
     look(2)
-    home.swipeLeft()
-    look(2)
-    home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 2)
+    // The page with the app on it: free below its icons.
+    home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 2)
     let edit = home.buttons["Edit"].firstMatch
     see(edit, "the home screen being edited")
     edit.tap()

@@ -164,11 +164,9 @@ fi
 
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`, and the seconds of one that takes
 # longer than most.
-tests="restart testLocalProfileSurvivesARestart 150
-today-widget testTodayWidget 200
+tests="today-widget testTodayWidget 200
 pull-search testPullToSearch 50
-control testNewTaskControl 60
-title testTitleMoves 110"
+control testNewTaskControl 60"
 # The longest first, each to the quarter that has least to do so far: a new test joins one by itself.
 quarter() {
   sort -k3,3nr -k2,2 <<<"$tests" | awk -v quarter="$1" '
