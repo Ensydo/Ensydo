@@ -23,6 +23,7 @@ extension Session {
 
   /// A form has text in it that's nowhere else, or has none any more.
   public func unsaved(_ form: UUID, _ has: Bool) {
+    guard has != unsavedForms.contains(form) else { return }
     if has { unsavedForms.insert(form) } else { unsavedForms.remove(form) }
   }
 

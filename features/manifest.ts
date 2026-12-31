@@ -169,7 +169,7 @@ export const FEATURES: Feature[] = [
   // Android: photos, files and drawings go with a comment and show under it; the paperclip also takes a photo or scans a document, and a picture of one's own comment can be edited.
   { id: 'comments.add', title: 'Comment on a task, with files and drawings', web: 'done', android: 'done', ios: 'partial:7LkRk0aN' }, // iOS: the card always shows the comment field, also where nobody else reads it
   { id: 'comments.draft', title: 'An unsent comment is kept per task', web: 'done', android: 'done', ios: 'done' },
-  { id: 'comments.links', title: 'Copy a link to a comment; links in comments open or copy', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'comments.links', title: 'Copy a link to a comment; links in comments open or copy', web: 'done', android: 'done', ios: 'done' },
   { id: 'comments.reply-edit-delete', title: 'Reply to, edit and delete comments', web: 'done', android: 'done', ios: 'done' },
   { id: 'comments.unread', title: 'Unread comments show a dot and are marked read when opened', web: 'done', android: 'done', ios: 'done' },
   { id: 'feedback.crash-report', title: 'After a crash, asked once to send a report of that error', web: 'done', android: 'done', ios: 'done' },
@@ -475,7 +475,7 @@ export const FEATURES: Feature[] = [
   { id: 'views.today-default', title: 'Today shows by date, most important first, until I choose otherwise', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.tools', title: 'Tool switcher: Lists, Tasks, Calendar, Reminders, Updates, Archive', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.upcoming', title: 'Upcoming: coming days grouped by day, overdue first', web: 'done', android: 'done', ios: 'done' },
-  { id: 'views.url-links', title: 'Each view and task has a link; Back and Forward follow the views', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
+  { id: 'views.url-links', title: 'Each view and task has a link; Back and Forward follow the views', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
 ];
 
 /**
