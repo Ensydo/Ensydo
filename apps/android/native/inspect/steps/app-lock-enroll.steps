@@ -1,12 +1,59 @@
-# A phone with a PIN and a fingerprint: Android's own pages, seen once (app-lock.steps runs without).
+# The app's lock on a phone with a fingerprint (3etOF200): added on Android's own pages, then another
+# finger doesn't open Ensydo and the right one does.
 outside pin
 outside enroll
 wait 4000
-shot enroll-1
 type "1234"
 key ENTER
 wait 4000
-shot enroll-2
 swipe 50%,80% 50%,20%
 wait 1500
-shot enroll-3
+tap "I AGREE"
+wait 4000
+shot enroll-sensor
+outside finger
+wait 1500
+outside finger
+wait 1500
+outside finger
+wait 2500
+shot enroll-done
+app home
+wait 1000
+app start
+wait 3000
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+reach settings-section-privacy
+tap settings-section-privacy
+wait 1500
+reach settings-app-lock
+tap settings-app-lock
+wait 2500
+shot asked
+outside wrong-finger
+wait 800
+shot wrong-finger
+wait 2000
+outside finger
+wait 3000
+shot on
+app home
+wait 1500
+app start
+wait 3000
+shot asked-to-open
+outside wrong-finger
+wait 2500
+back
+wait 2000
+shot cover
+tap app-lock-unlock
+wait 2500
+outside finger
+wait 3000
+shot open
