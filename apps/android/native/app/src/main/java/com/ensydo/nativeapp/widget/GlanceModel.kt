@@ -4,7 +4,7 @@ import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.TaskRow
 import org.json.JSONObject
 
-/** A row of the Today widget's: the task, which occurrence its box ticks off ([occ]) and what's said of its date. */
+/** A row of a widget's: the task, which occurrence its box ticks off ([occ]) and what's said of its date. */
 data class GlanceRow(
     val id: String,
     /** Empty: untitled. */
@@ -15,6 +15,8 @@ data class GlanceRow(
     /** Null: nothing to say. */
     val due: DateFact?,
     val late: Boolean,
+    /** Of [due] only the time is said: where the row stands says the day. */
+    val timeOnly: Boolean = !late,
 )
 
 /**
@@ -64,7 +66,7 @@ data class GlanceModel(val days: List<Day>, val timeFormat: String) {
             return true
         }
 
-        private fun row(t: JSONObject, r: JSONObject) = GlanceRow(
+        internal fun row(t: JSONObject, r: JSONObject) = GlanceRow(
             id = t.getString("id"),
             title = t.optString("title"),
             priority = t.optInt("priority"),
