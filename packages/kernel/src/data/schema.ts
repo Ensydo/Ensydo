@@ -674,6 +674,9 @@ export const ExpectedFieldsSchema = v.object({
   publicKey: v.pipe(v.string(), v.maxLength(64)),
   /** ISO timestamp: when the user accepted; a request lasts 14 days */
   at: v.string(),
+  /** The invitation the yes goes to, noted before joining it (none yet: ''): no other is joined
+   * without asking */
+  share: v.optional(v.string()),
   /** Joined (or the invitation was declined): not again */
   done: v.optional(v.boolean()),
 });

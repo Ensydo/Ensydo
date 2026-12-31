@@ -102,7 +102,15 @@ export const peopleFixtures: Fixture[] = [
   }),
   payload('expected-full', {
     ...base('expected', 39),
-    fields: { later: 1, list: id(1), from: id(50), publicKey: 'k', at: iso, done: false },
+    fields: {
+      later: 1,
+      list: id(1),
+      from: id(50),
+      publicKey: 'k',
+      at: iso,
+      share: id(9),
+      done: false,
+    },
   }),
   payload('inviteTimes-minimal', {
     ...base('inviteTimes', 38),

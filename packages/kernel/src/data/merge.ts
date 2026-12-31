@@ -111,7 +111,7 @@ export const MERGE_STRATEGIES: Record<FieldPayload['type'], Record<string, Strat
   placement: { list: 'lww', parent: 'lww' },
   owner: { list: 'lww', user: 'lww', next: 'lww', prior: 'lww', giver: 'lww', seen: 'max' },
   invited: { list: 'lww', email: 'lww', at: 'lww', done: 'lww' },
-  expected: { list: 'lww', from: 'lww', publicKey: 'lww', at: 'lww', done: 'lww' },
+  expected: { list: 'lww', from: 'lww', publicKey: 'lww', at: 'lww', share: 'lww', done: 'lww' },
   inviteTimes: {
     list: 'lww',
     user: 'lww',

@@ -118,6 +118,8 @@ pub async fn accept_share_request<St: StorageAdapter, T: Transport, Sh: Shell>(
         ("publicKey".into(), Some(json!(request.from.public_key))),
         ("at".into(), Some(json!(at))),
         ("done".into(), Some(json!(false))),
+        // Not None: the user's other devices would merge the last yes's invitation back in.
+        ("share".into(), Some(json!(""))),
     ];
     engine
         .write(&r, |c| {
@@ -165,7 +167,7 @@ pub async fn decline_share_request(
 
 /// `expectedInvite(engine, share, now)`: whether the user said yes to this invitation already:
 /// it comes from whom they accepted a request of, for that list, sealed by the key that request
-/// showed, lately, and not taken yet.
+/// showed, lately, and neither taken yet nor meant for another invitation ([`expected_for`]).
 ///
 /// # Errors
 /// The engine's.
@@ -194,7 +196,23 @@ pub async fn expected_invite<St: StorageAdapter, T: Transport, Sh: Shell>(
         && str_field(f, "from") == Some(share.from.id.as_str())
         && str_field(f, "publicKey") == Some(share.from.public_key.as_str())
         && !truthy(f.get("done"))
+        && str_field(f, "share").is_none_or(|id| id.is_empty() || id == share.id)
         && age < EXPECTED_MS)
+}
+
+/// The yes goes to this one invitation, noted before joining it: joining may end anywhere (the app
+/// closed, the answer lost), and then only the same invitation, still waiting on the server, is
+/// joined without asking the next time. The server gives each invitation an ID of its own.
+///
+/// # Errors
+/// The engine's.
+pub(crate) async fn expected_for<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    from: &str,
+    share: &str,
+) -> Result<()> {
+    note_expected(engine, list_id, from, ("share", json!(share))).await
 }
 
 /// `expectedDone(engine, listId, from)`: the expected invitation came and was joined: the note is
@@ -207,6 +225,30 @@ pub async fn expected_done<St: StorageAdapter, T: Transport, Sh: Shell>(
     list_id: &str,
     from: &str,
 ) -> Result<()> {
+    note_expected(engine, list_id, from, ("done", Value::Bool(true))).await
+}
+
+/// [`expected_done`] once the server has the user in: they joined, whatever becomes of the note.
+/// One that couldn't be written stays with the invitation just taken, so it joins no other.
+pub(crate) async fn expected_joined<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    from: &str,
+) {
+    if let Err(err) = expected_done(engine, list_id, from).await {
+        engine.shell.warn(&format!(
+            "using up the yes to a share request failed: {err}"
+        ));
+    }
+}
+
+/// Sets a field of a note that isn't used up.
+async fn note_expected<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    from: &str,
+    (field, value): (&str, Value),
+) -> Result<()> {
     let r = expected_ref(engine, list_id, from).await?;
     let Some(cur) = engine.personal_record(&r.id).await?.and_then(|r| r.payload) else {
         return Ok(());
@@ -215,12 +257,12 @@ pub async fn expected_done<St: StorageAdapter, T: Transport, Sh: Shell>(
         return Ok(());
     }
     let clock = engine.edit_clock();
-    let done = [("done".to_owned(), Some(Value::Bool(true)))];
+    let change = [(field.to_owned(), Some(value))];
     engine
         .write(&r, |c| {
             let mut clock = |p: &str| clock(p);
             match c {
-                Some(c) if type_of(c) == "expected" => Ok(set_fields(c, &done, &mut clock)?),
+                Some(c) if type_of(c) == "expected" => Ok(set_fields(c, &change, &mut clock)?),
                 Some(c) => Ok(c.clone()),
                 None => Err(fail("The expected record is gone")),
             }

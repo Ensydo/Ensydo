@@ -29,7 +29,7 @@ use crate::members::{
 };
 use crate::random::Random;
 use crate::repo::{Result, type_of};
-use crate::share_requests::{ShareRequest, expected_done, expected_invite};
+use crate::share_requests::{ShareRequest, expected_for, expected_invite, expected_joined};
 use crate::sharing::{
     KeyStatus, ShareMessage, SharingError, UserInfo, check_key, open_space_key, peek_key,
     set_contact_profile, store_profile_key, store_space_key, trust_contact,
@@ -725,11 +725,14 @@ pub async fn join_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     verified: bool,
 ) -> AccountResult<ShareMessage> {
     let message = take_invitation(engine, share, verified).await?;
+    // A yes to a request for this list goes to this invitation, also when it was accepted by hand.
+    expected_for(engine, &share.space_id, &share.from.id, &share.id).await?;
     // The list's records must be here before the server counts us as a member.
     engine.sync().await?;
     if !api.accept_share(&share.id).await? {
         return Err(AccountError::ShareGone);
     }
+    expected_joined(engine, &share.space_id, &share.from.id).await;
     // A viewer can't write in the list (6p0xZrPZ): their inviter's record names them.
     if !share.viewer {
         vouch_for_self(engine, &message.space_id).await?;
@@ -1321,15 +1324,8 @@ pub async fn receive_shares<St: StorageAdapter, T: Transport, Sh: Shell>(
         if status == KeyStatus::Known
             && (from_owner || expected || named_in_any(engine, &spaces, &lists, share).await?)
         {
-            let joined = async || -> AccountResult<()> {
-                join_list(api, engine, share, false).await?;
-                if expected {
-                    expected_done(engine, &share.space_id, &share.from.id).await?;
-                }
-                Ok(())
-            };
             // Asked like any other invitation when it fails.
-            if joined().await.is_ok() {
+            if join_list(api, engine, share, false).await.is_ok() {
                 out.got_keys = true;
                 out.joined += 1;
                 continue;

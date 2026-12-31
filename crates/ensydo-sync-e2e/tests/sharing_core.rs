@@ -4545,6 +4545,168 @@ fn the_housekeeping_joins_a_first_group_said_yes_to() {
     assert_eq!(bob.title(&task(1)), Some(json!("Milk")));
 }
 
+/// How joining a list or group said yes to ends halfway.
+#[derive(Clone, Copy, Debug)]
+enum Halfway {
+    /// The app is closed after so many writes.
+    Closed(usize),
+    /// The server took the yes, but its answer never came.
+    LoseAnswer,
+    /// Offline.
+    Unsent,
+}
+
+/// Bob's app joins what he said yes to and shows the rest; whether it was closed on the way.
+fn joins_halfway(server: &Server, bob: &mut Phone, how: Halfway) -> bool {
+    let (_, master) = server.log_in(&Account::of(&email("bob"), &PW, &bob.user_id));
+    match how {
+        Halfway::Closed(step) => bob.kill_after_writes = Some(step),
+        // Both tries of one run: the invitations screen's and the housekeeping's.
+        Halfway::LoseAnswer | Halfway::Unsent => {
+            for _ in 0..2 {
+                let lost = matches!(how, Halfway::LoseAnswer);
+                let fault = if lost {
+                    Fault::LoseAnswer
+                } else {
+                    Fault::Unsent
+                };
+                bob.faults.push(("/accept".into(), fault));
+            }
+        }
+    }
+    follow(server, bob, "bob");
+    let closed = bob.killed;
+    bob.faults.clear();
+    bob.reopen(master);
+    assert_eq!(bob.open(server), None);
+    follow(server, bob, "bob");
+    closed
+}
+
+/// A list said yes to, and joining it ends halfway: the next run has him in it or asks him. Taken
+/// out and invited anew, he's asked: the yes was for the first invitation. None: no test database.
+fn a_yes_after(how: Halfway) -> Option<bool> {
+    let server = Server::start_with_mail()?;
+    let clock = Clock::new();
+    let mut alice = sign_up(&server, &clock, "alice");
+    let list = make_list(&server, &mut alice, "alice", &task(1), "Milk");
+    open(&server, &mut alice);
+    assert_eq!(alice.sync(&server), None);
+    let mut bob = sign_up(&server, &clock, "bob");
+    open(&server, &mut bob);
+    let event = SharingEvent::InviteByEmail {
+        now: alice.now(),
+        list: list.clone(),
+        email: email("bob"),
+        locale: Some("en".into()),
+    };
+    let out = alice.sharing(&server, &event);
+    assert!(matches!(out, Outcome::InvitedByEmail { .. }), "{out:?}");
+    follow(&server, &mut bob, "bob");
+    let asked = invitations_screen(&bob).requests.remove(0);
+    let event = SharingEvent::AcceptRequest {
+        now: bob.now(),
+        request_id: asked.request_id,
+        expected_fingerprint: asked.fingerprint,
+        from: asked.from_id,
+        email: asked.email,
+        space_id: asked.space_id,
+        key_changed: asked.key_changed,
+    };
+    bob.run(&server, ensydo_core::Event::Sharing(event));
+    assert!(invitations_screen(&bob).requests[0].accepted, "{how:?}");
+    // Her app hears of his yes with its next sync. His is closed meanwhile.
+    closed(&server, &mut bob, "bob");
+    assert_eq!(alice.sync(&server), None);
+    sends_it(&server, &mut alice);
+
+    let cut = joins_halfway(&server, &mut bob, how);
+    assert_eq!(role_on_server(&server, &bob.user_id, &list), "editor");
+    assert_eq!(bob.sync(&server), None);
+    assert_eq!(bob.title(&task(1)), Some(json!("Milk")), "{how:?}");
+    assert!(invitations_screen(&bob).invitations.is_empty(), "{how:?}");
+    assert!(bob.warnings.is_empty(), "{how:?}: {:?}", bob.warnings);
+
+    let event = SharingEvent::Remove {
+        now: alice.now(),
+        list: list.clone(),
+        user: bob.user_id.clone(),
+    };
+    assert_eq!(alice.sharing(&server, &event), removed());
+    assert_eq!(bob.sync(&server), None);
+    let out = invite(&server, &mut alice, &list, "bob", None);
+    assert!(matches!(out, Outcome::Invited { .. }), "{out:?}");
+    follow(&server, &mut bob, "bob");
+    assert_eq!(bob.sync(&server), None);
+    assert_eq!(role_on_server(&server, &bob.user_id, &list), "", "{how:?}");
+    let shown = invitations_screen(&bob).invitations;
+    assert_eq!(shown.len(), 1, "{how:?}");
+    Some(cut)
+}
+
+/// v6oaKQ5M: a yes to a share request joins one invitation, however joining it went.
+#[test]
+fn a_yes_joins_one_invitation_when_the_app_is_closed_on_the_way() {
+    // As in [`cut_off_anywhere`]: four rounds at a time.
+    for first in (0..).step_by(4) {
+        let cut: Option<Vec<bool>> = std::thread::scope(|threads| {
+            let rounds: Vec<_> = (first..first + 4)
+                .map(|step| threads.spawn(move || a_yes_after(Halfway::Closed(step))))
+                .collect();
+            rounds
+                .into_iter()
+                .map(|round| round.join().unwrap())
+                .collect()
+        });
+        let Some(cut) = cut else {
+            return;
+        };
+        if let Some(whole) = cut.iter().position(|cut| !cut) {
+            assert!(first + whole > 3, "never cut off halfway");
+            break;
+        }
+    }
+}
+
+/// The same offline while joining, and with the server's answer lost: joined the next time without
+/// asking again, and used up all the same.
+#[test]
+fn a_yes_joins_one_invitation_when_the_server_isnt_heard() {
+    for how in [Halfway::Unsent, Halfway::LoseAnswer] {
+        if a_yes_after(how).is_none() {
+            return;
+        }
+    }
+}
+
+/// The same for a group.
+// @feature:share.groups
+#[test]
+fn a_yes_to_a_group_joins_one_invitation() {
+    for how in [Halfway::Unsent, Halfway::LoseAnswer] {
+        let Some(server) = Server::start_with_mail() else {
+            return;
+        };
+        let (mut alice, mut bob, _list, group) = asked_to_join(&server);
+        closed(&server, &mut bob, "bob");
+        sends_it(&server, &mut alice);
+        joins_halfway(&server, &mut bob, how);
+        assert!(in_group(&server, &group, &bob), "{how:?}");
+        assert_eq!(bob.sync(&server), None);
+        // He's out again, and she invites him anew.
+        let me = &bob.user_id;
+        server.exec(&format!(
+            "delete from group_members where group_id = '{group}' and user_id = '{me}'"
+        ));
+        assert_eq!(alice.sync(&server), None);
+        invite_to_group(&server, &mut alice, &group, "bob");
+        follow(&server, &mut bob, "bob");
+        assert_eq!(bob.sync(&server), None);
+        assert!(!in_group(&server, &group, &bob), "{how:?}");
+        assert!(group_row(&bob).can_accept, "{how:?}");
+    }
+}
+
 /// Nothing is joined without asking when the invitation carries someone else's list, or comes
 /// from other keys than the ones he said yes to: it shows as an invitation.
 #[test]

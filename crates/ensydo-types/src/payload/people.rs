@@ -233,6 +233,13 @@ pub struct ExpectedFields {
     pub public_key: String,
     /// When the user accepted (ISO).
     pub at: String,
+    /// The invitation the yes goes to, noted before joining it (none yet: "").
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
+    pub share: Option<String>,
     /// Joined or declined.
     #[serde(
         default,

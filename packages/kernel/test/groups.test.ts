@@ -866,6 +866,44 @@ describe('inviting someone without an account to a group', () => {
     expect(await expectedGroupInvitation(bob.s, invitation!)).toBe(false);
   });
 
+  it('is in the group also when the yes could not be marked as used up', async () => {
+    const { g, people } = await setUp(['ann', 'bob']);
+    const [ann, bob] = people as [(typeof people)[0], (typeof people)[0]];
+    const group = await createGroup(ann.s, ann.groups, 'Family');
+    const answers = { answerShareRequest: async () => true };
+    await acceptGroupRequest(answers, bob.s, {
+      id: 'r1',
+      groupId: group,
+      from: ann.info,
+      expiresAt: '2100-01-01T00:00:00Z',
+    });
+    const invite = async () => {
+      const to = await groupOf(ann, group);
+      await inviteToGroup(ann.s, ann.groups, await ann.lists(), to, bob.info);
+      return (await readGroups(bob.s, await bob.groups.list())).invitations[0]!;
+    };
+    const invitation = await invite();
+    const { storage } = bob.engine;
+    const modify = storage.modify.bind(storage);
+    let failed = false;
+    const groups: GroupsApi = {
+      ...bob.groups,
+      acceptInvite: async (id) => {
+        storage.modify = async () => {
+          storage.modify = modify;
+          failed = true;
+          throw new Error('disk full');
+        };
+        return bob.groups.acceptInvite(id);
+      },
+    };
+    expect(await joinExpectedGroup(bob.s, groups, invitation)).toBe(true);
+    expect(failed).toBe(true);
+    expect(g.groups.get(group)!.members.has(bob.id)).toBe(true);
+    g.groups.get(group)!.members.delete(bob.id);
+    expect(await expectedGroupInvitation(bob.s, await invite())).toBe(false);
+  });
+
   it('asks as usual for an expected invitation that is not all the requester’s', async () => {
     const { world, people } = await setUp(['ann', 'bob']);
     const [ann, bob] = people as [(typeof people)[0], (typeof people)[0]];

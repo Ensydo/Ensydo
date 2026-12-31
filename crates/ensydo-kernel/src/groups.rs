@@ -29,7 +29,7 @@ use crate::protocol_groups::{GroupInfo, GroupInvite, GroupRequest, GroupsRespons
 use crate::quickadd::text::trim;
 use crate::repo::Result;
 use crate::share_requests::{
-    ShareRequestApi, accept_share_request, expected_done, expected_invite,
+    ShareRequestApi, accept_share_request, expected_for, expected_invite, expected_joined,
 };
 use crate::sharing::{
     KeyStatus, SharingError, UserInfo, can_seal, check_key, peek_key, trust_contact,
@@ -327,11 +327,14 @@ pub async fn accept_group_invitation<St: StorageAdapter, T: Transport, Sh: Shell
             taken.push(message.space_id.clone());
         }
     }
+    // A yes to a request for this group goes to this invitation, also when accepted by hand.
+    expected_for(engine, &invitation.group_id, &from.id, &invitation.id).await?;
     // The lists' records must be here before the server counts us as a member.
     engine.sync().await?;
     if !api.accept_invite(&invitation.id).await? {
         return Ok(false);
     }
+    expected_joined(engine, &invitation.group_id, &from.id).await;
     // Without a list to take, nothing has remembered the key the user said yes to. (Another one that
     // only came with the sync above stays: nobody was asked about that.)
     let take = match check_key(engine, from).await?.status {
@@ -423,9 +426,7 @@ pub async fn join_expected_group<St: StorageAdapter, T: Transport, Sh: Shell>(
     api: &impl GroupsApi,
     invitation: &GroupInvite,
 ) -> AccountResult<bool> {
-    let ok = accept_group_invitation(engine, api, invitation, false, None).await?;
-    expected_done(engine, &invitation.group_id, &invitation.from.id).await?;
-    Ok(ok)
+    accept_group_invitation(engine, api, invitation, false, None).await
 }
 
 /// `address.trim().toLowerCase()`.

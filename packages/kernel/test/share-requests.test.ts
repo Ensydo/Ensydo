@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { receiveShares } from '@ensydo/kernel';
+import { joinList, mergePayloads, receiveShares } from '@ensydo/kernel';
 import type { AccountApi } from '../src/types/account';
 import { generateKey } from '@ensydo/kernel';
 import type {
@@ -95,9 +95,15 @@ async function setup() {
   };
   let shares: IncomingShare[] = [];
   const accepted: string[] = [];
+  let failing = false;
+  let afterAccept = () => {};
   const api = {
     getShares: async () => shares,
-    acceptShare: async (id: string) => accepted.push(id) > 0,
+    acceptShare: async (id: string) => {
+      if (failing) throw new Error('offline');
+      afterAccept();
+      return accepted.push(id) > 0;
+    },
     declineShare: async () => {},
   } as unknown as AccountApi;
   const receive = async (s: IncomingShare[]) => {
@@ -115,9 +121,28 @@ async function setup() {
     invite,
     request,
     requestApi,
+    api,
     answers,
     accepted,
     receive,
+    fail: (on: boolean) => {
+      failing = on;
+    },
+    /** The first write once the server has him in fails; says whether it did. */
+    failWriteAfterAccept: () => {
+      const { storage } = bob;
+      const modify = storage.modify.bind(storage);
+      let failed = false;
+      afterAccept = () => {
+        storage.modify = async () => {
+          storage.modify = modify;
+          failed = true;
+          throw new Error('disk full');
+        };
+        afterAccept = () => {};
+      };
+      return () => failed;
+    },
   };
 }
 
@@ -142,6 +167,62 @@ describe('share requests', () => {
     expect(await t.bob.spaceKey(t.trip, 1)).toBeDefined();
     // Used up: a replay of it isn't taken as expected again.
     expect(await expectedInvite(t.bob, share)).toBe(false);
+  });
+
+  it('a join that failed is tried again with that invitation only', async () => {
+    const t = await setup();
+    await acceptShareRequest(t.requestApi, t.bob, t.request);
+    const share = await t.invite(t.trip, t.annInfo);
+    // The server's answer is lost: whether he is in the list now, his app can't tell.
+    t.fail(true);
+    const got = await t.receive([share]);
+    expect(got.joined).toBe(0);
+    expect(got.invitations).toHaveLength(1);
+    t.fail(false);
+    expect(await expectedInvite(t.bob, share)).toBe(true);
+    expect(await expectedInvite(t.bob, await t.invite(t.trip, t.annInfo))).toBe(false);
+    expect((await t.receive([share])).joined).toBe(1);
+    expect(await expectedInvite(t.bob, share)).toBe(false);
+    // Asked anew and said yes to anew: that one's invitation joins again.
+    await acceptShareRequest(t.requestApi, t.bob, t.request);
+    expect(await expectedInvite(t.bob, await t.invite(t.trip, t.annInfo))).toBe(true);
+  });
+
+  it('a second yes holds against what another device still has of the first', async () => {
+    const t = await setup();
+    const note = async () =>
+      (await t.bob.storage.all()).map((r) => r.payload).find((p) => p?.type === 'expected')!;
+    await acceptShareRequest(t.requestApi, t.bob, t.request);
+    expect((await t.receive([await t.invite(t.trip, t.annInfo)])).joined).toBe(1);
+    const first = await note();
+    await acceptShareRequest(t.requestApi, t.bob, t.request);
+    const second = await note();
+    for (const merged of [mergePayloads(first, second), mergePayloads(second, first)]) {
+      expect(merged).toMatchObject({ fields: { share: '', done: false } });
+    }
+  });
+
+  it('accepting the invitation by hand uses the yes up', async () => {
+    const t = await setup();
+    await acceptShareRequest(t.requestApi, t.bob, t.request);
+    await joinList(t.api, t.bob, await t.invite(t.trip, t.annInfo), false);
+    expect(await expectedInvite(t.bob, await t.invite(t.trip, t.annInfo))).toBe(false);
+  });
+
+  it('has joined also when the yes could not be marked as used up', async () => {
+    for (const byHand of [false, true]) {
+      const t = await setup();
+      await acceptShareRequest(t.requestApi, t.bob, t.request);
+      const share = await t.invite(t.trip, t.annInfo);
+      const failed = t.failWriteAfterAccept();
+      if (byHand) await joinList(t.api, t.bob, share, false);
+      else expect(await t.receive([share])).toMatchObject({ joined: 1, invitations: [] });
+      expect(failed()).toBe(true);
+      expect(t.accepted).toEqual([share.id]);
+      const anew = await t.receive([await t.invite(t.trip, t.annInfo)]);
+      expect(anew.joined).toBe(0);
+      expect(anew.invitations).toHaveLength(1);
+    }
   });
 
   it('asks for anything else: another key, another list, another person, too late', async () => {

@@ -201,6 +201,7 @@ pub const MERGE_STRATEGIES: &[(&str, &[(&str, Strategy)])] = &[
             ("from", L),
             ("publicKey", L),
             ("at", L),
+            ("share", L),
             ("done", L),
         ],
     ),
