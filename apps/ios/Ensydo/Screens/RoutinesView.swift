@@ -14,6 +14,7 @@ struct RoutinesView: View {
   @State private var naming = false
   @State private var category = ""
   @State private var pan = DaysPan()
+  @State private var filing = RoutineFiling()
   @State private var adding = Launch.newRoutine
   @Environment(Session.self) private var session
   @Environment(OpenRoutine.self) private var open
@@ -46,7 +47,7 @@ struct RoutinesView: View {
             }
           }
           ForEach(page.groups) { group in
-            if page.headed { heading(group) }
+            if page.headed, shows(group) { heading(group) }
             routines(group, page)
           }
           addCategory
@@ -57,6 +58,9 @@ struct RoutinesView: View {
       }
     }
     .page()
+    .environment(filing)
+    .onChange(of: model.page, initial: true) { filing.page = $1 }
+    .sensoryFeedback(.selection, trigger: filing.over?.group) { $1 != nil }
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     // Another view is there at once; what changes in one moves.
     .animation(drawn == model.page?.view ? .snappy : nil, value: model.page)
@@ -163,6 +167,12 @@ struct RoutinesView: View {
     }
   }
 
+  /// A category always, the others with something in them, or while what's held can go there.
+  private func shows(_ group: RoutinesPage.Group) -> Bool {
+    group.kind.type == "category" || !group.routines.isEmpty
+      || (group.kind.type != "none" && filing.takes(group.key))
+  }
+
   @ViewBuilder private func heading(_ group: RoutinesPage.Group) -> some View {
     let name =
       switch group.kind.type {
@@ -177,12 +187,12 @@ struct RoutinesView: View {
         CategoryMenu(id: id, kind: group.kind)
       }
       if group.routines.isEmpty {
-        heading.takesPlus { open.add(at: .into(category: id)) }
+        heading.takesPlus { open.add(at: .into(category: id)) }.takesRoutine(group.key)
       } else {
-        heading
+        heading.takesRoutine(group.key)
       }
     } else {
-      Heading(name, hint: "\(group.routines.count)")
+      Heading(name, hint: "\(group.routines.count)").takesRoutine(group.key)
     }
   }
 
@@ -192,16 +202,19 @@ struct RoutinesView: View {
     let category = ["none": "", "category": group.kind.id ?? ""][group.kind.type]
     // A new one is shared with nobody yet, so none goes among those that are.
     let shared = ["shared", "people"].contains(group.kind.type)
+    let last = group.routines.last?.id
     switch page.view {
     case .table:
       let days = fit(page.days.count)
       ForEach(group.routines) { card in
         RoutineLine(card: card, days: days, pan: pan) { open.open(card.id) }
+          .takesRoutine(group.key, row: card.id, last: card.id == last)
       }
       .takesPlus(ids, category: category, off: shared) { open.add(at: $0) }
     case .compact:
       ForEach(group.routines) { card in
         RoutineBrief(card: card, today: page.today) { open.open(card.id) }
+          .takesRoutine(group.key, row: card.id, last: card.id == last)
       }
       .takesPlus(ids, category: category, off: shared) { open.add(at: $0) }
     case .week, .month, .year:
@@ -214,6 +227,7 @@ struct RoutinesView: View {
           RoutineCardView(card: card, page: page, dense: columns.dense) { open.open(card.id) }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
+            .takesRoutine(group.key, row: card.id, last: card.id == last)
             .pageRow()
         }
         .takesPlus(ids, category: category, off: shared) { open.add(at: $0) }
@@ -240,6 +254,7 @@ struct RoutinesView: View {
           }
           .padding(.horizontal, 8)
           .padding(.vertical, 4)
+          .takesRoutine(group.key, row: row.first?.id, last: row.last?.id == last)
           .pageRow()
         }
       }
@@ -340,6 +355,7 @@ private struct RoutineLine: View {
   let days: Int
   let pan: DaysPan
   let show: () -> Void
+  @Environment(RoutineFiling.self) private var filing: RoutineFiling?
 
   var body: some View {
     let ink = RoutineInk(card.color)
@@ -362,6 +378,7 @@ private struct RoutineLine: View {
         if pan.canLater { Button("Later days") { pan.by(-DaysPan.column * CGFloat(days)) } }
       }
       .accessibilityIdentifier("open \(card.name)")
+      .lifts(card)
       // Over the days that wait beside the window.
       .zIndex(1)
       let recent = card.recent ?? []
@@ -391,7 +408,9 @@ private struct RoutineLine: View {
     .padding(.trailing, 4)
     .background(
       scheme == .dark ? .clear : ink.mark.opacity(0.05),
-      in: .rect(cornerRadius: Corner.row, style: .continuous))
+      in: .rect(cornerRadius: Corner.row, style: .continuous)
+    )
+    .opacity(filing?.held?.id == card.id ? 0.3 : 1)
     .padding(.horizontal, 8)
     .padding(.vertical, 1)
     .pageRow()

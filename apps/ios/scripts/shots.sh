@@ -185,6 +185,8 @@ routine-new testNewRoutine
 routine-move testMoveRoutine
 routine-share testShareRoutine
 routine-category testRoutineCategory
+routine-filing testFilingRoutines 150
+plus-demo testThePlusShowsItsDrag
 list-new testNewList
 dragging testDragging 80
 selecting testSelecting 60

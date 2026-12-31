@@ -149,6 +149,15 @@ extension SessionTests {
     #expect(filed.fileIn?.map(\.name) == ["Health", "Home"])
     #expect(!filed.canLeave)
 
+    // Where it can be dragged: to the others, and out of its own, above the first while that's empty.
+    let page = try await screen(s, .routines(), as: RoutinesPage.self) {
+      $0.groups.contains { $0.key == home && !$0.routines.isEmpty }
+    }
+    let read = try #require(page.groups.first { $0.key == home }?.routines.first)
+    #expect(page.filings(of: read).map(\.name) == [nil, "Health"])
+    #expect(page.filings(of: read).map(\.category) == [nil, two.first?.kind.id])
+    #expect(page.noneAbove(for: read) == two.first?.key)
+
     s.change(.move(home, up: true))
     s.change(.rename(home, to: "House"))
     let moved = try await groups { $0.contains { $0.kind.name == "House" } }
