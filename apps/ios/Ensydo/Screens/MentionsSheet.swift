@@ -33,8 +33,14 @@ struct MentionsSheet: View {
       dismiss()
     } label: {
       HStack(spacing: 12) {
-        Glyph(task.note ? .note : done ? .completed : .circle, 20)
-          .foregroundStyle(Tone.mutedForeground).frame(width: 28)
+        Group {
+          if task.note {
+            Glyph(.notes, 18).foregroundStyle(Tone.mutedForeground)
+          } else {
+            TaskBox(done: done, priority: 0)
+          }
+        }
+        .frame(width: 28)
         VStack(alignment: .leading, spacing: 2) {
           Text(task.title.isEmpty ? String(localized: "Untitled") : task.title)
             .type(Typography.row).foregroundStyle(Tone.foreground).lineLimit(2)

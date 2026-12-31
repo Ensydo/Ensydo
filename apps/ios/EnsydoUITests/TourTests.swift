@@ -1869,6 +1869,7 @@ nonisolated final class TourTests: XCTestCase {
     app.buttons["more"].tap()
     see(item, "what links to it")
     look(1)
+    XCTAssert(item.isHittable, "only after scrolling the menu")
     item.tap()
     let meeting = app.buttons["mention Meet the landlord"]
     see(meeting, "the open one")
@@ -1877,7 +1878,11 @@ nonisolated final class TourTests: XCTestCase {
     look(2)
     // Its card is there instead; nothing links to that one.
     meeting.tap()
-    see(app.textViews.matching(NSPredicate(format: "value == 'Meet the landlord'")).firstMatch, "its card")
+    let title = app.descendants(matching: .any).matching(
+      NSPredicate(
+        format: "identifier == 'title' AND (value == 'Meet the landlord' OR label == 'Meet the landlord')")
+    ).firstMatch
+    see(title, "its card")
     look(2)
     app.buttons["more"].tap()
     see(app.buttons["Activity"].firstMatch, "the other's menu")
