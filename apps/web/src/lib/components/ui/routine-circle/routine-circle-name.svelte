@@ -22,7 +22,7 @@
 <button
   type="button"
   class={cn(
-    'focus-ring text-foreground flex min-h-control-lg w-full flex-1 items-start justify-center rounded-md pt-1 pb-2 text-center text-xs',
+    'focus-ring-inset text-foreground flex min-h-control-lg w-full flex-1 items-start justify-center rounded-md pt-1 pb-2 text-center text-xs',
     open ? 'bg-accent' : 'pointer-fine:hover:bg-accent/50',
     className,
   )}

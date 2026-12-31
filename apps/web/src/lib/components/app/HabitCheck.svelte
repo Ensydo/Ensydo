@@ -15,7 +15,7 @@
    * Checks a habit off for today: a circle wherever habits show (a task's box is square, so habits
    * read as "every day" beside them), in the habit's colour (the parent's text colour), with a faint
    * check on hover until it's filled. Checking it bounces it like a task's checkbox (layout.css
-   * `done-pop`). Count habits fill up with each tap (a pie in the circle) and start over after the
+   * `done-pop`; a `ring` only fills, as on Android). Count habits fill up with each tap (a pie in the circle) and start over after the
    * goal; the large one (a habit's details) says "3/8" in it, the others show the count beside it.
    * `sm`: about as big as a task's checkbox (rows beside tasks), `md`: a habit's card.
    * Routines (4hmBGNL8): amounts fill it by fraction too ("12 / 20 pages"); Avoid's ring logs a
@@ -89,7 +89,7 @@
         return;
       }
       const completes = !avoid && tapChange(shown, today).count >= p.target;
-      popping = ontap() !== false && completes;
+      popping = ontap() !== false && completes && size !== 'ring';
     },
     onkeydown: (e: KeyboardEvent) => {
       // Like a checkbox, Space toggles it (the click), not Enter.

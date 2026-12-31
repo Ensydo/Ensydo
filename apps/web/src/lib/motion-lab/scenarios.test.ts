@@ -38,7 +38,8 @@ describe('every scenario', () => {
         ...(l.tasks ?? []),
         ...(l.sections ?? []).flatMap((x) => x.tasks),
       ]);
-      const titles = [...tasks.flatMap((t) => [t.title, ...(t.subtasks ?? [])]), ...DEMO_HABITS];
+      const habits = [...DEMO_HABITS, ...(s.habitsIn ?? []).map((h) => h.name)];
+      const titles = [...tasks.flatMap((t) => [t.title, ...(t.subtasks ?? [])]), ...habits];
       return [
         ...[s.list, s.otherList].filter((n) => n !== undefined && !names.includes(n)),
         ...[s.task, s.other].filter((t) => !titles.some((x) => matchesTitle(x, t))),
