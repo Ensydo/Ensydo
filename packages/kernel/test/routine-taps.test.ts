@@ -208,6 +208,26 @@ describe('a chore in a shared list', () => {
     },
   );
 
+  it.each([
+    // [before the tap, after it, the day by now, the day after Undo]
+    ['taken back by hand since', 1, 2, 1, 1],
+    ['taken back to nothing since', 1, 2, 0, 0],
+    ['undone already', 1, 2, 1, 1],
+    ['one more since', 1, 2, 3, 2],
+    ['cleared by the tap, one more since', 2, 0, 1, 3],
+    ['cleared by the tap, put back already', 2, 0, 2, 2],
+  ])('its Undo changes a day only once: %s', async (_, own, tapped, count, after) => {
+    const { a, list } = await world();
+    const id = await createHabit(
+      a,
+      { ...plain, amount: { unit: 'times', target: 9, step: 1 } },
+      list,
+    );
+    await setCheckin(a, id, day, { count });
+    await setHabitDay(a, (await habitOf(a, id))!, day, { count: own, own, tapped });
+    expect(await dayIn(a, id)).toMatchObject({ count: after });
+  });
+
   it('its Undo doesn’t make someone else’s skipped day the user’s', async () => {
     const { a, list } = await world();
     const id = await createHabit(a, plain, list);

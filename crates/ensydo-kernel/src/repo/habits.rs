@@ -485,6 +485,22 @@ pub async fn checkin_log_id<St: StorageAdapter, T: Transport, Sh: Shell>(
     )?)
 }
 
+/// A day's `count` that changed since a tap made it `tapped` from `was`, without that tap. One
+/// that went back past what the tap made of it, or was put back already, isn't changed twice.
+fn without_tap(count: f64, was: f64, tapped: f64) -> f64 {
+    if tapped > was {
+        if count > tapped {
+            count - (tapped - was)
+        } else {
+            count.min(was)
+        }
+    } else if count < was {
+        count + (was - tapped)
+    } else {
+        count
+    }
+}
+
 /// `setHabitDay`: sets a day of the track the user sees (`habit`: the `ResolvedHabit` with
 /// `id`, `listId`, `mode`, `byPerson` and `data`): a Together habit's count is everyone's, so
 /// the user's own becomes what's left of it after the others' (never below 0). An Undo says what
@@ -520,7 +536,7 @@ pub async fn set_habit_day<St: StorageAdapter, T: Transport, Sh: Shell>(
                 #[expect(clippy::float_cmp, reason = "the count as it was written, exactly")]
                 (Some(tapped), Some((count, skipped))) if skipped || count != tapped => {
                     let mut less = Obj::new();
-                    less.insert("count".into(), num_value((count + was - tapped).max(0.0)));
+                    less.insert("count".into(), num_value(without_tap(count, was, tapped)));
                     less
                 }
                 _ => change.clone(),
