@@ -1396,7 +1396,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         RestoreBackupSheet(state.restore, remember(vm) { vm.restoreActions() })
 
         // After a log-in, the question about the tasks Start syncing kept aside.
-        state.localTasks?.let { ask ->
+        state.localTasksNow?.let { ask ->
             if (!signedOut) LocalTasksScreen(ask, state.session?.email.orEmpty(), remember(vm) { LocalTasksActions(vm::addLocalTasks, vm::keepLocalTasks, vm::deleteLocalTasks, vm::notNowLocalTasks) })
         }
 
