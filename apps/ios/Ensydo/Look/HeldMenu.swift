@@ -60,7 +60,8 @@ nonisolated enum Finger {
   private static let now = Mutex(Now())
 
   fileprivate static func holds(_ turn: MenuTurn) -> Bool {
-    now.withLock {
+    if UserDefaults.standard.bool(forKey: "unheld") { return false }
+    return now.withLock {
       if $0.down { $0.waiting.append(turn) }
       return $0.down
     }
