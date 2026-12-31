@@ -217,7 +217,7 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
         );
         if (floats !== (FLOATS.includes(id) || FLOATS.includes(`${id}/${name}`)))
           found.push(
-            `${name}: the new task's card ${floats ? 'floats over the page' : 'is in place'} (${await placeSeen(page)})`,
+            `${name}: the new task's card ${floats ? 'floats over the page' : 'is in place'} (${await placeSeen(page)})\n${story.join('\n')}`,
           );
       }
       if (after) {
@@ -336,11 +336,23 @@ async function boxOf(page: Page, root: string): Promise<Box | null> {
   }, root);
 }
 
-/** Notes what reaches the page of a tap (tapsHeard) */
+/**
+ * Notes what reaches the page of a tap (tapsHeard), and what a new task's place is decided by: the
+ * window's height as it changes (the keyboard) and as the finger lifts, and the list's place then.
+ */
 async function hearTaps(page: Page) {
   await page.evaluate(() => {
     const w = window as { tapsHeard?: string[] };
     w.tapsHeard = [];
+    const seen = () => {
+      const list = document
+        .querySelector('main [data-testid=section-tasks]')
+        ?.closest<HTMLElement>('.overflow-y-auto');
+      return `window ${innerHeight}${list ? `, list at ${Math.round(list.scrollTop)} to ${Math.round(list.getBoundingClientRect().bottom)}` : ''}`;
+    };
+    addEventListener('resize', () => {
+      w.tapsHeard!.push(`${Math.round(performance.now())} resize (${seen()})`);
+    });
     for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'popstate'])
       addEventListener(
         type,
@@ -350,7 +362,7 @@ async function hearTaps(page: Page) {
           const on = e.target instanceof Element ? e.target.closest('[data-testid]') : null;
           const card = document.querySelector('[data-float-card]');
           w.tapsHeard!.push(
-            `${Math.round(performance.now())} ${type}${at}${on ? ` on ${on.getAttribute('data-testid')}` : ''} (${card ? `card${card.matches('[data-closing], [data-leaving]') ? ' closing' : ''}` : 'no card'})`,
+            `${Math.round(performance.now())} ${type}${at}${on ? ` on ${on.getAttribute('data-testid')}` : ''} (${card ? `card${card.matches('[data-closing], [data-leaving]') ? ' closing' : ''}` : 'no card'}${type === 'pointerup' ? `; ${seen()}` : ''})`,
           );
         },
         { capture: true, passive: true },
