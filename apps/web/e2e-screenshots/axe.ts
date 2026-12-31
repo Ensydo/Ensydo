@@ -45,6 +45,7 @@ export const checks = (area: string, name: string) =>
  * Whether what a control shows is in its name once the parts hidden from screen readers on purpose
  * are left out: an avatar's initials, a count the name says in words. axe counts those as part of
  * the visible label (`label-content-name-mismatch`), though nobody would say them to press it.
+ * Progress shown as "1/3" is in the name as "1 of 3".
  */
 const namedAsShown = (page: Page, target: string) =>
   page
@@ -53,12 +54,16 @@ const namedAsShown = (page: Page, target: string) =>
     .evaluate((el) => {
       const shown = el.cloneNode(true) as Element;
       for (const x of shown.querySelectorAll('[aria-hidden=true], .sr-only')) x.remove();
-      const plain = (s: string | null) =>
-        (s ?? '')
+      const name = el.getAttribute('aria-label') ?? '';
+      const text = (shown.textContent ?? '').replace(/(\d+)\/(\d+)/g, (as, done, total) =>
+        new RegExp(`(?<!\\d)${done} (of|von) ${total}(?!\\d)`).test(name) ? '' : as,
+      );
+      const plain = (s: string) =>
+        s
           .normalize('NFKD')
           .toLowerCase()
           .replace(/[^\p{L}\p{N}]/gu, '');
-      return plain(el.getAttribute('aria-label')).includes(plain(shown.textContent));
+      return plain(name).includes(plain(text));
     });
 
 /**

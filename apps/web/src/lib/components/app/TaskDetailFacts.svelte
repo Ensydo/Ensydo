@@ -107,7 +107,7 @@
         onclick={(e) => void d.jumpToComments(e.currentTarget)}
       >
         <MessageSquare class="text-muted-foreground" />
-        <span aria-hidden="true">{t.comments.length}</span>
+        {t.comments.length}
       </Button>
     {/if}
   </div>
