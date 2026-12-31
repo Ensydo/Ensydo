@@ -120,6 +120,8 @@ final class Ways {
   var draft: String?
   /// The task whose card opens, over the Inbox.
   var task: String?
+  /// Browse has a column of its own beside the pages, which then go without the tabs (`Columns`).
+  var aside = false
   /// How tall a page's own bar over the tabs is: what's said stands above it.
   var bar: CGFloat = 0
 
@@ -233,6 +235,52 @@ final class Ways {
     }
   }
 
+  /// Browse itself shows, with no page to come yet.
+  var empty: Bool { tab == .browse && pages[.browse] ?? [] == [] && returning == nil }
+
+  /// From Browse. Beside the pages it changes the page there; what isn't a view opens on that one.
+  func choose(_ place: Place) {
+    guard aside else { return open(place) }
+    switch place {
+    case .search, .favourites, .favourite:
+      if pages[tab]?.last != place { open(place) }
+    default:
+      at {
+        pages[.browse] = []
+        tab = .browse
+        open(place)
+      }
+    }
+  }
+
+  func choose(tab: MainTab) {
+    guard aside else { return self.tab = tab }
+    at {
+      pages[tab] = []
+      self.tab = tab
+    }
+  }
+
+  /// At once: beside Browse a page doesn't come in over the last one.
+  private func at(_ change: () -> Void) {
+    var now = Transaction()
+    now.disablesAnimations = true
+    withTransaction(now, change)
+  }
+
+  /// Browse, beside the pages, marks where they are.
+  func shows(_ tab: MainTab) -> Bool { aside && self.tab == tab }
+
+  func shows(_ place: Place) -> Bool {
+    guard aside, tab == .browse, let page = pages[.browse]?.first else { return false }
+    // A list opened before it was renamed is still that list.
+    return switch (page, place) {
+    case (.list(let a), .list(let b)): a.id == b.id
+    case (.filter(let a), .filter(let b)): a.id == b.id
+    default: page == place
+    }
+  }
+
   /// To a view that's always there: its tab, or its page over Browse.
   func go(_ to: LastView) {
     let (tab, page) = Self.opening(to)
@@ -322,7 +370,17 @@ private struct TabStack<Root: View>: View {
       Group {
         if missing, tab != .browse { FirstSyncPage() } else { root }
       }
-      .navigationDestination(for: Place.self) { PlacePage(place: $0, hub: hub) }
+      .toolbarVisibility(ways.aside ? .hidden : .automatic, for: .tabBar)
+      .navigationDestination(for: Place.self) { place in
+        // The page Browse opened beside itself: there's nothing to go back to.
+        let first = ways.aside && tab == .browse && ways.pages[tab]?.first == place
+        PlacePage(place: place, hub: hub)
+          // Another in its place is another page.
+          .id(place)
+          .environment(\.first, first)
+          .navigationBarBackButtonHidden(first)
+          .toolbarVisibility(ways.aside ? .hidden : .automatic, for: .tabBar)
+      }
     }
     .tint(Tone.primaryText)
   }
@@ -352,47 +410,7 @@ private struct Tabs: View {
 
   var body: some View {
     let hub = session.hub
-    TabView(selection: $ways.tab) {
-      Tab(value: MainTab.inbox) {
-        TabStack(tab: .inbox, hub: hub) {
-          if let inbox = session.browse.shown.model?.inbox {
-            ListPage(place: inbox, hub: hub, root: true)
-          } else {
-            Tone.background.ignoresSafeArea()
-          }
-        }
-      } label: {
-        label("Inbox", .inbox)
-      }
-      Tab(value: MainTab.today) {
-        TabStack(tab: .today, hub: hub) { TodayView(hub: hub) }
-      } label: {
-        label("Today", .calendarCheck)
-      }
-      Tab(value: MainTab.upcoming) {
-        TabStack(tab: .upcoming, hub: hub) { UpcomingPlace(hub: hub) }
-      } label: {
-        label("Upcoming", .calendarRange)
-      }
-      Tab(value: MainTab.routines) {
-        TabStack(tab: .routines, hub: hub) { RoutinesView(hub: hub) }
-      } label: {
-        label("Routines", .routines)
-      }
-      Tab(value: MainTab.browse) {
-        TabStack(tab: .browse, hub: hub) { BrowseView(hub: hub) }
-      } label: {
-        label("Browse", .menu)
-      }
-    }
-    // The bar alone: what's on the pages keeps the app's tint.
-    .tint(Tone.foreground)
-    .overlay {
-      GuideHost(
-        covered: covered, browsing: ways.tab == .browse, page: ways.pages[ways.tab]?.count ?? 0,
-        show: showGuided)
-    }
-    .overlay { TipHost(covered: covered) }
+    ColumnsView(hub: hub, ways: ways, card: card) { tabs(hub) }
     .onChange(of: ways.tab) { if ways.tab == .routines { session.guide.went() } }
     // @feature:views.jump-to-recent
     .onAppear { ways.recents = session.recents }
@@ -417,7 +435,7 @@ private struct Tabs: View {
     .environment(card)
     .environment(routine)
     .environment(favourites)
-    .sheet(item: $card.task) {
+    .sheet(item: .init(get: { card.beside ? nil : card.task }, set: { if !card.beside { card.task = $0 } })) {
       TaskCardView(id: $0.id, hub: session.hub).environment(card).says(above: 72, news: true)
         .tint(Tone.primaryText)
     }
@@ -442,7 +460,6 @@ private struct Tabs: View {
       case .task(let inbox): AddSheet(from: .list(inbox), session: session) { _ in }
       }
     }
-    .says(above: 72 + ways.bar, besidePlus: ways.bar == 0, news: true, ways: ways)
     .onChange(of: session.news.goal, initial: true) { openNews() }
     // After a cold start the Inbox is there a moment after the pages.
     .task(id: HomeAsk(action: HomeActions.shared.wanted, inbox: session.browse.shown.model?.inbox?.id)) {
@@ -491,6 +508,55 @@ private struct Tabs: View {
       ways.tab = .browse
       ways.pages[.browse] = [place]
     }
+  }
+
+  private func tabs(_ hub: ScreenHub) -> some View {
+    TabView(selection: $ways.tab) {
+      Tab(value: MainTab.inbox) {
+        TabStack(tab: .inbox, hub: hub) {
+          if let inbox = session.browse.shown.model?.inbox {
+            ListPage(place: inbox, hub: hub, root: true)
+          } else {
+            Tone.background.ignoresSafeArea()
+          }
+        }
+      } label: {
+        label("Inbox", .inbox)
+      }
+      Tab(value: MainTab.today) {
+        TabStack(tab: .today, hub: hub) { TodayView(hub: hub) }
+      } label: {
+        label("Today", .calendarCheck)
+      }
+      Tab(value: MainTab.upcoming) {
+        TabStack(tab: .upcoming, hub: hub) { UpcomingPlace(hub: hub) }
+      } label: {
+        label("Upcoming", .calendarRange)
+      }
+      Tab(value: MainTab.routines) {
+        TabStack(tab: .routines, hub: hub) { RoutinesView(hub: hub) }
+      } label: {
+        label("Routines", .routines)
+      }
+      Tab(value: MainTab.browse) {
+        TabStack(tab: .browse, hub: hub) {
+          if ways.aside { Tone.background.ignoresSafeArea() } else { BrowseView(hub: hub) }
+        }
+      } label: {
+        label("Browse", .menu)
+      }
+    }
+    // The bar alone: what's on the pages keeps the app's tint.
+    .tint(Tone.foreground)
+    .overlay {
+      GuideHost(
+        covered: covered || beside == session.guide.taskId && beside != nil,
+        browsing: ways.tab == .browse || ways.aside, page: ways.pages[ways.tab]?.count ?? 0,
+        show: showGuided)
+    }
+    .overlay { TipHost(covered: covered) }
+    // Over the pages alone, not over a task beside them.
+    .says(above: (ways.aside ? 20 : 72) + ways.bar, besidePlus: ways.bar == 0, news: true, ways: ways)
   }
 
   /// A link to one of the account's tasks or lists opens here, any other where iOS opens it.
@@ -568,8 +634,11 @@ private struct Tabs: View {
     session.crash != nil && !session.saying && session.settings.shown.model != nil
   }
 
+  /// The task beside the pages, which covers nothing.
+  private var beside: String? { card.beside ? card.task?.id : nil }
+
   private var covered: Bool {
-    card.task != nil || card.held != nil || card.day != nil || routine.routine != nil
+    card.task != nil && !card.beside || card.held != nil || card.day != nil || routine.routine != nil
       || routine.new != nil
       || ways.start != nil
   }

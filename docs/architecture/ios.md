@@ -32,6 +32,8 @@ Later starts unlock with what's on the device and open the app; the sync runs be
 
 `close()` lets a write that's under way finish (it's a read and then a write), and drops what the server still answers.
 
+On an iPad the open task, and Browse too, stand beside the page when the window is wide enough: `Columns` (in the kit) says which and how wide, `ColumnsView` places them ([how it looks](../../apps/ios/DESIGN.md#ipad)). The pages are the same `TabView` at every width, so turning the iPad keeps what's open and typed. It isn't a `NavigationSplitView`: two and three columns are different ones there, so the pages would be built anew where their number changes, at the width of an 11-inch iPad on its side. `OpenCard.beside` says whether the card is a sheet or beside the page; it's settled as the card opens.
+
 What's typed in a card's "Add item" and "Add a subtask" and not added yet (`CardLines`) is kept in the store, sealed as all in it, a second after the last key and when the app leaves the screen. It's there again when the app was ended, the task was moved to another list or it came back from the trash. Closing the card adds it.
 
 A start opens the view that was open last (`LastView`: its word in the user defaults, only ids and names of the app's own views, never a tag). A list or a filter waits for the core's Browse page, which has its name and icon; one that's gone gives Today. The welcome page forgets it.

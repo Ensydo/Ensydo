@@ -132,7 +132,7 @@ A run takes around 40 minutes and Macs are few: parse the files and run the test
 put several changes into one run.
 
 **On an iPad:** `what` set to `ipad` builds the app and runs only `scripts/ipad.sh`, on an iPad
-simulator: the main pages upright and on their side, and the app as somebody else's signing leaves it
+simulator: the main pages upright and on their side, its columns, and the app as somebody else's signing leaves it
 (`IpadTests.swift`, `scripts/signed-again.entitlements`). The artifact is `ios-ipad`.
 
 **Beside Android:** `apps/android/native/inspect/run --script pairs --theme light --ref <branch>

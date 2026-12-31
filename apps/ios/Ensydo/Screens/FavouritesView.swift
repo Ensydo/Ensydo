@@ -37,18 +37,18 @@ extension Choice {
   @MainActor func open(_ ways: Ways, _ browse: Browse?) {
     switch kind {
     case .list, .area:
-      ways.open(
+      ways.choose(
         .list(.init(id: value, name: name ?? "", icon: icon ?? .lucide("list"), color: color)))
     case .filter:
       if let filter = browse?.filters.first(where: { "filter:\($0.id)" == value }) {
-        ways.open(.filter(filter))
+        ways.choose(.filter(filter))
       }
     default:
       switch value {
-      case "assigned": ways.open(.assigned)
-      case "anytime": ways.open(.anytime)
-      case "someday": ways.open(.someday)
-      case "notes": ways.open(.notes)
+      case "assigned": ways.choose(.assigned)
+      case "anytime": ways.choose(.anytime)
+      case "someday": ways.choose(.someday)
+      case "notes": ways.choose(.notes)
       default: break
       }
     }
@@ -67,7 +67,7 @@ struct FavouritesRow: View {
   var body: some View {
     Group {
       if cells.isEmpty {
-        Button { ways.open(.favourites) } label: {
+        Button { ways.choose(.favourites) } label: {
           HStack(spacing: 10) {
             Glyph(.star, 20)
             Text("Add favourites").type(Typography.row)
@@ -101,7 +101,7 @@ struct FavouritesRow: View {
 
   private func cell(_ one: Choice) -> some View {
     HeldMenu {
-      Button { ways.open(.favourite(one)) } label: {
+      Button { ways.choose(.favourite(one)) } label: {
         Label { Text("Change") } icon: { Icon.edit.image() }
       }
       Button { favourites.set(one.value, to: nil) } label: {
@@ -126,7 +126,7 @@ struct FavouritesRow: View {
 
   /// One more, or the way to change them when there's no room for it.
   private var last: some View {
-    Button { ways.open(.favourites) } label: {
+    Button { ways.choose(.favourites) } label: {
       VStack(spacing: 5) {
         Glyph(favourites.full ? .edit : .add, 20)
         if !favourites.full { Text("Add, short").type(Typography.meta).lineLimit(1) }

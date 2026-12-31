@@ -5,7 +5,23 @@ import SwiftUI
 @Observable
 final class OpenCard {
   struct ID: Identifiable, Hashable { let id: String }
-  var task: ID?
+  var task: ID? {
+    didSet {
+      if oldValue == nil { beside = wide }
+      guard oldValue != task, let typing, typing.id == oldValue?.id else { return }
+      self.typing = nil
+      typing.write()
+    }
+  }
+  /// The window has room for it beside the list.
+  @ObservationIgnored var wide = false
+  /// It stands beside the list, not over it as a sheet. It stays what it was opened as, however the
+  /// window changes: what's being typed in it, and what it opened, stay with it.
+  private(set) var beside = false
+  /// The window's size is known: one asked for before that (a notification's) goes beside too.
+  func measured() { if wide, task != nil { beside = true } }
+  /// Writes what's typed in the one beside the list, before another comes or it closes.
+  @ObservationIgnored var typing: (id: String, write: () -> Void)?
   /// A task held in a list, whose dates or tags are changed without its card.
   struct Held: Identifiable, Hashable {
     enum Does: Hashable { case when, tags }
@@ -39,6 +55,7 @@ struct TaskCardView: View {
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var open
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.besideList) private var beside
   @Environment(\.scenePhase) private var scene
   @State private var title = Typed()
   @State private var notes = Typed()
@@ -144,6 +161,7 @@ struct TaskCardView: View {
     .overlay { GuideHost(card: id, covered: dating != nil) }
     .onAppear {
       session.guide.opened(id)
+      if beside { open.typing = (id, { settle() }) }
       // Large text needs the room, else the bubble lies over what it points at.
       if guided, textSize.isAccessibilitySize { whole = true }
     }
@@ -166,7 +184,7 @@ struct TaskCardView: View {
     }
     .onChange(of: others.people.isEmpty) { if Launch.assign, !others.people.isEmpty { assigning = true } }
     // Deleted for good, here or on another device. (One in the trash says so.)
-    .onChange(of: gone, initial: true) { if gone { dismiss() } }
+    .onChange(of: gone, initial: true) { if gone { close() } }
     .onChange(of: typing) { was, now in
       save(was)
       link(was)
@@ -433,12 +451,26 @@ struct TaskCardView: View {
     assigning = true
   }
 
+  /// Its sheet goes; beside the list, it's the open task no longer.
+  private func close() {
+    if !beside { return dismiss() }
+    if open.task?.id == id { open.task = nil }
+  }
+
+  /// Beside the list a tap outside is another task or page, with the keyboard still up.
+  private func settle() {
+    guard !away else { return }
+    if !title.text.allSatisfy(\.isWhitespace) { save(.title) }
+    save(.notes)
+    link(typing)
+  }
+
   /// What's typed is kept, then this, and the card closes.
   private func leave(_ act: () -> Void) {
     save(typing)
     addLines()
     act()
-    dismiss()
+    close()
   }
 
   private func plan(_ page: WhenPage) {
@@ -639,7 +671,7 @@ struct TaskCardView: View {
     let shown = buttons(card)
     return CardBand(label: "Done", id: "close card") {
       save(typing)
-      dismiss()
+      close()
     } place: {
       HeldMenu { places(card) } label: {
         let place = session.browse.shown.model?.place(card.row.listId)
@@ -868,7 +900,7 @@ struct TaskCardView: View {
       save(typing)
       leaving = true
       session.trash([card.id])
-      dismiss()
+      close()
     }
   }
 }

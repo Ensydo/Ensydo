@@ -388,8 +388,8 @@ extension View {
   func page() -> some View {
     listStyle(.plain)
       .scrollContentBackground(.hidden)
-      .background(Tone.background)
       .environment(\.defaultMinListRowHeight, 1)
+      .modifier(Paper())
   }
 }
 

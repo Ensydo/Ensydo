@@ -10,6 +10,8 @@ extension EnvironmentValues {
   @Entry var grounded = false
   /// Opened as the first page of a sheet: there's no way back in the bar, only out of it.
   @Entry var leaves: (@MainActor () -> Void)?
+  /// The first page beside Browse: there's nothing to go back to.
+  @Entry var first = false
 }
 
 extension View {
@@ -96,6 +98,9 @@ private struct Header: ViewModifier {
   @Environment(Ways.self) private var ways
   @Environment(\.grounded) private var grounded
   @Environment(\.leaves) private var leaves
+  @Environment(\.first) private var first
+  @Environment(\.paper) private var paper
+  @Environment(\.side) private var around
   @State private var slide = Slide()
 
   static func some<Mark: View>(_ mark: Mark) -> AnyView? {
@@ -108,7 +113,9 @@ private struct Header: ViewModifier {
   private var buttons: Bool {
     finds || (looking != nil && !typing) || tools != nil || leave != nil || leaves != nil
   }
-  private var ground: Color { grounded ? Tone.ground : Tone.background }
+  /// Not on the settings', which are a sheet.
+  private var side: CGFloat { fixed || grounded ? 0 : around }
+  private var ground: Color { grounded ? Tone.ground : paper ?? Tone.background }
 
   func body(content: Content) -> some View {
     content
@@ -164,6 +171,7 @@ private struct Header: ViewModifier {
       .modifier(Going(slide: slide))
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, side)
     // A heading comes with 32 points above it; here it needs no more than a row does.
     .padding(.bottom, heading ? -22 : 8)
     .coordinateSpace(.named(Going.space))
@@ -172,8 +180,8 @@ private struct Header: ViewModifier {
     }
     .overlay(alignment: .top) {
       if !typing {
-        Name(title: title, mark: mark, back: !root && leaves == nil, fixed: fixed,
-          buttons: buttons, slide: slide)
+        Name(title: title, mark: mark, back: !root && leaves == nil && !first, fixed: fixed,
+          buttons: buttons, side: side, slide: slide)
           .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
       }
     }
@@ -230,6 +238,8 @@ private struct Name: View {
   let back: Bool
   let fixed: Bool
   let buttons: Bool
+  /// What the page keeps free on each side.
+  let side: CGFloat
   let slide: Slide
   @Environment(\.accessibilityReduceMotion) private var still
   @ScaledMetric(relativeTo: .title2) private var size = Typography.header.size
@@ -237,11 +247,12 @@ private struct Name: View {
   var body: some View {
     GeometryReader { room in
       let page = room.size.width
-      // The glass is a bit wider than what's on it.
-      let tools = buttons ? max(slide.tools, 44) + 12 : 0
+      let start = 16 + side
+      // The glass is a bit wider than what's on it. With room on the sides the buttons stand there.
+      let tools = buttons ? max(max(slide.tools, 44) + 12 - side, 0) : 0
       let glide = TitleGlide(
-        way: slide.way, back: back, size: size, small: min(size * 0.53, 22))
-      let most = min(glide.room(in: page, tools: tools), page - 32)
+        way: slide.way, back: back && side < 52, size: size, small: min(size * 0.53, 22), side: start)
+      let most = min(glide.room(in: page, tools: tools), page - 2 * start)
       let cut = slide.name > most
       let inBar = min(slide.name, most)
       ZStack(alignment: .topLeading) {
@@ -251,7 +262,7 @@ private struct Name: View {
           // It doesn't fly: the one goes away with the page, the other comes.
           let there = slide.y > glide.way * 0.6
           Group {
-            full(page - 32, at: .init(x: 16, y: -slide.y, scale: 1))
+            full(page - 2 * start, at: .init(x: start, y: -slide.y, scale: 1))
               .opacity(there ? 0 : 1).accessibilityHidden(there)
             line(most, at: glide.at(glide.way))
               .opacity(there ? 1 : 0).accessibilityHidden(!there)
@@ -263,7 +274,7 @@ private struct Name: View {
           line(most, at: spot)
             .opacity(cut ? shown.short : 1).accessibilityHidden(cut && shown.long > 0)
           if cut {
-            full(page - 32, at: spot)
+            full(page - 2 * start, at: spot)
               .opacity(shown.long).accessibilityHidden(shown.long == 0)
           }
         }

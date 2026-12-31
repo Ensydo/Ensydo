@@ -125,6 +125,7 @@ struct GuideHost: View {
   @Environment(Session.self) private var session
   @Environment(Ways.self) private var ways: Ways?
   @Environment(\.horizontalSizeClass) private var width
+  @Environment(\.besideList) private var beside
   /// The bubble that's up, by its key.
   @State private var up: String?
   @State private var last: Guide.Beat?
@@ -178,8 +179,8 @@ struct GuideHost: View {
       || card == nil && session.undoable != nil && (guide.beat == .routines || guide.beat == .calendar)
   }
 
-  /// The task's card is a sheet itself.
-  private var isUnder: Bool { Sheets.up(past: card == nil ? 0 : 1) }
+  /// The task's card is a sheet itself, unless it's beside the list.
+  private var isUnder: Bool { Sheets.up(past: card == nil || beside ? 0 : 1) }
 
   private func bubble(_ marks: [Guide.Mark: CGRect], _ missing: Guide.Missing) -> Guide.Bubble? {
     if hidden { return nil }
@@ -225,7 +226,7 @@ struct GuideHost: View {
       return at.minY >= room.minY + (row ? 60 : 0) && at.maxY <= (row ? bottom - 96 : bottom)
     }
     // iOS doesn't say where a tab stands; wide, its bar is at the top.
-    if card == nil, width != .regular {
+    if card == nil, width != .regular, ways?.aside != true {
       seen[.routines] = tab(3, of: 5, room, bottom, space.safeAreaInsets.bottom)
       seen[.browse] = tab(4, of: 5, room, bottom, space.safeAreaInsets.bottom)
     }

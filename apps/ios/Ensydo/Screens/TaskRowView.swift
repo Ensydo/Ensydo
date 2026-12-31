@@ -58,6 +58,7 @@ struct TaskRowView: View {
   @State private var ticked = false
   /// The box's place: as high as the title's first line with the air around it.
   @ScaledMetric(relativeTo: .body) private var place = 30.0
+  @Environment(\.openBeside) private var openBeside
 
   private var done: Bool { task.done || ticked }
   private var selecting: Bool { picking?.on == true }
@@ -127,6 +128,9 @@ struct TaskRowView: View {
     .background {
       if selected {
         RoundedRectangle(cornerRadius: Corner.control, style: .continuous).fill(Tone.selection)
+          .padding(.horizontal, 8)
+      } else if !selecting, openBeside == task.id {
+        RoundedRectangle(cornerRadius: Corner.control, style: .continuous).fill(Tone.fillQuiet)
           .padding(.horizontal, 8)
       }
     }

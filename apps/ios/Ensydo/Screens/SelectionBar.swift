@@ -10,6 +10,7 @@ extension View {
 private struct Selecting: ViewModifier {
   let picking: Picking
   @Environment(Session.self) private var session
+  @Environment(Ways.self) private var ways
 
   func body(content: Content) -> some View {
     content
@@ -19,7 +20,7 @@ private struct Selecting: ViewModifier {
         }
       }
       .environment(picking)
-      .toolbarVisibility(picking.on ? .hidden : .automatic, for: .tabBar)
+      .toolbarVisibility(picking.on || ways.aside ? .hidden : .automatic, for: .tabBar)
       .animation(.snappy, value: picking.on)
       .animation(.snappy(duration: 0.15), value: picking.ids)
       .sensoryFeedback(.selection, trigger: picking.ids)
