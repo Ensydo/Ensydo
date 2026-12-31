@@ -2914,35 +2914,52 @@ async fn end_session(ctx: &Ctx, user_id: &str) -> Result<Outcome, Failure> {
 }
 
 /// The web's `end`: sync, refuse while changes haven't reached the server (unless `force`),
-/// stop the engine, end the session, forget the account here.
+/// stop the engine, end the session, forget the account here. What the app writes by itself after
+/// a sync (a new account's profile, the recovery check's start) may come in behind the last push:
+/// a sync that worked is followed by up to two more while something waits, so such a write
+/// doesn't refuse the sign-out.
 async fn sign_out(ctx: &mut Ctx, force: bool) -> Result<Outcome, Failure> {
-    if let Some(engine) = open_engine(ctx).await {
-        // The activity history that waits on the device goes along (the web's `end`).
-        let mut synced = engine.flush_history().await.map(|_| ());
-        if synced.is_ok() {
-            synced = engine.sync().await;
+    let engine = open_engine(ctx).await;
+    let mut again = 2;
+    loop {
+        let mut reached = false;
+        if let Some(engine) = &engine {
+            // The activity history that waits on the device goes along (the web's `end`).
+            let mut synced = engine.flush_history().await.map(|_| ());
+            if synced.is_ok() {
+                synced = engine.sync().await;
+            }
+            match synced {
+                Ok(()) => reached = true,
+                Err(e) => {
+                    let failure = Failure::from_engine(&e);
+                    ctx.api
+                        .warnings
+                        .borrow_mut()
+                        .push(format!("sync: {}", failure.code));
+                }
+            }
         }
-        if let Err(e) = synced {
-            let failure = Failure::from_engine(&e);
-            ctx.api
-                .warnings
-                .borrow_mut()
-                .push(format!("sync: {}", failure.code));
+        if force {
+            break;
         }
-    }
-    if !force {
         // What the user would miss: not the history, which may not have gone out.
         let unsynced = unsynced_changes(&ctx.meta.0)
             .await
             .map_err(|e| Failure::from_engine(&e))?;
-        if unsynced > 0 {
+        if unsynced == 0 {
+            break;
+        }
+        if !reached || again == 0 {
             return Err(Failure {
                 message: Some(format!("{unsynced} records haven't reached the server")),
                 count: Some(unsynced as u64),
                 ..Failure::code("unsynced")
             });
         }
+        again -= 1;
     }
+    drop(engine);
     stop_engine(ctx);
     // A session the server can't end now ends when it expires; the device forgets it anyway.
     if let Err(failure) = ctx.api.ok(Method::Post, "/auth/logout", None).await {
