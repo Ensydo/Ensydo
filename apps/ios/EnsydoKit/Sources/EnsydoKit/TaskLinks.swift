@@ -9,10 +9,37 @@ public struct LinkedTask: Hashable, Sendable, Decodable {
   public let done: Bool
 }
 
-/// What a link to this account's own server leads to in the app.
-public enum LinkTarget: Hashable, Sendable {
-  case task(String)
-  case list(String)
+/// Where a link to a view or a task leads in the app, as the core reads it (`link.rs`).
+// @feature:views.url-links
+public struct LinkTarget: Hashable, Sendable {
+  public enum View: Hashable, Sendable {
+    case inbox, page(LastView.Page), list(String), filter(String), tag(String)
+    /// Settings, at this section; empty: at its first page.
+    case settings(String)
+    /// The routine whose reminder it was.
+    case routine(String)
+  }
+  /// Nil: the task alone, or a view this app has no page for.
+  public let view: View?
+  /// The task open in the view.
+  public let task: String?
+  /// The code of the task's comment it points to.
+  public let comment: String?
+
+  public init(_ view: View?, task: String? = nil, comment: String? = nil) {
+    self.view = view
+    self.task = task
+    self.comment = comment
+  }
+}
+
+/// What the core says to a link.
+public enum LinkAnswer: Hashable, Sendable {
+  case leads(LinkTarget)
+  /// To a task or list this device doesn't have.
+  case unknown
+  /// Not to a view or task of the app, or its data wasn't read in time.
+  case elsewhere
 }
 
 /// Which links are to the account's own tasks and lists. Without an account there are none.
@@ -45,18 +72,48 @@ public struct OwnLinks: Hashable, Sendable {
 extension Session {
   public var ownLinks: OwnLinks { OwnLinks(server) }
 
-  /// Where a link of `ownLinks` leads; nil when this device doesn't have it.
-  public func target(of url: URL) async -> LinkTarget? {
-    struct Place: Decodable {
-      let view: String?
-      let id: String?
-      let task: String?
+  /// Where a link leads. After a cold start it waits for the core to have read the records.
+  public func target(of url: URL) async -> LinkAnswer {
+    for _ in 0..<200 {
+      guard let text = await linkText(url),
+        let place = try? JSONDecoder().decode(LinkPlace.self, from: Data(text.utf8))
+      else { return .elsewhere }
+      if place.loading != true { return place.answer }
+      try? await Task.sleep(for: .milliseconds(50))
+      if Task.isCancelled { return .elsewhere }
     }
-    guard let text = await linkText(url),
-      let place = try? JSONDecoder().decode(Place.self, from: Data(text.utf8))
-    else { return nil }
-    if let task = place.task { return .task(task) }
-    guard place.view == "list" || place.view == "inbox" else { return nil }
-    return place.id.map(LinkTarget.list)
+    return .elsewhere
+  }
+
+  /// Says that a link leads to nothing this device has.
+  public func sayLinkUnknown() { say(Undoable(kind: "linkUnknown")) }
+}
+
+struct LinkPlace: Decodable {
+  let view: String?
+  let id: String?
+  let tag: String?
+  let section: String?
+  let task: String?
+  let comment: String?
+  let unknown: Bool?
+  let loading: Bool?
+
+  var answer: LinkAnswer {
+    if unknown == true { return .unknown }
+    guard shown != nil || task != nil else { return .elsewhere }
+    return .leads(LinkTarget(shown, task: task, comment: task == nil ? nil : comment))
+  }
+
+  private var shown: LinkTarget.View? {
+    switch view {
+    case "inbox": .inbox
+    case "list": id.map { .list($0) }
+    case "filter": id.map { .filter($0) }
+    case "tag": tag.map { .tag($0) }
+    case "settings": .settings(section ?? "")
+    case "habits": id.map { .routine($0) } ?? .page(.routines)
+    default: view.flatMap(LastView.Page.init).map { .page($0) }
+    }
   }
 }
