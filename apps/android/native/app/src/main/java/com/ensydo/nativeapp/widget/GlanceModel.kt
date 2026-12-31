@@ -17,6 +17,8 @@ data class GlanceRow(
     val late: Boolean,
     /** Of [due] only the time is said: where the row stands says the day. */
     val timeOnly: Boolean = !late,
+    /** In a list the user may only look at: no box. */
+    val viewOnly: Boolean = false,
 )
 
 /**
@@ -73,6 +75,7 @@ data class GlanceModel(val days: List<Day>, val timeFormat: String) {
             occ = t.optString("occ"),
             due = r.optJSONObject("due")?.let(TaskRow::date),
             late = r.optBoolean("late"),
+            viewOnly = t.optBoolean("viewOnly"),
         )
     }
 }
