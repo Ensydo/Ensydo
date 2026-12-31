@@ -295,6 +295,19 @@ record_each() {
   done
   stop_recording
 }
+# TRIAL, never to land: the drags as they are, and with moving broken two ways.
+go() {
+  echo " | TURN $*"
+  TEST_RUNNER_BREAKDRAG=$1 xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
+    -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
+    "${@:2}" 2>&1 | tee -a "$out/tests.log" | grep " | \|error:\|Test Case.*\(passed\|failed\)" || true
+}
+t=-only-testing:EnsydoUITests/TourTests
+for one in no old crash lost stuck; do go "$one" $t/testDragging; done
+burners=(); for _ in 1 2 3 4 5 6; do (while :; do :; done) & burners+=($!); done
+go no $t/testDragging
+kill "${burners[@]}" || true
+exit 0
 if [ "$part" != pictures ]; then
   only=()
   while read -r _ test _; do only+=(-only-testing:"EnsydoUITests/TourTests/$test"); done <<<"$tests"

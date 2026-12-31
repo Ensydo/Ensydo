@@ -166,13 +166,19 @@ struct ListPage: View {
         let lines = dropped ?? list.lines(folded: model.folded) + [.end]
         ForEach(lines) { one in
           // All or none: a List lets nothing go at the place of a row that can't be moved itself.
-          line(one, in: list).moveDisabled(picking.on || area || !list.sorts)
+          line(one, in: list).moveDisabled(picking.on || area || !list.sorts || UserDefaults.standard.string(forKey: "breakdrag") == "stuck")
         }
         .onMove { from, to in
           guard let from = from.first else { return }
           let (drop, page) = list.letGo(from, before: to, of: lines)
+          let broken = UserDefaults.standard.string(forKey: "breakdrag")
+          if drop == nil, broken == "old" { return }
+          if drop == nil, broken == "crash" {
+            var shown = lines.filter { $0 != .end }
+            shown.move(fromOffsets: [from], toOffset: min(to, shown.count))
+          }
           dropped = page
-          if let drop { session.drop(drop, in: list.id) }
+          if let drop, broken != "lost" { session.drop(drop, in: list.id) }
         }
         // @feature:tasks.add-drag-plus
         .dropDestination(for: String.self) { items, to in

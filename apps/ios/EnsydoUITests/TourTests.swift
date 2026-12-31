@@ -1515,7 +1515,9 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:tasks.drag-reorder
   // @feature:sections.manage
   @MainActor func testDragging() {
-    let app = launch("-demo", "YES", "-list", "Groceries")
+    let app = launch(
+      "-demo", "YES", "-list", "Groceries", "-breakdrag",
+      ProcessInfo.processInfo.environment["BREAKDRAG"] ?? "no")
     let milk = app.buttons["check Oat milk"]
     let basil = app.buttons["check Basil"]
     see(milk, "the list")

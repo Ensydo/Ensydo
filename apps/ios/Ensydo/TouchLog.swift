@@ -55,6 +55,11 @@ extension View {
         if let window { lists = Self.lists(in: window) }
         last = now
         beat?.invalidate()
+        defer {
+          if UserDefaults.standard.string(forKey: "breakdrag") == "busy", log.count == 1 {
+            Thread.sleep(forTimeInterval: 9)
+          }
+        }
         let beat = Timer(timeInterval: 0.02, repeats: true) { [weak self] _ in
           MainActor.assumeIsolated { self?.look() }
         }
