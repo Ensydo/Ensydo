@@ -23,7 +23,7 @@ final class BigZip: Sendable {
   func files() throws -> [ZipFileEntry] {
     let tail = try bytes(zipTail(size: file.size))
     guard let list = zipListPlace(tail: tail, size: file.size),
-      let files = zipFiles(list: try bytes(list))
+      let files = zipFiles(list: try bytes(list), size: file.size)
     else { throw Broken() }
     return files
   }

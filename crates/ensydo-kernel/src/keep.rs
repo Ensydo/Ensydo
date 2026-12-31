@@ -12,6 +12,7 @@
 //! isn't unpacked: it is sent as a name too, and counted here as too long; one that can't be
 //! unpacked is as well, and counted as broken.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -45,6 +46,9 @@ const MAX_LINKS: usize = 200;
 /// How many notes can have the same file of the zip. Keep writes each its own; without an end, a
 /// small zip could fill a device with one big file on thousands of notes.
 const SAME_FILE: u32 = 10;
+
+/// How many digits say which file of a note one is.
+pub const FILE_DIGITS: usize = 12;
 
 /// Times from 2100 on are no note's, in microseconds.
 const TOO_LATE: u64 = 4_102_444_800_000_000;
@@ -107,6 +111,8 @@ pub enum LeftWhy {
     Trashed,
     /// Notes with nothing in them.
     Empty,
+    /// The same note again: a zip picked twice, or two notes nothing tells apart.
+    Twice,
     /// Files that can't be read.
     Broken,
     /// Notes too long for one note here.
@@ -173,9 +179,11 @@ pub struct KeepLine {
 /// A file on a note.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeepPicture {
-    /// Which of the note's files it is, counted with the ones that can't come in: the same in
-    /// every import, whatever else of the note is there.
+    /// How many of the note's files are before it, the ones that can't come in too: their order.
     pub place: usize,
+    /// Which file it is, as digits ([`FILE_DIGITS`] of them) made of the path the note has for it:
+    /// the same in every export, whatever was added to the note or taken off it in between.
+    pub file: String,
     /// Its place in the zip, as the shell sent it.
     pub entry: String,
     /// The name it gets.
@@ -207,6 +215,8 @@ pub struct KeepNote {
     pub edited: u64,
     /// The files on it that can come in.
     pub pictures: Vec<KeepPicture>,
+    /// What tells it from another note of the same moment: a digest of its content and its files.
+    content: String,
 }
 
 /// What a file holds.
@@ -462,12 +472,14 @@ fn stored_len(s: &str) -> usize {
         .sum()
 }
 
-/// What makes a note itself when its file has no time: its content.
-fn digest(title: &str, body: &str, lines: &[KeepLine]) -> String {
+/// What makes a note itself when its file has no time: its content, and the `paths` of its files.
+fn digest(title: &str, body: &str, lines: &[KeepLine], paths: &BTreeSet<&str>) -> String {
     let mut h = Sha256::new();
-    for part in [title, body]
+    let count = lines.len().to_string();
+    for part in [title, body, &count]
         .into_iter()
         .chain(lines.iter().map(|l| l.text.as_str()))
+        .chain(paths.iter().copied())
     {
         h.update(part.len().to_string());
         h.update(":");
@@ -478,6 +490,15 @@ fn digest(title: &str, body: &str, lines: &[KeepLine]) -> String {
         .take(8)
         .map(|b| format!("{b:02x}"))
         .collect()
+}
+
+/// Which file `path` is, as [`FILE_DIGITS`] digits.
+fn file_digits(path: &str) -> String {
+    let n = Sha256::digest(path)
+        .iter()
+        .take(7)
+        .fold(0_u64, |n, b| n << 8 | u64::from(*b));
+    format!("{:0FILE_DIGITS$}", n % 10_u64.pow(12))
 }
 
 /// One note file, read.
@@ -565,13 +586,16 @@ impl<'a> Reader<'a> {
             return None;
         }
         self.aside(&o, &shown);
+        let paths = objects(&o, "attachments")
+            .map(|a| text_of(a, "filePath"))
+            .filter(|p| !p.is_empty())
+            .collect();
+        let content = digest(&title, &body, &lines, &paths);
         let created = micros(&o, "createdTimestampUsec");
         let edited = micros(&o, "userEditedTimestampUsec");
         Some(KeepNote {
-            key: created.map_or_else(
-                || format!("keep:#{}", digest(&title, &body, &lines)),
-                |at| format!("keep:{at}"),
-            ),
+            key: created.map_or_else(|| format!("keep:#{content}"), |at| format!("keep:{at}")),
+            content,
             tags: self.tags(&o, &shown),
             pictures,
             pinned: is_on(&o, "isPinned"),
@@ -662,6 +686,7 @@ impl<'a> Reader<'a> {
             };
             out.push(KeepPicture {
                 place,
+                file: file_digits(path),
                 entry: entry.name.clone(),
                 kind: kind.to_owned(),
                 name,
@@ -720,32 +745,34 @@ pub fn read(input: &KeepInput) -> Option<KeepRead> {
             reader.left.add(why, &stem(&e.name));
         }
     }
+    let notes = each_once(notes, &mut reader.left);
     let left: Vec<Left> = reader.left.0.into_values().collect();
     if notes.is_empty() && left.is_empty() {
         return None;
     }
-    Some(KeepRead {
-        notes: each_once(notes),
-        left,
-    })
+    Some(KeepRead { notes, left })
 }
 
 /// The notes, the last changed first, each with a key of its own. Two notes can say they were
-/// made at the same moment: the same note twice (a zip picked twice) stays one, others get their
-/// content into the key.
-fn each_once(notes: Vec<KeepNote>) -> Vec<KeepNote> {
-    let mut by_key: BTreeMap<String, Vec<(String, KeepNote)>> = BTreeMap::new();
+/// made at the same moment: the same note twice (a zip picked twice) stays one, and `left` counts
+/// the others of it; different ones get their content into the key.
+fn each_once(notes: Vec<KeepNote>, left: &mut Tally) -> Vec<KeepNote> {
+    // By content within a key: the same order whatever order the files came in.
+    let mut by_key: BTreeMap<String, BTreeMap<String, KeepNote>> = BTreeMap::new();
     for note in notes {
-        let content = digest(&note.title, &note.body, &note.lines);
-        let same = by_key.entry(note.key.clone()).or_default();
-        if same.iter().all(|(c, _)| *c != content) {
-            same.push((content, note));
+        match by_key
+            .entry(note.key.clone())
+            .or_default()
+            .entry(note.content.clone())
+        {
+            Entry::Occupied(_) => left.add(LeftWhy::Twice, &one_line(&note.title, 80)),
+            Entry::Vacant(free) => {
+                free.insert(note);
+            }
         }
     }
     let mut out: Vec<KeepNote> = Vec::new();
-    for mut same in by_key.into_values() {
-        // The same order whatever order the files came in.
-        same.sort_by(|a, b| a.0.cmp(&b.0));
+    for same in by_key.into_values() {
         for (i, (content, mut note)) in same.into_iter().enumerate() {
             if i > 0 {
                 note.key = format!("{}:{content}", note.key);

@@ -1636,6 +1636,7 @@
   "import_keep_left": "Was draußen bleibt",
   "import_keep_left_trashed": "Im Papierkorb von Keep",
   "import_keep_left_empty": "Notizen ohne Inhalt",
+  "import_keep_left_twice": "Dieselbe Notiz mehr als einmal",
   "import_keep_left_broken": "Nicht lesbare Notizen",
   "import_keep_left_too_long": "Zu lang für eine Notiz",
   "import_keep_left_files_off": "Bilder und Dateien: Nur ein Server kann sie aufbewahren",

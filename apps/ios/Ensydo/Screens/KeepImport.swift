@@ -124,6 +124,7 @@ extension FoundInKeep.Left {
     switch why {
     case "trashed": String(localized: "In Keep’s trash")
     case "empty": String(localized: "Notes with nothing in them")
+    case "twice": String(localized: "The same note more than once")
     case "broken": String(localized: "Notes that can’t be read")
     case "tooLong": String(localized: "Too long for one note")
     case "filesOff": String(localized: "Pictures and files: only a server can keep them")

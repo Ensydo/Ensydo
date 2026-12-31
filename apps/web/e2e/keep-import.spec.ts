@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
-import { account, settingsTab, setUp, tasks, test } from './helpers';
+import { account, phoneTool, phoneView, settingsTab, setUp, tasks, test } from './helpers';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -99,3 +99,34 @@ test('import from Google Keep: preview, what stays out, notes, pictures, and a s
   await expect(detail).toContainText('Holiday');
   await expect(detail.getByRole('img', { name: '1.png' })).toBeVisible();
 });
+
+// @feature:import.google-keep
+test(
+  "phone import: no empty gap between a row's text and the button under it",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await setUp(page, `e2e-keep-phone-${Date.now()}`);
+    await page.setViewportSize({ width: 390, height: 800 });
+    await phoneView(page, 'Inbox');
+    await phoneTool(page, 'settings');
+    const settings = page.getByTestId('settings-sheet');
+    await settings.getByRole('tab', { name: 'Import' }).click();
+    await settings.getByTestId('import-source-keep').click();
+    await page.getByTestId('import-keep-file').setInputFiles(takeout());
+    for (const name of ['Choose Google Takeout…', 'Bring them in']) {
+      const button = settings.getByRole('button', { name });
+      await expect(button).toBeVisible();
+      /** The label's height beyond that of what it says */
+      const empty = await button.evaluate((b) => {
+        const label = b.parentElement!.querySelector('label')!;
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        return label.getBoundingClientRect().height - text.getBoundingClientRect().height;
+      });
+      expect(empty).toBeLessThan(10);
+    }
+    await ctx.close();
+  },
+);
