@@ -2673,6 +2673,8 @@
   "shortcut_tomorrow": "Datum der geöffneten Aufgabe auf morgen setzen",
   "shortcut_priority": "Priorität der geöffneten Aufgabe setzen (0 keine, 1 niedrig, 2 mittel, 3 hoch)",
   "shortcut_move": "Geöffnete Aufgabe in eine Liste verschieben",
+  "shortcut_move_place": "Nach oben oder unten verschieben",
+  "shortcut_move_column": "Karte in die nächste Spalte verschieben",
   "shortcut_commands": "Befehlspalette: suchen, zu etwas gehen und die geöffnete Aufgabe bearbeiten",
   "repeat_ends": "Endet",
   "calendar_go_today": "Zu heute",

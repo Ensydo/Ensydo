@@ -9,6 +9,7 @@
   import { shortcutKeys } from '#lib/native/desktop-keys.js';
   import { reportError } from '#lib/report.js';
 
+  const alt = isApple ? '⌥' : 'Alt';
   /** A key as shown in the menu (⇧U) as the overview's keys (Shift U) */
   const keysOf = (show: string) => (show.startsWith('⇧') ? ['Shift', show.slice(1)] : [show]);
 
@@ -75,13 +76,16 @@
         { label: m.shortcut_submit_title(), keys: ['Enter'] },
         { label: m.shortcut_add_again(), keys: ['Shift', 'Enter'] },
         { label: m.shortcut_to_description(), keys: ['Tab'] },
-        { label: m.shortcut_keep_text(), keys: [isApple ? '⌥' : 'Alt', 'Enter'] },
+        { label: m.shortcut_keep_text(), keys: [alt, 'Enter'] },
         { label: m.shortcut_finish(), keys: [mod, 'Enter'] },
         { label: m.shortcut_complete(), keys: ['C'] },
         { label: m.shortcut_today(), keys: ['S'] },
         { label: m.shortcut_tomorrow(), keys: ['Shift', 'S'] },
         { label: m.shortcut_priority(), keys: ['0', '1', '2', '3'] },
         { label: m.shortcut_move(), keys: ['M'] },
+        // (lib/move-key.ts)
+        { label: m.shortcut_move_place(), keys: [alt, '↑', '↓'] },
+        { label: m.shortcut_move_column(), keys: [alt, 'Shift', '←', '→'] },
       ],
     },
     {
