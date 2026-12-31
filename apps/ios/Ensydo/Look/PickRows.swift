@@ -291,7 +291,9 @@ struct PickPages<Page: Hashable, Content: View>: View {
   let title: (Page) -> LocalizedStringKey
   @ViewBuilder let content: (Page) -> Content
   @State private var heights: [Page: CGFloat] = [:]
-  @State private var bars: CGFloat = 0
+  /// The first page's title. Not taken from the safe area as for iOS's own bar: that may still have
+  /// the status bar in it from when the sheet came in, and the sheet stayed that much too tall.
+  @State private var head: CGFloat = 64
 
   var body: some View {
     NavigationStack(path: $path) {
@@ -301,6 +303,7 @@ struct PickPages<Page: Hashable, Content: View>: View {
             if let done, whole { SheetDone(action: done).transition(.opacity) }
           }
           .animation(.snappy, value: whole)
+          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { head = $0 }
         }
         .toolbarVisibility(.hidden, for: .navigationBar)
         .navigationDestination(for: Page.self) { at in
@@ -320,18 +323,20 @@ struct PickPages<Page: Hashable, Content: View>: View {
 
   private var whole: Bool { small?.grown ?? true }
 
-  private var tall: CGFloat { heights[path.last ?? first] ?? 480 }
+  private var tall: CGFloat {
+    let at = path.last ?? first
+    return heights[at].map { at == first ? $0 + head : $0 } ?? 480
+  }
 
   /// About what it comes to, until it's measured.
   private var low: CGFloat {
     guard let small, small.end > 0 else { return 330 }
-    return small.end + Measured<Content>.under + bars
+    return small.end + Measured<Content>.under + head
   }
 
   private func page(_ at: Page) -> some View {
     Measured(ground: Tone.ground) { inside, over in
-      heights[at] = inside + over
-      if at == first { bars = over }
+      heights[at] = at == first ? inside : inside + over
     } content: {
       content(at)
     }
