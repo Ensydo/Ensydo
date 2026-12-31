@@ -19,17 +19,17 @@ class ImportProgress {
   /** What the last import from `source` ended with */
   ended = (source: string) => (this.outcome?.source === source ? this.outcome : null);
 
-  /** Runs `work` as the import, telling the bar each task (or `unit`) it makes. */
+  /** Runs `work` as the import, telling the bar each task (or `unit`) it makes, and of how many when that's not `total`. */
   async run<T>(
     total: number,
-    work: (made: (done: number) => void) => Promise<T>,
+    work: (made: (done: number, of?: number) => void) => Promise<T>,
     unit?: ImportUnit,
   ): Promise<T> {
     this.current = { done: 0, total, unit };
     this.outcome = null;
     try {
-      return await work((done) => {
-        if (this.current) this.current.done = done;
+      return await work((done, of) => {
+        if (this.current) this.current = { ...this.current, done, total: of ?? this.current.total };
       });
     } finally {
       this.current = null;

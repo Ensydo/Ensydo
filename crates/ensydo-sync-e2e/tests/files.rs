@@ -96,6 +96,7 @@ impl Phone {
                 name: FileName(name.to_owned()),
                 kind: String::new(),
                 added_at: None,
+                once: false,
             },
         );
         self.assert_no_temporaries();

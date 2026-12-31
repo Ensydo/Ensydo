@@ -47,6 +47,27 @@ class TakenFilesTest {
         assertEquals(1, dir.listFiles()!!.size)
     }
 
+    // @feature:import.google-keep
+    @Test
+    fun halfACopyIsNeverTheFile() {
+        var during: File? = null
+        val copied = taken.copy("Picture.png", item = "t1", imported = TakenFiles.Imported("2020-09-13T12:26:40.123Z", "image/png")) {
+            object : java.io.InputStream() {
+                private var left = 3
+                override fun read(): Int {
+                    if (left == 0) return -1
+                    // As a start would find it if the app ended here.
+                    during = File(dir.listFiles()!!.single(), "Picture.png")
+                    assertEquals(0, during!!.length())
+                    return left--
+                }
+            }
+        }!!
+        assertEquals(during, copied)
+        assertEquals(listOf<Byte>(3, 2, 1), copied.readBytes().toList())
+        assertEquals("2020-09-13T12:26:40.123Z", taken.imported(copied)!!.addedAt)
+    }
+
     @Test
     fun rewritesAFileWholeOrLeavesItAsItWas() {
         val drawing = taken.create("Plan.excalidraw")!!

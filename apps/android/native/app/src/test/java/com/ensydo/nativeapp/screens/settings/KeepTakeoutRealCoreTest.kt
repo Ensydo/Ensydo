@@ -114,8 +114,36 @@ class KeepTakeoutRealCoreTest {
 
     @Test
     fun theNotesAreLookedForOnlySoFar() {
-        val bytes = zip((1..5).associate { "Keep/$it.json" to note("N$it").toByteArray() })
+        val all = (1..5).associate { "Keep/$it.json" to note("N$it").toByteArray() }
+        // (Stored, so its packed bytes are as many again.)
+        val bytes = zip(all, stored = all.keys)
         val one = note("N1").length.toLong()
-        KeepTakeout.read(listOf(picked("many.zip", bytes)), maxUnpacked = 3 * one).use { t -> assertEquals(3, names(t, "files").size) }
+        KeepTakeout.read(listOf(picked("many.zip", bytes)), maxUnpacked = 6 * one).use { t -> assertEquals(3, names(t, "files").size) }
+    }
+
+    @Test
+    fun filesTheirAppTakesBackAreNamedAndABrokenReadClosesTheRest() {
+        val whole = zip(mapOf("Keep/A.json" to note("A").toByteArray()))
+        val opened = mutableListOf<java.nio.channels.FileChannel>()
+        fun good() = picked("good.zip", whole).let { p -> PickedPlaces(p.name) { p.open().also { opened += it } } }
+        KeepTakeout.read(listOf(PickedPlaces("mine.zip") { throw SecurityException("no") }, good())).use { t ->
+            assertEquals(listOf("mine.zip"), t.unread)
+            assertEquals(1, names(t, "files").size)
+        }
+        assertThrows(IllegalStateException::class.java) { KeepTakeout.read(listOf(good(), PickedPlaces("odd.zip") { error("odd") })) }
+        assertTrue(opened.size == 2 && opened.none { it.isOpen })
+    }
+
+    @Test
+    fun aNoteThatCantBeUnpackedIsSaid() {
+        val bytes = zip(mapOf("Keep/A.json" to note("A").toByteArray(), "Keep/B.json" to note("B").toByteArray()))
+        // The list says that B is encrypted: its flags are 8 bytes into the entry.
+        val at = String(bytes, Charsets.ISO_8859_1).lastIndexOf("Keep/B.json") - 46 + 8
+        bytes[at] = 1
+        KeepTakeout.read(listOf(picked("locked.zip", bytes))).use { t ->
+            val f = found(t)!!
+            assertEquals(1, f.count)
+            assertEquals(listOf("broken" to 1), f.left.map { it.why to it.count })
+        }
     }
 }

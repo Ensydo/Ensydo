@@ -1421,6 +1421,22 @@ fn importing_keep_again_brings_only_whats_new() {
     assert!(others(&w).iter().all(|r| before.contains_key(&r.id)));
 }
 
+/// Deleting the lists undoes an import; importing again leaves what's in the trash there.
+#[test]
+fn notes_whose_list_is_in_the_trash_stay_there() {
+    let mut w = World::new("me", NOON, &[], &json!(null), None);
+    keep(&mut w, takeout(&[]));
+    for list in [w.list("Google Keep"), w.list("Google Keep archive")] {
+        let list = w.records.get_mut(&list).unwrap().payload.as_mut().unwrap();
+        list["fields"]["deletedAt"] = json!("2026-12-01T00:00:00.000Z");
+    }
+    let before = w.records.clone();
+    let made = keep(&mut w, takeout(&[]));
+    assert_eq!((made.lists, made.notes, made.already), (0, 0, 3));
+    assert!(made.attach.is_empty());
+    assert_eq!(w.records, before);
+}
+
 /// An import cut off before the pictures were taken: they come with the next one, notes don't
 /// come twice.
 #[test]

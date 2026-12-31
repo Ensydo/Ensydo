@@ -279,6 +279,7 @@ fn hostile_files_do_no_harm() {
         // One the shell didn't unpack, and one of another product.
         vec![
             entry("Keep/bomb.json", 1 << 40),
+            entry("Keep/encrypted.json", 40),
             entry("Photos/x.json", 1 << 40),
         ],
     ))
@@ -289,11 +290,58 @@ fn hostile_files_do_no_harm() {
         (l.count, l.names.join(" "))
     };
     assert_eq!(names(LeftWhy::Empty), (1, "wrong".into()));
-    assert_eq!(names(LeftWhy::Broken), (3, "cut deep list".into()));
+    assert_eq!(names(LeftWhy::Broken), (4, "cut deep list".into()));
     assert_eq!(names(LeftWhy::TooLong), (2, "huge bomb".into()));
-    // A time past the end of time is only a number.
+    // A time past the end of time is none.
     let n = one(&json!({ "createdTimestampUsec": u64::MAX }));
-    assert_eq!(n.created, u64::MAX / 1000);
+    assert_eq!(n.created, 1_700_000_000_654);
+    assert!(n.key.starts_with("keep:#"), "{}", n.key);
+}
+
+/// A picture's place is the one it has on its note, whatever else of it is there: of a Google
+/// Takeout in several zips one may be picked first, and all of them later.
+#[test]
+fn a_picture_keeps_its_place_when_another_is_missing() {
+    let files = || {
+        let on = json!({ "attachments": [
+            { "filePath": "1.jpg" }, { "filePath": "1.jpg" }, { "filePath": "2.jpg" },
+        ] });
+        vec![file("a", &note(&on))]
+    };
+    let places = |entries: Vec<KeepEntry>| -> Vec<(String, usize)> {
+        let read = read(&input(files(), entries)).unwrap();
+        let pictures = read.notes.into_iter().flat_map(|n| n.pictures);
+        pictures.map(|p| (p.name, p.place)).collect()
+    };
+    let (one, two) = (
+        || entry("Takeout/Keep/1.jpg", 1),
+        || entry("Takeout/Keep/2.jpg", 1),
+    );
+    assert_eq!(places(vec![two()]), [("2.jpg".to_owned(), 1)]);
+    assert_eq!(
+        places(vec![one(), two()]),
+        [("1.jpg".to_owned(), 0), ("2.jpg".to_owned(), 1)]
+    );
+}
+
+/// One big file that thousands of notes name can't fill the device.
+#[test]
+fn a_file_goes_on_a_few_notes_only() {
+    let files: Vec<KeepFile> = (0..50_u64)
+        .map(|i| {
+            let paths = [
+                json!({ "filePath": "a/p.png" }),
+                json!({ "filePath": "b/p.png" }),
+            ];
+            let more = json!({ "createdTimestampUsec": 1000 + i, "attachments": paths });
+            file(&format!("n{i}"), &note(&more))
+        })
+        .collect();
+    let got = read(&input(files, vec![entry("p.png", 100_000_000 / 5)])).unwrap();
+    assert_eq!(got.notes.len(), 50);
+    let on: usize = got.notes.iter().map(|n| n.pictures.len()).sum();
+    assert_eq!(on, 10);
+    assert_eq!(whys(&got.left), [(LeftWhy::FileMissing, 40)]);
 }
 
 #[test]

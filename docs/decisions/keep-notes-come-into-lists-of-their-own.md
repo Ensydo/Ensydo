@@ -4,9 +4,9 @@
 
   **Why:** it only adds, so nothing that's here can be changed by it, and undoing it is deleting two lists. Keep has no lists to copy, and a list per label would put a note with two labels in one of them only.
 
-- **A second import adds only what's new.** Each note brought in carries a marker of where it's from (`importedFrom`: when it was made in Keep, the same in every export); one whose marker is here already, in the trash too, is left as it is. Only a picture it still misses is put on it.
+- **A second import adds only what's new.** Each note brought in carries a marker of where it's from (`importedFrom`: when it was made in Keep, the same in every export); one whose marker is here already, in the trash too (its own or its list's), is left as it is. Only a picture it still misses is put on it: a picture's time says which of the note's it is, so it's never there twice. Once the trash no longer has a note, its marker is gone too, and an import brings the note back.
 
-  **Why:** Takeout is a snapshot, so people make another one later. What was changed here since is worth more than Keep's older text, and a note deleted here was deleted on purpose.
+  **Why:** Takeout is a snapshot, so people make another one later. What was changed here since is worth more than Keep's older text, and a note deleted here was deleted on purpose. Remembering the deleted ones for good would need a list of them that only grows.
 
 - **The device reads the file, never a server,** and only the parts it needs: the zip's list of contents, the notes, and each picture when its turn comes. The kernel parses the notes on every app; the numbers in a zip are checked before they're used, and a file is unpacked up to the size it says.
 
