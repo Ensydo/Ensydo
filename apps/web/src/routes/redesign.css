@@ -778,8 +778,39 @@ html
 /* The developer switch "Sidebar: indent an area's lists" (VwWMHI3u): a list's icon starts under its
    area's name, one icon and one gap further in; the row's own ground stays full width, as the
    Android app's Browse has it (BrowseEdge.STEP). */
-html [data-lists-step] [data-sidebar='menu-button'] {
-  padding-inline-start: calc(2 * round(0.5rem, 1px) + round(up, 1rem, 2px));
+html {
+  --rd-lists-step: calc(round(0.5rem, 1px) + round(up, 1rem, 2px));
+}
+html :is([data-lists-step] [data-sidebar='menu-button'], [data-lists-step-row]) {
+  padding-inline-start: calc(round(0.5rem, 1px) + var(--rd-lists-step));
+}
+@media (min-width: 768px) {
+  /* Folded to the strip, the icons are back on the one axis (moved, not laid out again) */
+  html[data-islands]:not([data-glass-phone])
+    [data-slot='sidebar-container'][data-probe='sidebar']
+    [data-lists-step]
+    [data-sidebar='menu-button']
+    > :is(svg, [aria-hidden='true']):first-child {
+    transition:
+      translate var(--motion-panel) var(--ease-in-out),
+      color 0.2s,
+      filter 0.2s;
+  }
+  html[data-islands]:not([data-glass-phone])
+    :is(
+      [data-slot='sidebar'][data-state='collapsed']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek]),
+      [data-slot='sidebar'][data-state='expanded']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not(
+          [data-hover],
+          [data-held][data-held]
+        ):where(html[data-redesign-under] *)
+    )
+    [data-lists-step]
+    [data-sidebar='menu-button']
+    > :is(svg, [aria-hidden='true']):first-child {
+    translate: calc(-1 * var(--rd-lists-step)) 0;
+  }
 }
 html
   :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse'])
