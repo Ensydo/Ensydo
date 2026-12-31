@@ -85,10 +85,11 @@ import kotlinx.coroutines.delay
 
 /**
  * An edit of a comment under way: its text so far ([body]), and what the comment said as it began ([was]). The comment's
- * [task] and when it was written ([at]) find it again once the task is moved to another list.
+ * [task] and when it was written ([at]) find it again once the task is moved to another list. [again]: it was saved, which
+ * failed: the comment's editor opens with it again.
  */
 @Immutable
-data class CommentEdit(val body: String, val was: String, val task: String = "", val at: String? = null)
+data class CommentEdit(val body: String, val was: String, val task: String = "", val at: String? = null, val again: Boolean = false)
 
 /**
  * The [edits] begun on comments of this task while it had one of its former ids: moved to another list (by another device,
@@ -291,6 +292,13 @@ private fun CommentRow(taskId: String, comment: CardComment, new: Boolean, actio
     }
     // Android ended the app during the edit: it's typed on in here, and known again, so it goes along when its task is moved (8nq2R9Xq).
     LaunchedEffect(Unit) { if (kept == null && editing != null) edited(editing) }
+    // Saved, and it failed: nothing typed is lost.
+    LaunchedEffect(kept) {
+        if (kept?.again == true && editing == null && comment.own) {
+            was = kept.was
+            editing = kept.body
+        }
+    }
     var menu by remember { mutableStateOf(false) }
     // @feature:comments.links
     // Lit by a link to it (the web's row-flash, its LIT_MS): up, then fading out.
@@ -355,8 +363,9 @@ private fun CommentRow(taskId: String, comment: CardComment, new: Boolean, actio
                     TextButton({ edited(null) }, Modifier.testTag("comment-cancel-${comment.id}")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
                     TextButton(
                         {
-                            actions.onEdit(comment, edit, was)
+                            // First: one that fails at once is open again.
                             edited(null)
+                            actions.onEdit(comment, edit, was)
                         },
                         Modifier.testTag("comment-save-${comment.id}"),
                     ) { Text(stringResource(R.string.action_save)) }

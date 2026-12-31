@@ -1,7 +1,7 @@
 package com.ensydo.nativeapp
 
 /** The core's calls that are an edit of the person's; a new task speaks for itself ([NotAdded]). */
-private val EDITS = setOf("write", "batch", "lists", "reminder")
+private val EDITS = setOf("write", "batch", "lists", "reminder", "comment")
 
 /**
  * Whether [error] ended an edit because the device is full (SQLite's words for it), so the person

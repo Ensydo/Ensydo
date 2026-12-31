@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.core
 
+import com.ensydo.nativeapp.CommentChange
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -82,6 +83,12 @@ class SyncNoteTest {
             read("""{"op":"done","call":{"call":"batch","ids":["t1"]},"error":"offline"}"""),
         )
         assertEquals(SyncNote.Ended("batch", ids = listOf("l1", "t1")), read("""{"op":"done","call":{"call":"batch","ids":["l1","t1"]},"error":null}"""))
+        // A comment's edit, delete or Undo that failed says which it was.
+        // @feature:comments.reply-edit-delete
+        assertEquals(
+            SyncNote.Failed("comment", "comment_gone", comment = CommentChange("c1", "delete")),
+            read("""{"op":"done","call":{"call":"comment","id":"c1","change":"delete"},"error":"comment_gone"}"""),
+        )
         // Another call's end names none.
         assertEquals(SyncNote.Failed("lists", "No list l9"), read("""{"op":"done","call":{"call":"lists","ids":["l9"]},"error":"No list l9"}"""))
     }
