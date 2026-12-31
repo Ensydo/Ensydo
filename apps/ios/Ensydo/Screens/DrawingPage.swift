@@ -130,10 +130,12 @@ struct DrawingPage: UIViewRepresentable {
   }
 }
 
-/// The page's own files, on an address that only the app has.
-private final class DrawingAssets: NSObject, WKURLSchemeHandler {
+/// The files of the page, and of the one that draws diagrams (`DiagramPage`), on an address that
+/// only the app has.
+final class DrawingAssets: NSObject, WKURLSchemeHandler {
   static let scheme = "ensydo-drawing"
   static let index = URL(string: "ensydo-drawing://page/index.html")!
+  static let diagram = URL(string: "ensydo-drawing://page/diagram/index.html")!
   /// Everything is blocked but the page's files and the pictures in the drawing itself.
   static let rules = """
     [
