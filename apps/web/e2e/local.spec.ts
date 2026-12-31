@@ -40,6 +40,39 @@ async function getStarted(page: Page) {
   await expect(page.getByTestId('list')).toHaveText([/Inbox/]);
 }
 
+// @feature:onboarding.local-mode @feature:tasks.add
+test('local mode: the first frame has the Inbox, shown on a slow disk too (AGvzrtMO)', async ({
+  page,
+}) => {
+  // A slow disk: every write to the local database is said to be done 200 ms later.
+  await page.addInitScript(() => {
+    const done = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, 'oncomplete')!;
+    Object.defineProperty(IDBTransaction.prototype, 'oncomplete', {
+      ...done,
+      set(this: IDBTransaction, then: ((e: Event) => void) | null) {
+        const late = then && ((e: Event) => void setTimeout(() => then.call(this, e), 200));
+        done.set!.call(this, this.mode === 'readwrite' ? late : then);
+      },
+    });
+  });
+  await page.goto('/');
+  await expect(page.getByTestId('start-go')).toBeVisible();
+  // The lists in the sidebar as it first shows
+  await page.evaluate(() => {
+    const look = () => {
+      const sidebar = document.querySelector('[aria-label="Sidebar"]');
+      if (!sidebar) return requestAnimationFrame(look);
+      document.documentElement.dataset.first =
+        sidebar.querySelector('[data-testid="list"]')?.textContent.trim() ?? 'no list';
+    };
+    look();
+  });
+  await page.getByTestId('start-go').click();
+  await expect(page.locator('html')).toHaveAttribute('data-first', /^Inbox/);
+  await addTask(page, 'Written at once');
+  await expect(tasks(page)).toHaveText([/Written at once/]);
+});
+
 // @feature:onboarding.local-mode @feature:settings.local-delete @feature:onboarding.start-choice
 test('local mode: get started without an account, no lock, delete', async ({ browser }) => {
   const ctx = await browser.newContext();

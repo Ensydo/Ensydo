@@ -332,7 +332,7 @@ export class SyncLoop {
 
   /**
    * Opens the app; with a null master key it starts locked (offline start). `fresh`: this device
-   * has just set the account up, which has no Inbox yet.
+   * has just set the account or the local profile up, which has no Inbox yet.
    */
   async start(masterKey: Uint8Array | null, { bind = false, fresh = false } = {}) {
     this.account.starting();
@@ -414,6 +414,12 @@ export class SyncLoop {
     // the app shows, so it doesn't flash by first (a look into this device's data, only then).
     if (!this.app.local && this.localMode.localTasksLeft())
       await this.localMode.askLocalTasks().catch((err: unknown) => reportError('local tasks', err));
+    // A profile just made on this device: its Inbox before the app shows, and read for the first
+    // frame. Made after it (afterSync), the app stood there without a list for a moment (AGvzrtMO).
+    if (fresh && this.app.local && this.app.db) {
+      await this.launch.inboxId(true).catch((err: unknown) => reportError('inbox', err));
+      this.boot.readFirst(this.app.db);
+    }
     // The app shows once the records read early are there, so its first frame has them: shown
     // before, the sidebar had no Inbox and no lists and the header none of the list's buttons, and
     // they came a frame or more later, moving what was below them (layout-shift.spec). The sync
