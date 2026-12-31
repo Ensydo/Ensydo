@@ -8,7 +8,7 @@ use indexmap::IndexMap;
 use serde_json::Value;
 
 use super::write::{update_each, update_fields_many};
-use super::{Result, fail, iso_string, truthy, type_of};
+use super::{Result, fail, fields_of, iso_string, str_field, truthy, type_of};
 use crate::js::cmp_utf16;
 use crate::merge::Obj;
 use crate::nesting::{
@@ -94,7 +94,10 @@ pub async fn archive_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     now: f64,
 ) -> Result<ListsBack> {
     let mut ids = vec![id.to_owned()];
-    if with_lists || !archived {
+    // Only an area takes others along (a plain list needn't read them all).
+    let area = |p: &Obj| str_field(fields_of(p), "kind") == Some("area");
+    let own = engine.storage.get(id).await?.and_then(|r| r.payload);
+    if (with_lists || !archived) && own.as_ref().is_some_and(area) {
         let view = lists_view(engine).await?;
         if list_text(&view, id, "kind") == Some("area") {
             if archived {
@@ -173,10 +176,11 @@ pub async fn put_back_lists<St: StorageAdapter, T: Transport, Sh: Shell>(
     back: ListsBack,
     wrote: &mut Vec<String>,
 ) -> Result<()> {
+    let ids: Vec<String> = back.iter().map(|(id, _)| id.clone()).collect();
+    let records = engine.storage.get_many(&ids).await?;
     let mut there = Vec::with_capacity(back.len());
     let mut gone = None;
-    for (id, was) in back {
-        let record = engine.storage.get(&id).await?;
+    for ((id, was), record) in back.into_iter().zip(records) {
         if (record.and_then(|r| r.payload)).is_some_and(|p| type_of(&p) == "list") {
             there.push((id, was));
         } else {
@@ -207,13 +211,13 @@ pub async fn place_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     let mut to = to;
     let mut at = 0.0;
     let place = to;
-    for x in shown {
-        let record = engine.storage.get(x).await?;
+    let records = engine.storage.get_many(shown).await?;
+    for (x, record) in shown.iter().zip(records) {
         let list = record
             .and_then(|r| r.payload)
             .filter(|p| type_of(p) == "list");
         if let Some(p) = list {
-            let order = super::str_field(super::fields_of(&p), "order").unwrap_or("");
+            let order = str_field(fields_of(&p), "order").unwrap_or("");
             there.push((x, order.to_owned()));
         } else if x != id && at < place {
             to -= 1.0;
