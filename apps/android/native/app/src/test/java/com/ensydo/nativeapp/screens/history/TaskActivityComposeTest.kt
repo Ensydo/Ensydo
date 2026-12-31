@@ -80,7 +80,9 @@ class TaskActivityComposeTest : NotesComposeTest() {
         assertTrue(rule.onAllNodes(hasText("Activity")).fetchSemanticsNodes().isNotEmpty())
         counting = true
         await { rule.onAllNodes(hasText("Activity (75)")).fetchSemanticsNodes().isNotEmpty() }
-        assertEquals(JSONObject("""{"screen":"activity","task":"t1"}""").toString(), core.keys.single())
+        // (The two counts of the menu, each asked for once: its events and what links to it.)
+        val asked = listOf("""{"screen":"activity","task":"t1"}""", """{"screen":"mentions","task":"t1"}""")
+        assertEquals(asked.map { JSONObject(it).toString() }, core.keys.map { JSONObject(it).toString() }.sorted())
     }
 
     // @feature:tasks.activity
