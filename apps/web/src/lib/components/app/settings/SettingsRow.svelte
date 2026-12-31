@@ -14,6 +14,7 @@
     for: forId,
     testid,
     el = 'div',
+    stacks = false,
     class: className,
     children,
   }: {
@@ -24,6 +25,8 @@
     testid?: string;
     /** `li` when the group holds a list (`<ul class="contents">`) */
     el?: 'div' | 'li';
+    /** On a phone the control goes under the label, as wide as the row */
+    stacks?: boolean;
     class?: string;
     children?: Snippet;
   } = $props();
@@ -39,11 +42,19 @@
       // Its value goes under the label when the label wouldn't keep 10 of its letters' widths
       // beside it (big fonts, long values: sxMMh4jY), instead of being cut off.
       'has-[>[data-row-target]]:flex-wrap has-[>[data-row-target]]:gap-y-0',
+      stacks && 'max-sm:flex-col max-sm:items-stretch max-sm:gap-3',
       className,
     )}
     data-testid={testid}
   >
-    <Label for={forId} class="min-w-0 flex-[1_1_10em] flex-col items-start gap-0.5 leading-snug">
+    <!-- Stacked, its 10em would be a height: an empty gap above the control. -->
+    <Label
+      for={forId}
+      class={cn(
+        'min-w-0 flex-[1_1_10em] flex-col items-start gap-0.5 leading-snug',
+        stacks && 'max-sm:flex-none',
+      )}
+    >
       {label}
       {#if desc}<span class="text-muted-foreground text-meta font-normal">{desc}</span>{/if}
     </Label>
