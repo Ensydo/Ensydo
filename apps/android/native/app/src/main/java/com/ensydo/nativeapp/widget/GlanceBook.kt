@@ -57,12 +57,18 @@ object GlanceBook {
     @Synchronized
     fun saveLists(c: Context, user: String, screens: Map<String, String>, whole: Boolean): Boolean {
         screens[GlanceChoices.KEY]?.let { s -> if (keep(c, user, CHOICES, s) { GlanceChoices.parse(it) != null }) _choicesKept.update { it + 1 } }
-        val chosen = WidgetPlaces.chosen(c)
-        // Those no widget is of any more go.
-        val old = prefs(c).all.keys.filter { it.startsWith(PLACE) } - chosen.map { PLACE + it.text }.toSet()
-        if (old.isNotEmpty()) prefs(c).edit().apply { old.forEach(::remove) }.commit()
+        val chosen = prune(c)
         // (Each of them, not only up to the first kept.)
         return chosen.count { p -> screens[p.key]?.let { s -> keep(c, user, PLACE + p.text, s) { ready(c, p, it, whole) } } == true } > 0
+    }
+
+    /** What's kept of places no widget is of any more goes; the places that have one. */
+    @Synchronized
+    fun prune(c: Context): Set<GlancePlace> {
+        val chosen = WidgetPlaces.chosen(c)
+        val old = prefs(c).all.keys.filter { it.startsWith(PLACE) } - chosen.map { PLACE + it.text }.toSet()
+        if (old.isNotEmpty()) prefs(c).edit().apply { old.forEach(::remove) }.commit()
+        return chosen
     }
 
     private fun ready(c: Context, place: GlancePlace, json: JSONObject, whole: Boolean): Boolean {
