@@ -24,7 +24,8 @@ struct CommentsView: View {
       ForEach(card.comments) { comment in
         CommentRow(
           comment: comment, on: card.id, task: card.code, linked: card.linked,
-          new: comment.unread || fresh.contains(comment.id))
+          new: comment.unread || fresh.contains(comment.id),
+          unsaved: card.unsaved(of: comment, in: session.unsavedComments))
       }
       Composer(card: card, writing: writing)
     }
@@ -45,10 +46,17 @@ private struct CommentRow: View {
   let task: String
   let linked: [LinkedTask]
   let new: Bool
+  /// An edit of it that couldn't be saved.
+  let unsaved: CommentEdit?
   @Environment(Session.self) private var session
   /// Its text while it's being edited.
   @State private var edited: Typed?
   @FocusState private var typing: Bool
+
+  private struct Again: Equatable {
+    let edit: CommentEdit?
+    let busy: Bool
+  }
 
   private var who: String {
     if comment.own { return String(localized: "You") }
@@ -95,15 +103,13 @@ private struct CommentRow: View {
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("comment \(comment.body)")
     .unsaved(edited?.changed ?? false)
-    // An edit that couldn't be saved is in its field again, but not over one begun since.
-    .onChange(of: session.unsavedComments[comment.id], initial: true) { _, again in
-      guard let again else { return }
-      if edited == nil {
-        var typed = Typed(again.over)
-        typed.text = again.text
-        edited = typed
-      }
-      session.reopened(comment.id)
+    // It's in its field again: at once, or after one begun since.
+    .onChange(of: Again(edit: unsaved, busy: edited?.changed ?? false), initial: true) { _, again in
+      guard let edit = again.edit, !again.busy else { return }
+      var typed = Typed(edit.over)
+      typed.text = edit.text
+      edited = typed
+      session.reopened(edit)
     }
   }
 

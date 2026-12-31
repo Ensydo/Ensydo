@@ -433,8 +433,8 @@ public final class Session {
   public internal(set) var phase: Phase = .opening {
     didSet { if phase != oldValue { offerShares() } }
   }
-  /// Edits of comments that couldn't be saved, by comment, until their editor has them again.
-  public internal(set) var unsavedComments: [String: CommentEdit] = [:]
+  /// Edits of comments that couldn't be saved, until their editor has them again.
+  public internal(set) var unsavedComments: [CommentEdit] = []
   @ObservationIgnored var commentChanges = CommentChanges()
   /// The last thing done that can be undone.
   public internal(set) var undoable: Undoable? {
@@ -1779,6 +1779,7 @@ public final class Session {
     locker?.cancel()
     locker = nil
     unsavedForms = []
+    (unsavedComments, commentChanges) = ([], CommentChanges())
     localTasks = nil
     settling = nil
     settled = nil

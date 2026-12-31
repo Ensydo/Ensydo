@@ -3,11 +3,11 @@
 // @feature:comments.reply-edit-delete
 struct CommentChanges {
   /// The texts being written, by comment.
-  private var saving: [String: Session.CommentEdit] = [:]
+  private var saving: [String: CommentEdit] = [:]
   /// The deletes being undone, by comment.
   private var restoring: [String: Undoable] = [:]
 
-  mutating func save(_ edit: Session.CommentEdit, of comment: String) { saving[comment] = edit }
+  mutating func save(_ edit: CommentEdit) { saving[edit.comment] = edit }
   mutating func restore(_ done: Undoable, of comment: String) { restoring[comment] = done }
 
   /// What there is to do about the `change` of `comment` that failed with `error`.
@@ -28,7 +28,7 @@ struct CommentChanges {
   struct Failed: Equatable {
     let problem: String
     /// The text to be opened again.
-    var edit: Session.CommentEdit?
+    var edit: CommentEdit?
     /// The Undo that stays offered.
     var offered: Undoable?
     /// It isn't deleted: no Undo for it.
@@ -36,19 +36,43 @@ struct CommentChanges {
   }
 }
 
-extension Session {
-  /// A comment's text as it was typed, over the one it was before.
-  public struct CommentEdit: Hashable, Sendable {
-    public let text: String
-    public let over: String
-  }
+/// A comment's text as it was typed, over the one it was before.
+public struct CommentEdit: Hashable, Sendable {
+  let comment: String
+  /// Where it was, and when it was written: they find it again once its task is moved.
+  let task: String
+  let at: String?
+  public let text: String
+  public let over: String
+}
 
+extension TaskCard {
+  /// The one of `edits` that `comment` of this card is to be opened with again: its own, or one of
+  /// the comment it was before its task moved here.
+  public func unsaved(of comment: Comment, in edits: [CommentEdit]) -> CommentEdit? {
+    guard comment.own else { return nil }
+    if let own = edits.first(where: { $0.comment == comment.id }) { return own }
+    let shown = Set(comments.map(\.id))
+    return edits.first { edit in
+      guard let at = edit.at, at == comment.createdAt, !shown.contains(edit.comment),
+        former?.contains(edit.task) == true
+      else { return false }
+      // Several of one moment, an import's: the one that says what this one did.
+      let same = comments.filter { $0.own && $0.createdAt == at }
+      return same.count == 1 || same.first { $0.body == edit.over }?.id == comment.id
+    }
+  }
+}
+
+extension Session {
   /// Its editor has it again.
-  public func reopened(_ comment: String) { unsavedComments[comment] = nil }
+  public func reopened(_ edit: CommentEdit) {
+    if let i = unsavedComments.firstIndex(of: edit) { unsavedComments.remove(at: i) }
+  }
 
   func commentFailed(_ change: String, _ comment: String, _ error: String) {
     let failed = commentChanges.failed(change, of: comment, error: error)
-    if let edit = failed.edit { unsavedComments[comment] = edit }
+    if let edit = failed.edit { unsavedComments.append(edit) }
     if let offered = failed.offered { say(offered) }
     if failed.withdraw, let done = undoable, case .comment(let deleted, _) = done.lost,
       deleted.id == comment

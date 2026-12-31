@@ -2075,8 +2075,18 @@ struct SessionTests {
     s.edit(shown, on: "nowhere", "The spare one", over: shown.body)
     await until { s.problem != nil }
     #expect(s.problem == "comment_gone")
-    #expect(s.unsavedComments[shown.id] == .init(text: "The spare one", over: shown.body))
-    s.reopened(shown.id)
+    #expect(s.unsavedComments.map(\.text) == ["The spare one"])
+
+    // One that failed as the task moved is open again on the moved one.
+    s.unsavedComments = []
+    s.edit(shown, on: id, "The left one", over: shown.body)
+    s.noted(.done(call: ["call": "comment", "id": .string(shown.id), "change": "edit"], error: "storage"))
+    let moved = try await screen(s, .task(there), as: TaskCard.self) { $0.former?.contains(id) == true }
+    let now = try #require(moved.comments.first)
+    #expect(now.id != shown.id)
+    let kept = try #require(moved.unsaved(of: now, in: s.unsavedComments))
+    #expect(kept.text == "The left one" && kept.over == shown.body)
+    s.reopened(kept)
     #expect(s.unsavedComments.isEmpty)
   }
 
@@ -2114,7 +2124,11 @@ struct SessionTests {
 
     s.edit(shown, on: id, "The front one", over: shown.body)
     fails("edit", shown.id)
-    #expect(s.unsavedComments == [shown.id: .init(text: "The front one", over: shown.body)])
+    #expect(s.unsavedComments.map(\.text) == ["The front one"])
+    #expect(s.unsavedComments.map(\.over) == [shown.body])
+    // The next account doesn't get it.
+    s.close()
+    #expect(s.unsavedComments.isEmpty)
   }
 
   @Test func aCommentsEditKeepsWhatCameIntoItMeanwhile() async throws {
