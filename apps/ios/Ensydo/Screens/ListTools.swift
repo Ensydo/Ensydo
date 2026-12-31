@@ -23,10 +23,13 @@ struct ListTools: View {
   @State private var exported: Export?
   @State private var saving = false
   @State private var exportFailed = false
+  @State private var stir = 0
+  private var stirs: String { UserDefaults.standard.string(forKey: "stir") ?? "no" }
 
   private var name: String { list.name.isEmpty ? String(localized: "Untitled") : list.name }
 
   var body: some View {
+    let _ = stir
     Group {
       if list.area != true {
         Menu { items } label: { Tool(.more) }
@@ -37,6 +40,12 @@ struct ListTools: View {
       } else {
         PageMenu(
           page: page, finding: $finding, selects: false, finds: !list.isBoard, viewing: Launch.view)
+      }
+    }
+    .task {
+      while stirs != "no", !Task.isCancelled {
+        try? await Task.sleep(for: .milliseconds(50))
+        stir += 1
       }
     }
     .sheet(isPresented: $editing) { ListForm(list).says() }
@@ -192,7 +201,7 @@ struct ListTools: View {
       Button("Export as JSON") { save(as: "json") }
       Button("Export as CSV") { save(as: "csv") }
     } label: {
-      label("Export", .imports)
+      Label { Text(verbatim: stirs == "text" ? "Export \(stir)" : "Export") } icon: { Icon.imports.image() }
     }
     if !list.inbox, list.member != true {
       Button {

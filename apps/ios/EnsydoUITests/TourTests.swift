@@ -1915,6 +1915,33 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:history.completed
   // @feature:history.archive
   // @feature:history.trash
+  @MainActor func testMenuStirred() {
+    let stir = ProcessInfo.processInfo.environment["STIR"] ?? "no"
+    let app = launch("-demo", "YES", "-list", "Groceries", "-stir", stir)
+    see(app.buttons["list menu"], "the list")
+    let open = app.buttons["list menu"].coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+    let item = app.buttons["Save as template"]
+    for round in 0..<4 {
+      for hold in [0, 0.25, 0.6, 1.2] {
+        open.tap()
+        guard item.waitForExistence(timeout: 10) else {
+          print(" | MENU stir \(stir) hold \(hold): didn't open")
+          continue
+        }
+        look(0.6)
+        let spot = item.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        if hold == 0 { spot.tap() } else { spot.press(forDuration: hold) }
+        let took = item.waitForNonExistence(timeout: 4)
+        Touch.tell("stir \(stir) round \(round) hold \(hold) took \(took)", Touch.all.last)
+        if !took {
+          app.coordinate(withNormalizedOffset: .init(dx: 0.1, dy: 0.9)).tap()
+          _ = item.waitForNonExistence(timeout: 4)
+        }
+        look(0.4)
+      }
+    }
+  }
+
   @MainActor func testHistory() {
     let app = launch("-demo", "YES", "-list", "Groceries", "-slowtoast", "YES")
     func past(_ name: String) -> XCUIElement {
