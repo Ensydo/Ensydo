@@ -529,13 +529,13 @@ pub fn join_invitation_mail(
             preview: "Ende-zu-Ende-verschlüsselte Aufgaben, die du teilen kannst. Erstelle dein Konto.".into(),
             heading: format!("{from} hat dich zu Ensydo eingeladen"),
             paragraphs: vec![
-                "Ensydo ist eine Aufgaben-App für dich und die Menschen, mit denen du Listen teilst. Alles ist Ende-zu-Ende-verschlüsselt: Nicht einmal der Admin des Servers kann deine Aufgaben lesen.".into(),
+                "Ensydo ist eine Aufgaben-App für dich und die Leute, mit denen du Listen teilst. Alles ist Ende-zu-Ende-verschlüsselt: Nicht einmal der Admin des Servers kann deine Aufgaben lesen.".into(),
                 format!("{from} lädt dich ein, auf {host} mitzumachen."),
             ],
             code: None,
             button: Some(MailButton { label: "Konto erstellen".into(), href: link.to_string() }),
             notes: vec![
-                "Der Link funktioniert einmal, 14 Tage lang, mit jeder E-Mail-Adresse.".into(),
+                "Der Link gilt 14 Tage und nur einmal, mit jeder E-Mail-Adresse.".into(),
                 "Wenn du damit nicht gerechnet hast, ignoriere diese E-Mail: Ohne den Link passiert nichts.".into(),
             ],
             footer: format!("Von Ensydo auf {host}, im Auftrag von {from}."),
@@ -543,7 +543,7 @@ pub fn join_invitation_mail(
         let text = format!(
             "{from} hat dich zu Ensydo auf {host} eingeladen: Ende-zu-Ende-verschlüsselte Aufgaben, \
              die du teilen kannst.\n\nKonto erstellen: {link}\n\n\
-             Der Link funktioniert einmal, 14 Tage lang, mit jeder E-Mail-Adresse. Wenn du damit nicht \
+             Der Link gilt 14 Tage und nur einmal, mit jeder E-Mail-Adresse. Wenn du damit nicht \
              gerechnet hast, ignoriere diese E-Mail: Ohne den Link passiert nichts."
         );
         (
@@ -722,7 +722,7 @@ pub fn password_reset_mail(app_url: &Url, email: &str, token: &str, locale: &str
 
     let (subject, body, content) = if german {
         let p = "Jemand (hoffentlich du) möchte das Passwort deines Ensydo-Kontos zurücksetzen.";
-        let n1 = "Der Link funktioniert einmal, eine Stunde lang. Halte deinen Wiederherstellungsschlüssel bereit: Ohne ihn kann niemand deine Aufgaben je wieder öffnen.";
+        let n1 = "Der Link gilt eine Stunde und nur einmal. Halte deinen Wiederherstellungsschlüssel bereit: Ohne ihn kann niemand deine Aufgaben je wieder öffnen.";
         let n2 =
             "Wenn du das nicht warst, ignoriere diese E-Mail; dein Passwort bleibt, wie es ist.";
         (

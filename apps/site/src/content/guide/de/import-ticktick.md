@@ -13,14 +13,14 @@ Datei wird auf deinem Gerät gelesen und verschlüsselt; so wie sie ist, geht si
 2. **Öffne den Import in Ensydo.** **Einstellungen › Import**, dann **TickTick-Backup wählen…** und
    die Datei auswählen. Ensydo zeigt, wie viele Listen und Aufgaben es gefunden hat.
 3. **Entscheide bei Listen, die du schon hast.** Heißt eine Liste im Backup so wie eine deiner
-   Listen, wählst du für jede: **Zu meiner** legt die Aufgaben aus dem Backup in deine Liste,
+   Listen, wählst du für jede: **Zu meiner hinzufügen** legt die Aufgaben aus dem Backup in deine Liste,
    **Beide behalten** macht eine zweite Liste. Listen ohne Namensgleichheit werden immer neu
    angelegt.
 4. **Importieren.** Mit einem Konto wird danach alles mit deinen anderen Geräten synchronisiert,
    wie jede andere Änderung auch.
 
 > **Nur einmal importieren.** Importierst du dasselbe Backup ein zweites Mal, kommt jede Aufgabe
-> noch einmal dazu, auch mit **Zu meiner**: Ensydo erkennt früher importierte Aufgaben nicht wieder.
+> noch einmal dazu, auch mit **Zu meiner hinzufügen**: Ensydo erkennt früher importierte Aufgaben nicht wieder.
 > Willst du neu anfangen, lösch zuerst die importierten Listen.
 
 ## Was mitkommt

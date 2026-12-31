@@ -17,13 +17,13 @@ einen Server.
    Takeout wählen…** und die ZIP-Datei auswählen. Ensydo zeigt, wie viele Listen und Aufgaben es
    gefunden hat.
 3. **Entscheide bei Listen, die du schon hast.** Heißt eine Liste im Export so wie eine deiner
-   Listen, wählst du für jede: **Zu meiner** legt ihre Aufgaben in deine Liste, **Beide behalten**
+   Listen, wählst du für jede: **Zu meiner hinzufügen** legt ihre Aufgaben in deine Liste, **Beide behalten**
    macht eine zweite Liste. Listen ohne Namensgleichheit werden immer neu angelegt.
 4. **Importieren.** Mit einem Konto wird danach alles mit deinen anderen Geräten synchronisiert,
    wie jede andere Änderung auch.
 
 > **Nur einmal importieren.** Importierst du denselben Export ein zweites Mal, kommt jede Aufgabe
-> noch einmal dazu, auch mit **Zu meiner**: Ensydo erkennt früher importierte Aufgaben nicht wieder.
+> noch einmal dazu, auch mit **Zu meiner hinzufügen**: Ensydo erkennt früher importierte Aufgaben nicht wieder.
 > Willst du neu anfangen, lösch zuerst die importierten Listen.
 
 ## Was mitkommt
