@@ -25,7 +25,7 @@ extension View {
 }
 
 /// `-stir YES`, for the tests and in the simulator only: whatever looks at it is drawn again while a
-/// finger is down, as a sync may do at any time.
+/// finger is down and again just after it's up, as a sync may do at any time.
 enum Stir {
   static func look() {
     #if targetEnvironment(simulator)
@@ -36,13 +36,25 @@ enum Stir {
   #if targetEnvironment(simulator)
     private static let on = UserDefaults.standard.bool(forKey: "stir")
     private static let rows = UserDefaults.standard.bool(forKey: "stirrows")
-    fileprivate static var touches: Int { rows ? shared.count : 0 }
+    fileprivate static var touches: Int { shared.touches }
     private static let shared = Count()
 
-    @Observable fileprivate final class Count { var count = 0 }
+    @Observable fileprivate final class Count {
+      var count = 0
+      var touches = 0
+    }
 
     fileprivate static func soon() {
-      guard on || rows else { return }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+        if on { shared.count += 1 }
+        if rows { shared.touches += 1 }
+      }
+    }
+
+    /// Before the menu has taken the choice.
+    fileprivate static func after() {
+      guard on else { return }
+      shared.count += 1
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { shared.count += 1 }
     }
   #endif
@@ -101,6 +113,7 @@ enum Stir {
       func ended(_ touch: UITouch, lifted: Bool) {
         guard let at = log.indices.last else { return }
         if lifted { log[at].lifted = CACurrentMediaTime() } else { log[at].up = touch.timestamp }
+        Stir.after()
         write()
       }
 
