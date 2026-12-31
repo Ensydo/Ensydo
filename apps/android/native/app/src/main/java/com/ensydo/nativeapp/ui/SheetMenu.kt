@@ -94,7 +94,7 @@ fun SheetHead(title: String, onBack: (() -> Unit)? = null, tag: String? = null, 
  * no more height than the title, so a head that gets one ([modifier]) doesn't move.
  */
 @Composable
-fun SheetDone(tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun SheetDone(tag: String = "sheet-done", modifier: Modifier = Modifier, onClick: () -> Unit) {
     TextButton(
         onClick = onClick,
         modifier = modifier

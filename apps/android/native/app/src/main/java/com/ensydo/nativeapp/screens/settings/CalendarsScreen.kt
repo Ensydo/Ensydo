@@ -63,6 +63,7 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.SheetDone
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextAction
@@ -133,10 +134,11 @@ fun CalendarsScreen(
     val opened = openId?.let { id -> model?.calendars?.find { it.id == id } }
     // Gone (removed here or elsewhere): its sheet closes.
     LaunchedEffect(model != null && opened == null) { if (model != null && opened == null) openId = null }
-    HeldSheet(opened, {
+    val close = {
         openId = null
         vm.forgetCheck()
-    }) { cal ->
+    }
+    HeldSheet(opened, close) { cal ->
         Rippled {
             CalendarBody(
                 cal,
@@ -152,6 +154,7 @@ fun CalendarsScreen(
                     openId = null
                     onRemove(cal.id)
                 },
+                onDone = close,
             )
         }
     }
@@ -334,6 +337,7 @@ fun ColumnScope.CalendarBody(
     onLinked: () -> Unit,
     onRefresh: () -> Unit,
     onRemove: () -> Unit,
+    onDone: () -> Unit,
 ) {
     val c = LocalColors.current
     var name by rememberSaveable(cal.id) { mutableStateOf(cal.name) }
@@ -359,7 +363,7 @@ fun ColumnScope.CalendarBody(
             onLinked()
         }
     }
-    SheetHead(cal.name)
+    SheetHead(cal.name, end = { SheetDone(onClick = onDone) })
     SheetGroups(Modifier.testTag("calendar-open")) {
         SheetGroup {
             SheetField(

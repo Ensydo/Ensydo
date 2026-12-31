@@ -100,6 +100,7 @@ import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Flame
 import com.ensydo.nativeapp.ui.lucide.Rows3
 import com.ensydo.nativeapp.ui.lucide.Repeat
+import com.ensydo.nativeapp.ui.SheetDone
 import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.tap
 import java.time.DayOfWeek
@@ -283,7 +284,7 @@ private fun RoutineLayersSheet(
     onDismiss: () -> Unit,
 ) {
     EnsydoSheet(visible = visible, onDismiss = onDismiss) {
-        SheetHead(stringResource(R.string.habits_shown_title))
+        SheetHead(stringResource(R.string.habits_shown_title), end = { SheetDone(onClick = onDismiss) })
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 12.dp).testTag("habits-layers-sheet")) {
             if (model != null) RoutineLayers(model, { vm.act(it) }, onTodayOnly, onToggle = vm::toggle, onSolo = vm::solo, folded = folded, onFold = vm::fold, sheet = true)
         }
