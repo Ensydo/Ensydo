@@ -252,6 +252,7 @@ export class World {
       role?: 'editor' | 'viewer';
       group?: string;
       version?: number;
+      asks?: boolean;
     },
   ) {
     const role = this.roleOf(space, from);

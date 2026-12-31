@@ -258,6 +258,9 @@ impl Sharer for JsSharer {
         if let Some(version) = req.version {
             entries.push(("version", version_js(version)));
         }
+        if req.asks {
+            entries.push(("asks", true.into()));
+        }
         let req = object(&entries).map_err(|e| carry(&self.engine, e))?;
         self.api("shareKey", &[&space_id.into(), &req]).await?;
         Ok(())

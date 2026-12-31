@@ -2498,6 +2498,7 @@ export type AppType = HonoBase<
                     group?: string | undefined;
                     role?: 'editor' | 'viewer' | undefined;
                     version?: number | undefined;
+                    asks?: boolean | undefined;
                   };
                 } & {
                   param: {
@@ -2517,6 +2518,7 @@ export type AppType = HonoBase<
                     group?: string | undefined;
                     role?: 'editor' | 'viewer' | undefined;
                     version?: number | undefined;
+                    asks?: boolean | undefined;
                   };
                 } & {
                   param: {
@@ -2538,6 +2540,7 @@ export type AppType = HonoBase<
                     group?: string | undefined;
                     role?: 'editor' | 'viewer' | undefined;
                     version?: number | undefined;
+                    asks?: boolean | undefined;
                   };
                 } & {
                   param: {
@@ -2559,6 +2562,7 @@ export type AppType = HonoBase<
                     group?: string | undefined;
                     role?: 'editor' | 'viewer' | undefined;
                     version?: number | undefined;
+                    asks?: boolean | undefined;
                   };
                 } & {
                   param: {

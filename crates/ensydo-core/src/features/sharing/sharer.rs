@@ -179,6 +179,9 @@ impl Sharer for CoreSharer {
         if let Some(version) = req.version {
             body.insert("version".into(), json!(version));
         }
+        if req.asks {
+            body.insert("asks".into(), json!(true));
+        }
         let body = Value::Object(body);
         self.call(
             Method::Post,

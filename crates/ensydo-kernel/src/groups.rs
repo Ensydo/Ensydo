@@ -490,6 +490,7 @@ impl<S: Sharer, A: GroupsApi> Sharer for ForGroup<'_, S, A> {
                     group: Some(self.group_id.to_owned()),
                     role: None,
                     version: None,
+                    asks: req.asks,
                 };
                 self.s.share_key(space_id, &tagged).await
             }

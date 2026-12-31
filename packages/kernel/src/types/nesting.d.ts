@@ -25,6 +25,8 @@ export interface SharingApi {
       role?: MemberRole;
       /** A key share's version (see `makeOwner`) */
       version?: number;
+      /** An invitation its invitee has to answer: their closed app may be told of it (AbsnXt3G) */
+      asks?: boolean;
     },
   ): Promise<void>;
   /** Removes a member or withdraws an invitation. */

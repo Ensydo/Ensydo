@@ -417,6 +417,23 @@ describe('sharing with a group', () => {
     expect(g.groups.get(group)!.members.has(bob.id)).toBe(false);
   });
 
+  it('says that its people have to answer a list shared with it (AbsnXt3G)', async () => {
+    const { people } = await setUp(['ann', 'bob']);
+    const [ann, bob] = people as [(typeof people)[0], (typeof people)[0]];
+    const group = await createGroup(ann.s, ann.groups, 'Family');
+    const trip = await createList(ann.engine, { name: 'Trip', order: 'a0' });
+    const list = (await ann.lists()).find((l) => l.id === trip)!;
+    const now = { ...(await groupOf(ann, group)), members: [ann.info, bob.info] };
+    const asks: unknown[] = [];
+    const shareKey = ann.s.api.shareKey;
+    ann.s.api.shareKey = async (space, req) => {
+      asks.push([space, req.to, req.asks]);
+      await shareKey(space, req);
+    };
+    expect(await shareWithGroup(ann.s, ann.groups, await ann.lists(), list, now)).toBe(1);
+    expect(asks).toEqual([[trip, bob.id, true]]);
+  });
+
   it('leaves out someone’s agent: it would read a list only its person was let into', async () => {
     const { g, people } = await setUp(['ann', 'bob', 'bot']);
     const [ann, bob, bot] = people as [(typeof people)[0], (typeof people)[0], (typeof people)[0]];

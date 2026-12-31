@@ -133,6 +133,9 @@ pub struct ShareKeyRequest {
     /// `version`: a key share's version, for the server to refuse a handover with an older one
     /// ([`Sharer::make_owner`]). Whoever takes the share goes by the one sealed in it.
     pub version: Option<u64>,
+    /// `asks`: an invitation its invitee has to answer, so their closed app may be told of it
+    /// (AbsnXt3G). Not one to a list inside another they're in or invited to: it comes along.
+    pub asks: bool,
 }
 
 /// What TS keeps by engine in `WeakMap`s: `rotations` (one key change at a time, and the rekey
@@ -439,6 +442,7 @@ async fn invite<S: Sharer>(
         group: how.group.map(str::to_owned),
         role: how.role.filter(|r| *r == SpaceRole::Viewer),
         version: None,
+        asks: how.parent.is_none(),
     };
     s.share_key(&list.id, &req).await?;
     vouch_for_self(engine, &list.id).await?;
@@ -989,6 +993,7 @@ fn key_request(to: &UserInfo, sealed: String, version: u64) -> ShareKeyRequest {
         group: None,
         role: None,
         version: Some(version),
+        asks: false,
     }
 }
 
