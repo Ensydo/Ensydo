@@ -1,5 +1,5 @@
 import { expect, type Page, type Route } from '@playwright/test';
-import { test, openSettings, setUp, tasks } from './helpers';
+import { localDay, test, openSettings, setUp, tasks } from './helpers';
 
 /**
  * Keys pressed while a dialog is still loading (its part comes on its own, lib/lazy.svelte.ts;
@@ -383,3 +383,47 @@ test('a stylesheet that fails to load ahead leaves the page alone; its part open
   expect(await a.evaluate(() => sessionStorage.getItem('e2e:reloads'))).toBeNull();
   await ctx.close();
 });
+
+// @feature:reminders.set
+for (const [name, viewport] of [
+  ['the date menu', { width: 1440, height: 900 }],
+  ['the date sheet on a phone', { width: 390, height: 844 }],
+] as const)
+  test(`Reminder tapped in ${name} while its page loads: never an empty page first (BgjFBfdv)`, async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' });
+    const a = await ctx.newPage();
+    const page = await holdPart(a, 'reminder-custom-');
+    await setUp(a, `e2e-lazy-reminder-${viewport.width}-${Date.now()}`, (s) =>
+      s.tasks(s.inbox, [{ title: 'Renew passport', start: { date: localDay(3), time: null } }]),
+    );
+    await tasks(a).getByTestId('task-title').click();
+    await a.getByTestId('task-detail').getByRole('button', { name: 'When', exact: true }).click();
+    // Every frame: is the Reminder page open without what's on it? (It would open small and jump.)
+    await a.evaluate(() => {
+      const w = window as unknown as { emptyPages: number };
+      w.emptyPages = 0;
+      const look = () => {
+        if (
+          document.querySelector('[data-panel=reminder]') &&
+          !document.querySelector('[data-testid=reminders-start]')
+        )
+          w.emptyPages++;
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    const menu = a.getByTestId('due-editor');
+    await menu.locator('[data-row=reminder]').click();
+    await expect.poll(page.asked).toBe(true);
+    // The menu stays as it is until then.
+    await expect(menu.locator('[data-row=reminder]')).toBeVisible();
+    await expect(a.getByTestId('reminders-start')).toHaveCount(0);
+    page.release();
+    await expect(a.getByTestId('reminders-start')).toBeVisible();
+    expect(await a.evaluate(() => (window as unknown as { emptyPages: number }).emptyPages)).toBe(
+      0,
+    );
+    await ctx.close();
+  });

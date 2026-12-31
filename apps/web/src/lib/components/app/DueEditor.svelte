@@ -12,6 +12,7 @@
   import { clipResize } from '#lib/chrome-motion.svelte.js';
   import { tip } from '#lib/tip.js';
   import { slowed } from '#lib/animation-speed.js';
+  import { afterFirstFrame } from '#lib/calm.js';
   import { m } from '#lib/i18n.js';
   import Bell from '@lucide/svelte/icons/bell';
   import Check from '@lucide/svelte/icons/check';
@@ -529,6 +530,13 @@
     void show(parentOf(p));
   }
 
+  /** The pages whose content loads apart from the start (reminderPanelPart) */
+  const REMINDER_PAGES: Panel[] = ['reminder', 'deadline-reminder'];
+  /** Loaded with the menu if the idle prefetch wasn't there yet: a tap on Reminder rarely waits */
+  $effect(() => {
+    if (open) void afterFirstFrame(() => void reminderPanelPart.ahead().catch(() => {}));
+  });
+
   /** The deadline's own pages, opened from its page */
   const ofDeadline = (p: Panel) => p === 'deadline-time' || p === 'deadline-reminder';
   /** The page a page goes back to */
@@ -539,6 +547,15 @@
   /** Switches pages and moves the focus along: into the new page, or back to what opened it. */
   async function show(next: Panel) {
     const from = panel;
+    // Its content still loading: the page turns once it's there, at its height, not empty first.
+    if (REMINDER_PAGES.includes(next) && !reminderPanelPart.current) {
+      const there = await reminderPanelPart.load().then(
+        () => true,
+        () => false,
+      );
+      // (Didn't load, or closed or on another page meanwhile)
+      if (!there || !open || panel !== from) return;
+    }
     const back = next === parentOf(from);
     if (cascaded) {
       // Within the deadline's menu beside its chip: its time or reminders take its place there.
