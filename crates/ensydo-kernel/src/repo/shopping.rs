@@ -126,7 +126,7 @@ struct Shop {
     /// Sections to be written: groups made meanwhile.
     made: IndexMap<String, Obj>,
     /// Sections that become a group.
-    adopted: IndexMap<String, &'static str>,
+    adopted: Vec<(String, &'static str)>,
     german: bool,
 }
 
@@ -150,7 +150,7 @@ impl Shop {
             items: Vec::new(),
             id_key: None,
             made: IndexMap::new(),
-            adopted: IndexMap::new(),
+            adopted: Vec::new(),
             german: engine.german(),
         };
         let records = if whole {
@@ -283,21 +283,21 @@ impl Shop {
     /// Where a new group goes: after the nearest one that comes before it in most shops, else
     /// before the nearest after it; Other, and one with none of them there, last.
     fn order_for(&self, at: usize) -> String {
-        let of = |s: &Section| s.group.as_deref().and_then(group_of).map(|(i, _)| i);
-        let before = (at + 1 < GROUPS.len())
-            .then(|| {
-                let near = self.sections.iter().enumerate();
-                near.filter_map(|(i, s)| Some((of(s).filter(|g| *g < at)?, i)))
-                    .max()
-            })
-            .flatten();
-        let after = (before.is_none() && at + 1 < GROUPS.len())
-            .then(|| {
-                let near = self.sections.iter().enumerate();
-                near.filter_map(|(i, s)| Some((of(s).filter(|g| *g > at)?, i)))
-                    .min()
-            })
-            .flatten();
+        // The nearest on each side: which group, and where its section is.
+        let (mut before, mut after) = (None, None);
+        for (i, s) in self.sections.iter().enumerate() {
+            let Some((g, _)) = s.group.as_deref().and_then(group_of) else {
+                continue;
+            };
+            if g < at {
+                before = before.max(Some((g, i)));
+            } else if g > at && after.is_none_or(|a| (g, i) < a) {
+                after = Some((g, i));
+            }
+        }
+        if at + 1 == GROUPS.len() {
+            (before, after) = (None, None);
+        }
         let order = |i: Option<usize>| self.sections.get(i?).and_then(|s| s.order.as_deref());
         let (from, to) = match (before, after) {
             (Some((_, i)), _) => (order(Some(i)), order(Some(i + 1))),
@@ -390,7 +390,7 @@ impl Shop {
         if let Some(values) = self.made.get(id) {
             return Some(made_or_back(cur, id, || section_payload(values, now), next));
         }
-        let group = self.adopted.get(id)?;
+        let (_, group) = self.adopted.iter().find(|(s, _)| s == id)?;
         Some(set(
             cur,
             id,
@@ -433,12 +433,22 @@ fn set(
     changes: Vec<(&str, Value)>,
     next: &mut dyn FnMut(&str) -> String,
 ) -> Result<Obj> {
-    let cur = cur.ok_or_else(|| EngineError::Went(format!("No record {id}")))?;
     let changes: Vec<(String, Option<Value>)> = changes
         .into_iter()
         .map(|(k, v)| (k.to_owned(), Some(v)))
         .collect();
-    Ok(set_fields(cur, &changes, next)?)
+    set_all(cur, id, &changes, next)
+}
+
+/// [`set`] for changes that are ready.
+fn set_all(
+    cur: Option<&Obj>,
+    id: &str,
+    changes: &[(String, Option<Value>)],
+    next: &mut dyn FnMut(&str) -> String,
+) -> Result<Obj> {
+    let cur = cur.ok_or_else(|| EngineError::Went(format!("No record {id}")))?;
+    Ok(set_fields(cur, changes, next)?)
 }
 
 /// The list's fields, when it's a shopping list and the words are here.
@@ -527,7 +537,7 @@ async fn learn<St: StorageAdapter, T: Transport, Sh: Shell>(
         return Ok(());
     }
     let mut count = shop.fields.keys().filter(|k| k.starts_with(WORD)).count();
-    let mut changes: IndexMap<String, Value> = IndexMap::new();
+    let mut changes: Vec<(String, Option<Value>)> = Vec::new();
     for (thing, section) in things {
         let Some(key) = thing.key() else { continue };
         let to = match section.as_deref().filter(|s| !s.is_empty()) {
@@ -538,14 +548,18 @@ async fn learn<St: StorageAdapter, T: Transport, Sh: Shell>(
             },
         };
         let field = format!("{WORD}{key}");
-        let has = shop.fields.contains_key(&field) || changes.contains_key(&field);
-        if !has {
+        let to_value = Some(json!(to));
+        if let Some((_, was)) = changes.iter_mut().find(|(k, _)| *k == field) {
+            *was = to_value;
+            continue;
+        }
+        if !shop.fields.contains_key(&field) {
             if shop.place(thing, words).as_deref() == Some(to.as_str()) || count >= MOST_WORDS {
                 continue;
             }
             count += 1;
         }
-        changes.insert(field, json!(to));
+        changes.push((field, to_value));
     }
     if changes.is_empty() {
         return Ok(());
@@ -554,10 +568,7 @@ async fn learn<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine
         .write_many(
             &[shop.record_ref(&shop.list_id)],
-            |cur, r| {
-                let set_to = changes.iter().map(|(k, v)| (k.as_str(), v.clone()));
-                set(cur, &r.id, set_to.collect(), &mut |p| next(p))
-            },
+            |cur, r| set_all(cur, &r.id, &changes, &mut |p| next(p)),
             false,
         )
         .await?;
@@ -575,7 +586,7 @@ pub(super) async fn moves_in<St: StorageAdapter, T: Transport, Sh: Shell>(
     let Some(words) = engine.shopping_words() else {
         return Ok(moves);
     };
-    let mut on: BTreeMap<String, bool> = BTreeMap::new();
+    let mut on: Vec<(String, bool)> = Vec::new();
     for (id, changes) in updates {
         let Some(to) = changes.get("section") else {
             continue;
@@ -586,11 +597,11 @@ pub(super) async fn moves_in<St: StorageAdapter, T: Transport, Sh: Shell>(
         let Some(p) = r.payload.as_ref().filter(|p| type_of(p) == "item") else {
             continue;
         };
-        let here = match on.get(&r.space_id) {
-            Some(here) => *here,
+        let here = match on.iter().find(|(list, _)| *list == r.space_id) {
+            Some((_, here)) => *here,
             None => {
                 let here = shopping_list(engine, &r.space_id).await?.is_some();
-                on.insert(r.space_id.clone(), here);
+                on.push((r.space_id.clone(), here));
                 here
             }
         };
@@ -611,14 +622,17 @@ pub(super) async fn moves_in<St: StorageAdapter, T: Transport, Sh: Shell>(
         f.extend(changes.clone());
         if to_buy(&f) {
             let thing = words.read(str_field(&f, "title").unwrap_or(""));
-            moves.entry(r.space_id).or_default().push((thing, to));
+            match moves.iter_mut().find(|(list, _)| *list == r.space_id) {
+                Some((_, things)) => things.push((thing, to)),
+                None => moves.push((r.space_id, vec![(thing, to)])),
+            }
         }
     }
     Ok(moves)
 }
 
 /// Things moved and the sections they're in now, by list.
-pub(super) type Moves = IndexMap<String, Vec<(Thing, Option<String>)>>;
+pub(super) type Moves = Vec<(String, Vec<(Thing, Option<String>)>)>;
 
 /// Remembers them ([`moves_in`]). The move is written: a failure here only leaves them unlearned.
 pub(super) async fn learn_moves<St: StorageAdapter, T: Transport, Sh: Shell>(
@@ -711,12 +725,13 @@ async fn sort_list<St: StorageAdapter, T: Transport, Sh: Shell>(
             to.insert(id, section);
         }
     }
-    let off: Vec<String> = shop
-        .gone
-        .iter()
-        .map(|g| format!("{GROUP}{g}"))
-        .filter(|f| shop.fields.get(f).and_then(Value::as_str) != Some("off"))
-        .collect();
+    let mut off: Vec<(String, Option<Value>)> = Vec::new();
+    for group in &shop.gone {
+        let field = format!("{GROUP}{group}");
+        if shop.fields.get(&field).and_then(Value::as_str) != Some("off") {
+            off.push((field, Some(json!("off"))));
+        }
+    }
     let mut refs: Vec<RecordRef> = shop.made.keys().map(|id| shop.record_ref(id)).collect();
     refs.extend(to.keys().map(|id| shop.record_ref(id)));
     if !off.is_empty() {
@@ -735,8 +750,7 @@ async fn sort_list<St: StorageAdapter, T: Transport, Sh: Shell>(
                     return written;
                 }
                 if r.id == list_id {
-                    let changes = off.iter().map(|f| (f.as_str(), json!("off")));
-                    return set(cur, &r.id, changes.collect(), &mut |p| next(p));
+                    return set_all(cur, &r.id, &off, &mut |p| next(p));
                 }
                 match (cur, to.get(&r.id)) {
                     (Some(cur), Some(section)) if never_placed(cur) => {
@@ -839,7 +853,7 @@ pub async fn turn_on_shopping<St: StorageAdapter, T: Transport, Sh: Shell>(
             && has.insert((*key).to_owned())
         {
             s.group = Some((*key).to_owned());
-            shop.adopted.insert(s.id.clone(), key);
+            shop.adopted.push((s.id.clone(), key));
         }
     }
     let live: BTreeSet<String> = shop.sections.iter().map(|s| s.id.clone()).collect_set();
@@ -876,7 +890,7 @@ pub async fn turn_on_shopping<St: StorageAdapter, T: Transport, Sh: Shell>(
         }
     }
     let mut refs = vec![shop.record_ref(list_id)];
-    refs.extend(shop.adopted.keys().map(|id| shop.record_ref(id)));
+    refs.extend(shop.adopted.iter().map(|(id, _)| shop.record_ref(id)));
     refs.extend(shop.made.keys().map(|id| shop.record_ref(id)));
     refs.extend(to.keys().map(|id| shop.record_ref(id)));
     let now = engine.now();
@@ -910,7 +924,7 @@ pub async fn turn_on_shopping<St: StorageAdapter, T: Transport, Sh: Shell>(
     Ok(json!({
         "before": before,
         "off": off,
-        "adopted": ids(shop.adopted.keys().collect()),
+        "adopted": ids(shop.adopted.iter().map(|(id, _)| id).collect()),
         "made": ids(shop.made.keys().collect()),
         "sorted": sorted,
     }))
