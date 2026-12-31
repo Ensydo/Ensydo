@@ -52,6 +52,7 @@ exception. Headings:
 - **`<h3>` inside a panel**: `text-sm font-medium`.
 
 Muted text has three steps: `text-foreground`, `text-muted-foreground`, `text-subtle-foreground`.
+Days of other months in the calendar are `text-other-month`.
 Not `/60`, `/70`, `opacity-70` on text: opacity is for states (disabled, fading out).
 
 ## Colour
