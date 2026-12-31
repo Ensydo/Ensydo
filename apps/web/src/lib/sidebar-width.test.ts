@@ -7,6 +7,7 @@ import {
   SIDEBAR_MIN,
   draggedWidth,
   fromRailWidth,
+  shownWidth,
   sidebarScale,
   sidebarWidth,
 } from './sidebar-width';
@@ -29,6 +30,8 @@ describe('sidebarScale', () => {
     for (const rem of [14, 16, 18]) expect(sidebarScale(rem)).toBe(1);
     expect(sidebarScale(24)).toBe(1.5);
     expect(sidebarScale(32)).toBe(2);
+    expect(shownWidth(290, sidebarScale(20))).toBe(363);
+    expect(shownWidth(301, sidebarScale(18))).toBe(301);
   });
 });
 
