@@ -424,6 +424,19 @@ export class TaskActions {
     return this.#ws.data.updateItem;
   }
   /**
+   * Reads a task before it's ticked: if that fails (a full disk closed the database), it isn't
+   * ticked, and says so. (Shown as ticked first, its row stayed away until storage was back.)
+   */
+  async #readable(id: string): Promise<void> {
+    try {
+      await this.#engine().storage.get(id);
+    } catch (err) {
+      this.#ws.data.notSaved(err);
+      throw err;
+    }
+  }
+
+  /**
    * At the end of its list's tasks without a section, or of its section, then shown. `into`: called
    * with its id before the list is read again (a new task's card shrinking into its row).
    */
@@ -663,6 +676,12 @@ export class TaskActions {
       }, checkPauseMs()),
     );
     markMoving(task.id);
+    await this.#readable(task.id).catch((e) => {
+      clearTimeout(buzz);
+      // (Left marked, its row stayed faded out in its place: an empty space in the list.)
+      checking.delete(task.id);
+      throw e;
+    });
     // Unchecked again only once the list shows it done (or a repeating one moved on): at once,
     // its completed copy (repeating) with the read-back.
     const now = new Date();
@@ -739,6 +758,7 @@ export class TaskActions {
     if (closingFirst.has(task.id)) return;
     await this.#closeFirst(task.id);
     markMoving(task.id);
+    await this.#readable(task.id);
     const now = new Date();
     const closed = { completedAt: now.toISOString(), cancelled: true };
     const done = await this.#edit(
