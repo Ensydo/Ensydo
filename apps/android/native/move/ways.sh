@@ -475,7 +475,7 @@ case_clock() {
 # Forgot password: the mail asked for here, its link opened in the phone's browser (a server of one's own
 # has no links Android knows for the app's), then the new password here.
 case_reset() {
-  local mail link='' id key
+  local mail link='' id key code
   serve v0.715.0
   mail=http://127.0.0.1:$(ways port mailpit 8025 | sed 's/.*://')
   account
@@ -501,7 +501,17 @@ case_reset() {
   secret "$link" "$key"
   password="New$password"
   secret "$password"
-  ENSYDO_NEW_PASSWORD=$password timeout -k 5 300 node "$MOVE/browser.ts" reset "$link" "$key"
+  for _ in 1 2 3; do
+    code=0
+    ENSYDO_NEW_PASSWORD=$password timeout -k 5 300 node "$MOVE/browser.ts" reset "$link" "$key" || code=$?
+    # The connection to the emulator dropped before the page was touched: the link is still unused.
+    [ "$code" -eq 75 ] || break
+    echo "browser.ts reset: lost the emulator before it began, again" >&2
+    timeout 60 adb wait-for-device || true
+    network on
+    device am force-stop com.android.chrome
+  done
+  [ "$code" -eq 0 ] || return "$code"
   open_native
   tap forgot-sent-back
   sign_in "" "Task from the CLI"
