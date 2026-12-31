@@ -186,7 +186,7 @@ fun EnsydoApp(vm: AppViewModel) {
             .then(if (state.phase == Phase.Ready) Modifier.testTag("signed-in") else Modifier),
     ) {
         // Invitations to shared lists: the banner on top of the pages and Browse's rows.
-        val invitations: InvitationsViewModel = viewModel { InvitationsViewModel(vm.screens, vm::sync) }
+        val invitations: InvitationsViewModel = viewModel { InvitationsViewModel(vm.screens, vm::invitationsWait, vm::sync) }
         val shareRequests: ShareRequestsViewModel = viewModel { ShareRequestsViewModel(vm.screens) }
         // Starting: the empty chrome, until the keys say whether there is an account.
         if (state.phase != Phase.Starting) CompositionLocalProvider(

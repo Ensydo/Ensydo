@@ -147,6 +147,7 @@ object Notices {
         AlarmBook.clear(c)
         if (taps) PendingActions.clear(c)
         ActivityNotices.clear(c)
+        InvitationNotices.clear(c)
     }
 
     fun channels(c: Context) = Alarms.channels(

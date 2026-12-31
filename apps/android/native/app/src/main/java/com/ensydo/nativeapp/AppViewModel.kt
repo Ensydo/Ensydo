@@ -165,6 +165,7 @@ import com.ensydo.nativeapp.ui.account.RecoveryCheckState
 import com.ensydo.nativeapp.ui.account.RecoveryUnsaved
 import com.ensydo.nativeapp.reminders.AlarmsModel
 import com.ensydo.nativeapp.reminders.BackgroundSync
+import com.ensydo.nativeapp.reminders.InvitationNotices
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.reminders.SyncNotice
@@ -1355,6 +1356,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     // @feature:updates.shared-notices @feature:updates.own-devices
     val activity = ActivityWatch(getApplication(), screens, { shown }, alarmWork)
 
+    /** The lists and groups whose invitation waits now: a notification for a new one while the app is out of view. */
+    // @feature:share.invitation-notices
+    fun invitationsWait(waiting: Set<String>) {
+        runCatching { alarmWork.execute { runCatching { InvitationNotices.tell(getApplication(), waiting, shown) } } }
+    }
+
     private fun todayCountChanged() {
         if (!todayCountDirty.compareAndSet(false, true)) return
         runCatching {
@@ -2169,6 +2176,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun shown(on: Boolean) {
         shown = on
         calendarWake.shown(on)
+        // Its banner is in view now.
+        if (on) runCatching { alarmWork.execute { runCatching { InvitationNotices.seen(getApplication()) } } }
         // Its session was refused while it was off screen.
         if (on) sessionOver?.let { if (mayEnd(it)) return endSession(it) }
         // Off screen the stream closes (no radio kept awake for it); shown again it connects anew.

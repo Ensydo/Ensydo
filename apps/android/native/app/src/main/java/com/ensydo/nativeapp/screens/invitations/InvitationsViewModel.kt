@@ -43,8 +43,14 @@ data class Opened(val spaceId: String, val routines: Boolean)
  * waits in [opened] until it's opened ([OpenAccepted], once it's here) and [openedDone] says so.
  * A group's go through the core's groups events (`acceptInvitation`, `declineInvitation`): the
  * core syncs, and its lists just come, as there's no single one to open.
+ * [onWaiting] hears which lists' and groups' wait whenever that may have changed (for the
+ * notification while the app is out of view), off the main thread.
  */
-class InvitationsViewModel(private val screens: ScreenSource, private val onSync: () -> Unit) : ViewModel() {
+class InvitationsViewModel(
+    private val screens: ScreenSource,
+    private val onWaiting: (Set<String>) -> Unit = {},
+    private val onSync: () -> Unit,
+) : ViewModel() {
     private val _state = MutableStateFlow(InvitationsState())
     val state: StateFlow<InvitationsState> = _state.asStateFlow()
 
@@ -65,7 +71,10 @@ class InvitationsViewModel(private val screens: ScreenSource, private val onSync
             changed.collectLatest {
                 val json = if (!shown) null else screens.read(InvitationsModel.KEY)
                 val model = try {
-                    json?.let(::JSONObject)?.takeIf { it.optString("screen") == "invitations" }?.let(InvitationsModel::parse)
+                    json?.let(::JSONObject)?.takeIf { it.optString("screen") == "invitations" }?.let { j ->
+                        InvitationsModel.waiting(j)?.let(onWaiting)
+                        InvitationsModel.parse(j)
+                    }
                 } catch (e: JSONException) {
                     null
                 }

@@ -58,6 +58,7 @@ class BackgroundSyncTest {
     private var ranToItsEnd = false
     private var alarmsAfter: String? = null
     private var glanceAfter: String? = null
+    private var invitationsAfter: Set<String>? = null
 
     /** The sessions whose wake subscription a run kept up. */
     private val wakes = mutableListOf<String>()
@@ -82,6 +83,8 @@ class BackgroundSyncTest {
         override fun alarms(): String? = alarmsAfter.also { asked += "alarms" }
 
         override fun glance(): String? = glanceAfter
+
+        override fun invitations(): Set<String>? = invitationsAfter
 
         override fun close() {
             asked += "close"
@@ -528,6 +531,33 @@ class BackgroundSyncTest {
         notes.onSharing("""{"effect":"sharing","op":"done","call":{"call":"takeKeys"},"result":{"outcome":"keysTaken","lists":1}}""")
         val end = notes.await(1_000) { BackgroundSync.keysResult(it) }
         assertEquals(1, end?.getInt("lists"))
+    }
+
+    // @feature:share.invitation-notices
+    @Test
+    fun anInvitationThatCameWhileTheAppWasClosedIsTold() {
+        val nm = c.getSystemService(android.app.NotificationManager::class.java)
+        invitationsAfter = setOf("l1")
+        offMain { BackgroundSync.run(c) { false } }
+        assertEquals(listOf(InvitationNotices.TAG), nm.activeNotifications.filterNot { NoticeGroup.isSummary(it.notification) }.map { it.tag })
+        // The server didn't answer: it stays.
+        invitationsAfter = null
+        offMain { BackgroundSync.run(c) { false } }
+        assertEquals(1, nm.activeNotifications.count { it.tag == InvitationNotices.TAG })
+        // Answered on another device: it goes.
+        invitationsAfter = emptySet()
+        offMain { BackgroundSync.run(c) { false } }
+        assertEquals(0, nm.activeNotifications.size)
+    }
+
+    // @feature:share.invitation-notices
+    @Test
+    fun theEndOfAskingForInvitationsReachesTheRun() {
+        val notes = ReminderActions.Notes(System.nanoTime() + 5_000_000_000L)
+        // The JSON is the core's (features/sharing `the_end_of_receiving_shares_as_the_apps_read_it`).
+        notes.onSharing("""{"effect":"sharing","op":"done","call":{"call":"takeKeys"},"result":{"outcome":"keysTaken","lists":1}}""")
+        notes.onSharing("""{"effect":"sharing","op":"done","call":{"call":"receiveShares","ask":0},"result":{"outcome":"received","joined":0,"gotKeys":false,"invitations":[],"groups":{}}}""")
+        assertEquals("received", notes.await(1_000) { BackgroundSync.sharesResult(it) }?.getString("outcome"))
     }
 
     /** Steps whose sync waits for a note that never comes, on the core's own [ReminderActions.Notes] (its stop included). */

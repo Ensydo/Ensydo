@@ -79,7 +79,7 @@
     <string name="settings_profile">Profil</string>
     <string name="profile_desc">Wer Listen mit dir teilt, sieht dein Bild, deinen Namen, deine Buchstaben und deine Farbe. Sie sind Ende-zu-Ende-verschlüsselt: Der Server sieht sie nicht.</string>
     <string name="settings_appearance_desc">Wie die App aussieht und sich anfühlt.</string>
-    <string name="settings_notifications_desc">Erinnerungen auf diesem Gerät. Der Server erfährt, wann eine Erinnerung fällig ist, aber nie, was drinsteht.</string>
+    <string name="settings_notifications_desc">Erinnerungen und neue Einladungen auf diesem Gerät. Der Server erfährt, wann eine Erinnerung fällig ist, aber nie, was drinsteht.</string>
     <string name="settings_general_desc">Sprache, Uhrzeit, Datum und der erste Tag der Woche.</string>
     <string name="settings_ai">Assistenz &amp; Suche</string>
     <string name="ai_meaning">Suche nach Bedeutung</string>

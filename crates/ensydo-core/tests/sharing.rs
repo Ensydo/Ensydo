@@ -3,6 +3,7 @@
 #![cfg(feature = "screens")]
 
 use ensydo_core::features::account::api::Failure;
+use ensydo_core::features::groups::Waiting;
 use ensydo_core::features::sharing::{Call, Event as SharingEvent, Outcome, SharingOp};
 use ensydo_core::{Core, Effect, Event, Request, Secrets};
 use serde_json::json;
@@ -78,6 +79,32 @@ fn the_end_of_taking_keys_as_the_apps_read_it() {
         json!({"effect":"sharing","op":"done","call":{"call":"takeKeys"},
                "result":{"outcome":"keysTaken","lists":1}})
     );
+}
+
+/// The Android app's background run waits for it before it reads what waits (`BackgroundSync.kt`).
+#[test]
+fn the_end_of_receiving_shares_as_the_apps_read_it() {
+    let end = |groups| {
+        serde_json::to_value(Effect::Sharing(SharingOp::Done {
+            call: Call::ReceiveShares { ask: Some(0) },
+            result: Outcome::Received {
+                joined: 0,
+                got_keys: false,
+                invitations: Vec::new(),
+                requests: Vec::new(),
+                groups,
+            },
+        }))
+        .unwrap()
+    };
+    assert_eq!(
+        end(Some(Waiting::default())),
+        json!({"effect":"sharing","op":"done","call":{"call":"receiveShares","ask":0},
+               "result":{"outcome":"received","joined":0,"gotKeys":false,"invitations":[],
+                         "groups":{}}})
+    );
+    // The groups not known.
+    assert_eq!(end(None)["result"].get("groups"), None);
 }
 
 #[test]

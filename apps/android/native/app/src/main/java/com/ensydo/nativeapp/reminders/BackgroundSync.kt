@@ -25,6 +25,7 @@ import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.push.Wake
+import com.ensydo.nativeapp.screens.invitations.InvitationsModel
 import com.ensydo.nativeapp.screens.updates.NoticesModel
 import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.DevSwitches
@@ -51,7 +52,8 @@ import org.json.JSONObject
  * `takeKeys`: without them what's written since stays hidden), the server is told the reminders'
  * schedule (for the reminder emails and the user's other devices; the core's `reminder` `upload`,
  * which waits for the records the pull brought), the alarms are set again from the core's alarms screen and others' news in shared
- * lists is posted (the core's notices screen, [ActivityNotices]). Everything it changes is
+ * lists is posted (the core's notices screen, [ActivityNotices]), as is an invitation that waits
+ * for an answer ([InvitationNotices]). Everything it changes is
  * the core's work; this only schedules it and keeps what the core worked out.
  *
  * With the app's core open, that core syncs ([ReminderActions.Live.sync]; its sync's end uploads
@@ -70,7 +72,7 @@ object BackgroundSync {
      * The longest a run takes, opening to closing: well inside WorkManager's 10 minutes. More than
      * the steps below together, so that what the sync brought always reaches the alarms.
      */
-    private const val BUDGET_MS = 110_000L
+    private const val BUDGET_MS = 120_000L
 
     /** How long the sync may take of it. */
     private const val SYNC_MS = 60_000L
@@ -126,6 +128,12 @@ object BackgroundSync {
 
         /** What the sync brought in to tell (updates.shared-notices), said to the core as told; null when it isn't worked out in time. */
         fun notices(): NoticesModel? = null
+
+        /**
+         * The lists and groups whose invitation or request waits for an answer, asked of the server;
+         * null when it didn't say (then nothing is told or taken away).
+         */
+        fun invitations(): Set<String>? = null
 
         /** The core's `watch` screen now ([WatchLink]); null when it isn't worked out in time. */
         fun watch(): WatchModel? = null
@@ -244,6 +252,9 @@ object BackgroundSync {
                 steps.notices()?.let { runCatching { ActivityNotices.post(c, it.events) } }
                 // @feature:capture.watch
                 if (WatchLink.inUse(c)) steps.watch()?.let { runCatching { WatchLink.publish(c, it) } }
+                // Last: it asks the server once more, and nothing above waits for that.
+                // @feature:share.invitation-notices
+                if (!stop()) steps.invitations()?.let { runCatching { InvitationNotices.tell(c, it, inView = false) } }
                 if (steps.died && !saved) return failed(stop)
                 saved
             } finally {
@@ -283,6 +294,10 @@ object BackgroundSync {
     /** The result in a note that says taking keys ended (the core's sharing `done` effect), else null. */
     internal fun keysResult(note: Any): JSONObject? =
         (note as? JSONObject)?.takeIf { it.optJSONObject("call")?.optString("call") == TAKE_KEYS }?.optJSONObject("result")
+
+    /** The result in a note that says the server was asked what's shared with this user (the core's sharing `done` effect), else null. */
+    internal fun sharesResult(note: Any): JSONObject? =
+        (note as? JSONObject)?.takeIf { it.optJSONObject("call")?.optString("call") == RECEIVE_SHARES }?.optJSONObject("result")
 
     internal class CoreSteps(private val d: Driver, private val notes: ReminderActions.Notes, private val deadline: Long) : Steps {
         override var ended = false
@@ -341,6 +356,20 @@ object BackgroundSync {
             return null
         }
 
+        // The screen shown, the core asks by itself, as in the open app.
+        // @feature:share.invitation-notices
+        override fun invitations(): Set<String>? {
+            d.send { com.ensydo.nativeapp.AppViewModel.event("screens", "show").put("key", JSONObject(InvitationsModel.KEY)) }
+            val end = notes.await(INVITATIONS_MS) { sharesResult(it) }
+            if (end?.optString("outcome") != SHARES_RECEIVED) {
+                Log.w(TAG, "the invitations weren't received: ${end?.optString("code") ?: "timeout"}")
+                return null
+            }
+            // The groups' couldn't be asked for: what waits isn't known as a whole.
+            if (end.isNull("groups")) return null
+            return d.screen(InvitationsModel.KEY)?.let { InvitationsModel.waiting(JSONObject(it)) }
+        }
+
         override fun watch(): WatchModel? = ReminderActions.watchModel(d, deadline, notes.stop)
 
         // The store closed before the gate lets go: the app opens it next.
@@ -351,6 +380,13 @@ object BackgroundSync {
 
     /** How long the notices may take to be worked out. */
     private const val NOTICES_MS = 5_000L
+
+    /** How long asking for the invitations may take. */
+    private const val INVITATIONS_MS = 10_000L
+
+    /** The core's `call` asking for them ends with (`Call::ReceiveShares`), and its `outcome` when it went well (`Outcome::Received`). */
+    private const val RECEIVE_SHARES = "receiveShares"
+    private const val SHARES_RECEIVED = "received"
 
     /** The core's `call` taking keys ends with (`Call::TakeKeys`), and its `outcome` when it went well (`Outcome::KeysTaken`). */
     private const val TAKE_KEYS = "takeKeys"

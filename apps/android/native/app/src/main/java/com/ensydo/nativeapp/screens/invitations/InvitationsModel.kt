@@ -62,6 +62,19 @@ data class InvitationsModel(
             )
         }
 
+        /**
+         * The lists and groups whose invitation, or request not said yes to yet, waits for an answer
+         * ([com.ensydo.nativeapp.reminders.InvitationNotices]); null while the core hasn't them.
+         */
+        // @feature:share.invitation-notices
+        fun waiting(json: JSONObject): Set<String>? {
+            if (json.optString("screen") != "invitations") return null
+            fun ids(key: String, id: String) = json.optJSONArray(key).let { rows ->
+                List(rows?.length() ?: 0) { rows!!.getJSONObject(it) }.filterNot { it.optBoolean("accepted") }.map { it.getString(id) }
+            }
+            return (ids("invitations", "spaceId") + ids("groups", "groupId") + ids("requests", "spaceId") + ids("groupRequests", "spaceId")).toSet()
+        }
+
         private fun rows(json: JSONObject, key: String, read: (JSONObject) -> InvitationRow): List<InvitationRow> {
             val rows = json.optJSONArray(key) ?: return emptyList()
             return List(rows.length()) { read(rows.getJSONObject(it)) }

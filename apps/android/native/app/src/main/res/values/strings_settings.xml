@@ -82,7 +82,7 @@
     <string name="settings_profile">Profile</string>
     <string name="profile_desc">People you share lists with see your picture, name, letters and colour. They\'re end-to-end encrypted: the server can\'t see them.</string>
     <string name="settings_appearance_desc">How the app looks and feels.</string>
-    <string name="settings_notifications_desc">Reminders on this device. The server learns when a reminder is due, never what it says.</string>
+    <string name="settings_notifications_desc">Reminders and new invitations on this device. The server learns when a reminder is due, never what it says.</string>
     <string name="settings_general_desc">Language, time, date and the first day of the week.</string>
     <string name="settings_ai">Assist &amp; search</string>
     <string name="ai_meaning">Search by meaning</string>

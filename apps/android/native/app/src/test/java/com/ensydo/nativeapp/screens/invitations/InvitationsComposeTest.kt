@@ -114,6 +114,28 @@ class InvitationsComposeTest : NotesComposeTest() {
         }
     }
 
+    /** What the notification of the closed app goes by ([com.ensydo.nativeapp.reminders.InvitationNotices]). */
+    // @feature:share.invitation-notices
+    @Test
+    fun what_waits_for_an_answer_is_heard_by_its_list_or_group() {
+        val j = JSONObject(sample(1, askName = false))
+        fun row(id: String, value: String, accepted: Boolean) = JSONObject().put(id, value).put("accepted", accepted)
+        j.put("requests", org.json.JSONArray().put(row("spaceId", "l5", false)).put(row("spaceId", "l6", true)))
+        j.put("groupRequests", org.json.JSONArray().put(row("spaceId", "g2", false)))
+        val heard = CopyOnWriteArrayList<Set<String>>()
+        val vm = InvitationsViewModel(Fake(j.toString(), joined), { heard += it }) {}
+        vm.active(true)
+        rule.setContent {}
+        await { heard.isNotEmpty() }
+        assertEquals(setOf("l1", "l5", "g2"), heard.last())
+        // Signed out, it isn't told that nothing waits: that would only say the core has none now.
+        val before = heard.size
+        vm.active(false)
+        rule.waitForIdle()
+        assertEquals(before, heard.size)
+        assertEquals(null, InvitationsModel.waiting(JSONObject().put("screen", "loading")))
+    }
+
     // @feature:share.invitations
     @Test
     fun under_a_pages_title_the_banner_stands_in_the_middle() {
