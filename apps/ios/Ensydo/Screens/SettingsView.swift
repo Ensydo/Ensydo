@@ -510,6 +510,7 @@ private struct AllSettings: View {
   @Environment(Session.self) private var session
   @AppStorage(Theme.key) private var theme = Theme.system
   @AppStorage(DevSwitch.ask, store: Launch.looks) private var asks = Launch.asks
+  @AppStorage(DevSwitch.meaning, store: Launch.looks) private var finds = Launch.meaning != nil
   @State private var finder: SettingsFinder
   /// Nil until the search in the head is opened.
   @State private var looking = Launch.settingsSearch
@@ -625,7 +626,7 @@ private struct AllSettings: View {
       SettingsPage(rawValue: $0.id) != nil
         && (session.server != nil || !["profile", "groups", "agents"].contains($0.id))
         && ($0.id != "plan" || session.plan?.page != nil)
-        && ($0.id != "ai" || asks)
+        && ($0.id != "ai" || asks || finds)
     }
   }
 
