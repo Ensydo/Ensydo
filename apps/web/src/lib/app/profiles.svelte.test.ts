@@ -17,10 +17,14 @@ const server = vi.hoisted(() => ({
   members: { members: [], invited: [] } as unknown as MembersResponse,
   shared: [] as { space: string; to: string; kind: string }[],
   removed: [] as string[],
+  down: false,
 }));
 vi.mock('../api', () => ({
   profileSpace: async () => '00000000-0000-4000-8000-0000000000aa',
-  getMembers: async () => server.members,
+  getMembers: async () => {
+    if (server.down) throw new TypeError('offline');
+    return server.members;
+  },
   shareKey: async (space: string, req: { to: string; kind: string }) =>
     void server.shared.push({ space, to: req.to, kind: req.kind }),
   removeMember: async (_space: string, id: string) => void server.removed.push(id),
@@ -78,6 +82,7 @@ beforeEach(() => {
   server.members = { members: [], invited: [] } as unknown as MembersResponse;
   server.shared = [];
   server.removed = [];
+  server.down = false;
 });
 
 describe('Profiles', () => {
@@ -145,6 +150,72 @@ describe('Profiles', () => {
     server.members = { members: [], invited: [] } as unknown as MembersResponse;
     await t.profiles.sync({ [l1]: [a], [l2]: [b] });
     expect(server.shared).toEqual([]);
+  });
+
+  // The profile's people follow the shared lists', whether or not a list names them (AfgZ1ESQ).
+  it('takes someone out once no list is shared with them', async () => {
+    const t = await setUp();
+    const l1 = await createList(t.engine, { name: 'One', order: 'a' });
+    const a = await person(ann, 'ann@example.test');
+    server.members = { members: [{ id: me }, a], invited: [] } as unknown as MembersResponse;
+    await t.profiles.sync({ [l1]: [a] });
+    expect(server.removed).toEqual([]);
+    await t.profiles.sync({});
+    expect(server.removed).toEqual([ann]);
+  });
+
+  it('takes out who is left in the profile when the app starts with no shared list', async () => {
+    const t = await setUp();
+    server.members = {
+      members: [{ id: me }, { id: ann }],
+      invited: [],
+    } as unknown as MembersResponse;
+    await t.profiles.sync({});
+    expect(server.removed).toEqual([ann]);
+    // Checked once: the next run doesn't ask again.
+    await t.profiles.sync({});
+    expect(server.removed).toEqual([ann]);
+  });
+
+  it('checks the profile’s people again after a run without the server', async () => {
+    const t = await setUp();
+    server.members = {
+      members: [{ id: me }, { id: ann }],
+      invited: [],
+    } as unknown as MembersResponse;
+    server.down = true;
+    await expect(t.profiles.sync({})).rejects.toThrow('offline');
+    server.down = false;
+    await t.profiles.sync({});
+    expect(server.removed).toEqual([ann]);
+  });
+
+  // A device with an old list of people: once it knows the new one, they get it again.
+  it('gives the profile again to someone an old list of people lacked', async () => {
+    const t = await setUp();
+    const l1 = await createList(t.engine, { name: 'One', order: 'a' });
+    const a = await person(ann, 'ann@example.test');
+    await vouch(t.engine, l1, a);
+    server.members = { members: [{ id: me }, a], invited: [] } as unknown as MembersResponse;
+    await t.profiles.sync({ [l1]: [] });
+    expect(server.removed).toEqual([ann]);
+    server.members = { members: [{ id: me }], invited: [] } as unknown as MembersResponse;
+    await t.pushKeys();
+    await t.profiles.sync({ [l1]: [a] });
+    expect(server.shared).toEqual([{ space: t.profiles.space, to: ann, kind: 'profile' }]);
+  });
+
+  // Right after the start a list may not be readable: who's in the profile may be in it.
+  it('takes nobody out while a list’s people are unknown', async () => {
+    const t = await setUp();
+    server.members = {
+      members: [{ id: me }, { id: ann }],
+      invited: [],
+    } as unknown as MembersResponse;
+    await t.profiles.sync({}, false);
+    expect(server.removed).toEqual([]);
+    await t.profiles.sync({});
+    expect(server.removed).toEqual([ann]);
   });
 
   it('shares it only with people a shared list names, not whoever the server says', async () => {

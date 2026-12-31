@@ -615,6 +615,68 @@ fn nobody_is_taken_out_while_a_lists_people_are_unknown() {
     assert_eq!(s.removed, [("p-me".to_owned(), "u3".to_owned())]);
 }
 
+/// The profile's people follow the shared lists': someone the list no longer names stays while
+/// they're in it, and goes with the list (AfgZ1ESQ).
+#[test]
+fn the_profiles_people_follow_the_shared_lists() {
+    let mut s = Shell::with(vec![bob_in("l1"), my_profile_key()], true);
+    s.spaces(&json!([
+        profile_space(2),
+        { "id": "l1", "kind": "list", "role": "owner", "members": 2, "membersTag": "t1" },
+    ]));
+    s.members.insert(
+        "l1".into(),
+        json!({ "members": [{ "id": ME }, bob()], "invited": [] }),
+    );
+    s.members.insert(
+        "p-me".into(),
+        json!({ "members": [{ "id": ME }, bob()], "invited": [] }),
+    );
+    assert_eq!(s.sync_profile(), synced("p-me", true, 0, 0));
+    s.records.remove(&bob_in("l1").id);
+    assert_eq!(s.sync_profile(), synced("p-me", false, 0, 0));
+    assert!(s.removed.is_empty(), "still in the list");
+    s.spaces(&json!([profile_space(2)]));
+    assert_eq!(s.sync_profile(), synced("p-me", false, 0, 1));
+    assert_eq!(s.removed, [("p-me".to_owned(), "u2".to_owned())]);
+}
+
+/// A device that knows an old list of people takes Bob out; once it has read the list as it is
+/// now, he gets the profile again, without a new key (AfgZ1ESQ).
+#[test]
+fn someone_an_old_list_of_people_lacked_gets_the_profile_again() {
+    let mut s = Shell::with(vec![bob_in("l1"), my_profile_key()], true);
+    let list = |tag: &str| {
+        json!([
+            profile_space(2),
+            { "id": "l1", "kind": "list", "role": "owner", "members": 2, "membersTag": tag },
+        ])
+    };
+    s.spaces(&list("t1"));
+    s.members.insert(
+        "l1".into(),
+        json!({ "members": [{ "id": ME }], "invited": [] }),
+    );
+    s.members.insert(
+        "p-me".into(),
+        json!({ "members": [{ "id": ME }, bob()], "invited": [] }),
+    );
+    assert_eq!(s.sync_profile(), synced("p-me", true, 0, 1));
+    let keys = |s: &Shell| s.records.values().filter(|r| r.key_id == "master").count();
+    let before = keys(&s);
+    s.spaces(&list("t2"));
+    for (space, people) in [
+        ("l1", json!([{ "id": ME }, bob()])),
+        ("p-me", json!([{ "id": ME }])),
+    ] {
+        s.members
+            .insert(space.into(), json!({ "members": people, "invited": [] }));
+    }
+    assert_eq!(s.sync_profile(), synced("p-me", false, 1, 0));
+    assert_eq!(s.shares[0].1["to"], "u2");
+    assert_eq!(keys(&s), before, "no new key");
+}
+
 /// Someone left in the profile while the user shares no list with anyone any more (the last one
 /// left on another device): the first run after the app starts takes them out.
 #[test]

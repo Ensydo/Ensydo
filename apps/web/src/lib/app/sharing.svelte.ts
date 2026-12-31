@@ -266,7 +266,10 @@ export class Sharing {
       (await completePendingInvites(sharer)) +
       // Invitations sealed to keys from before the identity reset, sent again to the new ones.
       (await resendInvites(sharer));
-    const profileChanged = await this.profiles.sync(this.members);
+    const profileChanged = await this.profiles.sync(
+      this.members,
+      this.spaces.every((s) => s.kind !== 'list' || s.members < 2 || !!this.members[s.id]),
+    );
     const { received, seen } = await receiveChangedShares(
       api.account,
       engine,
