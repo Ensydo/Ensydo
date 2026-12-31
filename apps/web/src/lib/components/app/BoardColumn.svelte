@@ -127,7 +127,7 @@
     {@const section = group.section}
     {@const at = list!.sections.findIndex((s) => s.id === section.id)}
     <!-- Dragged by its heading; the section's menu has the same for the keyboard (Move left). -->
-    <div {@attach handle} data-column-handle>
+    <div {@attach handle} data-column-handle class="cursor-pointer">
       <SectionHeader
         {section}
         count={group.tasks.length}

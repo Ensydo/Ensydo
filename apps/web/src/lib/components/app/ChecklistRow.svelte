@@ -17,6 +17,7 @@
   import type { ChecklistItem } from '#lib/checklist.js';
   import { oneLine } from '#lib/one-line.js';
   import { holdUnsaved } from '#lib/unsaved.js';
+  import { tick } from 'svelte';
 
   let {
     item,
@@ -95,6 +96,8 @@
   let pending: ((text: string) => void) | null = null;
   /** Removed already (Backspace, the x): leaving it then changes nothing */
   let gone = false;
+  /** Being put elsewhere by a key, which takes the focus off it: not left, so an empty one stays */
+  let moving = false;
   $effect(() => {
     if (!editing) draft = item.text;
   });
@@ -201,11 +204,16 @@
       onblur={() => {
         editing = false;
         flush();
-        if (!draft.trim() && !gone) onempty();
+        if (!draft.trim() && !gone && !moving) onempty();
       }}
       aria-keyshortcuts={onarrow ? MOVE_KEYS : undefined}
       onkeydown={(e) => {
-        if (onarrow && onMoveKey(onarrow)(e)) return;
+        if (onarrow) {
+          moving = true;
+          void tick().then(() => (moving = false));
+          if (onMoveKey(onarrow)(e)) return;
+          moving = false;
+        }
         if (e.key === 'Enter' && !e.isComposing) {
           e.preventDefault();
           flush();

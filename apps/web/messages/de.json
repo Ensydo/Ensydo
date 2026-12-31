@@ -4808,6 +4808,7 @@
   "assistant_demo": "Demo",
   "moved_place": "Verschoben auf Platz {n} von {count}",
   "moved_place_in": "Verschoben nach {section}, Platz {n} von {count}",
+  "move_only_one": "Mehrere Aufgaben sind ausgewählt. Hebe die Auswahl auf, um eine mit der Tastatur zu verschieben.",
   "search_results": "Ergebnisse",
   "search_result_count": "Ergebnisse: {n}"
 }

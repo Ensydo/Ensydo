@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { saved, setUp, tasks, test } from './helpers';
+import { addTask, saved, setUp, tasks, test } from './helpers';
 
 /**
  * Working without a mouse (bOl5nuCD, L22w05x9): the focus is never lost, what a mouse drags moves
@@ -63,6 +63,93 @@ test('a task moves with Alt and the arrows, into the next section too, and says 
   await expect
     .poll(() => titles(a.locator('main')))
     .toEqual(['Fix door', 'Paint wall', 'Clean oven']);
+});
+
+test('a key held down goes past a folded section, and moves only the task it began with', async ({
+  browser,
+}) => {
+  const a = await newPage(browser);
+  await setUp(a, `e2e-keyheld-${Date.now()}`, async (s) => {
+    const l = await s.list('House', {
+      sections: ['Kitchen', 'Garden'],
+      tasks: [
+        'Paint wall',
+        'Fix door',
+        { title: 'Clean oven', section: 'Kitchen' },
+        { title: 'Mow lawn', section: 'Garden' },
+      ],
+    });
+    s.open(l);
+  });
+  await a.getByRole('button', { name: 'Kitchen' }).first().focus();
+  await a.keyboard.press('Enter');
+  await expect(row(a, 'Clean oven')).toHaveCount(0);
+  await tabTo(a, title(a, 'Fix door'));
+  // Down once and kept down: the repeats that follow go on with the same task.
+  await a.keyboard.down('Alt');
+  for (let i = 0; i < 6; i++) {
+    await a.keyboard.down('ArrowDown');
+    await a.waitForTimeout(150);
+  }
+  await a.keyboard.up('ArrowDown');
+  await a.keyboard.up('Alt');
+  await expect(said(a)).toHaveText('Moved to place 2 of 2');
+  await expect(title(a, 'Fix door')).toBeFocused();
+  await expect
+    .poll(() => titles(a.locator('main')))
+    .toEqual(['Paint wall', 'Mow lawn', 'Fix door']);
+});
+
+// @feature:views.upcoming
+test('Upcoming: a key takes a task to the next day shown, never to one out of sight', async ({
+  browser,
+}) => {
+  const a = await newPage(browser);
+  await setUp(a, `e2e-keyday-${Date.now()}`);
+  await addTask(a, 'Soon tomorrow');
+  await addTask(a, 'Later in 3 days');
+  await a.goto('/upcoming');
+  const groups = a.getByTestId('group');
+  await expect(groups).toHaveCount(2);
+  const later = title(a, 'Later');
+  await tabTo(a, later);
+  // Nothing after it: it stays (a drag would show the days still empty).
+  await a.keyboard.press('Alt+ArrowDown');
+  await a.keyboard.press('Alt+ArrowUp');
+  await expect(said(a)).toHaveText(/^Moved to .*, place \d of 2$/);
+  await expect(groups).toHaveCount(1);
+  await expect(later).toBeFocused();
+});
+
+test('one of several selected tasks stays, and it says why', async ({ browser }) => {
+  const a = await newPage(browser);
+  await setUp(a, `e2e-keymany-${Date.now()}`, async (s) => {
+    const l = await s.list('House', { tasks: ['Paint wall', 'Fix door', 'Sweep yard'] });
+    s.open(l);
+  });
+  for (const t of ['Paint wall', 'Fix door'])
+    await title(a, t).click({ modifiers: ['ControlOrMeta'] });
+  await expect(a.getByTestId('batch-bar')).toBeVisible();
+  await title(a, 'Paint wall').focus();
+  await a.keyboard.press('Alt+ArrowDown');
+  await expect(said(a)).toContainText('Several tasks are selected');
+  expect(await titles(a.locator('main'))).toEqual(['Paint wall', 'Fix door', 'Sweep yard']);
+});
+
+test('with the page filtered, a task moves past the ones shown', async ({ browser }) => {
+  const a = await newPage(browser);
+  await setUp(a, `e2e-keyfilter-${Date.now()}`, async (s) => {
+    const l = await s.list('House', {
+      tasks: ['Paint wall', 'Fix door', 'Sweep yard', 'Paint fence'],
+    });
+    s.open(l);
+  });
+  await a.keyboard.press('f');
+  await a.getByTestId('filter-input').fill('paint');
+  await expect(row(a, 'Fix door')).toBeHidden();
+  await tabTo(a, title(a, 'Paint wall'));
+  await a.keyboard.press('Alt+ArrowDown');
+  await expect(said(a)).toHaveText('Moved to place 2 of 2');
 });
 
 // @feature:board.cards
@@ -157,6 +244,43 @@ test('with a mouse the focus is left alone: closing a task focuses nothing', asy
   await expect.poll(() => a.evaluate(() => document.activeElement === document.body)).toBe(true);
 });
 
+test('a row that goes while another task is open hands the focus to its neighbour', async ({
+  browser,
+}) => {
+  const a = await newPage(browser);
+  await setUp(a, `e2e-focusother-${Date.now()}`, async (s) => {
+    const l = await s.list('House', { tasks: ['Paint wall', 'Fix door', 'Sweep yard'] });
+    s.open(l);
+  });
+  await tabTo(a, title(a, 'Paint wall'));
+  await a.keyboard.press('Enter');
+  const inTask = () =>
+    a.evaluate(() => !!document.activeElement?.closest('[data-testid=task-detail]'));
+  await expect.poll(inTask).toBe(true);
+  await row(a, 'Fix door').getByRole('checkbox').focus();
+  await a.keyboard.press('Space');
+  await expect(row(a, 'Fix door')).toHaveCount(0);
+  await expect(title(a, 'Sweep yard')).toBeFocused();
+});
+
+test('a field left with Escape: Tab goes on from there, not back to where it was', async ({
+  browser,
+}) => {
+  const a = await newPage(browser);
+  await setUp(a, `e2e-fieldleft-${Date.now()}`, async (s) => {
+    const l = await s.list('House', { tasks: ['Paint wall', 'Fix door'] });
+    s.open(l);
+  });
+  await tabTo(a, title(a, 'Paint wall'));
+  await title(a, 'Paint wall').evaluate((el) => (el as HTMLElement).blur());
+  await a.keyboard.press('Tab');
+  await expect
+    .poll(() =>
+      a.evaluate(() => document.activeElement?.closest('[data-testid=task]')?.textContent),
+    )
+    .toContain('Fix door');
+});
+
 // @feature:tasks.checklist @feature:lists.reorder
 test('checklist lines and sidebar lists move with Alt and the arrows', async ({ browser }) => {
   const a = await newPage(browser);
@@ -183,6 +307,21 @@ test('checklist lines and sidebar lists move with Alt and the arrows', async ({ 
   const first = lines.first().getByRole('textbox');
   await expect(first).toHaveValue('Shoes');
   await expect(first).toBeFocused();
+  // Down and up at once: back where it was, nothing lost on the way.
+  await a.keyboard.press('Alt+ArrowDown');
+  await a.keyboard.press('Alt+ArrowUp');
+  await expect(first).toHaveValue('Shoes');
+  await expect(first).toBeFocused();
+  // An empty line is moved, not taken for one left empty (which goes).
+  await a.keyboard.press('Enter');
+  await expect(lines).toHaveCount(3);
+  await expect(lines.nth(1).getByRole('textbox')).toBeFocused();
+  await a.keyboard.press('Alt+ArrowDown');
+  await expect(said(a)).toHaveText('Moved to place 3 of 3');
+  await expect(lines).toHaveCount(3);
+  await expect(lines.nth(2).getByRole('textbox')).toBeFocused();
+  await a.keyboard.type('Hat');
+  await expect(lines.nth(2).getByRole('textbox')).toHaveValue('Hat');
 
   await a.keyboard.press('Escape');
   const lists = a.getByTestId('areas').getByTestId('list');
@@ -193,6 +332,12 @@ test('checklist lines and sidebar lists move with Alt and the arrows', async ({ 
   await a.keyboard.press(place ? 'Alt+ArrowUp' : 'Alt+ArrowDown');
   await expect(said(a)).toHaveText(`Moved to place ${place ? place : 2} of ${before}`);
   await expect(lists.nth(place ? place - 1 : 1)).toContainText('House');
+  await expect(house).toBeFocused();
+  // Twice at once: both count.
+  await a.keyboard.press(place ? 'Alt+ArrowDown' : 'Alt+ArrowUp');
+  await a.keyboard.press(place ? 'Alt+ArrowUp' : 'Alt+ArrowDown');
+  await expect(lists.nth(place ? place - 1 : 1)).toContainText('House');
+  await expect(said(a)).toHaveText(`Moved to place ${place ? place : 2} of ${before}`);
   await expect(house).toBeFocused();
 });
 

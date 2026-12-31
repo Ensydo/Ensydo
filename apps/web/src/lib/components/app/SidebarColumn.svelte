@@ -101,7 +101,7 @@
     /** Opens the dialog for a new area */
     onnewarea: () => void;
     /** A list dragged into an area (or DEFAULT_AREA / SHARED_WITH_YOU), at `index` among `lists` there */
-    onmovearea: (list: List, place: string, lists: List[], index: number) => void;
+    onmovearea: (list: List, place: string, lists: List[], index: number) => void | Promise<void>;
     /** Opens the dialog for a new saved filter */
     onnewfilter: () => void;
     /** Phones' Browse: New opens this (a sheet with the same three) instead of its dropdown */
@@ -268,18 +268,22 @@
   });
   const shownIn = (g: AreaGroup<List>) => areaDnd.shownIn(g);
   /** Alt and an arrow key: the list goes one place up or down in its area, and says where to */
-  function moveInArea(g: AreaGroup<List>, from: number, step: 1 | -1) {
-    const lists = g.lists.map((x) => x.list);
-    const list = lists[from];
-    const to = from + step;
-    if (!list || !lists[to]) return;
+  function moveInArea(area: string, id: string, step: 1 | -1) {
     // (Its place is everyone's who sees it: only for who can change the list.)
-    const role = app.spaces.find((s) => s.id === list.id)?.role ?? 'owner';
+    const role = app.spaces.find((s) => s.id === id)?.role ?? 'owner';
     if (role !== 'owner' && role !== 'editor') return;
-    onmovearea(list, g.key, lists, to);
-    announce(m.moved_place({ n: to + 1, count: lists.length }));
-    refocusMoved(`[data-testid=areas] [data-list-id="${CSS.escape(list.id)}"] a`);
+    // Pressed again while one is saved: from where that one put it.
+    movingList = movingList.then(async () => {
+      const lists = groups.find((g) => g.key === area)?.lists.map((x) => x.list) ?? [];
+      const from = lists.findIndex((l) => l.id === id);
+      const to = from + step;
+      if (from < 0 || !lists[to]) return;
+      refocusMoved(`[data-testid=areas] [data-list-id="${CSS.escape(id)}"] a`);
+      await onmovearea(lists[from]!, area, lists, to);
+      announce(m.moved_place({ n: to + 1, count: lists.length }));
+    });
   }
+  let movingList: Promise<void> = Promise.resolve();
   /** Whether this area holds the open list (or is itself open), for the
    * sidebar colour modes that keep it in its normal colours */
   const holdsOpen = (g: AreaGroup<List>) =>
@@ -634,7 +638,7 @@
             <AreaSortable id={x.list.id} index={i} group={g.key}>
               {#snippet children(attach, isDragging)}
                 {@render listItem(x.list, attach, isDragging, x.name, (step) =>
-                  moveInArea(g, i, step),
+                  moveInArea(g.key, x.list.id, step),
                 )}
               {/snippet}
             </AreaSortable>
