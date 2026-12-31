@@ -13,11 +13,11 @@ use crate::error::ApiError;
 /// The whole message (`InvitationPushData`).
 pub const PAYLOAD: &str = "{\"type\":\"invitation\"}";
 
-/// Kept a day for a browser that's closed; several waiting ones arrive as one.
+/// Kept a day for a browser that's closed. No topic: the push service would read it.
 const DELIVERY: Delivery<'static> = Delivery {
     ttl: 24 * 60 * 60,
     urgency: Urgency::Normal,
-    topic: Some("invitation"),
+    topic: None,
 };
 
 /// Pushes [`PAYLOAD`] to every browser of `to` with notifications on.
