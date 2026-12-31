@@ -1,6 +1,7 @@
 <script lang="ts">
   import { DropdownMenu as DropdownMenuPrimitive } from 'bits-ui';
   import { cn } from '#lib/utils.js';
+  import { keepFocus } from './keep-focus.js';
 
   let {
     ref = $bindable(null),
@@ -20,20 +21,9 @@
     variant?: 'default' | 'destructive';
   } = $props();
 
-  /**
-   * The mouse leaving an item focuses its menu (bits-ui): not once the item opened something that
-   * took the focus (a new list's name, while this menu fades out under the mouse). The event can't
-   * be cancelled, so the focus is handed back right away.
-   */
   function leave(e: PointerEvent & { currentTarget: HTMLDivElement }) {
     onpointerleave?.(e);
-    const menu = e.currentTarget.closest('[role=menu]');
-    const focused = document.activeElement;
-    if (!menu || !(focused instanceof HTMLElement) || menu.contains(focused)) return;
-    if (focused === document.body) return;
-    queueMicrotask(() => {
-      if (menu.contains(document.activeElement)) focused.focus({ preventScroll: true });
-    });
+    keepFocus(e.currentTarget);
   }
 </script>
 

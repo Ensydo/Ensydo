@@ -14,6 +14,7 @@
   import { chooseTheme, themeChoice } from '#lib/theme-choice.svelte.js';
   import { tip } from '#lib/tip.js';
   import { cn } from '#lib/utils.js';
+  import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
   import { Separator } from '#lib/components/ui/separator/index.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Segment } from '#lib/components/ui/segment/index.js';
@@ -28,7 +29,8 @@
    * Dark / System. In the desktop's dropdown and in the phone's account sheet; the rows below it
    * (Settings, Devices, Log out) are each container's own. `end`: something at the right of your
    * name (the phone bar's Log out). `surface` 'bar': the phone bar's Me card, its Theme row as tall
-   * as the card's rows (smaller than everything else).
+   * as the card's rows (smaller than everything else). 'popover' is a menu: its buttons and the
+   * theme's choices are items of it there, so the arrow keys reach them.
    */
   let {
     sync,
@@ -79,7 +81,53 @@
     { value: 'dark', label: m.theme_dark(), icon: Moon },
     { value: 'system', label: m.theme_system(), icon: Monitor },
   ] as const;
+
+  function syncNow() {
+    if (sync !== 'syncing') void app.syncNow();
+  }
+  type Pressed = Snippet<[{ props: Record<string, unknown> }]>;
 </script>
+
+{#snippet press(run: () => void, button: Pressed)}
+  {#if surface === 'popover'}
+    <DropdownMenu.Press onSelect={run} child={button} />
+  {:else}
+    {@render button({ props: { onclick: run } })}
+  {/if}
+{/snippet}
+
+{#snippet syncIcon({ props }: { props: Record<string, unknown> })}
+  <!-- Not `disabled` while it syncs: that drops the focus to the page, and the account menu
+       opened by keyboard has it here, so its keys went nowhere (eFQ3y4eN). -->
+  <Button
+    variant="muted"
+    size="icon-sm"
+    class="shrink-0 aria-disabled:pointer-events-none aria-disabled:opacity-50"
+    aria-label={m.sync_now()}
+    {...tip(m.sync_now())}
+    data-testid="sync-now"
+    {...props}
+    aria-disabled={sync === 'syncing' || undefined}><RefreshCw class="size-3.5" /></Button
+  >
+{/snippet}
+
+{#snippet syncButton({ props }: { props: Record<string, unknown> })}
+  <Button variant="outline" size="xs" class="mt-2" data-testid="sync-now" {...props}
+    >{m.sync_now()}</Button
+  >
+{/snippet}
+
+{#snippet choice(t: (typeof themes)[number], props: Record<string, unknown>)}
+  <Segment
+    tall={surface === 'bar'}
+    aria-label={t.label}
+    {...tip(t.label)}
+    class={cn('flex-none', surface === 'sheet' ? 'w-12' : surface === 'bar' ? 'w-11' : 'px-2')}
+    {...props}
+  >
+    <t.icon class={surface === 'sheet' ? 'size-5' : surface === 'bar' ? 'size-4.5' : 'size-4'} />
+  </Segment>
+{/snippet}
 
 <div class="flex flex-col gap-1.5" data-testid="account-card">
   <div class="flex items-center gap-3 px-1.5 pt-1.5 pb-1">
@@ -107,20 +155,7 @@
     >
       <SyncIcon state={sync} class="size-3.5 shrink-0" />
       <span class="min-w-0 flex-1 truncate">{sync === 'synced' ? detail : head}</span>
-      <!-- Not `disabled` while it syncs: that drops the focus to the page, and the account menu
-           opened by keyboard has it here, so its keys went nowhere (eFQ3y4eN). -->
-      <Button
-        variant="muted"
-        size="icon-sm"
-        class="shrink-0 aria-disabled:pointer-events-none aria-disabled:opacity-50"
-        aria-disabled={sync === 'syncing' || undefined}
-        aria-label={m.sync_now()}
-        {...tip(m.sync_now())}
-        data-testid="sync-now"
-        onclick={() => {
-          if (sync !== 'syncing') void app.syncNow();
-        }}><RefreshCw class="size-3.5" /></Button
-      >
+      {@render press(syncNow, syncIcon)}
     </div>
   {:else if !app.local}
     <div
@@ -132,13 +167,7 @@
       <div class="min-w-0 flex-1">
         <p class="text-meta font-semibold">{head}</p>
         <p class="text-muted-foreground text-xs leading-snug">{detail}</p>
-        <Button
-          variant="outline"
-          size="xs"
-          class="mt-2"
-          data-testid="sync-now"
-          onclick={() => void app.syncNow()}>{m.sync_now()}</Button
-        >
+        {@render press(syncNow, syncButton)}
       </div>
     </div>
   {/if}
@@ -151,12 +180,12 @@
     >
       <Sparkles class="size-4 shrink-0" />
       <span class="min-w-0 flex-1 truncate">{m.update_ready()}</span>
-      <Button
-        variant="outline-accent"
-        size="xs"
-        data-testid="update-run"
-        onclick={() => void offer.run()}>{offer.short}</Button
-      >
+      {#snippet update({ props }: { props: Record<string, unknown> })}
+        <Button variant="outline-accent" size="xs" data-testid="update-run" {...props}
+          >{offer.short}</Button
+        >
+      {/snippet}
+      {@render press(() => void offer.run(), update)}
     </div>
   {/if}
 
@@ -186,31 +215,38 @@
       )}
     />
     <span class="min-w-0 flex-1 truncate" id="account-theme-label">{m.settings_theme()}</span>
-    <div
-      class={cn('segmented', surface === 'sheet' && 'segmented-lg')}
-      role="radiogroup"
-      {@attach segmentGlide}
-      aria-labelledby="account-theme-label"
-      data-testid="account-theme"
-    >
-      {#each themes as t (t.value)}
-        <Segment
-          tall={surface === 'bar'}
-          role="radio"
-          aria-checked={themeChoice.current === t.value}
-          aria-label={t.label}
-          {...tip(t.label)}
-          class={cn(
-            'flex-none',
-            surface === 'sheet' ? 'w-12' : surface === 'bar' ? 'w-11' : 'px-2',
-          )}
-          onclick={() => chooseTheme(t.value)}
-        >
-          <t.icon
-            class={surface === 'sheet' ? 'size-5' : surface === 'bar' ? 'size-4.5' : 'size-4'}
-          />
-        </Segment>
-      {/each}
-    </div>
+    {#if surface === 'popover'}
+      <!-- (bits-ui sets `aria-labelledby` itself, to a heading of its own) -->
+      <DropdownMenu.RadioGroup
+        class="segmented"
+        value={themeChoice.current}
+        onValueChange={(v) => chooseTheme(v as (typeof themes)[number]['value'])}
+        {@attach segmentGlide}
+        aria-label={m.settings_theme()}
+        data-testid="account-theme"
+      >
+        {#each themes as t (t.value)}
+          <DropdownMenu.RadioPress value={t.value}>
+            {#snippet child({ props })}{@render choice(t, props)}{/snippet}
+          </DropdownMenu.RadioPress>
+        {/each}
+      </DropdownMenu.RadioGroup>
+    {:else}
+      <div
+        class={cn('segmented', surface === 'sheet' && 'segmented-lg')}
+        role="radiogroup"
+        {@attach segmentGlide}
+        aria-labelledby="account-theme-label"
+        data-testid="account-theme"
+      >
+        {#each themes as t (t.value)}
+          {@render choice(t, {
+            role: 'radio',
+            'aria-checked': themeChoice.current === t.value,
+            onclick: () => chooseTheme(t.value),
+          })}
+        {/each}
+      </div>
+    {/if}
   </div>
 </div>

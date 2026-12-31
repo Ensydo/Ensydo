@@ -122,11 +122,14 @@
   );
 </script>
 
-<!-- The whole card opens the details; the check and the days (buttons inside) only check off. -->
+<!-- The whole card opens the details; the check and the days (buttons inside) only check off. For
+     the keyboard and screen readers its icon and text are that button: the others are beside it, not
+     in it. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <div
   class={cn(
     'flex min-w-0 flex-col rounded-surface transition-colors',
-    onselect && 'cursor-pointer',
+    onselect && 'focus-ring-within cursor-pointer',
     dense ? 'gap-2 p-2' : 'gap-3 p-3',
     // A faint wash of the habit's own colour, no outline
     // Fainter on the light page, where full tints read loud
@@ -141,109 +144,129 @@
     colorText(habit.color) || 'habit-neutral',
   )}
   {@attach drag}
-  {...onselect ? { role: 'button', tabindex: 0, 'aria-pressed': selected } : { role: 'group' }}
-  aria-label={habit.name}
+  role="group"
+  aria-label={habit.name || m.untitled()}
   data-testid="habit"
   data-habit-id={habit.id}
+  data-selected={(onselect && selected) || undefined}
   data-watching={habit.watching || undefined}
   onclick={onselect}
-  onkeydown={onselect ? onActivate(onselect) : undefined}
 >
   <div class={cn('flex items-center', dense ? 'gap-2' : 'gap-3')}>
-    <span
-      class={cn(
-        'tint-mark relative flex shrink-0 items-center justify-center rounded-control bg-current/8 dark:bg-current/12',
-        dense ? 'size-8 max-[359px]:hidden' : 'size-8',
-      )}
-      data-routine-icon
+    <!-- (A click on it is the card's) -->
+    <div
+      class={cn('flex min-w-0 flex-1 items-center outline-none', dense ? 'gap-2' : 'gap-3')}
+      {...onselect && {
+        role: 'button',
+        tabindex: 0,
+        'aria-pressed': selected,
+        'data-focus-in': '',
+        onkeydown: onActivate(onselect),
+      }}
     >
-      <ListIcon list={habitIcon(habit)} class="size-4.5 text-base" />
-    </span>
-    <div class="min-w-0 flex-1">
-      <!-- In a list someone else is in: their faces after the name, so shared routines stand out
+      <span
+        class={cn(
+          'tint-mark relative flex shrink-0 items-center justify-center rounded-control bg-current/8 dark:bg-current/12',
+          dense ? 'size-8 max-[359px]:hidden' : 'size-8',
+        )}
+        data-routine-icon
+      >
+        <ListIcon list={habitIcon(habit)} class="size-4.5 text-base" />
+      </span>
+      <div class="min-w-0 flex-1">
+        <!-- In a list someone else is in: their faces after the name, so shared routines stand out
            from the user's own (FuAHxeXh) -->
-      <div class="flex min-w-0 items-center gap-1.5">
-        <div class="text-foreground truncate text-sm font-medium" data-testid="habit-name">
-          {habit.name || m.untitled()}
+        <div class="flex min-w-0 items-center gap-1.5">
+          <div class="text-foreground truncate text-sm font-medium" data-testid="habit-name">
+            {habit.name || m.untitled()}
+          </div>
+          <SharedFaces listId={habit.listId} class="space-x-0.5" avatarClass="size-3.5" />
         </div>
-        <SharedFaces listId={habit.listId} class="space-x-0.5" avatarClass="size-3.5" />
-      </div>
-      <!-- Its description, when the View options show them (PPEBEJPI) -->
-      {#if habit.description && prefs.routinesDescriptions.current}
-        <RoutineDescription text={habit.description} class="text-micro block" />
-      {/if}
-      {#if dense}
-        <!-- Side by side on a phone: one thing under the name (fewer
+        <!-- Its description, when the View options show them (PPEBEJPI) -->
+        {#if habit.description && prefs.routinesDescriptions.current}
+          <RoutineDescription text={habit.description} class="text-micro block" />
+        {/if}
+        {#if dense}
+          <!-- Side by side on a phone: one thing under the name (fewer
              details), what tells most about now: when a chore is due, Avoid's days without, how
              far today, else the streak -->
-        <div class="text-muted-foreground text-micro flex items-center gap-1 tabular-nums">
-          {#if due}
-            <span
-              class={cn('truncate', due.days < 0 && 'text-warning font-medium')}
-              data-testid="habit-due">{due.text}</span
-            >
-          {:else if kind === 'avoid'}
-            <span class="text-foreground truncate" data-testid="habit-without"
-              >{m.routine_card_days_without({ count: stats.streak ?? 0 })}</span
-            >
-          {:else if progress}
-            <span class="text-foreground truncate" data-testid="habit-card-progress"
-              >{progress}</span
-            >
-          {:else if stats.streak}
-            <span class="text-foreground flex items-center gap-0.5" data-testid="habit-streak">
-              <Flame class="size-3 text-warning" />{stats.streak}
-            </span>
-          {:else}
-            <span class="truncate">{oftenLabel(habit.routine)}</span>
-          {/if}
-        </div>
-      {:else}
-        <div class="text-muted-foreground flex items-center gap-2 text-xs">
-          <RoutineKindMark {kind} />
-          {#if owner}
-            <span class="max-w-1/2 shrink-0 truncate" data-testid="habit-watched-owner"
-              >{owner}</span
-            >
-          {/if}
-          {#if due}
-            <span
-              class={cn('truncate', due.days < 0 && 'text-warning font-medium')}
-              data-testid="habit-due">{due.text}</span
-            >
-          {:else if kind === 'avoid'}
-            <span class="text-foreground truncate" data-testid="habit-without"
-              >{m.routine_card_days_without({ count: stats.streak ?? 0 })}</span
-            >
-          {:else}
-            <span class="truncate">{oftenLabel(habit.routine)}</span>
-          {/if}
-          {#if progress}
-            <span class="text-foreground shrink-0 tabular-nums" data-testid="habit-card-progress"
-              >{progress}</span
-            >
-          {/if}
-          {#if kind === 'build' && stats.streak}
-            <span class="text-foreground flex items-center gap-0.5" data-testid="habit-streak">
-              <Flame class="size-3 text-warning" />{stats.streak}
-            </span>
-          {/if}
-          {#if label}<RoutineLabel {label} />{/if}
-          {#if mode === 'compact' && rate && rate.rate !== null}
-            <span
-              {...tip(rate.unit === 'week' ? m.stat_rate_weeks() : m.stat_rate_days())}
-              data-testid="habit-card-rate">{Math.round(rate.rate * 100)}%</span
-            >
-          {/if}
-        </div>
-        {#if last || turn}
-          <div class="text-muted-foreground flex items-center gap-2 text-xs">
-            {#if turn}<span class="text-foreground shrink-0" data-testid="habit-turn">{turn}</span
-              >{/if}
-            {#if last}<span class="truncate" data-testid="habit-last">{last}</span>{/if}
+          <div class="text-muted-foreground text-micro flex items-center gap-1 tabular-nums">
+            {#if due}
+              <span
+                class={cn('truncate', due.days < 0 && 'text-warning font-medium')}
+                data-testid="habit-due">{due.text}</span
+              >
+            {:else if kind === 'avoid'}
+              <span class="text-foreground truncate" data-testid="habit-without"
+                >{m.routine_card_days_without({ count: stats.streak ?? 0 })}</span
+              >
+            {:else if progress}
+              <span class="text-foreground truncate" data-testid="habit-card-progress"
+                >{progress}</span
+              >
+            {:else if stats.streak}
+              <span class="text-foreground flex items-center gap-0.5" data-testid="habit-streak">
+                <Flame
+                  class="size-3 text-warning"
+                  role="img"
+                  aria-label={m.streak_setting()}
+                />{stats.streak}
+              </span>
+            {:else}
+              <span class="truncate">{oftenLabel(habit.routine)}</span>
+            {/if}
           </div>
+        {:else}
+          <div class="text-muted-foreground flex items-center gap-2 text-xs">
+            <RoutineKindMark {kind} />
+            {#if owner}
+              <span class="max-w-1/2 shrink-0 truncate" data-testid="habit-watched-owner"
+                >{owner}</span
+              >
+            {/if}
+            {#if due}
+              <span
+                class={cn('truncate', due.days < 0 && 'text-warning font-medium')}
+                data-testid="habit-due">{due.text}</span
+              >
+            {:else if kind === 'avoid'}
+              <span class="text-foreground truncate" data-testid="habit-without"
+                >{m.routine_card_days_without({ count: stats.streak ?? 0 })}</span
+              >
+            {:else}
+              <span class="truncate">{oftenLabel(habit.routine)}</span>
+            {/if}
+            {#if progress}
+              <span class="text-foreground shrink-0 tabular-nums" data-testid="habit-card-progress"
+                >{progress}</span
+              >
+            {/if}
+            {#if kind === 'build' && stats.streak}
+              <span class="text-foreground flex items-center gap-0.5" data-testid="habit-streak">
+                <Flame
+                  class="size-3 text-warning"
+                  role="img"
+                  aria-label={m.streak_setting()}
+                />{stats.streak}
+              </span>
+            {/if}
+            {#if label}<RoutineLabel {label} />{/if}
+            {#if mode === 'compact' && rate && rate.rate !== null}
+              <span
+                {...tip(rate.unit === 'week' ? m.stat_rate_weeks() : m.stat_rate_days())}
+                data-testid="habit-card-rate">{Math.round(rate.rate * 100)}%</span
+              >
+            {/if}
+          </div>
+          {#if last || turn}
+            <div class="text-muted-foreground flex items-center gap-2 text-xs">
+              {#if turn}<span class="text-foreground shrink-0" data-testid="habit-turn">{turn}</span
+                >{/if}
+              {#if last}<span class="truncate" data-testid="habit-last">{last}</span>{/if}
+            </div>
+          {/if}
         {/if}
-      {/if}
+      </div>
     </div>
     {#if together.length}
       <span class="flex -space-x-1" data-testid="habit-together-today">

@@ -641,7 +641,7 @@ html[data-font-scale] {
     &:hover {
       background-color: color-mix(in oklab, currentColor 9%, transparent);
     }
-    &[aria-pressed='true'] {
+    &[data-selected] {
       background-color: color-mix(in oklab, currentColor 13%, transparent);
       box-shadow: 0 0 0 1.5px color-mix(in oklab, currentColor 45%, transparent);
     }
