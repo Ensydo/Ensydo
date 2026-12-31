@@ -40,6 +40,8 @@ final class SignInFlow {
   init(_ step: String? = nil) {
     guard let step else { return }
     path = Self.path(to: step)
+    // As after a right code: that page isn't there to go back to.
+    if step == "unlock" { go(.unlock(reset: false)) }
     ways = step == "ways"
     if step == "otherserver" { form.server = "https://tasks.example.com" }
     if ["mailed", "sent"].contains(step) { form.email = "ana@example.com" }
@@ -59,7 +61,7 @@ final class SignInFlow {
     case "resetkey": [.logIn, .forgot, .reset(.key)]
     case "startover": [.logIn, .forgot, .reset(.key), .reset(.startOver)]
     case "resetpassword": [.logIn, .forgot, .reset(.key), .reset(.password)]
-    case "unlock": [.logIn, .unlock(reset: false)]
+    case "unlock": [.logIn, .code(backup: false)]
     default: [.logIn]
     }
   }
@@ -79,7 +81,9 @@ final class SignInFlow {
     if let at = path.firstIndex(of: next) {
       path = Array(path[...at])
     } else {
-      path = path.filter { !$0.passes } + [next]
+      // A code that was taken doesn't work again: from the recovery key it's back to the login.
+      let taken = if case .unlock = next { true } else { false }
+      path = path.filter { !$0.passes && !(taken && $0.asksCode) } + [next]
     }
   }
 
@@ -159,6 +163,8 @@ final class SignInFlow {
 extension SignInView.Step {
   /// Only on the way to the next page: not there to go back to.
   fileprivate var passes: Bool { self == .reset(.ask) || self == .reset(.checking) }
+
+  fileprivate var asksCode: Bool { if case .code = self { true } else { false } }
 
   fileprivate var resets: Bool { if case .reset = self { true } else { false } }
 
