@@ -530,12 +530,7 @@
     {:else}
       <!-- (Desktop: a heading like an area's, without its icon) -->
       <div
-        class={cn(
-          'flex h-8 items-center gap-2 px-2 pr-14',
-          gLook
-            ? 'text-sidebar-foreground text-sm font-semibold'
-            : 'text-sidebar-foreground/70 text-xs font-medium',
-        )}
+        class="text-sidebar-foreground pointer-coarse:text-row flex h-8 items-center gap-2 px-2 pr-14 text-sm font-semibold"
       >
         {#if g.key === SHARED_WITH_YOU}<Users
             class={cn('size-4 transition-opacity', !gLook && swap)}
@@ -546,7 +541,7 @@
           />{/if}
         <span class="truncate whitespace-nowrap">{name}</span>
         <span class="flex-1"></span>
-        {#if late}<span class="text-destructive font-semibold">{late}</span>{/if}
+        {#if late}<span class="text-destructive text-xs font-semibold">{late}</span>{/if}
       </div>
     {/if}
     <!-- (Desktop: no icon to stand in for; at the heading's end, before its + and ⋯) -->
@@ -634,7 +629,6 @@
         data-testid="area-lists"
         data-lists-step={(headings && listsStepFlag.on()) || undefined}
         data-area={g.key}
-        data-open-lists={holdsOpen(g) || undefined}
       >
         {#each shownIn(g) as x, i (x.list.id)}
           {#if dnd}

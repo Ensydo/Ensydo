@@ -101,30 +101,20 @@ test('the web names a view’s colour only through kit.css', () => {
     Object.fromEntries([...map.matchAll(/^ {2}(\w+): '([^']+)'/gm)].map((m) => [m[1], m[2]])),
   ).toEqual(Object.fromEntries(VIEWS.map((v) => [v, `text-view-${v}`])));
 
-  // The sidebar: its full colour, and at rest a soft tint of the same hue.
+  // The sidebar: the same colour at rest and with the pointer over it (pZ51NLXn).
   const sidebar = read('apps/web/src/routes/redesign.css');
-  const rules = [
-    ...sidebar.matchAll(/&( \[data-view-id='(\w+)'\]| li\[data-inbox\]) \{([^}]*)\}/g),
-  ];
-  const hues = new Map<string, string>();
-  for (const [, , id, body] of rules) {
-    const hue = /--rd-view-h: (\d+)/.exec(body!)?.[1];
-    if (hue) hues.set(id ?? 'inbox', hue);
-    const colour = /--rd-view: ([^;]+);/.exec(body!)?.[1];
-    if (id && colour) expect(colour).toBe(`var(--view-${id})`);
-  }
-  expect([...hues.keys()].sort()).toEqual([
+  const colours = [
+    ...sidebar.matchAll(/\[data-view-id='(\w+)'\] \{[^}]*?--rd-view: ([^;]+);/g),
+  ].map((m) => [m[1], m[2]]);
+  expect(colours.map(([id]) => id).sort()).toEqual([
     'anytime',
     'assigned',
-    'inbox',
     'notes',
+    'someday',
     'today',
     'upcoming',
   ]);
-  for (const [view, hue] of hues) {
-    const own = oklch(view === 'inbox' ? 'inbox' : `view-${view}`, 'light')[2];
-    expect(Math.abs(own - Number(hue)), `${view}'s hue at rest (${hue}, ${own})`).toBeLessThan(10);
-  }
+  for (const [id, colour] of colours) expect(colour).toBe(`var(--view-${id})`);
 });
 
 test('the watch titles its pages in the app’s dark colours', () => {
