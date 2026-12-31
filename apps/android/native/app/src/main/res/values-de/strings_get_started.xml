@@ -8,7 +8,7 @@
     <string name="start_hidden">Erste Schritte ausgeblendet. Du findest sie jetzt im Kontomenü.</string>
     <string name="start_all_done">Alles eingerichtet.</string>
     <string name="start_fold">Erste Schritte einklappen</string>
-    <string name="start_step_task">Lege deine erste Aufgabe an</string>
+    <string name="start_step_task">Leg deine erste Aufgabe an</string>
     <string name="start_step_date">Gib einer Aufgabe ein Datum</string>
     <string name="start_step_date_desc">Aufgaben mit Datum stehen an ihrem Tag in Heute.</string>
     <string name="start_step_date_go">Datum wählen</string>

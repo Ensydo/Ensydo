@@ -56,6 +56,13 @@ class RowWords(
     fun due(d: DateFact): String = if (d.time == null) day(d) else "${day(d)}, ${time(d.time)}"
 
     /**
+     * [due] inside a sentence ("Verschoben auf morgen", the web's `dayInText`): German writes heute,
+     * morgen and gestern small there; English keeps "Moved to Today".
+     */
+    fun dueInText(d: DateFact): String =
+        if (locale.language == "de" && d.word in setOf("today", "tomorrow", "yesterday")) due(d).replaceFirstChar { it.lowercase(locale) } else due(d)
+
+    /**
      * A start with its length (`dueLabel`): to its last day ("10 Nov – 12 Nov") or to when it ends
      * ("Today, 16:30–17:30"), as the core works them out; else [due].
      */

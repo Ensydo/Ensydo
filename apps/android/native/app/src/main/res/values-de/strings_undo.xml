@@ -7,14 +7,14 @@
     <string name="toast_task_trashed">Aufgabe in den Papierkorb verschoben</string>
     <string name="toast_section_deleted">Abschnitt gelöscht; seine Aufgaben bleiben in der Liste</string>
     <string name="toast_moved_to">Verschoben nach %1$s</string>
-    <string name="toast_another_list">eine andere Liste</string>
+    <string name="toast_another_list">einer anderen Liste</string>
     <plurals name="toast_batch_done">
         <item quantity="one">%d Aufgabe erledigt</item>
         <item quantity="other">%d Aufgaben erledigt</item>
     </plurals>
     <plurals name="toast_batch_trashed">
-        <item quantity="one">%d Aufgabe in den Papierkorb gelegt</item>
-        <item quantity="other">%d Aufgaben in den Papierkorb gelegt</item>
+        <item quantity="one">%d Aufgabe in den Papierkorb verschoben</item>
+        <item quantity="other">%d Aufgaben in den Papierkorb verschoben</item>
     </plurals>
     <plurals name="toast_batch_moved">
         <item quantity="one">%1$d Aufgabe nach %2$s verschoben</item>

@@ -3,7 +3,7 @@
 <resources>
     <string name="tool_updates">Neuigkeiten</string>
     <string name="updates_for_you">Für dich</string>
-    <string name="updates_all_activity">Alle Aktivität</string>
+    <string name="updates_all_activity">Alle Aktivitäten</string>
     <string name="updates_empty">Alles erledigt. Verpasste Erinnerungen und was andere in geteilten Listen tun, erscheinen hier.</string>
     <string name="updates_nothing_new">Nichts Neues. Alles darunter hast du schon gesehen.</string>
     <string name="updates_missed_reminders">Verpasste Erinnerungen</string>
@@ -14,4 +14,5 @@
         <item quantity="one">1 neue Änderung seit deinem letzten Blick</item>
         <item quantity="other">%1$d neue Änderungen seit deinem letzten Blick</item>
     </plurals>
+    <string name="updates_renamed">„%1$s“ → „%2$s“</string>
 </resources>
