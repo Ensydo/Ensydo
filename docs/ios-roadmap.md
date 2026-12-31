@@ -30,7 +30,7 @@ Tasks, lists, areas, tags, saved filters, routines, search, reminders. New work 
 
 Backups (download, restore, the recovery key, daily ones into a folder), making an account and moving local tasks into it, the ways back in, deleting the account and everything on the device.
 
-_Missing:_ passkeys, which need the paid account (associated domains, step 4).
+_Missing:_ passkeys are built and tested with one in software, but not shown until the app is signed for the server's domain, which needs the paid account (associated domains, step 4).
 
 ### 3. What people do every day (built)
 
@@ -46,7 +46,7 @@ Needs the Apple account.
 - Signing and upload from the release workflow, started by hand. Uploads must be built with Xcode 26 or later ([Apple](https://developer.apple.com/news/upcoming-requirements/?id=04282026a)); we use it already.
 - Up to 100 internal testers need no review. Outside testers, up to 10,000, do for the first build; a build runs for 90 days ([Apple](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/)).
 - **Push.** Reminders are planned on the phone and need none, but iOS keeps only the next 64, and what another device changes arrives only when the app syncs. The server needs a third transport beside UnifiedPush and FCM (`crates/ensydo-server/src/push/wake.rs`): Apple's, with a content-free wake. iOS doesn't promise to deliver silent ones, so important changes need a visible notification that the phone fills in itself. Only a server with our key can send them; self-hosted ones need the push relay in the [roadmap](roadmap.md).
-- Passkeys and links that open the app (associated domains).
+- Associated domains: passkeys (the entitlement, the server's `apple-app-site-association`, the server in `SystemPasskeys.servers`, the origin a real iPhone sends among those the server accepts (`PASSKEY_ORIGINS`), then a test with a real one that unlocks) and links that open the app.
 - Crash reports, opt-in, as on Android.
 
 _Done when_ the owner has used it as their own app for two weeks without losing anything.

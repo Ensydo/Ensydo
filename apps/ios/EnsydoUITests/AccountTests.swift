@@ -104,6 +104,7 @@ nonisolated final class AccountTests: XCTestCase {
   // @feature:settings.privacy-security
   // @feature:account.login
   // @feature:share.routines
+  // @feature:account.passkeys
   /// A new account in a throwaway profile: its recovery key kept, the phone lost and the account's
   /// task back on a new one, its settings opened, and deleted.
   @MainActor func testSignUpAndDelete() throws {
@@ -172,9 +173,11 @@ nonisolated final class AccountTests: XCTestCase {
     app.terminate()
     app = XCUIApplication()
     app.launchArguments = [
-      "-fresh", "YES", "-signin", "YES", "-server", server, "-typedpassword", "YES",
+      "-fresh", "YES", "-signin", "YES", "-server", server, "-typedpassword", "YES", "-passkeys",
+      "sample",
     ]
     app.launch()
+    see(app.buttons["sign in with a passkey"], "the passkey's button")
     fill("sign in now")
     see(app.buttons[kept], "the task on the new phone")
     answered()
@@ -223,6 +226,13 @@ nonisolated final class AccountTests: XCTestCase {
       row.tap()
     }
     reach("settings privacy")
+    // Two made-up passkeys: removing one is asked about first.
+    reach("remove passkey one")
+    see(app.alerts["Remove this passkey?"], "the question")
+    app.alerts.buttons["Cancel"].tap()
+    XCTAssert(app.alerts.firstMatch.waitForNonExistence(timeout: 15), "the question stays")
+    for _ in 0..<3 where !app.buttons["add passkey"].exists { app.swipeUp() }
+    see(app.buttons["add passkey"], "the way to add one")
     reach("delete account")
     let current = app.secureTextFields["password"]
     see(current, "the password's field")

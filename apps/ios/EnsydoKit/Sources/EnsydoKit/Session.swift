@@ -524,6 +524,8 @@ public final class Session {
   @ObservationIgnored public var feedbackServer = "https://app.ensydo.com"
   /// `Files.paints`, set before anything opens.
   @ObservationIgnored public var paints: PicturePainter = { _, _, _, _ in throw LocalFileError() }
+  /// The system's passkey sheet; nil: none here. Set before the session starts.
+  @ObservationIgnored public var passkeySheet: (any PasskeySheet)?
   /// How a server that isn't the account's is reached: never with the account's login.
   @ObservationIgnored public var elsewhere: @Sendable (URL) -> any Transport = {
     Http(server: $0, token: nil)
@@ -1250,7 +1252,7 @@ public final class Session {
       return .failed("closed")
     }
     switch result["outcome"]?.string {
-    case "signedIn", "handedOver":
+    case "signedIn", "handedOver", "passkeySignedIn":
       if let email = result["email"]?.string { p.email = email }
       newRecoveryKey = result["recoveryKey"]?.string
       guard let userId = result["userId"]?.string, let token = result["token"]?.string else {
@@ -1581,6 +1583,7 @@ public final class Session {
     let calendars = calendars
     let (left, taken) = (files.folder, files.taken)
     let elsewhere = elsewhere
+    let (server, sheet) = (profile.server, passkeySheet)
     let onNote: @Sendable (Note) -> Void = { note in
       // What a closed core still says is dropped.
       Task { @MainActor [weak self] in if self?.opened == mine { self?.noted(note) } }
@@ -1594,6 +1597,7 @@ public final class Session {
       return Driver(
         core: try Core.withSeed(seed: Self.random32()), store: store, transport: transport,
         elsewhere: elsewhere, transfers: transfers, calendars: calendars,
+        passkeys: { await Self.carryOut($0, server, sheet) },
         onScreens: { keys in Task { @MainActor in hub.changed(keys) } }, onNote: onNote)
     }.value
   }
