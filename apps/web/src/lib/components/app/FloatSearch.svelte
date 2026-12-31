@@ -1130,6 +1130,12 @@
     data-testid="fs-float"
     bind:this={floatEl}
   >
+    <!-- How many were found, for a screen reader: the field keeps the focus -->
+    <div role="status" class="sr-only" data-testid="search-status">
+      {#if typed && !menu}{groups.length
+          ? m.search_result_count({ n: groups.reduce((n, g) => n + g.hits.length, 0) })
+          : m.search_none()}{/if}
+    </div>
     <!-- (No grip: it still goes with a swipe down, the effect above) -->
     <div class="fs-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
       {#if menu === 'kinds'}

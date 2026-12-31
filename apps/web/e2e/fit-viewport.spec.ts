@@ -131,7 +131,7 @@ async function openWhen(
   const row = tasks(a).filter({ hasText: 'Errand 30' });
   await row.scrollIntoViewIfNeeded();
   await row.getByTestId('task-title').click();
-  const when = a.getByRole('button', { name: 'When', exact: true }).last();
+  const when = a.getByRole('button', { name: /^When\b/ }).last();
   await expect(when).toBeVisible();
   const scrolled = () =>
     a.evaluate(() =>

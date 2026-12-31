@@ -99,7 +99,7 @@ test('search finds words inside attached PDFs and text files, read on this devic
   await expect(popup.getByTestId('search-context-file')).toHaveText('meter.txt');
   await expect(popup.getByTestId('search-context')).toContainText('Zählerstand Strom 48213');
   await searchFor(a, 'groceries 48213');
-  await expect(popup.getByText('No tasks found.')).toBeVisible();
+  await expect(popup.getByRole('listbox').getByText('No tasks found.')).toBeVisible();
   await a.keyboard.press('Escape');
 
   // The server got the text only inside the encrypted record.

@@ -919,11 +919,12 @@
                 onclick={subtasks.ontoggle}
               >
                 <ChevronRight class="size-3 motion-chevron {subtasks.folded ? '' : 'rotate-90'}" />
-                {done}/{total}
+                <span aria-hidden="true">{done}/{total}</span>
               </button>
             {:else}
               <span
                 class="text-muted-foreground flex shrink-0 items-center gap-0.5 text-row-meta md:text-xs tabular-nums"
+                role="img"
                 aria-label={m.checklist_progress({ done, total })}
                 data-testid="checklist-count"
               >
@@ -1015,6 +1016,7 @@
                 {@const unread = app.guest ? 0 : unreadComments(task, app.me?.id).length}
                 <span
                   class="flex shrink-0 items-center"
+                  role="img"
                   aria-label={unread
                     ? m.comments_badge_unread({ count: task.comments.length, unread })
                     : m.comments_badge({ count: task.comments.length })}

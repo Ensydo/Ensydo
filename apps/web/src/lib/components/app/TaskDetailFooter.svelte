@@ -691,7 +691,7 @@
       onclick={(e) => void d.jumpToComments(e.currentTarget)}
     >
       <MessageSquare class={d.hadUnread ? 'fill-current' : 'text-muted-foreground'} />
-      {p.task.comments.length}
+      <span aria-hidden="true">{p.task.comments.length}</span>
     </Button>
   {/if}
 {/snippet}

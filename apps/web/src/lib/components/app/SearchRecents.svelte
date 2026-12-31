@@ -23,6 +23,7 @@
     items,
     searches,
     lit = () => false,
+    menu = false,
     onitem,
     onsearch,
   }: {
@@ -30,6 +31,8 @@
     searches: string[];
     /** A row lit (the bar's card: the finger sliding up onto it) */
     lit?: (id: string) => boolean;
+    /** In a menu (the bar's card): its rows are menu items there, plain buttons in the search */
+    menu?: boolean;
     onitem: (item: Item) => void;
     onsearch: (query: string) => void;
   } = $props();
@@ -40,7 +43,7 @@
 {#snippet row(item: Item)}
   {@const on = lit(item.id)}
   <SearchButton
-    role="menuitem"
+    role={menu ? 'menuitem' : undefined}
     lit={on}
     data-nav-item={item.id}
     data-testid={item.task ? 'nav-recent-task' : 'nav-recent'}

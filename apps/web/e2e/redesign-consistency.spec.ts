@@ -130,7 +130,10 @@ test(
     };
 
     // The date's own button in the panel, as the screenshots open it.
-    await detail.getByRole('button', { name: 'When', exact: true }).first().click();
+    await detail
+      .getByRole('button', { name: /^When\b/ })
+      .first()
+      .click();
     const editor = page.locator('[data-testid=due-editor]:not([data-due-panel])');
     await expect(editor).toBeVisible();
     await inside(editor);

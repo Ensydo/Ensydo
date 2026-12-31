@@ -307,9 +307,23 @@ test('checklist lines and sidebar lists move with Alt and the arrows', async ({ 
   const first = lines.first().getByRole('textbox');
   await expect(first).toHaveValue('Shoes');
   await expect(first).toBeFocused();
-  // Down and up at once: back where it was, nothing lost on the way.
-  await a.keyboard.press('Alt+ArrowDown');
-  await a.keyboard.press('Alt+ArrowUp');
+  // Down and up at once, both before the next frame: back where it was, nothing lost on the way.
+  const pressed = await a.evaluate(async () => {
+    const on: string[] = [];
+    for (const key of ['ArrowDown', 'ArrowUp']) {
+      on.push(document.activeElement!.tagName);
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true }),
+      );
+      await new Promise((r) => {
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = r;
+        port2.postMessage(null);
+      });
+    }
+    return on;
+  });
+  expect(pressed).toEqual(['TEXTAREA', 'TEXTAREA']);
   await expect(first).toHaveValue('Shoes');
   await expect(first).toBeFocused();
   // An empty line is moved, not taken for one left empty (which goes).
@@ -356,6 +370,7 @@ test('search says how many it found, and which result the arrows are on', async 
   const active = () =>
     field.evaluate((el) => {
       const list = document.getElementById(el.getAttribute('aria-controls') ?? '');
+      if (list?.getAttribute('role') !== 'listbox') return null;
       const option = document.getElementById(el.getAttribute('aria-activedescendant') ?? '');
       return list?.contains(option) ? option!.textContent : null;
     });
@@ -365,6 +380,27 @@ test('search says how many it found, and which result the arrows are on', async 
   await expect.poll(active).not.toBe(first);
   await a.keyboard.type('zzqq');
   await expect(a.getByTestId('search-status')).toHaveText('No tasks found.');
+});
+
+// @feature:tasks.due-date
+test('a set date and a menu item that is on say so', async ({ browser }) => {
+  const a = await newPage(browser);
+  await setUp(a, `e2e-saysvalue-${Date.now()}`, async (s) => {
+    s.open(await s.list('House', { tasks: ['Paint wall'] }));
+  });
+  await title(a, 'Paint wall').press('Enter');
+  const detail = a.getByTestId('task-detail');
+  const when = detail.getByRole('button', { name: /^When\b/ });
+  await when.press('Enter');
+  await a.getByTestId('pick-tomorrow').press('Enter');
+  await expect(when).toHaveAccessibleName(/^When: Tomorrow/);
+
+  const checklist = a.getByRole('menuitem', { name: /^Checklist/ });
+  await detail.getByTestId('detail-more').press('Enter');
+  await expect(checklist).toHaveAccessibleName(/^Checklist(?! ?On)/);
+  await checklist.press('Enter');
+  await detail.getByTestId('detail-more').press('Enter');
+  await expect(checklist).toHaveAccessibleName(/^Checklist ?On/);
 });
 
 test('tabs and choices are one Tab stop each, the arrows go through them, Space chooses', async ({

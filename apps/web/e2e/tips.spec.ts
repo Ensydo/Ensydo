@@ -210,7 +210,7 @@ test('Settings › Help: a card per fast way with a demo; Try it closes Settings
   // Settings › Help, tapped from Browse's head (empty lists show no tips since NDThBpTl).
   await a.getByTestId('fab-places').tap();
   await a.getByTestId('nav-menu-places').getByTestId('browse-settings').tap();
-  await a.getByRole('tab', { name: 'Help' }).tap();
+  await a.getByRole('tab', { name: 'Help', exact: true }).tap();
   await expect(cards.first()).toHaveAttribute('data-card', 'add-drag');
   // Phones: the bar's, the touch screen's and quick add; no mouse ones.
   expect(await cards.evaluateAll((els) => els.map((e) => e.getAttribute('data-card')))).toEqual([

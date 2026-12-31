@@ -39,7 +39,7 @@ test('phone: Back closes a task open in place in a view or a list, and only it',
     const draft = a.getByTestId('new-task-card');
     await draft.getByLabel('Title').fill(title);
     if (on !== null) {
-      await draft.getByRole('button', { name: 'When', exact: true }).tap();
+      await draft.getByRole('button', { name: /^When\b/ }).tap();
       // The quick tiles, not the month's grid: on the last of a month tomorrow isn't in it.
       const menu = a.getByTestId('due-editor');
       await menu
@@ -98,7 +98,7 @@ test('phone: started on a task link, a task opened in place in a view after Sett
     await draft.getByLabel('Title').fill(title);
     if (title === 'Post the letter') {
       // Due today, so Today shows it.
-      await draft.getByRole('button', { name: 'When', exact: true }).tap();
+      await draft.getByRole('button', { name: /^When\b/ }).tap();
       const menu = a.getByTestId('due-editor');
       await menu.getByTestId('pick-today').first().tap();
       await expect(menu).toBeHidden();
@@ -153,7 +153,7 @@ test('phone: a task opened in place right after a view was picked in Tools: Back
   const draft = a.getByTestId('new-task-card');
   await draft.getByLabel('Title').fill('Buy stamps');
   // Due today, so Today shows it.
-  await draft.getByRole('button', { name: 'When', exact: true }).tap();
+  await draft.getByRole('button', { name: /^When\b/ }).tap();
   const menu = a.getByTestId('due-editor');
   await menu.getByTestId('pick-today').first().tap();
   await expect(menu).toBeHidden();

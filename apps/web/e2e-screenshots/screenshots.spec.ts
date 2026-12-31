@@ -332,7 +332,10 @@ async function seed(a: Page) {
     await add(a, 'Buy plants for the balcony', 'tomorrow #home');
     await add(a, 'Clear out the garage');
     await openTask(a, 'Clear out the garage');
-    await a.getByTestId('task-detail').getByRole('button', { name: 'When', exact: true }).click();
+    await a
+      .getByTestId('task-detail')
+      .getByRole('button', { name: /^When\b/ })
+      .click();
     await a.getByTestId('due-editor').getByTestId('when-type').fill('someday');
     await a.getByTestId('due-editor').getByTestId('when-type').press('Enter');
     await newList(a, 'Garden');
@@ -421,7 +424,7 @@ async function setDeadline(page: Page, days: number) {
   const detail = page.getByTestId('task-detail');
   // A chip in the When menu: its page has the deadline's own calendar.
   const editor = page.getByTestId('due-editor');
-  await detail.getByRole('button', { name: 'When', exact: true }).click();
+  await detail.getByRole('button', { name: /^When\b/ }).click();
   await editor.getByRole('button', { name: /^Deadline/ }).click();
   await expect(editor.getByTestId('deadline-page')).toBeVisible();
   // (On desktops the page is a menu of its own beside the first, which has the start's calendar.)
@@ -543,7 +546,7 @@ async function desktop(browser: Browser, user: string) {
     await snap(a, L, 'Task details', 'side-panel');
   });
   await part(a, 'date menu', async () => {
-    await detail.getByRole('button', { name: 'When', exact: true }).click();
+    await detail.getByRole('button', { name: /^When\b/ }).click();
     await expect(a.getByTestId('due-editor')).toBeVisible();
     await snap(a, L, 'Task details', 'date-menu');
     await a
@@ -555,7 +558,7 @@ async function desktop(browser: Browser, user: string) {
     await a.keyboard.press('Escape');
     // (Opened again while it closes, it keeps the state of closing.)
     await expect(a.getByTestId('due-editor')).toHaveCount(0);
-    await detail.getByRole('button', { name: 'When', exact: true }).click();
+    await detail.getByRole('button', { name: /^When\b/ }).click();
     await a
       .getByTestId('due-editor')
       .getByRole('button', { name: /^Deadline/ })
@@ -863,7 +866,7 @@ async function phone(browser: Browser, user: string) {
     await snap(b, L, 'Task details', 'phone-in-place');
     await swipeFull(b, card);
     await snap(b, L, 'Task details', 'phone-full-screen');
-    await card.getByRole('button', { name: 'When', exact: true }).tap();
+    await card.getByRole('button', { name: /^When\b/ }).tap();
     await expect(b.getByTestId('due-editor')).toBeVisible();
     await snap(b, L, 'Task details', 'date-menu');
     await back();

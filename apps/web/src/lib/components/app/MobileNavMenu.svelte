@@ -455,6 +455,7 @@
 {#snippet goToFloat()}
   <div class="fs-card flex flex-col" data-fs-card>
     <SearchRecents
+      menu
       {items}
       searches={recentSearches.current}
       lit={(id) => menu.hover === id || menu.picked === id}
