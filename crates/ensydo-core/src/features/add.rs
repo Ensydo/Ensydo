@@ -1095,7 +1095,7 @@ fn with_picks(plan: &mut Plan, picks: &Obj) {
     if let Some(reminders) = picked("deadlineReminders") {
         plan.values.insert("deadlineReminders".into(), reminders);
     }
-    for k in ["duration", "priority", "assignee"] {
+    for k in ["duration", "priority", "assignee", "askEvery"] {
         if let Some(v) = picked(k) {
             plan.values.insert(k.into(), v);
         }

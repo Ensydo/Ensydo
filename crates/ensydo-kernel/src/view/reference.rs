@@ -667,6 +667,7 @@ fn task_of(r: &Record, payload: &Obj, f: &Obj) -> Option<Obj> {
         "deadlineReminders".into(),
         unless_note("deadlineReminders", Value::Array(Vec::new())),
     );
+    t.insert("askEvery".into(), unless_note("askEvery", Value::Null));
     t.insert("someday".into(), unless_note("someday", false.into()));
     t.insert("duration".into(), or_null(f, "duration"));
     t.insert("evening".into(), unless_note("evening", false.into()));

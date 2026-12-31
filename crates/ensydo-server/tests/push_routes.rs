@@ -398,6 +398,59 @@ with_db!(
 );
 
 with_db!(
+    a_reminder_says_whether_it_asks_again,
+    async |url: String| {
+        let w = world(&url);
+        let ann = w.person("ann@example.com").await;
+        let at = w.in_hours(3).await;
+        let put = async |again: Vec<Option<Value>>| {
+            let reminders: Vec<Value> = again
+                .into_iter()
+                .map(|again| {
+                    let mut r = json!({ "token": "ab".repeat(16), "fire_at": at });
+                    if let Some(v) = again {
+                        r["again"] = v;
+                    }
+                    r
+                })
+                .collect();
+            let body = json!({ "reminders": reminders, "protocol": SYNC_PROTOCOL });
+            w.call("PUT", "/api/reminders", Some(body), &ann.token)
+                .await
+                .status
+        };
+        let kept = async || {
+            let db = w.pool.get().await.unwrap();
+            db.query("select again, sent_at is not null from reminders", &[])
+                .await
+                .unwrap()
+                .iter()
+                .map(|r| (r.get(0), r.get(1)))
+                .collect::<Vec<(bool, bool)>>()
+        };
+        // An app that doesn't know it says nothing: a reminder of its own.
+        for (again, expected) in [
+            (vec![None], false),
+            (vec![Some(json!(true))], true),
+            // The same time again as the task's own reminder: emailed too.
+            (vec![Some(json!(false))], false),
+            (vec![Some(json!(true)), Some(json!(false))], false),
+        ] {
+            assert_eq!(put(again).await, StatusCode::NO_CONTENT);
+            assert_eq!(kept().await, [(expected, false)]);
+        }
+        // One that was sent isn't sent twice.
+        let db = w.pool.get().await.unwrap();
+        db.execute("update reminders set sent_at = now()", &[])
+            .await
+            .unwrap();
+        assert_eq!(put(vec![Some(json!(true))]).await, StatusCode::NO_CONTENT);
+        assert_eq!(kept().await, [(false, true)]);
+        assert_eq!(put(vec![Some(json!(1))]).await, StatusCode::BAD_REQUEST);
+    }
+);
+
+with_db!(
     a_route_that_notifies_wakes_the_people_it_touched,
     async |url: String| {
         let w = world(&url);

@@ -434,6 +434,8 @@ export const MAX_SCHEDULED_REMINDERS = 2000;
 export const ScheduledReminderSchema = v.object({
   token: v.pipe(v.string(), v.regex(/^[0-9a-f]{32}$/)),
   fire_at: v.pipe(v.string(), v.isoTimestamp()),
+  /** It asks again for one before it (`askEvery`): pushed, not emailed. Left out: no. */
+  again: v.optional(v.boolean()),
 });
 
 /** PUT /api/reminders: replaces all of the user's scheduled reminders. */

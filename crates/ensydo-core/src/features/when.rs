@@ -11,6 +11,7 @@
 
 use std::rc::Rc;
 
+use ensydo_kernel::asking::CHOICES;
 use ensydo_kernel::dates::{add_days, days_from_civil, utc_weekday};
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::Obj;
@@ -210,6 +211,11 @@ pub enum Edit {
     ClearReminders {
         /// Before which date.
         which: Which,
+    },
+    /// "Ask until it's done" (BgjFBfdv): its reminders come back until it's done or put off.
+    AskEvery {
+        /// How often, in minutes; none: they come once.
+        minutes: Option<i64>,
     },
     /// A date typed in words (`applyTyped`): sets what it reads as (`screens::when_text`) and
     /// nothing else; nothing while it isn't all date.
@@ -511,6 +517,11 @@ pub fn changes(task: &Obj, edit: &Edit, today: &str) -> Option<Obj> {
             let mut c = Obj::new();
             c.insert(key.into(), Value::Array(set));
             Value::Object(c)
+        }
+        Edit::AskEvery { minutes } => {
+            // Only what the apps offer: a stray number isn't written into the task.
+            let minutes = minutes.filter(|m| CHOICES.contains(m));
+            json!({ "askEvery": minutes })
         }
         // Read with the user's context in `update` ([`typed_changes`]).
         Edit::Typed { .. } => return None,

@@ -873,6 +873,27 @@ fn the_automatic_reminder_stored_as_a_float_is_pressed() {
     assert!(c.reminder_choices.on[0]);
 }
 
+/// "Ask until it's done" (BgjFBfdv): how often the task asks, and what's offered with how long each
+/// goes on.
+#[test]
+fn a_card_says_how_often_it_asks_and_what_it_can() {
+    let asked = |fields: &Value| card(&card_view(fields, vec![]));
+    let off = asked(&json!({}));
+    assert_eq!(off.ask_every, None);
+    let choices = |c: &task::TaskCard| -> Vec<(u32, u32)> {
+        c.ask_choices
+            .iter()
+            .map(|a| (a.every, a.ends_after))
+            .collect()
+    };
+    assert_eq!(choices(&off), [(10, 120), (15, 180), (30, 360), (60, 360)]);
+    assert_eq!(asked(&json!({ "askEvery": 30 })).ask_every, Some(30));
+    // Another app's own number is offered too, so the choice shows what's set.
+    let own = asked(&json!({ "askEvery": 45 }));
+    assert_eq!(own.ask_every, Some(45));
+    assert_eq!(choices(&own)[3], (45, 360));
+}
+
 #[test]
 fn card_reminder_without_its_date_has_no_time() {
     let c = card(&card_view(&json!({ "reminders": [15] }), vec![]));

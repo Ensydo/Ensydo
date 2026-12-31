@@ -1,5 +1,6 @@
 //! A task's card (`apps/web` `TaskDetail*.svelte`).
 
+use ensydo_kernel::asking;
 use ensydo_kernel::dates::{add_days, days_from_civil};
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::links::LinkIndex;
@@ -404,6 +405,13 @@ pub struct TaskCard {
     pub reminder_choices: ReminderChoices,
     /// The reminders to offer before its deadline.
     pub deadline_reminder_choices: ReminderChoices,
+    /// How often its reminders ask until it's done or put off, in minutes (BgjFBfdv); `None`:
+    /// they come once.
+    #[serde(default)]
+    pub ask_every: Option<u32>,
+    /// How often they can ask ([`AskChoice`]), for the row under the switch.
+    #[serde(default)]
+    pub ask_choices: Vec<AskChoice>,
     /// When the card changes by the clock alone (tonight's chips lose an hour): send `tick`
     /// then.
     pub next_change_at: Option<i64>,
@@ -412,6 +420,34 @@ pub struct TaskCard {
     /// Its tags' colours, by tag ([`super::settings::tag_colors`]): the card's dots.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tag_colors: BTreeMap<String, String>,
+}
+
+/// How often a reminder can ask until its task is done or put off (`asking.rs`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AskChoice {
+    /// Every so many minutes.
+    pub every: u32,
+    /// For how many minutes it goes on at most.
+    pub ends_after: u32,
+}
+
+/// The [`AskChoice`]s, and the task's own when another app set one that isn't among them.
+fn ask_choices(own: Option<u32>) -> Vec<AskChoice> {
+    let mut every: Vec<u32> = asking::CHOICES
+        .iter()
+        .filter_map(|&m| u32::try_from(m).ok())
+        .chain(own)
+        .collect();
+    every.sort_unstable();
+    every.dedup();
+    every
+        .into_iter()
+        .map(|every| AskChoice {
+            every,
+            ends_after: every * asking::times(f64::from(every)),
+        })
+        .collect()
 }
 
 /// A day the When picker offers as a tile.
@@ -1178,6 +1214,12 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
         .filter(|_| !truthy(t.get("pinnedAt")))
         .and_then(|id| sections.iter().find(|s| s.id == id).cloned());
     let choices = reminder_choices(t, "reminders", t.get("start"), cx);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "10 to 360"
+    )]
+    let ask_every = asking::ask_every(t).map(|m| m as u32);
     // (A note has no assignee chip, as on the web.)
     let note = text(t, "kind").as_deref() == Some("note");
     // Someone else by their address when they have no profile name (TaskComments.svelte's
@@ -1262,6 +1304,8 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
         }),
         reminder_choices: choices,
         deadline_reminder_choices: reminder_choices(t, "deadlineReminders", t.get("deadline"), cx),
+        ask_every,
+        ask_choices: ask_choices(ask_every),
         section,
         sections,
         row: row(t),

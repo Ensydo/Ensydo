@@ -78,6 +78,8 @@ export declare function scheduledReminders(
   space_id: string;
   item_id: string;
   fire_at: string;
+  /** It asks again for one before it (`askEvery`) */
+  again?: true;
 }[];
 /**
  * The same reminders for the server to send as Web Push and email: each only a time and an
@@ -146,6 +148,17 @@ export declare function reminderTimeline(
   now?: number,
   weekStart?: WeekStart,
 ): TimelineEntry[];
+/**
+ * Where a reminder of a task that keeps asking (`askEvery`) stands that fired at `at` (ms): how
+ * many times it has asked with this one, when first, and when it asks again (null: it doesn't).
+ * Null when the task asks once, or none of its reminders is at `at` (any more).
+ */
+export declare function askedAt(
+  fields: ItemFields,
+  at: number,
+): { times: number; first: Date; next: Date | null } | null;
+/** For how many minutes a reminder keeps asking every `every` minutes, at most. */
+export declare function asksFor(every: number): number;
 /**
  * Whether a record has a part in `reminderTimeline`, `scheduledReminders` (the overdue nudge's
  * too: open tasks with a date, archived lists, the settings) and `remindersSeen`: given only these

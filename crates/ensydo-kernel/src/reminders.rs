@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
+use crate::asking::asking_timeline;
 use crate::dates::add_days;
 use crate::habits::{HabitError, HabitRecord, shift_date};
 use crate::js::{cmp_utf16, distinct, to_number, truthy};
@@ -659,9 +660,12 @@ pub struct Scheduled {
     pub item_id: String,
     /// `toISOString()`
     pub fire_at: String,
+    /// A task that keeps asking comes back with it ([`crate::asking`]): a push, never an email.
+    pub again: bool,
 }
 
-/// `scheduledReminders`: every upcoming reminder of open tasks and habits, the overdue nudge's
+/// `scheduledReminders`: every upcoming reminder of open tasks (with the repeats of those that
+/// keep asking, [`crate::asking`]) and habits, the overdue nudge's
 /// and this device's event reminders (`(id, at)`), the nearest `max` first.
 ///
 /// # Errors
@@ -675,10 +679,13 @@ pub fn scheduled_reminders(
     watched: &BTreeSet<String>,
     zone: &dyn Zone,
 ) -> Result<Vec<Scheduled>> {
-    let mut all: Vec<(f64, String, String)> =
-        reminder_timeline(records, now, f64::INFINITY, now, week_start, zone)?
+    let mut all: Vec<(f64, String, String, bool)> =
+        asking_timeline(records, now, f64::INFINITY, now, week_start, zone)?
             .into_iter()
-            .map(|r| (r.at, r.space_id, r.id))
+            .map(|r| {
+                let again = r.asked.is_some_and(|a| a.before > 0);
+                (r.entry.at, r.entry.space_id, r.entry.id, again)
+            })
             .collect();
     #[expect(clippy::cast_precision_loss, reason = "a few days")]
     let days = REMINDER_HORIZON_DAYS as f64;
@@ -691,11 +698,11 @@ pub fn scheduled_reminders(
         watched,
         zone,
     )? {
-        all.push((n.at, String::new(), NUDGE_ITEM.to_owned()));
+        all.push((n.at, String::new(), NUDGE_ITEM.to_owned(), false));
     }
     for (id, at) in events {
         if *at >= now {
-            all.push((*at, String::new(), id.clone()));
+            all.push((*at, String::new(), id.clone(), false));
         }
     }
     all.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -704,11 +711,12 @@ pub fn scheduled_reminders(
     Ok(all
         .into_iter()
         .take(take)
-        .filter_map(|(at, space_id, item_id)| {
+        .filter_map(|(at, space_id, item_id, again)| {
             Some(Scheduled {
                 space_id,
                 item_id,
                 fire_at: iso_string(at).ok()?,
+                again,
             })
         })
         .collect())

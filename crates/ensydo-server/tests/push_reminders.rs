@@ -341,6 +341,7 @@ fn due_for(user: Uuid, token: &str, at: SystemTime) -> DueReminder {
         fire_at: at,
         fire_at_ms: i64::try_from(ms).unwrap(),
         fire_at_iso: String::new(),
+        again: false,
     }
 }
 
@@ -599,6 +600,45 @@ with_db!(
             w.mails_to("me@example.com").last().unwrap().subject,
             "You have a reminder"
         );
+    }
+);
+
+with_db!(
+    a_reminder_asking_again_is_pushed_but_not_emailed,
+    async |url: String| {
+        let w = world(&url);
+        let (me, session) = w.person("me@example.com").await;
+        w.subscribe(me, session).await;
+        w.email_on(me, "en").await;
+        w.reminder(me, "first", -2).await;
+        w.reminder(me, "again", -1).await;
+        let db = w.pool.get().await.unwrap();
+        db.execute(
+            "update reminders set again = true where token = 'again'",
+            &[],
+        )
+        .await
+        .unwrap();
+        let push = Arc::new(FakePush::default());
+        assert_eq!(tick(&w, &push, Some(w.mail())).await, 2);
+        assert_eq!(push.count(), 2);
+        // One reminder's email, which links to its task: the repeat isn't counted in.
+        let mails = w.mails_to("me@example.com");
+        assert_eq!(mails.len(), 1);
+        let mail = mails.first().unwrap();
+        assert_eq!(mail.subject, "You have a reminder");
+        assert!(mail.text.contains("?reminder=first&"), "{}", mail.text);
+        // Only repeats due: no email at all.
+        w.reminder(me, "third", -1).await;
+        db.execute(
+            "update reminders set again = true where token = 'third'",
+            &[],
+        )
+        .await
+        .unwrap();
+        assert_eq!(tick(&w, &push, Some(w.mail())).await, 1);
+        assert_eq!(push.count(), 3);
+        assert_eq!(w.mails_to("me@example.com").len(), 1);
     }
 );
 

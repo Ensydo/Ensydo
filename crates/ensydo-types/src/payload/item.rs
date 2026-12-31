@@ -353,6 +353,14 @@ pub struct ItemFields {
         deserialize_with = "crate::js::present::deserialize"
     )]
     pub deadline_reminders: Option<Vec<i32>>,
+    /// How often its reminders come back until it's done or put off, in minutes; null: they don't.
+    #[serde(
+        default,
+        rename = "askEvery",
+        skip_serializing_if = "Option::is_none",
+        with = "crate::js::nullable"
+    )]
+    pub ask_every: Option<Option<u32>>,
     /// Put off to "Someday".
     #[serde(
         default,

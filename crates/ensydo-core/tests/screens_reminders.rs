@@ -358,6 +358,89 @@ fn a_date_that_cant_be_read_leaves_every_other_reminder() {
     }
 }
 
+/// BgjFBfdv: a task that keeps asking has an alarm for each time, which say where they stand; of
+/// those gone by, only the newest is left (a phone that was off rings once), and none once the task
+/// is finished, deleted, put off or no longer here.
+#[test]
+fn an_asking_tasks_alarms_come_back_until_its_over() {
+    let fx = fixture();
+    let me = fx["me"].as_str().unwrap();
+    let alarms_at = |fields: &Value, now: f64| -> Vec<alarms::Alarm> {
+        let mut own = json!({ "title": "Take the tablets", "order": "a0",
+            "start": { "date": "2026-12-16", "time": "08:00" }, "reminders": [0], "askEvery": 10 });
+        for (k, v) in fields.as_object().unwrap() {
+            own[k] = v.clone();
+        }
+        let records = [Record {
+            id: "tablets".into(),
+            space_id: me.into(),
+            payload: json!({ "type": "item", "schema": 4, "t": "1", "fields": own })
+                .as_object()
+                .cloned(),
+        }];
+        let all: Vec<HabitRecord<'_>> = records
+            .iter()
+            .map(|r| HabitRecord {
+                id: &r.id,
+                space_id: &r.space_id,
+                payload: r.payload.as_ref(),
+            })
+            .collect();
+        let mut cx = cx(&fx, &fx["cases"][0]);
+        cx.now = now;
+        cx.today = "2026-12-16".into();
+        let v = view(&fx, &records);
+        let watched = std::collections::BTreeSet::new();
+        alarms::build(&all, &all, &watched, &v, None, &cx, &|_, _| Vec::new()).reminders
+    };
+    // 8:00 in Berlin.
+    let eight = 1_797_404_400_000.0;
+    let minute = 60_000.0;
+    let hhmm = |a: &alarms::Alarm| a.asked.clone().map(|a| (a.times, a.now, a.next));
+
+    let before = alarms_at(&json!({}), eight - minute);
+    assert_eq!(before.len(), 13);
+    assert_eq!(
+        hhmm(&before[0]),
+        Some((1, "08:00".into(), Some("08:10".into())))
+    );
+    assert_eq!(hhmm(&before[12]), Some((13, "10:00".into(), None)));
+    assert!(
+        before
+            .iter()
+            .all(|a| a.asked.as_ref().unwrap().first == "08:00")
+    );
+
+    // Twenty-five minutes in: the one of 8:20 waits, the older two are gone.
+    let during = alarms_at(&json!({}), eight + 25.0 * minute);
+    assert_eq!(
+        hhmm(&during[0]),
+        Some((3, "08:20".into(), Some("08:30".into())))
+    );
+    assert_eq!(
+        during[0].asked.as_ref().unwrap().next_in,
+        Some(10.0 * minute)
+    );
+    // The phone was off until the afternoon: the last one, once.
+    assert_eq!(alarms_at(&json!({}), eight + 300.0 * minute).len(), 1);
+
+    // Off, it comes once and says nothing of asking.
+    let once = alarms_at(&json!({ "askEvery": null }), eight - minute);
+    assert_eq!(once.len(), 1);
+    assert_eq!(once[0].asked, None);
+
+    // Over: finished, deleted.
+    let now = eight + 25.0 * minute;
+    let done = json!({ "completedAt": "2026-12-16T07:24:00.000Z" });
+    assert_eq!(alarms_at(&done, now), []);
+    let deleted = json!({ "deletedAt": "2026-12-16T07:24:00.000Z" });
+    assert_eq!(alarms_at(&deleted, now), []);
+    // Put off for an hour: quiet until then, and then it asks on.
+    let later = alarms_at(&json!({ "snoozedUntil": "2026-12-16T08:25:00.000Z" }), now);
+    let next: Vec<_> = later.iter().filter(|a| a.at > now).map(hhmm).collect();
+    assert_eq!(next[0], Some((1, "09:25".into(), Some("09:35".into()))));
+}
+
 /// The choices as the web's fixture has them.
 fn choices(c: &task::ReminderChoices) -> Value {
     json!({ "chips": c.chips, "tonight": c.tonight, "full": c.full })

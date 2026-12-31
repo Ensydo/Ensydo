@@ -14,6 +14,7 @@ pub mod activity;
 pub mod agents;
 pub mod api_keys;
 pub mod areas;
+pub mod asking;
 pub mod backup;
 pub mod calendar;
 pub mod cold_path;

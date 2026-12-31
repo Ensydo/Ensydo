@@ -1389,6 +1389,13 @@ export const ItemFieldsSchema = v.object({
       v.maxLength(MAX_REMINDERS),
     ),
   ),
+  /**
+   * How often its reminders come back until it's done or put off, in minutes (10, 15, 30 or 60 in
+   * the apps); null/missing: they don't. When it ends: the kernel's asking.rs (BgjFBfdv)
+   */
+  askEvery: v.optional(
+    v.nullable(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(24 * 60))),
+  ),
   /** Put off to "Someday": out of Today and Anytime until it's given a start date */
   someday: v.optional(v.boolean()),
   /**
@@ -1570,6 +1577,7 @@ export const FIELD_DEFAULTS = {
     attachments: {},
     deadline: null,
     deadlineReminders: [],
+    askEvery: null,
     someday: false,
     formerIds: [],
     duration: null,

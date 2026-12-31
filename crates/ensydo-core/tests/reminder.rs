@@ -473,6 +473,24 @@ fn snooze_sets_snoozed_until_and_marks_the_reminder_seen() {
     );
 }
 
+/// BgjFBfdv: "In an hour" on a reminder that keeps asking.
+#[test]
+fn an_hour_later_is_an_hour_from_now() {
+    let mut w = world(&[list("l1"), item("a", "l1", &json!({ "askEvery": 10 }))]);
+    wrote(&w.reminder(ReminderEvent::Snooze {
+        now: NOON,
+        id: "a".into(),
+        until: Snooze::Hour,
+        at: 0,
+    }));
+    assert_eq!(
+        w.fields("a")["snoozedUntil"],
+        json!("2026-12-16T12:00:00.000Z")
+    );
+    // The setting stays: it asks on from there.
+    assert_eq!(w.fields("a")["askEvery"], json!(10));
+}
+
 // A phone whose clock runs an hour ahead snoozes the 11:30 reminder: the one at 12:15 still rings
 // on the other devices (8O5Exzuz).
 #[test]
@@ -638,6 +656,59 @@ fn upload_tells_the_server_times_and_tokens_only_when_they_changed() {
         occ: "2026-12-16".into(),
     }));
     assert!(uploaded(&w.reminder(ReminderEvent::Upload { now: NOON })));
+    assert_eq!(w.fetched[0].2["reminders"], json!([]));
+}
+
+/// BgjFBfdv: a reminder that keeps asking goes up with each time it asks, those after the first
+/// marked (the server doesn't mail them); put off or done, they're gone.
+#[test]
+fn upload_carries_every_time_a_reminder_asks_until_its_put_off_or_done() {
+    let asking = json!({ "start": { "date": "2026-12-16", "time": "15:00" },
+                         "reminders": [0], "askEvery": 30 });
+    let mut w = world(&[list("l1"), item("a", "l1", &asking)]);
+    let times = |body: &Value| -> Vec<(String, bool)> {
+        body["reminders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| {
+                (
+                    r["fire_at"].as_str().unwrap().to_owned(),
+                    r["again"] == json!(true),
+                )
+            })
+            .filter(|(at, _)| at.starts_with("2026-12-16"))
+            .collect()
+    };
+    assert!(uploaded(&w.reminder(ReminderEvent::Upload { now: NOON })));
+    let sent = times(&w.fetched[0].2);
+    assert_eq!(sent[0], ("2026-12-16T14:00:00.000Z".to_owned(), false));
+    assert_eq!(sent[1], ("2026-12-16T14:30:00.000Z".to_owned(), true));
+    // The reminder and 12 more, over 6 hours.
+    assert_eq!(sent.len(), 13, "{sent:?}");
+    assert_eq!(sent[12], ("2026-12-16T20:00:00.000Z".to_owned(), true));
+
+    // Put off at 15:05 (Berlin): only from 16:05 on.
+    let later = NOON + 3 * HOUR + 5 * 60_000;
+    wrote(&w.reminder(ReminderEvent::Snooze {
+        now: later,
+        id: "a".into(),
+        until: Snooze::Hour,
+        at: NOON + 3 * HOUR,
+    }));
+    w.fetched.clear();
+    assert!(uploaded(&w.reminder(ReminderEvent::Upload { now: later })));
+    let sent = times(&w.fetched[0].2);
+    assert_eq!(sent[0], ("2026-12-16T15:05:00.000Z".to_owned(), false));
+    assert_eq!(sent[1], ("2026-12-16T15:35:00.000Z".to_owned(), true));
+
+    wrote(&w.reminder(ReminderEvent::Done {
+        now: later,
+        id: "a".into(),
+        occ: "2026-12-16".into(),
+    }));
+    w.fetched.clear();
+    assert!(uploaded(&w.reminder(ReminderEvent::Upload { now: later })));
     assert_eq!(w.fetched[0].2["reminders"], json!([]));
 }
 

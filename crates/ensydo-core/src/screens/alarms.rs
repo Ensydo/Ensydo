@@ -4,7 +4,7 @@
 //! next 35 days); the native app's shell schedules these and shows them, and computes no time.
 //!
 //! Worked out from the records as they are (the TS core's `reminders.ts` `reminderTimeline`,
-//! the kernel's [`reminder_timeline`]): routines' times, the streak reminder, tasks' start and
+//! the kernel's [`asking_timeline`], with those that keep asking): routines' times, the streak reminder, tasks' start and
 //! deadline reminders and snoozes. Those of the last 12 h are the ones that fired and still wait
 //! (the task still open, the routine not done today), so a reminder the phone missed (switched
 //! off, no alarm) shows once it can, but for one seen on another device (`reminderSeen`: tapped,
@@ -24,10 +24,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ensydo_kernel::asking::{self, asking_timeline};
 use ensydo_kernel::habits::HabitRecord;
 use ensydo_kernel::nudge::{candidates, mornings_from, nudge_setting, overdue_head};
 use ensydo_kernel::reminders::{
-    REMINDER_HORIZON_DAYS, Scheduled, Source, TimelineEntry, reminder_timeline, scheduled_reminders,
+    REMINDER_HORIZON_DAYS, Scheduled, Source, TimelineEntry, scheduled_reminders,
 };
 use ensydo_kernel::routines::{Track, day_progress};
 use ensydo_kernel::tasks::Obj;
@@ -87,6 +88,41 @@ pub struct Alarm {
     /// A routine's goal for the day in taps, when it's more than one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal: Option<Progress>,
+    /// Its task keeps asking until it's done or put off (BgjFBfdv): where it stands. `None` for
+    /// one that comes once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<Asked>,
+}
+
+/// Where a reminder that keeps asking stands, for "Asked at 8:00 and 8:10. Asks again at 8:20.".
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Asked {
+    /// How many times it asked, this one included: 1 is the reminder itself.
+    pub times: u32,
+    /// When it asked first (`HH:MM`, local).
+    pub first: String,
+    /// When it asks this time (`HH:MM`, local).
+    pub now: String,
+    /// When it asks again (`HH:MM`, local); `None`: this is the last time.
+    pub next: Option<String>,
+    /// How long after this one it asks again (ms), with [`Self::next`]: once that's past, this one
+    /// has nothing left to say, and only the newer one shows.
+    pub next_in: Option<f64>,
+}
+
+impl Asked {
+    /// `a` of a reminder that asks at `at` (ms), on the clock of `tz`.
+    #[must_use]
+    pub fn of(a: &asking::Asked, at: f64, tz: &super::zone::Tz) -> Self {
+        Self {
+            times: a.before + 1,
+            first: tz.local_time(a.first),
+            now: tz.local_time(at),
+            next: a.next.map(|n| tz.local_time(n)),
+            next_in: a.next.map(|n| n - at),
+        }
+    }
 }
 
 /// So many done, of so many.
@@ -239,7 +275,7 @@ pub fn build(
     let now = cx.now;
     #[expect(clippy::cast_precision_loss, reason = "a few days")]
     let ahead = REMINDER_HORIZON_DAYS as f64 * DAY_MS;
-    let timeline = reminder_timeline(
+    let timeline = asking_timeline(
         records,
         now - LOOK_BACK_MS,
         now + ahead,
@@ -253,7 +289,11 @@ pub fn build(
     let mut tracks: BTreeMap<&str, Option<Tapped<'_>>> = BTreeMap::new();
     let mut reminders: Vec<Alarm> = Vec::with_capacity(timeline.len());
     let seen_until = |id: &str| view.reminders_seen.get(id).and_then(Value::as_f64);
-    for e in &timeline {
+    for asking::Entry { entry: e, asked } in &timeline {
+        // It has asked again since: only the newest shows, so a phone that was off rings once.
+        if asked.and_then(|a| a.next).is_some_and(|next| next <= now) {
+            continue;
+        }
         // Seen on another device: not shown here any more. (One still to come is never seen.)
         if e.at <= now && seen_until(&e.id).is_some_and(|at| at >= e.at) {
             continue;
@@ -288,6 +328,7 @@ pub fn build(
             notes: more.notes,
             checked: more.checked,
             goal,
+            asked: asked.as_ref().map(|a| Asked::of(a, e.at, &cx.tz)),
         });
     }
     let nudges = nudges_of(all, watched, cx);

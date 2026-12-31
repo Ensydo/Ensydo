@@ -26,13 +26,14 @@ use crate::sync::transport::Transport;
 use ensydo_types::protocol::SpaceRole;
 
 /// `DATES`: the fields a draft's row calls "dates".
-const DATES: [&str; 10] = [
+const DATES: [&str; 11] = [
     "start",
     "deadline",
     "repeat",
     "repeatEnd",
     "reminders",
     "deadlineReminders",
+    "askEvery",
     "someday",
     "evening",
     "duration",

@@ -318,17 +318,27 @@ fn iso_timestamp(value: &str) -> bool {
     i == b.len() || (in_range(two(i), 0, 59) && i + 2 == b.len())
 }
 
-/// `v.array(ScheduledReminderSchema)` of at most `MAX_SCHEDULED_REMINDERS`: tokens and fire
-/// times, as two columns.
-fn scheduled(value: &Value, key: &str) -> Result<(Vec<String>, Vec<String>), ApiError> {
+/// `ScheduledReminderSchema`s, as columns.
+struct Scheduled {
+    tokens: Vec<String>,
+    fire_ats: Vec<String>,
+    /// Whether it asks again for one before it; missing (an older app) is no.
+    again: Vec<bool>,
+}
+
+/// `v.array(ScheduledReminderSchema)` of at most `MAX_SCHEDULED_REMINDERS`.
+fn scheduled(value: &Value, key: &str) -> Result<Scheduled, ApiError> {
     let list = value
         .as_array()
         .ok_or_else(|| ApiError::Invalid(format!("{key}: expected an array")))?;
     if list.len() > MAX_SCHEDULED_REMINDERS {
         return Err(ApiError::Invalid(format!("{key}: too many")));
     }
-    let mut tokens = Vec::with_capacity(list.len());
-    let mut fire_ats = Vec::with_capacity(list.len());
+    let mut out = Scheduled {
+        tokens: Vec::with_capacity(list.len()),
+        fire_ats: Vec::with_capacity(list.len()),
+        again: Vec::with_capacity(list.len()),
+    };
     for item in list {
         let item = item
             .as_object()
@@ -347,10 +357,17 @@ fn scheduled(value: &Value, key: &str) -> Result<(Vec<String>, Vec<String>), Api
                 "fire_at: not an ISO timestamp".to_owned(),
             ));
         }
-        tokens.push(token.to_owned());
-        fire_ats.push(fire_at.to_owned());
+        let again = match item.get("again") {
+            None => false,
+            Some(v) => v
+                .as_bool()
+                .ok_or_else(|| ApiError::Invalid("again: not a boolean".to_owned()))?,
+        };
+        out.tokens.push(token.to_owned());
+        out.fire_ats.push(fire_at.to_owned());
+        out.again.push(again);
     }
-    Ok((tokens, fire_ats))
+    Ok(out)
 }
 
 /// PUT /api/reminders: replaces the user's scheduled reminders (`PutRemindersSchema`), as push.ts
@@ -380,28 +397,48 @@ async fn put_reminders(
     let mut db = state.pool.get().await?;
     let tx = db.transaction().await?;
     let mut near = false;
-    for ((tokens, fire_ats), event) in &slots {
+    for (
+        Scheduled {
+            tokens,
+            fire_ats,
+            again,
+        },
+        event,
+    ) in &slots
+    {
         // Arrays through unnest rather than a temporary table: one of those per PUT bloats the
-        // catalog.
+        // catalog. One that turned from a repeat into a reminder of its own, or back, goes and comes
+        // again below (not a sent one: that would send it twice).
         tx.execute(
             "delete from reminders r where r.user_id = $1 and r.event = $2
                and (r.sent_at is not null or r.fire_at > now()) and not exists (
-               select 1 from unnest($3::text[], $4::text[]::timestamptz[]) i (token, fire_at)
-               where i.token = r.token and i.fire_at = r.fire_at)",
-            &[&user, event, tokens, fire_ats],
+               select 1 from unnest($3::text[], $4::text[]::timestamptz[], $5::boolean[])
+                 i (token, fire_at, again)
+               where i.token = r.token and i.fire_at = r.fire_at
+                 and (i.again = r.again or r.sent_at is not null))",
+            &[&user, event, tokens, fire_ats, again],
         )
         .await?;
         // The new ones due within NEAR_REMINDER: the wall clock (`Date.now()`), not the
         // transaction's start.
         let inserted = tx
             .query(
-                "insert into reminders (user_id, token, fire_at, event)
-                 select distinct $1::uuid, token, fire_at, $2::boolean
-                 from unnest($3::text[], $4::text[]::timestamptz[]) i (token, fire_at)
+                "insert into reminders (user_id, token, fire_at, event, again)
+                 select $1::uuid, token, fire_at, $2::boolean, bool_and(again)
+                 from unnest($3::text[], $4::text[]::timestamptz[], $6::boolean[])
+                   i (token, fire_at, again)
+                 group by token, fire_at
                  on conflict do nothing
                  returning fire_at > clock_timestamp()
                    and fire_at <= clock_timestamp() + make_interval(secs => $5)",
-                &[&user, event, tokens, fire_ats, &NEAR_REMINDER.as_secs_f64()],
+                &[
+                    &user,
+                    event,
+                    tokens,
+                    fire_ats,
+                    &NEAR_REMINDER.as_secs_f64(),
+                    again,
+                ],
             )
             .await?;
         for row in &inserted {
