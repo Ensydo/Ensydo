@@ -21,8 +21,9 @@ sealed interface PartHead {
     /**
      * A section; [first] and [last] among the list's (the core's: its ⋯ moves it no further);
      * [plus]: it shows no rows, so its heading takes + dragged into the list (the core's).
+     * [group]: a shopping list's group (`dairy`), whatever it's called: its icon.
      */
-    data class Section(val id: String, val name: String, val first: Boolean = false, val last: Boolean = false, val plus: Boolean = false) : PartHead
+    data class Section(val id: String, val name: String, val first: Boolean = false, val last: Boolean = false, val plus: Boolean = false, val group: String? = null) : PartHead
     data object Completed : PartHead
 
     /** A group of another grouping: the core's `GroupKey` (`kind` and its fields). */
@@ -188,6 +189,11 @@ data class ListModel(
     /** A notebook (the core's `notebook`: the view type picked on any of the user's devices, else this device's look): + makes a note at once, its notes show their first lines. */
     // @feature:notes.notebook
     val notebook: Boolean = false,
+    /** A shopping list (the core's `shopping`): what's added goes under its group of the shop. */
+    // @feature:lists.shopping
+    val shopping: Boolean = false,
+    /** What its people often buy and isn't on it now, the most often bought first (the core's `often`). */
+    val often: List<String> = emptyList(),
 ) {
     /** What the filter bar shows. */
     val chips: ChipBar get() = ChipBar(filters, doneCount, if (board && options.doneMode == DoneMode.Section) DoneMode.Inline else options.doneMode, board = board, doneColumn = board)
@@ -219,6 +225,8 @@ data class ListModel(
                 tour = json.optBoolean("tour"),
                 link = json.optBoolean("link"),
                 notebook = json.optBoolean("notebook"),
+                shopping = json.optBoolean("shopping"),
+                often = strings(json.optJSONArray("often")),
                 board = json.optString("layout") == "board",
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),
                 today = json.optString("today"),
@@ -290,6 +298,8 @@ data class ListModel(
                 tour = json.optBoolean("tour"),
                 link = json.optBoolean("link"),
                 notebook = json.optBoolean("notebook"),
+                shopping = json.optBoolean("shopping"),
+                often = strings(json.optJSONArray("often")),
                 board = json.optString("layout") == "board",
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),
                 today = json.optString("today"),
@@ -302,7 +312,7 @@ data class ListModel(
         /** A part's heading (the core's `PartHead`); null: none. */
         private fun head(h: JSONObject?): PartHead? = when (h?.getString("kind")) {
             "pinned" -> PartHead.Pinned
-            "section" -> PartHead.Section(h.getString("id"), h.optString("name"), h.optBoolean("first"), h.optBoolean("last"), h.optBoolean("plus"))
+            "section" -> PartHead.Section(h.getString("id"), h.optString("name"), h.optBoolean("first"), h.optBoolean("last"), h.optBoolean("plus"), h.optString("group").ifEmpty { null })
             "completed" -> PartHead.Completed
             "group" -> groupHead(h.getJSONObject("key"))
             "sublist" -> PartHead.Sublist(
