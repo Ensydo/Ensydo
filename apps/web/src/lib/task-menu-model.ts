@@ -64,6 +64,8 @@ export interface TaskMenuModel {
   addToCalendar?: () => void;
   follow?: { on: boolean; toggle: () => void };
   activity?: { count: number; open: () => void };
+  /** What links to it (dWSuNya2, lib/mentioned-in.svelte.ts): only when something does */
+  mentions?: { count: number; open: () => void };
   wontdo?: () => void;
   /** Suggest steps (a9p7Ewvq): the model's next steps as drafts under the task */
   steps?: () => void;

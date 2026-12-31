@@ -59,4 +59,14 @@ export declare class LinkIndex {
   filter(code: string): string | null;
   /** The list a task is in, if it's known. */
   listOf: (taskId: string) => string | null;
+  /**
+   * Reads the links in up to `count` more of a view's tasks (dWSuNya2, "Mentioned in"); whether
+   * every task is read. The view keeps the read ones up to date.
+   */
+  readMentions(count: number): boolean;
+  /**
+   * The tasks and notes that link to this one on one of `servers` (their addresses), open ones
+   * first, each newest change first; without itself and the trash. Of the tasks read so far.
+   */
+  mentionsOf(taskId: string, servers: readonly string[]): string[];
 }

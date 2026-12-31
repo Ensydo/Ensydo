@@ -193,6 +193,10 @@ fn shown() -> Vec<ScreenKey> {
         ScreenKey::AllDone {
             task: "task1".into(),
         },
+        #[cfg(feature = "markdown")]
+        ScreenKey::Mentions {
+            task: "task1".into(),
+        },
         ScreenKey::Tiles,
         ScreenKey::TodayCount,
         ScreenKey::Glance,
