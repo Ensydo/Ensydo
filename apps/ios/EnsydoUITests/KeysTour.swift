@@ -189,4 +189,56 @@ nonisolated extension TourTests {
     look(2)
     XCTAssertFalse(app.field("new task").exists, "T added a task while selecting")
   }
+
+  /// Which keys get where: nothing stops it.
+  @MainActor func testKeysTrial() {
+    continueAfterFailure = true
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES", "-tab", "today", "-keyboard", "YES"]
+    app.start()
+    XCTAssert(app.buttons["check Water the plants"].waitForExistence(timeout: 30))
+    Thread.sleep(forTimeInterval: 1)
+    func say(_ what: String, _ yes: Bool) { print(" | keys: \(what): \(yes ? "YES" : "no")") }
+    /// Each way to press Escape, until it's gone.
+    func escape(_ e: XCUIElement, _ what: String) {
+      app.typeKey(.escape, modifierFlags: [])
+      if e.waitForNonExistence(timeout: 4) { return say("\(what), typeKey(.escape)", true) }
+      say("\(what), typeKey(.escape)", false)
+      app.typeKey("\u{1B}", modifierFlags: [])
+      if e.waitForNonExistence(timeout: 4) { return say("\(what), typeKey(1B)", true) }
+      say("\(what), typeKey(1B)", false)
+      app.typeText("\u{1B}")
+      if e.waitForNonExistence(timeout: 4) { return say("\(what), typeText(1B)", true) }
+      say("\(what), typeText(1B)", false)
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+      if !e.waitForNonExistence(timeout: 4) { app.swipeDown(velocity: .fast) }
+      _ = e.waitForNonExistence(timeout: 4)
+    }
+    let overview = app.staticTexts["keys"]
+    app.typeKey("?", modifierFlags: [])
+    say("? opens the overview", overview.waitForExistence(timeout: 8))
+    Thread.sleep(forTimeInterval: 1.5)
+    escape(overview, "the overview")
+    let field = app.field("new task")
+    app.typeKey("t", modifierFlags: [])
+    say("T opens a new task", field.waitForExistence(timeout: 8))
+    Thread.sleep(forTimeInterval: 1.5)
+    app.typeText("Oil the gate")
+    app.typeKey(.return, modifierFlags: .command)
+    say("Command+Return adds and closes", field.waitForNonExistence(timeout: 6))
+    if !field.exists {
+      app.typeKey("t", modifierFlags: [])
+      _ = field.waitForExistence(timeout: 8)
+      Thread.sleep(forTimeInterval: 1.5)
+    }
+    escape(field, "a new task")
+    app.any("open Water the plants").tap()
+    let card = app.buttons["when"]
+    say("the card", card.waitForExistence(timeout: 8))
+    Thread.sleep(forTimeInterval: 1.5)
+    escape(card, "the card")
+    app.typeKey("k", modifierFlags: .command)
+    say("Command+K opens Search", app.searchFields.firstMatch.waitForExistence(timeout: 8))
+    Thread.sleep(forTimeInterval: 1)
+  }
 }

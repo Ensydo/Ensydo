@@ -168,9 +168,11 @@ tests="today-widget testTodayWidget 200
 list-widget testListWidget 200
 routine-filing testFilingRoutines 150
 keys testKeys 170
+keys-trial testKeysTrial 90
+plus-demo testThePlusShowsItsDrag 60
+links testLinks 90
 dragging-parts testDraggingToAnotherPart 110
-pull-search testPullToSearch 50
-feedback-shot testFeedbackTakesAScreenshot 60"
+pull-search testPullToSearch 50"
 # The longest first, each to the quarter that has least to do so far: a new test joins one by itself.
 quarter() {
   sort -k3,3nr -k2,2 <<<"$tests" | awk -v quarter="$1" '
