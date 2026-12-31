@@ -106,6 +106,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
     both "settings-$page" -demo YES -tab lists -settings "$page"
   done
   both settings-google -demo YES -tab lists -settings google -importfile "$PWD/EnsydoUITests/takeout.zip"
+  both settings-keep -demo YES -tab lists -settings keep -importfile "$PWD/EnsydoUITests/keep.zip"
   both settings-pasted -demo YES -tab lists -settings pasted -importtext $'# Packing\n\n## Clothes\n- Rain jacket !high\n- Hiking boots tomorrow\n  - Fresh laces\n\n## Papers\n- [x] Passport\n- Train tickets friday 9am #travel'
   both settings-data -demo YES -tab lists -settings data
   both settings-privacy -demo YES -tab lists -settings privacy
@@ -199,6 +200,7 @@ areas testAreas 130
 reminders testRemindersPage 100
 length testLengthAndOwnReminder
 import testGoogleTakeout
+import-keep testGoogleKeep
 backup-folder testBackupFolderAndRestore 350
 appearance testAppearance
 access testAccessibleSettings 450

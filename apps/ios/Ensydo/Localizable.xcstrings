@@ -231,6 +231,16 @@
         }
       }
     },
+    "%@ has no notes from Google Keep in it (the zip from takeout.google.com with Keep selected).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ enthält keine Notizen aus Google Keep (die ZIP-Datei von takeout.google.com mit ausgewähltem Keep)."
+          }
+        }
+      }
+    },
     "%@ has no tasks, only events.": {
       "localizations": {
         "de": {
@@ -1571,6 +1581,46 @@
         }
       }
     },
+    "%lld notes found": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Notiz gefunden"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Notizen gefunden"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld note found"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notes found"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld notes turned into tasks": {
       "localizations": {
         "de": {
@@ -1786,6 +1836,86 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld people"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld pictures and files didn’t come in: they can’t be read, or there’s no room for them. Import the file again to try once more.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Bild oder Datei kam nicht mit: nicht lesbar oder kein Platz dafür. Importiere die Datei noch einmal, um es erneut zu versuchen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Bilder und Dateien kamen nicht mit: nicht lesbar oder kein Platz dafür. Importiere die Datei noch einmal, um es erneut zu versuchen."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld picture or file didn’t come in: it can’t be read, or there’s no room for it. Import the file again to try once more."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pictures and files didn’t come in: they can’t be read, or there’s no room for them. Import the file again to try once more."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld pictures and files follow in the background.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Bild oder Datei kommt im Hintergrund nach."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Bilder und Dateien kommen im Hintergrund nach."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld picture or file follows in the background."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pictures and files follow in the background."
                 }
               }
             }
@@ -2666,6 +2796,46 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld weeks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld were here already, or are in the trash.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld war schon da oder liegt im Papierkorb."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld waren schon da oder liegen im Papierkorb."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld was here already, or is in the trash."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld were here already, or are in the trash."
                 }
               }
             }
@@ -4069,6 +4239,16 @@
         }
       }
     },
+    "Archived, into a list of their own": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archiviert, in eine eigene Liste"
+          }
+        }
+      }
+    },
     "Area": {
       "localizations": {
         "de": {
@@ -4869,6 +5049,16 @@
         }
       }
     },
+    "Bold, headings and the like: the text comes in plain": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fett, Überschriften und Ähnliches: Der Text kommt ohne"
+          }
+        }
+      }
+    },
     "Bottom": {
       "localizations": {
         "de": {
@@ -4899,6 +5089,16 @@
         }
       }
     },
+    "Bring them in": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übernehmen"
+          }
+        }
+      }
+    },
     "Bring your tasks along": {
       "localizations": {
         "de": {
@@ -4915,6 +5115,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hol deine Aufgaben aus einer anderen App."
+          }
+        }
+      }
+    },
+    "Brought in: %lld notes.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Übernommen: %lld Notiz."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Übernommen: %lld Notizen."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Brought in: %lld note."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Brought in: %lld notes."
+                }
+              }
+            }
           }
         }
       }
@@ -5409,6 +5649,16 @@
         }
       }
     },
+    "Checklists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checklisten"
+          }
+        }
+      }
+    },
     "Choose again to leave them out": {
       "localizations": {
         "de": {
@@ -5615,6 +5865,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Farbe"
+          }
+        }
+      }
+    },
+    "Colours of notes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Farben der Notizen"
           }
         }
       }
@@ -8671,6 +8931,26 @@
         }
       }
     },
+    "Google Keep": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Keep"
+          }
+        }
+      }
+    },
+    "Google Keep archive": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Keep Archiv"
+          }
+        }
+      }
+    },
     "Google Tasks": {
       "localizations": {
         "de": {
@@ -9267,6 +9547,16 @@
         }
       }
     },
+    "In Keep’s trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Papierkorb von Keep"
+          }
+        }
+      }
+    },
     "In short, what it needs to sync, send reminders and protect accounts:": {
       "localizations": {
         "de": {
@@ -9493,6 +9783,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Es braucht dein Passwort oder einen Passkey, um wieder hineinzukommen."
+          }
+        }
+      }
+    },
+    "It only adds. Your notes in Keep stay where they are, and what Ensydo already has isn’t touched.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es kommt nur etwas dazu. Deine Notizen in Keep bleiben, wo sie sind, und was Ensydo schon hat, wird nicht angefasst."
           }
         }
       }
@@ -9943,6 +10243,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schlüssel"
+          }
+        }
+      }
+    },
+    "Labels after the 20th on a note": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Labels nach dem 20. einer Notiz"
+          }
+        }
+      }
+    },
+    "Labels, kept as tags": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Labels, als Tags"
           }
         }
       }
@@ -12263,12 +12583,32 @@
         }
       }
     },
+    "Notes that can’t be read": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht lesbare Notizen"
+          }
+        }
+      }
+    },
     "Notes view": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Notizen-Ansicht"
+          }
+        }
+      }
+    },
+    "Notes with nothing in them": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notizen ohne Inhalt"
           }
         }
       }
@@ -12679,6 +13019,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nach Plan"
+          }
+        }
+      }
+    },
+    "On takeout.google.com, deselect all, select Keep and export as a zip. Then choose the zip file you get here, as it is; if Google split it into several, choose them all together.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf takeout.google.com alle abwählen, Google Notizen (Keep) auswählen und als ZIP exportieren. Dann die ZIP-Datei, die du bekommst, hier wählen, so wie sie ist; hat Google sie aufgeteilt, alle zusammen wählen."
           }
         }
       }
@@ -13535,6 +13885,56 @@
         }
       }
     },
+    "Pictures": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilder"
+          }
+        }
+      }
+    },
+    "Pictures and files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilder und Dateien"
+          }
+        }
+      }
+    },
+    "Pictures and files missing from the export": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilder und Dateien, die im Export fehlen"
+          }
+        }
+      }
+    },
+    "Pictures and files over the server’s limit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilder und Dateien über dem Limit des Servers"
+          }
+        }
+      }
+    },
+    "Pictures and files: only a server can keep them": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilder und Dateien: Nur ein Server kann sie aufbewahren"
+          }
+        }
+      }
+    },
     "Pin": {
       "localizations": {
         "de": {
@@ -13861,6 +14261,16 @@
         }
       }
     },
+    "Recordings and other files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufnahmen und andere Dateien"
+          }
+        }
+      }
+    },
     "Recovery key": {
       "localizations": {
         "de": {
@@ -13987,6 +14397,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erinnerungen auf diesem Gerät."
+          }
+        }
+      }
+    },
+    "Reminders: Google leaves out their time": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerungen: Google lässt ihre Zeit weg"
           }
         }
       }
@@ -18441,6 +18861,16 @@
         }
       }
     },
+    "Too long for one note": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu lang für eine Notiz"
+          }
+        }
+      }
+    },
     "Too many attempts. Wait 15 minutes, then try again.": {
       "localizations": {
         "de": {
@@ -19311,6 +19741,16 @@
         }
       }
     },
+    "What stays out": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was draußen bleibt"
+          }
+        }
+      }
+    },
     "What swiping a task all the way does.": {
       "localizations": {
         "de": {
@@ -19503,6 +19943,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wer"
+          }
+        }
+      }
+    },
+    "Who a note was shared with: it comes in for you alone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit wem eine Notiz geteilt war: Sie kommt nur für dich"
           }
         }
       }

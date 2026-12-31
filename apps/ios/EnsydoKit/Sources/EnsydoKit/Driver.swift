@@ -103,6 +103,7 @@ public final class Driver: @unchecked Sendable {
     case .file: try? core.importFile(input: input.text)
     case .pasted: try? core.importPasted(input: input.text)
     case .todoist: try? core.importTodoist(input: input.text)
+    case .keep: try? core.importKeep(input: input.text)
     }
   }
 

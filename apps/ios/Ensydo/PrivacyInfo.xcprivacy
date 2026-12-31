@@ -130,8 +130,8 @@
 				<string>3B52.1</string>
 			</array>
 		</dict>
-		<!-- Only SQLite, which asks what kind of file system its file is on (fstatfs). Apple has no
-		     reason for that; this one, room to write files, is the nearest. -->
+		<!-- Whether an import's pictures fit. And SQLite, which asks what kind of file system its file
+		     is on (fstatfs): Apple has no reason for that; this one, room to write files, is the nearest. -->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryDiskSpace</string>

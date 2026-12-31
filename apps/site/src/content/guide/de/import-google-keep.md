@@ -8,9 +8,6 @@ Ensydo liest den Google-Keep-Export aus Google Takeout und legt daraus deine Not
 wird auf deinem Gerät gelesen und verschlüsselt; so wie sie ist, geht sie nie an einen Server. In
 Google Keep ändert sich nichts, und an dem, was du schon in Ensydo hast, auch nicht.
 
-Den Import gibt es in der Web-, Desktop- und Android-App, in der iPhone-App noch nicht. Mit einem
-Konto wird, was du dort importierst, auch mit deinem iPhone synchronisiert.
-
 1. **Exportiere deine Notizen.** Öffne [takeout.google.com](https://takeout.google.com), heb die
    Auswahl aller Produkte auf, setz nur bei **Google Notizen (Keep)** einen Haken und geh weiter zu
    **Export erstellen**, als ZIP. Wenn der Export fertig ist, schickt dir Google per E-Mail einen

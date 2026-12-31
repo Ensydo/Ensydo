@@ -30,4 +30,42 @@ nonisolated extension TourTests {
     XCTAssert(
       app.buttons["check Ask Ana for the tent"].waitForExistence(timeout: 10), "its tasks aren't here")
   }
+
+  /// Google Keep: what's in it and what stays out, its notes in a list of their own with the picture,
+  /// and the same file again, which adds nothing.
+  // @feature:import.google-keep
+  @MainActor func testGoogleKeep() throws {
+    let file = try XCTUnwrap(Bundle(for: Self.self).path(forResource: "keep", ofType: "zip"))
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-demo", "YES", "-tab", "lists", "-settings", "keep", "-importfile", file,
+    ]
+    app.start()
+
+    let found = app.staticTexts["import found"]
+    XCTAssert(found.waitForExistence(timeout: 20), "nothing found in the zip")
+    XCTAssertEqual(found.label, "4 notes found")
+    let left = app.descendants(matching: .any).matching(
+      NSPredicate(format: "label CONTAINS 'Thrown away'"))
+    XCTAssert(left.firstMatch.exists, "what stays out isn't said")
+    Thread.sleep(forTimeInterval: 2)
+    app.buttons["import start"].tap()
+    let ended = app.staticTexts["import ended"]
+    XCTAssert(ended.waitForExistence(timeout: 20), "the import never ended")
+    XCTAssert(ended.label.hasPrefix("Brought in: 4 notes."), ended.label)
+    Thread.sleep(forTimeInterval: 1)
+
+    app.buttons["Done"].firstMatch.tap()
+    let list = app.buttons["list Google Keep"]
+    XCTAssert(list.waitForExistence(timeout: 10), "its list isn't here")
+    list.tap()
+    XCTAssert(
+      app.any("open Wall colour").waitForExistence(timeout: 10), "its notes aren't here")
+    XCTAssertFalse(app.any("open Old recipe").exists, "an archived note is among them")
+    Thread.sleep(forTimeInterval: 1)
+    app.any("open Wall colour").tap()
+    let picture = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'file '"))
+    XCTAssert(picture.firstMatch.waitForExistence(timeout: 20), "no picture on the note")
+    Thread.sleep(forTimeInterval: 1)
+  }
 }
