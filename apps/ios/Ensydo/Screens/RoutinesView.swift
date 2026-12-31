@@ -97,7 +97,7 @@ struct RoutinesView: View {
       RoutineEditorSheet(session: session).says().tint(Tone.primaryText)
     }
     .sheet(isPresented: $choosing) {
-      RoutineLayersSheet(layers: model.page?.layers, switches: switches)
+      RoutineLayersSheet(layers: model.page?.layers, switches: switches).escapes()
     }
     .task(id: asked) { [asked] in await model.run(asked.look, asked.switches) }
   }
