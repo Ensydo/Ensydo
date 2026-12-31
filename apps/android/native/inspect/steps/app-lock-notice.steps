@@ -15,10 +15,8 @@ shot notification
 tap "~Reminder"
 wait 5000
 shot asked
-back
-wait 800
-back
-wait 1500
+back app-lock-unlock
+wait 500
 shot cover
 tap app-lock-unlock
 wait 2000

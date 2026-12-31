@@ -17,10 +17,8 @@ app home
 wait 1500
 app start
 wait 2500
-back
-wait 800
-back
-wait 1500
+back app-lock-unlock
+wait 500
 # (A keyboard's keys go nowhere, but Enter asks.)
 type "zz"
 shot cover
