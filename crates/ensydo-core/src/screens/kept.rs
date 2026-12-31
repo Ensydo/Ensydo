@@ -95,7 +95,7 @@ struct KeptMe {
 /// list's link (its address holds the secret that opens the list), nor the alarms: the app acts
 /// on them, and what synced while it was closed isn't in the last run's. It would take a
 /// reminder that just rang off the screen as one finished, unseen, and keep the older list to
-/// ring from. The Today widget's tasks likewise: it would go back to the last run's. The phone has
+/// ring from. The widgets' tasks likewise: they would go back to the last run's. The phone has
 /// its own copy of both until every record is read.
 const fn keeps(screen: &Screen) -> bool {
     !matches!(
@@ -108,6 +108,8 @@ const fn keeps(screen: &Screen) -> bool {
             | Screen::ShareLink(_)
             | Screen::Alarms(_)
             | Screen::Glance(_)
+            | Screen::GlanceList(_)
+            | Screen::GlancePlaces(_)
     )
 }
 
