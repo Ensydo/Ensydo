@@ -13,7 +13,8 @@ use serde_json::Value;
 
 use super::deletions::{Goes, as_base};
 use super::{MoveBase, QueuedPurge, Rescued, Result, SyncEngine, meta};
-use crate::merge::Obj;
+use crate::hlc::parse_hlc;
+use crate::merge::{Obj, times_in};
 use crate::repo::trash::only_taken_back;
 use crate::repo::{fields_of, str_field, type_of};
 use crate::sorted::CollectSorted as _;
@@ -67,7 +68,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         }
         self.history_written().await?;
         let mut dirty = self.storage.dirty().await?;
-        dirty.retain(|r| viewed.contains(&r.space_id) && !only_sent_again(r));
+        let device = self.device();
+        dirty.retain(|r| viewed.contains(&r.space_id) && !only_marked(r, &device));
         let queue = self.queue::<QueuedPurge>(meta::PURGES).await?;
 
         // Moved in from another list and never sent.
@@ -116,7 +118,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.remove_keeping(records, async |now: &[LocalRecord]| {
             let changed: Vec<LocalRecord> = now
                 .iter()
-                .filter(|r| !made_of.iter().any(|b| only_moved(r, b)))
+                .filter(|r| !made_of.iter().any(|b| only_moved(r, b, &device)))
                 .cloned()
                 .collect();
             self.keep_viewed(&changed, &copied).await?;
@@ -175,14 +177,16 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .collect_set();
         self.keep_changed(records, &going, Goes::Viewed).await?;
 
+        let device = self.device();
         let taken_back = self.queue::<String>(meta::TAKEN_BACK).await?;
         let mut told: BTreeMap<String, LookOnly> = BTreeMap::new();
         for r in records {
             let Some(p) = r.payload.as_ref().filter(|_| r.dirty) else {
                 continue;
             };
-            let as_copied = r.synced.as_ref().is_some_and(|was| as_base(p, was));
-            if as_copied || only_taken_back(&taken_back, r)? {
+            // (As `keep_changed` leaves it out: copied with its list.)
+            let as_copied = r.seq == 0 && r.synced.as_ref().is_some_and(|was| as_base(p, was));
+            if as_copied || only_marked(r, &device) || only_taken_back(&taken_back, r)? {
                 continue;
             }
             let of = told
@@ -317,7 +321,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 
 /// Whether a copy a move made is what the move copied (`of`), which had nothing unsent: only where
 /// it is differs, and who made it is named where it wasn't.
-fn only_moved(copy: &LocalRecord, of: &MoveBase) -> bool {
+fn only_moved(copy: &LocalRecord, of: &MoveBase, device: &str) -> bool {
     const PLACE: [&str; 6] = [
         "order",
         "parent",
@@ -333,7 +337,7 @@ fn only_moved(copy: &LocalRecord, of: &MoveBase) -> bool {
         && of
             .synced
             .as_ref()
-            .is_some_and(|was| as_base(&of.payload, was));
+            .is_some_and(|was| nothing_of(device, &of.payload, was));
     let rest = |p: &Obj| -> BTreeMap<String, Value> {
         fields_of(p)
             .iter()
@@ -352,9 +356,23 @@ pub(super) fn as_the_servers(r: &LocalRecord) -> bool {
 
 /// Whether a record waits to go out with nothing changed in it (a mark in the trash, an ID or key
 /// it moved to): it may wait on, and goes should the user get to write there again.
-fn only_sent_again(r: &LocalRecord) -> bool {
+fn only_marked(r: &LocalRecord, device: &str) -> bool {
     let (Some(p), Some(was)) = (&r.payload, &r.synced) else {
         return false;
     };
-    r.seq > 0 && as_base(p, was)
+    r.seq > 0 && r.sent.is_empty() && nothing_of(device, p, was)
+}
+
+/// Whether nothing in a record was changed on this `device` since `was`, its last synced version.
+///
+/// That holds only the texts and sets, and the newest time of all: once a later change of someone
+/// else is merged in, a value set here before it shows by its time alone. One set here and synced
+/// long ago has such a time too, and counts as changed: better a draft too many than one missing.
+fn nothing_of(device: &str, p: &Obj, was: &Obj) -> bool {
+    let (true, Ok(times), Ok(known)) = (as_base(p, was), times_in(p), times_in(was)) else {
+        return false;
+    };
+    times
+        .iter()
+        .all(|t| known.contains(t) || !parse_hlc(t).is_ok_and(|t| t.device == device))
 }

@@ -85,14 +85,11 @@ pub(crate) enum Goes {
     Viewed,
 }
 
-/// Whether a kept record holds changes made here: no partial, no comment's unchanged task.
+/// Whether a kept record holds changes made here: no partial, no comment's unchanged task. One kept
+/// from a list the user may only look at does (`viewed.rs` keeps no other).
 fn changed_here(k: &Rescued) -> bool {
-    k.partial != Some(true)
-        && k.context != Some(true)
-        && !k
-            .synced
-            .as_ref()
-            .is_some_and(|was| as_base(&k.payload, was))
+    let as_synced = || (k.synced.as_ref()).is_some_and(|was| as_base(&k.payload, was));
+    k.partial != Some(true) && k.context != Some(true) && (k.viewed.is_some() || !as_synced())
 }
 
 /// Whether a record is as its base has it: nothing in it was changed here.
@@ -1815,6 +1812,11 @@ mod tests {
         assert!(is(&|_| {}));
         assert!(is(&|k| k.synced = None), "never synced");
         assert!(!is(&|k| k.payload = synced.clone()), "as it was synced");
+        let viewed = |k: &mut Rescued| {
+            k.payload = synced.clone();
+            k.viewed = Some(true);
+        };
+        assert!(is(&viewed), "only looked at now");
         assert!(!is(&|k| k.partial = Some(true)), "others' changes");
         assert!(!is(&|k| k.context = Some(true)), "a comment's task");
     }

@@ -1,6 +1,7 @@
 //! What waits to go out of a list its user may only look at by now (`engine/viewed.rs`): nothing
 //! of it is sent, nothing of it is lost, and the list is as the others have it.
 
+use ensydo_kernel::merge::{merge_payloads, time_of};
 use ensydo_kernel::repo::habits::{create_habit, move_habit, set_checkin};
 use ensydo_kernel::repo::items::{duplicate_item, trash_tree, update_items};
 use ensydo_kernel::repo::trash::{purge_items, purge_list, trashed_of};
@@ -465,18 +466,119 @@ fn a_change_made_while_it_is_kept_is_kept_too() {
     quiet(&srv, &a);
 }
 
+/// Someone else changed another field after it, so the record's newest time is theirs.
+#[test]
+fn a_change_with_a_later_one_of_someone_else_is_kept() {
+    let day = json!({"date": "2025-12-24", "time": null});
+    for (kind, name, mine) in [
+        ("item", "priority", json!(1)),
+        ("item", "start", day),
+        ("comment", "body", json!("mine")),
+        ("habit", "name", json!("Walk")),
+    ] {
+        let prepare = || {
+            let (srv, a) = setup();
+            let (l, _, t) = one_task(&srv, &a);
+            let id = match kind {
+                "item" => t,
+                "comment" => comment(&a, &t, "first"),
+                _ => {
+                    let values = obj(json!({
+                        "name": "Run", "order": "a0", "goal": {"per": "day", "count": 1},
+                        "startDate": "2025-12-01",
+                    }));
+                    run(create_habit(&a, &values, Some(&l))).unwrap()
+                }
+            };
+            sync(&a);
+            let b = device(&srv);
+            sync(&b);
+            run(update_fields(&a, kind, &id, obj(json!({name: mine})))).unwrap();
+            let at = time_of(&payload(&a, &id).unwrap(), name);
+            while b.now() <= at {}
+            let other = if kind == "comment" {
+                json!({"createdBy": uuid(9)})
+            } else {
+                json!({"order": "a5"})
+            };
+            run(update_fields(&b, kind, &id, obj(other))).unwrap();
+            sync(&b);
+            set_role(&srv, &l, SpaceRole::Viewer);
+            (srv, a)
+        };
+        cut_anywhere(prepare, |srv, a| {
+            assert!(run(a.storage.dirty()).unwrap().is_empty(), "{kind} {name}");
+            let told = told(a);
+            assert_eq!(told.len(), 1, "{kind} {name}");
+            let id = match kind {
+                "habit" => told[0].lost.keys().next().unwrap().clone(),
+                _ => told[0].kept[0].clone(),
+            };
+            assert_eq!(told[0].kept.len() + told[0].lost.len(), 1, "{kind} {name}");
+            let kept = drafts(a);
+            let kept = kept.iter().filter(|k| k.context != Some(true));
+            let kept: Vec<&Value> = kept.map(|k| &k.payload["fields"][name]).collect();
+            assert_eq!(kept, [&mine], "{kind} {name}");
+            assert_eq!(payload(a, &id), payload(&device_synced(srv), &id));
+        });
+    }
+}
+
+/// The same of a task that was moved there since.
+#[test]
+fn a_task_moved_in_with_a_change_not_sent_is_kept() {
+    let (srv, a) = setup();
+    let (_, _, t) = one_task(&srv, &a);
+    let (l2, _) = list(&a, "L2");
+    sync(&a);
+    let b = device(&srv);
+    sync(&b);
+    edit(&a, &t, json!({"priority": 1}));
+    let at = time_of(&payload(&a, &t).unwrap(), "priority");
+    while b.now() <= at {}
+    edit(&b, &t, json!({"order": "a5"}));
+    sync(&b);
+    // Theirs is merged in, and the connection is gone before this one's goes out.
+    {
+        let theirs = local(&b, &t);
+        let mut all = a.storage.r.borrow_mut();
+        let r = all.get_mut(&t).unwrap();
+        let both = merge_payloads(
+            r.payload.as_ref().unwrap(),
+            theirs.payload.as_ref().unwrap(),
+            r.synced.as_ref(),
+        );
+        (r.payload, r.synced, r.seq) = (Some(both.unwrap()), theirs.synced, theirs.seq);
+    }
+    run(move_item(&a, &t, &l2, None)).unwrap();
+    set_role(&srv, &l2, SpaceRole::Viewer);
+    sync(&a);
+    assert_eq!(title(&a, &t), "v1");
+    let kept = drafts(&a);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].payload["fields"]["priority"], 1);
+    assert!(told(&a)[0].back && told(&a)[0].kept.len() == 1);
+    quiet(&srv, &a);
+}
+
 /// Sent again as it was (a mark for the trash, a new key): nothing the user did.
 #[test]
 fn what_nobody_changed_is_no_draft() {
     let (srv, a) = setup();
     let (l, _, t) = one_task(&srv, &a);
-    let mut same = local(&a, &t);
+    let b = device(&srv);
+    sync(&b);
+    let mut same = local(&b, &t);
     same.dirty = true;
     same.rev += 1;
+    b.storage.r.borrow_mut().insert(t.clone(), same.clone());
     a.storage.r.borrow_mut().insert(t.clone(), same);
     set_role(&srv, &l, SpaceRole::Viewer);
-    sync(&a);
-    assert!(drafts(&a).is_empty() && told(&a).is_empty());
+    // Also where someone else wrote it.
+    for e in [&a, &b] {
+        sync(e);
+        assert!(drafts(e).is_empty() && told(e).is_empty());
+    }
     assert_eq!(title(&a, &t), "v1");
     quiet(&srv, &a);
 }

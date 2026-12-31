@@ -930,6 +930,35 @@ fn newest(s: &Obj, strategies: Strategies) -> Result<String, MergeError> {
     Ok(max)
 }
 
+/// Every time in a payload: the record's, its fields' and those of what its `entries` fields hold.
+///
+/// # Errors
+/// An unknown record type or a malformed `entries` field.
+pub(crate) fn times_in(p: &Obj) -> Result<Vec<&str>, MergeError> {
+    fn collect<'a>(
+        s: &'a Obj,
+        strategies: Strategies,
+        into: &mut Vec<&'a str>,
+    ) -> Result<(), MergeError> {
+        into.push(t_of(s));
+        into.extend((ts_of(s).into_iter().flat_map(Obj::values)).filter_map(Value::as_str));
+        for (name, value) in fields_of(s)? {
+            if is_entries(strategies, name) && truthy(Some(value)) {
+                for e in object(value)?.values() {
+                    collect(object(e)?, NONE, into)?;
+                }
+            }
+        }
+        Ok(())
+    }
+    if is_whole(p) {
+        return Ok(vec![t_of(p)]);
+    }
+    let mut times = Vec::new();
+    collect(p, strategies_of(type_of(p))?, &mut times)?;
+    Ok(times)
+}
+
 /// `mergePayloads`: two versions of a record, field by field. Commutative, associative and
 /// idempotent; `base` is the version both started from (for `text` and `set` fields).
 ///
