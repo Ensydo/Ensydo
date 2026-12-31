@@ -1,4 +1,4 @@
-import { isSealedRow } from '@ensydo/kernel';
+import { isSealedRow, LocalDecryptionError } from '@ensydo/kernel';
 import { keyring, type Sealer } from '../local-key';
 import type { EnsydoDb } from '../storage';
 
@@ -27,11 +27,13 @@ export async function leftoverOf(db: EnsydoDb): Promise<{ unsent: boolean } | nu
   return { unsent: queues.some((q) => q !== undefined && !emptyList(s, q.key, q.value)) };
 }
 
+/** Undefined when the key doesn't open it; any other error says nothing about it, and is thrown. */
 function opens<T>(open: () => T): T | undefined {
   try {
     return open();
-  } catch {
-    return undefined;
+  } catch (err) {
+    if (err instanceof LocalDecryptionError) return undefined;
+    throw err;
   }
 }
 

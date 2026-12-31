@@ -317,7 +317,8 @@
   /** Starting takes unusually long: say what it waits for, and offer a way out. */
   let slow = $state(false);
   $effect(() => {
-    if (!starting) return;
+    // (Waiting for an answer isn't slow.)
+    if (!starting || app.pendingAfresh) return;
     const began = performance.now();
     const timer = setTimeout(() => {
       slow = true;
@@ -342,7 +343,7 @@
       data-part-missing={partMissing ? '' : undefined}
     >
       <p class="sr-only">{m.loading()}</p>
-      {#if slow}
+      {#if slow && !app.pendingAfresh}
         <div class="surface-float max-w-sm space-y-3 p-4">
           <p>
             {app.bootStep ? m.loading_slow_step({ step: app.bootStep }) : m.loading_slow()}
