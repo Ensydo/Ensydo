@@ -10,6 +10,7 @@
   row:<title>      the row of the task with this title; check:<title> its check box
   <target>[2]      the second such node, top to bottom as the tree has them
   <target>@10%,50% a place inside the node rather than its centre
+  <where>||<where> the first of them that's there (Android's own pages name a button differently)
 """
 import html
 import re
@@ -63,6 +64,9 @@ def find(tree, target):
 
 
 def at(xml, width, height, x, y, where):
+    if "||" in where:
+        found = (at(xml, width, height, x, y, one) for one in where.split("||"))
+        return next((place for place in found if place), None)
     m = re.fullmatch(PLACE, where)
     if m:
         px, py = width * float(m.group(1)) / 100, height * float(m.group(2)) / 100
