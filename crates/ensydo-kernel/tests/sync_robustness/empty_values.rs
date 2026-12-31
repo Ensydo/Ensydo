@@ -256,6 +256,52 @@ fn of_a_null_and_a_value_the_later_one_stays() {
     }
 }
 
+/// A stored change that says null, not synced yet, merges with an earlier text as an empty one does.
+#[test]
+fn a_null_stored_here_merges_with_an_earlier_text_as_an_empty_one_does() {
+    // What both had: no text, an empty one, a text.
+    for had in [None, Some(""), Some("one line")] {
+        let merged = [Value::Null, json!("")].map(|stored| {
+            let (srv, a) = setup();
+            let (l, k, t) = one_task(&srv, &a);
+            if let Some(had) = had {
+                edit(&a, &t, json!({"body": had}));
+                sync(&a);
+            }
+            let mut other = there(&srv, &l, &t, &k);
+            other["fields"]["body"] = json!("one line\nfrom elsewhere");
+            other.entry("ts").or_insert(json!({}))["body"] = json!(a.now());
+            put(&srv, &l, &t, &k, &other);
+            {
+                let mut here = with_null(payload(&a, &t).unwrap(), &["body"], &a.now());
+                here["fields"]["body"] = stored.clone();
+                assert!(time_of(&here, "body") > time_of(&other, "body"));
+                let mut all = a.storage.r.borrow_mut();
+                let r = all.get_mut(&t).unwrap();
+                (r.payload, r.dirty, r.rev) = (Some(here), true, r.rev + 1);
+                let synced = r.synced.as_mut().unwrap();
+                if had == Some("") {
+                    synced["fields"]["body"] = stored;
+                }
+            }
+            let a = restarted(&srv, a);
+            sync(&a);
+            let b = device(&srv);
+            sync(&b);
+            assert_eq!(payload(&a, &t), payload(&b, &t), "{had:?}");
+            settled(&srv, &[&a, &b]);
+            for e in [&a, &b] {
+                clean(e);
+                assert_eq!(tasks(e), 1, "{had:?}");
+            }
+            assert!(!has_null_for_empty(&there(&srv, &l, &t, &k)), "{had:?}");
+            value(&a, &t, "body")
+        });
+        assert_eq!(merged[0], merged[1], "{had:?}");
+        assert!(merged[0].is_string(), "{had:?}");
+    }
+}
+
 /// The server took a version whose answer never came: what's written here since was written on it.
 #[test]
 fn a_version_sent_with_a_null_is_known_again() {
