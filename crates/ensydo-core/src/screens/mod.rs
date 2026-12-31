@@ -1670,9 +1670,12 @@ impl Screens {
             ScreenKey::TodayCount => {
                 Screen::TodayCount(today::count(v, cx, &self.today_picks_of(v, cx)))
             }
-            ScreenKey::Glance => {
-                Screen::Glance(Box::new(glance::build(v, self.settings_fields(), cx)))
-            }
+            ScreenKey::Glance => Screen::Glance(Box::new(glance::build(
+                v,
+                self.settings_fields(),
+                cx,
+                &self.spaces,
+            ))),
             ScreenKey::GlanceList { place } => {
                 glance_list::build(&rows, v, self.settings_fields(), cx, &self.spaces, place)
                     .map_or(Screen::Missing, |g| Screen::GlanceList(Box::new(g)))
@@ -2043,7 +2046,8 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             | ScreenKey::CalendarLayers
             // Which lists the user only watches, and whose the others are.
             | ScreenKey::Watch
-            // The same of a widget's list, and the areas its lists are in.
+            // The same of the widgets' tasks and lists, and the areas the lists are in.
+            | ScreenKey::Glance
             | ScreenKey::GlanceList { .. }
             | ScreenKey::GlancePlaces
             | ScreenKey::Alarms

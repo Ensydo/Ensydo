@@ -8,6 +8,7 @@
     reason = "a test: a panic fails it"
 )]
 
+use ensydo_core::screens::glance::GlanceTask;
 use ensydo_core::screens::glance_list::{
     GlanceHead, GlanceItem, GlanceList, GlancePlace, GlancePlaces, MAX_ROWS,
 };
@@ -272,6 +273,44 @@ fn a_list_the_user_only_watches_says_so() {
             .unwrap()
             .view_only
     );
+}
+
+/// A tick there can't be written: the user only watches that task's list. The Today widget, and a
+/// widget of Today, Upcoming or the list itself, say it of that task alone.
+#[test]
+fn a_task_the_user_only_watches_says_so_on_every_widget() {
+    let day = |d: &str| json!({ "start": on(d) });
+    let records = [
+        list("home", &json!({ "name": "Home", "order": "a" })),
+        list("shop", &json!({ "name": "Shop", "order": "b" })),
+        task("Mine", "home", &day("2026-12-15")),
+        task("Theirs", "shop", &day("2026-12-15")),
+        task("Mine later", "home", &day("2026-12-17")),
+        task("Theirs later", "shop", &day("2026-12-17")),
+    ];
+    let spaces = json!([
+        { "id": "home", "kind": "list", "role": "editor", "members": 2 },
+        { "id": "shop", "kind": "list", "role": "viewer", "members": 2 },
+    ]);
+    let check = |tasks: &[GlanceTask], count: usize| {
+        assert_eq!(tasks.len(), count);
+        for t in tasks {
+            assert_eq!(t.view_only, t.title.starts_with("Theirs"), "{}", t.title);
+        }
+    };
+    let Screen::Glance(g) = screen(&ScreenKey::Glance, &records, &spaces) else {
+        panic!("no Today widget")
+    };
+    check(&g.tasks, 4);
+    for (place, count) in [
+        (GlancePlace::Today, 4),
+        // (Not today's.)
+        (GlancePlace::Upcoming, 2),
+        (of("home"), 2),
+        (of("shop"), 2),
+    ] {
+        check(&glance_in(place, &records, &spaces).unwrap().tasks, count);
+    }
 }
 
 #[test]
