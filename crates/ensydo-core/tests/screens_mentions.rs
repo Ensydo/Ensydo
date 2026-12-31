@@ -166,3 +166,17 @@ fn a_link_that_comes_or_goes_tells_the_screen() {
     assert!(told(&out, &key()));
     assert_eq!(ids(&core), ["note", "done"]);
 }
+
+#[test]
+fn a_link_in_a_comment_tells_the_screen() {
+    let mut core = loaded();
+    let fields = json!({ "item": "plain", "body": format!("as in {LINK}"), "author": "u1",
+                         "createdAt": "2026-12-02T10:00:00.000Z" });
+    let out = change(
+        &mut core,
+        "c1",
+        Some(record("c1", "list", "comment", &fields, 1)),
+    );
+    assert!(told(&out, &key()));
+    assert_eq!(ids(&core), ["note", "plain", "done"]);
+}

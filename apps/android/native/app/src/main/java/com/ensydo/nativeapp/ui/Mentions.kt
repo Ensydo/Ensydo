@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Immutable
@@ -49,29 +48,25 @@ fun mentionsPage(screens: ScreenSource, task: String): SheetPageBody = { nav ->
     val model by rememberCoreScreen(screens, MentionsModel.key(task), "mentions", MentionsModel::parse)
     SheetHead(stringResource(R.string.mentioned_in), onBack = nav.back, tag = "mentions-page")
     val c = LocalColors.current
+    // (When the last one goes, so does its entry, and the sheet goes back from here.)
     val rows = model?.tasks
-    if (rows != null && rows.isEmpty()) {
-        // (The last one went while this was open.)
-        Txt(stringResource(R.string.mentioned_in_none), Type.body, c.mutedForeground, Modifier.padding(horizontal = 28.dp, vertical = 14.dp), maxLines = Int.MAX_VALUE)
-    } else {
-        LazyColumn(
-            Modifier.fillMaxWidth().heightIn(max = MENTIONS).testTag("mentions"),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(PICK_GAP),
-        ) {
-            itemsIndexed(rows.orEmpty(), key = { _, t -> t.id }) { i, t ->
-                val icon = if (t.note) LucidePaths.StickyNote else if (t.done) LucidePaths.CircleCheck else LucidePaths.Circle
-                val done = if (t.done && !t.note) stringResource(R.string.search_done) else null
-                PickRowView(
-                    PickRow(
-                        "mention",
-                        t.title.ifBlank { stringResource(R.string.untitled) },
-                        note = t.listName,
-                        icon = { Ico(icon, c.mutedForeground, 20.dp, description = done) },
-                    ) { nav.openTask(t.id) },
-                    joinedShape(i, rows.orEmpty().size),
-                )
-            }
+    LazyColumn(
+        Modifier.fillMaxWidth().heightIn(max = MENTIONS).testTag("mentions"),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(PICK_GAP),
+    ) {
+        itemsIndexed(rows.orEmpty(), key = { _, t -> t.id }) { i, t ->
+            val icon = if (t.note) LucidePaths.StickyNote else if (t.done) LucidePaths.CircleCheck else LucidePaths.Circle
+            val done = if (t.done && !t.note) stringResource(R.string.search_done) else null
+            PickRowView(
+                PickRow(
+                    "mention",
+                    t.title.ifBlank { stringResource(R.string.untitled) },
+                    note = t.listName,
+                    icon = { Ico(icon, c.mutedForeground, 20.dp, description = done) },
+                ) { nav.openTask(t.id) },
+                joinedShape(i, rows.orEmpty().size),
+            )
         }
     }
 }
