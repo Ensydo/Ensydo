@@ -158,6 +158,7 @@ test('import: the sources, TickTick, pasted Markdown', async ({ browser }) => {
     const controls = {
       ticktick: 'import-file',
       google: 'import-google-file',
+      keep: 'import-keep-file',
       todoist: 'import-todoist-token',
       ics: 'import-ics-file',
       pasted: 'import-pasted-text',
@@ -165,6 +166,7 @@ test('import: the sources, TickTick, pasted Markdown', async ({ browser }) => {
     await expect(sources.getByRole('button')).toHaveText([
       'TickTick',
       'Google Tasks',
+      'Google Keep',
       'Todoist',
       'Calendar tasks (.ics)',
       'Text or Markdown',

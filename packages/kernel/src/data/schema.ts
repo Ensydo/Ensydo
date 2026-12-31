@@ -1427,6 +1427,11 @@ export const ItemFieldsSchema = v.object({
    */
   occurrence: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
   /**
+   * Which note of another app it was imported from (`keep:` and the note's time in Google Keep),
+   * so a second import of the same file leaves it out. A copy doesn't get it.
+   */
+  importedFrom: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(64)))),
+  /**
    * The IDs it had before it was moved to another list (a move makes a copy),
    * oldest first, so links to it still open it (LinkIndex)
    */
@@ -1578,6 +1583,7 @@ export const FIELD_DEFAULTS = {
     assignedBy: null,
     completedBy: null,
     cancelled: false,
+    importedFrom: null,
   },
   section: { deletedAt: null },
   // Not `accent`: missing is the default accent, null the neutral one (picked on purpose).

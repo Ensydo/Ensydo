@@ -1591,6 +1591,139 @@
   "import_google_desc": "On takeout.google.com, deselect all, select Tasks and export. Then choose the zip file you get here, as it is.",
   "import_google_choose": "Choose Google Takeout…",
   "import_not_google": "That doesn't look like a Google Tasks export (the zip from takeout.google.com with Tasks selected).",
+  "import_keep_desc": "On takeout.google.com, deselect all, select Keep and export as a zip. Then choose the zip file you get here, as it is; if Google split it into several, choose them all together.",
+  "import_keep_not": "{name} has no notes from Google Keep in it (the zip from takeout.google.com with Keep selected).",
+  "import_keep_found": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} note found",
+        "countPlural=other": "{count} notes found"
+      }
+    }
+  ],
+  "import_keep_notes": "Notes",
+  "import_keep_checklists": "Checklists",
+  "import_keep_archived": "Archived, into a list of their own",
+  "import_keep_labels": "Labels, kept as tags",
+  "import_keep_pictures": "Pictures",
+  "import_keep_files": "Recordings and other files",
+  "import_keep_go": "Bring them in",
+  "import_keep_adds": "It only adds. Your notes in Keep stay where they are, and what Ensydo already has isn't touched.",
+  "import_keep_left": "What stays out",
+  "import_keep_left_trashed": "In Keep's trash",
+  "import_keep_left_empty": "Notes with nothing in them",
+  "import_keep_left_broken": "Notes that can't be read",
+  "import_keep_left_too_long": "Too long for one note",
+  "import_keep_left_files_off": "Pictures and files: only a server can keep them",
+  "import_keep_left_file_missing": "Pictures and files missing from the export",
+  "import_keep_left_file_too_big": "Pictures and files over the server's limit",
+  "import_keep_left_labels": "Labels after the 20th on a note",
+  "import_keep_left_colours": "Colours of notes",
+  "import_keep_left_formatting": "Bold, headings and the like: the text comes in plain",
+  "import_keep_left_people": "Who a note was shared with: it comes in for you alone",
+  "import_keep_left_reminders": "Reminders: Google leaves out their time",
+  "import_keep_done": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Brought in: {count} note.",
+        "countPlural=other": "Brought in: {count} notes."
+      }
+    }
+  ],
+  "import_keep_already": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} was here already.",
+        "countPlural=other": "{count} were here already."
+      }
+    }
+  ],
+  "import_keep_files_coming": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} picture or file goes up in the background.",
+        "countPlural=other": "{count} pictures and files go up in the background."
+      }
+    }
+  ],
+  "import_keep_files_failed": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} picture or file didn't come in: it can't be read, or there's no room for it. Import the file again to try once more.",
+        "countPlural=other": "{count} pictures and files didn't come in: they can't be read, or there's no room for them. Import the file again to try once more."
+      }
+    }
+  ],
+  "import_keep_progress": [
+    {
+      "declarations": [
+        "input done",
+        "input total",
+        "local totalPlural = total: plural"
+      ],
+      "selectors": [
+        "totalPlural"
+      ],
+      "match": {
+        "totalPlural=one": "{done} of {total} note",
+        "totalPlural=other": "{done} of {total} notes"
+      }
+    }
+  ],
+  "import_keep_files_progress": [
+    {
+      "declarations": [
+        "input done",
+        "input total",
+        "local totalPlural = total: plural"
+      ],
+      "selectors": [
+        "totalPlural"
+      ],
+      "match": {
+        "totalPlural=one": "{done} of {total} picture or file",
+        "totalPlural=other": "{done} of {total} pictures and files"
+      }
+    }
+  ],
+  "import_keep_list": "Google Keep",
+  "import_keep_archive": "Google Keep archive",
+  "import_keep_picture": "Picture",
   "import_todoist_desc": "In Todoist, open Settings → Integrations → Developer, copy your API token and paste it here. This device reads your projects, tasks and comments straight from Todoist; the token is used for this one read and not saved anywhere.",
   "import_todoist_token": "API token",
   "import_todoist_read": "Read from Todoist",

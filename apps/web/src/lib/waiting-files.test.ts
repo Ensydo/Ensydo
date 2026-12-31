@@ -52,7 +52,8 @@ vi.mock('./drawing/editor.svelte', () => ({
 // (Excalidraw's own is in e2e/drawings.spec.ts.)
 vi.mock('./drawing/island', () => ({ merge: (...json: string[]) => json.join('+') }));
 
-const { attachFiles, replacePicture, sendWaitingFiles } = await import('./waiting-files');
+const { attachFiles, attachImported, replacePicture, sendWaitingFiles } =
+  await import('./waiting-files');
 const { openDrawing, sendWaitingDrawings } = await import('./drawing/drawings');
 const { countWaiting, ownerNow, refused } = await import('./waiting');
 
@@ -276,6 +277,59 @@ describe("a new task's files", () => {
     await attachFiles(owner(), [file('scan.txt')]);
     expect(await filesOf(task)).toEqual(['scan.txt']);
     put.mockRestore();
+  });
+});
+
+describe("an import's files (qBqE1nsP)", () => {
+  const at = (i: number) => `2020-09-13T12:26:40.00${i}Z`;
+  const from = (i: number, open: () => Promise<File | null>) => ({
+    owner: owner(),
+    addedAt: at(i),
+    open,
+  });
+
+  it('are opened one at a time, kept, and go up behind that; what fails is counted', async () => {
+    let open = 0;
+    const one = (name: string) => async () => {
+      expect(++open).toBe(1);
+      await Promise.resolve();
+      open--;
+      return file(name);
+    };
+    const told: number[] = [];
+    const failed = await attachImported(
+      [
+        from(0, one('a')),
+        from(1, () => Promise.resolve(null)),
+        from(2, () => Promise.reject(new Error('gone'))),
+        from(3, one('b')),
+      ],
+      (done) => told.push(done),
+    );
+    expect(failed).toBe(2);
+    expect(told).toEqual([1, 2, 3, 4]);
+    await vi.waitFor(async () => expect(await filesOf(task)).toEqual(['a', 'b']));
+    await vi.waitFor(async () => expect(await db.drafts.count()).toBe(0));
+    expect(errors).toEqual([]);
+  });
+
+  it('wait offline, and are not attached twice when they are imported again', async () => {
+    answer = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    const files = [from(0, () => Promise.resolve(file('a')))];
+    expect(await attachImported(files, () => {})).toBe(0);
+    await vi.waitFor(() => expect(said).toHaveLength(1));
+    expect(await attachImported(files, () => {})).toBe(0);
+    expect(await db.drafts.count()).toBe(1);
+    answer = () => {};
+    online();
+    await vi.waitFor(async () => expect(await filesOf(task)).toEqual(['a']));
+    // Imported again from a preview made before it was up
+    await vi.waitFor(async () => expect(await db.drafts.count()).toBe(0));
+    expect(await attachImported(files, () => {})).toBe(0);
+    await vi.waitFor(async () => expect(await db.drafts.count()).toBe(0));
+    expect(await filesOf(task)).toEqual(['a']);
   });
 });
 

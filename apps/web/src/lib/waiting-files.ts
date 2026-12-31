@@ -110,6 +110,40 @@ export async function attachFiles(owner: Owner, files: File[]) {
 }
 
 /**
+ * Attaches the files an import brings to the items it made (qBqE1nsP). There can be hundreds, so one
+ * at a time is opened and kept here, and they go up behind that. `addedAt` is the file's own: the
+ * same in every import, so none comes twice. Returns how many couldn't be opened or kept.
+ */
+export async function attachImported(
+  files: { owner: Owner; addedAt: string; open: () => Promise<File | null> }[],
+  kept: (done: number) => void,
+): Promise<number> {
+  const engine = app.engine;
+  if (!engine) return files.length;
+  const batch = { told: false };
+  let failed = 0;
+  for (const [i, { owner, addedAt, open }] of files.entries()) {
+    // (Logged out, or into another account, meanwhile: the rest isn't this one's.)
+    if (app.engine !== engine) return failed + files.length - i;
+    const key = fileKey(owner.id, addedAt);
+    if (!sending.has(key)) {
+      sending.add(key);
+      try {
+        const file = await open();
+        if (!file) throw new Error('unreadable');
+        await write(key, { w: { owner, addedAt }, file });
+        void deliver(engine, key, { batch });
+      } catch {
+        sending.delete(key);
+        failed++;
+      }
+    }
+    kept(i + 1);
+  }
+  return failed;
+}
+
+/**
  * Puts an edited picture in the original's place, with Undo. Resolves once it's kept here
  * (with no room on the device it's sent from memory); it goes up behind that.
  */
