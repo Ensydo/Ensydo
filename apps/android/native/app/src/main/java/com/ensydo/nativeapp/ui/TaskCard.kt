@@ -145,6 +145,7 @@ import com.ensydo.nativeapp.ui.dates.WhenButtons
 import com.ensydo.nativeapp.ui.dates.WhenButtonsComing
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
+import com.ensydo.nativeapp.ui.dates.WhenPanel
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.CircleSlash
@@ -638,6 +639,8 @@ fun TaskCardOverlay(
     slides: Boolean = true,
     /** Beside the list: something over the list is open, which Back closes first. */
     backOff: Boolean = false,
+    /** A new task's small When picker, over the keyboard: the card makes room for it. */
+    whenPanel: WhenPanel? = null,
     /** The list it's in (or goes to), as Browse names it, and whether that's the Inbox. */
     listName: String,
     inInbox: Boolean,
@@ -946,6 +949,7 @@ fun TaskCardOverlay(
     /** [leaving]: the task goes (Delete; a new one: Esc, nothing added), so the card fades rather than riding back into its row. [add]: a new one's ✓ (else it's kept). [byBack]: from where the back gesture has it. */
     fun close(leaving: Boolean = false, add: Boolean = false, byBack: Boolean = false, then: (() -> Unit)? = null) {
         if (geo.phase == CardPhase.Closing) return
+        whenPanel?.close()
         addLines.add()
         if (geo.beside) {
             // Its place is the list's again at once.
@@ -1462,6 +1466,7 @@ fun TaskCardOverlay(
                 // 1: the content.
                 CompositionLocalProvider(LocalAddLines provides addLines) {
                     CardContent(
+                        titleFocus = whenPanel?.title,
                         geo = geo,
                         isNew = isNew,
                         selectTitle = req.selectTitle,
@@ -1625,8 +1630,11 @@ fun TaskCardOverlay(
             }
             val areaW = if (room != null) room.right - room.left else w
             val colW = room?.column ?: w
-            val bottomLimit = cardBottomLimit(h, max(imeB, geo.heldIme), px)
             val minTop = st + 6f * px
+            whenPanel?.room = h - max(imeB, navInsets.getBottom(this).toFloat()) - minTop
+            whenPanel?.keyboard = imeB
+            val free = cardBottomLimit(h, max(imeB, geo.heldIme), px)
+            val bottomLimit = whenPanel?.cardLimit(free, h, max(imeB, navInsets.getBottom(this).toFloat()), px) ?: free
             val cw = (areaW - 2 * edge).roundToInt()
             geo.innerW = cw
             val maxCard = max(1f, min(0.6f * h, bottomLimit - minTop)).roundToInt()
@@ -1755,6 +1763,8 @@ private fun FlyingTitle(added: PlusPlace, next: PlusPlace, from: () -> Offset) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CardContent(
+    /** What asks for the title's focus from outside the card. */
+    titleFocus: FocusRequester?,
     geo: CardGeo,
     isNew: Boolean,
     selectTitle: Boolean = false,
@@ -1824,7 +1834,7 @@ private fun CardContent(
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
-    val focus = remember { FocusRequester() }
+    val focus = titleFocus ?: remember { FocusRequester() }
     LaunchedEffect(isNew) {
         // (The keyboard comes with the card, not while the + still turns into its row.)
         if (geo.dropped < 0.5f) snapshotFlow { geo.dropped }.first { it >= 0.5f }

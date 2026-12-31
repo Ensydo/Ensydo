@@ -38,9 +38,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -62,10 +64,12 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.PICK_GAP
+import com.ensydo.nativeapp.ui.RowWords
 import com.ensydo.nativeapp.ui.SheetNav
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.joinedShape
 import com.ensydo.nativeapp.ui.rememberHeld
+import com.ensydo.nativeapp.ui.say
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.currentRowWords
 import java.time.LocalDate
@@ -76,7 +80,8 @@ import java.util.Locale
 /**
  * The task card's When picker as a sheet of its own (`DueEditor.svelte`, its bottom sheet), from a
  * chip on the card or a swiped row: the pages of [whenPages], without a menu above them. Every tap
- * is one [WhenEdit], saved at once; the sheet shows what the core's card says back ([model]).
+ * is one [WhenEdit], saved at once; the sheet shows what the core's card says back ([model]). It opens
+ * small, with the quick days; [full]: with everything (from a new task's [WhenPanel]).
  */
 // @feature:tasks.due-date
 @Composable
@@ -87,15 +92,16 @@ fun WhenSheet(
     first: WhenPage,
     onEdit: (WhenEdit) -> Unit,
     onDismiss: () -> Unit,
-    /** Reads a date typed in words (the core's `when_text`); null: no field (the bulk bar's Date). */
+    /** Reads a date typed in words (the core's `when_text`); null: no field. */
     read: (suspend (String) -> WhenReading?)? = null,
     /** Works out the "Add custom…" reminder's wheel (the core's `reminder_other`); null: not offered. */
     other: OtherSource? = null,
+    full: Boolean = false,
 ) {
     val open = visible && model != null
     val held = rememberHeld(open, model)
     EnsydoSheet(visible = open, onDismiss = onDismiss) {
-        if (held != null) WhenContent(held, first, onEdit, onDismiss, Modifier, read, other)
+        if (held != null) WhenContent(held, first, onEdit, onDismiss, Modifier, read, other, full)
     }
 }
 
@@ -109,36 +115,43 @@ internal fun WhenContent(
     modifier: Modifier = Modifier,
     read: (suspend (String) -> WhenReading?)? = null,
     other: OtherSource? = null,
+    full: Boolean = false,
 ) {
-    Column(modifier.testTag("due-editor")) { whenPages(m, first, onEdit, read, other)(SheetNav(null, onDismiss, onDismiss)) }
+    Column(modifier.testTag("due-editor")) { whenPages(m, first, onEdit, read, other, full)(SheetNav(null, onDismiss, onDismiss)) }
 }
 
 /**
  * The start in one tap: a date typed in words ([reader]), whose reading takes the quick days' place
- * and is set by Done or a tap on it, or a quick day. The page stays, and shows what's set.
+ * and is set by Done or a tap on it, or a quick day. That's all of it: [onSet] closes the picker, and
+ * TalkBack says what was set, which has left the screen.
  */
 @Composable
-internal fun TypedAndQuick(m: WhenModel, onEdit: (WhenEdit) -> Unit, reader: (suspend (String) -> WhenReading?)?) {
-    val c = LocalColors.current
+internal fun TypedAndQuick(m: WhenModel, onEdit: (WhenEdit) -> Unit, reader: (suspend (String) -> WhenReading?)?, onSet: () -> Unit) {
+    val view = LocalView.current
+    val res = LocalContext.current.resources
+    val words = currentRowWords()
+    fun set(edit: WhenEdit, name: String) {
+        onEdit(edit)
+        view.say(res.getString(R.string.when_set_to, name))
+        onSet()
+    }
     var typed by rememberSaveable { mutableStateOf("") }
     // The reading with the text it was read from: shown, and set, only while it's the field's.
     var read by remember { mutableStateOf<Pair<String, WhenReading?>?>(null) }
     if (reader != null) {
-        val focus = LocalFocusManager.current
         val readNow by rememberUpdatedState(reader)
         LaunchedEffect(typed) { read = if (typed.isBlank()) null else typed to readNow(typed) }
         val current = read?.takeIf { it.first == typed }
+        val line = current?.second?.let { readingLine(it, words) }
         val apply = {
-            val text = typed
-            if (text.isNotBlank() && read?.first == text && read?.second != null) {
-                onEdit(WhenEdit.Typed(text))
+            if (typed.isNotBlank() && line != null) {
+                set(WhenEdit.Typed(typed), line)
                 typed = ""
-                focus.clearFocus()
             }
         }
         // @feature:tasks.date-picker-type
         TypedField(typed, { typed = it }, invalid = current != null && current.second == null, onDone = apply)
-        if (typed.isNotBlank()) TypedReading(current, apply)
+        if (typed.isNotBlank()) TypedReading(current, line, apply)
     }
     // The quick starts: Today, This Evening, Tomorrow, next Monday.
     if (reader == null || typed.isBlank()) {
@@ -155,8 +168,8 @@ internal fun TypedAndQuick(m: WhenModel, onEdit: (WhenEdit) -> Unit, reader: (su
                 shape = shape,
                 on = q.on,
                 tag = "pick-" + when (q.kind) { "nextWeek" -> "next-week"; else -> q.kind },
-                onClick = { onEdit(WhenEdit.Quick(q.date, q.kind == "evening")) },
-            ) { Ico(icon, if (q.on) c.primaryText else c.mutedForeground, 20.dp) }
+                onClick = { set(WhenEdit.Quick(q.date, q.kind == "evening"), label) },
+            ) { Ico(icon, it, 20.dp) }
         }
     }
 }
@@ -200,19 +213,16 @@ private fun TypedField(text: String, onChange: (String) -> Unit, invalid: Boolea
 
 /**
  * What the typed date reads as ([read]: the text and its reading), in the quick starts' place
- * and at their height (`typedReading`):
- * the start (or This Evening), the repeat and the deadline in a line, which a tap sets; or "No
- * date in that".
+ * and at their height (`typedReading`): its [readingLine], which a tap sets; or "No date in that".
  */
 @Composable
-private fun TypedReading(read: Pair<String, WhenReading?>?, onApply: () -> Unit) {
+private fun TypedReading(read: Pair<String, WhenReading?>?, line: String?, onApply: () -> Unit) {
     val c = LocalColors.current
-    val words = currentRowWords()
     Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().heightIn(min = 56.dp)) {
         // Still being read (a moment): the place stays, empty.
         if (read == null) return@Box
         val reading = read.second
-        if (reading == null) {
+        if (reading == null || line == null) {
             Txt(
                 stringResource(R.string.when_type_none),
                 Type.body,
@@ -220,15 +230,6 @@ private fun TypedReading(read: Pair<String, WhenReading?>?, onApply: () -> Unit)
                 Modifier.align(Alignment.CenterStart).padding(horizontal = 14.dp).testTag("when-typed-none"),
             )
             return@Box
-        }
-        val line = if (reading.someday) {
-            stringResource(R.string.view_someday)
-        } else {
-            listOfNotNull(
-                reading.start?.let { if (reading.evening) stringResource(R.string.this_evening) else words.due(it) },
-                reading.repeat?.let { repeatLabel(it) },
-                reading.deadline?.let { "⚑ ${words.deadline(it, reading.left)}" },
-            ).joinToString(" · ")
         }
         PressBox(
             onClick = onApply,
@@ -246,11 +247,22 @@ private fun TypedReading(read: Pair<String, WhenReading?>?, onApply: () -> Unit)
     }
 }
 
+/** What was read, in a line: the start (or This Evening), the repeat and the deadline. */
+@Composable
+private fun readingLine(reading: WhenReading, words: RowWords): String = if (reading.someday) {
+    stringResource(R.string.view_someday)
+} else {
+    listOfNotNull(
+        reading.start?.let { if (reading.evening) stringResource(R.string.this_evening) else words.due(it) },
+        reading.repeat?.let { repeatLabel(it) },
+        reading.deadline?.let { "⚑ ${words.deadline(it, reading.left)}" },
+    ).joinToString(" · ")
+}
+
 /** The deadline's four quick days. */
 // @feature:tasks.deadline
 @Composable
 internal fun DeadlineQuick(m: WhenModel, onPick: (String) -> Unit) {
-    val c = LocalColors.current
     val locale = locale()
     QuickRow(m.deadlineQuick.size, Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp)) { i, shape ->
         val q = m.deadlineQuick[i]
@@ -263,7 +275,7 @@ internal fun DeadlineQuick(m: WhenModel, onPick: (String) -> Unit) {
         }
         val note = date?.let { if (q.note == "weekday") it.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) else it.format(pattern(locale, "dMMM")) }
         QuickTile(label = label, shape = shape, on = q.on, red = true, tag = "deadline-${q.kind}", onClick = { onPick(q.date) }) {
-            if (note != null) Txt(note, Type.xs, if (q.on) c.onDestructive.copy(alpha = 0.8f) else c.mutedForeground)
+            if (note != null) Txt(note, Type.xs, it)
         }
     }
 }
@@ -285,33 +297,42 @@ private fun QuickRow(count: Int, modifier: Modifier, tile: @Composable RowScope.
     }
 }
 
-/** A quick day: its name and an icon or note; [on] it's what the task has. */
+/** A quick day's colours: its ground, that under a finger, its name and its icon or note. */
+private class TileLook(val fill: Color, val pressed: Color, val label: Color, val extra: Color)
+
+/** How a quick day looks, and how the one the task has does ([on]; a deadline's [red]): only here. */
 @Composable
-private fun RowScope.QuickTile(label: String, shape: Shape, on: Boolean, tag: String, red: Boolean = false, onClick: () -> Unit, extra: @Composable () -> Unit) {
+private fun tileLook(on: Boolean, red: Boolean): TileLook {
     val c = LocalColors.current
-    val fill = when {
-        on && red -> c.destructive
-        on -> c.accent
-        else -> c.item
+    return when {
+        on && red -> TileLook(c.destructive, c.destructive, c.onDestructive, c.onDestructive.copy(alpha = 0.8f))
+        on -> TileLook(c.accent, c.accent, c.foreground, c.primaryText)
+        else -> TileLook(c.item, c.accent, c.foreground, c.mutedForeground)
     }
+}
+
+/** A quick day: its name and an icon or note ([extra], in the colour it gets); [on] it's what the task has. */
+@Composable
+private fun RowScope.QuickTile(label: String, shape: Shape, on: Boolean, tag: String, red: Boolean = false, onClick: () -> Unit, extra: @Composable (Color) -> Unit) {
+    val look = tileLook(on, red)
     PressBox(
         onClick = onClick,
         modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 56.dp).semantics { selected = on }.testTag(tag),
         shape = shape,
-        fill = fill,
-        pressed = if (on && red) fill else c.accent,
+        fill = look.fill,
+        pressed = look.pressed,
     ) {
         Column(Modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (!red) extra()
+            if (!red) extra(look.extra)
             // Smaller letters rather than a cut day ("Tomorr…") at a large text size.
             BasicText(
                 label,
                 Modifier.padding(horizontal = 4.dp),
-                style = Type.meta.copy(color = if (on && red) c.onDestructive else c.foreground),
+                style = Type.meta.copy(color = look.label),
                 maxLines = 1,
                 autoSize = TextAutoSize.StepBased(minFontSize = TextSizes.textTiny, maxFontSize = Type.meta.fontSize, stepSize = 0.5.sp),
             )
-            if (red) extra()
+            if (red) extra(look.extra)
         }
     }
 }

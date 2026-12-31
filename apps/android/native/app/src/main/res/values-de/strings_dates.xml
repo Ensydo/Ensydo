@@ -13,6 +13,8 @@
     <string name="action_done">Fertig</string>
     <string name="action_back">Zurück</string>
     <!-- Native only -->
+    <string name="when_more">Datum, Uhrzeit, Wiederholung…</string>
+    <string name="when_set_to">Gesetzt: %s</string>
     <string name="make_routine">Als Routine anlegen</string>
     <string name="repeat_never">Nie</string>
     <string name="repeat_unit_day">Tag</string>
