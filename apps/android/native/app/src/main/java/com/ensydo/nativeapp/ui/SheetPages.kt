@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,6 +48,9 @@ import kotlinx.coroutines.launch
 
 /** How far a back gesture held at its end pulls the page aside: it peeks at the one under it, letting go finishes it. */
 private const val PEEK = 0.4f
+
+/** Whether the page around is still one of its sheet's: false while it slides off, on the way back. */
+internal val LocalPageStays = staticCompositionLocalOf { { true } }
 
 /**
  * A sheet's pages, one at a time: [stack] is where it is, the sheet's first page to the one shown.
@@ -199,7 +204,10 @@ fun <P : Enum<P>> SheetPages(
         },
     ) { s ->
         kept.SaveableStateProvider(key(s)) {
-            Column((if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).then(style?.takeIf { it.slides }?.let { Modifier.slidden(slid, s, it, fill) } ?: Modifier.background(fill))) { page(s.last()) }
+            Column((if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).then(style?.takeIf { it.slides }?.let { Modifier.slidden(slid, s, it, fill) } ?: Modifier.background(fill))) {
+                val stays = remember(s) { { now.size >= s.size && now.take(s.size) == s } }
+                CompositionLocalProvider(LocalPageStays provides stays) { page(s.last()) }
+            }
         }
     }
 }
