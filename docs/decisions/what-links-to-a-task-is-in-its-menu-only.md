@@ -1,7 +1,8 @@
 # What links to a task is in its ⋯ menu only
 
 - **Decision (dWSuNya2, 31 December 2026).** The tasks and notes that link to a task or note are a
-  list behind one entry of its ⋯ menu, **Mentioned in (n)** under More. Nothing about them is on
+  list behind one entry of its ⋯ menu, **Mentioned in (n)** under More (on the iPhone, whose menu
+  has no More, after Copy link). Nothing about them is on
   the task itself, in rows or in the notes list.
 
   **Why:** the owner's words: "could we hide 8 behind a 3-dot menu more item? i don't want it front
