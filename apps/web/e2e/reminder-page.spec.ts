@@ -106,7 +106,7 @@ test('a reminder that keeps asking: off by default, on with how often, there aga
   // Nothing to repeat without a reminder.
   await expect(menu.getByTestId('reminders-start')).toBeVisible();
   await expect(ask).toHaveCount(0);
-  await menu.getByRole('button', { name: '10 min', exact: true }).click();
+  await menu.getByRole('button', { name: '15 min', exact: true }).click();
   await expect(on).not.toBeChecked();
   const often = ask.getByRole('group', { name: 'How often' });
   await expect(often).toHaveCount(0);
