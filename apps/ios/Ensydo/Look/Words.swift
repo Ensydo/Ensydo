@@ -340,6 +340,7 @@ enum Words {
       )
     case "comment_gone":
       String(localized: "This comment couldn’t be found. Nothing was changed.")
+    case "comment_unsaved": String(localized: "Your last change wasn’t saved.")
     case "shared_unreadable": String(localized: "What you shared couldn’t be read.")
     case "shared_kept":
       String(localized: "Something you shared couldn’t be added. Ensydo tries again later.")
