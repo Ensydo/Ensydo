@@ -54,7 +54,15 @@ export class Ledger {
    * lost by it. Only those boxes and lines may be: `boxesTwice` has them from then on.
    */
   readonly turned = new Map<string, Set<string>>();
+  /** …of them, who turned it into text */
+  readonly madeText = new Map<string, Set<string>>();
   readonly boxesTwice = new Set<string>();
+  /**
+   * Words of a line one wrote on in while another turned the checklist into text: its new words go
+   * beside its old box (docs/decisions/a-late-checklist-line-goes-into-the-notes.md). They may stay
+   * there more than once from then on, but only while each of those boxes says something else.
+   */
+  readonly besideOld = new Set<string>();
   /**
    * Lines whose deletion was taken back. Where the checklist was made text and one again meanwhile
    * on another device, its line there is one of its own: there twice then, rather than not at all.
@@ -82,8 +90,13 @@ export class Ledger {
     this.did.push(line);
     console.log(`  ${line}`);
   }
-  turns(task: string, by: string) {
+  turns(task: string, by: string, to: 'text' | 'checklist') {
     this.turned.set(task, (this.turned.get(task) ?? new Set()).add(by));
+    if (to === 'text') this.madeText.set(task, (this.madeText.get(task) ?? new Set()).add(by));
+  }
+  /** Another round begins: what was done at once in the last one is over */
+  nextRound() {
+    for (const was of [this.movers, this.turned, this.madeText, this.wroteOn]) was.clear();
   }
   wrote(word: string, by: string, what: string, task: string) {
     const at = new Date().toISOString().slice(14, 23);
@@ -321,7 +334,7 @@ export class RandomHand {
     const toggle = this.#detail.getByTestId('checklist-toggle');
     const was = await toggle.getAttribute('aria-pressed', { timeout: PRESS });
     this.#told(`checklist ${was === 'true' ? 'off' : 'on'} (${task})`);
-    this.#ledger.turns(task, this.name);
+    this.#ledger.turns(task, this.name, was === 'true' ? 'text' : 'checklist');
     await this.#press(toggle);
   };
 
@@ -329,7 +342,7 @@ export class RandomHand {
     const task = await this.#asTask();
     const add = this.#detail.getByTestId('checklist-add');
     if (!(await add.count())) {
-      this.#ledger.turns(task, this.name);
+      this.#ledger.turns(task, this.name, 'checklist');
       await this.#press(this.#detail.getByTestId('checklist-toggle'));
     }
     await add.focus({ timeout: PRESS });
@@ -795,8 +808,24 @@ export function wrong(all: HeldBy[], ledger: Ledger, spaces: Set<string>): strin
     const notes = String(f.body ?? '').split('\n');
     const box = /^\s*[-*+]\s+\[[ xX]\]/;
     const plain = count([String(f.title ?? ''), ...notes.filter((l) => !box.test(l))]);
-    const turned = ledger.turned.get(String(f.title ?? '').split(' ')[0]!)?.size ?? 0;
+    const task = String(f.title ?? '').split(' ')[0]!;
+    const turned = ledger.turned.get(task)?.size ?? 0;
+    const madeText = [...(ledger.madeText.get(task) ?? [])];
+    const boxes = [
+      ...notes.filter((l) => box.test(l)).map((l) => l.replace(box, '')),
+      ...lines,
+    ].map((l) => wordsIn(l).join(' '));
+    /** Whether a word is there only as one line's old and new words: each box says something else */
+    const oldAndNew = (w: string, n: number) => {
+      const having = boxes.filter((l) => l.split(' ').includes(w));
+      const first = having[0]?.split(' ')[0] ?? '';
+      if (having.some((l) => l.split(' ')[0] !== first) || new Set(having).size < n) return false;
+      const wrote = [...(ledger.wroteOn.get(first) ?? [])];
+      if (wrote.some((by) => madeText.some((other) => other !== by))) ledger.besideOld.add(w);
+      return ledger.besideOld.has(w);
+    };
     for (const [w, n] of count([String(f.title ?? ''), ...notes, ...lines])) {
+      if (n > 1 && !plain.has(w) && oldAndNew(w, n)) continue;
       if (n > 1 && (turned > 1 || ledger.takenBack.has(w)) && !plain.has(w))
         ledger.boxesTwice.add(w);
       if (n > 1 && !(ledger.boxesTwice.has(w) && !plain.has(w)))
