@@ -775,6 +775,12 @@ html
   > :is([data-testid='area-name'], div) {
   padding-inline-start: round(0.5rem, 1px);
 }
+/* The developer switch "Sidebar: indent an area's lists" (VwWMHI3u): a list's icon starts under its
+   area's name, one icon and one gap further in; the row's own ground stays full width, as the
+   Android app's Browse has it (BrowseEdge.STEP). */
+html [data-lists-step] [data-sidebar='menu-button'] {
+  padding-inline-start: calc(2 * round(0.5rem, 1px) + round(up, 1rem, 2px));
+}
 html
   :is([data-slot='sidebar-container'][data-probe='sidebar'], [data-rd-col='browse'])
   [data-testid='area']

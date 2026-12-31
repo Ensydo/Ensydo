@@ -32,6 +32,7 @@
   import { calmPlugins } from '#lib/dnd.js';
   import type { Component, Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
+  import { listsStepFlag } from '#lib/dev-flags.svelte.js';
   import { VIEW_COLOURS } from '#lib/lists.js';
   import { touchOnly } from '#lib/pointer.js';
   import { groupKeys, showsAreas, sidebarAreas } from '#lib/areas.svelte.js';
@@ -593,11 +594,13 @@
       {/if}
     {/if}
     {#if !headings || !isFolded(g.key)}
-      <!-- Under a heading, an area's lists are indented in the drawer. -->
+      <!-- Under a heading, an area's lists are indented in the drawer; with the developer switch
+           a list's icon starts under its area's name everywhere (redesign.css, data-lists-step). -->
       <Sidebar.Menu
         aria-label={(headings && g.area?.name) || m.nav_lists()}
         class={headings && !flush ? 'pl-3' : undefined}
         data-testid="area-lists"
+        data-lists-step={(headings && listsStepFlag.on()) || undefined}
         data-area={g.key}
         data-open-lists={holdsOpen(g) || undefined}
       >
