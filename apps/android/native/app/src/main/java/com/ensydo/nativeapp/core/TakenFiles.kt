@@ -310,6 +310,10 @@ class TakenFiles(dirOf: () -> File) {
          */
         fun dirOf(context: android.content.Context) = File(context.applicationContext.filesDir, "taken")
 
+        // @feature:import.google-keep
+        /** In the folder: a Google Keep import is under way (`KeepOpen`). */
+        fun importOpen(context: android.content.Context) = File(dirOf(context), ".importing")
+
         private val minute = DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.ROOT)
 
         /** "Photo 2026-10-29 14.05.jpg": sorts by date, as the Android app's scans are named. */

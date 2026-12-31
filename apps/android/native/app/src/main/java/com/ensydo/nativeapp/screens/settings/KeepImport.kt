@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -40,6 +41,8 @@ fun KeepImportPage(keep: KeepImporter, run: ImportRun, onOpenList: (String) -> U
     val state by keep.state.collectAsState()
     val running by run.running.collectAsState()
     val ended by run.ended.collectAsState()
+    val cutOff by run.cutOff.collectAsState()
+    LaunchedEffect(run) { run.lookForCutOff() }
     KeepImportSection(
         state,
         running,
@@ -47,6 +50,7 @@ fun KeepImportPage(keep: KeepImporter, run: ImportRun, onOpenList: (String) -> U
         onPick = { pick.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/json", "application/octet-stream")) },
         onImport = keep::import,
         onOpenList = onOpenList,
+        cutOff = cutOff,
     )
 }
 
@@ -54,15 +58,16 @@ fun KeepImportPage(keep: KeepImporter, run: ImportRun, onOpenList: (String) -> U
  * Google Keep (KeepImport.svelte): the Takeout's row with its button; what couldn't be read; how
  * the last import ended or how far this one is; what was found, with Bring them in; and what stays
  * out, with why. What stays out is still there once the notes are in, with Open the list. Only the
- * next step's button is the main one.
+ * next step's button is the main one. [cutOff]: the last import didn't finish, said until a file is picked.
  */
 // @feature:import.google-keep
 @Composable
-fun KeepImportSection(state: KeepState, running: ImportRunning?, ended: ImportEnded?, onPick: () -> Unit, onImport: () -> Unit, onOpenList: (String) -> Unit) {
+fun KeepImportSection(state: KeepState, running: ImportRunning?, ended: ImportEnded?, onPick: () -> Unit, onImport: () -> Unit, onOpenList: (String) -> Unit, cutOff: Boolean = false) {
     val c = LocalColors.current
     val busy = running != null || state.reading
     Column(Modifier.testTag("$TAG-page"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Group("Google Keep", modifier = Modifier.testTag(TAG)) {
+        val unfinished = cutOff && !busy && ended == null && state.found == null
+        Group("Google Keep", note = if (unfinished) stringResource(R.string.import_keep_cut_off) else null, modifier = Modifier.testTag(TAG)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Txt(stringResource(R.string.import_file), Type.rowMedium, c.foreground)
