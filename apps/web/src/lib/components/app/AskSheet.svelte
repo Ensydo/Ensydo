@@ -27,6 +27,7 @@
   import { lookForVoice, voice } from '#lib/voice.svelte.js';
   import { touchOnly } from '#lib/pointer.js';
   import BottomSheet from './BottomSheet.svelte';
+  import { PHONE } from '#lib/breakpoints.js';
 
   /**
    * Ask (cNWkU9Bm; behind the `ask` developer flag until the AI plan's last step): a
@@ -35,7 +36,7 @@
    * dialog on desktops (as Send feedback). The first request to a place asks first (the consent
    * part, in the sheet); without a model it shows the way to set one up.
    */
-  const phone = new MediaQuery('(max-width: 639px)', false);
+  const phone = new MediaQuery(PHONE, false);
   const ws = getWorkspace();
   const session = new AskSession(ws);
   let text = $state('');

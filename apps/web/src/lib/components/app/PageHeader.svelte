@@ -33,6 +33,7 @@
   import * as Popover from '#lib/components/ui/popover/index.js';
   import { intlLocale, m } from '#lib/i18n.js';
   import { tips } from '#lib/tips.svelte.js';
+  import { FEW_WORDS } from '#lib/breakpoints.js';
   import { remPx } from '#lib/root-style.js';
   import { colorBg, colorHeading, colorText, VIEW_COLOURS } from '#lib/lists.js';
   import { listChrome } from '#lib/list-chrome.svelte.js';
@@ -295,7 +296,10 @@
         if (scrollWidth > clientWidth) {
           // (Sizes as shown: the phone's font size zooms a px size by fontScale(), kit.css.)
           const shown = parseFloat(getComputedStyle(h1).fontSize);
-          const least = (shown * TITLE_PX.min) / TITLE_PX.max;
+          // (Large text on a phone: down to the text's own size, or two letters were left of it.)
+          const least = matchMedia(FEW_WORDS).matches
+            ? remPx()
+            : (shown * TITLE_PX.min) / TITLE_PX.max;
           const px = Math.max(least, Math.floor((shown * clientWidth) / scrollWidth));
           h1.style.fontSize = `${px / fontScale()}px`;
         }
@@ -623,7 +627,8 @@
        board at the pane's (9iXwWru1). Phones: the row is the bar's height whatever the pointer, so
        the title doesn't move the list's top off a whole pixel (layout.spec "whole pixels at rest", YizmQ0qO). -->
   <div class={['flex min-w-0 flex-1 gap-2', phone ? 'min-h-11 items-center' : 'items-start']}>
-    <span class="flex h-8 shrink-0 items-center empty:hidden">
+    <!-- (Large text on a phone, max-xs: the name gets its room.) -->
+    <span class="flex h-8 shrink-0 items-center empty:hidden max-xs:hidden">
       {#if list}
         <!-- The Inbox in its blue, as in the sidebar (mIJg0EZv). -->
         <ListIcon {list} class={list.inbox && !list.color ? 'size-6 text-inbox' : 'size-6'} />
@@ -971,7 +976,7 @@
          0.5rem gap), and past the sidebar's button where there is one (SidebarButton: 640–767
          px; on phones the line was shifted by its width, nBrV7WgH). -->
     <p
-      class="text-muted-foreground -mt-2 basis-full ps-8 text-xs sm:max-md:ps-16 md:-mt-1"
+      class="text-muted-foreground -mt-2 basis-full ps-8 text-xs max-xs:ps-0 sm:max-md:ps-16 md:-mt-1"
       data-testid="today-date"
     >
       {new Date(`${today}T12:00`).toLocaleDateString(intlLocale(), {
@@ -984,7 +989,7 @@
   {#if !list && !tag && !saved && SUBTITLES[current ?? '']}
     <!-- What the page is, as a list's description is for a list: under the title, like Today's date. -->
     <p
-      class="text-muted-foreground -mt-2 basis-full ps-8 text-xs sm:max-md:ps-16 md:-mt-1"
+      class="text-muted-foreground -mt-2 basis-full ps-8 text-xs max-xs:ps-0 sm:max-md:ps-16 md:-mt-1"
       data-testid="view-subtitle"
     >
       {SUBTITLES[current ?? '']}

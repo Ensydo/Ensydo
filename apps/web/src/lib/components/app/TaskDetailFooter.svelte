@@ -637,7 +637,7 @@
        the card's edge; the fill shows under the pointer or a press. One line: the names shorten,
        the tile and ⌄ stay. -->
   {@const cls = cn(
-    'min-w-0 shrink',
+    'min-w-0 shrink max-xs:basis-full max-xs:justify-start',
     chip(p.touch),
     'shrink flex-nowrap whitespace-nowrap bg-transparent rounded-control h-auto py-1 gap-2.5',
     p.touch ? '-ms-3' : '-ms-2.5',
@@ -867,10 +867,11 @@
   >
     {@render chips()}
     <!-- The band (fIfRS3I6): where it is, then the actions, on one line that never wraps (the
-         list's and the section's names shorten to fit), on a shade of its own out to the card's
+         list's and the section's names shorten to fit; large text on a phone, max-xs: the place on
+         a line of its own), on a shade of its own out to the card's
          edges (its ::before reaches past its sides and bottom: `bandBox`). -->
     <div
-      class="flex min-w-0 flex-nowrap items-center gap-1.5"
+      class="flex min-w-0 flex-nowrap items-center gap-1.5 max-xs:flex-wrap"
       style={bandBox}
       bind:this={bandEl}
       data-place-band

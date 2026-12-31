@@ -129,7 +129,7 @@ html[data-islands]:not([data-glass-phone]) [data-sidebar-handle] {
 }
 /* The list starts a gap after the island. (Desktop only also before lib/glass.ts has marked a
    phone: its first frame put the page 20 px in, link-start.spec.) */
-@media (min-width: 768px) {
+@media (min-width: 48rem) {
   html[data-islands]:not([data-glass-phone]) [data-slot='sidebar-inset'] {
     margin-inline-start: calc(2 * var(--island-inset));
   }
