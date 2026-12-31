@@ -134,7 +134,8 @@ struct ListPage: View {
   }
 
   private var rows: some View {
-    List {
+    let _ = Stir.drew("the list")
+    return List {
       let list = model.shown.model
       PageEdge(Jump.top)
       if root { InvitationCard { joined($0) } }

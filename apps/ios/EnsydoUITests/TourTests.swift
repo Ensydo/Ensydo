@@ -1772,26 +1772,32 @@ nonisolated final class TourTests: XCTestCase {
     let env = ProcessInfo.processInfo.environment
     let mode = env["ATLIFT"] ?? "NO"
     var lost = 0
-    let turns = 6
+    let turns = Int(env["TIMES"] ?? "") ?? 6
+    let first = Double(env["FIRST"] ?? "") ?? 0.5
     for turn in 0..<turns {
-      let app = launch("-demo", "YES", "-list", "Groceries", "-atlift", mode)
+      let app = launch("-demo", "YES", "-list", "Groceries", "-atlift", mode, "-noear", env["NOEAR"] ?? "NO")
       let row = app.descendants(matching: .any)["open Oat milk"].firstMatch
       see(row, "the list")
       let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
       let before = Touch.all.count
       start.press(
-        forDuration: 0.5, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 169)),
+        forDuration: first, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 169)),
         withVelocity: .slow, thenHoldForDuration: 6)
       look(0.6)
       let touch = Touch.all.dropFirst(before).last
       Touch.tell("lift \(turn), at lift \(mode)", touch)
-      if touch?.carried == nil {
+      look(1.5)
+      let landed = app.buttons["check Oat milk"].frame.minY > app.buttons["check Basil"].frame.minY
+      // The data's change is itself another order.
+      if touch?.carried == nil || (!landed && mode != "data") {
         lost += 1
-        print(" | NEVER CARRIED at \(Date.now)")
+        print(" | FAILED at \(Date.now): carried \(touch?.carried != nil), landed \(landed)")
         for line in touch?.by ?? [] { print(" |   \(line)") }
       }
     }
-    print(" | TOTAL at lift \(mode), load \(env["LOAD"] ?? "0"): \(lost) of \(turns) never carried")
+    print(
+      " | TOTAL at lift \(mode), without listener \(env["NOEAR"] ?? "NO"), first move \(first),"
+        + " load \(env["LOAD"] ?? "0"): \(lost) of \(turns) failed")
   }
 
   /// TRIAL, never to land: quick taps in the plus's menu, as testHoldingAdd's, each in a new start.

@@ -1,6 +1,7 @@
 import QuartzCore
 import SwiftUI
 import UIKit
+import os
 
 extension View {
   /// `-touches YES`, for the tests and in the simulator only: what became of each touch, in
@@ -30,7 +31,14 @@ extension View {
 enum Stir {
   /// TRIAL: when the plus was drawn again.
   static var drawn: [(what: String, at: Double)] = []
-  static func drew(_ what: String) { drawn.append((what, CACurrentMediaTime())) }
+  static func drew(_ what: String) {
+    drawn.append((what, CACurrentMediaTime()))
+    say("drawn \(what)")
+  }
+  /// By iOS's own clock, beside what it says about a drag.
+  static func say(_ what: String) {
+    Logger(subsystem: "ensydo.trial", category: "drag").notice("TRIAL \(what, privacy: .public)")
+  }
   static var down = false
 
   /// TRIAL: who tells an open menu of new lines.
@@ -160,6 +168,7 @@ enum Stir {
         guard let at = log.indices.last else { return }
         Stir.down = false
         if lifted { Stir.lifted() }
+        Stir.say(lifted ? "LIFTED" : "let go")
         if lifted { log[at].lifted = CACurrentMediaTime() } else { log[at].up = touch.timestamp }
         var by: [String] = []
         by.append("what it was on is still in a window: \(touch.view?.window != nil)")

@@ -309,16 +309,23 @@ go() {
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
     -only-testing:EnsydoUITests/TourTests/"$1" 2>&1 | tee -a "$out/tests.log" | grep " | \|error:\|Test Case.*\(passed\|failed\)" || true
 }
-lift() { # <what happens at the lift> <busy loops>
+n=0
+lift() { # <what happens at the lift> <busy loops> <without the listener> <times> <first move>
   local busy=() i
   for ((i = 0; i < $2; i++)); do yes >/dev/null & busy+=($!); done
-  go testTrialLift TEST_RUNNER_ATLIFT="$1" TEST_RUNNER_LOAD="$2"
+  go testTrialLift TEST_RUNNER_ATLIFT="$1" TEST_RUNNER_LOAD="$2" \
+    TEST_RUNNER_NOEAR="$3" TEST_RUNNER_TIMES="$4" TEST_RUNNER_FIRST="$5"
+  n=$((n + 1))
   [ "$2" = 0 ] || kill "${busy[@]}" || true
   perl -e 'alarm 120; exec @ARGV' xcrun simctl spawn "$sim" log show --last 8m --info --debug --style compact \
     --predicate 'process == "druid" OR ((process == "Ensydo" OR process == "SpringBoard") AND (category CONTAINS[c] "drag" OR subsystem CONTAINS[c] "drag"))' \
-    >"$out/drag-$1-$2.txt" 2>&1 || true
+    >"$out/drag-$n-$1-$2-$3.txt" 2>&1 || true
 }
-lift NO 0; lift rows 0; lift data 0; lift block 0; lift NO 6; lift rows 6
+for load in 0 4; do
+  lift NO $load NO 8 0.5; lift NO $load YES 8 0.5
+  lift rows $load NO 4 0.5; lift data $load NO 4 0.5; lift block $load NO 3 0.5
+  lift NO $load NO 4 1.1
+done
 kill -INT "$video" || true; sleep 5
 exit 0
 if [ "$part" != pictures ]; then
