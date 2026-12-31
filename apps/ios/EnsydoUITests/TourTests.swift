@@ -1518,7 +1518,7 @@ nonisolated final class TourTests: XCTestCase {
     see(add, "the new task")
     look(1)
     add.tap()
-    let row = app.any("open How to stop a dripping tap")
+    let row = app.any("open [How to stop a dripping tap](http://localhost:1/)")
     see(row, "its row")
     look(2)
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
