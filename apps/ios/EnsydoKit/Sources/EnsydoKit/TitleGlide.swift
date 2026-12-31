@@ -18,6 +18,8 @@ public struct TitleGlide: Equatable, Sendable {
   /// A button in the bar, and the room between it and the name.
   static let button: CGFloat = 44
   static let gap: CGFloat = 8
+  /// Where the bar's first button stands.
+  static let margin: CGFloat = 16
 
   /// From the middle of the row to the middle of the bar.
   public let way: CGFloat
@@ -29,23 +31,28 @@ public struct TitleGlide: Equatable, Sendable {
   public let small: CGFloat
   /// Half the height of its letters, at full size.
   let half: CGFloat
+  /// How much sooner it's sideways and small than up: the farther it ends, the more.
+  private var haste: CGFloat = 3
 
+  /// `lead`: what the window's own buttons take where the bar begins, on an iPad. The back button
+  /// stands after them.
   public init(
-    way: CGFloat, back: Bool, size: CGFloat, small: CGFloat, side: CGFloat = 16
+    way: CGFloat, back: Bool, size: CGFloat, small: CGFloat, side: CGFloat = 16, lead: CGFloat = 0
   ) {
     self.way = max(way, 1)
     self.side = side
-    end = back ? side + Self.button + Self.gap : side
+    end = max(side, Self.margin + lead) + (back ? Self.button + Self.gap : 0)
     self.small = min(1, small / size)
     half = size * 0.42
+    while haste < 12, !passes(haste) { haste += 0.5 }
   }
 
   /// Pulled down past the top it goes along too.
-  public func at(_ scrolled: CGFloat) -> Spot { at(scrolled, haste: 3) }
+  public func at(_ scrolled: CGFloat) -> Spot { at(scrolled, haste: haste) }
 
   private func at(_ scrolled: CGFloat, haste: CGFloat) -> Spot {
     let t = min(max(scrolled / way, 0), 1)
-    // Sideways and smaller at first, so that it's past the back button before it's beside it.
+    // Sideways and smaller at first, to be past the buttons before it's beside them.
     let q = 1 - pow(1 - t, haste)
     return Spot(x: side + (end - side) * q, y: -min(scrolled, way), scale: 1 - (1 - small) * q)
   }
@@ -63,9 +70,21 @@ public struct TitleGlide: Equatable, Sendable {
   ) -> Spot {
     guard tools > 0, width > 0 else { return at(scrolled) }
     let left = page - side - tools - Self.gap
-    var haste: CGFloat = 3
+    var haste = haste
     while haste < 12, !clears(width, left: left, haste: haste) { haste += 0.5 }
     return at(scrolled, haste: haste)
+  }
+
+  /// Whether its upper left corner stays off the round button it ends beside.
+  private func passes(_ haste: CGFloat) -> Bool {
+    guard end > side else { return true }
+    let r = Self.button / 2
+    return (0...40).allSatisfy { step in
+      let spot = at(way * CGFloat(step) / 40, haste: haste)
+      let x = spot.x - (end - Self.gap - r)
+      let y = max(0, way + spot.y - half * spot.scale)
+      return y > r + 2 || x > 0 && (x * x + y * y).squareRoot() > r + 2
+    }
   }
 
   private func clears(_ width: CGFloat, left: CGFloat, haste: CGFloat) -> Bool {
