@@ -8,7 +8,9 @@ mod words;
 
 pub use words::{WordList, Words, word_list};
 
-use crate::matching::fold;
+use unicode_normalization::char::{canonical_combining_class, decompose_canonical};
+
+use crate::matching::letter;
 
 /// A group of a shop: its key as stored (`SectionFields.group`), and its name in both of the
 /// app's languages.
@@ -325,6 +327,29 @@ const KEPT: &[&str] = &[
     "eingelegte",
     "pickled",
 ];
+
+/// `text` in lower case, without accents, ß as ss, ä as a. Not search's
+/// [`fold`](crate::matching::fold): that takes compatibility characters apart too, whose tables
+/// are 48 KB in a build that has no search.
+fn fold(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut put = |c: char| match letter(c) {
+        Some(s) => out.push_str(s),
+        None => out.push(c),
+    };
+    for c in text.chars() {
+        if c.is_ascii() {
+            put(c.to_ascii_lowercase());
+        } else {
+            decompose_canonical(c, |d| {
+                if canonical_combining_class(d) == 0 {
+                    d.to_lowercase().for_each(&mut put);
+                }
+            });
+        }
+    }
+    out
+}
 
 /// `text` as the lookup compares it: lower case, without accents, an umlaut as its vowel however
 /// it's written (ä and ae, ö and oe, ü and ue), ß as ss.

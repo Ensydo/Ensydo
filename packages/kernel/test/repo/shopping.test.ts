@@ -395,6 +395,37 @@ describe('turning it on and off', () => {
   });
 });
 
+describe('before the words are loaded', () => {
+  it('an item added has no section, and is sorted once they are', async () => {
+    const { a, device, list } = await world();
+    await turnOnShopping(a, list);
+    await a.sync();
+    const b = await device({ old: true });
+    await b.sync();
+    await createItem(b, list, { title: 'Milk', order: 'a0', section: null });
+    expect((await shown(b, list)).none).toEqual(['Milk']);
+    setShoppingWords(b, WORDS, false);
+    expect(await sortShopping(b, list)).toBe(1);
+    expect(await groupsOf(b, list)).toEqual({ Dairy: ['Milk'] });
+  });
+});
+
+describe('its icon', () => {
+  it('is a cart until it has one of its own', async () => {
+    const { a, list } = await world();
+    const icon = async () =>
+      project(await a.storage.all()).lists.find((l) => l.id === list)?.icon ?? null;
+    expect(await icon()).toBe(null);
+    await turnOnShopping(a, list);
+    expect(await icon()).toBe('lucide:shopping-cart');
+    await updateList(a, list, { icon: 'emoji:🥕' });
+    expect(await icon()).toBe('emoji:🥕');
+    await updateList(a, list, { icon: null });
+    await turnOffShopping(a, list);
+    expect(await icon()).toBe(null);
+  });
+});
+
 describe('often bought', () => {
   it('is what was ticked here on two days or more and is not on the list', async () => {
     const { a, clock, list, add } = await world();
