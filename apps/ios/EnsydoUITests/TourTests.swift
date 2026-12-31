@@ -1723,7 +1723,7 @@ nonisolated final class TourTests: XCTestCase {
     let env = ProcessInfo.processInfo.environment
     let app = launch(
       "-demo", "YES", "-list", "Groceries", "-heldrows", env["HELD"] ?? "NO", "-plusway",
-      env["HELD"] == "YES" ? "asisheld" : "asis")
+      env["HELD"] == "YES" ? "asisheld" : "asis", "-noear", env["NOEAR"] ?? "NO")
     let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     func spot(_ frame: CGRect) -> XCUICoordinate {
       home.coordinate(withNormalizedOffset: .zero)
@@ -1764,7 +1764,7 @@ nonisolated final class TourTests: XCTestCase {
       }
       look(0.7)
     }
-    print(" | TOTAL \(env["ON"] ?? "row") held \(env["HELD"] ?? "NO"): \(lost) of \(taps) lost")
+    print(" | TOTAL \(env["ON"] ?? "row") held \(env["HELD"] ?? "NO") without listener \(env["NOEAR"] ?? "NO"): \(lost) of \(taps) lost")
   }
 
   /// TRIAL, never to land: quick taps in the plus's menu, as testHoldingAdd's, each in a new start.
