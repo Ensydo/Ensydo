@@ -20,6 +20,7 @@ import com.ensydo.app.TodayWidget.Companion.later
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.core.MoveGate
+import com.ensydo.nativeapp.lock.AppLock
 import com.ensydo.nativeapp.reminders.PendingActions
 import com.ensydo.nativeapp.ui.EnsydoColors
 import com.ensydo.nativeapp.ui.Icons
@@ -61,8 +62,8 @@ class ListWidget : AppWidgetProvider() {
         }
     }
 
-    /** What one shows now: null [place], none was chosen; null [glance], nobody signed in or nothing worked out yet. */
-    internal class Shown(val place: GlancePlace?, val glance: ListGlance?, val items: List<WidgetItem>)
+    /** What one shows now; null [place], none was chosen; null [glance], nobody signed in, nothing worked out yet, or the app's lock keeps it out ([locked]). */
+    internal class Shown(val place: GlancePlace?, val glance: ListGlance?, val items: List<WidgetItem>, val locked: Boolean = false)
 
     companion object {
         /** Before the widgets' ids, for the intents only one of them has (the Today widget's have small numbers). */
@@ -73,6 +74,8 @@ class ListWidget : AppWidgetProvider() {
 
         internal fun shown(c: Context, widget: Int): Shown {
             val place = WidgetPlaces.of(c, widget)
+            // (No name, icon or count either, and not whether the list is still there.)
+            if (AppLock.of(c).hidesTasks()) return Shown(place, null, emptyList(), locked = true)
             val glance = place?.let { GlanceBook.load(c, it) }
             return Shown(place, glance, glance?.on(LocalDate.now().toString(), PendingActions.done(c)).orEmpty())
         }
@@ -92,6 +95,7 @@ class ListWidget : AppWidgetProvider() {
                 // The old app's data is on its way (MoveGate): nobody has to log in for it.
                 !MoveGate.settled(c) -> ""
                 GlanceBook.signedIn(c) == null -> l.getString(R.string.open_to_log_in)
+                shown.locked -> l.getString(R.string.app_lock_locked)
                 place == null -> l.getString(R.string.widget_choose)
                 gone -> l.getString(R.string.widget_gone)
                 glance != null -> l.getString(R.string.widget_list_none)
@@ -114,7 +118,7 @@ class ListWidget : AppWidgetProvider() {
             val opens = PendingIntent.getActivity(c, CODES + widget, open, fixed)
             v.setOnClickPendingIntent(R.id.widget_header, opens)
             v.setOnClickPendingIntent(R.id.widget_empty, opens)
-            v.setViewVisibility(R.id.widget_add, if (place == null || gone || glance?.viewOnly == true) View.GONE else View.VISIBLE)
+            v.setViewVisibility(R.id.widget_add, if (shown.locked || place == null || gone || glance?.viewOnly == true) View.GONE else View.VISIBLE)
             v.setContentDescription(R.id.widget_add, l.getString(R.string.new_task))
             val add = Intent(c, QuickAddActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK).putExtra(OldIntents.PLACE, place?.text)
             v.setOnClickPendingIntent(R.id.widget_add, PendingIntent.getActivity(c, CODES + widget, add, fixed))
@@ -125,7 +129,7 @@ class ListWidget : AppWidgetProvider() {
             GlancePlace.Kind.Inbox -> l.getString(R.string.list_inbox)
             GlancePlace.Kind.Today -> l.getString(R.string.today)
             GlancePlace.Kind.Upcoming -> l.getString(R.string.view_upcoming)
-            // (No name while there's none to show: signed out, gone, not worked out yet.)
+            // (No name while there's none to show: signed out, gone, locked, not worked out yet.)
             GlancePlace.Kind.List, null -> glance?.name?.ifEmpty { l.getString(R.string.untitled) } ?: l.getString(R.string.widget_list)
         }
 

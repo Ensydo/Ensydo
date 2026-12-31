@@ -1,0 +1,77 @@
+# A list as a widget while the app is locked (48V5Jn4B, 3etOF200): the widget says so and shows nothing of
+# its list, its page asks for the phone's PIN before it names a list, and Back leaves it.
+app home
+# The first hold only brings the launcher's own hint up, which covers the menu.
+hold "~Ensydo" 1200
+wait 1000
+app home
+wait 5000
+hold "~Ensydo" 1200
+wait 1500
+tap "Widgets"
+wait 2500
+tap "~Your tasks from a list"
+wait 1500
+tap "~Add"
+wait 4000
+tap "Groceries"
+wait 5000
+app home
+wait 2000
+shot open
+outside pin
+app start
+wait 2500
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+reach settings-section-privacy
+tap settings-section-privacy
+wait 1500
+reach settings-app-lock
+tap settings-app-lock
+wait 2500
+type "1234"
+key ENTER
+wait 2500
+app home
+wait 3000
+hidden "~Groceries"
+hidden "~Oat milk"
+shot locked
+theme dark
+wait 2000
+app home
+wait 1000
+shot locked-dark
+theme light
+hold "~is locked" 1500
+wait 1500
+tap "~Change widget settings"
+wait 3000
+hidden "~Groceries"
+shot page-asks
+back app-lock-unlock
+wait 500
+hidden "~Groceries"
+shot page-cover
+back
+wait 1500
+app home
+wait 1500
+hold "~is locked" 1500
+wait 1500
+tap "~Change widget settings"
+wait 3000
+type "1234"
+key ENTER
+wait 3000
+shot page-open
+tap "Upcoming"
+wait 4000
+app home
+wait 1000
+shot changed-locked
