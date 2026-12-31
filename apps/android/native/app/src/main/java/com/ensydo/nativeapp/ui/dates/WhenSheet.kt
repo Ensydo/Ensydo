@@ -55,6 +55,10 @@ import com.ensydo.nativeapp.ui.tokens.TextSizes
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.EnsydoSheet
@@ -120,13 +124,43 @@ internal fun WhenContent(
     Column(modifier.testTag("due-editor")) { whenPages(m, first, onEdit, read, other, full)(SheetNav(null, onDismiss, onDismiss)) }
 }
 
+/** The typed date's field: its [text], and what that was [read] as (with the text it's of). */
+@Stable
+internal class TypedDate(text: String) {
+    private var now by mutableStateOf(text)
+    var text: String
+        get() = now
+        set(to) {
+            now = to
+            asked = false
+        }
+    var read by mutableStateOf<Pair<String, WhenReading?>?>(null)
+
+    /** The sheet's Done was tapped with a [text] in the field: it's set once it's read, or it stays and says it has no date. */
+    var asked by mutableStateOf(false)
+    val field = FocusRequester()
+
+    /** Its reading, only while it's of what's in the field; null: not read yet. */
+    val current get() = read?.takeIf { it.first == text }
+
+    /** Sets what it reads as and empties it, without closing anything; nothing while it isn't a date. */
+    fun take(onEdit: (WhenEdit) -> Unit) {
+        if (text.isBlank() || current?.second == null) return
+        onEdit(WhenEdit.Typed(text))
+        text = ""
+    }
+}
+
+@Composable
+internal fun rememberTypedDate(): TypedDate = rememberSaveable(saver = Saver<TypedDate, String>({ it.text }, { TypedDate(it) })) { TypedDate("") }
+
 /**
  * The start in one tap: a date typed in words ([reader]), whose reading takes the quick days' place
  * and is set by Done or a tap on it, or a quick day. That's all of it: [onSet] closes the picker, and
  * TalkBack says what was set, which has left the screen.
  */
 @Composable
-internal fun TypedAndQuick(m: WhenModel, onEdit: (WhenEdit) -> Unit, reader: (suspend (String) -> WhenReading?)?, onSet: () -> Unit) {
+internal fun TypedAndQuick(m: WhenModel, onEdit: (WhenEdit) -> Unit, reader: (suspend (String) -> WhenReading?)?, onSet: () -> Unit, typed: TypedDate) {
     val view = LocalView.current
     val res = LocalContext.current.resources
     val words = currentRowWords()
@@ -135,26 +169,35 @@ internal fun TypedAndQuick(m: WhenModel, onEdit: (WhenEdit) -> Unit, reader: (su
         view.say(res.getString(R.string.when_set_to, name))
         onSet()
     }
-    var typed by rememberSaveable { mutableStateOf("") }
-    // The reading with the text it was read from: shown, and set, only while it's the field's.
-    var read by remember { mutableStateOf<Pair<String, WhenReading?>?>(null) }
     if (reader != null) {
         val readNow by rememberUpdatedState(reader)
-        LaunchedEffect(typed) { read = if (typed.isBlank()) null else typed to readNow(typed) }
-        val current = read?.takeIf { it.first == typed }
+        val text = typed.text
+        LaunchedEffect(text) { typed.read = if (text.isBlank()) null else text to readNow(text) }
+        val current = typed.current
         val line = current?.second?.let { readingLine(it, words) }
         val apply = {
-            if (typed.isNotBlank() && line != null) {
-                set(WhenEdit.Typed(typed), line)
-                typed = ""
+            if (typed.text.isNotBlank() && line != null) {
+                set(WhenEdit.Typed(typed.text), line)
+                typed.text = ""
             }
         }
         // @feature:tasks.date-picker-type
-        TypedField(typed, { typed = it }, invalid = current != null && current.second == null, onDone = apply)
-        if (typed.isNotBlank()) TypedReading(current, line, apply)
+        TypedField(text, { typed.text = it }, typed.field, invalid = current != null && current.second == null, onDone = apply)
+        if (typed.asked && current != null) {
+            LaunchedEffect(Unit) {
+                typed.asked = false
+                if (line != null) {
+                    apply()
+                } else {
+                    typed.field.requestFocus()
+                    view.say(res.getString(R.string.when_type_none))
+                }
+            }
+        }
+        if (text.isNotBlank()) TypedReading(current, line, apply)
     }
     // The quick starts: Today, This Evening, Tomorrow, next Monday.
-    if (reader == null || typed.isBlank()) {
+    if (reader == null || typed.text.isBlank()) {
         QuickRow(m.quick.size, Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp)) { i, shape ->
             val q = m.quickDays[i]
             val (label, icon) = when (q.kind) {
@@ -176,7 +219,7 @@ internal fun TypedAndQuick(m: WhenModel, onEdit: (WhenEdit) -> Unit, reader: (su
 
 /** The field a date is typed into (`DueEditor.svelte`'s `typedField`, large): Done sets what it reads. */
 @Composable
-private fun TypedField(text: String, onChange: (String) -> Unit, invalid: Boolean, onDone: () -> Unit) {
+private fun TypedField(text: String, onChange: (String) -> Unit, focus: FocusRequester, invalid: Boolean, onDone: () -> Unit) {
     val c = LocalColors.current
     val label = stringResource(R.string.when_type)
     TextInput(
@@ -189,6 +232,7 @@ private fun TypedField(text: String, onChange: (String) -> Unit, invalid: Boolea
         modifier = Modifier
             .padding(start = 16.dp, end = 16.dp, top = 8.dp)
             .fillMaxWidth()
+            .focusRequester(focus)
             .semantics {
                 // (With a text, a description would be read in its place.)
                 if (text.isEmpty()) contentDescription = label
@@ -306,7 +350,7 @@ private fun tileLook(on: Boolean, red: Boolean): TileLook {
     val c = LocalColors.current
     return when {
         on && red -> TileLook(c.destructive, c.destructive, c.onDestructive, c.onDestructive.copy(alpha = 0.8f))
-        on -> TileLook(c.accent, c.accent, c.foreground, c.primaryText)
+        on -> TileLook(c.state, c.state, c.stateForeground, c.stateForeground)
         else -> TileLook(c.item, c.accent, c.foreground, c.mutedForeground)
     }
 }

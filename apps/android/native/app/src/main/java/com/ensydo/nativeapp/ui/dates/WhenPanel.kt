@@ -155,7 +155,11 @@ fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit:
         panel.close()
         open()
     }
-    val more = { toSheet(onMore) }
+    val typed = rememberTypedDate()
+    val more = {
+        typed.take(onEdit)
+        toSheet(onMore)
+    }
     if (panel.open && panel.tight) LaunchedEffect(Unit) { toSheet(onTight) }
     val ime = WindowInsets.ime
     val status = WindowInsets.statusBars
@@ -219,7 +223,7 @@ fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit:
         ) {
             Box(Modifier.fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
             SheetHead(title, onBack = null, tag = "when-page")
-            TypedAndQuick(m, onEdit, read, panel::close)
+            TypedAndQuick(m, onEdit, read, panel::close, typed)
             SmallRest(m, onEdit, onMore = more, onClose = panel::close)
         }
     }
