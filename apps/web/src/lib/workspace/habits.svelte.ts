@@ -632,12 +632,12 @@ export class HabitUi {
           : { kind: 'who', id: h.id, date, turn: plan.turn };
       return false;
     }
-    const was = dayAsItWas(h, date, me);
+    const was = dayAsItWas(h, date, me, true);
     this.checkin(h.id, date, plan.write);
     if (!plan.toast) return true;
     undoable(
       m.routine_card_done_by_you(),
-      // (The day's total as it was: setHabitDay takes the others' share off it.)
+      // (The user's own as it was: what others did meanwhile stays.)
       () => this.checkin(h.id, date, was),
       {
         action: {

@@ -77,7 +77,7 @@
   function logSlip() {
     if (!habit || !shown) return;
     const { id, date } = shown;
-    const was = dayAsItWas(habit, date);
+    const was = dayAsItWas(habit, date, me);
     ui.checkin(id, date, tapChange(habit, date));
     close();
     undoable(m.routine_card_slip_logged(), () => ui.checkin(id, date, was));

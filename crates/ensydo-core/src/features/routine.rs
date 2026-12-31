@@ -801,7 +801,7 @@ async fn checkin(engine: Rc<Engine>, i: &Inputs) -> Result<(Outcome, Vec<String>
             change,
             toast.then(|| Toast {
                 kind: ToastKind::DoneByYou,
-                undo: routine_taps::day_as_it_was(h, date, Some(me)),
+                undo: routine_taps::day_as_it_was(h, date, me, true),
             }),
         )),
     };
@@ -819,7 +819,7 @@ async fn checkin(engine: Rc<Engine>, i: &Inputs) -> Result<(Outcome, Vec<String>
             routine_taps::tap_change(&h, date),
             Some(Toast {
                 kind: ToastKind::SlipLogged,
-                undo: routine_taps::day_as_it_was(&h, date, None),
+                undo: routine_taps::day_as_it_was(&h, date, me, false),
             }),
         )),
         Tap::Who { member } => {

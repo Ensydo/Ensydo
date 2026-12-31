@@ -30,13 +30,18 @@ pub struct Change {
         with = "for_user"
     )]
     pub for_user: Option<Option<String>>,
+    /// An Undo's in a Together routine, where `count` is everyone's: the user's own then, which is
+    /// all it puts back (what others checked in since stays).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<f64>,
 }
 
 // Counts come from JSON numbers and the routine's, never NaN: equal to themselves.
 impl Eq for Change {}
 
 impl Change {
-    /// The change as `setHabitDay` takes it, in the web's key order (`count`, `skipped`, `for`).
+    /// The change as `setHabitDay` takes it, in the web's key order (`count`, `skipped`, `for`,
+    /// `own`).
     #[must_use]
     pub fn to_obj(&self) -> Obj {
         let mut o = Obj::new();
@@ -44,6 +49,9 @@ impl Change {
         o.insert("skipped".into(), json!(self.skipped));
         if let Some(f) = &self.for_user {
             o.insert("for".into(), json!(f));
+        }
+        if let Some(own) = self.own {
+            o.insert("own".into(), number(own));
         }
         o
     }
@@ -163,6 +171,7 @@ pub fn tap_change(h: &Obj, date: &str) -> Change {
             count: MAX_DAY_AMOUNT.min(amount + step),
             skipped: false,
             for_user: None,
+            own: None,
         };
     }
     let need = day_progress(&t, date).need;
@@ -175,6 +184,7 @@ pub fn tap_change(h: &Obj, date: &str) -> Change {
         count,
         skipped: false,
         for_user: (t.routine.kind == Kind::Chore).then_some(None),
+        own: None,
     }
 }
 
@@ -199,6 +209,7 @@ pub fn cycle_day(h: &Obj, date: &str) -> Change {
         count,
         skipped,
         for_user,
+        own: None,
     }
 }
 
@@ -282,29 +293,38 @@ pub fn turn_after(
     turn_of(&by_person, &t.routine, people)
 }
 
-/// The day as the habit has it, as a toast's Undo writes it back: its count and skip, and whom
-/// `credited`'s own check-in was for ("Done by you"; `None`: left as it is then).
+/// The day as the habit has it, as a toast's Undo writes it back: its count and skip, whom the
+/// user `me`'s own check-in was for when it's `credited` ("Done by you"; else left as it is
+/// then), and in a Together routine how much of the count was theirs.
 #[must_use]
-pub fn day_as_it_was(h: &Obj, date: &str, credited: Option<&str>) -> Change {
-    let day = h
-        .get("data")
-        .and_then(|d| d.get("checkins"))
-        .and_then(|c| c.get(date));
-    let was_for = |me: &str| {
-        h.get("byPerson")
-            .and_then(|b| b.get(me))
-            .and_then(|d| d.get(date))
-            .and_then(|d| d.get("for"))
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-    };
-    Change {
-        count: day
-            .and_then(|d| d.get("count"))
+pub fn day_as_it_was(h: &Obj, date: &str, me: &str, credited: bool) -> Change {
+    let day_in = |days: Option<&'_ Value>| days.and_then(|d| d.get(date)).cloned();
+    let count_in = |day: Option<&Value>| {
+        day.and_then(|d| d.get("count"))
             .and_then(Value::as_f64)
-            .unwrap_or(0.0),
-        skipped: truthy(day.and_then(|d| d.get("skipped"))),
-        for_user: credited.map(was_for),
+            .unwrap_or(0.0)
+    };
+    let day = day_in(h.get("data").and_then(|d| d.get("checkins")));
+    let people = h.get("byPerson").and_then(Value::as_object);
+    let count = count_in(day.as_ref());
+    let together =
+        truthy(h.get("listId")) && h.get("mode").and_then(Value::as_str) == Some("together");
+    // What the others hadn't: the user's own there may lack a tap that is still being saved.
+    let own = together.then(|| {
+        let others = people.into_iter().flatten().filter(|(id, _)| *id != me);
+        let theirs: f64 = others.map(|(_, days)| count_in(days.get(date))).sum();
+        (count - theirs).max(0.0)
+    });
+    Change {
+        count,
+        skipped: truthy(day.as_ref().and_then(|d| d.get("skipped"))),
+        for_user: credited.then(|| {
+            day_in(people.and_then(|b| b.get(me)))?
+                .get("for")?
+                .as_str()
+                .map(str::to_owned)
+        }),
+        own,
     }
 }
 
@@ -338,6 +358,7 @@ pub fn set_to(n: f64) -> Change {
         count: n.round().clamp(0.0, MAX_DAY_AMOUNT),
         skipped: false,
         for_user: None,
+        own: None,
     }
 }
 
@@ -374,6 +395,7 @@ pub fn less(h: &Obj, date: &str) -> Change {
         count: (amount - step(h)).max(0.0),
         skipped,
         for_user: None,
+        own: None,
     }
 }
 
@@ -385,6 +407,7 @@ pub fn skip_keeping(h: &Obj, date: &str) -> Change {
         count: amount,
         skipped: !skipped,
         for_user: None,
+        own: None,
     }
 }
 
@@ -395,6 +418,7 @@ pub fn skip_day(h: &Obj, date: &str) -> Change {
         count: 0.0,
         skipped: !day_of(h, date).1,
         for_user: None,
+        own: None,
     }
 }
 

@@ -513,11 +513,48 @@ fn avoid_asks_before_a_slip_and_its_toast_undoes_it() {
         Change {
             count: 0.0,
             skipped: false,
-            for_user: None
+            for_user: None,
+            own: None
         }
     );
     w.tap("a", TODAY, Tap::Undo { change: undo });
     assert_eq!(w.logged("a", TODAY).unwrap()["count"], json!(0));
+}
+
+/// In a Together routine the Undo takes back the user's own slip alone: what someone else logged
+/// between the slip and its Undo comes off neither count.
+#[test]
+fn a_toasts_undo_leaves_what_others_did_meanwhile() {
+    let mut w = World::new(&[("a", avoid())]);
+    let list = w.list("Home");
+    let id = w.moved("a", Some(&list), "together");
+    w.tap(&id, TODAY, Tap::Slip);
+    let [Outcome::Written { toast: Some(toast) }] = &w.tap(&id, TODAY, Tap::Slip)[..] else {
+        panic!("no toast");
+    };
+    let undo = toast.undo.clone();
+    let log_of = |w: &World, user: &str| {
+        let is = |r: &&LocalRecord| {
+            r.payload.as_ref().is_some_and(|p| {
+                p["type"] == "habitLog"
+                    && p["fields"]["habit"] == json!(id)
+                    && p["fields"]["user"] == json!(user)
+            })
+        };
+        w.records.values().find(is).cloned().unwrap()
+    };
+    let count = |w: &World, user: &str| {
+        log_of(w, user).payload.unwrap()["fields"]["days"][TODAY]["fields"]["count"].as_f64()
+    };
+    assert_eq!(count(&w, ME), Some(2.0));
+    let mut sams = log_of(&w, ME);
+    sams.id = "sams-log".into();
+    let fields = &mut sams.payload.as_mut().unwrap()["fields"];
+    fields["user"] = json!("sam");
+    fields["days"][TODAY]["fields"]["count"] = json!(1);
+    w.records.insert(sams.id.clone(), sams);
+    w.tap(&id, TODAY, Tap::Undo { change: undo });
+    assert_eq!((count(&w, ME), count(&w, "sam")), (Some(1.0), Some(1.0)));
 }
 
 #[test]
@@ -684,7 +721,8 @@ fn the_event_as_json() {
             change: Change {
                 count: 1.0,
                 skipped: false,
-                for_user: Some(None)
+                for_user: Some(None),
+                own: None
             }
         }
     );

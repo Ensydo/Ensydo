@@ -418,26 +418,14 @@ pub fn turn_after(
 
 /// `routines.ts` `dayAsItWas`: the day as an Undo writes it back
 #[wasm_bindgen(js_name = "routines__dayAsItWas")]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "wasm-bindgen hands over an owned string"
-)]
 pub fn day_as_it_was(
     h: &JsValue,
     date: &str,
-    credited: Option<String>,
+    me: &str,
+    credited: Option<bool>,
 ) -> Result<JsValue, JsValue> {
-    let mut day = tapped(h, date)?;
-    if let Some(me) = &credited {
-        let own = get(&get(h, "byPerson")?, me)?;
-        day.insert(
-            "byPerson".into(),
-            object_json(vec![(me, day_only(&own, date)?)]),
-        );
-    }
-    change_out(&routine_taps::day_as_it_was(
-        &day,
-        date,
-        credited.as_deref(),
-    ))
+    let mut day = with_people(h, tapped(h, date)?)?;
+    day.extend(picked(h, &["mode"])?);
+    let credited = credited.unwrap_or(false);
+    change_out(&routine_taps::day_as_it_was(&day, date, me, credited))
 }

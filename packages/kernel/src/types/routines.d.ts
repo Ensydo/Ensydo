@@ -293,15 +293,20 @@ export declare function turnOf(
 /** What a tap needs of a habit as the view resolves it. */
 export interface TappedHabit {
   listId?: string | null;
+  mode?: string;
   routine: Routine;
   data: RoutineTrack;
   byPerson: Record<string, HabitDays>;
 }
-/** What a day's check-in becomes. `for`: whom it's for (null: the user); absent: as it is. */
+/**
+ * What a day's check-in becomes. `for`: whom it's for (null: the user); absent: as it is. `own`: an
+ * Undo's in a Together routine, how much of the day was the user's (`dayAsItWas`).
+ */
 export interface DayChange {
   count: number;
   skipped: boolean;
   for?: string | null;
+  own?: number;
 }
 /**
  * What a tap on the ring writes for a day. Do and chores: one step more, and back to nothing once
@@ -346,7 +351,13 @@ export declare function turnAfter(
   people?: readonly string[],
 ): string | null;
 /**
- * The day as the habit has it, as a toast's Undo writes it back: its count and skip, and whom
- * `credited`'s own check-in was for (left out: `for` stays as it is then).
+ * The day as the habit has it, as a toast's Undo writes it back: its count and skip, whom the user
+ * `me`'s own check-in was for when it's `credited` (else `for` stays as it is then), and in a
+ * Together routine how much of it was theirs: what others check in meanwhile stays.
  */
-export declare function dayAsItWas(h: TappedHabit, date: string, credited?: string): DayChange;
+export declare function dayAsItWas(
+  h: TappedHabit,
+  date: string,
+  me: string,
+  credited?: boolean,
+): DayChange;

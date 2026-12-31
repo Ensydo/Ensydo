@@ -476,7 +476,8 @@ pub async fn checkin_log_id<St: StorageAdapter, T: Transport, Sh: Shell>(
 
 /// `setHabitDay`: sets a day of the track the user sees (`habit`: the `ResolvedHabit` with
 /// `id`, `listId`, `mode`, `byPerson` and `data`): a Together habit's count is everyone's, so
-/// the user's own becomes what's left of it after the others' (never below 0).
+/// the user's own becomes what's left of it after the others' (never below 0). An Undo says what
+/// the user's own was (`own`, [`day_as_it_was`](crate::routine_taps::day_as_it_was)): that then.
 ///
 /// # Errors
 /// As [`set_checkin`].
@@ -495,10 +496,15 @@ pub async fn set_habit_day<St: StorageAdapter, T: Transport, Sh: Shell>(
         habit_of(engine, &here).await?
     };
     let (id, habit) = (here.as_str(), now.as_ref().unwrap_or(habit));
+    let mut change = change.clone();
+    if let Some(own) = change.shift_remove("own") {
+        change.insert("count".into(), own);
+        return set_checkin(engine, id, date, &change).await;
+    }
     let Some(count) = change.get("count").filter(|_| {
         truthy(habit.get("listId")) && habit.get("mode").and_then(Value::as_str) == Some("together")
     }) else {
-        return set_checkin(engine, id, date, change).await;
+        return set_checkin(engine, id, date, &change).await;
     };
     let count_of = |v: Option<&Value>| {
         v.and_then(|d| d.get(date))
@@ -515,7 +521,6 @@ pub async fn set_habit_day<St: StorageAdapter, T: Transport, Sh: Shell>(
     let left = to_number(Some(count)) - (total - own);
     // `Math.max(0, NaN)` is NaN.
     let left = if left.is_nan() { left } else { left.max(0.0) };
-    let mut change = change.clone();
     change.insert("count".into(), num_value(left));
     set_checkin(engine, id, date, &change).await
 }

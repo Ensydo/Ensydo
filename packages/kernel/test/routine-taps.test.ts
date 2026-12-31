@@ -122,8 +122,8 @@ describe('a chore in a shared list', () => {
     );
     await setCheckin(a, id, day, { count: 1, for: sam });
     const before = (await habitOf(a, id))!;
-    const was = dayAsItWas(before, day, me);
-    expect(was).toEqual({ count: 1, skipped: false, for: sam });
+    const was = dayAsItWas(before, day, me, true);
+    expect(was).toEqual({ count: 1, skipped: false, for: sam, own: 1 });
     expect(await tap(a, id)).toEqual({
       write: { count: 2, skipped: false, for: null },
       toast: true,
@@ -141,6 +141,33 @@ describe('a chore in a shared list', () => {
       });
   });
 
+  it('its Undo takes back only the user’s own, whatever others checked in meanwhile', async () => {
+    const { a, list } = await world();
+    const amount = { unit: 'times' as const, target: 3, step: 1 };
+    const id = await createHabit(a, { ...plain, amount }, list);
+    await setCheckin(a, id, day, { count: 1 });
+    // The habit as the view has it, `n` of the day being Sam's.
+    const withSam = async (n: number) => {
+      const h = (await habitOf(a, id))!;
+      const mine = h.byPerson[me]![day]!;
+      const checkins = { [day]: { ...mine, count: mine.count + n } };
+      const byPerson = { ...h.byPerson, [sam]: { [day]: { count: n, skipped: false } } };
+      return { ...h, byPerson, data: { ...h.data, checkins } };
+    };
+    const own = async () => (await habitOf(a, id))!.byPerson[me]![day]!.count;
+    const before = await withSam(0);
+    const was = dayAsItWas(before, day, me, true);
+    await setHabitDay(a, before, day, { count: 2, skipped: false });
+    expect(await own()).toBe(2);
+    await setHabitDay(a, await withSam(1), day, was);
+    expect(await own()).toBe(1);
+
+    // Two taps in a row, the first not saved yet: undoing the second leaves the first.
+    const h = await withSam(1);
+    const tapped = { ...h, data: { ...h.data, checkins: { [day]: { count: 3, skipped: false } } } };
+    expect(dayAsItWas(tapped, day, me)).toEqual({ count: 3, skipped: false, own: 2 });
+  });
+
   it('on someone else’s turn asks who did it, with whose turn is next for each answer', async () => {
     const { a, list } = await world();
     const id = await createHabit(a, chore, list);
@@ -150,6 +177,6 @@ describe('a chore in a shared list', () => {
     expect(await dayIn(a, id)).toMatchObject({ count: 0 });
     expect(turnAfter(h, day, sam, me, people)).toBe(me);
     expect(turnAfter(h, day, me, me, people)).toBe(sam);
-    expect(dayAsItWas(h, day)).toEqual({ count: 0, skipped: false });
+    expect(dayAsItWas(h, day, me)).toEqual({ count: 0, skipped: false, own: 0 });
   });
 });
