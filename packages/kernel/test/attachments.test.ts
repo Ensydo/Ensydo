@@ -666,7 +666,7 @@ describe('restoreFiles', () => {
 describe('files of records the server took late (hlkvLLvN)', () => {
   const HOUR = 60 * 60 * 1000;
 
-  /** A device on a FakeServer whose pushes fail while `refusing`, with a clock to move on. */
+  /** A device on a FakeServer whose pushes fail while `refusing` or `offline`, with a clock to move on. */
   async function online() {
     const server = new FakeServer();
     const store = fileStore();
@@ -676,11 +676,16 @@ describe('files of records the server took late (hlkvLLvN)', () => {
       asked.push(files);
       return missing(files);
     };
-    const state = { refusing: false, now: Date.parse('2026-11-16T08:00:00Z') };
+    const state = {
+      refusing: false,
+      offline: false,
+      now: Date.parse('2026-11-16T08:00:00Z'),
+    };
     const transport: Transport = {
       ...server.transport({
         beforePush: async () => {
           if (state.refusing) throw new HttpError(400, 'invalid_record');
+          if (state.offline) throw new TypeError('offline');
         },
       }),
       files: store,
@@ -731,9 +736,14 @@ describe('files of records the server took late (hlkvLLvN)', () => {
     expect(await restoreFiles(engine, async () => copy)).toBeNull();
   });
 
-  it('looks for a restored file only once its new task is on the server (VYhfcewm)', async () => {
-    const { store, asked, state, engine, list } = await online();
-    state.refusing = true;
+  it('keeps looking for a restored file until the server knows its list (VYhfcewm)', async () => {
+    const { server, store, state, engine } = await online();
+    // As the server does: it names no file of a list it doesn't know.
+    const missing = store.missing!.bind(store);
+    store.missing = async (files) =>
+      (await missing(files)).filter((f) => server.records.has(`${f.space}/${f.space}`));
+    state.offline = true;
+    const list = await createList(engine, { name: 'Work', order: 'a1' });
     const item = await createItem(engine, list, { title: 'Passport', order: 'a0' });
     const file = { name: 'a', type: '', data: bytes('a') };
     const a = await addAttachment(engine, item, file, state.now);
@@ -741,13 +751,14 @@ describe('files of records the server took late (hlkvLLvN)', () => {
     store.files.clear();
     await engine.lookForFile(list, a, item);
     await sync(engine);
-    // The server names no file of a list it doesn't know as missing.
     expect(await restoreFiles(engine, async () => copy)).toEqual({ uploaded: 0, failed: 0 });
-    expect(asked).toEqual([]);
     expect(await engine.filesToCheck()).toHaveLength(1);
 
-    state.refusing = false;
+    // Within the hour, so nothing else puts it on the list.
+    state.now += HOUR / 2;
+    state.offline = false;
     await engine.sync();
+    expect(server.records.has(`${list}/${item}`)).toBe(true);
     expect(await restoreFiles(engine, async () => copy)).toEqual({ uploaded: 1, failed: 0 });
     expect(await engine.filesToCheck()).toEqual([]);
   });
