@@ -33,7 +33,7 @@ use super::question::{InList, others};
 use super::steps::text;
 use super::{Outcome, Rows, is_shared};
 use crate::features::account::Sensitive;
-use crate::features::batch::{MoveTo, People, Tree, as_was, move_back, move_to, stored};
+use crate::features::batch::{MoveTo, People, Tree, as_was, move_back, move_to, stored, to_write};
 use crate::features::sharing;
 use crate::features::sync::Engine;
 use crate::screens::Cx;
@@ -949,7 +949,7 @@ pub(super) async fn undo(
             if starts {
                 changes.extend(had.day.clone());
             }
-            updates.push((t.id.clone(), changes));
+            updates.push((t.id.clone(), to_write(changes)));
         }
         for f in t.fields {
             let Held::List(to) = f.after else { continue };

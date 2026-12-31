@@ -3297,7 +3297,7 @@ fn was_of(tasks: &[(String, Obj)], key: &str) -> Vec<(String, Obj)> {
         .collect()
 }
 
-/// `task`'s `keys` as they are (missing: null), to be written back.
+/// `task`'s `keys` as they are (missing: null), to be written back with [`to_write`].
 pub(crate) fn as_was<'k>(
     task: &Obj,
     keys: impl Iterator<Item = &'k (impl AsRef<str> + 'k + ?Sized)>,
@@ -3307,6 +3307,32 @@ pub(crate) fn as_was<'k>(
         (k.to_owned(), task.get(k).cloned().unwrap_or(Value::Null))
     })
     .collect()
+}
+
+/// Fields read with [`as_was`], as they're written: one the task didn't have gets its empty value
+/// where it has one, else null.
+pub(crate) fn to_write(mut was: Obj) -> Obj {
+    for (key, value) in &mut was {
+        if value.is_null()
+            && let Some(empty) = empty(key)
+        {
+            *value = empty;
+        }
+    }
+    was
+}
+
+/// The empty value of a task's field `key`: what a task without the field is read as. None for
+/// one whose empty value is null.
+fn empty(key: &str) -> Option<Value> {
+    Some(match key {
+        "kind" => "task".into(),
+        "body" => "".into(),
+        "priority" => 0.into(),
+        "someday" | "evening" | "cancelled" | "checklistMode" => false.into(),
+        "reminders" | "deadlineReminders" | "tags" => Value::Array(Vec::new()),
+        _ => return None,
+    })
 }
 
 /// A task's fields as stored where it is now, in the trash too.
@@ -3412,9 +3438,13 @@ async fn still_left(engine: &Engine, back: Back, left: &Left) -> Result<Back, St
     })
 }
 
-/// Whether field `key` is the same in both (missing: null).
+/// Whether field `key` is the same in both (missing or null: its empty value).
 fn same(a: &Obj, b: &Obj, key: &str) -> bool {
-    a.get(key).unwrap_or(&Value::Null) == b.get(key).unwrap_or(&Value::Null)
+    let of = |task: &Obj| {
+        let value = task.get(key).filter(|v| !v.is_null()).cloned();
+        value.or_else(|| empty(key))
+    };
+    of(a) == of(b)
 }
 
 /// Of the fields `was` (before an action), those to put back: the ones that are `now` still as
@@ -3548,7 +3578,7 @@ async fn complete_back(
     Ok(())
 }
 
-/// Writes `updates` as they're given (no subtasks along), in one write.
+/// Writes `updates` ([`to_write`]; no subtasks along), in one write.
 async fn put_back(
     engine: &Engine,
     updates: Vec<(String, Obj)>,
@@ -3562,7 +3592,8 @@ async fn put_back(
     ids_here(engine, &mut ids)
         .await
         .map_err(|e| e.to_string())?;
-    update_items(engine, updates, false)
+    let updates = updates.into_iter().map(|(id, was)| (id, to_write(was)));
+    update_items(engine, updates.collect(), false)
         .await
         .map_err(|e| e.to_string())?;
     wrote.extend(ids);
@@ -3727,7 +3758,9 @@ pub(crate) async fn move_back(
                 was.remove("assignee");
                 was.remove("assignedBy");
             }
-            was.retain(|k, v| now.get(k).unwrap_or(&Value::Null) != v);
+            let mut was = to_write(was);
+            let now = to_write(as_was(&now, was.keys()));
+            was.retain(|k, v| now.get(k) != Some(v));
             if !was.is_empty() {
                 updates.push((to.to_owned(), was));
             }
@@ -3932,6 +3965,106 @@ mod tests {
 
     fn obj(v: &Value) -> Obj {
         v.as_object().cloned().unwrap_or_default()
+    }
+
+    /// Each of a task's fields a task may be without, and whether an Undo puts it back. A new
+    /// field doesn't compile here before it's in one of the two.
+    #[test]
+    fn undo_leaves_every_field_readable() {
+        let fields = serde_json::from_value(json!({ "title": "a", "order": "a0" })).unwrap();
+        let ensydo_types::payload::ItemFields {
+            // Always there.
+            title: _,
+            order: _,
+            // Put back: in `put_back` below.
+            kind: _,
+            body: _,
+            completed_at: _,
+            deleted_at: _,
+            start: _,
+            due: _,
+            reminders: _,
+            snoozed_until: _,
+            repeat: _,
+            repeat_end: _,
+            priority: _,
+            section: _,
+            parent: _,
+            tags: _,
+            checklist_mode: _,
+            pinned_at: _,
+            assignee: _,
+            deadline: _,
+            deadline_reminders: _,
+            someday: _,
+            duration: _,
+            evening: _,
+            created_by: _,
+            assigned_by: _,
+            completed_by: _,
+            cancelled: _,
+            // Merged by entry, counted on or the app's own: no Undo writes them whole.
+            checklist: _,
+            attachments: _,
+            occurrence: _,
+            former_ids: _,
+            brought_at: _,
+            extra: _,
+        } = fields;
+        let put_back = [
+            ("kind", json!("task")),
+            ("body", json!("")),
+            ("completedAt", Value::Null),
+            ("deletedAt", Value::Null),
+            ("start", Value::Null),
+            ("due", Value::Null),
+            ("reminders", json!([])),
+            ("snoozedUntil", Value::Null),
+            ("repeat", Value::Null),
+            ("repeatEnd", Value::Null),
+            ("priority", json!(0)),
+            ("section", Value::Null),
+            ("parent", Value::Null),
+            ("tags", json!([])),
+            ("checklistMode", json!(false)),
+            ("pinnedAt", Value::Null),
+            ("assignee", Value::Null),
+            ("deadline", Value::Null),
+            ("deadlineReminders", json!([])),
+            ("someday", json!(false)),
+            ("duration", Value::Null),
+            ("evening", json!(false)),
+            ("createdBy", Value::Null),
+            ("assignedBy", Value::Null),
+            ("completedBy", Value::Null),
+            ("cancelled", json!(false)),
+        ];
+        for (key, empty) in put_back {
+            let mut fields = to_write(as_was(&Obj::new(), [key].iter()));
+            assert_eq!(fields, one(key, empty), "{key}");
+            // Without it and with its empty value are the same to an Undo.
+            assert!(same(&Obj::new(), &fields, key), "{key}");
+            assert!(same(&fields, &Obj::new(), key), "{key}");
+            fields.insert("title".into(), "a".into());
+            fields.insert("order".into(), "a0".into());
+            let t = "00000000100aadev1";
+            let json = json!({ "type": "item", "schema": 4, "t": t, "fields": fields }).to_string();
+            let read = ensydo_types::payload::parse_payload(&json, 1_797_418_800_000);
+            assert!(read.is_ok(), "{key}: {read:?}");
+        }
+    }
+
+    /// A field changed since the action stays; one that only got its empty value since is still
+    /// as the action left it.
+    #[test]
+    fn a_field_changed_since_stays_and_an_empty_one_is_not_a_change() {
+        let was = obj(&json!({ "priority": 2, "someday": true }));
+        let left = as_was(&Obj::new(), was.keys());
+        let set = obj(&json!({ "priority": 1, "someday": true }));
+        assert_eq!(not_changed_since(was.clone(), &left, &set), Obj::new());
+        let empty = obj(&json!({ "priority": 0, "someday": false }));
+        assert_eq!(not_changed_since(was.clone(), &left, &empty), was);
+        assert_eq!(not_changed_since(was.clone(), &left, &Obj::new()), was);
     }
 
     #[test]
