@@ -15,6 +15,7 @@
   import { m } from '#lib/i18n.js';
   import { markdownLite } from '#lib/markdown-lite.js';
   import { scrollFade } from '#lib/scroll-fade.js';
+  import { shownSections } from '#lib/shopping.js';
   import { tip } from '#lib/tip.js';
   import { COLUMN_WIDTH } from '#lib/workspace/board.svelte.js';
   import { SharedView } from '#lib/viewer/shared-view.svelte.js';
@@ -96,7 +97,7 @@
     const loose = open.filter((t) => !t.section || !known.has(t.section));
     return [
       { id: '', section: null, tasks: loose },
-      ...list.sections.map((s) => ({
+      ...shownSections(list).map((s) => ({
         id: s.id,
         section: s,
         tasks: open.filter((t) => t.section === s.id),

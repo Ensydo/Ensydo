@@ -55,7 +55,7 @@ import { OlderCounts } from './older-counts.svelte.js';
 import type { ColdBy, ReadReason, ReadSpanGate } from './read-span.js';
 import { spanSinkOn } from '#lib/telemetry-span.js';
 import { readLater, showLater } from './later-pass.js';
-import { inboxName } from '#lib/tasks.js';
+import { german, inboxName } from '#lib/tasks.js';
 import { saving } from '#lib/saving.js';
 import { noteRefused } from '#lib/write-gate.js';
 import { keptEdits, stampsOf, type Act } from '#lib/kept-edits.js';
@@ -173,6 +173,7 @@ export class LocalData {
   #spaces: readonly SpaceInfo[] = [];
   readonly #builder = new ViewBuilder({
     inboxName,
+    german,
     spaces: () => this.#spaces,
     me: () => app.engine?.personalSpace ?? null,
     watched: () =>

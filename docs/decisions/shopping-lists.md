@@ -1,0 +1,17 @@
+# Shopping lists
+
+A list can be a shopping list (its ⋯ menu): what's added goes under its group of the shop, where people move things is remembered for the list, and what they often buy comes back with one tap (MwduwHc4). It works offline, with no AI and no server.
+
+- **The groups are the list's own sections,** each with a `group` (`dairy`) saying which one it is. They're renamed, moved and deleted like any section. **Why:** nothing new to learn, boards, filters and older apps show them as they are, and a move is an ordinary change of `section`.
+- **All groups are made when it's turned on; one shows once something is in it.** **Why:** Move to section must offer the empty ones, and sixteen empty headings aren't a shopping list. An app from before this shows them as empty sections.
+- **Their IDs are made from the list's key, the group and how often it was turned on.** **Why:** two people adding offline make the same section, not two.
+- **A group keeps its built-in name until someone renames it, shown in each person's language.** **Why:** one person's German and the other's English share a list.
+- **A deleted group stays deleted:** what would go there goes to Other, and without Other to no section. **Why:** a group that comes back with the next item can't be deleted.
+- **Turned on, a section already named like a group becomes it** and what's open without a section is sorted; what's in a section stays there. **Turned off, the groups with something in them stay as sections,** the empty ones it made go. Both have one Undo.
+- **What's learned is on the list's record,** a field for each word (`word:<key>`), merged like any field and encrypted with the list. **Why:** it reaches everyone in the list, an older app keeps fields it doesn't know, and no new kind of record or server change is needed. At most 500 words a list.
+- **A person's place always wins.** An item added into a group stays there; that's remembered only if the word was unknown. Sorting what came in without a section is stamped just after "never", so it can't undo a move made anywhere. **Why:** two devices sort the same item at different times.
+- **Items other apps bring (an older app, an import, a share, a move) are sorted after the sync,** if no section was ever set. An older app that puts new items in the first section still does.
+- **The words are our own list** (`crates/ensydo-kernel/data/shopping-words.txt`, German and English, written for Ensydo, so under its license). Amounts, brackets, plurals, umlauts and small typing mistakes are read past, and a German compound goes by its last part unless the whole word is known (Hafermilch isn't milk). **Why:** no licence to check and no dependency; about 36 kB.
+- **On the web the words, the groups' icons and "You often buy" are one file, loaded only when there's a shopping list.** What's added before it's there is sorted right after. **Why:** the start doesn't grow, and adding never waits.
+- **On desktop a shopping list has one Add a task row, at its top,** not one in each group. **Why:** an item added in a group stays there, so butter typed under the nearest heading would land in the wrong one. For the same reason T there, and + on a phone, don't take the group under the pointer or on screen; + dragged into a group does.
+- **"You often buy" is what was ticked off in this list on two days or more** and isn't on it now, at most six. **Why:** only the list's own history, nothing kept beside it.

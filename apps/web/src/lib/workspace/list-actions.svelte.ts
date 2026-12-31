@@ -61,6 +61,8 @@ import { coloursBack, putBack, undoLists } from './put-back.js';
 import { tagKey, type List, type SavedFilter, type Section } from '#lib/tasks.js';
 import { deferred, undoable } from '#lib/undo.js';
 import { part } from '#lib/lazy.svelte.js';
+import { placeBetween } from '#lib/shopping.js';
+import { shoppingPart } from '#lib/shopping-lists.svelte.js';
 import type { Workspace } from './workspace.svelte.js';
 
 /** The tour's few hundred texts and what makes it: most people add it once, if at all */
@@ -204,15 +206,27 @@ export class ListActions {
     });
   };
 
+  /** A list's menu: a shopping list (MwduwHc4) or an ordinary one again, with Undo */
+  toggleShopping = async (list: List) => {
+    const { toggleShopping } = await shoppingPart.load();
+    await toggleShopping(this.#ws, list);
+  };
+
   /** "Move up/down" (left/right on a board) in a section's menu. */
   moveSection = async (section: Section, dir: -1 | 1) => {
-    const all = this.#ws.nav.list?.sections ?? [];
-    const i = all.findIndex((s) => s.id === section.id);
-    if (i < 0 || (dir < 0 ? i === 0 : i === all.length - 1)) return;
-    const [before, after] = dir < 0 ? [all[i - 2], all[i - 1]] : [all[i + 1], all[i + 2]];
-    await this.#ws.data.updateSection(section.id, {
-      order: orderBetween(before?.order ?? null, after?.order ?? null),
-    });
+    // Past the next one shown: a shopping list's groups with nothing in them don't count.
+    const { nav, model } = this.#ws;
+    const shown = model.sections;
+    const i = shown.findIndex((s) => s.id === section.id);
+    const past = shown[i + dir]?.id;
+    if (i < 0 || !past) return;
+    const [before, after] = placeBetween(
+      nav.list?.sections ?? [],
+      section.id,
+      dir < 0 ? undefined : past,
+      past,
+    );
+    await this.#ws.data.updateSection(section.id, { order: orderBetween(before, after) });
   };
 
   /**
