@@ -2106,6 +2106,78 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:board.column-width
+  @Test func aBoardsColumnsAreAsWideAsChosen() async throws {
+    let s = try await started()
+    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let home = try #require(await s.createList("Home"))
+    s.setLayout(home, to: "board")
+    let page = Listing(home, s.hub, kept: kept)
+    // As the page's `.task(id:)` does it, until its options are as wanted.
+    func options(_ page: Listing<ListScreen>, _ wanted: (ListOptions) -> Bool) async throws
+      -> ListOptions
+    {
+      let run = Task { await page.run() }
+      await until { page.shown.model.map { $0.isBoard && wanted($0.options) } == true }
+      run.cancel()
+      await run.value
+      return try #require(page.shown.model?.options)
+    }
+    var o = try await options(page) { _ in true }
+    #expect(page.columnWidth(o) == 320)
+
+    // While it's held only the columns move, and no further than they can.
+    let before = page.look
+    page.dragColumnWidth(5000)
+    #expect(page.columnWidth(o) == 640 && page.look == before)
+    page.dragColumnWidth(440)
+    page.keepColumnWidth()
+    #expect(page.columnWidth(o) == 440 && page.look != before)
+    o = try await options(page) { $0.columnWidth == 440 }
+    #expect(o.columnWidth == 440 && o.changed == ["columnWidth"])
+    #expect(Listing(home, s.hub, kept: kept).look == page.look)
+
+    // Another board's is its own, until it's said for new lists.
+    let work = try #require(await s.createList("Work"))
+    s.setLayout(work, to: "board")
+    let other = Listing(work, s.hub, kept: kept)
+    #expect(try await options(other) { _ in true }.columnWidth == 320)
+    page.useForNewLists()
+    #expect(try await options(other) { $0.columnWidth == 440 }.columnWidth == 440)
+    page.dragColumnWidth(240)
+    page.keepColumnWidth()
+    #expect(try await options(page) { $0.columnWidth == 240 }.changed == ["columnWidth"])
+    page.reset()
+    #expect(try await options(page) { $0.columnWidth == 440 }.changed == [])
+
+    // As a list again it shows no width to say for others.
+    page.dragColumnWidth(600)
+    page.keepColumnWidth()
+    s.setLayout(home, to: "list")
+    let run = Task { await page.run() }
+    await until { page.shown.model?.isBoard == false }
+    page.useForNewLists()
+    run.cancel()
+    await run.value
+    #expect(try await options(other) { _ in true }.columnWidth == 440)
+
+    // Today's: the board has it, the page under it isn't another one for it.
+    let today = Listing(today: s.hub, kept: kept)
+    today.isBoard = true
+    let rows = today.look.json
+    today.dragColumnWidth(280)
+    today.keepColumnWidth()
+    #expect(today.look.json == rows && today.look.isChosen)
+    let daily = Task { await today.run() }
+    await until { today.board?.options.columnWidth == 280 }
+    #expect(today.board?.options.columnWidth == 280)
+    daily.cancel()
+    await daily.value
+    today.reset()
+    #expect(!today.look.isChosen)
+    #expect(s.problem == nil)
+  }
+
   // @feature:views.options
   @Test func todayAndUpcomingAreShownAsThisDeviceChose() async throws {
     let s = try await started()
@@ -2574,6 +2646,14 @@ struct SessionTests {
     #expect(heads.map(\.name) == ["Doing", "Later"])
     #expect(heads.map(\.first) == [true, false] && heads.map(\.last) == [false, true])
     let doing = try #require(heads.first?.id)
+    // The plus adds to the column nearest the middle: on a phone the one in view, on a tablet the
+    // middle one of those beside each other.
+    let later = heads.last?.id
+    #expect(sections.section(at: 0, width: 0, gap: 12) == doing)
+    #expect(sections.section(at: 180, width: 320, gap: 12) == doing)
+    #expect(sections.section(at: 512, width: 320, gap: 12) == later)
+    #expect(sections.section(at: 5000, width: 320, gap: 12) == later)
+    #expect(sections.section(at: -200, width: 320, gap: 12) == doing)
     for title in ["One", "Two", "Three"] { await s.add(title, from: .section(doing, list: home)) }
     func cards(_ until: [[String]]) async throws -> Board {
       let at = try await screen(s, .board(home), as: Board.self) {
