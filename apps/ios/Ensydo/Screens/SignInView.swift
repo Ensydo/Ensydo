@@ -3,11 +3,13 @@ import CoreImage.CIFilterBuiltins
 import EnsydoKit
 import SwiftUI
 
-/// Logs in, makes an account, or gets back into one: with a password, on Ensydo's server or the
-/// user's own.
+/// A page of the sign-in: logs in, makes an account, or gets back into one, on Ensydo's server or
+/// the user's own. Each lies over the one before (`SignInFlow`).
 struct SignInView: View {
   enum Step: Hashable {
     case logIn, signUp
+    /// Which server, for those who have one of their own.
+    case server
     /// This server takes only who's invited: the invitation's link is pasted.
     case invitation
     /// The code the server mailed to a new account's address.
@@ -25,68 +27,33 @@ struct SignInView: View {
   }
 
   // Not private: the steps of a reset are in ResetSteps.swift.
+  let step: Step
+  @Bindable var flow: SignInFlow
   @Environment(Session.self) var session
-  @Environment(\.dismiss) var dismiss
   @Environment(\.webAuthenticationSession) private var browser
-  @State var step: Step
-  @State var form: SignInForm
-  @State var key = ""
-  @State var link = ""
-  /// The clipboard as it was when the link was pasted from it.
-  @State var pasted: Int?
-  /// The mailed link that's being followed, and the password to set with it.
-  @State var reset: Reset?
-  @State var newOne = ""
-  @State var problem: String?
-  /// Said quietly: why there's no sign-up here, that a new code is on its way.
-  @State private var note: String?
-  @State private var working = false
-  @State private var privacy = false
+  /// Chosen among the other ways to log in.
+  @State private var way: Way?
   @FocusState var focus: String?
 
   static var firstServer: String { Launch.server ?? "https://app.ensydo.com" }
 
-  /// `again`: the account that was open here until its login ended.
-  init(signUp: Bool = false, again: Session.Waiting? = nil) {
-    _step = State(initialValue: signUp ? .signUp : Self.first(Launch.signIn))
-    _reset = State(initialValue: Launch.sampleReset)
-    _form = State(
-      initialValue: SignInForm(
-        server: again?.server.absoluteString ?? Self.firstServer,
-        email: ["mailed", "sent"].contains(Launch.signIn) ? "ana@example.com" : again?.email ?? ""))
-  }
+  var server: String { flow.form.server }
+  var email: String { flow.form.email }
+  private var password: String { flow.form.password }
+  var code: String { flow.form.code }
+  private var invitation: Invitation? { flow.form.invitation }
+  var problem: String? { flow.problems[step] }
 
-  /// The step the simulator's scripts ask for.
-  private static func first(_ name: String?) -> Step {
-    switch name {
-    case "signup": .signUp
-    case "mailed": .mailed
-    case "invitation": .invitation
-    case "code": .code(backup: false)
-    case "forgot": .forgot
-    case "sent": .sent(asked: false)
-    case "resetkey": .reset(.key)
-    case "startover": .reset(.startOver)
-    case "resetpassword": .reset(.password)
-    case "unlock": .unlock(reset: false)
-    default: .logIn
-    }
-  }
-
-  var server: String { form.server }
-  var email: String { form.email }
-  private var password: String { form.password }
-  var code: String { form.code }
-  private var invitation: Invitation? { form.invitation }
-
-  var busy: Bool { working || session.signingIn }
+  /// What's being put away of a sign-in that was left isn't waited for by the pages.
+  var busy: Bool { flow.working || (session.signingIn && !flow.leaving) }
 
   var body: some View {
-    SheetForm(title, close: busy ? nil : { close() }) {
+    FormPage(title) {
       Group {
         switch step {
         case .logIn: logIn
         case .signUp: signUp
+        case .server: otherServer
         case .invitation: invited
         case .mailed: mailed
         case .code(let backup): codes(backup)
@@ -94,168 +61,143 @@ struct SignInView: View {
         case .sent(let asked): sent(asked)
         case .reset(let page): resetting(page)
         case .unlock(let reset): unlock(reset)
-        case .link(let reset): LinkStep(back: { go(.unlock(reset: reset)) }, end: ended)
+        case .link: LinkStep(end: ended)
         }
       }
       .disabled(busy)
       if let pulled = session.firstSync { FirstSyncNote(pulled: pulled) }
     }
-    .animation(.snappy(duration: Seconds.settle), value: step)
-    // A tap beside it mustn't drop what the server already let in, nor what's being sent.
-    .interactiveDismissDisabled(busy || waits)
-    .sheet(isPresented: $privacy) { PrivacySheet(server: Self.url(server)) }
+    // Going back mustn't drop what the server is letting in, nor what's being sent.
+    .navigationBarBackButtonHidden(busy)
   }
 
-  private var title: LocalizedStringKey {
+  private var title: String {
     switch step {
-    case .logIn: "Log in"
+    case .logIn: String(localized: "Log in")
     case .signUp:
-      if let invitation {
-        if let from = invitation.from { "\(from) invited you" } else { "You’re invited" }
-      } else {
-        "Create your account"
-      }
-    case .invitation: "Join with an invitation"
-    case .mailed, .sent(asked: false): "Check your email"
-    case .code(let backup): backup ? "Backup code" : "Enter the code"
-    case .forgot, .sent(asked: true): "Reset your password"
+      invitation == nil
+        ? String(localized: "Create your account") : String(localized: "You’re invited")
+    case .server: String(localized: "Another server")
+    case .invitation: String(localized: "Join with an invitation")
+    case .mailed, .sent(asked: false): String(localized: "Check your email")
+    case .code(let backup):
+      backup ? String(localized: "Backup code") : String(localized: "Enter the code")
+    case .forgot, .sent(asked: true): String(localized: "Reset your password")
     case .reset(let page): title(page)
-    case .unlock: "Enter your recovery key"
-    case .link: "Unlock with another device"
+    case .unlock: String(localized: "Enter your recovery key")
+    case .link: String(localized: "Unlock with another device")
     }
   }
 
-  /// Something of this sign-in is held for its next step.
-  private var waits: Bool {
-    switch step {
-    case .mailed, .code, .unlock, .link, .reset: true
-    case .logIn, .signUp, .invitation, .forgot, .sent: false
-    }
-  }
+  func go(_ next: Step) { flow.go(next) }
 
-  private func close() {
-    Task { await session.cancelSignIn() }
-    dismiss()
-  }
+  func back(to next: Step) { flow.back(to: next, session) }
 
-  func go(_ next: Step) {
-    note = nil
-    problem = nil
-    step = next
-  }
-
-  func back(to next: Step) {
-    Task { await session.cancelSignIn() }
-    form.code = ""
-    key = ""
-    forgetReset()
-    go(next)
+  /// On the page that's open now, which may be another one than this.
+  func say(_ problem: String) {
+    if let top = flow.path.last { flow.problems[top] = problem }
   }
 
   // MARK: Email and password
 
-  private var serverCard: some View {
-    FormCard {
-      FormField("Server", $form.server, .server, id: "server", focus: $focus)
-    }
+  private var emailField: some View {
+    FormField("Email", $flow.form.email, .email, id: "email", focus: $focus)
   }
 
-  private var emailField: some View {
-    FormField("Email", $form.email, .email, id: "email", focus: $focus)
+  /// Which server, once it isn't Ensydo's own.
+  @ViewBuilder private var serverLine: some View {
+    if let url = Self.url(server), url != Self.url(Self.firstServer) {
+      ServerLine(name: Self.name(url)) { toServer() }
+    }
   }
 
   @ViewBuilder private var logIn: some View {
-    serverCard
-    FormCard {
-      emailField.submitLabel(.next).onSubmit { focus = "password" }
-      VStack(alignment: .trailing, spacing: 0) {
-        FormField("Password", $form.password, .password, id: "password", focus: $focus)
-          .submitLabel(.go).onSubmit(sendLogIn)
-        TextAction("Forgot password?") { go(.forgot) }.padding(.bottom, -12)
-      }
-      FormError(words: problem)
-      quiet
+    serverLine
+    emailField.submitLabel(.next).onSubmit { focus = "password" }
+    VStack(alignment: .trailing, spacing: 0) {
+      FormField("Password", $flow.form.password, .password, id: "password", focus: $focus)
+        .submitLabel(.go).onSubmit(sendLogIn)
+      TextAction("Forgot password?", quiet: true) { go(.forgot) }.padding(.bottom, -12)
     }
-    FormButton("Log in", busy: busy, action: sendLogIn)
-      .disabled(!filled)
-      .accessibilityIdentifier("sign in now")
+    FormError(words: problem)
+    quiet
+    VStack(spacing: 8) {
+      FormButton("Log in", busy: busy, action: sendLogIn)
+        .disabled(!filled)
+        .accessibilityIdentifier("sign in now")
+      WideButton("More ways to log in", quiet: true) {
+        focus = nil
+        flow.ways = true
+      }
+      .accessibilityIdentifier("more ways")
+    }
+    // What was chosen begins once the sheet is gone: iOS shows its own there.
+    .sheet(isPresented: $flow.ways, onDismiss: takeWay) {
+      WaysSheet(server: Self.url(server), other: Self.url(server) != Self.url(Self.firstServer)) {
+        way = $0
+      }
+    }
+    Aside("New here?", "Create an account", action: wantAccount)
+      .padding(.top, 16)
+      .accessibilityIdentifier("create account")
+  }
+
+  private func takeWay() {
+    guard let chosen = way else { return }
+    way = nil
+    guard let url = Self.url(server) else { return toServer() }
+    switch chosen {
     // @feature:account.login-passkey
-    if let url = Self.url(server), session.usesPasskeys(url) {
-      WideButton("Log in with a passkey", quiet: true) {
-        send { await session.signIn(passkeyAt: url) }
-      }
-      .disabled(busy)
-      .accessibilityIdentifier("sign in with a passkey")
+    case .passkey: send { await session.signIn(passkeyAt: url) }
+    case .browser: throughBrowser(url)
+    case .server: toServer()
     }
-    if let url = Self.url(server), Session.signsInWithBrowser(url) {
-      VStack(spacing: 8) {
-        WideButton("Continue with the browser", quiet: true) { throughBrowser(url) }
-          .disabled(busy)
-        Text("Logged in on this iPhone’s browser? One tap there").type(Typography.xs)
-          .foregroundStyle(Tone.mutedForeground).multilineTextAlignment(.center)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-      .frame(maxWidth: .infinity)
-    }
-    VStack(spacing: 0) {
-      TextAction("No account yet? Create one", action: wantAccount)
-      privacyLink
-    }
-    .frame(maxWidth: .infinity)
   }
 
   @ViewBuilder private var signUp: some View {
     if let invitation {
       let host = Self.host(invitation.server)
-      FormText("to Ensydo on \(host).")
+      if let from = invitation.from {
+        FormText("\(from) invited you to Ensydo on \(host).")
+      } else {
+        FormText("Your account will be on \(host).")
+      }
       if let own = Self.url(Self.firstServer), own != invitation.server {
         FormText(
           "This invitation is for another server than \(Self.host(own)). Your account and tasks would be kept on \(host). Continue only if you expected this."
         )
       }
     } else {
-      serverCard
+      FormText("To use Ensydo on several devices and share lists.")
+      serverLine
     }
-    FormCard {
-      emailField.submitLabel(.next).onSubmit { focus = "password" }
-      VStack(alignment: .leading, spacing: 6) {
-        FormField("Password", $form.password, .newPassword, id: "password", focus: $focus)
-          .submitLabel(.go).onSubmit(sendSignUp)
-        PasswordHint()
-      }
-      FormError(words: problem)
+    emailField.submitLabel(.next).onSubmit { focus = "password" }
+    VStack(alignment: .leading, spacing: 6) {
+      FormField("Password", $flow.form.password, .newPassword, id: "password", focus: $focus)
+        .submitLabel(.go).onSubmit(sendSignUp)
+      PasswordHint()
     }
+    FormError(words: problem)
     FormButton("Create an account", busy: busy, action: sendSignUp)
       .disabled(!filled || password.count < 8)
       .accessibilityIdentifier("sign up now")
     VStack(spacing: 0) {
-      TextAction(invitation == nil ? "Already have an account? Log in" : "I already have an account") {
-        form.leaveInvitation()
+      Aside("Already have an account?", "Log in") {
+        flow.form.leaveInvitation()
         go(.logIn)
       }
-      privacyLink
+      .accessibilityIdentifier("have account")
+      PrivacyLink(server: Self.url(server))
     }
     .frame(maxWidth: .infinity)
+    .padding(.top, 16)
   }
 
   @ViewBuilder private var quiet: some View {
-    if let note {
+    if let note = flow.note {
       Text(verbatim: note).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
         .fixedSize(horizontal: false, vertical: true)
     }
-  }
-
-  private var privacyLink: some View {
-    Button { privacy = true } label: {
-      HStack(spacing: 6) {
-        Glyph(.lock, 14)
-        Text("Encrypted on your device. Privacy").type(Typography.xs)
-      }
-      .foregroundStyle(Tone.mutedForeground)
-      .frame(minHeight: ControlSize.control)
-      .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
   }
 
   private var filled: Bool {
@@ -271,39 +213,39 @@ struct SignInView: View {
   // @feature:account.app-handoff
   private func throughBrowser(_ url: URL) {
     guard !busy else { return }
-    problem = nil
-    note = nil
     focus = nil
-    working = true
-    Task {
-      defer { working = false }
+    flow.run { () async -> Session.SignIn in
       switch await session.startBrowser(server: url) {
-      case .failure(let error): problem = words(error.code)
+      case .failure(let error): return Session.SignIn.failed(error.code)
       case .success(let page):
         do {
           let back = try await browser.authenticate(
             using: page, callbackURLScheme: Session.browserScheme)
           let end = await session.finishBrowser(back)
           // Its other words are about a password.
-          ended(end == .failed("expired") ? .failed("other_login") : end)
+          return end == .failed("expired") ? .failed("other_login") : end
         } catch {
           await session.cancelSignIn()
-          if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
-            problem = words("browser")
-          }
+          let closed = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
+          return .failed(closed ? "cancelled" : "browser")
         }
       }
+    } then: {
+      ended($0)
     }
   }
 
   /// To sign-up, if this server takes new accounts; else it's said here.
   private func wantAccount() {
-    guard let url = Self.url(server) else { return }
-    ask(url) { offer in
+    guard let url = Self.url(server), !busy else { return }
+    focus = nil
+    flow.run {
+      await ServerOffer.ask(url)
+    } then: { offer in
       if offer?.inviteOnly == true {
         go(.invitation)
       } else if offer?.signUp == false {
-        note = String(localized: "This server doesn’t allow creating accounts.")
+        flow.note = String(localized: "This server doesn’t allow creating accounts.")
       } else {
         go(.signUp)
       }
@@ -317,6 +259,62 @@ struct SignInView: View {
     }
   }
 
+  // MARK: Another server
+
+  private func toServer() {
+    let own = Self.url(server) == Self.url(Self.firstServer)
+    flow.address = own ? "" : server
+    go(.server)
+  }
+
+  // @feature:account.login-other-server
+  @ViewBuilder private var otherServer: some View {
+    FormText("Only if you or someone you know runs Ensydo on their own server.")
+    FormField(
+      "Server address", $flow.address, .server, id: "server", focus: $focus,
+      prompt: "tasks.example.com"
+    )
+    .submitLabel(.go).onSubmit(takeServer)
+    FormError(words: problem)
+    FormButton("Use this server", busy: busy, action: takeServer).disabled(flow.address.isEmpty)
+      .accessibilityIdentifier("use server")
+      .onAppear { focus = "server" }
+    if Self.url(server) != Self.url(Self.firstServer) {
+      TextAction("Back to Ensydo’s server") {
+        flow.form.server = Self.firstServer
+        leaveServer()
+      }
+      .frame(maxWidth: .infinity)
+    }
+  }
+
+  /// Taken once Ensydo answers there: a password isn't typed for a server that isn't one.
+  private func takeServer() {
+    guard !flow.address.isEmpty, !busy else { return }
+    focus = nil
+    guard let url = Self.url(flow.address) else { return say(words("no_ensydo")) }
+    guard Http.allowed(url) else { return say(words("plain_http")) }
+    flow.run {
+      await ServerOffer.ask(url)
+    } then: { offer in
+      guard offer != nil else { return say(words("no_ensydo")) }
+      flow.form.server = url.absoluteString
+      leaveServer()
+    }
+  }
+
+  /// To the page it was opened from.
+  private func leaveServer() {
+    // What was typed for one server isn't sent to another.
+    flow.form.password = ""
+    flow.back(to: flow.path.dropLast().last ?? .logIn, session)
+  }
+
+  /// As it's shown: with the way there when that isn't encrypted.
+  static func name(_ server: URL) -> String {
+    server.scheme == "http" ? "http://\(host(server))" : host(server)
+  }
+
   // MARK: An invitation
 
   // @feature:account.sign-up-invite-only
@@ -324,27 +322,26 @@ struct SignInView: View {
     FormText(
       "New accounts need an invitation here. Copy the link from the invitation you got, and paste it."
     )
-    FormCard {
-      FormField("Invitation link", $link, .link, id: "invitation", focus: $focus)
-        .submitLabel(.go).onSubmit(sendInvitation)
-      FormError(words: problem)
-    }
-    FormButton("Continue", busy: busy, action: sendInvitation).disabled(link.isEmpty)
+    FormField("Invitation link", $flow.link, .link, id: "invitation", focus: $focus)
+      .submitLabel(.go).onSubmit(sendInvitation)
+    FormError(words: problem)
+    FormButton("Continue", busy: busy, action: sendInvitation).disabled(flow.link.isEmpty)
       .onAppear { focus = "invitation" }
-    TextAction("Back to log in") { go(.logIn) }.frame(maxWidth: .infinity)
   }
 
   private func sendInvitation() {
-    guard !link.isEmpty, !busy else { return }
-    problem = nil
+    guard !flow.link.isEmpty, !busy else { return }
     focus = nil
-    Task {
-      switch await session.invitation(link) {
+    let link = flow.link
+    flow.run {
+      await session.invitation(link)
+    } then: {
+      switch $0 {
       case .success(let found):
-        form.take(found)
-        link = ""
+        flow.form.take(found)
+        flow.link = ""
         go(.signUp)
-      case .failure(let error): problem = words(error.code)
+      case .failure(let error): say(words(error.code))
       }
     }
   }
@@ -358,22 +355,19 @@ struct SignInView: View {
 
   @ViewBuilder private var mailed: some View {
     FormText("We sent a 6-digit code to \(email). Type it here to go on.")
-    FormCard {
-      FormField("Code from the email", $form.code, .code, id: "code", focus: $focus)
-        .onSubmit(sendMailed)
-      FormError(words: problem)
-      quiet
-    }
-    FormButton("Continue", busy: busy, action: sendMailed).disabled(code.isEmpty)
-    HStack {
+    CodeBoxes("Code from the email", $flow.form.code, focus: $focus, full: sendMailed)
+      .onAppear { focus = "code" }
+    FormError(words: problem)
+    quiet
+    FormButton("Continue", busy: busy, action: sendMailed).disabled(code.count < 6)
+    VStack(spacing: 0) {
       TextAction("Send a new code") {
-        form.code = ""
+        flow.form.code = ""
         sendSignUp()
       }
-      Spacer(minLength: 0)
-      TextAction("Another address") { back(to: .signUp) }
+      TextAction("Another address", quiet: true) { back(to: .signUp) }
     }
-    .onAppear { focus = "code" }
+    .frame(maxWidth: .infinity)
   }
 
   private func sendMailed() {
@@ -390,21 +384,26 @@ struct SignInView: View {
     } else {
       FormText("Open your authenticator app and type the 6-digit code for Ensydo.")
     }
-    FormCard {
-      FormField(backup ? "Backup code" : "Code", $form.code, .code, id: "code", focus: $focus)
-        .onSubmit(sendCode)
-      FormError(words: problem)
+    if backup {
+      FormField("Backup code", $flow.backup, .code, id: "code", focus: $focus)
+        .submitLabel(.go).onSubmit { sendCode(flow.backup) }
+    } else {
+      CodeBoxes("Code", $flow.form.code, focus: $focus) { sendCode(code) }
     }
-    FormButton("Log in", busy: busy, action: sendCode).disabled(code.isEmpty)
+    FormError(words: problem)
+    FormButton("Log in", busy: busy) { sendCode(backup ? flow.backup : code) }
+      .disabled(backup ? flow.backup.isEmpty : code.count < 6)
       .onAppear { focus = "code" }
-    TextAction(backup ? "Use the authenticator app" : "Lost your phone? Use a backup code") {
-      form.code = ""
-      go(.code(backup: !backup))
+    if !backup {
+      TextAction("Lost your phone? Use a backup code") {
+        flow.form.code = ""
+        go(.code(backup: true))
+      }
+      .frame(maxWidth: .infinity)
     }
-    .frame(maxWidth: .infinity)
   }
 
-  private func sendCode() {
+  private func sendCode(_ code: String) {
     guard !code.isEmpty else { return }
     send { await session.signIn(code: code) }
   }
@@ -421,17 +420,12 @@ struct SignInView: View {
         "A new password gets you into your account, but it can’t open your tasks: only your recovery key or a passkey can. Without either, your tasks, lists and attachments are gone for good."
       )
     }
-    FormCard {
-      emailField.submitLabel(.send).onSubmit(sendForgot)
-      FormError(words: problem)
-    }
+    serverLine
+    emailField.submitLabel(.send).onSubmit(sendForgot)
+    FormError(words: problem)
     FormButton("Send link", busy: busy, action: sendForgot)
       .disabled(!email.contains("@") || Self.url(server) == nil)
-    VStack(spacing: 0) {
-      TextAction("I already have the link") { go(.sent(asked: true)) }
-      TextAction("Back to log in") { go(.logIn) }
-    }
-    .frame(maxWidth: .infinity)
+    TextAction("I already have the link") { go(.sent(asked: true)) }.frame(maxWidth: .infinity)
   }
 
   @ViewBuilder private func sent(_ asked: Bool) -> some View {
@@ -443,26 +437,21 @@ struct SignInView: View {
       )
     }
     pasteLink
-    VStack(spacing: 0) {
-      TextAction(asked ? "Send a new link" : "Send it again") {
-        if asked { go(.forgot) } else { sendForgot() }
-      }
-      TextAction("Back to log in") {
-        link = ""
-        go(.logIn)
-      }
+    TextAction(asked ? "Send a new link" : "Send it again") {
+      if asked { back(to: .forgot) } else { sendForgot() }
     }
     .frame(maxWidth: .infinity)
   }
 
   private func sendForgot() {
-    guard email.contains("@"), let url = Self.url(server) else { return }
-    ask(url) { offer in
-      if offer?.reset == false {
-        return problem = String(localized: "Ask your server’s admin to reset it.")
-      }
-      let end = await session.forgotPassword(server: url, email: email)
-      if let end { problem = words(end) } else { go(.sent(asked: false)) }
+    guard email.contains("@"), let url = Self.url(server), !busy else { return }
+    focus = nil
+    let email = email
+    flow.run { () async -> String? in
+      if await ServerOffer.ask(url)?.reset == false { return "no_reset" }
+      return await session.forgotPassword(server: url, email: email)
+    } then: { end in
+      if let end { say(words(end)) } else { go(.sent(asked: false)) }
     }
   }
 
@@ -479,12 +468,12 @@ struct SignInView: View {
         "This password doesn’t open your tasks yet: the recovery key does, and from then on your password too."
       )
     }
-    FormCard {
-      FormField("Recovery key", $key, .key, id: "recovery key", focus: $focus)
-      FormError(words: problem)
+    FormField("Recovery key", $flow.key, .key, id: "recovery key", focus: $focus)
+    FormError(words: problem)
+    VStack(spacing: 8) {
+      FormButton("Unlock", busy: busy, action: sendKey).disabled(flow.key.isEmpty)
+      WideButton("Unlock with another device", quiet: true) { go(.link(reset: reset)) }
     }
-    FormButton("Unlock", busy: busy, action: sendKey).disabled(key.isEmpty)
-    WideButton("Unlock with another device", quiet: true) { go(.link(reset: reset)) }
     FormText(
       "No recovery key and no other device? Then nobody can open your tasks again. You can reset your password and start over with an empty account."
     )
@@ -492,45 +481,32 @@ struct SignInView: View {
   }
 
   private func sendKey() {
-    guard !key.isEmpty else { return }
-    send { await session.unlock(recoveryKey: key) }
+    guard !flow.key.isEmpty else { return }
+    send { await session.unlock(recoveryKey: flow.key) }
   }
 
   // MARK: What came of it
 
-  private func ask(_ url: URL, _ then: @escaping (ServerOffer?) async -> Void) {
+  private func send(_ call: @escaping @MainActor () async -> Session.SignIn) {
     guard !busy else { return }
-    problem = nil
-    note = nil
-    working = true
-    Task {
-      await then(await ServerOffer.ask(url))
-      working = false
-    }
-  }
-
-  private func send(_ call: @escaping () async -> Session.SignIn) {
-    guard !busy else { return }
-    problem = nil
-    note = nil
     focus = nil
-    Task { ended(await call()) }
+    flow.run(call) { ended($0) }
   }
 
   private func ended(_ end: Session.SignIn) {
     switch end {
-    // The app opens underneath.
-    case .signedIn: dismiss()
+    // The app opens in its place.
+    case .signedIn: break
     case .twoStep: go(.code(backup: false))
     case .mailedCode:
       if step == .mailed {
-        note = String(localized: "A new code is on its way.")
+        flow.note = String(localized: "A new code is on its way.")
       } else {
-        form.code = ""
+        flow.form.code = ""
         go(.mailed)
       }
     case .needsRecoveryKey(let reset): go(.unlock(reset: reset))
-    // The user closed iOS's passkey sheet.
+    // The user closed iOS's passkey sheet or the browser.
     case .failed("cancelled"): break
     case .failed(let why):
       let said = words(why)
@@ -538,19 +514,23 @@ struct SignInView: View {
       case .code where why != "wrong_code" && why != "unreachable":
         // The password has to be typed anew: the server forgot this sign-in.
         back(to: .logIn)
+      case .code(backup: false) where why == "wrong_code", .mailed where why == "wrong_code":
+        flow.form.code = ""
+        // VoiceOver says what was wrong first.
+        if !UIAccessibility.isVoiceOverRunning { focus = CodeBoxes.id }
       case .link(let reset): go(.unlock(reset: reset))
       case .signUp where why == "email_taken":
         // The next sign-up may be on another server.
-        form.leaveInvitation()
+        flow.form.leaveInvitation()
         go(.logIn)
       case .signUp where why == "invite_only", .signUp where why == "invalid_invite",
         .mailed where why == "invalid_invite":
-        form.leaveInvitation()
+        flow.form.leaveInvitation()
         go(.invitation)
       default: break
       }
       // After the step changed, which clears it.
-      problem = said
+      say(said)
     }
   }
 
@@ -575,7 +555,7 @@ struct SignInView: View {
     case "wrong_code":
       switch step {
       case .mailed: String(localized: "That code doesn’t match. Check the newest email from Ensydo.")
-      case .code(backup: true), .reset where reset?.backup == true:
+      case .code(backup: true), .reset where flow.reset?.backup == true:
         String(localized: "That backup code doesn’t work: it’s wrong or used already.")
       default: String(localized: "That code doesn’t match. Try the newest one.")
       }
@@ -591,7 +571,7 @@ struct SignInView: View {
     case "other_login", "no_sign_in": String(localized: "That sign-in expired. Try again.")
     case "browser": String(localized: "The browser didn’t open. Log in with your password instead.")
     case "expired": String(localized: "That took too long. Sign in with your password again.")
-    case "code_required" where reset != nil:
+    case "code_required" where flow.reset != nil:
       String(localized: "Two-factor authentication is on: the code from your authenticator app too.")
     case "invalid_token":
       String(localized: "This link was used or has expired. Send a new one.")
@@ -613,6 +593,9 @@ struct SignInView: View {
         localized: "Your older tasks on this phone couldn’t be opened just now. Nothing is lost. Try again.")
     case "unreachable":
       String(localized: "The server can’t be reached. Check your connection and try again.")
+    case "no_ensydo":
+      String(localized: "No Ensydo found at this address. Check it and try again.")
+    case "no_reset": String(localized: "Ask your server’s admin to reset it.")
     case "plain_http":
       String(localized: "Use https:// here. Plain http only works in your own network.")
     case "bound":
@@ -628,12 +611,12 @@ struct SignInView: View {
     case "password_login_disabled":
       String(localized: "This server doesn’t allow logging in with a password.")
     case "blocked": String(localized: "This account is blocked. Ask the server’s admin.")
-    case "passkey_cant_unlock" where reset != nil:
+    case "passkey_cant_unlock" where flow.reset != nil:
       String(localized: "That passkey can’t unlock. Use your recovery key.")
     case "unknown_passkey", "wrong_passkey", "passkey_cant_unlock", "none", "failed":
       passkeyWords(why) ?? why
     default:
-      reset == nil
+      flow.reset == nil
         ? String(localized: "Couldn’t log you in. Try again. (\(why))")
         : String(localized: "That didn’t work. Try again. (\(why))")
     }
@@ -643,7 +626,6 @@ struct SignInView: View {
 /// A code another device of the account scans, which then hands this one the key.
 // @feature:account.unlock-other-device
 private struct LinkStep: View {
-  let back: () -> Void
   let end: (Session.SignIn) -> Void
   @Environment(Session.self) private var session
   @Environment(\.scenePhase) private var scene
@@ -680,8 +662,7 @@ private struct LinkStep: View {
       }
     }
     .frame(maxWidth: .infinity)
-    WideButton("Use the recovery key", quiet: true, action: back)
-      .task(id: round) { await wait() }
+    .task(id: round) { await wait() }
   }
 
   private func wait() async {
@@ -693,7 +674,10 @@ private struct LinkStep: View {
       try? await Task.sleep(for: .seconds(2))
       // Off screen it isn't asked for: iOS stops the app there anyway.
       guard !Task.isCancelled, scene == .active else { continue }
-      switch await session.checkLink() {
+      let said = await session.checkLink()
+      // Gone back meanwhile.
+      guard !Task.isCancelled else { return }
+      switch said {
       case .waiting: continue
       case .expired: return failed = true
       case .ended(.failed("unreachable")): continue

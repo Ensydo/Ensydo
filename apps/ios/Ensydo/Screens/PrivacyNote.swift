@@ -15,6 +15,26 @@ struct PrivacySheet: View {
   }
 }
 
+/// What opens it, under a form.
+struct PrivacyLink: View {
+  let server: URL?
+  @State private var open = false
+
+  var body: some View {
+    Button { open = true } label: {
+      HStack(spacing: 6) {
+        Glyph(.lock, 14)
+        Text("Encrypted on your device. Privacy").type(Typography.xs)
+      }
+      .foregroundStyle(Tone.mutedForeground)
+      .frame(minHeight: ControlSize.control)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .sheet(isPresented: $open) { PrivacySheet(server: server) }
+  }
+}
+
 struct PrivacyNote: View {
   let server: URL?
   @State private var note: ServerNote?

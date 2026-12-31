@@ -99,6 +99,50 @@ nonisolated final class AccountTests: XCTestCase {
     return row.exists
   }
 
+  // @feature:account.login-other-server
+  /// Another server's address: one with no Ensydo isn't taken, one that answers is said on the page,
+  /// and the way back leads to the page before, with what was typed still there.
+  @MainActor func testAnotherServer() throws {
+    guard let server = ProcessInfo.processInfo.environment["ENSYDO_SERVER"] else {
+      throw XCTSkip("no server")
+    }
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-fresh", "YES", "-server", "http://localhost:9", "-typedpassword", "YES",
+    ]
+    app.launch()
+    func see(_ e: XCUIElement, _ what: String) { seePastQuestions(e, what, in: app) }
+    see(app.buttons["sign in"], "the start screen")
+    app.buttons["sign in"].tapAtRest()
+    let email = app.textFields["email"]
+    see(email, "the email field")
+    email.tapAtRest()
+    email.enter("ana@example.com")
+    XCTAssertFalse(app.buttons["change server"].exists, "a server is named that nobody chose")
+
+    app.buttons["more ways"].tapAtRest()
+    see(app.buttons["another server"], "the way to another server")
+    app.buttons["another server"].tapAtRest()
+    let address = app.textFields["server"]
+    see(address, "the address's field")
+    address.tapAtRest()
+    address.enter("http://localhost:9")
+    app.buttons["use server"].tap()
+    see(app.staticTexts["problem"], "that there's no Ensydo")
+    address.tap()
+    let wrong = (address.stringValue ?? "").count
+    address.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: wrong))
+    address.enter(server)
+    app.buttons["use server"].tap()
+    see(app.staticTexts["chosen server"], "which server it is now")
+    XCTAssertEqual(email.stringValue, "ana@example.com", "the email address is lost")
+
+    // Swiped back from the edge, as every page.
+    app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.5))
+      .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.9, dy: 0.5)))
+    see(app.buttons["get started"], "the start screen again")
+  }
+
   // @feature:account.sign-up
   // @feature:account.delete
   // @feature:backup.recovery-key
@@ -179,7 +223,14 @@ nonisolated final class AccountTests: XCTestCase {
       "sample",
     ]
     app.launch()
+    // The other ways in are on a sheet of their own.
+    // @feature:account.login-passkey
+    see(app.buttons["more ways"], "the way to the other ways")
+    app.buttons["more ways"].tap()
     see(app.buttons["sign in with a passkey"], "the passkey's button")
+    app.buttons["Cancel"].tap()
+    XCTAssert(
+      app.buttons["sign in with a passkey"].waitForNonExistence(timeout: 15), "the sheet stays")
     fill("sign in now")
     see(app.buttons[kept], "the task on the new phone")
     answered()

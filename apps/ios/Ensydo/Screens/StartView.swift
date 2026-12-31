@@ -7,7 +7,7 @@ struct StartView: View {
   /// Straight to the log-in there.
   @Binding var logIn: Session.Waiting?
   @Environment(Session.self) private var session
-  @State private var signingIn = Launch.signIn != nil
+  @State private var flow = SignInFlow(Launch.signIn)
   @State private var restoring = false
   @State private var removing = false
   private var ended: Session.Waiting? { session.loginEnded ?? Launch.sampleEnded }
@@ -15,6 +15,59 @@ struct StartView: View {
   @State private var signUp = false
 
   var body: some View {
+    NavigationStack(path: Binding { flow.path } set: { flow.shown($0, session) }) {
+      start
+        .toolbarVisibility(.hidden, for: .navigationBar)
+        .navigationDestination(for: SignInView.Step.self) { SignInView(step: $0, flow: flow) }
+    }
+    .onAppear {
+      guard logIn != nil else { return }
+      // It's what was tapped for: there at once.
+      withoutMotion { signIn() }
+    }
+    .onChange(of: flow.path.isEmpty) { if flow.path.isEmpty { logIn = nil } }
+    .sheet(isPresented: $restoring) { RestoreSheet(merge: false) }
+    .onDisappear {
+      Launch.started = true
+      logIn = nil
+    }
+    .task {
+      guard let url = SignInView.url(SignInView.firstServer) else { return }
+      signUp = await ServerOffer.ask(url)?.signUp ?? false
+    }
+  }
+
+  private func signIn() {
+    flow.begin(signUp: session.startingSync && ended == nil, again: logIn ?? ended)
+  }
+
+  private func withoutMotion(_ change: () -> Void) {
+    var still = Transaction()
+    still.disablesAnimations = true
+    withTransaction(still, change)
+  }
+
+  /// As high as the screen; more than that in large text, it scrolls.
+  private var start: some View {
+    GeometryReader { room in
+      ScrollView {
+        words
+          .padding(.horizontal, 24)
+          .padding(.bottom, 20)
+          .frame(maxWidth: 464)
+          .frame(maxWidth: .infinity, minHeight: room.size.height)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+    }
+    // A log-in just given up is still being put away, for a few seconds at most.
+    .disabled(session.signingIn && flow.path.isEmpty && !restoring)
+    .background(alignment: .topTrailing) {
+      Engraving().frame(width: 240, height: 240).offset(x: 64, y: -40).ignoresSafeArea()
+    }
+    .background(Tone.background.ignoresSafeArea())
+  }
+
+  private var words: some View {
     VStack(spacing: 0) {
       Spacer(minLength: 40)
       Image("Mark").resizable().scaledToFit().frame(width: 84, height: 84)
@@ -47,41 +100,15 @@ struct StartView: View {
         beginning
       }
     }
-    // A log-in just given up is still being put away, for a few seconds at most.
-    .disabled(session.signingIn && !signingIn && !restoring)
-    .padding(.horizontal, 24)
-    .padding(.bottom, 20)
-    .frame(maxWidth: 464)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(alignment: .topTrailing) {
-      Engraving().frame(width: 240, height: 240).offset(x: 64, y: -40).ignoresSafeArea()
-    }
-    .background(Tone.background.ignoresSafeArea())
-    .sheet(isPresented: $signingIn) {
-      SignInView(
-        signUp: session.startingSync && ended == nil, again: logIn ?? ended)
-    }
-    .onAppear { if logIn != nil { signingIn = true } }
-    .onChange(of: signingIn) { if !signingIn { logIn = nil } }
-    .sheet(isPresented: $restoring) { RestoreSheet(merge: false) }
-    .onDisappear {
-      Launch.started = true
-      logIn = nil
-    }
-    .task {
-      guard let url = SignInView.url(SignInView.firstServer) else { return }
-      signUp = await ServerOffer.ask(url)?.signUp ?? false
-    }
   }
 
   @ViewBuilder private var beginning: some View {
     WideButton("Get started") { Task { await session.startLocal() } }
       .accessibilityIdentifier("get started")
-    aside(.safe, "Free, all features, private to this device")
-    quiet(signUp ? "Log in or sign up" : "Log in", Tone.foreground, id: "sign in") {
-      signingIn = true
-    }
-    .padding(.top, 16)
+    aside(.safe, "Free, all features, private to this device.")
+    WideButton(signUp ? "Log in or create an account" : "Log in", quiet: true, action: signIn)
+      .accessibilityIdentifier("sign in")
+      .padding(.top, 16)
     quiet("Restore from backup", Tone.mutedForeground, id: "restore") { restoring = true }
     lost
   }
@@ -96,9 +123,9 @@ struct StartView: View {
   /// Start syncing was tapped: this phone's tasks wait for the account they go into.
   // @feature:sync.start
   @ViewBuilder private var syncing: some View {
-    WideButton(signUp ? "Log in or sign up" : "Log in") { signingIn = true }
+    WideButton(signUp ? "Log in or create an account" : "Log in", action: signIn)
       .accessibilityIdentifier("sign in")
-    aside(.safe, "Your tasks stay on this phone until your account has them")
+    aside(.safe, "Your tasks stay on this phone until your account has them.")
     quiet("Keep using this device only", Tone.foreground, id: "keep local") {
       Task { await session.resumeLocal() }
     }
@@ -113,9 +140,9 @@ struct StartView: View {
       Text(verbatim: waiting.email).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
         .padding(.bottom, 16)
     }
-    WideButton("Log in again") { signingIn = true }
+    WideButton("Log in again", action: signIn)
       .accessibilityIdentifier("sign in")
-    aside(.safe, "Your changes are still on this phone and sync after that")
+    aside(.safe, "Your changes are still on this phone and sync after that.")
     quiet("Use without an account", Tone.foreground, id: "get started") {
       Task { await session.startLocal() }
     }
@@ -139,7 +166,7 @@ struct StartView: View {
   private func aside(_ icon: Icon, _ words: LocalizedStringKey) -> some View {
     HStack(spacing: 8) {
       Glyph(icon, 14)
-      Text(words).type(Typography.xs)
+      Text(words).type(Typography.xs).fixedSize(horizontal: false, vertical: true)
     }
     .foregroundStyle(Tone.mutedForeground)
     .padding(.top, 12)

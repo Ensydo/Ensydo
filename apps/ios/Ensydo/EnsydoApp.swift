@@ -132,8 +132,9 @@ enum Launch {
   static let fresh = UserDefaults.standard.bool(forKey: "fresh")
   /// `-fresh YES -local YES`: started without an account, no task yet.
   static let local = fresh && UserDefaults.standard.bool(forKey: "local")
-  /// `-signin YES`: the welcome page with the sign-in open; `signup`, `mailed`, `code`, `forgot`,
-  /// `sent`, `unlock`, `resetkey`, `startover` and `resetpassword` open that step of it.
+  /// `-signin YES`: the welcome page with the sign-in open; `ways`, `server`, `otherserver`, `signup`,
+  /// `mailed`, `code`, `backupcode`, `forgot`, `sent`, `unlock`, `resetkey`, `startover` and
+  /// `resetpassword` open that step of it.
   static var signIn: String? {
     started ? nil : UserDefaults.standard.string(forKey: "signin")
   }

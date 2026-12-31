@@ -271,12 +271,12 @@
         }
       }
     },
-    "%@ invited you": {
+    "%@ invited you to Ensydo on %@.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ hat dich eingeladen"
+            "value": "%1$@ hat dich zu Ensydo auf %2$@ eingeladen."
           }
         }
       }
@@ -3383,12 +3383,32 @@
         }
       }
     },
+    "Already have an account?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schon ein Konto?"
+          }
+        }
+      }
+    },
     "An invitation goes to %@ when you share.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Eine Einladung geht an %@, sobald du teilst."
+          }
+        }
+      }
+    },
+    "Another server": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anderer Server"
           }
         }
       }
@@ -4105,16 +4125,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Benachrichtigungen erlauben"
-          }
-        }
-      }
-    },
-    "Already have an account? Log in": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schon ein Konto? Melde dich an"
           }
         }
       }
@@ -5055,12 +5065,12 @@
         }
       }
     },
-    "Back to log in": {
+    "Back to Ensydo’s server": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zurück zur Anmeldung"
+            "value": "Zurück zu Ensydos Server"
           }
         }
       }
@@ -6381,16 +6391,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weiter"
-          }
-        }
-      }
-    },
-    "Continue with the browser": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mit dem Browser weiter"
           }
         }
       }
@@ -8442,7 +8442,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gib deinen Wiederherstellungsschlüssel ein"
+            "value": "Schlüssel eingeben"
           }
         }
       }
@@ -9307,12 +9307,12 @@
         }
       }
     },
-    "Free, all features, private to this device": {
+    "Free, all features, private to this device.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kostenlos, alle Funktionen, privat auf diesem Gerät"
+            "value": "Kostenlos, alle Funktionen, privat auf diesem Gerät."
           }
         }
       }
@@ -9829,16 +9829,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wie du dich anmeldest und entsperrst, welche Geräte angemeldet sind und was der Server sehen kann und was nicht."
-          }
-        }
-      }
-    },
-    "I already have an account": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ich habe schon ein Konto"
           }
         }
       }
@@ -11745,22 +11735,12 @@
         }
       }
     },
-    "Log in or sign up": {
+    "Log in or create an account": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anmelden oder registrieren"
-          }
-        }
-      }
-    },
-    "Log in with a passkey": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mit Passkey anmelden"
+            "value": "Anmelden oder Konto erstellen"
           }
         }
       }
@@ -11905,12 +11885,12 @@
         }
       }
     },
-    "Logged in on this iPhone’s browser? One tap there": {
+    "Logged in on this iPhone’s browser? One tap there.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im Browser dieses iPhones angemeldet? Ein Tipp dort"
+            "value": "Im Browser dieses iPhones angemeldet? Ein Tipp dort."
           }
         }
       }
@@ -12275,6 +12255,16 @@
         }
       }
     },
+    "More ways to log in": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere Wege zum Anmelden"
+          }
+        }
+      }
+    },
     "Move": {
       "localizations": {
         "de": {
@@ -12625,6 +12615,16 @@
         }
       }
     },
+    "New here?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu hier?"
+          }
+        }
+      }
+    },
     "New key": {
       "localizations": {
         "de": {
@@ -12815,16 +12815,6 @@
         }
       }
     },
-    "No account yet? Create one": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch kein Konto? Erstelle eins"
-          }
-        }
-      }
-    },
     "No agents yet.": {
       "localizations": {
         "de": {
@@ -12941,6 +12931,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Dauer"
+          }
+        }
+      }
+    },
+    "No Ensydo found at this address. Check it and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unter dieser Adresse ist kein Ensydo. Prüf sie und versuch es noch einmal."
           }
         }
       }
@@ -14141,6 +14141,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine Neuigkeit, während du weg warst"
+          }
+        }
+      }
+    },
+    "Only if you or someone you know runs Ensydo on their own server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur wenn du oder jemand, den du kennst, Ensydo auf einem eigenen Server betreibt."
+          }
+        }
+      }
+    },
+    "Only if you run your own or were given an address.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur wenn du einen eigenen betreibst oder eine Adresse bekommen hast."
           }
         }
       }
@@ -15849,16 +15869,6 @@
         }
       }
     },
-    "Reset your password on %@?": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dein Passwort auf %@ zurücksetzen?"
-          }
-        }
-      }
-    },
     "Restore": {
       "localizations": {
         "de": {
@@ -16234,7 +16244,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wiederherstellungsschlüssel speichern"
+            "value": "Sichere deinen Schlüssel"
           }
         }
       }
@@ -16709,12 +16719,12 @@
         }
       }
     },
-    "Server": {
+    "Server address": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server"
+            "value": "Serveradresse"
           }
         }
       }
@@ -19939,12 +19949,12 @@
         }
       }
     },
-    "This link is for another server than %@. Continue only if you asked for it there.": {
+    "This link sets a new password on %@, not on %@. Continue only if you asked for it there.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Link ist für einen anderen Server als %@. Mach nur weiter, wenn du ihn dort angefordert hast."
+            "value": "Dieser Link legt ein neues Passwort auf %1$@ fest, nicht auf %2$@. Mach nur weiter, wenn du ihn dort angefordert hast."
           }
         }
       }
@@ -20455,6 +20465,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Für den Server ist eine Liste eine zufällige ID: Namen und Inhalt sieht er nie. Er weiß, wer jetzt Mitglied ist und mit welcher Rolle, wer wen eingeladen hat (auch die E-Mail-Adresse von jemandem ohne Konto), bis die Einladung beantwortet ist oder abläuft, wer in welcher Gruppe ist und welche Listen eine Gruppe teilt, wie viele verschlüsselte Einträge und Dateien die Liste hat, wie groß sie sind, welche Einträge seit wann im Papierkorb liegen (damit er sie nach 30 Tagen löschen kann) und wann jede Datei hinzugefügt wurde. Von früheren Mitgliedern behält er nur, wer eine Liste verlassen hat, die seine Gruppe noch teilt, und wer durch Löschen seines Kontos gegangen ist, bis die Liste einen neuen Schlüssel hat. Für den Nur-ansehen-Link einer Liste speichert er einen Hash des Links, wann er abläuft und wie oft er geöffnet wurde, nie den Teil nach dem #, der ihn öffnet."
+          }
+        }
+      }
+    },
+    "To use Ensydo on several devices and share lists.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um Ensydo auf mehreren Geräten zu nutzen und Listen zu teilen."
           }
         }
       }
@@ -21259,6 +21279,16 @@
         }
       }
     },
+    "Use the browser": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über den Browser"
+          }
+        }
+      }
+    },
     "Use the new key": {
       "localizations": {
         "de": {
@@ -21269,12 +21299,12 @@
         }
       }
     },
-    "Use the recovery key": {
+    "Use this server": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wiederherstellungsschlüssel nehmen"
+            "value": "Diesen Server verwenden"
           }
         }
       }
@@ -22241,6 +22271,16 @@
         }
       }
     },
+    "Your account will be on %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Konto wird auf %@ liegen."
+          }
+        }
+      }
+    },
     "Your account: email address, language, how you sign in, your devices, your IP address": {
       "localizations": {
         "de": {
@@ -22321,12 +22361,12 @@
         }
       }
     },
-    "Your changes are still on this phone and sync after that": {
+    "Your changes are still on this phone and sync after that.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine Änderungen sind noch auf diesem iPhone und werden danach synchronisiert"
+            "value": "Deine Änderungen sind noch auf diesem iPhone und werden danach synchronisiert."
           }
         }
       }
@@ -22457,6 +22497,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine E-Mail-Adresse ist bestätigt. Andere können jetzt Listen mit dir teilen."
+          }
+        }
+      }
+    },
+    "Your face, fingerprint or passcode instead of a password.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesicht, Fingerabdruck oder Code des Geräts statt Passwort."
           }
         }
       }
@@ -22796,17 +22846,17 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine Aufgaben lassen sich nicht wiederherstellen"
+            "value": "Deine Aufgaben sind verloren"
           }
         }
       }
     },
-    "Your tasks stay on this phone until your account has them": {
+    "Your tasks stay on this phone until your account has them.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine Aufgaben bleiben auf diesem iPhone, bis dein Konto sie hat"
+            "value": "Deine Aufgaben bleiben auf diesem iPhone, bis dein Konto sie hat."
           }
         }
       }
@@ -23627,16 +23677,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mal in Folge"
-          }
-        }
-      }
-    },
-    "to Ensydo on %@.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "zu Ensydo auf %@."
           }
         }
       }
