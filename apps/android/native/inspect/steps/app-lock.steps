@@ -2,6 +2,11 @@
 # while it's locked, something half typed, a sheet open under it. The phone's PIN answers.
 other add "Ring the doorbell" --start soon:9 --remind 0
 outside pin
+# (Seen on the way back into the app, as from Android's settings.)
+app home
+wait 1500
+app start
+wait 2500
 tap nav-browse
 wait 800
 tap account-open
