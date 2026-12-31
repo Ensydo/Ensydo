@@ -131,10 +131,9 @@ fun rememberPageFocus(): PageFocus {
  * page has the focus again where it had it.
  */
 @Composable
-internal fun Modifier.keyFocus(take: Boolean = true): Modifier {
+internal fun Modifier.keyFocus(take: Boolean = true, own: FocusRequester = remember { FocusRequester() }): Modifier {
     val page = LocalPageFocus.current
     val input = LocalInputModeManager.current
-    val own = remember { FocusRequester() }
     DisposableEffect(page) {
         page?.covered(input.inputMode == InputMode.Keyboard)
         onDispose { page?.left { input.inputMode == InputMode.Keyboard } }
