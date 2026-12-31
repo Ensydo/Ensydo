@@ -22248,6 +22248,56 @@
           }
         }
       }
+    },
+    "Take screenshot": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot machen"
+          }
+        }
+      }
+    },
+    "Couldn’t take a screenshot.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Screenshot hat nicht geklappt."
+          }
+        }
+      }
+    },
+    "Show task and list text": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text von Aufgaben und Listen anzeigen"
+          }
+        }
+      }
+    },
+    "Your own text is greyed out. Drag over anything else private to black it out. Only this copy is sent.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine eigenen Texte sind ausgegraut. Zieh über alles andere Private, um es zu schwärzen. Nur diese Fassung wird gesendet."
+          }
+        }
+      }
+    },
+    "Your tasks’ and lists’ text is greyed out, and you see it before it’s sent.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Text deiner Aufgaben und Listen wird ausgegraut, und du siehst alles vor dem Senden."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
