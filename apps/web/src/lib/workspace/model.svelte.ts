@@ -23,6 +23,7 @@ import type { ListAlign, ListWidth } from '#lib/appearance.js';
 import { addDays } from '#lib/dates.js';
 import { getLocale, m } from '#lib/i18n.js';
 import { prefs } from '#lib/prefs.svelte.js';
+import { shownSections } from '#lib/shopping.js';
 import {
   allTags,
   anytimeTasks,
@@ -604,10 +605,23 @@ export class ViewModel {
   readonly tints = $derived(
     (this.#tints = kept(this.#tints, new Map(this.#view.lists.map((l) => [l.id, l.tint])))),
   );
+  /**
+   * The list's sections shown: of a shopping list only the groups with something in them, being
+   * renamed or written in (`shownSections`)
+   */
+  readonly sections = $derived.by(() => {
+    const { list } = this.#nav;
+    if (!list?.shopping) return list?.sections ?? [];
+    return shownSections(list, [
+      this.#ws.lists.renamingSection,
+      this.#ws.addBar.newCard?.section,
+      ...(this.doneMode === 'inline' ? this.listDone.map((t) => t.section) : []),
+    ]);
+  });
   /** The list's open tasks by section ('' for none), as shown; pinned ones are above them. */
   readonly groups = $derived(
     this.#nav.list
-      ? sectionGroups(this.#nav.list).map((g) => ({
+      ? sectionGroups({ ...this.#nav.list, sections: this.sections }).map((g) => ({
           ...g,
           // A board has no pinned part: pinned tasks stay in their column.
           tasks: this.#nav.board ? g.tasks : g.tasks.filter((t) => !t.pinnedAt),

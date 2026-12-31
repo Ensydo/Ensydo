@@ -16,10 +16,12 @@ import { reportError } from '#lib/report.js';
 import { openAfterClose } from '#lib/back.svelte.js';
 import { exportName, exportOneList, saveExport, toCsv, toJson, wholeList } from '#lib/export.js';
 import { DEFAULT_AREA, setNotifyLevel, type NotifyLevel } from '@ensydo/kernel';
+import { watchesList } from '#lib/areas.svelte.js';
 import { SectionIcon } from '#lib/section-icon.js';
 import type { getWorkspace } from '#lib/workspace/workspace.svelte.js';
 import Layers from '@lucide/svelte/icons/layers';
 import LayoutTemplate from '@lucide/svelte/icons/layout-template';
+import ShoppingCart from '@lucide/svelte/icons/shopping-cart';
 import UserPlus from '@lucide/svelte/icons/user-plus';
 import Pencil from '@lucide/svelte/icons/pencil';
 import NotebookText from '@lucide/svelte/icons/notebook-text';
@@ -119,6 +121,22 @@ export function listSheet(ws: Ws) {
         line: description || m.list_sheet_no_description(),
         run: () => setTimeout(() => shell.focusListDescription?.(), slowed(200)),
       });
+      // What's added goes under its group of the shop (MwduwHc4).
+      if (
+        !list.inbox &&
+        list.kind !== 'area' &&
+        !list.archivedAt &&
+        !nav.isNotebook(list.id) &&
+        !watchesList(list.id)
+      )
+        out.push({
+          id: 'shopping',
+          group: 'top',
+          label: m.shopping_list(),
+          icon: ShoppingCart,
+          line: list.shopping ? m.settings_value_on() : m.settings_value_off(),
+          run: () => void lists.toggleShopping(list),
+        });
       const url = shareUrl(data.view.links, list.id);
       out.push({
         id: 'link',
