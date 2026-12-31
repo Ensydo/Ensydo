@@ -72,6 +72,18 @@ class WhenScreenshotTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun askUntilDone() = capture("when-ask-until-done-light", WhenPage.Reminders, asking(10))
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi", fontScale = 1.5f)
+    fun askUntilDoneLargeText() = capture("when-ask-until-done-large-text-dark", WhenPage.Reminders, asking(null))
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun askEvery() = capture("when-ask-every-light", WhenPage.AskEvery, asking(10))
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun deadlineReminders() = capture("when-deadline-reminders-light", WhenPage.DeadlineReminders, reminderCard)
 
     @Test

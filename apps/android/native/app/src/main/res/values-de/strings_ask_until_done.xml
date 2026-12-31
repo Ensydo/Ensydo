@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Ask until it's done" (BgjFBfdv): the web's messages of the same name (apps/web/messages/de.json). -->
+<resources>
+    <string name="notif_asked_twice">Um %1$s und %2$s gefragt.</string>
+    <string name="notif_asked_times">Seit %2$s %1$d-mal gefragt.</string>
+    <string name="notif_asks_again">Fragt um %1$s wieder.</string>
+    <string name="notif_in_an_hour">In einer Stunde</string>
+    <string name="ask_until_done">Fragen, bis es erledigt ist</string>
+    <string name="ask_how_often">Wie oft</string>
+    <string name="ask_until_done_hint">Kommt wieder, bis du „Erledigt“ oder „Später“ sagst, höchstens %1$s lang.</string>
+</resources>

@@ -22,6 +22,9 @@ object PendingActions {
     /** A core that failed it this often won't write it: it's dropped. */
     const val MAX_TRIES = 3
 
+    /** How long one put off is quiet before the core wrote it. */
+    private const val PUT_OFF_MS = 60 * 60_000L
+
     /** One tap: [qid] names it here only. */
     data class Entry(val qid: String, val event: JSONObject, val tries: Int)
 
@@ -108,11 +111,19 @@ object PendingActions {
     /**
      * Of the kept [alarms], those a Done still waiting doesn't settle: a task's reminders of the
      * occurrence it was tapped on (its deadline's later that day, say) don't fire before the core
-     * wrote it. A routine's Done checks in once (its goal may want more), so its own stay.
+     * wrote it. A routine's Done checks in once (its goal may want more), so its own stay. One put
+     * off doesn't ask again within the hour either, whether or not the core has written it by then.
      */
     fun unsettled(alarms: List<Alarm>, pending: List<Entry>): List<Alarm> {
         val done = done(pending)
-        if (done.isEmpty()) return alarms
-        return alarms.filterNot { a -> !a.habit && a.nudge == null && a.event == null && (a.id to a.occ) in done }
+        // (The last tap on a task counts: they're kept in the order they came.)
+        val later = pending.map { it.event }.filter { it.optString("event") == "snooze" }
+            .associate { it.optString("id") to it.optLong("now") }
+        if (done.isEmpty() && later.isEmpty()) return alarms
+        return alarms.filterNot { a ->
+            val asksAgain = (a.asked?.times ?: 1) > 1
+            (!a.habit && a.nudge == null && a.event == null && (a.id to a.occ) in done) ||
+                (asksAgain && later[a.id]?.let { a.at < it + PUT_OFF_MS } ?: false)
+        }
     }
 }

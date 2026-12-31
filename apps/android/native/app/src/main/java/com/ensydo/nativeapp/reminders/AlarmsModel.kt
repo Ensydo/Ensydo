@@ -49,6 +49,8 @@ data class Alarm(
     val color: String? = null,
     /** The clock its times are shown on (Settings › General): `auto`, `24` or `12`. */
     val timeFormat: String = "auto",
+    /** Its task keeps asking until it's done or put off; null for one that comes once. */
+    val asked: Asked? = null,
 ) : Alarms.Due {
     /**
      * A floating one goes by its wall clock in the phone's zone now, which may not be the one the
@@ -56,6 +58,15 @@ data class Alarm(
      */
     override val at: Long get() = Alarms.instant(local).takeIf { it != 0L } ?: fixedAt
 }
+
+/**
+ * Where a reminder that keeps asking stands (the core's `alarms::Asked`): it asks for the
+ * [times]th time, [first] asked then, asks [now] and again at [next] (`HH:MM`; null: this is the
+ * last), [nextIn] ms after this one.
+ */
+// @feature:reminders.ask-until-done
+@Immutable
+data class Asked(val times: Int, val first: String, val now: String, val next: String?, val nextIn: Long?)
 
 /** So many [done] of [total] (the core's `alarms::Progress`). */
 @Immutable
@@ -185,9 +196,18 @@ object AlarmsModel {
                 goal = progress(r.optJSONObject("goal")),
                 color = s?.takeIf { !it.isNull("color") }?.optString("color"),
                 timeFormat = clock,
+                asked = r.optJSONObject("asked")?.let(::asked),
             )
         }
     }
+
+    private fun asked(o: JSONObject) = Asked(
+        times = o.optInt("times", 1),
+        first = o.optString("first"),
+        now = o.optString("now"),
+        next = o.optString("next").takeIf { !o.isNull("next") && it.isNotEmpty() },
+        nextIn = if (o.isNull("nextIn")) null else o.optDouble("nextIn").toLong(),
+    )
 
     private fun progress(o: JSONObject?): Progress? = o?.let { Progress(it.optInt("done"), it.optInt("total")) }
 }

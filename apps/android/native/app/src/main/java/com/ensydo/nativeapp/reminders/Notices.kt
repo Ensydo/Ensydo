@@ -70,8 +70,11 @@ object Notices {
     /**
      * The alarms but for those due that were seen already: seen on another device while this phone's
      * alarm was late or its clock behind, when the core still listed it as one to come (dr9qWNb3).
+     * Of a reminder that keeps asking only the newest: a phone that was off rings once for it.
      */
-    private fun unseen(kept: AlarmBook.Kept, now: Long) = kept.alarms.filter { it.at > now || (kept.seen[it.id] ?: -1L) < it.at }
+    private fun unseen(kept: AlarmBook.Kept, now: Long) = kept.alarms.filter {
+        it.at > now || ((kept.seen[it.id] ?: -1L) < it.at && !(it.asked?.nextIn?.let { next -> it.at + next <= now } ?: false))
+    }
 
     /**
      * The core's alarms were worked out again and kept ([AlarmBook.save]): the reminders on screen
@@ -162,6 +165,15 @@ object Notices {
         NoticeGroup.cancel(c) { it.tag == TAG_ONE && it.id == notificationId(id) }
     }
 
+    /** From the second time on, what a reminder that keeps asking says: "Asked at 8:00 and 8:10. Asks again at 8:20."; else null. */
+    // @feature:reminders.ask-until-done
+    private fun askedLine(c: Context, a: Alarm, words: RowWords): String? {
+        val asked = a.asked?.takeIf { it.times > 1 } ?: return null
+        val so = if (asked.times == 2) c.getString(R.string.notif_asked_twice, words.time(asked.first), words.time(asked.now))
+        else c.getString(R.string.notif_asked_times, asked.times, words.time(asked.first))
+        return asked.next?.let { "$so ${c.getString(R.string.notif_asks_again, words.time(it))}" } ?: so
+    }
+
     /** The line under the title: what the reminder is for (a list kept before it had a [Alarm.note]: only its kind). */
     private fun line(c: Context, a: Alarm, words: RowWords): String = a.note?.let { noticeText(c.resources, words, it) } ?: c.getString(
         when (a.source) {
@@ -216,9 +228,14 @@ object Notices {
             .setDeleteIntent(AlarmReceiver.seen(c, listOf(a.id), a.at, id))
             .addAction(Notification.Action.Builder(null, c.getString(R.string.notif_done), AlarmReceiver.done(c, a, id)).build())
         val words = RowWords.of(c, a.timeFormat)
-        decorate(c, b, a, line(c, a, words))
+        decorate(c, b, a, askedLine(c, a, words) ?: line(c, a, words))
         sub(c, a)?.let(b::setSubText)
-        if (!a.habit) {
+        if (a.asked != null) {
+            // It asks for one of two answers: done, or later.
+            b.addAction(
+                Notification.Action.Builder(null, c.getString(R.string.notif_in_an_hour), AlarmReceiver.snooze(c, a, "hour", id)).build(),
+            )
+        } else if (!a.habit) {
             b.addAction(
                 Notification.Action.Builder(null, c.getString(R.string.notif_snooze, SNOOZE_MINUTES), AlarmReceiver.snooze(c, a, "short", id)).build(),
             )

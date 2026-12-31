@@ -135,6 +135,52 @@ class NoticesTest {
         assertEquals("Reminder", n.publicVersion.extras.getString(Notification.EXTRA_TITLE))
     }
 
+    /** The core's `asked`: the [times]th time, [every] minutes apart. */
+    private fun JSONObject.asked(times: Int, next: Boolean = true, every: Int = 10) = put(
+        "asked",
+        JSONObject().put("times", times).put("first", "08:00").put("now", "08:10")
+            .put("next", if (next) "08:20" else JSONObject.NULL).put("nextIn", if (next) every * minute else JSONObject.NULL),
+    )
+
+    // @feature:reminders.ask-until-done
+    @Test
+    fun oneThatKeepsAskingSaysWhenItAskedAndTakesDoneOrLater() {
+        val at = now - minute / 2
+        alarms(alarm("t1", at).asked(1), alarm("t2", at).asked(2), alarm("t3", at).asked(3), alarm("t4", at).asked(13, next = false), clock = "24")
+        fun said(id: String) = shown().single { it.extras.getString(Notification.EXTRA_TITLE) == id }.text()
+        // The first time it's a reminder like any other, but for its buttons.
+        assertEquals("Reminder", said("t1"))
+        shown().forEach { assertEquals(listOf("Done", "In an hour"), actions(it)) }
+        assertEquals("Asked at 08:00 and 08:10. Asks again at 08:20.", said("t2"))
+        assertEquals("Asked 3 times since 08:00. Asks again at 08:20.", said("t3"))
+        assertEquals("Asked 13 times since 08:00.", said("t4"))
+    }
+
+    // @feature:reminders.ask-until-done
+    @Test
+    fun aPhoneThatWasOffAsksOnceAndGoesOn() {
+        alarms(
+            alarm("t1", now - 21 * minute).asked(1),
+            alarm("t1", now - 11 * minute).asked(2),
+            alarm("t1", now - minute).asked(3),
+            alarm("t1", now + 9 * minute).asked(4),
+            clock = "24",
+        )
+        assertEquals("Asked 3 times since 08:00. Asks again at 08:20.", shown().single().text())
+        assertEquals(now + 9 * minute, AlarmBook.prefs(c).getLong("nextAlarm", -1))
+    }
+
+    // @feature:reminders.ask-until-done
+    @Test
+    fun oneThatKeepsAskingStopsWhenItsTaskIsDoneElsewhere() {
+        alarms(alarm("t1", now - minute).asked(2), alarm("t1", now + 9 * minute).asked(3))
+        assertEquals(1, shown().size)
+        // Done, deleted or no longer shared: the core lists none of it any more.
+        again()
+        assertEquals(0, shown().size)
+        assertEquals(0L, AlarmBook.prefs(c).getLong("nextAlarm", -1))
+    }
+
     private fun Notification.text() = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
 
     private fun Notification.big() = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()

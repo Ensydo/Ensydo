@@ -62,6 +62,13 @@ class AlarmReceiverTest {
         assertEquals(2, sent.map { it.getString("until") }.toSet().size)
     }
 
+    // @feature:reminders.ask-until-done
+    @Test
+    fun oneThatKeepsAskingIsPutOffAnHour() {
+        tap(AlarmReceiver.snooze(c, alarm("t1"), "hour", 1))
+        assertEquals("hour", sent.single().getString("until"))
+    }
+
     /** The session ended, its reminders ring on: no core can set one again, so a Snooze leaves it there; a Done waits for the log-in. */
     @Test
     fun withoutASessionASnoozeLeavesItAndADoneWaits() {

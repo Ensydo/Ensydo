@@ -53,6 +53,8 @@ data class WhenModel(
     val length: Length = Length(),
     /** The task's title, for "Make it a routine"; null without one, for several tasks and for a note. */
     val title: String? = null,
+    /** How often its reminders ask until it's done. */
+    val ask: AskUntilDone = AskUntilDone(),
 ) {
     /** Today, `YYYY-MM-DD` (the core's Today tile's day); null without one. */
     val today: String? get() = quick.firstOrNull { it.kind == "today" }?.date
@@ -86,6 +88,17 @@ data class WhenModel(
                 deadlineReminders = reminders(card.optJSONArray("deadlineReminders"), card.optJSONObject("deadlineReminderChoices")),
                 length = picker.optJSONObject("length")?.let(::length) ?: Length(),
                 title = row.text("title")?.takeIf { it.isNotBlank() && row.text("kind") != "note" },
+                ask = ask(card),
+            )
+        }
+
+        private fun ask(card: JSONObject): AskUntilDone {
+            val choices = card.optJSONArray("askChoices")
+            return AskUntilDone(
+                every = if (card.isNull("askEvery")) null else card.optInt("askEvery"),
+                choices = if (choices == null) emptyList() else List(choices.length()) { i ->
+                    choices.getJSONObject(i).let { AskChoice(it.getInt("every"), it.getInt("endsAfter")) }
+                },
             )
         }
 
@@ -240,6 +253,23 @@ data class Reminders(
     val full: Boolean = false,
     val due: DateFact? = null,
 )
+
+/**
+ * "Ask until it's done" (the core's card `askEvery` and `askChoices`): the reminders come back
+ * [every] so many minutes until the task is done or put off; null: they come once.
+ */
+@Immutable
+data class AskUntilDone(val every: Int? = null, val choices: List<AskChoice> = emptyList()) {
+    /** What the switch turns on: the first, the most often. */
+    val usual: Int? get() = choices.firstOrNull()?.every
+
+    /** For how many minutes it goes on at most, as it's set (or would be). */
+    val endsAfter: Int? get() = choices.firstOrNull { it.every == (every ?: usual) }?.endsAfter
+}
+
+/** How often a reminder can ask: [every] so many minutes, for [endsAfter] minutes at most. */
+@Immutable
+data class AskChoice(val every: Int, val endsAfter: Int)
 
 /**
  * Where the "Other…" reminder's wheel stands (the core's `reminder_other::Wheel`): an all-day
@@ -442,6 +472,11 @@ sealed interface WhenEdit {
     /** Every reminder before the start or the deadline taken away (the tile's ×). */
     data class ClearReminders(val deadline: Boolean) : WhenEdit {
         override fun into(o: JSONObject) { o.put("edit", "clearReminders").put("which", if (deadline) "deadline" else "start") }
+    }
+
+    /** The reminders ask every so many [minutes] until it's done; null: they come once. */
+    data class AskEvery(val minutes: Int?) : WhenEdit {
+        override fun into(o: JSONObject) { o.put("edit", "askEvery").put("minutes", minutes ?: JSONObject.NULL) }
     }
 
     /** A date typed in words: the core reads it and sets what it names. */
