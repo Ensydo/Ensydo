@@ -35,7 +35,7 @@ nonisolated extension TourTests {
 
     var app = XCUIApplication()
     app.launchArguments = ["-guide", "NO"]
-    app.launch()
+    app.start()
     func see(_ e: XCUIElement, _ what: String) { seePastQuestions(e, what, in: app) }
     func tap(_ id: String) {
       let button = app.buttons[id].firstMatch
@@ -50,7 +50,7 @@ nonisolated extension TourTests {
       app.terminate()
       app = XCUIApplication()
       app.launchArguments = ["-guide", "NO", "-settings", "data"]
-      app.launch()
+      app.start()
     }
     /// Deletes what's on the phone, from Settings › Backup & export.
     func deleteEverything() {
@@ -119,7 +119,7 @@ nonisolated extension TourTests {
     app.terminate()
     app = XCUIApplication()
     app.launchArguments = ["-guide", "NO"]
-    app.launch()
+    app.start()
     tap("restore")
     tap("choose backup")
     let newest = try XCTUnwrap(last.subtracting(third).first)
