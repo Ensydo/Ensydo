@@ -838,9 +838,10 @@ class User:
         p = self.phone
         p.hide_keyboard()
         s = p.look()
-        busy = re.compile(r"^(task-|check-|undo-|new-task|menu-|checklist-|subtask-|comment|card-check|detail-action|completed-|restore|purge|bin-|draft|bulk|schedule|reschedule)")
+        busy = re.compile(r"^(task-|check-|undo-|new-task|menu-|checklist-|subtask-|comment|card-check|detail-action|completed-|restore|purge|bin-|draft|bulk|schedule|reschedule|view-layout-notebook)")
         free = [n for n in s.nodes if "c" in n and "v" in n and n.window == s.window and n.tag and not NEVER.search(n.tag) and not busy.search(n.tag)]
         # Changing the tasks is the model's: not from here.
+        # (Nor a list shown as a notebook: + makes a note there at once, what's moved there becomes one, and notes aren't in the model.)
         if s.has("card-surface") or not free:
             raise Missed("something to tap")
         node = self.random.choice(free)
