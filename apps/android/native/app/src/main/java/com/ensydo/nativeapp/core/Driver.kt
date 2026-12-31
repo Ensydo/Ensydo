@@ -6,6 +6,7 @@ import com.ensydo.nativeapp.CommentChange
 import com.ensydo.nativeapp.ask.AskNote
 import com.ensydo.nativeapp.feedback.FeedbackThreads
 import com.ensydo.nativeapp.plan.PlanView
+import com.ensydo.nativeapp.screens.settings.KeepMade
 import com.ensydo.nativeapp.ui.account.Devices
 import com.ensydo.nativeapp.ui.account.InstanceInfo
 import java.io.IOException
@@ -149,6 +150,10 @@ sealed interface SyncNote {
     /** An import ended (the core's `import` call): the [lists] and [tasks] it made; [error] why it stopped (what it made stays). */
     @Immutable
     data class Imported(val lists: Int, val tasks: Int, val error: String? = null) : SyncNote
+
+    /** Google Keep's notes came in (the core's `keep` call): what it [made], or the [error] why it stopped. */
+    @Immutable
+    data class KeepCame(val made: KeepMade, val error: String? = null) : SyncNote
 
     data object Other : SyncNote
 }
@@ -1142,6 +1147,7 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
             // The view types' carry-over, on its every end: noted done only when it went through.
             call == "lists" && op.getJSONObject("call").optBoolean("movedViewTypes") -> SyncNote.ViewTypesMoved(error == null)
             error != null && call == "import" -> op.getJSONObject("call").let { c -> SyncNote.Imported(c.optInt("lists"), c.optInt("tasks"), error) }
+            call == "keep" -> SyncNote.KeepCame(KeepMade.parse(op.getJSONObject("call")), error)
             error != null -> SyncNote.Failed(call, error, undid, batchIds(op), CommentChange.parse(op.optJSONObject("call")))
             call == "import" -> op.getJSONObject("call").let { c -> SyncNote.Imported(c.optInt("lists"), c.optInt("tasks")) }
             call == "add" -> op.getJSONObject("call").let { c -> if (c.isNull("id")) SyncNote.WriteDone else SyncNote.Added(c.getString("id")) }
