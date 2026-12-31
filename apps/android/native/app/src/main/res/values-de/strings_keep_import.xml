@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Import › Google Keep (qBqE1nsP): the web's messages for KeepImport.svelte (apps/web/messages/de.json). -->
+<resources>
+    <string name="import_keep_desc">Auf takeout.google.com alle abwählen, Google Notizen (Keep) auswählen und als ZIP exportieren. Dann die ZIP-Datei, die du bekommst, hier wählen, so wie sie ist; hat Google sie aufgeteilt, alle zusammen wählen.</string>
+    <string name="import_keep_not">%1$s enthält keine Notizen aus Google Keep (die ZIP-Datei von takeout.google.com mit ausgewähltem Keep).</string>
+    <plurals name="import_keep_found">
+        <item quantity="one">%d Notiz gefunden</item>
+        <item quantity="other">%d Notizen gefunden</item>
+    </plurals>
+    <string name="import_keep_notes">Notizen</string>
+    <string name="import_keep_checklists">Checklisten</string>
+    <string name="import_keep_archived">Archiviert, in eine eigene Liste</string>
+    <string name="import_keep_labels">Labels, als Tags</string>
+    <string name="import_keep_pictures">Bilder</string>
+    <string name="import_keep_files">Aufnahmen und andere Dateien</string>
+    <string name="import_keep_go">Übernehmen</string>
+    <string name="import_keep_adds">Es kommt nur etwas dazu. Deine Notizen in Keep bleiben, wo sie sind, und was Ensydo schon hat, wird nicht angefasst.</string>
+    <string name="import_keep_left">Was draußen bleibt</string>
+    <string name="import_keep_left_trashed">Im Papierkorb von Keep</string>
+    <string name="import_keep_left_empty">Notizen ohne Inhalt</string>
+    <string name="import_keep_left_broken">Nicht lesbare Notizen</string>
+    <string name="import_keep_left_too_long">Zu lang für eine Notiz</string>
+    <string name="import_keep_left_files_off">Bilder und Dateien: Nur ein Server kann sie aufbewahren</string>
+    <string name="import_keep_left_file_missing">Bilder und Dateien, die im Export fehlen</string>
+    <string name="import_keep_left_file_too_big">Bilder und Dateien über dem Limit des Servers</string>
+    <string name="import_keep_left_labels">Labels nach dem 20. einer Notiz</string>
+    <string name="import_keep_left_colours">Farben der Notizen</string>
+    <string name="import_keep_left_formatting">Fett, Überschriften und Ähnliches: Der Text kommt ohne</string>
+    <string name="import_keep_left_people">Mit wem eine Notiz geteilt war: Sie kommt nur für dich</string>
+    <string name="import_keep_left_reminders">Erinnerungen: Google lässt ihre Zeit weg</string>
+    <plurals name="import_keep_done">
+        <item quantity="one">Übernommen: %d Notiz.</item>
+        <item quantity="other">Übernommen: %d Notizen.</item>
+    </plurals>
+    <plurals name="import_keep_already">
+        <item quantity="one">%d war schon da.</item>
+        <item quantity="other">%d waren schon da.</item>
+    </plurals>
+    <plurals name="import_keep_files_coming">
+        <item quantity="one">%d Bild oder Datei wird im Hintergrund hochgeladen.</item>
+        <item quantity="other">%d Bilder und Dateien werden im Hintergrund hochgeladen.</item>
+    </plurals>
+    <plurals name="import_keep_files_failed">
+        <item quantity="one">%d Bild oder Datei kam nicht mit: nicht lesbar oder kein Platz dafür. Importiere die Datei noch einmal, um es erneut zu versuchen.</item>
+        <item quantity="other">%d Bilder und Dateien kamen nicht mit: nicht lesbar oder kein Platz dafür. Importiere die Datei noch einmal, um es erneut zu versuchen.</item>
+    </plurals>
+    <plurals name="import_keep_progress">
+        <item quantity="one">%1$d von %2$d Notiz</item>
+        <item quantity="other">%1$d von %2$d Notizen</item>
+    </plurals>
+    <plurals name="import_keep_files_progress">
+        <item quantity="one">%1$d von %2$d Bild oder Datei</item>
+        <item quantity="other">%1$d von %2$d Bildern und Dateien</item>
+    </plurals>
+    <string name="import_keep_list">Google Keep</string>
+    <string name="import_keep_archive">Google Keep Archiv</string>
+    <string name="import_keep_picture">Bild</string>
+</resources>

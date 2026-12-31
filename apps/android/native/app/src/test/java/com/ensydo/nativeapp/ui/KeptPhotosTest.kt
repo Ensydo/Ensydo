@@ -11,12 +11,15 @@ import com.ensydo.nativeapp.core.KeptFile
 import com.ensydo.nativeapp.core.TakenFiles
 import com.ensydo.nativeapp.core.TakenFiles.Pending.Kind
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.settings.KeepAttach
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -100,6 +103,34 @@ class KeptPhotosTest : NotesComposeTest() {
         assertFalse(file.exists())
         attached(hub, "failed", "unreachable")
         assertEquals(emptyList<KeptFile>(), hub.kept.value)
+    }
+
+    // @feature:import.google-keep
+    @Test
+    fun anImportsPicturesAreKeptFirstAndThenGoUpOneAtATime() {
+        val hub = FilesHub()
+        val a = actions(hub)
+        val all = listOf("a.png", "gone.png", "b.jpg").mapIndexed { i, name -> KeepAttach("note-$i", "Keep/$name", name, "image/png", "2020-0${i + 1}-01T00:00:00.000Z") }
+        val told = mutableListOf<Int>()
+        var failed = -1
+        CoroutineScope(Dispatchers.Unconfined).launch {
+            failed = a.attachImported(all, { entry -> if ("gone" in entry) throw IOException("gone") else entry.byteInputStream() }) { told += it }
+        }
+        assertTrue("the start's sweep would take them for an earlier run's", sent.isEmpty() && told.isEmpty())
+        a.sweep(now = 1)
+        assertEquals(listOf(1, 2, 3), told)
+        assertEquals(1, failed)
+        // The first goes up with the note's date; the next waits for it.
+        assertEquals("note-0", sent.single().getString("item"))
+        assertEquals("2020-01-01T00:00:00.000Z", sent.single().getString("addedAt"))
+        assertEquals("Keep/a.png".length, sent.single().getInt("size"))
+        // One that fails stays on its card with Try again, and the rest go on.
+        attached(hub, "failed", "unreachable")
+        assertEquals(listOf("note-0"), hub.kept.value.map { it.item })
+        assertEquals("note-2", sent.last().getString("item"))
+        attached(hub, "attached")
+        assertEquals(2, sent.size)
+        assertEquals(1, hub.kept.value.size)
     }
 
     // @feature:capture.share-target
