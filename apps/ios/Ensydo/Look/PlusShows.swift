@@ -43,7 +43,7 @@ private struct PlusShows: ViewModifier {
         // Touched where it is now, it only goes back.
         if playing { Circle().fill(.clear).contentShape(.circle).onTapGesture { back() } }
       }
-      .background { if playing { AnyTouch { _ in back() } } }
+      .background { if playing { AnyTouch { _, _ in back() } } }
       .scaleEffect(lifted ? 1.08 : 1)
       .modifier(Glide(way: way))
       // Who taps where it stood a moment ago means it, not the row that lies there now.
@@ -95,13 +95,14 @@ private struct Glide: ViewModifier, Animatable {
 /// Hears of any touch in the window, and whether it's within its own bounds, and leaves it to what
 /// it's for.
 struct AnyTouch: UIViewRepresentable {
-  let heard: (_ inside: Bool) -> Void
+  /// `at`: every view that hears of one touch is told the same time.
+  let heard: (_ inside: Bool, _ at: TimeInterval) -> Void
 
   func makeUIView(context _: Context) -> Place { Place() }
   func updateUIView(_ place: Place, context _: Context) { place.heard = heard }
 
   final class Place: UIView {
-    var heard: (Bool) -> Void = { _ in }
+    var heard: (Bool, TimeInterval) -> Void = { _, _ in }
     private let watch = Watch()
 
     init() {
@@ -115,7 +116,7 @@ struct AnyTouch: UIViewRepresentable {
       super.willMove(toWindow: window)
       watch.view?.removeGestureRecognizer(watch)
       watch.heard = { [weak self] touch in
-        if let self { heard(bounds.contains(touch.location(in: self))) }
+        if let self { heard(bounds.contains(touch.location(in: self)), touch.timestamp) }
       }
       window?.addGestureRecognizer(watch)
     }
