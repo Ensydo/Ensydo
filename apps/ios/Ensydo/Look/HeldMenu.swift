@@ -5,8 +5,9 @@ import Synchronization
 /// lines again when what it's on is drawn again (a sync, a change that has just been saved), and a
 /// tap that's under way on one of them is lost: the menu stays open and nothing happens. So a menu
 /// isn't built anew while a finger is down; what changed meanwhile is in it as soon as it's up.
-/// Every menu on a page or a card is one of these. One within a menu is a plain `Menu`, and a held
-/// row's (`contextMenu`) loses no choice that way.
+/// Every menu on a page or a card is one of these. One within a menu is a plain `Menu`. What's held
+/// (`contextMenu`: a row, the plus) isn't one, and it can lose a choice too: seldom, and why isn't
+/// known yet.
 struct HeldMenu<Items: View, Label: View>: View {
   @ViewBuilder let items: Items
   @ViewBuilder let label: Label
