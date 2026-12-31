@@ -118,215 +118,41 @@ pub fn shown_name<'n>(key: &str, name: &'n str, german: bool) -> &'n str {
     }
 }
 
+/// Whether `word` is one of `words`, a text of words with a space between: a list of strings
+/// takes a pointer and a length for each in the web's core.
+fn one_of(words: &str, word: &str) -> bool {
+    words.split(' ').any(|w| w == word)
+}
+
 /// Words for an amount or a package: not what's bought when they stand before it or by an amount
 /// ("2 cans of beans", "Milch 2 Flaschen"), unless they're all there is ("Glas"). Elsewhere they
 /// belong to it ("bin bags").
 /// (Folded as [`letters`] does.)
-const UNITS: &[&str] = &[
-    "l",
-    "ltr",
-    "liter",
-    "litre",
-    "litres",
-    "liters",
-    "ml",
-    "cl",
-    "dl",
-    "g",
-    "gr",
-    "gramm",
-    "gram",
-    "grams",
-    "kg",
-    "kilo",
-    "kilos",
-    "kilogramm",
-    "mg",
-    "pfund",
-    "pfd",
-    "lb",
-    "lbs",
-    "pound",
-    "pounds",
-    "oz",
-    "ounce",
-    "ounces",
-    "pint",
-    "pints",
-    "gallon",
-    "gallons",
-    "quart",
-    "x",
-    "mal",
-    "st",
-    "stk",
-    "stck",
-    "stuck",
-    "stucke",
-    "stucker",
-    "pc",
-    "pcs",
-    "piece",
-    "pieces",
-    "pack",
-    "packs",
-    "packung",
-    "packungen",
-    "packet",
-    "packets",
-    "pkt",
-    "paket",
-    "pakete",
-    "pck",
-    "pkg",
-    "packchen",
-    "package",
-    "packages",
-    "dose",
-    "dosen",
-    "can",
-    "cans",
-    "tin",
-    "tins",
-    "flasche",
-    "flaschen",
-    "fl",
-    "bottle",
-    "bottles",
-    "bund",
-    "bunde",
-    "bunch",
-    "bunches",
-    "becher",
-    "tub",
-    "tubs",
-    "pot",
-    "pots",
-    "glas",
-    "glaser",
-    "jar",
-    "jars",
-    "tute",
-    "tuten",
-    "bag",
-    "bags",
-    "sack",
-    "netz",
-    "netze",
-    "beutel",
-    "kasten",
-    "kiste",
-    "kisten",
-    "crate",
-    "crates",
-    "karton",
-    "kartons",
-    "carton",
-    "cartons",
-    "box",
-    "boxes",
-    "schachtel",
-    "schachteln",
-    "tube",
-    "tuben",
-    "tubes",
-    "rolle",
-    "rollen",
-    "scheibe",
-    "scheiben",
-    "slice",
-    "slices",
-    "tafel",
-    "tafeln",
-    "stange",
-    "stangen",
-    "kopf",
-    "head",
-    "heads",
-    "zehe",
-    "zehen",
-    "clove",
-    "cloves",
-    "loaf",
-    "loaves",
-    "stick",
-    "sticks",
-    "tasse",
-    "tassen",
-    "cup",
-    "cups",
-    "el",
-    "tl",
-    "tbsp",
-    "tsp",
-    "prise",
-    "pinch",
-    "dozen",
-    "dutzend",
-    "paar",
-    "pair",
-    "sixpack",
-    "multipack",
-    "of",
-    "a",
-    "an",
-    "ein",
-    "eine",
-    "einen",
-    "einmal",
-    "the",
-    "some",
-    "etwas",
-    "ca",
-];
+const UNITS: &str = "l ltr liter litre litres liters ml cl dl g gr gramm gram grams kg kilo kilos kilogramm \
+    mg pfund pfd lb lbs pound pounds oz ounce ounces pint pints gallon gallons quart x mal \
+    st stk stck stuck stucke stucker pc pcs piece pieces pack packs packung packungen packet \
+    packets pkt paket pakete pck pkg packchen package packages dose dosen can cans tin tins \
+    flasche flaschen fl bottle bottles bund bunde bunch bunches becher tub tubs pot pots \
+    glas glaser jar jars tute tuten bag bags sack netz netze beutel kasten kiste kisten \
+    crate crates karton kartons carton cartons box boxes schachtel schachteln tube tuben \
+    tubes rolle rollen scheibe scheiben slice slices tafel tafeln stange stangen kopf head \
+    heads zehe zehen clove cloves loaf loaves stick sticks tasse tassen cup cups el tl tbsp \
+    tsp prise pinch dozen dutzend paar pair sixpack multipack of a an ein eine einen einmal \
+    the some etwas ca";
 
 /// Words that say nothing about where it is, wherever they stand.
-const FILLERS: &[&str] = &[
-    "mehr", "more", "noch", "neu", "neur", "neus", "new", "bitte", "please", "gross", "grosse",
-    "grosser", "grosses", "klein", "kleine", "kleiner", "kleines", "large", "small", "big",
-];
+const FILLERS: &str = "mehr more noch neu neur neus new bitte please gross grosse grosser grosses klein kleine \
+    kleiner kleines large small big";
 
 /// What follows says more about the thing before it ("Joghurt mit Erdbeeren", "cake for Ana").
-const AFTER: &[&str] = &[
-    "mit", "ohne", "fur", "zum", "zur", "vom", "von", "aus", "in", "im", "oder", "und", "with",
-    "without", "for", "from", "or", "and",
-];
+const AFTER: &str = "mit ohne fur zum zur vom von aus in im oder und with without for from or and";
 
-const FROZEN: &[&str] = &[
-    "tk",
-    "tiefkuhl",
-    "tiefgekuhlt",
-    "tiefgekuhlte",
-    "tiefgekuhlter",
-    "gefroren",
-    "gefrorene",
-    "gefrorener",
-    "gefrorenes",
-    "tiefgefroren",
-    "tiefgefrorene",
-    "frozen",
-];
+const FROZEN: &str = "tk tiefkuhl tiefgekuhlt tiefgekuhlte tiefgekuhlter gefroren gefrorene gefrorener \
+    gefrorenes tiefgefroren tiefgefrorene frozen";
 
 /// Kept in a tin or a jar, or dried: what's fresh otherwise is with what keeps.
-const KEPT: &[&str] = &[
-    "dose",
-    "dosen",
-    "can",
-    "cans",
-    "canned",
-    "tin",
-    "tins",
-    "tinned",
-    "konserve",
-    "getrocknet",
-    "getrocknete",
-    "getrockneter",
-    "getrocknetes",
-    "dried",
-    "eingelegt",
-    "eingelegte",
-    "pickled",
-];
+const KEPT: &str = "dose dosen can cans canned tin tins tinned konserve getrocknet getrocknete getrockneter \
+    getrocknetes dried eingelegt eingelegte pickled";
 
 /// `text` in lower case, without accents, ß as ss, ä as a. Not search's
 /// [`fold`](crate::matching::fold): that takes compatibility characters apart too, whose tables
@@ -424,7 +250,7 @@ fn is_amount(word: &str) -> bool {
         return false;
     }
     let unit = word.trim_start_matches(|c: char| c.is_numeric() || ".,/-⁄x×".contains(c));
-    unit.is_empty() || unit == "er" || UNITS.contains(&unit)
+    unit.is_empty() || unit == "er" || one_of(UNITS, unit)
 }
 
 /// Reads what was typed.
@@ -448,21 +274,21 @@ pub fn read(typed: &str) -> Thing {
         if !is_amount(&word) {
             whole.push_str(&word);
         }
-        cut |= !named.is_empty() && AFTER.contains(&word.as_str());
+        cut |= !named.is_empty() && one_of(AFTER, &word);
         if cut {
             continue;
         }
-        let amount = is_amount(&word) || (by_amount && UNITS.contains(&word.as_str()));
-        if !amount && !FILLERS.contains(&word.as_str()) {
+        let amount = is_amount(&word) || (by_amount && one_of(UNITS, &word));
+        if !amount && !one_of(FILLERS, &word) {
             named.push((word.clone(), bare));
         }
         by_amount = amount;
         all.push((word, bare));
         cut = ends && !named.is_empty();
     }
-    let has = |of: &[&str]| {
+    let has = |of: &str| {
         all.iter()
-            .any(|(w, _)| w.split('-').any(|part| of.contains(&part)))
+            .any(|(w, _)| w.split('-').any(|part| one_of(of, part)))
     };
     let (frozen, kept) = (has(FROZEN), has(KEPT));
     // Nothing but amounts and packages: then that's what's bought ("Box").
