@@ -1,15 +1,16 @@
 <script lang="ts">
+  import { ROW_CHECKBOX, ROW_NOTE_MARK, TASK_CHECKBOX } from '#lib/checkbox.js';
   import { m } from '#lib/i18n.js';
   import { plainTitle } from '#lib/links.js';
   import { mentionedIn, mentionsOf } from '#lib/mentioned-in.svelte.js';
   import type { Task } from '#lib/tasks.js';
+  import { cn } from '#lib/utils.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import * as Dialog from '#lib/components/ui/dialog/index.js';
   import { MenuRow } from '#lib/components/ui/menu-row/index.js';
+  import NoteMark from './NoteMark.svelte';
   import SheetMenu from './SheetMenu.svelte';
-  import Circle from '@lucide/svelte/icons/circle';
-  import CircleCheck from '@lucide/svelte/icons/circle-check';
-  import StickyNote from '@lucide/svelte/icons/sticky-note';
+  import TaskCheckbox from './TaskCheckbox.svelte';
 
   /**
    * What links to a task or note (dWSuNya2), opened from its ⋯ menu: a dialog, on phones a sheet.
@@ -52,12 +53,16 @@
       <li>
         <MenuRow {large} onclick={() => open(t)} data-testid="mention">
           {#if t.kind === 'note'}
-            <StickyNote class="text-muted-foreground" />
-          {:else if t.completedAt}
-            <CircleCheck class="text-muted-foreground" aria-label={m.search_done()} />
+            <NoteMark class={ROW_NOTE_MARK} />
           {:else}
-            <Circle class="text-muted-foreground" />
+            <TaskCheckbox
+              mark
+              checked={!!t.completedAt}
+              cancelled={t.cancelled}
+              class={cn(TASK_CHECKBOX, ROW_CHECKBOX)}
+            />
           {/if}
+          {#if t.completedAt}<span class="sr-only">{m.search_done()}</span>{/if}
           <span class="min-w-0 flex-1 truncate {t.completedAt ? 'text-muted-foreground' : ''}"
             >{plainTitle(t.title).trim() || m.untitled()}</span
           >
