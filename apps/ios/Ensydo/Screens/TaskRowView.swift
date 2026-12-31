@@ -64,6 +64,7 @@ struct TaskRowView: View {
   private var selected: Bool { selecting && picking?.ids.contains(task.id) == true }
 
   var body: some View {
+    let _ = Stir.look()
     HStack(alignment: .top, spacing: 0) {
       if selecting {
         SelectionMark(on: selected).frame(width: place, height: place, alignment: .leading)
@@ -167,7 +168,7 @@ struct Holding: ViewModifier {
 
   func body(content: Content) -> some View {
     if own {
-      content.contextMenu { if let task { TaskMenu(task: task) } }
+      content.contextMenu { if let task { Held { TaskMenu(task: task) } } }
     } else {
       content
     }

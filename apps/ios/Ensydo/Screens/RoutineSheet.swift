@@ -100,7 +100,7 @@ struct RoutineSheet: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       // Without an account there's nobody to share it with.
       if session.server != nil || Launch.share, !card.watching { share(all) }
-      Menu {
+      HeldMenu {
         if card.watching {
           if all.fileIn?.isEmpty == false { file(all) }
         } else {

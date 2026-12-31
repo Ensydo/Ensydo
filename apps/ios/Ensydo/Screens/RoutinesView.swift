@@ -297,7 +297,7 @@ private struct CategoryMenu: View {
   @State private var name = ""
 
   var body: some View {
-    Menu {
+    HeldMenu {
       Button {
         name = kind.name ?? ""
         renaming = true

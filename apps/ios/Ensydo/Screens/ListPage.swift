@@ -320,7 +320,7 @@ struct SectionMenu: View {
   @State private var name = Typed()
 
   var body: some View {
-    Menu {
+    HeldMenu {
       Button {
         name = Typed(head.name ?? "")
         renaming = true

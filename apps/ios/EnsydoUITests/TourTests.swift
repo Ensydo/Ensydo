@@ -1937,6 +1937,29 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  /// A choice in a menu counts, also when the page behind it is drawn again while the finger is on it.
+  @MainActor func testMenuWhileThePageChanges() {
+    let app = launch("-demo", "YES", "-list", "Groceries", "-stir", "YES", "-toast", "1")
+    let row = app.descendants(matching: .any)["open Oat milk"].firstMatch
+    see(row, "the list")
+    func choose(_ name: String, _ hold: TimeInterval, open: () -> Void) {
+      open()
+      let item = app.buttons[name]
+      see(item, name)
+      look(0.6)
+      let spot = item.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+      if hold == 0 { spot.tap() } else { spot.press(forDuration: hold) }
+      let took = item.waitForNonExistence(timeout: 5)
+      Touch.tell("\(name), held \(hold) s, taken \(took)", Touch.all.last)
+      XCTAssert(took, "\(name), held \(hold) s, wasn't taken")
+      look(0.6)
+    }
+    for hold in [0, 0.25] {
+      choose("Save as template", hold) { app.buttons["list menu"].tap() }
+      choose(hold == 0 ? "Pin" : "Unpin", hold) { row.press(forDuration: 1.2) }
+    }
+  }
+
   // @feature:history.completed
   // @feature:history.archive
   // @feature:history.trash

@@ -193,6 +193,7 @@ finding testFindingAndJumping 80
 commands testCommands 60
 searching-again testSearchingAgain 50
 history testHistory 100
+menu-held testMenuWhileThePageChanges 60
 settings-search testSettingsSearch
 settings-search-early testSettingsSearchFromTheStart
 areas testAreas 130
