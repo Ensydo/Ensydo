@@ -16,7 +16,7 @@
     <string name="import_ics_invalid">%1$s ist keine iCalendar-Datei (.ics).</string>
     <string name="import_ics_no_tasks">%1$s enthält keine Aufgaben, nur Termine.</string>
     <string name="import_clash_desc">Listen mit diesen Namen gibt es schon. Die Aufgaben zu deinen hinzufügen oder beide behalten?</string>
-    <string name="import_merge">Zu meiner</string>
+    <string name="import_merge">Zu meiner hinzufügen</string>
     <string name="import_keep_both">Beide behalten</string>
     <string name="import_list_keep">Behalten</string>
     <string name="import_list_omit">Weglassen</string>

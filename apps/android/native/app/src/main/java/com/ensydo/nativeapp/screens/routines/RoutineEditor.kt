@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -498,7 +499,7 @@ private fun Custom(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
     when (model.shape) {
         "every" -> {
             Field(stringResource(R.string.repeat_every), d.n, model.minEvery, model.maxEvery, "routine-editor-every") { change(EditorChanges.every(it)) }
-            Select(stringResource(R.string.interval), listOf("day", "week", "month"), d.unit, "routine-editor-unit", { unitLabel(it) }) {
+            Select(stringResource(R.string.unit), listOf("day", "week", "month"), d.unit, "routine-editor-unit", { unitLabel(it, d.n) }) {
                 change(EditorChanges.unit(it))
             }
             if (model.fromChoice) {
@@ -674,13 +675,15 @@ private fun perLabel(per: String) = stringResource(
     },
 )
 
+/** The unit as the number before it has it: 1 day, 2 days. */
 @Composable
-private fun unitLabel(unit: String) = stringResource(
+private fun unitLabel(unit: String, n: Int) = pluralStringResource(
     when (unit) {
-        "week" -> R.string.unit_weeks
-        "month" -> R.string.unit_months
-        else -> R.string.unit_days
+        "week" -> R.plurals.repeat_step_weeks
+        "month" -> R.plurals.repeat_step_months
+        else -> R.plurals.repeat_step_days
     },
+    n,
 )
 
 /**
