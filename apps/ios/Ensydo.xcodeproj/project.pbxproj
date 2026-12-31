@@ -10,6 +10,7 @@
 		E5D000000000000000000001 /* EnsydoKit in Frameworks */ = {isa = PBXBuildFile; productRef = E5D000000000000000000002 /* EnsydoKit */; };
 		E5D000000000000000000026 /* EnsydoShares in Frameworks */ = {isa = PBXBuildFile; productRef = E5D000000000000000000027 /* EnsydoShares */; };
 		E5D00000000000000000002C /* EnsydoShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E5D000000000000000000028 /* EnsydoShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E5D000000000000000000035 /* EnsydoGlance in Frameworks */ = {isa = PBXBuildFile; productRef = E5D000000000000000000036 /* EnsydoGlance */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -76,6 +77,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				E5D000000000000000000001 /* EnsydoKit in Frameworks */,
+				E5D000000000000000000035 /* EnsydoGlance in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -140,6 +142,7 @@
 			name = Ensydo;
 			packageProductDependencies = (
 				E5D000000000000000000002 /* EnsydoKit */,
+				E5D000000000000000000036 /* EnsydoGlance */,
 			);
 			productName = Ensydo;
 			productReference = E5D000000000000000000004 /* Ensydo.app */;
@@ -499,6 +502,10 @@
 		E5D000000000000000000027 /* EnsydoShares */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = EnsydoShares;
+		};
+		E5D000000000000000000036 /* EnsydoGlance */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = EnsydoGlance;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
