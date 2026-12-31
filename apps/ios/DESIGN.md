@@ -3,7 +3,7 @@
 The owner's rules, for every screen ([more](../../docs/design.md#surfaces-lines-shape)):
 
 - **No hairlines.** No outlines, no lines between rows: space and a lighter surface do that. Bad: a framed group with lines between its rows.
-- **Colour very sparingly.** Icons and text are `foreground` or `mutedForeground`. Colour is for `primary` on the one main button, a list's own colour, priority, late and today. Bad: a coloured tile for every action.
+- **Colour very sparingly.** Icons and text are `foreground` or `mutedForeground`. Colour is for `primary` on the one main button, a list's own colour, the Inbox's and the built-in views' icons (`Tone.inbox`, `Tone.view`, the same on every platform), priority, late and today. Bad: a coloured tile for every action.
 - **An item is lighter than what it lies on:** white on grey in light mode, a lighter grey in dark mode.
 
 The app looks like the native Android app, except for [what iOS keeps](#what-ios-keeps). Sizes are points, the same number as Android's dp and sp, at the default text size and Normal density. **Never copy a number that has a name:** colours, type, corners and row padding come from `Look/Tokens.swift`; the names below are those.
