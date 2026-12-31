@@ -237,7 +237,7 @@ async function feedbackFailed(res: Response, what: string): Promise<never> {
   if (res.status === 401) throw new UnauthorizedError();
   if (res.status === 403)
     throw new CliError(
-      "Not allowed: feedback is for this server's admins and the agents they allow (Settings › External access › May read feedback and write drafts). API keys never get it.",
+      "Not allowed: feedback is for this server's admins and the agents they allow (Settings › API keys & agents › May read feedback and write drafts). API keys never get it.",
     );
   if (res.status === 404)
     throw new CliError(`${what}: not found (or this server takes no feedback)`);
@@ -1096,7 +1096,7 @@ async function freshSignIn<T>(o: Opened, run: () => Promise<T>): Promise<T> {
   } catch (err) {
     if (!(err instanceof ReauthRequiredError)) throw err;
     throw new CliError(
-      `This needs a sign-in within the last 10 minutes: run \`ensydo login ${o.session.server} ${o.session.email ?? '<email>'}\` again, or do it in the app (Settings › External access).`,
+      `This needs a sign-in within the last 10 minutes: run \`ensydo login ${o.session.server} ${o.session.email ?? '<email>'}\` again, or do it in the app (Settings › API keys & agents).`,
     );
   }
 }

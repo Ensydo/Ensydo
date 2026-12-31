@@ -792,13 +792,15 @@ export async function loginAgent(
   try {
     auth = await agentPairingAuth(code);
   } catch {
-    throw new CliError("That isn't a pairing code. Copy it again from Settings → External access.");
+    throw new CliError(
+      "That isn't a pairing code. Copy it again from Settings → API keys & agents.",
+    );
   }
   const api = new Api(server, env.fetch);
   const res = await call(api.client.api.auth.agent.$post({ json: { auth } }));
   if (res.status === 404)
     throw new CliError(
-      'The code expired or was used already. Make a new one in Settings → External access.',
+      'The code expired or was used already. Make a new one in Settings → API keys & agents.',
     );
   if (!res.ok) throw new CliError(`Pairing failed: HTTP ${res.status}`);
   const { token, userId, sealed } = (await res.json()) as AgentLoginResponse;
@@ -962,13 +964,13 @@ export async function loginWithKey(
   try {
     auth = await apiKeyAuth(apiKey);
   } catch {
-    throw new CliError("That isn't an API key. Copy it again from Settings → External access.");
+    throw new CliError("That isn't an API key. Copy it again from Settings → API keys & agents.");
   }
   const api = new Api(server, env.fetch);
   const res = await call(api.client.api.auth.key.$post({ json: { auth } }));
   if (res.status === 404)
     throw new CliError(
-      "The server doesn't know this key (revoked?). Make a new one in Settings → External access.",
+      "The server doesn't know this key (revoked?). Make a new one in Settings → API keys & agents.",
     );
   if (!res.ok) throw new CliError(`Login failed: HTTP ${res.status}`);
   const { token, userId, keyId, sealed } = (await res.json()) as ApiKeyLoginResponse;

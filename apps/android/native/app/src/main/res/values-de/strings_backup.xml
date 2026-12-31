@@ -51,5 +51,5 @@
     <string name="channel_backup_running">Laufende Sicherungen</string>
     <string name="backup_saved">Sicherung gespeichert</string>
     <string name="backup_failed_title">Sicherung fehlgeschlagen</string>
-    <string name="backup_failed_body">Versuch es in den Einstellungen unter „Sicherung“ noch einmal.</string>
+    <string name="backup_failed_body">Versuch es in den Einstellungen unter „Sicherung &amp; Export“ noch einmal.</string>
 </resources>

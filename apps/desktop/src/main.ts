@@ -445,7 +445,7 @@ function registerBackups() {
     const n = new Notification({
       title: t('Backup failed', 'Sicherung fehlgeschlagen'),
       body: t(
-        'Today’s backup couldn’t be made. Open Settings › Backup to try again.',
+        'Today’s backup couldn’t be made. Open Settings › Backup & export to try again.',
         'Die heutige Sicherung konnte nicht erstellt werden. Unter Einstellungen › Sicherung & Export kannst du es noch einmal versuchen.',
       ),
     });

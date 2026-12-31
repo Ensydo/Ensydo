@@ -72,10 +72,10 @@
     <string name="ask_changes_apply_none">Pick what to change</string>
     <string name="ask_setup_title">Choose a model first</string>
     <string name="ask_setup_text">Ask answers with a model you choose: Ollama or LM Studio on your computer, or a cloud API with your own key. Ensydo never runs one.</string>
-    <string name="ask_setup_open">Set up in Settings › Assist</string>
+    <string name="ask_setup_open">Set up in Settings › Assist &amp; search</string>
     <string name="ask_error_unreachable">Couldn’t reach %1$s. Is it running, and does it allow this app?</string>
-    <string name="ask_error_key">%1$s didn’t take the key. Check it in Settings › Assist.</string>
-    <string name="ask_error_model">%1$s doesn’t know the model “%2$s”. Pick another in Settings › Assist.</string>
+    <string name="ask_error_key">%1$s didn’t take the key. Check it in Settings › Assist &amp; search.</string>
+    <string name="ask_error_model">%1$s doesn’t know the model “%2$s”. Pick another in Settings › Assist &amp; search.</string>
     <string name="ask_error_rate">%1$s is busy, or the key’s limit is reached. Try again in a moment.</string>
     <string name="ask_error_answer">The answer couldn’t be read: %1$s</string>
     <string name="ask_error_server">%1$s answered with an error: %2$s</string>
@@ -87,7 +87,7 @@
     <string name="ai_consent_home_this">Ask sends your question and your tasks to %1$s on this device. Nothing goes to Ensydo’s servers.</string>
     <string name="ai_consent_shared">Tasks of shared lists go too, with the names of the people in them: %1$s.</string>
     <string name="ai_consent_home_title">Send your tasks to %1$s?</string>
-    <string name="ai_consent_log">This device keeps each request for 30 days, in Settings › Assist › What was sent.</string>
+    <string name="ai_consent_log">This device keeps each request for 30 days, in Settings › Assist &amp; search › What was sent.</string>
     <string name="ai_consent_send">Send</string>
     <string name="ai_consent_cancel">Cancel</string>
     <string name="steps_suggest">Suggest steps</string>
