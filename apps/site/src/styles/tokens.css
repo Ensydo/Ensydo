@@ -78,11 +78,11 @@
   --phone-bezel: 5px;
   --phone-r: 34px;
   --phone-shadow:
-    0 0 0 1px rgb(16 24 40 / 0.05), 0 1px 3px rgb(16 24 40 / 0.08),
-    0 28px 56px -20px rgb(16 24 40 / 0.28);
+    0 0 0 1px rgb(24 24 24 / 0.05), 0 1px 3px rgb(24 24 24 / 0.08),
+    0 28px 56px -20px rgb(24 24 24 / 0.28);
   /* No line at the screen's edge: the body's grey is the step (the lab's white body draws one) */
   --phone-screen-edge: none;
-  --shadow-lg: 0 1px 2px rgb(16 24 40 / 0.06), 0 20px 50px -24px rgb(16 24 40 / 0.22);
+  --shadow-lg: 0 1px 2px rgb(24 24 24 / 0.06), 0 20px 50px -24px rgb(24 24 24 / 0.22);
   /* No glow behind the hero */
   --glow: transparent;
   --glow-2: transparent;

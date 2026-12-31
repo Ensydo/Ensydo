@@ -49,7 +49,8 @@ halves.
 ## Layout checks
 
 `apps/site/test/layout.spec.ts`, CI job `site`: on the built site at 1280 px and phone widths, the
-download cards and the two privacy cards share one height and no page scrolls sideways. Run
+download cards share one height, the two privacy cards too while they sit side by side (stacked,
+each is as tall as its list), and no page scrolls sideways. Run
 `build`, then `pnpm --filter @ensydo/site test:layout` (it serves `dist/` with `test/serve.ts`, not
 `astro preview`, which detaches into the background when run non-interactively). A layout
 promise the site makes gets a check there.

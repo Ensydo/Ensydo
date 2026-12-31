@@ -14,7 +14,7 @@
   --line: oklch(0.923 0 0);
   --hover: rgb(240 240 241);
   --seg-bg: color-mix(in oklab, oklch(0.926 0.003 286) 70%, transparent);
-  --brand: #007ac0;
+  --brand: var(--brand-from);
   --red: oklch(0.577 0.245 27.325);
   --blue: oklch(0.546 0.245 262.9);
   --p3: oklch(0.637 0.237 25.331);
@@ -62,7 +62,8 @@
   --line: oklch(0.32 0.004 286);
   --hover: rgb(49 50 53);
   --seg-bg: color-mix(in oklab, oklch(0.336 0.004 286) 70%, transparent);
-  --brand: #1b8fd2;
+  /* The app's dark brand: the light one 0.05 darker (apps/web brand.ts, darkShift) */
+  --brand: oklch(from var(--brand-from) calc(l - 0.05) c h);
   --red: oklch(0.704 0.191 22.216);
   --blue: #50a2ff;
   --scrim: rgb(0 0 0 / 0.4);
@@ -493,7 +494,7 @@
   height: 20px;
   margin-left: -1px;
   border-radius: 5px;
-  background: linear-gradient(135deg, #007ac0, #11b3a1);
+  background: var(--brand-gradient);
   color: #fff;
 }
 .fp-c .new-plus .i {

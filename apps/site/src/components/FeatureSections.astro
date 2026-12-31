@@ -602,7 +602,7 @@ const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-
   .fs-seg button[aria-pressed='true'] {
     background: var(--app-bg);
     color: var(--ink);
-    box-shadow: 0 1px 2px rgb(16 24 40 / 0.08), 0 0 0 1px rgb(16 24 40 / 0.04);
+    box-shadow: 0 1px 2px rgb(24 24 24 / 0.08), 0 0 0 1px rgb(24 24 24 / 0.04);
   }
   .fs-seg button:focus-visible {
     outline: 2px solid var(--accent);
@@ -1026,17 +1026,27 @@ const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-
     .fs-phone > :global(.fp-c) {
       zoom: var(--kp, 0.72);
     }
-    /* Sharing: centred, like the phones, closer in on the dialog (app x 544–1016, y 104–404) */
+    /* Sharing: centred, like the phones: the list from its left edge (app x 361–833, y 34–528),
+       the dialog over its rows, so no line of the list starts cut off */
     .fs-sharewin {
       --k: var(--ks, 0.6);
-      --ox: 544px;
-      --oy: 104px;
+      --ox: 361px;
+      --oy: 34px;
       display: block;
-      width: min(520px, 100% - 56px);
+      width: min(420px, 100% - 56px);
       height: auto;
-      aspect-ratio: 472 / 300;
+      aspect-ratio: 472 / 494;
       margin: 36px auto 0;
       border-radius: 14px 14px 0 0;
+    }
+    .fs-dlg {
+      left: 377px;
+      top: 248px;
+    }
+    /* The list ends behind the dialog: no half row at the picture's foot */
+    .fs-app > [data-share-bg] :global(.page) {
+      height: 400px;
+      overflow: hidden;
     }
     .fs-item:nth-child(even) .fs-tile::before {
       background: radial-gradient(55% 60% at 8% 6%, var(--tile-light), transparent);

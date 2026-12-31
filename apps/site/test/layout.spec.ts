@@ -1,6 +1,6 @@
 // Layout promises of the marketing pages, checked on the built site at desktop
 // and phone widths (playwright.config.ts): the download page puts this device first, the two privacy
-// cards on the home page share one height, and no page scrolls sideways.
+// cards on the home page share one height side by side, and no page scrolls sideways.
 import { expect, test, type Page } from '@playwright/test';
 
 /** Heights of the elements matching `selector`, in page order. */
@@ -36,10 +36,28 @@ test("download: this device's platform comes first, its steps open", async ({ pa
 });
 
 for (const path of ['/', '/de/'])
-  test(`${path}: the privacy cards share one height`, async ({ page }) => {
+  test(`${path}: the privacy cards share one height side by side, their own stacked`, async ({
+    page,
+  }) => {
     await page.goto(path);
     await page.waitForLoadState('load');
-    expectEqual(await heights(page, '#privacy .split > div'), 'encrypted / server knows cards');
+    const cards = page.locator('#privacy .split > div');
+    if (page.viewportSize()!.width > 760)
+      expectEqual(await heights(page, '#privacy .split > div'), 'encrypted / server knows cards');
+    else {
+      // Stacked, a card ends with its list: no more room under it than beside it
+      const spare = await cards.evaluateAll((els) =>
+        els.map((el) => {
+          const list = el.querySelector('ul')!.getBoundingClientRect();
+          return (
+            el.getBoundingClientRect().bottom -
+            list.bottom -
+            parseFloat(getComputedStyle(el).paddingBottom)
+          );
+        }),
+      );
+      for (const s of spare) expect(s, `spare room: ${spare.join(', ')}`).toBeLessThanOrEqual(1);
+    }
     await expectNoSideScroll(page);
   });
 

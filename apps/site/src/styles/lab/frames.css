@@ -10,7 +10,7 @@
 
 :root[data-lab-frames='white']:not([data-theme='dark']) {
   --phone-body: #ffffff;
-  --phone-screen-edge: inset 0 0 0 1px rgb(16 24 40 / 0.08);
+  --phone-screen-edge: inset 0 0 0 1px rgb(24 24 24 / 0.08);
 }
 
 /* ---- Old: round 3's frames ------------------------------------------------------------------ */

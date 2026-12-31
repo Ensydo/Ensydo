@@ -260,7 +260,7 @@ export const demoFor = (lang: Lang) =>
       ],
       move: {
         list: 0,
-        note: 'Schlüssel am Samstag um 10. Der Transporter ist bis 18 Uhr gebucht.',
+        note: 'Schlüssel am Samstag um 10. Transporter bis 18 Uhr.',
         sections: [
           {
             name: 'Vor dem Umzug',
