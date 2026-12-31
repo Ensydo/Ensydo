@@ -94,6 +94,9 @@ export function keysOnly(ws: Workspace, first: KeyboardEvent): () => void {
   /** Working with the keys: since the last Tab, no mouse */
   let on = true;
   let home: Home | null = null;
+  /** What had the focus last, anywhere, and whether that was in a card */
+  let last: HTMLElement | null = null;
+  let inCard = false;
 
   const nowhere = () => !document.activeElement || document.activeElement === document.body;
   const overlay = () =>
@@ -102,13 +105,19 @@ export function keysOnly(ws: Workspace, first: KeyboardEvent): () => void {
     );
   const remember = (el: Element | null) => {
     if (!on || !(el instanceof HTMLElement) || el === document.body) return;
+    last = el;
+    if (!el.closest(OVERLAYS) || el.closest(CARDS)) inCard = !!el.closest(CARDS);
     if (!el.closest(`${CARDS},${OVERLAYS}`)) home = homeAt(el);
   };
 
   /** Gives the focus a place again; false: nothing to do, or nowhere to go (yet) */
   function restore(): boolean {
     if (!on || !nowhere() || overlay()) return false;
-    const to = ws.sel.selectedId ? openTask() : home && backTo(home);
+    // Into the open task only from it, or from its own row: another row that goes (checked off
+    // with a task open beside the list) hands on to its neighbour.
+    const open = ws.sel.selectedId;
+    const to =
+      (open && (inCard || !home || home.task?.id === open) && openTask()) || (home && backTo(home));
     if (!to) return false;
     to.focus();
     return document.activeElement === to;
@@ -124,7 +133,14 @@ export function keysOnly(ws: Workspace, first: KeyboardEvent): () => void {
     });
   }
 
-  document.addEventListener('pointerdown', () => ((on = false), (home = null)), options);
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      on = inCard = false;
+      home = last = null;
+    },
+    options,
+  );
   document.addEventListener('focusin', (e) => remember(e.target as Element), options);
   document.addEventListener(
     'focusout',
@@ -143,6 +159,8 @@ export function keysOnly(ws: Workspace, first: KeyboardEvent): () => void {
 
   /** Moves asked for while one is being saved wait for it */
   let moving: Promise<void> | null = null;
+  /** The task a key now held down began with */
+  let held: string | undefined;
   function move(e: KeyboardEvent) {
     const dir = moveDir(e);
     const row = (e.target as Element | null)?.closest?.<HTMLElement>(ROW);
@@ -151,17 +169,25 @@ export function keysOnly(ws: Workspace, first: KeyboardEvent): () => void {
     if ((e.target as Element).closest('[contenteditable=true],input,textarea')) return;
     e.preventDefault();
     // (A key held down: one move at a time, not one more for each repeat.)
-    if (moving && e.repeat) return;
+    // And only the task it began with: that one's row gone, the focus is on a neighbour.
+    if (e.repeat && (moving || id !== held)) return;
+    held = id;
     const go = async () => {
+      // (Its row is put elsewhere in the page, and loses the focus as it is.)
+      const stop = refocusMoved(
+        `main ${ROW}[data-task-id="${CSS.escape(id)}"] [data-testid=task-title]`,
+      );
       const at = await ws.drag.moveByKey(id, dir);
-      if (!at) return;
+      if (!at) return stop();
+      if (at === 'many') {
+        stop();
+        return announce(m.move_only_one());
+      }
       const { n, count, group } = at;
       announce(
         group ? m.moved_place_in({ section: group, n, count }) : m.moved_place({ n, count }),
       );
     };
-    // (Its row is put elsewhere in the page, and loses the focus as it is.)
-    refocusMoved(`main ${ROW}[data-task-id="${CSS.escape(id)}"] [data-testid=task-title]`);
     const mine: Promise<void> = (moving ?? Promise.resolve()).then(go).finally(() => {
       if (moving === mine) moving = null;
     });
@@ -177,7 +203,8 @@ export function keysOnly(ws: Workspace, first: KeyboardEvent): () => void {
       }
       if (moveDir(e)) return move(e);
       // Lost without a word (some browsers say nothing when what has the focus leaves the page).
-      if (e.key === 'Tab' && nowhere() && restore()) e.preventDefault();
+      // What had it still there, it was let go of on purpose: the browser goes on from there.
+      if (e.key === 'Tab' && last && !seen(last) && restore()) e.preventDefault();
       // Opened with the keys: into the task, also where its row stays (the panel beside the list).
       if (
         (e.key === 'Enter' || e.key === ' ') &&
