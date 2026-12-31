@@ -83,6 +83,8 @@ const CUT: number[] = [
   375070389, // A list back twice: the history of a move names the other copy
   553632902, // In the trash in the backup and deleted for good since: back only until the next sync
   214794297, // A copy of a list the device hadn't heard of yet: the list is there twice
+  1009728291, // The app ended before a comment's own unsent edit was back: the next restore brings it
+  1246069116, // Deleted for good from the trash, and back only on the device whose restore was cut off
 ];
 
 interface Device {
@@ -662,9 +664,14 @@ async function expectRestored(
   const since = heard ? await h.takenOutSince(b) : undefined;
   const gone = await h.goneIds();
   const out = await allTakenOut(h.everyone.map((d) => d.person.engine));
+  // In the trash here and, which the next sync says, deleted for good from there. (Another device's
+  // restore may have it back already and not have sent it yet.)
+  const emptied = trashed(await all(to.person.engine)).filter(
+    (r) => h.world.records.get(`${r.spaceId}/${r.id}`)?.ciphertext === null,
+  );
   const month = Math.max(...h.everyone.map((d) => d.player.clock.now)) - 30 * 24 * 3600_000;
   const others = {
-    gone: since?.gone ?? (await h.takenOut()),
+    gone: since?.gone ?? (await h.takenOut()).union(texts(emptied)),
     twice,
     mayLack: h.mayLack,
     called: (id: string, r: LocalRecord) => h.everyone.some((d) => d.titles.has(titled(id, r))),
