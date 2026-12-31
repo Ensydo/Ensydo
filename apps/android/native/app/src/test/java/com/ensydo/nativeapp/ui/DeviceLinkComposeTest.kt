@@ -51,7 +51,7 @@ class DeviceLinkComposeTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { Column { SheetForm { DeviceLinkBody(LinkShown(LinkPhase.Waiting, "https://s/link#a.b.c", qr), actions) } } } }
         rule.onNodeWithTag("device-link-qr").assertIsDisplayed()
         rule.onNodeWithTag("device-link-waiting").assertTextContains("Waiting for the other device…")
-        rule.onNodeWithTag("device-link-copy").assertTextContains("Copy link").performClick()
+        rule.onNodeWithTag("device-link-copy").assertTextContains("Copy link").performScrollTo().performClick()
         rule.onNodeWithTag("device-link-copy").assertTextContains("Link copied")
         rule.onNodeWithTag("device-link-back").performScrollTo().performClick()
         assertEquals(listOf("back"), taps)

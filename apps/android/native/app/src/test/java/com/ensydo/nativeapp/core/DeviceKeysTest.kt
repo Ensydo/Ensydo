@@ -182,7 +182,7 @@ class DeviceKeysTest {
         assertFalse(vm.states.value.signingIn)
     }
 
-    /** A browser's sign-in coming back with none waiting: no sign-in sheet over the kept profile. */
+    /** A browser's sign-in coming back with none waiting: no log-in over the kept profile. */
     // @feature:account.app-handoff
     @Test
     fun anExpiredBrowserSignInAsksNothingOverAProfileThatCantBeReadForNow() {
@@ -201,7 +201,7 @@ class DeviceKeysTest {
 
     /**
      * At a cold start, a browser's sign-in coming back waits for the kept profile to open: then it
-     * finds a session, so it's a toast, not the sign-in sheet's "expired" over it.
+     * finds a session, so it's a toast, not the log-in's "expired" over it.
      */
     // @feature:account.app-handoff
     @Test

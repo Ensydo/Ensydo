@@ -17,7 +17,7 @@ class RecoveryUnlockScreenshotTest {
     private val state = UiState(phase = Phase.SignedOut)
 
     private fun capture(name: String, state: UiState, ask: RecoverAsk) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme { SheetSurface { RecoveryUnlockBody(state, ask, {}, {}) } }
+        EnsydoTheme { RecoveryUnlockBody(state, ask, {}, {}) }
     }
 
     // @feature:account.unlock-recovery-key
