@@ -74,6 +74,59 @@ class ListViewModelTest {
         }
     }
 
+    /** A list that is a shopping list while [on], grouped as its look says. */
+    private class Shop : Fake() {
+        @Volatile var on = false
+        val changes = CopyOnWriteArrayList<() -> Unit>()
+
+        override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
+            changes.add(onChange)
+            return super.watch(key, onChange)
+        }
+
+        override fun read(key: String): String? {
+            val group = JSONObject(key).optJSONObject("look")?.optJSONObject("view")?.optString("group").orEmpty().ifEmpty { "section" }
+            return super.read(key)!!.replace("\"group\":\"section\"", "\"group\":\"$group\"").replace("\"parts\":[]", "\"parts\":[],\"shopping\":$on")
+        }
+
+        fun turn(to: Boolean) {
+            on = to
+            changes.forEach { it() }
+        }
+    }
+
+    // Its groups are sections: a list grouped by date shows them, and by date again after the Undo.
+    // @feature:lists.shopping
+    @Test
+    fun aShoppingListShowsItsSectionsUntilItIsUndone() {
+        val screens = Shop()
+        val vm = ListViewModel(screens, "l", Mem(ListLook(view = ViewConfig("due", "manual", "asc"))), Dispatchers.Default)
+        fun model() = (vm.state.value as? ScreenState.Ready)?.model
+        wait { model()?.takeIf { it.options.group == "due" } }
+
+        vm.setShopping(true)
+        val sent = screens.sent.last { it.optString("event") == "setShopping" }
+        assertEquals("lists", sent.getString("feature"))
+        assertEquals("l", sent.getString("id"))
+        assertTrue(sent.getBoolean("on"))
+        // Still grouped by section while the core hasn't answered.
+        wait { model()?.takeIf { it.options.group == "section" && !it.shopping } }
+        screens.turn(true)
+        wait { model()?.takeIf { it.shopping } }
+        screens.turn(false)
+        wait { model()?.takeIf { !it.shopping && it.options.group == "due" } }
+    }
+
+    // @feature:lists.shopping
+    @Test
+    fun whatsOftenBoughtIsPutOnTheListAgain() {
+        val screens = Fake()
+        ListViewModel(screens, "l", Mem(), Dispatchers.Default).buyAgain("Butter")
+        val sent = screens.sent.last { it.optString("event") == "buyAgain" }
+        assertEquals("l", sent.getString("list"))
+        assertEquals("Butter", sent.getString("title"))
+    }
+
     // @feature:board.columns
     @Test
     fun aBoardsScreenIsShownOnlyWhileTheListIsABoard() {
