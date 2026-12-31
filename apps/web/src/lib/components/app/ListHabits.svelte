@@ -22,9 +22,9 @@
    * check. A name opens its details in place, like a task's (a sheet on phones, beside the list on
    * desktop: HabitUi); + beside the heading makes a new one here.
    * Without habits, or with routines hidden in the filter bar's Types, the block isn't shown (New habit is in the list's ⋯ menu then).
-   * Without a list: Today's habits, the ones still to do first, each list's with its name; + makes
-   * one of the user's own. The same rows wherever habits sit next to tasks,
-   * and they behave like a task's (ListHabitRow).
+   * Without a list: Today's habits in its board's column, the ones still to do first, each list's
+   * with its name; + makes one of the user's own (above Today's tasks they're circles:
+   * TodayRoutines). The rows behave like a task's (ListHabitRow).
    * On a board (`column`): the board's first column, built as its other columns are (BoardColumn),
    * before the tasks' (3CA8rO8T); `class` is then the column's slot.
    */
