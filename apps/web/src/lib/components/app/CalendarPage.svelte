@@ -20,6 +20,7 @@
   import { cn } from '#lib/utils.js';
   import CalendarNewCard from './CalendarNewCard.svelte';
   import BottomSheet from './BottomSheet.svelte';
+  import SheetDone from './SheetDone.svelte';
   import CalendarLayersMenu from './CalendarLayers.svelte';
   import Cog from '@lucide/svelte/icons/settings';
   import { app } from '#lib/app.svelte.js';
@@ -372,15 +373,20 @@
     label={m.calendar_layers()}
     testid="calendar-layers-sheet"
   >
-    <!-- The title and Configure stay at the top; the rows under them scroll (WR5VGfHi). -->
+    <!-- The title, Done and Configure stay at the top; the rows under them scroll (WR5VGfHi).
+         Configure has a row of its own: beside Done there's no room for it in German or in large
+         text (9Y3J7A58). -->
     <div class="flex shrink-0 items-center gap-2 ps-5 pe-3 pb-1">
-      <h3 class="min-w-0 flex-1 truncate text-sm font-medium">{m.calendar_layers()}</h3>
-      {#if !app.local}
-        <!-- Settings › Calendars, as the sidebar's cog on desktop -->
+      <h3 class="min-w-0 flex-1 text-sm font-medium">{m.calendar_layers()}</h3>
+      <SheetDone onclick={() => (cal.layersSheet = false)} />
+    </div>
+    {#if !app.local}
+      <!-- Settings › Calendars, as the sidebar's cog on desktop -->
+      <div class="flex shrink-0 px-5 pb-2">
         <Button
           variant="muted"
           size="lg"
-          class="gap-1.5"
+          class="flex-1 gap-1.5"
           aria-haspopup="dialog"
           data-testid="calendar-layers-configure"
           onclick={() => {
@@ -389,8 +395,8 @@
             ui.settings = true;
           }}><Cog class="size-4" />{m.calendar_configure()}</Button
         >
-      {/if}
-    </div>
+      </div>
+    {/if}
     <div
       class="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-3 pb-safe-5"
       data-sheet-scroll

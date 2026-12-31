@@ -37,6 +37,7 @@
   import { scrollFade } from '#lib/scroll-fade.js';
   import { tick } from 'svelte';
   import BottomSheet from './BottomSheet.svelte';
+  import SheetDone from './SheetDone.svelte';
   import PendingInvites from './share/PendingInvites.svelte';
   import ShareGroups from './share/ShareGroups.svelte';
   import ShareInviteNew from './share/ShareInviteNew.svelte';
@@ -764,18 +765,22 @@
     testid="share-dialog"
     onclosed={() => void tick().then(releaseKeyboard)}
   >
+    {#if !shownDetails}
+      <!-- Above what scrolls: Done is always in sight -->
+      <div class="flex shrink-0 items-center gap-2 px-4 pt-1">
+        <span class="min-w-0 flex-1 text-base font-semibold">{title}</span>
+        <SheetDone onclick={close} />
+      </div>
+    {/if}
     <div
       class="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-1 pb-safe-or-4"
       data-sheet-scroll
       {@attach scrollFade}
     >
       {#if !shownDetails}
-        <div class="flex flex-col gap-1">
-          <span class="text-base font-semibold">{title}</span>
-          <span class="text-muted-foreground text-sm"
-            >{area ? m.share_area_desc() : m.share_desc()}</span
-          >
-        </div>
+        <span class="text-muted-foreground text-sm"
+          >{area ? m.share_area_desc() : m.share_desc()}</span
+        >
       {/if}
       {@render content()}
     </div>
