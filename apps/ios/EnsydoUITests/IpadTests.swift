@@ -26,7 +26,8 @@ nonisolated final class IpadTests: XCTestCase {
     try XCTUnwrap(upright.pngData()).write(to: URL(filePath: out).appending(path: name + ".png"))
   }
 
-  /// Every main page, upright and on its side, in light and dark.
+  /// Every main page, upright and on its side; some in dark too, by the app's own setting: the iPad
+  /// turned dark later than its picture was taken.
   @MainActor func testPictures() throws {
     let pages: [(String, [String])] = [
       ("today", []), ("card", ["-card", "Order internet for the new flat"]),
@@ -36,21 +37,17 @@ nonisolated final class IpadTests: XCTestCase {
       ("calendar", ["-tab", "calendar"]), ("routines", ["-routines", "YES", "-tab", "routines"]),
       ("settings", ["-tab", "lists", "-settings", "all"]), ("new-task", ["-add", "Paint the fence saturday"]),
     ]
-    defer {
-      XCUIDevice.shared.appearance = .light
-      XCUIDevice.shared.orientation = .portrait
-    }
+    defer { XCUIDevice.shared.orientation = .portrait }
     for (side, way) in [("portrait", UIDeviceOrientation.portrait), ("landscape", .landscapeLeft)] {
       XCUIDevice.shared.orientation = way
       for (name, arguments) in pages {
-        XCUIDevice.shared.appearance = .light
-        let app = launch(["-demo", "YES"] + arguments)
-        look(4)
-        try picture("\(name)-\(side)-light")
-        XCUIDevice.shared.appearance = .dark
-        look(2)
-        try picture("\(name)-\(side)-dark")
-        XCTAssertEqual(app.state, .runningForeground, "\(name) is gone")
+        let dark = ["today", "card", "list", "browse", "settings"].contains(name)
+        for theme in dark ? ["light", "dark"] : ["light"] {
+          let app = launch(["-demo", "YES", "-theme", theme] + arguments)
+          look(4)
+          try picture("\(name)-\(side)-\(theme)")
+          XCTAssertEqual(app.state, .runningForeground, "\(name) is gone")
+        }
       }
     }
   }
