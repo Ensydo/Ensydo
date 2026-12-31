@@ -216,6 +216,10 @@ enum Launch {
 
   /// `-list Home -view YES`: with its view options open; Today's without a list.
   static let view = UserDefaults.standard.bool(forKey: "view")
+  /// What only Today opens: it's asked for with them, wherever the app was last.
+  static var onToday: Bool {
+    card != nil || event != nil || routine != nil || add != nil || filter || view
+  }
   /// `-list Home -board YES`: as a board, from then on.
   static let board = UserDefaults.standard.bool(forKey: "board")
   /// `-list Home -edit YES`: with its name, icon and colour being edited.
