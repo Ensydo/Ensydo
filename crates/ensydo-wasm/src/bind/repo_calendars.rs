@@ -1,6 +1,6 @@
 //! `repo/calendars.ts` on `ensydo-kernel`'s `repo::calendars`.
 
-use ensydo_kernel::repo::{calendars, write};
+use ensydo_kernel::repo::calendars;
 use wasm_bindgen::prelude::*;
 
 use super::repo::{changes_in, obj_in, on, run};
@@ -30,9 +30,45 @@ pub fn update_calendar(
 ) -> Result<js_sys::Promise, JsValue> {
     let changes = changes_in(changes)?;
     Ok(run(engine, |e| async move {
-        write::update_fields(&e, "calendar", &id, changes)
+        calendars::update_calendar(&e, &id, changes)
             .await
             .map_err(on(&e))?;
         Ok(JsValue::UNDEFINED)
     }))
+}
+
+/// `addCalendar(engine, url, names, color, viaServer)`
+#[wasm_bindgen(js_name = "repo_calendars__addCalendar")]
+pub fn add_calendar(
+    engine: &SyncEngineJs,
+    url: String,
+    names: Vec<String>,
+    color: String,
+    via_server: bool,
+) -> js_sys::Promise {
+    run(engine, move |e| async move {
+        let new = calendars::NewCalendar {
+            url: &url,
+            names: &names,
+            color: &color,
+            via_server,
+        };
+        let id = calendars::add_calendar(&e, &new).await.map_err(on(&e))?;
+        Ok(id.into())
+    })
+}
+
+/// `showCalendars(engine, show, hide)`
+#[wasm_bindgen(js_name = "repo_calendars__showCalendars")]
+pub fn show_calendars(
+    engine: &SyncEngineJs,
+    show: Vec<String>,
+    hide: Vec<String>,
+) -> js_sys::Promise {
+    run(engine, move |e| async move {
+        calendars::show_calendars(&e, &show, &hide)
+            .await
+            .map_err(on(&e))?;
+        Ok(JsValue::UNDEFINED)
+    })
 }

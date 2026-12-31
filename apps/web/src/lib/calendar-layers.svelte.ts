@@ -1,4 +1,4 @@
-import { updateCalendar } from '@ensydo/kernel';
+import { showCalendars } from '@ensydo/kernel';
 import { app } from './app.svelte';
 import { sidebarAreas } from './areas.svelte';
 import type { Calendar } from './tasks';
@@ -142,12 +142,12 @@ export class CalendarLayers {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and read within the call
     const hidden = new Set(app.synced.calendarHidden.current);
     let settings = false;
-    const { data } = this.#ws;
+    const show: string[] = [];
+    const hide: string[] = [];
     for (const [key, on] of changes) {
       if (key.startsWith('calendar:')) {
         const c = this.#calendar(key);
-        if (c && c.hidden === on)
-          void data.edit(() => updateCalendar(data.engine(), c.id, { hidden: !on }));
+        if (c && c.hidden === on) (on ? show : hide).push(c.id);
         continue;
       }
       if (on === !hidden.has(key)) continue;
@@ -156,6 +156,8 @@ export class CalendarLayers {
       else hidden.add(key);
     }
     if (settings) app.synced.calendarHidden.current = [...hidden];
+    const { data } = this.#ws;
+    if (show.length || hide.length) void data.edit(() => showCalendars(data.engine(), show, hide));
   }
 
   #calendar(key: string): Calendar | undefined {

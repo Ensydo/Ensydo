@@ -117,7 +117,13 @@ export {
   placeHabitCategory,
   setHabitCategoryGone,
 } from './repo/habits';
-export { type CalendarValues, createCalendar, updateCalendar } from './repo/calendars';
+export {
+  addCalendar,
+  type CalendarValues,
+  createCalendar,
+  showCalendars,
+  updateCalendar,
+} from './repo/calendars';
 export {
   type ChecklistChange,
   type ChecklistMode,

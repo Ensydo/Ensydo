@@ -6,7 +6,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import Info from '@lucide/svelte/icons/info';
-  import { createCalendar, eventNotifyOf, orderBetween } from '@ensydo/kernel';
+  import { addCalendar, eventNotifyOf } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
@@ -84,17 +84,16 @@
         error = calendarError(res.error);
         return;
       }
-      const order = orderBetween(list.at(-1)?.order ?? null, null);
       const id = await edit(() =>
-        createCalendar(engine(), {
-          name: name.trim() || res.name?.trim() || new URL(link).hostname,
-          color: color ?? freeColor(),
-          source: { kind: 'ics', url: link },
+        addCalendar(
+          engine(),
+          link,
+          [name, res.name ?? '', new URL(link).hostname],
+          color ?? freeColor(),
           // Added in a browser, after the warning: it loads through the server there. In an app
           // it's fetched directly, and a browser asks first (T4DvURTL).
-          viaServer: !fetchesDirectly,
-          order,
-        }),
+          !fetchesDirectly,
+        ),
       );
       adding = false;
       const created = id ? data.view.calendars.find((c) => c.id === id) : undefined;

@@ -441,7 +441,7 @@ pub fn resolve(
         }
         (Waiting::CalendarTry(w), answer) => {
             let cx = s.cx.as_ref();
-            match calendars::tried(&mut s.calendars, &w, answer, s.builder.view(), cx) {
+            match calendars::tried(&mut s.calendars, &w, answer, cx) {
                 Ok(true) => s.refresh(fx),
                 Ok(false) => {}
                 Err(e) => {

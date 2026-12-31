@@ -31,7 +31,6 @@ use ensydo_kernel::event_reminders::{
 use ensydo_kernel::js::{cmp_num, cmp_utf16, truthy};
 use ensydo_kernel::matching::Word;
 use ensydo_kernel::merge::Obj;
-use ensydo_kernel::order::order_between;
 use ensydo_kernel::quickadd::Zone as JsZone;
 use ensydo_kernel::view::ViewData;
 use ensydo_kernel::zone::Zone as _;
@@ -363,7 +362,7 @@ pub struct Fetching {
     pub force: bool,
 }
 
-/// What a link is tried for (`tryCalendar`, then `createCalendar` or `updateCalendar`).
+/// What a link is tried for (`tryCalendar`, then `addCalendar` or `updateCalendar`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "then",
@@ -416,8 +415,15 @@ pub struct CalendarCheck {
 /// A tried link's write, which the calendar feature carries out.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CalendarWrite {
-    /// `createCalendar`'s values.
-    Create(Obj),
+    /// `addCalendar`: a new one.
+    Add {
+        /// Its link.
+        url: String,
+        /// What it can be called, the first that isn't blank.
+        names: Vec<String>,
+        /// Its colour.
+        color: String,
+    },
     /// `updateCalendar(id, changes)`.
     Update {
         /// The calendar's id.
@@ -840,15 +846,13 @@ pub(super) fn try_link(
     );
 }
 
-/// A tried link's answer: an error for the form, or the write ([`take_write`]) with the name
-/// the web gives a new calendar (`name.trim() || res.name?.trim() || hostname`), the next order
-/// and `viaServer: false` (this app fetches it, as the web's `fetchesDirectly`). Returns whether
-/// the form's check changed.
+/// A tried link's answer: an error for the form, or the write ([`take_write`]) with what a new
+/// calendar can be called (as typed, the feed's own name, the host). Returns whether the form's
+/// check changed.
 pub(super) fn tried(
     s: &mut Calendars,
     w: &Trying,
     answer: Answer,
-    view: &ViewData,
     cx: Option<&Cx>,
 ) -> Result<bool, WrongAnswer> {
     let error = match answer {
@@ -867,7 +871,7 @@ pub(super) fn tried(
                 Err(()) => Some("not_calendar".to_owned()),
                 Ok(name) => {
                     if w.n == s.tries {
-                        s.write = Some(write_of(w, name, view));
+                        s.write = Some(write_of(w, name));
                     }
                     None
                 }
@@ -902,37 +906,22 @@ fn parse_file(body: &str, cx: &Cx) -> Result<Option<String>, ()> {
 }
 
 /// What a tried link that worked writes.
-fn write_of(w: &Trying, feed_name: Option<String>, view: &ViewData) -> CalendarWrite {
-    let source = json!({ "kind": "ics", "url": w.url });
+fn write_of(w: &Trying, feed_name: Option<String>) -> CalendarWrite {
     match &w.then {
         Then::Add { name, color } => {
             let host = Url::parse(&w.url)
                 .ok()
                 .and_then(|u| u.host_str().map(str::to_owned))
                 .unwrap_or_default();
-            let feed = feed_name
-                .map(|n| n.trim().to_owned())
-                .filter(|n| !n.is_empty());
-            let name = Some(name.trim().to_owned())
-                .filter(|n| !n.is_empty())
-                .or(feed)
-                .unwrap_or(host);
-            let last = calendars_of(view).into_iter().last().and_then(|c| c.order);
-            let order = order_between(last.as_deref(), None)
-                .or_else(|_| order_between(None, None))
-                .unwrap_or_default();
-            let mut values = Obj::new();
-            values.insert("name".into(), json!(name));
-            values.insert("color".into(), json!(color));
-            values.insert("source".into(), source);
-            // Fetched by this app, never through the server (T4DvURTL)
-            values.insert("viaServer".into(), json!(false));
-            values.insert("order".into(), json!(order));
-            CalendarWrite::Create(values)
+            CalendarWrite::Add {
+                url: w.url.clone(),
+                names: vec![name.clone(), feed_name.unwrap_or_default(), host],
+                color: color.clone(),
+            }
         }
         Then::Link { id } => {
             let mut changes = Obj::new();
-            changes.insert("source".into(), source);
+            changes.insert("source".into(), json!({ "kind": "ics", "url": w.url }));
             changes.insert("viaServer".into(), json!(false));
             CalendarWrite::Update {
                 id: id.clone(),

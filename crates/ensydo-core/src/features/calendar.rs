@@ -4,7 +4,7 @@
 //! `actions.svelte.ts` `change` writes it (`itemChanges`, `withDefaultReminder`).
 //!
 //! The external calendars' records too (Settings › Calendars, `repo/calendars.ts`): a link that
-//! worked added (`createCalendar`) or saved, a calendar's settings changed, removed and put back
+//! worked added (`addCalendar`) or saved, a calendar's settings changed, removed and put back
 //! (`updateCalendar`).
 //!
 //! Each runs as a task on the engine and ends in one [`SyncOp::Done`] for [`Call::Batch`] with
@@ -15,12 +15,11 @@ use std::rc::Rc;
 use ensydo_kernel::event_reminders::event_notify_of;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::Obj;
-use ensydo_kernel::repo::calendars::create_calendar;
+use ensydo_kernel::repo::calendars::{NewCalendar, add_calendar, show_calendars, update_calendar};
 use ensydo_kernel::repo::items::{create_item, item_changes, update_item};
 use ensydo_kernel::repo::settings::{
     default_reminder, settings_fields, settings_record_id, update_settings, with_default_reminder,
 };
-use ensydo_kernel::repo::write::update_fields;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -406,7 +405,7 @@ fn make_task(
 }
 
 /// Writes [`Event::Layers`]: `calendarHidden` on the settings record when it changes, and each
-/// switched calendar's own `hidden` (`updateCalendar`).
+/// switched calendar's own `hidden` (`showCalendars`, one write).
 fn layers(host: &mut sync::Host, now: i64, changes: Changes, fx: &mut Effects<'_>) {
     host.run_edit(now, fx, move |engine| async move {
         let done = match engine {
@@ -433,7 +432,7 @@ fn layers(host: &mut sync::Host, now: i64, changes: Changes, fx: &mut Effects<'_
     });
 }
 
-/// Writes an external calendar: a new one (a tried link, `createCalendar`), or changes to one
+/// Writes an external calendar: a new one (a tried link, `addCalendar`), or changes to one
 /// that's there (`updateCalendar`; none that's gone, or nothing to change, writes nothing).
 /// Ends in one [`SyncOp::Done`] for [`Call::Batch`] with its id when it wrote, then a push soon.
 pub fn write(host: &mut sync::Host, now: i64, w: CalendarWrite, fx: &mut Effects<'_>) {
@@ -467,35 +466,19 @@ async fn write_calendar(engine: &Rc<Engine>, w: CalendarWrite) -> Result<Option<
     let engine = engine.as_ref();
     let e = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
     match w {
-        CalendarWrite::Create(values) => {
-            create_calendar(engine, &values).await.map(Some).map_err(e)
+        CalendarWrite::Add { url, names, color } => {
+            let new = NewCalendar {
+                url: &url,
+                names: &names,
+                color: &color,
+                // Fetched by this app, never through the server (T4DvURTL)
+                via_server: false,
+            };
+            add_calendar(engine, &new).await.map(Some).map_err(e)
         }
         CalendarWrite::Update { id, changes } => {
-            if changes.is_empty() {
-                return Ok(None);
-            }
-            let record = engine.storage.get(&id).await.map_err(|e| e.to_string())?;
-            let there = record
-                .and_then(|r| r.payload)
-                .filter(|p| p.get("type").and_then(Value::as_str) == Some("calendar"));
-            let Some(payload) = there else {
-                return Ok(None);
-            };
-            let mut changes = changes;
-            // An unchanged name isn't written (the web's `next !== c.name`).
-            if changes
-                .get("name")
-                .is_some_and(|n| payload.get("fields").and_then(|f| f.get("name")) == Some(n))
-            {
-                changes.remove("name");
-            }
-            if changes.is_empty() {
-                return Ok(None);
-            }
-            update_fields(engine, "calendar", &id, changes)
-                .await
-                .map_err(e)?;
-            Ok(Some(id))
+            let wrote = update_calendar(engine, &id, changes).await.map_err(e)?;
+            Ok(wrote.then_some(id))
         }
     }
 }
@@ -538,26 +521,13 @@ async fn write_layers(engine: &Rc<Engine>, changes: &Changes) -> Result<Vec<Stri
         update_settings(engine, &c).await.map_err(e)?;
         ids.push(settings_record_id(engine).await.map_err(e)?);
     }
-    for (id, hidden) in calendars_after(changes) {
-        // Only a calendar that's there and switches (`c.hidden === on`): Show all leaves the
-        // shown ones as they are.
-        let record = engine.storage.get(&id).await.map_err(|e| e.to_string())?;
-        let Some(fields) = record
-            .and_then(|r| r.payload)
-            .filter(|p| p.get("type").and_then(Value::as_str) == Some("calendar"))
-            .and_then(|p| p.get("fields").and_then(Value::as_object).cloned())
-            .filter(|f| !truthy(f.get("deletedAt")))
-        else {
-            continue;
-        };
-        if truthy(fields.get("hidden")) == hidden {
-            continue;
-        }
-        let mut c = Obj::new();
-        c.insert("hidden".into(), json!(hidden));
-        update_fields(engine, "calendar", &id, c).await.map_err(e)?;
-        ids.push(id);
-    }
+    let (hide, show): (Vec<_>, Vec<_>) = calendars_after(changes).into_iter().partition(|c| c.1);
+    let of = |all: Vec<(String, bool)>| all.into_iter().map(|c| c.0).collect::<Vec<_>>();
+    ids.extend(
+        show_calendars(engine, &of(show), &of(hide))
+            .await
+            .map_err(e)?,
+    );
     Ok(ids)
 }
 

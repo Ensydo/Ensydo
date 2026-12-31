@@ -25,7 +25,7 @@ type TaskId = string;
 
 /** How a kernel write the apps make is accounted for. */
 export type KernelWrite =
-  /** The core Events (`<feature>::<Variant>`, crates/ensydo-core/src/features) it does the same as. */
+  /** The core Events (`<feature>::<Variant>`, crates/ensydo-core/src/features; `screens::<Variant>`, src/screens) it does the same as. */
   | { core: string[] }
   /** Only the web (or CLI) has it, and why. */
   | { webOnly: string }
@@ -74,7 +74,7 @@ export const ENGINE_WRITES = [
  * Pending entries today: the direct calls from before DR-2. Only goes down: lower it when a call
  * moves onto a core Event.
  */
-export const PENDING_PIN = 14;
+export const PENDING_PIN = 12;
 
 /** The kernel's functions that take the engine, from its declaration files. */
 export function engineFunctions(declarations: Iterable<string>): Set<string> {
@@ -105,16 +105,28 @@ export function callsIn(text: string): string[] {
   return [...out];
 }
 
-/** A core Event `feature::Variant` exists: the variant is declared in the feature's module. */
+/**
+ * A core Event `feature::Variant` exists: the variant is declared in the feature's module, or for
+ * `screens::Variant` (a write that starts with a look elsewhere, such as trying a calendar's link)
+ * in the screens'.
+ */
 export function coreEventExists(root: string, event: string): boolean {
   const [feature, variant] = event.split('::');
   if (!feature || !variant || !/^\w+$/.test(feature) || !/^[A-Z]\w*$/.test(variant)) return false;
   const dir = join(root, 'crates/ensydo-core/src/features');
+  const named = new RegExp(`^\\s{4}${variant}\\b\\s*[{(,]`, 'm');
+  if (feature === 'screens') {
+    // That file has more enums than the Events: look only in theirs.
+    const file = join(dir, '../screens/mod.rs');
+    if (!existsSync(file)) return false;
+    const events = /^pub enum Event \{$[\s\S]*?^\}$/m.exec(readFileSync(file, 'utf8'));
+    return !!events && named.test(events[0]);
+  }
   const file = [join(dir, `${feature}.rs`), join(dir, feature, 'mod.rs')].find((f) =>
     existsSync(f),
   );
   if (!file) return false;
-  return new RegExp(`^\\s{4}${variant}\\b\\s*[{(,]`, 'm').test(readFileSync(file, 'utf8'));
+  return named.test(readFileSync(file, 'utf8'));
 }
 
 const TASK = /^[A-Za-z0-9]{8}$/;

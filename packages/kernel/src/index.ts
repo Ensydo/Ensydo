@@ -53,6 +53,10 @@ export const addAttachment: typeof types.addAttachment = /* @__PURE__ */ port(
   'repo/attachments.ts',
   'addAttachment',
 );
+export const addCalendar: typeof types.addCalendar = /* @__PURE__ */ port(
+  'repo/calendars.ts',
+  'addCalendar',
+);
 export const addDays: typeof types.addDays = /* @__PURE__ */ port('dates.ts', 'addDays');
 export const addHabitCategory: typeof types.addHabitCategory = /* @__PURE__ */ port(
   'repo/habits.ts',
@@ -1397,6 +1401,10 @@ export const shareSublists: typeof types.shareSublists = /* @__PURE__ */ port(
 );
 export const shiftDate: typeof types.shiftDate = /* @__PURE__ */ port('habits.ts', 'shiftDate');
 export const shortId: typeof types.shortId = /* @__PURE__ */ port('ids.ts', 'shortId');
+export const showCalendars: typeof types.showCalendars = /* @__PURE__ */ port(
+  'repo/calendars.ts',
+  'showCalendars',
+);
 export const showsAreas: typeof types.showsAreas = /* @__PURE__ */ port('areas.ts', 'showsAreas');
 export const skipChanges: typeof types.skipChanges = /* @__PURE__ */ port(
   'repo/complete.ts',

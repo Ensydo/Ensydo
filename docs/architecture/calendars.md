@@ -62,6 +62,10 @@ logging or reading them, and only for calendars the user agreed to
   **Settings › Calendars** adds a link (checked by fetching it once; named after the calendar's
   own name unless one is typed), and per calendar: colour, Show, In Today and Upcoming, Refresh,
   Remove (Undo). The Android and desktop apps use the same code with their own fetch.
+- **What a user changes** (`crates/ensydo-kernel/src/repo/calendars.rs`: `add_calendar`,
+  `update_calendar`, `show_calendars`; the web and the core's `calendar` Events both call them): the
+  name (as typed, the feed's, the host), the place after the others and which calendars switch come
+  from what's stored; several switch in one write. A calendar gone for good is left alone.
 - **Rust core** (`crates/ensydo-core/src/screens/calendars.rs`, the native app's, behind
   `screens`): the same rules as the web's in the core. The shell only fetches: the core asks
   `{"effect":"calendar","op":"fetch",…}` (the link with `webcal://` as `https://`, other schemes
@@ -98,7 +102,7 @@ logging or reading them, and only for calendars the user agreed to
   the link with `webcal://` as `https://`, `viaServer: false`, named as on the web, ordered last)
   or the new link, and the check is `done`. An answer after `forgetCalendarCheck` (the form
   closed) or a newer try writes nothing. The `calendar` feature's `update` (name, colour, hidden,
-  inToday, notify, notifyAllDay; an unchanged name isn't written), `remove` and `restore` (Undo)
+  inToday, notify, notifyAllDay; a value that's stored already isn't written), `remove` and `restore` (Undo)
   write the record. Checked against the web
   by `fixtures/calendars.fixture.json` (`apps/web/src/lib/rust-calendar-today-fixtures.test.ts`:
   Today's events and, per case, the event reminders `eventReminders` gives).

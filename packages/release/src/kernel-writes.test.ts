@@ -107,6 +107,10 @@ describe('kernel writes (DR-2)', () => {
     expect(coreEventExists(root, 'checklist::Tick')).toBe(true);
     expect(coreEventExists(root, 'checklist::Nope')).toBe(false);
     expect(coreEventExists(root, 'nope::Tick')).toBe(false);
+    expect(coreEventExists(root, 'screens::TryCalendar')).toBe(true);
+    expect(coreEventExists(root, 'screens::Nope')).toBe(false);
+    // In that file, but another enum's.
+    expect(coreEventExists(root, 'screens::Bar')).toBe(false);
     expect(coreEventExists(root, '../x::Tick')).toBe(false);
   });
 
