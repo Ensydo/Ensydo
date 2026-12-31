@@ -57,11 +57,11 @@ Liste bist.
 
 - **Kommentare** stehen in der Aufgabe, für alle in der Liste. Antworte auf einen, bearbeite oder
   lösche deine eigenen.
-- **Neuigkeiten** zeigt, was für dich neu ist, **Verlauf › Aktivität** alles, was in deinen
+- **Neuigkeiten** zeigt, was für dich neu ist, **Neuigkeiten › Alle Aktivitäten** alles, was in deinen
   geteilten Listen passiert ist, und eine geöffnete Aufgabe ihre eigene Aktivität.
 - Wähl unter **Einstellungen › Benachrichtigungen › Aktivität in geteilten Listen**, wovon du
   hören willst: eine Aufgabe, die dir zugewiesen wird, Kommentare zu Aufgaben, denen du folgst,
-  eine Aufgabe, der du folgst, ist erledigt, oder alle Aktivität. Das Menü jeder Liste kann das für
+  eine Aufgabe, der du folgst, ist erledigt, oder alle Aktivitäten. Das Menü jeder Liste kann das für
   die Liste ändern, und mit **Folgen** an einer Aufgabe bleibst du über sie auf dem Laufenden.
   Diese Hinweise erscheinen auf deinen Geräten, solange die App offen ist, auf Android auch im
   Hintergrund.
@@ -76,7 +76,7 @@ Schlüssel.
 
 ## Verlassen und entfernen
 
-- Ein Mitglied nimmt **Liste verlassen** im Menü der Liste. Ihre Aufgaben verschwinden von seinen
+- Ein Mitglied nimmt **Liste verlassen…** im Menü der Liste. Ihre Aufgaben verschwinden von seinen
   Geräten, und der Besitzer kann es später wieder einladen.
 - Der Besitzer entfernt jemanden im Teilen-Dialog. Die Person verliert die Aufgaben der Liste.
 - Wenn jemand gegangen ist, erzeugt das Gerät des Besitzers einen neuen Schlüssel für die Liste und
@@ -87,10 +87,10 @@ Schlüssel.
 ## Teilen und Verschlüsselung
 
 - Dein Gerät sperrt den Schlüssel der Liste für jedes Mitglied mit dessen eigenem Schlüssel, und
-  der Server reicht ihn nur weiter. Er kann weder die Liste noch ihren Namen lesen, noch wer was
-  zugewiesen hat.
+  der Server reicht ihn nur weiter. Er kann weder die Liste noch ihren Namen lesen und sieht auch nicht, wem was
+  zugewiesen ist.
 - Was der Server dagegen weiß: die E-Mail-Adressen der Mitglieder, wer in welcher Liste ist und
   wie viel wann gespeichert wird.
 - Um sicher zu sein, dass eine Einladung an die richtige Person ging, vergleich den
-  **Sicherheitscode** neben ihr im Teilen-Dialog mit dem auf ihrem Handy (**Einstellungen ›
+  **Sicherheitscode** neben ihr im Teilen-Dialog mit **Dein Sicherheitscode** auf ihrem Handy (**Einstellungen ›
   Profil**). Wenn sich ihr Schlüssel jemals ändert, warnt Ensydo dich.

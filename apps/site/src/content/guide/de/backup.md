@@ -11,7 +11,7 @@ sind deine Daten in einer Datei, die andere Programme lesen können. Beides find
 
 ## Sicherungen
 
-Eine Sicherung ist eine verschlüsselte Datei, `ensydo-backup-<date>.zip`. Nur dein
+Eine Sicherung ist eine verschlüsselte Datei, `ensydo-backup-<Datum>.zip`. Nur dein
 **Wiederherstellungsschlüssel** öffnet sie (siehe [Sync und Verschlüsselung](/de/guide/sync/)),
 deshalb kannst du sie ruhig in einem Cloud-Ordner aufbewahren.
 
@@ -83,7 +83,7 @@ Server zu wechseln, in beide Richtungen:
 
 1. Mach eine Sicherung auf einem Gerät, das alles hat (**Herunterladen** im Browser, oder **Jetzt
    sichern**).
-2. Melde dich auf dem anderen Server an (**Selbst gehostet? Anderen Server nutzen** auf dem
+2. Melde dich auf dem anderen Server an (**Anderer Server** auf dem
    Anmeldebildschirm), mit einem neuen Konto.
 3. Wähl beim Einrichten **Aus Sicherung wiederherstellen**.
 

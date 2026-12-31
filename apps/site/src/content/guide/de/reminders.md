@@ -18,7 +18,7 @@ für den Fall, dass eine ausbleibt.
 - **Vor der Frist:** Eine Aufgabe mit Frist kann dich auch daran erinnern, unabhängig von ihrem
   Datum. Diese Erinnerungen sind rot markiert.
 - **Standard-Erinnerung** (Einstellungen › Benachrichtigungen) wird hinzugefügt, sobald eine
-  Aufgabe ohne Erinnerungen eine Uhrzeit bekommt. Am Anfang steht sie auf „zur Uhrzeit“; wähl
+  Aufgabe ohne Erinnerungen eine Uhrzeit bekommt. Am Anfang steht sie auf „Wenn sie fällig ist“; wähl
   **Keine**, um sie auszuschalten.
 - **Routinen** erinnern dich zu den Uhrzeiten deiner Wahl an den Tagen, an denen sie fällig sind,
   bis du eingecheckt hast. Bei einer geteilten Routine gehören die Erinnerungen nur dir.
@@ -66,7 +66,7 @@ und hat zu jedem Problem einen Button **Beheben**:
 - **Erinnerungen kommen auf die Minute:** Genaue Wecker sind an. Ohne sie kann eine Erinnerung ein
   paar Minuten zu spät kommen.
 - **Hintergrundnutzung ist nicht eingeschränkt.** Mit Akku-Optimierung kommen Erinnerungen
-  trotzdem, aber Synchronisieren im Hintergrund wartet. Für die schnellsten Änderungen stell den
+  trotzdem, aber Synchronisieren im Hintergrund wartet. Damit Änderungen am schnellsten ankommen, stell den
   Akkuverbrauch von Ensydo in den Android-Einstellungen auf **Uneingeschränkt**.
 - **Bleibt aktiv, auch wenn du sie monatelang nicht öffnest:** Sonst pausiert Android ungenutzte
   Apps, und ihre Erinnerungen mit.
