@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -124,6 +125,8 @@ private fun MainPage(m: WhenModel, nav: SheetNav, onEdit: (WhenEdit) -> Unit, re
         focus.clearFocus()
         grow.grow()
     }
+    // Pulled up, too: the keyboard would lie over what came.
+    LaunchedEffect(grow.open) { if (grow.open) focus.clearFocus() }
     GrowingPage(
         grow,
         head = { SheetHead(stringResource(R.string.`when`), onBack = nav.back, tag = "when-page") },
