@@ -19,6 +19,8 @@ struct GuideScreen: Decodable, Sendable {
 @MainActor
 @Observable
 public final class Guide {
+  /// TRIAL.
+  public static var trace: ((String) -> Void)?
   /// In the core's order.
   public enum Beat: String, CaseIterable, Sendable {
     case add, open, when, more, finish, routines, calendar
@@ -98,6 +100,7 @@ public final class Guide {
   /// Where the core says it stands now, and how it just ended.
   func answer(_ call: JSON) {
     guard open else { return }
+    Self.trace?("answer \(call["state"]?["beat"]?.string ?? "none")")
     let next = call["state"]?.present
     let on = next?["beat"]?.string.flatMap(Beat.init)
     let about = next?["taskId"]?.string
@@ -141,6 +144,7 @@ public final class Guide {
   }
 
   private func step(_ type: String, _ more: [String: JSON] = [:]) {
+    Self.trace?("step \(type) running \(running)")
     guard running else { return }
     send("step", ["step": .object(more.merging(["type": .string(type)]) { $1 })])
   }
@@ -160,7 +164,14 @@ public final class Guide {
   /// A new task is being typed.
   public func typing() { if running { welcomed = true } }
   public func opened(_ id: String) { step("opened", ["id": .string(id)]) }
-  public func closed(_ id: String) { if id == taskId { step("closed", ["saw": .bool(sawWhen)]) } }
+  public func closed(_ id: String) {
+    if id == taskId { step("closed", ["saw": .bool(sawWhen)]) }
+    guard Self.trace != nil else { return }
+    Task {
+      try? await Task.sleep(for: .seconds(1))
+      send("resume", ["undo": ["state": ["beat": "open", "taskId": .string(id)]]])
+    }
+  }
   /// The bubble at the date button is up.
   public func showedWhen() { sawWhen = true }
   /// Got it, or a tap on what the bubble of `beat` points at.

@@ -324,6 +324,7 @@ enum Launch {
     session.onTransfers = Finishing().transfers
     session.onBackup = Finishing().backup
     session.guide.begins = guide
+    GuideLog.start()
     // iOS holds its delegate weakly.
     kept = notices
     return session

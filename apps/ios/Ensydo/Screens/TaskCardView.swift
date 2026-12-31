@@ -102,6 +102,7 @@ struct TaskCardView: View {
   private var fit: CGFloat { min(max(Self.top + text + foot, 240), 600) }
 
   var body: some View {
+    let _ = GuideLog.say("taskcard fit \(fit) text \(text) foot \(foot)")
     ScrollViewReader { scroller in
       ScrollView {
         if let card = model.shown.model {

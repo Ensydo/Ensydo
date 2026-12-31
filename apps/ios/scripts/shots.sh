@@ -295,6 +295,21 @@ record_each() {
   done
   stop_recording
 }
+# TRIAL, never to land: the guide's "Got it" on a task's card.
+go() {
+  echo " | TURN $*"
+  xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
+    -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
+    -only-testing:EnsydoUITests/TourTests/testGuidePressed 2>&1 | tee -a "$out/tests.log" | grep " | \|error:\|Test Case.*\(passed\|failed\)" || true
+}
+if [ "$part" = tests-1 ]; then
+  go calm; go calm
+else
+  burners=(); for _ in 1 2 3 4 5 6; do (while :; do :; done) & burners+=($!); done
+  go busy; go busy
+  kill "${burners[@]}" || true
+fi
+exit 0
 if [ "$part" != pictures ]; then
   only=()
   while read -r _ test _; do only+=(-only-testing:"EnsydoUITests/TourTests/$test"); done <<<"$tests"

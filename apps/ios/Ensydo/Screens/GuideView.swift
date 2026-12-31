@@ -1,4 +1,5 @@
 import EnsydoKit
+import QuartzCore
 import SwiftUI
 
 /// Where what the guide points at is on screen.
@@ -135,6 +136,7 @@ struct GuideHost: View {
   private var guide: Guide { session.guide }
 
   var body: some View {
+    let _ = GuideLog.say("host \(card == nil ? "page" : "card") up \(up ?? "-") under \(under) missing \(missing)")
     if guide.running {
       GeometryReader { space in
         let marks = inSight(space)
@@ -314,13 +316,17 @@ private struct GuideBubble: View {
   @Environment(Session.self) private var session
 
   var body: some View {
+    let _ = GuideLog.say("bubble \(bubble.key)")
     BubbleCard {
       Text(words).type(Typography.row).foregroundStyle(Tone.primaryForeground)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier("guide says")
       GuideFoot(beat: bubble.beat) {
         switch bubble.button {
-        case .ok: main("Got it") { session.guide.ok(bubble.beat) }
+        case .ok: main("Got it") {
+          GuideLog.say("ACTION \(bubble.beat)")
+          session.guide.ok(bubble.beat)
+        }
         case .notYet: main("Not yet") { session.guide.ok(bubble.beat) }
         case .show: main("Show it", show)
         case .none: EmptyView()
@@ -332,6 +338,7 @@ private struct GuideBubble: View {
 
   private func main(_ name: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
     BubbleButton(name: name, action: action).accessibilityIdentifier("guide ok")
+      .onAppear { GuideLog.say("button appears") }.onDisappear { GuideLog.say("button goes") }
   }
 
   private var words: String {
@@ -457,5 +464,21 @@ struct GuideTyping: View {
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("guide \(word)")
+  }
+}
+
+/// TRIAL, never to land.
+enum GuideLog {
+  static let on = UserDefaults.standard.bool(forKey: "guidelog")
+  private static let file: FileHandle? = {
+    let path = "/tmp/ensydo-guide.log"
+    FileManager.default.createFile(atPath: path, contents: nil)
+    return FileHandle(forWritingAtPath: path)
+  }()
+  static func start() { if on { Guide.trace = { say($0) } } }
+  static func say(_ words: String) {
+    guard on else { return }
+    let line = "\(CACurrentMediaTime()) \(words)\n"
+    try? file?.write(contentsOf: Data(line.utf8))
   }
 }
