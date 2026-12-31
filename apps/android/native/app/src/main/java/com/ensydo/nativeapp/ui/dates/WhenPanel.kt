@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -41,6 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -85,6 +87,9 @@ class WhenPanel {
     var up by mutableFloatStateOf(0f)
     internal var height by mutableIntStateOf(0)
 
+    /** It's taller than what the window has over the keyboard (turned, split, a taller keyboard). */
+    internal var tight by mutableStateOf(false)
+
     /** The new task's title, which gets the focus back when the panel's own field had it. */
     val title = FocusRequester()
     internal var typing = false
@@ -97,6 +102,7 @@ class WhenPanel {
     fun fits(density: Float, fontScale: Float): Boolean = room - (if (keyboard > 0f) 0f else KEYBOARD * density) >= NEEDS * density * max(1f, fontScale)
 
     fun show() {
+        tight = false
         open = true
     }
 
@@ -112,10 +118,10 @@ class WhenPanel {
         if (up == 0f) free else min(free, lerpF(free, h - covered - (2 * GAP) * px - height, up.coerceAtMost(1f)))
 }
 
-/** [panel] as it's drawn, over the card: [onMore] opens the rest, in the sheet. [room]: the column the card is in. */
+/** [panel] as it's drawn, over the card: [onMore] opens the rest, in the sheet, [onTight] the small sheet, when it doesn't fit any more. [room]: the column the card is in. */
 // @feature:tasks.due-date
 @Composable
-fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit: (WhenEdit) -> Unit, read: suspend (String) -> WhenReading?, onMore: () -> Unit) {
+fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit: (WhenEdit) -> Unit, read: suspend (String) -> WhenReading?, onMore: () -> Unit, onTight: () -> Unit) {
     val motion = LocalMotion.current
     val shown = panel.open && model != null
     LaunchedEffect(shown) {
@@ -142,14 +148,17 @@ fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit:
         )
     }
     val focus = LocalFocusManager.current
-    val more = {
+    val toSheet = { open: () -> Unit ->
         // The keyboard goes once, here: given back its focus the title would bring it up again under the sheet.
         focus.clearFocus()
         panel.typing = false
         panel.close()
-        onMore()
+        open()
     }
+    val more = { toSheet(onMore) }
+    if (panel.open && panel.tight) LaunchedEffect(Unit) { toSheet(onTight) }
     val ime = WindowInsets.ime
+    val status = WindowInsets.statusBars
     val nav = WindowInsets.navigationBars
     val px = LocalDensity.current.density
     var travel by remember { mutableFloatStateOf(1f) }
@@ -160,6 +169,7 @@ fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit:
         val by = pulled[0]
         panel.up = if (by >= 0f) (1f - by / travel).coerceAtLeast(0f) else 1f + min(-by / 4f, 16f * px) / travel
     }
+    val title = stringResource(R.string.`when`)
     val c = LocalColors.current.greySheet
     val shape = RoundedCornerShape(EnsydoTokens.radius.popover)
     CompositionLocalProvider(LocalColors provides c) {
@@ -173,6 +183,7 @@ fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit:
                     val foot = max(keys, nav.getBottom(this)) + GAP * px
                     val p = measurable.measure(Constraints(minWidth = w, maxWidth = w))
                     panel.height = p.height
+                    panel.tight = p.height + foot + status.getTop(this) > k.maxHeight
                     // Out of sight it's behind the keyboard, or below the window.
                     travel = p.height + if (keys > 0) GAP * px else foot
                     layout(k.maxWidth, k.maxHeight) {
@@ -182,6 +193,7 @@ fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit:
                 .onFocusChanged { panel.typing = it.hasFocus }
                 .semantics {
                     isTraversalGroup = true
+                    paneTitle = title
                     dismiss { panel.close(); true }
                 }
                 .testTag("when-panel")
@@ -206,7 +218,7 @@ fun WhenPanelLayer(panel: WhenPanel, room: CardRoom?, model: WhenModel?, onEdit:
                 ),
         ) {
             Box(Modifier.fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
-            SheetHead(stringResource(R.string.`when`), onBack = null, tag = "when-page")
+            SheetHead(title, onBack = null, tag = "when-page")
             TypedAndQuick(m, onEdit, read, panel::close)
             SmallRest(m, onEdit, onMore = more, onClose = panel::close)
         }
