@@ -14,6 +14,7 @@ import type {
 } from '@ensydo/kernel';
 import { tick } from 'svelte';
 import {
+  LocalDecryptionError,
   unsyncedChanges,
   WrongPassphraseError,
   WrongRecoveryKeyError,
@@ -43,7 +44,14 @@ import { JOIN_KEY, parseJoinLink, sameServer, type JoinAsk } from './join-link';
 import { forgetHandoff, type HandoffRequest } from './app-handoff';
 import { m } from './i18n';
 import { native } from './native/bridge';
-import { DEFAULT_SERVER, isBundled, reloadPage, serverUrl, setServerUrl } from './native/platform';
+import {
+  DEFAULT_SERVER,
+  isBundled,
+  isExtension,
+  reloadPage,
+  serverUrl,
+  setServerUrl,
+} from './native/platform';
 import { keptEdits } from './kept-edits';
 import { forgetKept } from './share';
 import { storePending } from './unsaved';
@@ -53,7 +61,7 @@ import { keepMovedIds, moveRecordsLeft, moveWaiting } from './move';
 import { countWaiting } from './waiting';
 import type { LocalTasks } from './local-tasks';
 import Dexie from 'dexie';
-import { DexieStorage, EnsydoDb } from './storage';
+import { deleteUserDbs, DexieStorage, EnsydoDb } from './storage';
 import type { BackupSource, Restored } from './backup';
 import { stopTelemetry } from './telemetry';
 import type { Profile, View } from './tasks';
@@ -593,12 +601,64 @@ class App {
   ): Promise<void> {
     this.starting = true;
     try {
-      await this.loop.start(masterKey, opts);
+      await this.loop.start(masterKey, opts).catch(async (err: unknown) => {
+        if (!masterKey || !(err instanceof LocalDecryptionError) || !(await this.startAfresh()))
+          throw err;
+        await this.loop.start(masterKey, { ...opts, bind: true });
+      });
     } finally {
       this.starting = false;
     }
     void this.joinNow();
   }
+  /**
+   * After a start that couldn't open this device's data: when it's what an earlier login left
+   * behind (app/leftover.ts), it goes and the server's copy comes anew. Only with the server
+   * there and this user signed in, and after asking when changes may be lost with it.
+   */
+  private async startAfresh(): Promise<boolean> {
+    const { db, me } = this;
+    if (!db || !me || this.local || this.demo) return false;
+    const left = await import('./app/leftover').then((l) => l.leftoverOf(db)).catch(() => null);
+    if (!left) return false;
+    const there = await api.getMe().catch(() => null);
+    if (there?.id !== me.id) return false;
+    if (left.unsent && !(await new Promise<boolean>((ok) => (this.pendingAfresh = ok))))
+      return false;
+    this.stop();
+    await this.stopBackground();
+    try {
+      this.booting.dropEarly();
+      db.close();
+      await deleteUserDbs(db.name);
+      this.booting.openDb(me);
+    } finally {
+      this.letBackground();
+    }
+    await this.account.loadKeys();
+    return true;
+  }
+  /** Asked before unreadable data that may hold unsynced changes goes (AfreshDialog) */
+  pendingAfresh = $state.raw<((yes: boolean) => void) | null>(null);
+  answerAfresh(yes: boolean) {
+    const answer = this.pendingAfresh;
+    this.pendingAfresh = null;
+    answer?.(yes);
+  }
+
+  /** Lets the extension's background page run again (stopBackground) */
+  private goOn: (() => void) | null = null;
+  /** Ends the extension's background run and keeps others off until `letBackground`. */
+  private async stopBackground() {
+    if (!isExtension || this.goOn) return;
+    const { stopBackground } = await import('./native/background-lock');
+    this.goOn = await stopBackground();
+  }
+  private letBackground() {
+    this.goOn?.();
+    this.goOn = null;
+  }
+
   /** True when this sync got through (`sync` may be another one's by then) */
   /** This device's calendar event reminders changed (Rv6Ratd8): tab, snapshot and server take them */
   eventRemindersChanged(events: readonly EventReminder[]): void {
@@ -701,6 +761,9 @@ class App {
       // changes not synced yet has them (9iibZyYQ).
       await storePending();
       await this.engine?.flushHistory();
+      // The extension's background page too: what it applied is in the sync and the count below,
+      // and it doesn't open the database again once that's deleted.
+      await this.stopBackground();
       // A sync still going (the start's) may write after this one's push, in its housekeeping:
       // this one starts once it's over.
       await this.loop.running?.catch(() => {});
@@ -737,6 +800,7 @@ class App {
       await this.forget(local, !local && startOver ? 'logged-out' : null);
       return true;
     } finally {
+      this.letBackground();
       this.leaving = false;
     }
   }
@@ -767,6 +831,7 @@ class App {
       await this.forget(false, 'deleted');
       return null;
     } finally {
+      this.letBackground();
       this.leaving = false;
     }
   }
@@ -787,6 +852,7 @@ class App {
    * out, the database is only closed.
    */
   private async forget(local: boolean, restart: Ended | null = null, keep = false) {
+    await this.stopBackground();
     this.booting.dropEarly();
     if (this.db) {
       this.db.close();
@@ -832,6 +898,8 @@ class App {
       await saveToken(null);
       await native.loggedOut().catch(() => {});
     }
+    // From here on it finds nobody logged in.
+    this.letBackground();
     this.db = null;
     this.me = null;
     stopTelemetry();
