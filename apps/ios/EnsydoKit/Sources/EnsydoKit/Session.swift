@@ -1585,6 +1585,8 @@ public final class Session {
         "language": .string(locality.language), "dayFirst": .bool(locality.dayFirst),
       ],
       "weekStartsOn": .int(locality.weekStartsOn),
+      // Whose links are links to the user's own tasks.
+      "server": JSON(server?.absoluteString),
     ])
   }
 
