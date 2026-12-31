@@ -15,7 +15,8 @@ import com.ensydo.nativeapp.core.OffMain
  *
  * Which wait is the core's invitations screen, read after each sync, in the background too. Each is
  * told once: the lists and groups told are kept (IDs only), and a day longer than they wait, so one
- * taken back and sent again isn't told again.
+ * taken back and sent again isn't told again. At most [A_DAY] a day, whoever sends them: more are
+ * only in the app.
  */
 // @feature:share.invitation-notices
 object InvitationNotices {
@@ -25,6 +26,10 @@ object InvitationNotices {
 
     private const val PREFS = "ensydo-invitations"
     private const val KEPT_MS = 24 * 3_600_000L
+
+    /** How often a day this phone tells of invitations (each time kept beside the IDs, as [SHOWN] and when). */
+    private const val A_DAY = 5
+    private const val SHOWN = "shown:"
 
     /**
      * [waiting]: the lists and groups whose invitation or request waits now. One not told yet shows
@@ -40,9 +45,11 @@ object InvitationNotices {
         val edit = prefs.edit()
         for ((id, at) in told) if (id !in waiting && now - at >= KEPT_MS) edit.remove(id)
         for (id in waiting) edit.putLong(id, now)
+        val show = fresh && !inView && !NotifyAsk.off(c) && told.count { (id, at) -> id.startsWith(SHOWN) && now - at < KEPT_MS } < A_DAY
+        if (show) edit.putLong(SHOWN + now, now)
         // Kept first: a notice that can't show isn't tried again at every sync.
         edit.commit()
-        if (waiting.isEmpty() || inView) seen(c) else if (fresh && !NotifyAsk.off(c)) show(c)
+        if (waiting.isEmpty() || inView) seen(c) else if (show) show(c)
     }
 
     /** The app came into view, or nothing waits any more: the notification goes. */

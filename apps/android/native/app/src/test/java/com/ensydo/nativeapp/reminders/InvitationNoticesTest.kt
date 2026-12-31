@@ -92,6 +92,21 @@ class InvitationNoticesTest {
 
     // @feature:share.invitation-notices
     @Test
+    fun atMostFiveADay() {
+        val lists = (1..7).map { "l$it" }
+        for (n in 1..5) {
+            tell(*lists.take(n).toTypedArray(), at = now + n)
+            assertEquals(1, shown().size)
+            swipe()
+        }
+        tell(*lists.take(6).toTypedArray(), at = now + hour)
+        assertEquals(0, shown().size)
+        tell(*lists.toTypedArray(), at = now + 25 * hour)
+        assertEquals(1, shown().size)
+    }
+
+    // @feature:share.invitation-notices
+    @Test
     fun inViewTheAppTellsItItself() {
         tell("l1", inView = true)
         tell("l1")
