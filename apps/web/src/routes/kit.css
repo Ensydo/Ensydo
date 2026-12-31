@@ -119,6 +119,9 @@ html[data-font-scale] {
   --max-height-dialog: 85dvh;
   --max-height-dialog-tall: 90dvh;
   --max-height-dialog-full: 92dvh;
+  /* A dialog of steps (Dialog.Content variant="steps"): as tall as its tallest step, in German too,
+     so nothing jumps between them */
+  --height-dialog-steps: min(35rem, 92dvh);
   --max-height-menu-full: calc(100dvh - 1rem);
   /* A line that marks (today, a drop target, what's chosen): between a hairline and a border */
   --border-width-mark: 1.5px;

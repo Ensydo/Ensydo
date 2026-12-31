@@ -374,11 +374,6 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/components/app/ReauthDialog.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 1
-    }
-  },
   "apps/web/src/lib/components/app/RecoveryCheckDialog.svelte": {
     "svelte/no-restricted-html-elements": {
       "count": 1

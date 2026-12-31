@@ -7,12 +7,15 @@
     class: className,
     variant = 'default',
     row = false,
+    wrap = false,
     ...restProps
   }: LabelPrimitive.RootProps & {
     /** `plain`: beside a switch or checkbox, `quiet` the same in grey */
     variant?: 'default' | 'plain' | 'quiet';
     /** A touch row's size */
     row?: boolean;
+    /** A sentence, which may take a second line */
+    wrap?: boolean;
   } = $props();
 </script>
 
@@ -24,6 +27,7 @@
     variant !== 'default' && 'font-normal',
     variant === 'quiet' && 'text-muted-foreground',
     row && 'text-row',
+    wrap && 'leading-snug',
     className,
   )}
   {...restProps}

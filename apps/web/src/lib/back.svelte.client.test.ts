@@ -128,6 +128,94 @@ describe('Back', () => {
     expect(onLayer()).toBe(false);
   });
 
+  it('a dialog that stays keeps its entry: Back goes a step back in it, then closes it', async () => {
+    h.entries.push({});
+    h.index = 1;
+    const dialog = $state({ open: true, step: 2 });
+    mount(() =>
+      closeOnBack(
+        () => dialog.open,
+        (outside) => {
+          if (!outside && dialog.step > 1) {
+            dialog.step--;
+            return 'stay';
+          }
+          dialog.open = false;
+        },
+      ),
+    );
+    await settle();
+    expect(h.index).toBe(2);
+
+    await back();
+    expect(dialog).toEqual({ open: true, step: 1 });
+    expect(h.index).toBe(2);
+    expect(h.entries).toHaveLength(3);
+
+    await back();
+    expect(dialog.open).toBe(false);
+    expect(h.index).toBe(1);
+    expect(onLayer()).toBe(false);
+  });
+
+  it('closed from outside, a dialog in its steps closes too', async () => {
+    const dialog = $state({ open: true });
+    mount(() =>
+      closeOnBack(
+        () => dialog.open,
+        (outside) => {
+          if (!outside) return 'stay';
+          dialog.open = false;
+        },
+      ),
+    );
+    await settle();
+    void closeLayers(false);
+    await settle();
+    expect(dialog.open).toBe(false);
+    expect(onLayer()).toBe(false);
+  });
+
+  it('a dialog that never closes keeps an entry, after quick Backs and what closes every layer', async () => {
+    h.entries.push({}, {}, {});
+    h.index = 3;
+    const settings = $state({ open: true });
+    mount(() => {
+      closeOnBack(
+        () => settings.open,
+        () => (settings.open = false),
+      );
+    });
+    await settle();
+    mount(() =>
+      closeOnBack(
+        () => true,
+        () => 'stay',
+      ),
+    );
+    await settle();
+    expect(h.index).toBe(5);
+
+    // The second before the first has come back to its entry
+    go(-1);
+    await vi.advanceTimersByTimeAsync(30);
+    go(-1);
+    await settle();
+    await settle();
+    expect(onLayer()).toBe(true);
+    expect(h.index).toBeGreaterThan(3);
+
+    // A notification: what's under it closes, it stays and Back still doesn't leave the page.
+    void closeLayers();
+    await settle();
+    await settle();
+    expect(settings.open).toBe(false);
+    expect([onLayer(), h.index]).toEqual([true, 4]);
+    await back();
+    await settle();
+    expect([onLayer(), h.index]).toEqual([true, 4]);
+  });
+
   it('closes the open layers one by one, the newest first, then goes back a page', async () => {
     // The page before, then the one shown
     h.entries.push({});
