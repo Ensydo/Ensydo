@@ -1,4 +1,4 @@
-# Lists as widgets, placed as a user places them: the page that asks which list, Upcoming and Groceries, a tick, a task added into the list, another list, dark, German, after a restart.
+# Lists as widgets, placed as a user places them: the page that asks which list, Upcoming and Groceries, a tick, a task added into the list, another list, a second widget, dark, large text, German, its list deleted, after a restart.
 app home
 # The first hold only brings the launcher's own hint up, which covers the menu.
 hold "~Ensydo" 1200
@@ -25,7 +25,8 @@ tap "~Oat milk"
 wait 3000
 shot row-opened
 app home
-wait 1000
+# Android ends an app only once it's done with what it was drawn for.
+wait 9000
 outside killed
 tap "Done"
 wait 9000
@@ -49,12 +50,45 @@ wait 1000
 hold "~Groceries" 1500
 wait 1500
 shot held
+tap "~Change widget settings"
+wait 3000
+shot change
+tap "Upcoming"
+wait 4000
+app home
+wait 1000
+shot changed
+# A second one, from the drawer: the launcher's suggested app isn't there any more.
+swipe 50%,70% 50%,20% 200
+wait 2000
+hold "~Ensydo" 1200
+wait 1500
+tap "Widgets"
+wait 2500
+tap "~Your tasks from a list"
+wait 1500
+tap "~Add"
+wait 4000
+tap "Empty list"
+wait 5000
+app home
+wait 1000
+shot two
 theme dark
 wait 2000
 app home
 wait 1000
 shot dark
 theme light
+font 1.5
+wait 3000
+app home
+wait 1000
+shot large
+tap "Upcoming"
+wait 4000
+shot upcoming-opened
+font 1.0
 language de
 wait 4000
 app home
@@ -62,5 +96,18 @@ shot german
 language en
 wait 3000
 app home
+tap "~Empty list"
+wait 4000
+tap more
+wait 1000
+tap list-menu-delete
+wait 7500
+app home
+wait 1000
+shot list-gone
+app home
 outside reboot
+wait 15000
+key WAKEUP
+wait 2000
 shot after-reboot
