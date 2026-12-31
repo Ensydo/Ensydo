@@ -2261,12 +2261,16 @@ nonisolated final class TourTests: XCTestCase {
     let app = launch(
       "-demo", "YES", "-card", "Order internet for the new flat", "-when", "main")
     see(app.buttons["when more"], "the When sheet")
+    let done = app.buttons["sheet done"]
+    XCTAssertFalse(done.exists, "the small When has a Done")
     app.buttons["when more"].tap()
+    see(done, "Done on the whole When")
 
     // At nine, for an hour and a quarter, typed.
     app.buttons["tile time"].tap()
     let nine = app.buttons["time 09:00"]
     see(nine, "the time page")
+    XCTAssertFalse(done.isHittable, "Done and the way back side by side")
     look(0.8)
     nine.tap()
     let length = app.buttons["tile duration"]
@@ -2299,6 +2303,20 @@ nonisolated final class TourTests: XCTestCase {
     see(mine, "the reminder")
     XCTAssert(mine.isSelected, "the reminder isn't set")
     look(1.5)
+
+    // Done sets a date that's still in the field, and closes it; one it can't read stays.
+    app.navigationBars.buttons.firstMatch.tap()
+    see(done, "back on the first page")
+    let words = app.textFields["when-type"]
+    words.tap()
+    words.typeText("asdf")
+    done.tap()
+    see(app.staticTexts["No date in that"], "why it's still open")
+    look(1)
+    words.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "friday 3pm")
+    done.tap()
+    XCTAssert(words.waitForNonExistence(timeout: 15), "Done leaves When open")
+    look(1.2)
   }
 
   // @feature:tasks.selection

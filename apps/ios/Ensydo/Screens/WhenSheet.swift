@@ -20,6 +20,7 @@ struct WhenSheet: View {
   @Environment(\.dismiss) private var dismiss
   @State private var path: [WhenPage] = []
   @State private var sheet: SmallSheet
+  @State private var typed = TypedDate()
 
   /// `grown`: the whole of it at once, for who asked for more in a small one.
   init(
@@ -33,7 +34,10 @@ struct WhenSheet: View {
   }
 
   var body: some View {
-    PickPages(first: first, path: $path, small: first == .main ? sheet : nil, title: title) {
+    PickPages(
+      first: first, path: $path, small: first == .main ? sheet : nil,
+      done: { if typed.isEmpty { dismiss() } else { typed.asked = true } }, title: title
+    ) {
       content($0)
     }
   }
@@ -65,7 +69,13 @@ struct WhenSheet: View {
 
   @ViewBuilder private func content(_ page: WhenPage) -> some View {
     switch page {
-    case .main: MainPage(dates: dates, sheet: sheet, edit: edit, close: { dismiss() }, show: show)
+    case .main: MainPage(
+        dates: dates, sheet: sheet, typed: typed, edit: edit, close: { dismiss() }
+      ) { page in
+        // What's picked there goes with the date that's been typed.
+        typed.take(edit)
+        show(page)
+      }
     case .time:
       TimePage(time: dates.picker.start?.time, deadline: false, edit: edit, done: { done(page) }) {
         show(.otherTime)
@@ -114,6 +124,7 @@ struct WhenSheet: View {
 private struct MainPage: View {
   let dates: Dates
   let sheet: SmallSheet
+  let typed: TypedDate
   let edit: (WhenEdit) -> Void
   let close: () -> Void
   let show: (WhenPage) -> Void
@@ -125,8 +136,8 @@ private struct MainPage: View {
     let still = size.isAccessibilitySize || room == .compact
     let pulled = still ? (sheet.grown ? 1 : 0) : sheet.pulled
     WhenTop(
-      dates: dates, typing: Binding { sheet.typing } set: { sheet.typing = $0 }, edit: edit,
-      close: close)
+      dates: dates, typed: typed, typing: Binding { sheet.typing } set: { sheet.typing = $0 },
+      edit: edit, close: close)
     ZStack(alignment: .top) {
       WhenRest(dates: dates, edit: edit, close: close) {
         sheet.typing = false
@@ -135,7 +146,13 @@ private struct MainPage: View {
         .endsSmall(sheet)
         .seen(1 - pulled)
       VStack(alignment: .leading, spacing: 10) {
-        WholeWhen(dates: dates, edit: edit, show: show)
+        WholeWhen(dates: dates) {
+          // A day picked after one was typed is the one meant.
+          typed.text = ""
+          edit($0)
+        } show: {
+          show($0)
+        }
       }
       .seen(pulled)
     }
@@ -158,6 +175,7 @@ struct WhenPart: View {
   let close: () -> Void
   /// The whole sheet.
   let more: () -> Void
+  @State private var typed = TypedDate()
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -175,8 +193,11 @@ struct WhenPart: View {
         .accessibilityIdentifier("close when")
       }
       .padding(.leading, 8)
-      WhenTop(dates: dates, typing: $typing, edit: edit, close: close)
-      WhenRest(dates: dates, edit: edit, close: close, more: more)
+      WhenTop(dates: dates, typed: typed, typing: $typing, edit: edit, close: close)
+      WhenRest(dates: dates, edit: edit, close: close) {
+        typed.take(edit)
+        more()
+      }
     }
     .padding(.horizontal, 12)
     .padding(.top, 4)
@@ -189,22 +210,44 @@ struct WhenPart: View {
   }
 }
 
+/// What's typed as a date, and what it reads as.
+@MainActor
+@Observable
+private final class TypedDate {
+  var text = "" {
+    didSet { if text != oldValue { asked = false } }
+  }
+  /// The reading with the text it was read from: it counts only while that's what's typed.
+  var read: (text: String, reading: WhenReading?)?
+  /// Done was tapped with words in the field: they're set once they're read, or they stay and it says
+  /// that there's no date in them.
+  var asked = false
+
+  var isEmpty: Bool { text.trimmingCharacters(in: .whitespaces).isEmpty }
+  var reading: WhenReading? { read?.text == text ? read?.reading : nil }
+
+  /// Sets what it reads as and empties it, without closing anything; nothing while it isn't a date.
+  func take(_ edit: (WhenEdit) -> Void) {
+    guard !isEmpty, reading != nil else { return }
+    edit(.typed(text))
+    text = ""
+  }
+}
+
 /// A date typed in words, and the quick days: either sets it and closes.
 private struct WhenTop: View {
   let dates: Dates
+  @Bindable var typed: TypedDate
   /// The keyboard is on its field; set to false, it goes.
   @Binding var typing: Bool
   let edit: (WhenEdit) -> Void
   let close: () -> Void
   @Environment(Session.self) private var session
-  @State private var typed = ""
-  /// The reading with the text it was read from: it counts only while that's what's typed.
-  @State private var read: (text: String, reading: WhenReading?)?
   @FocusState private var focused: Bool
 
   var body: some View {
     TextField(
-      "fri 3pm, every mon, someday…", text: $typed, prompt: .quiet("fri 3pm, every mon, someday…")
+      "fri 3pm, every mon, someday…", text: $typed.text, prompt: .quiet("fri 3pm, every mon, someday…")
     )
     .type(Typography.input)
     .focused($focused)
@@ -218,11 +261,15 @@ private struct WhenTop: View {
     .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.control, style: .continuous))
     .accessibilityLabel("Type a date")
     .accessibilityIdentifier("when-type")
-    .task(id: typed) { [typed] in
-      let reading = await session.reading(typed)
-      if !Task.isCancelled { read = (typed, reading) }
+    .task(id: typed.text) {
+      let text = typed.text
+      let reading = await session.reading(text)
+      if Task.isCancelled { return }
+      typed.read = (text, reading)
+      settle()
     }
-    if typed.trimmingCharacters(in: .whitespaces).isEmpty { quick } else { reading }
+    .onChange(of: typed.asked) { settle() }
+    if typed.isEmpty { quick } else { reading }
   }
 
   private func set(_ to: WhenEdit, _ name: String) {
@@ -232,14 +279,26 @@ private struct WhenTop: View {
   }
 
   private func apply() {
-    guard let read, read.text == typed, let reading = read.reading else { return }
-    set(.typed(typed), Words.reading(reading))
+    guard !typed.isEmpty, let reading = typed.reading else { return }
+    set(.typed(typed.text), Words.reading(reading))
+  }
+
+  /// Answers Done, once what's typed has been read.
+  private func settle() {
+    guard typed.asked, typed.read?.text == typed.text else { return }
+    typed.asked = false
+    if typed.reading == nil {
+      focused = true
+      AccessibilityNotification.Announcement(String(localized: "No date in that")).post()
+    } else {
+      apply()
+    }
   }
 
   private var quick: some View {
     QuickRow {
       ForEach(dates.picker.quick) { day in
-        QuickTile(label: Words.quickTile(day.kind), on: day.on, deadline: false) {
+        QuickTile(label: Words.quickTile(day.kind), on: day.on && dates.chip?.start != nil, deadline: false) {
           set(.quick(day.date, evening: day.kind == "evening"), Words.quickTile(day.kind))
         } mark: {
           Glyph(Words.icon(day.kind), 20)
@@ -251,7 +310,7 @@ private struct WhenTop: View {
 
   /// In the quick days' place, at their height.
   @ViewBuilder private var reading: some View {
-    if let read, read.text == typed {
+    if let read = typed.read, read.text == typed.text {
       if let reading = read.reading {
         Button(action: apply) {
           HStack(spacing: 10) {
@@ -923,7 +982,7 @@ private struct TileLook {
     if on && deadline {
       (fill, text, mark) = (Tone.destructive, Tone.onDestructive, Tone.onDestructive.opacity(0.8))
     } else if on {
-      (fill, text, mark) = (Tone.accent, Tone.foreground, Tone.primaryText)
+      (fill, text, mark) = (Tone.state, Tone.stateForeground, Tone.stateForeground)
     } else {
       (fill, text, mark) = (Tone.cardsCard, Tone.foreground, Tone.mutedForeground)
     }
