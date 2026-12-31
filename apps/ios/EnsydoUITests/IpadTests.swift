@@ -125,6 +125,14 @@ nonisolated final class IpadTests: XCTestCase {
     routines.tap()
     XCTAssert(routines.wait(for: \.isSelected, toEqual: true, timeout: 10), "Routines isn't marked")
     XCTAssertFalse(tile.isSelected, "the calendar is still marked")
+    // So is what Search opens on that page.
+    app.buttons["search"].firstMatch.tap()
+    let recent = app.buttons["recent Moving to the new flat"]
+    see(recent, "the list opened last")
+    recent.tap()
+    see(order, "the list, from Search")
+    XCTAssert(list.wait(for: \.isSelected, toEqual: true, timeout: 10), "the list isn't marked")
+    XCTAssertFalse(routines.isSelected, "Routines is still marked")
   }
 
   /// Someone new, with Browse beside the pages: the guide's last two steps point at its tiles.
@@ -153,9 +161,12 @@ nonisolated final class IpadTests: XCTestCase {
     said("Add a date too, if it has one.")
     app.field("new task").enter("Read a book")
     app.buttons["guide tomorrow"].tap()
+    said(
+      "It has a date, so it shows in Today on that day. Then save it with the button below on the right."
+    )
     app.buttons["add it"].tap()
     // Beside the sheet, which stays open for the next one.
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.95)).tap()
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.12)).tap()
     said("Tap your task to open it.")
     app.any("open Read a book").tap()
     said("Change its date, time, repeat or reminder here.")
@@ -186,13 +197,18 @@ nonisolated final class IpadTests: XCTestCase {
     let window = app.windows.firstMatch
     let whole = window.frame
     /// From the window's bottom right corner, `x` and `y` further.
-    func pull(_ x: CGFloat, _ y: CGFloat) {
+    @MainActor func pull(_ x: CGFloat, _ y: CGFloat) {
       let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
         .withOffset(CGVector(dx: -8, dy: -8))
       corner.press(
         forDuration: 0.3, thenDragTo: corner.withOffset(CGVector(dx: x, dy: y)), withVelocity: .slow,
         thenHoldForDuration: 0.5)
       look(3)
+    }
+    // Also after a failure, for the tests that follow.
+    addTeardownBlock { @MainActor in
+      let now = window.frame
+      if now.width < whole.width { pull(whole.width - now.width, whole.height - now.height) }
     }
     pull(400 - whole.width, -150)
     guard window.frame.width < 600 else {
@@ -201,7 +217,6 @@ nonisolated final class IpadTests: XCTestCase {
       return XCTFail("still \(window.frame), was \(whole)\n\(home.debugDescription)")
     }
     print(" | narrow: \(window.frame), was \(whole)")
-    defer { pull(whole.width - window.frame.width, whole.height - window.frame.height) }
     see(order, "the list, narrow")
     see(app.tabBars.buttons["Browse"], "the tabs")
     XCTAssertFalse(app.buttons["list Moving to the new flat"].exists, "Browse is beside it")

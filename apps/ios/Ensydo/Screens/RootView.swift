@@ -189,12 +189,16 @@ final class Ways {
     if let place { pages[.browse] = [place] } else { tab = .today }
   }
 
-  /// What shows is where the next start opens. A page that isn't a view (Search, the favourites)
-  /// and Browse itself leave the last one, and a tag's leaves what's under it.
+  /// The view that shows. Under a page that isn't one (Search, the favourites, a tag) it's what's
+  /// below; nil: Browse itself.
+  private var shown: LastView? {
+    (pages[tab] ?? []).reversed().lazy.compactMap(Self.view).first ?? Self.view(tab)
+  }
+
+  /// What shows is where the next start opens. Browse itself leaves the last one.
   private func keep() {
     guard returning == nil else { return }
-    let last = (pages[tab] ?? []).reversed().lazy.compactMap(Self.view).first
-    (last ?? Self.view(tab))?.keep(in: Launch.looks)
+    shown?.keep(in: Launch.looks)
   }
 
   private static func view(_ tab: MainTab) -> LastView? {
@@ -271,18 +275,10 @@ final class Ways {
     withTransaction(now, change)
   }
 
-  /// Browse, beside the pages, marks where they are.
-  func shows(_ tab: MainTab) -> Bool { aside && self.tab == tab }
+  /// Browse, beside the pages, marks where they are: also what Search or a link opened there.
+  func shows(_ tab: MainTab) -> Bool { aside && Self.view(tab) != nil && shown == Self.view(tab) }
 
-  func shows(_ place: Place) -> Bool {
-    guard aside, tab == .browse, let page = pages[.browse]?.first else { return false }
-    // A list opened before it was renamed is still that list.
-    return switch (page, place) {
-    case (.list(let a), .list(let b)): a.id == b.id
-    case (.filter(let a), .filter(let b)): a.id == b.id
-    default: page == place
-    }
-  }
+  func shows(_ place: Place) -> Bool { aside && Self.view(place) != nil && shown == Self.view(place) }
 
   /// To a view that's always there: its tab, or its page over Browse.
   func go(_ to: LastView) {
