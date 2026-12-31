@@ -1868,10 +1868,16 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["more"], "its card")
     app.buttons["more"].tap()
     see(item, "what links to it")
-    // It's further on in the menu, which opens upwards: its later ones come from above. (It counts
-    // as in reach before it's seen, so the menu is scrolled in any case.)
-    app.buttons["Deadline"].firstMatch.swipeDown()
-    XCTAssert(item.isHittable, "not in reach in the menu")
+    // It's further on in the menu, which opens upwards: its later ones come from above. Pulled over
+    // many rows: a swipe of one row's own is so short that it's a tap on it. (It counts as in reach
+    // before it's seen, so where it is says whether the menu went.)
+    let top = app.buttons["Activity"].firstMatch.frame.minY
+    let from = app.buttons["Duplicate"].firstMatch.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+    from.press(
+      forDuration: 0.05, thenDragTo: from.withOffset(.init(dx: 0, dy: 240)), withVelocity: .fast,
+      thenHoldForDuration: 0)
+    look(0.6)
+    XCTAssert(item.exists && item.frame.minY > top - 8, "not in sight in the menu")
     look(1)
     item.tap()
     let meeting = app.buttons["mention Meet the landlord"]
