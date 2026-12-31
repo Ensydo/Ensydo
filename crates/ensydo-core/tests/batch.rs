@@ -4025,6 +4025,40 @@ fn drop_of_several_leaves_one_checked_off_meanwhile_as_it_is() {
     assert!(order_of(&w, "a") < order_of(&w, "c") && order_of(&w, "c") < order_of(&w, "x"));
 }
 
+// @feature:tasks.drag-reorder
+#[test]
+fn drop_of_a_completed_pinned_one_opens_it_and_keeps_it_pinned() {
+    let pinned = json!("2026-12-01T08:00:00.000Z");
+    let done = json!({ "completedAt": "2026-12-02T08:00:00.000Z", "pinnedAt": pinned });
+    let mut w = world(
+        &[
+            list("l1"),
+            section("s1", "l1"),
+            ordered("a", "a0", &done),
+            ordered("x", "a1", &json!({ "section": "s1" })),
+        ],
+        &json!("unset"),
+    );
+    let key = ScreenKey::List {
+        id: "l1".into(),
+        look: ensydo_core::screens::list::ListLook::default(),
+    };
+    w.event(Event::Screens(ScreensEvent::Show { key }));
+    w.settle();
+    let notes = w.batch(BatchEvent::Drop {
+        now: NOON,
+        id: "a".into(),
+        list_id: "l1".into(),
+        part: "sec:s1".into(),
+        place: Place::End,
+        with: Vec::new(),
+    });
+    done_well(&notes);
+    assert_eq!(field(&w, "a", "completedAt"), Value::Null);
+    assert_eq!(field(&w, "a", "section"), json!("s1"));
+    assert_eq!(field(&w, "a", "pinnedAt"), pinned);
+}
+
 #[test]
 fn a_drop_with_others_as_json() {
     let e: BatchEvent = serde_json::from_value(json!({

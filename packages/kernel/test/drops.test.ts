@@ -72,6 +72,15 @@ describe('dropTasks in manual order', () => {
     });
   });
 
+  it('a completed pinned one: open again, and still pinned', () => {
+    const done = task('x', { completedAt: at('10:00:00'), pinnedAt: at('09:00:00') });
+    expect(drop({ tasks: [done], rows, to: 1, section: 's' }).x).toEqual({
+      order: expect.any(String),
+      section: 's',
+      completedAt: null,
+    });
+  });
+
   it('a subtask dragged out of its parent: a task of its own', () => {
     expect(drop({ tasks: [task('x')], rows, to: 1, out: true }).x).toEqual({
       order: expect.any(String),

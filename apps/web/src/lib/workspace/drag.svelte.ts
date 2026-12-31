@@ -445,8 +445,7 @@ export class Drag {
       this.#before?.[key]?.indexOf(id) === shown.indexOf(id);
     const to = stays ? now.indexOf(id) : placeIn(now, shown, id, new Set(tasks.map((t) => t.id)));
     return dropTasks({
-      // (One that's opened again stays pinned.)
-      tasks: tasks.map((t) => (t.completedAt ? { ...t, pinnedAt: null } : t)),
+      tasks,
       rows,
       to,
       pinned,

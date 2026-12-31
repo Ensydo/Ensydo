@@ -57,7 +57,8 @@ pub struct Dropped<'a> {
 /// two had the same and the part had to be numbered anew.
 ///
 /// One in its part already keeps its section as stored (also one that isn't there any more); in
-/// Pinned, or in order, one that's let go where it was changes nothing.
+/// Pinned, or in order, one that's let go where it was changes nothing. A completed one is opened
+/// again and stays pinned if it was.
 ///
 /// # Errors
 /// An order key or a time that can't be worked with.
@@ -94,10 +95,14 @@ pub fn drop_tasks(drop: &Dropped<'_>) -> Result<Vec<(String, Obj)>, EngineError>
         if !here && task.get("section").and_then(Value::as_str) != section {
             put(id, "section", section.into());
         }
-        for key in ["pinnedAt", "completedAt"] {
-            if truthy(task.get(key)) {
-                put(id, key, Value::Null);
-            }
+        // One that's opened again stays pinned: it wasn't dragged out of Pinned.
+        let left = if done(task) {
+            "completedAt"
+        } else {
+            "pinnedAt"
+        };
+        if truthy(task.get(left)) {
+            put(id, left, Value::Null);
         }
     }
     Ok(out.into_iter().collect())
