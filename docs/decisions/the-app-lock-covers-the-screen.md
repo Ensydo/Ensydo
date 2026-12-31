@@ -7,6 +7,7 @@ Settings › Privacy & security › Lock Ensydo (3etOF200), off by default, on t
 - **Asked is the phone, never a PIN of Ensydo's own.** The phone's PIN always works beside the fingerprint, a broken or busy sensor leads to it, and a phone whose screen lock was removed opens the app (Settings says that the lock is paused).
   **Why:** nobody can forget it, and there's nothing of ours to guess or to reset.
 - **"Unlocked" is known only in the process's memory:** a new process and a restarted phone ask, however long the time chosen is. A setting that can't be read asks too.
+- **The app counts as left once Android has stopped it:** coming straight back while it is still leaving the screen doesn't ask.
 - **Turning it off, a longer time and showing tasks in notifications ask first;** making it stricter doesn't.
 - **Notifications and the widget show no titles while the lock is on,** unless "Show tasks in notifications and the widget" is on. Without titles a reminder offers Snooze, not Done.
   **Why:** a lock that leaves the titles in the notifications hides little, and nobody should tick off a task they can't see.
