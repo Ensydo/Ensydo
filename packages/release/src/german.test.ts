@@ -30,18 +30,22 @@ function android(folder: string): Texts {
   const out: Texts = new Map();
   const text = (s: string) =>
     s
-      .replaceAll('&amp;', '&')
       .replaceAll('&lt;', '<')
       .replaceAll('&gt;', '>')
       .replaceAll('&quot;', '"')
+      // Last: `&amp;lt;` is the text `&lt;`.
+      .replaceAll('&amp;', '&')
       .replace(/\\(["'@?])/g, '$1');
   for (const file of readdirSync(join(root, RES, folder)).filter((f) => f.startsWith('strings'))) {
-    const xml = read(`${RES}/${folder}/${file}`).replace(/<!--[\s\S]*?-->/g, '');
-    for (const [, key, value] of xml.matchAll(/<string name="(\w+)"[^>]*>([\s\S]*?)<\/string>/g))
-      out.set(key!, text(value!));
-    for (const [, key, forms] of xml.matchAll(/<plurals name="(\w+)"[^>]*>([\s\S]*?)<\/plurals>/g))
-      for (const [, form, value] of forms!.matchAll(/quantity="(\w+)"[^>]*>([\s\S]*?)<\/item>/g))
-        out.set(`${key} ${form}`, text(value!));
+    // A comment is matched whole, so a text inside one isn't found.
+    const entries = read(`${RES}/${folder}/${file}`).matchAll(
+      /<!--[\s\S]*?-->|<(string|plurals) name="(\w+)"[^>]*>([\s\S]*?)<\/\1>/g,
+    );
+    for (const [, kind, key, value] of entries)
+      if (kind === 'string') out.set(key!, text(value!));
+      else if (kind === 'plurals')
+        for (const [, form, one] of value!.matchAll(/quantity="(\w+)"[^>]*>([\s\S]*?)<\/item>/g))
+          out.set(`${key} ${form}`, text(one!));
   }
   return out;
 }
