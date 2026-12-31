@@ -52,6 +52,8 @@ Calendars by link are fetched by the phone itself, never through the server (`Ca
 - Done, Snooze and swiping it away (`Session.act`) are the core's `reminder` events. They work without opening the app: iOS starts it in the background, and it says it's finished only when the change is written, the next reminder is with iOS and the sync is through (15 s at most).
 - iOS is asked for the permission when the first reminder is set, not at the start. Hidden previews on the lock screen show "Reminder" and no title.
 
+**Dragging routines** (`RoutinesView.swift`, `RoutinesPage.lines`): with one in a row the page is one run of headings and rows, as a list's page, so iOS' own drag takes a routine to another category and opens the gap for the +. Cards side by side can't be dragged that way: `RoutineFiling` lifts one, and `RowDrop` takes it. Where one can go says the core (`drops`). The + shows its own drag once per device, on Today or a list (`PlusDemo`, `PlusShows.swift`). A board's columns take the width chosen in its view options only on an iPad (`Listing.columnWidth`).
+
 ## Words in files
 
 `FileTexts.swift` reads the attachments of an open card that the core says are unread, for [search](attachments.md): downloaded and decrypted one at a time, loaded into memory, the plaintext file deleted at once, and the text given to the core. Text files and drawings are read in the kit; PDFs with PDFKit and the words in pictures and scanned pages with Vision, all on the device (`FileEyes.swift`). Pictures are decoded in the app only in everyday formats, told by their content (`Everyday`), as for the tiles. A file that ends the app is started twice at most, counted by its id in the user defaults.

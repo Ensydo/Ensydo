@@ -131,11 +131,11 @@ export const FEATURES: Feature[] = [
   { id: 'billing.trial', title: 'Start a free trial; see days left and what happens when it ends', web: 'done', android: 'done', ios: 'done' },
   { id: 'board.add-card', title: 'Add a card at the end of a column', web: 'done', android: 'done', ios: 'done' },
   { id: 'board.cards', title: 'Drag cards between columns; card shows dates, tags, subtasks', web: 'done', android: 'done', ios: 'done' },
-  { id: 'board.column-width', title: 'Set the board column width', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
+  { id: 'board.column-width', title: 'Set the board column width', web: 'done', android: 'done', ios: 'done' },
   { id: 'board.columns', title: 'Board layout: sections become columns; add, rename, move and delete columns', web: 'done', android: 'done', ios: 'done' },
   { id: 'board.completed-column', title: 'Show completed tasks as a last column or hide them', web: 'done', android: 'done', ios: 'done' },
   { id: 'board.habits-column', title: 'Routines of a list appear as a column on its board', web: 'done', android: 'done', ios: 'done' },
-  { id: 'board.open-card', title: 'Open a card in a floating card, side panel or inside the column', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
+  { id: 'board.open-card', title: 'Open a card in a floating card, side panel or inside the column', web: 'done', android: 'done', ios: 'done' },
   { id: 'board.phone-swipe-columns', title: 'On a phone, board columns snap and a sideways swipe moves to the next one', web: 'done', android: 'done', ios: 'done' },
   { id: 'calendar.add-task', title: 'Click an hour or day to add a task there; drag to set duration', web: 'done', android: 'done', ios: 'done' },
   { id: 'calendar.drag-move', title: 'Drag a task to another hour or day, resize it', web: 'done', android: 'done', ios: 'done' },
@@ -180,7 +180,7 @@ export const FEATURES: Feature[] = [
   { id: 'feedback.thread', title: 'See my earlier feedback and the team\'s replies and fix status', web: 'done', android: 'done', ios: 'done' },
   { id: 'groups.manage', title: 'Create, rename, end and leave groups; invite and remove members', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.archive-delete', title: 'Archive, restore or delete a routine', web: 'done', android: 'done', ios: 'done' },
-  { id: 'habits.categories', title: 'Group routines in own categories; drag between them; delete a category', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'habits.categories', title: 'Group routines in own categories; drag between them; delete a category', web: 'done', android: 'done', ios: 'done' },
   // habits.check-in: on the iPhone an amount typed isn't counted yet by Done or a tap beside the sheet (its part of 9Y3J7A58 is ready).
   { id: 'habits.check-in', title: 'Tap to check in, hold to add an amount, undo', web: 'done', android: 'done', ios: 'partial:9Y3J7A58' },
   { id: 'habits.chores', title: 'Chores: due and overdue, whose turn, who did it', web: 'done', android: 'done', ios: 'done' },
@@ -260,7 +260,7 @@ export const FEATURES: Feature[] = [
   { id: 'onboarding.help-tips', title: 'Help section with tip cards and Try it', web: 'done', android: 'done', ios: 'done' },
   // Android: everything a local profile has on the web (no account or server, This device · Only on this device, Settings without the account's sections, backup with its recovery key, Delete everything). The web's backup reminder is Get started's backup step (onboarding.get-started).
   { id: 'onboarding.local-mode', title: 'Use every feature without an account or server, with a local-only banner', web: 'done', android: 'done', ios: 'done' },
-  { id: 'onboarding.plus-drag-demo', title: '+ shows once, by itself, that it can be dragged into the list', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
+  { id: 'onboarding.plus-drag-demo', title: '+ shows once, by itself, that it can be dragged into the list', web: 'done', android: 'done', ios: 'done' },
   // Android: the web's screen (mark, tagline, ways in from the server's answer, Restore from backup); Sync my devices opens sign-up at once, where the web makes an empty local profile first and opens Start syncing over it (nothing to move, so the same account in the end); over a kept local profile both ways take its tasks out first, as Start syncing does, and after the log-in ask about them (sync.local-tasks-choice).
   { id: 'onboarding.start-choice', title: 'First start: choose Sync my devices or Just this device', web: 'done', android: 'done', ios: 'done' },
   { id: 'onboarding.support-offer', title: 'One-time request to support Ensydo, and a Support row in the sidebar', web: 'done', android: 'n/a:this app is the Play build, where the web never asks for support either (support.ts: no links to pay there)', ios: 'n/a:this app links to no payment, so it doesn\'t ask for support either (as Android\'s Play build)' },

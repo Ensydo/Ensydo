@@ -149,6 +149,48 @@ extension SessionTests {
     #expect(filed.fileIn?.map(\.name) == ["Health", "Home"])
     #expect(!filed.canLeave)
 
+    // Where it can be dragged: to the others, and out of its own, above the first while that's empty.
+    let page = try await screen(s, .routines(), as: RoutinesPage.self) {
+      $0.groups.contains { $0.key == home && !$0.routines.isEmpty }
+    }
+    let read = try #require(page.groups.first { $0.key == home }?.routines.first)
+    #expect(page.filings(of: read).map(\.name) == [nil, "Health"])
+    #expect(page.filings(of: read).map(\.category) == [nil, two.first?.kind.id])
+    #expect(page.noneAbove(for: read) == two.first?.key)
+
+    // As one run: Health's heading, Home's and its routine.
+    let health = try #require(two.first?.kind.id)
+    let lines = page.lines
+    #expect(lines.map(\.part) == [health, home, home])
+    #expect(lines.map(\.count) == [0, 1, 1])
+    // Under Health's heading, also right above Home's, it's in Health; above Health in none.
+    let (card, way, now) = try #require(page.filing(2, before: 1, of: lines))
+    #expect(card.id == id && way.category == health)
+    #expect(now.map(\.id) == ["head:\(health)", "\(health)/\(id)", "head:\(home)"])
+    let (_, out, above) = try #require(page.filing(2, before: 0, of: lines))
+    #expect(out.category == nil)
+    #expect(above.map(\.id) == ["/\(id)", "head:\(health)", "head:\(home)"])
+    // It stays in its own, and a heading isn't moved.
+    #expect(page.filing(2, before: 2, of: lines) == nil && page.filing(2, before: 3, of: lines) == nil)
+    #expect(page.filing(0, before: 3, of: lines) == nil)
+    // What the page shows has the row under it too. A refused one is where it was let go, until the
+    // page takes it back.
+    let shown = lines + [.end]
+    #expect(page.letGo(2, before: 1, of: shown).0?.1.category == health)
+    #expect(page.letGo(2, before: 1, of: shown).1 == now + [.end])
+    for (from, to, order) in [(2, 4, [0, 1, 3, 2]), (0, 3, [1, 2, 0, 3]), (3, 0, [3, 0, 1, 2])] {
+      let (way, stays) = page.letGo(from, before: to, of: shown)
+      #expect(way == nil)
+      #expect(stays == order.map { shown[$0] })
+    }
+    #expect(page.letGo(4, before: 0, of: shown).1 == shown)
+
+    // The plus: into the empty one, before Home's and after it; above every heading as if tapped.
+    #expect(page.adding(before: 0, of: lines) == nil)
+    #expect(page.adding(before: 1, of: lines) == .into(category: health))
+    #expect(page.adding(before: 2, of: lines) == .beside(id, before: true, category: home))
+    #expect(page.adding(before: 3, of: lines) == .beside(id, before: false, category: home))
+
     s.change(.move(home, up: true))
     s.change(.rename(home, to: "House"))
     let moved = try await groups { $0.contains { $0.kind.name == "House" } }
