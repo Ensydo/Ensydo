@@ -107,3 +107,33 @@ describe("the random user's tap on Undo", () => {
     expect(undo(1, 99)).toBe(never);
   });
 });
+
+describe("the random user's open task", () => {
+  /** The card of "Qufax", which repeats, with its box as Hand.java's flags have it (null: scrolled away). */
+  const opened = (box: string | null) =>
+    python(
+      `
+import datetime, json, sys, types
+sys.path.insert(0, sys.argv[1])
+import phone, user
+box, = json.loads(sys.argv[2])
+lines = ["w\\t1\\tapp\\t0", "n\\t0\\t255,185,2343,311\\tvce\\tcard-title\\tQufax\\t"]
+if box:
+    lines.append(f"n\\t0\\t153,185,255,311\\t{box}\\tcard-check\\t\\t")
+who = user.User(types.SimpleNamespace(last=phone.Screen(lines)), 1)
+who.tasks["Qufax"] = task = user.Task("Qufax")
+task.start = datetime.date(2026, 12, 31)
+try:
+    print("it" if who.opened(repeating=True) is task else "another")
+except phone.Missed as why:
+    print("no", why)
+`,
+      box,
+    );
+
+  it('is a repeating one, not a finished date of it with the same title', () => {
+    expect(opened('cv')).toBe('it');
+    expect(opened('cxv')).toBe('no an open task');
+    expect(opened(null)).toBe('no an open task');
+  });
+});
