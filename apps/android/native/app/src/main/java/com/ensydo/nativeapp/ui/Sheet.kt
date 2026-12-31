@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.ui
 
 import android.util.Log
+import android.view.MotionEvent
+import android.view.Window
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -74,7 +76,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -199,6 +205,9 @@ fun EnsydoSheet(
 /** Where what's in a sheet puts what a drag on the sheet's handle moves first (a page that grows); null outside of one. */
 internal val LocalSheetPull = staticCompositionLocalOf<MutableState<NestedScrollConnection?>?> { null }
 
+/** What a tap beside the sheet does before it closes, set by what's in it (words typed but not set yet); null outside of one. */
+internal val LocalSheetBeside = staticCompositionLocalOf<MutableState<(() -> Unit)?>?> { null }
+
 /** Whether the sheet around is riding up or down now: then its place can't follow a height that changes frame by frame. */
 internal val LocalSheetRides = staticCompositionLocalOf { { false } }
 
@@ -240,6 +249,17 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
     DisposableEffect(Unit) {
         sheetsUp.intValue++
         onDispose { sheetsUp.intValue-- }
+    }
+    val beside = remember { mutableStateOf<(() -> Unit)?>(null) }
+    val tap = remember { BesideTap() }
+    // Material tells only that it's going, not by what: a tap beside it isn't a swipe or back.
+    val dismiss by rememberUpdatedState(onDismiss)
+    val onDismiss = remember {
+        {
+            if (tap.last) beside.value?.invoke()
+            tap.last = false
+            dismiss()
+        }
     }
     val asked = remember { sheetsAsked.intValue }
     if (dismissible) LaunchedEffect(sheetsAsked.intValue) { if (sheetsAsked.intValue != asked) onDismiss() }
@@ -300,11 +320,46 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
     ) {
         // The sheet is a window of its own: the root's testTagsAsResourceId doesn't reach it, and
         // the smoke finds the sheet's fields by their tags.
-        Column(Modifier.clearOfSides().imePadding().semantics { testTagsAsResourceId = true }) {
+        TellsBeside(tap)
+        val above = with(LocalDensity.current) { EnsydoTokens.size.sheetHandle.toPx() }
+        Column(Modifier.onGloballyPositioned { tap.sheet = it.boundsInWindow().let { b -> b.copy(top = b.top - above) } }.clearOfSides().imePadding().semantics { testTagsAsResourceId = true }) {
             if (tried) SheetBack(peek, state, dismissible, onDismiss)
             if (!dismissible) handle(Modifier)
-            CompositionLocalProvider(LocalColors provides c, LocalSheetPull provides pull) { content() }
+            CompositionLocalProvider(LocalColors provides c, LocalSheetPull provides pull, LocalSheetBeside provides beside) { content() }
         }
+    }
+}
+
+/** Whether the [last] touch of a sheet's window began beside the [sheet]: Material closes on it, drawn along or not. */
+private class BesideTap {
+    var sheet = Rect.Zero
+    var last = false
+
+    fun saw(e: MotionEvent) {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> last = !sheet.contains(Offset(e.x, e.y))
+            // (The system took it: its back gesture.)
+            MotionEvent.ACTION_CANCEL -> last = false
+        }
+    }
+}
+
+/** Shows [tap] the touches of the sheet's window on their way in. The scrim is Material's own and has no place to listen at. */
+@Composable
+private fun TellsBeside(tap: BesideTap) {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = generateSequence(view.parent) { it.parent }.filterIsInstance<DialogWindowProvider>().firstOrNull()?.window
+        val before = window?.callback
+        if (before != null) {
+            window.callback = object : Window.Callback by before {
+                override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                    tap.saw(event)
+                    return before.dispatchTouchEvent(event)
+                }
+            }
+        }
+        onDispose { if (before != null) window.callback = before }
     }
 }
 
