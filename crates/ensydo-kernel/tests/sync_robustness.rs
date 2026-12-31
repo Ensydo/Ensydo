@@ -21,7 +21,7 @@ use ensydo_kernel::repo::items::{create_item, move_item, update_item};
 use ensydo_kernel::repo::lists::create_list;
 use ensydo_kernel::repo::typed_edits::{TYPED_EDITS, restore};
 use ensydo_kernel::repo::write::update_fields;
-use ensydo_kernel::sharing::store_space_key;
+use ensydo_kernel::sharing::{ensure_profile, store_space_key, update_profile};
 use ensydo_kernel::sync::engine::{Options, RecordRef, Rescued, SyncEngine, space_key_id};
 use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
 use ensydo_kernel::sync::storage::{
@@ -74,6 +74,8 @@ struct Mem {
     typed: RefCell<Option<(String, LocalRecord)>>,
     /// Fails to write this setting.
     refuses_meta: RefCell<Option<String>>,
+    /// What a sync brings right after this many reads of its ID found nothing.
+    arrives: RefCell<Option<(u32, LocalRecord)>>,
 }
 impl Mem {
     fn sel(&self, f: impl Fn(&LocalRecord) -> bool) -> Result<Vec<LocalRecord>, StorageError> {
@@ -87,7 +89,17 @@ fn field<'a>(r: &'a LocalRecord, kind: &str, name: &str) -> Option<&'a str> {
 }
 impl StorageAdapter for Mem {
     async fn get(&self, id: &str) -> Result<Option<LocalRecord>, StorageError> {
-        Ok(self.r.borrow().get(id).cloned())
+        let found = self.r.borrow().get(id).cloned();
+        let now = self.arrives.borrow_mut().take_if(|(reads, r)| {
+            if r.id == id {
+                *reads -= 1;
+            }
+            *reads == 0
+        });
+        if let Some((_, r)) = now {
+            self.r.borrow_mut().insert(r.id.clone(), r);
+        }
+        Ok(found)
     }
     async fn get_many(&self, ids: &[String]) -> Result<Vec<Option<LocalRecord>>, StorageError> {
         Ok(ids
@@ -416,8 +428,10 @@ impl Transport for Net {
                     .or_insert_with(|| [(me, SpaceRole::Owner)].into());
             }
             let k = (r.space_id.clone(), r.id.clone());
+            // A key on the server never changes.
+            let fixed = r.space_id == self.me && r.create_only == Some(true);
             if let Some(row) = s.rows.get(&k)
-                && row.seq != r.base_seq
+                && (row.seq != r.base_seq || fixed)
             {
                 match Srv::rec(&k, row) {
                     Some(c) => out.conflicts.push(c),
@@ -2250,4 +2264,128 @@ fn text_typed_for_a_task_that_is_gone_is_dropped_and_an_unreadable_note_stays() 
     a.storage.m.borrow_mut().insert(TYPED_EDITS.into(), broken);
     run(restore(&a)).unwrap_err();
     assert!(waits(&a));
+}
+
+/// This space's key record here.
+fn key_record(e: &Eng, space: &str) -> LocalRecord {
+    let of_space = |r: &LocalRecord| {
+        (r.payload.as_ref()).is_some_and(|p| p["type"] == "key" && p["spaceId"] == space)
+    };
+    let mut all = run(e.storage.all()).unwrap().into_iter().filter(of_space);
+    let found = all.next().unwrap();
+    assert!(all.next().is_none(), "two key records");
+    found
+}
+/// The IDs of what waits here to be sent.
+fn waiting(e: &Eng) -> Vec<String> {
+    let dirty = run(e.storage.dirty()).unwrap();
+    dirty.into_iter().map(|r| r.id).collect()
+}
+fn named(e: &Eng, space: &str, name: &str) {
+    run(update_profile(
+        e,
+        space,
+        &[("name".into(), Some(json!(name)))],
+    ))
+    .unwrap();
+}
+
+/// Another device's key of the profile comes with a sync just as this device makes one: it stays.
+/// Written over, it would be gone here for good, and neither this device's key nor the profile
+/// would ever go out (signing out then says two changes haven't reached the server).
+#[test]
+fn a_key_that_comes_while_one_is_made_stays() {
+    let (srv, phone) = setup();
+    let tablet = device(&srv);
+    let space = uuid(0x9f0);
+    named(&phone, &space, "Ana");
+    sync(&phone);
+    let key = key_record(&phone, &space);
+    assert!(key.seq > 0 && !key.dirty);
+
+    // Read once to see whether there's a key, and once more right before it's stored.
+    *tablet.storage.arrives.borrow_mut() = Some((2, key.clone()));
+    run(ensure_profile(&tablet, &space)).unwrap();
+    assert!(tablet.storage.arrives.borrow().is_none(), "it came");
+    assert_eq!(key_record(&tablet, &space), key);
+
+    sync(&tablet);
+    assert_eq!(waiting(&tablet), [""; 0]);
+    assert_eq!(value(&tablet, &space, "name"), "Ana");
+}
+
+/// A device on which that happened before this was fixed: it takes the server's key with the next
+/// sync, reads the profile, and what was changed in it here goes out.
+#[test]
+fn a_key_written_over_here_gives_way_to_the_servers() {
+    let (srv, phone) = setup();
+    let tablet = device(&srv);
+    let space = uuid(0x9f0);
+    named(&phone, &space, "Ana");
+    sync(&phone);
+    let key = key_record(&phone, &space);
+    named(&tablet, &space, "Ana Maria");
+    let mut over = key_record(&tablet, &space);
+    over.seq = key.seq;
+    assert!(over.dirty && over.payload != key.payload);
+    (tablet.storage.r.borrow_mut()).insert(over.id.clone(), over);
+
+    sync(&tablet);
+    assert_eq!(key_record(&tablet, &space).payload, key.payload);
+    assert_eq!(waiting(&tablet), [""; 0]);
+    sync(&phone);
+    assert_eq!(value(&phone, &space, "name"), "Ana Maria");
+}
+
+/// The same with a list's key: another device's copy of it comes just as this device stores it.
+#[test]
+fn a_lists_key_that_comes_while_it_is_stored_stays() {
+    let (srv, phone) = setup();
+    let tablet = device(&srv);
+    let (l, k) = list(&phone, "Home");
+    sync(&phone);
+    let key = key_record(&phone, &l);
+    *tablet.storage.arrives.borrow_mut() = Some((1, key.clone()));
+    run(store_space_key(&tablet, &l, 1, &to_base64(&k), &[])).unwrap();
+    assert!(tablet.storage.arrives.borrow().is_none(), "it came");
+    assert_eq!(key_record(&tablet, &l), key);
+
+    sync(&tablet);
+    let t = task(&tablet, &l, json!({"title": "milk", "order": "a0"}));
+    sync(&tablet);
+    sync(&phone);
+    assert_eq!(value(&phone, &t, "title"), "milk");
+}
+
+/// A device on which a list's key was written over before, with the same key or another one: the
+/// server's is back with the next sync, and what was written in the list here goes out.
+#[test]
+fn a_lists_key_written_over_here_gives_way_to_the_servers() {
+    for other in [false, true] {
+        let (srv, phone) = setup();
+        let tablet = device(&srv);
+        let (l, _) = list(&phone, "Home");
+        sync(&phone);
+        sync(&tablet);
+        let key = key_record(&tablet, &l);
+        assert!(key.seq > 0 && !key.dirty);
+        let mut over = key.clone();
+        over.dirty = true;
+        if other {
+            over.payload.as_mut().unwrap()["key"] = json!(to_base64(&[9u8; 32]));
+        }
+        (tablet.storage.r.borrow_mut()).insert(over.id.clone(), over);
+        let t = task(&tablet, &l, json!({"title": "milk", "order": "a0"}));
+
+        sync(&tablet);
+        let now = key_record(&tablet, &l);
+        assert_eq!(now.payload, key.payload);
+        assert!(!now.dirty);
+        // Only the history may wait: it's sent later on purpose.
+        for id in waiting(&tablet) {
+            assert_eq!(payload(&tablet, &id).unwrap()["type"], "log");
+        }
+        sync(&phone);
+        assert_eq!(value(&phone, &t, "title"), "milk", "another key: {other}");
+    }
 }
