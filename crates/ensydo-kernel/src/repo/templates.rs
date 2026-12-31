@@ -247,6 +247,9 @@ fn section_content(id: &str, f: &Obj) -> Value {
     let mut s = json!({ "id": id, "name": f.get("name"), "order": f.get("order") });
     if let (Some(group), Some(s)) = (str_field(f, "group"), s.as_object_mut()) {
         s.insert("group".into(), json!(group));
+        if truthy(f.get(shopping::KEPT)) {
+            s.insert(shopping::KEPT.into(), json!(true));
+        }
     }
     s
 }
@@ -314,6 +317,9 @@ pub async fn create_list_from<St: StorageAdapter, T: Transport, Sh: Shell>(
         );
         if let Some(group) = s.get("group") {
             v.insert("group".into(), group.clone());
+            if let Some(kept) = s.get(shopping::KEPT) {
+                v.insert(shopping::KEPT.into(), kept.clone());
+            }
         }
         let id = create_section(engine, &list_id, &v, None).await?;
         if let Some(old) = s.get("id").and_then(Value::as_str) {
