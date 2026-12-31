@@ -23,4 +23,9 @@
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:windowNoDisplay">true</item>
     </style>
+
+    <!-- com.ensydo.app.ListWidgetSetup: the page's colour before it draws, dark with the phone (splash.xml). -->
+    <style name="WidgetSetupTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/splash_background</item>
+    </style>
 </resources>
