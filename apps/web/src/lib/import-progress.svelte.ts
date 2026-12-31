@@ -12,9 +12,11 @@ class ImportProgress {
   current = $state<{ done: number; total: number; unit?: ImportUnit } | null>(null);
   /**
    * How the last import ended ("Imported: …" or why it stopped), for its page (`source`, its test
-   * ID prefix), also when that page was closed meanwhile; null once a new one starts.
+   * ID prefix), also when that page was closed meanwhile; null once a new one starts. `list`: the one to open from there.
    */
-  outcome = $state<{ source: string; done?: string; error?: string } | null>(null);
+  outcome = $state<{ source: string; done?: string; error?: string; list?: string | null } | null>(
+    null,
+  );
 
   /** What the last import from `source` ended with */
   ended = (source: string) => (this.outcome?.source === source ? this.outcome : null);

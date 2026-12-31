@@ -141,7 +141,7 @@ fun RouteScope.settingsRoutes() {
             // @feature:import.text
             // @feature:import.todoist
             imports = {
-                ImportSettings(viewModel { ImportViewModel(vm.screens, vm.imports) })
+                ImportSettings(viewModel { ImportViewModel(vm.screens, vm.imports) }) { vm.nav.go(Route.List(it)) }
             },
             // @feature:feedback.send
             feedback = {

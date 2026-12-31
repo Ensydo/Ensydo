@@ -45,13 +45,14 @@ data class KeepAttach(val item: String, val entry: String, val name: String, val
 
 /** What an import of Keep's notes made (the core's `KeepMade`). */
 @Immutable
-data class KeepMade(val lists: Int = 0, val notes: Int = 0, val already: Int = 0, val attach: List<KeepAttach> = emptyList()) {
+data class KeepMade(val lists: Int = 0, val notes: Int = 0, val already: Int = 0, val attach: List<KeepAttach> = emptyList(), val list: String? = null) {
     companion object {
         fun parse(json: JSONObject) = KeepMade(
             json.optInt("lists"), json.optInt("notes"), json.optInt("already"),
             (json.optJSONArray("attach") ?: JSONArray()).let { a ->
                 List(a.length()) { i -> a.getJSONObject(i).let { KeepAttach(it.getString("item"), it.getString("entry"), it.getString("name"), it.getString("kind"), it.getString("addedAt")) } }
             },
+            list = json.optString("list").takeIf { it.isNotEmpty() && !json.isNull("list") },
         )
     }
 }
