@@ -17351,12 +17351,12 @@
         }
       }
     },
-    "The iPhone sets your reminders itself, without a push service. The server learns when one is due, never for which task. In the browser, reminders come through your browser maker’s push service (Google, Mozilla, Apple), encrypted, with only your account ID, a time and a code that only your devices can match to the task.": {
+    "The iPhone sets your reminders itself, without a push service. The server learns when one is due, never for which task. In the browser, reminders come through your browser maker’s push service (Google, Mozilla, Apple), encrypted, with only your account ID, a time and a code that only your devices can match to the task. For a new invitation the message says only that there is one.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das iPhone stellt deine Erinnerungen selbst, ohne Push-Dienst. Der Server erfährt, wann eine fällig ist, nie zu welcher Aufgabe. Im Browser kommen Erinnerungen über den Push-Dienst des Browser-Herstellers (Google, Mozilla, Apple), verschlüsselt, nur mit deiner Konto-ID, einer Zeit und einem Code, den nur deine Geräte der Aufgabe zuordnen können."
+            "value": "Das iPhone stellt deine Erinnerungen selbst, ohne Push-Dienst. Der Server erfährt, wann eine fällig ist, nie zu welcher Aufgabe. Im Browser kommen Erinnerungen über den Push-Dienst des Browser-Herstellers (Google, Mozilla, Apple), verschlüsselt, nur mit deiner Konto-ID, einer Zeit und einem Code, den nur deine Geräte der Aufgabe zuordnen können. Bei einer neuen Einladung steht in der Nachricht nur, dass es eine gibt."
           }
         }
       }

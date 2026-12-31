@@ -111,7 +111,7 @@ struct PrivacyNote: View {
     }
     detail(
       "Notifications",
-      "The iPhone sets your reminders itself, without a push service. The server learns when one is due, never for which task. In the browser, reminders come through your browser maker’s push service (Google, Mozilla, Apple), encrypted, with only your account ID, a time and a code that only your devices can match to the task."
+      "The iPhone sets your reminders itself, without a push service. The server learns when one is due, never for which task. In the browser, reminders come through your browser maker’s push service (Google, Mozilla, Apple), encrypted, with only your account ID, a time and a code that only your devices can match to the task. For a new invitation the message says only that there is one."
     )
     if note?.sendsEmail != false {
       detail(

@@ -116,7 +116,7 @@ const t = pick<{
         id: 'push',
         h: 'Notifications',
         ul: [
-          '<strong>In the browser</strong>, reminders come through your browser maker’s push service (Google, Mozilla or Apple), encrypted, with only your account ID, a time and a code that only your devices can match to a task. The push service can’t read any of it.',
+          '<strong>In the browser</strong>, reminders come through your browser maker’s push service (Google, Mozilla or Apple), encrypted, with only your account ID, a time and a code that only your devices can match to a task. For a new invitation the message says only that there is one. The push service can’t read any of it.',
           '<strong>On Android</strong>, the phone sets reminders itself. The server only wakes the app to sync, with no content and no IDs in the message: through Firebase Cloud Messaging (Google) in the Play version, or UnifiedPush if you set it up. For Firebase the server keeps your device’s push token. Google may process it outside the EU, under the EU–US Data Privacy Framework.',
         ],
       },
@@ -319,7 +319,7 @@ const t = pick<{
         id: 'push',
         h: 'Benachrichtigungen',
         ul: [
-          '<strong>Im Browser</strong> kommen Erinnerungen über den Push-Dienst deines Browserherstellers (Google, Mozilla oder Apple), verschlüsselt, nur mit deiner Konto-ID, einer Uhrzeit und einem Code, den nur deine Geräte einer Aufgabe zuordnen können. Der Push-Dienst kann nichts davon lesen.',
+          '<strong>Im Browser</strong> kommen Erinnerungen über den Push-Dienst deines Browserherstellers (Google, Mozilla oder Apple), verschlüsselt, nur mit deiner Konto-ID, einer Uhrzeit und einem Code, den nur deine Geräte einer Aufgabe zuordnen können. Bei einer neuen Einladung steht in der Nachricht nur, dass es eine gibt. Der Push-Dienst kann nichts davon lesen.',
           '<strong>Auf Android</strong> stellt das Handy Erinnerungen selbst. Der Server weckt die App nur zum Synchronisieren, ohne Inhalt und ohne IDs in der Nachricht: über Firebase Cloud Messaging (Google) in der Play-Version oder über UnifiedPush, wenn du es einrichtest. Für Firebase speichert der Server das Push-Token deines Geräts. Google verarbeitet es womöglich außerhalb der EU, auf Grundlage des EU-US Data Privacy Framework.',
         ],
       },

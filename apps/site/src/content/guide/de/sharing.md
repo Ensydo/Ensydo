@@ -22,7 +22,9 @@ Leute, die du einlädst, machen kostenlos mit: Sie brauchen ein Konto, aber kein
 Tipp die E-Mail-Adresse ein und tipp auf **Hinzufügen**. Der Eingang lässt sich nicht teilen.
 
 - **Die Person hat ein Konto:** Sie bekommt eine Einladung in der App, einen Hinweis ganz oben und
-  **Einladungen** in der Seitenleiste, und wählt **Annehmen** oder **Ablehnen**.
+  **Einladungen** in der Seitenleiste, und wählt **Annehmen** oder **Ablehnen**. Sind
+  Benachrichtigungen an, meldet ihr Browser oder Android-Handy die Einladung auch, wenn Ensydo
+  geschlossen ist, ohne zu sagen, von wem sie ist.
 - **Die Person hat noch keins:** Wähl **Per E-Mail einladen**. Sie bekommt einen Link zum
   Registrieren, und die Einladung zur Liste erreicht sie, sobald sie ein Konto hat. Auf einem
   Server, auf den man nur per Einladung kommt, bittet der Knopf stattdessen den Admin des Servers,

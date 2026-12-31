@@ -21,7 +21,8 @@ Open the list's **⋯** menu and choose **Share…** (on a phone, **Share** in t
 their email address and tap **Add**. The Inbox can't be shared.
 
 - **They have an account:** they get an invitation in the app, a note at the top and
-  **Invitations** in the sidebar, and choose **Accept** or **Decline**.
+  **Invitations** in the sidebar, and choose **Accept** or **Decline**. With notifications on, their
+  browser or Android phone also tells them of it while Ensydo is closed, without saying who it's from.
 - **They don't have one yet:** choose **Email them an invite**. They get a link to sign up, and
   the list's invitation reaches them once they have. The link works for 14 days. On a server that only lets people in by
   invitation, the button asks the server's admin to invite them instead.

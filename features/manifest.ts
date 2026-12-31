@@ -325,6 +325,8 @@ export const FEATURES: Feature[] = [
   { id: 'share.area', title: 'Share a whole area', web: 'done', android: 'done', ios: 'done' },
   { id: 'share.assign', title: 'Assign tasks to members; Assigned to me collects them', web: 'done', android: 'done', ios: 'done' },
   { id: 'share.groups', title: 'Share with everyone in a group of family or friends', web: 'done', android: 'done', ios: 'done' },
+  // iOS: no push reaches it yet and nothing syncs while it's closed (docs/architecture/ios.md).
+  { id: 'share.invitation-notices', title: 'A notification of a new invitation while the app is closed', web: 'done', android: 'done', ios: 'n/a:no push and no sync while the app is closed yet' },
   { id: 'share.invitations', title: 'See invitations as a banner and in the sidebar, accept or decline', web: 'done', android: 'done', ios: 'done' },
   // Android (m6z6i52m): accepting and declining is share.invitations.
   { id: 'share.invite', title: 'Share a list or area by email; invited people accept or decline', web: 'done', android: 'done', ios: 'done' },

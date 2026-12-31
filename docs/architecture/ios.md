@@ -44,7 +44,7 @@ The core works out what there is to tell and when, 35 days ahead (`screens/alarm
 
 Calendars by link are fetched by the phone itself, never through the server (`CalendarFetch.swift`): when is the core's to say (`screens/calendars.rs`), and what came is kept sealed on the phone. iOS opens http links only on the local network, where Android takes any.
 
-- iOS keeps 64 notifications of an app and drops the rest, so it gets the 60 soonest; the later ones follow at the next start or change. **Whoever doesn't open the app for long gets no more after those.** What another device changes also reaches iOS only once the app syncs: there's no push yet.
+- iOS keeps 64 notifications of an app and drops the rest, so it gets the 60 soonest; the later ones follow at the next start or change. **Whoever doesn't open the app for long gets no more after those.** What another device changes also reaches iOS only once the app syncs: there's no push yet. So a new invitation shows only once the app is opened.
 - Only what changed is handed over again (`NoticeRequest.mark`), and a notification on screen whose reminder is settled elsewhere is taken away at the next sync. One that grew older than the core's 12 h stays.
 - One whose time went by before iOS had it (synced too late, passed over on a flight) is shown at once, and only once: the reminders iOS was given are kept as ids and times (`NoticeCenter.told`).
 - Done, Snooze and swiping it away (`Session.act`) are the core's `reminder` events. They work without opening the app: iOS starts it in the background, and it says it's finished only when the change is written, the next reminder is with iOS and the sync is through (15 s at most).
