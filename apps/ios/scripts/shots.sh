@@ -271,6 +271,13 @@ stop_recording() {
   wait "$recorder" 2>/dev/null || true
   recorder=
 }
+# What iOS said about the keyboard in the app: it runs in a process of its own, and when the app's
+# connection to it breaks, iOS takes the focus from the field. A minute at most: it's only a note.
+keyboard_log() {
+  perl -e 'alarm 60; exec @ARGV' xcrun simctl spawn "$sim" log show --last 3m --info --style compact \
+    --predicate 'process == "Ensydo" AND eventMessage CONTAINS[c] "keyboard"' \
+    >"$out/$1-keyboard.txt" 2>&1 || true
+}
 # What the simulator did as a test failed. Its render server can lock itself up: the thread that draws
 # waits for Metal, whose answer waits to free a glass backdrop. Every app then stands still, for good.
 # Only named here: the test stays red.
@@ -307,7 +314,7 @@ record_each() {
       test=${test%%]*}
       name=$(awk -v test="$test" '$2 == test { print $1 }' <<<"$tests")
       # The last test's touches: this one may launch the app without the log.
-      rm -f /tmp/ensydo-touches.json
+      rm -f /tmp/ensydo-touches.json /tmp/ensydo-focus.json
       # Emptied here, not by the job: it would still hold the last one's words for a moment.
       : >"$recorder_says"
       xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$name.mp4" </dev/null 2>"$recorder_says" &
@@ -318,6 +325,8 @@ record_each() {
       case $line in
       *" failed ("*)
         python3 scripts/touches.py "$name" || true
+        python3 scripts/focus.py "$name" || true
+        keyboard_log "$name"
         stacks "$name"
         ;;
       esac
