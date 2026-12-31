@@ -298,7 +298,7 @@ private struct OftenPart: View {
         Field("Every") {
           HStack(spacing: 8) {
             NumberField(value: n, range: panel.minEvery...panel.maxEvery) { editor.change(.every($0)) }
-            Menu {
+            HeldMenu {
               Picker("Interval", selection: Binding { unit } set: { editor.change(.unit($0)) }) {
                 Text("days").tag("day")
                 Text("weeks").tag("week")
@@ -344,7 +344,7 @@ private struct OftenPart: View {
               editor.change(.count($0))
             }
             if panel.shape != "days" {
-              Menu {
+              HeldMenu {
                 Picker("Per", selection: Binding { per } set: { editor.change(.per($0)) }) {
                   Text("a day").tag("day")
                   Text("a week").tag("week")

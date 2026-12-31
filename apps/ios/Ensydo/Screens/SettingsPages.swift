@@ -413,7 +413,7 @@ struct PlanningHours: View {
   }
 
   private func time(_ now: String, _ all: [String], _ pick: @escaping (String) -> Void) -> some View {
-    Menu {
+    HeldMenu {
       Picker("Time", selection: Binding { now } set: { if $0 != now { pick($0) } }) {
         ForEach(all, id: \.self) { Text(verbatim: said($0)).tag($0) }
       }

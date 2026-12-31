@@ -215,7 +215,7 @@ struct TodayView: View {
 
   /// Everything overdue to another day, in one go.
   private var reschedule: some View {
-    Menu {
+    HeldMenu {
       Button("Today") { session.reschedule(to: .today) }
       Button("Tomorrow") { session.reschedule(to: .tomorrow) }
       Button("Next week") { session.reschedule(to: .nextWeek) }

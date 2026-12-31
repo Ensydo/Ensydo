@@ -12,6 +12,7 @@ struct EnsydoApp: App {
     WindowGroup {
       RootView()
         .logsTouches()
+        .hearsFingers()
         .environment(session)
         .task {
           await session.start()

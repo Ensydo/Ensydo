@@ -97,7 +97,7 @@ private struct CommentRow: View {
 
   // @feature:comments.reply-edit-delete
   private var menu: some View {
-    Menu {
+    HeldMenu {
       if let link {
         Button { UIPasteboard.general.url = link } label: {
           Label { Text("Copy link to this comment") } icon: { Icon.link.image() }
