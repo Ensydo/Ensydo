@@ -21,6 +21,7 @@ import {
   type FetchLike,
   type ItemValues,
   type ListValues,
+  type MemberRole,
   type UserInfo,
 } from '@ensydo/kernel';
 
@@ -65,12 +66,13 @@ export interface Seeder {
    * the Share dialog and the invitation's Accept: their key from the server trusted on first use,
    * the list's key sealed for it (`inviteToList`), and on their side the key opened and the
    * membership accepted (`joinList`) by a device of theirs in Node. Their open app gets the list
-   * on its next sync. `accept: false` leaves the invitation waiting in their sidebar.
+   * on its next sync. `accept: false` leaves the invitation waiting in their sidebar; `role:
+   * 'viewer'` lets them only look at the list.
    */
   share(
     list: SeededList,
     member: { request: APIRequestContext },
-    opts?: { accept?: boolean },
+    opts?: { accept?: boolean; role?: MemberRole },
   ): Promise<void>;
   /** What the app shows once seeded: the Inbox by default, a list, or a path */
   open(to: SeededList | string): void;
@@ -200,7 +202,7 @@ export async function seeding(
     tasks,
     set: (list, changes) => updateList(engine, list.id, changes),
     open: (to) => (path = typeof to === 'string' ? to : to.path),
-    async share(list, member, { accept = true } = {}) {
+    async share(list, member, { accept = true, role } = {}) {
       const theirs = createClient(new URL('/', baseURL).origin, fetchFor(member.request));
       const me = await member.request.get('/api/me');
       if (!me.ok()) throw new Error(`/api/me: ${me.status()}`);
@@ -216,7 +218,7 @@ export async function seeding(
       const user = (await found.json()) as UserInfo;
       if ((await checkKey(engine, user)).status !== 'known')
         await trustContact(engine, user, false);
-      await inviteToList({ engine, api: sharingApi(client), me: userId }, [], list, user);
+      await inviteToList({ engine, api: sharingApi(client), me: userId }, [], list, user, role);
       if (!accept) return;
       // Accept, on their side.
       const account = accountApi(theirs);

@@ -66,7 +66,7 @@
       icon={n.icon}
       title={n.message}
       detail={n.detail}
-      actions={n.action || isProblem(n) ? act : undefined}
+      actions={n.action || n.more?.length || isProblem(n) ? act : undefined}
       onclose={() => {
         feedback.clear(n.key);
         n.onclose?.();

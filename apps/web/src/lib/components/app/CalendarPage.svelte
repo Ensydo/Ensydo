@@ -220,6 +220,7 @@
       onpointerdown={(e) => place.grab(e, t, 'move')}
     >
       {#if cal.checks}<TaskCheckbox
+          mark={t.lookOnly}
           checked={ticked(t)}
           cancelled={t.cancelled}
           onchange={(c) => void cal.act.toggle(t, c)}
@@ -300,6 +301,7 @@
       }}
     >
       {#if cal.checks}<TaskCheckbox
+          mark={t.lookOnly}
           checked={ticked(t)}
           onchange={(c) => void cal.act.toggle(t, c)}
           class={cn(`size-3.5 ${ROOMY_CHECK}`, cal.taskCheck(t))}

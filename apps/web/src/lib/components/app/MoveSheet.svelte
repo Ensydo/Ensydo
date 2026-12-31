@@ -4,7 +4,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { SectionIcon } from '#lib/section-icon.js';
   import { m } from '#lib/i18n.js';
-  import { showsAreas, sidebarAreas } from '#lib/areas.svelte.js';
+  import { showsAreas, targetAreas } from '#lib/areas.svelte.js';
   import { EASE, MOTION, reducedMotion } from '#lib/motion.svelte.js';
   import { clipResize } from '#lib/chrome-motion.svelte.js';
   import { slowed } from '#lib/animation-speed.js';
@@ -45,7 +45,7 @@
 
   const inbox = $derived(lists.find((l) => l.inbox));
   /** The areas with their lists, in the sidebar's order (never an area as a place) */
-  const groups = $derived(sidebarAreas(lists));
+  const groups = $derived(targetAreas(lists));
   const headings = $derived(showsAreas(groups));
   /** The list whose sections come first: `current` if given, else the task's */
   const near = $derived(current === undefined ? listId : current);

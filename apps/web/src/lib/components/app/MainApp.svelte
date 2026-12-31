@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { SHEET_NOTE } from '#lib/sheet.js';
   import { part } from '#lib/lazy.svelte.js';
-  import { newListAreas } from '#lib/areas.svelte.js';
+  import { newListAreas, onlyLooks } from '#lib/areas.svelte.js';
   // From the start: it learns the window's height without a keyboard, and where the keyboard
   // ends, from every resize. Loaded first with a lazy part (the floating new task's card), it
   // took a keyboard already up for the screen's height and never remembered it
@@ -325,6 +325,12 @@
   ) {
     // (1Gbh2nbZ) A notebook and the Notes view make notes, in a card.
     if ((nav.notesOnly || (!!listId && nav.isNotebook(listId))) && !kind) kind = 'note';
+    // (TZUZD20X) A list only to look at takes nothing: the task goes to the Inbox.
+    if (onlyLooks(listId ?? nav.list?.id ?? '')) {
+      place = null;
+      listId = data.view.inbox?.id ?? null;
+      group = null;
+    }
     if (kind || prefs.phoneDetails.current === 'inline') {
       void addBar.openNewCardNear(place, listId, kind, group);
       return;
@@ -518,7 +524,7 @@
       onsearch={() => (nav.searching = true)}
       onopentask={nav.openFound}
       missed={reminders.unseen.length}
-      droppable={nav.tool === 'tasks' && model.configurable}
+      droppable={nav.tool === 'tasks' && model.configurable && !nav.lookOnly}
       sections={nav.tool === 'tasks' && nav.list
         ? [
             ...sectionGroups(nav.list).flatMap((g) =>

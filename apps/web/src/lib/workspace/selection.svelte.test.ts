@@ -25,6 +25,7 @@ function setUp(phone = false) {
       task('c'),
       task('d', 'l2'),
       task('linked', 'l1', '[x](https://x.test)'),
+      { ...task('hers', 'l3'), lookOnly: true as const },
     ].map((t) => [t.id, t]),
   );
   const ws = $state({
@@ -210,6 +211,28 @@ describe('Selection', () => {
     expect(sel.titleInRow).toBe(false);
     ws.shell.paned = true;
     expect(sel.titleInRow).toBe(true);
+  });
+
+  it('a task only to look at opens, and is never selected to act on (TZUZD20X)', () => {
+    const { sel } = setUp();
+    rows.ids = ['a', 'hers', 'b'];
+    sel.pick('hers', onTitle());
+    expect(sel.selectedId).toBe('hers');
+    // (Nothing to type into.)
+    expect([sel.titleFocus, sel.rowTitleFocus]).toEqual([null, null]);
+    // Ctrl on another starts with that one alone; on this one, it just opens.
+    sel.pick('a', click({ ctrlKey: true }));
+    expect([...sel.picked]).toEqual(['a']);
+    sel.pick('hers', click({ ctrlKey: true }));
+    expect([sel.picked.size, sel.selectedId]).toEqual([0, 'hers']);
+    // Shift over it leaves it out.
+    sel.pick('a');
+    sel.pick('b', click({ shiftKey: true }));
+    expect([...sel.picked].sort()).toEqual(['a', 'b']);
+    sel.picked.clear();
+    sel.hold('hers');
+    sel.swipePick('hers');
+    expect(sel.picked.size).toBe(0);
   });
 
   it('phones: a tap beside the open card closes it', () => {

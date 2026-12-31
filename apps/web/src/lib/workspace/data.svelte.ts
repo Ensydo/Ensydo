@@ -11,6 +11,7 @@ import {
   parentOf,
   pauseForPage,
   readHot,
+  LookOnlyError,
   RecordTooLargeError,
   setChecklistMode,
   storedSpaces,
@@ -1229,6 +1230,16 @@ export class LocalData {
         }
         if (err instanceof RecordTooLargeError) {
           feedback.warn({ key: 'save', message: m.change_not_saved(), detail: `${err.message}.` });
+          return undefined;
+        }
+        // (TZUZD20X) A list only to look at: made that just now, or asked for from somewhere that
+        // didn't know.
+        if (err instanceof LookOnlyError) {
+          feedback.warn({
+            key: 'save',
+            message: m.change_not_saved(),
+            detail: m.look_only_refused(),
+          });
           return undefined;
         }
         // Anything else that kept it from being stored (a full disk, the database closed under

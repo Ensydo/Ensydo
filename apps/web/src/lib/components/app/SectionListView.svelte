@@ -217,11 +217,13 @@
           () => lists.renamingSection === section.id,
           (v) => (lists.renamingSection = v ? section.id : null)
         }
-        {handle}
+        handle={nav.lookOnly ? undefined : handle}
         tight={!shell.phone}
         unstuck={!shell.phone}
         ontoggle={() => lists.toggleCollapsed(foldKey)}
-        onrename={(name) => void data.updateSection(section.id, { name })}
+        onrename={nav.lookOnly
+          ? undefined
+          : (name) => void data.updateSection(section.id, { name })}
         ondelete={() => void lists.removeSection(section)}
         onmove={(dir) => void lists.moveSection(section, dir)}
         canmove={[list!.sections[0]?.id !== section.id, list!.sections.at(-1)?.id !== section.id]}
@@ -301,7 +303,7 @@
              tasks without a section have none: its New task says it (XOwptaez). -->
       <!-- (A new task's card floats over the list and leaves it where it is: nothing below
            moves, L2LOsbUH.) -->
-      {#if !shell.phone && (group.section || (!empty && !flat))}
+      {#if !shell.phone && !nav.lookOnly && (group.section || (!empty && !flat))}
         <li class="list-none" data-flip="add:{key}">
           <AddRow
             label={group.section
@@ -366,7 +368,7 @@
           pinnedDrop
         />
         {#if pinnedCard}<NewTaskCard />{/if}
-        {#if !shell.phone}
+        {#if !shell.phone && !nav.lookOnly}
           <div data-flip="add:{PINNED}">
             <AddRow
               label={m.add_to_section({ name: m.group_pinned() })}
@@ -393,7 +395,7 @@
       />{/if}
     <!-- Sections are dragged by their heading; meanwhile they all show folded. -->
     {#each drag.orderedGroups as group (groupKey(group))}
-      {#if group.section}
+      {#if group.section && !nav.lookOnly}
         <SortableColumn
           id={group.section.id}
           index={drag.columnOrder.indexOf(group.section.id)}

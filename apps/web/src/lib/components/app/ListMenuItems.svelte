@@ -24,7 +24,7 @@
   import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import ListFilter from '@lucide/svelte/icons/list-filter';
   import AreaIcon from './AreaIcon.svelte';
-  import { sidebarAreas } from '#lib/areas.svelte.js';
+  import { onlyLooks, sidebarAreas } from '#lib/areas.svelte.js';
   import Plus from '@lucide/svelte/icons/plus';
   import NewTabItem from './NewTabItem.svelte';
   import { menuParts, type MenuKind } from './menu-sheet/index.js';
@@ -87,6 +87,9 @@
   /** Lists shared with this user belong to someone else: they can leave, not delete. */
   const owner = $derived((app.spaces.find((s) => s.id === list.id)?.role ?? 'owner') === 'owner');
 
+  /** Only to look at (TZUZD20X): nothing here that changes it, for this user */
+  const looks = $derived(onlyLooks(list.id));
+
   const parts = $derived(menuParts(menu));
   const Item = $derived(parts.Item);
   const Sub = $derived(parts.Sub);
@@ -113,7 +116,7 @@
      list, the list's own items, then Archive/Delete; Separator hides itself at an edge or next to
      another), the rare items folded into submenus, and
      nothing that adds to the list (that's the header's +). -->
-{#if isArea}
+{#if isArea && !looks}
   <!-- An area's first item (the same as the + on its heading), a gap after it. -->
   <Item
     onSelect={() => {
@@ -135,17 +138,19 @@
     <Shortcut>F</Shortcut>
   </Item>
 {/if}
-<Item onSelect={() => onedit(list)}>
-  <Pencil />
-  {m.action_edit()}
-</Item>
-{#if onnotes}
+{#if !looks}
+  <Item onSelect={() => onedit(list)}>
+    <Pencil />
+    {m.action_edit()}
+  </Item>
+{/if}
+{#if onnotes && !looks}
   <Item onSelect={onnotes}>
     <NotebookText />
     {list.description ? m.list_notes_edit() : m.list_notes_add()}
   </Item>
 {/if}
-{#if !list.inbox && onshare}
+{#if !list.inbox && onshare && !looks}
   <Item
     onSelect={() =>
       app.local

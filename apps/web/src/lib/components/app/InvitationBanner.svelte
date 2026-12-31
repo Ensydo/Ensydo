@@ -43,7 +43,7 @@
     try {
       if (yes) {
         await app.acceptInvitation(inv, false);
-        open(inv.role === 'viewer' || inv.routine ? 'habits' : inv.spaceId);
+        open(inv.routine ? 'habits' : inv.spaceId);
       } else await app.declineInvitation(inv);
     } catch {
       feedback.warn({ key: 'invite', message: m.invite_unreadable() });
@@ -89,10 +89,12 @@
         <Banner
           tone="offer"
           lead={avatar}
-          title={(one.role === 'viewer'
-            ? m.invite_banner_watch
-            : one.routine
-              ? m.invite_banner_routine
+          title={(one.routine
+            ? one.role === 'viewer'
+              ? m.invite_banner_watch
+              : m.invite_banner_routine
+            : one.role === 'viewer'
+              ? m.invite_banner_look
               : m.invite_banner)({
             name: from || '?',
             list: one.name ?? '…',

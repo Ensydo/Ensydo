@@ -8,6 +8,7 @@ import {
 } from '@ensydo/kernel';
 import { m } from './i18n';
 import { app } from './app.svelte';
+import { changeable } from './changeable';
 import type { List } from './tasks';
 
 // Areas (docs/decisions/areas-hold-lists-lists-don-t-nest.md): every list lives in an
@@ -18,12 +19,11 @@ export const ownsList = (id: string) =>
   (app.spaces.find((s) => s.id === id)?.role ?? 'owner') === 'owner';
 
 /**
- * Whether a list shows as a list (the sidebar, Move to, the list pickers, search): not one made
- * for a routine (`forRoutine`), nor one this user only watches; their routines are on the
- * Routines page
+ * Whether a list shows as a list (the sidebar, search): not one made for a routine (`forRoutine`),
+ * whose routine is on the Routines page. One this user may only look at does; it's no place to add
+ * or move anything to (`changeable`).
  */
-export const listedList = (l: Pick<List, 'id' | 'forRoutine'>) =>
-  !l.forRoutine && !watchesList(l.id);
+export const listedList = (l: Pick<List, 'forRoutine'>) => !l.forRoutine;
 
 /** The sidebar's areas, each with its lists, in order (core's areaGroups) */
 export const sidebarAreas = (lists: List[]): AreaGroup<List>[] =>
@@ -34,11 +34,14 @@ export const sidebarAreas = (lists: List[]): AreaGroup<List>[] =>
   );
 
 /**
- * (6p0xZrPZ) This user only watches the list (a viewer): it's someone's routine they watch, shown
- * on the Routines page as any routine shared with them, not as a list of theirs (sidebar, places
- * to move to).
+ * (TZUZD20X) This user may only look at the list (a viewer): its owner said so, the server refuses
+ * their changes, and so does the engine (`LookOnly`). A list made for a routine they watch
+ * (6p0xZrPZ) is one too.
  */
-export const watchesList = (id: string) => app.spaces.find((s) => s.id === id)?.role === 'viewer';
+export const onlyLooks = (id: string) => app.spaces.find((s) => s.id === id)?.role === 'viewer';
+
+/** The sidebar's areas for a picker: only lists that can be changed */
+export const targetAreas = (lists: List[]) => sidebarAreas(lists.filter(changeable));
 
 /**
  * Whether a new routine can go right into a list: not the Inbox (the user's own has no list), an
@@ -46,7 +49,7 @@ export const watchesList = (id: string) => app.spaces.find((s) => s.id === id)?.
  * only view, whose routine would never leave this device.
  */
 export const takesRoutine = (l: List) =>
-  !l.inbox && !l.archivedAt && !l.forRoutine && l.kind !== 'area' && !watchesList(l.id);
+  !l.inbox && !l.archivedAt && !l.forRoutine && l.kind !== 'area' && !onlyLooks(l.id);
 
 export { showsAreas };
 
@@ -69,7 +72,7 @@ export function groupKeys() {
  */
 export const newListAreas = (lists: readonly List[]): List[] =>
   lists
-    .filter((l) => l.kind === 'area' && !l.archivedAt && !watchesList(l.id) && ownsList(l.id))
+    .filter((l) => l.kind === 'area' && !l.archivedAt && ownsList(l.id))
     .sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
 
 const labels = new WeakMap<readonly List[], Map<string, { area: string | null; name: string }>>();

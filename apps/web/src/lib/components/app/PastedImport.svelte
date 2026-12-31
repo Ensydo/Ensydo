@@ -2,6 +2,7 @@
   import { getStarted } from '#lib/get-started.svelte.js';
   import { m } from '#lib/i18n.js';
   import { app } from '#lib/app.svelte.js';
+  import { onlyLooks } from '#lib/areas.svelte.js';
   import { project } from '#lib/tasks.js';
   import { parsePasted } from '#lib/pasted.js';
   import { importPasted } from '#lib/import.js';
@@ -45,7 +46,9 @@
   );
   const options = $derived([
     { value: NEW, label: m.new_list() },
-    ...data.view.lists.map((l) => ({ value: l.id, label: l.name || m.untitled() })),
+    ...data.view.lists
+      .filter((l) => !onlyLooks(l.id))
+      .map((l) => ({ value: l.id, label: l.name || m.untitled() })),
   ]);
   const summary = $derived(
     count

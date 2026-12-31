@@ -38,6 +38,7 @@
 
 <TaskDetail
   {task}
+  readonly={task.lookOnly}
   lists={data.view.lists}
   tags={model.tagNames}
   onchange={(id, c, was) => act.change(id, c, was)}

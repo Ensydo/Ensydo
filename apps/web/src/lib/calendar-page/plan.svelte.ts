@@ -18,12 +18,12 @@ export function schedulePlan(cal: CalendarPage) {
   let planFilter = $state<'none' | 'overdue' | 'week'>('none');
   // Open tasks of the lists not in the trash or the archive, as the calendar and Today read them,
   // less the lists hidden in the calendar (JzEIUm07: Groceries' items aren't
-  // anything to put on a calendar).
+  // anything to put on a calendar) and what the user may only look at (TZUZD20X).
   const open = $derived(
     cal.data.view.lists
       .filter((l) => cal.layers.shown(`list:${l.id}`))
       .flatMap((l) => l.open)
-      .filter((t) => t.kind === 'task'),
+      .filter((t) => t.kind === 'task' && !t.lookOnly),
   );
   const weekEnd = $derived(addDays(rangeDays(cal.today, 'week', weekStartsOn())[0]!, 7));
   /**

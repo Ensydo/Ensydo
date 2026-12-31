@@ -122,7 +122,8 @@ test('withdraw an invitation that waits for someone to join', async ({ page }) =
   await lookUp(page, to);
   await page.getByRole('button', { name: 'Email them an invite' }).click();
   await expect(page.getByTestId('pending-invite')).toContainText(to);
-  await page.getByRole('button', { name: `Withdraw the invitation to ${to}` }).click();
+  await page.getByTestId('pending-role').click();
+  await page.getByRole('menuitem', { name: 'Withdraw invitation' }).click();
   await expect(page.getByTestId('pending-invite')).toHaveCount(0);
 });
 

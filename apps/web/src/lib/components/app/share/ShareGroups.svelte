@@ -1,7 +1,9 @@
 <script lang="ts">
-  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Plus from '@lucide/svelte/icons/plus';
+  import UserMinus from '@lucide/svelte/icons/user-minus';
+  import type { MemberRole } from '@ensydo/kernel';
   import type { Group } from '@ensydo/kernel/groups';
+  import * as api from '#lib/api.js';
   import { app } from '#lib/app.svelte.js';
   import { m } from '#lib/i18n.js';
   import type { List, View } from '#lib/tasks.js';
@@ -10,10 +12,12 @@
   import { Button } from '#lib/components/ui/button/index.js';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
   import MemberAvatar from '../MemberAvatar.svelte';
+  import ShareRoleMenu from './ShareRoleMenu.svelte';
 
   /**
    * The share dialog's groups (gpdH6hma): one row "Everyone in <group>"
-   * for each group the list is shared with (its owner removes it, after a confirm), and for
+   * for each group the list is shared with (its owner says whether its people can change the list or
+   * only look at it, TZUZD20X, and removes it, after a confirm), and for
    * someone who may invite, an "Add <group>" button for each of their groups it isn't shared
    * with. Nothing for someone in no group. The groups' module loads only with an account.
    */
@@ -22,6 +26,7 @@
     view,
     owner,
     canInvite,
+    adding,
     phone = false,
     onchange,
     onerror,
@@ -32,6 +37,8 @@
     owner: boolean;
     /** This user may invite (the owner, an editor) */
     canInvite: boolean;
+    /** What a group added next may do (TZUZD20X) */
+    adding: MemberRole;
     phone?: boolean;
     /** Shared with a group or not any more: the members are fetched again */
     onchange: () => void;
@@ -71,14 +78,21 @@
       await app.syncNow();
       await action(grouped);
       onchange();
-    } catch {
-      onerror(m.settings_offline());
+    } catch (err) {
+      onerror(
+        err instanceof api.LookOnlyUnsupportedError
+          ? m.share_look_unsupported()
+          : m.settings_offline(),
+      );
     } finally {
       busy = false;
     }
   }
 
-  const add = (g: Group) => void run((mod) => mod.shareWithGroup(view, list, g));
+  const add = (g: Group) => void run((mod) => mod.shareWithGroup(view, list, g, adding));
+  const roleOf = (g: Group) => grouped!.groupRole(g, list.id);
+  const setRole = (g: Group, role: MemberRole) =>
+    void run((mod) => mod.setGroupRole(view, list, g, role));
   function remove() {
     const g = removing;
     removing = null;
@@ -130,32 +144,25 @@
           </span>
         </span>
         {#if owner}
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger>
-              {#snippet child({ props })}
-                <Button
-                  {...props}
-                  variant="muted"
-                  size="sm"
-                  class={cn('shrink-0 gap-0.5', rowAction)}
-                  disabled={busy}
-                  aria-label={m.share_role_label({
-                    name: m.share_group_everyone({ group: nameOf(g) }),
-                    role: m.share_member(),
-                  })}
-                  data-testid="share-group-role"
-                  >{m.share_member()}<ChevronDown class="size-3.5" /></Button
-                >
-              {/snippet}
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content align="end">
-              <DropdownMenu.Item variant="destructive" onSelect={() => (removing = g)}
-                >{m.share_group_remove({ group: nameOf(g) })}</DropdownMenu.Item
-              >
-            </DropdownMenu.Content>
-          </DropdownMenu.Root>
+          <!-- Its people's role changes with the group's: said in the menu. -->
+          <ShareRoleMenu
+            role={roleOf(g)}
+            label={(role) =>
+              m.share_role_label({ name: m.share_group_everyone({ group: nameOf(g) }), role })}
+            disabled={busy}
+            {phone}
+            testid="share-group-role"
+            onrole={list.forRoutine ? undefined : (role) => setRole(g, role)}
+          >
+            <DropdownMenu.Label class="max-w-60">{m.share_group_role_note()}</DropdownMenu.Label>
+            <DropdownMenu.Item variant="destructive" onSelect={() => (removing = g)}
+              ><UserMinus />{m.share_group_remove({ group: nameOf(g) })}</DropdownMenu.Item
+            >
+          </ShareRoleMenu>
         {:else}
-          <span class="text-muted-foreground shrink-0 px-2 text-xs">{m.share_member()}</span>
+          <span class="text-muted-foreground shrink-0 px-2 text-xs"
+            >{roleOf(g) === 'viewer' ? m.share_can_look() : m.share_member()}</span
+          >
         {/if}
       </li>
     {/each}

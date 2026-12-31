@@ -128,7 +128,11 @@
     {@const at = list!.sections.findIndex((s) => s.id === section.id)}
     <!-- The handle (a button to drag, dnd-kit) is named by the section alone, not by the buttons
          inside it as well (⋯, +). -->
-    <div {@attach handle} data-column-handle aria-label={name}>
+    <div
+      {@attach handle}
+      data-column-handle={handle ? '' : undefined}
+      aria-label={handle ? name : undefined}
+    >
       <SectionHeader
         {section}
         count={group.tasks.length}
@@ -137,7 +141,9 @@
           () => lists.renamingSection === section.id,
           (v) => (lists.renamingSection = v ? section.id : null)
         }
-        onrename={(name) => void data.updateSection(section.id, { name })}
+        onrename={nav.lookOnly
+          ? undefined
+          : (name) => void data.updateSection(section.id, { name })}
         ondelete={() => void lists.removeSection(section)}
         horizontal
         tint={list!.color}
@@ -259,7 +265,7 @@
   <!-- Desktop: New task under the cards, for a new card at the column's end; under its scroller,
        so it stays in sight below a long column, and where a card dropped goes to its end
        (ASjd9HR9). Phones have none: the bottom bar's + adds to the column in view. -->
-  {#if !grouped && !shell.phone}
+  {#if !grouped && !shell.phone && !nav.lookOnly}
     <ColumnAdd
       {name}
       empty={!group.tasks.length}

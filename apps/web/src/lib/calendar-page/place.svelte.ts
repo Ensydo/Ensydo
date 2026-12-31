@@ -197,7 +197,8 @@ export function calendarPlacing(cal: CalendarPage) {
       duration: task.duration ?? 30,
     };
     const move = (ev: PointerEvent) => {
-      if (!drag) return;
+      // (A task only to look at, TZUZD20X, stays where it is: a click still opens it.)
+      if (!drag || task.lookOnly) return;
       if (!drag.moved && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 4) return;
       drag.moved = true;
       drag.x = ev.clientX;

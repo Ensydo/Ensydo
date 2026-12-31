@@ -1,5 +1,6 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- Maps, Sets and Dates here are built fresh and never mutated. */
-import { areaLabel } from '#lib/areas.svelte.js';
+import { areaLabel, onlyLooks } from '#lib/areas.svelte.js';
+import { changeable } from '#lib/changeable.js';
 import { dragLabel } from '#lib/telemetry-span.js';
 import { move as moveIds } from '@dnd-kit/helpers';
 import { AutoScroller, Scroller, type DragDropManager } from '@dnd-kit/dom';
@@ -142,7 +143,7 @@ export class Drag {
   /** Every group the view can drop into, the empty ones too (they show while dragging) */
   readonly #slots = $derived(
     groupSlots(this.#ws.model.config, {
-      lists: this.#ws.data.view.lists,
+      lists: this.#ws.data.view.lists.filter(changeable),
       today: this.#ws.nav.today,
       evening: !this.#ws.nav.list && this.#ws.nav.current === 'today',
       label: (l) => areaLabel(this.#ws.data.view.lists, l),
@@ -218,7 +219,8 @@ export class Drag {
    */
   canDragOut = (task: Task) => {
     const list = this.#list;
-    if (!list || this.groupMode || task.completedAt || task.listId !== list.id) return false;
+    if (!list || this.groupMode || task.completedAt || task.listId !== list.id || task.lookOnly)
+      return false;
     const top = this.#topOf(task);
     return top !== task && !top.completedAt && top.listId === list.id;
   };
@@ -948,6 +950,8 @@ export class Drag {
     if (!key || !from || (key !== from && REFUSES_DROPS.has(key))) return null;
     const label = this.#viewGroups.find((g) => g.key === key)?.label ?? '';
     const drop: GroupDrop = groupChanges(task, from, key, config.group, today, label ?? '');
+    // (A list only to look at takes no task: TZUZD20X.)
+    if (drop.toList && onlyLooks(drop.toList)) return null;
     const changes = { ...drop.changes };
     const labels = [...drop.labels];
     if (this.#withOthers(id) || drop.toList)
@@ -1154,7 +1158,8 @@ export class Drag {
             '[data-sidebar] [data-testid=list][data-list-id], [data-sidebar] [data-testid=view]:is([data-view-id=today], [data-view-id=tomorrow])',
           ),
         )
-        .find(Boolean) ?? null;
+        // (A list only to look at takes no task: TZUZD20X.)
+        .find((x) => x && !onlyLooks(x.dataset.listId ?? '')) ?? null;
     if (el === this.#listTarget) return;
     if (this.#listTarget) delete this.#listTarget.dataset.dropTarget;
     this.#listTarget = el;

@@ -20,6 +20,7 @@
   import { feedback } from '#lib/feedback.svelte.js';
   import { m } from '#lib/i18n.js';
   import { reportError } from '#lib/report.js';
+  import { changeable } from '#lib/changeable.js';
   import { addStep, reportAddLoss } from '#lib/add-trail.js';
   import { holdUnsaved, saveUnsaved } from '#lib/unsaved.js';
 
@@ -125,9 +126,9 @@
   const firstSection = (id: string) => lists.find((l) => l.id === id)?.sections[0]?.id ?? null;
   /**
    * The lists a task can go into, which "~name" names: never an area (it holds lists, no tasks),
-   * so with an area and a list of one name, "~name" is the list; nor one made for a routine.
+   * so with an area and a list of one name, "~name" is the list; nor one made for a routine or one that may only be looked at.
    */
-  const targets = $derived(lists.filter((l) => l.kind !== 'area' && !l.forRoutine));
+  const targets = $derived(lists.filter((l) => l.kind !== 'area' && changeable(l)));
   let draft = $state<Task>(blank());
   /** Files to attach once it's added (dragged onto the app: those, kRyyv2ka) */
   let files = $state<File[]>(untrack(() => [...(place?.files ?? [])]));

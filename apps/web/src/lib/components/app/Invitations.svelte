@@ -22,7 +22,7 @@
       if (yes) {
         await app.acceptInvitation(inv, false);
         // Accepted: it opens (that's the answer).
-        onopen(inv.role === 'viewer' || inv.routine ? 'habits' : inv.spaceId);
+        onopen(inv.routine ? 'habits' : inv.spaceId);
       } else await app.declineInvitation(inv);
     } catch {
       feedback.warn({ key: 'invite', message: m.invite_unreadable() });
@@ -36,10 +36,12 @@
   {#each app.invitations as inv (inv.id)}
     <li class="bg-sidebar-accent/60 rounded-md p-2 text-xs" data-testid="invitation">
       <p>
-        {(inv.role === 'viewer'
-          ? m.invite_from_watch
-          : inv.routine
-            ? m.invite_from_routine
+        {(inv.routine
+          ? inv.role === 'viewer'
+            ? m.invite_from_watch
+            : m.invite_from_routine
+          : inv.role === 'viewer'
+            ? m.invite_from_look
             : m.invite_from)({
           email: inv.from.email ?? '?',
           name: inv.name ?? '…',

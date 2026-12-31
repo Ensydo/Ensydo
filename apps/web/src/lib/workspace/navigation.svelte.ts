@@ -6,6 +6,7 @@ import { setListLayout, trashTree } from '@ensydo/kernel';
 import { PersistedState } from 'runed';
 import { feedback, type Destination } from '#lib/feedback.svelte.js';
 import { app } from '#lib/app.svelte.js';
+import { onlyLooks } from '#lib/areas.svelte.js';
 import {
   afterClose,
   backCloses,
@@ -123,6 +124,11 @@ export class Navigation {
       : (this.shownLists.find((l) => l.id === this.chosen)?.id ?? this.#view.inbox?.id),
   );
   readonly list = $derived(this.shownLists.find((l) => l.id === this.current) ?? null);
+  /**
+   * (TZUZD20X) The list or area shown may only be looked at: the views leave out what would
+   * change it (Add a task, sections, dragging)
+   */
+  readonly lookOnly = $derived(!!this.list && onlyLooks(this.list.id));
   /** The shown list's layout and view options on this device */
   readonly look = $derived(this.list ? lookOf(this.shownLooks, this.list) : null);
   /** The smart view shown that can be a board (Today, a tag's, a saved filter's, ...), by kind */

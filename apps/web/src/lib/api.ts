@@ -13,6 +13,7 @@ import type {
   KeyBlob,
   Me,
   ResetCheck,
+  MemberRole,
   MembersResponse,
   UserInfo,
   PushSubscriptionJson,
@@ -175,16 +176,18 @@ export async function getMembers(spaceId: string): Promise<MembersResponse> {
 /**
  * Invites an address nobody with a confirmed email uses here yet (a pending share): the server
  * emails them a sign-up link (`email`) or asks its admins (`admin`). Null when the server can't
- * (open sign-up without SMTP).
+ * (open sign-up without SMTP). `role` `viewer`: they only look at the list; an invitation the
+ * server noted as one to change it is taken back (LookOnlyUnsupportedError).
  */
 export async function invitePending(
   spaceId: string,
   email: string,
+  role?: MemberRole,
 ): Promise<PendingInviteResult | null> {
   const res = await call(
     client.api.spaces[':id'].pending.$post({
       param: { id: spaceId },
-      json: { email, locale: getLocale() === 'de' ? 'de' : 'en' },
+      json: { email, locale: getLocale() === 'de' ? 'de' : 'en', role },
     }),
   );
   const status: number = res.status;
@@ -196,7 +199,26 @@ export async function invitePending(
   }
   if (status === 403 && (await isUnconfirmed(res))) throw new EmailUnconfirmedError();
   if (!res.ok) throw new Error(`pending invite: ${status}`);
-  return (await res.json()) as PendingInviteResult;
+  const sent = (await res.json()) as PendingInviteResult;
+  if (role === 'viewer' && sent.role !== 'viewer') {
+    const address = email.trim().toLowerCase();
+    const { pending } = await getMembers(spaceId);
+    for (const p of pending ?? [])
+      if (p.email.toLowerCase() === address) await withdrawPending(spaceId, p.id);
+    throw new LookOnlyUnsupportedError();
+  }
+  return sent;
+}
+
+/**
+ * (TZUZD20X) The server is too old to note that someone may only look: they'd get to change the
+ * list, so nobody was invited.
+ */
+export class LookOnlyUnsupportedError extends Error {
+  constructor() {
+    super('look_only_unsupported');
+    this.name = 'LookOnlyUnsupportedError';
+  }
 }
 
 /** The address is in the list already. */
@@ -218,6 +240,17 @@ export class EmailUnconfirmedError extends Error {
 const isUnconfirmed = async (res: Response) =>
   ((await res.json().catch(() => null)) as { error?: string } | null)?.error ===
   'email_unconfirmed';
+
+/** (TZUZD20X) The owner says what someone invited by email will do in the list. */
+export async function setPendingRole(spaceId: string, id: string, role: MemberRole): Promise<void> {
+  const res = await call(
+    client.api.spaces[':id'].pending[':pending'].$put({
+      param: { id: spaceId, pending: id },
+      json: { role },
+    }),
+  );
+  if (!res.ok) throw new Error(`pending role: ${res.status}`);
+}
 
 /** Withdraws a pending share (gone already counts as done). */
 export async function withdrawPending(spaceId: string, id: string): Promise<void> {

@@ -41,7 +41,7 @@
   <!-- Desktop: phones add with their +. Completed tasks are among the others or in a section at
        the end, as the filter bar's Completed says (model.doneMode). An empty list has none: its
        New task says it (XOwptaez). -->
-  {#if list && !shell.phone && !addBar.cardAtTop && !empty}<AddRow
+  {#if list && !shell.phone && !nav.lookOnly && !addBar.cardAtTop && !empty}<AddRow
       fallback
       onopen={() => addBar.openCardAtTop()}
     />{/if}

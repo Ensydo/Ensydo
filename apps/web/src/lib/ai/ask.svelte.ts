@@ -5,6 +5,7 @@
  * isn't synced; "What was sent" is the record, 30 days).
  */
 import { app } from '../app.svelte';
+import { changeable } from '../changeable';
 import { keyring } from '../local-key';
 import { getLocale, m } from '../i18n';
 import { localDate } from '../dates';
@@ -199,8 +200,9 @@ export class AskSession {
   /** The list a suggested task goes to: its own while it's there, else the Inbox */
   #listOf(t: MadeTask): string | undefined {
     const view = this.ws.data.view;
-    // Not a list made for a routine (List.forRoutine): not one to the user
-    const own = view.lists.find((l) => l.id === t.list && !l.forRoutine);
+    // Not a list made for a routine (List.forRoutine: not one to the user) or one that may only be
+    // looked at
+    const own = view.lists.find((l) => l.id === t.list && changeable(l));
     return own?.id ?? view.inbox?.id;
   }
 

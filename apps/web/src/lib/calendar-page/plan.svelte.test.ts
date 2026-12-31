@@ -73,6 +73,12 @@ describe('schedulePlan', () => {
     expect(s.planList.map((t) => t.id)).toEqual(['This week']);
   });
 
+  it('leaves out what the user may only look at: they can’t schedule it (TZUZD20X)', () => {
+    const s = setUp([...tasks, task('Hers', { listId: 'hers', lookOnly: true })]);
+    expect(s.planList.map((t) => t.id)).toEqual(['Urgent', 'Undated']);
+    expect(s.toSchedule).toBe(3);
+  });
+
   it('leaves out the lists hidden in the calendar, in the list and its count', () => {
     // (JzEIUm07): Groceries' items aren't anything to put on a calendar.
     const s = setUp(tasks, ['list:work']);

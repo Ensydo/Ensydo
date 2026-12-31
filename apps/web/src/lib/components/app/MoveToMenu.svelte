@@ -4,7 +4,7 @@
   import type { List } from '#lib/tasks.js';
   import ListIcon from './ListIcon.svelte';
   import AreaIcon from './AreaIcon.svelte';
-  import { showsAreas, sidebarAreas } from '#lib/areas.svelte.js';
+  import { showsAreas, targetAreas } from '#lib/areas.svelte.js';
   import { SHARED_WITH_YOU } from '@ensydo/kernel';
   import { menuParts, type MenuKind } from './menu-sheet/index.js';
   import type { Component, Snippet } from 'svelte';
@@ -53,7 +53,7 @@
   const near = $derived(current === undefined ? listId : current);
   const nearList = $derived(lists.find((l) => l.id === near));
   const nearSections = $derived(sections ? (nearList?.sections ?? []) : []);
-  const groups = $derived(sidebarAreas(lists));
+  const groups = $derived(targetAreas(lists));
   const inbox = $derived(lists.find((l) => l.inbox));
 </script>
 

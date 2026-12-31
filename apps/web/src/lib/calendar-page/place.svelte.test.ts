@@ -122,6 +122,39 @@ describe('calendarPlacing', () => {
     });
   });
 
+  it.each([
+    ['is dragged', false],
+    ['stays where it is when it’s only to look at, and a click opens it (TZUZD20X)', true],
+  ])('a task %s', (_, lookOnly) => {
+    const win = new EventTarget();
+    vi.stubGlobal('window', win);
+    vi.stubGlobal('document', {
+      elementFromPoint: () => ({
+        closest: () => ({ dataset: { calDrop: 'day', day: '2026-11-05' } }),
+      }),
+    });
+    const { cal, place } = setUp('month');
+    place.grab(
+      {
+        button: 0,
+        pointerType: 'mouse',
+        clientX: 0,
+        clientY: 0,
+        target: { closest: () => null },
+        preventDefault: () => {},
+        stopPropagation: () => {},
+      } as unknown as PointerEvent,
+      task('a', lookOnly ? { lookOnly } : {}),
+      'move',
+    );
+    win.dispatchEvent(Object.assign(new Event('pointermove'), { clientX: 50, clientY: 50 }));
+    expect(!!place.drag?.moved).toBe(!lookOnly);
+    win.dispatchEvent(new Event('pointerup'));
+    expect(cal.act.change).toHaveBeenCalledTimes(lookOnly ? 0 : 1);
+    expect(cal.sel.open).toHaveBeenCalledTimes(lookOnly ? 1 : 0);
+    vi.unstubAllGlobals();
+  });
+
   it('shows where a dragged task would land only on the target under it', () => {
     const { place } = setUp();
     expect(place.dropHere({ kind: 'tray' })).toBe(false);

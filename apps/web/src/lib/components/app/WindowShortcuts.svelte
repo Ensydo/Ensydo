@@ -502,6 +502,8 @@
           !sel.picked.size &&
           id !== 'move' &&
           id !== 'assignee' &&
+          // A list only to look at (TZUZD20X): its link can still be copied.
+          (id === 'link' || !sel.selected?.lookOnly) &&
           !t?.closest('[role=listbox], [role=dialog], [role=alertdialog]')
         ) {
           e.preventDefault();

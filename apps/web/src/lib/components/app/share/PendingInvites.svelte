@@ -1,16 +1,19 @@
 <script lang="ts">
-  import { invitedDone, type PendingInvite } from '@ensydo/kernel';
+  import { invitedDone, type MemberRole, type PendingInvite } from '@ensydo/kernel';
   import * as api from '#lib/api.js';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
   import { Button } from '#lib/components/ui/button/index.js';
   import { m } from '#lib/i18n.js';
   import { cn } from '#lib/utils.js';
+  import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
+  import ShareRoleMenu from './ShareRoleMenu.svelte';
 
   /**
    * The share sheet's rows for people invited by email who have no account here yet (pending
    * shares, task ByFAQnn3): "Invited · waiting for them to join" or, on invite-only servers,
    * "Requested · waiting for the admin". The list's owner and whoever sent one withdraw it.
-   * Goes inside the members' `<ul>`.
+   * In a list (`roles`), the owner also says what they may do in it (TZUZD20X). Goes inside the members' `<ul>`.
    */
   let {
     listId,
@@ -22,6 +25,7 @@
     onchange,
     onerror,
     withdrawWith,
+    roles = false,
     class: className = '',
   }: {
     listId: string;
@@ -36,12 +40,26 @@
     onerror: (message: string) => void;
     /** Withdraws one to something else than the list `listId` (a group, gpdH6hma) */
     withdrawWith?: (p: PendingInvite) => Promise<void>;
+    /** They join to change the list or only look at it: shown, and the owner's to say */
+    roles?: boolean;
     /** The rows' own look where they sit among other rows (Settings › Groups) */
     class?: string;
   } = $props();
 
   const { data } = getWorkspace();
   let busy = $state(false);
+
+  async function setRole(p: PendingInvite, role: MemberRole) {
+    busy = true;
+    try {
+      await api.setPendingRole(listId, p.id, role);
+      onchange();
+    } catch {
+      onerror(m.settings_offline());
+    } finally {
+      busy = false;
+    }
+  }
 
   async function withdraw(p: PendingInvite) {
     busy = true;
@@ -77,7 +95,20 @@
             : m.share_pending_email()}
       </p>
     </div>
-    {#if owner || p.invitedBy === me}
+    {#if roles && owner}
+      <ShareRoleMenu
+        role={p.role ?? 'editor'}
+        label={(role) => m.share_role_label({ name: p.email, role })}
+        disabled={busy}
+        {phone}
+        testid="pending-role"
+        onrole={(role) => void setRole(p, role)}
+      >
+        <DropdownMenu.Item onSelect={() => void withdraw(p)}
+          ><Undo2 />{m.share_withdraw_invitation()}</DropdownMenu.Item
+        >
+      </ShareRoleMenu>
+    {:else if owner || p.invitedBy === me}
       <Button
         variant="ghost"
         size="xs"

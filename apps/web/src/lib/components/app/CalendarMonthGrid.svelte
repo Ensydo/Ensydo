@@ -169,6 +169,7 @@
                     onpointerdown={(e) => place.grab(e, t, 'move')}
                   >
                     <TaskCheckbox
+                      mark={t.lookOnly}
                       checked={ticked(t)}
                       onchange={(c) => void cal.act.toggle(t, c)}
                       class={cn('size-3.5', cal.taskCheck(t, false))}

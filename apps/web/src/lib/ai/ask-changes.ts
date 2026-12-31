@@ -6,6 +6,7 @@
  */
 import { itemChanges, updateItems, type Due, type ItemValues, type Task } from '@ensydo/kernel';
 import { app } from '../app.svelte';
+import { changeable } from '../changeable';
 import { taskNow } from '../tasks';
 import type { Place } from '../workspace/actions.svelte';
 import type { Workspace } from '../workspace/workspace.svelte';
@@ -54,8 +55,9 @@ export function context(ws: Workspace): Context {
   return {
     task: (id) => findTask(ws, id),
     descendants: (id) => ws.act.descendants(id),
-    // Not a list made for a routine (List.forRoutine): no task moves there
-    listIds: new Set(view.lists.filter((l) => !l.forRoutine).map((l) => l.id)),
+    // Not a list made for a routine (List.forRoutine) or one that may only be looked at: no
+    // task moves there
+    listIds: new Set(view.lists.filter(changeable).map((l) => l.id)),
     sharedWith,
   };
 }

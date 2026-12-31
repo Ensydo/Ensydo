@@ -1,7 +1,6 @@
 <script lang="ts">
   import { noteUsage } from '#lib/usage-note.js';
   import { getLocale, m } from '#lib/i18n.js';
-  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import {
@@ -11,6 +10,7 @@
     peekKey,
     trustContact,
     type Contact,
+    type MemberRole,
     type PendingInvite,
     type UserInfo,
   } from '@ensydo/kernel';
@@ -27,11 +27,14 @@
   import * as Dialog from '#lib/components/ui/dialog/index.js';
   import { RowButton } from '#lib/components/ui/row-button/index.js';
   import type { List, View } from '#lib/tasks.js';
-  import { inviteToList, makeOwner, removeFromList, stillInLists } from '#lib/nesting.js';
+  import { inviteToList, makeOwner, removeFromList, setRole, stillInLists } from '#lib/nesting.js';
   import { removedHere } from '#lib/activity.js';
   import { agents } from '#lib/agents.svelte.js';
   import Bot from '@lucide/svelte/icons/bot';
+  import Crown from '@lucide/svelte/icons/crown';
   import Plus from '@lucide/svelte/icons/plus';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
+  import UserMinus from '@lucide/svelte/icons/user-minus';
   import { afterClose } from '#lib/back.svelte.js';
   import { releaseKeyboard } from '#lib/keyboard.svelte.js';
   import { scrollFade } from '#lib/scroll-fade.js';
@@ -41,6 +44,7 @@
   import ShareGroups from './share/ShareGroups.svelte';
   import ShareInviteNew from './share/ShareInviteNew.svelte';
   import ShareLink from './share/ShareLink.svelte';
+  import ShareRoleMenu from './share/ShareRoleMenu.svelte';
   import NamePrompt from './NamePrompt.svelte';
   import ConfirmEmail from './auth/ConfirmEmail.svelte';
   import { cn } from '#lib/utils.js';
@@ -48,8 +52,9 @@
 
   /**
    * Sharing a list or an area (its lists come along), people first (vAY5xwez): an email field
-   * with Add, then the people in it with their role on the right (a menu where there's something
-   * to do: Make owner, Remove) and invitations with Withdraw. Adding trusts a key on first use; a
+   * with Add, then the people in it and the invited with their role on the right (a menu where
+   * there's something to do: Can change or Can look (TZUZD20X, the owner's to say), Make owner,
+   * Remove, Withdraw). Who's added joins to do what the pill under the field says. Adding trusts a key on first use; a
    * key that changed since last time needs the user's explicit trust. Tapping a person shows their
    * details with their security code (YodAdst8: no fingerprints in the list). Removing a member
    * rotates the list key. Editors invite too and withdraw what they sent, and take their own
@@ -125,6 +130,10 @@
   );
   const owner = $derived(role === 'owner');
   const canInvite = $derived(role === 'owner' || role === 'editor');
+  /** A list made for a routine: its people do it too or only watch (chosen in its own Share) */
+  const routine = $derived(!!list?.forRoutine);
+  /** What whoever is added next may do (TZUZD20X) */
+  let adding = $state<MemberRole>('editor');
 
   /** The owner removes anyone; others withdraw invitations they sent and take their agents out. */
   const removable = (p: Person) =>
@@ -250,7 +259,7 @@
         return;
       }
       await data.edit(() => trustContact(data.engine(), user, true));
-      await inviteToList(view, list!, user);
+      await inviteToList(view, list!, user, adding);
       await load();
     } catch {
       error = m.settings_offline();
@@ -274,6 +283,7 @@
     newPerson = null;
     details = null;
     error = null;
+    adding = 'editor';
     onclose();
   }
 
@@ -317,7 +327,7 @@
       // Trust on first use (or the user's explicit trust in a changed key).
       if (p.status !== 'known') await data.edit(() => trustContact(data.engine(), p, false));
       // A shared area shares its lists too.
-      await inviteToList(view, list!, p);
+      await inviteToList(view, list!, p, adding);
       noteUsage('list_shared');
       candidate = null;
       email = '';
@@ -326,6 +336,26 @@
     } catch (err) {
       if (err instanceof api.EmailUnconfirmedError) mustConfirm = true;
       else error = err instanceof api.LimitError ? m.share_too_many() : m.settings_offline();
+    } finally {
+      busy = false;
+    }
+  }
+
+  /**
+   * The owner says what someone may do. Whoever may only look now keeps what they hadn't sent yet as
+   * drafts (core `settleViewed`), and the list keeps its key: they can still read it.
+   */
+  async function changeRole(p: Person, to: MemberRole) {
+    busy = true;
+    error = null;
+    try {
+      await app.syncNow();
+      await setRole(view, list!, p.id, to);
+      await load();
+    } catch (err) {
+      // An agent never does more than the person it works for (409).
+      const agent = err instanceof api.ApiError && err.status === 409;
+      error = agent ? m.share_agent_follows() : m.settings_offline();
     } finally {
       busy = false;
     }
@@ -392,13 +422,19 @@
       ? p.role === 'owner'
         ? m.share_owner()
         : p.role === 'viewer'
-          ? m.routine_role_watches()
+          ? routine
+            ? m.routine_role_watches()
+            : m.share_can_look()
           : m.share_member()
       : p.role === 'viewer'
-        ? m.share_pending_watch()
+        ? routine
+          ? m.share_pending_watch()
+          : m.share_pending_look()
         : m.share_pending();
   /** The owner hands the list to people (not agents) */
   const canHandTo = (p: Person) => owner && p.id !== me && !p.agentOf && p.role !== 'owner';
+  /** The owner says what everyone else may do; in a routine's list, the routine's Share asks. */
+  const canSetRole = (p: Person) => owner && !routine && p.id !== me && p.role !== 'owner';
 </script>
 
 {#snippet agentBadge()}
@@ -432,10 +468,14 @@
               aria-label={m.share_key_changed_short()}
             />{/if}
         </span>
-        {#if sub}<span class="text-muted-foreground block truncate text-xs">{sub}</span>{/if}
+        {#if !isMember && canSetRole(p)}
+          <span class="text-muted-foreground block truncate text-xs"
+            >{sub ? `${m.share_pending()} · ${sub}` : m.share_pending()}</span
+          >
+        {:else if sub}<span class="text-muted-foreground block truncate text-xs">{sub}</span>{/if}
       </span>
     </RowButton>
-    {#if !isMember}
+    {#if !isMember && !canSetRole(p)}
       {#if removable(p)}
         <Button
           variant="muted"
@@ -449,37 +489,32 @@
       {:else}
         <span class="text-muted-foreground shrink-0 px-2 text-xs">{roleOf(p, false)}</span>
       {/if}
-    {:else if canHandTo(p) || removable(p)}
+    {:else if canSetRole(p) || canHandTo(p) || removable(p)}
       <!-- The role, as a menu of what can be done about it. -->
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger>
-          {#snippet child({ props })}
-            <Button
-              {...props}
-              variant="muted"
-              size="sm"
-              class={cn('shrink-0 gap-0.5', rowAction)}
-              disabled={busy}
-              aria-label={m.share_role_label({ name, role: roleOf(p, true) })}
-              data-testid="member-role"
-            >
-              {roleOf(p, true)}<ChevronDown class="size-3.5" />
-            </Button>
-          {/snippet}
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Content align="end">
-          {#if canHandTo(p)}
-            <DropdownMenu.Item onSelect={() => (handingTo = p)}
-              >{m.share_make_owner()}</DropdownMenu.Item
-            >
-          {/if}
-          {#if removable(p)}
-            <DropdownMenu.Item variant="destructive" onSelect={() => (removing = p)}
-              >{m.share_remove({ email: p.email ?? name })}</DropdownMenu.Item
-            >
-          {/if}
-        </DropdownMenu.Content>
-      </DropdownMenu.Root>
+      <ShareRoleMenu
+        role={p.role === 'viewer' ? 'viewer' : 'editor'}
+        text={canSetRole(p) ? undefined : roleOf(p, isMember)}
+        label={(r) => m.share_role_label({ name, role: r })}
+        disabled={busy}
+        {phone}
+        testid="member-role"
+        onrole={canSetRole(p) ? (to) => void changeRole(p, to) : undefined}
+      >
+        {#if isMember && canHandTo(p)}
+          <DropdownMenu.Item onSelect={() => (handingTo = p)}
+            ><Crown />{m.share_make_owner()}</DropdownMenu.Item
+          >
+        {/if}
+        {#if !isMember}
+          <DropdownMenu.Item onSelect={() => void remove(p)}
+            ><Undo2 />{m.share_withdraw_invitation()}</DropdownMenu.Item
+          >
+        {:else if removable(p)}
+          <DropdownMenu.Item variant="destructive" onSelect={() => (removing = p)}
+            ><UserMinus />{m.share_remove({ email: p.email ?? name })}</DropdownMenu.Item
+          >
+        {/if}
+      </ShareRoleMenu>
     {:else}
       <span class="text-muted-foreground shrink-0 px-2 text-xs">{roleOf(p, true)}</span>
     {/if}
@@ -581,6 +616,29 @@
               >
             </InputGroup.Addon>
           </InputGroup.Root>
+          {#if !routine}
+            <!-- What they'll be able to do, said in full (TZUZD20X). -->
+            <div class="flex items-start gap-2" data-testid="share-adding">
+              <ShareRoleMenu
+                role={adding}
+                label={(r) => m.share_adding_label({ role: r })}
+                disabled={busy}
+                {phone}
+                align="start"
+                testid="share-adding-role"
+                onrole={(to) => (adding = to)}
+              />
+              <p class="text-muted-foreground min-w-0 flex-1 self-center text-xs">
+                {adding === 'viewer'
+                  ? area
+                    ? m.share_area_look_desc()
+                    : m.share_look_desc()
+                  : area
+                    ? m.share_area_change_desc()
+                    : m.share_change_desc()}
+              </p>
+            </div>
+          {/if}
           {#if suggestions.length}
             <!-- Without user discovery: this user's own contacts, from here, invited at once. -->
             <ul
@@ -627,6 +685,7 @@
       <ShareInviteNew
         listId={list.id}
         email={newPerson}
+        role={adding}
         discovery={discovery !== false}
         {phone}
         onunconfirmed={() => (mustConfirm = true)}
@@ -702,6 +761,7 @@
         {view}
         {owner}
         {canInvite}
+        {adding}
         {phone}
         onchange={() => void load()}
         onerror={(message) => (error = message)}
@@ -717,6 +777,7 @@
           {pending}
           {me}
           {owner}
+          roles={!routine}
           discovery={discovery !== false}
           {phone}
           onchange={() => void load()}

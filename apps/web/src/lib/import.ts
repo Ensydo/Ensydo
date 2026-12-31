@@ -14,6 +14,7 @@ import {
   type List,
   type SyncEngine,
 } from '@ensydo/kernel';
+import { changeable } from '#lib/changeable.js';
 import type { View } from './tasks';
 import type { TickTickList, TickTickTask } from './ticktick';
 
@@ -70,9 +71,10 @@ export const folderKey = (name: string) => `folder:${keyOf(name)}`;
 function namesHere(view: View) {
   const byName = (lists: View['lists']) => new Map(lists.map((l) => [keyOf(l.name), l]));
   return {
-    // Not a list made for a routine: it isn't one to the user (List.forRoutine)
-    lists: byName(view.lists.filter((l) => l.kind !== 'area' && !l.forRoutine)),
-    folders: byName(view.lists.filter((l) => l.kind === 'area')),
+    // Only lists that can be added to: not one made for a routine (List.forRoutine), nor one that
+    // may only be looked at
+    lists: byName(view.lists.filter((l) => l.kind !== 'area' && changeable(l))),
+    folders: byName(view.lists.filter((l) => l.kind === 'area' && changeable(l))),
   };
 }
 

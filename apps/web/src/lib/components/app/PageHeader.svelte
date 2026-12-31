@@ -13,6 +13,7 @@
   import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
   import ListFilter from '@lucide/svelte/icons/list-filter';
   import Link2 from '@lucide/svelte/icons/link-2';
+  import Eye from '@lucide/svelte/icons/eye';
   import Pencil from '@lucide/svelte/icons/pencil';
   import NotebookText from '@lucide/svelte/icons/notebook-text';
   import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -254,6 +255,7 @@
    */
   const adds = $derived(
     !(app.firstSync && !app.syncedOnce) &&
+      !nav.lookOnly &&
       ![
         'updates',
         'activity',
@@ -424,7 +426,9 @@
     ondelete={lists.trashList}
     onfilter={openFilter}
     // After the menu has closed and given the focus back to its button.
-    onnotes={() => setTimeout(() => shell.focusListDescription?.(), slowed(200))}
+    onnotes={nav.lookOnly
+      ? undefined
+      : () => setTimeout(() => shell.focusListDescription?.(), slowed(200))}
     onshare={(l) => (lists.sharing = l)}
     lists={data.view.lists.filter((l) => !l.inbox)}
     onarchive={lists.archiveList}
@@ -701,6 +705,16 @@
           aria-label={m.sharelink_mark()}
           {...tip(m.sharelink_mark())}
           data-testid="list-link-mark"
+        />
+      {/if}
+      {#if nav.lookOnly}
+        <!-- Its owner lets this user only look at it (TZUZD20X) -->
+        <Eye
+          class="text-muted-foreground size-4 shrink-0"
+          role="img"
+          aria-label={m.list_look_only()}
+          {...tip(m.list_look_only())}
+          data-testid="list-look-mark"
         />
       {/if}
       {#if here}{@render sectionMenu(here)}{/if}

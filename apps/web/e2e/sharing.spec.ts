@@ -504,7 +504,9 @@ test('sharing an area shares its lists; a member removed from it loses them', as
   // The dialog says what sharing an area does; Bob joins it and gets Garden with it.
   await openShare();
   const dialog = ann.getByTestId('share-dialog');
-  await expect(dialog).toContainText('People you add can see and edit its lists and their tasks.');
+  await expect(dialog).toContainText(
+    'You choose for each person: change its lists and tasks, or only look at them.',
+  );
   await ann.getByLabel('Email of the person to share with').fill(emailOf(bobName));
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(ann.getByTestId('invited')).toHaveCount(1);

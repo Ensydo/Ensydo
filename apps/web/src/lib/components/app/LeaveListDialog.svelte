@@ -3,6 +3,7 @@
   import { m } from '#lib/i18n.js';
   import * as api from '#lib/api.js';
   import { app } from '#lib/app.svelte.js';
+  import { onlyLooks } from '#lib/areas.svelte.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import type { List } from '#lib/tasks.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
@@ -24,7 +25,7 @@
     const l = lists.leaving;
     if (!l) return;
     shown = l;
-    watched = untrack(() => app.spaces.find((s) => s.id === l.id)?.role === 'viewer');
+    watched = l.forRoutine && untrack(() => onlyLooks(l.id));
   });
   $effect(() => {
     const l = lists.leaving;

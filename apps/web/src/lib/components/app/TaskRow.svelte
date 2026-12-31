@@ -68,13 +68,13 @@
     task,
     selected,
     onselect,
-    onhold,
-    onpick,
+    onhold: hold,
+    onpick: pick,
     ontoggle,
     list,
     sectionName,
     sortable,
-    menu,
+    menu: given,
     card = false,
     shows = ['date', 'tags', 'people', 'counts'],
     dragDisabled,
@@ -83,7 +83,7 @@
     tint,
     nest,
     still = false,
-    readonly = false,
+    readonly: fixed = false,
     groupDate,
   }: {
     task: Task;
@@ -152,11 +152,19 @@
     /** The day of the group the row sits under (Upcoming's day headings): its start isn't said again */
     groupDate?: string;
   } = $props();
+  /**
+   * Also a task of a list this user may only look at (TZUZD20X): it opens and shows, and has no
+   * checkbox to tick, no swipes, no menu, and can't be selected.
+   */
+  const readonly = $derived(fixed || !!task.lookOnly);
+  const menu = $derived(task.lookOnly ? undefined : given);
+  const onpick = $derived(task.lookOnly ? undefined : pick);
+  const onhold = $derived(task.lookOnly ? undefined : hold);
   // Tests count rows handed new props (e2e/row-renders.spec.ts): every one redraws, its dates and
   // its sortable included.
   if (counting())
     $effect.pre(() => {
-      void [task, list, sectionName, menu, tint, subtasks, groupDate, onselect, ontoggle];
+      void [task, list, sectionName, given, tint, subtasks, groupDate, onselect, ontoggle];
       countRender('TaskRow');
     });
   const ws = getWorkspace();
@@ -357,7 +365,9 @@
    * (the panel shows the rest; selection.svelte.ts `titleInRow`, fL2fwmHL). A field that flows like
    * the title did, so its details stay after its last word.
    */
-  const titleHere = $derived(!hasLinks && !!ws?.sel.titleInRow && ws.sel.isOpen(task.id));
+  const titleHere = $derived(
+    !readonly && !hasLinks && !!ws?.sel.titleInRow && ws.sel.isOpen(task.id),
+  );
   let titleField = $state<HTMLElement>();
   /** Where the title was clicked, in characters: the caret goes there (null: at its end) */
   let caretAt: number | null = null;

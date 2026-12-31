@@ -22,6 +22,7 @@
     setFeedbackStatus,
   } from '#lib/feedback-admin.js';
   import { intlLocale, m } from '#lib/i18n.js';
+  import { changeable } from '#lib/changeable.js';
   import { cn } from '#lib/utils.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -94,7 +95,9 @@
    * else the list named Agents (the agents' plan), else the Inbox (37bfmTlK).
    */
   let picked = $state(savedTarget());
-  const target = $derived(resolveTarget(data.view.lists, data.view.inbox, picked));
+  const target = $derived(
+    resolveTarget(data.view.lists.filter(changeable), data.view.inbox, picked),
+  );
   let whereOpen = $state(false);
   const where = $derived(
     target

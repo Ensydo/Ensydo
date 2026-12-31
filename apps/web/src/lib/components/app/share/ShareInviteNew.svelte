@@ -3,7 +3,12 @@
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
   import MailPlus from '@lucide/svelte/icons/mail-plus';
-  import { noteInvited, type InstanceInfo, type PendingInviteResult } from '@ensydo/kernel';
+  import {
+    noteInvited,
+    type InstanceInfo,
+    type MemberRole,
+    type PendingInviteResult,
+  } from '@ensydo/kernel';
   import * as api from '#lib/api.js';
   import { app } from '#lib/app.svelte.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
@@ -21,6 +26,7 @@
   let {
     listId,
     email,
+    role,
     discovery = true,
     phone = false,
     onsent,
@@ -30,6 +36,8 @@
   }: {
     listId: string;
     email: string;
+    /** (TZUZD20X) What they may do in the list once they join */
+    role?: MemberRole;
     /**
      * Without user discovery (yHxA385P) any address that isn't a contact or in a list with the
      * user gets this: one answer whether it has an account here or not.
@@ -68,7 +76,7 @@
 
   async function send() {
     // Now: the sheet may close before the edit's turn comes (n9VRKRnK).
-    const [id, to] = [listId, email];
+    const [id, to, as] = [listId, email, role];
     busy = true;
     error = null;
     try {
@@ -78,7 +86,7 @@
         // Only addresses noted here get the list's keys once their account is ready (cyy6scp7).
         await data.edit(() => noteInvited(data.engine(), id, to));
         await app.syncNow(); // the list must exist on the server first
-        sent = await api.invitePending(id, to);
+        sent = await api.invitePending(id, to, as);
       }
       if (!sent) mode = null;
       else {
@@ -99,7 +107,9 @@
               : m.share_already_member()
             : err instanceof Error && err.name === 'GroupFullError'
               ? m.groups_full()
-              : m.settings_offline();
+              : err instanceof api.LookOnlyUnsupportedError
+                ? m.share_look_unsupported()
+                : m.settings_offline();
     } finally {
       busy = false;
     }

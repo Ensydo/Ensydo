@@ -155,23 +155,28 @@ export class Selection {
     this.selectedId = id;
   }
 
+  /** One of a list only to look at (TZUZD20X): it opens, and is never selected to act on */
+  #looks = (id: string) => !!this.#ws.data.view.tasks.get(id)?.lookOnly;
+
   /** A task clicked: just it, or (with Ctrl/⌘ or Shift) added to the tasks selected. */
   pick = (id: string, e?: MouseEvent) => {
+    const looks = this.#looks(id);
     // Picking several with the keyboard's help: no tip on it (tips.svelte.ts).
     if (e?.shiftKey || e?.ctrlKey || e?.metaKey) tips.learned('pick-several');
-    if (e?.shiftKey) {
+    if (e?.shiftKey && !looks) {
       actionLabel('pick');
       const from = this.anchor ?? this.selectedId;
       // In the order shown: the rows on screen.
       const ids = [...new Set(rowIdsInOrder(document.querySelector('main') ?? document))];
       const [i, j] = [ids.indexOf(from ?? id), ids.indexOf(id)];
       this.picked.clear();
-      for (const x of ids.slice(Math.min(i, j), Math.max(i, j) + 1)) this.picked.add(x);
+      for (const x of ids.slice(Math.min(i, j), Math.max(i, j) + 1))
+        if (!this.#looks(x)) this.picked.add(x);
       if (i < 0) this.picked.add(id);
-    } else if (e?.ctrlKey || e?.metaKey || (this.picked.size && touchTap(e))) {
+    } else if (!looks && (e?.ctrlKey || e?.metaKey || (this.picked.size && touchTap(e)))) {
       actionLabel('pick');
-      if (!this.picked.size && this.selectedId && this.selectedId !== id)
-        this.picked.add(this.selectedId);
+      const open = this.selectedId;
+      if (!this.picked.size && open && open !== id && !this.#looks(open)) this.picked.add(open);
       if (this.picked.has(id)) this.picked.delete(id);
       else this.picked.add(id);
       this.anchor = id;
@@ -203,8 +208,8 @@ export class Selection {
       const onTitle = !!(e?.target as Element | null)?.closest?.('[data-testid=task-title]');
       // (A title with links is edited in the panel: there too only when it was clicked.)
       const beside = mouse && this.titleInRow;
-      this.titleFocus = mouse && !inRow && (!beside || onTitle) ? id : null;
-      this.rowTitleFocus = inRow && onTitle ? id : null;
+      this.titleFocus = !looks && mouse && !inRow && (!beside || onTitle) ? id : null;
+      this.rowTitleFocus = !looks && inRow && onTitle ? id : null;
       // (A field left behind, the panel's description say, lets go as on a click on empty space.)
       if (beside && !onTitle) (globalThis.document?.activeElement as HTMLElement | null)?.blur?.();
       return;
@@ -215,6 +220,7 @@ export class Selection {
 
   /** A long press on a touch screen selects the task (instead of the menu). */
   hold = (id: string) => {
+    if (this.#looks(id)) return;
     // Swiping selects too (by default), and acts at once (tips.svelte.ts).
     tips.slow('swipe');
     this.picked.add(id);
@@ -225,6 +231,7 @@ export class Selection {
 
   /** A swipe: starts a selection with the task, or adds it to / removes it from the one in progress. */
   swipePick = (id: string) => {
+    if (this.#looks(id)) return;
     if (this.picked.has(id)) this.picked.delete(id);
     else this.picked.add(id);
     this.anchor = id;

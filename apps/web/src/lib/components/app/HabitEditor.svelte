@@ -54,7 +54,7 @@
   import ListIcon from './ListIcon.svelte';
   import SharedFaces from './SharedFaces.svelte';
   import { doingWith } from '#lib/shared-with.js';
-  import { showsAreas, sidebarAreas, takesRoutine } from '#lib/areas.svelte.js';
+  import { showsAreas, targetAreas, takesRoutine } from '#lib/areas.svelte.js';
   import RoutineAmountPanel from './RoutineAmountPanel.svelte';
   import RoutineKindSwitch from './RoutineKindSwitch.svelte';
   import RoutineOftenPanel from './RoutineOftenPanel.svelte';
@@ -223,7 +223,7 @@
   /** People in a list other than the user who do routines there (agents and watchers left out) */
   const others = doingWith;
   /** The lists it can go in, under their areas (never an area as a place) */
-  const listGroups = $derived(sidebarAreas(lists));
+  const listGroups = $derived(targetAreas(lists));
   const listHeadings = $derived(showsAreas(listGroups));
   /** Whose check-ins count is only a question in a list shared with someone, for Do routines */
   const shared = $derived(inList && !!listId && others(listId).length > 0);

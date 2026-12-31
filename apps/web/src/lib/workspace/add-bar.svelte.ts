@@ -5,6 +5,8 @@ import { curveOf } from '#lib/motion/runtime/plan.js';
 import { tick, untrack } from 'svelte';
 import type NewTaskDraft from '#lib/components/app/NewTaskDraft.svelte';
 import type { Place } from '#lib/new-task.js';
+import { onlyLooks } from '#lib/areas.svelte.js';
+import { changeable } from '#lib/changeable.js';
 import type { DraftHandoff } from '#lib/kept-draft.svelte.js';
 import {
   imeMotion,
@@ -315,11 +317,26 @@ export class AddBar {
     // An area holds no tasks: a task added on its page goes to its first list (or the Inbox).
     const area = this.#ws.nav.list?.kind === 'area' ? this.#ws.nav.list : null;
     if (area && !how.listId)
-      how = { ...how, listId: this.#ws.model.sublists[0]?.id ?? this.#ws.data.view.inbox?.id };
+      how = {
+        ...how,
+        listId: this.#ws.model.sublists.find(changeable)?.id ?? this.#ws.data.view.inbox?.id,
+      };
     const { nav } = this.#ws;
+    // (TZUZD20X) A list that may only be looked at takes nothing new: it's written for the Inbox,
+    // in a card over the page (as I does).
+    const elsewhere = this.#onlyLooked(how.listId);
+    if (elsewhere) {
+      place = { section: null };
+      how = {
+        ...(how.kind ? { kind: how.kind } : {}),
+        listId: this.#ws.data.view.inbox?.id,
+        floating: true,
+        centered: true,
+      };
+    }
     // (1Gbh2nbZ) A notebook and the Notes view make only notes.
     const kind =
-      nav.notesOnly || (!!how.listId && nav.isNotebook(how.listId))
+      (nav.notesOnly && !elsewhere) || (!!how.listId && nav.isNotebook(how.listId))
         ? 'note'
         : (how.kind ?? this.#kind);
     // (S0eHUMHo) The notebook layout: no card, the note is made at once and opened beside the
@@ -334,6 +351,12 @@ export class AddBar {
     this.newCard = { ...place, ...card, ...(kind ? { kind } : {}), key: ++this.#newCardCount };
     addStep('card', { floating: !!how.floating, inbox: !!how.listId, beside: !!place.beside });
   };
+
+  /** Whether a new task for `listId` (null: the list shown) would go where one may only look */
+  #onlyLooked(listId?: string | null): boolean {
+    const id = listId ?? this.#ws.nav.list?.id;
+    return !!id && onlyLooks(id);
+  }
 
   /**
    * A note made at once as "New note <date>" and opened (addTask opens a note), its title
@@ -445,7 +468,8 @@ export class AddBar {
     const { config } = this.#ws.model;
     if (g.key === PINNED) return true;
     if (g.key === OVERDUE || g.key === EVENING) return false;
-    if (config.group === 'list') return this.#ws.data.view.lists.some((l) => l.id === g.key);
+    if (config.group === 'list')
+      return this.#ws.data.view.lists.some((l) => l.id === g.key && changeable(l));
     // The Notes view by when changed (GiCPzQ4c): a new note is this week's
     if (config.group === 'changed') return g.key === NOTES_WEEK;
     return config.group === 'none' || config.group === 'due';
@@ -633,6 +657,9 @@ export class AddBar {
   ) => {
     actionLabel('new');
     const { nav, model } = this.#ws;
+    // (Its card comes over the page, for the Inbox: nothing to scroll to.)
+    if (nav.list?.kind !== 'area' && this.#onlyLooked(listId))
+      return this.openNewCard({ section: null }, kind ? { kind } : {});
     // (S0eHUMHo) The notebook layout makes the note at once, opened in its sheet: no card to
     // scroll to, and the keyboard + primed stays for the sheet's title.
     if (nav.bookLayout)

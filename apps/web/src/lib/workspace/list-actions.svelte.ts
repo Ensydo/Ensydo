@@ -49,6 +49,7 @@ import {
 import * as api from '#lib/api.js';
 import { feedback } from '#lib/feedback.svelte.js';
 import { app } from '#lib/app.svelte.js';
+import { onlyLooks } from '#lib/areas.svelte.js';
 import { syncFlow } from '#lib/sync-flow.svelte.js';
 import { findShowcase, showcaseLists } from '#lib/showcase.js';
 import { touchOnly } from '#lib/pointer.js';
@@ -136,12 +137,12 @@ export class ListActions {
   };
 
   /**
-   * The list shown can get a new section: any but the Inbox (a place to sort from, not into) and
-   * an area (it holds lists).
+   * The list shown can get a new section: any but the Inbox (a place to sort from, not into), an
+   * area (it holds lists) and one that may only be looked at.
    */
   get canAddSection() {
     const list = this.#ws.nav.list;
-    return !!list && !list.inbox && list.kind !== 'area';
+    return !!list && !list.inbox && list.kind !== 'area' && !this.#ws.nav.lookOnly;
   }
 
   /**
@@ -881,16 +882,17 @@ export class ListActions {
     this.leaving = null;
     if (!l) return;
     const me = app.me?.id;
-    // (6p0xZrPZ) A routine this user only watches: off its Routines page, which stays shown; a
-    // viewer writes nothing there (no tasks to let go of)
-    const watched = app.spaces.find((s) => s.id === l.id)?.role === 'viewer';
+    // Where one may only look nothing is written (no tasks to let go of).
+    const looks = onlyLooks(l.id);
+    // (6p0xZrPZ) A routine this user only watches: off its Routines page, which stays shown
+    const watched = looks && l.forRoutine;
     const ids = new Set([l.id, ...sublistsDeep(this.#view, l.id).map((s) => s.id)]);
     const mine =
-      me && !watched
+      me && !looks
         ? [...this.#view.tasks.values()].filter((t) => ids.has(t.listId) && t.assignee === me)
         : [];
     // A list made for a routine (Leave routine) is no list shown either: the Routines page stays
-    if (watched || l.forRoutine) this.#ws.habits.openId = null;
+    if (l.forRoutine) this.#ws.habits.openId = null;
     else this.#ws.nav.show(this.#view.inbox?.id ?? '');
     try {
       if (mine.length) {

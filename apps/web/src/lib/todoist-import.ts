@@ -15,6 +15,7 @@ import {
   type Conflict,
   type Progress,
 } from './import';
+import { changeable } from '#lib/changeable.js';
 import type { View } from './tasks';
 import type { TodoistList } from './todoist';
 
@@ -45,10 +46,10 @@ export async function importTodoist(
   progress?: Progress,
 ): Promise<{ lists: number; tasks: number }> {
   // Not areas: an area and a list may have the same name (conflicts); nor lists made for a
-  // routine, which aren't lists to the user (List.forRoutine).
+  // routine, which aren't lists to the user (List.forRoutine), nor ones that may only be looked at.
   const byName = new Map(
     view.lists
-      .filter((l) => !l.inbox && l.kind !== 'area' && !l.forRoutine)
+      .filter((l) => !l.inbox && l.kind !== 'area' && changeable(l))
       .map((l) => [keyOf(l.name), l]),
   );
   let lastOrder = view.lists.at(-1)?.order ?? null;

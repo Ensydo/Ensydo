@@ -15,6 +15,7 @@ import Plus from '@lucide/svelte/icons/plus';
 import Settings from '@lucide/svelte/icons/settings';
 import Sunrise from '@lucide/svelte/icons/sunrise';
 import Undo2 from '@lucide/svelte/icons/undo-2';
+import { changeable } from '#lib/changeable.js';
 import { addDays, localDate, nextMonday } from '#lib/dates.js';
 import { m } from '#lib/i18n.js';
 import { PRIORITIES } from '#lib/priority.js';
@@ -45,10 +46,13 @@ export interface Command {
   run: () => void;
 }
 
-/** Commands that go with the open task (none without one, or for a note: it has no date). */
+/**
+ * Commands that go with the open task (none without one, for a note, which has no date, or for one
+ * that may only be looked at, TZUZD20X).
+ */
 export function taskCommands(ws: Workspace): Command[] {
   const task = ws.sel.selected;
-  if (!task || task.kind !== 'task' || ws.sel.picked.size > 1) return [];
+  if (!task || task.kind !== 'task' || task.lookOnly || ws.sel.picked.size > 1) return [];
   const menu = ws.act.taskMenu(task);
   const due = (days: number | 'monday'): Due => ({
     date: days === 'monday' ? nextMonday() : addDays(localDate(), days),
@@ -137,7 +141,7 @@ export function taskCommands(ws: Workspace): Command[] {
   ];
   // Every other list to move it to, found by typing (not listed while nothing is typed).
   for (const l of ws.data.view.lists)
-    if (l.id !== task.listId && !l.forRoutine)
+    if (l.id !== task.listId && changeable(l))
       list.push({
         id: `move-${l.id}`,
         label: `${m.move_to()} ${l.name || m.untitled()}`,

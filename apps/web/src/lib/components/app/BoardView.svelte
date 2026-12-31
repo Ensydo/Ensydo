@@ -68,7 +68,7 @@
       {/each}
     {:else}
       {#each drag.orderedBoardGroups as group (groupKey(group))}
-        {#if group.section}
+        {#if group.section && !nav.lookOnly}
           <SortableColumn
             id={group.section.id}
             index={drag.columnOrder.indexOf(group.section.id)}

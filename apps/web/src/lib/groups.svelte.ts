@@ -1,4 +1,4 @@
-import type { PendingInvite, Sharer, UserInfo } from '@ensydo/kernel';
+import type { MemberRole, PendingInvite, Sharer, UserInfo } from '@ensydo/kernel';
 import * as core from '@ensydo/kernel/groups';
 import type { Group, GroupInvitation, GroupRequest } from '@ensydo/kernel/groups';
 import * as api from './api';
@@ -141,9 +141,31 @@ export async function endGroup(group: Group) {
   await refreshGroups();
 }
 
-/** Shares an area or list with everyone in a group. */
-export async function shareWithGroup(view: View, list: List, group: Group) {
-  await core.shareWithGroup(sharer(), api.groups, view.lists, list, group);
+/** What a group's people may do in a list shared with it (TZUZD20X) */
+export const groupRole = (group: Group, listId: string): MemberRole =>
+  group.spaces.find((s) => s.id === listId)?.role ?? 'editor';
+
+/** Shares an area or list with everyone in a group, to change it or only look at it. */
+export async function shareWithGroup(view: View, list: List, group: Group, role?: MemberRole) {
+  try {
+    await core.shareWithGroup(sharer(), api.groups, view.lists, list, group, role);
+  } catch (err) {
+    if ((err as Error).message !== 'look_only_unsupported') throw err;
+    // Shared with the group already (from elsewhere), for changing: its role is set instead.
+    await refreshGroups();
+    const linked = groups.of(list.id).find((g) => g.id === group.id);
+    if (!linked) throw new api.LookOnlyUnsupportedError();
+    return setGroupRole(view, list, linked, 'viewer');
+  }
+  app.changed();
+  await refreshGroups();
+}
+
+/** (TZUZD20X) The list's owner says what a group may do in it: its people's role changes too. */
+export async function setGroupRole(view: View, list: List, group: Group, role: MemberRole) {
+  // Their lists inside it follow, the ones put away too.
+  const all = [...view.lists, ...view.archivedLists, ...view.trashedLists];
+  await core.setGroupRole(sharer(), api.groups, all, list.id, group, role);
   app.changed();
   await refreshGroups();
 }

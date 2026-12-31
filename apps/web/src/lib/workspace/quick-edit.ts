@@ -1,3 +1,4 @@
+import { changeable } from '#lib/changeable.js';
 import { addDays, nextMonday } from '#lib/dates.js';
 import { m } from '#lib/i18n.js';
 import { PRIORITIES } from '#lib/priority.js';
@@ -57,7 +58,7 @@ export function quickGroups(
       : {
           name: m.move_to(),
           options: lists
-            .filter((l) => !l.forRoutine)
+            .filter(changeable)
             .map((l) => ({ id: `l:${l.id}`, label: l.name || m.untitled() })),
         },
   ];

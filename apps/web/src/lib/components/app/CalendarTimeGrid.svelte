@@ -405,6 +405,7 @@
                   >
                     <span class="flex items-center gap-1.5 font-medium">
                       {#if cal.checks}<TaskCheckbox
+                          mark={b.task.lookOnly}
                           checked={ticked(b.task)}
                           onchange={(c) => void cal.act.toggle(b.task, c)}
                           class={cn('size-3.5', cal.taskCheck(b.task))}
@@ -424,7 +425,7 @@
                         class="truncate opacity-75"
                         >{cal.span({ start: b.start, end: endMin })}</span
                       >{/if}
-                    {#if !cal.phone}
+                    {#if !cal.phone && !b.task.lookOnly}
                       <span
                         class="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize"
                         aria-hidden="true"

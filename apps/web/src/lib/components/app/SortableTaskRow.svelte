@@ -75,6 +75,7 @@
   import { flushSync, onMount, untrack, type ComponentProps } from 'svelte';
   import SortableBinding from './SortableBinding.svelte';
   import TaskRow from './TaskRow.svelte';
+  import { m } from '#lib/i18n.js';
 
   /**
    * A TaskRow dragged as a whole, inside a DragDropProvider.
@@ -129,36 +130,46 @@
     if (live && node) waiting.delete(node);
   });
   const attrs = draggableAttrs(() => {});
+  /** In a list only to look at (TZUZD20X) it's no row to drag, nor a place to drop */
+  const fixed = $derived(!!rest.task.lookOnly);
 </script>
 
-{#if live}
-  <SortableBinding id={rest.task.id} {index} {group} {flip} onready={(s) => (sortable = s)} />
+{#if fixed}
+  <TaskRow {...rest} dragDisabled={m.drag_reason_look()} />
+{:else}
+  {@render draggable()}
 {/if}
-<TaskRow
-  {...rest}
-  sortable={{
-    attach: (el) => {
-      attrs(el);
-      if (node !== el) {
-        if (node) waiting.delete(node);
-        node = el;
-        if (!untrack(() => live)) waiting.set(el, wake);
-      }
-      return sortable?.attach(el);
-    },
-    get isDragging() {
-      return sortable?.isDragging ?? false;
-    },
-    get isDropping() {
-      return sortable?.isDropping ?? false;
-    },
-    moved: () => {
-      const t = sortable?.sortable.manager?.dragOperation.transform;
-      return t ? Math.hypot(t.x, t.y) : 0;
-    },
-    // A long press held still opens the task's menu: then it isn't a drag.
-    cancel: () => {
-      if (sortable?.isDragging) sortable.sortable.manager?.actions.stop({ canceled: true });
-    },
-  }}
-/>
+
+{#snippet draggable()}
+  {#if live}
+    <SortableBinding id={rest.task.id} {index} {group} {flip} onready={(s) => (sortable = s)} />
+  {/if}
+  <TaskRow
+    {...rest}
+    sortable={{
+      attach: (el) => {
+        attrs(el);
+        if (node !== el) {
+          if (node) waiting.delete(node);
+          node = el;
+          if (!untrack(() => live)) waiting.set(el, wake);
+        }
+        return sortable?.attach(el);
+      },
+      get isDragging() {
+        return sortable?.isDragging ?? false;
+      },
+      get isDropping() {
+        return sortable?.isDropping ?? false;
+      },
+      moved: () => {
+        const t = sortable?.sortable.manager?.dragOperation.transform;
+        return t ? Math.hypot(t.x, t.y) : 0;
+      },
+      // A long press held still opens the task's menu: then it isn't a drag.
+      cancel: () => {
+        if (sortable?.isDragging) sortable.sortable.manager?.actions.stop({ canceled: true });
+      },
+    }}
+  />
+{/snippet}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HttpError, RecordTooLargeError } from '@ensydo/kernel';
+import { HttpError, LookOnlyError, RecordTooLargeError } from '@ensydo/kernel';
 
 const app = vi.hoisted(() => ({ changed: vi.fn(), engine: { id: 'engine' } as unknown }));
 const feedback = vi.hoisted(() => ({ warn: vi.fn(), clear: vi.fn() }));
@@ -73,6 +73,20 @@ describe('LocalData.edit', () => {
     expect(feedback.warn).toHaveBeenCalledWith(expect.objectContaining({ key: 'save' }));
     expect(await data.edit(async () => 'next')).toBe('next');
     expect(log).toEqual(['read', 'changed']);
+  });
+
+  it('says a list can only be looked at, and resolves to undefined (TZUZD20X)', async () => {
+    const { data, log } = setUp();
+    const refused = await data.edit(async () => {
+      throw new LookOnlyError();
+    });
+    expect(refused).toBeUndefined();
+    expect(feedback.warn).toHaveBeenCalledWith({
+      key: 'save',
+      message: "Your last change wasn't saved.",
+      detail: 'You can look at this list, not change it.',
+    });
+    expect(log).toEqual([]);
   });
 
   it('says a file that failed to go up, still announces the change, and resolves', async () => {

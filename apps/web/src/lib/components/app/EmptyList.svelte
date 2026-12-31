@@ -36,23 +36,27 @@
   {#if list?.kind === 'area'}
     <!-- An area holds lists, not tasks: its first list is made here. -->
     <p class="text-row font-semibold" data-testid="empty-area">{m.area_lists_empty()}</p>
-    <Button
-      size="sm"
-      onclick={() => {
-        lists.creatingIn = list.id;
-        lists.creating = true;
-      }}
-      data-testid="empty-area-new-list"
-    >
-      <Plus />{m.area_new_list()}
-    </Button>
+    {#if !nav.lookOnly}
+      <Button
+        size="sm"
+        onclick={() => {
+          lists.creatingIn = list.id;
+          lists.creating = true;
+        }}
+        data-testid="empty-area-new-list"
+      >
+        <Plus />{m.area_new_list()}
+      </Button>
+    {/if}
   {:else if guiding}
     {#await import('./EmptyGuide.svelte') then G}<G.default onnew={newTask} />{/await}
   {:else}
     <p class="text-row font-semibold">
       {list?.inbox ? m.empty_list_inbox() : nav.notebook ? m.empty_notes() : m.empty_list()}
     </p>
-    {#if shell.phone}
+    {#if nav.lookOnly}
+      <!-- Only to look at (TZUZD20X): nothing can be added here. -->
+    {:else if shell.phone}
       <!-- The + below is the way to add: this only points at it. -->
       <p class="text-muted-foreground -mt-2 max-w-sm text-sm text-balance" data-testid="empty-plus">
         {nav.notebook ? m.empty_plus_note() : m.empty_plus_any()}
