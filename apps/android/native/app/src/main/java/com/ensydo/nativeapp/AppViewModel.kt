@@ -627,6 +627,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // A deleted comment's or a removed calendar's Undo restores it (comments.rs, the
         // calendar feature: the shell's toast).
         if (t.restore.isNotEmpty()) {
+            if (t.kind == "commentDeleted") commentChanges.restoring(t)
             d.send { event(t.call, "restore").put("now", at).put("id", t.restore).apply { if (t.line.isNotEmpty()) put("line", t.line) }.putWritten(t.on, t.at, t.was) }
             return
         }
@@ -4379,6 +4380,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         draftQueue.flush()
         _commentDrafts.value = emptyMap()
         _commentEdits.value = emptyMap()
+        commentChanges.clear()
         // An open editor goes too: its draft names the account's lists, tags and people.
         routineEditor.close()
         filterEditor.close()
@@ -4481,12 +4483,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         if (undone != null) {
                             _undo.value = undone
                             undoing = null
+                        } else if (note.comment != null) {
+                            commentFailed(note.comment, note.error)
                         } else if (editDidNotFit(note.call, note.error)) {
                             _undo.value = UndoToast(undo = 0, kind = "notSavedFull", count = 0, call = note.call, note = true)
-                        } else if (note.error == COMMENT_GONE) {
-                            // @feature:comments.reply-edit-delete
-                            // In place of "Comment deleted", which it wasn't.
-                            _undo.value = UndoToast(undo = 0, kind = "commentGone", count = 0, call = note.call, note = true)
                         }
                         if (note.call == "sync") {
                             syncDone(false)
@@ -6277,18 +6277,34 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** Saves the user's own [comment] on task [taskId] as [body] (`comments.edit`); [was]: what it said as the edit began, so what came into it since stays. */
     // @feature:comments.reply-edit-delete
     fun editComment(taskId: String, comment: CardComment, body: String, was: String) {
-        if (unlockedAs == null) return
         val at = now()
-        driver?.send { event("comments", "edit").put("now", at).put("id", comment.id).put("body", body).put("was", was).putWritten(taskId, comment.at) }
+        commentChanges.saving(comment.id, CommentEdit(body, was, taskId, comment.at))
+        val sent = unlockedAs != null && driver?.send { event("comments", "edit").put("now", at).put("id", comment.id).put("body", body).put("was", was).putWritten(taskId, comment.at) } == true
+        // (Kept screens show before the account is open.)
+        if (!sent) commentFailed(CommentChange(comment.id, "edit"), "not_open")
+    }
+
+    /** The edits and Undos of comments on their way to the core. */
+    private val commentChanges = CommentChanges()
+
+    /** A comment's edit, delete or Undo failed: that's said, an edit's text is back in its editor, an Undo stays offered. */
+    // @feature:comments.reply-edit-delete
+    private fun commentFailed(of: CommentChange, error: String) {
+        val failed = commentChanges.failed(of, error)
+        _undo.value = failed.toast
+        // (Not over one begun since.)
+        failed.edit?.let { edit -> _commentEdits.update { if (of.id in it) it else it + (of.id to edit) } }
     }
 
     /** Deletes the user's own [comment] on task [taskId] (`comments.delete`), with the web's toast; its Undo restores it. */
     // @feature:comments.reply-edit-delete
     fun deleteComment(taskId: String, comment: CardComment) {
-        if (unlockedAs == null) return
         val at = now()
-        driver?.send { event("comments", "delete").put("now", at).put("id", comment.id).putWritten(taskId, comment.at, comment.body) }
+        // First: the core's answer may come at once.
         _undo.value = UndoToast(undo = 0, kind = "commentDeleted", count = 1, call = "comments", restore = comment.id, on = taskId, at = comment.at, was = comment.body)
+        val sent = unlockedAs != null && driver?.send { event("comments", "delete").put("now", at).put("id", comment.id).putWritten(taskId, comment.at, comment.body) } == true
+        // (Kept screens show before the account is open.)
+        if (!sent) commentFailed(CommentChange(comment.id, "delete"), "not_open")
     }
 
     /** Removes external calendar [id] (the calendar feature's `remove`), with the web's toast; its Undo puts it back. */

@@ -23,6 +23,7 @@ class FullDeviceTest {
         assertEquals(true, told("""{"call":"write","id":"t1"}""", full))
         assertEquals(true, told("""{"call":"batch","ids":[]}""", full))
         assertEquals(true, told("""{"call":"lists","ids":[]}""", full))
+        assertEquals(true, told("""{"call":"comment","id":"c1","change":"edit"}""", full))
         // It tries again by itself.
         assertEquals(false, told("""{"call":"sync"}""", full))
         // Some other failure: nothing about room.
