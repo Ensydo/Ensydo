@@ -23,12 +23,12 @@ export const KINDS = {
    */
   layoutException: [/\banimateLayout\(/g, /\.(ts|svelte)$/],
   /**
-   * Svelte transitions and animate: directives (the runtime's own aside: `motionIn`/`motionOut`, and
-   * folds.svelte.ts's `foldBlock`, `foldTogether`, `noticeMotion`, `lineMotion`, which play through
-   * `foldAround` on the runtime)
+   * Svelte transitions and animate: directives (the runtime's own aside: `motionIn`, `motionOut` and
+   * `motionOutGlobal`, and folds.svelte.ts's `foldBlock`, `foldTogether`, `noticeMotion`,
+   * `lineMotion`, which play through `foldAround` on the runtime)
    */
   svelteTransition: [
-    /\s(transition|in|out|animate):(?!(motionIn|motionOut|foldBlock|foldTogether|noticeMotion|lineMotion)\b)[a-zA-Z]/g,
+    /\s(transition|in|out|animate):(?!(motionIn|motionOut|motionOutGlobal|foldBlock|foldTogether|noticeMotion|lineMotion)\b)[a-zA-Z]/g,
     /\.svelte$/,
   ],
   /** tw-animate-css classes (bits-ui menus and dialogs) */
@@ -97,7 +97,7 @@ const DECLARED_TRANSITIONS: Record<string, Record<string, string>> = {
 };
 /** What a wrapper must call to count as on the runtime */
 const RUNTIME_CALL =
-  /\b(motionIn|motionOut|coverOut|taskMotion|play|playMotion|uncover|foldAround|foldBlock|coverRow|revealRow|clipFade|slideBy)\(/;
+  /\b(motionIn|motionOut|motionOutGlobal|coverOut|taskMotion|play|playMotion|uncover|foldAround|foldBlock|coverRow|revealRow|clipFade|slideBy)\(/;
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

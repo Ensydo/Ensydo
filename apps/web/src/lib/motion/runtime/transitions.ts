@@ -10,6 +10,7 @@
 import { slowed } from '../../animation-speed';
 import { rootNumber } from '../../root-style';
 import { MOTION, reducedMotion } from '../tokens';
+import { appLeaves } from './app-leaves';
 import { CURVES, REST, type Curve, type Frame, type Track } from './plan';
 import { ownerOf, play, type Target } from './play';
 
@@ -202,3 +203,10 @@ export const motionIn = (node: Element, p: MotionParams) => run(node, 'in', p);
 
 /** `out:motionOut={{ preset: preset('pop', { side }) }}` */
 export const motionOut = (node: Element, p: MotionParams) => run(node, 'out', p);
+
+/**
+ * `motionOut` for what goes with the page around it too (`out:motionOutGlobal|global={…}`): when
+ * that's the whole app, at once (app-leaves.ts). A dialog over the app keeps its own fade.
+ */
+export const motionOutGlobal = (node: Element, p: MotionParams) =>
+  appLeaves() ? { duration: 0 } : motionOut(node, p);

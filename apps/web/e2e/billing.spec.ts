@@ -389,6 +389,33 @@ test.describe('with billing', () => {
     });
   });
 
+  // @feature:onboarding.local-mode @feature:onboarding.start-choice
+  test('sync flow: Back and Get started right away open a new app, not the one left (AGvzrtMO)', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByTestId('start-create').click();
+    await expect(page.getByTestId('sync-start')).toBeVisible();
+    await expect(page.getByTestId('list')).toHaveText([/Inbox/]);
+    // (The app's first moments over: the panel then goes without a motion anyway.)
+    await expect(page.locator('html')).not.toHaveAttribute('data-tool-switch');
+    // Get started, tapped in the frame the start screen is back
+    await page.evaluate(() => {
+      const old = document.querySelector('[aria-label="Sidebar"]')!;
+      const look = () => {
+        const go = document.querySelector<HTMLElement>('[data-testid="start-go"]');
+        if (!go) return requestAnimationFrame(look);
+        document.documentElement.dataset.left = String(old.isConnected);
+        go.click();
+      };
+      look();
+    });
+    await page.goBack();
+    await expect(page.locator('html')).toHaveAttribute('data-left', 'false');
+    await addTask(page, 'In the new Inbox');
+    await expect(tasks(page)).toHaveText([/In the new Inbox/]);
+  });
+
   test('sync flow ways in: the start screen, Share in local mode, the website link (gFiOFrVt)', async ({
     page,
   }) => {
