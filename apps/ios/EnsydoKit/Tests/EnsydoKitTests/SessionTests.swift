@@ -2106,6 +2106,67 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:board.column-width
+  @Test func aBoardsColumnsAreAsWideAsChosen() async throws {
+    let s = try await started()
+    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let home = try #require(await s.createList("Home"))
+    s.setLayout(home, to: "board")
+    let page = Listing(home, s.hub, kept: kept)
+    // As the page's `.task(id:)` does it, until its options are as wanted.
+    func options(_ page: Listing<ListScreen>, _ wanted: (ListOptions) -> Bool) async throws
+      -> ListOptions
+    {
+      let run = Task { await page.run() }
+      await until { page.shown.model.map { $0.isBoard && wanted($0.options) } == true }
+      run.cancel()
+      await run.value
+      return try #require(page.shown.model?.options)
+    }
+    var o = try await options(page) { _ in true }
+    #expect(page.columnWidth(o) == 320)
+
+    // While it's held only the columns move, and no further than they can.
+    let before = page.look
+    page.dragColumnWidth(5000)
+    #expect(page.columnWidth(o) == 640 && page.look == before)
+    page.dragColumnWidth(440)
+    page.keepColumnWidth()
+    #expect(page.columnWidth(o) == 440 && page.look != before)
+    o = try await options(page) { $0.columnWidth == 440 }
+    #expect(o.columnWidth == 440 && o.changed == ["columnWidth"])
+    #expect(Listing(home, s.hub, kept: kept).look == page.look)
+
+    // Another board's is its own, until it's said for new lists.
+    let work = try #require(await s.createList("Work"))
+    s.setLayout(work, to: "board")
+    let other = Listing(work, s.hub, kept: kept)
+    #expect(try await options(other) { _ in true }.columnWidth == 320)
+    page.useForNewLists()
+    #expect(try await options(other) { $0.columnWidth == 440 }.columnWidth == 440)
+    page.dragColumnWidth(240)
+    page.keepColumnWidth()
+    #expect(try await options(page) { $0.columnWidth == 240 }.changed == ["columnWidth"])
+    page.reset()
+    #expect(try await options(page) { $0.columnWidth == 440 }.changed == [])
+
+    // Today's: the board has it, the page under it isn't another one for it.
+    let today = Listing(today: s.hub, kept: kept)
+    today.isBoard = true
+    let rows = today.look.json
+    today.dragColumnWidth(280)
+    today.keepColumnWidth()
+    #expect(today.look.json == rows && today.look.isChosen)
+    let run = Task { await today.run() }
+    await until { today.board?.options.columnWidth == 280 }
+    #expect(today.board?.options.columnWidth == 280)
+    run.cancel()
+    await run.value
+    today.reset()
+    #expect(!today.look.isChosen)
+    #expect(s.problem == nil)
+  }
+
   // @feature:views.options
   @Test func todayAndUpcomingAreShownAsThisDeviceChose() async throws {
     let s = try await started()
