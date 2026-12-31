@@ -31,6 +31,7 @@ nonisolated extension TourTests {
     app.terminate()
     app.start()
     XCTAssert(offer.waitForExistence(timeout: 30), "the crash isn't said")
+    offer.rest()
     offer.swipeDown()
     XCTAssert(offer.waitForNonExistence(timeout: 5), "the card can't be swiped away")
   }
