@@ -239,6 +239,7 @@ fn a_view_with_tasks_without_orders_is_sorted_and_does_not_panic() {
         me: Some("me"),
         watched: &watched,
         owners: &ListOwners::default(),
+        german: false,
     };
     for seed in 1..=20u64 {
         let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);

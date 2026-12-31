@@ -2560,6 +2560,7 @@ async fn view_of<St: StorageAdapter, T: Transport, Sh: Shell>(
             me: None,
             watched: &watched,
             owners: &owners,
+            german: false,
         },
     ))
 }
@@ -3374,6 +3375,7 @@ mod tests {
                 me: None,
                 watched: &watched,
                 owners: &crate::view::ListOwners::default(),
+                german: false,
             },
         )
     }

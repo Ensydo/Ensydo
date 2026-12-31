@@ -877,6 +877,7 @@ fn an_added_at_given_to_attach_is_the_entrys_and_the_cards() {
                 me: Some(USER),
                 watched: &watched,
                 owners: &ListOwners::default(),
+                german: false,
             },
         );
         let cx = ensydo_core::screens::Cx {
@@ -2216,6 +2217,7 @@ fn search_finds_a_word_of_the_text_afterwards() {
                 me: Some(USER),
                 watched: &watched,
                 owners: &ListOwners::default(),
+                german: false,
             },
         );
         let cx = Cx {

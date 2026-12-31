@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use super::comments::comments_of;
 use super::gone::{changes_here, find_item, id_here, item_here, went};
 use super::habits;
+use super::shopping;
 use super::write::{
     fresh, key_id_for, list_there, pruned, update_entries, update_entries_with, update_fields,
     update_fields_many, update_fields_typed, update_many_once,
@@ -111,13 +112,31 @@ pub async fn create_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         Some(id) => id,
         None => new_id(&mut ShellRandom(&engine.shell)),
     };
+    let placed = shopping::placed(engine, list_id, values).await?;
+    let values = placed.as_ref().map_or(values, |p| &p.values);
     let payload = item_payload(engine.personal_space(), values, &engine.now());
     let r = RecordRef {
         space_id: list_id.to_owned(),
         id: id.clone(),
         key_id: key_id_for(engine, list_id).await?,
     };
-    engine.write(&r, |_| Ok(payload.clone())).await?;
+    let Some(placed) = placed.as_ref().filter(|p| !p.sections.is_empty()) else {
+        engine.write(&r, |_| Ok(payload.clone())).await?;
+        return Ok(id);
+    };
+    // A shopping list's group that wasn't there yet, in the same write.
+    let mut refs: Vec<RecordRef> = placed.sections.iter().map(|(r, _)| r.clone()).collect();
+    refs.push(r);
+    let write = |cur: Option<&Obj>, r: &RecordRef| {
+        let section = placed.sections.iter().find(|(s, _)| s.id == r.id);
+        Ok(match (cur, section) {
+            // Made meanwhile, by another device with the same ID.
+            (Some(cur), Some(_)) => cur.clone(),
+            (None, Some((_, section))) => section.clone(),
+            (_, None) => payload.clone(),
+        })
+    };
+    engine.write_many(&refs, write, true).await?;
     Ok(id)
 }
 
@@ -173,6 +192,7 @@ pub async fn update_items<St: StorageAdapter, T: Transport, Sh: Shell>(
     updates: Vec<Update>,
     along: bool,
 ) -> Result<()> {
+    let moves = shopping::moves_in(engine, &updates).await?;
     let updates = if along {
         with_subtasks_along(engine, updates).await?
     } else {
@@ -182,7 +202,9 @@ pub async fn update_items<St: StorageAdapter, T: Transport, Sh: Shell>(
         .into_iter()
         .map(|(id, changes)| (id, stored_values(&changes)))
         .collect();
-    update_fields_many(engine, "item", updates).await
+    update_fields_many(engine, "item", updates).await?;
+    shopping::learn_moves(engine, &moves).await;
+    Ok(())
 }
 
 /// `AlongTask`: what [`subtasks_along`] reads of a task (`section` `None` where it's one the
@@ -490,6 +512,7 @@ pub async fn move_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         return Err(e);
     }
     copies.finish(engine).await?;
+    shopping::moved_into(engine, list_id).await;
     Ok(copy)
 }
 
@@ -1700,6 +1723,9 @@ async fn move_with<St: StorageAdapter, T: Transport, Sh: Shell>(
         }
     }
     copies.finish(engine).await?;
+    if noted(ids) && parent.is_none() {
+        shopping::moved_into(engine, list_id).await;
+    }
     Ok(pairs.into_iter().next().map(|(_, copy)| copy))
 }
 

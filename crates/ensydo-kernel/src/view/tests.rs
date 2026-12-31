@@ -385,6 +385,7 @@ fn the_indexed_build_is_the_old_one() {
                 me,
                 watched: &watched,
                 owners: &owners,
+                german: false,
             };
             let records: Vec<&Record> = b.ids().filter_map(|id| b.get(id)).collect();
             let old = reference::build(&records, &options);
@@ -490,6 +491,7 @@ fn the_patched_view_is_the_view_built_at_once() {
                 me: me.or(guess.as_deref()),
                 watched: &watched,
                 owners: &owners,
+                german: false,
             };
             let before = b.view().clone();
             let delta = b.update(&options);
@@ -572,6 +574,7 @@ fn breaking_a_loop_moves_the_task_that_was_on_top() {
         me: None,
         watched: &watched,
         owners: &ListOwners::default(),
+        german: false,
     };
     let mut b = ViewBuilder::new();
     // a → b → c → a: a, the smallest, is on top.
@@ -605,6 +608,7 @@ fn a_tree_that_loops_and_unloops_patches_as_built() {
         me: None,
         watched: &watched,
         owners: &ListOwners::default(),
+        german: false,
     };
     let ids = ["a", "b", "c", "d"];
     for seed in 0..200 {
@@ -653,6 +657,7 @@ fn compacts_a_task_to_what_the_view_reads() {
             me: None,
             watched: &IndexMap::new(),
             owners: &ListOwners::default(),
+            german: false,
         });
         b.view().tasks.get("r").cloned()
     };

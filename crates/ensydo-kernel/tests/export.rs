@@ -36,6 +36,7 @@ fn view_of(f: &Value, more: &[Value]) -> ViewData {
             me: None,
             watched: &watched,
             owners: &ListOwners::default(),
+            german: false,
         },
     )
 }

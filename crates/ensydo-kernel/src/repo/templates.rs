@@ -11,6 +11,7 @@ use super::calendars::create_personal;
 use super::items::{copied_fields, create_item};
 use super::lists::{create_list, create_section, update_list};
 use super::marks::set_list_layout;
+use super::shopping;
 use super::write::update_fields;
 use super::{Result, fail, fields_of, str_field, truthy, type_of};
 use crate::dates::{days_from_civil, iso_date};
@@ -173,7 +174,7 @@ fn content_of(records: &[LocalRecord], list_id: &str, today: &str) -> Result<Obj
         .iter()
         .filter_map(|r| {
             let f = fields_of(live_of(r, "section")?);
-            Some(json!({ "id": r.id, "name": f.get("name"), "order": f.get("order") }))
+            Some(section_content(&r.id, f))
         })
         .collect();
     let known: BTreeSet<&str> = sections
@@ -232,9 +233,22 @@ fn content_of(records: &[LocalRecord], list_id: &str, today: &str) -> Result<Obj
             out.insert(name.into(), v.clone());
         }
     }
+    let shopping = shopping::copied(l);
+    if !shopping.is_empty() {
+        out.insert("shopping".into(), Value::Object(shopping));
+    }
     out.insert("sections".into(), Value::Array(sections));
     out.insert("tasks".into(), Value::Array(tasks));
     Ok(out)
+}
+
+/// A section as a template has it.
+fn section_content(id: &str, f: &Obj) -> Value {
+    let mut s = json!({ "id": id, "name": f.get("name"), "order": f.get("order") });
+    if let (Some(group), Some(s)) = (str_field(f, "group"), s.as_object_mut()) {
+        s.insert("group".into(), json!(group));
+    }
+    s
 }
 
 /// `listContent`: a list as a template: its look, sections and open tasks and notes (completed
@@ -298,6 +312,9 @@ pub async fn create_list_from<St: StorageAdapter, T: Transport, Sh: Shell>(
             "order".into(),
             s.get("order").cloned().unwrap_or(Value::Null),
         );
+        if let Some(group) = s.get("group") {
+            v.insert("group".into(), group.clone());
+        }
         let id = create_section(engine, &list_id, &v, None).await?;
         if let Some(old) = s.get("id").and_then(Value::as_str) {
             section_ids.insert(old.to_owned(), id);
@@ -349,6 +366,10 @@ pub async fn create_list_from<St: StorageAdapter, T: Transport, Sh: Shell>(
             }
         }
         pending = later;
+    }
+    // Last, so that everything stays where it was.
+    if let Some(shopping) = content.get("shopping").and_then(Value::as_object) {
+        update_list(engine, &list_id, shopping::pasted(shopping, &section_ids)).await?;
     }
     Ok(list_id)
 }
