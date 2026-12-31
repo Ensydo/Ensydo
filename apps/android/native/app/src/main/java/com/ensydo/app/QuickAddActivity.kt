@@ -45,6 +45,7 @@ import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.capture.QuickAdds
 import com.ensydo.nativeapp.lock.AppLock
 import com.ensydo.nativeapp.ui.LegacyLanguage
+import com.ensydo.nativeapp.widget.GlancePlace
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
@@ -52,7 +53,7 @@ import kotlin.math.sin
 
 /**
  * Quick add over whatever is on screen: a card at the bottom with the keyboard
- * up, the app doesn't open. A title, always the Inbox: dates, "~list", #tags and !priorities are
+ * up, the app doesn't open. A title, for the Inbox (from a list widget's + for its place): dates, "~list", #tags and !priorities are
  * typed (the core reads them as it saves it, [QuickAdds]), everything else is "Open in app".
  * Shared or selected text also shows its link and description.
  *
@@ -331,7 +332,8 @@ class QuickAddActivity : Activity() {
         stopListening()
         saving = true
         updateSave()
-        QuickAdds.save(this, t, body.text.toString().trim(), link, id) { kept -> runOnUiThread { saved(kept) } }
+        val place = GlancePlace.of(intent.getStringExtra(OldIntents.PLACE))
+        QuickAdds.save(this, t, body.text.toString().trim(), link, id, place?.list.orEmpty(), place?.start().orEmpty()) { kept -> runOnUiThread { saved(kept) } }
     }
 
     /** Kept on the phone: the card goes. Not kept: it says so and stays, with what was typed. */
@@ -364,7 +366,7 @@ class QuickAddActivity : Activity() {
                 .putExtra(Intent.EXTRA_SUBJECT, text())
                 .putExtra(Intent.EXTRA_TEXT, "$link\n\n$more".trim())
         } else {
-            i.putExtra(OldIntents.DRAFT, title.text.toString())
+            i.putExtra(OldIntents.DRAFT, title.text.toString()).putExtra(OldIntents.PLACE, intent.getStringExtra(OldIntents.PLACE))
         }
         val km = getSystemService(KeyguardManager::class.java)
         if (km != null && km.isKeyguardLocked) {
