@@ -1513,7 +1513,7 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:sections.manage
   // TRIAL, never to land: which touches on a link in a card's title bring its menu.
   @MainActor func testLinkTaps() {
-    let app = launch("-demo", "YES", "-add", "[How to stop a dripping tap](http://localhost:1/)")
+    let app = launch("-demo", "YES", "-addlink", "YES")
     let add = app.buttons["add it"]
     see(add, "the new task")
     look(1)

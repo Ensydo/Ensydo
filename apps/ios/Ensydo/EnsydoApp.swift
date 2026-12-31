@@ -209,7 +209,8 @@ enum Launch {
   /// `-when main`, `-when repeats`: that card with a page of its When sheet (`WhenPage`).
   static let when = UserDefaults.standard.string(forKey: "when")
   /// `-add "Buy milk tomorrow"`: a new task being typed.
-  static let add = UserDefaults.standard.string(forKey: "add")
+  static let add = UserDefaults.standard.bool(forKey: "addlink")
+    ? "[How to stop a dripping tap](http://localhost:1/)" : UserDefaults.standard.string(forKey: "add")
   /// `-tab search -search "web"`: with that typed.
   static let search = UserDefaults.standard.string(forKey: "search")
 
