@@ -469,7 +469,6 @@ struct TaskCardView: View {
         .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .keyboardShortcut(.cancelAction)
     .accessibilityLabel("Close")
     .accessibilityIdentifier("close beside")
     .padding(6)

@@ -284,14 +284,21 @@ struct BrowseView: View {
       tile(
         String(localized: "Routines"), .routines, line: tiles.shown.model.map(Self.today) ?? " ",
         on: ways.shows(.routines)
-      ) { ways.choose(tab: .routines) }
+      ) {
+        // Open already, it doesn't come on screen anew.
+        if ways.shows(.routines) { session.guide.went() }
+        ways.choose(tab: .routines)
+      }
       .accessibilityIdentifier("routines")
       // In one column it's the tab bar's.
       .guideMark(.routines, used: paper == nil)
       tile(
         String(localized: "Calendar"), .calendar, line: Self.next(tiles.shown.model),
         after: next.map { ", " + Words.time($0.time) }, on: ways.shows(.calendar)
-      ) { ways.choose(.calendar) }
+      ) {
+        if ways.shows(.calendar) { session.guide.went() }
+        ways.choose(.calendar)
+      }
       .accessibilityIdentifier("calendar")
       .guideMark(.calendar)
     }
@@ -324,6 +331,7 @@ struct BrowseView: View {
               title
               says
             }
+            Spacer(minLength: 0)
           }
           .padding(.horizontal, 12)
         } else {
