@@ -54,6 +54,7 @@ export const MERGE_STRATEGIES: Record<FieldPayload['type'], Record<string, Strat
     assignedBy: 'lww',
     completedBy: 'lww',
     occurrence: 'lww',
+    importedFrom: 'lww',
   },
   section: { name: 'lww', order: 'lww', deletedAt: 'lww' },
   settings: {

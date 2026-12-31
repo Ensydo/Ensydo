@@ -1879,7 +1879,7 @@ async fn change_item_once<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// far. Removed checklist lines stay behind.
 #[must_use]
 pub fn copied_fields(f: &Obj) -> Obj {
-    const LEFT: [&str; 13] = [
+    const LEFT: [&str; 14] = [
         "completedAt",
         "completedBy",
         "cancelled",
@@ -1893,6 +1893,7 @@ pub fn copied_fields(f: &Obj) -> Obj {
         "pinnedAt",
         "occurrence",
         "due",
+        "importedFrom",
     ];
     let mut out: Obj = f
         .iter()

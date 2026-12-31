@@ -24,6 +24,7 @@ mod moved_in;
 mod recovery_key;
 mod storage_key;
 mod tag_rename;
+mod takeout;
 mod way_back;
 pub use ago::how_long_ago;
 pub use faults::{Fault, last_fault, watch_faults};
@@ -35,6 +36,10 @@ pub use meaning::{Meaning, MeaningError, MeaningState, ModelDownload, Round};
 pub use moved_in::{MoveIn, MovedRows, OldKeys, OldStorageKey, old_storage_key};
 pub use recovery_key::same_recovery_key;
 pub use storage_key::{KeyError, new_storage_key};
+pub use takeout::{
+    ZipFileEntry, ZipPlace, is_keep_note, zip_data_place, zip_files, zip_head_place,
+    zip_list_place, zip_tail,
+};
 pub use way_back::{
     CameBack, WayBackOwner, come_back_with_login, come_back_with_recovery_key, way_back_owner,
 };
