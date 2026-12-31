@@ -17,7 +17,7 @@ import {
 } from '#lib/arrange.js';
 import { lightPlugins } from '#lib/dnd.js';
 import { tick as buzz } from '#lib/haptics.js';
-import { dayLabel } from '#lib/dates.js';
+import { dayInText, dayLabel } from '#lib/dates.js';
 import { m } from '#lib/i18n.js';
 import { priority as priorityOf } from '#lib/priority.js';
 import { plainTitle } from '#lib/links.js';
@@ -1105,7 +1105,7 @@ export class Drag {
       await ws.act.change(task.id, changes);
       const day = date === null ? '' : dayLabel(date, today);
       return undoable(
-        date === null ? m.drop_no_date() : m.drop_day({ day }),
+        date === null ? m.drop_no_date() : m.drop_day({ day: dayInText(date, today) }),
         () => ws.act.change(task.id, was),
         date === null ? {} : { short: m.undo_moved(), line: day },
       );

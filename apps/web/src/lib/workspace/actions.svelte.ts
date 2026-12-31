@@ -43,7 +43,7 @@ import { feedback } from '#lib/feedback.svelte.js';
 import { app } from '#lib/app.svelte.js';
 import { wanted } from '#lib/rows-window.svelte.js';
 import { formatSize } from '#lib/attachments.js';
-import { dayLabel, dueLabel } from '#lib/dates.js';
+import { dayInText, dueLabel } from '#lib/dates.js';
 import { m } from '#lib/i18n.js';
 import {
   checkPauseMs,
@@ -1226,7 +1226,7 @@ export class TaskActions {
     }));
     for (const t of tasks) markMoving(t.id, QUICK_MARK_MS);
     await this.#ws.data.updateItems(updates);
-    const day = dayLabel(date, today);
+    const day = dayInText(date, today);
     const back = await putBack(
       this.#engine(),
       tasks.map((t) => ({

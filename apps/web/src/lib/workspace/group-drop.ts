@@ -1,6 +1,6 @@
 import type { ItemValues } from '@ensydo/kernel';
 import { EVENING, OVERDUE, PINNED, groupOf, type ViewConfig } from '#lib/arrange.js';
-import { addDays, dayLabel } from '#lib/dates.js';
+import { addDays, dayInText, dayLabel } from '#lib/dates.js';
 import { m } from '#lib/i18n.js';
 import { priority as priorityOf } from '#lib/priority.js';
 import { tagKey, whenOf, type Task } from '#lib/tasks.js';
@@ -67,7 +67,7 @@ export function groupChanges(
   // Out of Overdue (other than onto a day): it's today's now, or it would go straight back.
   if (from === OVERDUE && group !== 'due' && !note) {
     Object.assign(out.changes, dayChanges(task, today));
-    out.labels.push(m.drop_day({ day: dayLabel(today, today) }));
+    out.labels.push(m.drop_day({ day: dayInText(today, today) }));
   }
   if (group === 'due' && !note) {
     const date =
@@ -81,7 +81,7 @@ export function groupChanges(
     if (date !== undefined) {
       Object.assign(out.changes, dayChanges(task, date));
       out.labels.push(
-        date === null ? m.drop_no_date() : m.drop_day({ day: dayLabel(date, today) }),
+        date === null ? m.drop_no_date() : m.drop_day({ day: dayInText(date, today) }),
       );
     }
   } else if (group === 'priority') {
@@ -130,7 +130,7 @@ export function adoptChanges(
     const date = nd && nd < today ? today : nd;
     if (date === (whenOf(now, today)?.date ?? null)) return none;
     adopt = dayChanges(now, date);
-    label = date === null ? m.drop_no_date() : m.drop_day({ day: dayLabel(date, today) });
+    label = date === null ? m.drop_no_date() : m.drop_day({ day: dayInText(date, today) });
   } else if (config.sort === 'priority') {
     if (neighbour.priority === now.priority) return none;
     adopt = { priority: neighbour.priority };
