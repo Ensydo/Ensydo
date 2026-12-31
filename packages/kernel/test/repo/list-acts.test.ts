@@ -39,7 +39,8 @@ async function setUp(storage: MemoryStorage = new MemoryStorage()) {
       historyHoldMs: 0,
     });
   const [a, b] = [await device(storage), await device()];
-  const area = await createArea(a, { name: 'Area', order: 'a0' });
+  // (Before `a0`, which a list placed first gets: two of one order come in that of their IDs)
+  const area = await createArea(a, { name: 'Area', order: 'Zz' });
   const one = await createList(a, { name: 'One', order: 'a1' });
   const two = await createList(a, { name: 'Two', order: 'a2' });
   const beside = await createList(a, { name: 'Beside', order: 'a3' });
