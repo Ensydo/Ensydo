@@ -118,6 +118,8 @@ struct GuideHost: View {
   /// Something lies over the pages.
   var covered = false
   var browsing = false
+  /// Over Browse where it stands beside the pages: its tiles are pointed at from there.
+  var inBrowse = false
   /// Told apart, what's out of sight on one page may be in sight on the next.
   var page = 0
   /// Leads to the task.
@@ -176,7 +178,7 @@ struct GuideHost: View {
   private var hidden: Bool {
     // A tip being tried has its own bubble; what was just done and its Undo stand where the bar's do.
     covered || under || ways?.tip != nil
-      || card == nil && session.undoable != nil && (guide.beat == .routines || guide.beat == .calendar)
+      || card == nil && !inBrowse && session.undoable != nil && (guide.beat == .routines || guide.beat == .calendar)
   }
 
   /// The task's card is a sheet itself, unless it's beside the list.
@@ -185,11 +187,11 @@ struct GuideHost: View {
   private func bubble(_ marks: [Guide.Mark: CGRect], _ missing: Guide.Missing) -> Guide.Bubble? {
     if hidden { return nil }
     let seen = Set(marks.keys)
-    return if let card {
-      guide.bubble(card: card, seen, missing: missing)
-    } else {
-      guide.bubble(seen, missing: missing, browsing: browsing)
+    if let card { return guide.bubble(card: card, seen, missing: missing) }
+    if ways?.aside == true, inBrowse != (guide.beat == .routines || guide.beat == .calendar) {
+      return nil
     }
+    return guide.bubble(seen, missing: missing, browsing: browsing)
   }
 
   /// A moment after the step before, once what it points at keeps still.
@@ -197,7 +199,7 @@ struct GuideHost: View {
     guard let want else { return up = nil }
     guard up != want.key else { return }
     up = nil
-    if let last, last != want.beat {
+    if last != want.beat, last != nil || inBrowse {
       // Ticked off, the tick is seen first.
       try? await Task.sleep(for: .milliseconds(want.beat == .routines ? 1400 : 700))
     }

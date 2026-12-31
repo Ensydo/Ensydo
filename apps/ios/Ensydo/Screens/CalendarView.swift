@@ -57,6 +57,8 @@ struct CalendarView: View {
     ) {
       Glyph(tabs == nil ? .calendar : .calendarRange, 30).foregroundStyle(Tone.view("upcoming"))
     }
+    // The weeks are as wide as the page, so its name begins where they do.
+    .environment(\.side, 0)
     .addButton(from: .calendar(date: day, minute: nil), over: true, spot: $spot) { _ in }
     .task(id: month) { [month] in await page.run(.calendar(month: month)) }
     .task(id: page.shown?.nextDayAt) {

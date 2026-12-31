@@ -89,6 +89,10 @@ struct TaskCardView: View {
   @State private var foot: CGFloat = 112
   /// Room for the handle.
   private static let top: CGFloat = 20
+  /// Beside the list there's none: the title is in line with the ×.
+  private static let besideTop: CGFloat = 4
+  /// What the title leaves free for the × (more than its own edge).
+  private var closeRoom: CGFloat { beside ? 34 : 0 }
   /// Pulled up to the whole screen.
   @State private var whole = false
   /// Notes and checklist are being swapped, to this: the core writes the body, so the text here is
@@ -141,7 +145,7 @@ struct TaskCardView: View {
             .init(color: Tone.card, location: 0.6), .init(color: Tone.card.opacity(0), location: 1),
           ], startPoint: .top, endPoint: .bottom
         )
-        .frame(height: Self.top)
+        .frame(height: beside ? Self.besideTop : Self.top)
         .allowsHitTesting(false)
       }
       .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -160,6 +164,7 @@ struct TaskCardView: View {
         }
       }
     }
+    .overlay(alignment: .topTrailing) { if beside { cross } }
     .overlay { GuideHost(card: id, covered: dating != nil) }
     .onAppear {
       session.guide.opened(id)
@@ -376,6 +381,7 @@ struct TaskCardView: View {
           session.restore(task: card.id, in: card.row.listId)
         })
         .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 8)
+        .padding(.trailing, closeRoom)
       }
       HStack(alignment: .top, spacing: 10) {
         if !card.row.isNote {
@@ -394,6 +400,7 @@ struct TaskCardView: View {
         titleLine(card)
       }
       .padding(.horizontal, 12)
+      .padding(.trailing, closeRoom)
       .frame(minHeight: 48)
       notes(card).padding(.horizontal, 14).padding(.top, 2)
       if card.checklistMode {
@@ -451,6 +458,26 @@ struct TaskCardView: View {
     save(typing)
     leaveField()
     assigning = true
+  }
+
+  /// Closes the card beside the list, which no swipe does. What's scrolled goes away under it.
+  private var cross: some View {
+    Button { finish() } label: {
+      Glyph(.close, 20).foregroundStyle(Tone.mutedForeground)
+        .frame(width: 44, height: 44)
+        .background(Tone.card, in: .circle)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .keyboardShortcut(.cancelAction)
+    .accessibilityLabel("Close")
+    .accessibilityIdentifier("close beside")
+    .padding(6)
+  }
+
+  private func finish() {
+    save(typing)
+    close()
   }
 
   /// Its sheet goes; beside the list, it's the open task no longer.
@@ -672,8 +699,7 @@ struct TaskCardView: View {
   private func band(_ card: TaskCard, comment: @escaping () -> Void) -> some View {
     let shown = buttons(card)
     return CardBand(label: "Done", id: "close card") {
-      save(typing)
-      close()
+      finish()
     } place: {
       HeldMenu { places(card) } label: {
         let place = session.browse.shown.model?.place(card.row.listId)

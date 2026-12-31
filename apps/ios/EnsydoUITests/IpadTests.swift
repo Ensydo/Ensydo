@@ -101,6 +101,128 @@ nonisolated final class IpadTests: XCTestCase {
     app.buttons["notes"].tap()
     XCTAssert(card.waitForNonExistence(timeout: 10), "the card stayed")
     XCTAssert(order.waitForNonExistence(timeout: 10), "the list stayed")
+
+    // The card's own way out, which saves what's typed and leaves the list.
+    list.tap()
+    see(order, "the list again")
+    order.tap()
+    let title = card.descendants(matching: .any)["title"].firstMatch
+    see(title, "its card again")
+    look(1)
+    title.tap()
+    title.typeText("Zebra")
+    holds(title, "Zebra", "typed")
+    app.buttons["close beside"].tap()
+    XCTAssert(card.waitForNonExistence(timeout: 10), "the card can't be closed")
+    see(row(app, with: "Zebra"), "the list, with the title typed")
+
+    // What's open is marked in Browse, a tile as well as a list.
+    let tile = app.buttons["calendar"].firstMatch
+    XCTAssertFalse(tile.isSelected, "the calendar is marked, but not open")
+    tile.tap()
+    XCTAssert(tile.wait(for: \.isSelected, toEqual: true, timeout: 10), "the calendar isn't marked")
+    let routines = app.buttons["routines"].firstMatch
+    routines.tap()
+    XCTAssert(routines.wait(for: \.isSelected, toEqual: true, timeout: 10), "Routines isn't marked")
+    XCTAssertFalse(tile.isSelected, "the calendar is still marked")
+  }
+
+  /// Someone new, with Browse beside the pages: the guide's last two steps point at its tiles.
+  // @feature:onboarding.guide
+  @MainActor func testGuideBeside() throws {
+    defer { XCUIDevice.shared.orientation = .portrait }
+    turn(.landscapeLeft)
+    let app = launch(["-fresh", "YES", "-local", "YES", "-guide", "YES", "-tab", "inbox"])
+    let says = app.staticTexts["guide says"]
+    func said(_ words: String) {
+      XCTAssert(
+        says.wait(for: \.label, toEqual: words, timeout: 20),
+        "not said: \(words), but \(says.exists ? says.label : "nothing")")
+      look(1)
+    }
+    /// Right under or over the tile, not in the middle of the page.
+    func at(_ tile: XCUIElement, _ what: String) {
+      XCTAssertEqual(app.staticTexts.matching(identifier: "guide says").count, 1, "\(what): said twice")
+      XCTAssertLessThan(says.frame.maxX, 310, "\(what): not in Browse")
+      let gap = max(says.frame.minY - tile.frame.maxY, tile.frame.minY - says.frame.maxY)
+      XCTAssert((0...80).contains(gap), "\(what): \(gap) from its tile")
+    }
+
+    said("Welcome! What’s on your mind? Write it down here.")
+    app.buttons["add"].firstMatch.tap()
+    said("Add a date too, if it has one.")
+    app.field("new task").enter("Read a book")
+    app.buttons["guide tomorrow"].tap()
+    app.buttons["add it"].tap()
+    // Beside the sheet, which stays open for the next one.
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.95)).tap()
+    said("Tap your task to open it.")
+    app.any("open Read a book").tap()
+    said("Change its date, time, repeat or reminder here.")
+    app.buttons["guide ok"].tap()
+    said("More is in here: move it to a list, set a deadline or priority, or delete it.")
+    app.buttons["guide ok"].tap()
+    app.buttons["close beside"].tap()
+    said("Done? Tick the box.")
+    app.buttons["check Read a book"].tap()
+    said("Want to keep up a routine, like reading every day? Try Routines.")
+    at(app.buttons["routines"].firstMatch, "Routines")
+    try picture("guide-routines")
+    app.buttons["guide ok"].tap()
+    said("Or see your tasks on a calendar.")
+    at(app.buttons["calendar"].firstMatch, "the calendar")
+    app.buttons["calendar"].firstMatch.tap()
+    XCTAssert(says.waitForNonExistence(timeout: 10), "a bubble stays")
+  }
+
+  /// In a narrow window it's the iPhone's app: one column, the tabs, and a task's card over the
+  /// list. The window is pulled smaller at its corner, as by hand.
+  // @feature:tasks.open-details
+  @MainActor func testNarrowWindow() throws {
+    turn(.portrait)
+    let app = launch(["-demo", "YES", "-long", "YES", "-list", "Moving to the new flat"])
+    let order = app.any("open Order internet for the new flat")
+    see(order, "the list")
+    let window = app.windows.firstMatch
+    let whole = window.frame
+    /// From the window's bottom right corner, `x` and `y` further.
+    func pull(_ x: CGFloat, _ y: CGFloat) {
+      let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
+        .withOffset(CGVector(dx: -8, dy: -8))
+      corner.press(
+        forDuration: 0.3, thenDragTo: corner.withOffset(CGVector(dx: x, dy: y)), withVelocity: .slow,
+        thenHoldForDuration: 0.5)
+      look(3)
+    }
+    pull(400 - whole.width, -150)
+    guard window.frame.width < 600 else {
+      let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+      try picture("narrow-failed")
+      return XCTFail("still \(window.frame), was \(whole)\n\(home.debugDescription)")
+    }
+    print(" | narrow: \(window.frame), was \(whole)")
+    defer { pull(whole.width - window.frame.width, whole.height - window.frame.height) }
+    see(order, "the list, narrow")
+    see(app.tabBars.buttons["Browse"], "the tabs")
+    XCTAssertFalse(app.buttons["list Moving to the new flat"].exists, "Browse is beside it")
+    try picture("narrow-list")
+    order.tap()
+    let title = app.any("title")
+    see(title, "its card")
+    look(1)
+    XCTAssertFalse(app.any("task beside").exists, "the card is a column")
+    XCTAssertFalse(app.buttons["close beside"].exists, "the sheet has the column's way out")
+    XCTAssertGreaterThan(title.frame.width, window.frame.width / 2, "the card isn't over the list")
+    try picture("narrow-card")
+    window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+    XCTAssert(title.waitForNonExistence(timeout: 10), "the card stays")
+    window.swipeUp()
+    look(1)
+    try picture("narrow-scrolled")
+    app.tabBars.buttons["Browse"].tap()
+    see(app.buttons["calendar"].firstMatch, "Browse as a page")
+    look(1)
+    try picture("narrow-browse")
   }
 
   /// What's half typed beside the list stays as the iPad turns, and is saved when another task is

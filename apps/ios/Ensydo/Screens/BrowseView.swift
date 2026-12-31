@@ -282,12 +282,15 @@ struct BrowseView: View {
     let next = tiles.shown.model?.next
     return layout {
       tile(
-        String(localized: "Routines"), .routines, line: tiles.shown.model.map(Self.today) ?? " "
+        String(localized: "Routines"), .routines, line: tiles.shown.model.map(Self.today) ?? " ",
+        on: ways.shows(.routines)
       ) { ways.choose(tab: .routines) }
       .accessibilityIdentifier("routines")
+      // In one column it's the tab bar's.
+      .guideMark(.routines, used: paper == nil)
       tile(
         String(localized: "Calendar"), .calendar, line: Self.next(tiles.shown.model),
-        after: next.map { ", " + Words.time($0.time) }
+        after: next.map { ", " + Words.time($0.time) }, on: ways.shows(.calendar)
       ) { ways.choose(.calendar) }
       .accessibilityIdentifier("calendar")
       .guideMark(.calendar)
@@ -300,34 +303,51 @@ struct BrowseView: View {
   /// `line` keeps its room until the core has answered; nil: only the name. `after` is the line's
   /// end, which a long one never pushes out.
   private func tile(
-    _ name: String, _ icon: Icon, line: String?, after: String? = nil,
+    _ name: String, _ icon: Icon, line: String?, after: String? = nil, on: Bool,
     action: @escaping () -> Void
   ) -> some View {
-    Button(action: action) {
-      HStack(spacing: 10) {
-        Glyph(icon, 22).foregroundStyle(Tone.foreground)
-        VStack(alignment: .leading, spacing: 0) {
-          Text(name).type(Typography.rowMedium).foregroundStyle(Tone.foreground)
-          if let line {
-            HStack(spacing: 0) {
-              Text(line)
-              if let after { Text(after).fixedSize() }
-            }
-            .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
-            // In the narrow column beside the pages it takes two.
-            .lineLimit(paper == nil ? 1 : 2)
-          }
-        }
-        Spacer(minLength: 0)
+    let glyph = Glyph(icon, 22).foregroundStyle(Tone.foreground)
+    let title = Text(name).type(Typography.rowMedium).foregroundStyle(Tone.foreground)
+    let says = line.map { line in
+      HStack(spacing: 0) {
+        Text(line)
+        if let after { Text(after).fixedSize() }
       }
-      .padding(.horizontal, 12)
+      .type(Typography.meta).foregroundStyle(Tone.mutedForeground).lineLimit(1)
+    }
+    return Button(action: action) {
+      Group {
+        if paper == nil {
+          HStack(spacing: 10) {
+            glyph
+            VStack(alignment: .leading, spacing: 0) {
+              title
+              says
+            }
+          }
+          .padding(.horizontal, 12)
+        } else {
+          // In the narrow column beside the pages the line has the whole tile.
+          VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+              glyph
+              title.lineLimit(1)
+            }
+            says.minimumScaleFactor(0.85)
+          }
+          .padding(.horizontal, 10)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.vertical, 6)
       .frame(minHeight: 54, maxHeight: .infinity)
       .background(
         paper == nil ? Tone.chip : Tone.fillQuiet, in: .rect(cornerRadius: 20, style: .continuous))
+      .marked(on, corner: 20)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
+    .accessibilityAddTraits(on ? .isSelected : [])
   }
 
   /// The next event's name, or that nothing more comes; without a calendar nothing.
@@ -563,9 +583,14 @@ struct BrowseView: View {
     /// It shows beside Browse.
     let on: Bool
     func makeBody(configuration: Configuration) -> some View {
-      configuration.label.background(
-        configuration.isPressed || on ? Tone.fillQuiet : .clear,
-        in: .rect(cornerRadius: Corner.item, style: .continuous))
+      configuration.label.marked(configuration.isPressed || on, corner: Corner.item)
     }
+  }
+}
+
+extension View {
+  /// What shows beside Browse: the same grey over whatever it stands on, a row or a tile.
+  fileprivate func marked(_ on: Bool, corner: CGFloat) -> some View {
+    background(on ? Tone.fillQuiet : .clear, in: .rect(cornerRadius: corner, style: .continuous))
   }
 }
