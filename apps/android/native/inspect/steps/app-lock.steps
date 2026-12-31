@@ -87,3 +87,10 @@ key NOTIFICATION
 wait 2500
 outside notices
 shot notification
+tap "~Ensydo"
+wait 3000
+shot notification-asks
+type "1234"
+key ENTER
+wait 3500
+shot notification-opened
