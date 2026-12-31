@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.ensydo.nativeapp.screens.invitations.InvitationRows
+import com.ensydo.nativeapp.ui.lucide.CalendarArrowLeft
 import com.ensydo.nativeapp.ui.lucide.ArrowUpDown
 import com.ensydo.nativeapp.ui.lucide.List
 import androidx.compose.foundation.layout.Spacer
@@ -323,11 +324,13 @@ private val toolRows: BrowseRows = {
         // The Archive and the Trash, as the web's tools and nav menu have them.
         // @feature:lists.archive
         // @feature:lists.delete
+        // @feature:history.week
         // @feature:history.completed
         // @feature:history.drafts (once this device kept some, as the web's tab)
-        for (route in listOfNotNull(Route.Drafts.takeIf { drafts }, Route.Completed, Route.Archive, Route.Trash)) {
+        for (route in listOfNotNull(Route.Drafts.takeIf { drafts }, Route.Week, Route.Completed, Route.Archive, Route.Trash)) {
             val (key, name, icon) = when (route) {
                 Route.Drafts -> Triple("tool:drafts", R.string.drafts_tab, LucidePaths.FilePen)
+                Route.Week -> Triple("tool:week", R.string.week_back, LucidePaths.CalendarArrowLeft)
                 Route.Completed -> Triple("tool:completed", R.string.view_completed, LucidePaths.CircleCheck)
                 Route.Trash -> Triple("tool:trash", R.string.view_trash, LucidePaths.Trash2)
                 else -> Triple("tool:archive", R.string.view_archive, LucidePaths.Archive)

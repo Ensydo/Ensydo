@@ -44,11 +44,11 @@ internal fun RescheduleButton(onClick: () -> Unit) {
 
 /**
  * Where Reschedule moves Today's [count] overdue tasks (the web's popover): Today, Tomorrow, Next
- * week, or a day of the calendar. [onPick] gets `today`, `tomorrow`, `nextWeek` or the date picked.
+ * week, or a day of the calendar; no [count] for one task asked about where it's shown. [onPick] gets `today`, `tomorrow`, `nextWeek` or the date picked.
  */
 // @feature:tasks.reschedule
 @Composable
-internal fun RescheduleSheet(visible: Boolean, count: Int, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun RescheduleSheet(visible: Boolean, count: Int?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val held = rememberHeld(visible, count)
     EnsydoSheet(visible = visible, onDismiss = onDismiss) {
         val pick = { to: String ->
@@ -56,13 +56,15 @@ internal fun RescheduleSheet(visible: Boolean, count: Int, onPick: (String) -> U
             onPick(to)
         }
         SheetHead(stringResource(R.string.reschedule))
-        Txt(
-            pluralStringResource(R.plurals.reschedule_desc, held, held),
-            Type.body,
-            LocalColors.current.mutedForeground,
-            Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp).testTag("reschedule-desc"),
-            maxLines = Int.MAX_VALUE,
-        )
+        if (held != null) {
+            Txt(
+                pluralStringResource(R.plurals.reschedule_desc, held, held),
+                Type.body,
+                LocalColors.current.mutedForeground,
+                Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp).testTag("reschedule-desc"),
+                maxLines = Int.MAX_VALUE,
+            )
+        }
         SheetForm {
             PickGroup(
                 listOf(

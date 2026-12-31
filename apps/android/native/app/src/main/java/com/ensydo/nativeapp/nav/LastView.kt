@@ -29,6 +29,7 @@ object LastView {
             "completed" to Route.Completed,
             // History's Won't do is a tab of the Completed page here.
             "wontdo" to Route.Completed,
+            "week" to Route.Week,
             "drafts" to Route.Drafts,
             "archive" to Route.Archive,
             "trash" to Route.Trash,

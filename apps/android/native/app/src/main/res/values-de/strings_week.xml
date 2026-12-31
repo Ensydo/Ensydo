@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Your week (history.week): the web's messages of the same name. -->
+<resources>
+    <string name="week_back">Deine Woche</string>
+    <string name="week_back_range">%1$s bis %2$s</string>
+    <string name="week_back_none">In den letzten sieben Tagen nichts abgehakt.</string>
+    <string name="week_back_day">%1$s: %2$d erledigt</string>
+    <string name="week_back_waiting">Wartet noch</string>
+    <string name="week_back_waiting_none">Nichts wartet länger als eine Woche.</string>
+    <string name="week_back_all">Alle %1$d zeigen</string>
+    <string name="week_back_move">Verschieben</string>
+    <string name="week_back_move_label">„%1$s“ auf einen anderen Tag verschieben</string>
+    <string name="week_back_let_go">Loslassen</string>
+    <string name="week_back_let_go_label">„%1$s“ loslassen</string>
+    <plurals name="week_back_done">
+        <item quantity="one">%1$d Sache erledigt</item>
+        <item quantity="other">%1$d Sachen erledigt</item>
+    </plurals>
+    <plurals name="week_back_days">
+        <item quantity="one">%1$d Tag</item>
+        <item quantity="other">%1$d Tage</item>
+    </plurals>
+    <plurals name="week_back_weeks">
+        <item quantity="one">%1$d Woche</item>
+        <item quantity="other">%1$d Wochen</item>
+    </plurals>
+    <plurals name="week_back_months">
+        <item quantity="one">%1$d Monat</item>
+        <item quantity="other">%1$d Monate</item>
+    </plurals>
+</resources>

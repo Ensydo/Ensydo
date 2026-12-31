@@ -2902,6 +2902,49 @@ struct SessionTests {
     #expect(today.groups.flatMap(\.rows).map(\.title) == ["Water the plants"])
   }
 
+  // @feature:history.week
+  @Test func theWeekLooksBackAndItsWaitingTasksAreMovedOrLetGo() async throws {
+    #expect(ScreenKey.weekBack().json == ["screen": "week"])
+    #expect(ScreenKey.weekBack(all: true).json == ["screen": "week", "all": true])
+
+    let s = try await started()
+    let page = WeekBackPage(s.hub)
+    var running = Task { await page.run() }
+    defer { running.cancel() }
+    await until { page.shown != nil }
+    let empty = try #require(page.shown)
+    #expect(empty.days.count == 7 && empty.done == 0 && empty.waiting.isEmpty)
+
+    // Three weeks ago, by a date as it's typed.
+    let day = try #require(Calendar.current.date(byAdding: .day, value: -21, to: .now))
+      .formatted(.iso8601.year().month().day())
+    for title in ["Moved", "Let go", "One", "Two", "Three", "Four"] {
+      await s.add("\(title) \(day)", from: .other)
+    }
+    await until { page.shown?.waitingCount == 6 }
+    let few = try #require(page.shown)
+    #expect(few.waiting.count == 5 && few.hasMore)
+    #expect(few.waiting.allSatisfy { $0.count == 3 && $0.unit == .weeks })
+    // As the page does: another key is another run.
+    running.cancel()
+    page.showAll()
+    running = Task { await page.run() }
+    await until { page.shown?.waiting.count == 6 }
+    let all = try #require(page.shown).waiting.map(\.row)
+    let moved = try #require(all.first { $0.title == "Moved" }).id
+    let gone = try #require(all.first { $0.title == "Let go" }).id
+
+    s.reschedule([moved], to: .tomorrow)
+    s.wontDo([gone])
+    await until { page.shown?.waitingCount == 4 }
+    let rest = try #require(page.shown)
+    #expect(rest.waiting.allSatisfy { $0.row.id != moved && $0.row.id != gone })
+    #expect(rest.done == 0, "what's let go isn't done")
+    s.complete([rest.waiting[0].row.id])
+    await until { page.shown?.done == 1 }
+    #expect(page.shown?.days.last?.done == 1)
+  }
+
   @Test func aListThatIsGoneIsMissing() async throws {
     let s = try await started()
     let model = ScreenModel<ListScreen>(.list("nope"), s.hub)

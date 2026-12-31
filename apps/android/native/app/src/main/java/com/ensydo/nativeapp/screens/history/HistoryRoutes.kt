@@ -13,6 +13,10 @@ fun RouteScope.historyRoutes() {
     on<Route.Completed> {
         CompletedScreen(viewModel { CompletedViewModel(vm.screens) }, ui, onOpenTask, onCheck)
     }
+    // @feature:history.week
+    on<Route.Week> {
+        WeekScreen(viewModel { WeekViewModel(vm.screens) }, ui, onOpenTask, onLetGo = { t, series -> vm.wontDo(t.id, series) })
+    }
     // @feature:history.drafts
     on<Route.Drafts> { DraftsScreen(viewModel { DraftsViewModel(vm.screens) }, ui) }
     // @feature:history.activity

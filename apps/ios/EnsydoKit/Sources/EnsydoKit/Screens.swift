@@ -82,6 +82,8 @@ public enum ScreenKey: Hashable, Sendable {
   case templates
   /// What was done, or what won't be; the days folded, sorted; the most rows, nil for the core's.
   case completed(wontdo: Bool = false, folded: [String] = [], limit: Int? = nil)
+  /// The last seven days: what got done, what has waited too long; `all`: every one that has.
+  case weekBack(all: Bool = false)
   /// What Search can do besides finding.
   case commands
   /// How this device shows them is part of which screen it is.
@@ -171,6 +173,7 @@ public enum ScreenKey: Hashable, Sendable {
           .merging(wontdo ? ["wontdo": .bool(true)] : [:]) { $1 }
           .merging(folded.isEmpty ? [:] : ["folded": .array(folded.map(JSON.string))]) { $1 }
           .merging(limit.map { ["limit": .int(Int64($0))] } ?? [:]) { $1 })
+    case .weekBack(let all): all ? ["screen": "week", "all": true] : ["screen": "week"]
     case .routines(let look, let switches):
       // The table with all the days there are: those that don't fit are moved into view.
       [

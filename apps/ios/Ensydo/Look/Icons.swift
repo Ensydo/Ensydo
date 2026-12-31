@@ -23,6 +23,7 @@ enum Icon: String, CaseIterable {
   case calendarBlank = "calendar"
   case calendarCheck = "calendar-check"
   case calendarClock = "calendar-clock"
+  case weekBack = "calendar-arrow-left"
   case calendarRange = "calendar-range"
   case camera = "camera"
   case card = "credit-card"

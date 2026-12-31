@@ -48,6 +48,8 @@ data class LinkPlace(
         "archive" -> listOf(Route.Archive)
         "trash" -> listOf(Route.Trash)
         "completed" -> listOf(Route.Completed)
+        // @feature:history.week
+        "week" -> listOf(Route.Week)
         "drafts" -> listOf(Route.Drafts)
         // @feature:history.activity
         "activity" -> listOf(Route.Activity)

@@ -108,6 +108,12 @@ sealed interface Route {
         override val tag = "route-completed"
     }
 
+    /** Your week: what got done in the last seven days and what has waited too long (the core's `week`). */
+    data object Week : History {
+        override val coreKey = """{"screen":"week"}"""
+        override val tag = "route-week"
+    }
+
     /** History's Drafts: what this device kept of tasks gone elsewhere (the core's `drafts`). */
     data object Drafts : History {
         override val coreKey = """{"screen":"drafts"}"""

@@ -21,6 +21,7 @@ class LastViewTest {
             Route.Reminders to "reminders",
             Route.Updates to "updates",
             Route.Completed to "completed",
+            Route.Week to "week",
             Route.Trash to "trash",
             Route.Filter("f1") to "filter:f1",
             Route.List("garden") to "garden",

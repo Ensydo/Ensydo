@@ -7,7 +7,7 @@ public enum LastView: Hashable, Sendable {
   /// The pages with a word of their own.
   public enum Page: String, CaseIterable, Sendable {
     case today, upcoming, routines = "habits", anytime, someday, assigned, notes, calendar
-    case reminders, updates, activity, completed, drafts, archive, trash
+    case reminders, updates, activity, week, completed, drafts, archive, trash
   }
   case inbox, page(Page), list(String), filter(String)
 

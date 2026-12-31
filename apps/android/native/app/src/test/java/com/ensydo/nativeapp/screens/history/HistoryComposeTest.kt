@@ -5,9 +5,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.testing.composeRule
@@ -74,6 +76,59 @@ class HistoryComposeTest {
         compose.onNodeWithTag("drafts-note").assertDoesNotExist()
         compose.onNodeWithTag("draft-t1").assertDoesNotExist()
     }
+
+    // @feature:history.week
+    @Test
+    fun aWaitingTaskIsMovedOrLetGoWhereItStands() {
+        val taps = mutableListOf<String>()
+        val weekly = sampleWeek.waiting[2].let { it.copy(row = it.row.copy(repeats = true, start = DateFact("2026-12-08", null, -8))) }
+        val model = sampleWeek.copy(waiting = sampleWeek.waiting.take(2) + weekly)
+        compose.setContent {
+            EnsydoTheme {
+                WeekContent(
+                    ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(),
+                    onOpenTask = { taps += "open:${it.id}" },
+                    onMove = { id, to -> taps += "move:$id:$to" },
+                    onLetGo = { t, series -> taps += "letGo:${t.id}:$series" },
+                    onAll = { taps += "all" },
+                )
+            }
+        }
+        compose.onNodeWithText("13 things done").assertIsDisplayed()
+        compose.onNodeWithText("Dec 10 to Dec 16").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Sunday: 4 done").assertIsDisplayed()
+        compose.onNodeWithText("2 months · Home").assertIsDisplayed()
+        compose.onNodeWithText("2 months · Home").performClick()
+        compose.onNodeWithContentDescription("Move “Sort the photos from the summer” to another day").assertIsDisplayed()
+        compose.onNodeWithTag("week-move-t1").performClick()
+        compose.waitForIdle()
+        // Asked about one task, so nothing says how many are overdue.
+        compose.onNodeWithTag("reschedule-desc").assertDoesNotExist()
+        compose.onNode(hasTestTag("reschedule-tomorrow") and inSight).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("week-let-go-t2").performClick()
+        // One that repeats asks: just this one, or all of them.
+        compose.onNodeWithTag("week-let-go-t3").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasTestTag("week-let-go-series") and inSight).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("week-all").performClick()
+        assertEquals(listOf("open:t1", "move:t1:tomorrow", "letGo:t2:false", "letGo:t3:true", "all"), taps)
+    }
+
+    // @feature:history.week
+    @Test
+    fun anEmptyWeekSaysSoAndShowsNoBars() {
+        val none = WeekModel(sampleWeek.days.map { it.copy(done = 0) }, 0, emptyList(), 0)
+        compose.setContent {
+            EnsydoTheme { WeekContent(ScreenState.Ready(none), remember { Chrome() }, rememberLazyListState(), {}, { _, _ -> }, { _, _ -> }, {}) }
+        }
+        compose.onNodeWithText("Nothing ticked off in the last seven days.").assertIsDisplayed()
+        compose.onNodeWithTag("week-days").assertDoesNotExist()
+        compose.onNodeWithTag("week-waiting-none").assertIsDisplayed()
+        compose.onNodeWithTag("week-all").assertDoesNotExist()
+    }
+
     // @feature:history.completed
     @Test
     fun daysFoldAndWontDoIsATab() {

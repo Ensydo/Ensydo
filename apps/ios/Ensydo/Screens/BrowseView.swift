@@ -142,6 +142,7 @@ struct BrowseView: View {
         if session.drafts.shown.model?.drafts.isEmpty == false {
           past(String(localized: "Drafts"), .drafts, .drafts)
         }
+        past(String(localized: "Your week"), .weekBack, .week)
         past(String(localized: "Completed"), .completed, .completed)
         past(String(localized: "Archived lists"), .archive, .archive)
         past(String(localized: "Trash"), .trash, .trash).padding(.bottom, 24)

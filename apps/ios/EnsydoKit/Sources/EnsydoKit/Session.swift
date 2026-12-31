@@ -1852,6 +1852,10 @@ public final class Session {
   public func reschedule(to day: Reschedule) {
     send("batch", "reschedule", ["to": .string(day.rawValue)])
   }
+  /// Just these, as far as they're overdue.
+  public func reschedule(_ ids: [String], to day: Reschedule) {
+    batch("reschedule", ids, ["to": .string(day.rawValue)])
+  }
 
   /// A task under another one; dates and tags typed are read, as in quick add.
   public func addSubtask(of parent: String, _ text: String) {

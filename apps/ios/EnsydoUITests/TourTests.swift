@@ -1913,6 +1913,13 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(app.buttons["close card"].waitForNonExistence(timeout: 15), "the card stays")
     back()
 
+    // @feature:history.week
+    go("weekBack")
+    see(app.descendants(matching: .any)["week done"].firstMatch, "what got done this week")
+    XCTAssert(app.descendants(matching: .any)["week waiting"].firstMatch.exists, "nothing about what waits")
+    look(1)
+    back()
+
     // Before its list is archived: Completed has only the tasks of lists still in use.
     go("completed")
     see(app.descendants(matching: .any)["open Basil"].firstMatch, "what was done")

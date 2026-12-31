@@ -41,6 +41,16 @@
         }
       }
     },
+    "%@: %lld done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$lld erledigt"
+          }
+        }
+      }
+    },
     "%@ added a task": {
       "localizations": {
         "de": {
@@ -727,6 +737,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%@ to %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ bis %2$@"
           }
         }
       }
@@ -2609,6 +2629,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld heute"
+          }
+        }
+      }
+    },
+    "%lld things done": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Sache erledigt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Sachen erledigt"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld thing done"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld things done"
+                }
+              }
+            }
           }
         }
       }
@@ -11613,6 +11673,16 @@
         }
       }
     },
+    "Move “%@” to another day": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ auf einen anderen Tag verschieben"
+          }
+        }
+      }
+    },
     "Next days": {
       "localizations": {
         "de": {
@@ -12913,6 +12983,16 @@
         }
       }
     },
+    "Nothing has waited longer than a week.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts wartet länger als eine Woche."
+          }
+        }
+      }
+    },
     "Only this error goes to %@, so it can be fixed: no tasks, nothing you wrote, not tied to you.": {
       "localizations": {
         "de": {
@@ -13019,6 +13099,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Details öffnen"
+          }
+        }
+      }
+    },
+    "Nothing ticked off in the last seven days.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In den letzten sieben Tagen nichts abgehakt."
           }
         }
       }
@@ -16071,6 +16161,16 @@
         }
       }
     },
+    "Show all %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle %lld zeigen"
+          }
+        }
+      }
+    },
     "Still fetching your account… Your tasks stay on this phone: try again in a moment.": {
       "localizations": {
         "de": {
@@ -16837,6 +16937,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Test-Erinnerung"
+          }
+        }
+      }
+    },
+    "Still waiting": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet noch"
           }
         }
       }
@@ -21441,6 +21551,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "In eine Liste verschieben …"
+          }
+        }
+      }
+    },
+    "Your week": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Woche"
           }
         }
       }

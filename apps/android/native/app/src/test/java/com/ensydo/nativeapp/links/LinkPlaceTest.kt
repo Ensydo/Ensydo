@@ -42,6 +42,7 @@ class LinkPlaceTest {
         assertEquals(listOf<Route>(Route.Archive), place("""{"view":"archive"}""").routes())
         assertEquals(listOf<Route>(Route.Trash), place("""{"view":"trash"}""").routes())
         assertEquals(listOf<Route>(Route.Completed), place("""{"view":"completed"}""").routes())
+        assertEquals(listOf<Route>(Route.Week), place("""{"view":"week"}""").routes())
         assertEquals(listOf<Route>(Route.Drafts), place("""{"view":"drafts"}""").routes())
         assertEquals(listOf<Route>(Route.Activity), place("""{"view":"activity"}""").routes())
         assertEquals(listOf<Route>(Route.Tag("a/b")), place("""{"view":"tag","tag":"a/b"}""").routes())

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Your week (history.week): the web's messages of the same name. -->
+<resources>
+    <string name="week_back">Your week</string>
+    <string name="week_back_range">%1$s to %2$s</string>
+    <string name="week_back_none">Nothing ticked off in the last seven days.</string>
+    <string name="week_back_day">%1$s: %2$d done</string>
+    <string name="week_back_waiting">Still waiting</string>
+    <string name="week_back_waiting_none">Nothing has waited longer than a week.</string>
+    <string name="week_back_all">Show all %1$d</string>
+    <string name="week_back_move">Move</string>
+    <string name="week_back_move_label">Move “%1$s” to another day</string>
+    <string name="week_back_let_go">Let go</string>
+    <string name="week_back_let_go_label">Let go of “%1$s”</string>
+    <plurals name="week_back_done">
+        <item quantity="one">%1$d thing done</item>
+        <item quantity="other">%1$d things done</item>
+    </plurals>
+    <plurals name="week_back_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="week_back_weeks">
+        <item quantity="one">%1$d week</item>
+        <item quantity="other">%1$d weeks</item>
+    </plurals>
+    <plurals name="week_back_months">
+        <item quantity="one">%1$d month</item>
+        <item quantity="other">%1$d months</item>
+    </plurals>
+</resources>

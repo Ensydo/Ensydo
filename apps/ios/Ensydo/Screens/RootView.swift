@@ -91,7 +91,7 @@ enum MainTab: Hashable {
 /// A page opened on a tab's own.
 enum Place: Hashable {
   case list(Browse.Place), assigned, tag(String), filter(Browse.Filter)
-  case anytime, someday, notes, search, calendar, updates, reminders, activity, completed
+  case anytime, someday, notes, search, calendar, updates, reminders, activity, week, completed
   case archive, trash, drafts
   /// The places with their stars, or what else that favourite can open.
   case favourites, favourite(Choice)
@@ -160,6 +160,7 @@ final class Ways {
       case .reminders: (.browse, .reminders)
       case .updates: (.browse, .updates)
       case .activity: (.browse, .activity)
+      case .week: (.browse, .week)
       case .completed: (.browse, .completed)
       case .drafts: (.browse, .drafts)
       case .archive: (.browse, .archive)
@@ -214,6 +215,7 @@ final class Ways {
     case .updates: .page(.updates)
     case .reminders: .page(.reminders)
     case .activity: .page(.activity)
+    case .week: .page(.week)
     case .completed: .page(.completed)
     case .archive: .page(.archive)
     case .trash: .page(.trash)
@@ -290,6 +292,7 @@ private struct PlacePage: View {
     case .updates: UpdatesPage(hub: hub, part: .forYou)
     case .reminders: UpdatesPage(hub: hub, part: .reminders)
     case .activity: ActivityView(hub: hub)
+    case .week: WeekBackView(hub: hub)
     case .completed: CompletedView(hub: hub)
     case .archive: BinView(.archive, hub: hub) { ways.open(.list($0)) }
     case .trash: BinView(.trash, hub: hub) { _ in }
@@ -477,7 +480,7 @@ private struct Tabs: View {
     }
     .onAppear {
       let places: [String: Place] = [
-        "search": .search, "activity": .activity, "completed": .completed, "archive": .archive, "trash": .trash,
+        "search": .search, "activity": .activity, "week": .week, "completed": .completed, "archive": .archive, "trash": .trash,
         "drafts": .drafts,
         "assigned": .assigned, "reminders": .reminders, "calendar": .calendar, "updates": .updates,
         "anytime": .anytime, "someday": .someday, "notes": .notes,
