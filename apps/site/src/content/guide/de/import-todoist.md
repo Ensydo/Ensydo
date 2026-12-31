@@ -13,13 +13,13 @@ Gerät spricht direkt mit Todoist: Das Token, das du einfügst, und alles, was g
 2. **Lies dein Konto in Ensydo ein.** **Einstellungen › Import**, füge das Token in das Todoist-Feld
    ein und wähle **Von Todoist lesen**. Ensydo zeigt, wie viele Listen und Aufgaben es gefunden hat.
 3. **Entscheide bei Listen, die du schon hast.** Heißt ein Projekt so wie eine deiner Listen,
-   wählst du für jedes: **Zu meiner** legt seine Aufgaben in deine Liste, **Beide behalten** macht
+   wählst du für jedes: **Zu meiner hinzufügen** legt seine Aufgaben in deine Liste, **Beide behalten** macht
    eine zweite Liste. Der Eingang von Todoist kommt immer in deinen Eingang.
 4. **Importieren.** Mit einem Konto wird danach alles mit deinen anderen Geräten synchronisiert,
    wie jede andere Änderung auch.
 
 > **Nur einmal importieren.** Importierst du ein zweites Mal, kommt jede Aufgabe noch einmal dazu,
-> auch mit **Zu meiner**: Ensydo erkennt früher importierte Aufgaben nicht wieder. Willst du neu
+> auch mit **Zu meiner hinzufügen**: Ensydo erkennt früher importierte Aufgaben nicht wieder. Willst du neu
 > anfangen, lösch zuerst die importierten Listen.
 
 ## Was mitkommt

@@ -30,13 +30,13 @@ Erinnerungen ziehen mit der Aufgabe um: Ändere ihr Datum, und sie folgen.
 ## Was überfällig ist, jeden Morgen
 
 Einmal am Tag fasst Ensydo in einer Benachrichtigung zusammen, was überfällig ist: „3 überfällig,
-1 Routine im Rückstand“, mit den Titeln der Aufgaben und einer Zeile pro Routine. Ein Tipp darauf
-öffnet **Heute**, mit den überfälligen oben. An einem Morgen, an dem nichts überfällig ist, kommt
+1 Routine im Rückstand“, mit den Titeln der Aufgaben und einer Zeile pro Routine. Tippst du
+darauf, öffnet sich **Heute**, mit den überfälligen oben. An einem Morgen, an dem nichts überfällig ist, kommt
 nichts.
 
 - **Überfällig** sind offene Aufgaben, die an einem früheren Tag begonnen haben oder deren Frist
   vorbei ist.
-- **Eine Routine ist im Rückstand**, wenn sie eine Routine der Art **Aufgabe** ist und ihr
+- **Eine Routine ist im Rückstand**, wenn sie eine Routine der Art **Hausarbeit** ist und ihr
   Termin vorbei ist, oder wenn du ihre letzten drei fälligen Tage nacheinander verpasst hast.
 - **Einstellungen › Benachrichtigungen › Überfällig** legt fest, wann sie kommt: jeden Tag oder
   Montag bis Freitag, zu einer Uhrzeit deiner Wahl, oder **Aus**. Am Anfang steht sie auf jeden Tag um 9:00.
@@ -60,7 +60,7 @@ Benachrichtigungen auf diesem Gerät**. Mit **Test-Benachrichtigung senden** sie
 
 Die App stellt ihre eigenen Wecker auf dem Handy, deshalb kommen Erinnerungen pünktlich, auch ohne
 Verbindung. Einstellungen › Benachrichtigungen › **Auf diesem Handy** prüft, was Android erlaubt,
-und hat zu jedem Problem einen Button **Beheben**:
+und hat zu jedem Problem einen Knopf **Beheben**:
 
 - **Benachrichtigungen sind erlaubt** für Ensydo.
 - **Erinnerungen kommen auf die Minute:** Genaue Wecker sind an. Ohne sie kann eine Erinnerung ein
