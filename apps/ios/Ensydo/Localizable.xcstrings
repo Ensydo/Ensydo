@@ -5639,6 +5639,16 @@
         }
       }
     },
+    "Column width": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spaltenbreite"
+          }
+        }
+      }
+    },
     "Comment deleted": {
       "localizations": {
         "de": {

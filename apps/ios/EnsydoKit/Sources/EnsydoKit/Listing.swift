@@ -14,6 +14,10 @@ public struct ListLook: Hashable, Sendable, Codable {
   var donePlaced: Bool?
   /// A page of tasks from every list is shown as a board; a list says so itself.
   public internal(set) var board: Bool?
+  /// A board's columns, chosen for this page.
+  var columnWidth: Int?
+  /// This device's for boards that chose none.
+  var defaultColumnWidth: Int?
   /// `view` was chosen while the list was a notebook, which has view options of its own: the core
   /// leaves them out once it's a list or a board again, and the other way round.
   var notebook: Bool?
@@ -22,14 +26,20 @@ public struct ListLook: Hashable, Sendable, Codable {
   /// For as long as the page is open.
   var filter = ListFilter()
 
-  private enum CodingKeys: CodingKey { case view, defaultView, done, donePlaced, board, notebook }
+  /// How wide a board's columns can be (the core's `MIN_COLUMN_WIDTH`, `MAX_COLUMN_WIDTH`).
+  public static let columnWidths = 200...640
+
+  private enum CodingKeys: CodingKey {
+    case view, defaultView, done, donePlaced, board, columnWidth, defaultColumnWidth, notebook
+  }
 
   public init() {}
 
   /// Its view options were chosen here.
-  public var isChosen: Bool { view != nil }
+  public var isChosen: Bool { view != nil || (board == true && columnWidth != nil) }
 
-  /// As the core writes it, which is how its changes are matched: nothing for none.
+  /// As the core writes it, which is how its changes are matched: nothing for none. Without what
+  /// only a board has: the page under it doesn't load again for that.
   var json: JSON? {
     var look: [String: JSON] = [:]
     look["view"] = view
@@ -43,9 +53,17 @@ public struct ListLook: Hashable, Sendable, Codable {
     return look.isEmpty ? nil : .object(look)
   }
 
+  /// With how wide a board's columns are.
+  var boarded: JSON? {
+    var look: [String: JSON] = if case .object(let look) = json { look } else { [:] }
+    look["columnWidth"] = columnWidth.map { .int(Int64($0)) }
+    look["defaultColumnWidth"] = defaultColumnWidth.map { .int(Int64($0)) }
+    return look.isEmpty ? nil : .object(look)
+  }
+
   /// A list's: as rows or as a board as the list itself says, or the user on any of their devices.
   var listed: JSON? {
-    var look: [String: JSON] = if case .object(let look) = json { look } else { [:] }
+    var look: [String: JSON] = if case .object(let look) = boarded { look } else { [:] }
     if !foldedSubtasks.isEmpty {
       look["foldedSubtasks"] = .array(foldedSubtasks.map { .string($0) })
     }
@@ -73,6 +91,8 @@ public final class Listing<Model: Viewed> {
   public private(set) var narrowed = false
   /// The parts folded on this device, by their keys.
   public private(set) var folded: Set<String>
+  /// How wide its columns are while the slider is held, before that's kept.
+  private var draggedWidth: Int?
   /// A list, which without a choice of its own is shown as this device's defaults say.
   public let isList: Bool
   @ObservationIgnored private let name: String
@@ -83,6 +103,7 @@ public final class Listing<Model: Viewed> {
   @ObservationIgnored private weak var screen: ScreenModel<Model>?
 
   private static var defaultView: String { "lists look" }
+  private static var defaultColumnWidth: String { "board column width" }
   private static var foldedSubtasks: String { "folded subtasks" }
 
   private init(
@@ -97,6 +118,7 @@ public final class Listing<Model: Viewed> {
     self.kept = kept
     look = Self.read(kept, "look \(name)") ?? ListLook()
     folded = Self.read(kept, "folded \(name)") ?? []
+    look.defaultColumnWidth = Self.read(kept, Self.defaultColumnWidth)
     if isList {
       look.defaultView = Self.read(kept, Self.defaultView)
       look.foldedSubtasks = Self.read(kept, Self.foldedSubtasks) ?? []
@@ -108,8 +130,10 @@ public final class Listing<Model: Viewed> {
 
   /// Until it's cancelled: in a `.task(id:)` of the look.
   public func run() async {
+    // Another page may have changed them since.
+    let width: Int? = Self.read(kept, Self.defaultColumnWidth)
+    if width != look.defaultColumnWidth { look.defaultColumnWidth = width }
     if isList {
-      // Another list's page may have changed them since.
       let now: JSON? = Self.read(kept, Self.defaultView)
       if now != look.defaultView { look.defaultView = now }
       let folded: [String] = Self.read(kept, Self.foldedSubtasks) ?? []
@@ -176,6 +200,23 @@ public final class Listing<Model: Viewed> {
     }
   }
 
+  /// How wide a board's columns are, as `options` has it unless it was just changed.
+  public func columnWidth(_ options: ListOptions) -> Int {
+    draggedWidth ?? look.columnWidth ?? options.columnWidth
+  }
+
+  /// The columns follow the slider; `keepColumnWidth` writes it down.
+  public func dragColumnWidth(_ width: Int) {
+    let range = ListLook.columnWidths
+    draggedWidth = min(max(width, range.lowerBound), range.upperBound)
+  }
+
+  public func keepColumnWidth() {
+    guard let width = draggedWidth else { return }
+    if width != look.columnWidth { change { $0.columnWidth = width } }
+    draggedWidth = nil
+  }
+
   public func fold(_ part: String) {
     folded.formSymmetricDifference([part])
     Self.write(kept, "folded \(name)", folded)
@@ -194,6 +235,7 @@ public final class Listing<Model: Viewed> {
     let back = options?.reset
     change {
       $0.view = back
+      $0.columnWidth = nil
       $0.notebook = nil
     }
   }
@@ -203,12 +245,16 @@ public final class Listing<Model: Viewed> {
     guard let view = shown.model?.options.view else { return }
     Self.write(kept, Self.defaultView, view)
     look.defaultView = view
+    guard let width = look.columnWidth else { return }
+    Self.write(kept, Self.defaultColumnWidth, width)
+    look.defaultColumnWidth = width
   }
 
   private func change(_ edit: (inout ListLook) -> Void) {
     edit(&look)
     var own = look
     own.defaultView = nil
+    own.defaultColumnWidth = nil
     Self.write(kept, "look \(name)", own)
   }
 

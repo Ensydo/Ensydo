@@ -720,6 +720,8 @@ public struct ListOptions: Hashable, Sendable, Decodable {
   public let changed: [String]
   /// How finished tasks show: `off`, `section`, `inline`.
   public let doneMode: String
+  /// A board's columns, 200 to 640 wide.
+  public let columnWidth: Int
   let view: JSON
   let reset: JSON?
 

@@ -66,6 +66,7 @@ struct BoardView: View {
     .scrollTargetBehavior(.viewAligned)
     .scrollPosition(id: $at)
     .background(Tone.background)
+    .columns(of: page, model.shown?.options)
     .jumps(columns: jumps, to: $at)
     .animation(.snappy, value: model.shown)
     .task(id: page.look) { await model.run(page.look) }
@@ -154,9 +155,45 @@ struct BoardView: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .containerRelativeFrame(.horizontal) { width, _ in width * 0.85 }
+    .modifier(ColumnWidth())
     .id("add")
     .accessibilityIdentifier("add column")
+  }
+}
+
+extension EnvironmentValues {
+  /// A board's columns' chosen width; nil: a phone's.
+  @Entry fileprivate var columnWidth: CGFloat?
+}
+
+extension View {
+  /// The columns of `page`'s board in it are as wide as chosen, where there's room for several.
+  func columns(of page: Listing<some Viewed>, _ options: ListOptions?) -> some View {
+    modifier(ChosenColumns(page: page, options: options))
+  }
+}
+
+// @feature:board.column-width
+private struct ChosenColumns<Model: Viewed>: ViewModifier {
+  let page: Listing<Model>
+  let options: ListOptions?
+  @Environment(\.horizontalSizeClass) private var room
+
+  func body(content: Content) -> some View {
+    content.environment(
+      \.columnWidth,
+      room == .regular ? options.map { CGFloat(page.columnWidth($0)) } : nil)
+  }
+}
+
+/// As wide as a board's columns are: with the next one's edge in view.
+private struct ColumnWidth: ViewModifier {
+  @Environment(\.columnWidth) private var chosen
+
+  func body(content: Content) -> some View {
+    content.containerRelativeFrame(.horizontal) { width, _ in
+      min(chosen ?? .infinity, width * 0.85)
+    }
   }
 }
 
@@ -179,7 +216,7 @@ struct BoardColumn<Head: View, Cards: View>: View {
       }
       .scrollIndicators(.hidden)
     }
-    .containerRelativeFrame(.horizontal) { width, _ in width * 0.85 }
+    .modifier(ColumnWidth())
     .background(
       framed ? Tone.cardsColumn : .clear, in: .rect(cornerRadius: 12, style: .continuous)
     )
