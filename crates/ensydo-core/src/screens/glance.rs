@@ -12,11 +12,13 @@ use ensydo_kernel::dates::{add_days, compare_due};
 use ensydo_kernel::js::{cmp_num, cmp_utf16, truthy};
 use ensydo_kernel::tasks::{Obj, When, is_note, overdue_since};
 use ensydo_kernel::view::ViewData;
+use ensydo_types::protocol::{SpaceInfo, SpaceRole};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::Cx;
 use super::arrange::plain_title;
+use super::routine_move::role_in;
 use super::row::{DateFact, fact_on};
 
 /// How many days ahead are worked out besides today (`snapshot.ts` `UPCOMING_DAYS`).
@@ -38,6 +40,9 @@ pub struct GlanceTask {
     pub priority: u8,
     /// Which occurrence its box ticks off: its start date, empty without one.
     pub occ: String,
+    /// It's in a list the user may only look at: no box.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub view_only: bool,
 }
 
 /// What a task's row says of its date on a day.
@@ -140,9 +145,10 @@ pub(super) fn due<'v>(view: &'v ViewData, cx: &Cx) -> Vec<&'v Obj> {
     tasks
 }
 
-/// The model from the shown lists' open tasks and the `settings` record's fields.
+/// The model from the shown lists' open tasks, the `settings` record's fields and the user's roles
+/// in the lists (`spaces`).
 #[must_use]
-pub fn build(view: &ViewData, settings: Option<&Obj>, cx: &Cx) -> Glance {
+pub fn build(view: &ViewData, settings: Option<&Obj>, cx: &Cx, spaces: &[SpaceInfo]) -> Glance {
     let mut tasks = due(view, cx);
     // By date first: each day's tasks are the first ones, so its first ones are among these.
     tasks.truncate(MAX_TASKS);
@@ -159,14 +165,14 @@ pub fn build(view: &ViewData, settings: Option<&Obj>, cx: &Cx) -> Glance {
         })
         .collect();
     Glance {
-        tasks: tasks.into_iter().map(glance_task).collect(),
+        tasks: tasks.into_iter().map(|t| glance_task(t, spaces)).collect(),
         days,
         time_format: time_format(settings),
     }
 }
 
 /// Task `t` as a widget's row has it.
-pub(super) fn glance_task(t: &Obj) -> GlanceTask {
+pub(super) fn glance_task(t: &Obj, spaces: &[SpaceInfo]) -> GlanceTask {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -185,6 +191,7 @@ pub(super) fn glance_task(t: &Obj) -> GlanceTask {
             .and_then(Value::as_object)
             .map(|s| text(s, "date").to_owned())
             .unwrap_or_default(),
+        view_only: role_in(spaces, text(t, "listId")) == SpaceRole::Viewer,
     }
 }
 

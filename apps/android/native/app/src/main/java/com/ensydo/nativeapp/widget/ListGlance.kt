@@ -34,7 +34,7 @@ data class ListGlance(
     /** Null for Today and Upcoming. */
     val icon: ListGlyph?,
     val color: String?,
-    /** Only looked at: no boxes, no +. */
+    /** Only looked at: no + (its rows say themselves that they have no box, [GlanceRow.viewOnly]). */
     val viewOnly: Boolean,
     val days: List<Day>,
     val timeFormat: String,
