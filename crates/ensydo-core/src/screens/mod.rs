@@ -1063,6 +1063,10 @@ pub struct Screens {
     /// Both, as the store's compare-and-set: a local write moves `rev`, a server version merged
     /// into a clean record moves only `seq`.
     revs: BTreeMap<String, (u64, u64)>,
+    /// Of [`Self::revs`], the records the store had at an older version when last compared, with
+    /// that version: taken out and pulled from the start since (a list the user may only look at
+    /// now), they count from 0 again. A read at that version isn't an old one.
+    went_back: BTreeMap<String, (u64, u64)>,
     /// The history, while For you shows it ([`feed::HistorySlot`]).
     history: feed::HistorySlot,
     /// What was seen as For you opened: the start and the key's `opened` it's of.

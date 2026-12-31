@@ -533,6 +533,37 @@ fn an_edit_after_the_server_was_restored_shows() {
     assert_eq!(title(&core, "a").as_deref(), Some("Call Cy"));
 }
 
+/// (TZUZD20X) A sync took a changed task out and pulled it from the start: its versions count from
+/// 0 again, and what others have replaces the change here.
+#[test]
+fn a_record_pulled_from_the_start_again_replaces_a_change() {
+    let mut core = loaded();
+    let read = |core: &mut Core, id, r: LocalRecord| {
+        let records = vec![Some(r)];
+        core.resolve(id, Answer::Many { records }).unwrap();
+    };
+    let changed = |core: &mut Core| {
+        let ids = vec!["a".to_owned()];
+        asked(&core.update(ev(screens::Event::Changed { ids })))[0].0
+    };
+    let id = changed(&mut core);
+    read(&mut core, id, task("a", "Call Bo", 3));
+    let id = asked(&sync(&mut core))[1].0;
+    // A read from before the change comes late.
+    let late = changed(&mut core);
+    let (l, a) = (list(), task("a", "Call", 0));
+    let versions = vec![("l1".into(), l.rev, l.seq), ("a".into(), a.rev, a.seq)];
+    let out = core.resolve(id, Answer::Versions { versions }).unwrap();
+    let [(id, StorageOp::GetMany { ref ids })] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    assert_eq!(ids, &["a"]);
+    read(&mut core, late, task("a", "Call Al", 2));
+    assert_eq!(title(&core, "a").as_deref(), Some("Call Bo"));
+    read(&mut core, id, a);
+    assert_eq!(title(&core, "a").as_deref(), Some("Call"));
+}
+
 /// A record the device has no key for yet isn't read again after every sync.
 #[test]
 fn a_record_that_cannot_be_read_is_not_read_after_each_sync() {

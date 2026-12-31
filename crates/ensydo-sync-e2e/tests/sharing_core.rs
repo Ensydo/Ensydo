@@ -2473,6 +2473,61 @@ fn a_rename_of_a_task_moved_out_of_reach_is_a_draft() {
     assert!(bob.warnings.is_empty(), "{:?}", bob.warnings);
 }
 
+/// (TZUZD20X) Bob renames a task just as Alice lets him only look at the list: his name for it is
+/// a draft, his app shows hers, and says so once.
+// @feature:share.look-only
+#[test]
+fn a_rename_by_someone_who_may_only_look_now_is_a_draft() {
+    use ensydo_core::Event;
+    use ensydo_core::features::sync::Event as Sync;
+    use ensydo_core::screens::{Event as ScreensEvent, Screen, ScreenKey};
+    use ensydo_kernel::sync::engine::RecordRef;
+
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = shared(&server);
+    let card = ScreenKey::Task { id: task(1) };
+    for key in [card.clone(), ScreenKey::Drafts] {
+        bob.run(&server, Event::Screens(ScreensEvent::Show { key }));
+    }
+    let shown = |bob: &Phone| match bob.core.screen(&card) {
+        Some(Screen::Task(s)) => s.row.title.clone(),
+        other => panic!("not a task: {other:?}"),
+    };
+    let event = SharingEvent::SetRole {
+        now: alice.now(),
+        list: list.clone(),
+        user: bob.user_id.clone(),
+        role: Role::Viewer,
+    };
+    assert_eq!(alice.sharing(&server, &event), Outcome::RoleSet);
+    let now = bob.now();
+    bob.run(
+        &server,
+        Event::Sync(Sync::Write {
+            now,
+            record: RecordRef {
+                space_id: list,
+                id: task(1),
+                key_id: String::new(),
+            },
+            fields: obj(json!({ "title": "Oat milk" })),
+        }),
+    );
+    assert_eq!(bob.title(&task(1)), Some(json!("Oat milk")));
+    for _ in 0..2 {
+        assert_eq!(bob.sync(&server), None);
+    }
+    assert_eq!(bob.title(&task(1)), Some(json!("Milk")));
+    assert_eq!(shown(&bob), "Milk");
+    let kept = drafts_screen(&bob);
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!(kept[0].title, "Oat milk");
+    assert_eq!(alice.sync(&server), None);
+    assert_eq!(alice.title(&task(1)), Some(json!("Milk")));
+}
+
 /// Writes fields of a record and sends them.
 fn put(server: &Server, phone: &mut Phone, space: &str, id: &str, fields: Value) {
     let now = phone.now();

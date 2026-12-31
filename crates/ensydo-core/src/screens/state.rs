@@ -1095,7 +1095,11 @@ impl Screens {
     /// it changed.
     pub(super) fn take(&mut self, id: &str, record: Option<LocalRecord>) -> bool {
         if let Some(r) = &record
-            && self.revs.get(id).is_some_and(|&known| older(r, known))
+            && self
+                .revs
+                .get(id)
+                .is_some_and(|&known| older((r.rev, r.seq), known))
+            && self.went_back.get(id) != Some(&(r.rev, r.seq))
         {
             return false;
         }
@@ -1179,11 +1183,15 @@ impl Screens {
     pub(super) fn reread_moved(&mut self, versions: Vec<(String, u64, u64)>, fx: &mut Effects<'_>) {
         let mut gone: BTreeSet<&String> = self.revs.keys().collect();
         let mut moved = Vec::new();
+        self.went_back.clear();
         for (id, rev, seq) in versions {
             gone.remove(&id);
             // (One never readable here is at 0 and 0, and nothing of it shows: not read each time.)
             let known = self.revs.get(&id);
             if known != Some(&(rev, seq)) && (known.is_some() || (rev, seq) != (0, 0)) {
+                if known.is_some_and(|&known| older((rev, seq), known)) {
+                    self.went_back.insert(id.clone(), (rev, seq));
+                }
                 moved.push(id);
             }
         }
@@ -1299,9 +1307,9 @@ impl Screens {
     }
 }
 
-/// Whether `r` was read before what's known at (`rev`, `seq`). A local write moves `rev`; what
+/// Whether a record at the first `rev` and `seq` was read before what's known at the others. A local write moves `rev`; what
 /// comes from the server moves `seq`, which only goes back when the server lost data and every
 /// record goes out again, with `rev` moved: so `seq` alone doesn't say it.
-const fn older(r: &LocalRecord, (rev, seq): (u64, u64)) -> bool {
-    (r.rev < rev && r.seq <= seq) || (r.rev == rev && r.seq < seq)
+const fn older((r_rev, r_seq): (u64, u64), (rev, seq): (u64, u64)) -> bool {
+    (r_rev < rev && r_seq <= seq) || (r_rev == rev && r_seq < seq)
 }
