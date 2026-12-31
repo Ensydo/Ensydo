@@ -295,6 +295,7 @@ export const FEATURES: Feature[] = [
   { id: 'search.search', title: 'Search tasks by title, description, checklist, tags, comments and files with context per result', web: 'done', android: 'done', ios: 'done' },
   { id: 'sections.jump-outline', title: 'Jump to a section with the outline in the margin or the phone jump menu', web: 'done', android: 'done', ios: 'done' },
   { id: 'sections.manage', title: 'Add, rename, move, collapse and delete sections; drag tasks between them', web: 'done', android: 'done', ios: 'done' },
+  // iPhone: no Rate row, as the app has no App Store page yet.
   { id: 'settings.about', title: 'About: version, website, guide, source code, rate, open-source licenses', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'settings.accent', title: 'Choose an accent colour that syncs across devices', web: 'done', android: 'done', ios: 'n/a:one brand colour for everyone; the web and Android offer no other either' },
   { id: 'settings.agent-keys', title: 'Make and revoke an agent\'s keys: each machine logs in as the agent', web: 'done', android: 'done', ios: 'done' },
@@ -314,7 +315,7 @@ export const FEATURES: Feature[] = [
   { id: 'settings.local-delete', title: 'Delete everything on this device', web: 'done', android: 'done', ios: 'done' },
   { id: 'settings.notes-view', title: 'Show or hide the Notes view', web: 'done', android: 'done', ios: 'done' },
   { id: 'settings.notifications', title: 'Notification preferences: this device, test, default reminder, overdue digest, streak, shared activity, own devices', web: 'done', android: 'done', ios: 'done' },
-  { id: 'settings.privacy-security', title: 'Privacy & security: sign-in, passkeys, devices, diagnostics, usage statistics, crash reports, link titles', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'settings.privacy-security', title: 'Privacy & security: sign-in, passkeys, devices, diagnostics, usage statistics, crash reports, link titles', web: 'done', android: 'done', ios: 'done' },
   { id: 'settings.profile', title: 'Profile section in Settings', web: 'done', android: 'done', ios: 'done' },
   { id: 'settings.reset-app', title: 'Reset app from the loading screen keeps data and login', web: 'done', android: 'n/a:web only: it drops the service worker and caches, which this app has none of (its code ships in the APK)', ios: 'n/a:web only: it drops the service worker and caches, which this app has none of' },
   // Android: search finds every setting the app shows except Send diagnostics and usage statistics (they show only once the server's answer is in), and a found setting opens scrolled into view without the web's flash
