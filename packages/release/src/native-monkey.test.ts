@@ -137,3 +137,79 @@ except phone.Missed as why:
     expect(opened(null)).toBe('no an open task');
   });
 });
+
+describe("the random user's tick", () => {
+  /**
+   * A tap on the box of "Qufax" after `pluses` taps of + on `page`. `shows`: + glides into the list
+   * and back after the third (from 0.7 s on, for 2.1 s; in the tree only the room it opens comes and
+   * goes), and a tap meanwhile only ends that, as in the app.
+   */
+  const tick = (pluses: number, shows: boolean, { lost = false, page = 'Inbox' } = {}) =>
+    python(
+      `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import phone, user
+pluses, shows, lost, page = json.loads(sys.argv[2])
+now, ticked = -100.0, False
+
+def sleep(seconds):
+    global now
+    now += seconds
+phone.time = type(phone)("clock")
+phone.time.monotonic, phone.time.sleep = lambda: now, sleep
+
+class Fake(phone.Phone):
+    wide, high = 1080, 2400
+    def __init__(self):
+        self.last = None
+    def ask(self, line):
+        global ticked
+        sleep(0.4)
+        up = shows and 0.7 < now < 2.8
+        if line.startswith("tap"):
+            if not line.startswith("tap 945 "):
+                ticked = not up and not lost
+            return []
+        room = ["n\\t0\\t21,963,1059,1100\\tv\\tplus-drop\\t\\t"] if up else []
+        return ["w\\t1\\tapp\\t0", "n\\t0\\t21,847,1059,963\\tvc\\ttask-1\\t\\t", "n\\t1\\t249,870,500,940\\tv\\t\\tQufax\\t",
+            f"n\\t1\\t19,847,145,963\\tvc{'x' if ticked else ''}\\tcheck-1\\t\\t", "n\\t0\\t860,2150,1030,2320\\tvc\\tnew-task\\t\\t",
+            f"n\\t0\\t100,200,500,280\\tv\\tlist-title\\t{page}\\t", *room]
+
+who = user.User(Fake(), 1)
+who.random.random = lambda: 1
+who.tasks["Qufax"] = task = user.Task("Qufax")
+for _ in range(pluses):
+    who.plus(who.phone.look().find("new-task"))
+now = 0.0
+who.phone.look()
+times = 0
+while who.pluses >= 3 and times < 9:
+    times += 1
+    who.watch_plus()
+who.tick()
+print("ticked" if ticked else "not ticked", "counted" if task.done else "", f"watched {who.watched}")
+`,
+      pluses,
+      shows,
+      lost,
+      page,
+    );
+
+  it('waits for + to show that it can be dragged, which a tap would only end', () => {
+    expect(tick(3, true)).toBe('ticked counted watched 1');
+  });
+
+  it('waits only after the third tap, and not for ever', () => {
+    expect(tick(2, false)).toBe('ticked counted watched 0');
+    expect(tick(3, false)).toBe('ticked counted watched 3');
+  });
+
+  it("doesn't count + where the app doesn't: it makes a routine there", () => {
+    expect(tick(3, false, { page: 'Routines' })).toBe('ticked counted watched 0');
+  });
+
+  it('counts one the app lost, so it is found', () => {
+    expect(tick(3, true, { lost: true })).toBe('not ticked counted watched 1');
+  });
+});

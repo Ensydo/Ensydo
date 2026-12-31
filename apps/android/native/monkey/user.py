@@ -93,6 +93,7 @@ class User:
         self.dragged = set()  # the tasks (their `made`) a drag may have put under another, until the other device surely knows
         self.told_at = 0.0  # when the other device last changed something a row shows
         self.pluses = 0  # taps of +: after the third, it shows once that it can be dragged
+        self.watched = 0  # how often that was waited for since the last tap of +: see `watch_plus`
 
     # --- words
 
@@ -178,7 +179,10 @@ class User:
         # (There + makes a note at once, no card to type into first, and notes aren't in the model.)
         if self.phone.last.text("list-title") == "Notes":
             raise Missed("a page where + adds a task")
-        self.pluses += 1
+        # (Only where it can be dragged between tasks does the app count it.)
+        if self.phone.last.text("list-title") not in ("Routines", "Assigned to me"):
+            self.pluses += 1
+            self.watched = 0
         self.phone.tap(node)
 
     def left_there(self):
@@ -215,6 +219,7 @@ class User:
             p.key(BACK)
         if not p.wait(lambda s: not self.new_card(s)):
             raise Broken("the new task's card stayed open")
+        self.watch_plus()
 
     def abandon(self):
         """A new task typed and left: it's kept as a draft, never added by itself."""
@@ -236,8 +241,37 @@ class User:
             time.sleep(0.5)
             p.look()
         self.before = None
+        self.watch_plus()
+
+    def watch_plus(self):
+        """
+        After its third tap + shows once, as soon as a list is calm, that it can be dragged: it glides into the list and the
+        rows part. A tap on a row it moved only ends that. So this user watches it first, and every tap after that counts.
+        """
+        p = self.phone
+        if self.pluses < 3 or self.watched == 3 or p.last.text("list-title") in ("Routines", "Assigned to me"):
+            return
+        s = p.look()
+        shown = s.has("plus-drop")
+        if not shown and not (s.has("new-task") and self.rows(s)):
+            return
+
+        def there_and_back(s):
+            # (+ itself stays where it was in the tree. The room it opens between the rows comes and goes.)
+            nonlocal shown
+            room = s.find("plus-drop", seen=False)
+            shown = shown or room is not None
+            return shown and room is None
+
+        self.watched += 1
+        seen = p.wait(there_and_back, 5)
+        self.told("watch + show that it can be dragged" if seen else "wait for + to show that it can be dragged")
+        # (Not seen: it hadn't been calm for long enough, or it doesn't show it here, as in a saved filter.)
+        if seen:
+            self.pluses = float("-inf")
 
     def open_task(self):
+        self.watch_plus()
         # (A row still on its way to its place isn't where it was seen.)
         rows = self.rows(self.phone.settle())
         if not rows:
@@ -250,11 +284,6 @@ class User:
             now = self.rows(self.phone.settle()).get(title)
             if now and now.top != rows[title].top:
                 raise Missed(f"card, {title!r} moved from {rows[title].top} to {now.top} under the finger")
-            # (+ shows once, after its third tap, that it can be dragged: the rows part for it, and a touch closes them
-            # again under the finger.)
-            if self.pluses >= 3:
-                self.pluses = float("-inf")
-                raise Missed(f"card, + showed that it can be dragged over {title!r}")
             raise Broken(f"tapped {title!r} at {rows[title].top}: its card never opened")
         if self.card() != title:
             raise Broken(f"tapped {title!r}: the card has {self.card()!r}")
@@ -650,6 +679,7 @@ class User:
         raise Missed("a checklist line")
 
     def tick(self):
+        self.watch_plus()
         rows = self.rows(self.phone.settle())
         # Ticking one with subtasks or an open checklist may ask first: not this user's business.
         parents = {t.parent for t in self.tasks.values()}
