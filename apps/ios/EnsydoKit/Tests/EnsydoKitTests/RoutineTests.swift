@@ -149,6 +149,15 @@ extension SessionTests {
     #expect(filed.fileIn?.map(\.name) == ["Health", "Home"])
     #expect(!filed.canLeave)
 
+    // Where it can be dragged: to the others, and out of its own, above the first while that's empty.
+    let page = try await screen(s, .routines(), as: RoutinesPage.self) {
+      $0.groups.contains { $0.key == home && !$0.routines.isEmpty }
+    }
+    let read = try #require(page.groups.first { $0.key == home }?.routines.first)
+    #expect(page.filings(of: read).map(\.name) == [nil, "Health"])
+    #expect(page.filings(of: read).map(\.category) == [nil, two.first?.kind.id])
+    #expect(page.noneAbove(for: read) == two.first?.key)
+
     s.change(.move(home, up: true))
     s.change(.rename(home, to: "House"))
     let moved = try await groups { $0.contains { $0.kind.name == "House" } }
@@ -416,6 +425,75 @@ extension SessionTests {
     editor.start("no such routine")
     #expect(editor.missing)
     #expect(!editor.canSave)
+  }
+
+  // @feature:tasks.add-drag-plus
+  @Test func theRoutineOfAPlusLetGoGoesThere() async throws {
+    let s = try await started()
+    for name in ["Read", "Run", "Swim"] { _ = try await made(s, name) }
+    func today(_ count: Int) async throws -> [RoutineRow] {
+      try await screen(s, .today, as: Today.self) { $0.routines.count == count }.routines
+    }
+    func add(_ name: String, at spot: RoutineSpot?) async throws -> String {
+      let editor = RoutineEditor(s)
+      editor.start(spot: spot)
+      editor.name = name
+      // The place stays with the draft while it's changed.
+      editor.change(.color("green"))
+      return try #require(await editor.save())
+    }
+    var rows = try await today(3)
+    #expect(rows.map(\.name) == ["Read", "Run", "Swim"])
+
+    // Between two on Today, and after the last.
+    _ = try await add("Walk", at: RoutineSpot.today(before: 1, of: rows)?.spot)
+    rows = try await today(4)
+    #expect(rows.map(\.name) == ["Read", "Walk", "Run", "Swim"])
+    _ = try await add("Yoga", at: RoutineSpot.today(before: 4, of: rows)?.spot)
+    rows = try await today(5)
+    #expect(rows.map(\.name) == ["Read", "Walk", "Run", "Swim", "Yoga"])
+
+    // A done one is shown after the open ones: before it is after the last of those.
+    s.tap(routine: rows[0].id, on: "2026-11-10", .ring)
+    rows = try await screen(s, .today, as: Today.self) { $0.routines.last?.done == true }.routines
+    #expect(rows.map(\.name) == ["Walk", "Run", "Swim", "Yoga", "Read"])
+    for at in [4, 5] {
+      let there = try #require(RoutineSpot.today(before: at, of: rows))
+      #expect(there.at == 4 && there.spot == .beside(rows[3].id, before: false, category: ""))
+    }
+    // It stays in its place on the page while it's done: the next open one counts.
+    let kept = [rows[0], rows[4], rows[1]]
+    let there = try #require(RoutineSpot.today(before: 1, of: kept))
+    #expect(there.at == 2 && there.spot == .beside(rows[1].id, before: true, category: ""))
+    // All done: before them.
+    #expect(RoutineSpot.today(before: 1, of: [rows[4]])?.at == 0)
+    #expect(RoutineSpot.today(before: 0, of: []) == nil)
+
+    // Into an empty category, and then beside the one in it.
+    s.change(.add("Health"))
+    let page = try await screen(s, .routines(), as: RoutinesPage.self) {
+      $0.groups.contains { $0.kind.name == "Health" }
+    }
+    let health = try #require(page.groups.first { $0.kind.name == "Health" }?.kind.id)
+    let first = try await add("Pills", at: .into(category: health))
+    _ = try await screen(s, .routines(), as: RoutinesPage.self) {
+      $0.groups.first { $0.kind.id == health }?.routines.count == 1
+    }
+    _ = try await add("Water", at: .init(before: 0, of: [first], category: health))
+    let filled = try await screen(s, .routines(), as: RoutinesPage.self) {
+      $0.groups.first { $0.kind.id == health }?.routines.count == 2
+    }
+    #expect(filled.groups.first { $0.kind.id == health }?.routines.map(\.name) == ["Water", "Pills"])
+
+    // In a list, before the one it has: it's that list's too.
+    #expect(RoutineSpot(before: 0, of: []) == nil)
+    let home = try #require(await s.createList("Home"))
+    let plants = try await made(s, "Plants", [.list(home)])
+    _ = try await screen(s, .list(home), as: ListScreen.self) { $0.routines.count == 1 }
+    _ = try await add("Bins", at: .init(before: 0, of: [plants]))
+    let list = try await screen(s, .list(home), as: ListScreen.self) { $0.routines.count == 2 }
+    #expect(list.routines.map(\.name) == ["Bins", "Plants"])
+    #expect(s.problem == nil)
   }
 
   @Test func theDemosRoutinesHaveDaysBehindThem() async throws {

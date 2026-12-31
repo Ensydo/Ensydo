@@ -54,6 +54,8 @@ public struct NoteText: Hashable, Sendable {
     /// How many quotes it's in.
     public let quote: Int
     public let text: String
+    /// A code block whose text is a diagram's (Mermaid).
+    public let diagram: Bool
     fileprivate let spans: [Row.Span]
     fileprivate let links: [Row.Link]
     fileprivate let pictures: [Row.Picture]
@@ -105,6 +107,27 @@ public struct NoteText: Hashable, Sendable {
         server: server)
     else { return nil }
     return try? JSONDecoder().decode(Edited.self, from: Data(json.utf8)).markdown
+  }
+
+  /// The links written in it, each once, by their words.
+  public func links(linking tasks: [LinkedTask]) -> [Piece] {
+    let lines = blocks.flatMap { block in
+      switch block {
+      case .line(let line): [line]
+      case .table(let table): table.cells.flatMap(\.lines)
+      }
+    }
+    var out: [Piece] = []
+    for piece in lines.flatMap({ $0.pieces(linking: tasks) }) where piece.url != nil && !piece.picture {
+      if let last = out.last, last.url == piece.url {
+        // Its words have several looks.
+        out[out.count - 1] = Piece(text: last.text + piece.text, marks: [], url: piece.url)
+      } else {
+        out.append(Piece(text: piece.text, marks: [], url: piece.url))
+      }
+    }
+    var seen: Set<URL?> = []
+    return out.filter { seen.insert($0.url).inserted }
   }
 
   static func name(_ server: URL?) -> String { server?.absoluteString ?? "" }
@@ -280,6 +303,7 @@ private struct Row: Decodable {
   let marker: Beside
   let quote: Int
   let text: String
+  let diagram: Bool
   let cell: Place?
   let spans: [Span]
   let links: [Link]
@@ -295,6 +319,6 @@ private struct Row: Decodable {
       }
     return NoteText.Line(
       path: path, kind: kind, level: level, depth: depth, marker: beside, quote: quote, text: text,
-      spans: spans, links: links, pictures: pictures ?? [])
+      diagram: diagram, spans: spans, links: links, pictures: pictures ?? [])
   }
 }

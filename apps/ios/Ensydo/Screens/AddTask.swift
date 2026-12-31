@@ -71,25 +71,44 @@ private struct AddButton: ViewModifier {
         }
       }
       .onChange(of: spot?.wrappedValue) { _, at in
-        guard notes, let at else { return }
+        guard let at else { return }
+        if teaches { session.tips.draggedPlus() }
+        guard notes else { return }
         spot?.wrappedValue = nil
         note(from: at)
       }
       .onAppear { if Launch.add != nil, from == .today { adding = true } }
   }
 
+  /// It goes between a list's rows. In a calendar a tapped hour is a spot too.
+  private var teaches: Bool {
+    if case .calendar = from { false } else { spot != nil }
+  }
+
   @ViewBuilder private var plus: some View {
     if picking?.on == true || planning?.on == true {
     } else if notes {
-      PlusButton("New note", drags: spot != nil) { note(from: from) } menu: { EmptyView() }
+      PlusButton("New note", drags: spot != nil, teaches: teaches) {
+        tapped()
+        note(from: from)
+      } menu: {
+        EmptyView()
+      }
         .accessibilityIdentifier("add note")
     } else {
-      PlusButton("Add task", drags: spot != nil) { adding = true } menu: { kinds }
+      PlusButton("Add task", drags: spot != nil, teaches: teaches) {
+        tapped()
+        adding = true
+      } menu: {
+        kinds
+      }
         .accessibilityIdentifier("add")
         .guideMark(
           .plus, beside: .init(top: 0, leading: 0, bottom: 12, trailing: 20), used: adding)
     }
   }
+
+  private func tapped() { if teaches { session.tips.plus.tapped() } }
 
   // @feature:tasks.add-hold-menu
   /// The one used most is nearest the thumb.
@@ -125,16 +144,20 @@ struct PlusButton<Held: View>: View {
   let name: LocalizedStringKey
   /// Held and moved, it goes to where the new task should be.
   let drags: Bool
+  /// It shows that by itself, once.
+  let teaches: Bool
   let action: () -> Void
   /// What it offers when it's held.
   let menu: Held
 
   init(
-    _ name: LocalizedStringKey, drags: Bool = false, action: @escaping () -> Void,
+    _ name: LocalizedStringKey, drags: Bool = false, teaches: Bool = false,
+    action: @escaping () -> Void,
     @ViewBuilder menu: () -> Held
   ) {
     self.name = name
     self.drags = drags
+    self.teaches = teaches
     self.action = action
     self.menu = menu()
   }
@@ -150,6 +173,7 @@ struct PlusButton<Held: View>: View {
     .modifier(PlusDrags(on: drags, face: face))
     .menuOrder(.fixed)
     .accessibilityLabel(name)
+    .showsItsDrag(teaches)
     .padding(.trailing, 20)
     .padding(.bottom, 12)
   }
@@ -186,6 +210,90 @@ extension DynamicViewContent {
       guard items.first == AddedFrom.plus else { return }
       spot.wrappedValue = group.map { page.dropped(before: at, of: rows.map(\.id), in: $0) } ?? page
     }
+  }
+}
+
+extension DynamicViewContent {
+  /// The plus can be let go between these routines, a row each: a new one goes there. `category`
+  /// as in `RoutineSpot`.
+  @ViewBuilder func takesPlus(
+    _ routines: [String], category: String? = nil, off: Bool = false,
+    letGo: @escaping (RoutineSpot?) -> Void
+  ) -> some View {
+    if off {
+      self
+    } else {
+      dropDestination(for: String.self) { items, at in
+        guard items.first == AddedFrom.plus else { return }
+        letGo(RoutineSpot(before: at, of: routines, category: category))
+      }
+    }
+  }
+}
+
+extension View {
+  /// The plus can be let go anywhere on it, a part of a List's row.
+  func takesPlus(letGo: @escaping () -> Void) -> some View { modifier(PlusOn(letGo: letGo)) }
+
+  /// The plus can be let go between things that stand side by side, `pitch` apart, before the first
+  /// and after the last too, in a List's row. `place`: before which one it goes when it's let go there.
+  func takesPlus(
+    between count: Int, pitch: CGFloat, gap: CGFloat, high: CGFloat? = nil,
+    place: @escaping (Int) -> Int = { $0 }, letGo: @escaping (Int) -> Void
+  ) -> some View {
+    modifier(
+      PlusBetween(count: count, pitch: pitch, gap: gap, high: high, place: place, letGo: letGo))
+  }
+}
+
+private struct PlusOn: ViewModifier {
+  let letGo: () -> Void
+  @State private var over = false
+
+  func body(content: Content) -> some View {
+    content
+      .background(over ? Tone.accent : .clear, in: .rect(cornerRadius: Corner.row, style: .continuous))
+      .overlay {
+        RowDrop { at in
+          if over != (at != nil) { over = at != nil }
+        } letGo: { _ in letGo() }
+      }
+  }
+}
+
+private struct PlusBetween: ViewModifier {
+  let count: Int
+  let pitch: CGFloat
+  let gap: CGFloat
+  /// How long the mark is; nil: as high as they are.
+  let high: CGFloat?
+  let place: (Int) -> Int
+  let letGo: (Int) -> Void
+  @State private var over: Int?
+
+  func body(content: Content) -> some View {
+    content
+      .overlay(alignment: .topLeading) {
+        if let over {
+          Capsule().fill(Tone.primary)
+            .frame(width: 3)
+            .frame(maxHeight: high ?? .infinity)
+            .offset(x: CGFloat(place(over)) * pitch - gap / 2 - 1.5)
+            .allowsHitTesting(false)
+        }
+      }
+      .overlay {
+        RowDrop { at in
+          let now = at.map(before)
+          if now != over { over = now }
+        } letGo: { letGo(before($0)) }
+      }
+  }
+
+  /// The one that it's in front of.
+  private func before(_ at: CGPoint) -> Int {
+    guard pitch > 0 else { return count }
+    return min(max(Int((at.x / pitch).rounded()), 0), count)
   }
 }
 

@@ -166,7 +166,12 @@ fi
 # longer than most.
 tests="today-widget testTodayWidget 200
 pull-search testPullToSearch 50
-control testNewTaskControl 60"
+control testNewTaskControl 60
+routine-filing testFilingRoutines 150
+plus-demo testThePlusShowsItsDrag
+links testLinks 150
+diagram testDiagrams 120
+board testBoard 200"
 # The longest first, each to the quarter that has least to do so far: a new test joins one by itself.
 quarter() {
   sort -k3,3nr -k2,2 <<<"$tests" | awk -v quarter="$1" '

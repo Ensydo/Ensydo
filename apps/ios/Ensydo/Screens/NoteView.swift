@@ -175,15 +175,21 @@ private struct NoteLine: View {
       .foregroundStyle(ink)
       .strikethrough(line.marker == .check(true))
       .accessibilityAddTraits(line.kind == .heading ? .isHeader : [])
-    if line.kind == .code {
-      text.monospaced()
-        .padding(.horizontal, NoteLook.codeSide).padding(.vertical, NoteLook.codeEnds)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Tone.muted, in: .rect(cornerRadius: Corner.row, style: .continuous))
-        .modifier(Editable(edit: begin))
+    if line.diagram {
+      NoteDiagram(source: line.text, edit: begin) { code(text) }
+    } else if line.kind == .code {
+      code(text)
     } else {
       text.modifier(Editable(edit: begin))
     }
+  }
+
+  private func code(_ text: some View) -> some View {
+    text.monospaced()
+      .padding(.horizontal, NoteLook.codeSide).padding(.vertical, NoteLook.codeEnds)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(Tone.muted, in: .rect(cornerRadius: Corner.row, style: .continuous))
+      .modifier(Editable(edit: begin))
   }
 
   private var written: AttributedString {

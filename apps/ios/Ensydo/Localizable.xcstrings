@@ -21560,6 +21560,86 @@
           }
         }
       }
+    },
+    "Column width": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spaltenbreite"
+          }
+        }
+      }
+    },
+    "Copy a link in this comment": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einen Link in diesem Kommentar kopieren"
+          }
+        }
+      }
+    },
+    "Copy link in this comment": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link in diesem Kommentar kopieren"
+          }
+        }
+      }
+    },
+    "That list or task isn’t shared with you, or it’s gone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Liste oder Aufgabe ist nicht mit dir geteilt oder gelöscht."
+          }
+        }
+      }
+    },
+    "Diagram": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagramm"
+          }
+        }
+      }
+    },
+    "Edit diagram": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagramm bearbeiten"
+          }
+        }
+      }
+    },
+    "Can’t draw this diagram": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Diagramm lässt sich nicht zeichnen"
+          }
+        }
+      }
+    },
+    "Shows it on its own": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt es für sich"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

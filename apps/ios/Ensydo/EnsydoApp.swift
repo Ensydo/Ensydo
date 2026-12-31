@@ -23,12 +23,22 @@ struct EnsydoApp: App {
             if Launch.ownNews, let task = await session.add(NewsDesk.sample, from: .other) {
               session.news.sampleOwn(task)
             }
+            switch Launch.link {
+            case "comment": HomeActions.shared.link = await session.demoCommentLink()
+            case "diagram": HomeActions.shared.link = await session.demoDiagramLink()
+            case let path?: HomeActions.shared.link = URL(string: "https://app.ensydo.com\(path)")
+            case nil: break
+            }
             Launch.filled = true
             Launch.tellFilled()
             if Launch.startSync { _ = await session.startSyncing() }
           } else if Launch.local, session.phase == .welcome {
             await session.startLocal()
           }
+        }
+        // @feature:views.url-links
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) {
+          if let url = $0.webpageURL { HomeActions.shared.link = url }
         }
         .onChange(of: scene, initial: true) { if scene != .inactive { session.visible(scene == .active) } }
         // Midnight, a flight, the clock set: days are told anew.
@@ -170,6 +180,9 @@ enum Launch {
   static let crashSheet = UserDefaults.standard.string(forKey: "crash") == "sheet"
   /// `-slowtoast YES`: what was just done takes its time to leave, for a tap where it passes.
   static let slowToast = UserDefaults.standard.bool(forKey: "slowtoast")
+  /// `-plusstays 10`: how many seconds the plus stays up when it shows that it can be dragged.
+  static let plusStays = UserDefaults.standard.object(forKey: "plusstays") == nil
+    ? Duration.milliseconds(800) : .seconds(UserDefaults.standard.double(forKey: "plusstays"))
   /// `-toast 30`: how many seconds it stays (what the other devices changed too), for a
   /// simulator too slow to tap it in time; the share extension's "Saved" as well.
   static let toast = UserDefaults.standard.object(forKey: "toast") == nil
@@ -191,6 +204,9 @@ enum Launch {
   static let list = UserDefaults.standard.string(forKey: "list")
   static let tag = UserDefaults.standard.string(forKey: "tag")
   static let card = UserDefaults.standard.string(forKey: "card")
+  /// `-demo YES -link /settings/tags`: opened with a link to that; `-link comment`: to a comment;
+  /// `-link diagram`: to a task with a diagram.
+  static let link = UserDefaults.standard.string(forKey: "link")
   /// `-demo YES -routines YES`: the demo with routines too.
   static let routines = UserDefaults.standard.bool(forKey: "routines")
   /// `-tab routines -routinesview week`: how the Routines page is shown; the table without it.

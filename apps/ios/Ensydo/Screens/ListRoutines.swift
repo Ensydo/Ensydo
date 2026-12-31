@@ -4,12 +4,17 @@ import SwiftUI
 /// A list's routines above its tasks, each a row like a task's (Android's ListRoutines).
 struct ListRoutines: View {
   let list: ListScreen
+  @Environment(OpenRoutine.self) private var open
 
   // @feature:habits.in-list
   var body: some View {
     if !list.routines.isEmpty {
       Heading(String(localized: "Routines"))
       ForEach(list.routines) { ListRoutineRow(routine: $0, today: list.today) }
+        // An area's come from its lists, and the Inbox has none of its own.
+        .takesPlus(list.routines.map(\.id), off: list.area == true || list.inbox || list.archived) {
+          open.add(at: $0)
+        }
       // The first tasks may have no heading: room, so they don't read as routines.
       if list.parts.first?.head == nil {
         Color.clear.frame(height: 12).pageRow().accessibilityHidden(true)

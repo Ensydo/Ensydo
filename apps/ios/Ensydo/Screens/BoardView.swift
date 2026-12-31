@@ -35,7 +35,8 @@ struct BoardView: View {
         if let board = model.shown {
           if !board.routines.isEmpty {
             BoardRoutines(
-              routines: board.routines, today: list.today, framed: board.options.cards)
+              routines: board.routines, today: list.today, framed: board.options.cards,
+              spot: { RoutineSpot(before: $0, of: board.routines.map(\.id)) })
           }
           ForEach(board.columns) { column in
             BoardColumn(id: Self.name(column.key), framed: board.options.cards) {
@@ -65,6 +66,7 @@ struct BoardView: View {
     .scrollTargetBehavior(.viewAligned)
     .scrollPosition(id: $at)
     .background(Tone.background)
+    .columns(of: page, model.shown?.options)
     .jumps(columns: jumps, to: $at)
     .animation(.snappy, value: model.shown)
     .task(id: page.look) { await model.run(page.look) }
@@ -153,9 +155,45 @@ struct BoardView: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .containerRelativeFrame(.horizontal) { width, _ in width * 0.85 }
+    .modifier(ColumnWidth())
     .id("add")
     .accessibilityIdentifier("add column")
+  }
+}
+
+extension EnvironmentValues {
+  /// A board's columns' chosen width; nil: a phone's.
+  @Entry fileprivate var columnWidth: CGFloat?
+}
+
+extension View {
+  /// The columns of `page`'s board in it are as wide as chosen, where there's room for several.
+  func columns(of page: Listing<some Viewed>, _ options: ListOptions?) -> some View {
+    modifier(ChosenColumns(page: page, options: options))
+  }
+}
+
+// @feature:board.column-width
+private struct ChosenColumns<Model: Viewed>: ViewModifier {
+  let page: Listing<Model>
+  let options: ListOptions?
+  @Environment(\.horizontalSizeClass) private var room
+
+  func body(content: Content) -> some View {
+    content.environment(
+      \.columnWidth,
+      room == .regular ? options.map { CGFloat(page.columnWidth($0)) } : nil)
+  }
+}
+
+/// As wide as a board's columns are: with the next one's edge in view.
+private struct ColumnWidth: ViewModifier {
+  @Environment(\.columnWidth) private var chosen
+
+  func body(content: Content) -> some View {
+    content.containerRelativeFrame(.horizontal) { width, _ in
+      min(chosen ?? .infinity, width * 0.85)
+    }
   }
 }
 
@@ -178,7 +216,7 @@ struct BoardColumn<Head: View, Cards: View>: View {
       }
       .scrollIndicators(.hidden)
     }
-    .containerRelativeFrame(.horizontal) { width, _ in width * 0.85 }
+    .modifier(ColumnWidth())
     .background(
       framed ? Tone.cardsColumn : .clear, in: .rect(cornerRadius: 12, style: .continuous)
     )
@@ -194,15 +232,42 @@ struct BoardRoutines: View {
   let routines: [RoutineRow]
   let today: String
   let framed: Bool
+  /// Where the plus makes a new one, let go before the one at this place, or after the last; nil:
+  /// it can't be let go here.
+  let spot: ((Int) -> RoutineSpot?)?
+  @Environment(OpenRoutine.self) private var open
+  /// Before which one the plus is.
+  @State private var over: Int?
 
   var body: some View {
     BoardColumn(id: "routines", framed: framed) {
       Heading(String(localized: "Routines"), hint: "\(routines.count)")
     } cards: {
-      ForEach(routines) { routine in
-        BoardCard(framed: framed) { ListRoutineRow(routine: routine, today: today) }
+      ForEach(Array(routines.enumerated()), id: \.element.id) { at, routine in
+        let card = BoardCard(framed: framed) { ListRoutineRow(routine: routine, today: today) }
+        if spot == nil { card } else { taking(card, at) }
+      }
+      if spot != nil {
+        taking(Color.clear.frame(height: 88).contentShape(.rect), routines.count)
+          .accessibilityHidden(true)
       }
     }
+  }
+
+  // @feature:tasks.add-drag-plus
+  private func taking(_ content: some View, _ at: Int) -> some View {
+    content
+      .overlay(alignment: .top) {
+        if over == at { Capsule().fill(Tone.primary).frame(height: 3).padding(.horizontal, 12) }
+      }
+      .dropDestination(for: String.self) { items, _ in
+        over = nil
+        guard items.first == AddedFrom.plus else { return false }
+        open.add(at: spot?(at))
+        return true
+      } isTargeted: {
+        if $0 { over = at } else if over == at { over = nil }
+      }
   }
 }
 

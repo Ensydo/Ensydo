@@ -34,7 +34,8 @@ struct AreaBoardView: View {
       HStack(alignment: .top, spacing: 12) {
         if !board.routines.isEmpty {
           BoardRoutines(
-            routines: board.routines, today: board.today, framed: board.options.cards)
+            routines: board.routines, today: board.today, framed: board.options.cards,
+            spot: nil)
         }
         ForEach(board.columns) { column in
           BoardColumn(id: column.id, framed: board.options.cards) {
@@ -56,6 +57,7 @@ struct AreaBoardView: View {
       }
       .scrollTargetLayout()
     }
+    .columns(of: page, board.options)
     .scrollIndicators(.hidden)
     .contentMargins(.horizontal, 12, for: .scrollContent)
     .scrollTargetBehavior(.viewAligned)

@@ -8,9 +8,9 @@ mkdir -p build
 # Every Lucide icon's shapes, the native Android app's copy (`pnpm icons:android`).
 cp ../android/native/app/src/main/assets/lucide.json Ensydo/
 node scripts/glyphs.ts
-# The drawing editor's page: scripts/drawing.sh built it, here or in a job of its own.
+# The drawing editor's page and the diagrams': scripts/drawing.sh built it, here or in a job of its own.
 page=build/drawing-page
-[ -f "$page/index.html" ] || { echo "no drawing page in apps/ios/$page: run scripts/drawing.sh first" >&2; exit 1; }
+[ -f "$page/index.html" ] && [ -f "$page/diagram/mermaid.min.js" ] || { echo "no drawing page in apps/ios/$page: run scripts/drawing.sh first" >&2; exit 1; }
 rm -rf Ensydo/drawing
 cp -R "$page" Ensydo/drawing
 # Its packages' licenses, for the next.
