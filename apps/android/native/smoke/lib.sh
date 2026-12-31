@@ -26,7 +26,7 @@ export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PA
 # gone through by then and isn't repeated; what changes nothing, or the same however often it's asked
 # (`asks_only`), is. The device ends such an answer with its exit code, so half a one is told from a "no".
 adb() {
-  local try code err out='' ask='' why
+  local try code err out='' ask='' why='' mark
   if asks_only "$@"; then
     out=$(mktemp)
     [ "$1" != shell ] || ask=1
@@ -37,10 +37,10 @@ adb() {
     if [ -n "$ask" ]; then
       # shellcheck disable=SC2016 # the device's $?
       command adb shell "${*:2}"'; printf "smoke-exit:%s" $?' > "$out" 2> "$err" || code=$?
-      why=$(tail -c 16 "$out" | tr -d '\0' | sed -n 's/.*\(smoke-exit:[0-9][0-9]*\)$/\1/p')
-      if [ -n "$why" ]; then
-        truncate -s "-${#why}" "$out"
-        code=${why#*:}
+      mark=$(tail -c 16 "$out" | tr -d '\0' | sed -n 's/.*\(smoke-exit:[0-9][0-9]*\)$/\1/p')
+      if [ -n "$mark" ]; then
+        truncate -s "-${#mark}" "$out"
+        code=${mark#*:} why=
         break
       fi
       [ "$code" != 0 ] || code=255
@@ -65,6 +65,8 @@ adb() {
   done
   cat "$err" >&2
   rm -f "$err"
+  # Else a run ends here without a word. (Three words: what's typed isn't said.)
+  [ -z "$why" ] || [ "$code" = 0 ] || echo "adb: $why, giving up (adb ${*:1:3})" >&2
   if [ -n "$out" ]; then
     # Its reader may have seen enough (grep -q) and be gone.
     cat "$out" 2> /dev/null || true
@@ -75,7 +77,7 @@ adb() {
 # Whether this adb call may be repeated after half an answer: it only asks, or does the same again.
 asks_only() {
   case "$*" in
-    "shell dumpsys "* | "shell ps "* | "shell pidof "* | "shell cat "* | "shell id "* | "shell getprop "*) ;;
+    "shell dumpsys "* | "shell set -o pipefail; dumpsys "* | "shell ps "* | "shell pidof "* | "shell cat "* | "shell id "* | "shell getprop "*) ;;
     "shell wm size" | "shell date +%s" | "shell [ -d "* | "shell for t in /proc/"*) ;;
     "shell rm -f /sdcard/ui.xml" | "shell uiautomator dump "*) ;;
     "exec-out screencap"* | "logcat -d "*) ;;
@@ -336,7 +338,10 @@ fill() {
 hide_keyboard() {
   local ime
   for _ in $(seq 1 10); do
-    ime=$(adb shell dumpsys input_method)
+    # Only the line that says it: at the whole dump, long and written in one go, the emulator's
+    # connection dropped, three times running (red run 52913432035). A dump that
+    # fails ends the run here: it says nothing about the keyboard.
+    ime=$(adb shell "set -o pipefail; dumpsys input_method | { grep mInputShown= || true; }")
     [[ $ime == *mInputShown=true* ]] || break
     adb shell input keyevent KEYCODE_BACK
     sleep 2
