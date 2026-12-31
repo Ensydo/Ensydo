@@ -14,6 +14,9 @@ struct RoutinesView: View {
   @State private var naming = false
   @State private var category = ""
   @State private var pan = DaysPan()
+  @State private var filing = RoutineFiling()
+  /// The page with a routine where it was let go, until the core has it.
+  @State private var dropped: [RoutinesPage.Line]?
   @State private var adding = Launch.newRoutine
   @Environment(Session.self) private var session
   @Environment(OpenRoutine.self) private var open
@@ -45,11 +48,16 @@ struct RoutinesView: View {
               pan.reach($1)
             }
           }
-          ForEach(page.groups) { group in
-            if page.headed { heading(group) }
-            routines(group, page)
+          let columns = CardColumns(page.view, width: width, scale: scale)
+          if !page.view.isCards || columns.count == 1 {
+            run(page, dense: columns.dense)
+          } else {
+            ForEach(page.groups) { group in
+              if page.headed, shows(group) { headingAbove(group).takesRoutine(group.key) }
+              cards(group, page, columns)
+            }
+            addCategory
           }
-          addCategory
         }
         if !page.archived.isEmpty { archived(page.archived) }
       } else {
@@ -57,6 +65,18 @@ struct RoutinesView: View {
       }
     }
     .page()
+    .environment(filing)
+    .onChange(of: model.page, initial: true) {
+      filing.page = $1
+      dropped = nil
+    }
+    // One the core left as it was, or couldn't write.
+    .task(id: dropped) {
+      guard dropped != nil else { return }
+      await model.written()
+      if !Task.isCancelled { withAnimation(.snappy) { dropped = nil } }
+    }
+    .sensoryFeedback(.selection, trigger: filing.over?.group) { $1 != nil }
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     // Another view is there at once; what changes in one moves.
     .animation(drawn == model.page?.view ? .snappy : nil, value: model.page)
@@ -163,86 +183,118 @@ struct RoutinesView: View {
     }
   }
 
-  @ViewBuilder private func heading(_ group: RoutinesPage.Group) -> some View {
+  /// A category always, the others with something in them, or while what's held can go there.
+  private func shows(_ group: RoutinesPage.Group) -> Bool {
+    group.kind.type == "category" || !group.routines.isEmpty
+      || (group.kind.type != "none" && filing.takes(group.key))
+  }
+
+  /// One run of headings and routines, a row each: the List itself drags one from group to group,
+  /// and opens a gap for the plus.
+  // @feature:tasks.add-drag-plus
+  private func run(_ page: RoutinesPage, dense: Bool) -> some View {
+    let lines = dropped ?? page.lines
+    return ForEach(lines + [.end]) { one in
+      if one == .end {
+        addCategory
+      } else if let card = one.card {
+        routine(card, page, dense: dense)
+      } else {
+        heading(one.kind, count: one.count)
+      }
+    }
+    // All of them: a List lets nothing go at the place of a row that can't be moved itself.
+    .onMove { from, to in
+      guard let from = from.first,
+        let (card, way, after) = page.filing(from, before: min(to, lines.count), of: lines)
+      else { return }
+      dropped = after
+      session.file(routine: card.id, in: way.category)
+    }
+    .dropDestination(for: String.self) { items, to in
+      guard items.first == AddedFrom.plus else { return }
+      open.add(at: page.adding(before: to, of: lines))
+    }
+  }
+
+  @ViewBuilder private func routine(_ card: RoutineCard, _ page: RoutinesPage, dense: Bool) -> some View {
+    switch page.view {
+    case .table:
+      RoutineLine(card: card, days: fit(page.days.count), pan: pan) { open.open(card.id) }
+    case .compact:
+      RoutineBrief(card: card, today: page.today) { open.open(card.id) }
+    case .week, .month, .year:
+      RoutineCardView(card: card, page: page, dense: dense) { open.open(card.id) }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .pageRow()
+    }
+  }
+
+  /// Over cards side by side; an empty category's takes the plus itself.
+  @ViewBuilder private func headingAbove(_ group: RoutinesPage.Group) -> some View {
+    let heading = heading(group.kind, count: group.routines.count)
+    if group.kind.type == "category", let id = group.kind.id, group.routines.isEmpty {
+      heading.takesPlus { open.add(at: .into(category: id)) }
+    } else {
+      heading
+    }
+  }
+
+  @ViewBuilder private func heading(_ kind: RoutinesPage.Group.Kind, count: Int) -> some View {
     let name =
-      switch group.kind.type {
+      switch kind.type {
       case "shared": String(localized: "Shared with me")
       case "mine": String(localized: "Only me")
       case "people": String(localized: "Shared with people")
       case "none": String(localized: "No category")
-      default: Words.name(group.kind.name ?? "")
+      default: Words.name(kind.name ?? "")
       }
-    if group.kind.type == "category", let id = group.kind.id {
-      let heading = Heading(title: name, hint: "\(group.routines.count)", mark: { EmptyView() }) {
-        CategoryMenu(id: id, kind: group.kind)
-      }
-      if group.routines.isEmpty {
-        heading.takesPlus { open.add(at: .into(category: id)) }
-      } else {
-        heading
+    if kind.type == "category", let id = kind.id {
+      Heading(title: name, hint: "\(count)", mark: { EmptyView() }) {
+        CategoryMenu(id: id, kind: kind)
       }
     } else {
-      Heading(name, hint: "\(group.routines.count)")
+      Heading(name, hint: "\(count)")
     }
   }
 
-  // @feature:tasks.add-drag-plus
-  @ViewBuilder private func routines(_ group: RoutinesPage.Group, _ page: RoutinesPage) -> some View {
-    let ids = group.routines.map(\.id)
+  /// Cards side by side, which a List can't drag one of: `RoutineFiling` does.
+  private func cards(
+    _ group: RoutinesPage.Group, _ page: RoutinesPage, _ columns: CardColumns
+  ) -> some View {
     let category = ["none": "", "category": group.kind.id ?? ""][group.kind.type]
     // A new one is shared with nobody yet, so none goes among those that are.
     let shared = ["shared", "people"].contains(group.kind.type)
-    switch page.view {
-    case .table:
-      let days = fit(page.days.count)
-      ForEach(group.routines) { card in
-        RoutineLine(card: card, days: days, pan: pan) { open.open(card.id) }
-      }
-      .takesPlus(ids, category: category, off: shared) { open.add(at: $0) }
-    case .compact:
-      ForEach(group.routines) { card in
-        RoutineBrief(card: card, today: page.today) { open.open(card.id) }
-      }
-      .takesPlus(ids, category: category, off: shared) { open.add(at: $0) }
-    case .week, .month, .year:
-      let columns = CardColumns(page.view, width: width, scale: scale)
-      let rows = stride(from: 0, to: group.routines.count, by: columns.count).map {
-        Array(group.routines[$0..<min($0 + columns.count, group.routines.count)])
-      }
-      if columns.count == 1 {
-        ForEach(group.routines) { card in
-          RoutineCardView(card: card, page: page, dense: columns.dense) { open.open(card.id) }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .pageRow()
+    let rows = stride(from: 0, to: group.routines.count, by: columns.count).map {
+      Array(group.routines[$0..<min($0 + columns.count, group.routines.count)])
+    }
+    return ForEach(rows, id: \.first?.id) { row in
+      let cards = HStack(alignment: .top, spacing: 8) {
+        ForEach(row) { card in
+          RoutineCardView(card: card, page: page, dense: columns.dense, beside: true) {
+            open.open(card.id)
+          }
         }
-        .takesPlus(ids, category: category, off: shared) { open.add(at: $0) }
-      } else {
-        ForEach(rows, id: \.first?.id) { row in
-          let cards = HStack(alignment: .top, spacing: 8) {
-            ForEach(row) { card in
-              RoutineCardView(card: card, page: page, dense: columns.dense) { open.open(card.id) }
-            }
-            ForEach(row.count..<columns.count, id: \.self) { _ in
-              Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
-            }
-          }
-          Group {
-            if shared {
-              cards
-            } else {
-              cards.takesPlus(
-                between: row.count, pitch: (width - 8) / CGFloat(columns.count), gap: 8
-              ) { at in
-                open.add(at: .init(before: at, of: row.map(\.id), category: category))
-              }
-            }
-          }
-          .padding(.horizontal, 8)
-          .padding(.vertical, 4)
-          .pageRow()
+        ForEach(row.count..<columns.count, id: \.self) { _ in
+          Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
         }
       }
+      Group {
+        if shared {
+          cards
+        } else {
+          cards.takesPlus(
+            between: row.count, pitch: (width - 8) / CGFloat(columns.count), gap: 8
+          ) { at in
+            open.add(at: .init(before: at, of: row.map(\.id), category: category))
+          }
+        }
+      }
+      .padding(.horizontal, 8)
+      .padding(.vertical, 4)
+      .takesRoutine(group.key, row: row.first?.id, last: row.last?.id == group.routines.last?.id)
+      .pageRow()
     }
   }
 
@@ -362,6 +414,7 @@ private struct RoutineLine: View {
         if pan.canLater { Button("Later days") { pan.by(-DaysPan.column * CGFloat(days)) } }
       }
       .accessibilityIdentifier("open \(card.name)")
+      .files(card)
       // Over the days that wait beside the window.
       .zIndex(1)
       let recent = card.recent ?? []
@@ -391,7 +444,8 @@ private struct RoutineLine: View {
     .padding(.trailing, 4)
     .background(
       scheme == .dark ? .clear : ink.mark.opacity(0.05),
-      in: .rect(cornerRadius: Corner.row, style: .continuous))
+      in: .rect(cornerRadius: Corner.row, style: .continuous)
+    )
     .padding(.horizontal, 8)
     .padding(.vertical, 1)
     .pageRow()

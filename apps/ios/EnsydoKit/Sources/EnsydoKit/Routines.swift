@@ -147,12 +147,17 @@ public struct RoutineCard: Hashable, Sendable, Decodable, Identifiable {
   public let month: [RoutineDayMark]?
   public let year: [RoutineDayMark]?
   public let often: RoutineOften
+  /// The keys of the groups that it can be put in; nil: none.
+  let drops: [String]?
 }
 
 public struct RoutinesPage: Hashable, Sendable, Decodable {
   /// A card each with its week, month or year; a table of their last days; a line each.
   public enum Look: String, Hashable, Sendable, Codable, CaseIterable {
     case week, month, year, table, compact
+
+    /// Cards, not a line each.
+    public var isCards: Bool { self != .table && self != .compact }
   }
   /// Over a card's month.
   public struct Month: Hashable, Sendable, Decodable {
@@ -210,6 +215,114 @@ public struct RoutinesPage: Hashable, Sendable, Decodable {
   /// The table's days, or a week's; today the last.
   public let days: [Day]
   public let month: Month?
+}
+
+// @feature:habits.categories
+extension RoutinesPage {
+  /// Where a routine can be put, by its group's key: in a category, or out of its own.
+  public struct Filing: Hashable, Sendable, Identifiable {
+    public let key: String
+    /// Nil: in none.
+    public let category: String?
+    /// The category's name; nil: "No category", or among those shared with the user.
+    public let name: String?
+    public let shared: Bool
+    public var id: String { key }
+  }
+
+  /// Where `routine` can go, in the page's order.
+  public func filings(of routine: RoutineCard) -> [Filing] {
+    guard let drops = routine.drops else { return [] }
+    return groups.filter { drops.contains($0.key) }.map {
+      let category = $0.kind.type == "category"
+      return Filing(
+        key: $0.key, category: category ? $0.kind.id : nil,
+        name: category ? $0.kind.name ?? "" : nil, shared: $0.kind.type == "shared")
+    }
+  }
+
+  /// The first category's key while `routine` can go out of its own and no routine without one
+  /// shows where that is: it's above that category then.
+  public func noneAbove(for routine: RoutineCard) -> String? {
+    guard routine.drops?.contains("") == true,
+      !groups.contains(where: { $0.key.isEmpty && !$0.routines.isEmpty })
+    else { return nil }
+    return groups.first { $0.kind.type == "category" }?.key
+  }
+}
+
+// @feature:habits.categories
+extension RoutinesPage {
+  /// The page as one run of headings and routines, a row each, so one can be dragged from group to
+  /// group.
+  public struct Line: Hashable, Sendable, Identifiable {
+    /// Its group's key.
+    public let part: String
+    public let kind: Group.Kind
+    /// Nil: the group's heading.
+    public let card: RoutineCard?
+    /// How many its group has.
+    public let count: Int
+    public var id: String { card.map { "\(part)/\($0.id)" } ?? "head:\(part)" }
+
+    /// What comes after the last routine, so one can be let go below it. Not one of `lines`.
+    public static let end = Line(
+      part: "end",
+      kind: .init(type: "end", id: nil, name: nil, icon: nil, color: nil, up: nil, down: nil),
+      card: nil, count: 0)
+  }
+
+  /// A category has its heading always, the others with something in them.
+  public var lines: [Line] {
+    groups.flatMap { group in
+      let count = group.routines.count
+      let heads = headed && (group.kind.type == "category" || count > 0)
+      return (heads ? [Line(part: group.key, kind: group.kind, card: nil, count: count)] : [])
+        + group.routines.map { Line(part: group.key, kind: group.kind, card: $0, count: count) }
+    }
+  }
+
+  /// Line `from` let go before line `to` of `lines` (`lines.count`: at the end): where the routine
+  /// goes, and the page as it is then until the core has it. Nil: it stays where it is.
+  public func filing(_ from: Int, before to: Int, of lines: [Line]) -> (RoutineCard, Filing, [Line])? {
+    guard lines.indices.contains(from), (0...lines.count).contains(to), let card = lines[from].card
+    else { return nil }
+    let ways = filings(of: card)
+    // Between two groups it's the end of the one above; above every heading, the first. Out of its
+    // category is also right above the first one, where nothing without a category shows the place.
+    let above = to > 0 ? lines[to - 1].part : lines[0].kind.type == "category" ? nil : lines[0].part
+    var way = ways.first { $0.key == above }
+    if way == nil, to < lines.count, lines[to].card == nil,
+      lines[to].part == groups.first(where: { $0.kind.type == "category" })?.key
+    {
+      way = ways.first { $0.category == nil }
+    }
+    guard let way, let group = groups.first(where: { $0.key == way.key }) else { return nil }
+    // It comes last there.
+    let at = lines.lastIndex { $0.part == way.key }.map { $0 + 1 } ?? to
+    var page = lines
+    page.remove(at: from)
+    page.insert(
+      Line(part: way.key, kind: group.kind, card: card, count: group.routines.count + 1),
+      at: at > from ? at - 1 : at)
+    return (card, way, page)
+  }
+
+  /// Where a new routine goes that was let go before line `to` of `lines`. Nil: as if + were tapped,
+  /// also among those shared with others, since a new one is shared with nobody yet.
+  public func adding(before to: Int, of lines: [Line]) -> RoutineSpot? {
+    let to = min(max(to, 0), lines.count)
+    guard let line = to < lines.count && lines[to].card != nil
+      ? lines[to] : to > 0 ? lines[to - 1] : lines.first(where: { $0.kind.type != "category" }),
+      !["shared", "people"].contains(line.kind.type)
+    else { return nil }
+    let own = lines.indices.filter { lines[$0].part == line.part && lines[$0].card != nil }
+    let category = ["none": "", "category": line.kind.id ?? ""][line.kind.type]
+    if own.isEmpty { return category.map { .into(category: $0) } }
+    return RoutineSpot(
+      before: own.firstIndex { $0 >= to } ?? own.count, of: own.compactMap { lines[$0].card?.id },
+      category: category)
+  }
 }
 
 public struct RoutineDetails: Hashable, Sendable, Decodable {
