@@ -1,19 +1,20 @@
 import SwiftUI
 
-/// What holding the app's icon offers (Info.plist): it waits here until the pages are there, which
+/// What holding the app's icon offers (Info.plist), or was tapped in the Today widget: it waits here until the pages are there, which
 /// after a cold start is a moment later.
 // @feature:capture.launcher-shortcuts
 @MainActor @Observable final class HomeActions {
-  enum Action: String {
-    case newTask = "new-task"
-    case today
-  }
+  typealias Action = WidgetAsks.Place
 
   static let shared = HomeActions()
   var wanted: Action?
 
   fileprivate func take(_ item: UIApplicationShortcutItem?) {
-    if let action = item.flatMap({ Action(rawValue: $0.type) }) { wanted = action }
+    switch item?.type {
+    case "new-task": wanted = .newTask
+    case "today": wanted = .today
+    default: break
+    }
   }
 }
 
