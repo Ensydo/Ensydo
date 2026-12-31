@@ -57,6 +57,9 @@ public enum ScreenKey: Hashable, Sendable {
   case alarms
   /// What the Today widget shows, today and on the days after.
   case glance
+  /// What a list widget of that place shows, and the lists there are for one.
+  case glanceList(GlancePlace)
+  case glancePlaces
   /// Of these kinds; none: all.
   case reminders(Set<RemindersPage.Kind> = [])
   case settings
@@ -140,6 +143,10 @@ public enum ScreenKey: Hashable, Sendable {
           .merging(values.isEmpty ? [:] : ["favourites": .array(values.map(JSON.string))]) { $1 })
     case .alarms: ["screen": "alarms"]
     case .glance: ["screen": "glance"]
+    case .glanceList(.list(let id)):
+      ["screen": "glanceList", "place": ["kind": "list", "id": .string(id)]]
+    case .glanceList(let place): ["screen": "glanceList", "place": ["kind": .string(place.id)]]
+    case .glancePlaces: ["screen": "glancePlaces"]
     case .reminders(let kinds):
       kinds.isEmpty
         ? ["screen": "reminders"]
