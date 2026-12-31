@@ -63,7 +63,7 @@ test('lists nested in lists become an area; lists move between areas; a new area
   ]);
   await expect(listsIn(a, workArea)).toHaveText(['Q4']);
   // Under their heading, an area's lists sit flush with it in the desktop sidebar (the
-  // redesign: small caps on the lists' axes), the area's icon over the lists' icons.
+  // redesign: the heading on the lists' axes), the area's icon over the lists' icons.
   const axis = (el: Element) => {
     const b = el.getBoundingClientRect();
     return b.x + b.width / 2;
