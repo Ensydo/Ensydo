@@ -503,7 +503,8 @@ const MERGED = new Set(['body', 'broughtAt', 'formerIds']);
 
 /**
  * Whether `b` is the one that stays of a field's two values: the newer one, but the larger one
- * where the merge keeps that, whichever was written last (merge.rs, `max`).
+ * where the merge keeps that, whichever was written last. Only two numbers have a larger one
+ * (merge.rs, `max`).
  */
 function outdone(
   p: Payload,
@@ -512,8 +513,13 @@ function outdone(
   b: { stamp: string; value: string },
 ) {
   const strategies: Record<string, Record<string, string>> = MERGE_STRATEGIES;
-  if (strategies[p.type]?.[name] === 'max' && Number(a.value) !== Number(b.value))
-    return Number(a.value) < Number(b.value);
+  if (strategies[p.type]?.[name] === 'max') {
+    const [x, y] = [a, b].map(({ value }) => (value === '' ? NaN : Number(value))) as [
+      number,
+      number,
+    ];
+    if (Number.isFinite(x) && Number.isFinite(y) && x !== y) return x < y;
+  }
   return a.stamp < b.stamp;
 }
 

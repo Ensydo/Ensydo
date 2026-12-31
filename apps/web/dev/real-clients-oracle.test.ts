@@ -79,7 +79,7 @@ describe('what a restored backup may change, for the real clients test', () => {
 });
 
 describe('which of two values stays, for the real clients test', () => {
-  const record = (type: string, fields: Record<string, number>, t: string) =>
+  const record = (type: string, fields: Record<string, unknown>, t: string) =>
     ({
       id: 'R',
       spaceId: 'u1',
@@ -126,6 +126,25 @@ describe('which of two values stays, for the real clients test', () => {
 
   it('nor none at all', () => {
     expect(found([larger], record('inviteTimes', {}, '0myc4ddb5'))).toHaveLength(1);
+  });
+
+  // As the merge has it: only numbers have a larger one.
+  it.each([
+    ['a text', 'later', 'sooner'],
+    ['nothing', null, 5],
+    ['a number over a text', 5, 'later'],
+  ])('and the newest one where one of them is no number: %s', (_, now, before) => {
+    const [older, newer] = [
+      record('inviteTimes', { goneAt: before }, '1'),
+      record('inviteTimes', { goneAt: now }, '2'),
+    ];
+    const merged = mergePayloads(
+      older.payload as unknown as FieldPayload,
+      newer.payload as unknown as FieldPayload,
+    );
+    expect(merged.fields).toEqual({ goneAt: now });
+    expect(found([older, newer], newer)).toEqual([]);
+    expect(found([older, newer], older)).toHaveLength(1);
   });
 
   it('and the newest one everywhere else, larger or not', () => {
