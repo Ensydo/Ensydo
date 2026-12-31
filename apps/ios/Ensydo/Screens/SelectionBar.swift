@@ -19,6 +19,7 @@ private struct Selecting: ViewModifier {
         }
       }
       .environment(picking)
+      .keys(picking.on ? [.close] : []) { _, _ in picking.end() }
       .toolbarVisibility(picking.on ? .hidden : .automatic, for: .tabBar)
       .animation(.snappy, value: picking.on)
       .animation(.snappy(duration: 0.15), value: picking.ids)
@@ -95,6 +96,7 @@ private struct SelectionBar: View {
       AssignSheet(people: others?.people ?? [], current: nil, many: true) {
         session.assign(ids, to: $0)
       }
+      .escapes()
     }
     .task(id: picking.model?.listId) {
       let others = others ?? Assignees(session.hub)
