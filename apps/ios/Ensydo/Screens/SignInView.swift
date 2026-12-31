@@ -87,7 +87,7 @@ struct SignInView: View {
     .animation(.snappy(duration: Seconds.settle), value: step)
     // A tap beside it mustn't drop what the server already let in, nor what's being sent.
     .interactiveDismissDisabled(busy || waits)
-    .sheet(isPresented: $privacy) { PrivacySheet(server: Self.url(server)) }
+    .sheet(isPresented: $privacy) { PrivacySheet(server: Self.url(server)).escapes() }
   }
 
   private var title: LocalizedStringKey {

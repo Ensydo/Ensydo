@@ -106,14 +106,15 @@ struct GatheredView: View {
     ) { mark }
     .addButton(
       // What a new task gets may not show it on the others.
-      from: from, notes: what == .notes, spot: from == .other ? nil : $spot
+      from: from, notes: what == .notes, spot: from == .other ? nil : $spot,
+      below: { from == .other ? nil : model.shown.model?.adding(below: $0, of: from) }
     ) { model.filter.keep($0) }
     .jumps(model.isBoard ? nil : model.shown.model.map(headings), finding: finding)
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
     .sheet(item: $filtering) {
-      FilterSheet(by: $0, offers: model.shown.model?.filters, filter: $model.filter)
+      FilterSheet(by: $0, offers: model.shown.model?.filters, filter: $model.filter).escapes()
     }
     .modifier(Leaving(now: leaving))
     .sheet(isPresented: $editing) {
