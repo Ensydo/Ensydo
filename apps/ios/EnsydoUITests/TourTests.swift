@@ -2210,6 +2210,7 @@ nonisolated final class TourTests: XCTestCase {
 
   // @feature:tasks.duration
   // @feature:reminders.set
+  // @feature:reminders.ask-until-done
   @MainActor func testLengthAndOwnReminder() {
     let app = launch(
       "-demo", "YES", "-card", "Order internet for the new flat", "-when", "main")
@@ -2252,6 +2253,21 @@ nonisolated final class TourTests: XCTestCase {
     see(mine, "the reminder")
     XCTAssert(mine.isSelected, "the reminder isn't set")
     look(1.5)
+
+    // It asks until it's done, every half hour.
+    let asks = app.switches["ask until done"].firstMatch
+    see(asks, "that it can keep asking")
+    if !asks.isHittable { app.swipeUp() }
+    asks.switches.firstMatch.tap()
+    let often = app.buttons["ask how often"]
+    see(often, "how often it asks")
+    look(1.2)
+    often.tap()
+    see(app.buttons["ask every 30"], "the choices")
+    look(1)
+    app.buttons["ask every 30"].tap()
+    see(often, "back on the reminders")
+    look(1.2)
   }
 
   // @feature:tasks.selection

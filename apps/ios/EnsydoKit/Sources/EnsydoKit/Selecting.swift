@@ -27,6 +27,9 @@ public struct Dates: Hashable, Sendable {
   /// A selection sets no reminders: they count from each task's own dates.
   public let reminderChoices: TaskCard.ReminderChoices?
   public let deadlineReminderChoices: TaskCard.ReminderChoices?
+  /// How often the reminders ask until it's done, in minutes; nil: they come once.
+  public let askEvery: Int?
+  public let askChoices: [TaskCard.AskChoice]
   /// Of several tasks, whose own dates may differ.
   public let many: Bool
 
@@ -37,6 +40,7 @@ public struct Dates: Hashable, Sendable {
     deadlineReminders = card.deadlineReminders
     reminderChoices = card.reminderChoices
     deadlineReminderChoices = card.deadlineReminderChoices
+    (askEvery, askChoices) = (card.askEvery, card.askChoices)
     many = false
   }
 
@@ -45,6 +49,7 @@ public struct Dates: Hashable, Sendable {
     picker = selection.picker
     (reminders, deadlineReminders) = ([], [])
     (reminderChoices, deadlineReminderChoices) = (nil, nil)
+    (askEvery, askChoices) = (nil, [])
     many = true
   }
 }

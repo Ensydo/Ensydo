@@ -270,6 +270,91 @@ struct ReminderTests {
     #expect(center.told.isEmpty)
   }
 
+  // @feature:reminders.ask-until-done
+  @Test func oneThatKeepsAskingComesBackUntilItsPutOffOrDone() async throws {
+    let s = try await started()
+    let id = try #require(await s.add("Take the tablets 09:45", from: .today))
+    s.when(id, .askEvery(10))
+    func ids() -> [String] { center.coming.values.filter { $0.target?.ids == [id] }.map(\.id).sorted() }
+    try await wait("every time it asks") { ids().count == 13 }
+    #expect(ids().first == "start:\(id)@2026-11-10T09:45")
+    #expect(ids().last == "start:\(id)@2026-11-10T11:45")
+    let first = try #require(center.coming[ids()[0]])
+    #expect(first.kind == .asking)
+    #expect(first.kind.actions == [.done, .hour])
+    // It has asked three times.
+    let asked = ids().prefix(3).compactMap { center.coming[$0] }
+    asked.forEach(center.fire)
+    clock.pass(minutes: 26)
+
+    await s.act(.hour, on: try #require(asked.last?.target))
+    // An hour from now, then every ten minutes again; nothing before.
+    let after = center.coming.values.compactMap { r -> Double? in
+      guard r.target?.ids == [id], case .instant(let at) = r.fires else { return nil }
+      return at / 60_000 - clock.now.timeIntervalSince1970 / 60
+    }.sorted()
+    #expect(after.count == ids().count)
+    #expect(after.first == 60 && after.dropFirst().first == 70)
+    // None of the three stays.
+    #expect(center.onScreen.isEmpty)
+
+    let next = try #require(center.coming[ids()[0]]?.target)
+    clock.pass(minutes: 61)
+    await s.act(.done, on: next)
+    #expect(ids().isEmpty)
+    #expect(s.problem == nil)
+  }
+
+  /// `count` times every ten minutes from minute `from` on, the reminder itself first.
+  private func asking(_ id: String, from: Int, count: Int) -> [Alarms.Alarm] {
+    (0..<count).map { n in
+      Alarms.Alarm(
+        id: id, at: Double(from + n * 10) * 60_000, source: .start, occ: "", local: nil,
+        subject: .init(title: id, habit: false, listName: nil, inbox: true),
+        asked: .init(
+          times: n + 1, first: "", now: "", next: n + 1 < count ? "" : nil,
+          nextIn: n + 1 < count ? 600_000 : nil))
+    }
+  }
+
+  /// iOS takes only so many: what comes back leaves the reminders themselves their places.
+  // @feature:reminders.ask-until-done
+  @Test func whatComesBackCrowdsOutNoReminder() async throws {
+    let reminders = Reminders(
+      center: center, clock: { Date(timeIntervalSince1970: 0) }, zone: { .gmt })
+    let repeats = (0..<5).flatMap { asking("ask\($0)", from: 1 + $0 * 200, count: 13) }
+    func plain(_ count: Int) -> [Alarms.Alarm] {
+      (1...count).map {
+        Alarms.Alarm(
+          id: "t\($0)", at: Double($0) * 1_440 * 60_000, source: .start, occ: "", local: nil,
+          subject: .init(title: "\($0)", habit: false, listName: nil, inbox: true))
+      }
+    }
+    func again() -> Int { center.coming.keys.filter { $0.contains("ask") }.count - 5 }
+    reminders.show(Alarms(reminders: repeats + plain(50), nudges: [], events: []))
+    try await wait("all of them") { reminders.idle }
+    #expect(center.coming.count == Reminders.most)
+    #expect(again() == Reminders.repeats)
+    #expect(center.of("t31") != nil)
+    #expect(center.of("t32") == nil)
+    // With few others they take what's free.
+    reminders.show(Alarms(reminders: repeats + plain(5), nudges: [], events: []))
+    try await wait("the free places") { reminders.idle }
+    #expect(center.coming.count == Reminders.most)
+    #expect(again() == 50)
+  }
+
+  /// The list is from before the app was put away: only the newest that's due is told.
+  // @feature:reminders.ask-until-done
+  @Test func onlyTheNewestOfThoseMissedIsTold() async throws {
+    let reminders = Reminders(
+      center: center, clock: { Date(timeIntervalSince1970: 26 * 60) }, zone: { .gmt })
+    reminders.show(Alarms(reminders: asking("late", from: 5, count: 4), nudges: [], events: []))
+    try await wait("a pass") { reminders.idle }
+    #expect(center.coming.values.filter { $0.fires == .instant(0) }.map(\.target?.at) == [1_500_000])
+    #expect(center.coming.count == 2)
+  }
+
   private func one(_ id: String, _ local: String, habit: Bool = false) -> Alarms.Alarm {
     Alarms.Alarm(
       id: id, at: Notice.at(member: "@\(local)", in: .gmt), source: habit ? .habit : .start, occ: "",

@@ -165,7 +165,7 @@ final class Notices: NSObject, NoticeCenter {
   private static func category(_ kind: NoticeRequest.Kind) -> UNNotificationCategory {
     let hidden =
       switch kind {
-      case .task, .event: String(localized: "Reminder")
+      case .task, .asking, .event: String(localized: "Reminder")
       case .routine, .routines: String(localized: "Routine reminder")
       case .nudge: String(localized: "Overdue tasks")
       }
@@ -174,6 +174,7 @@ final class Notices: NSObject, NoticeCenter {
         switch action {
         case .done: String(localized: "notice.done", defaultValue: "Done")
         case .snooze: String(localized: "Snooze 15 min")
+        case .hour: String(localized: "In an hour")
         case .morning: String(localized: "Tomorrow morning")
         case .seen: ""
         }

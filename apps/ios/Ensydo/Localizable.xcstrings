@@ -4229,12 +4229,52 @@
         }
       }
     },
+    "Ask until it’s done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragen, bis es erledigt ist"
+          }
+        }
+      }
+    },
     "Ask your server’s admin to reset it.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Frag den Admin deines Servers, es zurückzusetzen."
+          }
+        }
+      }
+    },
+    "Asked at %@ and %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um %1$@ und %2$@ gefragt."
+          }
+        }
+      }
+    },
+    "Asked %lld times since %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seit %2$@ %1$lld-mal gefragt."
+          }
+        }
+      }
+    },
+    "Asks again at %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragt um %@ wieder."
           }
         }
       }
@@ -5615,6 +5655,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Farbe"
+          }
+        }
+      }
+    },
+    "Comes back until you say done or later, for up to %@. An iPhone keeps only a limited number of reminders planned, so open Ensydo every few days.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommt wieder, bis du „Erledigt“ oder „Später“ sagst, höchstens %@ lang. Ein iPhone merkt sich nur eine begrenzte Zahl geplanter Erinnerungen, öffne Ensydo also alle paar Tage."
           }
         }
       }
@@ -9203,6 +9253,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "In %@"
+          }
+        }
+      }
+    },
+    "In an hour": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In einer Stunde"
           }
         }
       }

@@ -3124,6 +3124,16 @@ struct SessionTests {
     }
     #expect(reminded.reminders.first?.fires?.time == "17:45")
 
+    // It asks until it's done, and how often.
+    #expect(reminded.askEvery == nil)
+    #expect(reminded.askChoices.map(\.every) == [10, 15, 30, 60])
+    #expect(reminded.askChoices.first?.endsAfter == 120)
+    s.when(id, .askEvery(30))
+    let asking = try await screen(s, .task(id), as: TaskCard.self) { $0.askEvery == 30 }
+    #expect(Dates(asking).askEvery == 30)
+    s.when(id, .askEvery(nil))
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.askEvery == nil }
+
     // A reminder of one's own: two hours before, and not the quarter that's set.
     let due = try #require(offered.due)
     var wheel = ReminderWheel()

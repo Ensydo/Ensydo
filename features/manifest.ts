@@ -266,6 +266,7 @@ export const FEATURES: Feature[] = [
   { id: 'platform.extension-page', title: 'Page to get the browser extension', web: 'done', android: 'n/a:web page for getting the extension', ios: 'n/a:web page for getting the extension' },
   { id: 'platform.install-pwa', title: 'Install Ensydo as an app from the browser', web: 'done', android: 'n/a:web install', ios: 'n/a:web install' },
   { id: 'platform.update', title: 'App updates itself; reload offered for a new version', web: 'done', android: 'done', ios: 'n/a:the App Store updates it' },
+  { id: 'reminders.ask-until-done', title: 'A reminder can keep asking until the task is done or put off, with how often', web: 'done', android: 'done', ios: 'done' },
   { id: 'reminders.default', title: 'Default reminder added when a task gets a time', web: 'done', android: 'done', ios: 'done' },
   { id: 'reminders.device-health', title: 'Android checks and fixes for notifications, exact alarms, battery, unused-app pause', web: 'done', android: 'done', ios: 'n/a:exact alarms, battery and unused apps are Android’s; its own permission is checked in Settings' },
   { id: 'reminders.email', title: 'Email me when a reminder is due', web: 'done', android: 'done', ios: 'done' },

@@ -52,6 +52,12 @@ public struct Notice: Hashable, Sendable, Identifiable {
   /// When it's due with the phone in `zone`, which may not be the one the core reckoned in.
   func at(in zone: TimeZone) -> Double { fires.at(in: zone) ?? at }
 
+  /// It has asked before, and asks once more.
+  var again: Bool { asked.map { $0.times > 1 } ?? false }
+  /// It asks once more after this, and that time has come: only the newer one has something to say.
+  func over(at: Double, now: Double) -> Bool { asked?.nextIn.map { at + $0 <= now } ?? false }
+  private var asked: Alarms.Asked? { if case .one(let a) = subject { a.asked } else { nil } }
+
   /// When a member was due.
   static func at(member: String, in zone: TimeZone) -> Double {
     let time = member.split(separator: "@").last.map(String.init) ?? ""
@@ -118,6 +124,8 @@ public enum NoticeAction: String, Sendable, CaseIterable {
   case done
   /// 15 minutes, as the core has it.
   case snooze
+  /// For one that keeps asking.
+  case hour
   case morning
   /// Swiped away: other devices drop theirs.
   case seen
@@ -127,11 +135,13 @@ public enum NoticeAction: String, Sendable, CaseIterable {
 public struct NoticeRequest: Hashable, Sendable, Codable, Identifiable {
   /// Which buttons it has.
   public enum Kind: String, Sendable, Codable, CaseIterable {
-    case task, routine, routines, nudge, event
+    /// `asking`: a task's that comes back until it's done or put off.
+    case task, asking, routine, routines, nudge, event
 
     public var actions: [NoticeAction] {
       switch self {
       case .task: [.done, .snooze, .morning]
+      case .asking: [.done, .hour]
       case .routine: [.done]
       // Which one would Done be of?
       case .routines, .nudge, .event: []
@@ -157,7 +167,7 @@ public struct NoticeRequest: Hashable, Sendable, Codable, Identifiable {
     fires = now ? .instant(0) : notice.fires
     switch notice.subject {
     case .one(let a):
-      kind = a.subject?.habit == true ? .routine : .task
+      kind = a.subject?.habit == true ? .routine : a.asked == nil ? .task : .asking
       target = NoticeTarget(ids: [a.id], occ: a.occ, at: a.at)
     case .routines(let all):
       kind = .routines
@@ -206,6 +216,9 @@ final class Reminders {
   /// iOS keeps the 64 soonest of an app and drops the rest without a word. The later ones get
   /// their turn at the next start or change.
   static let most = 60
+  /// So many of them may be the repeats of reminders that keep asking, while the reminders
+  /// themselves need the places.
+  static let repeats = 24
   /// How far back the core's alarms go (`LOOK_BACK_MS`).
   private static let back: Double = 12 * 3_600_000
   /// iOS may take a moment to fire one that's due.
@@ -279,6 +292,7 @@ final class Reminders {
     let now = clock().timeIntervalSince1970 * 1000
     let zone = zone()
     let all = alarms.notices.map { (notice: $0, at: $0.at(in: zone)) }
+      .filter { !$0.notice.over(at: $0.at, now: now) }
     let live = Set(all.flatMap(\.notice.members))
 
     // Dealt with here or on another device. One that only grew too old for the core's list stays:
@@ -290,6 +304,7 @@ final class Reminders {
     if !gone.isEmpty { center.removeDelivered(Array(gone.keys)) }
 
     let pending = await center.pending()
+    let places = Self.places(all.filter { $0.at > now })
     var coming: [NoticeRequest] = []
     var missed: [NoticeRequest] = []
     var keep: Set<String> = []
@@ -297,7 +312,7 @@ final class Reminders {
     for (notice, at) in all {
       let waits = pending[notice.id] != nil
       if at > now {
-        guard coming.count < Self.most else { continue }
+        guard places.contains(notice.id) else { continue }
         coming.append(NoticeRequest(notice, center.words(notice)))
         keep.insert(notice.id)
       } else if waits, at > now - Self.grace {
@@ -328,6 +343,20 @@ final class Reminders {
     for request in new { await center.add(request) }
     await catchUp(all.filter { $0.at > now }, handed: Set(new.map(\.id)))
     center.told = told.union(missed.flatMap(\.members))
+  }
+
+  /// Which of those to come iOS gets: the soonest, and of the repeats no more than leave the
+  /// reminders themselves their places.
+  // @feature:reminders.ask-until-done
+  private static func places(_ ahead: [(notice: Notice, at: Double)]) -> Set<String> {
+    let soonest = ahead.sorted { ($0.at, $0.notice.id) < ($1.at, $1.notice.id) }
+    let repeats = soonest.filter(\.notice.again)
+    let own = soonest.filter { !$0.notice.again }
+    let first = own.prefix(most - min(repeats.count, Self.repeats))
+    // Those after the last reminder that has a place would come back without having come.
+    let end = first.count < own.count ? first.last?.at ?? 0 : .infinity
+    let rest = repeats.filter { $0.at < end }.prefix(most - first.count)
+    return Set((first + rest).map(\.notice.id))
   }
 
   /// Those whose time came while they were being handed over: iOS fires none that reaches it after

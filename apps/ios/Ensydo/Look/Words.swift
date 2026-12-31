@@ -109,6 +109,11 @@ enum Words {
     return whole.formatted(.units(allowed: units, width: .abbreviated))
   }
 
+  /// So many minutes, as a length is said.
+  static func minutes(_ count: Int) -> String {
+    Duration.seconds(count * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
+  }
+
   /// "Tomorrow, 12:30".
   static func due(_ fact: DateFact) -> String {
     [day(fact), fact.time.map(time)].compactMap { $0 }.joined(separator: ", ")
@@ -570,7 +575,8 @@ enum Words {
         }
       return NoticeWords(
         title: titled(a.subject?.title),
-        body: [line, a.subject.map(place)].compactMap { $0 }.joined(separator: " · "))
+        body: a.asked.flatMap(asked)
+          ?? [line, a.subject.map(place)].compactMap { $0 }.joined(separator: " · "))
     case .routines(let all):
       return NoticeWords(
         title: String(localized: "\(all.count) routines to do"),
@@ -582,6 +588,18 @@ enum Words {
         body: [event(e), e.location, e.calendar].compactMap { $0 }.filter { !$0.isEmpty }
           .joined(separator: " · "))
     }
+  }
+
+  /// From the second time on: "Asked at 8:00 and 8:10. Asks again at 8:20."
+  // @feature:reminders.ask-until-done
+  private static func asked(_ a: Alarms.Asked) -> String? {
+    guard a.times > 1 else { return nil }
+    let so =
+      a.times == 2
+      ? String(localized: "Asked at \(time(a.first)) and \(time(a.now)).")
+      : String(localized: "Asked \(a.times) times since \(time(a.first)).")
+    return [so, a.next.map { String(localized: "Asks again at \(time($0)).") }]
+      .compactMap { $0 }.joined(separator: " ")
   }
 
   private static func titled(_ title: String?) -> String {
