@@ -171,6 +171,8 @@ public struct SharedInbox: Sendable {
     case nothing
     /// It couldn't be written: the phone was locked meanwhile, or is full.
     case failed
+    /// There's no App Group: somebody signed the app for their own phone, without it.
+    case apart
   }
 
   private var current: String? {

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- What's left when somebody else signs the app for their own phone (build.sh, ipad.sh): their
+     team's keychain group in the place of ours, as their tools write it, and no App Group. -->
+<plist version="1.0">
+<dict>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>SIGNEDAGAIN.*</string>
+	</array>
+</dict>
+</plist>

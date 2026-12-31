@@ -457,7 +457,16 @@ describe('next’s push of the iOS app: a commit whose own run by hand was green
       (m) => m[1],
     );
     // A new job: into IOS_JOBS when a push runs it, else here.
-    expect(all).toEqual(['reuse', 'drawing-page', 'build', 'simulator', 'cli', 'inspection']);
+    expect(all).toEqual([
+      'reuse',
+      'drawing-page',
+      'build',
+      'simulator',
+      'ipad',
+      'device',
+      'cli',
+      'inspection',
+    ]);
   });
 });
 

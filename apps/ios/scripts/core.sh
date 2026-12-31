@@ -3,17 +3,19 @@
 # bindings, where the EnsydoKit package looks for them.
 #
 #   apps/ios/scripts/core.sh sim      the simulator (arm64): an XCFramework; needs a Mac with Xcode
+#   apps/ios/scripts/core.sh device   a phone or tablet (arm64), with the release profile: the same
+#                                     XCFramework in the simulator's place; needs a Mac with Xcode
 #   apps/ios/scripts/core.sh host     this machine (Linux too): what `swift test` in EnsydoKit links
 #
 # Writes (gitignored):
 #   EnsydoKit/Sources/EnsydoCore/ensydo_core_uniffi.swift            the bindings
-#   EnsydoKit/Frameworks/ensydo_core_uniffiFFI.xcframework           sim
+#   EnsydoKit/Frameworks/ensydo_core_uniffiFFI.xcframework           sim, device
 #   EnsydoKit/Sources/ensydo_core_uniffiFFI/                         host: the C header and its map
 #
-# Needs uniffi-bindgen at the uniffi version in Cargo.lock and, for sim, `rustup target add
-# aarch64-apple-ios-sim`. A phone build adds aarch64-apple-ios the same way.
+# Needs uniffi-bindgen at the uniffi version in Cargo.lock and `rustup target add` of
+# aarch64-apple-ios-sim for sim, aarch64-apple-ios for device.
 set -euo pipefail
-mode=${1:?usage: core.sh sim|host}
+mode=${1:?usage: core.sh sim|device|host}
 kit=$(cd "$(dirname "$0")/../EnsydoKit" && pwd)
 cd "$kit/../../../crates"
 target=$(cargo metadata --format-version 1 --no-deps | sed -E 's/.*"target_directory":"([^"]*)".*/\1/')
@@ -29,16 +31,20 @@ bindings() {
 }
 
 case $mode in
-  sim)
+  sim | device)
     # A panic becomes a Swift error (as on Android, crates/dev/core-android.sh). Not stripped: the
-    # bindings are read from the library's symbols, and the app's own link strips. Without the
-    # release profile's LTO, which triples the build, while this is only the simulator's.
+    # bindings are read from the library's symbols, and the app's own link strips.
     export CARGO_PROFILE_RELEASE_PANIC=unwind CARGO_PROFILE_RELEASE_STRIP=none
-    export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
     export IPHONEOS_DEPLOYMENT_TARGET=18.0
+    triple=aarch64-apple-ios
+    if [ "$mode" = sim ]; then
+      triple=aarch64-apple-ios-sim
+      # Without the release profile's LTO, which triples the build.
+      export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+    fi
     cargo rustc --locked --release -p ensydo-core-uniffi --lib --crate-type staticlib \
-      --target aarch64-apple-ios-sim
-    lib=$target/aarch64-apple-ios-sim/release/libensydo_core_uniffi.a
+      --target "$triple"
+    lib=$target/$triple/release/libensydo_core_uniffi.a
     bindings "$lib"
     out=$kit/Frameworks/ensydo_core_uniffiFFI.xcframework
     rm -rf "$out"
@@ -52,7 +58,7 @@ case $mode in
     cp "$tmp/headers/"* "$kit/Sources/ensydo_core_uniffiFFI/"
     ;;
   *)
-    echo "usage: core.sh sim|host" >&2
+    echo "usage: core.sh sim|device|host" >&2
     exit 1
     ;;
 esac
