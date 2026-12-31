@@ -2512,3 +2512,14 @@ export function signedInLongAgo(email: string) {
     { env: { ...process.env, DATABASE_URL: e2eDatabaseUrl() } },
   );
 }
+
+/** Today as a board, kept on this device (Sk7dTdLv): its routines are a column of rows there */
+export async function todayAsBoard(page: Page) {
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'ensydo:list-looks',
+      JSON.stringify({ 'view:today': { layout: 'board' } }),
+    ),
+  );
+  await reload(page);
+}

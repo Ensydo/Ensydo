@@ -35,7 +35,7 @@
   import SelectionBar from './SelectionBar.svelte';
   import BoardView from './BoardView.svelte';
   import AreaBoardView from './AreaBoardView.svelte';
-  import ListHabits from './ListHabits.svelte';
+  import TodayRoutines from './TodayRoutines.svelte';
   import ScheduleBlock from './ScheduleBlock.svelte';
   import SmartEmpty from './SmartEmpty.svelte';
   import ListView from './ListView.svelte';
@@ -376,7 +376,7 @@
       {#if model.smartGroups.some((g) => g.tasks.length) || drag.dragging}
         <BoardView />
       {:else}
-        {#if current === 'today'}<ListHabits class="shrink-0 px-2 pt-2 md:px-4" />{/if}
+        {#if current === 'today'}<TodayRoutines class="shrink-0 px-2 md:px-4" />{/if}
         <div class="flex-1 overflow-y-auto px-2"><SmartEmpty /></div>
       {/if}
     {:else if configurable && !list}
