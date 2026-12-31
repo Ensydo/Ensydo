@@ -282,6 +282,10 @@ class User:
         title = self.card()
         if title is None or title not in self.tasks or self.tasks[title].start and not repeating:
             raise Missed("an open task")
+        # (The calendar opens those dates too, each a task of its own with the same title. The repeating one is never ticked.)
+        box = self.phone.last.find("card-check")
+        if self.tasks[title].start and not (box and "x" not in box):
+            raise Missed("an open task")
         return self.tasks[title]
 
     def into(self, field, words):

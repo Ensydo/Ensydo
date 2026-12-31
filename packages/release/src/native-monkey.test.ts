@@ -5,17 +5,24 @@ import { describe, expect, it } from 'vitest';
 // The random user of the native app (apps/android/native/monkey), with a phone made up here.
 const monkey = join(import.meta.dirname, '../../../apps/android/native/monkey');
 
+/** The last line the script prints: the user says what it does too. */
+function python(script: string, ...args: unknown[]) {
+  const run = spawnSync('python3', ['-c', script, monkey, JSON.stringify(args)], {
+    encoding: 'utf8',
+    env: { ...process.env, MONKEY_APP: 'app', MONKEY_OUT: monkey, PYTHONDONTWRITEBYTECODE: '1' },
+  });
+  expect(run.stderr).toBe('');
+  return run.stdout.trim().split('\n').at(-1);
+}
+
 /**
  * "Undo" with a menu that has just closed over a focused field. Android gives the field its input
  * back `asked` seconds later (null: never had to), and the keyboard is up `up` seconds after the
  * start (null: it stays away). Says what the finger hit.
  */
 function undo(asked: number | null, up: number | null) {
-  const run = spawnSync(
-    'python3',
-    [
-      '-c',
-      `
+  return python(
+    `
 import json, sys, types
 sys.path.insert(0, sys.argv[1])
 import phone, user
@@ -49,7 +56,7 @@ class Fake(phone.Phone):
         # (It draws slowly.)
         sleep(0.4)
         if line.startswith("tap"):
-            print("tapped", "a key" if keyboard() else "Undo")
+            print("a key" if keyboard() else "Undo")
         elif line.startswith("key"):
             assert keyboard(), "Back went to the screen"
             hidden = True
@@ -64,21 +71,9 @@ who.before = {"was": 1}
 who.undo()
 assert who.tasks == {"was": 1}
 `,
-      monkey,
-      JSON.stringify([asked, up]),
-    ],
-    {
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        MONKEY_APP: 'app',
-        MONKEY_OUT: monkey,
-        PYTHONDONTWRITEBYTECODE: '1',
-      },
-    },
+    asked,
+    up,
   );
-  expect(run.stderr).toBe('');
-  return run.stdout.match(/^tapped (.*)$/m)?.[1];
 }
 
 describe("the random user's tap on Undo", () => {
@@ -93,5 +88,35 @@ describe("the random user's tap on Undo", () => {
   it('goes ahead when the keyboard stays away', () => {
     expect(undo(1, null)).toBe('Undo');
     expect(undo(null, null)).toBe('Undo');
+  });
+});
+
+describe("the random user's open task", () => {
+  /** The card of "Qufax", which repeats, with its box as Hand.java's flags have it (null: scrolled away). */
+  const opened = (box: string | null) =>
+    python(
+      `
+import datetime, json, sys, types
+sys.path.insert(0, sys.argv[1])
+import phone, user
+box, = json.loads(sys.argv[2])
+lines = ["w\\t1\\tapp\\t0", "n\\t0\\t255,185,2343,311\\tvce\\tcard-title\\tQufax\\t"]
+if box:
+    lines.append(f"n\\t0\\t153,185,255,311\\t{box}\\tcard-check\\t\\t")
+who = user.User(types.SimpleNamespace(last=phone.Screen(lines)), 1)
+who.tasks["Qufax"] = task = user.Task("Qufax")
+task.start = datetime.date(2026, 12, 31)
+try:
+    print("it" if who.opened(repeating=True) is task else "another")
+except phone.Missed as why:
+    print("no", why)
+`,
+      box,
+    );
+
+  it('is a repeating one, not a finished date of it with the same title', () => {
+    expect(opened('cv')).toBe('it');
+    expect(opened('cxv')).toBe('no an open task');
+    expect(opened(null)).toBe('no an open task');
   });
 });
