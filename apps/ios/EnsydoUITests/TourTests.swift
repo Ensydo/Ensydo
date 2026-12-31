@@ -1732,6 +1732,19 @@ nonisolated final class TourTests: XCTestCase {
     let row = app.descendants(matching: .any)["open Oat milk"].firstMatch
     see(row, "the list")
     let plus = env["ON"] == "plus"
+    if env["ON"] == "board" {
+      app.buttons["list menu"].tap()
+      app.buttons["view options"].tap()
+      let board = app.buttons["Board"].firstMatch
+      see(board, "the layouts")
+      look(1)
+      board.tap()
+      look(1)
+      closeOptions(app)
+      see(app.descendants(matching: .any)["column noSection"].firstMatch, "the board")
+    }
+    look(2)
+    Restless.start()
     let held = plus ? app.buttons["add"] : row
     let line = app.buttons[plus ? "Section" : "Priority"].firstMatch
     let after = app.buttons[plus ? "Cancel" : "High"].firstMatch
@@ -1745,15 +1758,16 @@ nonisolated final class TourTests: XCTestCase {
         print(" | the menu didn't open")
         continue
       }
-      Thread.sleep(forTimeInterval: [0.2, 0.6, 1.2][taps % 3])
+      Thread.sleep(forTimeInterval: 0.7)
       let at = spot(line.frame)
+      Thread.sleep(forTimeInterval: [0, 0.3, 1, 3][taps % 4])
       let before = Touch.all.count
       at.tap()
       taps += 1
-      let took = after.waitForExistence(timeout: 4)
+      let took = after.waitForExistence(timeout: 3)
       let touch = Touch.all.dropFirst(before).last
       if !took { lost += 1 }
-      if !took || taps < 4 {
+      if !took || taps < 2 {
         Touch.tell("tap \(taps), taken \(took), on \(touch?.on ?? "nothing")", touch)
         for one in touch?.by ?? [] { print(" |   \(one)") }
       }
