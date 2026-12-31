@@ -261,6 +261,7 @@ struct KeyBox: View {
     .textSelection(.enabled)
     .frame(maxWidth: .infinity)
     .padding(.vertical, 14)
+    .padding(.horizontal, 12)
     .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
     .secretWhenLeft()
   }
