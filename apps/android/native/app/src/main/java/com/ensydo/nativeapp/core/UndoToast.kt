@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `wontDo`, `trashed`, `moved`, `restoredToInbox`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `sectionDeleted`, `templateSaved`, `templateDeleted`, `filterDeleted`, `droppedDay`, `droppedPriority`, `droppedColumn`, `tagRenamed`, `tagRemoved`, `taskMade`, `routineMade` or the shell's `commentDeleted`, `checklistDeleted`, `exportFailed`, `calendarRemoved`, `attachmentRemoved`, `pictureEdited`, `drawingSaved`, `attachFailed`, `linkCopied`, `linkUnknown`, `trashEmptied`, `notSavedFull`, `startHidden`, `startDone` and `startLater`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `restoredToInbox`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `sectionDeleted`, `templateSaved`, `templateDeleted`, `filterDeleted`, `droppedDay`, `droppedPriority`, `droppedColumn`, `tagRenamed`, `tagRemoved`, `taskMade`, `routineMade` or the shell's `commentDeleted`, `commentGone`, `checklistDeleted`, `exportFailed`, `calendarRemoved`, `attachmentRemoved`, `pictureEdited`, `drawingSaved`, `attachFailed`, `linkCopied`, `linkUnknown`, `trashEmptied`, `notSavedFull`, `startHidden`, `startDone` and `startLater`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */
@@ -53,6 +53,8 @@ data class UndoToast(
     /** The task the deleted comment was on (`commentDeleted`) and when it was written: the Undo finds it there once the task was moved. */
     val on: String = "",
     val at: String? = null,
+    /** What it said: tells it from others written at the same moment. */
+    val was: String? = null,
     /** A deleted checklist line (`checklistDeleted`, of task [restore]): its Undo is the core's `checklist.restore`. */
     val line: String = "",
     /** What a Duplicate left in the original (`listDuplicated`), in order: `done`, `comments`, `files`, `assignees`. */

@@ -47,8 +47,14 @@ data class CardComment(
 }
 
 /** Where a comment was as shown (the core's `Written`): its task and when it was written ([at]), which find it once another device moved the task. */
-internal fun JSONObject.putWritten(taskId: String, at: String?): JSONObject =
-    if (taskId.isEmpty() || at == null) this else put("on", JSONObject().put("taskId", taskId).put("createdAt", at))
+internal fun JSONObject.putWritten(taskId: String, at: String?, was: String? = null): JSONObject {
+    if (taskId.isEmpty() || at == null) return this
+    if (was != null) put("was", was)
+    return put("on", JSONObject().put("taskId", taskId).put("createdAt", at))
+}
+
+/** The core's error (`comments::GONE`) for an edit, delete or Undo whose comment is nowhere: nothing was changed. */
+internal const val COMMENT_GONE = "comment_gone"
 
 /**
  * A task's comments, oldest first, up to when they're read once shown (the card's `readUpTo`), and
