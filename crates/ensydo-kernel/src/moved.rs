@@ -4,10 +4,13 @@
 //! where it moved ([`rejoin_moved`], [`move_comment`]), which the engine runs after a sync step
 //! found what a move left behind.
 
+mod carried;
 mod join;
 mod later;
 
 pub use later::later_written;
+
+pub(crate) use carried::{CarriedText, carried_once, names as carried_names};
 
 use crate::sorted::{CollectSorted as _, sort_shared};
 use std::borrow::Cow;
@@ -22,8 +25,8 @@ use crate::keys::moved_record_id;
 use crate::legacy_labels::old_moved_id;
 use crate::merge::merge_payloads;
 use crate::merge::{
-    MERGE_STRATEGIES, MergeError, Obj, Strategy, max_t, merge_base, merge_entry, merge_text,
-    set_fields, time_of,
+    MERGE_STRATEGIES, MergeError, Obj, Strategy, max_t, merge_base, merge_entry, set_fields,
+    time_of,
 };
 use crate::repo::habits::{log_payload, log_ref};
 use crate::repo::items::{CopyIds, MAX_FORMER_IDS, NoMoved, move_tree, update_item};
@@ -227,6 +230,8 @@ fn brought_at(written: &str, newest: &str) -> Option<String> {
 /// The field of a task or comment that says when values brought over to it were written: per
 /// field an entry with the time the value got in the copy and, as `at`, when it was written. It
 /// holds as long as the value has that time, so whatever is written to the field later ends it.
+/// Not so the one of a task's notes, which merge: that says which versions of them came here
+/// ([`carried`]).
 /// `over`: when the value it replaced there was written ([`later_written`]), '' where the
 /// copy had none; missing from an app that didn't note it yet, or not for those.
 pub(crate) const BROUGHT_AT: &str = "broughtAt";
@@ -243,6 +248,9 @@ fn brought_entry(t: &str, written: &str, over: Option<&str>) -> Value {
 /// written by an app that doesn't know a property leaves the one of an earlier entry in place:
 /// only what has the entry's own time is about this value.
 fn noted(p: &Obj, name: &str, property: &str) -> Option<String> {
+    if strategy_of(type_of(p), name) == Some(Strategy::Text) {
+        return None;
+    }
     let entry = fields_of(p).get(BROUGHT_AT)?.get(name)?.as_object()?;
     let t = time_of(p, name);
     if entry.get("t")?.as_str()? != t || time_of(entry, property) != t {
@@ -338,6 +346,18 @@ pub fn merge_into_moved(
     copy: &Obj,
     kept: &Obj,
     synced: Option<&Obj>,
+    clock: &mut dyn FnMut(&str) -> String,
+) -> Result<Option<Obj>, MergeError> {
+    merge_into_moved_with(copy, kept, synced, &[], clock)
+}
+
+/// [`merge_into_moved`] on a device with these `texts` of versions it brought over before: the lines
+/// of one that came to both are there once.
+fn merge_into_moved_with(
+    copy: &Obj,
+    kept: &Obj,
+    synced: Option<&Obj>,
+    carried_here: &[CarriedText],
     clock: &mut dyn FnMut(&str) -> String,
 ) -> Result<Option<Obj>, MergeError> {
     let kind = kept.get("type").and_then(Value::as_str).unwrap_or_default();
@@ -463,7 +483,14 @@ pub fn merge_into_moved(
             continue;
         }
         let next = match texts {
-            Some((old, was, new)) => Value::String(merge_text(old, &was, new)),
+            Some((old, was, new)) => {
+                let versions = if is_item && name == carried::NOTES {
+                    carried::shared(copy, kept, carried_here)
+                } else {
+                    Vec::new()
+                };
+                Value::String(carried::merge_sharing(old, &was, new, &versions))
+            }
             None => value.clone(),
         };
         if differs(Some(&next), theirs) {
@@ -474,6 +501,11 @@ pub fn merge_into_moved(
                 // '' where the copy has none: nothing was chosen there.
                 let over = written_at(copy, name);
                 marks.insert(name.clone(), brought_entry(at, &written, Some(&over)));
+            }
+            if name == carried::NOTES
+                && let Some(entry) = carried::named(copy, kept, &time)?
+            {
+                marks.insert(name.clone(), Value::Object(entry));
             }
             changes.push((name.clone(), Some(next)));
             times.push_back(at);
@@ -719,6 +751,8 @@ async fn merge_kept<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine.clock_past(std::iter::once(&ready)).await?;
     let clock = engine.edit_clock();
     let mut next = |previous: &str| clock(previous);
+    // Before the task names it: one that isn't named goes again with the next sync.
+    let texts = engine.carry_text(&ready, to).await?;
     let r = RecordRef {
         space_id: to.space_id.clone(),
         id: to.id.clone(),
@@ -729,8 +763,9 @@ async fn merge_kept<St: StorageAdapter, T: Transport, Sh: Shell>(
             let Some(cur) = cur.filter(|c| type_of(c) == kind) else {
                 return Err(fail(format!("No {kind} {}", to.id)));
             };
-            let merged = merge_into_moved(cur, &ready, kept.synced.as_ref(), &mut next)?
-                .unwrap_or_else(|| cur.clone());
+            let merged =
+                merge_into_moved_with(cur, &ready, kept.synced.as_ref(), &texts, &mut next)?
+                    .unwrap_or_else(|| cur.clone());
             let theirs = with_mode(&ready, kept.synced.as_ref());
             let merged = engine.late_lines(merged, cur, &theirs)?;
             // The time computed for it may be ahead of the clock here (`brought_at`): an edit

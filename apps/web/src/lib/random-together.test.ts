@@ -167,24 +167,47 @@ describe('a line two devices bring over to a moved task (2YpxOSV5)', () => {
     return { ...all, copy };
   }
 
-  // (Once 2YpxOSV5 is repaired it's there once: then the doubled line is to be written here.)
-  it('stays wrong, whoever turned the checklist or wrote on in that round', async () => {
-    const { engines, copy, notes, says } = await moved();
-    expect((await notes(engines[0]!, copy)).split('\n').sort()).toEqual(
-      ['', 'Qubax', 'Qubax', 'Qufax', 'Qugax'].sort(),
-    );
-    expect(await says(round([], []))).toEqual(twice);
-    expect(await says(round(['ann 1'], ['ann 2']))).toEqual(twice);
-    expect(await says(round(['ann 1', 'bob'], ['ann 2', 'bob']))).toEqual(twice);
+  /** The line there a second time, as the devices were left with before 2YpxOSV5 */
+  async function doubled(all: Awaited<ReturnType<typeof moved>>, line: string) {
+    const { engines, copy, notes, settle } = all;
+    await updateItem(engines[0]!, copy, { body: `${await notes(engines[0]!, copy)}\n${line}` });
+    await settle();
+  }
+
+  it('is there once, and twice would be wrong, whoever turned the checklist or wrote on', async () => {
+    const all = await moved();
+    const { engines, copy, notes, says } = all;
+    const rounds = [
+      round([], []),
+      round(['ann 1'], ['ann 2']),
+      round(['ann 1', 'bob'], ['ann 2', 'bob']),
+    ];
+    for (const e of engines)
+      expect((await notes(e, copy)).split('\n').sort()).toEqual(['', 'Qubax', 'Qufax', 'Qugax']);
+    for (const ledger of rounds) expect(await says(ledger)).toEqual([]);
+    await doubled(all, 'Qubax');
+    for (const ledger of rounds) expect(await says(ledger)).toEqual(twice);
   });
 
-  it('stays wrong as two boxes, once one turned it into a checklist', async () => {
-    const { engines, copy, settle, says } = await moved();
+  it('is one box, and two would be wrong, once one turned it into a checklist', async () => {
+    const all = await moved();
+    const { engines, copy, notes, settle, says } = all;
+    const ledger = () => round(['ann 1'], ['ann 2']);
     await setChecklistMode(engines[0]!, copy, { on: true });
     await settle();
-    expect(await says(round(['ann 1'], ['ann 2']))).toEqual(twice);
+    expect(await says(ledger())).toEqual([]);
     await setChecklistMode(engines[0]!, copy, { on: false });
     await settle();
-    expect(await says(round(['ann 1'], ['ann 2']))).toEqual(twice);
+    for (const e of engines) {
+      const lines = (await notes(e, copy)).split('\n');
+      for (const word of ['Qubax', 'Qufax', 'Qugax'])
+        expect(lines.filter((l) => l.includes(word))).toEqual([word]);
+    }
+    expect(await says(ledger())).toEqual([]);
+    await doubled(all, 'Qubax');
+    expect(await says(ledger())).toEqual(twice);
+    await setChecklistMode(engines[0]!, copy, { on: true });
+    await settle();
+    expect(await says(ledger())).toEqual(twice);
   });
 });
