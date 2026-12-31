@@ -157,3 +157,66 @@ extension ListScreen {
     return (Drop(id: id, part: part, place: place), page)
   }
 }
+
+/// What a task let go on a part of Today or Upcoming gets. Those pages are sorted by date, so it
+/// goes to the part, not to a place in it; what changes is the core's to say.
+public struct DropPart: Hashable, Sendable {
+  let event: String
+  let field: String
+  let to: JSON
+
+  static func today(_ to: JSON) -> DropPart { .init(event: "dropToday", field: "to", to: to) }
+  static func day(_ to: JSON) -> DropPart { .init(event: "dropDay", field: "day", to: to) }
+  public static let evening = today("evening")
+}
+
+extension Today.Group {
+  public var part: DropPart? { drop.map(DropPart.today) }
+}
+
+extension Today.Empty {
+  public var part: DropPart { .today(drop) }
+}
+
+extension Today {
+  /// The groups without tasks that stand before `group`; nil: after the last one.
+  public func empties(before group: Group?) -> [Empty] {
+    let above =
+      (pinned.isEmpty ? 0 : 1) + (options.overdue == .bottom || overdue.isEmpty ? 0 : 1)
+    let at = group.flatMap(groups.firstIndex) ?? groups.count
+    return empty.filter { $0.before == above + at }
+  }
+
+  /// Whether a task can be let go anywhere on it.
+  public var takesDrops: Bool { !empty.isEmpty || !evening.isEmpty || groups.contains { $0.part != nil } }
+}
+
+extension Upcoming.Group {
+  public var part: DropPart? { drop.map(DropPart.day) }
+}
+
+extension Upcoming.Empty {
+  public var part: DropPart? { drop.map(DropPart.day) }
+  /// As it is with tasks.
+  public var group: Upcoming.Group {
+    .init(kind: kind, date: date, days: days, rows: [], drop: drop)
+  }
+}
+
+extension Upcoming {
+  /// The days without tasks that stand before `group`; nil: after the last one.
+  public func empties(before group: Group?) -> [Empty] {
+    let at = group.flatMap(groups.firstIndex) ?? groups.count
+    return empty.filter { $0.before == (pinned.isEmpty ? 0 : 1) + at }
+  }
+
+  /// Whether a task can be let go anywhere on it.
+  public var takesDrops: Bool { !empty.isEmpty || groups.contains { $0.part != nil } }
+}
+
+extension Session {
+  // @feature:tasks.drag-reorder
+  public func drop(_ task: String, on part: DropPart) {
+    send("batch", part.event, ["id": .string(task), part.field: part.to])
+  }
+}
