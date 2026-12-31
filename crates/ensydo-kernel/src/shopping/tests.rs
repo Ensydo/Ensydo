@@ -115,10 +115,10 @@ fn compounds_and_mistakes() {
         ("birthday card", Some("household")),
         ("Geburtstagskarte", None),
         ("Schrauben", None),
-        ("Blumenerde", None),
+        ("Blumenerde", Some("household")),
         ("screwdriver", None),
-        ("envelopes", None),
-        ("Briefmarken", None),
+        ("envelopes", Some("household")),
+        ("Briefmarken", Some("household")),
         ("xyz", None),
     ] {
         assert_eq!(place(&words, typed).as_deref(), group, "{typed}");

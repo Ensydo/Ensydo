@@ -1,6 +1,8 @@
 //! The word list, read once into a sorted table.
 
+use std::cell::LazyCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use super::{GROUPS, group_of, letters, singulars};
 
@@ -15,6 +17,16 @@ struct Known {
 #[derive(Debug, Clone, Default)]
 pub struct Words {
     known: BTreeMap<String, Known>,
+}
+
+/// The word list, read when something first looks a word up in it: a start without a shopping list
+/// doesn't pay for it.
+pub type WordList = Rc<LazyCell<Words, Box<dyn FnOnce() -> Words>>>;
+
+/// A [`WordList`] read by `load`.
+#[must_use]
+pub fn word_list(load: impl FnOnce() -> Words + 'static) -> WordList {
+    Rc::new(LazyCell::new(Box::new(load)))
 }
 
 /// The letters a German word needs to place what ends in it, unless marked `~`.

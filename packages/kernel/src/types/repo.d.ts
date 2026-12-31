@@ -121,6 +121,7 @@ export { purgeItems, purgeList, purgeExpired, takeBackCopy, trashedOf } from './
 export { alignSubtaskSections, SUBTASK_SECTIONS_SINCE } from './repo/subtask-sections';
 export {
   type ShoppingOn,
+  type ShoppingOff,
   setShoppingWords,
   sortShopping,
   turnOnShopping,
@@ -128,6 +129,7 @@ export {
   turnOffShopping,
   undoShoppingOff,
   oftenBought,
+  buyAgain,
 } from './repo/shopping';
 export {
   type Draft,

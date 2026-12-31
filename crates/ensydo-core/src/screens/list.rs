@@ -27,6 +27,10 @@ pub struct Section {
     pub id: String,
     /// Its name.
     pub name: String,
+    /// Which group of a shopping list it is (`dairy`), whatever it's called: its icon goes by it.
+    /// None for the user's own sections, and once the list isn't a shopping list anymore.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }
 
 /// A row of a list (`tasks.ts` `ListRow`).
@@ -581,6 +585,9 @@ pub enum PartHead {
         /// fold), any section's heading takes it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         plus: bool,
+        /// Its group of a shopping list ([`Section::group`]).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        group: Option<String>,
     },
     /// A group of a grouping other than by section.
     Group {
@@ -711,6 +718,15 @@ pub struct ListScreen {
     /// one at once (`notebooks.ts`), and its notes' rows carry their first lines.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub notebook: bool,
+    /// It's a shopping list (MwduwHc4): what's added goes under its group of the shop, and groups
+    /// with nothing in them aren't among [`ListScreen::parts`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shopping: bool,
+    /// What its people often buy and isn't on it now, the most often bought first, for "You often
+    /// buy" at its end: a tap sends
+    /// [`BuyAgain`](crate::features::lists::Event::BuyAgain). Only for a shopping list that can be changed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub often: Vec<String>,
 }
 
 /// How a shared list's activity is told ([`ListScreen::notify`]): `None` unless others are in
@@ -774,8 +790,31 @@ pub(super) fn blocks(rows: Vec<ListRow>) -> Vec<Vec<ListRow>> {
     out
 }
 
+/// Whether a list of the view is a shopping list.
+pub(crate) fn is_shopping(f: &Obj) -> bool {
+    f.get("shopping") == Some(&Value::Bool(true))
+}
+
+/// The shopping lists with something open that has no section: what a sync may have brought from
+/// an app that doesn't sort.
+pub(crate) fn unsorted_shopping(view: &ViewData) -> Vec<String> {
+    let loose = |t: &String| {
+        view.tasks.get(t).is_some_and(|t| {
+            !truthy(t.get("section"))
+                && !truthy(t.get("parent"))
+                && t.get("kind").and_then(Value::as_str) == Some("task")
+        })
+    };
+    view.all_lists
+        .iter()
+        .filter(|(_, l)| is_shopping(&l.fields) && l.open.iter().any(loose))
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
 /// A list record's sections, in order.
 pub(crate) fn sections_of(f: &Obj) -> Vec<Section> {
+    let shopping = is_shopping(f);
     f.get("sections")
         .and_then(Value::as_array)
         .into_iter()
@@ -785,6 +824,7 @@ pub(crate) fn sections_of(f: &Obj) -> Vec<Section> {
             Some(Section {
                 id: text(s, "id")?,
                 name: text(s, "name").unwrap_or_default(),
+                group: text(s, "group").filter(|_| shopping),
             })
         })
         .collect()
@@ -1067,6 +1107,13 @@ pub(super) fn build_with(
     let layout = look
         .layout
         .unwrap_or_else(|| Layout::of_record(f.get("layout")));
+    let shopping = is_shopping(f);
+    let often = if shopping && !truthy(f.get("archivedAt")) && !truthy(f.get("deletedAt")) {
+        let all = list.open.iter().chain(&list.done);
+        ensydo_kernel::repo::shopping::often_in(all.filter_map(|t| view.tasks.get(t)))
+    } else {
+        Vec::new()
+    };
     Some(ListScreen {
         id: id.to_owned(),
         name: text(f, "name").unwrap_or_default(),
@@ -1105,6 +1152,8 @@ pub(super) fn build_with(
         tour: false,
         link: false,
         notebook,
+        shopping,
+        often,
     })
 }
 
@@ -1166,14 +1215,19 @@ fn parts_of(
         if !loose.is_empty() {
             out.push(part("none".into(), None, loose));
         }
-        let n = sections.len();
-        for (i, (s, rows)) in sections.iter().zip(by_section).enumerate() {
+        // A shopping list's groups show once something is in them.
+        let shown: Vec<_> = (sections.iter().zip(by_section))
+            .filter(|(s, rows)| s.group.is_none() || !rows.is_empty())
+            .collect();
+        let n = shown.len();
+        for (i, (s, rows)) in shown.into_iter().enumerate() {
             let head = PartHead::Section {
                 id: s.id.clone(),
                 name: s.name.clone(),
                 first: i == 0,
                 last: i + 1 == n,
                 plus: rows.is_empty(),
+                group: s.group.clone(),
             };
             out.push(part(format!("sec:{}", s.id), Some(head), rows));
         }
