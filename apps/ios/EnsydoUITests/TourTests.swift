@@ -1958,6 +1958,34 @@ nonisolated final class TourTests: XCTestCase {
     }
   }
 
+  /// A choice in a task's menu is that task's, once, also when the rows move while the finger is on it.
+  @MainActor func testMenuWhileTheRowsMove() {
+    let app = launch("-demo", "YES", "-list", "Groceries", "-stirrows", "YES", "-toast", "1")
+    func rows(_ title: String) -> XCUIElementQuery {
+      app.descendants(matching: .any).matching(identifier: "open \(title)")
+    }
+    let milk = rows("Oat milk").firstMatch
+    let basil = rows("Basil").firstMatch
+    see(milk, "the list")
+    see(basil, "its last task")
+    let others = ["Coffee beans", "Sourdough", "Basil"]
+    let one = rows("Oat milk").count
+    let before = others.map { rows($0).count }
+    XCTAssert(milk.frame.minY < basil.frame.minY, "Basil isn't below")
+
+    milk.press(forDuration: 1.2)
+    let item = app.buttons["Duplicate"]
+    see(item, "Duplicate")
+    look(0.6)
+    item.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).press(forDuration: 0.4)
+    XCTAssert(item.waitForNonExistence(timeout: 5), "Duplicate wasn't taken")
+    // Long enough for a second one to show too.
+    look(3)
+    XCTAssert(basil.frame.minY < milk.frame.minY, "the rows didn't move")
+    XCTAssertEqual(rows("Oat milk").count, 2 * one, "not one copy")
+    XCTAssertEqual(others.map { rows($0).count }, before, "another task was copied")
+  }
+
   // @feature:history.completed
   // @feature:history.archive
   // @feature:history.trash

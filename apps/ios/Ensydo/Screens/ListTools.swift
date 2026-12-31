@@ -40,6 +40,9 @@ struct ListTools: View {
           page: page, finding: $finding, selects: false, finds: !list.isBoard, viewing: Launch.view)
       }
     }
+    .stirsRows {
+      if let last = list.parts.flatMap(\.rows).last { session.pin([last.id]) }
+    }
     .sheet(isPresented: $editing) { ListForm(list).says() }
     .sheet(isPresented: $sharing) {
       ShareSheet(list: list.id, name: list.name, session: session, left: close).says()
