@@ -38,6 +38,7 @@ struct BrowseView: View {
   @Environment(Ways.self) private var ways
   @Environment(\.dynamicTypeSize) private var textSize
   @Environment(Favourites.self) private var favourites
+  @Environment(\.paper) private var paper
   private let hub: ScreenHub
 
   init(hub: ScreenHub) {
@@ -312,7 +313,9 @@ struct BrowseView: View {
               Text(line)
               if let after { Text(after).fixedSize() }
             }
-            .type(Typography.meta).foregroundStyle(Tone.mutedForeground).lineLimit(1)
+            .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+            // In the narrow column beside the pages it takes two.
+            .lineLimit(paper == nil ? 1 : 2)
           }
         }
         Spacer(minLength: 0)
@@ -320,7 +323,8 @@ struct BrowseView: View {
       .padding(.horizontal, 12)
       .padding(.vertical, 6)
       .frame(minHeight: 54, maxHeight: .infinity)
-      .background(Tone.chip, in: .rect(cornerRadius: 20, style: .continuous))
+      .background(
+        paper == nil ? Tone.chip : Tone.fillQuiet, in: .rect(cornerRadius: 20, style: .continuous))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)

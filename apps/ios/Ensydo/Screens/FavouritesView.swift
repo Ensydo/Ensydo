@@ -62,7 +62,9 @@ struct FavouritesRow: View {
   @Environment(Ways.self) private var ways
   @Environment(Favourites.self) private var favourites
   @Environment(\.dynamicTypeSize) private var type
-  private static let fill = Color(light: 0xFFF6F6F6, dark: 0x0FEBEBED)
+  @Environment(\.paper) private var paper
+  /// The tiles'. On the grey ground beside the pages theirs would hardly show.
+  private var fill: Color { paper == nil ? Tone.chip : Tone.fillQuiet }
 
   var body: some View {
     Group {
@@ -74,7 +76,7 @@ struct FavouritesRow: View {
           }
           .foregroundStyle(Tone.mutedForeground)
           .frame(maxWidth: .infinity, minHeight: 48)
-          .background(Self.fill)
+          .background(fill)
           .contentShape(.rect)
         }
         .accessibilityIdentifier("favourites add")
@@ -115,7 +117,7 @@ struct FavouritesRow: View {
       .padding(.horizontal, 6)
       .padding(.vertical, 9)
       .frame(maxWidth: .infinity, minHeight: 64)
-      .background(Self.fill)
+      .background(fill)
       .contentShape(.rect)
     } primaryAction: {
       one.open(ways, session.browse.shown.model)
@@ -133,7 +135,7 @@ struct FavouritesRow: View {
       }
       .foregroundStyle(Tone.mutedForeground)
       .frame(maxWidth: favourites.full ? 44 : .infinity, minHeight: 64, maxHeight: .infinity)
-      .background(Self.fill)
+      .background(fill)
       .contentShape(.rect)
     }
     .accessibilityLabel(favourites.full ? "Edit favourites" : "Add favourites")
