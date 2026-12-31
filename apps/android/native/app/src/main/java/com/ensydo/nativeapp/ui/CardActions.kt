@@ -22,6 +22,7 @@ import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.BellOff
 import com.ensydo.nativeapp.ui.lucide.CalendarPlus
 import com.ensydo.nativeapp.ui.lucide.History
+import com.ensydo.nativeapp.ui.lucide.Quote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,7 +36,7 @@ class CardActionCalls(
     val addToCalendar: suspend (Context, TaskCalendarModel) -> Unit = CardCalendar::add,
     /** Follows task `id` (`on`) or stops: the core's `comments` `follow`. */
     val follow: (id: String, on: Boolean) -> Unit = { _, _ -> },
-    /** The core's screens, for a task's own Activity; null: no Activity entry. */
+    /** The core's screens, for a task's own Activity and what links to it; null: no entry for either. */
     val screens: ScreenSource? = null,
 ) {
     companion object {
@@ -57,7 +58,7 @@ fun cardActionEntries(vm: AppViewModel, task: TaskRow?, card: CardModel?, canFol
 
 /**
  * The task card's ⋯ entries for what a task does beyond its own fields (the web's TaskMenuBody's
- * More: Add to calendar, Follow, Activity), given to the card as its `moreEntries` after Copy
+ * More: Add to calendar, Follow, Activity, Mentioned in), given to the card as its `moreEntries` after Copy
  * link (links/CopyLink.kt). None for a new task, or before the core's task card is there.
  */
 @Composable
@@ -83,9 +84,15 @@ fun cardActionEntries(
     val counted = calls.screens?.let { s ->
         rememberCoreScreen(s, task?.id?.takeIf { counting }?.let { taskActivityKey(it, 0) }, "activity", ActivityModel::parse).value?.total
     }
+    // @feature:tasks.mentioned-in
+    val mentionsPage = remember(calls, task?.id) { calls.screens?.let { s -> task?.let { mentionsPage(s, it.id) } } }
+    val mentions = calls.screens?.let { s ->
+        rememberCoreScreen(s, task?.id?.takeIf { counting }?.let(MentionsModel::key), "mentions", MentionsModel::parse).value?.tasks?.size
+    } ?: 0
     if (task == null || card == null) return emptyList()
     val addToCalendar = stringResource(R.string.task_add_to_calendar)
     val follow = stringResource(if (card?.following == true) R.string.unfollow_task else R.string.follow_task)
+    val mentioned = stringResource(R.string.mentioned_in_count, mentions)
     val history = if (counted != null && counted > 0) stringResource(R.string.history_task_toggle, counted) else stringResource(R.string.history_tab)
     return buildList {
         // @feature:tasks.add-to-calendar
@@ -112,5 +119,8 @@ fun cardActionEntries(
         // (Unlike the web it stays at 0: the count comes a frame after ⋯ opens, and a row leaving
         // the open sheet would move the ones under the finger.)
         if (activityPage != null) add(CardMenuEntry("activity", history, LucidePaths.History, page = activityPage) { activity = true })
+        // @feature:tasks.mentioned-in
+        // (Only when something links to it, and last: coming a frame late it moves no other row.)
+        if (mentionsPage != null && mentions > 0) add(CardMenuEntry("mentions", mentioned, LucidePaths.Quote, page = mentionsPage, late = true) {})
     }
 }

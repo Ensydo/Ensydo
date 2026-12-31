@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
+use ensydo_kernel::mentions::Mentions;
 use ensydo_kernel::view::{self as kernel, ListOwners, Record, ViewOptions};
 use indexmap::IndexMap;
 use js_sys::{Array, Function, Map, Object, Reflect};
@@ -509,6 +510,7 @@ impl ViewBuilder {
             links: Rc::new(RefCell::new(State {
                 inner: ensydo_kernel::links::LinkIndex::new(),
                 source: Source::View(Rc::clone(&kernel)),
+                mentions: Mentions::default(),
             })),
             kernel,
             links_js: None,
@@ -677,7 +679,14 @@ impl ViewBuilder {
         let data = kernel.view();
         if self.broken {
             self.shown = Shown::default();
-            self.links.borrow_mut().inner = ensydo_kernel::links::LinkIndex::new();
+            let mut links = self.links.borrow_mut();
+            links.inner = ensydo_kernel::links::LinkIndex::new();
+            // (Read again whole when it had been: nobody asks for it in steps a second time.)
+            let read = links.mentions.ready();
+            links.mentions = Mentions::default();
+            if read {
+                links.mentions.read(data, usize::MAX);
+            }
         }
         let full = delta.full || std::mem::take(&mut self.broken);
         let shown = &mut self.shown;
@@ -962,9 +971,15 @@ impl ViewBuilder {
                 .collect()
         });
         {
-            let mut links = self.links.borrow_mut();
-            let index = &mut links.inner;
+            let State {
+                inner: index,
+                mentions,
+                ..
+            } = &mut *self.links.borrow_mut();
             if !full {
+                for c in &delta.tasks {
+                    mentions.change(&c.id, data);
+                }
                 if lists_came_or_went {
                     index.set_lists();
                 }
