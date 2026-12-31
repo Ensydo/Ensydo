@@ -606,6 +606,8 @@ export declare class SyncEngine {
   filesRestored(): Promise<void>;
   /** Files whose record reached the server late, to look for there (META_FILES_TO_CHECK). */
   filesToCheck(): Promise<FileCheck[]>;
+  /** Puts a file kept here that couldn't be uploaded on that list. */
+  lookForFile(space: string, id: string, item: string): Promise<void>;
   /**
    * After a push the server took: the files of records it got for the first time whose
    * attachments were added a while ago (FILE_CHECK_AFTER_MS). Uploaded before their record, they

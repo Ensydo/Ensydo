@@ -17,7 +17,9 @@ use std::task::{Poll, Waker};
 
 use ensydo_kernel::merge::{MergeError, Obj};
 use ensydo_kernel::sodium::Key;
-use ensydo_kernel::sync::engine::{self as eng, EngineError, Options, RecordRef, SyncEngine};
+use ensydo_kernel::sync::engine::{
+    self as eng, EngineError, FileCheck, Options, RecordRef, SyncEngine,
+};
 use ensydo_kernel::sync::open::{OpenJob, OpenResult, results_from_json};
 use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
 use ensydo_kernel::sync::storage::{
@@ -1890,6 +1892,23 @@ impl SyncEngineJs {
     pub fn files_to_check(&self) -> js_sys::Promise {
         run(&self.inner, |e| async move {
             to_json(&e.files_to_check().await.map_err(|x| fail(&e, x))?)
+        })
+    }
+
+    /// `lookForFile(space, id, item)`
+    #[wasm_bindgen(js_name = "lookForFile")]
+    pub fn look_for_file(&self, space: String, id: String, item: String) -> js_sys::Promise {
+        run(&self.inner, |e| async move {
+            let check = FileCheck {
+                file: FileRef { space, id },
+                item,
+                since: None,
+                give: false,
+            };
+            e.look_for_files(vec![check])
+                .await
+                .map_err(|x| fail(&e, x))?;
+            Ok(JsValue::UNDEFINED)
         })
     }
 
