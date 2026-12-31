@@ -9963,7 +9963,7 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     expect(await unsyncedChanges(b.storage)).toBe(0);
   });
 
-  it("doesn't count kept records that aren't Drafts as unsynced", async () => {
+  it('counts kept tasks, comments and routines as unsynced, and nothing else kept', async () => {
     const storage = new MemoryStorage();
     const kept = (id: string, type: string, extra: object = {}) => ({
       id,
@@ -9981,10 +9981,11 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
         kept('comment', 'comment'),
         kept('moved', 'item', { partial: true }),
         kept('context', 'item', { context: true }),
-        kept('habit', 'habit'),
+        kept('routine', 'habit'),
+        kept('its check-ins', 'habitLog'),
       ]),
     );
-    expect(await unsyncedChanges(storage)).toBe(2);
+    expect(await unsyncedChanges(storage)).toBe(3);
   });
 
   it('an edit here that lands while a move is copying the task goes to the copy (w8xUO174)', async () => {

@@ -23,6 +23,7 @@ use ensydo_kernel::keys::{LOGIN_KDF, seal, unwrap_recovery_slot};
 use ensydo_kernel::legacy_labels::{OLD_AAD_LOGIN, derive_old_login_keys};
 use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::engine::RecordRef;
+use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_server::auth::new_token;
 use ensydo_types::keys::{KeyBlob, LoginSlot, UnlockSlot};
 use serde_json::{Value, json};
@@ -579,6 +580,71 @@ fn sign_out_refuses_unsynced_changes() {
     let user_id = phone.user_id.clone();
     let out = phone.account(&server, AccountEvent::Unlock { now, user_id });
     assert_eq!(out, Outcome::Unlocked { unlocked: false });
+}
+
+/// A routine kept on this device: signing out asks about it as about a task, and goes on when told
+/// to.
+#[test]
+fn sign_out_asks_about_a_kept_routine() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (mut phone, email) = signed_up(&server, &clock, "one", true);
+    let send = |phone: &mut Phone, feature: &str, event: &str, more: Value| {
+        let mut e = more;
+        e["feature"] = json!(feature);
+        e["event"] = json!(event);
+        e["now"] = json!(phone.now());
+        phone.run(&server, serde_json::from_value(e).unwrap());
+    };
+    let of_type = |phone: &Phone, kind: &str| {
+        let all = phone.store.all().unwrap();
+        let is = |r: &LocalRecord| r.payload.as_ref().is_some_and(|p| p["type"] == kind);
+        all.into_iter().find(is).map(|r| r.space_id)
+    };
+    let list = json!({ "name": "Garden", "icon": null, "color": null, "board": false,
+        "template": null, "into": null, "forRoutine": false });
+    send(&mut phone, "lists", "create", list);
+    assert_eq!(phone.sync(&server), None);
+    let garden = of_type(&phone, "list").unwrap();
+
+    let mut tablet = Phone::new(&clock, "two");
+    signed_in(&tablet.sign_in(&server, &email, &PW));
+    assert_eq!(tablet.open(&server), None);
+    assert_eq!(tablet.sync(&server), None);
+    let start = json!({ "zone": "Europe/Berlin", "me": tablet.user_id, "inboxName": "Inbox",
+        "language": { "language": "en", "dayFirst": true } });
+    send(&mut tablet, "screens", "start", start);
+    send(
+        &mut tablet,
+        "screens",
+        "show",
+        json!({ "key": { "screen": "routines" } }),
+    );
+    tablet.offline = true;
+    let draft = json!({
+        "id": null, "name": "Water", "description": "", "icon": null, "color": null,
+        "kind": "build", "often": { "type": "times", "per": "day", "count": 1 },
+        "amount": { "target": 1, "unit": "", "step": 1 }, "who": null, "reminders": [],
+        "category": null, "custom": false, "shape": null, "list": garden, "mode": "each",
+    });
+    send(&mut tablet, "routine", "save", json!({ "draft": draft }));
+    assert_eq!(of_type(&tablet, "habit"), Some(garden.clone()));
+
+    send(&mut phone, "lists", "trash", json!({ "id": garden }));
+    send(&mut phone, "history", "purgeList", json!({ "id": garden }));
+    assert_eq!(phone.sync(&server), None);
+    tablet.offline = false;
+    assert_eq!(tablet.sync(&server), None);
+    assert_eq!(of_type(&tablet, "habit"), None);
+
+    let now = tablet.now();
+    let out = tablet.account(&server, AccountEvent::SignOut { now, force: false });
+    assert!(matches!(&out, Outcome::Failed(f) if f.code == "unsynced" && f.count == Some(1)));
+    let now = tablet.now();
+    let out = tablet.account(&server, AccountEvent::SignOut { now, force: true });
+    assert_eq!(out, Outcome::SignedOut);
 }
 
 /// A change in a list leaves activity history waiting on the device (`history_hold_ms`): signing
