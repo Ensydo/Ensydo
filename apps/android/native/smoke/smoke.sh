@@ -176,6 +176,11 @@ tap "task-$id"
 tap notes-row-0
 keyboard_up || { echo "no keyboard in the notes" >&2; exit 1; }
 type_text "Two stamps"
+# (Android only brings a closed keyboard back in an app that was left while it was open.)
+leave_and_return
+keyboard_up || { echo "no keyboard in the notes after coming back to the app" >&2; exit 1; }
+# (Up for longer than KEYBOARD_CALM_MS: sooner, the app doesn't take it for closed by the person.)
+sleep 2
 hide_keyboard
 tap detail-more
 tap menu-move
