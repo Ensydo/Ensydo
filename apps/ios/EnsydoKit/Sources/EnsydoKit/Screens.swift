@@ -160,7 +160,7 @@ public enum ScreenKey: Hashable, Sendable {
     case .areaBoard(let id, let look):
       Self.list("areaBoard", id, look)
     case .smartBoard(let of, let look):
-      look.json.map { ["screen": "smartBoard", "of": of.json, "look": $0] }
+      look.boarded.map { ["screen": "smartBoard", "of": of.json, "look": $0] }
         ?? ["screen": "smartBoard", "of": of.json]
     case .commands: ["screen": "commands"]
     case .archive: ["screen": "archive"]
