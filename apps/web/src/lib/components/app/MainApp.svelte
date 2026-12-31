@@ -50,7 +50,8 @@
   import { m } from '#lib/i18n.js';
   import { usedColors } from '#lib/lists.js';
   import { prefs } from '#lib/prefs.svelte.js';
-  import { sidebarWidth } from '#lib/sidebar-width.js';
+  import { remPx } from '#lib/root-style.js';
+  import { sidebarScale, sidebarWidth } from '#lib/sidebar-width.js';
   import { sectionGroups, type Task } from '#lib/tasks.js';
   import { prepareListsLater } from '#lib/search-warm.js';
 
@@ -206,6 +207,8 @@
   const sidebarOut = $derived(shell.mdUp && sidebarPref.current);
   /** Desktop: the sidebar's width (its edge drags: SidebarHandle), this device's */
   let sidebarW = $state(sidebarWidth(prefs.sidebarWidth.current));
+  /** Large text in the browser: as much wider (read once, it's set before the app starts) */
+  const sidebarBy = sidebarScale(remPx());
   let sidebarDragging = $state(false);
   // The tool changing, before the page updates: the details panel's coming and going sees it
   // (DetailCard: no slide for a page switch)
@@ -420,7 +423,7 @@
      or in the side panel. -->
 <SidebarUI.Provider
   class="overflow-hidden pt-safe-top pr-safe-right pl-safe-left"
-  style="--sidebar-width: {sidebarW}px;"
+  style="--sidebar-width: {sidebarW * sidebarBy}px;"
   bind:open={() => sidebarPref.current, (v) => (sidebarPref.current = v)}
 >
   <Guard where="sidebar">
@@ -451,7 +454,11 @@
   </Guard>
   <!-- (After the sidebar, so Tab reaches the account first. Kept while folded, hidden: it gives
        the width back after folding by a drag.) -->
-  {#if shell.mdUp}<SidebarHandle bind:width={sidebarW} bind:dragging={sidebarDragging} />{/if}
+  {#if shell.mdUp}<SidebarHandle
+      bind:width={sidebarW}
+      scale={sidebarBy}
+      bind:dragging={sidebarDragging}
+    />{/if}
   <!-- The list pane: a white card on the rail and column's grey. It runs off the
        window's top, right and bottom, its line with it (data-clips: e2e's clippedEdges lets it be).
        (--detail-w set on its own: a style="" attribute is written whole, and the details card's
@@ -569,7 +576,7 @@
 {#if !phone}<UndoDock
     phone={false}
     lift={sel.picked.size ? 56 : 0}
-    left={sidebarOut ? sidebarW : STRIP}
+    left={sidebarOut ? sidebarW * sidebarBy : STRIP}
   />{/if}
 
 <!-- Phones: Undo and notes are a card above the nav bar (MobileNav, UndoCard; ScOtX8Qb). While a task
