@@ -1717,32 +1717,26 @@ nonisolated final class TourTests: XCTestCase {
     }
   }
 
-  /// TRIAL, never to land: quick taps in the plus's menu.
+  /// TRIAL, never to land: quick taps in the plus's menu, as testHoldingAdd's, each in a new start.
   @MainActor func testTrialPlusMenu() {
     let env = ProcessInfo.processInfo.environment
-    let app = launch(
-      "-demo", "YES", "-list", "Groceries", "-stir", env["STIR"] ?? "NO", "-plusway", env["WAY"] ?? "asis")
-    see(app.descendants(matching: .any)["open Oat milk"].firstMatch, "the list")
-    for _ in 0..<(Int(env["TIMES"] ?? "") ?? 2) {
+    for turn in 0..<(Int(env["TIMES"] ?? "") ?? 2) {
+      let app = launch(
+        "-demo", "YES", "-list", "Groceries", "-stir", env["STIR"] ?? "NO", "-plusway",
+        env["WAY"] ?? "asis")
+      see(app.descendants(matching: .any)["open Oat milk"].firstMatch, "the list")
       app.buttons["add"].press(forDuration: 1)
-      let item = app.buttons["Section"]
-      guard item.waitForExistence(timeout: 15) else {
-        print(" | the menu didn't open")
-        continue
-      }
+      let item = app.buttons["Note"]
+      see(app.buttons["Section"], "what can be added")
       look(1)
+      let before = Touch.all.count
       item.tap()
       let took = item.waitForNonExistence(timeout: 5)
-      let touch = Touch.all.last
-      Touch.tell("Section, taken \(took)", touch)
-      for line in touch?.by ?? [] where !took || !line.hasPrefix("state 0") { print(" |   \(line)") }
-      if !took {
-        app.coordinate(withNormalizedOffset: .init(dx: 0.1, dy: 0.95)).tap()
-        _ = item.waitForNonExistence(timeout: 4)
+      let touch = Touch.all.dropFirst(before).last
+      Touch.tell("Note \(turn), taken \(took)", touch)
+      for line in touch?.by ?? [] where !took || line.hasPrefix("drawn") || line.hasPrefix("over") {
+        print(" |   \(line)")
       }
-      let cancel = app.buttons["Cancel"]
-      if cancel.waitForExistence(timeout: 3) { cancel.tap() }
-      look(1)
     }
   }
 

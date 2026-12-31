@@ -122,17 +122,17 @@ private struct AddButton: ViewModifier {
 }
 
 /// The round plus over a page's end.
-struct PlusButton<Held: View>: View {
+struct PlusButton<Items: View>: View {
   let name: LocalizedStringKey
   /// Held and moved, it goes to where the new task should be.
   let drags: Bool
   let action: () -> Void
   /// What it offers when it's held.
-  let menu: Held
+  let menu: Items
 
   init(
     _ name: LocalizedStringKey, drags: Bool = false, action: @escaping () -> Void,
-    @ViewBuilder menu: () -> Held
+    @ViewBuilder menu: () -> Items
   ) {
     self.name = name
     self.drags = drags
@@ -152,11 +152,17 @@ struct PlusButton<Held: View>: View {
     }
   }
 
-  var body: some View {
+  @ViewBuilder var body: some View {
+    let _ = Stir.drew("page")
+    if way.hasSuffix("held") { Held { whole } } else { whole }
+  }
+
+  @ViewBuilder private var whole: some View {
+    let _ = Stir.drew("plus")
     pressed
     // With nothing in it there's none.
     .contextMenu { menu }
-    .modifier(PlusDrags(on: drags && way != "nodrag", face: face))
+    .modifier(PlusDrags(on: drags && !way.hasPrefix("nodrag"), face: face))
     .menuOrder(.fixed)
     .accessibilityLabel(name)
     .padding(.trailing, 20)
@@ -310,7 +316,7 @@ struct PlusDrop: DropDelegate {
   }
 }
 
-extension PlusButton where Held == EmptyView {
+extension PlusButton where Items == EmptyView {
   init(_ name: LocalizedStringKey, action: @escaping () -> Void) {
     self.init(name, action: action) { EmptyView() }
   }

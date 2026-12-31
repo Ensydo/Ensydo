@@ -25,7 +25,7 @@ struct HeldMenu<Items: View, Label: View>: View {
 }
 
 /// Stays as it is while a finger is down.
-private struct Held<Content: View>: View {
+struct Held<Content: View>: View {
   @ViewBuilder let content: Content
   @State private var turn = MenuTurn()
 

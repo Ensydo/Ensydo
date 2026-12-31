@@ -27,6 +27,10 @@ extension View {
 /// `-stir YES`, for the tests and in the simulator only: whatever looks at it is drawn again while a
 /// finger is down and again just after it's up, as a sync may do at any time.
 enum Stir {
+  /// TRIAL: when the plus was drawn again.
+  static var drawn: [(what: String, at: Double)] = []
+  static func drew(_ what: String) { drawn.append((what, CACurrentMediaTime())) }
+
   static func look() {
     #if targetEnvironment(simulator)
       if on { _ = shared.count }
@@ -124,6 +128,10 @@ enum Stir {
           let view = one.view.map { String(describing: Swift.type(of: $0)).prefix(50) } ?? "none"
           by.append("state \(one.state.rawValue) \(kind) name \(one.name ?? "none") on \(view)")
         }
+        for one in Stir.drawn where one.at > log[at].reached - 3 {
+          by.append("drawn \(one.what) at \(Int((one.at - log[at].reached) * 1000)) ms")
+        }
+        by.append("over at \(Int((CACurrentMediaTime() - log[at].reached) * 1000)) ms")
         if lifted { by += Thread.callStackSymbols.prefix(30).map { "stack \($0)" } }
         log[at].by = by
         Stir.after()
