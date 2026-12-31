@@ -24,7 +24,9 @@ class SharePeopleModelTest {
         assertTrue(p.people[0].me && p.people[0].avatar.you)
         assertNull(p.people[2].email)
         assertTrue(p.people[3].invited)
-        assertEquals(listOf(SharePending("p1", "erin@example.com", admin = false, canWithdraw = true)), p.pending)
+        assertEquals(listOf(SharePending("p1", "erin@example.com", admin = false, canWithdraw = true, looks = false, canSetRole = true)), p.pending)
+        assertEquals(listOf(false, true, true, true), p.people.map { it.canSetRole })
+        assertEquals(listOf(false, false, false, true), p.people.map { it.looks })
         assertFalse(p.canLeave)
     }
 

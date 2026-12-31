@@ -76,6 +76,9 @@ enum class SwipeSide { Left, Right }
 @Immutable
 class SwipeAction(val label: String, val color: Color, val run: () -> Unit)
 
+/** Neither side does anything. */
+private val NoSwipes = SwipeActions()
+
 @Immutable
 class SwipeActions(val right: SwipeAction? = null, val left: SwipeAction? = null) {
     fun on(side: SwipeSide): SwipeAction? = if (side == SwipeSide.Right) right else left
@@ -272,6 +275,8 @@ fun rowSwipeActions(task: Task, ui: Chrome, onCheck: (Task, Boolean) -> Unit): S
     val said = { key: String -> if (key == "complete" && task.done) R.string.mark_not_done else swipeLabel(key) }
     val rightLabel = stringResource(said(right))
     val leftLabel = stringResource(said(left))
+    // @feature:share.look-only
+    if (task.lookOnly) return NoSwipes
     return remember(ui, task, right, left, rightLabel, leftLabel, c, toggle, writes) {
         fun action(key: String, label: String): SwipeAction? = when (key) {
             "complete" -> SwipeAction(label, c.success) {
@@ -319,12 +324,12 @@ fun SwipeRow(
     val buzz = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val latest = rememberUpdatedState(actions)
-    val hold = rememberUpdatedState(LocalRowSelection.current.hold)
-    val drag = rememberUpdatedState(LocalRowDrag.current)
+    val hold = rememberUpdatedState(LocalRowSelection.current.hold.takeUnless { task.lookOnly })
+    val drag = rememberUpdatedState(LocalRowDrag.current.takeUnless { task.lookOnly })
     val listDrop = LocalListDrop.current
     val listDropNow = rememberUpdatedState(listDrop)
     val pinnable = rememberUpdatedState(LocalPinnableContainer.current)
-    val menu = LocalRowWrites.current.menu
+    val menu = LocalRowWrites.current.menu.takeUnless { task.lookOnly }
     val picked = LocalRowSelection.current.picked
     val pickedMenu = LocalRowSelection.current.menu
     // Lifted for a drag: where the row's layout is in the root and where the finger is; the row is

@@ -52,13 +52,30 @@ class ListScreenshotTest {
                         "route-list",
                         rememberLazyListState(),
                         {}, { _, _ -> }, {}, {}, {}, {}, {},
-                        sections = SectionActions({ _, _ -> }, { _, _ -> }, {}),
+                        sections = SectionActions({ _, _ -> }, { _, _ -> }, {}).takeUnless { model.lookOnly },
                         viewMoreOpen = more,
                         pageFilter = filter,
                     )
                 }
             }
         }
+
+    private val looked = sampleList.copy(
+        lookOnly = true,
+        canAddSection = false,
+        parts = sampleList.parts.map { p -> p.copy(rows = p.rows.map { it.copy(task = it.task.copy(lookOnly = true)) }) },
+    )
+
+    // A list to look at: it says so, its boxes are faint and nothing offers to add.
+    // @feature:share.look-only
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun lookOnlyLight() = capture("list-look-only-light", looked)
+
+    // @feature:share.look-only
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-night-xxhdpi", fontScale = 1.5f)
+    fun lookOnlyDarkLargeGerman() = capture("list-look-only-large-german-dark", looked)
 
     // Large German text: the sorting's direction and the defaults' buttons go under their row, uncut.
     // @feature:views.sort-group

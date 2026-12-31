@@ -11,7 +11,8 @@ enum class PersonRole { Owner, Editor, Viewer, Invited, InvitedToWatch }
  * A member or someone invited (the core's members screen `PersonRow`): their [name] (empty: the
  * shell's "Agent" or "Untitled"), the [email] under it, whether it's the user ([me]) or an
  * [agent], their [role], whether it's an invitation ([invited]: Withdraw instead of the menu),
- * what the user may do about them ([canMakeOwner], [canRemove]), their [avatar], the security
+ * what the user may do about them ([canMakeOwner], [canRemove], [canSetRole]: whether they change
+ * the list or only look at it), their [avatar], the security
  * code of their keys ([fingerprint], empty without a key) and whether their key changed since
  * the user last shared with them ([keyChanged]).
  */
@@ -29,18 +30,30 @@ data class SharePerson(
     val avatar: CardAssignee,
     val fingerprint: String,
     val keyChanged: Boolean,
-)
+    val canSetRole: Boolean = false,
+) {
+    /** They only look at the list, or are invited to. */
+    val looks: Boolean get() = role == PersonRole.Viewer || role == PersonRole.InvitedToWatch
+}
 
-/** An invitation by email waiting for an account (the core's `PendingRow`). */
+/** An invitation by email waiting for an account (the core's `PendingRow`): to change the list or only look at it ([looks]), which its owner says ([canSetRole]). */
 @Immutable
-data class SharePending(val id: String, val email: String, val admin: Boolean, val canWithdraw: Boolean)
+data class SharePending(
+    val id: String,
+    val email: String,
+    val admin: Boolean,
+    val canWithdraw: Boolean,
+    val looks: Boolean = false,
+    val canSetRole: Boolean = false,
+)
 
 /**
  * A list's people as its Share sheet shows them (the core's members screen,
  * `{"screen":"members","list":…}`): [loading] before the server's first answer, [failed]
  * offline; the [people] (members, then invitations) and [pending] invitations by email, in the
- * core's order; whether the user may leave ([canLeave]) and only watches ([watching]); the
- * [ownerName] the leave question names.
+ * core's order; whether the user may leave ([canLeave]) and only watches a routine ([watching]); the
+ * [ownerName] the leave question names. [routine]: a routine's list, whose people do it too or
+ * watch, rather than change or look.
  */
 @Immutable
 data class SharePeople(
@@ -51,6 +64,7 @@ data class SharePeople(
     val canLeave: Boolean = false,
     val watching: Boolean = false,
     val ownerName: String? = null,
+    val routine: Boolean = false,
 ) {
     companion object {
         /** The core's members screen; its pictures are decoded here (off the main thread). */
@@ -64,11 +78,12 @@ data class SharePeople(
                 people = (0 until (rows?.length() ?: 0)).map { i -> person(rows!!.getJSONObject(i)) },
                 pending = (0 until (waiting?.length() ?: 0)).map { i ->
                     val p = waiting!!.getJSONObject(i)
-                    SharePending(p.getString("id"), p.getString("email"), p.optString("via") == "admin", p.optBoolean("canWithdraw"))
+                    SharePending(p.getString("id"), p.getString("email"), p.optString("via") == "admin", p.optBoolean("canWithdraw"), p.optBoolean("looks"), p.optBoolean("canSetRole"))
                 },
                 canLeave = json.optBoolean("canLeave"),
                 watching = json.optBoolean("watching"),
                 ownerName = if (json.isNull("ownerName")) null else json.optString("ownerName").ifEmpty { null },
+                routine = json.optBoolean("routine"),
             )
         }
 
@@ -95,6 +110,7 @@ data class SharePeople(
                 avatar = CardAssignee.of(id, name, me, r.getJSONObject("avatar")),
                 fingerprint = r.optString("fingerprint"),
                 keyChanged = r.optBoolean("keyChanged"),
+                canSetRole = r.optBoolean("canSetRole"),
             )
         }
     }

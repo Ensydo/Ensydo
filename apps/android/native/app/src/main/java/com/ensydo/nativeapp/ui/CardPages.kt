@@ -223,7 +223,7 @@ fun movePage(lists: BrowseModel, list: String?, section: String?, pinned: Boolea
         }
         PickPage(stringResource(R.string.move_to), "move-page", nav) {
             PickGroup(
-                (listOfNotNull(lists.inbox) + lists.areas.flatMap { it.lists }).map { p ->
+                (listOfNotNull(lists.inbox) + lists.areas.flatMap { it.lists }.filterNot { it.lookOnly }).map { p ->
                     val here = p.id == list
                     val inbox = p.id == lists.inbox?.id
                     val sections = if (many) emptyList() else p.sections

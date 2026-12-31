@@ -3,7 +3,7 @@
 <resources>
     <string name="share_you">du</string>
     <string name="share_owner">Besitzer</string>
-    <string name="share_member">Kann bearbeiten</string>
+    <string name="share_member">Kann ändern</string>
     <string name="share_pending_watch">Zum Zuschauen eingeladen</string>
     <string name="share_remove">%1$s entfernen</string>
     <string name="share_remove_title">%1$s aus „%2$s“ entfernen?</string>
@@ -27,7 +27,7 @@
     <string name="leave_desc">Ihre Aufgaben verschwinden von deinen Geräten. %1$s kann dich wieder einladen.</string>
     <string name="leave_desc_owner">Ihre Aufgaben verschwinden von deinen Geräten. Der Besitzer kann dich wieder einladen.</string>
     <string name="agent_badge">Agent</string>
-    <string name="share_area_desc">Wen du hinzufügst, kann seine Listen und ihre Aufgaben sehen und bearbeiten.</string>
+    <string name="share_area_desc">Du wählst für jede Person: seine Listen und Aufgaben ändern oder nur ansehen.</string>
     <string name="share_area_already_member">Die Person ist schon in dem Bereich.</string>
     <string name="share_role_label">%1$s: %2$s</string>
 </resources>

@@ -42,7 +42,7 @@ enum class SentVia { Account, Email, Admin }
 data class Sent(val email: String, val via: SentVia)
 
 /** Why an invitation didn't go out, in the web's words (ShareDialog's `error`). */
-enum class InviteError { AlreadyMember, TooMany, Unconfirmed, Offline }
+enum class InviteError { AlreadyMember, TooMany, Unconfirmed, LookUnsupported, Offline }
 
 /**
  * How one of the sharing flows the invite sheet sends ended (the core's
@@ -136,7 +136,8 @@ data class SharingDone(val call: String, val list: String?, val email: String?, 
  * `{"screen":"members","list":…}`): whether the user may invite ([canInvite], an owner or an
  * editor), and who is in it or invited already ([ids], [emails]: members, invitations and
  * invitations by email), whom it doesn't suggest. Not [known] before the server's answer: may invite
- * until it says otherwise, so the field doesn't come late.
+ * until it says otherwise, so the field doesn't come late. [routine]: a routine's list, whose own
+ * Share asks what its people do.
  */
 @Immutable
 data class ListPeople(
@@ -144,6 +145,7 @@ data class ListPeople(
     val ids: Set<String> = emptySet(),
     val emails: Set<String> = emptySet(),
     val known: Boolean = true,
+    val routine: Boolean = false,
 ) {
     companion object {
         fun parse(json: JSONObject): ListPeople {
@@ -157,6 +159,7 @@ data class ListPeople(
                 emails = (rows.mapNotNull { if (it.isNull("email")) null else it.optString("email").ifEmpty { null } } + waiting.map { it.getString("email") })
                     .map { it.lowercase() }.toSet(),
                 known = json.optString("fetch") != "loading",
+                routine = json.optBoolean("routine"),
             )
         }
 
@@ -170,7 +173,8 @@ data class ListPeople(
  * the [ask] about it (a changed key, no account); [noMail] the address the server can't email;
  * [sent] what went out from here, in order; [error] why the last one didn't; [contacts] and the
  * [suggestions] for what's typed; the list's [people]; whether the server finds people by email
- * ([discovery]) and how it [invites] someone without an account (the core's, once asked).
+ * ([discovery]) and how it [invites] someone without an account (the core's, once asked). Who is
+ * added next can change the list, or only look at it ([looks]).
  */
 @Immutable
 data class ListInviteState(
@@ -185,6 +189,7 @@ data class ListInviteState(
     val people: ListPeople = ListPeople(known = false),
     val discovery: Boolean = true,
     val invites: InviteMode = InviteMode.Unknown,
+    val looks: Boolean = false,
 ) {
     val busy: Boolean get() = inFlight != null
 
@@ -271,6 +276,7 @@ data class ListInviteState(
         internal fun errorOf(f: SharingDone.Outcome.Failed): InviteError = when {
             f.code == "already_member" -> InviteError.AlreadyMember
             f.code == "email_unconfirmed" -> InviteError.Unconfirmed
+            f.code == LOOK_UNSUPPORTED -> InviteError.LookUnsupported
             f.code == "too_many_attempts" || f.status == 429 -> InviteError.TooMany
             else -> InviteError.Offline
         }

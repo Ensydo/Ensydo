@@ -116,6 +116,7 @@ private fun fateText(f: DraftFate): String {
     val name = f.by?.ifEmpty { stringResource(R.string.comment_someone) }
     val to = f.to?.let { listName(it) }
     return when {
+        f.viewed -> stringResource(R.string.drafts_viewed)
         !f.moved -> if (name != null) stringResource(R.string.drafts_deleted_by, name) else stringResource(R.string.drafts_deleted)
         to != null -> if (name != null) stringResource(R.string.drafts_moved_to_by, name, to) else stringResource(R.string.drafts_moved_to, to)
         else -> if (name != null) stringResource(R.string.drafts_moved_by, name) else stringResource(R.string.drafts_moved)

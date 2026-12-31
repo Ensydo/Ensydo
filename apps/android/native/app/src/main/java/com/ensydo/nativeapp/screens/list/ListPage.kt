@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import com.ensydo.nativeapp.ui.plusGroupOf
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -92,6 +93,7 @@ import com.ensydo.nativeapp.notes.LocalNoteLinks
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesDraft
 import com.ensydo.nativeapp.notes.NotesEditor
+import com.ensydo.nativeapp.notes.NotesView
 import com.ensydo.nativeapp.notes.SaveNotes
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.screens.LeaveWhenGone
@@ -123,6 +125,7 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.ClockAlert
+import com.ensydo.nativeapp.ui.lucide.Eye
 import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Pin
@@ -192,7 +195,9 @@ fun ListPageScreen(
     // (A list in the trash has a model still.)
     LeaveWhenGone(state, below, onMissing) { it.trashed }
     // ⋮ offers the list's description while its page is on screen.
-    val described = (state as? ScreenState.Ready)?.model?.description?.isNotBlank()
+    // @feature:share.look-only
+    val looking = (state as? ScreenState.Ready)?.model?.lookOnly == true
+    val described = (state as? ScreenState.Ready)?.model?.takeUnless { it.lookOnly }?.description?.isNotBlank()
     LaunchedEffect(ui, described) { ui.listDescribed = described }
     DisposableEffect(ui) { onDispose { ui.listDescribed = null } }
     // The first content is on its way to the screen: the cold-start report waits for it.
@@ -233,8 +238,8 @@ fun ListPageScreen(
         onResetView = vm::resetView,
         onUseForNew = vm::useForNewLists,
         onWindow = vm::window,
-        sections = sections,
-        onDrop = onDrop,
+        sections = sections.takeUnless { looking },
+        onDrop = onDrop.takeUnless { looking },
         filter = look?.filter ?: ListFilter(),
         onFilter = vm::setFilter,
         onTags = vm::allTags,
@@ -267,7 +272,8 @@ private fun rememberListRoutineTaps(
     val today = model?.today.orEmpty()
     val listId = model?.id
     val open by rememberUpdatedState(onOpen)
-    return remember(layer, today, listId, ui) {
+    val mayAdd = model?.area != true && model?.lookOnly != true
+    return remember(layer, today, listId, mayAdd, ui) {
         if (layer == null) {
             RoutineTaps()
         } else {
@@ -277,7 +283,7 @@ private fun rememberListRoutineTaps(
                 open = { open(it) },
                 join = { layer.join(it) },
                 // (Not in an area: a routine can't go there.)
-                add = { ui.openRoutineEditor(RoutineEditing.New(list = listId)) }.takeUnless { model?.area == true },
+                add = { ui.openRoutineEditor(RoutineEditing.New(list = listId)) }.takeIf { mayAdd },
                 screens = layer.screens,
             )
         }
@@ -584,7 +590,7 @@ fun ListContent(
     }
     PageFilterInSight(pageFilter, listState)
     // The list's description: under its title.
-    val notes: (@Composable () -> Unit)? = model?.let { m -> { ListNotes(m.id, m.description, ui.describe, onDescribe, notesCore, m.linked, onOpenTask) } }
+    val notes: (@Composable () -> Unit)? = model?.let { m -> { if (m.lookOnly) ListNotesShown(m.description, notesCore, m.linked, onOpenTask) else ListNotes(m.id, m.description, ui.describe, onDescribe, notesCore, m.linked, onOpenTask) } }
     // A board's row of columns, kept here for its jump menu (BoardJumpMenu).
     val boardState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
@@ -608,7 +614,7 @@ fun ListContent(
                 if (model != null) {
                     // Always items (also with nothing in them), so the rows' indices stay put.
                     item(key = "description", contentType = "description") {
-                        androidx.compose.foundation.layout.Column { if (model.inbox) com.ensydo.nativeapp.screens.onboarding.GetStartedSlot(ui.start, ui.below); if (model.tour) com.ensydo.nativeapp.screens.onboarding.TourBanner { ui.endTour(model.id) } }
+                        androidx.compose.foundation.layout.Column { if (model.lookOnly) LookOnlyMark(); if (model.inbox) com.ensydo.nativeapp.screens.onboarding.GetStartedSlot(ui.start, ui.below); if (model.tour) com.ensydo.nativeapp.screens.onboarding.TourBanner { ui.endTour(model.id) } }
                     }
                     item(key = "filters", contentType = "filters") {}
                     if (model.board) {
@@ -629,7 +635,7 @@ fun ListContent(
                                 columnWidth = width,
                                 // @feature:board.habits-column
                                 routineTaps = routineTaps,
-                                takesRoutines = !model.inbox && !model.archived,
+                                takesRoutines = !model.inbox && !model.archived && !model.lookOnly,
                                 state = boardState,
                                 page = listState,
                                 modifier = underHeader(linePx),
@@ -736,6 +742,32 @@ internal fun ListNotes(
     }
 }
 
+/** The description of a list the user may only look at: read as the editor shows it, its links open. */
+// @feature:share.look-only
+@Composable
+private fun ListNotesShown(description: String, core: NotesCore, linked: Map<String, LinkedTask>, onOpenTask: (TaskRow) -> Unit) {
+    if (description.isBlank()) return
+    val app = LocalNoteLinks.current
+    val open by rememberUpdatedState(onOpenTask)
+    val links = remember(app, linked) { app.of(linked) { open(TaskRow(it.id, it.title, it.done, it.listId)) } }
+    NotesView(description, core, Modifier.padding(start = HEAD_UNDER, end = 16.dp).testTag("list-notes"), links)
+}
+
+/** Above the tasks of a list the user may only look at: an eye and that sentence, quietly. */
+// @feature:share.look-only
+@Composable
+internal fun LookOnlyMark(modifier: Modifier = Modifier) {
+    val c = LocalColors.current
+    Row(
+        modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp).testTag("list-look-only"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Ico(LucidePaths.Eye, c.mutedForeground, headingMark())
+        Txt(stringResource(R.string.list_look_only), Type.xs, c.mutedForeground, maxLines = 3)
+    }
+}
+
 private fun LazyListScope.list(
     model: ListModel,
     folded: Set<String>,
@@ -759,7 +791,7 @@ private fun LazyListScope.list(
 ) {
     // @feature:habits.in-list
     val routinesKey = routinesFoldKey(model)
-    routineBlock("routines", model.routines, routinesKey in folded, routineTaps, faces, ROUTINES_GROUP, unfolded = routinesKey in unfolded, plus = ui.takeUnless { model.inbox || model.archived || model.area }) {
+    routineBlock("routines", model.routines, routinesKey in folded, routineTaps, faces, ROUTINES_GROUP, unfolded = routinesKey in unfolded, plus = ui.takeUnless { model.inbox || model.archived || model.area || model.lookOnly }) {
         RoutinesHeading(model, folded, onToggleFold, routineTaps.add)
     }
     // The first tasks have no heading: room, so they don't read as routines (as after Pinned).
@@ -768,7 +800,7 @@ private fun LazyListScope.list(
         item(key = "empty") {
             Box(Modifier.plusTarget(ui, PlusSpot.End, above = true)) {
                 // @feature:areas.page
-                if (model.area) com.ensydo.nativeapp.screens.area.AreaEmpty { ui.sheet = com.ensydo.nativeapp.ui.SheetKind.NewList } else com.ensydo.nativeapp.screens.onboarding.ListEmpty(model.inbox, model.notebook, ui.newTaskWith)
+                if (model.area) com.ensydo.nativeapp.screens.area.AreaEmpty({ ui.sheet = com.ensydo.nativeapp.ui.SheetKind.NewList }.takeUnless { model.lookOnly }) else com.ensydo.nativeapp.screens.onboarding.ListEmpty(model.inbox, model.notebook, ui.newTaskWith, lookOnly = model.lookOnly)
             }
         }
     }

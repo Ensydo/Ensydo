@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
@@ -176,6 +177,8 @@ fun CardChecklistSection(
     checklist: CardChecklist,
     onTap: (ChecklistTap) -> Unit,
     modifier: Modifier = Modifier,
+    /** Only to read (share.look-only): its lines without a field, a grip or a swipe. */
+    looks: Boolean = false,
     /** The checklist was just turned on: its add field takes the focus, so the keyboard opens on it. */
     focusAdd: Boolean = false,
     onFocused: () -> Unit = {},
@@ -214,9 +217,9 @@ fun CardChecklistSection(
             Modifier.padding(bottom = 4.dp).semantics { heading() }.testTag("checklist-count"),
             style = Type.xs.copy(fontWeight = FontWeights.fontMedium, color = c.mutedForeground),
         )
-        OpenLines(open, onTap)
+        if (looks) open.forEach { line -> key(line.id) { LookedLine(line) } } else OpenLines(open, onTap)
         // Add an item: a + and a field that wraps like a line.
-        Row(Modifier.fillMaxWidth().tipAnchor(Tips.CHECKLIST).heightIn(min = LINE), verticalAlignment = Alignment.CenterVertically) {
+        if (!looks) Row(Modifier.fillMaxWidth().tipAnchor(Tips.CHECKLIST).heightIn(min = LINE), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(width = BOX, height = lineRoom()), contentAlignment = Alignment.CenterStart) {
                 Ico(LucidePaths.Plus, c.primaryText, 19.dp)
             }
@@ -266,7 +269,7 @@ fun CardChecklistSection(
                 Txt(stringResource(R.string.checklist_completed, checklist.progress?.done ?: 0), Type.meta.copy(fontWeight = FontWeights.fontMedium), c.subtleForeground)
             }
             if (doneOpen) {
-                Column(Modifier.testTag("checklist-done-list")) { done.forEach { line -> Line(line, onTap) } }
+                Column(Modifier.testTag("checklist-done-list")) { done.forEach { line -> if (looks) LookedLine(line) else Line(line, onTap) } }
             }
         }
     }
@@ -555,5 +558,24 @@ private fun Line(
             )
             grip?.invoke(Modifier.testTag("checklist-grip-${line.id}"))
         }
+    }
+}
+
+/** A line that's only looked at: its box, faint, and its text, read as one. */
+// @feature:share.look-only
+@Composable
+private fun LookedLine(line: CheckLine) {
+    val c = LocalColors.current
+    val state = stringResource(if (line.done) R.string.look_row_done else R.string.look_row_open)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .testTag("checklist-item")
+            .semantics(mergeDescendants = true) { stateDescription = state },
+    ) {
+        Box(Modifier.size(width = BOX, height = lineRoom()), contentAlignment = Alignment.CenterStart) {
+            TaskBox(filled = line.done, priority = 0, size = 19.dp, modifier = Modifier.alpha(LOOKED_ALPHA))
+        }
+        Txt(line.text, Type.row, if (line.done) c.mutedForeground else c.foreground, Modifier.weight(1f).padding(vertical = linePad()).testTag("checklist-text-${line.id}"), maxLines = 12)
     }
 }

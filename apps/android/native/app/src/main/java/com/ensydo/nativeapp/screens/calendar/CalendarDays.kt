@@ -442,7 +442,7 @@ internal fun DaysGrid(
                             if (today >= 0) key(model.days[today].date) { NowLine(now, Modifier.offset(x = col * today).width(col)) }
                             model.days.forEachIndexed { i, day ->
                                 for (b in day.blocks) {
-                                    val id = b.item.taskId?.takeIf { b.item.kind == ItemKind.Task }
+                                    val id = b.item.changeable
                                     val chip = CHIP
                                     // The finger where it's let go: a day and minutes, or the all-day row; the core snaps them.
                                     val held = id?.let {
@@ -729,9 +729,9 @@ private val ALL_DAY_MIN = 24.dp
 internal val LocalOpenTask = staticCompositionLocalOf<(TaskRow) -> Unit> { {} }
 
 /** A task's chip, bar or block as the row its card opens on (an event's has none). */
-internal fun MonthItem.task(): TaskRow? = taskId?.let { TaskRow(it, title, done, listId) }
+internal fun MonthItem.task(): TaskRow? = taskId?.let { TaskRow(it, title, done, listId, lookOnly = lookOnly) }
 
-internal fun MonthBar.task(): TaskRow? = taskId?.let { TaskRow(it, title, false, listId) }
+internal fun MonthBar.task(): TaskRow? = taskId?.let { TaskRow(it, title, false, listId, lookOnly = lookOnly) }
 
 /** Moves a task to another day, its time kept (a month's chip dropped): the calendar page gives it. */
 internal val LocalMoveToDay = staticCompositionLocalOf<(String, String) -> Unit> { { _, _ -> } }
@@ -1028,7 +1028,7 @@ private fun AgendaRow(item: MonthItem, timed: Boolean, block: DayBlock?) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (item.kind == ItemKind.Task && item.taskId != null) AgendaCheck(item.taskId, item.title.ifEmpty { stringResource(R.string.untitled) }, item.done, ink, if (look.fill.alpha > 0.5f) look.fill else c.background)
+            item.changeable?.let { id -> AgendaCheck(id, item.title.ifEmpty { stringResource(R.string.untitled) }, item.done, ink, if (look.fill.alpha > 0.5f) look.fill else c.background) }
             // A deadline's hourglass, a repeat's arrows.
             look.icon?.let { Ico(it, ink, 16.dp, modifier = Modifier.testTag("calendar-item-icon"), description = look.said?.let { s -> stringResource(s) }) }
             Column(Modifier.weight(1f)) {

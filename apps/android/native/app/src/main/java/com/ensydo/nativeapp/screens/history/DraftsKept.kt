@@ -51,7 +51,7 @@ fun TellKeptDrafts(kept: List<KeptDraft>?, onTell: (KeptDraft) -> Unit) {
         if (fresh.isEmpty()) return@LaunchedEffect
         scope.launch {
             delay(DRAFT_TELL_AFTER_MS)
-            now?.firstOrNull { it.id in fresh }?.let(tell)
+            now?.firstOrNull { it.id in fresh && !it.viewed }?.let(tell)
         }
     }
 }

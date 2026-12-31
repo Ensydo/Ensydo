@@ -79,13 +79,14 @@ internal fun SublistHeading(head: PartHead.Sublist, open: Int, modifier: Modifie
 
 /**
  * An area with no lists and no tasks of its own (the web's EmptyList for an area): it says it has
- * no lists yet and offers New list here, the New list sheet with this area chosen ([onNewList]).
+ * no lists yet and offers New list here, the New list sheet with this area chosen ([onNewList];
+ * null: the user may only look at the area).
  */
 // @feature:areas.page
 @Composable
-internal fun AreaEmpty(onNewList: () -> Unit) {
+internal fun AreaEmpty(onNewList: (() -> Unit)?) {
     EmptyWords(stringResource(R.string.area_lists_empty), "empty-area") {
-        Box(Modifier.widthIn(max = 288.dp).fillMaxWidth()) {
+        if (onNewList != null) Box(Modifier.widthIn(max = 288.dp).fillMaxWidth()) {
             PrimaryButton(stringResource(R.string.area_new_list), "empty-area-new-list", onClick = onNewList)
         }
     }

@@ -77,6 +77,7 @@ import com.ensydo.nativeapp.screens.groups.GroupsModel
 import com.ensydo.nativeapp.screens.groups.GroupsUi
 import com.ensydo.nativeapp.screens.share.ListInviteContent
 import com.ensydo.nativeapp.screens.share.ListInviteState
+import com.ensydo.nativeapp.screens.share.ListPeople
 import com.ensydo.nativeapp.screens.share.Sent
 import com.ensydo.nativeapp.screens.share.SentVia
 import com.ensydo.nativeapp.screens.share.SharePeople
@@ -418,7 +419,24 @@ class LargeTextTest : NotesComposeTest() {
         val people = SharePeopleState(people = SharePeople.parse(SharePeopleFixtures.owner()))
         show { Column(Modifier.padding(12.dp).verticalScroll(rememberScrollState())) { SharePeopleContent(people, onDetails = {}, onAsk = {}, onRemove = {}, onWithdraw = {}) } }
         for (name in listOf("Alice", "Bob Builder", "Helper", "dave")) assertWholeText(name)
-        for (tag in listOf("share-agent-badge", "share-member-role", "share-withdraw", "share-pending")) rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().also { assertTrue(tag, it.isNotEmpty()) }.forEach(::assertWhole)
+        for (tag in listOf("share-agent-badge", "share-member-role", "share-pending-role", "share-pending")) rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().also { assertTrue(tag, it.isNotEmpty()) }.forEach(::assertWhole)
+    }
+
+    // @feature:share.withdraw
+    @Test
+    @Config(qualifiers = SMALL_GERMAN, fontScale = 2f)
+    fun `someone invited is whole beside Withdraw`() {
+        val people = SharePeopleState(people = SharePeople.parse(SharePeopleFixtures.inviter()))
+        show { Column(Modifier.padding(12.dp).verticalScroll(rememberScrollState())) { SharePeopleContent(people, onDetails = {}, onAsk = {}, onRemove = {}, onWithdraw = {}) } }
+        for (tag in listOf("share-withdraw", "share-pending-withdraw", "share-pending")) rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().also { assertTrue(tag, it.isNotEmpty()) }.forEach(::assertWhole)
+    }
+
+    // @feature:share.look-only
+    @Test
+    @Config(qualifiers = SMALL_GERMAN, fontScale = 2f)
+    fun `what whoever is added may do is whole`() {
+        show { Column(Modifier.padding(12.dp)) { ListInviteContent(ListInviteState(looks = true, people = ListPeople.parse(SharePeopleFixtures.owner())), null, onAdd = {}, onType = {}, onAnswer = {}) } }
+        for (tag in listOf("share-adding-role", "share-adding-means")) assertWhole(tag)
     }
 
     // @feature:share.members

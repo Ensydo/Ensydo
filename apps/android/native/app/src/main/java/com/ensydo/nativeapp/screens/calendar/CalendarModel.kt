@@ -25,7 +25,12 @@ data class MonthItem(
     val done: Boolean,
     /** A deadline due today or past: in the today colour. */
     val due: Boolean,
-)
+    /** Its list may only be looked at: nothing to tick, nothing to drag. */
+    val lookOnly: Boolean = false,
+) {
+    /** The task that may be ticked, dragged and moved from here; null for the rest. */
+    val changeable: String? get() = taskId?.takeIf { kind == ItemKind.Task && !lookOnly }
+}
 
 /** A bar across a week's days. */
 @Immutable
@@ -43,6 +48,8 @@ data class MonthBar(
     val taskId: String?,
     /** The task's list; null for an event. */
     val listId: String? = null,
+    /** Its list may only be looked at. */
+    val lookOnly: Boolean = false,
 ) {
     /** Whether it's drawn over the week's day [column]. */
     fun over(column: Int) = column in start..end
@@ -125,6 +132,7 @@ data class CalendarModel(
             free = i.getBoolean("free"),
             done = i.getBoolean("done"),
             due = i.getBoolean("due"),
+            lookOnly = i.optBoolean("lookOnly"),
         )
 
         /** One of the core's `MonthBar`s. */
@@ -140,6 +148,7 @@ data class CalendarModel(
             free = b.getBoolean("free"),
             taskId = b.text("taskId"),
             listId = b.text("listId"),
+            lookOnly = b.optBoolean("lookOnly"),
         )
 
         /** A kind this app doesn't know (a newer core's) fails the parse, as a missing field does. */

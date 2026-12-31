@@ -3,7 +3,7 @@
 <resources>
     <string name="share_list">Teilen…</string>
     <string name="share_title">„%1$s“ teilen</string>
-    <string name="share_desc">Wen du hinzufügst, kann ihre Aufgaben sehen und bearbeiten.</string>
+    <string name="share_desc">Du wählst für jede Person: ihre Aufgaben ändern oder nur ansehen.</string>
     <string name="share_suggestions">Deine Kontakte</string>
     <string name="share_pending">Eingeladen</string>
     <string name="share_pending_email">Eingeladen · wartet, bis die Person dabei ist</string>

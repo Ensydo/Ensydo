@@ -104,6 +104,8 @@ data class TaskRow(
     val links: List<TitleLink> = emptyList(),
     /** Its list's colour for the bar at its start in views that mix lists (the list's "Show the list colour on its tasks"); null: none. */
     val tint: String? = null,
+    /** In a list the user may only look at: nothing on the row changes it. */
+    val lookOnly: Boolean = false,
 ) {
     companion object {
         /** The core's row (camelCase JSON), the tasks and people it names from [linked]. Call it off the main thread. */
@@ -115,6 +117,7 @@ data class TaskRow(
             listName = r.text("listName"),
             listMark = r.optJSONObject("listMark")?.let { RowMark(listGlyph(it.getJSONObject("icon")), it.text("color"), it.optBoolean("inbox")) },
             tint = r.text("tint"),
+            lookOnly = r.optBoolean("lookOnly"),
             area = r.optJSONObject("area")?.let {
                 RowArea(if (it.optString("kind") == "named") it.optString("name") else null, it.optString("kind") == "sharedWithYou", it.text("listName"))
             },

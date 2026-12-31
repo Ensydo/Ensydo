@@ -145,6 +145,9 @@ class ListInviteViewModel(private val screens: ScreenSource, private val listId:
         _state.update { it.confirmed() }
     }
 
+    /** Who is added next only looks at the list ([looks]), or can change it. */
+    fun role(looks: Boolean) = _state.update { it.copy(looks = looks) }
+
     /** What's typed in the field, for the suggestions. */
     fun type(text: String) {
         typed.value = text
@@ -161,7 +164,7 @@ class ListInviteViewModel(private val screens: ScreenSource, private val listId:
             when (ask) {
                 is InviteAsk.KeyChanged -> invite(now, ask.email).put("trustedFingerprint", ask.fingerprint)
                 is InviteAsk.NoAccount -> JSONObject().put("feature", "sharing").put("event", "inviteByEmail").put("now", now)
-                    .put("list", listId).put("email", ask.email).put("locale", locale)
+                    .put("list", listId).put("email", ask.email).put("locale", locale).looking()
             }
         }
     }
@@ -171,7 +174,10 @@ class ListInviteViewModel(private val screens: ScreenSource, private val listId:
     }
 
     private fun invite(now: Long, email: String) =
-        JSONObject().put("feature", "sharing").put("event", "invite").put("now", now).put("list", listId).put("email", email)
+        JSONObject().put("feature", "sharing").put("event", "invite").put("now", now).put("list", listId).put("email", email).looking()
+
+    /** The invitation is to look only, when that's what was picked. */
+    private fun JSONObject.looking(): JSONObject = if (_state.value.looks) put("role", "viewer") else this
 
     private companion object {
         /** The language of an invitation by email: `de` or `en`, as the app's. */
@@ -217,7 +223,7 @@ fun ListInvite(
     val state by vm.state.collectAsState()
     val done by rememberUpdatedState(onDone)
     LaunchedEffect(vm) { vm.sent.collect { done(it) } }
-    ListInviteContent(state, server, onAdd = vm::add, onType = vm::type, onAnswer = vm::answer, modifier = modifier, area = area, showSent = showSent, confirmFirst = confirmFirst, onConfirm = onConfirm)
+    ListInviteContent(state, server, onAdd = vm::add, onType = vm::type, onAnswer = vm::answer, modifier = modifier, area = area, showSent = showSent, confirmFirst = confirmFirst, onConfirm = onConfirm, onRole = vm::role)
 }
 
 /**
@@ -237,6 +243,7 @@ fun ListInviteContent(
     showSent: Boolean = true,
     confirmFirst: Boolean = false,
     onConfirm: () -> Unit = {},
+    onRole: (Boolean) -> Unit = {},
 ) {
     val c = LocalColors.current
     // The ask is a sheet of its own; with nothing else to show (who only watches) there's no empty group.
@@ -248,12 +255,15 @@ fun ListInviteContent(
             ConfirmFirst(onConfirm)
         } else if (state.people.canInvite) {
             SomeoneNew(onAdd, tag = "list-invite", open = true, enabled = !state.busy, onType = onType)
+            // What they'll be able to do, said in full. Not before the list's people came: a routine's Share asks its own way.
+            if (state.people.known && !state.people.routine) AddingRole(state.looks, area, enabled = !state.busy, onRole = onRole)
         }
         error?.let { e ->
             val words = when (e) {
                 InviteError.AlreadyMember -> if (area) R.string.share_area_already_member else R.string.share_already_member
                 InviteError.TooMany -> R.string.share_too_many
                 InviteError.Unconfirmed -> R.string.share_confirm_email_first
+                InviteError.LookUnsupported -> R.string.share_look_unsupported
                 InviteError.Offline -> R.string.settings_offline
             }
             FormError(stringResource(words), "list-invite-error")
@@ -431,7 +441,7 @@ fun ColumnScope.ListShareSheet(
         SheetForm { ConfirmEmailBody(confirm.account, confirm.email, confirm.onSend, confirm.onConfirm, onCancel = { confirming = false }) }
     } else if (shown != null) {
         BackHandler { people.details(null) }
-        PersonDetails(shown, onBack = { people.details(null) })
+        PersonDetails(shown, onBack = { people.details(null) }, routine = state.people.routine)
     } else {
         ListShareHead(name, area)
         SheetGroups {
@@ -440,8 +450,8 @@ fun ColumnScope.ListShareSheet(
                 ListInvite(invite, server, onDone, area = area, showSent = false, confirmFirst = confirmFirst, onConfirm = { confirming = true })
             }
             ShareAgents(screens, listId, invite, state.people)
-            ShareGroups(screens, listId, name)
-            SharePeopleContent(state, onDetails = people::details, onAsk = people::ask, onRemove = people::remove, onWithdraw = people::withdraw, discovery = inviting.discovery)
+            ShareGroups(screens, listId, name, looks = inviting.looks)
+            SharePeopleContent(state, onDetails = people::details, onAsk = people::ask, onRemove = people::remove, onWithdraw = people::withdraw, onRole = people::role, onPendingRole = people::pendingRole, discovery = inviting.discovery)
             if (!area) ShareLink(screens, listId, name, state.people)
         }
     }

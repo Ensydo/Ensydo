@@ -226,8 +226,9 @@ internal fun cardAt(spot: PlusSpot, note: Boolean = false, groups: Map<String, P
 }
 
 /** + can be dragged into the rows of [route] (not where what a new task gets may not show it: a saved filter, Assigned to me); let go there, a new task's or note's card opens at the spot; on the Inbox target, one for the Inbox. */
-internal fun Chrome.plusDropsOn(route: Route) {
-    plusDrops = when (route) {
+internal fun Chrome.plusDropsOn(route: Route, looking: Boolean = false) {
+    // (Nor on a list or area only looked at: share.look-only.)
+    plusDrops = !looking && when (route) {
         Route.Inbox, Route.Today, Route.Upcoming, Route.Calendar, is Route.List, is Route.Area, is Route.Tag, Route.Routines -> true
         is Route.View -> route.kind != Route.ViewKind.Assigned
         else -> false

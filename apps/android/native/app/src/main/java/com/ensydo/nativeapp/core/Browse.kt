@@ -33,6 +33,8 @@ data class BrowsePlace(
     val asks: Map<String?, ShareAsk> = emptyMap(),
     /** Its tasks show its colour in mixed views (the core's `marked`), for Edit list's switch. */
     val marked: Boolean = false,
+    /** The user may only look at it (the core's `lookOnly`): Move to leaves it out, and + on its page adds to the Inbox. */
+    val lookOnly: Boolean = false,
 )
 
 /** What a list's move into or out of a shared area asks first (the core's `AreaAsk`). */
@@ -212,6 +214,7 @@ data class BrowseModel(
                 p.optJSONArray("asks")?.objects()?.mapNotNull { d -> ShareAsk.of(d.optJSONObject("ask"))?.let { d.text("area") to it } }
                     ?.toMap().orEmpty(),
                 marked = p.optBoolean("marked"),
+                lookOnly = p.optBoolean("lookOnly"),
             )
         }
 

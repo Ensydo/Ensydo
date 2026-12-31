@@ -81,7 +81,8 @@ enum class PeopleDone { Left, OwnerMade }
  * The people part's state: the core's [people]; the person whose details are shown ([details],
  * their id); the [ask] waiting for a confirm; [busy] while a change is on its way; [failed] when
  * the last one didn't go through, [noRoom] when that was because the next owner's account has no
- * room for the list; [stillIn] when someone taken out of an area is still in lists of it.
+ * room for the list, [agentFollows] when an agent would do more than the person it works for;
+ * [stillIn] when someone taken out of an area is still in lists of it.
  */
 @Immutable
 data class SharePeopleState(
@@ -91,6 +92,7 @@ data class SharePeopleState(
     val busy: Boolean = false,
     val failed: Boolean = false,
     val noRoom: Boolean = false,
+    val agentFollows: Boolean = false,
     val stillIn: StillInLists? = null,
 ) {
     /** The person whose details are shown, as the core has them now (roles change while it's open). */
@@ -103,7 +105,7 @@ data class StillInLists(val name: String, val lists: List<SharingDone.StillIn>)
 
 /**
  * A list's people in its Share sheet (the core's members screen, and the sharing flows
- * `remove`, `withdrawInvite`, `makeOwner` and `leave`). The core asks the server for the people
+ * `setRole`, `setInviteRole`, `remove`, `withdrawInvite`, `makeOwner` and `leave`). The core asks the server for the people
  * while the sheet shows, and again after each change; their ends come back as the driver's
  * sharing notifications ([ScreenSource.checkins]), read off the main thread.
  */
@@ -141,7 +143,7 @@ class SharePeopleViewModel(private val screens: ScreenSource, private val listId
                 if (d.list != listId || d.call !in CALLS) return@collect
                 val failure = d.outcome as? SharingDone.Outcome.Failed
                 val failed = failure != null
-                _state.update { it.copy(busy = false, failed = failed, noRoom = d.call == "makeOwner" && failure?.status == 413) }
+                _state.update { it.copy(busy = false, failed = failed, noRoom = d.call == "makeOwner" && failure?.status == 413, agentFollows = d.call == "setRole" && failure?.status == 409) }
                 if (failed) return@collect
                 val still = (d.outcome as? SharingDone.Outcome.Removed)?.stillIn.orEmpty()
                 if (still.isNotEmpty()) _state.update { it.copy(stillIn = StillInLists(removing, still)) }
@@ -177,13 +179,19 @@ class SharePeopleViewModel(private val screens: ScreenSource, private val listId
         send("remove") { put("user", person.id) }
     }
 
+    /** Says that [person] only looks at the list ([looks]), or can change it. */
+    fun role(person: SharePerson, looks: Boolean) = send("setRole") { put("user", person.id).put("role", roleOf(looks)) }
+
+    /** Says what someone invited by email will do in the list ([looks]: only look at it). */
+    fun pendingRole(pending: SharePending, looks: Boolean) = send("setInviteRole") { put("pending", pending.id).put("role", roleOf(looks)) }
+
     /** Withdraws an invitation by email. */
     fun withdraw(pending: SharePending) = send("withdrawInvite") { put("pending", pending.id) }
 
     private fun send(event: String, more: JSONObject.() -> Unit) {
         if (_state.value.busy) return
         val now = System.currentTimeMillis()
-        _state.update { it.copy(busy = true, failed = false, noRoom = false, stillIn = null) }
+        _state.update { it.copy(busy = true, failed = false, noRoom = false, agentFollows = false, stillIn = null) }
         screens.send { JSONObject().put("feature", "sharing").put("event", event).put("now", now).put("list", listId).apply(more) }
     }
 
@@ -192,19 +200,19 @@ class SharePeopleViewModel(private val screens: ScreenSource, private val listId
     }
 
     private companion object {
-        val CALLS = setOf("remove", "withdrawInvite", "makeOwner", "leave")
+        val CALLS = setOf("setRole", "setInviteRole", "remove", "withdrawInvite", "makeOwner", "leave")
     }
 }
 
-/** The words of a person's [PersonRole] (the web's `roleOf`). */
+/** The words of a person's [PersonRole] (the web's `roleOf`); in a [routine]'s list its people watch, in any other they look. */
 @Composable
-private fun roleWords(role: PersonRole): String = stringResource(
+private fun roleWords(role: PersonRole, routine: Boolean): String = stringResource(
     when (role) {
         PersonRole.Owner -> R.string.share_owner
         PersonRole.Editor -> R.string.share_member
-        PersonRole.Viewer -> R.string.routine_role_watches
+        PersonRole.Viewer -> if (routine) R.string.routine_role_watches else R.string.share_can_look
         PersonRole.Invited -> R.string.share_pending
-        PersonRole.InvitedToWatch -> R.string.share_pending_watch
+        PersonRole.InvitedToWatch -> if (routine) R.string.share_pending_watch else R.string.share_pending_look
     },
 )
 
@@ -216,11 +224,11 @@ private fun nameOf(p: SharePerson): String = p.name.ifEmpty { stringResource(if 
  * The people part of a Share sheet (ShareDialog.svelte's rows, PendingInvites.svelte and its
  * footer): the members and those invited, each with their circle, name, "(you)", an Agent badge
  * and a warning when their key changed; on the right their role, as a menu of what the user may
- * do about them (Make owner, Remove), or Withdraw for an invitation the user may take back. A tap
+ * do about them (Can change, Can look, Make owner, Remove), or Withdraw for an invitation the user may take back. A tap
  * shows their details; a long press opens their menu. Then the invitations by email, "Only you
  * so far." and Leave list… for anyone but the owner.
  */
-// @feature:share.members @feature:share.withdraw @feature:share.leave
+// @feature:share.members @feature:share.withdraw @feature:share.leave @feature:share.look-only
 @Composable
 fun SharePeopleContent(
     state: SharePeopleState,
@@ -230,6 +238,8 @@ fun SharePeopleContent(
     onWithdraw: (SharePending) -> Unit,
     modifier: Modifier = Modifier,
     discovery: Boolean = true,
+    onRole: (SharePerson, Boolean) -> Unit = { _, _ -> },
+    onPendingRole: (SharePending, Boolean) -> Unit = { _, _ -> },
 ) {
     val c = LocalColors.current
     val p = state.people
@@ -238,7 +248,11 @@ fun SharePeopleContent(
     if (!state.failed && !p.failed && !onlyYou && !p.canLeave && p.people.isEmpty() && p.pending.isEmpty()) return
     SheetGroup(modifier.testTag("share-people"), inside = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
         if (state.failed || p.failed) {
-            val why = if (state.noRoom) R.string.share_make_owner_no_room else R.string.settings_offline
+            val why = when {
+                state.noRoom -> R.string.share_make_owner_no_room
+                state.agentFollows -> R.string.share_agent_follows
+                else -> R.string.settings_offline
+            }
             FormError(stringResource(why), "share-people-error")
         }
         state.stillIn?.let { still ->
@@ -247,7 +261,7 @@ fun SharePeopleContent(
             val who = still.name.ifEmpty { stringResource(R.string.untitled) }
             Txt(stringResource(R.string.share_still_in, who, all), Type.body, c.destructive, Modifier.padding(vertical = 4.dp).announced().testTag("share-still-in"), maxLines = Int.MAX_VALUE)
         }
-        for (person in p.people) PersonRow(person, state.busy, onDetails, onAsk, onRemove)
+        for (person in p.people) PersonRow(person, p.routine, state.busy, onDetails, onAsk, onRemove, onRole)
         // @feature:share.withdraw
         for (w in p.pending) {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("share-pending"), verticalAlignment = Alignment.CenterVertically) {
@@ -266,7 +280,16 @@ fun SharePeopleContent(
                         Txt(stringResource(status), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
                     }
                 }) {
-                    if (w.canWithdraw) {
+                    if (w.canSetRole) {
+                        var menu by remember { mutableStateOf(false) }
+                        RolePill(roleName(w.looks), w.email, !state.busy, menu, { menu = it }, "share-pending-role") {
+                            RoleItems(w.looks) { onPendingRole(w, it) }
+                            if (w.canWithdraw) {
+                                MenuLine()
+                                EnsydoMenuItem(stringResource(R.string.share_withdraw_invitation), "share-pending-withdraw", lines = 3) { onWithdraw(w) }
+                            }
+                        }
+                    } else if (w.canWithdraw) {
                         val withdraw = stringResource(R.string.share_withdraw_label, w.email)
                         TextButton(onClick = { onWithdraw(w) }, enabled = !state.busy, modifier = Modifier.semantics { contentDescription = withdraw }.testTag("share-pending-withdraw")) {
                             Text(stringResource(R.string.share_withdraw), color = c.mutedForeground)
@@ -291,14 +314,23 @@ fun SharePeopleContent(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PersonRow(p: SharePerson, busy: Boolean, onDetails: (String) -> Unit, onAsk: (PeopleAsk) -> Unit, onRemove: (SharePerson) -> Unit) {
+private fun PersonRow(
+    p: SharePerson,
+    routine: Boolean,
+    busy: Boolean,
+    onDetails: (String) -> Unit,
+    onAsk: (PeopleAsk) -> Unit,
+    onRemove: (SharePerson) -> Unit,
+    onRole: (SharePerson, Boolean) -> Unit,
+) {
     val c = LocalColors.current
     val name = nameOf(p)
-    val hasMenu = !p.invited && (p.canMakeOwner || p.canRemove)
+    val hasMenu = p.canSetRole || (!p.invited && (p.canMakeOwner || p.canRemove))
+    val role = roleWords(p.role, routine)
     var menu by remember { mutableStateOf(false) }
     val details = stringResource(R.string.share_details_label, name)
     val withdraw = stringResource(R.string.share_withdraw_label, p.email ?: name)
-    val options = stringResource(R.string.share_role_label, name, roleWords(p.role))
+    val options = stringResource(R.string.share_role_label, name, role)
     Row(
         Modifier
             .fillMaxWidth()
@@ -324,34 +356,26 @@ private fun PersonRow(p: SharePerson, busy: Boolean, onDetails: (String) -> Unit
                     if (p.keyChanged) KeyWarning(14)
                 }
                 p.email?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = atLarge()) }
+                // The pill says what they'll do; that they're only invited stands here.
+                if (p.invited && p.canSetRole) Txt(stringResource(R.string.share_pending), Type.xs, c.mutedForeground)
             }
         }) {
             when {
-                p.invited && p.canRemove -> TextButton(onClick = { onRemove(p) }, enabled = !busy, modifier = Modifier.semantics { contentDescription = withdraw }.testTag("share-withdraw")) {
+                p.invited && !p.canSetRole && p.canRemove -> TextButton(onClick = { onRemove(p) }, enabled = !busy, modifier = Modifier.semantics { contentDescription = withdraw }.testTag("share-withdraw")) {
                     Text(stringResource(R.string.share_withdraw), color = c.mutedForeground)
                 }
-                hasMenu -> Box {
-                    val role = roleWords(p.role)
-                    val label = stringResource(R.string.share_role_label, name, role)
-                    TextButton(
-                        onClick = { menu = true },
-                        enabled = !busy,
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        modifier = Modifier.semantics { contentDescription = label }.testTag("share-member-role"),
-                    ) {
-                        Text(role, color = c.mutedForeground)
-                        Spacer(Modifier.width(2.dp))
-                        Ico(LucidePaths.ChevronDown, c.mutedForeground, 14.dp)
-                    }
-                    EnsydoMenu(menu, { menu = false }, Modifier.testTag("share-member-menu")) {
-                        if (p.canMakeOwner) EnsydoMenuItem(stringResource(R.string.share_make_owner), "share-make-owner") { onAsk(PeopleAsk.MakeOwner(p)) }
-                        if (p.canMakeOwner && p.canRemove) MenuLine()
-                        if (p.canRemove) {
-                            EnsydoMenuItem(stringResource(R.string.share_remove, p.email ?: name), "share-remove", destructive = true, lines = 3) { onAsk(PeopleAsk.Remove(p)) }
-                        }
+                hasMenu -> RolePill(if (p.canSetRole) roleName(p.looks) else role, name, !busy, menu, { menu = it }, "share-member-role", "share-member-menu") {
+                    if (p.canSetRole) RoleItems(p.looks) { onRole(p, it) }
+                    if (p.canSetRole && (p.canMakeOwner || p.canRemove)) MenuLine()
+                    if (p.canMakeOwner) EnsydoMenuItem(stringResource(R.string.share_make_owner), "share-make-owner") { onAsk(PeopleAsk.MakeOwner(p)) }
+                    if (p.canMakeOwner && p.canRemove) MenuLine()
+                    if (p.canRemove && p.invited) {
+                        EnsydoMenuItem(stringResource(R.string.share_withdraw_invitation), "share-withdraw", lines = 3) { onRemove(p) }
+                    } else if (p.canRemove) {
+                        EnsydoMenuItem(stringResource(R.string.share_remove, p.email ?: name), "share-remove", destructive = true, lines = 3) { onAsk(PeopleAsk.Remove(p)) }
                     }
                 }
-                else -> Txt(roleWords(p.role), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 8.dp))
+                else -> Txt(role, Type.xs, c.mutedForeground, Modifier.padding(horizontal = 8.dp))
             }
         }
     }
@@ -386,7 +410,7 @@ private fun KeyWarning(size: Int) {
  */
 // @feature:share.security-code
 @Composable
-fun ColumnScope.PersonDetails(p: SharePerson, onBack: () -> Unit) {
+fun ColumnScope.PersonDetails(p: SharePerson, onBack: () -> Unit, routine: Boolean = false) {
     val c = LocalColors.current
     val name = nameOf(p)
     SheetHead(name, onBack = onBack, lines = atLarge())
@@ -397,7 +421,7 @@ fun ColumnScope.PersonDetails(p: SharePerson, onBack: () -> Unit) {
                 Spacer(Modifier.width(12.dp))
                 Column {
                     if (p.agent) AgentBadge() else p.email?.let { Txt(it, Type.body, c.foreground, maxLines = atLarge()) }
-                    Txt(roleWords(p.role), Type.meta, c.mutedForeground)
+                    Txt(roleWords(p.role, routine), Type.meta, c.mutedForeground)
                 }
             }
         }

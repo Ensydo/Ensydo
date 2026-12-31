@@ -189,6 +189,7 @@ import com.ensydo.nativeapp.screens.bins.Purges
 import com.ensydo.nativeapp.screens.share.SharingDone
 import com.ensydo.nativeapp.screens.history.DRAFT_KEPT_CALL
 import com.ensydo.nativeapp.screens.history.KeptDraft
+import com.ensydo.nativeapp.screens.history.LookedNotice
 import com.ensydo.nativeapp.screens.history.draftKeptToast
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CancellationException
@@ -826,6 +827,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** A draft this device just kept: its note, with Show. */
     fun draftKept(d: KeptDraft) {
         _undo.value = draftKeptToast(d)
+    }
+
+    // @feature:share.look-only
+    /** The banner of a list that can only be looked at now was closed: it isn't shown again. */
+    fun lookedTold(n: LookedNotice) {
+        val at = System.currentTimeMillis()
+        screens.send { LookedNotice.toldEvent(n.told, at) }
     }
 
     /** Get started's toasts: hidden (its Undo shows it again) and all set up (a note). */

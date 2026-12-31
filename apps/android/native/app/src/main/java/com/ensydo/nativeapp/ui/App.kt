@@ -157,6 +157,8 @@ import com.ensydo.nativeapp.screens.card.cardRoutes
 import com.ensydo.nativeapp.screens.history.DRAFT_KEPT_CALL
 import com.ensydo.nativeapp.screens.history.DraftsModel
 import com.ensydo.nativeapp.NewCard
+import com.ensydo.nativeapp.screens.history.LocalLookedNotice
+import com.ensydo.nativeapp.screens.history.LookedView
 import com.ensydo.nativeapp.screens.history.TellKeptDrafts
 import com.ensydo.nativeapp.screens.history.historyRoutes
 import com.ensydo.nativeapp.screens.list.listRoutes
@@ -521,7 +523,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val quickAsk by vm.quickAddAsk.collectAsState()
         LaunchedEffect(quickAsk, ready) { quickAsk?.takeIf { ready }?.let { ask -> ui.barCard = null; ui.cardTaskId = null; ui.card = CardRequest(null, CardOrigin.Plus(plusCenter), inbox = true, text = ask.text); vm.quickAddTaken(ask) } }
         // @feature:tasks.add-drag-plus
-        ui.plusDropsOn(route)
+        ui.plusDropsOn(route, looking = (route as? Route.List)?.let { state.browse?.place(it.id)?.lookOnly } == true)
         // (A spot of the page before isn't this one's.)
         LaunchedEffect(route) { ui.plus.drop = null; ui.place = null; ui.landings = emptyList(); ui.sinking = 0f }
         ui.dragOff = vm::dragOff
@@ -555,6 +557,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             }
         }
 
+        // History's Drafts row in Browse, once this device kept some, and the banner of a list that can only be looked at now.
+        val keptDrafts = rememberCoreScreen(vm.screens, Route.Drafts.coreKey, "drafts", DraftsModel::here)
         val leave = remember { LeaveGuard() }
         // (The pages see their column's width as the screen's.)
         val screen = LocalConfiguration.current
@@ -567,6 +571,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     LocalNoteLinks provides noteLinks,
                     LocalFirstSync provides FirstSyncView.of(r, state), LocalFirstSyncRetry provides vm::sync,
                     LocalSyncNotice provides state.syncLimit?.takeUnless { state.syncNoticeClosed }?.let { SyncNoticeView(it, onUpdate = vm::updateNow, onClose = vm::closeSyncNotice) },
+                    LocalLookedNotice provides keptDrafts.value?.looked?.firstOrNull()?.let { n ->
+                        LookedView(n, onShow = { show(Route.Drafts) }, onClose = { vm.lookedTold(n) })
+                    },
                     LocalUsageOffer provides if (state.usageOffer) UsageOfferView(vm::answerUsage) else null,
                     LocalRestoreSyncOffer provides restoreBanner(vm.restoreSyncOfferView, state),
                     LocalPlanBanners provides state.plan?.notices?.takeIf { it.isNotEmpty() }?.let { PlanBannersView(it, vm::closePlanNotice, vm::openPlanOffer) },
@@ -620,9 +627,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // Browse's Routines and Calendar tiles; the next event's start moves on to the one after it.
         val tiles = rememberCoreScreen(vm.screens, BrowseTiles.KEY, "tiles", BrowseTiles::parse)
         LaunchedEffect(tiles) { tickAtDayEnd(vm.screens, snapshotFlow { tiles.value?.nextChangeAt }) }
-        // History's Drafts row in Browse, once this device kept some.
-        val keptDrafts = rememberCoreScreen(vm.screens, Route.Drafts.coreKey, "drafts", DraftsModel::kept)
-        TellKeptDrafts(keptDrafts.value, vm::draftKept)
+        TellKeptDrafts(keptDrafts.value?.drafts, vm::draftKept)
         val membersKey = remember(bulkList) { bulkList?.let(AssigneesModel::key) }
         val people by rememberCoreScreen(vm.screens, membersKey, "members", AssigneesModel::parse)
         // Outside the bar's part: a move ends the selection, and the sheet still rides down.
@@ -677,7 +682,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 openFilter = (shown as? Route.Filter)?.id,
                 progress = listProgress.value,
                 tiles = tiles.value,
-                drafts = keptDrafts.value.isNullOrEmpty().not(),
+                drafts = keptDrafts.value?.drafts.isNullOrEmpty().not(),
                 favourites = favourites,
                 onOpenFilter = { id ->
                     ui.barCard = null
@@ -818,8 +823,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         LinkArrival(ui, vm.links, { linkWaits = it; if (it) afterCard = null }) { selection.clear(); openTask(it, tapped = false) }
         DevQuick(ui, vm.nav, route, ready) { afterCard = it }
         val stood = remember { booleanArrayOf(false) }
-        for (req in listOfNotNull(ui.under, ui.card)) {
-            key(req.nonce) {
+        for (asked in listOfNotNull(ui.under, ui.card)) {
+            key(asked.nonce) {
+                // @feature:share.look-only
+                val looked = remember { asked.task == null && asked.at == null && asked.list == null && (route as? Route.List)?.let { state.browse?.place(it.id)?.lookOnly } == true }
+                val req = remember(asked, looked) { if (looked) asked.offLooking() else asked }
                 val cardList = req.listOn(route, state.spaceId, state.inboxId)
                 var gone by remember { mutableStateOf(false) }
                 // @feature:tasks.move
@@ -835,6 +843,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         card?.comments?.comments?.forEach { vm.fileTexts.read(it.id, it.files) }
                     }
                 }
+                // @feature:share.look-only
+                // On a list that's only looked at: known from its row, before the core's card is there.
+                val looks = card?.viewOnly ?: (req.task?.lookOnly == true)
                 // A new task's picks (dates, tags, priority, assignee), the core's until ✓ adds them:
                 // on the app's scope, so taps still queued when ✓ closes the card are answered first.
                 val picks = remember { if (req.task == null) DraftPicks(vm.screens, cardList, vm.addedFrom(req.section, req.at, req.beside, req.pinned, req.inbox, req.list), scope, note = req.note) else null }
@@ -884,13 +895,14 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // @feature:attachments.add
                 // What's pasted or dropped on the card goes where picked files do.
                 // (Back after Android ended the app, it's drawn once the core has named its task.)
-                if (!namedAgain(ui, req, card)) { if (gone) LaunchedEffect(Unit) { ui.cardGone(req.nonce) } } else CardPasteArea(req.task?.id ?: stage, { item, uris, done -> vm.attachments.pasted(item, uris, System.currentTimeMillis(), done) }) {
+                if (!namedAgain(ui, req, card)) { if (gone) LaunchedEffect(Unit) { ui.cardGone(req.nonce) } } else CardPasteArea((req.task?.id ?: stage).takeUnless { looks }, { item, uris, done -> vm.attachments.pasted(item, uris, System.currentTimeMillis(), done) }) {
                 val room = columns.cardRoom(px, w, beside = req.task != null)
                 // (Another task in the same place doesn't come in again.)
                 val slides = remember { !stood[0] }
                 if (room?.beside == true) DisposableEffect(Unit) { stood[0] = true; onDispose { stood[0] = ui.cardBeside || ui.under != null } }
                 TaskCardOverlay(
                     req = req,
+                    looks = looks,
                     room = room,
                     slides = slides,
                     backOff = ui.barCard != null || ui.holdMenu || ui.headerMenu != null || picked != null || ui.cardOver,
@@ -949,9 +961,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         ui.checkOffInRow(id, scope, lifecycle, if (room?.beside == true) 0L else EnsydoTokens.duration.ride.toLong()) { vm.setDone(it, true) }
                     },
                     onUncheck = { id -> vm.setDone(id, false) },
-                    dates = card?.dates ?: picks?.card?.dates,
+                    dates = (card?.dates ?: picks?.card?.dates).takeUnless { looks },
                     onWhen = { whenPage = it },
-                    pages = taskPages(
+                    pages = if (looks) CardPages() else taskPages(
                         vm, req.task, picks, card, if (req.task == null) goesTo else cardList, state.browse,
                         assigns = cardPeople?.takeIf { it.list == goesTo }?.canAssign == true,
                         onMove = { listId, section -> scope.launch { follow.move(listId, section) } },
@@ -959,7 +971,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onPin = { task, _ -> vm.togglePin(task.id) },
                     onDelete = { task -> vm.trash(task.id) },
                     // @feature:history.trash-note
-                    onRestore = { _: TaskRow -> scope.launch { follow.restore(cardList) }; Unit }.takeUnless { card?.viewOnly == true },
+                    onRestore = { _: TaskRow -> scope.launch { follow.restore(cardList) }; Unit }.takeUnless { looks },
                     onPriority = { task, p -> BatchEvents.priority(vm.screens, listOf(task.id), p) },
                     onDraftPriority = picks?.let { it::priority },
                     // (A note in a notebook stays one: notes.notebook.)
@@ -979,14 +991,14 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onQuickDay = { d -> WhenEdit.Quick(d.date, d.kind == "evening").let { e -> req.task?.let { vm.editWhen(it.id, e) } ?: picks?.editWhen(e) } },
                     draftFiles = staged.size,
                     onDraw = draw,
-                    attachFrom = (req.task?.id ?: stage)?.let { item ->
+                    attachFrom = (req.task?.id ?: stage)?.takeUnless { looks }?.let { item ->
                         val launchers = LocalAttachLaunchers.current
                         val taking = remember(item, launchers) { launchers?.taking(item) }
                         val sources by vm.attachSources.collectAsState()
                         taking?.let { attachEntries(it, sources) }
                     }.orEmpty(),
                     // @feature:attachments.add
-                    attachButton = (req.task?.id ?: stage)?.let { item ->
+                    attachButton = (req.task?.id ?: stage)?.takeUnless { looks }?.let { item ->
                         {
                             // @feature:attachments.camera-scan
                             // The activity's launchers: their results come back even when the card is gone (AttachLaunchers).
@@ -1011,9 +1023,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             CardAttachments(
                                 card?.attachments.orEmpty(),
                                 uploads.filter { it.item in owners },
-                                onOpen = { a -> vm.viewer.open(task.id, a, removable = card?.viewOnly != true, among = card?.attachments.orEmpty()) },
+                                onOpen = { a -> vm.viewer.open(task.id, a, removable = !looks, among = card?.attachments.orEmpty()) },
                                 // @feature:attachments.remove
-                                onRemove = { a -> vm.removeAttachment(task.id, a.id) },
+                                onRemove = if (looks) null else { a -> vm.removeAttachment(task.id, a.id) },
                                 modifier = m,
                                 errors = errors,
                                 opening = openingIds,
@@ -1052,7 +1064,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             val opening by vm.viewer.opening.collectAsState()
                             val launchers = LocalAttachLaunchers.current
                             val sources by vm.attachSources.collectAsState()
-                            val actions = remember(task.id, cardList, launchers, sources, card?.viewOnly) {
+                            val actions = remember(task.id, cardList, launchers, sources, looks) {
                                 CommentActions(
                                     onDraft = { vm.keepCommentDraft(task.id, it) },
                                     onSend = { vm.addComment(task.id, it) },
@@ -1062,7 +1074,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                     onCopyLink = { code -> vm.copyCommentLink(cardList.orEmpty(), task.id, code) },
                                     onAimed = vm.links::aimed,
                                     onEditing = vm::keepCommentEdit,
-                                    files = commentFileActions(vm, task.id, launchers, sources, drawingName, editable = card?.viewOnly != true),
+                                    files = commentFileActions(vm, task.id, launchers, sources, drawingName, editable = !looks),
+                                    looks = looks,
                                 )
                             }
                             val comments = card?.comments ?: CardComments()
@@ -1083,8 +1096,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     },
                     onWontDo = { task, series -> vm.wontDo(task.id, series) },
                     onSkip = { task -> vm.skip(task.id) },
-                    onTags = { cardTags = true },
-                    onAssignee = if (cardPeople?.takeIf { it.list == goesTo }?.canAssign == true) ({ cardAssign = true }) else null,
+                    onTags = if (looks) null else ({ cardTags = true }),
+                    onAssignee = if (cardPeople?.takeIf { it.list == goesTo }?.canAssign == true && !looks) ({ cardAssign = true }) else null,
                 )
                 }
                 // A new task's: its picks (no id yet).

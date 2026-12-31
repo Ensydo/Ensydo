@@ -136,6 +136,7 @@ import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesDraft
 import com.ensydo.nativeapp.notes.NotesEditor
 import com.ensydo.nativeapp.notes.NotesModel
+import com.ensydo.nativeapp.notes.NotesView
 import com.ensydo.nativeapp.notes.SaveNotes
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.notes.editTitle
@@ -153,6 +154,7 @@ import com.ensydo.nativeapp.ui.lucide.CircleSlash
 import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.CornerLeftUp
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
+import com.ensydo.nativeapp.ui.lucide.Eye
 import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.ui.lucide.FolderInput
 import com.ensydo.nativeapp.ui.lucide.ListChecks
@@ -244,6 +246,10 @@ data class CardRequest(
         route == Route.Inbox || route is Route.List -> space
         else -> inboxId
     }
+
+    /** A new task's card opened on a list the user may only look at: it goes to the Inbox. */
+    // @feature:share.look-only
+    internal fun offLooking(): CardRequest = copy(inbox = true, section = null, beside = null, pinned = false).also { it.hand = hand }
 
     /** The same open card, its title and place as they are now (OpenCard.kt). */
     internal fun moved(task: Task?, origin: CardOrigin): CardRequest = copy(task = task, origin = origin).also { it.hand = hand }
@@ -634,6 +640,8 @@ class CardGeo(private val scope: CoroutineScope) {
 @Composable
 fun TaskCardOverlay(
     req: CardRequest,
+    /** On a list the user can only look at (share.look-only): all of it to read, nothing to change. */
+    looks: Boolean = false,
     /** Its place in a window with several columns; null: over all of the one there is. */
     room: CardRoom? = null,
     /** Beside the list it comes in from the side: not when it takes another one's place there. */
@@ -864,7 +872,7 @@ fun TaskCardOverlay(
     // screen, and a change from another device waits until they're no longer written in.
     val notes = remember { NotesDraft() }
     if (!isNew && body != null) notes.take(body, checklist.on)
-    val saveNotes = { md: String -> if (task != null) onBody(task, md, notes.from) }
+    val saveNotes = { md: String -> if (task != null && !looks) onBody(task, md, notes.from) }
     SaveNotes(notes, saveNotes)
     var bodyBlank by remember { mutableStateOf(true) }
     // @feature:tasks.draft-kept
@@ -1160,7 +1168,7 @@ fun TaskCardOverlay(
     var moveOpen by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
     // @feature:tasks.subtasks
-    val subtaskAdd = rememberSubtaskAdd(task, LocalAddSubtask.current)
+    val subtaskAdd = rememberSubtaskAdd(task.takeUnless { looks }, LocalAddSubtask.current)
     val stepsOn = devOn(DevSwitches.Ask)
     val asked = remember(subtaskAdd, task?.id) { CardAsked(subtaskAdd, task?.id.orEmpty()) }
     val canPriority = if (task == null) onDraftPriority != null else onPriority != null
@@ -1199,7 +1207,8 @@ fun TaskCardOverlay(
         wontDoAsking = false
         closeWith { e.onClick() }
     }
-    val fullMenu = if (task == null) draftMenu else buildList {
+    // (Only looked at: what others add that changes nothing, as the link to it.)
+    val fullMenu = if (task == null) draftMenu else if (looks) moreEntries else buildList {
         // (A note has no Done, as on the web.)
         if (task.kind != "note" || task.done) add(
             CardMenuEntry("done", stringResource(if (!task.done) R.string.tile_done else if (task.cancelled) R.string.wontdo_reopen else R.string.tile_undone), if (task.done) LucidePaths.Undo2 else LucidePaths.Check, closesCard = !beside) {
@@ -1250,7 +1259,7 @@ fun TaskCardOverlay(
     val menu = if (moreOpen || keyed.value != null) fullMenu else emptyList()
     LaunchedEffect(moreOpen) { onMenuShown(moreOpen) }
     // @feature:tasks.detail-actions
-    val quick = cardQuick(shown, fullMenu, task?.done == true, facts.priority.takeIf { canPriority }, { priorityOpen = true }, onAssignee, onTags, { asked.comment += 1 }.takeIf { task != null && comments != null })
+    val quick = cardQuick(shown, fullMenu, task?.done == true, facts.priority.takeIf { canPriority }, { priorityOpen = true }, onAssignee, onTags, { asked.comment += 1 }.takeIf { task != null && comments != null && !looks })
 
     CardKeyPick(keyed, menu, dates?.let { { p: WhenPage -> onWhen(p) } }, dates?.quick.orEmpty(), onQuickDay, onDrop = if (task == null) ({ close(leaving = true) }) else null) { e -> if (e.closesCard) closeWith(leaving = e.destructive) { e.onClick() } else e.onClick() }
 
@@ -1466,7 +1475,8 @@ fun TaskCardOverlay(
                     CardContent(
                         geo = geo,
                         isNew = isNew,
-                        selectTitle = req.selectTitle,
+                        looks = looks,
+                        selectTitle = req.selectTitle && !looks,
                         listName = listName,
                         sectionName = sectionName,
                         inInbox = inInbox,
@@ -1759,6 +1769,8 @@ private fun FlyingTitle(added: PlusPlace, next: PlusPlace, from: () -> Offset) {
 private fun CardContent(
     geo: CardGeo,
     isNew: Boolean,
+    /** Only to read ([TaskCardOverlay]'s `looks`). */
+    looks: Boolean = false,
     selectTitle: Boolean = false,
     listName: String,
     sectionName: String?,
@@ -1843,10 +1855,12 @@ private fun CardContent(
     val bodyAlpha = Modifier.graphicsLayer { alpha = geo.body }
     val moreLabel = stringResource(R.string.more)
     val saveLabel = stringResource(R.string.action_save)
+    val looksLabel = stringResource(R.string.list_look_only)
+    val closeLabel = stringResource(R.string.close_card)
     val noteLabel = stringResource(R.string.note)
-    val checkLabel = stringResource(if (done) R.string.mark_not_done else R.string.mark_done)
+    val checkLabel = stringResource(if (looks) (if (done) R.string.look_row_done else R.string.look_row_open) else if (done) R.string.mark_not_done else R.string.mark_done)
     val noNotes by rememberUpdatedState(body == null && !bodyComing)
-    val jump = remember(scroll) { CommentsJump(at = { scroll.value }, shown = { notesDrawn || noNotes }) }
+    val jump = remember(scroll) { CommentsJump(at = { scroll.value }, shown = { notesDrawn || looks || noNotes }) }
     val chips = !facts.isEmpty || onRestart != null
     val density = LocalDensity.current
     val sticky = remember(scroll, density) { CardScroll(scroll, density) }
@@ -1954,6 +1968,9 @@ private fun CardContent(
                                 .then(
                                     if (isNote) {
                                         Modifier.testTag("card-note").semantics { contentDescription = noteLabel }
+                                    } else if (looks) {
+                                        // @feature:share.look-only
+                                        Modifier.testTag("card-check").semantics { contentDescription = checkLabel }
                                     } else {
                                         Modifier.tap(role = Role.Checkbox, onClick = onCheck)
                                             .testTag("card-check")
@@ -1967,6 +1984,7 @@ private fun CardContent(
                             contentAlignment = Alignment.TopStart,
                         ) {
                             val ride = Modifier.graphicsLayer {
+                                if (looks) alpha = LOOKED_ALPHA
                                 if (rowRide) {
                                     val k = geo.rowed
                                     translationX = boxDx * k
@@ -1999,6 +2017,7 @@ private fun CardContent(
                             links = links,
                             done = done,
                             isNew = isNew,
+                            looks = looks,
                             selectTitle = selectTitle,
                             isNote = isNote,
                             focus = focus,
@@ -2017,7 +2036,9 @@ private fun CardContent(
                         )
                     }
                     // The notes, under the title (a new task's too: added with it).
-                    if (body != null) {
+                    if (looks) {
+                        if (!body.isNullOrBlank()) NotesView(body, notesCore, bodyAlpha.padding(start = 2.dp, top = 16.dp).testTag("card-notes-shown"), links)
+                    } else if (body != null) {
                         NotesEditor(
                             markdown = body,
                             onChange = onBody,
@@ -2041,13 +2062,14 @@ private fun CardContent(
                         )
                     }
                     // What's under the notes comes with them, not before: it would jump down as they come.
-                    Column(Modifier.shownWhen { notesDrawn || (body == null && !bodyComing) }) {
+                    Column(Modifier.shownWhen { notesDrawn || (looks && body != null) || (body == null && !bodyComing) }) {
                         if (chips && !footChips) chipRow(Modifier.padding(top = 11.5.dp))
                         // Its checklist, 16 under the notes (the web's heading's mt-4).
                         CardChecklistSection(
                             checklist,
                             onChecklist,
                             bodyAlpha.padding(start = 2.dp, top = 16.dp),
+                            looks = looks,
                             focusAdd = focusChecklist,
                             onFocused = {
                                 focusChecklist = false
@@ -2057,7 +2079,7 @@ private fun CardContent(
                             },
                         )
                         // Its subtasks, 16 under the notes (the web's mt-4).
-                        CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp), asked.subtaskAdd)
+                        CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck.takeUnless { looks }, onOpenSubtask, bodyAlpha.padding(top = 16.dp), asked.subtaskAdd)
                         // The steps a model suggests for it, drafts until they're kept.
                         if (asked.subtaskAdd != null) LocalKeepStep.current?.let { keep -> StepDrafts(asked.taskId, Ask.drafts[asked.taskId], { keep(asked.taskId, it) }, bodyAlpha.padding(top = 16.dp)) }
                         // Its files, 16 under the subtasks (the web's TaskAttachments after them).
@@ -2115,6 +2137,8 @@ private fun CardContent(
                                 Txt(listName, Type.row, c.foreground, Modifier.weight(1f, fill = false))
                                 // It opens Move to (a new task's place doesn't).
                                 if (onPlace != null) Ico(LucidePaths.ChevronDown, c.foreground.copy(alpha = 0.6f), 14.dp, modifier = Modifier.testTag("card-place-more"))
+                                // @feature:share.look-only
+                                if (looks) Ico(LucidePaths.Eye, c.mutedForeground, 14.dp, modifier = Modifier.semantics { contentDescription = looksLabel }.testTag("card-look-only"))
                             }
                             if (sectionName != null) {
                                 Txt(sectionName.ifBlank { stringResource(R.string.untitled) }, Type.micro, c.mutedForeground, Modifier.testTag("card-section"))
@@ -2143,7 +2167,7 @@ private fun CardContent(
                 LaunchedEffect(asked.checklist) { if (asked.checklist > 0) toggleChecklist(!checklist.on) }
                 LaunchedEffect(asked.comment) { if (asked.comment > 0) jump.asked++ }
                 CardQuickButtons(quick.before, onQuick)
-                if (checklist.allowed && "checklist" in shown) ChecklistToggle(checklist.on, toggleChecklist)
+                if (checklist.allowed && !looks && "checklist" in shown) ChecklistToggle(checklist.on, toggleChecklist)
                 CompositionLocalProvider(LocalCardAttachShown provides ("attach" in shown)) { attachButton?.invoke() }
                 CardQuickButtons(quick.after, onQuick)
                 if (onMore != null) {
@@ -2166,6 +2190,20 @@ private fun CardContent(
             if (chains) AgainButton(enabled = !untitled, onSaveAgain)
             if (voice != null && isNew && (voice.listening || untitled)) {
                 VoiceButton(voice, title, onTitle)
+            } else if (looks) {
+                // Nothing to save: it only closes (beside the list the card has its ×).
+                if (!geo.beside) PressBox(
+                    onClick = onSave,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .testTag("card-looked")
+                        .semantics { contentDescription = closeLabel },
+                    shape = CircleShape,
+                    fill = c.tile,
+                    pressed = Ok.mix(c.foreground, c.tile, 0.08f),
+                ) {
+                    Ico(LucidePaths.X, c.foreground, 22.dp)
+                }
             } else PressBox(
                 onClick = onSave,
                 modifier = Modifier
@@ -2344,6 +2382,7 @@ private fun TitleField(
     links: NoteLinkContext,
     done: Boolean,
     isNew: Boolean,
+    looks: Boolean,
     selectTitle: Boolean,
     isNote: Boolean,
     focus: FocusRequester,
@@ -2442,6 +2481,7 @@ private fun TitleField(
         }
         BasicTextField(
             value = value,
+            readOnly = looks,
             onValueChange = { typed ->
                 val (next, moved) = editTitle(title, oneLine(title, typed.text), pieces)
                 pieces = moved
@@ -2487,8 +2527,8 @@ private fun TitleField(
             NoteLinkMenu(
                 tap,
                 onOpen = { links.open(tap.link) },
-                onSave = { text, href -> rewrite(tap.link, text, href) },
-                onRemove = { rewrite(tap.link, tap.text, null) },
+                onSave = if (looks) null else { text, href -> rewrite(tap.link, text, href) },
+                onRemove = if (looks) null else { { rewrite(tap.link, tap.text, null) } },
                 onDismiss = { tapped = null },
             )
         }

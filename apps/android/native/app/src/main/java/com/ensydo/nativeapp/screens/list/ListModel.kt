@@ -188,6 +188,9 @@ data class ListModel(
     /** A notebook (the core's `notebook`: the view type picked on any of the user's devices, else this device's look): + makes a note at once, its notes show their first lines. */
     // @feature:notes.notebook
     val notebook: Boolean = false,
+    /** The user may only look at it (the core's `lookOnly`): nothing on its page changes it. */
+    // @feature:share.look-only
+    val lookOnly: Boolean = false,
 ) {
     /** What the filter bar shows. */
     val chips: ChipBar get() = ChipBar(filters, doneCount, if (board && options.doneMode == DoneMode.Section) DoneMode.Inline else options.doneMode, board = board, doneColumn = board)
@@ -219,6 +222,7 @@ data class ListModel(
                 tour = json.optBoolean("tour"),
                 link = json.optBoolean("link"),
                 notebook = json.optBoolean("notebook"),
+                lookOnly = json.optBoolean("lookOnly"),
                 board = json.optString("layout") == "board",
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),
                 today = json.optString("today"),
@@ -290,6 +294,7 @@ data class ListModel(
                 tour = json.optBoolean("tour"),
                 link = json.optBoolean("link"),
                 notebook = json.optBoolean("notebook"),
+                lookOnly = json.optBoolean("lookOnly"),
                 board = json.optString("layout") == "board",
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),
                 today = json.optString("today"),

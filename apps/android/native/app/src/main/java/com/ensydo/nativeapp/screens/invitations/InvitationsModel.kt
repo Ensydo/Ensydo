@@ -6,7 +6,7 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /** What an invitation is to (the core's `InviteKind`): the banner's and the rows' words differ. */
-enum class InviteKind { List, Watch, Routine, Group }
+enum class InviteKind { List, Look, Watch, Routine, Group }
 
 /**
  * An invitation to a shared list that waits for an answer (the core's `InvitationRow`), or to a
@@ -94,6 +94,7 @@ data class InvitationsModel(
                 spaceId = r.getString("spaceId"),
                 list = text(r, "list"),
                 kind = when (r.optString("kind")) {
+                    "look" -> InviteKind.Look
                     "watch" -> InviteKind.Watch
                     "routine" -> InviteKind.Routine
                     else -> InviteKind.List

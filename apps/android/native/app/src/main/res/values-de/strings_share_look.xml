@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sharing a list to look at (ShareRoleMenu.svelte, ShareDialog.svelte): the web's messages of the same name. -->
+<resources>
+    <string name="share_can_look">Kann ansehen</string>
+    <string name="share_pending_look">Zum Ansehen eingeladen</string>
+    <string name="share_change_desc">Kann in dieser Liste alles hinzufügen, ändern und abhaken.</string>
+    <string name="share_area_change_desc">Kann in seinen Listen alles hinzufügen, ändern und abhaken.</string>
+    <string name="share_look_desc">Sieht alles in dieser Liste, kann nichts ändern. Ihre Aufgaben stehen bei der Person nicht in Heute und erinnern sie nicht.</string>
+    <string name="share_area_look_desc">Sieht alles in seinen Listen, kann nichts ändern. Die Aufgaben stehen bei der Person nicht in Heute und erinnern sie nicht.</string>
+    <string name="share_adding_label">Wen du hinzufügst: %1$s</string>
+    <string name="share_withdraw_invitation">Einladung zurückziehen</string>
+    <string name="share_group_role_note">Gilt für alle in der Gruppe.</string>
+    <string name="share_agent_follows">Ein Agent kann in einer Liste nicht mehr als die Person, für die er arbeitet.</string>
+    <string name="share_look_unsupported">Dieser Server ist zu alt für Leute, die nur ansehen. Es wurde niemand eingeladen.</string>
+    <string name="list_look_only">Du kannst diese Liste ansehen, nicht ändern</string>
+    <string name="look_only_refused">Du kannst diese Liste ansehen, nicht ändern.</string>
+    <string name="look_row_done">Erledigt</string>
+    <string name="look_row_open">Nicht erledigt</string>
+    <string name="drafts_viewed">Du kannst diese Liste nur ansehen</string>
+    <string name="look_only_now">Du kannst %1$s jetzt nur noch ansehen</string>
+    <plurals name="look_only_kept">
+        <item quantity="one">1 Änderung wurde nicht gesendet. Sie liegt in den Entwürfen.</item>
+        <item quantity="other">%1$d Änderungen wurden nicht gesendet. Sie liegen in den Entwürfen.</item>
+    </plurals>
+    <string name="look_only_lost">Nicht gesendet und nicht behalten: %1$s.</string>
+    <string name="look_only_back">Was du dort verschoben oder gelöscht hast, ist wieder, wo es war.</string>
+    <string name="look_only_routines">Routinen</string>
+    <string name="look_only_checkins">Check-ins</string>
+    <string name="look_only_sections">Abschnitte</string>
+    <string name="look_only_list">Name und Einstellungen der Liste</string>
+    <string name="look_only_other">andere Änderungen</string>
+    <string name="look_only_show">Entwürfe zeigen</string>
+</resources>

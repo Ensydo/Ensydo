@@ -19,10 +19,10 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * A list's Share sheet with its people at the phone's 412 dp, light and dark: the owner's view
- * (the user, a member whose key changed, an agent, someone invited to watch, an address waiting),
+ * (the user, a member whose key changed, an agent, someone invited to look, an address waiting, and what whoever is added next may do),
  * and a person's details with their security code.
  */
-// @feature:share.members @feature:share.withdraw @feature:share.security-code
+// @feature:share.members @feature:share.withdraw @feature:share.security-code @feature:share.look-only
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SharePeopleScreenshotTest {
@@ -38,7 +38,7 @@ class SharePeopleScreenshotTest {
                     } else {
                         ListShareHead("Groceries")
                         SheetGroups {
-                            ListInviteContent(ListInviteState(), null, onAdd = {}, onType = {}, onAnswer = {}, showSent = false)
+                            ListInviteContent(ListInviteState(people = ListPeople.parse(SharePeopleFixtures.owner())), null, onAdd = {}, onType = {}, onAnswer = {}, showSent = false)
                             SharePeopleContent(people, onDetails = {}, onAsk = {}, onRemove = {}, onWithdraw = {})
                         }
                     }

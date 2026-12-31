@@ -117,6 +117,33 @@ class ListInviteComposeTest : NotesComposeTest() {
         await { shows("list-invite-sent-row", "Invited · waiting for them to join") }
     }
 
+    // @feature:share.look-only @feature:share.invite-by-email
+    @Test
+    fun whoever_is_added_can_only_look_once_said_so() {
+        val screens = noAccount("email").apply { members = SharePeopleFixtures.owner().toString() }
+        open(screens)
+        await { shows("share-adding-means", "Can add, change and tick off") }
+        rule.onNodeWithTag("share-adding-role").performClick()
+        rule.onNodeWithTag("role-viewer").performClick()
+        await { shows("share-adding-means", "can’t change it") }
+        add("ada@example.com")
+        await { count("list-invite-ask") == 1 }
+        assertEquals("viewer", events(screens, "invite").single().getString("role"))
+        rule.onNodeWithTag("list-invite-ask-yes").performClick()
+        await { events(screens, "inviteByEmail").isNotEmpty() }
+        assertEquals("viewer", events(screens, "inviteByEmail").single().getString("role"))
+    }
+
+    /** A routine's people do it too or watch, which its own Share asks. */
+    // @feature:share.look-only
+    @Test
+    fun a_routines_list_offers_no_role() {
+        open(noAccount("email").apply { members = SharePeopleFixtures.owner().put("routine", true).toString() })
+        await { count("list-invite-new-email") == 1 }
+        rule.waitForIdle()
+        assertEquals(0, count("share-adding"))
+    }
+
     // @feature:share.invite-by-email
     @Test
     fun on_an_invite_only_server_the_admin_is_asked() {

@@ -3,6 +3,7 @@
 <resources>
     <string name="nav_invitations">Einladungen</string>
     <string name="invite_from">%1$s hat „%2$s“ geteilt</string>
+    <string name="invite_from_look">%1$s hat „%2$s“ zum Ansehen geteilt</string>
     <string name="invite_from_watch">%1$s lädt dich ein, bei „%2$s“ zuzuschauen</string>
     <string name="invite_from_routine">%1$s hat die Routine „%2$s“ geteilt</string>
     <string name="invite_accept">Annehmen</string>
@@ -10,6 +11,7 @@
     <string name="invite_key_changed">Ihr Schlüssel hat sich seit dem letzten Mal geändert: nimm nur an, wenn du sicher bist, dass sie es ist.</string>
     <string name="invite_unreadable">Diese Einladung lässt sich nicht öffnen (mit einem anderen Schlüssel gesendet).</string>
     <string name="invite_banner">%1$s hat „%2$s“ mit dir geteilt</string>
+    <string name="invite_banner_look">%1$s hat „%2$s“ zum Ansehen mit dir geteilt</string>
     <string name="invite_banner_watch">%1$s lädt dich ein, bei „%2$s“ zuzuschauen</string>
     <string name="invite_banner_routine">%1$s hat die Routine „%2$s“ mit dir geteilt</string>
     <string name="invite_banner_many">%1$d Einladungen zu geteilten Listen</string>

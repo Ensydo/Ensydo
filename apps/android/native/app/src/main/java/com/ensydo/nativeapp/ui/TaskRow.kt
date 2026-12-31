@@ -144,7 +144,9 @@ fun TaskRow(
     /** The copy of a card under the finger: the row itself says where it is, not this. */
     copy: Boolean = false,
 ) {
-    val takesPlus = plus || plusGroup != null && !task.done
+    // @feature:share.look-only
+    val looking = task.lookOnly
+    val takesPlus = !looking && (plus || plusGroup != null && !task.done)
     val c = LocalColors.current
     val motion = LocalMotion.current
     val rowDensity = LocalRowDensity.current
@@ -161,11 +163,13 @@ fun TaskRow(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val pickLabel = stringResource(R.string.swipe_select)
     val noteLabel = stringResource(R.string.note)
+    val doneLabel = stringResource(R.string.look_row_done)
+    val openLabel = stringResource(R.string.look_row_open)
     val checkLabel = stringResource(if (task.done) R.string.mark_not_done else R.string.mark_done)
     // What TalkBack says and offers on the row: its priority (else only the ring's colour), whether
     // it's selected, and its swipes and the hold that selects, which it can't do itself.
     val swipes = LocalRowActions.current
-    val drag = LocalRowDrag.current
+    val drag = LocalRowDrag.current.takeUnless { looking }
     val upLabel = stringResource(R.string.section_move_up)
     val belowLabel = stringResource(R.string.add_below)
     val downLabel = stringResource(R.string.section_move_down)
@@ -296,7 +300,7 @@ fun TaskRow(
                     drag?.step(task.id, true)?.let { move -> add(CustomAccessibilityAction(upLabel) { move(); true }) }
                     drag?.step(task.id, false)?.let { move -> add(CustomAccessibilityAction(downLabel) { move(); true }) }
                     if (takesPlus && ui.plusDrops) add(CustomAccessibilityAction(belowLabel) { ui.onPlusDrop(PlusDrop(PlusSpot.Next(Beside(task.id, before = false)))); true })
-                    val pick = selecting.toggle
+                    val pick = selecting.toggle.takeUnless { looking }
                     if (pick != null && none { it.label == pickLabel }) add(CustomAccessibilityAction(pickLabel) { pick(task.id); true })
                 }
             }
@@ -325,7 +329,7 @@ fun TaskRow(
             // Once a task is selected, every row has a round box there instead, which picks or lets go
             // of it, besides a tap on the row and the swipe (the web's `pickBox`, 1FFmtIB2).
             val selection = LocalRowSelection.current
-            val pick = selection.toggle
+            val pick = selection.toggle.takeUnless { looking }
             // A note has its mark there, and nothing to tick.
             if (pick != null && selection.picked.isNotEmpty()) {
                 val picked = task.id in selection.picked
@@ -341,7 +345,11 @@ fun TaskRow(
             } else if (task.kind == "note") Box(
                 Modifier.width(30.dp).height(firstLine).semantics { contentDescription = noteLabel }.testTag("note-${task.id}"),
                 contentAlignment = Alignment.CenterStart,
-            ) { NoteMark(task.priority, Modifier.offset(y = (-0.5).dp)) } else Box(
+            ) { NoteMark(task.priority, Modifier.offset(y = (-0.5).dp)) } else if (looking) Box(
+                // Only to look at: the box says how the task is, and a tap there opens it like the rest of the row.
+                Modifier.width(30.dp).height(firstLine).semantics { stateDescription = if (task.done) doneLabel else openLabel }.testTag("look-${task.id}"),
+                contentAlignment = Alignment.CenterStart,
+            ) { TaskBox(filled = task.done, priority = if (task.done) 0 else task.priority, tick = tick.value, modifier = Modifier.offset(y = (-0.5).dp).graphicsLayer { alpha = LOOKED_ALPHA }) } else Box(
                 Modifier
                     .width(30.dp)
                     .height(firstLine)
@@ -738,3 +746,6 @@ private fun ProgressRing(done: Int, total: Int, color: Color, size: Dp) {
 
 /** How long a row stays ticked without word from the core: long, as ticked again while the first still waits, a repeating task would skip a date. */
 private const val UNANSWERED_MS = 10_000L
+
+/** How strong the box of a task the user may only look at is: it says done or not, and nothing to tap. */
+internal const val LOOKED_ALPHA = 0.5f

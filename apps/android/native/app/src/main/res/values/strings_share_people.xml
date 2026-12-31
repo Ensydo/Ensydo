@@ -3,7 +3,7 @@
 <resources>
     <string name="share_you">you</string>
     <string name="share_owner">Owner</string>
-    <string name="share_member">Can edit</string>
+    <string name="share_member">Can change</string>
     <string name="share_pending_watch">Invited to watch</string>
     <string name="share_remove">Remove %1$s</string>
     <string name="share_remove_title">Remove %1$s from “%2$s”?</string>
@@ -27,7 +27,7 @@
     <string name="leave_desc">Its tasks disappear from your devices. %1$s can invite you again.</string>
     <string name="leave_desc_owner">Its tasks disappear from your devices. Its owner can invite you again.</string>
     <string name="agent_badge">Agent</string>
-    <string name="share_area_desc">People you add can see and edit its lists and their tasks.</string>
+    <string name="share_area_desc">You choose for each person: change its lists and tasks, or only look at them.</string>
     <string name="share_area_already_member">They\'re already in this area.</string>
     <string name="share_role_label">%1$s: %2$s</string>
 </resources>

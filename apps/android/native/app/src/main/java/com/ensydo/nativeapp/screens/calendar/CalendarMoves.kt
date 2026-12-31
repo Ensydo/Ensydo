@@ -59,7 +59,7 @@ private fun View.say(words: String) = announceForAccessibility(words)
 // @feature:calendar.drag-move
 @Composable
 internal fun blockMoves(b: DayBlock, date: String, onMove: (String, String, Int?) -> Unit, onResize: (String, Int) -> Unit): List<CustomAccessibilityAction> {
-    val id = b.item.taskId?.takeIf { b.item.kind == ItemKind.Task } ?: return emptyList()
+    val id = b.item.changeable ?: return emptyList()
     val r = LocalContext.current.resources
     val view = LocalView.current
     val move by rememberUpdatedState(onMove)
@@ -87,7 +87,7 @@ internal fun blockMoves(b: DayBlock, date: String, onMove: (String, String, Int?
 // @feature:calendar.drag-move
 @Composable
 internal fun chipMoves(item: MonthItem, date: String, onMove: (String, String, Int?) -> Unit): List<CustomAccessibilityAction> {
-    val id = item.taskId?.takeIf { item.kind == ItemKind.Task } ?: return emptyList()
+    val id = item.changeable ?: return emptyList()
     val r = LocalContext.current.resources
     val view = LocalView.current
     val move by rememberUpdatedState(onMove)

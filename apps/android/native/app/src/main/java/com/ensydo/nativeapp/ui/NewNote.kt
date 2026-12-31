@@ -18,7 +18,7 @@ import java.util.Locale
 // @feature:notes.notebook
 internal fun bookLayout(shown: Route?, ui: Chrome): Boolean {
     if (shown == Route.View(Route.ViewKind.Notes)) return true
-    val list = ui.listShown?.takeIf { it.notebook } ?: return false
+    val list = ui.listShown?.takeIf { it.notebook && !it.lookOnly } ?: return false
     return (shown is Route.List && shown.id == list.id) || (shown == Route.Inbox && list.inbox)
 }
 

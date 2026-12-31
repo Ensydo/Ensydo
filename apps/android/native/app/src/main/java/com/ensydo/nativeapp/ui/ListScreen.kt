@@ -12,6 +12,8 @@ import com.ensydo.nativeapp.screens.invitations.LocalInvitations
 import com.ensydo.nativeapp.screens.share.JoiningBanners
 import com.ensydo.nativeapp.screens.share.LocalShareRequests
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.screens.history.LocalLookedNotice
+import com.ensydo.nativeapp.screens.history.LookedBanner
 import com.ensydo.nativeapp.screens.board.isPhone
 import com.ensydo.nativeapp.screens.board.jumpSpot
 import com.ensydo.nativeapp.screens.list.JumpMenu
@@ -226,6 +228,7 @@ fun Page(
     // The first sync's Retry, and a sync limit's banner (the app's state, provided per route).
     val retry = LocalFirstSyncRetry.current
     val notice = LocalSyncNotice.current
+    val looked = LocalLookedNotice.current
     val usageOffer = LocalUsageOffer.current
     val restoreOffer = LocalRestoreSyncOffer.current
     val planBanners = LocalPlanBanners.current
@@ -258,6 +261,7 @@ fun Page(
                 // A sync a limit held back says so under the title, until it's closed or a sync gets through
                 // (in the header's item: an item of its own moved every row's index, and a jump landed one early).
                 notice?.let { n -> SyncBanner(n, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }
+                looked?.let { l -> LookedBanner(l, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }
                 // One offer at a time (the web's `feedback.banners`): the plan's first (where the account
                 // stands), then the restore's, it came first.
                 planBanners?.let { p -> PlanBanners(p, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }

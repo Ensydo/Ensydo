@@ -167,6 +167,7 @@ fun InvitationBannerContent(state: InvitationsState, actions: InvitationActions,
             Column(Modifier.weight(1f).padding(top = 7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val title = if (one != null) {
                     val words = when (one.kind) {
+                        InviteKind.Look -> R.string.invite_banner_look
                         InviteKind.Watch -> R.string.invite_banner_watch
                         InviteKind.Routine -> R.string.invite_banner_routine
                         InviteKind.List, InviteKind.Group -> R.string.invite_banner
@@ -258,6 +259,7 @@ fun InvitationList(state: InvitationsState, actions: InvitationActions, modifier
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 val words = when (row.kind) {
+                    InviteKind.Look -> R.string.invite_from_look
                     InviteKind.Watch -> R.string.invite_from_watch
                     InviteKind.Routine -> R.string.invite_from_routine
                     InviteKind.List, InviteKind.Group -> R.string.invite_from

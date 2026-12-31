@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -43,7 +44,8 @@ fun CardSubtasks(
     subtasks: List<TaskRow>,
     progress: Progress?,
     listName: String,
-    onCheck: (TaskRow, Boolean) -> Unit,
+    /** Null: only looked at. */
+    onCheck: ((TaskRow, Boolean) -> Unit)?,
     onOpen: (TaskRow) -> Unit,
     modifier: Modifier = Modifier,
     add: SubtaskAdd? = null,
@@ -80,15 +82,15 @@ fun CardSubtasks(
 }
 
 @Composable
-private fun SubtaskRow(sub: TaskRow, onCheck: (TaskRow, Boolean) -> Unit, onOpen: (TaskRow) -> Unit) {
+private fun SubtaskRow(sub: TaskRow, onCheck: ((TaskRow, Boolean) -> Unit)?, onOpen: (TaskRow) -> Unit) {
     val c = LocalColors.current
-    val check = stringResource(if (sub.done) R.string.mark_not_done else R.string.mark_done)
+    val check = stringResource(if (onCheck == null) (if (sub.done) R.string.look_row_done else R.string.look_row_open) else if (sub.done) R.string.mark_not_done else R.string.mark_done)
     // 28 high, as the web's rows (py-1 around a 20 line); the box's tap fills that height and reaches the title (the web's gap-2.5).
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
         Box(
             Modifier
                 .size(width = 26.dp, height = 28.dp + lineGrowth(Type.body))
-                .tap(role = Role.Checkbox) { onCheck(sub, !sub.done) }
+                .then(if (onCheck == null) Modifier.alpha(LOOKED_ALPHA) else Modifier.tap(role = Role.Checkbox) { onCheck(sub, !sub.done) })
                 .testTag("subtask-check-${sub.id}")
                 .semantics { contentDescription = check },
             contentAlignment = Alignment.CenterStart,

@@ -256,7 +256,7 @@ private fun ListColumn(
                 folded = false,
                 onTap = { onOpenList(column.id) },
                 // A list with nothing in it takes + by its name; so does an empty section of one, below.
-                modifier = Modifier.plusTarget(ui, PlusSpot.Section("", column.id).takeIf { !column.hasSections && column.parts.all { it.cards.isEmpty() } }).testTag("area-column-open-${column.id}"),
+                modifier = Modifier.plusTarget(ui, PlusSpot.Section("", column.id).takeIf { !column.lookOnly && !column.hasSections && column.parts.all { it.cards.isEmpty() } }).testTag("area-column-open-${column.id}"),
                 background = ground,
                 lead = { ListMark(false, column.color, column.icon, size = headingIcon()) },
                 end = {
@@ -277,7 +277,7 @@ private fun ListColumn(
                                 head,
                                 folded = false,
                                 onTap = null,
-                                modifier = Modifier.plusTarget(ui, PlusSpot.Section(part.section.orEmpty(), column.id).takeIf { part.cards.isEmpty() }).testTag("area-section-${column.id}-${part.key}"),
+                                modifier = Modifier.plusTarget(ui, PlusSpot.Section(part.section.orEmpty(), column.id).takeIf { !column.lookOnly && part.cards.isEmpty() }).testTag("area-section-${column.id}-${part.key}"),
                                 tone = tone,
                                 background = ground,
                                 end = { if (part.count > 0) Txt(part.count.toString(), Type.xs, c.mutedForeground) },

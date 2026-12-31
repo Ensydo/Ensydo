@@ -65,7 +65,7 @@ internal fun emptySplit(text: String): Pair<String, String> {
  */
 // @feature:onboarding.empty-states
 @Composable
-fun ListEmpty(inbox: Boolean, notebook: Boolean = false, onExample: ((String) -> Unit)? = null) {
+fun ListEmpty(inbox: Boolean, notebook: Boolean = false, onExample: ((String) -> Unit)? = null, lookOnly: Boolean = false) {
     if (inbox && onExample != null && Guide.state?.beat == Beat.Add) return GuideEmpty(onExample)
     // A notebook (notes.notebook): no notes yet, + adds one.
     val words = when {
@@ -74,7 +74,8 @@ fun ListEmpty(inbox: Boolean, notebook: Boolean = false, onExample: ((String) ->
         else -> R.string.empty_list
     }
     EmptyWords(stringResource(words), "empty-list") {
-        Txt(
+        // (Only looked at, nothing is added here: share.look-only.)
+        if (!lookOnly) Txt(
             stringResource(if (notebook) R.string.empty_plus_note else R.string.empty_plus_any),
             Type.body,
             LocalColors.current.mutedForeground,

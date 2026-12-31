@@ -52,6 +52,7 @@ data class AreaBoardModel(
                         hasSections,
                         parts,
                         c.optInt("more"),
+                        lookOnly = c.optBoolean("lookOnly"),
                     )
                 },
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),
@@ -78,4 +79,6 @@ data class AreaColumn(
     val hasSections: Boolean,
     val parts: List<BoardColumn>,
     val more: Int = 0,
+    /** The user may only look at it: + isn't let go in it. */
+    val lookOnly: Boolean = false,
 )

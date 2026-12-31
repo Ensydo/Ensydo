@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sharing a list to look at (ShareRoleMenu.svelte, ShareDialog.svelte): the web's messages of the same name. -->
+<resources>
+    <string name="share_can_look">Can look</string>
+    <string name="share_pending_look">Invited to look</string>
+    <string name="share_change_desc">Can add, change and tick off everything in this list.</string>
+    <string name="share_area_change_desc">Can add, change and tick off everything in its lists.</string>
+    <string name="share_look_desc">Sees everything in this list, can’t change it. Its tasks stay out of their Today and don’t remind them.</string>
+    <string name="share_area_look_desc">Sees everything in its lists, can’t change it. Their tasks stay out of this person’s Today and don’t remind them.</string>
+    <string name="share_adding_label">People you add: %1$s</string>
+    <string name="share_withdraw_invitation">Withdraw invitation</string>
+    <string name="share_group_role_note">Goes for everyone in the group.</string>
+    <string name="share_agent_follows">An agent can’t do more in a list than the person it works for.</string>
+    <string name="share_look_unsupported">This server is too old for people who only look. Nobody was invited.</string>
+    <string name="list_look_only">You can look at this list, not change it</string>
+    <string name="look_only_refused">You can look at this list, not change it.</string>
+    <string name="look_row_done">Done</string>
+    <string name="look_row_open">Not done</string>
+    <string name="drafts_viewed">You can only look at this list</string>
+    <string name="look_only_now">You can only look at %1$s now</string>
+    <plurals name="look_only_kept">
+        <item quantity="one">1 change wasn’t sent. It’s kept in Drafts.</item>
+        <item quantity="other">%1$d changes weren’t sent. They’re kept in Drafts.</item>
+    </plurals>
+    <string name="look_only_lost">Not sent and not kept: %1$s.</string>
+    <string name="look_only_back">What you moved or deleted there is back where it was.</string>
+    <string name="look_only_routines">routines</string>
+    <string name="look_only_checkins">check-ins</string>
+    <string name="look_only_sections">sections</string>
+    <string name="look_only_list">the list’s name and settings</string>
+    <string name="look_only_other">other changes</string>
+    <string name="look_only_show">Show drafts</string>
+</resources>

@@ -159,8 +159,8 @@ class InvitationsComposeTest : NotesComposeTest() {
         assertEquals("bob@example.com", bob.shownEmail)
         assertEquals(InviteKind.List, bob.kind)
         assertEquals(false, bob.canAccept)
-        assertEquals(InviteKind.Watch, carol.kind)
-        assertTrue(carol.opensRoutines)
+        assertEquals(InviteKind.Look, carol.kind)
+        assertEquals(false, carol.opensRoutines)
         assertTrue(m.askName)
         assertEquals("Alice", m.nameGuess)
     }

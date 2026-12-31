@@ -20,7 +20,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** The Share sheet's groups: it draws the core's share-groups screen and sends the groups events `share` and `unshare`, as the web's ShareGroups.svelte. */
 class ShareGroupsComposeTest : NotesComposeTest() {
     /** The core: the share-groups screen [groups] and an empty members screen; records the events and ends each groups one with [answer]. */
-    private class Fake(val groups: JSONObject, val answer: JSONObject = JSONObject().put("outcome", "done")) : ScreenSource {
+    private class Fake(@Volatile var groups: JSONObject, val answer: JSONObject = JSONObject().put("outcome", "done")) : ScreenSource {
         val events = CopyOnWriteArrayList<JSONObject>()
         val ends = MutableSharedFlow<String>(extraBufferCapacity = 16)
 
@@ -33,7 +33,7 @@ class ShareGroupsComposeTest : NotesComposeTest() {
 
         override fun read(key: String): String? = when (JSONObject(key).optString("screen")) {
             "shareGroups" -> groups.toString()
-            "members" -> JSONObject().put("screen", "members").put("list", "l1").put("fetch", "ready").put("people", JSONArray()).toString()
+            "members" -> JSONObject().put("screen", "members").put("list", "l1").put("fetch", "ready").put("canInvite", true).put("people", JSONArray()).toString()
             else -> null
         }
 
@@ -52,13 +52,13 @@ class ShareGroupsComposeTest : NotesComposeTest() {
 
     private fun avatar(letters: String) = JSONObject().put("picture", JSONObject.NULL).put("color", "blue").put("letters", letters)
 
-    private fun model(owner: Boolean, linked: Boolean, addable: Boolean) = JSONObject()
+    private fun model(owner: Boolean, linked: Boolean, addable: Boolean, looks: Boolean = false) = JSONObject()
         .put("screen", "shareGroups").put("fetch", "ready").put("owner", owner)
         .put(
             "linked",
             if (!linked) JSONArray() else JSONArray().put(
                 JSONObject().put("id", "g1").put("name", "Family").put("people", JSONArray().put("").put("Bob"))
-                    .put("faces", JSONArray().put(avatar("BO"))),
+                    .put("faces", JSONArray().put(avatar("BO"))).put("looks", looks),
             ),
         )
         .put("addable", if (!addable) JSONArray() else JSONArray().put(JSONObject().put("id", "g2").put("name", "Friends")))
@@ -112,6 +112,68 @@ class ShareGroupsComposeTest : NotesComposeTest() {
         open(Fake(model(owner = false, linked = true, addable = false)))
         await { rule.onAllNodes(hasTestTag("share-group") and inSight, useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
         assertEquals(0, count("share-group-role"))
+    }
+
+    /** Taps the node with [tag] once it's there (menus are popups of their own). */
+    private fun tap(tag: String) {
+        val node = hasTestTag(tag) and isEnabled() and inSight
+        await { rule.onAllNodes(node).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(node)[0].performClick()
+    }
+
+    // @feature:share.look-only @feature:share.groups
+    @Test
+    fun a_groups_owner_says_that_it_only_looks() {
+        val screens = Fake(model(owner = true, linked = true, addable = false))
+        open(screens)
+        tap("share-group-role")
+        await { count("share-group-role-note") == 1 }
+        tap("role-viewer")
+        await { groupEvents(screens, "setRole").isNotEmpty() }
+        val e = groupEvents(screens, "setRole").single()
+        assertEquals("g1 l1 viewer", listOf("group", "list", "role").joinToString(" ") { e.getString(it) })
+    }
+
+    // @feature:share.look-only @feature:share.groups
+    @Test
+    fun a_group_is_added_to_look() {
+        val screens = Fake(model(owner = true, linked = false, addable = true))
+        open(screens)
+        tap("share-adding-role")
+        tap("role-viewer")
+        tap("share-add-group")
+        await { groupEvents(screens, "share").isNotEmpty() }
+        assertEquals("viewer", groupEvents(screens, "share").single().getString("role"))
+    }
+
+    // @feature:share.look-only @feature:share.groups
+    @Test
+    fun a_server_without_looking_says_that_nobody_was_invited() {
+        val refused = JSONObject().put("outcome", "failed").put("code", LOOK_UNSUPPORTED)
+        val screens = Fake(model(owner = true, linked = false, addable = true), refused)
+        open(screens)
+        tap("share-adding-role")
+        tap("role-viewer")
+        tap("share-add-group")
+        await { count("share-groups-error") == 1 }
+        rule.onAllNodes(hasTestTag("share-groups-error") and hasText("Nobody was invited", substring = true))[0].assertExists()
+        assertEquals(0, groupEvents(screens, "setRole").size)
+    }
+
+    /** Shared with it for changing meanwhile, which the server answers the same: its role is set instead. */
+    // @feature:share.look-only @feature:share.groups
+    @Test
+    fun a_group_that_has_the_list_already_gets_the_role() {
+        val refused = JSONObject().put("outcome", "failed").put("code", LOOK_UNSUPPORTED)
+        val screens = Fake(model(owner = true, linked = false, addable = true), refused)
+        open(screens)
+        tap("share-adding-role")
+        tap("role-viewer")
+        await { rule.onAllNodes(hasTestTag("share-add-group") and inSight).fetchSemanticsNodes().size == 1 }
+        screens.groups = model(owner = true, linked = true, addable = true).apply { getJSONArray("linked").getJSONObject(0).put("id", "g2") }
+        tap("share-add-group")
+        await { groupEvents(screens, "setRole").isNotEmpty() }
+        assertEquals("g2", groupEvents(screens, "setRole").first().getString("group"))
     }
 
     // @feature:share.groups

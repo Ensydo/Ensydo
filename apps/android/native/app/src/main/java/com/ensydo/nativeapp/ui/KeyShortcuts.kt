@@ -184,7 +184,8 @@ internal fun KeyShortcuts(ui: Chrome, app: KeyApp, commands: CommandsModel? = nu
             // section (the web's `openCardAtTop`); else as the + does. (The web's hovered row is
             // the open task here.)
             KeyAct.NewTask, KeyAct.NewNote -> {
-                val list = ui.listShown
+                // (On a list only looked at, as the + there: into the Inbox.)
+                val list = ui.listShown?.takeUnless { it.lookOnly }
                 // A notebook makes notes alone; at its top, at once, as its + (notes.notebook).
                 val note = act == KeyAct.NewNote || list?.notebook == true
                 val below = open?.let { it.parent ?: it.id }
@@ -207,12 +208,12 @@ internal fun KeyShortcuts(ui: Chrome, app: KeyApp, commands: CommandsModel? = nu
                 ui.card = CardRequest(null, CardOrigin.None, inbox = true)
             }
             // Into the list shown when it can have routines (not the Inbox or an archived one).
-            KeyAct.NewRoutine -> app.newRoutine(ui.listShown?.takeIf { !it.inbox && !it.archived }?.id)
+            KeyAct.NewRoutine -> app.newRoutine(ui.listShown?.takeIf { !it.inbox && !it.archived && !it.lookOnly }?.id)
             KeyAct.NewSection -> ui.addSection?.invoke()
             KeyAct.Complete, KeyAct.WontDo, KeyAct.Today, KeyAct.Tomorrow, KeyAct.Duplicate,
             KeyAct.Priority0, KeyAct.Priority1, KeyAct.Priority2, KeyAct.Priority3,
             -> {
-                val id = open?.id ?: return false
+                val id = open?.takeUnless { it.lookOnly }?.id ?: return false
                 val command = commandOf(act) ?: return false
                 app.task(id, command)
             }

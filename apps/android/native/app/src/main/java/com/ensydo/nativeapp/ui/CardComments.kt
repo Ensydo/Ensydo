@@ -125,6 +125,8 @@ class CommentActions(
     val onEditing: (id: String, edit: CommentEdit?) -> Unit = { _, _ -> },
     /** Files with comments: picking them, and opening a comment's; null: none (no picker here). */
     val files: CommentFileActions? = null,
+    /** On a list the user can only look at (share.look-only): the comments to read, none to write, edit or delete. */
+    val looks: Boolean = false,
 )
 
 /**
@@ -231,6 +233,7 @@ fun CardCommentsSection(
         lit = id to ((lit?.second ?: 0) + 1)
         target = null
     }
+    if (actions.looks && comments.comments.isEmpty()) return
     Column(modifier.fillMaxWidth().testTag("detail-comments"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Txt(
             stringResource(R.string.comments),
@@ -262,7 +265,7 @@ fun CardCommentsSection(
         var typed by remember(taskId) { mutableStateOf(false) }
         var opened by remember(taskId) { mutableStateOf(comments.loaded) }
         if (comments.loaded && !typed && !opened) opened = true
-        key(opened) {
+        if (!actions.looks) key(opened) {
             Composer(taskId, draft, actions, notesCore, reply = comments.comments.isNotEmpty(), write = write, files = files) { typed = true }
         }
     }
@@ -344,7 +347,7 @@ private fun CommentRow(taskId: String, comment: CardComment, new: Boolean, actio
                     Txt(stringResource(R.string.comment_new), Type.xs, c.primaryText)
                 }
             }
-            val edit = editing
+            val edit = editing.takeUnless { actions.looks }
             if (edit == null) {
                 NotesView(comment.body, notesCore, Modifier.testTag("comment-body-${comment.id}"))
                 if (comment.files.isNotEmpty()) CommentFilesList(comment, actions.files, opening)
@@ -388,7 +391,7 @@ private fun CommentRow(taskId: String, comment: CardComment, new: Boolean, actio
                 contentAlignment = Alignment.Center,
             ) { Ico(if (copied > 0) LucidePaths.Check else LucidePaths.Link2, c.mutedForeground, 16.dp) }
         }
-        if (comment.own && editing == null) {
+        if (comment.own && editing == null && !actions.looks) {
             val label = stringResource(R.string.comment_menu)
             // Up over the header line, so it doesn't make the user's own header taller.
             // (20 from Copy link with the row's 10: each has a finger's 48 around its icon, over the space beside it, NpTdkIHp.)

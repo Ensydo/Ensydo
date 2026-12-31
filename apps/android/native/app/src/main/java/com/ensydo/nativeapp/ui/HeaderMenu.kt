@@ -71,7 +71,8 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
                 if (ui.viewInMore) MenuRow(LucidePaths.Settings2, stringResource(R.string.view_options), tag = "menu-view-options") { ui.headerMenu = HeaderMenu.View }
             },
             {
-                if (list != null) {
+                // @feature:share.look-only
+                if (list != null && !list.lookOnly) {
                     MenuRow(LucidePaths.Pencil, stringResource(R.string.list_edit), tag = "list-menu-edit") {
                         ui.headerMenu = null
                         ui.sheet = SheetKind.EditList

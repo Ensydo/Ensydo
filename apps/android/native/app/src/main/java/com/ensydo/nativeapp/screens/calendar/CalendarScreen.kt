@@ -887,7 +887,7 @@ private fun Day(day: MonthDay, column: Int, lines: Int, fit: Int, line: Color, d
         for (item in day.items.take(shown)) {
             // Keyed: a chip held keeps its gesture when the day's chips change under it.
             key(item.key) {
-                Chip(item, if (item.kind == ItemKind.Task && item.taskId != null) Modifier.lifts(item, drag.lift, drag.aim, drag.drop) else Modifier)
+                Chip(item, if (item.changeable != null) Modifier.lifts(item, drag.lift, drag.aim, drag.drop) else Modifier)
             }
         }
         if (drag.target == day.date) DropChip(drag.ghost, Modifier.height(CHIP))

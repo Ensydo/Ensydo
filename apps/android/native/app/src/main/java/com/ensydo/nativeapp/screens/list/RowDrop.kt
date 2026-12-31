@@ -76,7 +76,8 @@ fun canDrag(model: ListModel, part: String, id: String): Boolean {
     if (!takesDrop(model, part) && (part != DONE || model.options.group != "section")) return false
     val rows = model.parts.firstOrNull { it.key == part }?.rows ?: return false
     val at = rows.indexOfTask(id)
-    if (at < 0) return false
+    // (One the user may only look at stays: share.look-only.)
+    if (at < 0 || rows[at].task.lookOnly) return false
     if (rows[at].depth == 0) return true
     if (part == DONE) return false
     // A subtask: open, under an open task (the web's `canDragOut`; the part is the list's).

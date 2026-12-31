@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import com.ensydo.nativeapp.core.ScreenSource
@@ -80,7 +81,8 @@ class SharePeopleComposeTest : NotesComposeTest() {
         assertEquals(1, inside("share-agent-badge"))
         assertEquals(1, inside("share-key-changed"))
         // The user's own row has no menu, nor do they leave the list they own.
-        assertEquals(2, count("share-member-role"))
+        // Dave, invited, has one too.
+        assertEquals(3, count("share-member-role"))
         assertEquals(0, count("share-leave"))
         rule.onNodeWithText("(you)", useUnmergedTree = true).assertExists()
     }
@@ -90,7 +92,7 @@ class SharePeopleComposeTest : NotesComposeTest() {
     fun the_owner_removes_a_member_after_saying_so() {
         val screens = Fake(SharePeopleFixtures.owner()) { JSONObject().put("outcome", "removed").put("wasMember", true) }
         open(screens)
-        await { count("share-member-role") == 2 }
+        await { count("share-member-role") == 3 }
         rule.onAllNodesWithTag("share-member-role")[0].performClick()
         rule.onNodeWithTag("share-remove").performClick()
         await { count("share-people-ask") == 1 }
@@ -108,7 +110,7 @@ class SharePeopleComposeTest : NotesComposeTest() {
         val still = JSONArray().put(JSONObject().put("id", "l9").put("name", "Trip").put("ownerId", "u9").put("owner", "Cy"))
             .put(JSONObject().put("id", "l8").put("name", "Home").put("ownerId", "u8").put("owner", "Dee"))
         open(Fake(SharePeopleFixtures.owner()) { JSONObject().put("outcome", "removed").put("wasMember", true).put("stillIn", still) })
-        await { count("share-member-role") == 2 }
+        await { count("share-member-role") == 3 }
         rule.onAllNodesWithTag("share-member-role")[0].performClick()
         rule.onNodeWithTag("share-remove").performClick()
         rule.onNodeWithTag("share-people-ask-yes").performClick()
@@ -149,19 +151,77 @@ class SharePeopleComposeTest : NotesComposeTest() {
     // @feature:share.withdraw
     @Test
     fun invitations_are_withdrawn() {
-        val screens = Fake(SharePeopleFixtures.owner()) { e ->
+        val screens = Fake(SharePeopleFixtures.inviter()) { e ->
             if (e.getString("event") == "withdrawInvite") JSONObject().put("outcome", "withdrawn") else JSONObject().put("outcome", "removed").put("wasMember", false)
         }
         open(screens)
         await { count("share-withdraw") == 1 }
-        rule.onNodeWithTag("share-withdraw").performClick()
+        rule.onNodeWithTag("share-withdraw").performScrollTo().performClick()
         await { events(screens, "remove").isNotEmpty() }
         assertEquals("u4", events(screens, "remove").single().getString("user"))
         // Its button is off until the core's answer to the first one is in.
         await { rule.onAllNodes(hasTestTag("share-pending-withdraw") and isEnabled()).fetchSemanticsNodes().size == 1 }
-        rule.onNodeWithTag("share-pending-withdraw").performClick()
+        rule.onNodeWithTag("share-pending-withdraw").performScrollTo().performClick()
         await { events(screens, "withdrawInvite").isNotEmpty() }
         assertEquals("p1", events(screens, "withdrawInvite").single().getString("pending"))
+    }
+
+    // @feature:share.look-only
+    @Test
+    fun the_owner_says_who_can_only_look() {
+        val screens = Fake(SharePeopleFixtures.owner()) { JSONObject().put("outcome", "roleSet") }
+        open(screens)
+        await { count("share-member-role") == 3 }
+        rule.onAllNodesWithTag("share-member-role")[0].assertTextContains("Can change").performClick()
+        await { count("role-viewer") == 1 }
+        // The one they have now changes nothing.
+        rule.onNodeWithTag("role-editor").performClick()
+        await { count("role-viewer") == 0 }
+        assertEquals(0, events(screens, "setRole").size)
+        rule.onAllNodesWithTag("share-member-role")[0].performClick()
+        rule.onNodeWithTag("role-viewer").performClick()
+        await { events(screens, "setRole").isNotEmpty() }
+        val e = events(screens, "setRole").single()
+        assertEquals("l1 u2 viewer", listOf("list", "user", "role").joinToString(" ") { e.getString(it) })
+    }
+
+    // @feature:share.look-only @feature:share.withdraw
+    @Test
+    fun the_owner_changes_and_withdraws_open_invitations_from_their_menu() {
+        val screens = Fake(SharePeopleFixtures.owner()) { JSONObject().put("outcome", "roleSet") }
+        open(screens)
+        await { count("share-pending-role") == 1 }
+        val free = { tag: String -> rule.onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().size == 1 }
+        rule.onNodeWithTag("share-pending-role").performScrollTo().performClick()
+        await { count("role-viewer") == 1 }
+        rule.onNodeWithTag("role-viewer").performClick()
+        await { events(screens, "setInviteRole").isNotEmpty() }
+        val e = events(screens, "setInviteRole").single()
+        assertEquals("l1 p1 viewer", listOf("list", "pending", "role").joinToString(" ") { e.getString(it) })
+        await { free("share-pending-role") }
+        rule.onNodeWithTag("share-pending-role").performScrollTo().performClick()
+        await { count("share-pending-withdraw") == 1 }
+        rule.onNodeWithTag("share-pending-withdraw").performClick()
+        await { events(screens, "withdrawInvite").isNotEmpty() }
+        await { free("share-pending-role") }
+        // Dave is invited to look, which his menu says.
+        rule.onAllNodesWithTag("share-member-role")[2].assertTextContains("Can look").performScrollTo().performClick()
+        await { count("share-withdraw") == 1 }
+        rule.onNodeWithTag("share-withdraw").performClick()
+        await { events(screens, "remove").isNotEmpty() }
+        assertEquals("u4", events(screens, "remove").single().getString("user"))
+    }
+
+    // @feature:share.look-only
+    @Test
+    fun an_agent_cant_be_given_more_than_its_person_has() {
+        val screens = Fake(SharePeopleFixtures.owner()) { JSONObject().put("outcome", "failed").put("code", "agent_role").put("status", 409) }
+        open(screens)
+        await { count("share-member-role") == 3 }
+        rule.onAllNodesWithTag("share-member-role")[1].performClick()
+        rule.onNodeWithTag("role-viewer").performClick()
+        await { count("share-people-error") == 1 }
+        rule.onNodeWithTag("share-people-error").assertTextContains("the person it works for", substring = true)
     }
 
     // @feature:share.leave
@@ -212,8 +272,8 @@ class SharePeopleComposeTest : NotesComposeTest() {
     // @feature:share.members
     @Test
     fun a_withdraw_says_whose_invitation() {
-        open(Fake(SharePeopleFixtures.owner()))
-        await { count("share-member") == 3 }
+        open(Fake(SharePeopleFixtures.inviter()))
+        await { count("share-member") == 2 }
         fun said(tag: String) = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { it.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { emptyList() }.firstOrNull() }
         assertEquals(listOf("Withdraw the invitation to dave@example.com"), said("share-withdraw"))
         assertEquals(listOf("Withdraw the invitation to erin@example.com"), said("share-pending-withdraw"))

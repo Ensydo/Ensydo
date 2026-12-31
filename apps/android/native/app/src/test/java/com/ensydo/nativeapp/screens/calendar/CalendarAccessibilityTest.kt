@@ -74,7 +74,7 @@ class CalendarAccessibilityTest : NotesComposeTest() {
 
     private fun said(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty() }
 
-    private fun show(range: CalendarRange, opens: MutableList<TaskRow> = mutableListOf(), checks: MutableList<String> = mutableListOf(), synced: SettingsModel = SettingsModel()) {
+    private fun show(range: CalendarRange, opens: MutableList<TaskRow> = mutableListOf(), checks: MutableList<String> = mutableListOf(), synced: SettingsModel = SettingsModel(), run: CalendarDaysModel = this.run) {
         rule.setContent {
             EnsydoTheme {
                 CompositionLocalProvider(LocalSynced provides synced, LocalOpenTask provides { opens += it }, LocalCheckTask provides { id, _ -> checks += id }) {
@@ -114,6 +114,35 @@ class CalendarAccessibilityTest : NotesComposeTest() {
         block.performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
         assertEquals(listOf("Release"), opens.map { it.title })
+    }
+
+    private fun MonthItem.looked() = copy(lookOnly = true)
+
+    /** The run with all of it in lists that may only be looked at. */
+    private val looked = run.copy(days = run.days.map { d ->
+        d.copy(spans = d.spans.map { it.looked() }, untimed = d.untimed.map { it.looked() }, blocks = d.blocks.map { it.copy(item = it.item.looked()) })
+    })
+
+    // @feature:share.look-only
+    @Test
+    fun aTaskToLookAtHasNoBoxInTheSchedule() {
+        show(CalendarRange.Schedule, run = looked)
+        assertTrue(rule.onAllNodesWithTag("calendar-schedule-row").fetchSemanticsNodes().isNotEmpty())
+        assertEquals(0, rule.onAllNodesWithTag("calendar-schedule-check").fetchSemanticsNodes().size)
+    }
+
+    /** It opens, and isn't moved: no moves without a finger either. */
+    // @feature:share.look-only
+    @Test
+    fun aTaskToLookAtOpensAndStaysWhereItIs() {
+        val opens = mutableListOf<TaskRow>()
+        show(CalendarRange.ThreeDays, opens, run = looked)
+        val blocks = rule.onAllNodesWithTag("calendar-block").fetchSemanticsNodes()
+        assertTrue(blocks.isNotEmpty())
+        assertTrue(blocks.all { it.config.getOrNull(SemanticsActions.CustomActions).isNullOrEmpty() })
+        rule.onAllNodes(hasTestTag("calendar-block") and hasText("Release")).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        assertEquals(listOf(true), opens.map { it.lookOnly })
     }
 
     /** German's hours on a 12-hour clock are long ("9 Uhr AM"): the grid leaves them room (KffMuG5y). */
