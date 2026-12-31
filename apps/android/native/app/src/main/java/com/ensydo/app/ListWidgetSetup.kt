@@ -8,7 +8,6 @@ import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -20,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,12 +28,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.lock.AppLock
+import com.ensydo.nativeapp.lock.AppShade
+import com.ensydo.nativeapp.lock.CoverLook
+import com.ensydo.nativeapp.lock.LockGate
+import com.ensydo.nativeapp.lock.LockHost
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.BarHeading
@@ -56,6 +63,7 @@ import com.ensydo.nativeapp.widget.GlancePlace
 import com.ensydo.nativeapp.widget.WidgetPlaces
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -63,9 +71,20 @@ import kotlinx.coroutines.withContext
  * a choice, it isn't placed) and from its Reconfigure, or by a tap on one whose list is gone. The
  * Inbox, Today and Upcoming, then the lists as Browse has them. With the app closed, what the
  * chosen one shows is worked out before the page goes, so the widget is never seen empty.
+ *
+ * It names every list, so the app's lock covers it as it covers the app, also when the widgets show
+ * their tasks: nothing is read or drawn before it's open ([LockHost]).
  */
-// @feature:capture.list-widget
+// @feature:capture.list-widget @feature:settings.app-lock
 class ListWidgetSetup : ComponentActivity() {
+    private lateinit var lock: AppLock
+    private val lockHost = LockHost(this, ::opened, leave = ::finish) { drawn }
+
+    /** Draws the page into the window; null once it does. */
+    private var compose: (() -> Unit)? = null
+
+    /** The page is drawn in this phone's look: the lock's cover may go. */
+    private var drawn = false
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LegacyLanguage.wrap(newBase))
@@ -78,17 +97,23 @@ class ListWidgetSetup : ComponentActivity() {
         val result = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget)
         setResult(Activity.RESULT_CANCELED, result)
         if (widget == AppWidgetManager.INVALID_APPWIDGET_ID) return finish()
+        lock = AppLock.of(this)
+        // Not the way back from a photo, which the app gives some time for: the launcher asked.
+        if (state == null) lock.newIntent()
+        lock.came(this)
         val c = applicationContext
         val appearance = AppearanceStore.of(this)
         appearance.load()
-        setContent {
+        lifecycleScope.launch(Dispatchers.IO) { lock.load() }
+        val root = ComposeView(this)
+        val shade = AppShade(this).also { it.addView(root) }
+        setContentView(shade)
+        compose = { root.setContent {
             val look = appearance.state.collectAsState().value ?: return@setContent
             // The system bars' icons follow the app's theme, not only the system's.
             val dark = isDark(look.theme)
-            LaunchedEffect(dark) {
-                val clear = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
-                enableEdgeToEdge(clear, clear)
-            }
+            LaunchedEffect(dark) { bars(dark) }
+            SideEffect { drawn = true }
             var page by remember { mutableStateOf<SetupPage>(SetupPage.Loading) }
             // (Kept over a turn of the phone: the choice is on its way.)
             var chosen by rememberSaveable { mutableStateOf<String?>(null) }
@@ -120,7 +145,43 @@ class ListWidgetSetup : ComponentActivity() {
                 finish()
             }
             Setup(look, page, picked) { if (chosen == null) chosen = it.text }
+        } }
+        lockHost.attach(lock, shade, LockGate(lifecycle), CoverLook(appearance.state) { dark, _ -> bars(dark) })
+    }
+
+    private fun opened() {
+        compose?.let {
+            compose = null
+            it()
         }
+    }
+
+    private fun bars(dark: Boolean) {
+        val clear = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+        enableEdgeToEdge(clear, clear)
+    }
+
+    override fun onStart() {
+        lock.came(this)
+        lockHost.started()
+        super.onStart()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        lock.resumed()
+        lockHost.resumed()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        lockHost.focusChanged(hasFocus)
+    }
+
+    override fun onStop() {
+        lock.left(this)
+        lockHost.stopped()
+        super.onStop()
     }
 
     private fun read(c: Context, widget: Int): SetupPage {

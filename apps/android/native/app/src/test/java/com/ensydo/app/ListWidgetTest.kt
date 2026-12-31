@@ -20,6 +20,9 @@ import com.ensydo.nativeapp.capture.QuickAdds
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.core.Session
+import com.ensydo.nativeapp.lock.AppLock
+import com.ensydo.nativeapp.lock.LockFile
+import com.ensydo.nativeapp.lock.LockSetting
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.PendingActions
 import com.ensydo.nativeapp.reminders.ReminderActions
@@ -30,6 +33,7 @@ import com.ensydo.nativeapp.widget.ListGlanceWatch
 import com.ensydo.nativeapp.widget.WidgetPlaces
 import com.ensydo.shared.Vault
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.File
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 import javax.crypto.KeyGenerator
@@ -266,6 +270,36 @@ class ListWidgetTest {
         assertEquals("List", gone.said(R.id.widget_title))
         assertFalse(gone.shows(R.id.widget_add) || gone.shows(R.id.widget_icon))
         assertEquals(ListWidgetSetup::class.java.name, started(gone.findViewById(R.id.widget_empty)).component?.className)
+    }
+
+    /** The app's lock keeps everything of the list out of it, its rows and those a launcher still had too; "Show tasks" brings them back. */
+    // @feature:capture.list-widget @feature:settings.app-lock
+    @Test
+    fun withTheAppsLockItShowsNothingOfItsList() {
+        val w = placed(shop, groceries(more = 3))
+        val not = placed(null)
+        val file = File(c.cacheDir, "app-lock-test.json")
+        fun lock(s: LockSetting) = AppLock.replace(off { LockFile(file).write(s); AppLock(LockFile(file)) })
+        lock(LockSetting())
+        try {
+            val v = drawn(w)
+            assertEquals(c.getString(R.string.app_lock_locked), v.said(R.id.widget_empty))
+            assertEquals("List", v.said(R.id.widget_title))
+            assertEquals("", v.said(R.id.widget_count))
+            for (id in listOf(R.id.widget_add, R.id.widget_icon, R.id.widget_icon_plain, R.id.widget_emoji)) assertFalse(v.shows(id))
+            assertEquals(0, factory(w).count)
+            assertEquals(c.getString(R.string.app_lock_locked), drawn(not).said(R.id.widget_empty))
+            // Whether the list is still there isn't said either.
+            off { GlanceBook.saveLists(c, "anna", mapOf(shop.key to missing), whole = true) }
+            assertEquals(c.getString(R.string.app_lock_locked), drawn(w).said(R.id.widget_empty))
+            off { GlanceBook.saveLists(c, "anna", mapOf(shop.key to groceries()), whole = true) }
+            lock(LockSetting(showsTasks = true))
+            assertEquals("Groceries", drawn(w).said(R.id.widget_title))
+            assertEquals(3, lines(w).count { !it.startsWith("[") })
+        } finally {
+            AppLock.replace(null)
+            file.delete()
+        }
     }
 
     // @feature:capture.list-widget

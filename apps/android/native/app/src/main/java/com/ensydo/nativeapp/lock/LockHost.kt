@@ -51,7 +51,13 @@ val LocalLockControl = staticCompositionLocalOf<LockControl?> { null }
  * On the main thread; made with the activity.
  */
 // @feature:settings.app-lock
-class LockHost(private val activity: ComponentActivity, private val opened: () -> Unit, private val drawn: () -> Boolean) {
+class LockHost(
+    private val activity: ComponentActivity,
+    private val opened: () -> Unit,
+    /** Back on the cover: out of the app. */
+    private val leave: () -> Unit = { activity.moveTaskToBack(true) },
+    private val drawn: () -> Boolean,
+) {
     private val check = OwnerCheck(activity)
     private lateinit var lock: AppLock
     private lateinit var shade: AppShade
@@ -74,7 +80,7 @@ class LockHost(private val activity: ComponentActivity, private val opened: () -
 
     private val back = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
-            activity.moveTaskToBack(true)
+            leave()
         }
     }
 
