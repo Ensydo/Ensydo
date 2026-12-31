@@ -140,6 +140,7 @@ struct PlusButton<Held: View>: View {
   }
 
   var body: some View {
+    let _ = RedrawLog.drawn("the plus")
     Button(action: action) {
       face.shadow(color: .black.opacity(0.22), radius: 10, y: 5)
         .contentShape([.contextMenuPreview, .dragPreview], .circle)

@@ -142,6 +142,7 @@ enum FocusLog {
         guard let window else { return }
         window.addGestureRecognizer(Ear(self))
         FocusLog.hear()
+        RedrawLog.hear()
         write()
       }
 
@@ -164,6 +165,7 @@ enum FocusLog {
 
       func ended(_ touch: UITouch, lifted: Bool) {
         guard let at = log.indices.last else { return }
+        if lifted { RedrawLog.taken(touch) }
         if lifted { log[at].lifted = CACurrentMediaTime() } else { log[at].up = touch.timestamp }
         Stir.after()
         write()
