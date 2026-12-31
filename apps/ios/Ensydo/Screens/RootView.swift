@@ -122,6 +122,8 @@ final class Ways {
   var task: String?
   /// Browse has a column of its own beside the pages, which then go without the tabs (`Columns`).
   var aside = false
+  /// Tasks are being selected: their bar is where the tabs were.
+  var selecting = false
   /// How tall a page's own bar over the tabs is: what's said stands above it.
   var bar: CGFloat = 0
 
@@ -370,16 +372,16 @@ private struct TabStack<Root: View>: View {
       Group {
         if missing, tab != .browse { FirstSyncPage() } else { root }
       }
-      .toolbarVisibility(ways.aside ? .hidden : .automatic, for: .tabBar)
+      .toolbarVisibility(ways.aside || ways.selecting ? .hidden : .automatic, for: .tabBar)
       .navigationDestination(for: Place.self) { place in
         // The page Browse opened beside itself: there's nothing to go back to.
-        let first = ways.aside && tab == .browse && ways.pages[tab]?.first == place
+        let first = ways.aside && tab == .browse && ways.pages[tab] == [place]
         PlacePage(place: place, hub: hub)
           // Another in its place is another page.
           .id(place)
           .environment(\.first, first)
           .navigationBarBackButtonHidden(first)
-          .toolbarVisibility(ways.aside ? .hidden : .automatic, for: .tabBar)
+          .toolbarVisibility(ways.aside || ways.selecting ? .hidden : .automatic, for: .tabBar)
       }
     }
     .tint(Tone.primaryText)
@@ -421,7 +423,8 @@ private struct Tabs: View {
     .onChange(of: session.sharedIn, initial: true) {
       guard let id = session.sharedIn else { return }
       session.sharedIn = nil
-      if !covered, stack.open.count <= 1 { card.task = .init(id: id) }
+      // Nor over what the card beside the list opened: a drawing would go with it.
+      if !covered, stack.open.count <= 1, beside == nil || !Sheets.up() { card.task = .init(id: id) }
     }
     .onChange(of: ways.task) {
       guard let id = ways.task else { return }
@@ -638,7 +641,7 @@ private struct Tabs: View {
   private var beside: String? { card.beside ? card.task?.id : nil }
 
   private var covered: Bool {
-    card.task != nil && !card.beside || card.held != nil || card.day != nil || routine.routine != nil
+    card.task != nil && (!card.beside || card.narrow) || card.held != nil || card.day != nil || routine.routine != nil
       || routine.new != nil
       || ways.start != nil
   }
@@ -679,10 +682,12 @@ extension View {
   /// `ways`: what it says can lead to another page.
   /// `news`: a card of news may come here. It leads to a task or list, so not over a sheet that
   /// would have to close for it: there it waits.
+  /// `on`: it lies over the pages themselves, and only while this is true.
   func says(
-    above bottom: CGFloat = 20, besidePlus: Bool = false, news: Bool = false, ways: Ways? = nil
+    above bottom: CGFloat = 20, besidePlus: Bool = false, news: Bool = false, ways: Ways? = nil,
+    on: Bool? = nil
   ) -> some View {
-    modifier(Says(bottom: bottom, besidePlus: besidePlus, news: news, ways: ways))
+    modifier(Says(bottom: bottom, besidePlus: besidePlus, news: news, ways: ways, on: on))
   }
 }
 
@@ -700,6 +705,7 @@ private struct Says: ViewModifier {
   let besidePlus: Bool
   let news: Bool
   let ways: Ways?
+  let on: Bool?
   @State private var id = UUID()
   /// What a tap on a routine asks, while its sheet is open: that sheet is then the one in front.
   @State private var asked: RoutineAsk?
@@ -712,6 +718,12 @@ private struct Says: ViewModifier {
   }
 
   private var here: Bool { stack.open.last == id }
+
+  private func join() {
+    if on == false || stack.open.contains(id) { return }
+    // Right over the pages, under a sheet that's open already.
+    stack.open.insert(id, at: on == true ? min(1, stack.open.count) : stack.open.count)
+  }
 
   private var name: String {
     let place = session.stillShared.flatMap { session.browse.shown.model?.place($0.list) }
@@ -728,7 +740,8 @@ private struct Says: ViewModifier {
     }
     .overlay(alignment: .top) { if here, news { NewsHost() } }
     // Again after a page above it in the same sheet went: the place in the stack stays.
-    .onAppear { if !stack.open.contains(id) { stack.open.append(id) } }
+    .onAppear { join() }
+    .onChange(of: on) { if on == false { stack.open.removeAll { $0 == id } } else { join() } }
     .onDisappear { stack.open.removeAll { $0 == id } }
     .onChange(of: session.routineAsk) {
       guard here, let ask = session.routineAsk else { return }

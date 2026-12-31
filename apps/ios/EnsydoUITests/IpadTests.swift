@@ -148,6 +148,25 @@ nonisolated final class IpadTests: XCTestCase {
     row(app, with: "Zebra").tap()
     holds(comment, "They come on", "the comment, kept")
 
+    // So is one that's being changed.
+    app.buttons["send comment"].tap()
+    let sent = app.any("comment They come on")
+    see(sent, "the comment, sent")
+    sent.buttons["comment menu"].tap()
+    see(app.buttons["Edit comment"], "its menu")
+    app.buttons["Edit comment"].tap()
+    let edited = app.field("edit comment")
+    see(edited, "its text in a field")
+    edited.tap()
+    edited.typeText("Zulu")
+    mail.tap()
+    holds(title, "Forward the mail", "the other task again")
+    row(app, with: "Zebra").tap()
+    let changed = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH 'comment ' AND identifier CONTAINS 'Zulu'")
+    ).firstMatch
+    see(changed, "the changed comment, kept")
+
     // A page opened from the card stays open too.
     app.buttons["when"].firstMatch.tap()
     see(app.buttons["pick tomorrow"], "the When page")

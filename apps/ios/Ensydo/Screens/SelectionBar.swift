@@ -21,11 +21,15 @@ private struct Selecting: ViewModifier {
       }
       .environment(picking)
       .toolbarVisibility(picking.on || ways.aside ? .hidden : .automatic, for: .tabBar)
+      .onChange(of: picking.on) { ways.selecting = picking.on }
       .animation(.snappy, value: picking.on)
       .animation(.snappy(duration: 0.15), value: picking.ids)
       .sensoryFeedback(.selection, trigger: picking.ids)
       .task(id: picking.ids) { await picking.run(session.hub) }
-      .onDisappear { picking.end() }
+      .onDisappear {
+        if picking.on { ways.selecting = false }
+        picking.end()
+      }
   }
 }
 

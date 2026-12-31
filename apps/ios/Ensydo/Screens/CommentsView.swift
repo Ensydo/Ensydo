@@ -44,6 +44,7 @@ private struct CommentRow: View {
   let linked: [LinkedTask]
   let new: Bool
   @Environment(Session.self) private var session
+  @Environment(\.besideList) private var beside
   /// Its text while it's being edited.
   @State private var edited: Typed?
   @FocusState private var typing: Bool
@@ -93,6 +94,16 @@ private struct CommentRow: View {
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("comment \(comment.body)")
     .unsaved(edited?.changed ?? false)
+    // Beside the list one tap brings another task, without asking as a sheet does.
+    .onDisappear { if beside { save() } }
+  }
+
+  /// One with files may be without words.
+  private func save() {
+    guard edited != nil, !blank || !comment.files.isEmpty else { return }
+    if let was = edited?.over, let text = edited?.take(cleaned: Typed.trimmed) {
+      session.edit(comment, text, over: was)
+    }
   }
 
   // @feature:comments.reply-edit-delete
@@ -141,14 +152,11 @@ private struct CommentRow: View {
         Button("Cancel") { edited = nil }.foregroundStyle(Tone.mutedForeground)
           .frame(minWidth: 44, minHeight: 44).padding(.horizontal, 8)
         Button("Save") {
-          if let was = edited?.over, let text = edited?.take(cleaned: Typed.trimmed) {
-            session.edit(comment, text, over: was)
-          }
+          save()
           edited = nil
         }
         .foregroundStyle(Tone.primaryText)
         .frame(minWidth: 44, minHeight: 44).padding(.horizontal, 8)
-        // One with files may be without words.
         .disabled(blank && comment.files.isEmpty)
       }
       .type(Typography.rowMedium)
