@@ -25,12 +25,25 @@ struct EnsydoApp: App {
             if Launch.ownNews, let task = await session.add(NewsDesk.sample, from: .other) {
               session.news.sampleOwn(task)
             }
+            switch Launch.link {
+            case "comment": HomeActions.shared.link = await session.demoCommentLink()
+            case let path?:
+              Task {
+                try? await Task.sleep(for: .seconds(Launch.linkIn))
+                HomeActions.shared.link = URL(string: "https://app.ensydo.com\(path)")
+              }
+            case nil: break
+            }
             Launch.filled = true
             Launch.tellFilled()
             if Launch.startSync { _ = await session.startSyncing() }
           } else if Launch.local, session.phase == .welcome {
             await session.startLocal()
           }
+        }
+        // @feature:views.url-links
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) {
+          if let url = $0.webpageURL { HomeActions.shared.link = url }
         }
         .onChange(of: scene, initial: true) { if scene != .inactive { session.visible(scene == .active) } }
         // Midnight, a flight, the clock set: days are told anew.
@@ -196,6 +209,10 @@ enum Launch {
   static let list = UserDefaults.standard.string(forKey: "list")
   static let tag = UserDefaults.standard.string(forKey: "tag")
   static let card = UserDefaults.standard.string(forKey: "card")
+  /// `-demo YES -link /settings/tags`: opened with a link to that; `-link comment`: to a comment.
+  static let link = UserDefaults.standard.string(forKey: "link")
+  /// `-linkin 15`: that link comes so many seconds later, with something open already.
+  static let linkIn = UserDefaults.standard.double(forKey: "linkin")
   /// `-demo YES -routines YES`: the demo with routines too.
   static let routines = UserDefaults.standard.bool(forKey: "routines")
   /// `-tab routines -routinesview week`: how the Routines page is shown; the table without it.
