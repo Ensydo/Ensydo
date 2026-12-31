@@ -55,7 +55,7 @@
       taskId: string,
       change: ChecklistChange,
       lines: Record<string, Partial<ChecklistValues>>,
-    ) => void;
+    ) => Promise<unknown> | undefined;
     /** The red x: the caller deletes it and offers Undo. */
     ondelete: (item: ChecklistItem) => void;
   } = $props();
@@ -67,21 +67,24 @@
   let added = $state<ChecklistItem[]>([]);
   /**
    * Where moved lines go, before the write comes back through the view: the next key press, or a
-   * line added meanwhile, goes by the order shown.
+   * line added meanwhile, goes by the order shown. `writing`: until its own write is back. (A line
+   * moved down and up again gets the order it had, which the view still has: let go by that, the
+   * first move's write, still on its way, showed the line where it no longer was.)
    */
-  const placed = new SvelteMap<string, string>();
+  const placed = new SvelteMap<string, { order: string; writing: boolean }>();
   const all = $derived.by(() => {
     const known = new Set(items.map((i) => i.id));
     const extra = added.filter((i) => !known.has(i.id));
     if (!extra.length && !placed.size) return items;
     return [...items, ...extra]
-      .map((i) => (placed.has(i.id) ? { ...i, order: placed.get(i.id)! } : i))
+      .map((i) => (placed.has(i.id) ? { ...i, order: placed.get(i.id)!.order } : i))
       .sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
   });
   $effect(() => {
-    for (const [id, order] of placed) {
+    for (const [id, { order, writing }] of placed) {
       const i = items.find((x) => x.id === id);
-      if (i?.order === order || (!i && added.every((x) => x.id !== id))) placed.delete(id);
+      if ((!writing && i?.order === order) || (!i && added.every((x) => x.id !== id)))
+        placed.delete(id);
     }
   });
   // Once there, they're the view's (which also knows when they're deleted again).
@@ -139,14 +142,19 @@
   /** Puts an open line at `to` among them; false: it's there already */
   function moveLine(id: string, to: number): boolean {
     const updates = reorder(open, id, to);
-    for (const u of updates) placed.set(u.id, u.order);
-    if (updates.length)
-      onchange(
-        taskId,
-        { op: 'move', line: id, to },
-        Object.fromEntries(updates.map((u) => [u.id, { order: u.order }])),
-      );
-    return updates.length > 0;
+    if (!updates.length) return false;
+    const write = onchange(
+      taskId,
+      { op: 'move', line: id, to },
+      Object.fromEntries(updates.map((u) => [u.id, { order: u.order }])),
+    );
+    const now = updates.map((u) => [u.id, { order: u.order, writing: !!write }] as const);
+    for (const [line, place] of now) placed.set(line, place);
+    // Back in the view (or not stored), unless the line has moved on since.
+    void write?.finally(() => {
+      for (const [line, place] of now) if (placed.get(line) === place) placed.delete(line);
+    });
+    return true;
   }
   const shownOpen = $derived.by(() => {
     if (!dragIds) return open;
