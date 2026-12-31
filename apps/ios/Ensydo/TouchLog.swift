@@ -51,6 +51,17 @@ enum Stir {
     method_setImplementation(method, imp_implementationWithBlock(new))
   }
 
+  /// TRIAL: `-busy 0.15`: the main thread stands still that long, again and again, so that some taps
+  /// reach the app only after the finger is up.
+  static func keepBusy() {
+    let long = UserDefaults.standard.double(forKey: "busy")
+    guard long > 0 else { return }
+    let timer = Timer(timeInterval: long + 0.15, repeats: true) { _ in
+      Thread.sleep(forTimeInterval: long)
+    }
+    RunLoop.main.add(timer, forMode: .common)
+  }
+
   static func look() {
     #if targetEnvironment(simulator)
       if on { _ = shared.count }
@@ -121,6 +132,7 @@ enum Stir {
         guard let window else { return }
         window.addGestureRecognizer(Ear(self))
         Stir.watchMenus()
+        Stir.keepBusy()
         write()
       }
 

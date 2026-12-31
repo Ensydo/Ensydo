@@ -1723,7 +1723,9 @@ nonisolated final class TourTests: XCTestCase {
     let env = ProcessInfo.processInfo.environment
     let app = launch(
       "-demo", "YES", "-list", "Groceries", "-heldrows", env["HELD"] ?? "NO", "-plusway",
-      env["HELD"] == "YES" ? "asisheld" : "asis", "-noear", env["NOEAR"] ?? "NO")
+      env["HELD"] == "YES" ? "asisheld" : "asis", "-noear", env["NOEAR"] ?? "NO",
+      "-busy", env["BUSY"] ?? "0")
+    let header = env["ON"] == "header"
     let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     func spot(_ frame: CGRect) -> XCUICoordinate {
       home.coordinate(withNormalizedOffset: .zero)
@@ -1745,15 +1747,16 @@ nonisolated final class TourTests: XCTestCase {
     }
     look(2)
     Restless.start()
-    let held = plus ? app.buttons["add"] : row
-    let line = app.buttons[plus ? "Section" : "Priority"].firstMatch
-    let after = app.buttons[plus ? "Cancel" : "High"].firstMatch
+    let held = header ? app.buttons["list menu"] : plus ? app.buttons["add"] : row
+    let line = app.buttons[header ? "view options" : plus ? "Section" : "Priority"].firstMatch
+    let after = app.buttons[header ? "Board" : plus ? "Cancel" : "High"].firstMatch
+    var late = (lost: 0, of: 0)
     let end = spot(CGRect(x: 4, y: app.frame.height * 0.75, width: 0, height: 0))
     var lost = 0
     var taps = 0
     let until = Date.now.addingTimeInterval(Double(env["SECONDS"] ?? "") ?? 400)
     while Date.now < until {
-      spot(held.frame).press(forDuration: 1.2)
+      if header { spot(held.frame).tap() } else { spot(held.frame).press(forDuration: 1.2) }
       guard line.waitForExistence(timeout: 6) else {
         print(" | the menu didn't open")
         continue
@@ -1767,18 +1770,26 @@ nonisolated final class TourTests: XCTestCase {
       let took = after.waitForExistence(timeout: 3)
       let touch = Touch.all.dropFirst(before).last
       if !took { lost += 1 }
-      if !took || taps < 2 {
+      // Longer than the finger was down.
+      let wasLate = touch.map { $0.reached - $0.down > 0.07 } ?? false
+      if wasLate { late = (late.lost + (took ? 0 : 1), late.of + 1) }
+      let reached = touch.map { String(format: "%.3f", $0.reached - $0.down) } ?? "never"
+      print(" | \(env["ON"] ?? "") taken \(took) reached \(reached)")
+      if !took, lost < 3 {
         Touch.tell("tap \(taps), taken \(took), on \(touch?.on ?? "nothing")", touch)
         for one in touch?.by ?? [] { print(" |   \(one)") }
       }
-      if plus, took {
+      if header, took {
+        closeOptions(app)
+      } else if plus, took {
         spot(after.frame).tap()
       } else {
         for _ in 0..<3 where line.exists || after.exists { end.tap(); look(0.7) }
       }
       look(0.7)
     }
-    print(" | TOTAL \(env["ON"] ?? "row") held \(env["HELD"] ?? "NO") without listener \(env["NOEAR"] ?? "NO"): \(lost) of \(taps) lost")
+    print(" | TOTAL \(env["ON"] ?? "row") held \(env["HELD"] ?? "NO") without listener \(env["NOEAR"] ?? "NO")"
+        + " busy \(env["BUSY"] ?? "0"): \(lost) of \(taps) lost; of the late ones \(late.lost) of \(late.of)")
   }
 
   /// TRIAL, never to land: quick taps in the plus's menu, as testHoldingAdd's, each in a new start.
