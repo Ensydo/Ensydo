@@ -73,7 +73,7 @@ pub struct Glance {
 }
 
 /// The date a task is here for: its start or its deadline, whichever comes first.
-fn first(t: &Obj) -> Option<&Obj> {
+pub(super) fn first(t: &Obj) -> Option<&Obj> {
     let key = match overdue_since(t) {
         When::Deadline => "deadline",
         When::Start | When::Today => "start",
@@ -153,13 +153,14 @@ pub fn build(view: &ViewData, settings: Option<&Obj>, cx: &Cx) -> Glance {
         })
         .collect();
     Glance {
-        tasks: tasks.into_iter().map(row).collect(),
+        tasks: tasks.into_iter().map(glance_task).collect(),
         days,
         time_format: time_format(settings),
     }
 }
 
-fn row(t: &Obj) -> GlanceTask {
+/// Task `t` as a widget's row has it.
+pub(super) fn glance_task(t: &Obj) -> GlanceTask {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
