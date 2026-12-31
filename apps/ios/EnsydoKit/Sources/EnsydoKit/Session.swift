@@ -588,11 +588,11 @@ public final class Session {
   /// The next try of a move that waits, and the pause after it, in seconds.
   @ObservationIgnored var goingOn: Task<Void, Never>?
   @ObservationIgnored var settlePause = 1.0
-  @ObservationIgnored private var pending: Pending?
+  @ObservationIgnored var pending: Pending?
   /// A log-in waits for its code or its recovery key, with its store open.
   var loginWaits: Bool { pending != nil }
   /// A sign-in is asking the server.
-  public private(set) var signingIn = false
+  public internal(set) var signingIn = false
   /// How the last sync went: `idle`, `syncing`, `offline`, `error`.
   /// Not `idle` before a sync has worked: that says everything is on the server.
   public private(set) var syncStatus = "syncing"
@@ -896,7 +896,7 @@ public final class Session {
   }
 
   /// A sign-in under way: its profile isn't kept before the server said yes.
-  private struct Pending {
+  struct Pending {
     var profile: Profile
     let http: Http
     let email: String
@@ -906,7 +906,20 @@ public final class Session {
     var waits = false
     /// Its store was here already, from a login that ended: never deleted with the sign-in.
     var again = false
+    /// It's for a new password, set with this link.
+    var reset: PasswordReset?
   }
+
+  /// The store of a login that ended which a sign-in may go on with.
+  enum Again {
+    case no
+    /// Its address may have changed since: the core refuses another account's.
+    case sameServer
+    case sameAddress
+  }
+
+  /// What setting a new password ended, until the user has read it.
+  public internal(set) var revoked: Revoked?
 
   /// A new account's recovery key, to show once: here only until the user has it
   /// (`keptRecoveryKey`), on no disk.
@@ -974,7 +987,7 @@ public final class Session {
     signingIn = true
     defer { signingIn = false }
     while true {
-      if let problem = await prepare(server, email, again: true) { return .failed(problem) }
+      if let problem = await prepare(server, email, again: .sameServer) { return .failed(problem) }
       let email = pending?.email ?? ""
       let store = pending?.profile.store ?? ""
       let device = (try? keys.read(Self.device(email, server))).flatMap { $0 }
@@ -1088,12 +1101,12 @@ public final class Session {
 
   /// A store and a core for a sign-in to begin with; what went wrong, if they couldn't be made.
   /// `again`: with the store of this account's login that ended, if there is one.
-  private func prepare(_ server: URL, _ email: String, again: Bool = false) async -> String? {
+  func prepare(_ server: URL, _ email: String, again: Again = .no) async -> String? {
     dropPending()
     guard Http.allowed(server) else { return "plain_http" }
     let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
     do {
-      let waiting = again ? waitingStore(for: server, email) : nil
+      let waiting = waitingStore(for: server, email, again)
       let http = Http(server: server, token: nil)
       let profile: Profile
       if let waiting {
@@ -1201,7 +1214,7 @@ public final class Session {
     dropPending()
   }
 
-  private func signedIn(_ end: Note) async -> SignIn {
+  func signedIn(_ end: Note) async -> SignIn {
     guard var p = pending, case .account(_, let result) = end else {
       dropPending()
       return .failed("closed")
@@ -1330,6 +1343,7 @@ public final class Session {
     kept = nil
     await reminders?.clear()
     newRecoveryKey = nil
+    revoked = nil
     left = why
     phase = .welcome
     // Tasks from this device that hadn't gone into the account for good: back to them.

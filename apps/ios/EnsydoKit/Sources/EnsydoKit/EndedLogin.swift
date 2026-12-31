@@ -141,12 +141,25 @@ extension Session {
   /// The store a log-in begins with, if one waits for it: the same address first, then any of that
   /// server, for an account's address can be changed. The core refuses another account's (`bound`),
   /// and nothing in it is touched then.
-  func waitingStore(for server: URL, _ email: String) -> Profile? {
+  func waitingStore(for server: URL, _ email: String, _ again: Again) -> Profile? {
+    if again == .no { return nil }
     let not = notTheirs[email.lowercased()] ?? []
     let here = ended.filter {
       $0.server.map(Self.name(of:)) == Self.name(of: server) && !not.contains($0.store)
     }
-    return here.last { $0.email?.lowercased() == email.lowercased() } ?? here.last
+    return here.last { $0.email?.lowercased() == email.lowercased() }
+      ?? (again == .sameServer ? here.last : nil)
+  }
+
+  /// The account was started over: what waits here for its log-in is of the data that was deleted.
+  func dropEnded(of email: String, on server: URL) {
+    for old in ended
+    where old.email?.lowercased() == email.lowercased()
+      && old.server.map(Self.name(of:)) == Self.name(of: server)
+    {
+      remove(old)
+      forgetEnded(old.store)
+    }
   }
 
   /// A server's address, however it was typed.
