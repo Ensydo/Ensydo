@@ -1838,7 +1838,6 @@ private fun CardContent(
     var notesDrawn by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     // (A new task's card is written in all the while: its keyboard comes back after a picker.)
-    KeyboardStaysClosed({ !isNew && writes && geo.phase != CardPhase.Closing }) { focusManager.clearFocus() }
     val addLines = LocalAddLines.current
     val bodyAlpha = Modifier.graphicsLayer { alpha = geo.body }
     val moreLabel = stringResource(R.string.more)
