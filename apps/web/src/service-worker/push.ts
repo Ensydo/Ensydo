@@ -29,6 +29,7 @@ import { ready } from '@ensydo/kernel/ready';
 import { localDate } from '#lib/dates.js';
 import { unlockFromSession } from '#lib/device.js';
 import {
+  asksAgain,
   claimReminder,
   eventFor,
   eventNotification,
@@ -77,6 +78,32 @@ async function resolve(storage: DexieStorage, data: ReminderPushData): Promise<R
   return { ...msg, spaceId: found ? found.spaceId : '', itemId: found ? found.itemId : '' };
 }
 
+/** How long a reminder waits for the sync before it, at most (ms) */
+const CATCH_UP_MS = 10_000;
+
+/** Syncs, and tells the server the times that are left; not reached, it's as this device knows. */
+async function catchUp(storage: DexieStorage, userId: string) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const sync = async () => {
+    const mk = await unlockFromSession(storage, userId);
+    if (!mk) return;
+    const engine = await SyncEngine.create({
+      storage,
+      transport: fetchTransport('/api', (url, init) => fetch(url, init)),
+      userId,
+    });
+    engine.unlock(mk);
+    await engine.sync();
+    await uploadReminders(engine, await storage.all());
+  };
+  const late = new Promise<void>((done) => (timer = setTimeout(done, CATCH_UP_MS)));
+  await Promise.race([
+    sync().catch((err: Error) => console.warn('sync before a reminder failed:', err.message)),
+    late,
+  ]);
+  clearTimeout(timer);
+}
+
 /** A reminder from Web Push, unless an open tab showed it already (tab-reminders.ts). */
 export async function showReminder(data: ReminderPushData) {
   await ready; // the kernel's WASM (runtime-sw.ts)
@@ -102,7 +129,18 @@ export async function showReminder(data: ReminderPushData) {
       shown = reminderNotification({ ...msg, itemId: data.token }, null)!;
       shown.options.data = msg;
     } else {
-      const payload = (await storage.get(msg.itemId))?.payload;
+      let payload = (await storage.get(msg.itemId))?.payload;
+      // A shared task may be done, deleted or shared no more by someone else, and none of this
+      // user's devices was there to take its times back: it isn't asked for again unchecked.
+      if (
+        payload?.type === 'item' &&
+        asksAgain(payload.fields, new Date(msg.fireAt)) &&
+        (await storedSpaces(storage)).some((s) => s.id === msg.spaceId && s.members > 1)
+      ) {
+        await catchUp(storage, msg.userId);
+        payload = (await storage.get(msg.itemId))?.payload;
+        if (!payload) return;
+      }
       const records = payload?.type === 'habit' ? await storage.all() : [];
       const habit =
         payload?.type === 'habit' ? resolveHabits(records, msg.userId).get(msg.itemId) : null;
