@@ -1,0 +1,58 @@
+# The app's lock and a photo picked for a comment (3etOF200): coming back with it asks nothing, unless
+# the screen went off meanwhile; a half-typed comment stays. A wrong PIN leaves it locked.
+files
+include app-lock-on 1
+tap nav-inbox
+wait 1500
+tap "row:Renew passport"
+wait 1500
+finger down card-grip
+finger move +0%,-45% 300
+finger up
+wait 1500
+tap comment-field
+wait 1200
+type "The hall today"
+wait 600
+tap comment-attach
+wait 1000
+tap "Choose photos or videos"
+wait 4000
+tap "~Photo taken"
+wait 1200
+tap "~Add"
+wait 3000
+shot photo-back-unasked
+tap comment-attach
+wait 1000
+tap "Choose photos or videos"
+wait 4000
+shot picker
+key SLEEP
+wait 2500
+key WAKEUP
+wait 1500
+swipe 50%,80% 50%,20%
+wait 1500
+type "1234"
+key ENTER
+wait 2500
+shot picker-again
+back
+wait 3000
+shot asked-after-screen-off
+type "9999"
+key ENTER
+wait 2000
+shot wrong-pin
+back
+wait 1500
+back
+wait 1500
+shot still-locked
+tap app-lock-unlock
+wait 2000
+type "1234"
+key ENTER
+wait 3000
+shot comment-kept
