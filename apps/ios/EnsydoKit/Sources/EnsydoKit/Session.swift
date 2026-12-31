@@ -1348,6 +1348,8 @@ public final class Session {
     try? keys.delete(Self.over)
     forgetEnded(profile.store)
     kept = nil
+    // The widget's titles are off this phone before it says so.
+    await glancing?.done()
     await reminders?.clear()
     newRecoveryKey = nil
     left = why
@@ -2027,7 +2029,8 @@ public final class Session {
           ? now != before : now.reminders.contains { $0.id == id && $0.source == .snooze }
       }
     }
-    await syncBriefly()
+    // iOS gives a button about half a minute.
+    if server != nil { await briefly(.seconds(15)) { await self.sync() } }
   }
 
   /// A task ticked off in the widget; the core as with a reminder's Done. False when it
@@ -2051,20 +2054,27 @@ public final class Session {
       try? await Task.sleep(for: .milliseconds(300))
       await within(.seconds(3)) { reminders.idle }
     }
-    await syncBriefly()
+    if let glancing {
+      // A repeating task's next day is in the widget.
+      await briefly(.seconds(3)) { [glance] in
+        await glance.written()
+        await glancing.done()
+      }
+    }
+    // iOS gives a button about half a minute.
+    if server != nil { await briefly(.seconds(15)) { await self.sync() } }
   }
 
-  private func syncBriefly() async {
-    guard server != nil else { return }
-    // iOS gives a button about half a minute.
+  /// Goes on once it's done or `time` is over.
+  private func briefly(_ time: Duration, _ does: @escaping @MainActor () async -> Void) async {
     await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
       let once = Once(done)
       Task {
-        await sync()
+        await does()
         once.end()
       }
       Task {
-        try? await Task.sleep(for: .seconds(15))
+        try? await Task.sleep(for: time)
         once.end()
       }
     }

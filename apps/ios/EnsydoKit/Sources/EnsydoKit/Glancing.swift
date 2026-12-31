@@ -21,18 +21,23 @@ final class Glancing {
     }
   }
   func show(_ glance: Glance, of store: String) { change { try $0.keep(glance, of: store) } }
-  func forget(_ store: String) {
-    change {
-      try $0.forget(store)
+  func forget(_ store: String) { delete(store) }
+  func clear() { delete(nil) }
+
+  /// Titles that stayed would show on after a log-out: tried again if the Keychain didn't let go,
+  /// and at the next start.
+  private func delete(_ store: String?) {
+    change { book in
+      do { try book.forget(store) } catch {
+        Thread.sleep(forTimeInterval: 0.2)
+        try book.forget(store)
+      }
       return true
     }
   }
-  func clear() {
-    change {
-      try $0.forget()
-      return true
-    }
-  }
+
+  /// What was asked so far is with the Keychain.
+  func done() async { await last?.value }
 
   func tick(_ tick: Glance.Tick, of store: String) async -> Bool {
     await next { try $0.tick(tick, of: store) } ?? false
