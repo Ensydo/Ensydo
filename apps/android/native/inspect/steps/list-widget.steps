@@ -43,7 +43,8 @@ app home
 wait 1000
 shot added
 tap "~Groceries"
-wait 3000
+# Started anew (Android ended it above): its page, not the card it was left with.
+wait 8000
 shot list-opened
 app home
 wait 1000
@@ -102,7 +103,8 @@ wait 1000
 swipe 90%,50% 10%,50% 200
 wait 1500
 tap "~Empty list"
-wait 4000
+wait 5000
+shot second-opened
 tap more
 wait 1000
 tap list-menu-delete

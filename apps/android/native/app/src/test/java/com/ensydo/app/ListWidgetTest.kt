@@ -186,8 +186,8 @@ class ListWidgetTest {
         assertEquals(listOf("Fix the lamp"), lines(b))
         assertEquals(3, lines(a).count { !it.startsWith("[") })
         // Each header opens its own list, not the one drawn last.
-        assertEquals(OldIntents.Link("https://app.ensydo.com/l/shop"), OldIntents.take(started(drawn(a).findViewById(R.id.widget_header))))
-        assertEquals(OldIntents.Link("https://app.ensydo.com/l/home"), OldIntents.take(started(drawn(b).findViewById(R.id.widget_header))))
+        assertEquals(OldIntents.OpenList("shop"), OldIntents.take(started(drawn(a).findViewById(R.id.widget_header))))
+        assertEquals(OldIntents.OpenList("home"), OldIntents.take(started(drawn(b).findViewById(R.id.widget_header))))
         // One taken off the screen: what was kept for it goes, the other stays.
         off { WidgetPlaces.remove(c, intArrayOf(a)) }
         off { GlanceBook.saveLists(c, "anna", emptyMap(), whole = true) }
@@ -340,7 +340,7 @@ class ListWidgetTest {
         val open = Intent(c, WidgetAction::class.java).setAction(TodayWidget.OPEN).putExtra(OldIntents.PLACE, shop.text)
         val next = shadowOf(Robolectric.buildActivity(WidgetAction::class.java, open).create().get()).nextStartedActivity
         assertEquals(MainActivity::class.java.name, next.component?.className)
-        assertEquals(OldIntents.Link("https://app.ensydo.com/l/shop"), OldIntents.take(next))
+        assertEquals(OldIntents.OpenList("shop"), OldIntents.take(next))
     }
 
     @Test

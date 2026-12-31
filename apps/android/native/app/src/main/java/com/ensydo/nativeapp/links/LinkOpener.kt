@@ -96,6 +96,10 @@ class LinkOpener(
         return open(place, fresh)
     }
 
+    /** Opens list [list] by its ID (a widget's tap), as its own link does. */
+    // @feature:capture.list-widget
+    suspend fun openList(list: String, fresh: Boolean): Boolean = share(list, null, null)?.let { open(it, fresh) } ?: false
+
     /** The link to share of list [list], or of its task [task], on [server] (null: local data, the default server's). */
     suspend fun share(list: String, task: String?, server: String?): String? = withContext(Dispatchers.Default) {
         val input = JSONObject().put("list", list).put("task", task ?: JSONObject.NULL).put("server", server ?: JSONObject.NULL)

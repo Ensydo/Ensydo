@@ -17,9 +17,6 @@ data class GlancePlace(val kind: Kind, val list: String = "") {
     /** As it's kept and handed on: `today`, `list:<id>`. */
     val text: String get() = if (kind == Kind.List) "$LIST$list" else kind.key
 
-    /** Its page, as the app's links name it. */
-    val path: String get() = if (kind == Kind.List) "l/$list" else kind.key
-
     /** The day a task added into it starts when none was typed, as the app's own + gives it (the core's add.rs). */
     fun start(today: LocalDate = LocalDate.now()): String = when (kind) {
         Kind.Today -> today.toString()
