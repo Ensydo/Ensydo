@@ -42,6 +42,13 @@ export function refocusMoved(selector: string): () => void {
   document.addEventListener('pointerdown', stop, options);
   // (The same keys again: another move, or nothing.)
   document.addEventListener('keydown', (e) => moveDir(e) || e.key === 'Alt' || stop(), options);
+  // At once when it's moved, not a frame later: the next press (the key held) would go nowhere.
+  const moved = new MutationObserver(() => {
+    if (document.activeElement === document.body)
+      document.querySelector<HTMLElement>(selector)?.focus();
+  });
+  moved.observe(document.body, { childList: true, subtree: true });
+  controller.signal.addEventListener('abort', () => moved.disconnect());
   const look = () => {
     if (controller.signal.aborted) return;
     const el = document.querySelector<HTMLElement>(selector);
