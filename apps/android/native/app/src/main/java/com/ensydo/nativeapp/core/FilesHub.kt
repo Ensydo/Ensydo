@@ -44,9 +44,10 @@ data class Upload(
  * app ended first): kept on this device at [path] for [item], whose card offers to try again or
  * to save a copy to Downloads. [saved]: how its last save went (null: none yet). Or a file of the
  * person's own that isn't attached yet ([picked]): only a note of it is kept, [path] its ID.
+ * [imported]: an import's, which goes up by itself after the next sync (nobody taps thousands).
  */
 @Immutable
-data class KeptFile(val path: String, val item: String, val name: String, val saved: Boolean? = null, val picked: PickedNote? = null)
+data class KeptFile(val path: String, val item: String, val name: String, val saved: Boolean? = null, val picked: PickedNote? = null, val imported: Boolean = false)
 
 /** An attach that did what it was asked. */
 val FilesNote.Done.attached: Boolean get() = outcome == "attached" || outcome == "replaced"

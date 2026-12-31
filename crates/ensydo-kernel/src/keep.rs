@@ -9,7 +9,8 @@
 //! The zip is the shell's to unpack (the kernel does no IO). It sends each `.json` entry that
 //! looks like a note ([`is_note_text`]) as a file named by its place in the zip, and every other
 //! entry's name and size. An entry over [`MAX_NOTE_FILE`], or past [`MAX_FILES`] of text in all,
-//! isn't unpacked: it is sent as a name too, and counted here as too long.
+//! isn't unpacked: it is sent as a name too, and counted here as too long; one that can't be
+//! unpacked is as well, and counted as broken.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -37,6 +38,16 @@ const LINE_BYTES: usize = 160;
 /// The longest title that stays one, in UTF-16 units; the first line of a note without a title
 /// is cut to it.
 const MAX_TITLE: usize = 200;
+
+/// The most links Keep attached to one note that are read: it makes a few.
+const MAX_LINKS: usize = 200;
+
+/// How many notes can have the same file of the zip. Keep writes each its own; without an end, a
+/// small zip could fill a device with one big file on thousands of notes.
+const SAME_FILE: u32 = 10;
+
+/// Times from 2100 on are no note's, in microseconds.
+const TOO_LATE: u64 = 4_102_444_800_000_000;
 
 /// How many notes a row of what was left out names.
 const NAMES: usize = 3;
@@ -162,6 +173,9 @@ pub struct KeepLine {
 /// A file on a note.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeepPicture {
+    /// Which of the note's files it is, counted with the ones that can't come in: the same in
+    /// every import, whatever else of the note is there.
+    pub place: usize,
     /// Its place in the zip, as the shell sent it.
     pub entry: String,
     /// The name it gets.
@@ -327,12 +341,13 @@ fn objects<'a>(
         .filter_map(Value::as_object)
 }
 
-/// A time in microseconds, as a number or as digits; none for one that isn't after 1970.
+/// A time in microseconds, as a number or as digits; none for one that isn't after 1970, or is far
+/// in the future.
 fn micros(o: &Map<String, Value>, key: &str) -> Option<u64> {
     let v = o.get(key)?;
     v.as_u64()
         .or_else(|| v.as_str()?.parse().ok())
-        .filter(|n| *n > 0)
+        .filter(|n| (1..TOO_LATE).contains(n))
 }
 
 /// Whether Keep's HTML of a text has more than the plain text: bold, italic, struck or
@@ -367,7 +382,7 @@ fn is_formatted(html: &str) -> bool {
 fn link_lines(note: &Map<String, Value>, text: &str) -> Vec<String> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
-    for a in objects(note, "annotations") {
+    for a in objects(note, "annotations").take(MAX_LINKS) {
         let url = trim(text_of(a, "url"));
         let web = ["http://", "https://"].iter().any(|scheme| {
             url.get(..scheme.len())
@@ -471,9 +486,11 @@ struct Reader<'a> {
     max_file: Option<u64>,
     picture: &'a str,
     left: Tally,
+    /// How many notes have each file.
+    used: BTreeMap<&'a str, u32>,
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
     /// The note in a file; none (and why) when it stays out.
     fn note(&mut self, file: &KeepFile) -> Option<KeepNote> {
         let name = stem(&file.name);
@@ -495,6 +512,10 @@ impl Reader<'_> {
             })
             .filter(|l| !l.text.is_empty())
             .collect();
+        if text.len() > MAX_NOTE {
+            self.left.add(LeftWhy::TooLong, &name);
+            return None;
+        }
         let links = link_lines(&o, text);
         let own = text_of(&o, "title");
         let (mut title, body) = if one_line(own, 1).is_empty() && !lines.is_empty() {
@@ -601,9 +622,11 @@ impl Reader<'_> {
 
     fn pictures(&mut self, o: &Map<String, Value>, dir: &str, shown: &str) -> Vec<KeepPicture> {
         let mut seen = BTreeSet::new();
+        let mut taken: BTreeSet<&'a str> = BTreeSet::new();
         let mut out = Vec::new();
         for a in objects(o, "attachments") {
             let path = text_of(a, "filePath");
+            let place = seen.len();
             if path.is_empty() || !seen.insert(path) {
                 continue;
             }
@@ -619,6 +642,16 @@ impl Reader<'_> {
                 self.left.add(LeftWhy::FileTooBig, shown);
                 continue;
             }
+            // The same file under another path.
+            if !taken.insert(&entry.name) {
+                continue;
+            }
+            let used = self.used.entry(&entry.name).or_default();
+            if *used == SAME_FILE {
+                self.left.add(LeftWhy::FileMissing, shown);
+                continue;
+            }
+            *used += 1;
             let name = one_line(base_name(&entry.name), MAX_TITLE);
             // The name's ending says the type; the file's own word only where it is a medium.
             let kind = match type_by_name(&name) {
@@ -628,6 +661,7 @@ impl Reader<'_> {
                 known => known,
             };
             out.push(KeepPicture {
+                place,
                 entry: entry.name.clone(),
                 kind: kind.to_owned(),
                 name,
@@ -655,6 +689,7 @@ pub fn read(input: &KeepInput) -> Option<KeepRead> {
         max_file: input.max_file_bytes,
         picture: &input.words.picture,
         left: Tally::default(),
+        used: BTreeMap::new(),
     };
     let mut notes: Vec<KeepNote> = Vec::new();
     let mut folders = BTreeSet::new();
@@ -674,7 +709,15 @@ pub fn read(input: &KeepInput) -> Option<KeepRead> {
         if json.is_some_and(|end| end.eq_ignore_ascii_case(".json"))
             && folders.contains(folder(&e.name))
         {
-            reader.left.add(LeftWhy::TooLong, &stem(&e.name));
+            // One that fits wasn't unpacked because it can't be (broken, encrypted).
+            let fits = e.size.is_some_and(|n| n <= MAX_NOTE_FILE as u64)
+                && total < MAX_FILES - MAX_NOTE_FILE;
+            let why = if fits {
+                LeftWhy::Broken
+            } else {
+                LeftWhy::TooLong
+            };
+            reader.left.add(why, &stem(&e.name));
         }
     }
     let left: Vec<Left> = reader.left.0.into_values().collect();

@@ -130,7 +130,8 @@ export async function attachImported(
       sending.add(key);
       try {
         const file = await open();
-        if (!file) throw new Error('unreadable');
+        // (Another account's data is open by now: it isn't kept there.)
+        if (!file || app.engine !== engine) throw new Error('unreadable');
         await write(key, { w: { owner, addedAt }, file });
         void deliver(engine, key, { batch });
       } catch {

@@ -40,7 +40,7 @@ class KeepTakeout private constructor(
     /** What the core's `import_keep` reader and `keep` event take. */
     fun input(words: KeepWords): JSONObject = JSONObject()
         .put("files", JSONArray(files.map { JSONObject().put("name", it.name).put("text", it.text) }))
-        .put("entries", JSONArray(places.map { (name, p) -> JSONObject().put("name", name).put("size", p.entry.size.toLong()) }))
+        .put("entries", JSONArray(places.map { (name, p) -> JSONObject().put("name", name).put("size", p.entry.size.coerceAtMost(Long.MAX_VALUE.toULong()).toLong()) }))
         .put("words", JSONObject().put("list", words.list).put("archive", words.archive).put("picture", words.picture))
         .put("maxFileBytes", MAX_FILE)
 
@@ -75,20 +75,22 @@ class KeepTakeout private constructor(
                 files += FileText(name, text)
                 return true
             }
-            for (f in picked) {
+            fun read(f: PickedPlaces) {
                 try {
                     val channel = f.open()
                     if (!isZip(channel)) {
                         val size = channel.size()
                         val text = channel.use { if (isJson(f.name) && size <= MAX_NOTE) text(it, size) else null }
                         if (text == null || !take(f.name, text, size)) unread += f.name
-                        continue
+                        return
                     }
                     val zip = BigZip(channel).also { zips += it }
                     for (entry in zip.files()) {
                         val size = entry.size.toLong()
-                        if (isJson(entry.name) && size in 0..MAX_NOTE && unpacked + size <= maxUnpacked) {
-                            unpacked += size
+                        // What's read of the zip counts too: a small note can claim gigabytes of packed bytes.
+                        val cost = size + entry.packed.toLong()
+                        if (isJson(entry.name) && size in 0..MAX_NOTE && cost in 0..maxUnpacked - unpacked) {
+                            unpacked += cost
                             val text = zip.read(entry, MAX_NOTE)?.toString(Charsets.UTF_8)
                             // Another product's file is none of the import's; a note past the limit is named by the core.
                             if (text != null && (take(entry.name, text, size) || !rust { isKeepNote(text) })) continue
@@ -97,7 +99,16 @@ class KeepTakeout private constructor(
                     }
                 } catch (_: IOException) {
                     unread += f.name
+                } catch (_: SecurityException) {
+                    // The app it was picked from takes it back.
+                    unread += f.name
                 }
+            }
+            try {
+                picked.forEach(::read)
+            } catch (e: Throwable) {
+                zips.forEach { runCatching { it.close() } }
+                throw e
             }
             return KeepTakeout(files, places, zips, unread)
         }
