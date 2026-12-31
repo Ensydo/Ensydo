@@ -124,9 +124,7 @@ object QuickAdds {
             if (!MoveGate.settled(c)) return Kept.Moving
             val session = keys.session() ?: return Kept.SignedOut
             if (held || session.local && !ReminderActions.ownStore(keys, session)) return Kept.Failed
-            val event = event(id, title, body, link, at)
-            if (list.isNotEmpty()) event.put("list", list)
-            if (start.isNotEmpty()) event.put("orStart", start)
+            val event = event(id, title, body, link, at, list, start)
             val sealed = Vault.seal(JSONObject().put("user", session.userId).put("event", event).toString(), first = false)
             // In one commit with the one it was offered as ([offer]), if it was: it's there once.
             if (prefs(c).edit().putString(id, sealed).remove(HELD + id).commit()) Kept.Kept else Kept.Failed
@@ -142,10 +140,10 @@ object QuickAdds {
      * move), and nobody's until the move is over ([claim]). Without that key nothing is kept.
      */
     @Synchronized
-    private fun hold(c: Context, id: String, title: String, body: String, link: String, at: Long): Kept {
+    private fun hold(c: Context, id: String, title: String, body: String, link: String, at: Long, list: String, start: String): Kept {
         OffMain.check("QuickAdds.hold")
         return try {
-            val sealed = Vault.seal(JSONObject().put("event", event(id, title, body, link, at)).toString(), first = false)
+            val sealed = Vault.seal(JSONObject().put("event", event(id, title, body, link, at, list, start)).toString(), first = false)
             if (prefs(c).edit().putString(HELD + id, sealed).commit()) Kept.Later else Kept.Moving
         } catch (e: Exception) {
             Log.w(TAG, "a quick add couldn't be kept during the move: ${e::class.simpleName}")
@@ -273,10 +271,12 @@ object QuickAdds {
     fun restarted() = later.clear()
 
     /** The core's event of a task typed [at]. */
-    private fun event(id: String, title: String, body: String, link: String, at: Long): JSONObject {
+    private fun event(id: String, title: String, body: String, link: String, at: Long, list: String, start: String): JSONObject {
         val event = AppViewModel.event("add", "quick").put("now", at).put("typed", at).put("id", id).put("title", title)
         if (body.isNotEmpty()) event.put("body", body)
         if (link.isNotEmpty()) event.put("link", link)
+        if (list.isNotEmpty()) event.put("list", list)
+        if (start.isNotEmpty()) event.put("orStart", start)
         return event
     }
 
@@ -430,7 +430,7 @@ object QuickAdds {
         val app = c.applicationContext
         val at = System.currentTimeMillis()
         keeper.execute {
-            val kept = add(app, title, body, link, at, id, list, start).let { if (it == Kept.Moving) hold(app, id, title, body, link, at) else it }
+            val kept = add(app, title, body, link, at, id, list, start).let { if (it == Kept.Moving) hold(app, id, title, body, link, at, list, start) else it }
             then(kept)
             // (The move may have ended while it was being held, and looked for it already.)
             if (kept == Kept.Kept || kept == Kept.Later && MoveGate.settled(app)) write(app)
