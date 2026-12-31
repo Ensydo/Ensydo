@@ -45,6 +45,7 @@ class WhenPanelTest : NotesComposeTest() {
     private val panel = WhenPanel()
     private val sent = mutableListOf<WhenEdit>()
     private var more = 0
+    private var tight = 0
     private lateinit var view: View
     private var model by mutableStateOf(WhenModel.parse(JSONObject(emptyCard)))
 
@@ -76,7 +77,7 @@ class WhenPanelTest : NotesComposeTest() {
                         backOff = panel.open,
                         onWhen = { panel.show() },
                     )
-                    WhenPanelLayer(panel, room = null, model, onEdit = { sent += it }, read = { WhenReading.parse(SOMEDAY) }, onMore = { more++ })
+                    WhenPanelLayer(panel, room = null, model, onEdit = { sent += it }, read = { WhenReading.parse(SOMEDAY) }, onMore = { more++ }, onTight = { tight++ })
                 }
             }
         }
@@ -182,6 +183,25 @@ class WhenPanelTest : NotesComposeTest() {
         assertFalse("large text", panel.fits(3f, 2f))
         keyboard(1700)
         assertFalse("a low window", panel.fits(3f, 1f))
+    }
+
+    /** Turned or split while it's open: what's left over the keyboard is too low for it. */
+    @Test
+    fun itGivesWayToTheSheetWhenItNoLongerFits() {
+        show()
+        open()
+        keyboard(1000)
+        assertTrue("a taller keyboard it still fits over", there())
+        keyboard(2200)
+        assertFalse(there())
+        assertEquals(1, tight)
+        assertEquals(0, more)
+        rule.onNodeWithTag("new-task-input").assertIsNotFocused()
+        // It isn't held against it the next time.
+        keyboard(KEYBOARD)
+        rule.onNodeWithTag("new-task-input").performClick()
+        open()
+        assertEquals(1, tight)
     }
 
     private fun capture(name: String) {
