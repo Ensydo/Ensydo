@@ -1182,6 +1182,18 @@ pub mod record_ids {
     pub fn profile_key(id_key: &[u8], space_id: &str) -> Result<String, KeyError> {
         keyed_id(id_key, "ensydo profile key record", space_id)
     }
+    /// A shopping list's section for a group of the shop, the `round`th time the list is one: the
+    /// same on every member's device (MwduwHc4). `id_key`: the list's.
+    ///
+    /// # Errors
+    /// As [`agent`].
+    pub fn shopping_section(id_key: &[u8], group: &str, round: u64) -> Result<String, KeyError> {
+        keyed_id(
+            id_key,
+            "ensydo shopping section record",
+            &format!("{group}:{round}"),
+        )
+    }
     /// `settingsRecordId`.
     ///
     /// # Errors

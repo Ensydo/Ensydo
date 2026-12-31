@@ -55,6 +55,7 @@ impl Lists {
                 me: Some(engine.personal_space()),
                 watched: &watched,
                 owners: &ListOwners::of(&spaces),
+                german: false,
             },
         );
         Ok(Self { view, spaces })

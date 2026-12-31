@@ -175,6 +175,7 @@ fn a_change_costs_the_same_at_2k_and_20k_tasks() {
         me: Some("me"),
         watched: &watched,
         owners: &ListOwners::default(),
+        german: false,
     };
     let mut small = builder(2_000, &options);
     let mut large = builder(20_000, &options);
@@ -252,6 +253,7 @@ fn a_change_by_account_size() {
         me: Some("me"),
         watched: &watched,
         owners: &ListOwners::default(),
+        german: false,
     };
     for n in perf::sizes(&[2_000, 20_000]) {
         let mut b = builder(n, &options);

@@ -966,6 +966,7 @@ impl Screens {
             me: cx.me.as_deref().or(guess.as_deref()),
             watched: &watched,
             owners: &ListOwners::of(&self.spaces),
+            german: cx.language.is_german(),
         });
         #[cfg(feature = "markdown")]
         title_links::follow(

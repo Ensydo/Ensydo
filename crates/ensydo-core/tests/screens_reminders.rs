@@ -42,6 +42,7 @@ fn view(fx: &Value, records: &[Record]) -> ViewData {
             me: fx["me"].as_str(),
             watched: &watched,
             owners: &ListOwners::default(),
+            german: false,
         },
     )
 }
