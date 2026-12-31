@@ -1,0 +1,85 @@
+import EnsydoGlance
+import Foundation
+
+/// Works out what the list widgets on the home screen show, while a profile is open: a screen of the
+/// core's for each place one is of, and the lists there are to choose from.
+// @feature:capture.list-widget
+@MainActor
+final class PlacedLists {
+  private let glancing: Glancing
+  private let hub: ScreenHub
+  private var store: String?
+  /// As iOS last told the app; nil before that.
+  private var told: Set<GlancePlace>?
+  private var running: [GlancePlace: (screen: ScreenModel<GlanceList>, task: Task<Void, Never>)] =
+    [:]
+  private var knowing: Task<Void, Never>?
+  private var offering: Task<Void, Never>?
+
+  init(_ glancing: Glancing, _ hub: ScreenHub) {
+    self.glancing = glancing
+    self.hub = hub
+  }
+
+  func open(_ store: String) {
+    close()
+    self.store = store
+    let offers = ScreenModel<GlancePlaces>(.glancePlaces, hub)
+    offers.onModel = { [glancing] in glancing.offer($0, of: store) }
+    offering = Task { await offers.run() }
+    if let told {
+      show(told)
+    } else {
+      knowing = Task {
+        let known = await glancing.placed(of: store)
+        // Not over what iOS told meanwhile.
+        if self.store == store, told == nil { known.forEach(run) }
+      }
+    }
+  }
+
+  func close() {
+    store = nil
+    knowing?.cancel()
+    offering?.cancel()
+    (knowing, offering) = (nil, nil)
+    for one in running.values { one.task.cancel() }
+    running = [:]
+  }
+
+  /// Exactly these.
+  func show(_ places: Set<GlancePlace>) {
+    told = places
+    guard let store else { return }
+    for (place, one) in running where !places.contains(place) {
+      one.task.cancel()
+      running[place] = nil
+    }
+    glancing.only(places, of: store)
+    places.forEach(run)
+  }
+
+  func add(_ place: GlancePlace) {
+    told?.insert(place)
+    run(place)
+  }
+
+  private func run(_ place: GlancePlace) {
+    guard let store, running[place] == nil else { return }
+    let screen = ScreenModel<GlanceList>(.glanceList(place), hub)
+    screen.onModel = { [glancing] in glancing.show($0, at: place, of: store) }
+    screen.onMissing = { [glancing] in glancing.show(nil, at: place, of: store) }
+    running[place] = (screen, Task { await screen.run() })
+  }
+
+  /// Each has what was sent to the core before, or shows its first.
+  func written() async {
+    await knowing?.value
+    for one in running.values {
+      while case .loading = one.screen.shown, !one.task.isCancelled {
+        try? await Task.sleep(for: .milliseconds(10))
+      }
+      if !one.task.isCancelled { await one.screen.written() }
+    }
+  }
+}

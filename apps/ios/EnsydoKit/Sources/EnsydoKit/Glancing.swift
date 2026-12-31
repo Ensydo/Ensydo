@@ -1,14 +1,14 @@
 import EnsydoGlance
 import Foundation
 
-/// Keeps what the Today widget shows (`GlanceBook`) in step with the open profile. The Keychain is
+/// Keeps what the widgets show (`GlanceBook`) in step with the open profile. The Keychain is
 /// asked off the main thread, one thing after the other.
 // @feature:capture.today-widget
 @MainActor
 final class Glancing {
   private let book: GlanceBook
   private var last: Task<Void, Never>?
-  /// The widget has something else to show.
+  /// A widget has something else to show.
   var changed: (() -> Void)?
 
   init(_ keys: any KeyStore) { book = GlanceBook(keys) }
@@ -21,6 +21,27 @@ final class Glancing {
     }
   }
   func show(_ glance: Glance, of store: String) { change { try $0.keep(glance, of: store) } }
+  /// Nil: the list of that place is gone.
+  func show(_ list: GlanceList?, at place: GlancePlace, of store: String) {
+    change { try $0.keep(list, at: place, of: store) }
+  }
+  /// The lists to choose from: nothing on the home screen says them.
+  func offer(_ places: GlancePlaces, of store: String) {
+    change {
+      try $0.keep(places, of: store)
+      return false
+    }
+  }
+  /// Only these places are on the home screen.
+  func only(_ places: Set<GlancePlace>, of store: String) {
+    change {
+      try $0.only(places, of: store)
+      return false
+    }
+  }
+  func placed(of store: String) async -> Set<GlancePlace> {
+    await next(false) { try $0.placed(of: store) } ?? []
+  }
   func forget(_ store: String) { delete(store) }
   func clear() { delete(nil) }
 
@@ -80,13 +101,13 @@ final class Glancing {
 }
 
 extension Session {
-  /// Told when the Today widget has something else to show.
+  /// Told when a widget has something else to show.
   public var onGlance: (() -> Void)? {
     get { glancing?.changed }
     set { glancing?.changed = newValue }
   }
 
-  /// A box in the Today widget, which may be what started the app: kept first, so that the row is
+  /// A box in a widget, which may be what started the app: kept first, so that the row is
   /// gone whatever happens to the app, then written as a reminder's Done is. `store`: whose row it
   /// was.
   // @feature:capture.today-widget
@@ -96,6 +117,30 @@ extension Session {
     await writeTicks()
     // The app is stopped again right after this.
     await settled()
+  }
+
+  /// The places the list widgets on the home screen are of, as iOS tells the app. Until then it's
+  /// those they were of last.
+  // @feature:capture.list-widget
+  public func glance(at places: Set<GlancePlace>) { placed?.show(places) }
+
+  /// A widget just put on `place`, which the app knows nothing of yet: works out what it shows.
+  // @feature:capture.list-widget
+  public func fill(_ place: GlancePlace, of store: String) async {
+    await start()
+    guard phase == .open, kept?.store == store, let glancing, let placed else { return }
+    placed.add(place)
+    // iOS stops the app again right after this.
+    await briefly(.seconds(10)) {
+      await placed.written()
+      await glancing.done()
+    }
+  }
+
+  /// Whether a widget of `store`'s may open or add to `place`: that store is the open one. A list
+  /// that's gone by then has no page.
+  public func shows(_ place: GlancePlace, of store: String) -> Bool {
+    phase == .open && kept?.store == store
   }
 
   /// Whether the widget may open the task `id` it showed for `store`: that store is the open one, and

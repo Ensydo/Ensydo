@@ -35,16 +35,21 @@ public struct Glance: Hashable, Sendable, Codable {
     public let due: DateFact?
     /// It's from an earlier day.
     public let late: Bool
+    /// `due`'s time alone is said: where the row stands says the day already.
+    public let timeOnly: Bool
     public var id: Tick { done }
 
+    /// `timeOnly` nil: as on Today, where only one that's late says its day.
     public init(
-      done: Tick, title: String, priority: Int = 0, due: DateFact? = nil, late: Bool = false
+      done: Tick, title: String, priority: Int = 0, due: DateFact? = nil, late: Bool = false,
+      timeOnly: Bool? = nil
     ) {
       self.done = done
       self.title = title
       self.priority = priority
       self.due = due
       self.late = late
+      self.timeOnly = timeOnly ?? !late
     }
   }
 
@@ -77,9 +82,13 @@ public struct Glance: Hashable, Sendable, Codable {
   /// When it's to be drawn anew by itself: now, as each of its coming days begins, and once its
   /// last is over.
   public func starts(from now: Date, in calendar: Calendar) -> [Date] {
+    Self.starts(of: dates, from: now, in: calendar)
+  }
+
+  static func starts(of dates: [String], from now: Date, in calendar: Calendar) -> [Date] {
     var days = Calendar(identifier: .gregorian)
     days.timeZone = calendar.timeZone
-    let today = Self.day(of: now, in: calendar)
+    let today = day(of: now, in: calendar)
     let coming = dates.filter { $0 > today }.compactMap { iso -> Date? in
       let p = iso.split(separator: "-").compactMap { Int($0) }
       guard p.count == 3 else { return nil }
@@ -113,7 +122,7 @@ public struct Glance: Hashable, Sendable, Codable {
   }
 }
 
-/// What the app leaves for the widget: one entry in the Keychain, for it holds titles, in an access
+/// What the app leaves for its widgets: one entry in the Keychain, for it holds titles, in an access
 /// group of the two (never the app's own, which has the keys). The app writes it, the widget only
 /// reads: a tick runs in the app.
 public struct GlanceBook: Sendable {
@@ -121,8 +130,14 @@ public struct GlanceBook: Sendable {
     /// Whose they are.
     let store: String
     var glance: Glance?
-    /// Ticked off in the widget and not written by the core yet.
+    /// Ticked off in a widget and not written by the core yet.
     var ticks: [Glance.Tick] = []
+    /// What the list widgets on the home screen show, by their places' ids.
+    var lists: [String: GlanceList]?
+    /// Those whose list is gone: deleted, archived or not shared any more.
+    var gone: Set<String>?
+    /// The lists such a widget can be put on.
+    var places: GlancePlaces?
   }
 
   static let name = "today"
@@ -176,7 +191,7 @@ public struct GlanceBook: Sendable {
     return true
   }
 
-  /// Ticked off in the widget. False when `store`, whose row it was, isn't the open one any more: a
+  /// Ticked off in a widget. False when `store`, whose row it was, isn't the open one any more: a
   /// widget drawn before may still be on screen.
   public func tick(_ tick: Glance.Tick, of store: String) throws -> Bool {
     guard var kept = try read(), kept.store == store else { return false }
@@ -199,6 +214,7 @@ public struct GlanceBook: Sendable {
     guard var kept = try read(), kept.store == store else { return }
     kept.ticks.removeAll { $0 == tick }
     kept.glance = kept.glance?.without([tick])
+    kept.lists = kept.lists?.mapValues { $0.without([tick]) }
     try write(kept)
   }
 
