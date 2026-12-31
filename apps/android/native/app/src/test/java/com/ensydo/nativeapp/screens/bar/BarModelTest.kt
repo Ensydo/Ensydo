@@ -5,6 +5,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import com.ensydo.nativeapp.core.ScreenSource
 import org.json.JSONArray
 import org.json.JSONObject
@@ -119,6 +120,33 @@ class BarModelTest {
         assertEquals(listOf("today", "garden"), store.recent)
         assertEquals("today", JSONObject(source.keys.last()).getString("current"))
         assertEquals("the favourites stay", listOf("trip"), store.favourites)
+    }
+
+    /** The place shown while the stored ones are still being read stays the newest: the read's own word doesn't put the one before it on top again. */
+    // @feature:views.phone-bar
+    @Test
+    fun aPlaceShownAsTheStoredOnesArriveStaysTheNewest() {
+        val rounds = List(3_000) { n ->
+            val read = java.util.concurrent.CountDownLatch(1)
+            // (Already first among the stored ones, too: then nothing changes as it's shown.)
+            val kept = BarStore.Memory(recent = if (n % 2 == 0) emptyList() else listOf("today", "garden"))
+            val store = object : BarStore by kept {
+                override fun loadRecent() = kept.recent.also { read.countDown() }
+            }
+            val source = Fake()
+            val vm = BarViewModel(source, store)
+            vm.shown("garden")
+            assertTrue("round $n: read", read.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            repeat(n % 200) { Thread.onSpinWait() }
+            vm.shown("today")
+            val newest = { source.keys.lastOrNull()?.let { JSONObject(it).optJSONArray("recent")?.optString(0) } to kept.recent.firstOrNull() }
+            runBlocking { withTimeoutOrNull(5_000) { while (newest() != "today" to "today") delay(1) } }
+            newest to kept
+        }
+        // Every round has come to rest by now.
+        rounds.forEachIndexed { n, (newest, kept) -> assertEquals("round $n: shown and stored", "today" to "today", newest()) }
+        // And the stored ones are all still there.
+        rounds.forEachIndexed { n, (_, kept) -> if (n % 2 == 1) assertEquals("round $n: stored", listOf("today", "garden"), kept.recent) }
     }
 
     @Test
