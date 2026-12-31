@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+  import FoundationNetworking
+#endif
 import Testing
 
 @testable import EnsydoKit
@@ -167,17 +170,186 @@ struct MailedCodeTests {
     try await wait("the task on the new device") { card.shown.model?.row.title == "Before the move" }
   }
 
+  /// The link in the newest mail after the first `known`. The core takes only https ones, and the
+  /// tests' server has none.
+  private func link(after known: Int = 1) async throws -> PasswordReset {
+    let text = try await mail(to: email, after: known)
+    let url = try #require(text.firstMatch(of: /http:\/\/localhost:8082\/\S+/)).output
+    let read = try #require(PasswordReset(text: "https" + url.dropFirst(4)))
+    #expect(read.email == email)
+    return PasswordReset(server: try #require(server), email: read.email, token: read.token)
+  }
+
+  private func lists(_ s: Session) -> [String] {
+    s.browse.shown.model?.areas.flatMap(\.lists).map(\.id) ?? []
+  }
+
+  /// The server ends the device's login, as when it was logged out from another one.
+  private func end(_ device: Device, _ s: Session) async throws {
+    let profile = try JSON(text: String(decoding: #require(device.keys.read("profile")), as: UTF8.self))
+    var request = URLRequest(url: try #require(server).appendingPathComponent("api/auth/logout"))
+    request.httpMethod = "POST"
+    request.setValue("Bearer \(try #require(profile["token"]?.string))", forHTTPHeaderField: "authorization")
+    _ = try await URLSession.shared.data(for: request)
+    #expect(await !s.sync())
+    try #require(s.sessionEnded)
+  }
+
+  private let next = "another long 1 of these"
+
   // @feature:account.forgot-password
-  @Test func aForgottenPasswordGetsALink() async throws {
+  // @feature:account.reset-recovery-key
+  @Test func theRecoveryKeyKeepsTheTasksOverAReset() async throws {
     let server = try #require(server)
-    let s = try await signedUp(Device())
-    s.close()
+    let one = try await signedUp(Device())
+    let key = try #require(one.newRecoveryKey)
+    let list = try #require(await one.createList("Stays"))
+    #expect(await one.sync())
+    one.close()
+
     let phone = await Device().session()
     #expect(await phone.forgotPassword(server: server, email: email) == nil)
-    let text = try await mail(to: email, after: 1)
-    #expect(text.contains("http://localhost:8082/"), "no link in: \(text)")
     // The same answer for an address without an account: it isn't told whether there is one.
     #expect(await phone.forgotPassword(server: server, email: "nobody-\(email)") == nil)
     #expect(phone.phase == .welcome)
+    let link = try await link()
+    #expect(!"\(link) \(String(reflecting: link))".contains(link.token))
+
+    let check = try await phone.checkReset(link).get()
+    #expect(check == ResetCheck(hasData: true, passkeys: false, twoStep: false, step: .key))
+    #expect(
+      await phone.checkReset(link, recoveryKey: "not a key")
+        == .failure(ResetProblem(code: "malformed_recovery_key", step: .key)))
+    #expect(
+      await phone.checkReset(link, recoveryKey: String(repeating: "A", count: 32))
+        == .failure(ResetProblem(code: "wrong_recovery_key", step: .key)))
+    #expect(try await phone.checkReset(link, recoveryKey: key).get().step == .password)
+    // Nothing is set without the key, nor with a password that's too short.
+    #expect(
+      await phone.resetPassword(link, to: next, .nothingToOpen)
+        == ResetProblem(code: "keys_required", step: .key))
+    #expect(
+      await phone.resetPassword(link, to: "short", .recoveryKey(key))
+        == ResetProblem(code: "password_too_short", step: nil))
+    #expect(phone.phase == .welcome)
+    #expect(await phone.resetPassword(link, to: next, .recoveryKey(key)) == nil)
+    #expect(phone.phase == .open)
+    #expect(phone.newRecoveryKey == nil)
+    #expect(phone.revoked == nil)
+    #expect(await phone.sync())
+    try await wait("the list from before") { lists(phone) == [list] }
+
+    // Used: it sets no other password, and the new one is the one that works.
+    let third = await Device().session()
+    #expect(await third.checkReset(link) == .failure(ResetProblem(code: "invalid_token", step: .forgot)))
+    #expect(!third.loginWaits)
+    #expect(
+      await third.signIn(server: server, email: email, password: password)
+        == .failed("invalid_credentials"))
+    #expect(await third.signIn(server: server, email: email, password: next) == .signedIn)
+    #expect(await third.sync())
+    try await wait("the list with the new password") { lists(third) == [list] }
+  }
+
+  // @feature:account.start-over
+  @Test func withoutTheRecoveryKeyTheAccountStartsOver() async throws {
+    let server = try #require(server)
+    let device = Device()
+    let phone = try await signedUp(device)
+    let old = try #require(phone.newRecoveryKey)
+    #expect(await phone.createList("Goes") != nil)
+    #expect(await phone.sync())
+    // Its login ended with a change the server never got: that goes with the rest.
+    try await end(device, phone)
+    #expect(await phone.createList("Goes unsynced") != nil)
+    #expect(await phone.logInAgain())
+    let stale = try #require(device.files.first { $0.hasSuffix(".db") })
+
+    #expect(await phone.forgotPassword(server: server, email: email) == nil)
+    let link = try await link()
+    #expect(try await phone.checkReset(link).get().step == .key)
+    #expect(
+      await phone.resetPassword(link, to: "short", .startOver)
+        == ResetProblem(code: "password_too_short", step: nil))
+    // Not deleted before the server took it.
+    #expect(phone.loginEnded?.email == email)
+    #expect(device.files.contains(stale))
+    #expect(await phone.resetPassword(link, to: next, .startOver) == nil)
+    #expect(phone.phase == .open)
+    #expect(phone.loginEnded == nil)
+    #expect(!device.files.contains(stale))
+    let key = try #require(phone.newRecoveryKey)
+    #expect(key != old)
+    #expect(phone.recoveryUnsaved)
+    #expect(await phone.sync())
+    #expect(lists(phone).isEmpty)
+    #expect(await phone.checkRecoveryKey(old) == .success(false))
+    #expect(await phone.checkRecoveryKey(key) == .success(true))
+    let list = try #require(await phone.createList("New"))
+    #expect(await phone.sync())
+    let other = await Device().session()
+    #expect(await other.signIn(server: server, email: email, password: next) == .signedIn)
+    #expect(await other.sync())
+    try await wait("only the new list") { lists(other) == [list] }
+  }
+
+  /// A login that ended on this phone waits with a change of its own: the reset brings it along.
+  // @feature:account.reset-recovery-key
+  @Test func aResetKeepsWhatThisPhoneHadNotSynced() async throws {
+    let server = try #require(server)
+    let device = Device()
+    let phone = try await signedUp(device)
+    let key = try #require(phone.newRecoveryKey)
+    try await end(device, phone)
+    let list = try #require(await phone.createList("Never synced"))
+    #expect(await phone.logInAgain())
+    #expect(await phone.forgotPassword(server: server, email: email) == nil)
+    let link = try await link()
+    #expect(try await phone.checkReset(link).get().step == .key)
+    // Given up on halfway, it waits on.
+    await phone.cancelSignIn()
+    #expect(phone.loginEnded?.email == email)
+    #expect(await phone.resetPassword(link, to: next, .recoveryKey(key)) == nil)
+    #expect(phone.loginEnded == nil)
+    try await wait("the list the server never got") { lists(phone) == [list] }
+    #expect(await phone.sync())
+    let other = await Device().session()
+    #expect(await other.signIn(server: server, email: email, password: next) == .signedIn)
+    #expect(await other.sync())
+    try await wait("the list elsewhere") { lists(other) == [list] }
+  }
+
+  // @feature:account.forgot-password
+  @Test func aResetAsksForTheSecondStepToo() async throws {
+    let server = try #require(server)
+    let one = try await signedUp(Device())
+    let key = try #require(one.newRecoveryKey)
+    let secret = try await one.startTwoStep().get().secret
+    let now = Int64(Date.now.timeIntervalSince1970) / 30
+    let codes = try await one.confirmTwoStep(code: try AccountTests.totp(secret, now)).get()
+    let phone = await Device().session()
+    #expect(await phone.forgotPassword(server: server, email: email) == nil)
+    // The second mail says that two-step sign-in was turned on.
+    let link = try await link(after: 2)
+    #expect(try await phone.checkReset(link).get() == ResetCheck(hasData: true, passkeys: false, twoStep: true, step: .key))
+    #expect(try await phone.checkReset(link, recoveryKey: key).get().step == .code)
+    #expect(
+      await phone.resetPassword(link, to: next, .recoveryKey(key))
+        == ResetProblem(code: "code_required", step: .code))
+    #expect(
+      await phone.resetPassword(link, to: next, .recoveryKey(key), code: "000 000")
+        == ResetProblem(code: "wrong_code", step: nil))
+    let backup = try #require(codes.first)
+    #expect(await phone.resetPassword(link, to: next, .recoveryKey(key), code: backup) == nil)
+    #expect(phone.phase == .open)
+  }
+
+  @Test func aResetLinkIsFoundInWhatWasPasted() throws {
+    let url = "https://tasks.example.com/reset-password#token=abc&email=ana%40example.com"
+    let link = try #require(PasswordReset(text: "Set a new password:\n\(url)\nIt works once."))
+    #expect(link.server == URL(string: "https://tasks.example.com"))
+    #expect(link.email == "ana@example.com")
+    #expect(PasswordReset(text: "https://tasks.example.com/join#token=abc") == nil)
+    #expect(PasswordReset(text: "") == nil)
   }
 }
