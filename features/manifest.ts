@@ -46,19 +46,21 @@ export const FEATURES: Feature[] = [
   { id: 'account.login', title: 'Log in with email and password (password also unlocks the data)', web: 'done', android: 'done', ios: 'done' },
   { id: 'account.login-other-server', title: 'Log in to a self-hosted server by entering its address', web: 'done', android: 'done', ios: 'done' },
   // Android: Credential Manager; the server's assetlinks.json names com.ensydo.nativeapp for get_login_creds.
-  { id: 'account.login-passkey', title: 'Log in with a passkey (fingerprint, face or screen lock)', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
+  // iOS: built, but not shown until the app is signed for the server's domain (paid Apple account).
+  { id: 'account.login-passkey', title: 'Log in with a passkey (fingerprint, face or screen lock)', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.login-two-step', title: 'Enter the authenticator code (or a backup code) when two-factor is on', web: 'done', android: 'done', ios: 'done' },
   { id: 'account.logout', title: 'Log out; the local copy of the data on the device is removed', web: 'done', android: 'done', ios: 'done' },
   { id: 'account.logout-others', title: 'See the devices signed in and log out one or all other devices', web: 'done', android: 'done', ios: 'done' },
   { id: 'account.menu', title: 'Account menu with sync status, Sync now, theme switch, Get the apps, Help, Log out', web: 'done', android: 'done', ios: 'done' },
-  { id: 'account.passkeys', title: 'Add, list and remove passkeys; choose whether a passkey also unlocks', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
+  // iOS: they're listed and removed; adding one waits for the same.
+  { id: 'account.passkeys', title: 'Add, list and remove passkeys; choose whether a passkey also unlocks', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.privacy-note', title: 'Read what the server can and cannot see (privacy note at sign-up, login and Settings)', web: 'done', android: 'done', ios: 'done' },
   // Android: no profile in local mode (no account), where the web makes one: with no server, nobody sees it; signing in for sync makes it after the first sync.
   { id: 'account.profile', title: 'Edit my profile name, picture or letters, and colour shown to people I share with', web: 'done', android: 'done', ios: 'done' },
   { id: 'account.reauth', title: 'Asked again for the password or a passkey before sensitive changes', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   // Elsewhere a log-in and a log-out do it; on iOS the start screen offers it when a login ended.
   { id: 'account.remove-ended', title: 'Take the data of an account whose login ended off this device without logging in again', web: 'gap:K5EMCfye', android: 'gap:K5EMCfye', ios: 'done' },
-  // iOS: with the recovery key only; a passkey needs the paid Apple account.
+  // iOS: with the recovery key; a passkey waits for the paid Apple account.
   { id: 'account.reset-recovery-key', title: 'After a reset, unlock the data with the recovery key or a passkey', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.safety-code', title: 'See my safety code so people I share with can verify it is me', web: 'done', android: 'done', ios: 'done' },
   { id: 'account.sign-up', title: 'Create an account with email and password, confirmed by a 6-digit code emailed to you', web: 'done', android: 'done', ios: 'done' },
@@ -71,7 +73,7 @@ export const FEATURES: Feature[] = [
   // Android: the recovery step shows the code and link; an unlocked phone takes it through the App Link (app.ensydo.com) or Settings › Account › New device (a photo the camera app takes, or the pasted link; any server, only the one it's signed in to).
   { id: 'account.unlock-other-device', title: 'Unlock a new device by scanning a QR code or opening a link on an unlocked device', web: 'done', android: 'done', ios: 'done' },
   // Android has no screen to unlock the data (a locked device is signed out; settings.app-lock only covers the screen): "Log in with a passkey" unlocks with its PRF output.
-  { id: 'account.unlock-passkey', title: 'Unlock the data with a passkey that supports unlocking', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
+  { id: 'account.unlock-passkey', title: 'Unlock the data with a passkey that supports unlocking', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.unlock-password', title: 'Unlock the data on a new device with the password', web: 'done', android: 'done', ios: 'done' },
   { id: 'account.unlock-recovery-key', title: 'Unlock the data with the recovery key', web: 'done', android: 'done', ios: 'done' },
   { id: 'admin.feedback', title: 'Admin reads, replies to, closes and turns feedback into tasks', web: 'done', android: 'n/a:admin server screen', ios: 'n/a:admin server screen' },

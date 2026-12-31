@@ -42,6 +42,7 @@ public final class Driver: @unchecked Sendable {
   private let elsewhere: @Sendable (URL) -> any Transport
   private let transfers: Transfers
   private let calendars: any CalendarNet
+  private let passkeys: @Sendable (JSON) async -> JSON
   private let onNote: @Sendable (Note) -> Void
   private let onScreens: @Sendable ([JSON]) -> Void
 
@@ -60,6 +61,7 @@ public final class Driver: @unchecked Sendable {
     core: Core, store: SqliteStore, transport: any Transport,
     elsewhere: @escaping @Sendable (URL) -> any Transport = { _ in NoServer() }, transfers: Transfers,
     calendars: any CalendarNet = CalendarHttp(),
+    passkeys: @escaping @Sendable (JSON) async -> JSON = { _ in PasskeyAnswer.failed("none").json },
     onScreens: @escaping @Sendable ([JSON]) -> Void, onNote: @escaping @Sendable (Note) -> Void
   ) {
     self.core = core
@@ -68,6 +70,7 @@ public final class Driver: @unchecked Sendable {
     self.elsewhere = elsewhere
     self.transfers = transfers
     self.calendars = calendars
+    self.passkeys = passkeys
     self.onScreens = onScreens
     self.onNote = onNote
   }
@@ -171,6 +174,7 @@ public final class Driver: @unchecked Sendable {
           calls.append(
             Call(id: id) { try $0.resolve(id: id, json: #"{"answer":"done"}"#, bytes: Data()) })
         case "calendar": calendar(id, effect)
+        case "passkey": passkey(id, effect)
         default: calls.append(Call(id: nil) { try $0.fail(id, "not supported: \(kind)") })
         }
       }
@@ -286,6 +290,14 @@ public final class Driver: @unchecked Sendable {
       }
       resolve(id, Message(json: answer.text, bytes: body))
     }
+  }
+
+  /// The system's passkey sheet. The answer holds the secrets that open the data: never logged.
+  private func passkey(_ id: UInt32, _ effect: String) {
+    guard let op = try? JSON(text: effect) else {
+      return resolve(id, Self.failed("passkey: unreadable"))
+    }
+    Task { [self] in resolve(id, Message(json: await passkeys(op).text, bytes: Data())) }
   }
 
   /// An attachment's files, on the disk and to the server.
