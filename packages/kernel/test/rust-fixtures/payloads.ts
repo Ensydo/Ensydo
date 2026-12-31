@@ -156,7 +156,7 @@ export const payloadFixtures: Fixture[] = [
       cancelled: false,
       occurrence: 4,
       formerIds: [id(60), id(61)],
-      broughtAt: { title: { t: hlc(9), fields: { at: hlc(7), later: 'kept' } } },
+      broughtAt: { title: { t: hlc(9), fields: { at: hlc(7), over: hlc(6), later: 'kept' } } },
       estimate: { minutes: 30 },
     },
   }),
