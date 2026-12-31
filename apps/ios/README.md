@@ -23,13 +23,13 @@ that every app gets it. Swift asks the core and draws the answer.
 
 ## What needs a Mac
 
-|                                            | Linux | Mac | Without a Mac                                     |
-| ------------------------------------------ | ----- | --- | ------------------------------------------------- |
-| `EnsydoKit` and its tests                  | yes   | yes |                                                   |
-| Texts, colours and icons (`scripts/*.ts`)  | yes   | yes |                                                   |
-| Syntax of the app's files                  | yes   | yes |                                                   |
-| Compiling the app, the simulator, UI tests | no    | yes | [on GitHub](#without-a-mac)                       |
-| An iPhone                                  | no    | yes | not yet: [the roadmap](../../docs/ios-roadmap.md) |
+|                                            | Linux | Mac | Without a Mac                                           |
+| ------------------------------------------ | ----- | --- | ------------------------------------------------------- |
+| `EnsydoKit` and its tests                  | yes   | yes |                                                         |
+| Texts, colours and icons (`scripts/*.ts`)  | yes   | yes |                                                         |
+| Syntax of the app's files                  | yes   | yes |                                                         |
+| Compiling the app, the simulator, UI tests | no    | yes | [on GitHub](#without-a-mac)                             |
+| An iPhone or iPad                          | no    | yes | [a file from GitHub](#on-a-phone-or-tablet-of-your-own) |
 
 ## Setup
 
@@ -131,6 +131,27 @@ made about as long as each other by them.
 A run takes around 40 minutes and Macs are few: parse the files and run the tests above first, and
 put several changes into one run.
 
+**On an iPad:** `what` set to `ipad` builds the app and runs only `scripts/ipad.sh`, on an iPad
+simulator: the main pages upright and on their side, and the app as somebody else's signing leaves it
+(`IpadTests.swift`, `scripts/signed-again.entitlements`). The artifact is `ios-ipad`.
+
 **Beside Android:** `apps/android/native/inspect/run --script pairs --theme light --ref <branch>
 --out <dir>` takes the same screens there, and `node apps/ios/inspect/pairs.ts <android> <ios> light
 out.html` puts them side by side.
+
+## On a phone or tablet of your own
+
+**iOS app** with `what` set to `device` also builds the released app for a real iPhone or iPad
+(`scripts/core.sh device`, `scripts/build.sh device`). The artifact `ios-device` holds `Ensydo.ipa`.
+It isn't signed, and iOS runs only signed apps: whoever installs it signs it with their own Apple
+Account, by Xcode on a Mac or a sideloading tool. It needs iOS or iPadOS 18. A free account's signature
+lasts 7 days ([Apple](https://developer.apple.com/support/compare-memberships/)); installed again over
+itself with the same account and bundle ID, the app keeps its data. **Deleting it deletes the data.**
+
+What another signature changes:
+
+- **The Keychain:** our group belongs to another team then, and iOS refuses it. The app takes the group
+  it was signed for instead (`KeyGroup` in `Keys.swift`).
+- **Sharing to Ensydo** needs the App Group `group.com.ensydo.ios`. Without it the share sheet's page
+  says that this copy can't take anything; everything else works.
+- **Push and links that open the app** aren't in the app yet, so nothing is lost.

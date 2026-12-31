@@ -24,6 +24,22 @@ public final class MemoryKeys: KeyStore, @unchecked Sendable {
   public func delete(_ name: String) { lock.withLock { values[name] = nil } }
 }
 
+/// Which access group the app's keys are in. One built with a team is in the group its Info.plist names.
+/// One signed again on the way to a phone, with another team and bundle ID, isn't: iOS refuses that
+/// group, and the keys go into the group iOS gives the app itself.
+enum KeyGroup {
+  /// `refused`: does iOS say the app isn't in that group? `own`: the group a new key lands in when
+  /// none is said. Nil: there's none to use.
+  static func pick(named: String?, refused: (String) -> Bool, own: () -> String?) -> String? {
+    if let named, !named.isEmpty, !refused(named) { return named }
+    guard let own = own(), fits(own) else { return nil }
+    return own
+  }
+
+  /// An App Group can hold keys too, and the share extension could read them there.
+  static func fits(_ group: String) -> Bool { !group.isEmpty && !group.hasPrefix("group.") }
+}
+
 #if canImport(Security)
   /// Generic passwords of this app. Readable once the phone was unlocked after a restart (a
   /// reminder's button works on the lock screen), on this device only: they're in no backup and
@@ -36,6 +52,37 @@ public final class MemoryKeys: KeyStore, @unchecked Sendable {
     public init(service: String, group: String? = nil) {
       self.service = service
       self.group = group
+    }
+
+    /// The app's own, in `named` or, where that one is another team's, in the group iOS gives it. In
+    /// neither, nothing is written: every call fails, and the app says that it can't open.
+    public static func app(service: String, named: String?) -> Keychain {
+      let group = KeyGroup.pick(
+        named: named,
+        refused: { group in
+          do { _ = try Keychain(service: service, group: group).read("group") } catch {
+            return (error as? KeyStoreError)?.status == errSecMissingEntitlement
+          }
+          return false
+        }, own: { ownGroup(service: service) })
+      return Keychain(service: service, group: group ?? named ?? "none")
+    }
+
+    /// Found by putting an entry there that says nothing, and taking it away again.
+    private static func ownGroup(service: String) -> String? {
+      let probe: [CFString: Any] = [
+        kSecClass: kSecClassGenericPassword, kSecAttrService: service + ".group",
+        kSecAttrAccount: "group", kSecUseDataProtectionKeychain: true,
+      ]
+      SecItemDelete(probe as CFDictionary)
+      var add = probe
+      add[kSecValueData] = Data()
+      add[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      add[kSecReturnAttributes] = true
+      var out: CFTypeRef?
+      guard SecItemAdd(add as CFDictionary, &out) == errSecSuccess else { return nil }
+      SecItemDelete(probe as CFDictionary)
+      return (out as? [CFString: Any])?[kSecAttrAccessGroup] as? String
     }
 
     private func query(_ name: String) -> [CFString: Any] {

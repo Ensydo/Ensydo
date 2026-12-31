@@ -1,7 +1,7 @@
 # The iOS app (apps/ios: SwiftUI over the Rust core, through crates/ensydo-core-uniffi; K5EMCfye),
 # built and run in the simulator on a Mac: the loop it's developed with. Its artifacts hold
 # screenshots in light and dark, videos of the UI tests and the logs. No signing, no Apple account,
-# no secrets: nothing here reaches a phone.
+# no secrets.
 #
 # Started by hand, or by a push that changes the app (or this file) on main, next or an iOS branch.
 # Not a gate: CI's `gate` doesn't wait for it.
@@ -14,6 +14,10 @@
 #   aside, stops the run before.
 # - the inspection, when it's asked for (`what`): the app with an account (apps/ios/inspect), beside
 #   a server and the CLI as the account's other device. ios-inspect.yml is this one with only that.
+# Or, only by hand, instead of the pictures and tests:
+# - `ipad`: the app on an iPad simulator, and signed again as somebody else's.
+# - `device`: that, and the app for a real iPhone or iPad as the artifact `ios-device`, an .ipa that
+#   isn't signed (apps/ios/README.md, "On a phone or tablet of your own").
 name: iOS app
 
 permissions:
@@ -23,9 +27,9 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: The app's pictures and UI tests, the inspection with an account, or both on one build
+        description: The app's pictures and UI tests, the inspection with an account, both on one build, the app on an iPad, or that and a file for a real one
         type: choice
-        options: [app, both, inspection]
+        options: [app, both, inspection, ipad, device]
         default: app
   workflow_call:
     inputs:
@@ -179,6 +183,7 @@ jobs:
         timeout-minutes: 15
         env:
           ENSYDO_SIM_BOOT: 'no'
+          ENSYDO_SIGNED_AGAIN: ${{ (inputs.what == 'ipad' || inputs.what == 'device') && 'yes' || 'no' }}
         run: |
           xcodebuild -version
           apps/ios/scripts/build.sh
@@ -218,7 +223,7 @@ jobs:
     name: ${{ matrix.part }}
     needs: build
     # (Not success(), which also asks for the jobs before `build`: `reuse` failed.)
-    if: ${{ !cancelled() && needs.build.result == 'success' && inputs.what != 'inspection' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && !contains(fromJSON('["inspection", "ipad", "device"]'), inputs.what) }}
     strategy:
       fail-fast: false
       matrix:
@@ -297,6 +302,126 @@ jobs:
           name: ios-app
           path: ${{ runner.temp }}/app/Ensydo.app.zip
           if-no-files-found: error
+          retention-days: 14
+
+  ipad:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' && (inputs.what == 'ipad' || inputs.what == 'device') }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      ENSYDO_SIM: iPad Pro 11-inch
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Boot the simulator
+        timeout-minutes: 5
+        run: |
+          xcodebuild -version
+          . apps/ios/scripts/sim.sh
+          echo "simulator $sim"
+
+      - name: Download the app
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-products
+          path: ${{ runner.temp }}/products
+
+      - name: Unpack it
+        timeout-minutes: 5
+        env:
+          SUM: ${{ needs.build.outputs.sum }}
+        run: apps/ios/scripts/products.sh unpack "$RUNNER_TEMP/products/products.tgz" "$SUM"
+
+      - name: Let the simulator settle
+        timeout-minutes: 10
+        run: apps/ios/scripts/settle.sh
+
+      - name: Run it
+        timeout-minutes: 40
+        run: apps/ios/scripts/ipad.sh "$RUNNER_TEMP/ipad"
+
+      - name: Upload the pictures
+        if: always()
+        timeout-minutes: 5
+        uses: ./.github/actions/upload
+        with:
+          name: ios-ipad
+          path: |
+            ${{ runner.temp }}/ipad
+            !${{ runner.temp }}/ipad/*.xcresult
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # For a real iPhone or iPad: the released app, not signed, so with nobody's key or account.
+  device:
+    needs: drawing-page
+    if: ${{ !cancelled() && needs.drawing-page.result == 'success' && inputs.what == 'device' }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache Rust
+        timeout-minutes: 5
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: ios
+          save-if: false
+
+      - name: Build the core
+        timeout-minutes: 60
+        working-directory: crates
+        run: |
+          rustup target add aarch64-apple-ios
+          version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          uniffi-bindgen --version 2>/dev/null | grep -q "$version" ||
+            CARGO_PROFILE_RELEASE_OPT_LEVEL=1 cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
+          ../apps/ios/scripts/core.sh device
+
+      - name: Download the drawing page
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: drawing-page
+          path: apps/ios/build/drawing-page
+
+      - name: Build the app
+        timeout-minutes: 25
+        run: |
+          xcodebuild -version
+          apps/ios/scripts/build.sh device
+
+      - name: Upload it
+        timeout-minutes: 5
+        uses: ./.github/actions/upload
+        with:
+          name: ios-device
+          path: apps/ios/build/Ensydo.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload the build's log
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: ./.github/actions/upload
+        with:
+          name: ios-device-build
+          path: apps/ios/build/build.log
+          if-no-files-found: ignore
           retention-days: 14
 
   # JavaScript and WASM: built here, runs on the Mac.
