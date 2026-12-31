@@ -293,37 +293,26 @@ record_each() {
   done
   stop_recording
 }
-# TRIAL, never to land: each turn on a freshly started simulator.
+# TRIAL, never to land: touches on a link.
 log=/tmp/ensydo-touches.log
-for turn in 1 2 3 4 5 6 7 8 9 10 11 12; do
-  [ "$SECONDS" -lt 2300 ] || break
-  xcrun simctl shutdown "$sim" || true
-  xcrun simctl boot "$sim"
-  scripts/settle.sh | tail -1
+for turn in 1 2 3; do
   rm -f "$log"
-  echo " | TURN $turn at $SECONDS s"
-  ps -axo pid,etime,comm | grep -iE "drag|druid" | grep -v grep | sed 's/^/ | before: /' || true
-  (
-    until grep -q began "$log" 2>/dev/null; do sleep 0.1; done
-    ps -axo pid,etime,comm | grep -iE "drag|druid" | grep -v grep | sed 's/^/ | at the touch: /' || true
-    sample "$(pgrep -x Ensydo | head -1)" 13 10 -file "$out/app-$turn.txt" >/dev/null 2>&1 || true
-  ) &
-  sampler=$!
+  export TEST_RUNNER_HOLDS=0,0,0,0,0,0,0,0,0,0,0,0
+  if [ "$part" = tests-1 ] && [ "$turn" = 1 ]; then export TEST_RUNNER_HOLDS=0,0.2,0.4,0.6,0.8,1,1.5,2,4,6,0,0.6,1,2; fi
   burners=()
-  if [ "$part" = tests-2 ]; then for _ in 1 2; do (while :; do :; done) & burners+=($!); done; fi
+  if [ "$part" = tests-2 ]; then for _ in $(seq $((turn * 2))); do (while :; do :; done) & burners+=($!); done; fi
+  echo " | TURN $turn burners ${#burners[@]}"
   xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/turn-$turn.mp4" </dev/null 2>/dev/null &
   recorder=$!
   xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
-    -only-testing:EnsydoUITests/TourTests/testColdDrag 2>&1 | tee "$out/tests-$turn.log" | grep " | \|error:" || true
+    -only-testing:EnsydoUITests/TourTests/testLinkTaps 2>&1 | tee "$out/tests-$turn.log" | grep " | \|error:" || true
   kill ${burners[@]+"${burners[@]}"} 2>/dev/null || true
-  # A script's background programs don't hear Ctrl-C, unless they ask to (simctl does).
   kill -INT "$recorder" 2>/dev/null || true
   sleep 3
-  kill "$sampler" "$recorder" 2>/dev/null || true
-  ps -axo pid,etime,comm | grep -iE "drag|druid" | grep -v grep | sed 's/^/ | after: /' || true
+  kill "$recorder" 2>/dev/null || true
   cp "$log" "$out/touches-$turn.log" 2>/dev/null || true
-  sed 's/^/ | touch /' "$log" 2>/dev/null | awk '/stood still/ && !/ [1-9][0-9.]*$|0\.[2-9]/ { next } { print }' | head -80 || true
+  sed 's/^/ | touch /' "$log" 2>/dev/null | awk '/stood still/ && !/ [1-9][0-9.]*$|0\.[2-9]/ { next } { print }' | head -120 || true
 done
 exit 0
 if [ "$part" != pictures ]; then

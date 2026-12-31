@@ -1511,21 +1511,37 @@ nonisolated final class TourTests: XCTestCase {
 
   // @feature:tasks.drag-reorder
   // @feature:sections.manage
-  // TRIAL, never to land: the first drag since the simulator's start, then the same again.
-  @MainActor func testColdDrag() {
-    for turn in ["cold", "warm"] {
-      let app = launch("-demo", "YES", "-list", "Groceries")
-      let milk = app.buttons["check Oat milk"]
-      let basil = app.buttons["check Basil"]
-      see(milk, "the list")
+  // TRIAL, never to land: which touches on a link in a card's title bring its menu.
+  @MainActor func testLinkTaps() {
+    let app = launch("-demo", "YES", "-add", "[How to stop a dripping tap](http://localhost:1/)")
+    let add = app.buttons["add it"]
+    see(add, "the new task")
+    look(1)
+    add.tap()
+    let row = app.any("open How to stop a dripping tap")
+    see(row, "its row")
+    look(2)
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+    look(2)
+    row.tap()
+    let title = app.field("title")
+    see(title, "the card")
+    look(2)
+    let holds = ProcessInfo.processInfo.environment["HOLDS"]?.split(separator: ",").compactMap { Double($0) } ?? [0]
+    for hold in holds {
+      let before = title.frame
+      if hold == 0 { title.tap() } else { title.press(forDuration: hold) }
+      let menu = app.buttons["Open link"]
+      let came = menu.waitForExistence(timeout: 6)
+      print(" | LINK hold \(hold) menu \(came) frame \(before.minY) -> \(title.exists ? title.frame.minY : -1) keyboard \(app.keyboards.count) menus \(app.menuItems.count)")
+      if came {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        _ = menu.waitForNonExistence(timeout: 5)
+      } else {
+        print(" | LINK " + app.buttons.allElementsBoundByIndex.map(\.label).joined(separator: ", "))
+      }
       look(1)
-      let row = app.descendants(matching: .any)["open Oat milk"].firstMatch
-      let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-      let end = start.withOffset(CGVector(dx: 0, dy: basil.frame.maxY + 14 - row.frame.midY))
-      start.press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 12)
-      look(2.5)
-      print(" | DRAG \(turn) \(milk.frame.minY > basil.frame.minY ? "moved" : "STAYED")")
-      app.terminate()
+      if !title.exists { row.tap(); _ = title.waitForExistence(timeout: 10); look(2) }
     }
   }
 
