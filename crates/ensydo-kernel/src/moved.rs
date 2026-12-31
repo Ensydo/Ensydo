@@ -158,11 +158,15 @@ pub fn changed_since(
     };
     base.insert("t".to_owned(), Value::String(String::new()));
     // Whether its changed lines are a checklist's there, though that isn't what changed: the copy
-    // may have made it text (`with_mode`).
-    if let (Some(Value::Object(base)), Some(on)) =
-        (base.get_mut("fields"), fields_of(next).get("checklistMode"))
-    {
-        base.insert("checklistMode".to_owned(), on.clone());
+    // may have made it text (`with_mode`). And its notes when they read as before, which the merge
+    // doesn't look at then: turned into a checklist and back into text, they have its lines.
+    if let Some(Value::Object(base)) = base.get_mut("fields").filter(|_| kind == "item") {
+        for name in [CHECKLIST_MODE, "body"] {
+            let known = payload.get("fields").and_then(|f| f.get(name)).is_some();
+            if let Some(value) = fields_of(next).get(name).filter(|_| !known) {
+                base.insert(name.to_owned(), value.clone());
+            }
+        }
     }
     Ok(Some(Changed {
         payload,
@@ -230,6 +234,9 @@ fn brought_at(written: &str, newest: &str) -> Option<String> {
 /// `over`: when the value it replaced there was written ([`later_written`]); none where the copy
 /// had no value, or from an app that didn't note it yet.
 pub(crate) const BROUGHT_AT: &str = "broughtAt";
+
+/// The field of a task that says whether its lines are a checklist's.
+const CHECKLIST_MODE: &str = "checklistMode";
 
 /// The entry of [`BROUGHT_AT`] for a value with the time `t` in the copy.
 fn brought_entry(t: &str, written: &str, over: Option<&str>) -> Value {
@@ -466,7 +473,10 @@ pub fn merge_into_moved(
             Some((old, was, new)) => Value::String(merge_text(old, &was, new)),
             None => value.clone(),
         };
-        if differs(Some(&next), theirs) {
+        // Whether it's a checklist: its lines come over with their own times, so the switch they went
+        // or came back with does too, else an older one made there meanwhile wins without them.
+        let switched = is_item && newer && name == CHECKLIST_MODE;
+        if switched || differs(Some(&next), theirs) {
             let at = brought_at(&time, &newest);
             if strategy != Some(Strategy::Text)
                 && let Some(at) = &at
@@ -519,7 +529,14 @@ pub fn merge_into_moved(
             .flatten()
             .unwrap_or_else(|| clock(previous))
     };
-    set_fields(copy, &changes, &mut at).map(Some)
+    // The switch counts as set anew, with its time, where the value is the same as well.
+    let mut copy = Cow::Borrowed(copy);
+    if changes.iter().any(|(name, _)| name == CHECKLIST_MODE)
+        && let Some(Value::Object(fields)) = copy.to_mut().get_mut("fields")
+    {
+        fields.shift_remove(CHECKLIST_MODE);
+    }
+    set_fields(&copy, &changes, &mut at).map(Some)
 }
 
 /// `movedIds(engine)`: the ID of a record's copy under another task (`movedRecordId`), or the one
@@ -686,20 +703,21 @@ async fn own_files<St: StorageAdapter, T: Transport, Sh: Shell>(
     Ok(out)
 }
 
-/// A kept record with whether its lines are a checklist's, which one with only what changed
-/// ([`changed_since`]) has in its synced version.
+/// A kept record with whether its lines are a checklist's and with its notes, which one with only
+/// what changed ([`changed_since`]) has in its synced version when these didn't.
 fn with_mode<'a>(kept: &'a Obj, synced: Option<&Obj>) -> Cow<'a, Obj> {
-    let on = synced.and_then(|s| fields_of(s).get("checklistMode"));
-    match (on, fields_of(kept).get("checklistMode")) {
-        (Some(on), None) => {
-            let mut out = kept.clone();
-            if let Some(Value::Object(fields)) = out.get_mut("fields") {
-                fields.insert("checklistMode".to_owned(), on.clone());
-            }
-            Cow::Owned(out)
+    let Some(synced) = synced else {
+        return Cow::Borrowed(kept);
+    };
+    let mut out = Cow::Borrowed(kept);
+    for name in [CHECKLIST_MODE, "body"] {
+        if let (Some(value), None) = (fields_of(synced).get(name), fields_of(kept).get(name))
+            && let Some(Value::Object(fields)) = out.to_mut().get_mut("fields")
+        {
+            fields.insert(name.to_owned(), value.clone());
         }
-        _ => Cow::Borrowed(kept),
     }
+    out
 }
 
 /// `mergeKept`: merges a kept record into its moved copy `to` (`mergeIntoMoved`), as an edit
@@ -1844,6 +1862,46 @@ mod tests {
             );
             assert_eq!(time_of(&merged, "body"), at(9, "b").replace("000b", "001b"));
         }
+    }
+
+    /// The lines come over with the times of the switch, so it has to as well (TnEimPdQ).
+    #[test]
+    fn a_checklist_switched_twice_here_is_brought_over_with_its_time() {
+        let at = |wall: u64, device: &str| {
+            format_hlc(&crate::hlc::HlcParts {
+                wall,
+                counter: 0,
+                device: device.to_owned(),
+            })
+        };
+        let of = |switched: &str, title: &str, titled: &str| {
+            payload(
+                json!({ "title": title, "checklistMode": false, "formerIds": ["old"] }),
+                &at(1, "x"),
+                json!({ "checklistMode": switched, "title": titled, "formerIds": at(5, "x") }),
+            )
+        };
+        let copy = of(&at(2, "x"), "a", &at(2, "x"));
+        let bring = |kept: &Obj, copy: &Obj| {
+            merge_into_moved(copy, kept, Some(&of(&at(2, "x"), "a", "")), &mut |_| {
+                panic!("the clock isn't asked")
+            })
+            .unwrap()
+        };
+        let next = |wall: u64| at(wall, "b").replace("000b", "001b");
+        for title in ["a", "mine"] {
+            let kept = of(&at(8, "b"), title, &at(9, "b"));
+            let merged = bring(&kept, &copy).unwrap();
+            assert_eq!(field(&merged, "checklistMode"), Some(&json!(false)));
+            assert_eq!(time_of(&merged, "checklistMode"), next(8));
+            assert_eq!(written_at(&merged, "checklistMode"), at(8, "b"));
+            assert_eq!(field(&merged, "title"), Some(&json!(title)));
+            assert_eq!(written_at(&merged, "title"), at(9, "b"));
+            // Brought over once.
+            assert_eq!(bring(&kept, &merged), None);
+        }
+        // The copy's own is the later one.
+        assert_eq!(bring(&of(&at(1, "b"), "a", &at(1, "b")), &copy), None);
     }
 
     #[test]
