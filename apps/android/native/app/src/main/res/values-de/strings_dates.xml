@@ -110,7 +110,7 @@
     <string name="repeat_with_until">%1$s, bis %2$s</string>
     <string name="repeat_with_paused">%1$s, pausiert</string>
     <string name="repeat_end_date_label">Letzter Tag</string>
-    <string name="interval">Intervall</string>
+    <string name="interval">Abstand</string>
     <plurals name="repeat_with_left">
         <item quantity="one">%1$s, noch %2$d Mal</item>
         <item quantity="other">%1$s, noch %2$d Mal</item>
