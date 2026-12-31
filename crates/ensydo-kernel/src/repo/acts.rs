@@ -229,13 +229,15 @@ pub struct MoveTo<'a> {
 /// Moves a task with its subtasks to another list ([`move_tree`]): into a notebook they become
 /// notes, and an assignee who isn't in that list is dropped. `earlier`: what earlier moves changed,
 /// by the tasks' IDs now ([`Tree::was`]), which this one takes back where it can: the section, a
-/// note that was a task, an assignee who is a member here. All of it is done before the originals
-/// go, or none; `moved` is told of each task after that.
+/// note that was a task, an assignee who is a member here. The copies are written with all of it
+/// in one go; only a subtask that was in that list before is changed after that. `moved` is told of
+/// each task before the originals go.
 ///
-/// Returns the task's new ID and what undoes the move; `None` when the original was gone by then.
+/// Returns the task's new ID and what undoes the move; `None` for one that was in that list
+/// already and is gone by now.
 ///
 /// # Errors
-/// As [`move_tree`]; what `moved` fails with.
+/// As [`move_tree`]; what `moved` fails with. Nothing has moved then.
 pub async fn move_to_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
@@ -246,7 +248,9 @@ pub async fn move_to_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     let mut fitted = Fitted {
         engine,
         to,
+        asked: id,
         earlier: earlier.iter().map(|(id, was)| (id.as_str(), was)).collect(),
+        copied: BTreeMap::new(),
         tree: None,
         moved,
     };
@@ -266,18 +270,25 @@ pub async fn move_to_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     Ok((copy, tree))
 }
 
+/// Where a task was, for [`Tree`]: its list, its parent, and what [`Tree::was`] has of it.
+type Before = (String, Option<String>, Obj);
+
 /// Fits each copy to the list it's moved to, and notes what the original had.
 struct Fitted<'a, St, T, Sh, M> {
     engine: &'a SyncEngine<St, T, Sh>,
     to: &'a MoveTo<'a>,
+    /// The ID the task was asked to be moved by.
+    asked: &'a str,
     earlier: BTreeMap<&'a str, &'a Obj>,
+    /// The originals as they were copied, by their IDs.
+    copied: BTreeMap<String, Before>,
     tree: Option<Tree>,
     moved: &'a mut M,
 }
 
 /// A stored task's fields.
-fn item_fields(r: Option<&LocalRecord>) -> Option<&Obj> {
-    let p = r?.payload.as_ref()?;
+fn item_fields(r: &LocalRecord) -> Option<&Obj> {
+    let p = r.payload.as_ref()?;
     (type_of(p) == "item").then(|| fields_of(p))
 }
 
@@ -286,57 +297,80 @@ fn assignee(fields: &Obj) -> Option<&str> {
     str_field(fields, "assignee").filter(|a| !a.is_empty())
 }
 
-impl<St: StorageAdapter, T: Transport, Sh: Shell, M: Moved> Moved for Fitted<'_, St, T, Sh, M> {
-    async fn moved(&mut self, from: &str, to: &str) -> Result<()> {
-        let original = self.engine.storage.get(from).await?;
-        let copy = self.engine.storage.get(to).await?;
-        let old = item_fields(original.as_ref());
-        let left = self.earlier.get(from).copied();
-        let mut was = Obj::new();
-        if let Some(old) = old {
-            was.extend(as_was(old, ["section", "parent"].iter()));
-        }
-        if let Some(now) = item_fields(copy.as_ref()) {
-            let mut put = Obj::new();
-            if assignee(now).is_none() {
-                if let Some(old) = old.filter(|f| assignee(f).is_some()) {
-                    was.extend(as_was(old, ["assignee", "assignedBy"].iter()));
-                } else if let Some((left, who)) = left.and_then(|f| Some((f, assignee(f)?)))
-                    && self
-                        .to
-                        .members
-                        .is_some_and(|m| m.iter().any(|id| id == who))
-                {
-                    put.extend(as_was(left, ["assignee", "assignedBy"].iter()));
-                }
-            }
-            let note = |f: &Obj| str_field(f, "kind") == Some("note");
-            // One an earlier move made a note.
-            let was_task = left.is_some_and(|f| f.contains_key("kind") && !note(f));
-            if self.to.notebook && (was_task || !note(now)) {
-                was.insert("kind".to_owned(), Value::from("task"));
-                if !note(now) {
-                    put.insert("kind".to_owned(), Value::from("note"));
-                }
-            } else if was_task && note(now) {
-                put.insert("kind".to_owned(), Value::from("task"));
-            }
-            if let Some(left) = left.filter(|f| f.contains_key("section"))
-                && !same(left, now, "section")
+impl<St, T, Sh, M> Fitted<'_, St, T, Sh, M> {
+    /// What task `from` gets in the list besides what the move makes of it (`changes` to `old`),
+    /// and where it was.
+    fn fitted(&self, from: &str, record: &LocalRecord, old: &Obj, changes: &Obj) -> (Obj, Before) {
+        let now = |key: &str| changes.get(key).unwrap_or_else(|| field(old, key));
+        let left = self.earlier.get(from).copied().or_else(|| {
+            // Another device moved the task on since it was asked for.
+            let former = strings(field(old, "formerIds"));
+            let asked = former.iter().any(|id| id == self.asked);
+            self.earlier.get(self.asked).copied().filter(|_| asked)
+        });
+        let mut was = as_was(old, ["section", "parent"].iter());
+        let mut put = Obj::new();
+        if !now("assignee").as_str().is_some_and(|a| !a.is_empty()) {
+            if assignee(old).is_some() {
+                was.extend(as_was(old, ["assignee", "assignedBy"].iter()));
+            } else if let Some((left, who)) = left.and_then(|f| Some((f, assignee(f)?)))
+                && let Some(members) = self.to.members
+                && members.iter().any(|id| id == who)
             {
-                put.extend(as_was(left, ["section"].iter()));
-            }
-            if !put.is_empty() {
-                // Each its own section: none takes its subtasks along.
-                update_items(self.engine, vec![(to.to_owned(), put)], false).await?;
+                put.extend(as_was(left, ["assignee", "assignedBy"].iter()));
             }
         }
-        if let (Some(original), Some(old)) = (&original, old) {
+        let note = |f: &Obj| str_field(f, "kind") == Some("note");
+        // One an earlier move made a note.
+        let was_task = left.is_some_and(|f| f.contains_key("kind") && !note(f));
+        if self.to.notebook && (was_task || !note(old)) {
+            was.insert("kind".to_owned(), Value::from("task"));
+            if !note(old) {
+                put.insert("kind".to_owned(), Value::from("note"));
+            }
+        } else if was_task && note(old) {
+            put.insert("kind".to_owned(), Value::from("task"));
+        }
+        if let Some(section) = left.and_then(|f| f.get("section"))
+            && section != now("section")
+        {
+            put.insert("section".to_owned(), section.clone());
+        }
+        let parent = str_field(old, "parent").map(str::to_owned);
+        (put, (record.space_id.clone(), parent, was))
+    }
+}
+
+impl<St: StorageAdapter, T: Transport, Sh: Shell, M: Moved> Moved for Fitted<'_, St, T, Sh, M> {
+    fn fit(&mut self, from: &str, original: &LocalRecord, changes: &Obj) -> Obj {
+        let Some(old) = item_fields(original) else {
+            return Obj::new();
+        };
+        let (put, before) = self.fitted(from, original, old, changes);
+        self.copied.insert(from.to_owned(), before);
+        put
+    }
+
+    async fn moved(&mut self, from: &str, to: &str) -> Result<()> {
+        let mut before = self.copied.remove(from);
+        if before.is_none() {
+            // It was in that list already: it has no copy.
+            let record = self.engine.storage.get(from).await?;
+            if let Some((record, old)) = record.as_ref().and_then(|r| Some((r, item_fields(r)?))) {
+                let (put, there) = self.fitted(from, record, old, &Obj::new());
+                before = Some(there);
+                if !put.is_empty() {
+                    // Its own section: it takes no subtasks along.
+                    update_items(self.engine, vec![(to.to_owned(), put)], false).await?;
+                }
+            }
+        }
+        if let Some((list, parent, was)) = before {
             // The first one is the task itself.
             let tree = self.tree.get_or_insert_with(|| Tree {
                 copy: to.to_owned(),
-                list: original.space_id.clone(),
-                parent: str_field(old, "parent").map(str::to_owned),
+                list,
+                parent,
                 was: Vec::new(),
             });
             tree.was.push((to.to_owned(), was));

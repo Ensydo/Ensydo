@@ -503,7 +503,13 @@ class Simulation {
       // As the apps do it; the first device is an older one, which moves without what Undo needs.
       const follow = this.follow(d, to, moved);
       if (d === this.devices[0]) await moveTree(d.engine, x.record.id, to, null, follow);
-      else await moveToList(d.engine, x.record.id, { list: to }, [], follow);
+      else {
+        // (By its ID, not by chance: every seed keeps playing the same.)
+        const notebook = x.record.id.charCodeAt(0) % 2 === 0;
+        const there = { list: to, members: [], notebook };
+        const back = [[x.record.id, { section: null, kind: 'task' }] as const];
+        await moveToList(d.engine, x.record.id, there, notebook ? [] : back, follow);
+      }
       this.log(d, `move ${moved.join(',')} to ${this.lists.indexOf(to)}`);
     } else if (roll < 71) {
       // Make it a subtask of another task in its list (not of its own subtasks), or top-level again

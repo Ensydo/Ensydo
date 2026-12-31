@@ -911,7 +911,7 @@ export class TaskActions {
    * Moves a task with its subtasks to another list (the core's moveToList: into a notebook they
    * become notes, assignees who aren't in that list are dropped). `sections`: where each goes
    * there, by its ID now. Gives its new ID, and where each one was, by the copies' IDs (empty if
-   * it was gone already): another device may have moved a task meanwhile, before the screen shows
+   * it was there already and is gone): another device may have moved a task meanwhile, before the screen shows
    * it, and Undo puts it back where this move took it from (moveBack).
    */
   moveTree = async (

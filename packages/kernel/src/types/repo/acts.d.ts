@@ -48,10 +48,10 @@ export type MovedTree = {
  * and an assignee who isn't among its `members` is dropped. `earlier`: what earlier moves changed
  * (`MovedTree.was`), which this one takes back where it can: the section, a note that was a task,
  * an assignee who is a member here. So moving `tree.copy` back into `tree.list` under `tree.parent`
- * with `tree.was` undoes a move. All or nothing: `moved` is called with each task's ID before and
- * after, and the originals go after that.
+ * with `tree.was` undoes a move. The copies are written with all of that in one go; `moved` is
+ * called with each task's ID before and after, and the originals go after that.
  *
- * Returns the task's new ID and what undoes it (null: the original was gone by then).
+ * Returns the task's new ID and what undoes it (null: it was in that list already and is gone).
  */
 export declare function moveToList(
   engine: SyncEngine,

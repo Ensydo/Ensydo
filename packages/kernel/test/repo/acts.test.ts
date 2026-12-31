@@ -307,10 +307,15 @@ describe('moving a task to another list and its Undo', () => {
         const x = await tree(s);
         await s.settle(s.a, s.b);
         await s.a.historyWritten();
+        const old = await shape(s.a);
         const move = () => moveToList(s.a, x, { list: s.to, members: ['cleo'], notebook: true });
         const moved = step === 'undo' ? await move() : null;
         await s.settle(s.a, s.b);
         await s.a.historyWritten();
+        const there = old.map((t) => ({
+          ...t,
+          ...{ list: s.to, section: null, kind: 'note', assignee: null },
+        }));
         storage.left = writes;
         cut = await cutOff(storage, moved ? back(s.a, moved.tree) : move());
         const again = await s.device(storage);
@@ -318,11 +323,9 @@ describe('moving a task to another list and its Undo', () => {
         const where = `${step} cut after ${writes} writes`;
         const here = await shape(again);
         expect(await shape(s.b), where).toEqual(here);
-        expect(
-          here.map((t) => `${t.title} under ${t.parent}`),
-          where,
-        ).toEqual(['sub under x', 'x under null']);
-        expect(new Set(here.map((t) => t.list)).size, where).toBe(1);
+        // Section, kind and assignee too: all as it was, or all as it is there
+        expect([old, there], where).toContainEqual(here);
+        if (!cut) expect(here).toEqual(step === 'undo' ? old : there);
         if (cut) cuts++;
       }
       expect(cuts).toBeGreaterThan(0);

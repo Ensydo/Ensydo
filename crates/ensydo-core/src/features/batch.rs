@@ -3465,7 +3465,7 @@ pub(crate) async fn move_to(
     wrote.extend(moved.0.iter().cloned());
     wrote.extend(gone);
     wrote.extend(comments_on(engine, moved.copies()).await);
-    // (Its original was gone by then: back to where it was, at least.)
+    // (None for one that was in that list already and is gone: back to where it was, at least.)
     trees.push(tree.unwrap_or_else(|| Tree {
         copy: copy.clone(),
         list,
@@ -3480,9 +3480,9 @@ pub(crate) async fn move_to(
         .map_err(|e| e.to_string())
 }
 
-/// A move to another list's Undo, as the web's `move` does it: each tree moved back (`moveTree`
-/// to its list, under its parent), then each copy's section and note-ness as they were, and an
-/// assignee dropped on the way given back when they're a member there (`#unassigned`).
+/// A move to another list's Undo: each tree moved back to its list, under its parent, with the
+/// section and note-ness each task had, and an assignee dropped on the way when they're a member
+/// there ([`move_to_list`]'s `earlier`).
 pub(crate) async fn move_back(
     engine: &Engine,
     trees: Vec<Tree>,

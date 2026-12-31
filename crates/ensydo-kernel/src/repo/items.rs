@@ -482,7 +482,7 @@ pub async fn move_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         under: None,
         members,
     };
-    let copy = copy_item(engine, id, &to, copy, &mut ids, &mut copies).await?;
+    let copy = copy_item(engine, id, &to, copy, &mut ids, &mut NoMoved, &mut copies).await?;
     list_there(engine, list_id).await?;
     copies.write(engine).await?;
     if let Err(e) = list_there(engine, list_id).await {
@@ -1206,6 +1206,7 @@ async fn copy_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     to: &Target<'_>,
     copy: String,
     ids: &mut impl CopyIds,
+    fit: &mut impl Moved,
     copies: &mut Copies,
 ) -> Result<String> {
     let list_id = to.list_id;
@@ -1261,6 +1262,7 @@ async fn copy_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     }
     // Links to it go on working.
     changes.insert("formerIds".into(), Value::Array(former));
+    changes.extend(stored_values(&fit.fit(id, &record, &changes)));
     let payload = moved_payload(engine, &from, &changes)?;
     let key_id = key_id_for(engine, list_id).await?;
     // Its comments come along, as they were, with their files (under new comment IDs).
@@ -1504,6 +1506,13 @@ pub async fn trash_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
 
 /// `moved` of [`move_tree`]: told each task's ID before and after.
 pub trait Moved {
+    /// What the copy of task `from` gets besides, in the same write as all the copies: `original`
+    /// is copied, with `changes` made to it. Asked again when the move starts over, as the task
+    /// went to another list meanwhile. Not asked for a task that is in the list already.
+    fn fit(&mut self, _from: &str, _original: &LocalRecord, _changes: &Obj) -> Obj {
+        Obj::new()
+    }
+
     /// A task moved from `from` to `to`.
     #[expect(
         async_fn_in_trait,
@@ -1560,6 +1569,7 @@ enum MoveFor {
 /// The copies of a task and its subtasks for a move to `list_id`, nothing written yet, and each
 /// one's ID before and after, the task's own first. `Ok(Err(…))`: what failed as one of them went
 /// meanwhile.
+#[expect(clippy::too_many_arguments, reason = "`move_with`'s")]
 async fn copy_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
@@ -1567,6 +1577,7 @@ async fn copy_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     parent: Option<String>,
     members: Option<&[String]>,
     ids: &mut impl CopyIds,
+    moved: &mut impl Moved,
     what: MoveFor,
 ) -> Result<Result<(Copies, Vec<(String, String)>)>> {
     let mut tree = tree_of(engine, id).await?;
@@ -1593,7 +1604,7 @@ async fn copy_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
             under: under.as_deref(),
             members,
         };
-        let copy = match copy_item(engine, &from, &to, copy, ids, &mut copies).await {
+        let copy = match copy_item(engine, &from, &to, copy, ids, moved, &mut copies).await {
             Err(e) if engine.storage.get(&from).await?.is_none() => return Ok(Err(e)),
             copy => copy?,
         };
@@ -1663,7 +1674,7 @@ async fn move_with<St: StorageAdapter, T: Transport, Sh: Shell>(
             (id.to_owned(), parent.map(str::to_owned))
         };
         tries -= 1;
-        match copy_tree(engine, &id, list_id, under, members, ids, what).await? {
+        match copy_tree(engine, &id, list_id, under, members, ids, moved, what).await? {
             Ok(copied) => break copied,
             // Another device's move of it came with a sync since it was found: on to where it is.
             Err(_) if tries > 0 => {}
