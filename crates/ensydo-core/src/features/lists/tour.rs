@@ -21,7 +21,7 @@ use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::comments::{CommentValues, create_comment};
 use ensydo_kernel::repo::filters::create_filter;
 use ensydo_kernel::repo::iso_string;
-use ensydo_kernel::repo::items::{create_item, update_checklist};
+use ensydo_kernel::repo::items::{create_item, new_checklist};
 use ensydo_kernel::repo::lists::{create_list, create_section, update_list};
 use ensydo_kernel::repo::settings::{settings_fields, settings_record_id, update_settings};
 use ensydo_kernel::repo::write::update_fields;
@@ -198,6 +198,20 @@ impl Maker<'_> {
 
     /// A task whose title and description are the copy under `key`.
     async fn task(&mut self, list: &str, section: &str, key: &str, values: Value) -> R<String> {
+        self.task_with_lines(list, section, key, values, 0, 0).await
+    }
+
+    /// [`Self::task`] with a checklist: the lines `<key>.cl1`… (the first `done` ticked), written
+    /// with it.
+    async fn task_with_lines(
+        &mut self,
+        list: &str,
+        section: &str,
+        key: &str,
+        values: Value,
+        lines: u8,
+        done: u8,
+    ) -> R<String> {
         let body = format!("{key}.body");
         let mut v = Obj::new();
         v.insert("title".into(), json!(self.t(key)?));
@@ -210,6 +224,10 @@ impl Maker<'_> {
         if let Value::Object(more) = values {
             v.extend(more);
         }
+        if lines > 0 {
+            let checklist = new_checklist(&self.lines(key, lines, done)?, &self.engine.now());
+            v.insert("checklist".into(), checklist);
+        }
         let id = create_item(self.engine, list, &v, None)
             .await
             .map_err(err)?;
@@ -217,8 +235,8 @@ impl Maker<'_> {
         Ok(id)
     }
 
-    /// Fills a task's checklist with the lines `<key>.cl1`… (the first `done` ticked).
-    async fn lines(&mut self, id: &str, key: &str, count: u8, done: u8) -> R<()> {
+    /// A checklist's lines `<key>.cl1`… (the first `done` ticked), by their IDs.
+    fn lines(&mut self, key: &str, count: u8, done: u8) -> R<IndexMap<String, Obj>> {
         let mut changes = IndexMap::new();
         let at = self.iso(self.now)?;
         for i in 1..=count {
@@ -231,9 +249,7 @@ impl Maker<'_> {
             line.insert("order".into(), json!(self.next_order()?));
             changes.insert(format!("{key}-{i}"), line);
         }
-        update_checklist(self.engine, id, &changes, self.now)
-            .await
-            .map_err(err)
+        Ok(changes)
     }
 }
 
@@ -305,15 +321,15 @@ pub(super) async fn take(
         )
         .await?;
     let start = m.section(&project, "sec.start").await?;
-    let welcome = m
-        .task(
-            &project,
-            &start,
-            "welcome",
-            json!({ "pinnedAt": at, "tags": ["tour"], "checklistMode": true }),
-        )
-        .await?;
-    m.lines(&welcome, "welcome", 3, 1).await?;
+    m.task_with_lines(
+        &project,
+        &start,
+        "welcome",
+        json!({ "pinnedAt": at, "tags": ["tour"], "checklistMode": true }),
+        3,
+        1,
+    )
+    .await?;
     for key in ["where", "routines", "nested", "remove"] {
         m.task(&project, &start, key, json!({})).await?;
     }
@@ -511,15 +527,15 @@ pub(super) async fn take(
         json!({ "parent": trip, "completedAt": at }),
     )
     .await?;
-    let shopping = m
-        .task(
-            &organising,
-            &s,
-            "checklist",
-            json!({ "checklistMode": true, "tags": ["home"] }),
-        )
-        .await?;
-    m.lines(&shopping, "checklist", 4, 1).await?;
+    m.task_with_lines(
+        &organising,
+        &s,
+        "checklist",
+        json!({ "checklistMode": true, "tags": ["home"] }),
+        4,
+        1,
+    )
+    .await?;
     let s = m.section(&organising, "sec.states").await?;
     m.task(&organising, &s, "pinned", json!({ "pinnedAt": at }))
         .await?;

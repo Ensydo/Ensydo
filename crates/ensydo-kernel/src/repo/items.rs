@@ -97,7 +97,11 @@ pub fn authored_by(me: &str, values: &Obj) -> Obj {
     out
 }
 
-/// `createItem`: a new task in a list (`id` chosen ahead, else a new one).
+/// `createItem`: a new task in a list (`id` chosen ahead, else a new one), its checklist's lines
+/// with it when `values` has them ([`new_checklist`]): one write.
+///
+/// A task that's there already under the chosen `id` stays as it is, whatever list it's in and
+/// whatever was done to it since: an earlier try, or another window, added it.
 ///
 /// # Errors
 /// `No key for list …`; the engine's.
@@ -108,6 +112,7 @@ pub async fn create_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: Option<String>,
 ) -> Result<String> {
     let id = match id {
+        Some(id) if engine.storage.get(&id).await?.is_some() => return Ok(id),
         Some(id) => id,
         None => new_id(&mut ShellRandom(&engine.shell)),
     };
@@ -117,7 +122,10 @@ pub async fn create_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         id: id.clone(),
         key_id: key_id_for(engine, list_id).await?,
     };
-    engine.write(&r, |_| Ok(payload.clone())).await?;
+    // (Added by another window since it was looked for: that one stays.)
+    engine
+        .write(&r, |there| Ok(there.unwrap_or(&payload).clone()))
+        .await?;
     Ok(id)
 }
 
@@ -1950,10 +1958,21 @@ async fn copy_file_anew<St: StorageAdapter, T: Transport, Sh: Shell>(
     }
 }
 
+/// What [`duplicate_item`] made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Duplicated {
+    /// The task's copy.
+    pub id: String,
+    /// Every task made: the copy, then its subtasks' copies. What its Undo takes back.
+    pub ids: Vec<String>,
+    /// Whether files couldn't be copied.
+    pub files_left: bool,
+}
+
 /// `duplicateItem`: duplicates a task with its subtasks, right below it (in its section, under
 /// its parent). The copies are open, without comments; files come along when they can be
 /// copied. `next_top`: the order of the next top-level task as the caller sees it (`Some(None)`:
-/// none), which saves reading the list. Returns the copy's ID and whether files were left.
+/// none), which saves reading the list. The copies are one write: all of them, or none.
 ///
 /// # Errors
 /// `No item …`; the engine's; an order key that isn't one.
@@ -1961,7 +1980,7 @@ pub async fn duplicate_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
     next_top: Option<Option<String>>,
-) -> Result<(String, bool)> {
+) -> Result<Duplicated> {
     // Moved meanwhile: where it is now, whose next task the caller can't know.
     let here = id_here(engine, id).await?;
     let next_top = next_top.filter(|_| here == id);
@@ -2020,14 +2039,17 @@ pub async fn duplicate_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     let between = order_between(Some(&order), next.as_deref()).map_err(|e| fail(e.to_string()))?;
     extra.insert("order".into(), json!(between));
     extra.insert("parent".into(), opt(parent.as_deref()));
+    let mut made: IndexMap<String, Obj> = IndexMap::new();
     let copy = copy_one(engine, &record.space_id, &f, &extra, &mut files_left).await?;
+    let id_of_copy = copy.0.clone();
+    made.insert(copy.0, copy.1);
     // Its subtasks, theirs and so on, depth first.
     let mut stack: Vec<(String, String)> = kids
         .get(id)
         .into_iter()
         .flatten()
         .rev()
-        .map(|k| (k.clone(), copy.clone()))
+        .map(|k| (k.clone(), id_of_copy.clone()))
         .collect();
     while let Some((kid, to)) = stack.pop() {
         let Some(p) = engine
@@ -2041,7 +2063,7 @@ pub async fn duplicate_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         };
         let mut extra = Obj::new();
         extra.insert("parent".into(), json!(to));
-        let k = copy_one(
+        let (k, values) = copy_one(
             engine,
             &record.space_id,
             fields_of(&p),
@@ -2052,18 +2074,39 @@ pub async fn duplicate_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         for g in kids.get(&kid).into_iter().flatten().rev() {
             stack.push((g.clone(), k.clone()));
         }
+        made.insert(k, values);
     }
-    Ok((copy, files_left))
+    let key_id = key_id_for(engine, &record.space_id).await?;
+    let refs: Vec<RecordRef> = made
+        .keys()
+        .map(|id| RecordRef {
+            space_id: record.space_id.clone(),
+            id: id.clone(),
+            key_id: key_id.clone(),
+        })
+        .collect();
+    let (me, t) = (engine.personal_space(), engine.now());
+    let write = |_: Option<&Obj>, r: &RecordRef| {
+        let values = made.get(&r.id).ok_or_else(|| fail("no copy".to_owned()))?;
+        Ok(item_payload(me, values, &t))
+    };
+    engine.write_many(&refs, write, true).await?;
+    Ok(Duplicated {
+        id: id_of_copy,
+        ids: made.into_keys().collect(),
+        files_left,
+    })
 }
 
-/// `copyOne` of [`duplicate_item`]: a task's copy with `extra`, its files copied anew.
+/// `copyOne` of [`duplicate_item`]: a task's copy (its ID and values) with `extra`, its files
+/// copied anew.
 async fn copy_one<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     space_id: &str,
     values: &Obj,
     extra: &Obj,
     files_left: &mut bool,
-) -> Result<String> {
+) -> Result<(String, Obj)> {
     let live = live_entries(values, "attachments");
     let copy = new_id(&mut ShellRandom(&engine.shell));
     // Each file copied under a new ID for the copy. One the server doesn't have is left out; any
@@ -2089,7 +2132,7 @@ async fn copy_one<St: StorageAdapter, T: Transport, Sh: Shell>(
     if !attachments.is_empty() {
         out.insert("attachments".into(), Value::Object(attachments));
     }
-    create_item(engine, space_id, &out, Some(copy)).await
+    Ok((copy, out))
 }
 
 #[cfg(test)]

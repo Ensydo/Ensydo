@@ -8,7 +8,6 @@ import {
   orderBetween,
   ordersBetween,
   setPlacement,
-  updateChecklist,
   withDefaultReminder,
   type Due,
   type List,
@@ -259,19 +258,20 @@ export async function fill(
           : {}),
         ...(t.evening && t.start ? { evening: true } : {}),
       };
-      const id = await createItem(engine, listId, withDefaultReminder(null, values, reminder));
+      let lines: Record<string, { text: string; done: string | null; order: string }> | undefined;
       if (t.checklist) {
         const lineOrders = ordersBetween(null, null, t.checklist.length);
         const now = new Date().toISOString();
-        const lines: Record<string, { text: string; done: string | null; order: string }> = {};
+        lines = {};
         for (const [i, line] of t.checklist.entries())
           lines[await newId()] = {
             text: line.text,
             done: line.done ? now : null,
             order: lineOrders[i]!,
           };
-        await updateChecklist(engine, id, lines);
       }
+      const written = withDefaultReminder(null, values, reminder);
+      const id = await createItem(engine, listId, written, undefined, lines);
       ids.set(t.key, id);
       tasks++;
       made?.();

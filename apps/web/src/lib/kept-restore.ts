@@ -186,7 +186,7 @@ async function redo(
   const kept = act.op === 'set' ? 'deletedAt' in act.to : act.op === 'new' || act.op === 'line';
   if (now.deletedAt && !kept) return act.op === 'trash' ? leaves(act) : [];
   if (act.op === 'new') {
-    // Added, but not all of its checklist yet: that's a write of its own.
+    // Added by a version that wrote the checklist after the task, and cut off in between.
     const missing = Object.entries(act.checklist ?? {}).filter(([l]) => !now.checklist?.[l]);
     if (missing.length) await updateChecklist(engine, act.id, Object.fromEntries(missing));
     return leaves(act);
@@ -395,6 +395,5 @@ async function addKept(act: Extract<Act, { op: 'new' }>, engine: SyncEngine) {
   // (Gone meanwhile, on another device: nowhere to put it.)
   if (!list) return;
   const order = act.values.order ?? orderAtEnd(list, act.values.section ?? null);
-  await createItem(engine, act.list, { ...act.values, order }, act.id);
-  if (act.checklist) await updateChecklist(engine, act.id, act.checklist);
+  await createItem(engine, act.list, { ...act.values, order }, act.id, act.checklist);
 }

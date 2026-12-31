@@ -2433,20 +2433,14 @@ async fn run(
                 }
                 // One that fails stops here; the copies made so far keep their Undo, as the
                 // web's `allWithOneUndo` keeps the ones that worked.
-                let (copy, left) = match duplicate_item(engine, &id, None).await {
+                let copies = match duplicate_item(engine, &id, None).await {
                     Ok(made) => made,
                     Err(e) if made.is_empty() => return Err(e.to_string()),
                     Err(_) => break,
                 };
-                files_left |= left;
-                let mut all = vec![copy.clone()];
-                all.extend(
-                    descendant_ids(engine, &copy)
-                        .await
-                        .map_err(|e| e.to_string())?,
-                );
-                wrote.extend(all.clone());
-                made.push(all);
+                files_left |= copies.files_left;
+                wrote.extend(copies.ids.clone());
+                made.push(copies.ids);
             }
             let count = made.len();
             (count > 0).then_some((Back::Created(made), Toast::Duplicated { count, files_left }))

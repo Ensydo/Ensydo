@@ -9,8 +9,13 @@ export declare function createItem(
     title: string;
     order: string;
   },
-  /** Chosen ahead, by whoever needs to refer to it before it exists (the extension's popup) */
+  /**
+   * Chosen ahead, by whoever needs to refer to it before it exists (the extension's popup). A task
+   * that's there already under it stays as it is.
+   */
   id?: string,
+  /** Its checklist's lines by their IDs, each with an `order`: written with the task, in one go */
+  lines?: Record<string, Partial<ChecklistValues>>,
 ): Promise<string>;
 /** A new item's payload as `createItem` writes it, made by the user `me`, its values stamped `t` */
 export declare const itemPayload: (
@@ -177,7 +182,8 @@ export declare function changeItem(
 /**
  * Duplicates a task with its subtasks, right below it (in its section, under its parent). The
  * copies are open, without comments; files come along when they can be copied on the server
- * (that needs a connection). Returns the copy's ID and whether files were left behind.
+ * (that needs a connection). The copies are written in one go. Returns the copy's ID, those of
+ * all tasks made (it and its subtasks' copies) and whether files were left behind.
  *
  * A top-level task's next one is among all its list's tasks: `next`, the order of the next task
  * shown at the top after it (null: none) as the caller sees it, saves reading them (gtxA0Pmu).
@@ -192,5 +198,6 @@ export declare function duplicateItem(
   },
 ): Promise<{
   id: string;
+  ids: string[];
   filesLeft: boolean;
 }>;

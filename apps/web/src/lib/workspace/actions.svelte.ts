@@ -16,7 +16,6 @@ import {
   type BeforeMove,
   completeChanges,
   createItem,
-  descendantIds,
   duplicateItem,
   finishItem,
   itemPayload,
@@ -33,7 +32,6 @@ import {
   takeBackCopy,
   trashTree,
   undoFinish,
-  updateChecklist,
   updateItem,
   updateItems,
   withDefaultReminder,
@@ -493,13 +491,12 @@ export class TaskActions {
         listId,
         { ...written, section: values.section, order },
         chosen,
+        checklist,
       );
       // Its row unfolds (before the list is read again, so the row comes in with it).
       markMoving(id, QUICK_MARK_MS);
       if (filter.active) filter.added.add(id);
       into?.(id);
-      if (checklist && Object.keys(checklist).length)
-        await updateChecklist(engine(), id, checklist);
       return id;
     });
     if (chosen && app.db)
@@ -1130,7 +1127,7 @@ export class TaskActions {
     const made = await this.#edit(async () => {
       const made = await duplicateItem(engine(), task.id, { next });
       markMoving(made.id, QUICK_MARK_MS);
-      return { ...made, all: [made.id, ...(await descendantIds(engine(), made.id))] };
+      return made;
     });
     if (!made) return;
     revealTask(made.id, MOTION.move);
@@ -1138,7 +1135,7 @@ export class TaskActions {
     const drop = () =>
       this.#edit(async () => {
         markLeaving(made.id);
-        await takeBackCopy(engine(), made.all);
+        await takeBackCopy(engine(), made.ids);
       });
     if (undo) undoable(m.toast_task_duplicated(), drop);
     return drop;

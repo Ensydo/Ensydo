@@ -7,7 +7,6 @@ import {
   createSection,
   orderBetween,
   setPlacement,
-  updateChecklist,
   updateList,
   type ItemValues,
   type SyncEngine,
@@ -91,18 +90,20 @@ export default async function addShowcase(engine: SyncEngine, opts: Options): Pr
     sectionId: string | null,
     key: ShowcaseKey,
     values: Partial<ItemValues> = {},
+    checklist?: () => ReturnType<typeof lines>,
   ): Promise<string> {
     const body = `${key}.body` as ShowcaseKey;
-    return createItem(engine, listId, {
+    const written = {
       title: t(key),
       body: body in text ? t(body) : '',
       order: nextOrder(),
       section: sectionId,
       ...values,
-    });
+    };
+    return createItem(engine, listId, written, undefined, checklist?.());
   }
-  /** Fills a task's checklist with the lines `<key>.cl1`, `.cl2`, ... (the first `done` ticked) */
-  async function lines(id: string, key: string, count: number, done = 0) {
+  /** A checklist's lines `<key>.cl1`, `.cl2`, ... (the first `done` ticked), by their IDs */
+  function lines(key: string, count: number, done = 0) {
     const changes: Record<string, { text: string; done: string | null; order: string }> = {};
     for (let i = 1; i <= count; i++)
       changes[`${key}-${i}`] = {
@@ -110,7 +111,7 @@ export default async function addShowcase(engine: SyncEngine, opts: Options): Pr
         done: i <= done ? now.toISOString() : null,
         order: nextOrder(),
       };
-    await updateChecklist(engine, id, changes);
+    return changes;
   }
 
   // The area, and the project first in it. Where a user puts a list is their own placement
@@ -132,12 +133,8 @@ export default async function addShowcase(engine: SyncEngine, opts: Options): Pr
   );
   await setPlacement(engine, project, area);
   const start = await section(project, 'sec.start');
-  const welcome = await task(project, start, 'welcome', {
-    pinnedAt: now.toISOString(),
-    tags: ['tour'],
-    checklistMode: true,
-  });
-  await lines(welcome, 'welcome', 3, 1);
+  const welcome = { pinnedAt: now.toISOString(), tags: ['tour'], checklistMode: true };
+  await task(project, start, 'welcome', welcome, () => lines('welcome', 3, 1));
   await task(project, start, 'where');
   await task(project, start, 'routines');
   await task(project, start, 'nested');
@@ -208,8 +205,8 @@ export default async function addShowcase(engine: SyncEngine, opts: Options): Pr
   await task(organising, s, 'sub1', { parent: trip, start: date(2) });
   await task(organising, s, 'sub2', { parent: trip });
   await task(organising, s, 'sub3', { parent: trip, completedAt: now.toISOString() });
-  const shopping = await task(organising, s, 'checklist', { checklistMode: true, tags: ['home'] });
-  await lines(shopping, 'checklist', 4, 1);
+  const shopping = { checklistMode: true, tags: ['home'] };
+  await task(organising, s, 'checklist', shopping, () => lines('checklist', 4, 1));
   s = await section(organising, 'sec.states');
   await task(organising, s, 'pinned', { pinnedAt: now.toISOString() });
   await task(organising, s, 'done', { completedAt: new Date(now.getTime() - 864e5).toISOString() });

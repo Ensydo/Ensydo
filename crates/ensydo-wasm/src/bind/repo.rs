@@ -390,17 +390,26 @@ pub fn mark_routine_lists(engine: &SyncEngineJs) -> js_sys::Promise {
 
 // ---- repo/items.ts
 
-/// `createItem(engine, listId, values, id?)`
+/// `createItem(engine, listId, values, id?, lines?)`
 #[wasm_bindgen(js_name = "repo_items__createItem")]
 pub fn create_item(
     engine: &SyncEngineJs,
     list_id: String,
     values: &JsValue,
     id: &JsValue,
+    lines: &JsValue,
 ) -> Result<js_sys::Promise, JsValue> {
-    let values = obj_in(values)?;
+    let mut values = obj_in(values)?;
     let id = opt_string(id);
+    let lines = if lines.is_undefined() || lines.is_null() {
+        None
+    } else {
+        Some(entries_in(lines)?)
+    };
     Ok(run(engine, |e| async move {
+        if let Some(lines) = lines.filter(|l| !l.is_empty()) {
+            values.insert("checklist".into(), items::new_checklist(&lines, &e.now()));
+        }
         let id = items::create_item(&e, &list_id, &values, id)
             .await
             .map_err(on(&e))?;
@@ -752,7 +761,7 @@ pub fn change_item(
     }))
 }
 
-/// `duplicateItem(engine, id, { next })`: `{ id, filesLeft }`.
+/// `duplicateItem(engine, id, { next })`: `{ id, ids, filesLeft }`.
 #[wasm_bindgen(js_name = "repo_items__duplicateItem")]
 pub fn duplicate_item(
     engine: &SyncEngineJs,
@@ -762,11 +771,14 @@ pub fn duplicate_item(
     let n = options(opts, "next")?;
     let next = (!n.is_undefined()).then(|| n.as_string());
     Ok(run(engine, |e| async move {
-        let (copy, files_left) = items::duplicate_item(&e, &id, next).await.map_err(on(&e))?;
-        Ok(
-            object(&[("id", copy.into()), ("filesLeft", files_left.into())])
-                .unwrap_or(JsValue::NULL),
-        )
+        let made = items::duplicate_item(&e, &id, next).await.map_err(on(&e))?;
+        let ids: js_sys::Array = made.ids.into_iter().map(JsValue::from).collect();
+        Ok(object(&[
+            ("id", made.id.into()),
+            ("ids", ids.into()),
+            ("filesLeft", made.files_left.into()),
+        ])
+        .unwrap_or(JsValue::NULL))
     }))
 }
 
