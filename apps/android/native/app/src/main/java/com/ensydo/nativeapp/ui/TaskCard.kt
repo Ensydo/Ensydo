@@ -1405,20 +1405,23 @@ fun TaskCardOverlay(
     val paneName = remember(req) { if (task == null) newName else task.title.ifBlank { untitled } }
     // (Beside the list it's the panel's alone: over the whole window it'd hide the list from TalkBack.)
     val pane = Modifier.semantics { paneTitle = paneName }
+    val cardFocus = remember { FocusRequester() }
     Box(Modifier.fillMaxSize()) {
-        // The veil; a tap on it closes the card.
+        // The veil; a tap on it closes the card. Android gives it the focus at the first key after a
+        // finger, as the largest thing there: it goes on to the card, and no ring stands around the page.
         if (!beside) Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = geo.veil * peek.veil }
                 .background(c.veil)
-                .tap(role = null) { close() }
+                .onFocusChanged { if (it.isFocused) scope.launch { cardFocus.requestFocus() } }
+                .clickable(interactionSource = null, indication = null) { close() }
                 .testTag("card-veil")
                 .semantics { contentDescription = closeLabel },
         )
 
         Layout(
-            modifier = Modifier.fillMaxSize().peekBack(peek) { geo.middle }.keyFocus(take = !isNew && !req.selectTitle).then(if (beside) Modifier else pane),
+            modifier = Modifier.fillMaxSize().peekBack(peek) { geo.middle }.keyFocus(take = !isNew && !req.selectTitle, own = cardFocus).then(if (beside) Modifier else pane),
             content = {
                 // 0: the surface (fill and shadow), sized to the moving box.
                 Box(
