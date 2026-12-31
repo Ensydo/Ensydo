@@ -152,6 +152,17 @@ enum Launch {
     UserDefaults.standard.bool(forKey: "ended")
     ? URL(string: "https://app.ensydo.com").map { Session.Waiting(server: $0, email: "ana@example.com") }
     : nil
+  /// `-fresh YES -lost YES`: the page about tasks this phone can't open, with made-up ones; with
+  /// `-demo YES` they're in Backup & export.
+  static let sampleLost: [LostStore]? =
+    UserDefaults.standard.bool(forKey: "lost")
+    ? [
+      LostStore(
+        id: "one", whose: .account("https://app.ensydo.com"), opens: true,
+        lastUsed: Date(timeIntervalSinceNow: -90_000)),
+      LostStore(
+        id: "two", whose: .local, opens: true, lastUsed: Date(timeIntervalSinceNow: -4_000_000)),
+    ] : nil
   /// `-guide YES` or `NO`: the guide for someone new. A throwaway profile and a UI test's with a
   /// server go without it.
   static let guide =

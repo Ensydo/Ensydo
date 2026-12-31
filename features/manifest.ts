@@ -41,7 +41,8 @@ export const FEATURES: Feature[] = [
   { id: 'account.change-password', title: 'Change the password (other devices are logged out)', web: 'done', android: 'done', ios: 'done' },
   { id: 'account.delete', title: 'Delete my account and all its data', web: 'done', android: 'done', ios: 'done' },
   { id: 'account.email-confirm', title: 'Confirm my email address with the emailed link or code', web: 'done', android: 'done', ios: 'done' },
-  { id: 'account.forgot-password', title: 'Request a password-reset email and set a new password from the link', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  // iOS: the mailed link is pasted; opening the app with it needs an associated domain.
+  { id: 'account.forgot-password', title: 'Request a password-reset email and set a new password from the link', web: 'done', android: 'done', ios: 'done' },
   { id: 'account.login', title: 'Log in with email and password (password also unlocks the data)', web: 'done', android: 'done', ios: 'done' },
   { id: 'account.login-other-server', title: 'Log in to a self-hosted server by entering its address', web: 'done', android: 'done', ios: 'done' },
   // Android: Credential Manager; the server's assetlinks.json names com.ensydo.nativeapp for get_login_creds.
@@ -57,12 +58,13 @@ export const FEATURES: Feature[] = [
   { id: 'account.reauth', title: 'Asked again for the password or a passkey before sensitive changes', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   // Elsewhere a log-in and a log-out do it; on iOS the start screen offers it when a login ended.
   { id: 'account.remove-ended', title: 'Take the data of an account whose login ended off this device without logging in again', web: 'gap:K5EMCfye', android: 'gap:K5EMCfye', ios: 'done' },
+  // iOS: with the recovery key only; a passkey needs the paid Apple account.
   { id: 'account.reset-recovery-key', title: 'After a reset, unlock the data with the recovery key or a passkey', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.safety-code', title: 'See my safety code so people I share with can verify it is me', web: 'done', android: 'done', ios: 'done' },
   { id: 'account.sign-up', title: 'Create an account with email and password, confirmed by a 6-digit code emailed to you', web: 'done', android: 'done', ios: 'done' },
   // iOS: the invitation's link is pasted; opening the app with it needs an associated domain.
   { id: 'account.sign-up-invite-only', title: 'Sign up on an invite-only server through an invitation link', web: 'done', android: 'done', ios: 'done' },
-  { id: 'account.start-over', title: 'Delete my data and start over when password, recovery key and passkeys are all lost', web: 'done', android: 'done', ios: 'gap:K5EMCfye' },
+  { id: 'account.start-over', title: 'Delete my data and start over when password, recovery key and passkeys are all lost', web: 'done', android: 'done', ios: 'done' },
   // Android: the secret opens the authenticator app on the phone (otpauth link) or is typed; no QR code, which is for another device's camera.
   { id: 'account.two-step', title: 'Set up, manage and turn off two-factor authentication with an authenticator app and backup codes', web: 'done', android: 'done', ios: 'done' },
   // iOS: the unlocked iPhone takes the pasted link only, no camera yet.
@@ -77,7 +79,7 @@ export const FEATURES: Feature[] = [
   { id: 'admin.invite-requests', title: 'Admin sees people others asked to invite', web: 'done', android: 'n/a:admin server screen', ios: 'n/a:admin server screen' },
   { id: 'admin.people', title: 'Admin manages people: roles, block, free sync, storage, delete', web: 'done', android: 'n/a:admin server screen', ios: 'n/a:admin server screen' },
   // iOS keeps the unreadable data beside the new one, but neither a log-in nor the recovery key opens it yet.
-  { id: 'app.lost-key', title: 'Tasks whose key the phone has lost stay, and a log-in or the recovery key opens them again', web: 'n/a:only an Android phone has a Keystore that loses its key', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'app.lost-key', title: 'Tasks whose key the phone has lost stay, and a log-in or the recovery key opens them again', web: 'n/a:only an Android phone has a Keystore that loses its key', android: 'done', ios: 'done' },
   { id: 'app.move-in', title: 'The update from the old Android app takes over its data by itself', web: 'n/a:only the Android app is replaced', android: 'partial:s0w7UGSM', ios: 'n/a:only the Android app is replaced' },
   { id: 'areas.archive-delete', title: 'Archive or delete an area, choosing what happens to its lists', web: 'done', android: 'done', ios: 'done' },
   // Android, iOS: a column carries its first 60 cards (the core's COLUMN_CARDS), Show n more opens the list.

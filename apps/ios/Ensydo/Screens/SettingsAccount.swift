@@ -1071,6 +1071,10 @@ private struct DeleteAccountSheet: View {
         FormText(
           "Your tasks, lists, files, devices, passkeys and agents are deleted for good. This can’t be undone. What you wrote in other people’s lists stays, shown as by a deleted user. To keep a copy, make a backup first (Settings › Backup & export)."
         )
+        // @feature:app.lost-key
+        if session.lostGoesToo {
+          FormText("This also deletes tasks of yours on this phone that it can’t open right now.")
+        }
         if let shown {
           ForEach(shown.lists.filter { !$0.heirs.isEmpty }) { handover($0) }
           if shown.fetch == "failed" {

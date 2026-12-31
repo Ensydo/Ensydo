@@ -52,6 +52,7 @@ struct BackupPage: View {
   @State private var deleting = false
   @State private var unsynced: Int?
   @State private var files: Int?
+  @State private var lost = false
   @State private var deleteFailed = false
 
   private var local: Bool { session.server == nil }
@@ -64,6 +65,7 @@ struct BackupPage: View {
       if local, keyKnown == true { replaceKey }
       restore
       export
+      LostGroup()
       delete
     }
     .settingsList()
@@ -91,6 +93,7 @@ struct BackupPage: View {
       Button("Log out and lose them", role: .destructive) { deleteAll(force: true) }
     }
     .leavingFiles($files) { deleteAll(force: false, dropping: true) }
+    .leavingLost($lost) { deleteAll(force: false, dropping: true, lost: true) }
     .fileMover(isPresented: $saving, file: leaving?.url) { result in
       moved((try? result.get()) != nil)
     } onCancellation: {
@@ -383,17 +386,18 @@ struct BackupPage: View {
     }
   }
 
-  private func deleteAll(force: Bool, dropping: Bool = false) {
+  private func deleteAll(force: Bool, dropping: Bool = false, lost goes: Bool? = nil) {
     deleteFailed = false
     Task {
       if local {
         deleteFailed = await session.deleteLocal() != nil
         return
       }
-      switch await session.signOut(force: force, dropping: dropping) {
+      switch await session.signOut(force: force, dropping: dropping, lost: goes) {
       case .signedOut: break
       case .unsynced(let count): unsynced = count
       case .files(let count): files = count
+      case .lost: lost = true
       case .failed: deleteFailed = true
       }
     }

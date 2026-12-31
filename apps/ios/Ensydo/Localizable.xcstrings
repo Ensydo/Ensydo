@@ -3023,6 +3023,16 @@
         }
       }
     },
+    "Account at %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto bei %@"
+          }
+        }
+      }
+    },
     "Activity in shared lists": {
       "localizations": {
         "de": {
@@ -5889,6 +5899,16 @@
         }
       }
     },
+    "Continue without them": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne sie weitermachen"
+          }
+        }
+      }
+    },
     "Copied": {
       "localizations": {
         "de": {
@@ -6791,12 +6811,42 @@
         }
       }
     },
+    "Delete this data from this phone?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Daten von diesem iPhone löschen?"
+          }
+        }
+      }
+    },
+    "Delete this data…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Daten löschen…"
+          }
+        }
+      }
+    },
     "Delete “%@”?": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ löschen?"
+          }
+        }
+      }
+    },
+    "Delete: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löschen: %@"
           }
         }
       }
@@ -9281,6 +9331,16 @@
         }
       }
     },
+    "If you had an account, log in again to get everything that was synced. The rest can’t be opened.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn du ein Konto hattest, melde dich wieder an, dann ist alles Synchronisierte da. Der Rest lässt sich nicht öffnen."
+          }
+        }
+      }
+    },
     "Import": {
       "localizations": {
         "de": {
@@ -9613,6 +9673,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Er verlässt alle deine Listen (sie bekommen neue Schlüssel) und kann sich nicht wieder verbinden. Seine Aufgaben und Kommentare bleiben."
+          }
+        }
+      }
+    },
+    "It lost the key that opens them. Nothing was deleted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es hat den Schlüssel dafür verloren. Gelöscht wurde nichts."
           }
         }
       }
@@ -10237,6 +10307,16 @@
         }
       }
     },
+    "Last used %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt benutzt: %@"
+          }
+        }
+      }
+    },
     "Last: %@, %@": {
       "localizations": {
         "de": {
@@ -10843,6 +10923,26 @@
         }
       }
     },
+    "Log in again to get everything that was synced. Changes that weren’t can’t be opened.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich wieder an, dann ist alles Synchronisierte da. Änderungen, die nicht synchronisiert waren, lassen sich nicht öffnen."
+          }
+        }
+      }
+    },
+    "Log in again to open them, with changes that hadn’t synced yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich wieder an, um sie zu öffnen, auch mit noch nicht synchronisierten Änderungen."
+          }
+        }
+      }
+    },
     "Log in and drop them": {
       "localizations": {
         "de": {
@@ -10859,6 +10959,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anmelden oder registrieren"
+          }
+        }
+      }
+    },
+    "Log in: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmelden: %@"
           }
         }
       }
@@ -10929,6 +11039,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ohne sie abmelden"
+          }
+        }
+      }
+    },
+    "Log out?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abmelden?"
           }
         }
       }
@@ -13335,6 +13455,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weitere Änderungen"
+          }
+        }
+      }
+    },
+    "Other tasks are in use on this phone. Log out or delete those first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem iPhone sind andere Aufgaben in Gebrauch. Melde dich dort erst ab oder lösche sie."
           }
         }
       }
@@ -16181,16 +16311,6 @@
         }
       }
     },
-    "Start anew": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neu beginnen"
-          }
-        }
-      }
-    },
     "Start date": {
       "localizations": {
         "de": {
@@ -16961,12 +17081,32 @@
         }
       }
     },
+    "Tasks from before": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben von früher"
+          }
+        }
+      }
+    },
     "Tasks in order, in sections if you like. For errands, shopping and everyday to-dos. You can change this any time under View.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Aufgaben der Reihe nach, auf Wunsch in Abschnitten. Für Besorgungen, Einkäufe und den Alltag. Das lässt sich jederzeit unter Ansicht ändern."
+          }
+        }
+      }
+    },
+    "Tasks this phone can’t open": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben, die dieses iPhone nicht öffnen kann"
           }
         }
       }
@@ -17191,6 +17331,16 @@
         }
       }
     },
+    "That didn’t work just now. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das hat gerade nicht geklappt. Versuch es noch mal."
+          }
+        }
+      }
+    },
     "That didn’t work. Check your connection and try again.": {
       "localizations": {
         "de": {
@@ -17307,6 +17457,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das ist nicht der Link aus der E-Mail. Kopiere den ganzen Link und füge ihn noch mal ein."
+          }
+        }
+      }
+    },
+    "That isn’t the recovery key of these tasks.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist nicht der Wiederherstellungsschlüssel dieser Aufgaben."
           }
         }
       }
@@ -17631,16 +17791,6 @@
         }
       }
     },
-    "The key to them stayed on the phone they were made on. With an account you can log in again and get them back.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Schlüssel dazu ist auf dem Handy geblieben, auf dem sie entstanden sind. Mit einem Konto kannst du dich wieder anmelden und bekommst sie zurück."
-          }
-        }
-      }
-    },
     "The keys couldn’t be loaded. Are you offline?": {
       "localizations": {
         "de": {
@@ -17831,6 +17981,16 @@
         }
       }
     },
+    "Their recovery key was never saved, so nothing can open them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihr Wiederherstellungsschlüssel wurde nie gesichert, deshalb kann sie nichts mehr öffnen."
+          }
+        }
+      }
+    },
     "Theme": {
       "localizations": {
         "de": {
@@ -17867,6 +18027,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mit dieser E-Mail gibt es schon ein Konto."
+          }
+        }
+      }
+    },
+    "These tasks can’t be opened.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Aufgaben lassen sich nicht öffnen."
           }
         }
       }
@@ -18037,6 +18207,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sie sind noch auf diesem iPhone. (%@)"
+          }
+        }
+      }
+    },
+    "This also deletes tasks of yours on this phone that it can’t open right now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Damit werden auch deine Aufgaben auf diesem iPhone gelöscht, die es gerade nicht öffnen kann."
+          }
+        }
+      }
+    },
+    "This can’t be undone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das lässt sich nicht rückgängig machen."
           }
         }
       }
@@ -18271,6 +18461,16 @@
         }
       }
     },
+    "This log-in doesn’t open the tasks this phone kept from before. They’re still here, under Settings › Backup & export.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Anmeldung öffnet die Aufgaben nicht, die dieses iPhone von früher hat. Sie sind noch da, unter Einstellungen › Sicherung & Export."
+          }
+        }
+      }
+    },
     "This month": {
       "localizations": {
         "de": {
@@ -18307,6 +18507,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Auf diesem iPhone gibt es schon Aufgaben"
+          }
+        }
+      }
+    },
+    "This phone can’t open your tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses iPhone kann deine Aufgaben nicht öffnen"
+          }
+        }
+      }
+    },
+    "This phone lost the key to these. You can open them from the start screen, when nobody is logged in.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses iPhone hat den Schlüssel dafür verloren. Öffnen kannst du sie auf dem Startbildschirm, wenn niemand angemeldet ist."
           }
         }
       }
@@ -19097,6 +19317,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mit einem anderen Gerät entsperren"
+          }
+        }
+      }
+    },
+    "Unlock: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entsperren: %@"
           }
         }
       }
@@ -19907,6 +20137,16 @@
         }
       }
     },
+    "Without an account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Konto"
+          }
+        }
+      }
+    },
     "Without an account your tasks are encrypted on this phone and nowhere else.": {
       "localizations": {
         "de": {
@@ -20613,6 +20853,26 @@
         }
       }
     },
+    "Your older tasks are still locked": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine älteren Aufgaben sind noch gesperrt"
+          }
+        }
+      }
+    },
+    "Your older tasks on this phone couldn’t be opened just now. Nothing is lost. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine älteren Aufgaben auf diesem iPhone ließen sich gerade nicht öffnen. Nichts ist verloren. Versuch es noch mal."
+          }
+        }
+      }
+    },
     "Your other device": {
       "localizations": {
         "de": {
@@ -20659,6 +20919,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dein Wiederherstellungsschlüssel ist noch nicht gespeichert"
+          }
+        }
+      }
+    },
+    "Your recovery key opens them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Wiederherstellungsschlüssel öffnet sie."
           }
         }
       }

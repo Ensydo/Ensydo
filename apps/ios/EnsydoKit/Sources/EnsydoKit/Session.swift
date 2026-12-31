@@ -577,6 +577,11 @@ public final class Session {
   var kept: Profile?
   /// The profile from this device that waits to go into an account (`LocalMove.swift`).
   var aside: Aside?
+  /// The stores here that have no key, the newest first (LostStores.swift).
+  public internal(set) var lost: [LostStore] = []
+  public internal(set) var lostSaid: LostSaid?
+  /// How often a log-in tried one in vain.
+  @ObservationIgnored var tries: [String: Int] = [:]
   /// Profiles whose login the server ended, the newest last (`EndedLogin.swift`).
   var ended: [Profile] = []
   /// Of an address that logged in, the stores that turned out to be another account's.
@@ -761,14 +766,16 @@ public final class Session {
       try readAside()
       guard let kept = try keys.read(Self.profile) ?? asideAsProfile() else {
         // A store without its key: a backup restored to another phone. Said, not passed over.
-        if strays().isEmpty { phase = .welcome } else { phase = .failed(Self.noKey) }
+        readLost()
+        phase = lost.allSatisfy(\.aside) ? .welcome : .failed(Self.noKey)
         return
       }
       let profile = try JSONDecoder().decode(Profile.self, from: kept)
       // iOS keeps the Keychain of an app that was deleted, but not its files: installed again, the
       // old key opens nothing.
       guard FileManager.default.fileExists(atPath: store(profile).path) else {
-        phase = .welcome
+        readLost()
+        phase = lost.allSatisfy(\.aside) ? .welcome : .failed(Self.noKey)
         return
       }
       let leaving = try keys.read(Self.leaving) == Data(profile.store.utf8)
@@ -803,22 +810,6 @@ public final class Session {
 
   /// Why a store on this device can't be read: its key never leaves the phone it was made on.
   public static let noKey = "no key"
-
-  private func strays() -> [URL] {
-    ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
-      .filter { file in
-        file.pathExtension == "db" && !ended.contains { store($0).lastPathComponent == file.lastPathComponent }
-      }
-  }
-
-  /// Begins again beside a store that has no key. It isn't deleted, only put aside.
-  public func startOver() {
-    guard phase == .failed(Self.noKey) else { return }
-    for file in strays() {
-      try? FileManager.default.moveItem(at: file, to: file.appendingPathExtension("unreadable"))
-    }
-    phase = .welcome
-  }
 
   /// Get started without an account: a profile on this device only.
   public func startLocal() async {
@@ -1202,16 +1193,44 @@ public final class Session {
     guard !signingIn else { return }
     if pending?.waits == true {
       signingIn = true
-      // The server's part mustn't hold the start screen up: a session nobody has ends by itself.
-      let enough = Task {
-        try await Task.sleep(for: .seconds(3))
-        dropPending()
-      }
-      _ = await run(["feature": "account", "event": "dropSignIn", "now": now], call: "dropSignIn")
-      enough.cancel()
+      await endPending(["feature": "account", "event": "dropSignIn", "now": now], call: "dropSignIn")
       signingIn = false
     }
     dropPending()
+  }
+
+  /// Drops a sign-in with the session the server made for it.
+  private func endPending(_ event: JSON, call: String) async {
+    // The server's part mustn't hold the start screen up: a session nobody has ends by itself.
+    let enough = Task {
+      try await Task.sleep(for: .seconds(3))
+      dropPending()
+    }
+    _ = await run(event, call: call)
+    enough.cancel()
+    dropPending()
+  }
+
+  /// Opens the store an account had here before its key was lost. The log-in's own (`fresh`) goes
+  /// only once that one is open; the app stopped in between finds the old one, and `unfinished`
+  /// takes the other away.
+  private func open(_ back: Profile, or fresh: Profile) async throws {
+    close()
+    do {
+      try keep(back)
+      try? FileManager.default.removeItem(at: asideMark(back.store))
+      try await open(back)
+      remove(fresh)
+    } catch {
+      log("a lost store didn't open: \(Self.name(error))")
+      close()
+      FileManager.default.createFile(atPath: asideMark(back.store).path, contents: nil)
+      try keep(fresh)
+      try await open(fresh, firstSync: true)
+      lostSaid = LostSaid()
+    }
+    try? keys.delete(Self.unfinished)
+    readLost()
   }
 
   func signedIn(_ end: Note) async -> SignIn {
@@ -1232,16 +1251,29 @@ public final class Session {
       p.profile.email = p.email
       p.profile.begun = true
       if newRecoveryKey != nil { p.profile.recoveryUnsaved = true }
+      let back: Profile?
+      do { back = try await broughtBack(for: p.profile, again: p.again) } catch {
+        log("a lost store didn't come back: \(Self.name(error))")
+        await endPending(
+          ["feature": "account", "event": "signOut", "now": now, "force": true], call: "signOut")
+        return .failed("way_back")
+      }
       do {
-        // Before the account is kept: a start from here on knows where the tasks belong.
-        try bindAside(to: userId, new: newRecoveryKey != nil)
-        try keep(p.profile)
-        try? keys.delete(Self.unfinished)
-        forgetEnded(p.profile.store)
         // The server's new-device mail is skipped next time. Not worth failing for.
         if let device = result["device"]?.string, let server = p.profile.server {
           try? keys.write(Self.device(p.email, server), Data(device.utf8))
         }
+        // Before the account is kept: a start from here on knows where the tasks belong.
+        try bindAside(to: userId, new: newRecoveryKey != nil)
+        if let back {
+          pending = nil
+          phase = .opening
+          try await open(back, or: p.profile)
+          return .signedIn
+        }
+        try keep(p.profile)
+        try? keys.delete(Self.unfinished)
+        forgetEnded(p.profile.store)
         pending = nil
         phase = .opening
         show(p.profile)
@@ -1297,7 +1329,8 @@ public final class Session {
   /// Signs out and takes the account's data off this device. Changes that haven't reached the
   /// server stop it, unless `force` drops them: the result says how many (`unsynced`). So do files
   /// that aren't attached yet (`files`), unless `dropping` them; they're asked about first.
-  public func signOut(force: Bool = false, dropping: Bool = false) async -> SignOut {
+  /// `lost`: whether this account's data that has no key goes too; nil: it's asked about after those.
+  public func signOut(force: Bool = false, dropping: Bool = false, lost: Bool? = nil) async -> SignOut {
     guard phase == .open, let profile = kept, profile.server != nil else { return .failed("local") }
     guard !lettingGo else { return .failed("busy") }
     let shared = await settleShares()
@@ -1307,6 +1340,7 @@ public final class Session {
     let open = shared + files.uploads.count + files.comments.values.reduce(0) { $0 + $1.files.count }
       + unaddedFiles(in: profile.store).count
     guard force || dropping || open == 0 else { return .files(open) }
+    guard force || lost != nil || !lostGoesToo else { return .lost }
     lettingGo = true
     defer { lettingGo = false }
     // The core syncs once more itself; nothing else may in between.
@@ -1323,7 +1357,7 @@ public final class Session {
       }
       return .failed(result["code"]?.string ?? "failed")
     }
-    await gone(profile, .loggedOut)
+    await gone(profile, .loggedOut, lost: lost ?? true)
     return .signedOut
   }
 
@@ -1332,10 +1366,12 @@ public final class Session {
   public internal(set) var left: Left?
 
   /// The core emptied the store: nothing of the profile stays here.
-  private func gone(_ profile: Profile, _ why: Left? = nil) async {
+  private func gone(_ profile: Profile, _ why: Left? = nil, lost goes: Bool = false) async {
     close()
     // Before anything that takes time: an app stopped in between would find an empty store.
     remove(profile)
+    // The same account's that has no key, once the user was asked: nobody else's.
+    for old in lost where goes && old.belongs(to: profile) { remove(old.id) }
     try? keys.delete(Self.profile)
     try? keys.delete(Self.leaving)
     try? keys.delete(Self.over)
@@ -1345,6 +1381,7 @@ public final class Session {
     newRecoveryKey = nil
     revoked = nil
     left = why
+    readLost()
     phase = .welcome
     // Tasks from this device that hadn't gone into the account for good: back to them.
     await resumeLocal()
@@ -1371,7 +1408,7 @@ public final class Session {
       startSync()
       return error.code
     }
-    await gone(profile, .deleted)
+    await gone(profile, .deleted, lost: true)
     return nil
   }
 
@@ -1393,6 +1430,8 @@ public final class Session {
     case unsynced(Int)
     /// Being attached, picked for a comment that isn't sent, or shared and not taken in yet.
     case files(Int)
+    /// Data of the same account that this phone can't open (`lostGoesToo`).
+    case lost
     case failed(String)
   }
 
@@ -1466,17 +1505,18 @@ public final class Session {
     folder.appendingPathComponent("\(profile.store).db")
   }
 
-  func remove(_ profile: Profile) {
-    shares?.forget(profile.store)
-    recents.forget(profile.store)
-    unadded.removeAll { $0.store == profile.store }
-    unsent[profile.store] = nil
-    try? FileManager.default.removeItem(at: files(of: profile))
-    try? FileManager.default.removeItem(at: steps(of: profile))
-    try? FileManager.default.removeItem(at: backups(of: profile))
-    // SQLite's own files beside it too.
-    for end in ["", "-wal", "-shm", "-journal"] {
-      try? FileManager.default.removeItem(atPath: store(profile).path + end)
+  func remove(_ profile: Profile) { remove(profile.store) }
+
+  func remove(_ store: String) {
+    shares?.forget(store)
+    recents.forget(store)
+    unadded.removeAll { $0.store == store }
+    unsent[store] = nil
+    // SQLite's own files beside it too, and what says whose it is last.
+    for end in [
+      "files", "steps", "backups", "db", "db-wal", "db-shm", "db-journal", "way", "aside",
+    ] {
+      try? FileManager.default.removeItem(at: folder.appendingPathComponent("\(store).\(end)"))
     }
   }
 
@@ -1541,7 +1581,7 @@ public final class Session {
     }.value
   }
 
-  func open(_ profile: Profile) async throws {
+  func open(_ profile: Profile, firstSync: Bool = false) async throws {
     kept = profile
     driver = try await makeDriver(
       profile, profile.server.map { Http(server: $0, token: profile.token) } ?? NoServer())
@@ -1563,7 +1603,7 @@ public final class Session {
       }
       throw Failure.locked
     }
-    try await ready(profile, firstSync: false)
+    try await ready(profile, firstSync: firstSync)
   }
 
   /// Starts the screens for a profile's user.
@@ -1637,6 +1677,8 @@ public final class Session {
     }
     leave(await files.offerLeft(), in: profile.store)
     if profile.server != nil { await askLocalTasks() }
+    readLost()
+    keepWay()
     phase = .open
     tellFeedback("start")
     // An account's comes after its sync, with what other devices changed.
@@ -2691,7 +2733,7 @@ public final class Session {
     waiting[call]?.remove(at: i).continuation.resume(returning: note)
   }
 
-  private func log(_ message: String) {
+  func log(_ message: String) {
     #if DEBUG
       print("core: \(message)")
     #endif
