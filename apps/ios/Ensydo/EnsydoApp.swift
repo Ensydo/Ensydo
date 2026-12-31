@@ -270,6 +270,10 @@ enum Launch {
   /// simulator reads the Mac's), or `-settings pasted -importtext <text>`: with that pasted.
   static let importFile = demo ? UserDefaults.standard.string(forKey: "importfile") : nil
   static let importText = demo ? UserDefaults.standard.string(forKey: "importtext") : nil
+  /// `-asks YES`: Ask's developer switch is on, unless it was switched here.
+  static let asks = UserDefaults.standard.bool(forKey: "asks")
+  /// `-asks YES -asking YES`: Ask is open.
+  static let asking = UserDefaults.standard.bool(forKey: "asking")
   /// `-demo YES -tab lists -settings yourfeedback -feedback YES`: being written, with the picture
   /// at `-feedbackpicture <path>`.
   static let feedback = demo && UserDefaults.standard.bool(forKey: "feedback")

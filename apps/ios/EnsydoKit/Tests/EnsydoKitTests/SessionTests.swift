@@ -3144,6 +3144,7 @@ struct SessionTests {
       switch command {
       case .newTask: "New task"
       case .settings: "Open Settings"
+      case .ask: "Ask about your tasks"
       // A place the app has no page for is never offered.
       case .go(let place): place == "activity" ? nil : "Go to \(place)"
       }
@@ -3158,6 +3159,12 @@ struct SessionTests {
     #expect(!SearchCommands.only("a > b"))
     #expect(commands.found("> ", label: label).count == commands.commands.count - 1)
     #expect(commands.found(">set", label: label) == [.settings])
+    // Ask is the app's own, and found by what it's called elsewhere too.
+    let asking = SearchCommands(commands.commands + [.ask])
+    let words = { $0 == SearchCommands.Command.ask ? ["ai", "ki"] : [String]() }
+    #expect(asking.found("ask about", words: words, label: label) == [.ask])
+    #expect(asking.found("ki", words: words, label: label).contains(.ask))
+    #expect(!commands.found("ki", words: words, label: label).contains(.ask))
   }
 
   @Test func datesRepeatAndRemindersAreSetFromTheWhenSheet() async throws {

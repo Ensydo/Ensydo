@@ -67,6 +67,8 @@ struct FormField: View {
   let name: LocalizedStringKey
   let kind: Kind
   let id: String
+  /// What's there while nothing is typed.
+  let prompt: String
   @Binding var text: String
   /// A secret one's letters can be seen.
   @State private var seen = false
@@ -75,10 +77,11 @@ struct FormField: View {
 
   init(
     _ name: LocalizedStringKey, _ text: Binding<String>, _ kind: Kind = .plain, id: String,
-    focus: FocusState<String?>.Binding
+    focus: FocusState<String?>.Binding, prompt: String = ""
   ) {
     self.focus = focus
     self.name = name
+    self.prompt = prompt
     _text = text
     self.kind = kind
     self.id = id
@@ -123,9 +126,9 @@ struct FormField: View {
 
   @ViewBuilder private var field: some View {
     if kind == .secret || (secret && !seen) {
-      SecureField(name, text: $text, prompt: Text(verbatim: ""))
+      SecureField(name, text: $text, prompt: Text(verbatim: prompt))
     } else {
-      TextField(name, text: $text, prompt: Text(verbatim: ""), axis: kind == .key ? .vertical : .horizontal)
+      TextField(name, text: $text, prompt: Text(verbatim: prompt), axis: kind == .key ? .vertical : .horizontal)
         .fontDesign(kind == .key ? .monospaced : nil)
     }
   }

@@ -213,7 +213,7 @@ final class AskTests {
   @Test func withNoModelTheSetupShowsAndAFailureSaysWhy() throws {
     ask.suggest("t")
     try ended(#"{"outcome":"noModel"}"#)
-    #expect(ask.needsSetup && ask.drafts["t"] == nil)
+    #expect(ask.needsSetup == "t" && ask.drafts["t"] == nil)
     ask.suggest("t")
     try ended(#"{"outcome":"failed","kind":"rate","message":null}"#)
     #expect(ask.drafts["t"] == .failed(AskFailure(kind: "rate", message: nil)))
@@ -278,7 +278,7 @@ final class AskTests {
     _ = try question("Two")
     try ended(#"{"outcome":"noModel"}"#)
     #expect(talk.draft == "Two")
-    #expect(!ask.needsSetup, "its sheet says so itself")
+    #expect(ask.needsSetup == nil, "its sheet says so itself")
     #expect(names.last == "open")
   }
 
