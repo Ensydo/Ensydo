@@ -194,6 +194,7 @@ commands testCommands 60
 searching-again testSearchingAgain 50
 history testHistory 100
 menu-held testMenuWhileThePageChanges
+menu-moved testMenuWhileTheRowsMove 150
 settings-search testSettingsSearch
 settings-search-early testSettingsSearchFromTheStart
 areas testAreas 130
