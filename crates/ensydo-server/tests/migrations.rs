@@ -238,6 +238,38 @@ async fn checksums_are_filled_in_and_changed_files_warned_about() {
     db.finish().await;
 }
 
+/// Branches take their numbers before they land, so a lower one can come after a higher one ran.
+#[tokio::test]
+async fn a_lower_number_that_lands_later_is_still_applied() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let mut client = db.client().await;
+    let mut warn = |m: &str| panic!("{m}");
+    let first = ("001_a.sql", "create table a (id int)");
+    let later = ("002_b.sql", "alter table a add column b int");
+    let last = ("003_c.sql", "alter table a add column c int");
+    assert_eq!(
+        db::migrate_with(&mut client, &[first, last], &mut warn)
+            .await
+            .unwrap(),
+        ["001_a.sql", "003_c.sql"]
+    );
+    let all = [first, later, last];
+    assert_eq!(
+        db::pending_migrations_of(&client, &all).await.unwrap(),
+        ["002_b.sql"]
+    );
+    assert_eq!(
+        db::migrate_with(&mut client, &all, &mut warn)
+            .await
+            .unwrap(),
+        ["002_b.sql"]
+    );
+    client.query("select b, c from a", &[]).await.unwrap();
+    drop(client);
+    db.finish().await;
+}
+
 #[tokio::test]
 async fn two_concurrent_migrates_apply_once() {
     let Some(base) = base_url() else { return };
