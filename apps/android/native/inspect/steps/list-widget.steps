@@ -22,7 +22,7 @@ wait 2000
 outside widgets
 shot groceries
 tap "~Oat milk"
-wait 3000
+wait 9000
 shot row-opened
 app home
 # Android ends an app only once it's done with what it was drawn for.
