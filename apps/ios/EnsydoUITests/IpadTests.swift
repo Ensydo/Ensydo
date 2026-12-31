@@ -80,18 +80,16 @@ nonisolated final class IpadTests: XCTestCase {
     defer { page.stop() }
     XCUIDevice.shared.system.open(try page.start())
     let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
-    see(safari.webViews.images["The leak"], "Safari's page", 90)
-    see(safari.buttons["ShareButton"].firstMatch, "Safari's Share")
+    // Rendered on the CPU here, Safari takes its time.
+    if !safari.webViews.images["The leak"].waitForExistence(timeout: 90) {
+      XCTFail("Safari's page isn't there\n\(safari.debugDescription)")
+    }
+    seeIn(safari, safari.buttons["ShareButton"].firstMatch, "Safari's Share")
     safari.buttons["ShareButton"].firstMatch.tap()
-    see(safari.otherElements["ActivityListView"].cells.firstMatch, "the share sheet", 90)
-    let ours = safari.descendants(matching: .any).matching(
-      NSPredicate(format: "label == 'Ensydo' AND elementType IN {%d, %d}",
-        XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch
-    see(ours, "Ensydo in the share sheet")
-    ours.tap()
-    see(safari.descendants(matching: .any)["share refused"].firstMatch, "that it can't take it")
+    shareToEnsydo(safari)
+    seeIn(
+      safari, safari.descendants(matching: .any)["share refused"].firstMatch, "that it can't take it")
     try picture(safari, "signed-again-shared")
-    safari.buttons["Close"].firstMatch.tap()
     app.activate()
     see(kept, "the app as before")
   }
