@@ -1872,6 +1872,7 @@
   "size_mb": "{n} MB",
   "size_gb": "{n} GB",
   "view_habits": "Routines",
+  "routine_circle_new": "New",
   "habit_new": "New routine",
   "habit_edit": "Edit routine",
   "habit_description_add": "Add description",

@@ -9,7 +9,7 @@
   import SmartEmpty from './SmartEmpty.svelte';
   import DoneSection from './DoneSection.svelte';
   import ShowOlder from './ShowOlder.svelte';
-  import ListHabits from './ListHabits.svelte';
+  import TodayRoutines from './TodayRoutines.svelte';
   import GetStartedRow from './GetStartedRow.svelte';
   import { getStarted } from '#lib/get-started.svelte.js';
   import NewTaskCard from './NewTaskCard.svelte';
@@ -88,7 +88,7 @@
   <TagFilterBar inline />
   {#if current === 'today'}<ScheduleBlock days={1} />{/if}
   <!-- Today's Overdue group may go above the habits (View: Overdue, Top). -->
-  {#if current === 'today' && !overdueFirst}<ListHabits />{/if}
+  {#if current === 'today' && !overdueFirst}<TodayRoutines />{/if}
   <!-- T (desktop) or + with no task in view (phones): the new task is written in a card right
        here; its row then shows where the view sorts it. (One opened by the Add a task ending the
        view goes here once that row has gone: a group took its own.) -->
@@ -104,7 +104,7 @@
         showSection
         addRows={!shell.phone}
       />
-      <ListHabits />
+      <TodayRoutines />
       <TaskGroups
         groups={belowHabits}
         showList={config.group !== 'list'}

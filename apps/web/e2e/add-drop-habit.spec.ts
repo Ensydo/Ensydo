@@ -12,8 +12,8 @@ import type { Seeder } from './seed';
 
 // xE8ETN9X (dragging the plus into the habit area of a list, e.g. in Today, shows
 // a habit drop target and creates a new habit). On a phone, + dragged over the habits above the
-// tasks shows the drop outline as one New habit spot among them; let go there, a new habit
-// starts there, in that list (Today's: the user's own). Over the tasks it's the usual New task spot.
+// tasks shows the drop outline as one New habit spot among them (Today's stand side by side as
+// circles, so it's one of those, g2TSR48S); let go there, a new habit starts there, in that list (Today's: the user's own). Over the tasks it's the usual New task spot.
 // Only phones drag +: desktops have no + to drag.
 
 async function phone(browser: Browser, user: string, seed: (s: Seeder) => Promise<void>) {
@@ -28,13 +28,14 @@ async function phone(browser: Browser, user: string, seed: (s: Seeder) => Promis
       type,
       touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
     });
-  /** + held and moved over `over` (its middle, else `down` its height), in steps; let go with `lift()` */
-  const dragTo = async (over: Locator, down = 0.5) => {
+  /** + held and moved over `over` (its middle, else `down` its height and `across` its width), in
+   * steps; let go with `lift()` */
+  const dragTo = async (over: Locator, down = 0.5, across = 0.5) => {
     const fab = (await a.getByTestId('fab-add').boundingBox())!;
     const from = { x: fab.x + fab.width / 2, y: fab.y + fab.height / 2 };
     await touch('touchStart', from.x, from.y);
     const r = (await over.boundingBox())!;
-    const to = { x: r.x + r.width / 2, y: r.y + r.height * down };
+    const to = { x: r.x + r.width * across, y: r.y + r.height * down };
     const steps = 14;
     for (let i = 1; i <= steps; i++)
       await touch(
@@ -66,23 +67,30 @@ test("phone: + dragged over Today's habits shows a New habit spot there, and let
   await expect(habitRow(a, 'Drink water')).toBeVisible();
   const outline = a.getByTestId('add-drop-line');
 
-  // Over the habit's lower half: the outline is one lit New habit spot, below it and above the
-  // tasks, and the block made room for it.
-  const before = (await block.boundingBox())!.height;
-  const at = await dragTo(habitRow(a, 'Drink water'), 0.8);
+  // Over the last circle, New: the outline is one lit New habit spot there, right of the habit and
+  // above the tasks, and the circle made room for it.
+  const add = block.getByTestId('list-habits-add');
+  const before = (await add.boundingBox())!.x;
+  const at = await dragTo(add);
   await expect(outline).toBeVisible();
   await expect(outline).toHaveAttribute('data-habit');
-  await expect(outline.getByTestId('add-drop-habit')).toHaveText('New routine');
+  await expect(outline.getByTestId('add-drop-habit')).toHaveText('New');
   await expect(outline.getByTestId('add-drop-habit')).toHaveAttribute('data-on');
   await expect(outline.getByTestId('add-drop-task')).toHaveCount(0);
-  await expect.poll(async () => (await block.boundingBox())!.height).toBeGreaterThan(before + 20);
-  // (Polled whole: the rows below glide down and the outline scales in.)
+  await expect.poll(async () => (await add.boundingBox())!.x).toBeGreaterThan(before + 20);
+  // (Polled whole: the circle glides aside and the outline scales in.)
   await expect
     .poll(async () => {
       const spot = (await outline.boundingBox())!;
       const water = (await habitRow(a, 'Drink water').boundingBox())!;
       const task = (await tasks(a).first().boundingBox())!;
-      return spot.y >= water.y + water.height - 1 && spot.y + spot.height <= task.y + 1;
+      const next = (await add.boundingBox())!;
+      return (
+        spot.x >= water.x + water.width - 1 &&
+        spot.x + spot.width <= next.x + 1 &&
+        spot.y >= water.y - 1 &&
+        spot.y + spot.height <= task.y + 1
+      );
     })
     .toBe(true);
 
@@ -104,14 +112,16 @@ test("phone: + dragged over Today's habits shows a New habit spot there, and let
   await editor.getByRole('button', { name: 'Create routine' }).click();
   await expect(editor).toHaveCount(0);
   await expect(block.getByTestId('list-habit').filter({ hasText: 'Stretch' })).toBeVisible();
-  // The block gave its room back.
-  await expect.poll(() => block.evaluate((el) => el.style.paddingBottom)).toBe('');
+  // The circles gave their room back.
+  await expect
+    .poll(() => block.locator('li').evaluateAll((els) => els.map((el) => el.style.marginLeft)))
+    .toEqual(['', '', '']);
   await ctx.close();
 });
 
 // The routines part where the finger is, and the new one is saved there: Today's one of the user's
 // own, whoever's stand beside it. Those done today stand last whatever their order, so a new one
-// goes no further down than the first of them.
+// goes no further along than the first of them.
 // @feature:tasks.add-drag-plus @feature:habits.create
 test("phone: + let go between two of Today's routines makes the new one there", async ({
   browser,
@@ -128,15 +138,15 @@ test("phone: + let go between two of Today's routines makes the new one there", 
   const names = a.getByTestId('today-habits').getByTestId('list-habit-name');
   await expect(names).toHaveText(['Drink water', 'Feed the cat', 'Make the bed']);
   const outline = a.getByTestId('add-drop-line');
-  const between = (above: string, below: string) =>
+  const between = (before: string, after: string) =>
     expect
       .poll(async () => {
         const spot = (await outline.boundingBox())!;
         const [p, n] = [
-          (await habitRow(a, above).boundingBox())!,
-          (await habitRow(a, below).boundingBox())!,
+          (await habitRow(a, before).boundingBox())!,
+          (await habitRow(a, after).boundingBox())!,
         ];
-        return spot.y >= p.y + p.height - 1 && spot.y + spot.height <= n.y + 1;
+        return spot.x >= p.x + p.width - 1 && spot.x + spot.width <= n.x + 1;
       })
       .toBe(true);
   const editor = a.getByTestId('habit-editor');
@@ -148,13 +158,13 @@ test("phone: + let go between two of Today's routines makes the new one there", 
     await expect(editor).toHaveCount(0);
   };
 
-  await dragTo(habitRow(a, 'Feed the cat'), 0.2);
+  await dragTo(habitRow(a, 'Feed the cat'));
   await between('Drink water', 'Feed the cat');
   await create('Stretch');
   await expect(names).toHaveText(['Drink water', 'Stretch', 'Feed the cat', 'Make the bed']);
 
-  // Over the one that's done: above it.
-  await dragTo(habitRow(a, 'Make the bed'), 0.8);
+  // Over the one that's done: before it, also at its far edge.
+  await dragTo(habitRow(a, 'Make the bed'), 0.5, 0.9);
   await between('Feed the cat', 'Make the bed');
   await create('Read');
   await expect(names).toHaveText([
