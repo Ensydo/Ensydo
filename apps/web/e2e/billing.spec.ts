@@ -396,7 +396,7 @@ test.describe('with billing', () => {
     // The start screen: Get started first, with what it gives (no price); Sync my devices opens
     // the flow's step 1, with what the trial asks of you: nothing.
     await expect(page.getByTestId('start-fine')).toHaveText(
-      'Free, all features, private to this device',
+      'Free, all features, private to this device.',
     );
     await expect(page.getByTestId('start-login')).toHaveText('Log in');
     await expect(page.getByTestId('start-create')).toHaveText('Sync my devices');
