@@ -682,26 +682,25 @@ pub async fn restore_files_with<St: StorageAdapter, T: Transport, Sh: Shell>(
     }
     let records = engine.storage.all().await?;
     let refs = attachment_refs(&records);
-    // Of a record the server hasn't got yet: it may not know its list either, and then names no
-    // file of it as missing. They stay on the list, too.
-    let unsent: IndexSet<&str> = records
+    // Files of records the server hasn't got yet: it may not know their list either, and then
+    // names none of them as missing.
+    let new: IndexSet<&str> = records
         .iter()
         .filter(|r| r.seq == 0)
         .map(|r| r.id.as_str())
         .collect();
-    let unsent: IndexSet<&str> = refs
+    let mut unsent: IndexSet<String> = refs
         .iter()
-        .filter(|r| unsent.contains(r.item.as_str()))
-        .map(|r| r.id.as_str())
+        .filter(|r| new.contains(r.item.as_str()))
+        .map(|r| r.id.clone())
         .collect();
     // A move puts its files on the list before it writes their record: those stay on it.
     let waits = |c: &FileCheck| {
-        unsent.contains(c.file.id.as_str())
-            || c.since
-                .is_some_and(|at| at.abs_diff(engine.wall()) < FILE_WAIT_MS)
-                && !refs
-                    .iter()
-                    .any(|r| r.id == c.file.id && r.space == c.file.space)
+        c.since
+            .is_some_and(|at| at.abs_diff(engine.wall()) < FILE_WAIT_MS)
+            && !refs
+                .iter()
+                .any(|r| r.id == c.file.id && r.space == c.file.space)
     };
     let done: Vec<FileRef> = checks
         .iter()
@@ -715,6 +714,7 @@ pub async fn restore_files_with<St: StorageAdapter, T: Transport, Sh: Shell>(
     };
     if restart {
         for r in missing_files(engine, Some(refs.clone())).await? {
+            unsent.shift_remove(&r.id);
             upload(&put, &mut round, &r).await?;
         }
         if round.again.is_empty() {
@@ -730,12 +730,13 @@ pub async fn restore_files_with<St: StorageAdapter, T: Transport, Sh: Shell>(
             .cloned()
             .collect();
         for r in missing_files(engine, Some(of)).await? {
+            unsent.shift_remove(&r.id);
             upload(&put, &mut round, &r).await?;
         }
     }
     let done: Vec<FileRef> = done
         .into_iter()
-        .filter(|f| !round.again.contains(&f.id))
+        .filter(|f| !round.again.contains(&f.id) && !unsent.contains(&f.id))
         .collect();
     if !done.is_empty() {
         engine.files_checked(&done).await?;
