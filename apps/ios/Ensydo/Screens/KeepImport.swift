@@ -8,6 +8,9 @@ import UniformTypeIdentifiers
 // @feature:import.google-keep
 struct KeepImport: View {
   let importer: Importer
+  /// To the list the notes went into.
+  let open: (Browse.Place) -> Void
+  @Environment(Session.self) private var session
   @State private var choosing = false
 
   private var keep: Importer.Keep { importer.keep }
@@ -15,23 +18,28 @@ struct KeepImport: View {
 
   var body: some View {
     SettingsGroup {
-      WideButton(keep.reading ? "Reading…" : "Choose…", quiet: found != nil) { choosing = true }
+      WideButton(keep.reading ? "Reading…" : "Choose…", quiet: quiet) { choosing = true }
         .disabled(busy)
         .accessibilityIdentifier("import file")
         .padding(.vertical, 6)
         .fileImporter(
           isPresented: $choosing, allowedContentTypes: [.zip, .json], allowsMultipleSelection: true
         ) { result in
-          if let urls = try? result.get() { open(urls) }
+          if let urls = try? result.get() { read(urls) }
         }
         .task {
           if let file = Launch.importFile {
             await Launch.full()
-            open([URL(filePath: file)])
+            read([URL(filePath: file)])
           }
         }
       ForEach(problems, id: \.self) { SettingsNote($0, bad: true) }
       ImportEnd(importer: importer, source: .keep)
+      if let list = came.flatMap({ session.browse.shown.model?.anyPlace($0) }) {
+        WideButton("Open the list") { open(list) }
+          .accessibilityIdentifier("import open")
+          .padding(.vertical, 6)
+      }
     }
     if let found {
       SettingsGroup(
@@ -61,7 +69,12 @@ struct KeepImport: View {
 
   private var found: FoundInKeep? { keep.sent ? nil : keep.found.flatMap { $0.count > 0 ? $0 : nil } }
 
-  private func open(_ urls: [URL]) {
+  private var ended: Importer.Ended? { importer.ended.flatMap { $0.source == .keep ? $0 : nil } }
+  private var came: String? { ended?.error == nil ? ended?.list : nil }
+  /// Another button is the next step: Bring them in, then Open the list.
+  private var quiet: Bool { ended.map { $0.error == nil } ?? ((keep.found?.count ?? 0) > 0) }
+
+  private func read(_ urls: [URL]) {
     let words = KeepWords(
       list: "Google Keep", archive: String(localized: "Google Keep archive"),
       picture: String(localized: "Picture"))

@@ -73,9 +73,12 @@ struct KeepImportTests {
     let ended = try #require(i.ended)
     #expect(ended.source == .keep && ended.error == nil)
     #expect((ended.tasks, ended.already, ended.coming, ended.filesFailed) == (3, 0, 1, 0))
+    let list = try #require(ended.list)
     #expect(i.running == nil && i.keep.sent && i.keep.found == found)
     #expect(s.problem == nil)
     try await wait("the list") { lists(s).contains("Google Keep") }
+    let places = (s.browse.shown.model?.areas ?? []).flatMap(\.lists)
+    #expect(places.first { $0.id == list }?.name == "Google Keep")
     // Without a server the picture stays on this phone.
     try await wait("the picture") { !s.files.busy }
     #expect(s.files.uploads.map(\.problem) == [])
@@ -87,6 +90,7 @@ struct KeepImportTests {
     #expect(i.ended == nil && !i.keep.sent)
     await i.importKeep()
     #expect((i.ended?.tasks, i.ended?.already, i.ended?.coming) == (0, 3, 0))
+    #expect(i.ended?.list == list)
     #expect(lists(s).filter { $0 == "Google Keep" }.count == 1)
 
     // The page went: the Takeout is closed.

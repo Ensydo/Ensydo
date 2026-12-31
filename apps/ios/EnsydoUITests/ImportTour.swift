@@ -57,9 +57,9 @@ nonisolated extension TourTests {
     XCTAssert(ended.label.hasPrefix("Brought in: 4 notes."), ended.label)
     Thread.sleep(forTimeInterval: 1)
 
-    app.buttons["Done"].firstMatch.tap()
-    let list = app.buttons["list Google Keep"]
-    XCTAssert(list.waitForExistence(timeout: 10), "its list isn't here")
+    let list = app.buttons["import open"]
+    for _ in 0..<3 where !list.isHittable { app.swipeUp() }
+    XCTAssert(list.waitForExistence(timeout: 10), "no way to its list")
     list.tap()
     XCTAssert(
       app.any("open Wall colour").waitForExistence(timeout: 10), "its notes aren't here")

@@ -13433,6 +13433,16 @@
         }
       }
     },
+    "Open the list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste öffnen"
+          }
+        }
+      }
+    },
     "Open your authenticator app and type the 6-digit code for Ensydo.": {
       "localizations": {
         "de": {

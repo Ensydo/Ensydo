@@ -445,7 +445,10 @@ private struct SettingsPageView: View {
           leave()
         }
       } else if let source = ImportSource.allCases.first(where: { $0.page == page }) {
-        ImportSourcePage(source: source)
+        ImportSourcePage(source: source) {
+          ways.open(.list($0))
+          leave()
+        }
       } else if page == .calendars {
         CalendarSettings(settings: session.settings.shown.model, hub: session.hub)
       } else {
