@@ -45,6 +45,7 @@
   import { Checkbox } from '#lib/components/ui/checkbox/index.js';
   import { Slider } from '#lib/components/ui/slider/index.js';
   import { Progress } from '#lib/components/ui/progress/index.js';
+  import { Steps } from '#lib/components/ui/steps/index.js';
   import { Skeleton } from '#lib/components/ui/skeleton/index.js';
   import { Separator } from '#lib/components/ui/separator/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
@@ -533,15 +534,13 @@
     >
     <div class="text-muted-foreground flex gap-1">
       <Button variant="ghost" ink>Button ink</Button><Button variant="outline" ink>ink</Button
-      ><Button variant="secondary" size="sm" plain>plain</Button><Button
-        variant="ghost"
-        size="emoji"
-        aria-label="Button emoji">👋</Button
-      ><Button variant="outline" size="emoji-lg" aria-label="Button emoji-lg">👋</Button><Button
-        variant="ghost"
-        size="tile"
-        aria-label="Button tile"><X /></Button
-      >
+      ><Button variant="secondary" size="sm" plain>plain</Button><Button wrap variant="outline"
+        >wrap: a long label</Button
+      ><Button variant="ghost" size="emoji" aria-label="Button emoji">👋</Button><Button
+        variant="outline"
+        size="emoji-lg"
+        aria-label="Button emoji-lg">👋</Button
+      ><Button variant="ghost" size="tile" aria-label="Button tile"><X /></Button>
     </div>
     <div class="group/check flex w-full items-start">
       <Checkbox size="line" aria-label="Checkbox line" class="mt-2" />
@@ -680,9 +679,9 @@
     {/each}
     <WhenField look="length" dense placeholder="WhenField dense" aria-label="WhenField dense" />
     <div class="flex gap-3">
-      <Label variant="plain">Label plain</Label><Label variant="quiet">Label quiet</Label><Label row
-        >Label row</Label
-      >
+      <Label variant="plain">Label plain</Label><Label variant="quiet">Label quiet</Label><Label
+        wrap>Label wrap</Label
+      ><Label row>Label row</Label>
     </div>
     <div class="bg-sidebar rounded-surface flex items-center gap-2 p-2">
       {#each ['foot', 'head', 'head-touch', 'close', 'island'] as const as size (size)}
@@ -752,7 +751,7 @@
     <SectionToggle ghost>SectionToggle ghost</SectionToggle>
   </div>
 
-  {@render heading('The rest', 'Avatar, Kbd, Progress, Skeleton, Separator')}
+  {@render heading('The rest', 'Avatar, Kbd, Progress, Steps, Skeleton, Separator')}
   <div class="flex max-w-sm flex-col gap-3">
     <div class="flex items-center gap-3">
       {#each ['sm', 'default', 'lg'] as const as size (size)}
@@ -767,6 +766,7 @@
     </div>
     <Progress value={60} />
     <Progress value={60} quiet />
+    <Steps step={2} of={3} label="Steps: step 2 of 3" />
     <Skeleton class="h-4 w-40" />
     <Separator />
     <div class="flex items-center gap-2 text-xs">

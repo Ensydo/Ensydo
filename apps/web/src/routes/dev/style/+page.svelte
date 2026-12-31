@@ -86,6 +86,7 @@
     ['max-h-menu, max-h-menu-full', '60vh, the screen less a rem · menus that scroll'],
     ['max-h-popover', '70vh · panels'],
     ['max-h-dialog, -dialog-tall, -dialog-full', '85, 90, 92dvh · dialogs and sheets'],
+    ['h-dialog-steps', '35rem, at most 92dvh · a dialog of steps'],
     ['border-mark, ring-mark', '1.5 px · a line that marks something'],
     ['size-tick', '19 px · a row’s checkbox on phones'],
     ['min-h-check-line', '36 px · a checklist’s line on phones, at least'],

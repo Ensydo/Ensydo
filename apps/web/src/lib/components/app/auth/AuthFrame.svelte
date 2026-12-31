@@ -28,8 +28,7 @@
   import StartMark from './StartMark.svelte';
   import Engraving from '../Engraving.svelte';
   import { MOTION, EASE, reducedMotion } from '#lib/motion.svelte.js';
-  import { motionIn, type Preset } from '#lib/motion/runtime/transitions.js';
-  import { CURVES, REST } from '#lib/motion/runtime/plan.js';
+  import { motionIn, preset } from '#lib/motion/runtime/transitions.js';
   import { animateLayout } from '#lib/motion/runtime/self-check.js';
   import { slowed } from '#lib/animation-speed.js';
 
@@ -93,15 +92,9 @@
   const slide = shown;
   // eslint-disable-next-line no-useless-assignment -- read by the next mount
   shown = true;
-  const from = backwards ? -1 : 1;
+  const slideIn = preset('step', { side: backwards ? 'left' : 'right' });
   // eslint-disable-next-line no-useless-assignment -- read by the next mount
   backwards = false;
-  const slideIn: Preset = {
-    away: { ...REST, tx: from * 40, opacity: 0.35 },
-    inMs: MOTION.sheet,
-    outMs: 0,
-    curve: CURVES.sheet,
-  };
 
   /**
    * The card's height between screens (wider screens): it starts at the last card's and eases to

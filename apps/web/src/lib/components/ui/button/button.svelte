@@ -94,8 +94,7 @@
         'icon-xs':
           "size-control-xs rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
         /** A small round ×, on what it takes away */
-        'icon-xs-round':
-          "size-control-xs rounded-full [&_svg:not([class*='size-'])]:size-3",
+        'icon-xs-round': "size-control-xs rounded-full [&_svg:not([class*='size-'])]:size-3",
         'icon-sm':
           'size-control-sm rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg',
         'icon-lg': 'size-control-lg',
@@ -161,6 +160,10 @@
       ink: { true: 'text-foreground' },
       /** Its label in plain weight: words to put in, not an action */
       plain: { true: 'font-normal' },
+      /** A long label on a narrow screen or in large text: goes on in a second line */
+      wrap: {
+        true: 'h-auto min-h-control max-w-full py-1 text-center text-balance whitespace-normal',
+      },
       /** Lies over what's around it */
       raised: { true: 'shadow-sm' },
     },
@@ -180,6 +183,7 @@
       reveal?: VariantProps<typeof buttonVariants>['reveal'];
       ink?: boolean;
       plain?: boolean;
+      wrap?: boolean;
       raised?: boolean;
     };
 </script>
@@ -192,6 +196,7 @@
     reveal = undefined,
     ink = false,
     plain = false,
+    wrap = false,
     raised = false,
     ref = $bindable(null),
     href = undefined,
@@ -208,7 +213,7 @@
     data-slot="button"
     data-size={size}
     data-variant={variant}
-    class={cn(buttonVariants({ variant, size, reveal, ink, plain, raised }), className)}
+    class={cn(buttonVariants({ variant, size, reveal, ink, plain, wrap, raised }), className)}
     href={disabled ? undefined : href}
     aria-disabled={disabled}
     role={disabled ? 'link' : undefined}
@@ -223,7 +228,7 @@
     data-slot="button"
     data-size={size}
     data-variant={variant}
-    class={cn(buttonVariants({ variant, size, reveal, ink, plain, raised }), className)}
+    class={cn(buttonVariants({ variant, size, reveal, ink, plain, wrap, raised }), className)}
     {type}
     {disabled}
     {...restProps}

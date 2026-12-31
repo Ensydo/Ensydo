@@ -6,13 +6,8 @@
   "day_yesterday": "Yesterday",
   "group_in_days": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "in {count} day",
         "countPlural=other": "in {count} days"
@@ -21,13 +16,8 @@
   ],
   "deadline_days_left": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} day left",
         "countPlural=other": "{count} days left"
@@ -36,13 +26,8 @@
   ],
   "unit_week": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} week",
         "countPlural=other": "{count} weeks"
@@ -51,13 +36,8 @@
   ],
   "unit_day": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} day",
         "countPlural=other": "{count} days"
@@ -66,13 +46,8 @@
   ],
   "unit_hour": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} hour",
         "countPlural=other": "{count} hours"
@@ -81,13 +56,8 @@
   ],
   "unit_minute": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} minute",
         "countPlural=other": "{count} minutes"
@@ -106,13 +76,8 @@
   "repeat_yearly": "Yearly",
   "repeat_every_days": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Every day",
         "countPlural=other": "Every {count} days"
@@ -121,13 +86,8 @@
   ],
   "repeat_every_weeks": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Every week",
         "countPlural=other": "Every {count} weeks"
@@ -136,13 +96,8 @@
   ],
   "repeat_every_months": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Every month",
         "countPlural=other": "Every {count} months"
@@ -151,13 +106,8 @@
   ],
   "repeat_every_years": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Every year",
         "countPlural=other": "Every {count} years"
@@ -187,13 +137,8 @@
   "logout_title": "Log out anyway?",
   "logout_unsynced": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} change hasn't been synced yet and will be lost.",
         "countPlural=other": "{count} changes haven't been synced yet and will be lost."
@@ -480,14 +425,8 @@
   "first_sync_desc": "The first sync on this device brings everything from your account. After this, the app opens straight away.",
   "first_sync_count": [
     {
-      "declarations": [
-        "input count",
-        "input shown",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "input shown", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{shown} item received",
         "countPlural=other": "{shown} items received"
@@ -566,13 +505,8 @@
   "trash_purge_day": "Deleted for good within a day",
   "trash_purge_days": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Deleted for good in {count} day",
         "countPlural=other": "Deleted for good in {count} days"
@@ -581,13 +515,8 @@
   ],
   "task_count": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} task",
         "countPlural=other": "{count} tasks"
@@ -603,13 +532,8 @@
   "trash_empty": "The trash is empty.",
   "trash_note": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Deleted tasks and lists stay here for {count} day.",
         "countPlural=other": "Deleted tasks and lists stay here for {count} days."
@@ -648,13 +572,8 @@
   "repeat_next_workday_after_done": "Next: the next weekday after you tick it off",
   "unit_month": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} month",
         "countPlural=other": "{count} months"
@@ -663,13 +582,8 @@
   ],
   "unit_year": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} year",
         "countPlural=other": "{count} years"
@@ -682,13 +596,8 @@
   "repeat_step_more": "One more",
   "repeat_step_days": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "day",
         "countPlural=other": "days"
@@ -697,13 +606,8 @@
   ],
   "repeat_step_weeks": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "week",
         "countPlural=other": "weeks"
@@ -712,13 +616,8 @@
   ],
   "repeat_step_months": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "month",
         "countPlural=other": "months"
@@ -727,13 +626,8 @@
   ],
   "repeat_step_years": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "year",
         "countPlural=other": "years"
@@ -745,13 +639,8 @@
   "repeat_end_on": "On {date}",
   "repeat_end_after": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "After {count} time",
         "countPlural=other": "After {count} times"
@@ -868,13 +757,8 @@
   "notif_open": "Open Ensydo to see it.",
   "nudge_tasks": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} overdue",
         "countPlural=other": "{count} overdue"
@@ -883,13 +767,8 @@
   ],
   "nudge_routines": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} routine behind",
         "countPlural=other": "{count} routines behind"
@@ -900,14 +779,8 @@
   "nudge_more": "+{count} more",
   "nudge_routine_due": [
     {
-      "declarations": [
-        "input name",
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input name", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{name}: due {count} day ago",
         "countPlural=other": "{name}: due {count} days ago"
@@ -916,14 +789,8 @@
   ],
   "nudge_routine_missed": [
     {
-      "declarations": [
-        "input name",
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input name", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{name}: missed {count} time in a row",
         "countPlural=other": "{name}: missed {count} times in a row"
@@ -996,13 +863,8 @@
   "delete_tag": "Remove from all tasks",
   "toast_tag_removed": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Tag removed from {count} task",
         "countPlural=other": "Tag removed from {count} tasks"
@@ -1015,14 +877,8 @@
   "tag_rename_merge": "A tag called {tag} exists: the tasks will have only that one.",
   "toast_tag_renamed": [
     {
-      "declarations": [
-        "input count",
-        "input name",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "input name", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Tag renamed to {name} on {count} task",
         "countPlural=other": "Tag renamed to {name} on {count} tasks"
@@ -1268,13 +1124,8 @@
   "duration_custom": "Custom",
   "duration_days": [
     {
-      "declarations": [
-        "input n",
-        "local nPlural = n: plural"
-      ],
-      "selectors": [
-        "nPlural"
-      ],
+      "declarations": ["input n", "local nPlural = n: plural"],
+      "selectors": ["nPlural"],
       "match": {
         "nPlural=one": "{n} day",
         "nPlural=other": "{n} days"
@@ -1375,13 +1226,8 @@
   "comment_reply": "Reply…",
   "comments_badge": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} comment",
         "countPlural=other": "{count} comments"
@@ -1390,14 +1236,8 @@
   ],
   "comments_badge_unread": [
     {
-      "declarations": [
-        "input count",
-        "input unread",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "input unread", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} comment, {unread} new",
         "countPlural=other": "{count} comments, {unread} new"
@@ -1427,13 +1267,8 @@
   "link_copy_failed": "Couldn't copy the link",
   "drag_tasks": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} task",
         "countPlural=other": "{count} tasks"
@@ -1472,13 +1307,8 @@
   "add_hold_ask_soon": "Ask answers questions about your tasks and turns what you write into tasks, with an AI model you pick. It comes with Settings › Assist.",
   "toast_batch_done": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} task done",
         "countPlural=other": "{count} tasks done"
@@ -1487,13 +1317,8 @@
   ],
   "toast_batch_wontdo": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} task closed as won’t do",
         "countPlural=other": "{count} tasks closed as won’t do"
@@ -1502,13 +1327,8 @@
   ],
   "toast_batch_duplicated": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} task duplicated",
         "countPlural=other": "{count} tasks duplicated"
@@ -1517,13 +1337,8 @@
   ],
   "toast_batch_unnested": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} task no longer a subtask",
         "countPlural=other": "{count} tasks no longer subtasks"
@@ -1532,13 +1347,8 @@
   ],
   "toast_batch_trashed": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} task moved to the trash",
         "countPlural=other": "{count} tasks moved to the trash"
@@ -1547,14 +1357,8 @@
   ],
   "toast_batch_moved": [
     {
-      "declarations": [
-        "input count",
-        "input list",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "input list", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} task moved to {list}",
         "countPlural=other": "{count} tasks moved to {list}"
@@ -1563,13 +1367,8 @@
   ],
   "toast_batch_to_notes": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Turned into a note",
         "countPlural=other": "{count} items turned into notes"
@@ -1578,13 +1377,8 @@
   ],
   "toast_batch_to_tasks": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Turned into a task",
         "countPlural=other": "{count} items turned into tasks"
@@ -1623,13 +1417,8 @@
   "import_pasted_default_name": "Imported",
   "import_pasted_found": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "1 task",
         "countPlural=other": "{count} tasks"
@@ -1638,13 +1427,8 @@
   ],
   "import_pasted_sections": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "1 section",
         "countPlural=other": "{count} sections"
@@ -1653,13 +1437,8 @@
   ],
   "import_pasted_start": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Add 1 task",
         "countPlural=other": "Add {count} tasks"
@@ -1668,14 +1447,8 @@
   ],
   "import_pasted_done": [
     {
-      "declarations": [
-        "input count",
-        "input list",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "input list", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Added 1 task to {list}.",
         "countPlural=other": "Added {count} tasks to {list}."
@@ -1692,10 +1465,7 @@
         "local listsPlural = lists: plural",
         "local tasksPlural = tasks: plural"
       ],
-      "selectors": [
-        "listsPlural",
-        "tasksPlural"
-      ],
+      "selectors": ["listsPlural", "tasksPlural"],
       "match": {
         "listsPlural=one, tasksPlural=one": "Found {lists} list with {tasks} task.",
         "listsPlural=one, tasksPlural=other": "Found {lists} list with {tasks} tasks.",
@@ -1717,10 +1487,7 @@
         "local listsPlural = lists: plural",
         "local tasksPlural = tasks: plural"
       ],
-      "selectors": [
-        "listsPlural",
-        "tasksPlural"
-      ],
+      "selectors": ["listsPlural", "tasksPlural"],
       "match": {
         "listsPlural=one, tasksPlural=one": "Imported: {lists} new list, {tasks} task.",
         "listsPlural=one, tasksPlural=other": "Imported: {lists} new list, {tasks} tasks.",
@@ -1742,13 +1509,8 @@
   "import_list_archive": "Archive",
   "import_list_tasks": [
     {
-      "declarations": [
-        "input tasks",
-        "local tasksPlural = tasks: plural"
-      ],
-      "selectors": [
-        "tasksPlural"
-      ],
+      "declarations": ["input tasks", "local tasksPlural = tasks: plural"],
+      "selectors": ["tasksPlural"],
       "match": {
         "tasksPlural=one": "{tasks} task",
         "tasksPlural=other": "{tasks} tasks"
@@ -1757,14 +1519,8 @@
   ],
   "import_progress": [
     {
-      "declarations": [
-        "input done",
-        "input total",
-        "local totalPlural = total: plural"
-      ],
-      "selectors": [
-        "totalPlural"
-      ],
+      "declarations": ["input done", "input total", "local totalPlural = total: plural"],
+      "selectors": ["totalPlural"],
       "match": {
         "totalPlural=one": "{done} of {total} task",
         "totalPlural=other": "{done} of {total} tasks"
@@ -1853,13 +1609,8 @@
   "audio_position": "Position in {name}",
   "attachment_pages": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} page",
         "countPlural=other": "{count} pages"
@@ -1887,13 +1638,8 @@
   "goal_label_count": "{count} times a day",
   "goal_label_weekly": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Once a week",
         "countPlural=other": "{count} times a week"
@@ -2260,13 +2006,8 @@
   "habit_by_person": "Last 3 weeks, by person",
   "habit_checkins": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} check-in",
         "countPlural=other": "{count} check-ins"
@@ -2291,13 +2032,8 @@
   "habit_delete_category": "Delete category",
   "habit_count": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} routine",
         "countPlural=other": "{count} routines"
@@ -2324,13 +2060,8 @@
   "habit_menu": "Routine menu",
   "streak_days": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "day in a row",
         "countPlural=other": "days in a row"
@@ -2339,13 +2070,8 @@
   ],
   "streak_weeks": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "week in a row",
         "countPlural=other": "weeks in a row"
@@ -2392,13 +2118,8 @@
   "updates_seen_line": "Seen up to here",
   "updates_summary": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "1 new change since you last looked",
         "countPlural=other": "{count} new changes since you last looked"
@@ -2407,13 +2128,8 @@
   ],
   "history_more_changes": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "1 more change",
         "countPlural=other": "{count} more changes"
@@ -2516,13 +2232,8 @@
   "event_organizer": "{name} (organizer)",
   "event_guests": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} guest",
         "countPlural=other": "{count} guests"
@@ -2531,13 +2242,8 @@
   ],
   "event_more_guests": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "+ {count} guest",
         "countPlural=other": "+ {count} guests"
@@ -2560,13 +2266,8 @@
   "calendar_overdue": "Overdue",
   "calendar_more": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} more",
         "countPlural=other": "{count} more"
@@ -2608,13 +2309,8 @@
   "calendar_planning": "Planning",
   "calendar_to_schedule_count": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} to schedule",
         "countPlural=other": "{count} to schedule"
@@ -2687,13 +2383,8 @@
   "repeat_with_paused": "{label}, paused",
   "repeat_with_left": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{label}, {count} time left",
         "countPlural=other": "{label}, {count} times left"
@@ -2858,13 +2549,8 @@
   "list_copy_name": "{name} (copy)",
   "toast_list_duplicated": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Copied {count} open task",
         "countPlural=other": "Copied {count} open tasks"
@@ -2884,13 +2570,8 @@
   "template_none": "Empty list",
   "template_tasks": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} task",
         "countPlural=other": "{count} tasks"
@@ -2912,13 +2593,8 @@
   "reschedule": "Reschedule",
   "reschedule_desc": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Move {count} overdue task to:",
         "countPlural=other": "Move {count} overdue tasks to:"
@@ -2927,13 +2603,8 @@
   ],
   "toast_rescheduled": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} task moved to {day}",
         "countPlural=other": "{count} tasks moved to {day}"
@@ -2957,13 +2628,8 @@
   "drafts_other": "Other changes",
   "drafts_checklist": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} checklist line",
         "countPlural=other": "{count} checklist lines"
@@ -2972,13 +2638,8 @@
   ],
   "drafts_files": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} file",
         "countPlural=other": "{count} files"
@@ -2987,13 +2648,8 @@
   ],
   "drafts_comments": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} comment",
         "countPlural=other": "{count} comments"
@@ -3002,13 +2658,8 @@
   ],
   "drafts_subtasks": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} subtask",
         "countPlural=other": "{count} subtasks"
@@ -3823,14 +3474,8 @@
   "sharelink_mark": "Anyone with the link can view this list",
   "sharelink_opened": [
     {
-      "declarations": [
-        "input count",
-        "input when",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "input when", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Opened {count} time, last {when}",
         "countPlural=other": "Opened {count} times, last {when}"
@@ -3942,13 +3587,8 @@
   "devices_logout_others": "Log out all other devices",
   "devices_logout_others_confirm": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Log out the other device? It needs your password or a passkey to come back.",
         "countPlural=other": "Log out the {count} other devices? Each needs your password or a passkey to come back."
@@ -3965,27 +3605,31 @@
   "two_step_method": "Authenticator app",
   "two_step_off": "Off",
   "two_step_set_up": "Set up",
-  "two_step_scan": "Scan this with your authenticator app (Google Authenticator, Aegis, 1Password, …).",
+  "two_step_scan": "Scan this with your authenticator app",
+  "two_step_scan_desc": "That's an app that makes sign-in codes. If you have none, install one first, for example Google Authenticator, Aegis or 1Password.",
+  "two_step_qr": "QR code with the key for your authenticator app",
   "two_step_open_app": "Open in authenticator app",
-  "two_step_or_type": "Or type this key into it:",
-  "two_step_copy": "Copy",
+  "two_step_no_scan": "Can't scan it?",
+  "two_step_next": "Next",
+  "two_step_type": "Type this key into your app",
+  "two_step_type_desc": "Choose “Enter a setup key” there, or something like it.",
+  "two_step_copy_key": "Copy key",
   "two_step_copied": "Copied",
-  "two_step_first_code": "The code it shows now",
+  "two_step_scan_instead": "Scan instead",
+  "two_step_code": "Enter the code it shows",
+  "two_step_code_desc": "Six digits. They change every 30 seconds.",
   "two_step_turn_on": "Turn on",
   "two_step_wrong_code": "That code doesn't match. Check that your phone's time is right, then try the newest code.",
-  "two_step_codes_title": "Two-factor authentication is on",
-  "two_step_codes_desc": "Keep these backup codes somewhere safe, apart from your phone. Each works once, in place of a code, if you lose the phone. They're shown only now.",
+  "two_step_codes_title": "Save your backup codes",
+  "two_step_codes_desc": "Two-factor authentication is on. If you lose your phone, each code gets you in once. They're shown only now.",
+  "two_step_codes_new_desc": "The old codes no longer work. If you lose your phone, each new code gets you in once. They're shown only now.",
   "two_step_copy_codes": "Copy codes",
-  "two_step_codes_kept": "I've kept them",
+  "two_step_codes_kept": "I've saved my backup codes.",
+  "two_step_codes_tick": "Tick the box first.",
   "two_step_on_desc": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Since {date} · {count} backup code left",
         "countPlural=other": "Since {date} · {count} backup codes left"
@@ -4008,13 +3652,8 @@
   "two_step_login_expired": "That took too long. Sign in with your password again.",
   "two_step_backup_left": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Signed in with a backup code: {count} left. Make new ones in Settings › Privacy & security.",
         "countPlural=other": "Signed in with a backup code: {count} left. Make new ones in Settings › Privacy & security."
@@ -4149,13 +3788,8 @@
   "local_tasks_title_device": "This device already has tasks",
   "local_n_tasks": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} task",
         "countPlural=other": "{count} tasks"
@@ -4164,13 +3798,8 @@
   ],
   "local_n_lists": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} list",
         "countPlural=other": "{count} lists"
@@ -4186,9 +3815,7 @@
         "input email",
         "local countPlural = count: plural"
       ],
-      "selectors": [
-        "countPlural"
-      ],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{what} was made here before you logged in to {email}.",
         "countPlural=other": "{what} were made here before you logged in to {email}."
@@ -4220,13 +3847,8 @@
   "tile_drawing": "Drawing",
   "menu_delete_many": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Delete {count} task",
         "countPlural=other": "Delete {count} tasks"
@@ -4270,14 +3892,8 @@
   "sync_flow_done_title": "Sync is on",
   "sync_flow_done_text": [
     {
-      "declarations": [
-        "input count",
-        "input what",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "input what", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{what} is in your account and on this device.",
         "countPlural=other": "{what} are in your account and on this device."
@@ -4302,13 +3918,8 @@
   "menu_sync_offer_hint": "{days} days free · End-to-end encrypted",
   "menu_sync_trial": [
     {
-      "declarations": [
-        "input days",
-        "local daysPlural = days: plural"
-      ],
-      "selectors": [
-        "daysPlural"
-      ],
+      "declarations": ["input days", "local daysPlural = days: plural"],
+      "selectors": ["daysPlural"],
       "match": {
         "daysPlural=one": "Free trial · 1 day left",
         "daysPlural=other": "Free trial · {days} days left"
@@ -4346,13 +3957,8 @@
   "trial_free": "Free trial",
   "trial_days_left": [
     {
-      "declarations": [
-        "input days",
-        "local daysPlural = days: plural"
-      ],
-      "selectors": [
-        "daysPlural"
-      ],
+      "declarations": ["input days", "local daysPlural = days: plural"],
+      "selectors": ["daysPlural"],
       "match": {
         "daysPlural=one": "1 day left",
         "daysPlural=other": "{days} days left"
@@ -4400,13 +4006,8 @@
   "plan_starts_month": "You pay now; the month starts on {date}, when the trial ends.",
   "plan_year_saves": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} month free",
         "countPlural=other": "{count} months free"
@@ -4482,13 +4083,8 @@
   "ask_intro": "Ask about your tasks, or have some made: “What’s due this week?”, “Plan the move as tasks.”",
   "ask_make": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Add {count} task",
         "countPlural=other": "Add {count} tasks"
@@ -4497,13 +4093,8 @@
   ],
   "ask_made": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "Added {count} task",
         "countPlural=other": "Added {count} tasks"
@@ -4663,13 +4254,8 @@
   "ai_sent_clear": "Clear",
   "ai_sent_tasks": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} task",
         "countPlural=other": "{count} tasks"
@@ -4734,13 +4320,8 @@
   "groups_unnamed": "Unnamed group",
   "groups_people_count": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{count} person",
         "countPlural=other": "{count} people"
@@ -4783,13 +4364,8 @@
   "groups_request_joining": "Joining {name}'s group… It arrives once one of {name}'s devices is online.",
   "groups_invitation_lists": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=one": "{email} invited you to the group {name} and {count} list",
         "countPlural=other": "{email} invited you to the group {name} and {count} lists"

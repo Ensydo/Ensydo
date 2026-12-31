@@ -2483,3 +2483,27 @@ export const keptComments = (page: Page) =>
     }
     return keys.filter((k) => k.startsWith('comment:'));
   });
+
+/** Every session of `email` signed in an hour ago, as if the user had been on for a while. */
+export function signedInLongAgo(email: string) {
+  const script = `
+    import postgres from 'postgres';
+    const sql = postgres(process.env.DATABASE_URL, { onnotice: () => {} });
+    await sql\`update sessions set authed_at = now() - interval '1 hour'
+      where user_id = (select id from users where email_hmac = decode(\${process.argv[1]}, 'hex'))\`;
+    await sql.end();`;
+  execFileSync(
+    'pnpm',
+    [
+      '--filter',
+      '@ensydo/web',
+      'exec',
+      'node',
+      '--input-type=module',
+      '-e',
+      script,
+      emailHmacHex(email),
+    ],
+    { env: { ...process.env, DATABASE_URL: e2eDatabaseUrl() } },
+  );
+}

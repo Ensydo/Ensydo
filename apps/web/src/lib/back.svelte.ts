@@ -377,11 +377,13 @@ export const backCloses = () => matchMedia(PHONE).matches;
 /**
  * Phones: Back (the gesture, Android's Back in the app) closes this sheet or dialog first, by
  * a `backEntry` while it's open. `entry`: whether it gets one (the phone drawer is a sheet up to
- * 767 px, a phone on its side). Call from a component's script.
+ * 767 px, a phone on its side). Call from a component's script. `close` returning 'stay' keeps it
+ * open with its entry (`backEntry`): Back went a step back inside it, or it can't close now. It gets
+ * true when `closeLayers` closes it, which it can't refuse.
  */
 export function closeOnBack(
   isOpen: () => boolean,
-  close: () => void,
+  close: (outside: boolean) => unknown,
   entry: () => boolean = backCloses,
   /** The entry pushed once its first frame is drawn (`backEntry`'s `late`) */
   late = false,
@@ -392,12 +394,15 @@ export function closeOnBack(
     const open = isOpen();
     untrack(() => {
       if (open && !leave) {
-        const closed = () => {
+        const closed = (outside: boolean) => {
+          const own = leave;
           leave = null;
-          close();
+          const answer = close(outside);
+          if (answer === 'stay') leave = own;
+          return answer;
         };
         // Elsewhere without an entry, but closed by `closeLayers` all the same.
-        leave = entry() ? backEntry(closed, late) : without(closed);
+        leave = entry() ? backEntry(closed, late) : without(() => closed(true));
       } else if (!open && leave) {
         leave();
         leave = null;
