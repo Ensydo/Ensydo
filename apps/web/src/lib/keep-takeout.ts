@@ -57,12 +57,14 @@ export async function readKeep(picked: File[]): Promise<KeepTakeout> {
         continue;
       }
       for (const entry of await zipEntries(file)) {
+        // What's read of the zip counts too: a small note can claim gigabytes of packed bytes.
+        const cost = entry.size + entry.packed;
         if (
           isJson(entry.name) &&
           entry.size <= KEEP_MAX_NOTE_FILE &&
-          unpacked + entry.size <= MAX_UNPACKED
+          unpacked + cost <= MAX_UNPACKED
         ) {
-          unpacked += entry.size;
+          unpacked += cost;
           const data = await unzipEntry(file, entry, KEEP_MAX_NOTE_FILE);
           const text = data ? utf8.decode(data) : '';
           // Another product's file is none of the import's; a note past the limit is named below.

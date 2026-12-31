@@ -313,6 +313,18 @@ describe("an import's files (qBqE1nsP)", () => {
     expect(errors).toEqual([]);
   });
 
+  it('are not kept in the account that was logged into while one was opened', async () => {
+    const opened = async () => {
+      app.engine = Object.create(engine) as SyncEngine;
+      await Promise.resolve();
+      return file('a');
+    };
+    const all = [from(0, opened), from(1, () => Promise.resolve(file('b')))];
+    expect(await attachImported(all, () => {})).toBe(2);
+    expect(await db.drafts.count()).toBe(0);
+    expect(puts).toEqual([]);
+  });
+
   it('wait offline, and are not attached twice when they are imported again', async () => {
     answer = () => {
       throw new TypeError('Failed to fetch');

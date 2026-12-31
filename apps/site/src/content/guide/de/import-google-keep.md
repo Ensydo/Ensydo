@@ -23,8 +23,8 @@ Deine Notizen liegen in einer neuen Liste namens **Google Keep**. Die, die du ar
 liegen in einer eigenen Liste im Archiv: **Google Keep Archiv**.
 
 > **Noch einmal importieren geht.** Ein späterer Export bringt nur die Notizen, die seitdem neu sind.
-> Was schon hier ist, bleibt mit deinen Änderungen, wie es ist; eine Notiz, die du hier gelöscht
-> hast, bleibt gelöscht.
+> Was schon hier ist, bleibt mit deinen Änderungen, wie es ist. Eine Notiz, die du hier gelöscht hast,
+> bleibt gelöscht, solange sie im Papierkorb liegt; ist sie auch dort weg, bringt ein Import sie zurück.
 
 ## Was mitkommt
 

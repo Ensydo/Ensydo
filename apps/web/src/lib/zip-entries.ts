@@ -29,6 +29,8 @@ const END = 0x06054b50;
 const END_64_AT = 0x07064b50;
 const END_64 = 0x06064b50;
 const ENTRY = 0x02014b50;
+/** What may follow the last file of the list */
+const SIGNATURE = 0x05054b50;
 const LOCAL = 0x04034b50;
 const UNKNOWN = 0xffffffff;
 /** The longest list of contents that is read: about half a million files */
@@ -95,6 +97,9 @@ export async function zipEntries(file: Blob): Promise<ZipEntry[]> {
     if (!entry.name.endsWith('/')) out.push(entry);
     at = next;
   }
+  // Broken off in the middle: files would be missing without a word.
+  const whole = at === length || (at + 4 <= length && list.getUint32(at, true) === SIGNATURE);
+  if (!whole) throw new NotZipError();
   return out;
 }
 
