@@ -25,7 +25,7 @@ import uniffi.ensydo_core_uniffi.zipTail
 class BigZip(private val file: FileChannel) : Closeable {
     private val size = file.size()
 
-    /** Its files that can be unpacked; throws an [IOException] when it isn't a zip. */
+    /** Its files, also those that can't be unpacked (`readable`); throws an [IOException] when it isn't a zip. */
     fun files(): List<ZipFileEntry> {
         val list = rust { zipListPlace(bytes(rust { zipTail(size.toULong()) }), size.toULong()) } ?: throw IOException("not a zip")
         return rust { zipFiles(bytes(list)) } ?: throw IOException("a broken zip")
@@ -57,7 +57,7 @@ class BigZip(private val file: FileChannel) : Closeable {
     }
 
     /** [entry]'s bytes when they're at most [max]; null when it's bigger or can't be read. */
-    fun read(entry: ZipFileEntry, max: Long): ByteArray? = if (entry.size > max.toULong()) null else try {
+    fun read(entry: ZipFileEntry, max: Long): ByteArray? = if (!entry.readable || entry.size > max.toULong()) null else try {
         open(entry).use { it.readBytes() }.takeIf { it.size.toULong() == entry.size }
     } catch (_: IOException) {
         null

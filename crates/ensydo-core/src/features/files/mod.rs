@@ -158,6 +158,10 @@ pub enum Event {
         /// When it was picked (ISO), so several picked together keep their order; else `now`.
         #[serde(default)]
         added_at: Option<String>,
+        /// An import's file, which `added_at` names: one the item has already (removed since,
+        /// too) isn't brought again, and it ends as attached.
+        #[serde(default)]
+        once: bool,
     },
     /// Downloads and decrypts an attachment (`readAttachment`), streamed: the sealed file goes
     /// to `"<transfer>.sealed"` ([`TransferOp::Download`]), is opened piece by piece into
@@ -1049,6 +1053,7 @@ pub fn update(host: &mut Host, state: &State, event: Event, fx: &mut Effects<'_>
             name,
             kind,
             added_at,
+            once,
         } => spawn_transfer(host, state, &transfer, call, fx, move |engine, io| {
             let file = Upload {
                 item,
@@ -1057,6 +1062,7 @@ pub fn update(host: &mut Host, state: &State, event: Event, fx: &mut Effects<'_>
                 name,
                 kind,
                 added_at,
+                once,
                 replaces: Vec::new(),
             };
             attach(engine, io, file, now)
@@ -1097,6 +1103,7 @@ pub fn update(host: &mut Host, state: &State, event: Event, fx: &mut Effects<'_>
                 name,
                 kind,
                 added_at: None,
+                once: false,
                 replaces: Vec::new(),
             };
             replace(engine, io, file, id, now)
@@ -1700,8 +1707,33 @@ struct Upload {
     name: FileName,
     kind: String,
     added_at: Option<String>,
+    /// Not when the item has a file with that `added_at`.
+    once: bool,
     /// The attachments it takes the place of ([`replace`]).
     replaces: Vec<String>,
+}
+
+/// The file of the item with `file`'s `added_at`, a removed one too.
+async fn added_before(engine: &Engine, file: &Upload) -> Result<Option<String>, Failure> {
+    let record = engine
+        .storage
+        .get(&file.item)
+        .await
+        .map_err(|e| failure_of(&e.into()))?;
+    let id = record
+        .as_ref()
+        .and_then(|r| {
+            let fields = r.payload.as_ref()?.get("fields")?;
+            fields.get("attachments")?.as_object()
+        })
+        .into_iter()
+        .flatten()
+        .find(|(_, a)| {
+            let at = a.get("fields").and_then(|f| f.get("addedAt"));
+            at.is_some() && at.and_then(Value::as_str) == file.added_at.as_deref()
+        })
+        .map(|(id, _)| id.clone());
+    Ok(id)
 }
 
 /// `addAttachment`, streamed: seals `source` into `"<transfer>.sealed"` piece by piece, uploads
@@ -1716,6 +1748,11 @@ async fn attach(
     file.item = id_here(&engine, &file.item)
         .await
         .map_err(|e| failure_of(&e))?;
+    if file.once
+        && let Some(id) = added_before(&engine, &file).await?
+    {
+        return Ok(Outcome::Attached { id });
+    }
     let sealed = format!("{}.sealed", io.live.transfer);
     let mut pace = Pace::new(file.size);
     let stored = match owner_space(&engine, &file.item).await {

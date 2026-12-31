@@ -28,23 +28,29 @@ class TakenFiles(dirOf: () -> File) {
 
     constructor(dir: File) : this({ dir })
 
-    /** A new, empty file named [name] in a folder of its own, for [item] (a task or comment) when given, to take the place of its attachment ([replaces]) when it's an edited picture; null when it can't be made. */
-    fun create(name: String, item: String? = null, replaces: Replaces? = null): File? = if (!isBare(name) || name in OURS) null else try {
+    /** A new, empty file named [name] in a folder of its own, for [item] (a task or comment) when given, to take the place of its attachment ([replaces]) when it's an edited picture; [imported] with an import; null when it can't be made. */
+    fun create(name: String, item: String? = null, replaces: Replaces? = null, imported: Imported? = null): File? = if (!isBare(name) || name in OURS) null else try {
         dir.mkdirs()
         val folder = Files.createTempDirectory(dir.toPath(), "t").toFile()
         // The task first: a folder never holds a photo without it.
         item?.let { File(folder, ITEM).writeText(it) }
         replaces?.let { File(folder, REPLACES).writeText(it.id + "\n" + it.type) }
+        imported?.let { File(folder, IMPORTED).writeText(it.addedAt + "\n" + it.kind) }
         File(folder, name).apply { createNewFile() }
     } catch (_: IOException) {
         null
     }
 
-    /** A new file named [name] holding [source]'s bytes (the scanner's document), for [item], in place of what it [replaces]; null when it couldn't be copied. */
-    fun copy(name: String, item: String? = null, replaces: Replaces? = null, source: () -> InputStream?): File? {
-        val file = create(name, item, replaces) ?: return null
+    /** A new file named [name] holding [source]'s bytes (the scanner's document), for [item], in place of what it [replaces], [imported] with an import; null when it couldn't be copied. */
+    fun copy(name: String, item: String? = null, replaces: Replaces? = null, imported: Imported? = null, source: () -> InputStream?): File? {
+        val file = create(name, item, replaces, imported) ?: return null
+        // Under another name until it's whole: half a copy would go up as the file after the app was ended.
+        val next = File(file.parentFile, NEXT)
         val copied = try {
-            source()?.use { input -> file.outputStream().use { input.copyTo(it) } } != null
+            source()?.use { input ->
+                next.outputStream().use { input.copyTo(it) }
+                Files.move(next.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } != null
         } catch (_: IOException) {
             false
         }
@@ -155,6 +161,23 @@ class TakenFiles(dirOf: () -> File) {
         return Replaces(id, type)
     }
 
+    // @feature:import.google-keep
+    /** A file an import brought: when it was added ([addedAt]), the same in every import, so it's on its note once; and its type ([kind]). */
+    data class Imported(val addedAt: String, val kind: String)
+
+    /** What the import said of [file]; null for one the person took. */
+    fun imported(file: File): Imported? {
+        val own = own(file.path) ?: return null
+        val lines = runCatching { File(own.parentFile, IMPORTED).readLines() }.getOrNull() ?: return null
+        return lines.firstOrNull()?.takeIf { it.isNotEmpty() }?.let { Imported(it, lines.getOrElse(1) { "" }) }
+    }
+
+    /** Whether another file of [bytes] fits, with room left for the rest of the device. */
+    fun fits(bytes: Long): Boolean {
+        dir.mkdirs()
+        return dir.usableSpace > bytes + ROOM
+    }
+
     // @feature:attachments.drawing
     /** Taken file [file] now takes the place of [replaces] (what it was for became that). */
     fun replace(file: File, replaces: Replaces) = put(file, REPLACES, replaces.id + "\n" + replaces.type)
@@ -259,6 +282,12 @@ class TakenFiles(dirOf: () -> File) {
         /** Next to an edited picture: what it takes the place of ([Replaces]). */
         private const val REPLACES = ".replaces"
 
+        /** Next to an import's file: what the import said of it ([Imported]). */
+        private const val IMPORTED = ".import"
+
+        /** What stays free on the device ([fits]). */
+        private const val ROOM = 200L * 1024 * 1024
+
         /** The taken file itself while it's written anew ([rewrite]), or a picture's edits are. */
         private const val NEXT = ".next"
 
@@ -270,7 +299,7 @@ class TakenFiles(dirOf: () -> File) {
         private const val TRYING = ".trying"
 
         /** The names next to a taken file, never one's own. */
-        private val OURS = setOf(ITEM, NEXT_ITEM, REPLACES, NEXT, ORIGINAL, EDITS, TRYING)
+        private val OURS = setOf(ITEM, NEXT_ITEM, REPLACES, IMPORTED, NEXT, ORIGINAL, EDITS, TRYING)
 
         /** In the folder: the capture under way. */
         private const val PENDING = ".pending"
