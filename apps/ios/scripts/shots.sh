@@ -196,6 +196,8 @@ searching-again testSearchingAgain 50
 history testHistory 155
 menu-held testMenuWhileThePageChanges
 menu-moved testMenuWhileTheRowsMove 150
+pull-search testPullToSearch 50
+control testNewTaskControl 60
 settings-search testSettingsSearch
 settings-search-early testSettingsSearchFromTheStart
 areas testAreas 130
