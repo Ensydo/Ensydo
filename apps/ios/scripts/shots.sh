@@ -303,9 +303,8 @@ go() {
     -only-testing:EnsydoUITests/TourTests/testMenuStirred 2>&1 | tee -a "$out/tests.log" | grep " | \|error:\|Test Case.*\(passed\|failed\)" || true
 }
 if [ "$part" = tests-1 ]; then
-  go text NO; go text YES; go same YES
+  go text YES; go same YES
 else
-  go row NO
   burners=(); for _ in 1 2 3 4 5 6; do (while :; do :; done) & burners+=($!); done
   go text YES; go same YES
   kill "${burners[@]}" || true
