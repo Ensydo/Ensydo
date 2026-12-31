@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -47,6 +48,7 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.SheetDone
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
@@ -87,7 +89,10 @@ internal fun ColumnScope.RoutineDaySheet(sheet: DaySheet, state: ScreenState<Rou
         return
     }
     Column(Modifier.weight(1f, fill = false).testTag("routine-ask")) {
-        SheetHead(title(sheet, d), tag = "routine-ask-title", lines = Int.MAX_VALUE)
+        val focus = LocalFocusManager.current
+        // (The others close with the answer; an amount may be one of several. One typed goes in as its field is left.)
+        val done: (@Composable () -> Unit)? = if (sheet == DaySheet.Add) ({ SheetDone { focus.clearFocus(); onClose() } }) else null
+        SheetHead(title(sheet, d), tag = "routine-ask-title", lines = Int.MAX_VALUE, end = done)
         when (sheet) {
             DaySheet.Slip -> Slip(d, c, { onTap(Taps.slip()); onClose() }, onClose)
             DaySheet.Who -> SheetGroups { Who(d, c) { member -> onTap(Taps.who(member)); onClose() } }

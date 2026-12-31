@@ -74,7 +74,8 @@ fun tagsPage(
         onPick(tag, add)
         query = ""
     }
-    SheetHead(stringResource(R.string.tags), onBack = nav.back, tag = "tags-page")
+    // (In a menu the way back is enough.)
+    SheetHead(stringResource(R.string.tags), onBack = nav.back, tag = "tags-page", end = if (nav.back == null) ({ SheetDone(onClick = nav.close) }) else null)
     TagField(query, { query = it }) {
         // Done on the keyboard makes the tag typed (as the web's form), once the core has read what's typed.
         val read = model ?: return@TagField

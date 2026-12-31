@@ -44,6 +44,11 @@ class FilterBarComposeTest : NotesComposeTest() {
         assertEquals(mapOf("home" to FilterPick.In), chosen.tags)
         rule.onNodeWithTag("filter-all").performClick()
         assertEquals(emptyMap<String, FilterPick>(), chosen.tags)
+        // Each tap stays in the sheet; Done closes it.
+        rule.onNodeWithTag("sheet-done").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("filter-all").assertDoesNotExist()
+        assertEquals(listOf(true, false), tags)
     }
 
     /** The model has every tag only while the Tags sheet is open. */
