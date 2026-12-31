@@ -164,7 +164,6 @@
       )}
       role="button"
       tabindex="0"
-      aria-label={h.name || m.untitled()}
       aria-pressed={selectedId === h.id}
       onclick={() => onselect(h.id)}
       onkeydown={onActivate(() => onselect(h.id))}
@@ -193,7 +192,12 @@
       {#if h.routine.kind === 'build' && stats.streak}
         <span
           class="text-muted-foreground flex shrink-0 items-center gap-0.5 text-xs tabular-nums"
-          data-testid="habit-streak"><Flame class="text-warning size-3" />{stats.streak}</span
+          data-testid="habit-streak"
+          ><Flame
+            class="text-warning size-3"
+            role="img"
+            aria-label={m.streak_setting()}
+          />{stats.streak}</span
         >
       {/if}
       <span class="flex-1"></span>

@@ -28,7 +28,7 @@ for (const colorScheme of ['light'] as const) {
 
       for (const name of ['Light', 'Dark', 'System']) {
         // (The menu moves focus into itself as it opens, which puts a tooltip away: hover again.)
-        const radio = card.getByRole('radio', { name });
+        const radio = card.getByRole('menuitemradio', { name });
         await expect(async () => {
           await page.mouse.move(700, 600);
           await radio.hover();

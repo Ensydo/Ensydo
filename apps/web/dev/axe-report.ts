@@ -33,21 +33,6 @@ export const KNOWN: { rule: string; html?: string; task: string }[] = [
   { rule: 'target-size', task: 'bOl5nuCD' },
   // The colours are chosen design values, not a derived palette.
   { rule: 'color-contrast', task: 'tZaNhhnQ' },
-  // The account menu has the theme's switch and Sync now among its items.
-  { rule: 'aria-required-children', html: 'data-testid="account-menu"', task: 'THFMQleI' },
-  // Routines, while they're redesigned: their cards and days.
-  { rule: 'nested-interactive', html: 'data-testid="habit"', task: 'bOl5nuCD' },
-  { rule: 'label-content-name-mismatch', html: 'data-testid="habit"', task: 'L22w05x9' },
-  {
-    rule: 'label-content-name-mismatch',
-    html: 'aspect-square items-center justify-center rounded-full tabular-nums',
-    task: 'L22w05x9',
-  },
-  {
-    rule: 'label-content-name-mismatch',
-    html: 'h-9 min-w-0 flex-1 cursor-pointer',
-    task: 'L22w05x9',
-  },
 ];
 
 /** The KNOWN entry that covers element `i` of a finding, if any. */
