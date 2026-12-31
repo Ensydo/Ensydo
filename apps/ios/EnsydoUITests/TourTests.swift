@@ -670,6 +670,7 @@ nonisolated final class TourTests: XCTestCase {
         forDuration: 1.2, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)),
         withVelocity: .slow, thenHoldForDuration: 0.5)
       look(2)
+      Touch.tell("a task of the calendar", Touch.all.last)
     }
     let first = task.frame
     let time = task.value as? String
@@ -709,6 +710,7 @@ nonisolated final class TourTests: XCTestCase {
       thenDragTo: chip.withOffset(CGVector(dx: right ? from.width : -from.width, dy: 0)),
       withVelocity: .slow, thenHoldForDuration: 0.5)
     look(2)
+    Touch.tell("a task of the month", Touch.all.last)
     XCTAssertNotEqual(today.value as? String, was, "it's still today")
     see(app.segment("Month"), "the month still open")
   }
@@ -760,6 +762,7 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertEqual(title.label, "How to stop a dripping tap", "the link's words, not its Markdown")
     // Its title is all link: a tap asks what to do.
     title.tap()
+    Touch.tell("the link in the title", Touch.all.last)
     see(app.buttons["Open link"], "the link's menu")
     look(1)
     app.buttons["Edit title"].firstMatch.tap()
@@ -1524,9 +1527,7 @@ nonisolated final class TourTests: XCTestCase {
       let row = app.descendants(matching: .any)["open \(title)"].firstMatch
       let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
       let end = start.withOffset(CGVector(dx: 0, dy: y - row.frame.midY))
-      // Held longer first, its menu opens instead. Long at the end: on a busy Mac the row was
-      // lifted only six seconds after the touch, and iOS lets it follow the finger up to two later.
-      start.press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 12)
+      start.drag(title, to: end)
       look(2.5)
     }
     drag("Oat milk", to: basil.frame.maxY + 14)
@@ -1738,10 +1739,9 @@ nonisolated final class TourTests: XCTestCase {
     let basil = app.descendants(matching: .any)["open Basil"].firstMatch
     see(milk, "the list")
     look(1)
-    func drag(in app: XCUIApplication, to end: XCUICoordinate) {
-      let plus = app.buttons["add"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-      // As a row's drag: a busy Mac may lift it only seconds after the touch.
-      plus.press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 12)
+    func drag(in app: XCUIApplication, to end: XCUICoordinate, list: Bool) {
+      app.buttons["add"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        .drag("the plus", to: end, list: list)
     }
     func add(_ title: String, in app: XCUIApplication) {
       let field = app.field("new task")
@@ -1753,7 +1753,7 @@ nonisolated final class TourTests: XCTestCase {
 
     // Above the last one of the list.
     let last = milk.frame.minY < basil.frame.minY ? basil : milk
-    drag(in: app, to: last.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.1)))
+    drag(in: app, to: last.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.1)), list: true)
     add("Rye bread", in: app)
     let bread = app.descendants(matching: .any)["open Rye bread"].firstMatch
     see(bread, "the new task")
@@ -1769,7 +1769,7 @@ nonisolated final class TourTests: XCTestCase {
     see(hours, "the hours")
     look(1)
     let spot = hours.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
-    drag(in: days, to: spot)
+    drag(in: days, to: spot, list: false)
     add("Buy stamps", in: days)
     let stamps = days.buttons["Buy stamps"].firstMatch
     see(stamps, "the new task on its day")
@@ -1825,7 +1825,7 @@ nonisolated final class TourTests: XCTestCase {
     let app = launch("-demo", "YES", "-routines", "YES")
     func drag(_ plus: String, to end: XCUICoordinate) {
       app.buttons[plus].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        .press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 12)
+        .drag("the plus of routines", to: end, list: false)
     }
     func add(_ name: String) {
       let field = app.textFields["routine name"]
