@@ -21,7 +21,8 @@ nonisolated extension TourTests {
       field.typeText("\n")
     }
 
-    app.launchArguments = ["-guide", "NO"]
+    // The plus doesn't show here that it can be dragged: it would move while it's tapped.
+    app.launchArguments = ["-guide", "NO", "-add-demo", "0"]
     app.start()
     let start = app.buttons["get started"]
     if start.waitForExistence(timeout: 10) { start.tap() }
