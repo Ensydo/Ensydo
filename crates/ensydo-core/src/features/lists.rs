@@ -1681,7 +1681,7 @@ fn template_content(
 }
 
 /// The user's Inbox, as the view picks it.
-pub(crate) async fn own_inbox(engine: &Engine) -> Result<Option<String>, String> {
+async fn own_inbox(engine: &Engine) -> Result<Option<String>, String> {
     let records = engine
         .storage
         .list_records()
@@ -1701,7 +1701,7 @@ pub(crate) async fn own_inbox(engine: &Engine) -> Result<Option<String>, String>
 
 /// The order of the last of the user's lists that aren't the Inbox (`view.lists.filter((l) =>
 /// !l.inbox).at(-1)?.order`): the view's lists are the live ones, archived ones apart.
-pub(crate) async fn last_order(engine: &Engine) -> Result<Option<String>, String> {
+async fn last_order(engine: &Engine) -> Result<Option<String>, String> {
     let records = engine
         .storage
         .list_records()

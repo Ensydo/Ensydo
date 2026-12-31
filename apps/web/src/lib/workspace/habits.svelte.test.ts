@@ -75,19 +75,21 @@ vi.mock('#lib/prefs.svelte.js', async (real) => {
 const syncFlow = vi.hoisted(() => ({ needed: null as unknown }));
 vi.mock('#lib/sync-flow.svelte.js', () => ({ syncFlow }));
 const setHabitDay = vi.hoisted(() => vi.fn(async (..._: unknown[]) => {}));
-const createList = vi.hoisted(() => vi.fn(async (..._: unknown[]) => 'list-new'));
+const moveHabitToOwnList = vi.hoisted(() =>
+  vi.fn(async (..._: unknown[]) => ['list-new', 'h1-moved']),
+);
 const moveHabit = vi.hoisted(() => vi.fn(async (..._: unknown[]) => 'h1-moved'));
 const updateHabit = vi.hoisted(() => vi.fn(async (..._: unknown[]) => {}));
+const describeHabit = vi.hoisted(() => vi.fn(async (..._: unknown[]) => {}));
 const createHabit = vi.hoisted(() => vi.fn(async (..._: unknown[]) => 'h-new'));
-const deleteList = vi.hoisted(() => vi.fn(async (..._: unknown[]) => {}));
 vi.mock('@ensydo/kernel', async (core) => ({
   ...(await core()),
   createHabit,
+  describeHabit,
   setHabitDay,
-  createList,
   moveHabit,
+  moveHabitToOwnList,
   updateHabit,
-  deleteList,
   checkKey,
   trustContact,
   noteInvited,
@@ -95,6 +97,17 @@ vi.mock('@ensydo/kernel', async (core) => ({
 import { withTaps } from '#lib/habit-taps.svelte.js';
 import { HabitUi, sharingChanges } from './habits.svelte.js';
 import type { Workspace } from './workspace.svelte.js';
+
+/** The last move: h1 into `list` with `mode`, to `place` there (none: as it was) */
+const movedTo = (list: string | null, mode: string, place?: object) =>
+  expect(moveHabit).toHaveBeenLastCalledWith(
+    'engine',
+    'h1',
+    list,
+    mode,
+    place,
+    expect.any(Function),
+  );
 
 /** The parts of the workspace HabitUi reads: a list shown, no task open, one habit */
 function setUp(phone = false) {
@@ -352,14 +365,11 @@ describe('HabitUi.shareWith: a list of its own (FuAHxeXh, KSGxtCti)', () => {
     return { ...t, sharing };
   }
 
-  it("a list of its own: named after it, after the sidebar's last, moved in, nothing opens over it", async () => {
+  it('a list of its own: named after it, moved in, nothing opens over it', async () => {
     const t = withList();
     calendarHidden.current = ['habit:h1'];
     await t.ui.shareWith(t.ws.data.view.habits[0]!, { kind: 'new', people: [] }, 'each');
-    const [, values] = createList.mock.calls.at(-1)!;
-    expect(values).toMatchObject({ name: 'Water the plants' });
-    expect((values as { order: string }).order > 'a1').toBe(true);
-    expect(moveHabit).toHaveBeenLastCalledWith('engine', 'h1', 'list-new', 'each');
+    expect(moveHabitToOwnList).toHaveBeenLastCalledWith('engine', 'h1', 'Water the plants', 'each');
     expect(t.sharing.current).toBeFalsy();
     // Desktop: the moved routine's details stay open beside it.
     expect(t.ui.openId).toBe('h1-moved');
@@ -425,7 +435,12 @@ describe('HabitUi.shareWith: a list of its own (FuAHxeXh, KSGxtCti)', () => {
         { kind: 'new', people: ['sam', 'kim'] },
         'together',
       );
-      expect(moveHabit).toHaveBeenLastCalledWith('engine', 'h1', 'list-new', 'together');
+      expect(moveHabitToOwnList).toHaveBeenLastCalledWith(
+        'engine',
+        'h1',
+        'Water the plants',
+        'together',
+      );
       expect(inviteToList.mock.calls.map((c) => [listCalled(c), c[2]])).toEqual([
         [
           'list-new',
@@ -470,7 +485,12 @@ describe('HabitUi.shareWith: a list of its own (FuAHxeXh, KSGxtCti)', () => {
       const t = withList();
       app.syncNow.mockRejectedValueOnce(new Error('offline'));
       await t.ui.shareWith(t.ws.data.view.habits[0]!, { kind: 'new', people: ['sam'] }, 'together');
-      expect(moveHabit).toHaveBeenLastCalledWith('engine', 'h1', 'list-new', 'together');
+      expect(moveHabitToOwnList).toHaveBeenLastCalledWith(
+        'engine',
+        'h1',
+        'Water the plants',
+        'together',
+      );
       expect(inviteToList).not.toHaveBeenCalled();
       expect((t.sharing.current as { id: string }).id).toBe('list-new');
     });
@@ -493,7 +513,7 @@ describe('HabitUi.shareWith: a list of its own (FuAHxeXh, KSGxtCti)', () => {
         name: 'Gym',
         order: 'a3',
       } as never);
-      createList.mockClear();
+      moveHabitToOwnList.mockClear();
       await t.ui.shareWith(
         t.ws.data.view.habits[0]!,
         { kind: 'new', people: ['kim', 'sam'] },
@@ -502,8 +522,8 @@ describe('HabitUi.shareWith: a list of its own (FuAHxeXh, KSGxtCti)', () => {
           widen: { listId: 'l2', add: ['sam'] },
         },
       );
-      expect(createList).not.toHaveBeenCalled();
-      expect(moveHabit).toHaveBeenLastCalledWith('engine', 'h1', 'l2', 'each');
+      expect(moveHabitToOwnList).not.toHaveBeenCalled();
+      movedTo('l2', 'each');
       expect(
         inviteToList.mock.calls.map((c) => [listCalled(c), (c[2] as { id: string }).id]),
       ).toEqual([['l2', 'sam']]);
@@ -513,11 +533,11 @@ describe('HabitUi.shareWith: a list of its own (FuAHxeXh, KSGxtCti)', () => {
   it('without an account: Start syncing says what sharing needs, nothing is made', async () => {
     const t = withList();
     app.local = true;
-    createList.mockClear();
+    moveHabitToOwnList.mockClear();
     try {
       await t.ui.shareWith(t.ws.data.view.habits[0]!, { kind: 'new', people: ['sam'] }, 'together');
       expect(syncFlow.needed).toEqual({ kind: 'share', name: 'Water the plants' });
-      expect(createList).not.toHaveBeenCalled();
+      expect(moveHabitToOwnList).not.toHaveBeenCalled();
       expect(t.sharing.current).toBeNull();
     } finally {
       app.local = false;
@@ -575,12 +595,8 @@ describe('HabitUi.dropInto: dragged into another list on the Routines page (NATT
     );
     expect(t.ui.moving).toBeNull();
     expect(t.ui.movingTo).toBeNull();
-    expect(moveHabit).toHaveBeenLastCalledWith('engine', 'h1', 'solo', 'together');
     // Its place there, and the user's own category, wherever it is (2026-12-04)
-    expect(updateHabit).toHaveBeenLastCalledWith('engine', 'h1-moved', {
-      order: 'a3',
-      category: null,
-    });
+    movedTo('solo', 'together', { order: 'a3', category: null });
     // A drop doesn't open its details (desktop) when they weren't open
     expect(t.ui.openId).toBeNull();
   });
@@ -613,11 +629,7 @@ describe('HabitUi.dropInto: dragged into another list on the Routines page (NATT
     const h = { id: 'h1', name: 'Stretch', listId: 'solo', mode: 'each' } as Habit;
     t.ui.dropInto(h, null, { order: 'b0', category: 'cat-1' });
     await new Promise((done) => setTimeout(done));
-    expect(moveHabit).toHaveBeenLastCalledWith('engine', 'h1', null, 'each');
-    expect(updateHabit).toHaveBeenLastCalledWith('engine', 'h1-moved', {
-      order: 'b0',
-      category: 'cat-1',
-    });
+    movedTo(null, 'each', { order: 'b0', category: 'cat-1' });
   });
 
   it('someone would see it (or stop seeing it): Move to a list asks first, with that list picked', async () => {
@@ -641,19 +653,13 @@ describe('HabitUi.dropInto: dragged into another list on the Routines page (NATT
     t.ui.moveTo(h, 'flat', 'each');
     t.ui.moveClosed();
     await new Promise((done) => setTimeout(done));
-    expect(moveHabit).toHaveBeenLastCalledWith('engine', 'h1', 'flat', 'each');
-    expect(updateHabit).toHaveBeenLastCalledWith('engine', 'h1-moved', {
-      order: 'a3',
-      category: null,
-    });
+    movedTo('flat', 'each', { order: 'a3', category: null });
 
-    updateHabit.mockClear();
     t.ui.dropInto(h, 'flat', { order: 'a3', category: null });
     t.ui.moveTo(h, 'solo', 'together');
     t.ui.moveClosed();
     await new Promise((done) => setTimeout(done));
-    expect(moveHabit).toHaveBeenLastCalledWith('engine', 'h1', 'solo', 'together');
-    expect(updateHabit).not.toHaveBeenCalled();
+    movedTo('solo', 'together');
   });
 });
 
@@ -677,7 +683,7 @@ describe('HabitUi: a routine moved again while its first move is being saved (1g
   beforeEach(() => {
     members['solo'] = [{ id: 'me' }];
     members['flat'] = [{ id: 'me' }, { id: 'bob' }];
-    for (const f of [moveHabit, updateHabit, deleteList, setHabitDay]) f.mockClear();
+    for (const f of [moveHabit, updateHabit, setHabitDay]) f.mockClear();
   });
   afterEach(() => {
     for (const k of Object.keys(members)) delete members[k];
@@ -749,25 +755,16 @@ describe('HabitUi: a routine moved again while its first move is being saved (1g
     t.ws.data.view.habits = [floss];
     t.ui.moveTo(floss, null, 'together');
     t.ui.moveTo(floss, 'floss', 'together');
+    // (Asked by the kernel once the routine has left it.)
+    const asked: unknown[] = [];
+    moveHabit.mockImplementation(async (...args) => {
+      asked.push((args[5] as (list: string) => boolean)('floss'));
+      return 'h1-moved';
+    });
     await t.write();
     await t.write();
-    expect(moveHabit).toHaveBeenCalledTimes(2);
-    expect(deleteList).not.toHaveBeenCalled();
-  });
-
-  it('another routine dropped into that list just before: the list isn’t trashed with it', async () => {
-    const t = held();
-    t.ws.data.view.lists = [{ id: 'floss', forRoutine: true }];
-    const floss = { ...h, listId: 'floss' } as Habit;
-    const walk = { ...h, id: 'h2' } as Habit;
-    t.ws.data.view.habits = [floss, walk];
-    t.ui.moveTo(walk, 'floss', 'together');
-    t.ui.moveTo(floss, null, 'together');
-    // (The first is saved, and no longer on its way, when the second is written)
-    await t.write();
-    await t.write();
-    expect(moveHabit).toHaveBeenCalledTimes(2);
-    expect(deleteList).not.toHaveBeenCalled();
+    // On its way back while the first is written; the second is that move itself
+    expect(asked).toEqual([true, false]);
   });
 });
 
@@ -791,38 +788,15 @@ describe('HabitUi: lists made for a routine (2026-12-04)', () => {
   }
   afterEach(() => {
     app.spaces = [];
-    deleteList.mockClear();
   });
 
-  it('moved out of the list Share made for it, that list goes to the trash with it', async () => {
-    const t = ready();
-    t.ui.moveTo(t.floss, null, 'each');
-    await new Promise((done) => setTimeout(done));
-    expect(moveHabit).toHaveBeenLastCalledWith('engine', 'h1', null, 'each');
-    expect(deleteList).toHaveBeenCalledWith('engine', 'floss');
-  });
-
-  it('stays while another routine is in it, and a real list always stays', async () => {
-    const t = ready();
-    t.ws.data.view.habits = [t.floss, { ...t.floss, id: 'h2' }];
-    t.ui.moveTo(t.floss, 'flat', 'each');
-    const inFlat = { ...t.floss, listId: 'flat' };
-    t.ws.data.view.habits = [inFlat];
-    t.ui.moveTo(inFlat, null, 'each');
-    await new Promise((done) => setTimeout(done));
-    expect(deleteList).not.toHaveBeenCalled();
-  });
-
-  it('someone else’s: left from the routine, never trashed', async () => {
+  it('someone else’s can be left from the routine; the user’s own and a real list can’t', () => {
     const t = ready();
     const walk = { ...t.floss, id: 'h3', listId: 'walk' };
     t.ws.data.view.habits = [walk];
     expect(t.ui.canLeave(walk)).toBe(true);
     expect(t.ui.canLeave(t.floss)).toBe(false);
     expect(t.ui.canLeave({ ...walk, listId: 'flat' })).toBe(false);
-    t.ui.moveTo(walk, null, 'each');
-    await new Promise((done) => setTimeout(done));
-    expect(deleteList).not.toHaveBeenCalled();
   });
 });
 
@@ -1003,9 +977,9 @@ describe("a routine's edit", () => {
   // @feature:habits.description
   it('its description typed in the details goes with the text it was typed over', async () => {
     ready().describe('h1', 'Before bed, 20 pages', 'Before bed');
-    await vi.waitFor(() => expect(updateHabit).toHaveBeenCalled());
-    expect(updateHabit.mock.calls).toEqual([
-      ['engine', 'h1', { description: 'Before bed, 20 pages' }, 'Before bed'],
+    await vi.waitFor(() => expect(describeHabit).toHaveBeenCalled());
+    expect(describeHabit.mock.calls).toEqual([
+      ['engine', 'h1', 'Before bed, 20 pages', 'Before bed'],
     ]);
   });
 });

@@ -1,9 +1,4 @@
-import {
-  type HabitCategoryFields,
-  type HabitFields,
-  type HabitMode,
-  type HabitPrefsFields,
-} from '../schema';
+import { type HabitFields, type HabitMode, type HabitPrefsFields } from '../schema';
 import { type HabitData, type ResolvedHabit } from '../habits';
 import { type HabitOften, type HabitWho } from '../routines';
 import type { SyncEngine } from '../sync/engine';
@@ -109,15 +104,40 @@ export declare function checkInOnce(engine: SyncEngine, id: string, date: string
  * habit in the target space with its check-ins, the user's parts under the new ID. What comes
  * along: from the personal space, the user's check-ins (as theirs); from one list to another,
  * everyone's as they were; out of a list, the track the user saw (a Together habit's sum, or
- * their own). Returns the new ID.
+ * their own). `place`: where it was dropped there, this user's, in the same write. Fails for a
+ * list that takes no routine (gone, archived, in the trash, an area, the Inbox, view-only). A list
+ * made for it (`forRoutine`) that it leaves empty goes to the trash, unless `goingInto` says
+ * something else is on its way there. Returns the new ID.
  */
 export declare function moveHabit(
   engine: SyncEngine,
   id: string,
   listId: string | null,
   mode?: HabitMode,
+  place?: Partial<Pick<HabitPrefsValues, 'order' | 'category'>>,
+  goingInto?: (listId: string) => boolean,
 ): Promise<string>;
-export type HabitCategoryValues = Required<HabitCategoryFields>;
+/**
+ * Moves a habit into a new list of its own called `name`, after the others and marked as made for
+ * it (what Share does for people no list of the user's has). Returns the list's ID and the
+ * habit's new one.
+ */
+export declare function moveHabitToOwnList(
+  engine: SyncEngine,
+  id: string,
+  name: string,
+  mode: HabitMode,
+): Promise<[listId: string, id: string]>;
+/**
+ * Sets a habit's description, on one line, typed over `was`: what came into it since stays.
+ * Nothing is written when it says that already.
+ */
+export declare function describeHabit(
+  engine: SyncEngine,
+  id: string,
+  text: string,
+  was?: string,
+): Promise<void>;
 /** Adds a habit category (a heading on the Habits page), in the personal space. Returns its ID. */
 export declare function createHabitCategory(
   engine: SyncEngine,
@@ -126,13 +146,31 @@ export declare function createHabitCategory(
     order: string;
   },
 ): Promise<string>;
-export declare const updateHabitCategory: (
+/** A new habit category after the others. Returns its ID. */
+export declare function addHabitCategory(engine: SyncEngine, name: string): Promise<string>;
+/** Renames a habit category; an emptied or unchanged name writes nothing. */
+export declare function renameHabitCategory(
   engine: SyncEngine,
   id: string,
-  changes: Partial<HabitCategoryValues>,
-) => Promise<void>;
+  name: string,
+): Promise<void>;
 /**
- * Deletes a habit category; its habits keep pointing at it (restoring brings them back) and show
- * without one meanwhile. Purged after TRASH_DAYS.
+ * Puts a habit category at place `to` among those `shown`: as on screen before the move, or
+ * without it (`to` counts the others).
  */
-export declare const deleteHabitCategory: (engine: SyncEngine, id: string) => Promise<void>;
+export declare function placeHabitCategory(
+  engine: SyncEngine,
+  shown: readonly string[],
+  id: string,
+  to: number,
+): Promise<void>;
+/**
+ * Deletes a habit category, or brings it back; its habits keep pointing at it and show without
+ * one meanwhile. Purged after TRASH_DAYS.
+ */
+export declare function setHabitCategoryGone(
+  engine: SyncEngine,
+  id: string,
+  gone: boolean,
+  now?: number,
+): Promise<void>;

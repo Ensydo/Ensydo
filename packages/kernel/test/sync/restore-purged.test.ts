@@ -42,7 +42,7 @@ import {
   updateChecklist,
   updateFilter,
   updateHabit,
-  updateHabitCategory,
+  setHabitCategoryGone,
   updateItem,
   updateList,
   updateProfile,
@@ -644,7 +644,10 @@ describe('a backup restored after its tasks were deleted for good', () => {
       [await createSection(a, list, { name: 'Later', order }), updateSection],
       [await createCalendar(a, { name: 'Holidays', color: 'red', source, order }), updateCalendar],
       [await createFilter(a, { name: 'Urgent', order, rules: { priorities: [3] } }), updateFilter],
-      [await createHabitCategory(a, { name: 'Evening', order }), updateHabitCategory],
+      [
+        await createHabitCategory(a, { name: 'Evening', order }),
+        (e, id, f) => setHabitCategoryGone(e, id, true, Date.parse(f.deletedAt)),
+      ],
       [await createTemplate(a, { name: 'Trip', order, content }), updateTemplate],
       [await createHabit(a, habit), updateHabit],
     ];

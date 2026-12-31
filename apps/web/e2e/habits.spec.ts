@@ -16,7 +16,13 @@ import {
   habitCards,
   routinesByList,
 } from './helpers';
-import { createArea, createHabit, linkCode, setPlacement } from '@ensydo/kernel';
+import {
+  createArea,
+  createHabit,
+  createHabitCategory,
+  linkCode,
+  setPlacement,
+} from '@ensydo/kernel';
 import type { Locator, Page } from '@playwright/test';
 
 // The cards (their check, history and lines): Year, as before Table was the default
@@ -700,6 +706,48 @@ test('habits: a category put back while a routine dropped into it is being saved
   await saved(page);
   await add('Read');
   await expect(card('Read')).toHaveCount(1);
+});
+
+// @feature:habits.categories
+test('habits: a category dragged to another place stays there, after a reload too', async ({
+  page,
+}) => {
+  await setUp(page, `e2e-habit-category-drag-${Date.now()}`, async (s) => {
+    const names = ['Morning', 'Noon', 'Evening'];
+    for (const [i, name] of names.entries()) {
+      const category = await createHabitCategory(s.engine, { name, order: `a${i}` });
+      const startDate = localDay(-7);
+      await createHabit(s.engine, { startDate, name: `At ${name}`, order: `a${i}`, category });
+    }
+    s.open('/routines');
+  });
+  const headings = page.getByTestId('section').filter({ hasText: /Morning|Noon|Evening/ });
+  await expect(headings).toContainText(['Morning', 'Noon', 'Evening']);
+  await settled(page);
+  const drag = async (name: string, onto: string, dy: number) => {
+    const from = (await headings.filter({ hasText: name }).boundingBox())!;
+    await page.mouse.move(from.x + 40, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 40, from.y + from.height / 2 + Math.sign(dy) * 12, { steps: 4 });
+    // (All of them fold while one is dragged: where the other is only then.)
+    await expect(page.getByTestId('habit').filter({ hasText: /^At / })).toHaveCount(0);
+    await settled(page);
+    const to = (await headings.filter({ hasText: onto }).first().boundingBox())!;
+    await page.mouse.move(to.x + 40, to.y + to.height / 2 + dy, { steps: 12 });
+    await settled(page);
+    await page.mouse.up();
+    await settled(page);
+    await saved(page);
+  };
+  await drag('Evening', 'Morning', -6);
+  await expect(headings).toContainText(['Evening', 'Morning', 'Noon']);
+  await reload(page);
+  await expect(headings).toContainText(['Evening', 'Morning', 'Noon']);
+  // Down again, between the two others
+  await drag('Evening', 'Morning', 6);
+  await expect(headings).toContainText(['Morning', 'Evening', 'Noon']);
+  await reload(page);
+  await expect(headings).toContainText(['Morning', 'Evening', 'Noon']);
 });
 
 // @feature:habits.in-list

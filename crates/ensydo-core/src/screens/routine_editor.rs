@@ -28,6 +28,7 @@ use super::routine_day::Person;
 use super::routines::list_people;
 use super::routines_page::OftenSays;
 use super::task::RepeatFacts;
+use ensydo_kernel::repo::routine_acts::one_line;
 use ensydo_kernel::routine_taps::MAX_DAY_AMOUNT;
 
 type Obj = Map<String, Value>;
@@ -1690,29 +1691,6 @@ fn who_panel(who: &Value, people: Vec<Person>) -> WhoPanel {
     }
 }
 
-/// `oneLine`: line breaks and tabs become spaces, other control characters go; trimmed.
-pub(crate) fn one_line(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut chars = s.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '\r' || c == '\n' {
-            // `\s*[\r\n]+\s*` → one space.
-            while out.ends_with(char::is_whitespace) {
-                out.pop();
-            }
-            while chars.peek().is_some_and(|c| c.is_whitespace()) {
-                chars.next();
-            }
-            out.push(' ');
-        } else if c == '\t' {
-            out.push(' ');
-        } else if !c.is_control() || u32::from(c) > 0x7f {
-            out.push(c);
-        }
-    }
-    out.trim().to_owned()
-}
-
 /// What saving `d` writes (`HabitEditor.svelte` `save`): the record's changes, an edit's only
 /// what differs from the draft it opened with; none without a name. `at`: where it goes
 /// ([`setting`]). A new routine's list isn't among them: it's `create_habit`'s (`d.list` when
@@ -1807,9 +1785,7 @@ fn values(d: &Draft, at: &Setting) -> Option<Obj> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        Anchor, DraftAmount, DraftOften, Kind, Per, fresh_color, one_line, switched_often,
-    };
+    use super::{Anchor, DraftAmount, DraftOften, Kind, Per, fresh_color, switched_often};
 
     #[test]
     fn a_switch_of_kind_keeps_how_often_where_it_can() {
@@ -1855,12 +1831,6 @@ mod tests {
             }
         );
         assert!(DraftAmount::once().is_once());
-    }
-
-    #[test]
-    fn one_line_is_the_webs() {
-        assert_eq!(one_line("  a \r\n\n  b\tc\u{7}d  "), "a b cd");
-        assert_eq!(one_line("x\n"), "x");
     }
 
     #[test]

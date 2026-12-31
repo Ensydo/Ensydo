@@ -109,10 +109,13 @@ export {
   habitOf,
   checkInOnce,
   moveHabit,
-  type HabitCategoryValues,
+  moveHabitToOwnList,
+  describeHabit,
   createHabitCategory,
-  updateHabitCategory,
-  deleteHabitCategory,
+  addHabitCategory,
+  renameHabitCategory,
+  placeHabitCategory,
+  setHabitCategoryGone,
 } from './repo/habits';
 export { type CalendarValues, createCalendar, updateCalendar } from './repo/calendars';
 export {

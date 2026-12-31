@@ -25,6 +25,7 @@ pub mod items;
 pub mod list_acts;
 pub mod lists;
 pub mod marks;
+pub mod routine_acts;
 pub mod settings;
 pub mod shown;
 pub mod subtask_sections;

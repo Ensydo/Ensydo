@@ -8,11 +8,11 @@ import {
   ROUTINE_KINDS,
   type RoutineKind,
   createHabit,
-  createList,
   dayAsItWas,
-  deleteList,
+  describeHabit,
   joinHabit,
   moveHabit,
+  moveHabitToOwnList,
   orderBetween,
   placeAt,
   setCheckin,
@@ -667,7 +667,7 @@ export class HabitUi {
 
   /** Its description, typed in its details over `was`: what came into it since stays */
   describe = (id: string, description: string, was?: string) =>
-    void this.#run((e) => updateHabit(e, id, { description }, was));
+    void this.#run((e) => describeHabit(e, id, description, was));
 
   /** `was`: the routine as its editor opened; only what differs from it is written */
   save = (id: string | null, c: HabitChanges, was?: HabitChanges) => {
@@ -742,30 +742,18 @@ export class HabitUi {
    */
   moveTo = (h: Habit, listId: string | null, mode: HabitMode, open = true) => {
     const place = this.movingTo?.listId === listId ? this.movingTo.place : undefined;
-    // The list Share made for it, left empty: nothing else is in it, and it's in no sidebar to
-    // delete it from, so it goes to the trash with the move
-    const from = this.asGoing(h).listId;
-    const emptied =
-      !!from &&
-      from !== listId &&
-      this.#marked.has(from) &&
-      ownsList(from) &&
-      // (archived routines too: they'd go to the trash with it; and one on its way into it)
-      !this.all.some(
-        (x) => x.id !== h.id && (x.listId === from || this.asGoing(x).listId === from),
-      );
     const moved = this.going(
       h.id,
       { listId, ...place },
       this.#moveOpen(h, open, () =>
         this.#run(
           async (e) => {
-            const id = await moveHabit(e, h.id, listId, mode);
+            // (The list Share made for it, left empty, goes to the trash with it, unless something
+            // is on its way into it by now: this one back, or another routine.)
+            const id = await moveHabit(e, h.id, listId, mode, place, (l) =>
+              this.#goingInto(l, h.id),
+            );
             this.#movedTo(h.id, id);
-            // (Unless something is on its way into it by now: this one back, or another routine)
-            if (emptied && !this.#goingInto(from, h.id)) await deleteList(e, from);
-            // Dropped somewhere: there (its category is the user's own, wherever it is).
-            if (place) await updateHabit(e, id, { ...place });
             return id;
           },
           // (A copy, then the old one goes: never both on the screen.)
@@ -847,20 +835,12 @@ export class HabitUi {
     }
     // A new list of its own, named after it, marked as made for it: never shown as a list.
     const name = h.name || m.untitled();
-    const last =
-      view()
-        .lists.filter((l) => !l.inbox)
-        .at(-1)?.order ?? null;
     const made = { listId: '' };
     const id = await this.#moveOpen(h, true, () =>
       this.#run(
         async (e) => {
-          made.listId = await createList(e, {
-            name,
-            order: orderBetween(last, null),
-            forRoutine: true,
-          });
-          const id = await moveHabit(e, h.id, made.listId, mode);
+          const [listId, id] = await moveHabitToOwnList(e, h.id, name, mode);
+          made.listId = listId;
           this.#movedTo(h.id, id);
           return id;
         },
@@ -874,7 +854,9 @@ export class HabitUi {
 
   /** Only whose check-ins count changes, where it is (no "moved" note: it doesn't move) */
   #setMode(h: Habit, mode: HabitMode) {
-    void this.#run((e) => moveHabit(e, h.id, h.listId, mode));
+    void this.#run((e) =>
+      moveHabit(e, h.id, h.listId, mode, undefined, (l) => this.#goingInto(l, h.id)),
+    );
   }
 
   /**

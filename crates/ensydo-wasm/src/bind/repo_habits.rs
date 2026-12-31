@@ -1,11 +1,10 @@
 //! `repo/habits.ts` on `ensydo-kernel`'s `repo::habits`.
 
-use ensydo_kernel::repo::{habits, write};
-use serde_json::json;
+use ensydo_kernel::merge::Obj;
+use ensydo_kernel::repo::{habits, routine_acts};
 use wasm_bindgen::prelude::*;
 
-use super::repo::{changes_in, obj_in, obj_out, on, run};
-use super::repo_comments::now_iso;
+use super::repo::{obj_in, obj_out, on, run};
 use super::sync::{SyncEngineJs, records_from_js};
 use crate::convert::json_in;
 
@@ -133,21 +132,74 @@ pub fn check_in_once(engine: &SyncEngineJs, id: String, date: String) -> js_sys:
     })
 }
 
-/// `moveHabit(engine, id, listId, mode = 'together')`
+/// `moveHabit(engine, id, listId, mode = 'together', place?, goingInto?)`
 #[wasm_bindgen(js_name = "repo_habits__moveHabit")]
 pub fn move_habit(
     engine: &SyncEngineJs,
     id: String,
     list_id: Option<String>,
     mode: Option<String>,
-) -> js_sys::Promise {
+    place: &JsValue,
+    going_into: Option<js_sys::Function>,
+) -> Result<js_sys::Promise, JsValue> {
     let mode = mode.unwrap_or_else(|| "together".into());
+    let place = if place.is_undefined() {
+        Obj::new()
+    } else {
+        obj_in(place)?
+    };
     let now = crate::host::now();
-    run(engine, |e| async move {
-        let copy = habits::move_habit(&e, &id, list_id.as_deref(), &mode, now)
+    Ok(run(engine, |e| async move {
+        let to = routine_acts::Goes {
+            list: list_id.as_deref(),
+            mode: &mode,
+            place: &place,
+            made_for_one: true,
+            // (One that throws: the list stays.)
+            keep: &|list| {
+                going_into.as_ref().is_some_and(|f| {
+                    f.call1(&JsValue::UNDEFINED, &list.into())
+                        .map_or(true, |v| v.is_truthy())
+                })
+            },
+        };
+        let moved = routine_acts::move_routine(&e, &id, &to, now)
             .await
             .map_err(on(&e))?;
-        Ok(copy.into())
+        Ok(moved.id.into())
+    }))
+}
+
+/// `moveHabitToOwnList(engine, id, name, mode)`: `[listId, id]`
+#[wasm_bindgen(js_name = "repo_habits__moveHabitToOwnList")]
+pub fn move_habit_to_own_list(
+    engine: &SyncEngineJs,
+    id: String,
+    name: String,
+    mode: String,
+) -> js_sys::Promise {
+    let now = crate::host::now();
+    run(engine, |e| async move {
+        let (list, id) = routine_acts::move_to_own_list(&e, &id, &name, &mode, now)
+            .await
+            .map_err(on(&e))?;
+        Ok(js_sys::Array::of2(&list.into(), &id.into()).into())
+    })
+}
+
+/// `describeHabit(engine, id, text, was?)`
+#[wasm_bindgen(js_name = "repo_habits__describeHabit")]
+pub fn describe_habit(
+    engine: &SyncEngineJs,
+    id: String,
+    text: String,
+    was: Option<String>,
+) -> js_sys::Promise {
+    run(engine, |e| async move {
+        routine_acts::describe_routine(&e, &id, &text, was.as_deref())
+            .await
+            .map_err(on(&e))?;
+        Ok(JsValue::UNDEFINED)
     })
 }
 
@@ -166,35 +218,57 @@ pub fn create_habit_category(
     }))
 }
 
-/// `updateHabitCategory(engine, id, changes)`
-#[wasm_bindgen(js_name = "repo_habits__updateHabitCategory")]
-pub fn update_habit_category(
-    engine: &SyncEngineJs,
-    id: String,
-    changes: &JsValue,
-) -> Result<js_sys::Promise, JsValue> {
-    let changes = changes_in(changes)?;
-    Ok(run(engine, |e| async move {
-        write::update_fields(&e, "habitCategory", &id, changes)
+/// `addHabitCategory(engine, name)`: its ID.
+#[wasm_bindgen(js_name = "repo_habits__addHabitCategory")]
+pub fn add_habit_category(engine: &SyncEngineJs, name: String) -> js_sys::Promise {
+    run(engine, |e| async move {
+        let id = routine_acts::add_category(&e, &name)
             .await
             .map_err(on(&e))?;
-        Ok(JsValue::UNDEFINED)
-    }))
+        Ok(id.into())
+    })
 }
 
-/// `deleteHabitCategory(engine, id)`
-#[wasm_bindgen(js_name = "repo_habits__deleteHabitCategory")]
-pub fn delete_habit_category(
-    engine: &SyncEngineJs,
-    id: String,
-) -> Result<js_sys::Promise, JsValue> {
-    let now = now_iso()?;
-    Ok(run(engine, |e| async move {
-        let mut changes = ensydo_kernel::merge::Obj::new();
-        changes.insert("deletedAt".into(), json!(now));
-        write::update_fields(&e, "habitCategory", &id, changes)
+/// `renameHabitCategory(engine, id, name)`
+#[wasm_bindgen(js_name = "repo_habits__renameHabitCategory")]
+pub fn rename_habit_category(engine: &SyncEngineJs, id: String, name: String) -> js_sys::Promise {
+    run(engine, |e| async move {
+        routine_acts::rename_category(&e, &id, &name)
             .await
             .map_err(on(&e))?;
         Ok(JsValue::UNDEFINED)
-    }))
+    })
+}
+
+/// `placeHabitCategory(engine, shown, id, to)`
+#[wasm_bindgen(js_name = "repo_habits__placeHabitCategory")]
+pub fn place_habit_category(
+    engine: &SyncEngineJs,
+    shown: Vec<String>,
+    id: String,
+    to: f64,
+) -> js_sys::Promise {
+    run(engine, move |e| async move {
+        routine_acts::place_category(&e, &shown, &id, to)
+            .await
+            .map_err(on(&e))?;
+        Ok(JsValue::UNDEFINED)
+    })
+}
+
+/// `setHabitCategoryGone(engine, id, gone, now = Date.now())`
+#[wasm_bindgen(js_name = "repo_habits__setHabitCategoryGone")]
+pub fn set_habit_category_gone(
+    engine: &SyncEngineJs,
+    id: String,
+    gone: bool,
+    now: Option<f64>,
+) -> js_sys::Promise {
+    let at = gone.then(|| now.unwrap_or_else(crate::host::now));
+    run(engine, move |e| async move {
+        routine_acts::category_gone(&e, &id, at)
+            .await
+            .map_err(on(&e))?;
+        Ok(JsValue::UNDEFINED)
+    })
 }

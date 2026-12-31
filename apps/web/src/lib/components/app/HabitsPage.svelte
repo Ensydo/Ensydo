@@ -27,11 +27,12 @@
     type RoutinesGroupBy,
   } from '#lib/routine-groups.js';
   import {
-    createHabitCategory,
-    deleteHabitCategory,
+    addHabitCategory,
     orderBetween,
+    placeHabitCategory,
+    renameHabitCategory,
+    setHabitCategoryGone,
     updateHabit,
-    updateHabitCategory,
     type SyncEngine,
   } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -400,16 +401,19 @@
   }
 
   function dropCategory(id: string, ids: string[]) {
-    const i = ids.indexOf(`cat:${id}`);
-    const find = (at: number) => categories.find((c) => `cat:${c.id}` === ids[at]);
-    if (i < 0 || ids.join() === String(started?.ids)) {
+    const shown = ids
+      .map((x) => x.slice('cat:'.length))
+      .filter((x) => categories.some((c) => c.id === x));
+    const to = shown.indexOf(id);
+    if (to < 0 || ids.join() === String(started?.ids)) {
       goBack('category');
       return;
     }
-    const order = orderBetween(find(i - 1)?.order ?? null, find(i + 1)?.order ?? null);
+    // (Among the others: `ids` has it at its new place already.)
+    const others = shown.filter((x) => x !== id);
     hold(
       'category',
-      run((e) => updateHabitCategory(e, id, { order })),
+      run((e) => placeHabitCategory(e, others, id, to)),
     );
   }
 
@@ -617,8 +621,7 @@
     // field comes once it's saved (YwdvASCZ: no keyboard came).
     const primed = phone;
     if (primed) primeKeyboard();
-    const order = orderBetween(categories.at(-1)?.order ?? null, null);
-    const id = await run((e) => createHabitCategory(e, { name: m.habit_category(), order }));
+    const id = await run((e) => addHabitCategory(e, m.habit_category()));
     if (typeof id === 'string') renaming = id;
     // Its name field has the focus (SectionHeader): the page resizes for the keyboard again, so
     // the field at the page's end stays above it (primeKeyboard made it overlay the page).
@@ -627,18 +630,15 @@
 
   /** Up or down past the next category shown (the sidebar may hide some) */
   function moveCategory(c: HabitCategory, dir: -1 | 1) {
-    const cs = shownCats;
-    const i = cs.findIndex((x) => x.id === c.id);
-    const [before, after] = dir < 0 ? [cs[i - 2], cs[i - 1]] : [cs[i + 1], cs[i + 2]];
-    const order = orderBetween(before?.order ?? null, after?.order ?? null);
-    void run((e) => updateHabitCategory(e, c.id, { order }));
+    const shown = shownCats.map((x) => x.id);
+    void run((e) => placeHabitCategory(e, shown, c.id, shown.indexOf(c.id) + dir));
   }
 
   function removeCategory(c: HabitCategory) {
-    void run((e) => deleteHabitCategory(e, c.id));
+    void run((e) => setHabitCategoryGone(e, c.id, true));
     undoable(
       m.toast_habit_category_deleted(),
-      () => run((e) => updateHabitCategory(e, c.id, { deletedAt: null })),
+      () => run((e) => setHabitCategoryGone(e, c.id, false)),
       { short: m.undo_category_deleted(), line: m.undo_category_routines_stay() },
     );
   }
@@ -751,7 +751,7 @@
             count: (count) => m.habit_count({ count }),
           }}
           ontoggle={() => toggle(c)}
-          onrename={(name) => void run((e) => updateHabitCategory(e, c.id, { name }))}
+          onrename={(name) => void run((e) => renameHabitCategory(e, c.id, name))}
           ondelete={() => removeCategory(c)}
           onmove={(dir) => moveCategory(c, dir)}
           canmove={[i > 0, i < shownCategories.length - 1]}

@@ -54,6 +54,10 @@ export const addAttachment: typeof types.addAttachment = /* @__PURE__ */ port(
   'addAttachment',
 );
 export const addDays: typeof types.addDays = /* @__PURE__ */ port('dates.ts', 'addDays');
+export const addHabitCategory: typeof types.addHabitCategory = /* @__PURE__ */ port(
+  'repo/habits.ts',
+  'addHabitCategory',
+);
 export const addInterval: typeof types.addInterval = /* @__PURE__ */ port(
   'routines.ts',
   'addInterval',
@@ -329,10 +333,6 @@ export const deleteComment: typeof types.deleteComment = /* @__PURE__ */ port(
   'repo/comments.ts',
   'deleteComment',
 );
-export const deleteHabitCategory: typeof types.deleteHabitCategory = /* @__PURE__ */ port(
-  'repo/habits.ts',
-  'deleteHabitCategory',
-);
 export const deleteItem: typeof types.deleteItem = /* @__PURE__ */ port(
   'repo/items.ts',
   'deleteItem',
@@ -387,6 +387,10 @@ export const derivedId: typeof types.derivedId = /* @__PURE__ */ port('keys.ts',
 export const descendantIds: typeof types.descendantIds = /* @__PURE__ */ port(
   'repo/items.ts',
   'descendantIds',
+);
+export const describeHabit: typeof types.describeHabit = /* @__PURE__ */ port(
+  'repo/habits.ts',
+  'describeHabit',
 );
 export const deviceLinkKeyHash: typeof types.deviceLinkKeyHash = /* @__PURE__ */ port(
   'keys.ts',
@@ -795,6 +799,10 @@ export const moveHabit: typeof types.moveHabit = /* @__PURE__ */ port(
   'repo/habits.ts',
   'moveHabit',
 );
+export const moveHabitToOwnList: typeof types.moveHabitToOwnList = /* @__PURE__ */ port(
+  'repo/habits.ts',
+  'moveHabitToOwnList',
+);
 export const moveItem: typeof types.moveItem = /* @__PURE__ */ port('repo/items.ts', 'moveItem');
 export const moveListLayouts: typeof types.moveListLayouts = /* @__PURE__ */ port(
   'repo/marks.ts',
@@ -1059,6 +1067,10 @@ export const pinnedTasks: typeof types.pinnedTasks = /* @__PURE__ */ port(
   'pinnedTasks',
 );
 export const placeAt: typeof types.placeAt = /* @__PURE__ */ port('routines.ts', 'placeAt');
+export const placeHabitCategory: typeof types.placeHabitCategory = /* @__PURE__ */ port(
+  'repo/habits.ts',
+  'placeHabitCategory',
+);
 export const placeList: typeof types.placeList = /* @__PURE__ */ port(
   'repo/list-acts.ts',
   'placeList',
@@ -1182,6 +1194,10 @@ export const removedFileRefs: typeof types.removedFileRefs = /* @__PURE__ */ por
 export const renameColors: typeof types.renameColors = /* @__PURE__ */ port(
   'tags.ts',
   'renameColors',
+);
+export const renameHabitCategory: typeof types.renameHabitCategory = /* @__PURE__ */ port(
+  'repo/habits.ts',
+  'renameHabitCategory',
 );
 export const renameTags: typeof types.renameTags = /* @__PURE__ */ port('tags.ts', 'renameTags');
 export const reorder: typeof types.reorder = /* @__PURE__ */ port('tasks.ts', 'reorder');
@@ -1334,6 +1350,10 @@ export const setContactProfile: typeof types.setContactProfile = /* @__PURE__ */
 );
 export const setFields: typeof types.setFields = /* @__PURE__ */ port('merge.ts', 'setFields');
 export const setFollow: typeof types.setFollow = /* @__PURE__ */ port('repo/marks.ts', 'setFollow');
+export const setHabitCategoryGone: typeof types.setHabitCategoryGone = /* @__PURE__ */ port(
+  'repo/habits.ts',
+  'setHabitCategoryGone',
+);
 export const setHabitDay: typeof types.setHabitDay = /* @__PURE__ */ port(
   'repo/habits.ts',
   'setHabitDay',
@@ -1587,10 +1607,6 @@ export const updateFilter: typeof types.updateFilter = /* @__PURE__ */ port(
 export const updateHabit: typeof types.updateHabit = /* @__PURE__ */ port(
   'repo/habits.ts',
   'updateHabit',
-);
-export const updateHabitCategory: typeof types.updateHabitCategory = /* @__PURE__ */ port(
-  'repo/habits.ts',
-  'updateHabitCategory',
 );
 export const updateItem: typeof types.updateItem = /* @__PURE__ */ port(
   'repo/items.ts',

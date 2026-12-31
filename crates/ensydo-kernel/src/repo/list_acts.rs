@@ -195,8 +195,8 @@ pub async fn put_back_lists<St: StorageAdapter, T: Transport, Sh: Shell>(
     gone.map_or(Ok(()), |id| Err(fail(format!("No list {id}"))))
 }
 
-/// Puts list `id` at place `to` among the lists `shown` (as they're on screen, in that order,
-/// with or without `id`): new orders for as many of them as it takes, in one write. One that's
+/// Puts list `id` at place `to` among the lists `shown` (as they're on screen before the move, in
+/// that order, or without `id`; where it is among them already, nothing is written): new orders for as many of them as it takes, in one write. One that's
 /// gone for good since doesn't count. Returns the lists written.
 ///
 /// # Errors
@@ -207,16 +207,27 @@ pub async fn place_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: &str,
     to: f64,
 ) -> Result<Vec<String>> {
+    place_among(engine, "list", shown, id, to).await
+}
+
+/// [`place_list`] for any records of one `kind` with an `order`.
+pub(super) async fn place_among<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    kind: &str,
+    shown: &[String],
+    id: &str,
+    to: f64,
+) -> Result<Vec<String>> {
     let mut there: Vec<(&str, String)> = Vec::with_capacity(shown.len());
     let mut to = to;
     let mut at = 0.0;
     let place = to;
     let records = engine.storage.get_many(shown).await?;
     for (x, record) in shown.iter().zip(records) {
-        let list = record
+        let payload = record
             .and_then(|r| r.payload)
-            .filter(|p| type_of(p) == "list");
-        if let Some(p) = list {
+            .filter(|p| type_of(p) == kind);
+        if let Some(p) = payload {
             let order = str_field(fields_of(&p), "order").unwrap_or("");
             there.push((x, order.to_owned()));
         } else if x != id && at < place {
@@ -235,7 +246,7 @@ pub async fn place_list<St: StorageAdapter, T: Transport, Sh: Shell>(
         .collect();
     let ids = updates.iter().map(|(x, _)| x.clone()).collect();
     if !updates.is_empty() {
-        update_fields_many(engine, "list", updates).await?;
+        update_fields_many(engine, kind, updates).await?;
     }
     Ok(ids)
 }

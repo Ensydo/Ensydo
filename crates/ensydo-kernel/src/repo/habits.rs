@@ -759,7 +759,8 @@ pub async fn check_in_once<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// out of one into the personal space (`list_id` `None`). A copy plus a purge: a new habit in the
 /// target space with its check-ins, the user's parts under the new ID. From the personal space,
 /// the user's check-ins come along (as theirs); from one list to another, everyone's as they
-/// were; out of a list, the track the user saw. `now`: the host's time (ms). Returns the new ID.
+/// were; out of a list, the track the user saw. `place`: this user's `order` and `category` of it
+/// there, in the same write (empty: as they are). `now`: the host's time (ms). Returns the new ID.
 ///
 /// # Errors
 /// `No habit …`; the engine's.
@@ -768,6 +769,7 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: &str,
     list_id: Option<&str>,
     mode: &str,
+    place: &Obj,
     now: f64,
 ) -> Result<String> {
     // Moved a moment ago, and asked for by who hadn't heard yet: it goes on from there.
@@ -781,6 +783,7 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
     let me = engine.personal_space().to_owned();
     let space_id = list_id.map_or_else(|| me.clone(), str::to_owned);
     if str_field(&h, "spaceId") == Some(space_id.as_str()) {
+        set_habit_prefs(engine, id, place).await?;
         if list_id.is_none() || str_field(&h, "mode") == Some(mode) {
             return Ok(id.clone());
         }
@@ -809,6 +812,9 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
     // The user's own category, wherever it goes.
     put("category", h.get("category").cloned());
     put("archivedAt", h.get("archivedAt").cloned());
+    for name in ["order", "category"] {
+        put(name, place.get(name).cloned());
+    }
     // What other devices do to the old one meanwhile finds it here (`rejoin_moved`).
     put("formerIds", Some(former_with(f, id)));
     if list_id.is_some() {
