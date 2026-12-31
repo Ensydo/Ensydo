@@ -64,6 +64,8 @@ export interface ExportedList {
   inbox: boolean;
   color: string | null;
   icon: string | null;
+  /** A shopping list; left out of others */
+  shopping?: true;
   /** Markdown */
   notes: string;
   layout: 'list' | 'board';
@@ -71,7 +73,8 @@ export interface ExportedList {
   parent: string | null;
   archivedAt: string | null;
   trashedAt: string | null;
-  sections: { id: string; name: string }[];
+  /** `group`: which group of the shop it is, in a shopping list */
+  sections: { id: string; name: string; group?: string }[];
   /** Every task of the list: open, completed and in the trash, in the list's order */
   tasks: ExportedTask[];
 }
@@ -103,6 +106,9 @@ export interface EnsydoExport {
   /** Everything only (habits aren't part of a list) */
   habits?: ExportedHabit[];
 }
+
+/** What the kernel's view gives a shopping list without an icon of its own */
+const SHOPPING_ICON = 'lucide:shopping-cart';
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const byOrder = (a: { order: string; id: string }, b: { order: string; id: string }) =>
@@ -163,13 +169,19 @@ export function exportList(list: List): ExportedList {
     kind: list.kind,
     inbox: list.inbox,
     color: list.color,
-    icon: list.icon,
+    // (The cart is only shown for a shopping list without an icon of its own.)
+    icon: list.shopping && list.icon === SHOPPING_ICON ? null : list.icon,
+    ...(list.shopping ? { shopping: true as const } : {}),
     notes: list.description,
     layout: list.layout,
     parent: list.parent,
     archivedAt: list.archivedAt,
     trashedAt: list.deletedAt,
-    sections: list.sections.map((s) => ({ id: s.id, name: s.name })),
+    sections: list.sections.map((s) => ({
+      id: s.id,
+      name: s.name,
+      ...(list.shopping && s.group ? { group: s.group } : {}),
+    })),
     tasks: listTasks(list).map(exportTask),
   };
 }

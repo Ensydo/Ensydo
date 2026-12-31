@@ -157,7 +157,8 @@ pub async fn delete_section<St: StorageAdapter, T: Transport, Sh: Shell>(
     now: f64,
 ) -> Result<()> {
     update_section(engine, id, deleted_at(now)?).await?;
-    super::shopping::group_deleted(engine, id).await
+    super::shopping::group_deleted(engine, id).await;
+    Ok(())
 }
 
 /// `updateList`
