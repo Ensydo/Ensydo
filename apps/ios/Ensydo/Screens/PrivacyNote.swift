@@ -24,7 +24,9 @@ struct PrivacyLink: View {
     Button { open = true } label: {
       HStack(spacing: 6) {
         Glyph(.lock, 14)
-        Text("Encrypted on your device. Privacy").type(Typography.xs)
+        (Text("Encrypted on your device.") + Text(verbatim: " ")
+          + Text("Privacy").foregroundStyle(Tone.primaryText))
+          .type(Typography.xs)
       }
       .foregroundStyle(Tone.mutedForeground)
       .frame(minHeight: ControlSize.control)
