@@ -2503,6 +2503,10 @@ fn undo_of_a_move_out_of_a_notebook_puts_each_back_as_the_note_or_task_it_was() 
         let r = item(title, "l2", &json!({ "parent": parent }));
         w.records.insert(r.id.clone(), r);
     }
+    // And one done since: it stays a done task.
+    let done = json!({ "parent": id(&w, "b"), "completedAt": "2026-12-02T08:00:00.000Z" });
+    let r = item("b+", "l2", &done);
+    w.records.insert(r.id.clone(), r);
     done_well(&undo(&mut w, &u));
     let mut kinds: Vec<(String, bool)> = in_list(&w, "l1")
         .iter()
@@ -2516,6 +2520,7 @@ fn undo_of_a_move_out_of_a_notebook_puts_each_back_as_the_note_or_task_it_was() 
         ("a", true),
         ("a+", true),
         ("b", true),
+        ("b+", false),
         ("c", false),
         ("d", false),
         ("d+", false),

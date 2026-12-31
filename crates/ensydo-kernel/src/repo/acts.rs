@@ -330,14 +330,14 @@ impl<St, T, Sh, M> Fitted<'_, St, T, Sh, M> {
         let note = |f: &Obj| str_field(f, "kind") == Some("note");
         // One an earlier move made a note.
         let was_task = left.is_some_and(|f| f.contains_key("kind") && !note(f));
-        // An Undo puts it back as it was there, whatever the list is; one done since stays a task.
+        // An Undo puts it back as it was there, whatever the list is; one done since stays a task,
+        // a subtask added since too.
+        let done = !note(old) && str_field(old, "completedAt").is_some();
+        let undoes = || self.earlier.values().any(|f| f.contains_key("section"));
         let undo = left.filter(|f| f.contains_key("section"));
         let becomes_note = match undo {
-            Some(f) => {
-                f.get("note") == Some(&Value::Bool(true))
-                    && (note(old) || str_field(old, "completedAt").is_none())
-            }
-            None => self.to.notebook,
+            Some(f) => f.get("note") == Some(&Value::Bool(true)) && !done,
+            None => self.to.notebook && !(done && undoes()),
         };
         if note(old) {
             was.insert("note".to_owned(), Value::Bool(true));
