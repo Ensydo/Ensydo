@@ -227,6 +227,7 @@
             <div class="segmented" role="radiogroup" {@attach segmentGlide} aria-label={c.name}>
               {#each [false, true] as merge (merge)}
                 <Segment
+                  class="basis-auto"
                   role="radio"
                   aria-checked={mergeChoice[c.key] === merge}
                   disabled={busy}
