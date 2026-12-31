@@ -602,6 +602,12 @@ pub fn joined_mark(list_id: &str) -> String {
     format!("joined:{list_id}")
 }
 
+/// Beside a backup's list in `meta::MOVES`: its new list here is one made again, after the one an
+/// earlier restore had made was deleted for good here.
+pub fn remade_mark(list_id: &str) -> String {
+    format!("remade:{list_id}")
+}
+
 /// `spaceKeyId`: `"<space id>:<version>"`.
 pub fn space_key_id(space_id: &str, version: u64) -> String {
     format!("{space_id}:{version}")
