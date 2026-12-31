@@ -200,6 +200,7 @@ struct SheetHead: View {
     HStack(spacing: 12) {
       title.type(Typography.sheetTitle).foregroundStyle(Tone.foreground)
         .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("sheet title")
       Spacer(minLength: 0)
       SheetDone(action: done)
     }

@@ -189,6 +189,7 @@ routines testRoutines
 add-to-calendar testAddToCalendar
 calendar-pinch testCalendarPinch
 calendar-rings testRoutineRings
+routine-typed testTypedRoutineAmount 60
 plan-mode testPlanMode 70
 detail-actions testDetailActions 90
 routine-new testNewRoutine

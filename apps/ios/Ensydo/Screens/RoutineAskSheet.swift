@@ -140,17 +140,21 @@ private struct AddToRoutine: View {
   let day: RoutineDay
   let tap: (RoutineTap) -> Void
   @State private var typed = ""
-  @FocusState private var typing: Bool
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    // What's typed is written as the sheet goes.
+    // Done and a tap beside the sheet count what's typed; pulled down, it's dropped.
     SheetHead(
       title: Text(
         verbatim:
           "\(Words.name(day.name)) · \(Words.routineDay(day.date, days: day.days, thisYear: day.thisYear))"
-      ), done: { dismiss() }
+      ),
+      done: {
+        set()
+        dismiss()
+      }
     )
+    .background(TapBeside { set() })
     HStack(spacing: 16) {
       round(.none, String(localized: "\(Words.name(day.name)) less"), on: day.less) { add(-day.step) }
       Text(amount).type(Typography.titleInput).monospacedDigit().foregroundStyle(Tone.foreground)
@@ -172,9 +176,10 @@ private struct AddToRoutine: View {
       HStack(spacing: 8) {
         TextField("Amount", text: $typed, prompt: .quiet("Amount"))
           .keyboardType(.decimalPad)
-          .focused($typing)
+          .onSubmit { set() }
           .type(Typography.input)
           .foregroundStyle(Tone.foreground)
+          .accessibilityIdentifier("routine amount typed")
         Text(Words.unit(day.unit, day.amount)).type(Typography.body).foregroundStyle(Tone.mutedForeground)
       }
       .padding(.horizontal, 12)
@@ -183,13 +188,13 @@ private struct AddToRoutine: View {
       .onAppear { reset() }
       // A tap on − or + leaves the field focused: what it says is the amount all the same.
       .onChange(of: day.amount) { reset() }
-      .onChange(of: typing) { if !typing { set() } }
-      .onDisappear { set() }
     }
     if day.canAll {
       HStack(spacing: 8) {
         if day.canSkipDay {
           quiet(day.skipped ? String(localized: "Don’t skip") : String(localized: "Skip this day"), on: true) {
+            // (Else Done would count it after all.)
+            reset()
             tap(.skipDay)
           }
         }
