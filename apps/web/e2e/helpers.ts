@@ -2488,3 +2488,14 @@ export const keptComments = (page: Page) =>
     }
     return keys.filter((k) => k.startsWith('comment:'));
   });
+
+/** Today as a board, kept on this device (Sk7dTdLv): its routines are a column of rows there */
+export async function todayAsBoard(page: Page) {
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'ensydo:list-looks',
+      JSON.stringify({ 'view:today': { layout: 'board' } }),
+    ),
+  );
+  await reload(page);
+}

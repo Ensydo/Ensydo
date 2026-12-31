@@ -1416,6 +1416,12 @@ export async function bootStage(app: {
               (b) => b.textContent?.trim() === scenario.task,
             ) ?? null,
           );
+        case 'routine-check':
+          return middleOf(
+            [...document.querySelectorAll('[data-testid=today-habits] [data-testid=list-habit]')]
+              .find((c) => c.textContent?.includes(scenario.task))
+              ?.querySelector('[data-testid=habit-check]') ?? null,
+          );
         case 'habit-open':
           return middleOf(
             [...document.querySelectorAll('[data-testid=habit]')].find((c) =>

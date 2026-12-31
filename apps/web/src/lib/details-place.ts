@@ -454,7 +454,7 @@ function lineStart(title: HTMLElement, top: number, lh: number) {
 }
 
 /** Text widths in a font (px); not kept before the fonts are in */
-function fontOf(font: string) {
+export function fontOf(font: string) {
   const known = fonts.get(font);
   if (known) return known;
   const ctx = (canvas ??= document.createElement('canvas')).getContext('2d');

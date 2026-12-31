@@ -1165,7 +1165,14 @@
     room={add.room}
     spots={zones.map((zone) => ({
       key: zone,
-      label: zone === 'note' ? m.add_kind_note() : zone === 'habit' ? m.habit_new() : m.new_task(),
+      label:
+        zone === 'note'
+          ? m.add_kind_note()
+          : zone !== 'habit'
+            ? m.new_task()
+            : add.room.ghost.round
+              ? m.routine_circle_new()
+              : m.habit_new(),
       on: zone === 'habit' || (zone === 'note') === add.note,
       testid: `add-drop-${zone}`,
       basis: zone === 'task' ? `calc(${TASK_SHARE * 100}% - ${SPOT_GAP / 2}px)` : undefined,
@@ -1594,7 +1601,10 @@
   {:else if kind === 'note'}
     <NoteMark class={ROW_NOTE_MARK} />
   {:else if kind === 'habit'}
-    <Repeat class="size-4 {ROW_NOTE_MARK}" aria-hidden="true" />
+    <Repeat
+      class={add.room.ghost.round ? 'size-5' : cn('size-4', ROW_NOTE_MARK)}
+      aria-hidden="true"
+    />
   {:else}
     <Checkbox class={cn(TASK_CHECKBOX, ROW_CHECKBOX)} tabindex={-1} aria-hidden="true" />
   {/if}

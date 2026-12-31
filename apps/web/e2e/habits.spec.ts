@@ -15,6 +15,7 @@ import {
   holdWrites,
   habitCards,
   routinesByList,
+  todayAsBoard,
 } from './helpers';
 import { createArea, createHabit, linkCode, setPlacement } from '@ensydo/kernel';
 import type { Locator, Page } from '@playwright/test';
@@ -127,17 +128,19 @@ test('habits: create, check off (once and counted), streaks, past days, Today ro
   await expect(dayEditor).toHaveCount(0);
   await expect(detail).toBeVisible();
 
-  // Today's habit rows: Water still to do first, Read done at the end.
+  // Today's circles: Water still to do first, Read done at the end.
   // From Habits (the whole width) back to the Tasks tool's views.
   await a.getByTestId('tool-tasks').click();
   await a.getByTestId('view').filter({ hasText: 'Today' }).click();
   const strip = a.getByTestId('today-habits').getByTestId('list-habit');
   await expect(strip).toHaveText([/Water/, /Read/]);
-  // The count shows once, at the row's end (the ring beside tasks has none in it).
-  await expect(strip.first()).toContainText('1/3');
-  await strip.filter({ hasText: 'Water' }).getByTestId('habit-check').click();
-  await strip.filter({ hasText: 'Water' }).getByTestId('habit-check').click();
-  await expect(strip).toHaveText([/Read/, /Water/]);
+  // How far it is fills the ring; it's told, not written there.
+  await expect(strip.first().getByTestId('habit-check')).toHaveAttribute('aria-description', '1/3');
+  await strip.first().getByTestId('habit-check').click();
+  await strip.first().getByTestId('habit-check').click();
+  await expect(strip.first().getByTestId('habit-check')).toHaveAttribute('data-done', 'true');
+  // Done, it stays where it was, under the finger; the view opened anew has the done ones last.
+  await expect(strip).toHaveText([/Water/, /Read/]);
 
   // Another device sees it all.
   const b = await ctx.newPage();
@@ -1153,7 +1156,7 @@ for (const phone of [false, true])
 
 // (It ran in both colour schemes; nothing it checks depends on them, its picture takes both.)
 // @feature:habits.check-in @feature:habits.skip
-test('habits beside tasks on a phone: details after the name, swipes check in and skip, headings with icons', async ({
+test('habit rows beside tasks on a phone: details after the name, swipes check in and skip', async ({
   browser,
 }) => {
   const ctx = await browser.newContext({
@@ -1168,12 +1171,16 @@ test('habits beside tasks on a phone: details after the name, swipes check in an
       tasks: [{ title: 'Pay rent', start: { date: localDay(-2), time: null } }],
     });
     homePath = home.path;
-    await createHabit(s.engine, {
-      name: 'Drink water',
-      order: 'a0',
-      startDate: localDay(-7),
-      goal: { per: 'day', count: 3 },
-    });
+    await createHabit(
+      s.engine,
+      {
+        name: 'Drink water',
+        order: 'a0',
+        startDate: localDay(-7),
+        goal: { per: 'day', count: 3 },
+      },
+      home.id,
+    );
     await createHabit(
       s.engine,
       { name: 'Water the plants', order: 'a1', startDate: localDay(-7) },
@@ -1184,6 +1191,16 @@ test('habits beside tasks on a phone: details after the name, swipes check in an
   const block = a.getByTestId('today-habits');
   const water = block.getByTestId('list-habit').filter({ hasText: 'Drink water' });
   await expect(water).toBeVisible();
+  // Headings with icons, like the other groups' (NhSWC1R0): Overdue's late clock. (Today's
+  // routines are circles under a heading that opens them all, g2TSR48S: today-routines.spec.)
+  const overdue = a.getByTestId('group').filter({ hasText: 'Overdue' });
+  const late = overdue
+    .getByRole('button', { name: 'Show or hide Overdue' })
+    .locator('svg.lucide-clock-alert');
+  await expect(late).toBeVisible();
+  // As a board, Today has them as rows in a column, as a list has its own.
+  await todayAsBoard(a);
+  await expect(a.getByTestId('habits-heading').locator('svg.lucide-repeat')).toBeVisible();
   // Like a task's: the details follow the name, not pushed to the row's end (lAvI6WPN).
   const gap = async (row: typeof water, part: string) => {
     const name = (await row.getByTestId('list-habit-name').boundingBox())!;
@@ -1194,15 +1211,6 @@ test('habits beside tasks on a phone: details after the name, swipes check in an
   expect(await gap(water, 'list-habit-progress')).toBeLessThan(16);
   const plants = block.getByTestId('list-habit').filter({ hasText: 'Water the plants' });
   expect(await gap(plants, 'list-habit-list')).toBeLessThan(16);
-
-  // Headings with icons, like the other groups' (NhSWC1R0): Habits' repeat, Overdue's late
-  // clock.
-  await expect(a.getByTestId('habits-heading').locator('svg.lucide-repeat')).toBeVisible();
-  const overdue = a.getByTestId('group').filter({ hasText: 'Overdue' });
-  const late = overdue
-    .getByRole('button', { name: 'Show or hide Overdue' })
-    .locator('svg.lucide-clock-alert');
-  await expect(late).toBeVisible();
 
   // Touch swipes, as on a task's row: right checks in (one more of three), left skips today
   // and again doesn't.
@@ -1224,12 +1232,17 @@ test('habits beside tasks on a phone: details after the name, swipes check in an
     for (let i = 1; i <= 5; i++) await ev('pointermove', x + (dx * i) / 5);
     await ev('pointerup', x + dx);
   };
-  await swipe(water, 160);
-  await expect(water.getByTestId('list-habit-progress')).toHaveText('1/3');
+  // In the list (on a board a sideways swipe turns its columns).
+  await a.goto(homePath);
+  const inList = a.getByTestId('list-habits').getByTestId('list-habit');
+  const listWater = inList.filter({ hasText: 'Drink water' });
+  const listPlants = inList.filter({ hasText: 'Water the plants' });
+  await swipe(listWater, 160);
+  await expect(listWater.getByTestId('list-habit-progress')).toHaveText('1/3');
   // The swipe opened nothing.
   await expect(a.getByTestId('habit-sheet')).toHaveCount(0);
   await settled(a);
-  expect(await clippedEdges(a, '[data-testid=today-habits]')).toEqual([]);
+  expect(await clippedEdges(a, '[data-testid=list-habits]')).toEqual([]);
   if (process.env.SHOTS)
     for (const scheme of ['dark', 'light'] as const) {
       await a.emulateMedia({ colorScheme: scheme });
@@ -1238,28 +1251,28 @@ test('habits beside tasks on a phone: details after the name, swipes check in an
   // A tap beside the name opens it, as a task row's empty space does. (Past the 400 ms in
   // which a swipe drops the click that ends it: the synthetic swipe above sends none.)
   await a.waitForTimeout(500);
-  const row = (await water.boundingBox())!;
+  const row = (await listWater.boundingBox())!;
   await a.touchscreen.tap(row.x + row.width - 24, row.y + row.height / 2);
   await expect(a.getByTestId('habit-sheet').getByTestId('habit-title')).toHaveText('Drink water');
 
   await a.keyboard.press('Escape');
-  // Skipped, it leaves Today; in its list it stays, marked, and a second swipe takes it back.
-  await a.goto('/today');
-  await swipe(water, -160);
-  await expect(water).toHaveCount(0);
-  // It leaves at the swipe, before the skip is stored (gMAtEoIl): stored first, then the load.
-  await saved(a);
-  await a.goto(homePath);
-  const listRow = a.getByTestId('list-habits').getByTestId('list-habit');
-  await expect(listRow).toHaveText(/Water the plants/);
-  await swipe(listRow, -160);
-  await expect(listRow).toHaveAttribute('data-skipped', 'true');
-  await swipe(listRow, -160);
-  await expect(listRow).not.toHaveAttribute('data-skipped');
-  await swipe(listRow, 160);
-  await expect(listRow.getByTestId('habit-check')).toHaveAttribute('data-done', 'true');
+  await expect(a.getByTestId('habit-sheet')).toHaveCount(0);
+  // Skipped, it stays in its list, marked, and a second swipe takes it back.
+  await swipe(listPlants, -160);
+  await expect(listPlants).toHaveAttribute('data-skipped', 'true');
+  await swipe(listPlants, -160);
+  await expect(listPlants).not.toHaveAttribute('data-skipped');
+  await swipe(listPlants, 160);
+  await expect(listPlants.getByTestId('habit-check')).toHaveAttribute('data-done', 'true');
   await settled(a);
   expect(await clippedEdges(a, '[data-testid=list-habits]')).toEqual([]);
+  // Skipped, it leaves Today.
+  await swipe(listWater, -160);
+  await expect(listWater).toHaveAttribute('data-skipped', 'true');
+  await saved(a);
+  await a.goto('/today');
+  await expect(plants).toBeVisible();
+  await expect(water).toHaveCount(0);
   await ctx.close();
 });
 
@@ -1286,20 +1299,22 @@ test("quick taps on a counted habit's check each count, before the first is stor
     .getByTestId('today-habits')
     .getByTestId('list-habit')
     .filter({ hasText: 'Drink water' });
-  await expect(row).toContainText('0/3');
+  const far = (count: string) =>
+    expect(row.getByTestId('habit-check')).toHaveAttribute('aria-description', count);
+  await far('0/3');
   // Three taps in one go, as a quick finger does: none waits for the one before to be stored
   // (a release run lost the second of two taps on a busy runner).
   await row.getByTestId('habit-check').evaluate((b: HTMLElement) => {
     b.click();
     b.click();
   });
-  await expect(row).toContainText('2/3');
+  await far('2/3');
   await row.getByTestId('habit-check').evaluate((b: HTMLElement) => {
     b.click();
     b.click();
   });
   // 3/3 done, then a tap past the goal starts over.
-  await expect(row).toContainText('0/3');
+  await far('0/3');
   await row.getByTestId('habit-check').evaluate((b: HTMLElement) => {
     b.click();
     b.click();
@@ -1419,7 +1434,7 @@ test("a habit's tick shows in the tap's frame, not once its write is stored (RB3
   };
   const check = '[data-testid=habit-check]';
 
-  // Today's rows (lists show the same row): a once-a-day habit's check, a counted one's count.
+  // Today's circles: a once-a-day habit's check, a counted one's count.
   const rows = '[data-testid=today-habits] [data-testid=list-habit]';
   await expect(a.locator(rows)).toHaveCount(3);
   const read = { in: rows, text: 'Read', at: check };
@@ -1429,7 +1444,8 @@ test("a habit's tick shows in the tap's frame, not once its write is stored (RB3
     await tapWhileHeld(
       a,
       { ...water, at: check },
-      { ...water, at: '[data-testid=list-habit-progress]' },
+      // (Its name says how far it is for a moment, so it's found by that.)
+      { in: rows, text: '1/3', at: '[data-testid=list-habit-name]' },
     ),
     '1/3',
   );
