@@ -520,7 +520,17 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // @feature:capture.launcher-shortcuts @feature:capture.quick-add-over-apps
         // The launcher's Add to Inbox and quick add's Open in the app: the new task card for the Inbox.
         val quickAsk by vm.quickAddAsk.collectAsState()
-        LaunchedEffect(quickAsk, ready) { quickAsk?.takeIf { ready }?.let { ask -> ui.barCard = null; ui.cardTaskId = null; ui.card = CardRequest(null, CardOrigin.Plus(plusCenter), inbox = true, text = ask.text); vm.quickAddTaken(ask) } }
+        LaunchedEffect(quickAsk, ready) {
+            val ask = quickAsk?.takeIf { ready } ?: return@LaunchedEffect
+            ui.barCard = null
+            ui.cardTaskId = null
+            // @feature:capture.list-widget
+            // From a list widget's +: on its page, so the card is that page's.
+            val place = ask.place?.route()?.takeIf { it != Route.Inbox }
+            if (place != null) vm.nav.pick(place, state.inboxId)
+            ui.card = CardRequest(null, CardOrigin.Plus(plusCenter), inbox = place == null, list = (place as? Route.List)?.id, text = ask.text)
+            vm.quickAddTaken(ask)
+        }
         // @feature:tasks.add-drag-plus
         ui.plusDropsOn(route)
         // (A spot of the page before isn't this one's.)
