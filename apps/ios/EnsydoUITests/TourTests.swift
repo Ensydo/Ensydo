@@ -1962,6 +1962,14 @@ nonisolated final class TourTests: XCTestCase {
       choose("Save as template", hold) { app.buttons["list menu"].tap() }
       choose("Duplicate", hold) { row.press(forDuration: 1.2) }
     }
+    // The plus's own menu: each step takes a minute there, so twice and calm only.
+    guard ProcessInfo.processInfo.environment["PLUS"] == "YES" else { return }
+    for hold in [0, 0.25] {
+      choose("Section", hold) { app.buttons["add"].press(forDuration: 1) }
+      let cancel = app.buttons["Cancel"]
+      if cancel.waitForExistence(timeout: 3) { cancel.tap() }
+      look(1)
+    }
   }
 
   /// A choice in a task's menu is that task's, once, also when the rows move while the finger is on it.

@@ -300,11 +300,11 @@ record_each() {
 # TRIAL, never to land: with and without the fix, calm and busy.
 go() {
   echo " | TURN $*"
-  TEST_RUNNER_UNHELD=$1 xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
+  TEST_RUNNER_UNHELD=$1 TEST_RUNNER_PLUS=${3:-NO} xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
     -only-testing:EnsydoUITests/TourTests/testMenuWhileThePageChanges 2>&1 | tee -a "$out/tests.log" | grep " | \|error:\|Test Case.*\(passed\|failed\)" || true
 }
-go NO calm; go YES calm; go NO calm
+go NO calm YES; go YES calm YES; go NO calm
 burners=(); for _ in 1 2 3 4 5 6; do (while :; do :; done) & burners+=($!); done
 go NO busy; go YES busy; go NO busy
 kill "${burners[@]}" || true
