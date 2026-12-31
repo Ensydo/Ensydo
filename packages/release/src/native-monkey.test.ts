@@ -144,14 +144,20 @@ describe("the random user's tick", () => {
    * and back after the third (from 0.7 s on, for 2.1 s; in the tree only the room it opens comes and
    * goes), and a tap meanwhile only ends that, as in the app.
    */
-  const tick = (pluses: number, shows: boolean, { lost = false, page = 'Inbox' } = {}) =>
+  const tick = (
+    pluses: number,
+    shows: boolean,
+    { lost = false, page = 'Inbox', card = false } = {},
+  ) =>
     python(
       `
 import json, sys
 sys.path.insert(0, sys.argv[1])
 import phone, user
-pluses, shows, lost, page = json.loads(sys.argv[2])
-now, ticked = -100.0, False
+pluses, shows, lost, page, card = json.loads(sys.argv[2])
+now, ticked, opened = -100.0, False, False
+# (With a card: it shows itself only once that's closed.)
+early, shows = shows, shows and not card
 
 def sleep(seconds):
     global now
@@ -164,13 +170,17 @@ class Fake(phone.Phone):
     def __init__(self):
         self.last = None
     def ask(self, line):
-        global ticked
+        global ticked, opened
         sleep(0.4)
         up = shows and 0.7 < now < 2.8
         if line.startswith("tap"):
-            if not line.startswith("tap 945 "):
+            if line.startswith("tap 374 "):
+                opened = True
+            elif not line.startswith("tap 945 "):
                 ticked = not up and not lost
             return []
+        if opened:
+            return ["w\\t1\\tapp\\t0", "n\\t0\\t100,300,900,420\\tv\\tcard-title\\tQufax\\t"]
         room = ["n\\t0\\t21,963,1059,1100\\tv\\tplus-drop\\t\\t"] if up else []
         return ["w\\t1\\tapp\\t0", "n\\t0\\t21,847,1059,963\\tvc\\ttask-1\\t\\t", "n\\t1\\t249,870,500,940\\tv\\t\\tQufax\\t",
             f"n\\t1\\t19,847,145,963\\tvc{'x' if ticked else ''}\\tcheck-1\\t\\t", "n\\t0\\t860,2150,1030,2320\\tvc\\tnew-task\\t\\t",
@@ -187,6 +197,10 @@ times = 0
 while who.pluses >= 3 and times < 9:
     times += 1
     who.watch_plus()
+if card:
+    who.open_task()
+    opened, shows, now = False, early, 0.0
+    who.phone.look()
 who.tick()
 print("ticked" if ticked else "not ticked", "counted" if task.done else "", f"watched {who.watched}")
 `,
@@ -194,6 +208,7 @@ print("ticked" if ticked else "not ticked", "counted" if task.done else "", f"wa
       shows,
       lost,
       page,
+      card,
     );
 
   it('waits for + to show that it can be dragged, which a tap would only end', () => {
@@ -203,6 +218,10 @@ print("ticked" if ticked else "not ticked", "counted" if task.done else "", f"wa
   it('waits only after the third tap, and not for ever', () => {
     expect(tick(2, false)).toBe('ticked counted watched 0');
     expect(tick(3, false)).toBe('ticked counted watched 3');
+  });
+
+  it('waits once more after a card was open: it shows itself then', () => {
+    expect(tick(3, true, { card: true })).toBe('ticked counted watched 3');
   });
 
   it("doesn't count + where the app doesn't: it makes a routine there", () => {
