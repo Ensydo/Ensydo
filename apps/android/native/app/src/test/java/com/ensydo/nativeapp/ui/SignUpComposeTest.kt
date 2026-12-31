@@ -1,6 +1,9 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
@@ -64,7 +67,7 @@ class SignUpComposeTest : NotesComposeTest() {
     @Test
     fun inviteOnlyServerSaysSo() {
         rule.setContent { EnsydoTheme { Column { SignInBody(signedOut.copy(signInError = "invite_only")) { _, _, _ -> } } } }
-        rule.onNodeWithText("New accounts need an invitation").assertIsDisplayed()
+        rule.onNodeWithText("New accounts need an invitation.").assertIsDisplayed()
         // How the server is, not a mistake: no error in red.
         rule.onNodeWithTag("signin-error").assertDoesNotExist()
     }
@@ -79,11 +82,29 @@ class SignUpComposeTest : NotesComposeTest() {
             }
         }
         rule.onNodeWithText("That code doesn't match. Check the newest email from Ensydo.").assertIsDisplayed()
+        // The sixth digit sends it: no button for it.
         rule.onNodeWithTag("signup-code").performTextInput("123456")
-        rule.onNodeWithTag("signup-code-submit").performClick()
+        rule.onNodeWithTag("signup-code-submit").assertDoesNotExist()
         rule.onNodeWithTag("signup-code-again").performClick()
         rule.onNodeWithTag("signup-code-back").performClick()
         assertEquals(listOf("code:123456", "resend", "back"), taps)
+    }
+
+    /** With a new code on its way the old digits go, or the new ones would find no room. */
+    // @feature:account.sign-up
+    @Test
+    fun aNewCodeIsTypedIntoEmptyBoxes() {
+        var state by mutableStateOf(signedOut.copy(signingUp = true, signUpCodeTo = "a@example.com"))
+        rule.setContent {
+            EnsydoTheme { Column { SignUpCodeBody(state, onSubmit = { taps += "code:$it" }, onResend = { taps += "resend" }, onBack = {}) } }
+        }
+        rule.onNodeWithTag("signup-code").performTextInput("123456")
+        state = state.copy(signInError = "unreachable")
+        rule.onNodeWithTag("signup-code-submit").assertExists()
+        rule.onNodeWithTag("signup-code-again").performClick()
+        state = state.copy(signInError = null)
+        rule.onNodeWithTag("signup-code").performTextInput("654321")
+        assertEquals(listOf("code:123456", "resend", "code:654321"), taps)
     }
 
     // @feature:account.sign-up

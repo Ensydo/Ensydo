@@ -127,7 +127,7 @@ case_servers() {
     sign_in "" "Added after the update"
     log_out
     open_sign_in
-    fill signin-server "$app_server"
+    use_server
     tap signin-mode
     email="ways-$(date +%s)-$RANDOM@example.test"
     fill signin-email "$email"
@@ -211,16 +211,15 @@ case_twostep() {
   sign_in "" 'resource-id="signin-code"'
   shot twostep
   heard twostep 8
-  fill signin-code 000000
-  tap signin-code-submit
+  fill_code signin-code 000000
   says signin-error "That code doesn"
   shot twostep-wrong
-  fill signin-code "$("$MOVE/totp.py" "$key")"
-  tap signin-code-submit
+  fill_code signin-code "$("$MOVE/totp.py" "$key")"
   comes "Task from the CLI" 120
   log_out
   sign_in "" 'resource-id="signin-code"'
   tap signin-code-other
+  comes 'resource-id="backup-code-page"'
   fill signin-code "$backup"
   shot twostep-backup
   tap signin-code-submit
@@ -228,6 +227,7 @@ case_twostep() {
   log_out
   sign_in "" 'resource-id="signin-code"'
   tap signin-code-other
+  comes 'resource-id="backup-code-page"'
   fill signin-code "$backup"
   tap signin-code-submit
   says signin-error "That backup code doesn"
@@ -249,7 +249,9 @@ case_browser() {
   done
   open_native
   open_sign_in
-  fill signin-server "$app_server"
+  use_server
+  tap signin-more
+  comes 'resource-id="signin-browser"'
   shot browser-before
   tap signin-browser
   wait "$helper" || { cat "$log" >&2; return 1; }
@@ -298,7 +300,7 @@ case_invited() {
   shot invited-used
   tap join-expired-login
   open_sign_in
-  fill signin-server "$app_server"
+  use_server
   tap signin-mode
   comes 'resource-id="signin-no-signup"' 60
   shot invited-only
@@ -393,7 +395,7 @@ case_reset() {
   key=$(tr -d '\n' < "$XDG_CONFIG_HOME/ensydo/recovery-key")
   bare
   open_sign_in
-  fill signin-server "$app_server"
+  use_server
   fill signin-email "$email"
   tap login-forgot
   comes 'resource-id="forgot-submit"' 60
@@ -423,15 +425,16 @@ case_passkey() {
   local pid
   bare
   open_sign_in
-  fill signin-server "$app_server"
+  use_server
   pid=$(device pidof "$PKG" | tr -d '\r')
+  tap signin-more
   tap signin-passkey
   sleep 15
   shot passkey-asked
   whole_screen
   # Android's own sheet, if it shows one.
-  grep -q 'resource-id="signin-passkey"' "$OUT/ui.xml" || device input keyevent BACK
-  comes 'resource-id="signin-passkey"' 60
+  grep -q 'resource-id="signin-more"' "$OUT/ui.xml" || device input keyevent BACK
+  comes 'resource-id="signin-more"' 60
   shot passkey
   # The tap got as far as Android asking for one; closing its sheet says nothing, as on purpose.
   device logcat -d -s CredentialManager | grep -F "executeGetCredential with callingPackage: $PKG" > /dev/null ||

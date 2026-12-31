@@ -583,14 +583,13 @@ case_join() {
   see 'resource-id="move-in-login"' 120
   report_sent "move locked signin" join-report
   tap move-in-login
-  # The start screen, with or without its log-in sheet over it.
-  see 'resource-id="start-go"'
-  sleep 2
-  for _ in 1 2; do
+  # The start screen, with or without the log-in page over it.
+  for _ in $(seq 1 60); do
+    sleep 1
     dump > "$OUT/ui.xml"
     # The first closes the keyboard, if it was open.
-    ! grep -q 'resource-id="signin-email"' "$OUT/ui.xml" || device input keyevent BACK
-    sleep 1
+    if grep -q 'resource-id="signin-email"' "$OUT/ui.xml"; then device input keyevent BACK
+    elif grep -q 'resource-id="start-go"' "$OUT/ui.xml"; then break; fi
   done
   tap start-go
   # The tour's first hint takes the first tap.

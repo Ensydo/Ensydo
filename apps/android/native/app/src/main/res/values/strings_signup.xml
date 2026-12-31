@@ -9,7 +9,7 @@
     <string name="login_email_taken">There\'s already an account with this email.</string>
     <string name="login_signup_disabled">This server doesn\'t allow creating accounts.</string>
     <string name="login_invalid_invite">This invitation link doesn\'t work anymore.</string>
-    <string name="login_invite_only">New accounts need an invitation</string>
+    <string name="login_invite_only">New accounts need an invitation.</string>
     <string name="signup_code_title">Check your email</string>
     <string name="signup_code_sub">We sent a 6-digit code to %1$s. Type it here to go on.</string>
     <string name="signup_code_none">No email?</string>

@@ -268,6 +268,8 @@ internal fun SecondaryButton(
     small: Boolean = false,
     /** On a tinted card (red, blue), where the grey fill would look dirty: lighter than the card in both themes. */
     onTint: Boolean = false,
+    /** On a grey page ([EnsydoColors.greyPage]): white, as the fields and cards there. */
+    onPage: Boolean = false,
     /** The room beside its words: less where several share a row. */
     inset: Dp = buttonInset(small),
     onClick: () -> Unit,
@@ -281,7 +283,7 @@ internal fun SecondaryButton(
             .testTag(tag)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
         shape = buttonShape,
-        fill = if (onTint && !c.dark) c.background else c.fillQuiet,
+        fill = if (onPage) c.item else if (onTint && !c.dark) c.background else c.fillQuiet,
     ) {
         Txt(text, buttonType(small), if (destructive) c.destructive else c.foreground, Modifier.padding(horizontal = inset, vertical = if (lines > 1) 8.dp else 0.dp), maxLines = lines, align = TextAlign.Center)
     }

@@ -71,9 +71,7 @@ import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.CommentFiles
 import com.ensydo.nativeapp.LocalAttachLaunchers
 import com.ensydo.nativeapp.Phase
-import com.ensydo.nativeapp.ui.account.DeviceLinkActions
 import com.ensydo.nativeapp.ui.account.DeviceLinkAskDialog
-import com.ensydo.nativeapp.ui.account.DeviceLinkBody
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.links.LinkArrival
@@ -253,8 +251,6 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
     }
     val signedOut = state.phase == Phase.SignedOut
-    // Signed out: the start screen (the web's).
-    val startScreen = signedOut
     // Signed out: back to the Inbox's page, the one that offers signing in again.
     LaunchedEffect(signedOut) { if (signedOut) vm.nav.start(Route.Inbox) }
 
@@ -302,16 +298,15 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.listDrop.open()
     }
     val autofill = LocalAutofillManager.current
-    LaunchedEffect(signedOut, startScreen) {
+    LaunchedEffect(signedOut) {
         if (signedOut) {
             ui.barCard = null
             ui.dropCard()
-            // The start screen offers the ways in; its links open the sign-in sheet.
-            ui.sheet = if (startScreen) null else SheetKind.SignIn
-        } else if (ui.sheet == SheetKind.SignIn) {
+            ui.sheet = null
+        } else if (ui.signIn) {
             // Signed in: the password manager offers to save the email and password now.
             autofill?.commit()
-            ui.sheet = null
+            ui.signIn = false
         }
     }
 
@@ -578,7 +573,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         state = state,
                         ui = pageUi,
                         onOpenTask = { openTask(it) },
-                        onSignIn = { ui.sheet = SheetKind.SignIn },
+                        onSignIn = { ui.signIn = true },
                         onFeedback = onFeedback,
                         below = below,
                     )
@@ -1343,15 +1338,15 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val cardItem = ui.openTask?.id
         LaunchedEffect(cardItem) { vm.viewer.cardIs(cardItem) }
 
-        // The start screen, Get started or the ways with an account (onboarding.start-choice).
-        if (startScreen) {
-            LaunchedEffect(Unit) { vm.askStartWays(DEFAULT_SERVER) }
-            val openWay = remember(vm) {
-                { way: StartWay ->
-                    if (way == StartWay.Sync) vm.startSignUp(DEFAULT_SERVER) else vm.toSignIn()
-                    ui.sheet = SheetKind.SignIn
-                }
+        val openWay = remember(vm) {
+            { way: StartWay ->
+                if (way == StartWay.Sync) vm.startSignUp(DEFAULT_SERVER) else vm.toSignIn()
+                ui.signIn = true
             }
+        }
+        // Signed out: the start screen (the web's), Get started or an account (onboarding.start-choice), and the pages after it.
+        if (signedOut) {
+            LaunchedEffect(Unit) { vm.askStartWays(DEFAULT_SERVER) }
             // The kept profile's tasks left the store: the way tapped over it opens.
             val left = state.startWay.takeIf { it != StartWay.Join && state.localMoving && !state.localMoveBusy && !state.signingIn }
             LaunchedEffect(left) {
@@ -1360,6 +1355,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     openWay(left)
                 }
             }
+        }
+        SignInPages(vm, state, visible = signedOut, open = ui.signIn, onOpen = { ui.signIn = it }) {
             // The tick draws in on the first showing of a start, never with reduced motion (the web's).
             val playTick = remember { StartTick.claim() } && !LocalMotion.current.reduced
             // @feature:app.lost-key
@@ -1457,7 +1454,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
         // @feature:account.sign-up-invite-only
         // An invitation the app was opened with opens its sign-up.
-        LaunchedEffect(state.join?.token) { if (state.join != null) ui.sheet = SheetKind.SignIn }
+        LaunchedEffect(state.join?.token) { if (state.join != null) ui.signIn = true }
         if (state.joinSignedIn) JoinSignedInDialog(onDone = vm::joinSignedInSeen, text = if (state.localProfile) R.string.join_local else R.string.join_signed_in)
         state.linkAsk?.let { ask -> LinkAskDialog(ask, onAnswer = vm::answerLink) }
         // @feature:sync.start
@@ -1478,11 +1475,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         state.unsentComments?.let { n -> UnsentCommentsDialog(n, onContinue = vm::startSyncingAnyway, onCancel = vm::unsentCommentsSeen) }
         // @feature:account.forgot-password
         // A reset link the app was opened with opens its steps.
-        LaunchedEffect(state.reset?.token) { if (state.reset != null) ui.sheet = SheetKind.SignIn }
+        LaunchedEffect(state.reset?.token) { if (state.reset != null) ui.signIn = true }
         // @feature:account.app-handoff
-        LaunchedEffect(state.signInError) { if (state.signInError == "handoff_expired" || state.signInError == "invite_unreachable") ui.sheet = SheetKind.SignIn }
+        LaunchedEffect(state.signInError) { if (state.signInError == "handoff_expired" || state.signInError == "invite_unreachable") ui.signIn = true }
         // Installed from a signed-in browser's Play link.
-        LaunchedEffect(state.fromBrowser) { if (vm.offerFromBrowser()) ui.sheet = SheetKind.SignIn }
+        LaunchedEffect(state.fromBrowser) { if (vm.offerFromBrowser()) ui.signIn = true }
         // @feature:app.lost-key
         SetAsideDialog(state.signInError == "bound" && signedOut && !state.signingIn, vm::setOthersAside)
         if (state.resetSignedIn) JoinSignedInDialog(onDone = vm::resetSignedInSeen, text = if (state.localProfile) R.string.reset_local else R.string.reset_signed_in, tag = "reset-signed-in")
@@ -1495,74 +1492,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         if (state.logoutAsk) LogoutAskDialog(onLogout = { vm.logout() }, onCancel = vm::stayLoggedIn)
         state.logoutUnsynced?.let { n -> LogoutDialog(n, onLogout = { vm.logout(force = true) }, onCancel = vm::keepLoggedIn) }
 
-        EnsydoSheet(
-            visible = ui.sheet == SheetKind.SignIn,
-            // (Until it has ridden down: closing it drops the key it still shows.)
-            secure = rememberHeld(ui.sheet == SheetKind.SignIn, state.showsSignInKey),
-            onDismiss = {
-                // Closed without signing in: nothing for the password manager to save.
-                autofill?.cancel()
-                ui.sheet = null
-                // A forgot form or a reset put aside: the sheet signs in when it opens again.
-                vm.leaveForgot()
-                vm.dropRecovery()
-            },
-        ) {
-            val password = remember { mutableStateOf("") }
-            // (Held: what closes it drops the step it showed.)
-            val shown = rememberHeld(ui.sheet == SheetKind.SignIn, state)
-            SheetForm {
-                when {
-                    // @feature:account.sign-up-invite-only
-                    shown.join?.expired == true -> JoinExpiredBody(
-                        onStart = {
-                            vm.dropJoin(signIn = false)
-                            ui.sheet = null
-                        },
-                        onLogin = { vm.dropJoin(signIn = true) },
-                        onKeepThisDevice = if (shown.localMoving) vm::keepThisDevice else null,
-                    )
-                    // @feature:account.forgot-password
-                    shown.reset != null -> ResetBody(
-                        shown,
-                        remember(vm) { ResetActions(onKey = vm::resetWithKey, onSave = vm::resetSave, onStep = vm::resetStep, onRetry = vm::checkResetAgain, onPasskey = vm::resetWithPasskey) },
-                    )
-                    shown.forgot?.sentTo != null -> ForgotSentBody(shown, onAgain = vm::forgotAgain, onBack = vm::leaveForgot)
-                    shown.forgot != null -> ForgotBody(shown, onSend = vm::sendForgot, onBack = vm::leaveForgot)
-                    shown.twoStep -> TwoStepBody(shown, onSubmit = vm::signInCode, onBack = vm::cancelTwoStep)
-                    // @feature:account.unlock-other-device
-                    shown.linkShown != null -> DeviceLinkBody(shown.linkShown, remember(vm) { DeviceLinkActions(onNew = vm::askLink, onBack = vm::dropLink) })
-                    // @feature:account.unlock-recovery-key
-                    shown.recoverKey != null ->
-                        RecoveryUnlockBody(shown, shown.recoverKey, onUnlock = vm::unlockWithRecoveryKey, onBack = vm::dropRecovery, onOtherDevice = vm::askLink)
-                    // @feature:account.sign-up
-                    shown.signUpCodeTo != null ->
-                        SignUpCodeBody(shown, onSubmit = vm::signUpWithCode, onResend = vm::resendSignUpCode, onBack = vm::signUpBack)
-                    else -> SignInBody(
-                        shown,
-                        onSubmit = { server, email, password -> vm.signIn(server, email, password) },
-                        onSignUp = vm::signUp,
-                        onMode = { signUp, server -> if (signUp) vm.startSignUp(server) else vm.toSignIn() },
-                        onForgot = vm::forgot,
-                        passwordState = password,
-                        onPasskey = vm::signInWithPasskey,
-                        onBrowser = vm::signInWithBrowser,
-                        onKeepThisDevice = vm::keepThisDevice,
-                    )
-                }
-            }
-        }
-        // @feature:account.sign-up
-        // Only the key typed in again closes it: a back press or a swipe would lose the one copy of the key.
-        EnsydoSheet(visible = state.recoveryKey != null, onDismiss = {}, dismissible = false) {
-            rememberHeld(state.recoveryKey != null, state.recoveryKey)?.let { RecoveryKeyBody(it, state.session?.email.orEmpty(), onDone = vm::recoveryKeyDone) }
-        }
         // Start syncing packs the profile and clears its store: over everything, taking every tap.
         if (state.localMoveBusy || (state.startWay != null && !signedOut)) LocalMovingScreen()
     }
 }
 
-/** The server an account is made on unless another is typed (the sign-in sheet's first address). */
+/** The server an account is made on unless another is typed (the log-in's first address). */
 internal const val DEFAULT_SERVER = "https://app.ensydo.com"
 
 /** The website and its guide (the web's `site-links.ts`). */
