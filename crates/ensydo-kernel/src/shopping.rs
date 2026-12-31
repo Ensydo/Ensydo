@@ -386,6 +386,11 @@ pub struct Thing {
 /// The longest key kept for a thing (characters): anything longer is a note, not a word to learn.
 const KEY_MAX: usize = 60;
 
+/// The most words, and bytes of them, that are looked up: anything longer is a note, and trying
+/// each run of its words, each ending of a word, would hold everyone in the list up.
+const WORDS_MAX: usize = 12;
+const BYTES_MAX: usize = 200;
+
 impl Thing {
     /// What the list remembers it by: its words. None for one without a letter, or too long.
     #[must_use]
@@ -504,8 +509,8 @@ pub fn same_word(a: &str, b: &str) -> bool {
 }
 
 /// The group of what was typed: what the list has learned (`learned`, by [`Thing::key`]) or the
-/// word list says; none when neither knows it. A longer run of its words says more than a shorter
-/// one, what's learned more than the word list.
+/// word list says; none when neither knows it, or it's a long text. A longer run of its words says
+/// more than a shorter one, what's learned more than the word list.
 #[must_use]
 pub fn place_of(
     thing: &Thing,
@@ -513,6 +518,9 @@ pub fn place_of(
     learned: &dyn Fn(&str) -> Option<String>,
 ) -> Option<String> {
     let all = &thing.words;
+    if all.len() > WORDS_MAX || all.iter().map(String::len).sum::<usize>() > BYTES_MAX {
+        return None;
+    }
     let learned_as = |run: &[String]| -> Option<String> {
         let (last, before) = run.split_last()?;
         singulars(last).iter().find_map(|w| {
