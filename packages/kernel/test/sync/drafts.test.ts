@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   createComment,
+  createHabit,
   createItem,
   createList,
   drafts,
   editComment,
   generateKey,
+  habitOf,
   HttpError,
   MemoryStorage,
   purgeItems,
   purgeList,
   restoreDraft,
+  setCheckin,
   SyncEngine,
   updateItem,
 } from '@ensydo/kernel';
@@ -228,5 +231,25 @@ describe('restoring drafts', () => {
     expect((await open(b)).map((d) => d.title).sort()).toEqual(['Other', 'Pack']);
     await restoreDraft(b, pack, inbox);
     expect(await tasks(b, list)).toEqual({ Pack: [] });
+  });
+
+  it('a routine whose list was deleted comes back as one of the user’s own, with its check-ins', async () => {
+    const { a, b, inbox, list, both } = await setup();
+    await both();
+    const habit = { name: 'Water', order: 'a0', startDate: '2026-11-01' };
+    const water = await createHabit(b, habit, list);
+    await setCheckin(b, water, '2026-11-30', { count: 1 });
+    await purgeList(a, list);
+    await both();
+    expect(await open(b)).toMatchObject([{ id: water, type: 'habit', title: 'Water' }]);
+    const again = await restoreDraft(b, water, inbox);
+    expect(await open(b)).toEqual([]);
+    await both();
+    await both();
+    for (const e of [a, b]) {
+      const h = await habitOf(e, again!);
+      expect(h).toMatchObject({ fields: { name: 'Water' } });
+      expect(Object.keys(h!.data.checkins)).toEqual(['2026-11-30']);
+    }
   });
 });

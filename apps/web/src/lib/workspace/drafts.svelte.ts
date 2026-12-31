@@ -52,6 +52,9 @@ export class Drafts {
   /** What happened to a draft's task, as its list's history tells */
   fate = (d: Draft): DraftFate => draftFate(this.#w.data.records, d);
 
+  /** A routine that was in no list (Only me) */
+  own = (d: Draft) => d.spaceId === app.engine?.personalSpace;
+
   init() {
     $effect(() => {
       const db = app.db;
@@ -119,9 +122,9 @@ export class Drafts {
     feedback.offer(text, { label: m.undo_show(), run: () => this.show(d.id) });
   }
 
-  /** The task's title (a comment's: its task's) */
+  /** The task's title or the routine's name (a comment's: its task's) */
   #title(d: Draft) {
-    if (d.type === 'item' || !d.item) return d.title;
+    if (d.type !== 'comment' || !d.item) return d.title;
     return this.#w.data.view.tasks.get(d.item)?.title ?? d.title;
   }
 
@@ -134,7 +137,7 @@ export class Drafts {
     });
   };
 
-  /** Makes it a task again, in its list or the Inbox (restoreDraft) */
+  /** Makes it a task or a routine again, in its list, the Inbox or Only me (restoreDraft) */
   restore = (d: Draft) => {
     const { data } = this.#w;
     const inbox = data.view.inbox?.id;

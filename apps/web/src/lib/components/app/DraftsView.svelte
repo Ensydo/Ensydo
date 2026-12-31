@@ -12,8 +12,9 @@
   import EmptyState from './EmptyState.svelte';
 
   /**
-   * History's Drafts tab (W1W0v2AG): changes this device kept of tasks deleted for good or moved
-   * away elsewhere meanwhile (workspace/drafts.svelte.ts), each with Restore and Let go.
+   * History's Drafts tab (W1W0v2AG): changes this device kept of tasks and routines
+   * deleted for good or moved away elsewhere meanwhile (workspace/drafts.svelte.ts), each with
+   * Restore and Let go.
    */
   const { data, drafts } = getWorkspace();
 
@@ -32,19 +33,17 @@
     ) || m.comment_someone();
 
   const title = (d: Draft) => {
-    if (d.type === 'item') return plainTitle(d.title) || m.untitled();
+    if (d.type !== 'comment') return plainTitle(d.title) || m.untitled();
     // (d.title: where the task was moved to)
     const on = (d.item && view.tasks.get(d.item)?.title) ?? d.title;
     return m.drafts_comment_on({ title: plainTitle(on) || m.untitled() });
   };
-  /** "In Home · Ben deleted it for good" */
-  const where = (d: Draft) =>
-    `${m.trash_in_list({ list: listName(d.spaceId) ?? m.trash_a_list() })} · ${draftFateText(
-      drafts.fate(d),
-      app.me?.id,
-      nameOf,
-      listName,
-    )}`;
+  /** "In Home · Ben deleted it for good" (a routine of the user's own was in no list) */
+  const where = (d: Draft) => {
+    const fate = draftFateText(drafts.fate(d), app.me?.id, nameOf, listName);
+    if (drafts.own(d)) return fate;
+    return `${m.trash_in_list({ list: listName(d.spaceId) ?? m.trash_a_list() })} · ${fate}`;
+  };
 </script>
 
 <div

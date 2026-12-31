@@ -32,6 +32,8 @@ data class DraftRowModel(
     val thisYear: Boolean,
     val time: String,
     val changes: List<DraftChange>,
+    /** A routine that was in no list (Only me): none is named. */
+    val own: Boolean = false,
 )
 
 /** History's Drafts over the core's `drafts` screen ([parse]), newest first. */
@@ -60,6 +62,7 @@ data class DraftsModel(val inbox: String?, val drafts: List<DraftRowModel>) {
                         val x = c!!.getJSONObject(j)
                         DraftChange(x.getString("what"), x.optInt("count"), x.optString("line").ifEmpty { x.optString("body") })
                     },
+                    own = d.optBoolean("own"),
                 )
             }
             return DraftsModel(json.optString("inbox").ifEmpty { null }, rows)

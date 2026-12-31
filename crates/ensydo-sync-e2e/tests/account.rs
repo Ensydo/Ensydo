@@ -583,6 +583,58 @@ fn sign_out_refuses_unsynced_changes() {
     assert_eq!(out, Outcome::Unlocked { unlocked: false });
 }
 
+/// `event` of the core's `feature`, as an app sends it.
+fn send(phone: &mut Phone, server: &Server, feature: &str, event: &str, mut more: Value) {
+    more["feature"] = json!(feature);
+    more["event"] = json!(event);
+    more["now"] = json!(phone.now());
+    phone.run(server, serde_json::from_value(more).unwrap());
+}
+
+/// The lists the records of type `kind` are in.
+fn lists_of(phone: &Phone, kind: &str) -> Vec<String> {
+    let all = phone.store.all().unwrap();
+    let is = |r: &LocalRecord| r.payload.as_ref().is_some_and(|p| p["type"] == kind);
+    all.into_iter().filter(is).map(|r| r.space_id).collect()
+}
+
+/// A routine made offline on `tablet` in a list that `phone`, signed in to the same account,
+/// deletes for good meanwhile: the tablet keeps it with its next sync.
+fn a_routine_to_keep(server: &Server, phone: &mut Phone, tablet: &mut Phone) {
+    let list = json!({ "name": "Garden", "icon": null, "color": null, "board": false,
+        "template": null, "into": null, "forRoutine": false });
+    send(phone, server, "lists", "create", list);
+    assert_eq!(phone.sync(server), None);
+    let garden = lists_of(phone, "list").remove(0);
+
+    assert_eq!(tablet.sync(server), None);
+    let start = json!({ "zone": "Europe/Berlin", "me": tablet.user_id, "inboxName": "Inbox",
+        "language": { "language": "en", "dayFirst": true } });
+    send(tablet, server, "screens", "start", start);
+    let routines = json!({ "key": { "screen": "routines" } });
+    send(tablet, server, "screens", "show", routines);
+    tablet.offline = true;
+    let draft = json!({
+        "id": null, "name": "Water", "description": "", "icon": null, "color": null,
+        "kind": "build", "often": { "type": "times", "per": "day", "count": 1 },
+        "amount": { "target": 1, "unit": "", "step": 1 }, "who": null, "reminders": [],
+        "category": null, "custom": false, "shape": null, "list": garden, "mode": "each",
+    });
+    send(tablet, server, "routine", "save", json!({ "draft": draft }));
+    assert_eq!(lists_of(tablet, "habit"), std::slice::from_ref(&garden));
+
+    send(phone, server, "lists", "trash", json!({ "id": garden }));
+    let gone = json!({ "id": garden });
+    send(phone, server, "history", "purgeList", gone);
+    assert_eq!(phone.sync(server), None);
+    tablet.offline = false;
+}
+
+fn sign_out(phone: &mut Phone, server: &Server, force: bool) -> Outcome {
+    let now = phone.now();
+    phone.account(server, AccountEvent::SignOut { now, force })
+}
+
 /// A routine kept on this device: signing out asks about it as about a task, and goes on when told
 /// to.
 #[test]
@@ -592,60 +644,144 @@ fn sign_out_asks_about_a_kept_routine() {
     };
     let clock = Clock::new();
     let (mut phone, email) = signed_up(&server, &clock, "one", true);
-    let send = |phone: &mut Phone, feature: &str, event: &str, more: Value| {
-        let mut e = more;
-        e["feature"] = json!(feature);
-        e["event"] = json!(event);
-        e["now"] = json!(phone.now());
-        phone.run(&server, serde_json::from_value(e).unwrap());
-    };
-    let of_type = |phone: &Phone, kind: &str| {
-        let all = phone.store.all().unwrap();
-        let is = |r: &LocalRecord| r.payload.as_ref().is_some_and(|p| p["type"] == kind);
-        all.into_iter().find(is).map(|r| r.space_id)
-    };
-    let list = json!({ "name": "Garden", "icon": null, "color": null, "board": false,
-        "template": null, "into": null, "forRoutine": false });
-    send(&mut phone, "lists", "create", list);
-    assert_eq!(phone.sync(&server), None);
-    let garden = of_type(&phone, "list").unwrap();
-
     let mut tablet = Phone::new(&clock, "two");
     signed_in(&tablet.sign_in(&server, &email, &PW));
     assert_eq!(tablet.open(&server), None);
+    a_routine_to_keep(&server, &mut phone, &mut tablet);
     assert_eq!(tablet.sync(&server), None);
-    let start = json!({ "zone": "Europe/Berlin", "me": tablet.user_id, "inboxName": "Inbox",
-        "language": { "language": "en", "dayFirst": true } });
-    send(&mut tablet, "screens", "start", start);
-    send(
-        &mut tablet,
-        "screens",
-        "show",
-        json!({ "key": { "screen": "routines" } }),
-    );
-    tablet.offline = true;
-    let draft = json!({
-        "id": null, "name": "Water", "description": "", "icon": null, "color": null,
-        "kind": "build", "often": { "type": "times", "per": "day", "count": 1 },
-        "amount": { "target": 1, "unit": "", "step": 1 }, "who": null, "reminders": [],
-        "category": null, "custom": false, "shape": null, "list": garden, "mode": "each",
-    });
-    send(&mut tablet, "routine", "save", json!({ "draft": draft }));
-    assert_eq!(of_type(&tablet, "habit"), Some(garden.clone()));
+    assert!(lists_of(&tablet, "habit").is_empty());
 
-    send(&mut phone, "lists", "trash", json!({ "id": garden }));
-    send(&mut phone, "history", "purgeList", json!({ "id": garden }));
-    assert_eq!(phone.sync(&server), None);
-    tablet.offline = false;
-    assert_eq!(tablet.sync(&server), None);
-    assert_eq!(of_type(&tablet, "habit"), None);
-
-    let now = tablet.now();
-    let out = tablet.account(&server, AccountEvent::SignOut { now, force: false });
+    let out = sign_out(&mut tablet, &server, false);
     assert!(matches!(&out, Outcome::Failed(f) if f.code == "unsynced" && f.count == Some(1)));
-    let now = tablet.now();
-    let out = tablet.account(&server, AccountEvent::SignOut { now, force: true });
-    assert_eq!(out, Outcome::SignedOut);
+    assert_eq!(sign_out(&mut tablet, &server, true), Outcome::SignedOut);
+}
+
+/// A device's own tasks added to an account while it keeps a routine: the tasks are in the
+/// account, the move is done once the routine is restored or let go, and signing out anyway gives
+/// this device its own tasks back until then.
+#[test]
+fn a_kept_routine_and_this_devices_own_tasks() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (mut phone, email) = signed_up(&server, &clock, "one", true);
+    for (n, way) in ["sign out", "letGoDraft", "restoreDraft"]
+        .iter()
+        .enumerate()
+    {
+        let mut tablet = Phone::new(&clock, way);
+        let profile = format!("00000000-0000-4000-8000-0000000000a{n}");
+        let own = format!("00000000-0000-4000-8000-0000000000b{n}");
+        tablet.user_id.clone_from(&profile);
+        let now = tablet.now();
+        let user_id = profile.clone();
+        let start = AccountEvent::StartLocal {
+            now,
+            user_id,
+            kept: false,
+        };
+        assert_eq!(
+            tablet.account(&server, start),
+            Outcome::Unlocked { unlocked: true }
+        );
+        assert_eq!(tablet.open(&server), None);
+        let task = json!({ "title": way, "order": "a" });
+        assert_eq!(tablet.write(&server, &own, task), None);
+        let now = tablet.now();
+        let packed = tablet.account(&server, AccountEvent::PackLocal { now, files: false });
+        let Outcome::LocalPacked { bundle, .. } = packed else {
+            panic!("not packed: {packed:?}");
+        };
+        let now = tablet.now();
+        let leave = AccountEvent::LeaveLocal {
+            now,
+            bundle: bundle.clone(),
+        };
+        assert_eq!(tablet.account(&server, leave), Outcome::SignedOut);
+
+        // The app starts a new core once the store is cleared.
+        tablet.reboot();
+        signed_in(&tablet.sign_in(&server, &email, &PW));
+        assert_eq!(tablet.open(&server), None);
+        a_routine_to_keep(&server, &mut phone, &mut tablet);
+        let now = tablet.now();
+        let add = AccountEvent::AddLocal {
+            now,
+            bundle: bundle.clone(),
+            join: true,
+            moved: None,
+        };
+        let added = tablet.account(&server, add);
+        assert!(matches!(
+            &added,
+            Outcome::LocalAdded {
+                synced: false,
+                skipped: 0,
+                ..
+            }
+        ));
+        assert_eq!(phone.sync(&server), None);
+        let has = |p: &Phone| {
+            let all = p.store.all().unwrap();
+            all.iter().any(|r| {
+                r.payload
+                    .as_ref()
+                    .is_some_and(|p| p["fields"]["title"] == *way)
+            })
+        };
+        assert!(has(&phone), "the account has this device's tasks");
+
+        let out = sign_out(&mut tablet, &server, false);
+        assert!(matches!(&out, Outcome::Failed(f) if f.code == "unsynced"));
+        let check = |tablet: &mut Phone| {
+            let now = tablet.now();
+            let from = profile.clone();
+            tablet.account(&server, AccountEvent::CheckLocal { now, from })
+        };
+        if *way == "sign out" {
+            assert_eq!(sign_out(&mut tablet, &server, true), Outcome::SignedOut);
+            tablet.reboot();
+            tablet.user_id.clone_from(&profile);
+            let now = tablet.now();
+            let restore = AccountEvent::RestoreLocal {
+                now,
+                bundle: bundle.clone(),
+                moved: None,
+            };
+            let back = tablet.account(&server, restore);
+            assert!(matches!(back, Outcome::LocalRestored { .. }));
+            assert_eq!(tablet.open(&server), None);
+            let now = tablet.now();
+            let add = AccountEvent::AddLocal {
+                now,
+                bundle,
+                join: false,
+                moved: None,
+            };
+            tablet.account(&server, add);
+            assert!(has(&tablet), "this device has its tasks again");
+            continue;
+        }
+        assert!(matches!(
+            check(&mut tablet),
+            Outcome::LocalAdded { synced: false, .. }
+        ));
+        let kept = tablet.store.get_meta("rescued").unwrap().unwrap();
+        let kept: Value = serde_json::from_str(&kept).unwrap();
+        let draft = json!({ "id": kept[0]["id"], "inbox": "Inbox" });
+        send(&mut tablet, &server, "history", way, draft);
+        assert!(matches!(
+            check(&mut tablet),
+            Outcome::LocalAdded { synced: true, .. }
+        ));
+        let restored = usize::from(*way == "restoreDraft");
+        assert_eq!(lists_of(&tablet, "habit").len(), restored);
+        assert_eq!(sign_out(&mut tablet, &server, false), Outcome::SignedOut);
+        assert!(has(&phone));
+    }
+    assert_eq!(phone.sync(&server), None);
+    assert_eq!(lists_of(&phone, "habit"), [phone.user_id.clone()]);
 }
 
 /// A change that can't go out though the sync works (here one too large to send) still refuses the

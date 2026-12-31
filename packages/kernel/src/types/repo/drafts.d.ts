@@ -53,19 +53,22 @@ export type DraftChange =
       body: string;
     };
 export interface Draft {
-  /** The kept task's ID, or a comment's when only that was kept */
+  /** The kept task's or routine's ID, or a comment's when only that was kept */
   id: string;
-  type: 'item' | 'comment';
-  /** The list it was in */
+  type: 'item' | 'habit' | 'comment';
+  /** The list it was in (a routine's: or the personal space) */
   spaceId: string;
-  /** The task's title (a comment's: its task's, here or where it was moved to, else '') */
+  /**
+   * The task's title or the routine's name (a comment's: its task's, here or where it was moved
+   * to, else '')
+   */
   title: string;
   /** When this device kept it (ms) */
   at: number;
   /** When it was last changed here (ms; null when that isn't known) */
   changedAt: number | null;
   changes: DraftChange[];
-  /** The kept records that go with it: its comments and subtasks, theirs, and so on */
+  /** The kept records that go with it: its comments and subtasks, theirs, and so on; a routine's check-ins */
   with: string[];
   /**
    * Comments on it that are still here: written here after it was gone elsewhere, they were
@@ -86,8 +89,8 @@ export interface DraftFate {
 /**
  * The drafts in what the engine kept, newest first: one per kept task with its kept comments and
  * subtasks (which were changed or added here too) and the comments left on it in `records` (the
- * local ones), and one per comment kept without its task. (Kept habits aren't drafts: a habit is
- * its check-ins, which aren't kept.)
+ * local ones), one per kept routine with its kept check-ins, and one per comment kept without its
+ * task. (Check-ins alone are no draft: there's no routine to restore them to.)
  */
 export declare function drafts(rescued: Rescued[], records?: Iterable<LocalRecord>): Draft[];
 /** What happened to a draft's task, from the history in its list's records (`records`) */
@@ -96,8 +99,9 @@ export declare function draftFate(records: Iterable<LocalRecord>, draft: Draft):
  * Makes a draft a task again (a new one, IDs aren't reused after a purge): in the list it was in
  * if that's still there and this user can write it, else in the Inbox (`inboxId`), with the
  * comments and subtasks kept with it. A comment kept on its own goes back on its task if that's
- * still here or in a list it was moved to (not in the trash), else on a task made for it. Then
- * the draft is gone. Returns the task's ID.
+ * still here or in a list it was moved to (not in the trash), else on a task made for it. A
+ * routine goes back to its list the same way, else to the user's own. Then the draft is gone.
+ * Returns the ID of the task or routine.
  */
 export declare function restoreDraft(
   engine: SyncEngine,

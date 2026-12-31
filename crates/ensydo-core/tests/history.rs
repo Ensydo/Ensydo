@@ -833,6 +833,58 @@ fn a_kept_task_shows_with_what_happened_to_it_and_comes_back() {
     assert!(w.records.contains_key(task), "a task again");
 }
 
+/// Routines made or changed here, without the lists they were in: each a row with its name, one of
+/// Only me without a list; Restore makes it again as the user's own.
+// @feature:history.drafts
+#[test]
+fn a_kept_routine_shows_and_comes_back() {
+    let mut w = world();
+    let me = "u1".to_owned();
+    let kept = |id: &str, space: &str, name: &str, at: i64| {
+        json!({ "id": id, "spaceId": space, "keyId": "k1", "at": at,
+            "payload": { "type": "habit", "schema": 4, "t": "00000000100aadev2", "ts": {},
+                "fields": { "name": name, "order": "a5", "startDate": "2026-12-01",
+                    "goal": { "per": "day", "count": 1 } } } })
+    };
+    let list = json!([
+        kept("h1", "gone", "Stretch", NOON - 60_000),
+        kept("h2", &me, "Read", NOON - 120_000),
+    ]);
+    w.meta.insert("rescued".into(), list.to_string());
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Drafts,
+    }));
+    w.settle();
+    let s = w.screen(&ScreenKey::Drafts);
+    let rows: Vec<Value> = (s["drafts"].as_array().unwrap().iter())
+        .map(|d| json!([d["id"], d["title"], d["own"], d["list"], d["comment"]]))
+        .collect();
+    assert_eq!(
+        json!(rows),
+        json!([
+            ["h1", "Stretch", null, null, null],
+            ["h2", "Read", true, null, null]
+        ])
+    );
+
+    let notes = w.history(HistoryEvent::RestoreDraft {
+        now: NOON,
+        id: "h1".into(),
+        inbox: "l1".into(),
+    });
+    let ids = wrote(&notes);
+    w.settle();
+    assert_eq!(w.screen(&ScreenKey::Drafts)["drafts"][0]["id"], "h2");
+    let new = ids.iter().find(|i| *i != "h1").unwrap();
+    let made = &w.records[new];
+    assert_eq!(made.space_id, me);
+    let p = made.payload.as_ref().unwrap();
+    assert_eq!(
+        (&p["type"], &p["fields"]["name"]),
+        (&json!("habit"), &json!("Stretch"))
+    );
+}
+
 /// A comment that a move left behind: no draft while the task is in the other list, one once it
 /// was deleted there (Kw8dzUlF).
 // @feature:history.drafts

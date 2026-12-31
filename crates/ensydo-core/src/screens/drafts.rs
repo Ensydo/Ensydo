@@ -1,5 +1,5 @@
-//! History's Drafts (the web's `DraftsView`, W1W0v2AG): what this device kept of tasks deleted for
-//! good or moved away elsewhere meanwhile, newest first, each with what happened to it and what
+//! History's Drafts (the web's `DraftsView`, W1W0v2AG): what this device kept of tasks and routines
+//! deleted for good or moved away elsewhere meanwhile, newest first, each with what happened to it and what
 //! was changed here. From the engine's kept queue ([`Rescued`], read from storage while shown) and
 //! the records (comments left on it, its list's history); [`crate::features::history`] restores
 //! one or lets it go.
@@ -30,7 +30,7 @@ pub struct DraftList {
     pub name: String,
 }
 
-/// What happened to a draft's task (`draftFateText`).
+/// What happened to a draft's task or routine (`draftFateText`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DraftFate {
@@ -101,13 +101,17 @@ pub enum DraftChange {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DraftRow {
-    /// The kept task's id (a comment's, when only that was kept): what the events take.
+    /// The kept task's or routine's id (a comment's, when only that was kept): what the events take.
     pub id: String,
     /// A comment kept without its task.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub comment: bool,
-    /// The task's title, plain (a comment's: its task's); empty: the shell's "Untitled".
+    /// The task's title, plain (a comment's: its task's), or the routine's name; empty: the
+    /// shell's "Untitled".
     pub title: String,
+    /// A routine that was in no list (Only me): the shell names none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own: bool,
     /// The list it was in, when the user can see it (else the shell's "a list").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list: Option<DraftList>,
@@ -260,6 +264,7 @@ fn row(
         id: d.id.clone(),
         comment,
         title,
+        own: cx.me.as_deref() == Some(d.space_id.as_str()),
         list: list_of(view, &d.space_id),
         fate,
         days: days_between(&cx.today, &day).unwrap_or(0),

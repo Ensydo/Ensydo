@@ -1347,6 +1347,12 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         .filter(|p| type_of(p) == "comment")
         .filter_map(|p| str_field(fields_of(p), "item").map(str::to_owned))
         .collect_set();
+    // The kept routines: a draft each, and its check-ins go with it, however long it waits.
+    let kept_routines: BTreeSet<String> = rescued
+        .iter()
+        .filter(|k| type_of(&k.payload) == "habit" && k.partial != Some(true))
+        .map(|k| k.id.clone())
+        .collect_set();
     for kept in rescued {
         let p = &kept.payload;
         // Its comment went too since: deleted for good a moment after it.
@@ -1420,9 +1426,12 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             // Others' changes to what a move here copied, and the copy is gone (deleted for
             // good since): nothing to bring them to, and no task to restore.
             None => {
-                // Check-ins are no draft: their routine was deleted for good, unless the one it
-                // was moved to is still to come.
-                let old = type_of(p) == "habitLog" && now - kept.at > TRASH_DAYS * DAY_MS;
+                // Check-ins alone are no draft: their routine was deleted for good, unless the one
+                // it was moved to is still to come.
+                let old = type_of(p) == "habitLog"
+                    && now - kept.at > TRASH_DAYS * DAY_MS
+                    && !str_field(fields_of(p), "habit")
+                        .is_some_and(|habit| kept_routines.contains(habit));
                 if kept.partial == Some(true) || old {
                     done.push(kept.clone());
                 }
