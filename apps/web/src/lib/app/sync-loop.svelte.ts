@@ -55,7 +55,7 @@ import { keptDrafts } from '../kept-draft.svelte';
 import { keptEdits } from '../kept-edits';
 import { useLocalSealer } from '../sealed-local';
 import { reportDev, reportError } from '../report';
-import { isShoppingList, sortShoppingLists } from '../shopping-lists.svelte';
+import { isShoppingList, shoppingPart } from '../shopping-lists.svelte';
 import { onHotRead, slowRead, type DexieStorage, type EnsydoDb } from '../storage';
 import { askForSupport, SUPPORT_KEY, SUPPORT_SINCE_KEY, supportDue } from '../support';
 import {
@@ -577,6 +577,7 @@ export class SyncLoop {
       name: 'shopping lists',
       when: (c) => !!c.records?.some(isShoppingList),
       run: async (c) => {
+        const { sortShoppingLists } = await shoppingPart.ahead();
         if (await sortShoppingLists(c.engine, c.records!)) this.app.changed();
       },
     },

@@ -176,7 +176,11 @@ export default defineConfig({
         // own and the start ~230 files, each ~30 ms from the Android app's APK: one for them all.
         codeSplitting: {
           groups: [
-            { name: 'icons', test: /@lucide[\\/]svelte[\\/]dist[\\/]icons[\\/]/ },
+            // (Not those only a shopping list's groups have: they come with it, lib/shopping-part.ts.)
+            {
+              name: 'icons',
+              test: /@lucide[\\/]svelte[\\/]dist[\\/]icons[\\/](?!(bath|beef|carrot|cookie|cooking-pot|croissant|cup-soda|milk|paw-print|refrigerator|snowflake|spray-can|wheat)\.)/,
+            },
             // Likewise the small controls every start draws, a few hundred bytes each.
             {
               name: 'controls',
