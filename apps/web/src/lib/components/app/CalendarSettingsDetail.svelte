@@ -130,6 +130,7 @@
     <SettingsRow label={m.calendars_color()}>
       <ColorDropdown
         id="calendar-color-{c.id}"
+        named
         label={m.calendars_color()}
         value={c.color}
         onchange={(col) => void change({ color: col ?? 'gray' })}

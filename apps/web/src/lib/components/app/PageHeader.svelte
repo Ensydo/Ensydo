@@ -641,10 +641,11 @@
         <!-- The Inbox in its blue, as in the sidebar (mIJg0EZv). -->
         <ListIcon {list} class={list.inbox && !list.color ? 'size-6 text-inbox' : 'size-6'} />
       {:else if tag}
-        {#snippet swatches(tag: string)}
+        {#snippet swatches(tag: string, titled = false)}
           <ColorSwatches
             id="tag-colour"
             label={m.tag_colour()}
+            {titled}
             value={app.tagColorPicked(tag)}
             auto={app.tagColor(tag)}
             onchange={(c) => app.setTagColor(tag, c)}
@@ -674,7 +675,7 @@
             sheet
           >
             {#snippet action()}<SheetDone onclick={() => (tagColourOpen = false)} />{/snippet}
-            <div class="px-3 pb-1">{@render swatches(tag)}</div>
+            <div class="px-3 pb-1">{@render swatches(tag, true)}</div>
           </SheetMenu>
         {:else}
           <Popover.Root>
