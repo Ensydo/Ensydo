@@ -1868,8 +1868,10 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["more"], "its card")
     app.buttons["more"].tap()
     see(item, "what links to it")
+    // It's further on in the menu, which opens upwards: its later ones come from above.
+    for _ in 0..<3 where !item.isHittable { app.buttons["Deadline"].firstMatch.swipeDown() }
+    XCTAssert(item.isHittable, "not in reach in the menu")
     look(1)
-    XCTAssert(item.isHittable, "only after scrolling the menu")
     item.tap()
     let meeting = app.buttons["mention Meet the landlord"]
     see(meeting, "the open one")

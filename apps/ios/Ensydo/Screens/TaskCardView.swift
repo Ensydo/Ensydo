@@ -844,11 +844,6 @@ struct TaskCardView: View {
         Button("Add a subtask", systemImage: "plus") { split(card) }
       }
     }
-    // @feature:tasks.mentioned-in
-    // Not at the end: the menu shows about twelve before it has to be scrolled.
-    if let count = mentions.shown?.tasks.count, count > 0 {
-      Button("Mentioned in (\(count))", systemImage: "text.quote") { mentioning = true }
-    }
     Button("Duplicate", systemImage: "plus.square.on.square") { session.duplicate([card.id]) }
     if card.row.isNote {
       if open.notebook != card.row.listId {
@@ -877,6 +872,11 @@ struct TaskCardView: View {
     }
     if let link = session.link(to: card.code) {
       Button("Copy link", systemImage: "link") { UIPasteboard.general.url = link }
+    }
+    // @feature:tasks.mentioned-in
+    // After the ones used most: it's looked up now and then (dWSuNya2).
+    if let count = mentions.shown?.tasks.count, count > 0 {
+      Button("Mentioned in (\(count))", systemImage: "text.quote") { mentioning = true }
     }
     Divider()
     if card.skip {
