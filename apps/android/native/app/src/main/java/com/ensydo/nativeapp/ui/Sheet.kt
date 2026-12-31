@@ -320,7 +320,8 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
     ) {
         // The sheet is a window of its own: the root's testTagsAsResourceId doesn't reach it, and
         // the smoke finds the sheet's fields by their tags.
-        TellsBeside(tap)
+        // (On its way out already, by a swipe, back or a first tap: a later touch changes nothing about that.)
+        TellsBeside(tap) { state.targetValue == SheetValue.Hidden || peek.gone > 0f }
         val above = with(LocalDensity.current) { EnsydoTokens.size.sheetHandle.toPx() }
         Column(Modifier.onGloballyPositioned { tap.sheet = it.boundsInWindow().let { b -> b.copy(top = b.top - above) } }.clearOfSides().imePadding().semantics { testTagsAsResourceId = true }) {
             if (tried) SheetBack(peek, state, dismissible, onDismiss)
@@ -335,26 +336,27 @@ private class BesideTap {
     var sheet = Rect.Zero
     var last = false
 
-    fun saw(e: MotionEvent) {
+    fun saw(e: MotionEvent, leaving: Boolean) {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> last = !sheet.contains(Offset(e.x, e.y))
+            MotionEvent.ACTION_DOWN -> if (!leaving) last = !sheet.contains(Offset(e.x, e.y))
             // (The system took it: its back gesture.)
             MotionEvent.ACTION_CANCEL -> last = false
         }
     }
 }
 
-/** Shows [tap] the touches of the sheet's window on their way in. The scrim is Material's own and has no place to listen at. */
+/** Shows [tap] the touches of the sheet's window on their way in, and whether it was [leaving] by then. The scrim is Material's own and has no place to listen at. */
 @Composable
-private fun TellsBeside(tap: BesideTap) {
+private fun TellsBeside(tap: BesideTap, leaving: () -> Boolean) {
     val view = LocalView.current
+    val leaves by rememberUpdatedState(leaving)
     DisposableEffect(view) {
         val window = generateSequence(view.parent) { it.parent }.filterIsInstance<DialogWindowProvider>().firstOrNull()?.window
         val before = window?.callback
         if (before != null) {
             window.callback = object : Window.Callback by before {
                 override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-                    tap.saw(event)
+                    tap.saw(event, leaves())
                     return before.dispatchTouchEvent(event)
                 }
             }
