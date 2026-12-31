@@ -147,7 +147,7 @@ struct PlusButton<Choices: View>: View {
     }
     .buttonStyle(PlusPress())
     // With nothing in it there's none.
-    .contextMenu { if Choices.self != EmptyView.self { Held { menu } } }
+    .contextMenu { if Choices.self != EmptyView.self { HeldItems { menu } } }
     .modifier(PlusDrags(on: drags, face: face))
     .menuOrder(.fixed)
     .accessibilityLabel(name)
@@ -302,7 +302,7 @@ struct PlusDrop: DropDelegate {
   }
 }
 
-extension PlusButton where Held == EmptyView {
+extension PlusButton where Choices == EmptyView {
   init(_ name: LocalizedStringKey, action: @escaping () -> Void) {
     self.init(name, action: action) { EmptyView() }
   }

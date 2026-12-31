@@ -168,7 +168,7 @@ struct FavouriteButton: View {
 struct FavouriteHold: ViewModifier {
   let value: String
   func body(content: Content) -> some View {
-    content.contextMenu { Held { FavouriteButton(value: value) } }
+    content.contextMenu { HeldItems { FavouriteButton(value: value) } }
   }
 }
 

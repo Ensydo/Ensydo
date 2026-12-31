@@ -186,7 +186,7 @@ struct FilesView: View {
     Button { open(file) } label: { label() }
       .buttonStyle(.plain)
       .contextMenu {
-        Held {
+        HeldItems {
           Button { open(file) } label: { Label { Text("open.it") } icon: { Icon.seen.image() } }
           if canEdit(file) {
             Button { open(file, editing: true) } label: {

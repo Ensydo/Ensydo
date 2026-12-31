@@ -129,7 +129,7 @@ private struct LayerRow: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .contextMenu { if row.only != nil || showAll != nil { Held { choices } } }
+    .contextMenu { if row.only != nil || showAll != nil { HeldItems { choices } } }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(name)
     .accessibilityValue(row.shown ? "Shown" : "Hidden")

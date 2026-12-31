@@ -13,7 +13,7 @@ struct HeldMenu<Items: View, Label: View>: View {
   var primaryAction: (() -> Void)?
 
   var body: some View {
-    Held {
+    HeldItems {
       if let primaryAction {
         Menu { items } label: { label } primaryAction: { primaryAction() }
       } else {
@@ -24,7 +24,7 @@ struct HeldMenu<Items: View, Label: View>: View {
 }
 
 /// Stays as it is while a finger is down.
-struct Held<Content: View>: View {
+struct HeldItems<Content: View>: View {
   @ViewBuilder let content: Content
   @State private var turn = MenuTurn()
 

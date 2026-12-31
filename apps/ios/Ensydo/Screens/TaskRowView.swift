@@ -168,7 +168,7 @@ struct Holding: ViewModifier {
 
   func body(content: Content) -> some View {
     if own {
-      content.contextMenu { if let task { Held { TaskMenu(task: task) } } }
+      content.contextMenu { if let task { HeldItems { TaskMenu(task: task) } } }
     } else {
       content
     }
