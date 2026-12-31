@@ -46,6 +46,9 @@ pub struct BackupRecord {
     pub key_id: String,
     /// The encrypted payload.
     pub ciphertext: Vec<u8>,
+    /// The server had it as it is here when the backup was made. Backups from before it was noted
+    /// don't say: false.
+    pub sent: bool,
 }
 
 /// What [`SyncEngine::backup_records`] returns.
@@ -137,6 +140,7 @@ struct Ready {
     space_id: String,
     key_id: String,
     payload: Obj,
+    sent: bool,
 }
 
 /// A list's record for [`inbox::pick`] and [`first_area`] (`{ id, payload? }`).
@@ -300,6 +304,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     id: r.id.clone(),
                     key_id: r.key_id.clone(),
                     ciphertext,
+                    sent: r.seq > 0 && !r.dirty,
                 });
             } else if let Some(p) = &r.pending {
                 records.push(BackupRecord {
@@ -307,6 +312,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     id: p.id.clone(),
                     key_id: p.key_id.clone(),
                     ciphertext: p.ciphertext.clone(),
+                    sent: true,
                 });
             } else {
                 skipped += 1;
@@ -938,6 +944,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         space_id: space_here(&r.space_id),
                         key_id,
                         payload: next_payload,
+                        // (To the server of the account it's from.)
+                        sent: r.sent && !moving,
                     },
                 );
             }
@@ -971,7 +979,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
             // After the lists: one whose ID is taken gets none.
             let ids: Vec<String> = ready_ids.iter().chain(owned.keys()).cloned().collect();
-            self.mark_reviving(ready.iter().map(|(id, r)| (id, &r.payload)))
+            self.mark_reviving(ready.iter().map(|(id, r)| (id, &r.payload, r.sent)))
                 .await?;
             let device = self.hlc.borrow().device().to_owned();
             // A merge that fails aborts the transaction (TS throws inside it): its error is

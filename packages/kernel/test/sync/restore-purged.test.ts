@@ -50,7 +50,7 @@ import {
   updateSettings,
   updateTemplate,
 } from '@ensydo/kernel';
-import type { FileTransport, LocalRecord, Transport } from '@ensydo/kernel';
+import type { BackupRecord, FileTransport, LocalRecord, Transport } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
 
 const userId = FAKE_USER_ID;
@@ -807,6 +807,173 @@ describe('a backup restored after its tasks were deleted for good', () => {
         const all = await titled(e, 'one');
         expect(all.map((r) => [r.spaceId, fields(r).body])).toEqual([[to, 'x\nmine']]);
       }
+    });
+
+    // The backup's text is only an older version of what the task says now: not one written apart.
+    describe('when a line was taken out after the backup and the task was moved (YhUkYKgJ)', () => {
+      const later = () => new Promise((r) => setTimeout(r, 2));
+
+      async function moved(more?: (b: SyncEngine, task: string, to: string) => Promise<string>) {
+        const { server, devices, list, masterKey } = await setup(3);
+        const [a, b] = devices as [SyncEngine, SyncEngine];
+        const to = await createList(a, { name: 'Other', order: 'a1' });
+        const task = await createItem(a, list, { title: 'one', body: 'out\nstays', order: 'a0' });
+        await settle(server, devices);
+        const backup = await backupOf(a);
+        await later();
+        await updateItem(b, task, { body: 'stays' });
+        await moveItem(b, task, to);
+        const at = more ? await more(b, (await titled(b, 'one'))[0]!.id, to) : to;
+        await settle(server, devices);
+        const bodies = async (title = 'one') => {
+          await settle(server, devices);
+          const all = await Promise.all(devices.map((e) => titled(e, title)));
+          return all.map((rs) => rs.map((r) => [r.spaceId === at, fields(r).body]));
+        };
+        return { server, devices, a, b, task, backup, bodies, masterKey };
+      }
+      const everywhere = (body: string) => Array.from({ length: 3 }, () => [[true, body]]);
+
+      it('leaves the line out', async () => {
+        const { a, backup, bodies } = await moved();
+        await a.restoreBackup(backup, manifest);
+        expect(await bodies()).toEqual(everywhere('stays'));
+        expect(await a.rescued()).toEqual([]);
+      });
+
+      it('leaves it out of a done one that moved twice', async () => {
+        const { a, backup, bodies } = await moved(async (b, task) => {
+          const third = await createList(b, { name: 'Third', order: 'a2' });
+          await updateItem(b, task, { completedAt: '2026-11-01T10:00:00.000Z' });
+          await moveItem(b, task, third);
+          return third;
+        });
+        await a.restoreBackup(backup, manifest);
+        expect(await bodies()).toEqual(everywhere('stays'));
+      });
+
+      it('leaves it out when it is restored a second time, and on another device', async () => {
+        const { devices, a, backup, bodies } = await moved();
+        await a.restoreBackup(backup, manifest);
+        await bodies();
+        await devices[2]!.restoreBackup(backup, manifest);
+        await a.restoreBackup(backup, manifest);
+        expect(await bodies()).toEqual(everywhere('stays'));
+      });
+
+      it('leaves it out when the app was closed after the restore', async () => {
+        const { server, devices, a, backup, bodies, masterKey } = await moved();
+        await a.restoreBackup(backup, manifest);
+        devices[0] = await SyncEngine.create({
+          storage: a.storage,
+          transport: server.transport(),
+          userId,
+          masterKey,
+          historyHoldMs: 0,
+        });
+        expect(await bodies()).toEqual(everywhere('stays'));
+      });
+
+      it('brings over what is written in the restored one before the sync', async () => {
+        const { a, task, backup, bodies } = await moved();
+        await a.restoreBackup(backup, manifest);
+        await later();
+        await updateItem(a, task, { body: 'out\nstays\nmine' });
+        const [[[, body]]] = (await bodies()) as [[[boolean, string]]];
+        expect(body.split('\n')).toEqual(expect.arrayContaining(['stays', 'mine']));
+        expect(await bodies()).toEqual(everywhere(body));
+      });
+
+      // A line only the backup has: it must not be lost with the version it was written into.
+      for (const [name, was] of [
+        ['never sent', (r: BackupRecord) => r],
+        ['from a backup that does not say', ({ sent: _, ...r }: BackupRecord) => r],
+      ] as const)
+        it(`keeps a line that was ${name}`, async () => {
+          const { server, devices, list } = await setup(3);
+          const [a, b, c] = devices as [SyncEngine, SyncEngine, SyncEngine];
+          const to = await createList(a, { name: 'Other', order: 'a1' });
+          const task = await createItem(a, list, { title: 'one', body: 'x', order: 'a0' });
+          await settle(server, devices);
+          await later();
+          await updateItem(a, task, { body: 'x\nmine' });
+          const backup = (await backupOf(a)).map(was);
+          expect(backup.find((r) => r.id === task)?.sent).toBeFalsy();
+          await later();
+          await updateItem(b, task, { body: 'x\ntheirs' });
+          await moveItem(b, task, to);
+          // (`a` is gone for good.)
+          const left = [b, c];
+          await settle(server, left);
+          await c.restoreBackup(backup, manifest);
+          await settle(server, left);
+          for (const e of left) {
+            const [now, ...more] = await titled(e, 'one');
+            expect(more).toEqual([]);
+            expect(now!.spaceId).toBe(to);
+            expect(String(fields(now!).body).split('\n').sort()).toEqual(['mine', 'theirs', 'x']);
+          }
+        });
+
+      // That it was sent says nothing of another account's server.
+      it('keeps a line that was sent only in the account the backup is from', async () => {
+        const { server, devices, list, masterKey } = await setup(1);
+        const [a] = devices as [SyncEngine];
+        const task = await createItem(a, list, { title: 'one', body: 'x', order: 'a0' });
+        await settle(server, devices);
+        const first = await backupOf(a);
+        await later();
+        await updateItem(a, task, { body: 'x\nonly there' });
+        await settle(server, devices);
+        const second = await backupOf(a);
+        expect(second.find((r) => r.id === task)?.sent).toBe(true);
+        await later();
+
+        const other = '22222222-2222-4222-8222-222222222222';
+        const its = new FakeServer(undefined, other);
+        const b = await SyncEngine.create({
+          storage: new MemoryStorage(),
+          transport: its.transport(),
+          userId: other,
+          masterKey,
+          historyHoldMs: 0,
+        });
+        await b.restoreBackup(first, manifest);
+        await settle(its, [b]);
+        const to = await createList(b, { name: 'Other', order: 'a1' });
+        const here = (await titled(b, 'one'))[0]!.id;
+        await updateItem(b, here, { body: 'x\nnew account' });
+        await moveItem(b, here, to);
+        await settle(its, [b]);
+        await b.restoreBackup(second, manifest);
+        await settle(its, [b]);
+        const lines = (await titled(b, 'one')).flatMap((r) => String(fields(r).body).split('\n'));
+        expect(lines).toEqual(expect.arrayContaining(['x', 'new account', 'only there']));
+      });
+
+      it('leaves it out of the one it came back as, moved since', async () => {
+        const { server, devices, list } = await setup(2);
+        const [a, b] = devices as [SyncEngine, SyncEngine];
+        const to = await createList(a, { name: 'Other', order: 'a1' });
+        const task = await createItem(a, list, { title: 'one', body: 'out\nstays', order: 'a0' });
+        await settle(server, devices);
+        const backup = await backupOf(a);
+        await purgeItems(a, [task]);
+        await settle(server, devices);
+        await a.restoreBackup(backup, manifest);
+        await settle(server, devices);
+        const back = (await titled(b, 'one'))[0]!.id;
+        expect(back).not.toBe(task);
+        await updateItem(b, back, { body: 'stays' });
+        await moveItem(b, back, to);
+        await settle(server, devices);
+        await a.restoreBackup(backup, manifest);
+        await settle(server, devices);
+        for (const e of devices)
+          expect((await titled(e, 'one')).map((r) => [r.spaceId, fields(r).body])).toEqual([
+            [to, 'stays'],
+          ]);
+      });
     });
 
     it('goes to Drafts with its comment when both were deleted elsewhere', async () => {

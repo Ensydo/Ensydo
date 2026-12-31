@@ -1697,6 +1697,7 @@ impl SyncEngineJs {
                                 ("id", r.id.as_str().into()),
                                 ("key_id", r.key_id.as_str().into()),
                                 ("ciphertext", bytes(&r.ciphertext)),
+                                ("sent", r.sent.into()),
                             ])
                         })
                         .collect::<Result<js_sys::Array, _>>()?
@@ -1741,6 +1742,7 @@ impl SyncEngineJs {
                         id: text("id")?,
                         key_id: text("key_id")?,
                         ciphertext: opt_bytes(&get(&r, "ciphertext")?).unwrap_or_default(),
+                        sent: get(&r, "sent")?.is_truthy(),
                     })
                 })
                 .collect::<Result<Vec<_>, JsValue>>()?;

@@ -22,6 +22,8 @@ export interface BackupRecord {
   id: string;
   key_id: string;
   ciphertext: Uint8Array;
+  /** The server had it as it was when the backup was made; missing in older backups. */
+  sent?: boolean;
 }
 export type BackupManifest = v.InferOutput<typeof BackupManifestSchema>;
 /** An attachment in a backup: its list, file ID, the task or comment it's on, its ciphertext. */

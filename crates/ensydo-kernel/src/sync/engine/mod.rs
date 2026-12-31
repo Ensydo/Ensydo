@@ -186,6 +186,10 @@ pub struct Rescued {
     /// before the changes are brought over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copies: Option<Vec<String>>,
+    /// Written by a restore and not synced since: the newest time it had in the backup. What's
+    /// no newer is as old as the backup, not an edit made here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restored: Option<String>,
 }
 
 /// A payload with its fields' empty values (`fill_empty`), as `with_start` reads a record's.
@@ -536,6 +540,9 @@ pub mod meta {
     /// The records a restore wrote that weren't here, by ID, until the server has them: one it
     /// says it deleted for good comes back under a new ID (`revived.rs`).
     pub const REVIVING: &str = "reviving";
+    /// The newest time each of those had in the backup (`[id, t]`): what's no newer wasn't edited
+    /// since. (A list of its own: an app from before reads [`REVIVING`] too.)
+    pub const RESTORED: &str = "restored";
     /// Spaces with records left out because another space here has their IDs (`CrowdedOut`).
     pub const CROWDED_OUT: &str = "crowdedOut";
     /// `META_CLOCK`
