@@ -102,6 +102,53 @@ class ListScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun routinesDark() = capture("list-routines-dark", model = sampleList.copy(routines = sampleListRoutines, today = "2026-12-16"))
 
+    // A shopping list: its groups with their icons, and what's often bought under them.
+    private fun shoppingList(groups: List<Triple<String, String, List<String>>>, often: List<String>, name: String) = sampleList.copy(
+        name = name,
+        parts = groups.map { (group, title, items) ->
+            ListPart("sec:$group", PartHead.Section(group, title, group = group), items.map { PartRow(com.ensydo.nativeapp.TaskRow(it, it, false, "l"), 0) }, items.size)
+        },
+        shopping = true,
+        often = often,
+    )
+
+    private val shoppingEnglish = shoppingList(
+        listOf(
+            Triple("produce", "Fruit and vegetables", listOf("Bananas", "Carrots")),
+            Triple("dairy", "Dairy", listOf("Butter", "2 l milk")),
+            Triple("meat", "Meat and fish", listOf("500g mince")),
+            Triple("other", "Other", listOf("Birthday candles")),
+        ),
+        listOf("Eggs", "Bread", "Coffee", "Yoghurt"),
+        "Groceries",
+    )
+
+    // @feature:lists.shopping
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun shoppingLight() = capture("list-shopping-light", model = shoppingEnglish)
+
+    // @feature:lists.shopping
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun shoppingDark() = capture("list-shopping-dark", model = shoppingEnglish)
+
+    // @feature:lists.shopping
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun shoppingLargeGerman() = capture(
+        "list-shopping-large-german-light",
+        model = shoppingList(
+            listOf(
+                Triple("produce", "Obst und Gemüse", listOf("Bananen")),
+                Triple("dairy", "Milchprodukte", listOf("Butter (Weidemilch)", "2 l Milch")),
+                Triple("household", "Haushalt", listOf("Küchenrolle")),
+            ),
+            listOf("Eier", "Vollkornbrot", "Kaffee", "Spülmaschinentabs"),
+            "Einkauf",
+        ),
+    )
+
     // A list with a live read-only link: the link mark after its title.
     // @feature:share.view-link
     @Test

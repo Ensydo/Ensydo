@@ -114,6 +114,7 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalWritten
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.lucide.shoppingGroup
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.SwipeRow
@@ -194,6 +195,12 @@ fun ListPageScreen(
     // ⋮ offers the list's description while its page is on screen.
     val described = (state as? ScreenState.Ready)?.model?.description?.isNotBlank()
     LaunchedEffect(ui, described) { ui.listDescribed = described }
+    // @feature:lists.shopping
+    DisposableEffect(ui, vm) {
+        val shop = vm::setShopping
+        ui.setShopping = shop
+        onDispose { if (ui.setShopping === shop) ui.setShopping = null }
+    }
     DisposableEffect(ui) { onDispose { ui.listDescribed = null } }
     // The first content is on its way to the screen: the cold-start report waits for it.
     if (state is ScreenState.Ready) LaunchedEffect(Unit) {
@@ -247,6 +254,7 @@ fun ListPageScreen(
         onColumnWidthDrag = vm::dragColumnWidth,
         routineTaps = routineTaps,
         pageFilter = pageFilter,
+        onBuyAgain = vm::buyAgain,
     ) }
     if (routines != null) RoutineLayer(routines, ui, routineOpen, { routineOpen = it }, local, all = true)
     }
@@ -318,6 +326,7 @@ fun ListContent(
     onColumnWidthDrag: (Int) -> Unit = {},
     routineTaps: RoutineTaps = RoutineTaps(),
     pageFilter: PageFilter? = null,
+    onBuyAgain: (String) -> Unit = {},
 ) {
     val model = (state as? ScreenState.Ready)?.model
     // Who checked in to the list's routines today: its people, watched once (a board watches its own).
@@ -637,6 +646,8 @@ fun ListContent(
                         }
                     } else {
                         list(model, folded, unfolded, ui, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces, gap, overDone, offer, topped = model.tour || model.inbox && getStarted)
+                        // @feature:lists.shopping
+                        if (model.often.isNotEmpty()) item(key = "often", contentType = "often") { OftenBought(model.often, onBuyAgain, Modifier.animateItem()) }
                     }
                 } else if (state is ScreenState.Loading) {
                     // No frame from the core yet: a spinner, not an empty list (SMWFkjgF).
@@ -1265,6 +1276,8 @@ private fun groupLook(head: PartHead): GroupLook {
     val c = LocalColors.current
     return when {
         head is PartHead.Pinned -> GroupLook(LucidePaths.Pin, c.violet500, 0.25f, c.pinnedName)
+        // @feature:lists.shopping
+        head is PartHead.Section -> GroupLook(head.group?.let(LucidePaths::shoppingGroup), c.mutedForeground)
         head !is PartHead.Group -> GroupLook()
         head.kind == "overdue" -> GroupLook(LucidePaths.ClockAlert, c.destructive, tone = c.destructive)
         head.kind == "priority" -> {

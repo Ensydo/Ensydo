@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A shopping list: the web's messages of the same name. -->
+<resources>
+    <string name="shopping_list">Shopping list</string>
+    <string name="toast_shopping_on">Shopping list on</string>
+    <string name="toast_shopping_off">Shopping list off</string>
+    <string name="often_bought">You often buy</string>
+    <string name="often_bought_add">Add %1$s again</string>
+</resources>
