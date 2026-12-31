@@ -95,6 +95,23 @@ describe('zipEntries', () => {
     );
   });
 
+  it('refuses files that share their bytes: a small zip could fill a device with them', async () => {
+    const whole = zipSync({ 'a.png': [new Uint8Array(1000), { level: 0 }] });
+    const list = new DataView(whole.buffer, whole.byteOffset).getUint32(whole.length - 6, true);
+    const entry = whole.slice(list, whole.length - 22);
+    /** Its one file, `times` times in the list */
+    const zip = (times: number) => {
+      const end = whole.slice(whole.length - 22);
+      new DataView(end.buffer).setUint32(12, entry.length * times, true);
+      return blob(whole.slice(0, list), ...Array.from({ length: times }, () => entry), end);
+    };
+    expect(await zipEntries(zip(1))).toHaveLength(1);
+    await expect(zipEntries(zip(3))).rejects.toThrow(NotZipError);
+    // One that says it's longer than the zip
+    const long = patched(whole, (v, at) => v.setUint32(at + 20, 0xfffff, true));
+    await expect(zipEntries(long)).rejects.toThrow(NotZipError);
+  });
+
   it('unpacks no more than the limit, whatever size an entry claims', async () => {
     const bomb = zipSync({ 'a.json': new Uint8Array(5 * MB) });
     expect(bomb.length).toBeLessThan(MB);
@@ -113,7 +130,6 @@ describe('zipEntries', () => {
       (v, list) => v.setUint16(list + 8, 1, true),
       (v, list) => v.setUint16(list + 10, 99, true),
       (v, list) => v.setUint32(list + 42, 7, true),
-      (v, list) => v.setUint32(list + 20, 0xfffff, true),
       (v, list) => v.setUint32(list + 24, 40, true),
       (v) => v.setUint32(36, 0xffffffff, true),
     ];

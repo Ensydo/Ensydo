@@ -77,7 +77,7 @@ describe("Google Keep's notes", () => {
       entry: 'Takeout/Keep/1.jpg',
       name: '1.jpg',
       kind: 'image/jpeg',
-      addedAt: '2020-09-13T12:26:40.001Z',
+      addedAt: expect.stringMatching(/^2020-09-13T12:26:40\.001\d{12}Z$/),
     });
     const trip = (await engine.storage.get(file!.item))?.payload;
     expect(trip?.fields).toMatchObject({

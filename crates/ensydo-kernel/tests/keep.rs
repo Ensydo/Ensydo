@@ -1,6 +1,8 @@
 //! Google Keep's notes as Google Takeout writes them (`keep.rs`, qBqE1nsP). Google documents no
 //! format; these files are made up in the shape its exports have.
 #![cfg(test)]
+use std::collections::BTreeSet;
+
 use ensydo_kernel::keep::{
     KeepEntry, KeepFile, KeepInput, KeepLine, KeepNote, KeepWords, Left, LeftWhy, MAX_NOTE_FILE,
     is_note_text, preview, read,
@@ -373,6 +375,40 @@ fn a_note_twice_is_one_and_two_of_one_moment_are_two() {
     assert!(got.iter().all(|(k, _)| k.len() <= 64));
     // Whatever order the files come in.
     assert_eq!(keys(files.into_iter().rev().collect()), got);
+}
+
+/// Notes without a time that differ only in their pictures are two; one that is there again is
+/// left out and counted.
+#[test]
+fn a_note_left_out_as_the_same_is_said() {
+    let photo = |path: &str| {
+        note(&json!({
+            "title": "", "textContent": "", "createdTimestampUsec": null,
+            "attachments": [{ "filePath": path }],
+        }))
+    };
+    let files = vec![
+        file("a", &photo("1.jpg")),
+        file("b", &photo("2.jpg")),
+        file("c", &photo("2.jpg")),
+    ];
+    let entries = vec![entry("1.jpg", 1), entry("2.jpg", 1)];
+    let got = read(&input(files.clone(), entries)).unwrap();
+    assert_eq!(got.notes.len(), 2);
+    assert_eq!(whys(&got.left), [(LeftWhy::Twice, 1)]);
+    assert_eq!(got.left[0].names, ["Picture"]);
+    // The same two whether their pictures are there or not (one zip of several).
+    let mut words = files;
+    for f in &mut words {
+        f.text = f.text.replace("\"title\":\"\"", "\"title\":\"Photo\"");
+    }
+    let keys = |entries| -> BTreeSet<String> {
+        let read = read(&input(words.clone(), entries)).unwrap();
+        read.notes.into_iter().map(|n| n.key).collect()
+    };
+    let some = keys(vec![entry("1.jpg", 1)]);
+    assert_eq!(some.len(), 2);
+    assert_eq!(some, keys(vec![]));
 }
 
 #[test]

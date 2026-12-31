@@ -28,7 +28,7 @@ class BigZip(private val file: FileChannel) : Closeable {
     /** Its files, also those that can't be unpacked (`readable`); throws an [IOException] when it isn't a zip. */
     fun files(): List<ZipFileEntry> {
         val list = rust { zipListPlace(bytes(rust { zipTail(size.toULong()) }), size.toULong()) } ?: throw IOException("not a zip")
-        return rust { zipFiles(bytes(list)) } ?: throw IOException("a broken zip")
+        return rust { zipFiles(bytes(list), size.toULong()) } ?: throw IOException("a broken zip")
     }
 
     /** [entry]'s bytes, as many as it says and never more; an [IOException] while reading when it holds others. */
