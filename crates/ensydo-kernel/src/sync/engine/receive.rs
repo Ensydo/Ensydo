@@ -1229,8 +1229,16 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 return Ok(None);
             }
         }
+        // A key waiting here to go out over the very version the server has: written over just as a
+        // sync brought it, by a build from before `add_key` (sharing.rs). The server never takes
+        // another, so its key is taken below: else this one, and what's under it, would wait for good.
+        let written_over = |c: &LocalRecord| {
+            let is_key = |p: Option<&Obj>| p.is_some_and(|p| kind(p) == "key");
+            c.dirty && r.seq == c.seq && is_key(payload) && is_key(c.payload.as_ref())
+        };
         if let Some(c) = cur
             && r.seq <= c.seq
+            && !written_over(c)
         {
             // Already merged (e.g. our own push coming back); drop a stale pending copy.
             return Ok(match &c.pending {
