@@ -9397,6 +9397,16 @@
         }
       }
     },
+    "iOS does this itself: hold Ensydo’s icon on the Home Screen and choose to require Face ID, Touch ID or your passcode.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das macht iOS selbst: Halte das Symbol von Ensydo auf dem Home-Bildschirm und wähle, dass Face ID, Touch ID oder dein Code angefordert wird."
+          }
+        }
+      }
+    },
     "It arrives once one of %@’s devices is online.": {
       "localizations": {
         "de": {
@@ -10629,6 +10639,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der lokale Modus sendet nur das, wenn du auf Senden tippst, und schaut dann nach unserer Antwort."
+          }
+        }
+      }
+    },
+    "Lock Ensydo": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ensydo sperren"
           }
         }
       }

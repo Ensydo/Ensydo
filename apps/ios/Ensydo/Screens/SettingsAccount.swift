@@ -59,6 +59,15 @@ struct SecurityPage: View {
         .tint(Tone.primary)
         .accessibilityIdentifier("link titles")
       }
+      // iOS's own lock covers more than the app could, and a second one would ask twice.
+      SettingsGroup {
+        SettingsWithHint(
+          "Lock Ensydo",
+          "iOS does this itself: hold Ensydo’s icon on the Home Screen and choose to require Face ID, Touch ID or your passcode."
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("app lock")
+      }
       SettingsGroup("Privacy") {
         NavigationLink { PrivacyNote(server: session.server) } label: {
           Text(session.server == nil ? "What the app sends" : "This server’s privacy notice")
