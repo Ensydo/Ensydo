@@ -50,8 +50,9 @@ enum RedrawLog {
       method_setImplementation(method, imp_implementationWithBlock(new))
     }
 
-    static func taken(_ touch: UITouch) {
-      let there = touch.view?.window != nil
+    /// A touch, off what it had gone down on: iOS forgets that as it takes the touch away.
+    static func taken(off view: UIView?) {
+      let there = view?.window != nil
       say(there ? "touch taken away" : "touch taken away, what it was on is gone", by: true)
     }
 
