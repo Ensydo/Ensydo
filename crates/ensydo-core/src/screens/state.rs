@@ -973,6 +973,17 @@ impl Screens {
             before.as_ref().filter(|_| !delta.full),
             self.builder.view(),
         );
+        #[cfg(feature = "markdown")]
+        {
+            let mentions = self.mentions.get_mut();
+            if delta.full {
+                *mentions = ensydo_kernel::mentions::Mentions::default();
+            } else {
+                for c in &delta.tasks {
+                    mentions.change(&c.id, self.builder.view());
+                }
+            }
+        }
         let touched = before.and_then(|b| touched(&delta, b, self.builder.view()));
         // Browse stays while no task it counts changed.
         if !matches!((&touched, self.cx.as_ref()), (Some(t), Some(cx))

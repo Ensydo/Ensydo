@@ -68,6 +68,8 @@ pub mod list_filter;
 mod list_patch;
 pub mod list_progress;
 pub mod members;
+#[cfg(feature = "markdown")]
+pub mod mentions;
 pub mod notes;
 pub mod notices;
 pub mod offers;
@@ -329,6 +331,12 @@ pub enum ScreenKey {
     Task {
         /// Its id.
         id: String,
+    },
+    /// What links to a task or note ([`mentions`]).
+    #[cfg(feature = "markdown")]
+    Mentions {
+        /// The task's id.
+        task: String,
     },
     /// Upcoming.
     Upcoming {
@@ -778,6 +786,9 @@ pub enum Screen {
     AreaBoard(Box<area::AreaBoardScreen>),
     /// [`ScreenKey::Task`].
     Task(Box<task::TaskCard>),
+    /// [`ScreenKey::Mentions`].
+    #[cfg(feature = "markdown")]
+    Mentions(Box<mentions::Mentions>),
     /// [`ScreenKey::Upcoming`].
     Upcoming(Box<upcoming::Upcoming>),
     /// [`ScreenKey::Browse`].
@@ -1059,6 +1070,9 @@ pub struct Screens {
     /// Finds tasks by their links' codes, read when first asked and kept up to date task by task.
     #[cfg(feature = "markdown")]
     link_index: std::cell::RefCell<ensydo_kernel::links::LinkIndex>,
+    /// What links to each task, read when first asked and kept up to date task by task.
+    #[cfg(feature = "markdown")]
+    mentions: std::cell::RefCell<ensydo_kernel::mentions::Mentions>,
     /// Counts the starts, so a read for an earlier one is dropped.
     generation: u32,
     /// Every record was read for the current start.
@@ -1654,6 +1668,14 @@ impl Screens {
                     Screen::Task(Box::new(task::TaskCard { former, ..t }))
                 })
             }
+            #[cfg(feature = "markdown")]
+            ScreenKey::Mentions { task } => Screen::Mentions(Box::new(mentions::build(
+                v,
+                self.server.as_deref(),
+                task,
+                &mut self.mentions.borrow_mut(),
+                &mut self.link_index.borrow_mut(),
+            ))),
             ScreenKey::Upcoming { look } => {
                 let picks = self.picks(&Picker::Upcoming, v, cx);
                 let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
@@ -1961,6 +1983,9 @@ impl Screens {
             // (The bar's places are Browse's: Assigned shows with a task assigned to me.)
             ScreenKey::Browse | ScreenKey::Bar { .. } => any(&|t| browse::concerns(cx, t)),
             ScreenKey::ListProgress => any(&|t| list_progress::concerns(t)),
+            // (Any task can link to it, or stop to.)
+            #[cfg(feature = "markdown")]
+            ScreenKey::Mentions { .. } => any(&|_| true),
             // (Any task: one moved out of the list is touched as it is now too.)
             ScreenKey::AllDone { .. } => any(&|_| true),
             ScreenKey::Archive => any(&|t| bins::concerns(v, bins::Which::Archive, t)),
