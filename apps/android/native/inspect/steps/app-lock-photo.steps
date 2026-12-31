@@ -2,7 +2,7 @@
 # the screen went off meanwhile; a half-typed comment stays. A wrong PIN leaves it locked.
 files
 include app-lock-on 1
-tap nav-inbox
+tap nav-slot-0
 wait 1500
 tap "row:Renew passport"
 wait 1500
