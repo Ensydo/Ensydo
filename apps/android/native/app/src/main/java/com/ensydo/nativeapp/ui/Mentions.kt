@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -18,29 +17,6 @@ import com.ensydo.nativeapp.screens.rememberCoreScreen
 import com.ensydo.nativeapp.ui.lucide.Circle
 import com.ensydo.nativeapp.ui.lucide.CircleCheck
 import com.ensydo.nativeapp.ui.lucide.StickyNote
-import org.json.JSONObject
-
-/** A task or note that links to the one asked about. */
-@Immutable
-data class Mention(val id: String, val title: String, val note: Boolean, val done: Boolean, val listName: String)
-
-/** What links to a task (the core's `mentions` screen, screens/mentions.rs), in its order. */
-@Immutable
-data class MentionsModel(val tasks: List<Mention>) {
-    companion object {
-        fun key(task: String): String = JSONObject().put("screen", "mentions").put("task", task).toString()
-
-        fun parse(json: JSONObject): MentionsModel {
-            val tasks = json.getJSONArray("tasks")
-            return MentionsModel(
-                List(tasks.length()) { i ->
-                    val t = tasks.getJSONObject(i)
-                    Mention(t.getString("id"), t.getString("title"), t.getBoolean("note"), t.getBoolean("done"), t.getString("listName"))
-                },
-            )
-        }
-    }
-}
 
 /** What links to task [task] (the web's MentionedIn.svelte), a page of its ⋯ menu; a row opens that task. */
 // @feature:tasks.mentioned-in
