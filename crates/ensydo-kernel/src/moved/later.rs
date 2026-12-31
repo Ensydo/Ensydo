@@ -70,11 +70,19 @@ pub fn later_written(
     // One that isn't there says the same as one that was cleared.
     let value = |p: &'_ Obj, name: &str| fields_of(p).get(name).cloned().unwrap_or(Value::Null);
     let same = |p: &Obj, name: &str| !differs(Some(&value(p, name)), Some(&value(&merged, name)));
+    // For what is taken together, one that is off says the same as one that isn't there: a later
+    // date without `evening` is still later than one with it off. Only to compare them.
+    let on = |p: &Obj, name: &str| match value(p, name) {
+        Value::Bool(false) if matches!(name, "evening" | "cancelled") => Value::Null,
+        Value::Number(n) if name == "occurrence" && n.as_f64() == Some(0.0) => Value::Null,
+        v => v,
+    };
+    let as_good = |p: &Obj, name: &str| !differs(Some(&on(p, name)), Some(&on(&merged, name)));
     // The fields to take from `from`, where `other` has won: all of them were written later.
     let taken = |from: &Obj, other: &Obj, names: &[&str]| -> Vec<String> {
         let mut later = Vec::new();
         let mut unheard = false;
-        for name in names.iter().filter(|name| !same(from, name)) {
+        for name in names.iter().filter(|name| !as_good(from, name)) {
             let written = written_at(from, name);
             if !cmp_utf16(&written, &written_at(other, name)).is_gt() {
                 return Vec::new();
@@ -351,7 +359,7 @@ mod tests {
             (get(&one, "completedAt"), get(&one, "completedBy")),
             (&Value::Null, &Value::Null)
         );
-        // The copy didn't say who (`over` only for one of them).
+        // The copy didn't say who (`over` is '' for that one).
         let bare = copy(&[
             ("completedAt", json!("d0"), 2, "x"),
             ("priority", json!(1), 20, "d"),
@@ -396,6 +404,73 @@ mod tests {
             (get(&merged, "start"), get(&merged, "evening")),
             (&day("2026-12-09"), &json!(false))
         );
+    }
+
+    /// The copy had no such value when an older one was brought over: one set there meanwhile, but
+    /// later, wins (P2AEICml).
+    #[test]
+    fn a_first_value_written_later_wins() {
+        let to = copy(&[("title", json!("other"), 20, "d")]);
+        let brought = bring(&to, &[("priority", json!(3), 5, "c")]);
+        assert_eq!(
+            get(&brought, BROUGHT_AT)["priority"]["fields"],
+            json!({ "at": at(5, "c"), "over": "" })
+        );
+        let mine = copy(&[("priority", json!(1), 10, "a")]);
+        assert_eq!(get(&old(&brought, &mine), "priority"), 3);
+        assert_eq!(get(&new(&brought, &mine), "priority"), 1);
+        // An older one doesn't.
+        let mine = copy(&[("priority", json!(1), 4, "a")]);
+        assert_eq!(get(&new(&brought, &mine), "priority"), 3);
+    }
+
+    /// A value that is off says the same as one that isn't there, but the record keeps the one it
+    /// has (P2AEICml).
+    #[test]
+    fn one_that_is_off_does_not_hold_back_what_goes_with_it() {
+        let day = |d: &str| json!({ "date": d });
+        let days = |d: &str, t: u64, by| copy(&[("start", day(d), t, by)]);
+        let with = |p: &Obj, name: &str, v: Value| {
+            let mut p = p.clone();
+            p["fields"][name] = v;
+            p["ts"][name] = json!(at(2, "x"));
+            p
+        };
+        let older = |p: &Obj| {
+            let mut to = with(p, "priority", json!(1));
+            to["ts"]["priority"] = json!(at(20, "d"));
+            to
+        };
+        let (was, mine) = (days("2026-12-01", 2, "x"), days("2026-12-09", 10, "a"));
+        let kept = [("start", day("2026-12-05"), 5, "c")];
+        // On either side, or neither.
+        for (brought, mine, evening) in [
+            (with(&was, "evening", json!(false)), mine.clone(), true),
+            (was.clone(), with(&mine, "evening", json!(false)), true),
+            (was.clone(), mine.clone(), false),
+        ] {
+            let merged = new(&bring(&older(&brought), &kept), &mine);
+            assert_eq!(get(&merged, "start"), &day("2026-12-09"));
+            let left = merged["fields"].get("evening");
+            assert_eq!(left, evening.then_some(&json!(false)));
+        }
+        // On is a choice of its own: neither is taken without the other.
+        let brought = bring(&older(&with(&was, "evening", json!(true))), &kept);
+        assert_eq!(get(&new(&brought, &mine), "start"), &day("2026-12-05"));
+
+        // The same for `cancelled` with when it was done, and the first `occurrence`.
+        let done = |d: &str, t: u64, by| copy(&[("completedAt", json!(d), t, by)]);
+        let to = older(&with(&done("d0", 2, "x"), "cancelled", json!(false)));
+        let brought = bring(&to, &[("completedAt", json!("d1"), 5, "c")]);
+        let merged = new(&brought, &done("d2", 10, "a"));
+        assert_eq!(get(&merged, "completedAt"), "d2");
+        assert_eq!(get(&merged, "cancelled"), false);
+
+        let repeat = |p: &Obj| with(p, "repeat", json!({ "every": 1, "unit": "day" }));
+        let to = older(&with(&repeat(&was), "occurrence", json!(0)));
+        let merged = new(&bring(&to, &kept), &repeat(&mine));
+        assert_eq!(get(&merged, "start"), &day("2026-12-09"));
+        assert_eq!(get(&merged, "occurrence"), 0);
     }
 
     #[test]
