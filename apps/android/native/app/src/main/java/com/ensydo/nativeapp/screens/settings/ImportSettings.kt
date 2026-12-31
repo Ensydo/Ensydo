@@ -77,7 +77,7 @@ internal val importPage: SettingsPage = { a ->
 /**
  * Settings › Import (ImportPage.svelte): first the source, then its own page with only that
  * source's controls and the preview: a file (TickTick, Google Tasks, .ics: [FileImportPage]),
- * Todoist or pasted text. Back from a source goes back to the sources.
+ * Google Keep ([KeepImportPage]), Todoist or pasted text. Back from a source goes back to the sources.
  */
 @Composable
 fun ImportSettings(vm: ImportViewModel) {
@@ -100,6 +100,10 @@ fun ImportSettings(vm: ImportViewModel) {
             val found by vm.found.collectAsState()
             TodoistImportSection(reading, failed, found, running, ended?.takeIf { it.source == TODOIST }, vm::readTodoist, vm::importTodoist)
         }
+        ImportRun.KEEP -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            SourceBack { source = null }
+            KeepImportPage(vm.keep, vm.run)
+        }
         else -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             SourceBack { source = null }
             FileImportPage(vm.files, source!!, vm.run)
@@ -113,6 +117,7 @@ internal fun ImportSources(onPick: (String) -> Unit) {
     Group(null, modifier = Modifier.testTag("import-sources")) {
         SourceRow("TickTick", "import-source-ticktick") { onPick(FileImporter.TICKTICK) }
         SourceRow("Google Tasks", "import-source-google") { onPick(FileImporter.GOOGLE) }
+        SourceRow("Google Keep", "import-source-keep") { onPick(ImportRun.KEEP) }
         SourceRow("Todoist", "import-source-todoist") { onPick(TODOIST) }
         SourceRow(stringResource(R.string.import_ics), "import-source-ics") { onPick(FileImporter.ICS) }
         SourceRow(stringResource(R.string.import_pasted), "import-source-pasted") { onPick(PASTED) }
@@ -379,11 +384,16 @@ fun TodoistImportSection(
 fun ImportProgressBar(p: ImportRunning, tag: String) {
     val c = LocalColors.current
     val label = stringResource(R.string.import_running)
+    val far = when (p.unit) {
+        ImportUnit.Tasks -> R.plurals.import_progress
+        ImportUnit.Notes -> R.plurals.import_keep_progress
+        ImportUnit.Files -> R.plurals.import_keep_files_progress
+    }
     Group(null, modifier = Modifier.testTag(tag)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Txt(label, Type.rowMedium, c.foreground, Modifier.weight(1f))
-                Txt(pluralStringResource(R.plurals.import_progress, p.total, p.done, p.total), Type.count, c.mutedForeground, Modifier.testTag("$tag-count"))
+                Txt(pluralStringResource(far, p.total, p.done, p.total), Type.count, c.mutedForeground, Modifier.testTag("$tag-count"))
             }
             LinearProgressIndicator(
                 progress = { if (p.total > 0) p.done.toFloat() / p.total else 0f },

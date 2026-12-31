@@ -206,7 +206,7 @@ export const FEATURES: Feature[] = [
   { id: 'history.drafts', title: 'Drafts of changes kept after a task was deleted or moved elsewhere', web: 'done', android: 'done', ios: 'done' },
   { id: 'history.trash', title: 'Trash of deleted tasks, lists and areas with restore and delete forever', web: 'done', android: 'done', ios: 'done' },
   { id: 'history.trash-note', title: 'A deleted task opened again says it\'s in the trash, with Restore', web: 'done', android: 'done', ios: 'done' },
-  { id: 'import.google-keep', title: 'Import notes, checklists, labels and pictures from a Google Takeout of Google Keep', web: 'done', android: 'gap:qBqE1nsP', ios: 'gap:qBqE1nsP' }, // iOS: built, and comes with the next iPhone changes
+  { id: 'import.google-keep', title: 'Import notes, checklists, labels and pictures from a Google Takeout of Google Keep', web: 'done', android: 'done', ios: 'gap:qBqE1nsP' }, // iOS: built, and comes with the next iPhone changes
   { id: 'import.google-tasks', title: 'Import a Google Takeout of Google Tasks', web: 'done', android: 'done', ios: 'done' },
   { id: 'import.ics', title: 'Import iCalendar task files, one list per file', web: 'done', android: 'done', ios: 'done' },
   { id: 'import.merge-choice', title: 'Choose Add to mine, Keep both, Omit or Archive for imported lists with existing names', web: 'done', android: 'done', ios: 'done' },

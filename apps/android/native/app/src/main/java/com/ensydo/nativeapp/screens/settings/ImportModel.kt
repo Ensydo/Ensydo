@@ -76,13 +76,16 @@ data class TodoistFound(val lists: Int, val tasks: Int) {
     }
 }
 
+/** What an import counts (the web's `unit`): Google Keep's notes, then their pictures and files. */
+enum class ImportUnit { Tasks, Notes, Files }
+
 /** The import that runs (the web's `importProgress.current`): which [source], [done] of [total] tasks. */
 @Immutable
-data class ImportRunning(val source: String, val done: Int = 0, val total: Int = 0)
+data class ImportRunning(val source: String, val done: Int = 0, val total: Int = 0, val unit: ImportUnit = ImportUnit.Tasks)
 
-/** How the last import ended (the web's `importProgress.outcome`): what it made, or why it stopped; [into]: the list it went into. */
+/** How the last import ended (the web's `importProgress.outcome`): what it made, or why it stopped; [into]: the list it went into. Google Keep's also: the notes [already] here, their pictures [coming] and those that [filesFailed]. */
 @Immutable
-data class ImportEnded(val source: String, val lists: Int, val tasks: Int, val error: String?, val into: String)
+data class ImportEnded(val source: String, val lists: Int, val tasks: Int, val error: String?, val into: String, val already: Int = 0, val coming: Int = 0, val filesFailed: Int = 0)
 
 /**
  * The import running and how the last one ended (the web's `import-progress.svelte.ts`), held by
@@ -111,13 +114,53 @@ class ImportRun {
         _ended.value = ImportEnded(was.source, lists, tasks, error, into)
     }
 
+    /** The Takeout a Google Keep import takes its pictures from, until it ended. */
+    private var takeout: KeepTakeout? = null
+
+    /** Google Keep's import was sent: [total] notes, their pictures in [from], which is closed here. */
+    fun startKeep(total: Int, from: KeepTakeout) {
+        start(KEEP, total)
+        _running.update { it?.copy(unit = ImportUnit.Notes) }
+        takeout?.close()
+        takeout = from
+    }
+
+    /**
+     * The core brought Keep's notes in ([made]), or stopped ([error]): their pictures follow, put on
+     * the notes by [attach], which tells how far it is and gives how many it couldn't.
+     */
+    suspend fun keepMade(made: KeepMade, error: String?, attach: suspend (KeepTakeout, List<KeepAttach>, (Int) -> Unit) -> Int) {
+        val from = takeout ?: return
+        val total = made.attach.size
+        try {
+            val failed = if (error != null || total == 0) 0 else {
+                _running.value = ImportRunning(KEEP, 0, total, ImportUnit.Files)
+                attach(from, made.attach) { done -> progress(done, total) }
+            }
+            // (Signed out meanwhile: nothing to say.)
+            if (takeout !== from) return
+            _running.value = null
+            _ended.value = ImportEnded(KEEP, made.lists, made.notes, error, "", made.already, if (error == null) total - failed else 0, failed)
+        } finally {
+            from.close()
+            if (takeout === from) takeout = null
+        }
+    }
+
     /** Signed out: nothing runs any more (the core that ran it is closed), and the last outcome, which names a list, goes with the account. */
     fun reset() {
         into = ""
+        takeout?.close()
+        takeout = null
         _running.value = null
         _ended.value = null
     }
 
     /** [source]'s last outcome put away (a new read or text). */
     fun clear(source: String) = _ended.update { it?.takeIf { e -> e.source != source } }
+
+    companion object {
+        /** Google Keep, the source. */
+        const val KEEP = "keep"
+    }
 }
