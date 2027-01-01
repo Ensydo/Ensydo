@@ -7,6 +7,8 @@
 # TEST_KEEP_DB=1 keeps the database of the last run. Needs Postgres (dev/db.sh) and Mailpit on the
 # PATH (or MAILPIT=<its binary>; https://mailpit.axllent.org). Runs until it's stopped.
 set -euo pipefail
+set -x
+unset LD_PRELOAD FAKETIME FAKETIME_SHARED # only the server itself runs on the other day
 root=$(cd "$(dirname "$0")/.." && pwd)
 n=${TEST_INSTANCE:-0}
 port=$((8790 + 10 * n))
@@ -44,7 +46,7 @@ common=(
 serve() { # <port> <log> <env>…
   local p=$1 log=$2
   shift 2
-  env "${common[@]}" PORT="$p" ENSYDO_APP_URL="http://127.0.0.1:$p" "$@" "$bin" >"$tmp/$log.log" 2>&1 &
+  env "${common[@]}" PORT="$p" ENSYDO_APP_URL="http://127.0.0.1:$p" "$@" faketime -f "+${DAYS}d" "$bin" >"$tmp/$log.log" 2>&1 &
   pids+=($!)
   for _ in $(seq 240); do
     curl -sf "http://127.0.0.1:$p/api/health" >/dev/null && return 0
